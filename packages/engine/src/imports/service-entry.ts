@@ -5,7 +5,11 @@ import type {
   ServiceTitle,
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
-import type { Agreement, Observation } from './service-agreement.ts'
+import {
+  redated,
+  type Agreement,
+  type Observation,
+} from './service-agreement.ts'
 import { without } from './service-list.ts'
 import { changeOf } from './service-titles.ts'
 
@@ -233,18 +237,75 @@ export const isWide = (change: ServiceChange) =>
     change.title.kind === 'film' &&
     isAway(change.state))
 
+/** What the service has where a change says so. */
+export const toldBy = (change: ServiceChange) => ({
+  value:
+    change.change === 'rated'
+      ? change.rating
+      : change.change === 'state'
+        ? change.state
+        : change.change === 'watched'
+          ? ('watched' as const)
+          : null,
+  at: 'at' in change ? change.at : null,
+})
+
 /** Something of a title that is meant to leave. */
 export interface Taken {
   readonly field: Observation['field']
   readonly title: ServiceTitle
+  /** What the agreement last saw there. Anything else came since, and is not
+   * what is meant to leave. Absent: whoever asks has looked at the values. */
+  readonly seen?: {
+    readonly value: Observation['value']
+    readonly at?: string | null | undefined
+  }
+}
+
+/** Whether the service still has what was seen there. */
+const isStill = ({ seen }: Taken, change: ServiceChange) => {
+  if (seen === undefined) return true
+  const { value, at } = toldBy(change)
+  return value === seen.value && !redated(seen.at, at)
 }
 
 /** What the service may call one title of the Finder: as it goes there, and as
  * each entry of her list there that was placed on it. */
 export type Names = readonly ServiceTitle[]
 
-const isOne = (title: ServiceTitle, names: Names) =>
+export const isOne = (title: ServiceTitle, names: Names) =>
   names.some((name) => shares(title, name))
+
+/** Whether a list of changes may say something of the title: any of its things,
+ * or that it left. Without the number the service lists it by, it may. */
+export const touches = (
+  { changes, complete, listed }: ServiceRead,
+  names: Names,
+  base: NumberBase,
+) =>
+  changes.some(({ title }) => isOne(title, names)) ||
+  (complete?.some((title) => isOne(title, names)) ?? false) ||
+  (listed !== undefined &&
+    !names.some(({ ids }) => {
+      const id = ids[base]
+      return id !== undefined && listed.includes(id)
+    }))
+
+/** Whether the change is of the thing that is meant to leave. By another
+ * number it is the same title, but an entry of an anime site counts its
+ * episodes in its own way. */
+const isOf = (one: Taken, { change, title }: ServiceChange, names: Names) =>
+  one.field === FIELD[change] &&
+  (isSame(one.title, title) ||
+    (one.title.anime === title.anime &&
+      isOne(one.title, names) &&
+      samePlace(one.title, title)))
+
+/** Whether she has put something else there since the agreement saw it. */
+export const isNew = (one: Taken, read: ServiceRead, names: Names) =>
+  read.changes.some(
+    (change) => isOf(one, change, names) && !isStill(one, change),
+  )
 
 /** What stays of a title on the service once `taken` leaves, as it told all of
  * the title in this run; null when it did not, or does not have it. */
@@ -256,20 +317,13 @@ export function leftThere(
   if (read === null || !names.every((name) => toldAll(read, name))) return null
   const has = read.changes.filter((change) => isOne(change.title, names))
   if (has.length === 0) return null
-  // By another number it is the same title, but an entry of an anime site
-  // counts its episodes in its own way.
-  const same = (one: ServiceTitle, there: ServiceTitle) =>
-    isSame(one, there) ||
-    (one.anime === there.anime && isOne(one, names) && samePlace(one, there))
   const left = new Set(
     has
       .filter(
         (change) =>
           !byItself(change) &&
           !taken.some(
-            (one) =>
-              one.field === FIELD[change.change] &&
-              same(one.title, change.title),
+            (one) => isOf(one, change, names) && isStill(one, change),
           ),
       )
       .map(({ change }) => FIELD[change]),

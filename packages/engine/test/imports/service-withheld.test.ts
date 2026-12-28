@@ -6,6 +6,8 @@ import {
   forgetService,
   makeEngine,
   personRatingsOf,
+  personSeen,
+  personSeenOf,
   setShowState,
   simklService,
   syncServices,
@@ -369,6 +371,131 @@ test('an undo keeps what she adds on Simkl right after its read', async () => {
   await run(undoServiceSends({ person, service: 'simkl' }))
   await sync(2)
   expect(there(HARBOR)?.episodes).toEqual(EPISODES)
+})
+
+/** Her second service, read after Simkl and before anything is sent. */
+const whileRead = () => {
+  const during = { does: () => {} }
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false }).connect(
+    person,
+  )
+  const live = liveOf(kitsu)
+  const all = simklScene(
+    {},
+    {
+      ...live,
+      read: (...args) => {
+        const { does } = during
+        during.does = () => {}
+        does()
+        return live.read!(...args)
+      },
+    },
+  )
+  return { ...all, kitsu, during }
+}
+
+test.each(['here', 'on the second service'])(
+  'a film listed %s and seen on Simkl meanwhile stays seen there',
+  async (where) => {
+    const { kitsu, during, site, sync, run, there, asks } = whileRead()
+    await sync(2)
+    if (where === 'here') await run(watchlistAdd({ person, film }))
+    else
+      kitsu.does(person, {
+        change: 'state',
+        title,
+        state: 'planned',
+        at: '2026-11-19T10:00:00Z',
+      })
+    during.does = () => {
+      site.put(seenFilm)
+    }
+    await sync()
+    expect(there()?.status).toBe('completed')
+    await sync(2)
+    expect(there()?.status).toBe('completed')
+    expect(await run(personSeenOf({ person, films: [film] }))).toHaveProperty(
+      film,
+    )
+    expect(await asks()).toEqual(SETTLED)
+  },
+)
+
+test('listing films costs one question more in the sync that sends them', async () => {
+  const { site, sync, run, asks, there } = simklScene()
+  await sync(2)
+  for (const id of FILMS.slice(0, 3))
+    await run(watchlistAdd({ person, film: id }))
+  expect(await asks()).toEqual([...SETTLED, ...SETTLED])
+  expect(FILMS.slice(0, 3).map((id) => there(id)?.status)).toEqual(
+    Array.from({ length: 3 }, () => 'plantowatch'),
+  )
+  site.asked.length = 0
+  await sync()
+  expect(await asks()).toEqual(SETTLED)
+})
+
+test('a film waits to be listed while Simkl does not say whether it moved', async () => {
+  const { site, sync, run, there } = simklScene()
+  await sync(2)
+  await run(watchlistAdd({ person, film }))
+  const real = () => SimklSite.prototype.activities.call(site)
+  let asked = 0
+  const said = vi
+    .spyOn(site, 'activities')
+    .mockImplementation(() => (++asked > 1 ? ({} as never) : real()))
+  await sync()
+  expect([asked, there()]).toEqual([2, undefined])
+  said.mockImplementation(() => real())
+  await sync()
+  expect(there()?.status).toBe('plantowatch')
+})
+
+test.each(['a new Nota', 'a new watch'])(
+  '%s on Simkl is not taken for the one that leaves',
+  async (what) => {
+    const { kitsu, during, site, sync, there } = whileRead()
+    site.put({ ...seenFilm, rating: 8, ratedAt: at })
+    await sync(2)
+    kitsu.does(
+      person,
+      { change: 'unwatched', title },
+      { change: 'unrated', title },
+    )
+    during.does = () => {
+      if (what === 'a new Nota') site.rate(77, 10)
+      else site.put({ ...there()!, watchedAt: '2026-11-20T09:00:00Z' })
+    }
+    await sync()
+    expect(there()).toMatchObject(
+      what === 'a new Nota'
+        ? { status: 'completed', rating: 10 }
+        : { status: 'completed', watchedAt: '2026-11-20T09:00:00Z' },
+    )
+  },
+)
+
+test('what is kept back is not read again for a change of another title', async () => {
+  const { site, run, asks, there } = await listedWithNota(false)
+  expect(await asks()).toEqual(SETTLED)
+  // The Finder sends one, and she takes another out there.
+  await run(personSeen({ person, film: FILMS[1]!, watched: '2026-10-02' }))
+  await asks()
+  const since = expect.stringMatching('^/sync/all-items/movies.*since$')
+  expect(await asks()).toEqual([...SETTLED, since])
+  site.put({ ...seenFilm, simkl: 78, ids: { imdb: FILMS[2]! } })
+  await asks()
+  site.remove(78)
+  expect(await asks()).toEqual([
+    ...SETTLED,
+    '/sync/all-items?extended=simkl_ids_only',
+  ])
+  expect(there()).toMatchObject({ status: 'completed', rating: 8 })
+  // Its own change still lets it go.
+  site.rate(77, null)
+  await asks()
+  expect(there()).toMatchObject({ status: 'plantowatch' })
 })
 
 // Smaller

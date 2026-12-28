@@ -84,15 +84,19 @@ import {
 import {
   asIs,
   fitted,
+  isNew,
+  isOne,
   isWide,
   leftThere,
   onlyThat,
   shares,
   toldAll,
+  touches,
   type Due,
   type Going,
   type Left,
   type Names,
+  type Taken,
 } from './service-entry.ts'
 import { readAndBring, reloadFacts } from './service-sync.ts'
 import {
@@ -441,6 +445,8 @@ const entriesGoing = Effect.fnUntraced(function* (
   due: readonly Due[],
   is: Known,
   read: ServiceRead | null,
+  /** Where that read started. */
+  since: string | null,
   {
     ledger,
     places,
@@ -470,16 +476,30 @@ const entriesGoing = Effect.fnUntraced(function* (
     else if (row.value !== null) loose.add(`${row.field} ${holder}`)
   }
   const byEntry = Map.groupBy(rows, entryOf)
-  const taken = due.flatMap(({ row: { field, value }, title }) =>
-    value === null || field === 'state' ? [{ field, title }] : [],
-  )
-  // What was kept back stays so while nothing moved there: her whole list would
-  // say the same again. It saves that question, and no removal goes by it.
+  const takenOf = ({ row, title }: Due): Taken => ({
+    field: row.field,
+    title,
+    seen: { value: row.observed[id] ?? null, at: row.dates?.[id] },
+  })
+  const taken = due
+    .filter(({ row }) => row.value === null || row.field === 'state')
+    .map(takenOf)
+  // What was kept back stays so while nothing of it moved there: her whole list
+  // would say the same again. It saves that question, and no removal goes by it.
   const at = read?.cursor ? digest(read.cursor) : null
   const before = is.limits.withheld
-  const known = new Map(
-    at !== null && before?.at === at ? Object.entries(before.left) : [],
-  )
+  const known = new Map(Object.entries(before?.left ?? {}))
+  const remembered = (what: string, names: Names) =>
+    at !== null &&
+    (before?.at === at ||
+      // Or the changes since then, all of them, say nothing of the title. One
+      // it did not tell of may be told by the next whole list.
+      (since !== null &&
+        known.get(what) &&
+        before?.at === digest(since) &&
+        !touches(read!, names, base)))
+      ? known.get(what)
+      : undefined
   // A list of changes says nothing of most titles, and what goes for good goes
   // only by what is there now. Her whole list is asked once.
   let now = read
@@ -503,14 +523,15 @@ const entriesGoing = Effect.fnUntraced(function* (
       ]),
     )
     if (!asked && !(now && names.every((name) => toldAll(now!, name)))) {
-      const left = known.get(what)
+      const left = remembered(what, names)
       if (left !== undefined) return { what, left, kept: true }
       yield* askAll()
     }
     return { what, left: leftThere(now, names, taken), kept: false }
   })
   /** What goes, by what the service told until now. `proofs` are the cursors
-   * of the reads that let a removal of a whole title go. */
+   * of the reads that let a removal of a whole title go, or a film be listed:
+   * out of `completed`, it would lose its watch. */
   const decided = Effect.fnUntraced(function* () {
     const going: Going[] = []
     const whole = new Set<Going>()
@@ -547,16 +568,6 @@ const entriesGoing = Effect.fnUntraced(function* (
               : { id: holder, kind: title.kind === 'film' ? 'film' : 'show' },
         })
       }
-      // A film the service never had has no watch to lose.
-      const there =
-        listed || all.some((one) => one.row.observed[id] ?? one.row.sent?.[id])
-      const wide = ({ change }: Going) =>
-        isWide(change) && (there || change.change !== 'state')
-      const goes = plan()
-      if (!goes.some(wide)) {
-        going.push(...goes)
-        continue
-      }
       // It may have the title by other numbers than the ones it goes with.
       const names = [
         title,
@@ -565,6 +576,24 @@ const entriesGoing = Effect.fnUntraced(function* (
           ids,
         })),
       ]
+      // A film the service never had has no watch to lose, unless she has just
+      // put it there.
+      const there =
+        listed ||
+        all.some((one) => one.row.observed[id] ?? one.row.sent?.[id]) ||
+        now?.changes.some((change) => isOne(change.title, names))
+      const wide = ({ change }: Going) =>
+        isWide(change) && (there || change.change !== 'state')
+      const goes = plan()
+      if (!goes.some(wide)) {
+        for (const one of goes)
+          if (service.read && isWide(one.change)) {
+            whole.add(one)
+            proofs.add((now ?? read)?.cursor ?? null)
+          }
+        going.push(...goes)
+        continue
+      }
       const { what, left, kept } = yield* leftOf(names)
       if (!kept && left && !Object.values(left).some((is) => is)) {
         proofs.add(now!.cursor)
@@ -582,7 +611,19 @@ const entriesGoing = Effect.fnUntraced(function* (
       }
       // A read that failed says nothing, and is made again.
       if (kept || now !== null) withheld[what] = left
-      going.push(...(left ? plan(left) : goes).filter((one) => !wide(one)))
+      const news = kept ? null : now
+      going.push(
+        ...(left ? plan(left) : goes).filter(
+          (one) =>
+            !wide(one) &&
+            // Nor does one that would clear what she has just put there.
+            !(
+              news &&
+              one.told.value === null &&
+              isNew(takenOf(one), news, names)
+            ),
+        ),
+      )
     }
     return { going, whole, proofs, withheld }
   })
@@ -712,9 +753,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   const ready: Account[] = []
   /** What each service told in this run. */
   const told = new Map<ServiceId, ServiceRead>()
+  const started = new Map<ServiceId, string | null>()
   for (const account of accounts) {
     const { service, lease, previous } = account
     const { read } = service
+    started.set(service.id, previous.cursor)
     if (!read) {
       ready.push(account)
       continue
@@ -947,6 +990,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         due,
         is,
         told.get(id) ?? null,
+        started.get(id) ?? null,
         {
           ledger,
           places,

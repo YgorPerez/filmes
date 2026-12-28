@@ -162,7 +162,7 @@ const second = (at: string) =>
   Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
 
 /** Whether an account dates a value otherwise than it did. */
-const redated = (known: string | null | undefined, at: string | null) =>
+export const redated = (known: string | null | undefined, at: string | null) =>
   known !== undefined &&
   at !== null &&
   (known === null || second(known) !== second(at))

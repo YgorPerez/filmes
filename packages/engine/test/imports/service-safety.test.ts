@@ -471,11 +471,13 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
       const how = fail && fail[Math.floor(random() * 2)]!
       log.push(how ? `${name} (${how})` : name)
       const before = [await here(), there(), onKitsu()] as const
+      let did = true
       try {
         await steps[name]!()
       } catch (error) {
         // The Finder refuses some, such as a film seen twice.
         refusals.push(String(error))
+        did = false
       }
       expect(
         refusals.filter((one) => !/"code":"(?!internal)/.test(one)),
@@ -502,15 +504,17 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
             if (simkl && !had.has(fact)) hers.add(fact)
           }
       }
+      // The Finder goes on showing it while a service has a copy.
+      if (did && name === 'unsees the film')
+        for (const fact of ['film', `nota ${film}`]) {
+          out.add(fact)
+          justOut.add(fact)
+        }
       // What takes a whole title out is where it may cost her something.
       const unlists = name.endsWith('unlists the show')
       if (unlists || random() < 0.3) {
-        // A film listed here for the first time goes there with no question
-        // before it, so one she sees there in those seconds is not covered.
-        const may = onSimkl.filter((one) =>
-          unlists
-            ? /episode|rates the show/.test(one)
-            : site.find({ imdb: film }) || !one.includes('film'),
+        const may = onSimkl.filter(
+          (one) => !unlists || /episode|rates the show/.test(one),
         )
         const during = may[Math.floor(random() * may.length)]!
         log.push(`(meanwhile) ${during}`)
