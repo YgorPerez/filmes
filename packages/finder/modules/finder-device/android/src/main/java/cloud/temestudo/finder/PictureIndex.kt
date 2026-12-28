@@ -111,7 +111,7 @@ private class PictureIndex(subtitles: SubtitleParser.Factory, flags: Int) : Matr
         const val TRACK_NUMBER = 0xD7
         const val TRACK_TYPE = 0x83
         const val VIDEO = 1L
-        const val CUES = 0x1C53BB6B
+        const val CUES = 0x1C53_BB6B
         const val CUE_POINT = 0xBB
         const val CUE_TIME = 0xB3
         const val CUE_POSITIONS = 0xB7
