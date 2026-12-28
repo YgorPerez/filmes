@@ -34,6 +34,8 @@ internal enum class LeftFile(val code: String, val words: String) {
             is AlternativeFailure -> when {
                 error.code.startsWith("network_") || error.code in SILENT -> NO_ANSWER
                 error.code == "app_error" -> UNKNOWN
+                // The debrid only took too long with it (#4669).
+                error.code == "file_stalled" -> LATE
                 else -> REFUSED
             }
             is FileBeside.Silent -> NO_ANSWER
