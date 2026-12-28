@@ -332,11 +332,12 @@ export type Ranking = {
   /** The one height she picked for this title (#3652): its files lead, then
    * the next heights down, then the ones above it, up to `cap`. */
   exactQuality?: number
-  /** She picked `exactQuality` for this very play, whatever language it has:
-   * every file of it goes before the next height down, and the ones above go
-   * up from it. A height kept from another play goes down before it leaves her
-   * language. */
+  /** She picked `exactQuality` for this very play: the ones above it go up from
+   * it. A height kept from another play has no order among those. */
   anyAudio?: boolean
+  /** The client asks in `audio` for the language of a row marked "só em" (#4669).
+   * An older one only picks the height. */
+  marksAudio?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -913,12 +914,12 @@ const playsWithout = (s: Ranked, ranking: Ranking) =>
     : s.selfSufficient === true || playsHere(s, ranking)
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
- * at the exact quality she picked for this play it may be in another language,
- * and with no quality picked 720p will do. Better ones that come later join the
+ * an older client picks a quality in any language, and with no quality picked
+ * 720p will do. Better ones that come later join the
  * list. */
 export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { exactQuality, pickedQuality, anyAudio } = ranking
-  if (exactQuality !== undefined && anyAudio)
+  const { exactQuality, pickedQuality, anyAudio, marksAudio } = ranking
+  if (exactQuality !== undefined && anyAudio && !marksAudio)
     return (
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
     )
@@ -1283,8 +1284,9 @@ export const groupOf = (
   exact: number,
 ) => (resolution > exact ? Infinity : exact - resolution)
 
-/** Which group of `rankExact` the file is in: none without a quality. Above
- * one she picked for this very play the nearest height goes first (#4669). */
+/** Which group of `rankExact` the file is in: none without a quality. Her
+ * language is spent before any other. Above a quality she picked for this very
+ * play the nearest height goes first (#4669). */
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
   const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
@@ -1292,18 +1294,36 @@ const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
     !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked),
   )
   const down = groupOf(s, exact)
-  if (!anyAudio) return [other, down]
-  return down === Infinity ? [0, down, s.resolution!] : [0, down]
+  return [other, down, anyAudio && down === Infinity ? s.resolution! : 0]
+}
+
+/** Whether an older client picked a quality that is only in another language:
+ * it cannot say which, and gets that height first, as the row it picked said. */
+function onlyInAnother(streams: readonly Stream[], asked: Ranking) {
+  const { exactQuality, anyAudio, marksAudio, ...rest } = asked
+  return (
+    anyAudio === true &&
+    !marksAudio &&
+    !streams.some(
+      (s) =>
+        s.resolution === exactQuality &&
+        exactPlace(s, asked)[0] === 0 &&
+        arrivalOf(s, rest) !== 'never',
+    )
+  )
 }
 
 /** The files at the exact quality she picked, then the next ones down, then
- * the ones above (#3652), each group in the usual order. As in any play, what the
+ * the ones above (#3652), in her language and then in the others, each group in
+ * the usual order. As in any play, what the
  * debrid has to fetch first and what does not play here go to the end. */
 function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { exactQuality: exact = 0, ...asked } = picked
   const groups = new Map<string, { place: number[]; streams: Stream[] }>()
+  const heightFirst = onlyInAnother(streams, picked)
   for (const s of streams) {
     const place = exactPlace(s, picked)
+    if (heightFirst && s.resolution === exact) place[0] = -1
     const key = place.join()
     const group = groups.get(key) ?? { place, streams: [] }
     group.streams.push(s)
@@ -1315,7 +1335,7 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       const [, down = 0] = place
       // All that is asked of a group is its own height. The ones above a kept
       // quality are one group, which has none.
-      const height = down === Infinity ? place.at(2) : exact - down
+      const height = down === Infinity ? place.at(2) || undefined : exact - down
       return { place, streams, height }
     })
     .filter(({ height = 0 }) => height <= cap)

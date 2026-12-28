@@ -14,8 +14,11 @@ type Body = {
   list?: boolean
   exactQuality?: number
   anyAudio?: boolean
+  marksAudio?: boolean
+  audio?: string
   expectedFile?: string
   maxResolution?: number
+  acceptedAudio?: string[]
   requestedAudio?: string
   from: number
   manual?: boolean
@@ -61,15 +64,22 @@ async function codes() {
   return reported.map(({ code, file }) => [code, file?.id])
 }
 
-/** As the server: the quality asked for, the ones below, then above, up to
- * what Ajustes allows. */
-function ranked({ exactQuality: exact, maxResolution: cap = 2160 }: Body) {
+/** As the server: the language asked for before any other, and in each the
+ * quality asked for, the ones below, then above, up to what Ajustes allows. */
+function ranked(body: Body) {
+  const { exactQuality: exact, maxResolution: cap = 2160 } = body
+  const { requestedAudio, acceptedAudio } = body
+  const only = requestedAudio ? [requestedAudio] : acceptedAudio
   if (!exact) return files
+  const away = ({ audio }: File) => Number(audio[0] !== body.audio)
   const place = ({ resolution }: File) =>
     resolution > exact ? 9999 + resolution : exact - resolution
   return files
-    .filter(({ resolution }) => resolution <= cap)
-    .toSorted((a, b) => place(a) - place(b))
+    .filter(
+      ({ resolution, audio }) =>
+        resolution <= cap && (!only || only.includes(audio[0]!)),
+    )
+    .toSorted((a, b) => away(a) - away(b) || place(a) - place(b))
 }
 function wanted(body: Body) {
   if (body.manual) return files[body.from]
@@ -566,6 +576,210 @@ it('once both copies of 720p break as they play, 1080p goes on and it is said', 
   expect(marked(player())).toBe('1080p')
   expect(kept()).toBe(720)
 })
+
+/** Each language in each height, but for what `without` names. The film plays
+ * in English, though she asks for Portuguese. */
+const inEach = (languages: string[], without: string[] = []) =>
+  languages
+    .flatMap((audio) => [1080, 2160, 720, 480].map((height) => [audio, height]))
+    .filter(([audio, height]) => !without.includes(`${audio}-${height}`))
+    .map(([audio, height], index) =>
+      file(index + 1, 'abcdefghijkl'[index]!, Number(height), [String(audio)]),
+    )
+const nameOf = (id?: string) => {
+  const found = files.find(({ fileId }) => fileId === id)
+  return found && `${found.audio[0]}-${found.resolution}`
+}
+const LIMITED = {
+  onlyAudioLanguages: true,
+  audioLanguages: ['pt-BR', 'de'],
+}
+function watch(profile: object = {}, more: Partial<FilmPlayerProps> = {}) {
+  const { result } = renderHook(() =>
+    usePlayer(
+      { ...props, ...more, profile: { ...props.profile, ...profile } },
+      () => {},
+    ),
+  )
+  const player = () => result.current
+  const takes = () => act(async () => player().replacement?.check(element(40)))
+  return {
+    player,
+    plays: () => nameOf(player().source?.fileId),
+    open: async () => {
+      await act(() => player().play(0))
+      await act(async () => player().recovered())
+    },
+    /** A tap on the row of `height`, as the panel sends it. */
+    row: async (height: number) => {
+      const group = qualityGroup(
+        player(),
+        player().source,
+        (...picked) => void player().chooseQuality(...picked),
+      )
+      const note = group.choices.find((c) => c.value === String(height))?.note
+      await act(async () => group.choose(String(height)))
+      await takes()
+      return note
+    },
+    voice: async (name: string) => {
+      const next = files.find(({ audio }) => audio[0] === name)!.next
+      await act(async () => void player().chooseSource(next, name))
+      await takes()
+    },
+    /** What plays, and then what takes over each time it breaks. */
+    untilNothing: async () => {
+      const played: (string | undefined)[] = []
+      while (!player().failure && played.length < 14) {
+        played.push(nameOf(player().source!.fileId))
+        await act(async () => player().recovered())
+        await act(async () => void player().play(player().source!.next, true))
+      }
+      return played
+    },
+  }
+}
+
+// "Sempre priorize o áudio" (#4669).
+it.each([
+  {
+    who: 'every language',
+    profile: {},
+    order: [
+      'pt-BR-720',
+      'pt-BR-480',
+      'pt-BR-1080',
+      'pt-BR-2160',
+      'en-720',
+      'en-480',
+      'en-1080',
+      'en-2160',
+    ],
+  },
+  {
+    who: 'Ajustes at 1080p',
+    profile: { maxResolution: 1080 },
+    order: [
+      'pt-BR-720',
+      'pt-BR-480',
+      'pt-BR-1080',
+      'en-720',
+      'en-480',
+      'en-1080',
+    ],
+  },
+  {
+    who: '"Só estes" in hers',
+    profile: LIMITED,
+    order: ['pt-BR-720', 'pt-BR-480', 'pt-BR-1080', 'pt-BR-2160'],
+  },
+])(
+  'a picked quality goes down and up in the language she asks for before another, though that one played: $who',
+  async ({ profile, order }) => {
+    files = inEach(['en', 'pt-BR'])
+    const { open, plays, row, untilNothing } = watch(profile)
+    await open()
+    expect(plays()).toBe('en-1080')
+    asked = []
+    expect(await row(720)).toBe('a confirmar')
+    expect(await untilNothing()).toEqual(order)
+    const only = 'onlyAudioLanguages' in profile
+    // The question of "Só estes" at the end picks no quality.
+    for (const body of asked.filter((body) => body.exactQuality)) {
+      expect(body).toMatchObject({ audio: 'pt-BR', marksAudio: true })
+      expect(body.requestedAudio).toBeUndefined()
+      // An ordinary row never brings another language into "Só estes".
+      expect(body.acceptedAudio).toEqual(
+        only && !body.manual ? ['pt-BR', 'de'] : undefined,
+      )
+    }
+  },
+)
+
+it.each([{}, { ...LIMITED, audioLanguages: ['pt-BR'] }])(
+  'the voice she picked by hand is the only one that plays after she picks a quality, one outside "Só estes" too: %o',
+  async (profile) => {
+    files = inEach(['pt-BR', 'en', 'de'], ['de-2160'])
+    const { open, plays, voice, row, untilNothing, player } = watch(profile)
+    await open()
+    await voice('de')
+    expect(plays()).toBe('de-1080')
+    asked = []
+    await row(720)
+    expect(await untilNothing()).toEqual(['de-720', 'de-480', 'de-1080'])
+    for (const body of asked) {
+      expect(body).toMatchObject({ requestedAudio: 'de', exactQuality: 720 })
+      expect(body.acceptedAudio).toBeUndefined()
+    }
+    expect(player().failure).toBeDefined()
+    expect(player().failure?.languages).toBeUndefined()
+  },
+)
+
+it('with nothing left in the voice she picked the film stays, and it is said', async () => {
+  files = inEach(['pt-BR', 'de'], ['de-2160', 'de-480'])
+  const { open, plays, voice, row, player } = watch()
+  await open()
+  await voice('de')
+  refused = new Set(
+    files.filter((f) => nameOf(f.fileId) === 'de-720').map((f) => f.fileId),
+  )
+  await row(720)
+  expect(plays()).toBe('de-1080')
+  expect(player().pick?.told.notice).toBe('720p não abriu. Continua em 1080p.')
+})
+
+// "Usar inglês só nessa reprodução e manter a preferência por alemão" (#4669).
+it.each([undefined, 'de'])(
+  'a row marked "só em inglês" is for that playback alone, after a voice she picked too (%s)',
+  async (picked) => {
+    files = inEach(['pt-BR', 'en', 'de'], ['pt-BR-720', 'de-720'])
+    const first = watch(LIMITED)
+    await first.open()
+    if (picked) await first.voice(picked)
+    asked = []
+    expect(await first.row(720)).toBe('só em inglês · a confirmar')
+    expect(first.plays()).toBe('en-720')
+    // English goes on being the first one.
+    await act(async () => first.player().recovered())
+    await act(
+      async () => void first.player().play(first.player().source!.next, true),
+    )
+    expect(first.plays()).toBe('en-480')
+    for (const body of asked) {
+      expect(body.audio).toBe('en')
+      expect(body.requestedAudio).toBeUndefined()
+      expect(body.acceptedAudio).toEqual(
+        body.manual ? undefined : ['en', 'pt-BR', 'de'],
+      )
+    }
+    // An ordinary row goes back to the voice she picked, or to hers.
+    await first.row(1080)
+    expect(first.plays()).toBe((picked ?? 'pt-BR') + '-1080')
+    await first.row(720)
+    await act(async () => first.player().leave())
+    cleanup()
+    const again = { film: props.film }
+    const episode = {
+      episodeId: 'tt9000601',
+      season: 1,
+      episode: 2,
+      code: 'T1E2',
+    }
+    for (const more of [again, { episode }, { film: 'tt9000777' }]) {
+      const next = watch(LIMITED, more as Partial<FilmPlayerProps>)
+      asked = []
+      await next.open()
+      expect(next.plays()).toMatch(/^pt-BR/)
+      expect(asked[0]).toMatchObject({
+        audio: 'pt-BR',
+        acceptedAudio: ['pt-BR', 'de'],
+      })
+      expect(asked[0]).not.toHaveProperty('marksAudio')
+      cleanup()
+    }
+  },
+)
 
 it('copies that do not play here are spent: with only those left at the pick and below it, the one above plays', async () => {
   const dead = { unplayable: true } as const

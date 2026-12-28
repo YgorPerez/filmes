@@ -388,7 +388,7 @@ O caminho do próprio Finder por onde a página lê um arquivo que o servidor de
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
 **Qualidade escolhida** [picked quality, `exactQuality`]:
-A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
+A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Ela é procurada toda no idioma pedido antes de outro (#4669). [`anyAudio`] diz que ela a escolheu nesta mesma reprodução, e [`marksAudio`] que o cliente diz em `audio` o idioma de uma linha "só em", que vale só nela. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
 **Prova da qualidade** [quality proof, `QualityProof`; cópia esgotada [`spent`]]:

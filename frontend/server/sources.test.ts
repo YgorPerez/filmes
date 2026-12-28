@@ -1505,15 +1505,15 @@ const everyHeight = [
   { name: '480p', title: 'Film 🇩🇪 👤 5', file: 'de-480.mkv' },
 ]
 
-test('The exact quality she picks leads in every language, hers first, then the next one down, and the higher ones last', async () => {
+test('The exact quality she picks leads in her language, then the next one down, then the higher ones, and only then another language', async () => {
   const picked = { ...app, exactQuality: 1080, anyAudio: true }
   const expected = [
     'de-1080.mkv',
-    'en-1080.mkv',
     'de-720.mkv',
-    'en-720.mkv',
     'de-480.mkv',
     'de-2160.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
   ]
   expect(await ranking(everyHeight, picked)).toEqual(expected)
   // Neither what the debrid holds nor a phone's taste for 1080p passes it.
@@ -1521,16 +1521,65 @@ test('The exact quality she picks leads in every language, hers first, then the 
   const phone = { ...picked, device: 'phone' as const, exactQuality: 720 }
   expect(await ranking(everyHeight, phone, [hashOf(1)])).toEqual([
     'de-720.mkv',
-    'en-720.mkv',
     'de-480.mkv',
     'de-1080.mkv',
-    'en-1080.mkv',
     'de-2160.mkv',
+    'en-720.mkv',
+    'en-1080.mkv',
   ])
   // Never above her ceiling.
   expect(
     await ranking(everyHeight, { ...picked, exactQuality: 720, cap: 720 }),
-  ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
+  ).toEqual(['de-720.mkv', 'de-480.mkv', 'en-720.mkv'])
+})
+
+// "Sempre priorize o áudio" (#4669): the preferred language is spent before
+// another has its turn, and each goes down before it goes up.
+test('A quality she picked goes down and then up in her language, and then the same way in another one', async () => {
+  const heights = { '4k': '2160p', '1080p': '', '720p': '', '480p': '' }
+  const every = [
+    ['🇬🇧', 'en'],
+    ['🇩🇪', 'de'],
+  ].flatMap(([flag, code]) =>
+    Object.entries(heights).map(([name, says]) => ({
+      name,
+      title: `Film ${says} ${flag} 👤 9`,
+      file: `${code}-${name}.mkv`,
+    })),
+  )
+  const pick = { ...app, exactQuality: 720, anyAudio: true, marksAudio: true }
+  const inEach = (heights: string[]) =>
+    ['de', 'en'].flatMap((code) => heights.map((h) => `${code}-${h}.mkv`))
+  const order = inEach(['720p', '480p', '1080p', '4k'])
+  expect(await ranking(every, pick)).toEqual(order)
+  // What the debrid holds of the other language does not pass it.
+  expect(await ranking(every, pick, [hashOf(2)])).toEqual(order)
+  expect(await ranking(every, { ...pick, cap: 1080 })).toEqual(
+    inEach(['720p', '480p', '1080p']),
+  )
+  // And the other way round once English is asked for.
+  expect(await ranking(every, { ...pick, requestedAudio: 'en' })).toEqual([
+    ...order.slice(4),
+    ...order.slice(0, 4),
+  ])
+})
+
+// An app from before #4669 picks a row marked "só em inglês" and names no
+// language: what it says is the height.
+test('A quality that is only in another language leads for an app that cannot say which, and not for one that can', async () => {
+  const only = everyHeight.filter(({ file }) => file !== 'de-1080.mkv')
+  const picked = { ...app, exactQuality: 1080, anyAudio: true }
+  const hers = ['de-720.mkv', 'de-480.mkv', 'de-2160.mkv']
+  expect(await ranking(only, picked)).toEqual([
+    'en-1080.mkv',
+    ...hers,
+    'en-720.mkv',
+  ])
+  expect(await ranking(only, { ...picked, marksAudio: true })).toEqual([
+    ...hers,
+    'en-1080.mkv',
+    'en-720.mkv',
+  ])
 })
 
 // Of two copies of the quality she picked, the one the browser opens by itself
@@ -1575,8 +1624,7 @@ test('Above a quality she picked for this play the nearest one comes first, and 
   ]
   const kept = { ...app, exactQuality: 720 }
   const picked = { ...kept, anyAudio: true }
-  // A 1080p in another language goes before a 4K in hers.
-  const nearest = ['de-480.mkv', 'de-1080.mkv', 'en-1080.mkv', 'de-2160.mkv']
+  const nearest = ['de-480.mkv', 'de-1080.mkv', 'de-2160.mkv', 'en-1080.mkv']
   expect(await ranking(above, picked)).toEqual(nearest)
   // The one the debrid holds does not pass it.
   expect(await ranking(above, picked, [hashOf(0)])).toEqual(nearest)

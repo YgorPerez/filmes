@@ -81,7 +81,7 @@ export function playbackLists(state: Playback, remote: Remote) {
         value === 0
           ? 'Desligada'
           : choiceName(label, value, names[index], names),
-      note: notes[index],
+      note: notes[index] || undefined,
       selected: value === selected,
       run: () => remote.command(state, type, value),
     })),
@@ -111,7 +111,7 @@ export function playbackLists(state: Playback, remote: Remote) {
       state.qualities,
       state.qualities?.map(resolutionLabel),
       state.quality,
-      state.qualityProofs?.map((proof) => PROOF_WORDS[proof]),
+      state.qualities?.map((_, at) => qualityNote(state, at)),
     ),
     list(
       'source',
@@ -122,6 +122,17 @@ export function playbackLists(state: Playback, remote: Remote) {
       state.source,
     ),
   ].filter(({ options }) => options.length > 0)
+}
+
+/** What the row of a quality says under it, as in the player. */
+function qualityNote(
+  { qualityNotes = [], qualityProofs = [] }: Playback,
+  at: number,
+) {
+  const proof = qualityProofs[at]
+  return [qualityNotes[at], proof && PROOF_WORDS[proof]]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** The skip the TV's player offers now: none while the next episode counts

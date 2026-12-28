@@ -78,7 +78,13 @@ export function usePanel({ panel, show }: Wait, opening = false) {
 
 type Playing = Pick<
   ReturnType<typeof usePlayer>,
-  'pickedQuality' | 'pick' | 'ceiling' | 'viewing' | 'audioResults' | 'copies'
+  | 'pickedQuality'
+  | 'pick'
+  | 'ceiling'
+  | 'viewing'
+  | 'voice'
+  | 'audioResults'
+  | 'copies'
 >
 
 /** What a panel's button says besides its name. */
@@ -141,9 +147,9 @@ function copiesNow(
 /** Qualidade (#3652): Automática, then each quality that plays here; before
  * the title has a list, what she can ask for. */
 export function qualityGroup(
-  { pickedQuality, ceiling, viewing, audioResults, copies }: Playing,
+  { pickedQuality, ceiling, viewing, voice, audioResults, copies }: Playing,
   source: ListedSources | undefined,
-  choose: (quality?: number, foreign?: boolean) => void,
+  choose: (quality?: number, language?: string) => void,
 ): PanelGroup {
   const details = source?.sourceDetails ?? []
   const lines = details.length
@@ -153,7 +159,8 @@ export function qualityGroup(
         picked: pickedQuality,
         ...copiesNow(details, copies, audioResults),
         ceiling,
-        languages: [viewing.audio],
+        // What she asks for: the voice she picked, else the profile's.
+        languages: [voice ?? viewing.audio],
         original: source?.originalAudio,
       })
     : openingQualities(ceiling)
@@ -170,8 +177,7 @@ export function qualityGroup(
     choose(value) {
       if (value === AUTOMATIC) return choose()
       const line = lines.find((l) => String(l.quality) === value)
-      // The one note of a quality is the language it has instead of hers.
-      choose(line?.quality, line?.note !== undefined)
+      choose(line?.quality, line?.language)
     },
   }
 }

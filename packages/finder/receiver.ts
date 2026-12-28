@@ -85,6 +85,7 @@ export type PlayerReport =
       qualities?: number[]
       quality?: number
       qualityProofs?: Playback['qualityProofs']
+      qualityNotes?: string[]
       sources?: number[]
       sourceNames?: string[]
       source?: number

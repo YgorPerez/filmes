@@ -819,6 +819,13 @@ test('both copies of 720p fail on Cast: 1080p is not asked for, and the film goe
   })
 })
 
+const NEXT_ONE = {
+  episode: 'tt9000602',
+  season: 1,
+  number: 2,
+  code: 'T1E2',
+  title: 'Parte 2',
+}
 type Row = {
   fileId: string
   resolution: number
@@ -827,11 +834,15 @@ type Row = {
 }
 /** The film at 147 s in the first of `rows`, on a receiver that plays none of
  * the files in `dead`. The server opens none in `refused`, and ranks the rest as
- * `sources.ts` does: in the order of the list, or from a quality down and then
- * up. */
+ * `sources.ts` does: in the order of the list, or the language asked for before
+ * any other, and in each from a quality down and then up. */
 async function castFrom(
   rows: Row[],
   film?: Parameters<typeof castTv>[0]['film'],
+  playbackProfile?: Partial<typeof tastes> & {
+    onlyAudioLanguages?: boolean
+    audioLanguages?: string[]
+  },
 ) {
   const refused = new Set<string>()
   /** After how long each one fails; without it, at the end of its time. */
@@ -848,19 +859,40 @@ async function castFrom(
     const picked = body.exactQuality as number | undefined
     const place = (height: number) =>
       !picked ? 0 : height > picked ? 9999 + height : picked - height
+    const accepted = body.acceptedAudio as string[] | undefined
+    const only = body.requestedAudio ? [body.requestedAudio] : accepted
+    const away = ([audio]: string[]) =>
+      Number(picked && body.audio !== 'original' && audio !== body.audio)
     return listing
       .filter(
         ({ fileId, next, resolution, audio }) =>
           next > Number(body.from) &&
           !gone.has(fileId) &&
           resolution <= Number(body.maxResolution) &&
-          (!body.requestedAudio || audio[0] === body.requestedAudio),
+          (!only || only.includes(audio[0]!)),
       )
-      .sort((a, b) => place(a.resolution) - place(b.resolution))
+      .sort(
+        (a, b) =>
+          away(a.audio) - away(b.audio) ||
+          place(a.resolution) - place(b.resolution),
+      )
       .find(({ fileId }) => !refused.has(fileId))
   }
   const receiver = chromecast(
     {
+      ...(playbackProfile && {
+        receber: () => ({
+          household: 'casa-do-bruno',
+          playback: true,
+          profiles: [
+            {
+              person: 'bruno',
+              name: 'Bruno',
+              playbackProfile: { ...tastes, ...playbackProfile },
+            },
+          ],
+        }),
+      }),
       resolver: (body) => {
         const file = openedBy(body)
         if (!file || refused.has(file.fileId)) return 404
@@ -870,6 +902,7 @@ async function castFrom(
           fileId: file.fileId,
           sourceDetails: listing,
           ...(film ? { download: 'private' } : { converts: false }),
+          ...(body.successor === true && { nextEpisode: NEXT_ONE }),
         }
       },
       conversao: () => ({}),
@@ -900,6 +933,10 @@ async function castFrom(
     refused,
     dead,
     says,
+    picksVoice: (name: string) => {
+      const names = last('state')!.audioNames as string[]
+      return says('audio', names.indexOf(name) + 1)
+    },
     plays: () => video.url.at(-1),
     state: () => last('state')!,
     breaks: async () => {
@@ -1189,7 +1226,6 @@ test('a film that does not come back gives way to the quality below, from its pl
   expect(asks().at(-1)).toEqual({
     exactQuality: 720,
     anyAudio: true,
-    requestedAudio: 'en',
     from: 0,
     failedFiles: ['b', 'c', 'd', 'a'],
   })
@@ -1288,7 +1324,6 @@ test('a picked quality that breaks on Cast goes to its other copy, then down, an
   const held = {
     exactQuality: 720,
     anyAudio: true,
-    requestedAudio: 'en',
     from: 0,
   }
   await breaks()
@@ -1321,33 +1356,189 @@ test('a picked quality that breaks on Cast goes to its other copy, then down, an
   })
 })
 
-test('after a picked quality breaks on Cast her voice goes before another, and a source she picks ends it', async () => {
-  const rows = [
-    FULL,
-    B!,
-    { fileId: 'x', resolution: 480, audio: 'de' },
-    { fileId: 'y', resolution: 1080 },
-  ]
-  const { says, breaks, plays, asks } = await castFrom(rows)
-  await says('quality', 720)
-  await breaks()
-  expect(plays()).toBe('a')
-  await breaks()
-  expect(plays()).toBe('y')
-  await breaks()
-  // Only then any other: the server says whether it may start.
-  expect(plays()).toBe('x')
-  expect(asks().slice(-2)).toMatchObject([
-    { requestedAudio: 'en', failedFiles: ['b', 'a', 'y'] },
-    { exactQuality: 720, failedFiles: ['b', 'a', 'y'] },
-  ])
-  expect(asks().at(-1)).not.toHaveProperty('requestedAudio')
+const VOICES = [
+  FULL,
+  B!,
+  { fileId: 'x', resolution: 480, audio: 'de' },
+  { fileId: 'y', resolution: 480 },
+]
+/** A language and a height in each name. The film plays in English, though she
+ * asks for German. */
+const inLanguage = (...names: string[]): Row[] =>
+  names.map((name) => {
+    const [audio, height] = name.split('-')
+    return { fileId: name, resolution: Number(height), audio }
+  })
+const EVERY = inLanguage(
+  'en-1080',
+  'en-900',
+  'en-720',
+  'en-480',
+  'de-1080',
+  'de-900',
+  'de-720',
+  'de-480',
+)
+const german1st = { preferredAudioLanguage: 'de' }
+const inFrench = inLanguage('fr-1080', 'fr-720', 'fr-480')
 
-  const other = await castFrom(rows)
-  await other.says('quality', 720)
-  await other.says('source', 4)
-  await other.breaks()
-  expect(other.asks().at(-1)).not.toHaveProperty('exactQuality')
+/** What plays, and then what takes over each time it breaks, to the end. */
+async function untilNothing(cast: Awaited<ReturnType<typeof castFrom>>) {
+  const played: string[] = []
+  while (cast.video.url && played.length < 12) {
+    played.push(cast.video.url.split('/').at(-1)!)
+    await cast.breaks()
+  }
+  return played
+}
+
+// "Sempre priorize o áudio" (#4669).
+test.each([
+  {
+    who: 'with every language',
+    only: false,
+    order: [
+      'de-720',
+      'de-480',
+      'de-900',
+      'de-1080',
+      'en-720',
+      'en-480',
+      'en-900',
+      'en-1080',
+    ],
+  },
+  {
+    who: 'with "Só estes" German',
+    only: true,
+    order: ['de-720', 'de-480', 'de-900', 'de-1080'],
+  },
+])(
+  'a picked quality on Cast $who goes down and up in the language she asks for, not in the one that played',
+  async ({ only, order }) => {
+    const cast = await castFrom(EVERY, undefined, {
+      ...german1st,
+      onlyAudioLanguages: only,
+      audioLanguages: ['de'],
+    })
+    const { says, asks, of } = cast
+    // Only the first one of a title that does not say what it is in.
+    await says('quality', 720)
+    expect(await untilNothing(cast)).toEqual(order)
+    expect(asks().some((body) => body.requestedAudio)).toBe(false)
+    const after = of('resolver').slice(2)
+    expect(
+      after.every(({ audio, marksAudio }) => audio === 'de' && marksAudio),
+    ).toBe(true)
+    // An ordinary row never brings another language into "Só estes".
+    expect(new Set(after.map((body) => String(body.acceptedAudio)))).toEqual(
+      new Set([only ? 'de' : 'undefined']),
+    )
+  },
+)
+
+test.each([false, true])(
+  'the voice she picked is the only one that plays on Cast after she picks a quality ("Só estes": %s)',
+  async (only) => {
+    const cast = await castFrom([...EVERY, ...inFrench], undefined, {
+      ...german1st,
+      onlyAudioLanguages: only,
+      audioLanguages: ['de', 'fr'],
+    })
+    const { says, asks, of, last } = cast
+    await cast.picksVoice('Francês')
+    expect(cast.video.url).toMatch(/fr-1080$/)
+    await says('quality', 720)
+    expect(await untilNothing(cast)).toEqual(['fr-720', 'fr-480', 'fr-1080'])
+    const held = asks().filter(({ exactQuality }) => exactQuality)
+    expect(held.map((body) => body.requestedAudio)).toEqual(['fr', 'fr', 'fr'])
+    expect(of('resolver').at(-1)!.acceptedAudio).toBeUndefined()
+    expect(last('idle')).toMatchObject({
+      failed: { why: expect.stringMatching(/não abriu nenhum/) as string },
+    })
+  },
+)
+
+test('with nothing left in the voice she picked the film stays on Cast, and it is said', async () => {
+  const cast = await castFrom(
+    [...EVERY, ...inFrench.slice(0, 2)],
+    undefined,
+    german1st,
+  )
+  const { says, state, refused, video, notices } = cast
+  await cast.picksVoice('Francês')
+  refused.add('fr-720')
+  await says('quality', 720)
+  expect(video.url).toMatch(/fr-1080$/)
+  expect(state()).toMatchObject({ quality: 1080 })
+  expect(notices().at(-1)).toBe(
+    'Esta fonte não está disponível. Escolha outra.',
+  )
+})
+
+test.each([
+  { voice: undefined, hers: 'de' },
+  { voice: 'Francês', hers: 'fr' },
+])(
+  'a row marked "só em inglês" plays in English on Cast for that playback alone (voice she picked: $voice)',
+  async ({ voice, hers }) => {
+    const rows = [
+      ...inLanguage('en-1080', 'en-720', 'en-480', 'de-1080', 'de-480'),
+      ...inLanguage('fr-1080', 'fr-480'),
+    ]
+    const cast = await castFrom(rows, undefined, {
+      ...german1st,
+      onlyAudioLanguages: true,
+      audioLanguages: ['de', 'fr'],
+    })
+    const { on, says, state, breaks, of } = cast
+    if (voice) await cast.picksVoice(voice)
+    expect(state()).toMatchObject({
+      qualities: [1080, 720, 480],
+      qualityNotes: ['', 'só em inglês', ''],
+    })
+    await says('quality', 720)
+    expect(cast.video.url).toMatch(/en-720$/)
+    await breaks()
+    // English goes on being the first one, and hers come after it.
+    expect(cast.video.url).toMatch(/en-480$/)
+    expect(of('resolver').at(-1)).toMatchObject({
+      audio: 'en',
+      acceptedAudio: ['en', 'de', 'fr'],
+      marksAudio: true,
+    })
+    expect(of('resolver').at(-1)!.requestedAudio).toBeUndefined()
+    // An ordinary row goes back to the voice she picked, or to hers.
+    await says('quality', 1080)
+    expect(cast.video.url).toMatch(new RegExp(hers + '-1080$'))
+    const goesBack = () => {
+      expect(of('resolver').at(-1)).toMatchObject({
+        audio: 'de',
+        acceptedAudio: ['de', 'fr'],
+      })
+      expect(of('resolver').at(-1)).not.toHaveProperty('exactQuality')
+    }
+    // The same title again, another one, and the next episode.
+    const first = { episodeId: 'tt9000601', season: 1, episode: 1 }
+    for (const more of [{}, { film: 'tt9000102' }, first]) {
+      on.hears({ ...title, ...more, code: 'again' })
+      await settle()
+      goesBack()
+    }
+    await says('quality', 720)
+    expect(cast.video.url).toMatch(/en-720$/)
+    await says('next')
+    expect(of('resolver').at(-1)).toMatchObject({ season: 1, episode: 2 })
+    goesBack()
+  },
+)
+
+test('a source she picks ends the picked quality on Cast', async () => {
+  const { says, breaks, asks } = await castFrom(VOICES)
+  await says('quality', 720)
+  await says('source', 4)
+  await breaks()
+  expect(asks().at(-1)).not.toHaveProperty('exactQuality')
 })
 
 test('Cast waits for a file to download once the time ended on a slow one, and plays it', async () => {

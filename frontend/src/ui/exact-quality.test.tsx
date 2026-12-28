@@ -84,9 +84,9 @@ const open = (props = at(1)) =>
 async function choose(
   player: ReturnType<typeof open>,
   height?: number,
-  foreign?: boolean,
+  marked?: string,
 ) {
-  await act(async () => void player.current.chooseQuality(height, foreign))
+  await act(async () => void player.current.chooseQuality(height, marked))
   await ready(player)
 }
 const ready = (player: ReturnType<typeof open>) =>
@@ -185,7 +185,7 @@ it('the language she took with a quality is for that play: the next episode keep
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
-  await choose(player, 2160, true)
+  await choose(player, 2160, 'en')
   first = id('a')
   const next = open(at(2))
   await act(() => next.current.play(0))
@@ -199,7 +199,7 @@ it('a quality only in another language plays it without looking for hers', async
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
-  await choose(player, 2160, true)
+  await choose(player, 2160, 'en')
   await act(async () => player.current.recovered())
   expect(player.current.source).toMatchObject({ fileId: id('e') })
   expect(player.current.source?.missed).toBeUndefined()
