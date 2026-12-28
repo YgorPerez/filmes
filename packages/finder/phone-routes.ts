@@ -76,7 +76,7 @@ const letters = (text: string): Act[] =>
   text
     .split('')
     .map((letter) => ({ key: KEYCODE_A + letter.charCodeAt(0) - 97 }))
-const typed = { response: 'top', ready: 'results' } as const
+const typed = { response: 'field', ready: 'results' } as const
 const typeOne = (text: string): PhoneStep[] =>
   letters(text).map((each) => ({ kind: 'type', do: [each], ...typed }))
 const FIELD: Find = { words: 'Buscar no Catálogo' }

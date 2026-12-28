@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  caretBox,
   findOnScreen,
   judgePhone,
   phoneScreenPlan,
@@ -157,8 +158,7 @@ void test('a drag follows the finger, and one that rests lifts it without a thro
     'move 540 920',
     'wait 8',
     'move 540 900',
-    'wait 120',
-    'move 540 900',
+    ...Array.from({ length: 20 }, () => ['wait 8', 'move 540 900']).flat(),
     'up 540 900',
     'wait 1500',
     'wait 300',
@@ -273,4 +273,45 @@ void test('the scroll bar at the edge, which fades on its own, is not the page c
     after.fill(255, y * SQUARE + 430, y * SQUARE + 435)
   for (const region of ['app', 'page', 'top', 'results', 'middle'])
     assert.equal(squareDistance(before, after, region), 0, region)
+})
+
+void test('a finger at rest goes on reporting its place, or Android throws the page', () => {
+  const lines = phoneScreenPlan(
+    [
+      {
+        do: [
+          { drag: { x: 540, y: 1900 }, by: [0, -1100], ms: 400, rest: true },
+        ],
+      },
+    ],
+    [],
+    'app',
+  ).split('\n')
+  const lift = lines.indexOf('up 540 800')
+  const held = lines.slice(lines.indexOf('move 540 800'), lift)
+  // Android reads a finger's speed from its last 100 ms.
+  const waits = held.flatMap((line) =>
+    line.startsWith('wait ') ? [Number(line.slice(5))] : [],
+  )
+  assert.ok(waits.reduce((sum, wait) => sum + wait, 0) >= 100)
+  assert.ok(Math.max(...waits) <= 16)
+})
+
+void test('the blinking caret of a field is told from a letter, and left out', () => {
+  const at = (x: number, w: number, from?: Uint8Array) => {
+    const frame = from ? from.slice() : new Uint8Array(SQUARE * SQUARE)
+    for (let y = 40; y < 54; y++)
+      frame.fill(220, y * SQUARE + x, y * SQUARE + x + w)
+    return frame
+  }
+  const typed = at(190, 6)
+  const caret = at(198, 2, typed)
+  const box = caretBox(typed, caret, 'field')
+  assert.deepEqual(box, { x: 198, y: 40, w: 2, h: 14 })
+  assert.ok(squareDistance(typed, caret, 'field') > 3)
+  assert.equal(squareDistance(typed, caret, 'field', box), 0)
+  // The letter itself still counts, with the caret on or off.
+  const empty = new Uint8Array(SQUARE * SQUARE)
+  assert.ok(squareDistance(empty, caret, 'field', box) > 3)
+  assert.equal(caretBox(empty, typed, 'field'), undefined)
 })

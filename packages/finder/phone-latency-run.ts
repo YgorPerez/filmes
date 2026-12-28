@@ -60,9 +60,11 @@ import {
   matchPresents,
   readRun,
   summarize,
+  SAME,
 } from './tv-latency.ts'
 import { PHONE_ROUTES } from './phone-routes.ts'
 import {
+  caretBox,
   findOnScreen,
   isPoint,
   judgePhone,
@@ -936,6 +938,15 @@ function analyzeScreen(folder: string) {
       return { ...trial, ...({ verdict: 'unrecorded' } as Judged) }
     const start = frame(startFrame)
     const end = frame(endFrame)
+    // In a field, the frame before the caret last blinked shows where it is.
+    let caret: ReturnType<typeof caretBox>
+    if (['field', 'app'].includes(regions.response))
+      for (let index = endFrame - 1; index > startFrame && !caret; index--) {
+        const each = frame(index)
+        if (squareDistance(each, end, regions.response) <= SAME) continue
+        caret = caretBox(end, each, regions.response)
+        break
+      }
     const looks: PhoneLook[] = []
     for (let index = startFrame; index <= endFrame; index++) {
       const each = frame(index)
@@ -944,8 +955,8 @@ function analyzeScreen(folder: string) {
         present: presents[index],
         start: squareDistance(each, start, regions.ready),
         was: squareDistance(each, start, regions.response),
-        end: squareDistance(each, end, regions.ready),
-        response: squareDistance(each, end, regions.response),
+        end: squareDistance(each, end, regions.ready, caret),
+        response: squareDistance(each, end, regions.response, caret),
       })
     }
     const result: Judged = judgePhone(downs, trial.answer, looks)
@@ -964,6 +975,7 @@ function analyzeScreen(folder: string) {
     return {
       ...trial,
       ...result,
+      caret,
       // The recorder misses frames: the soonest one it missed can have shown
       // the answer.
       earliest:

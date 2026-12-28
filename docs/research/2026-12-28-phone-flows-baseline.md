@@ -75,3 +75,41 @@ Foram três rodadas com vídeo, uma sem e uma com a animação reduzida.
 - **O JavaScript ocupa boa parte da espera:** cerca de 160 ms de CPU por toque na mediana e 750 a 825 ms na primeira visita a Amigos.
 
 Explorar estava com os filtros Séries e Anime ligados nessas rodadas.
+
+## Busca (#4433)
+
+**Uma letra aparece no campo em 42 ms na mediana, mas a primeira, com o campo vazio, demora de 196 a 404 ms.** As outras 24 letras apareceram todas em até 51 ms. Nenhum resultado antigo substituiu o mais novo: a lista final foi sempre a do último texto, também ao digitar e apagar a 120 ms por letra. Todo resultado tocado abriu o título certo.
+
+| Ação                                | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ----------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada     |        3 | 407 | 411 |  411 |       0,0% |      0 |                        — |                        — |
+| Tocar o campo, até o teclado aberto |        3 | 407 | 411 |  411 |       0,0% |      0 |                407 / 411 |                275 / 295 |
+| Digitar uma letra                   |       30 |  44 | 383 |  404 |      80,0% |      0 |                383 / 525 |                 44 / 250 |
+| Apagar uma letra                    |        9 |  40 |  51 |   51 |     100,0% |      0 |                268 / 328 |                  40 / 51 |
+| Digitar “matrix” a 120 ms por letra |        3 | 313 | 320 |  320 |       0,0% |      0 |                280 / 428 |                117 / 142 |
+| Abrir um resultado                  |        9 | 257 | 315 |  315 |       0,0% |      0 |                454 / 565 |                208 / 267 |
+| Voltar aos resultados               |        9 | 222 | 258 |  258 |       0,0% |      0 |                222 / 258 |                222 / 258 |
+| Digitar um nome que não existe      |        3 | 149 | 150 |  150 |       0,0% |      0 |                124 / 142 |                  33 / 42 |
+| Apagar tudo a 120 ms por letra      |        3 |  48 |  58 |   58 |     100,0% |      0 |                240 / 274 |                  48 / 48 |
+
+| Quadros (aproximação)               | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ----------------------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Tocar o campo, até o teclado aberto |      20 |  19,2 |                   26,8 | fora            | fora             |
+| Digitar uma letra                   |     523 |  27,7 |                  198,4 | fora            | fora             |
+| Apagar uma letra                    |      73 |  31,6 |                  151,7 | fora            | fora             |
+| Digitar “matrix” a 120 ms por letra |     101 |  35,0 |                  147,8 | fora            | fora             |
+| Abrir um resultado                  |     691 |  14,7 |                  117,2 | fora            | fora             |
+| Voltar aos resultados               |     382 |  17,4 |                  117,5 | fora            | fora             |
+| Digitar um nome que não existe      |     158 |  16,9 |                   48,0 | fora            | fora             |
+| Apagar tudo a 120 ms por letra      |      84 |  21,8 |                  108,5 | fora            | fora             |
+| Todas                               |    2032 |  20,6 |                  169,1 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 45 ms (p50) e 226 ms (p95) gravando, 47 e 229 ms sem gravar.
+CPU do JS por ação, p50: Tocar o campo, até o teclado aberto — ms, Digitar uma letra 269 ms, Apagar uma letra 131 ms, Digitar “matrix” a 120 ms por letra 1068 ms, Abrir um resultado 344 ms, Voltar aos resultados 115 ms, Digitar um nome que não existe 1334 ms, Apagar tudo a 120 ms por letra 442 ms.
+
+- **Resposta e resultados são medidas separadas.** A resposta é o texto no campo. "Página pronta" são os resultados parados, já com a espera da rede, que esta medida não separa do trabalho do app.
+- **Digitar rápido atrasa o texto:** com "matrix" a 120 ms por letra, a palavra completa só aparece de 286 a 320 ms depois da última tecla, e o JavaScript usa cerca de 1,07 s de CPU na sequência.
+- **O cursor do campo fica de fora.** Ele pisca a cada meio segundo, e a análise o acha e ignora em cada tentativa.
+- **Cada sequência rápida tem só três amostras,** uma por rodada. Nelas, o p95 é o pior caso.
+
+Foram três rodadas com vídeo e uma sem.

@@ -120,6 +120,8 @@ const REGIONS = {
   tabs: { x: 0, y: 2160, w: 1080, h: 170 },
   /** The top of a page: its way back, its name or its search field. */
   top: { x: 0, y: 80, w: BODY, h: 260 },
+  /** Explorar's search field. */
+  field: { x: 44, y: 124, w: 632, h: 124 },
   /** What the keyboard leaves in sight under the search field. */
   results: { x: 0, y: 340, w: BODY, h: 1060 },
   /** What an open sheet or the middle of a page shows. */
@@ -149,13 +151,52 @@ export function regionBoxes(name: string): Box[] {
 /** Tiles of about a tab's icon, as on the launch (#4425). */
 const TILE = 16
 
-/** How far apart two recorded frames are in a region. */
-export const squareDistance = (a: Uint8Array, b: Uint8Array, region: string) =>
-  Math.max(
+/** How far apart two recorded frames are in a region, outside `caret`. */
+export const squareDistance = (
+  a: Uint8Array,
+  b: Uint8Array,
+  region: string,
+  caret?: Box,
+) => {
+  let other = b
+  if (caret) {
+    other = b.slice()
+    for (let y = caret.y; y < caret.y + caret.h; y++) {
+      const from = y * SQUARE + caret.x
+      other.set(a.subarray(from, from + caret.w), from)
+    }
+  }
+  return Math.max(
     ...regionBoxes(region).map((box) =>
-      tileDistance(a, b, { width: SQUARE, height: SQUARE }, TILE, box),
+      tileDistance(a, other, { width: SQUARE, height: SQUARE }, TILE, box),
     ),
   )
+}
+
+/** A caret is 2 dp wide, and the recorder's scaling smears it. */
+const CARET = { w: 4, h: 24 }
+
+/** Where a caret blinks: all that sets two frames of a region apart, when that
+ * is a thin upright bar. Half a second apart, it is not an answer. */
+export function caretBox(
+  a: Uint8Array,
+  b: Uint8Array,
+  region: string,
+): Box | undefined {
+  const xs: number[] = []
+  const ys: number[] = []
+  for (const box of regionBoxes(region))
+    for (let y = box.y; y < box.y + box.h; y++)
+      for (let x = box.x; x < box.x + box.w; x++)
+        if (Math.abs(a[y * SQUARE + x]! - b[y * SQUARE + x]!) > SAME * 2) {
+          xs.push(x)
+          ys.push(y)
+        }
+  if (!xs.length) return undefined
+  const [x, y] = [Math.min(...xs), Math.min(...ys)]
+  const [w, h] = [Math.max(...xs) - x + 1, Math.max(...ys) - y + 1]
+  return w <= CARET.w && h <= CARET.h && h > w ? { x, y, w, h } : undefined
+}
 
 /** One recorded frame, as tv-screen.ts reads it, and how far the region of
  * the command is from how it `was` before the input. */
@@ -196,7 +237,8 @@ export function judgePhone(
 
 const PRESS_MS = 50
 const MOVE_MS = 8
-const REST_MS = 120
+/** Longer than the 100 ms Android reads a finger's speed from. */
+const REST_MS = 160
 const SETUP_PAUSE_MS = 1200
 const WINDOW_MS = 1500
 const AFTER_READS_MS = 300
@@ -244,7 +286,10 @@ export function phoneScreenPlan(
         `wait ${MOVE_MS}`,
         `move ${Math.round(x + (dx * move) / count)} ${Math.round(y + (dy * move) / count)}`,
       )
-    if (each.rest) lines.push(`wait ${REST_MS}`, `move ${end}`)
+    // A held finger sends nothing by itself, and one late event left the page
+    // its speed: 500 px more on the Redmi.
+    for (let held = 0; each.rest && held < REST_MS; held += MOVE_MS)
+      lines.push(`wait ${MOVE_MS}`, `move ${end}`)
     lines.push(`up ${end}`)
     return count * MOVE_MS + (each.rest ? REST_MS : 0)
   }
