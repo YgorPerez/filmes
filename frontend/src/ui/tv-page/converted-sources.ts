@@ -114,12 +114,15 @@ function converter(
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
   let count: ReturnType<typeof conversionCount> | undefined
-  /** For the server's anonymous counts; `ask` never throws. */
-  function say(said: Omit<TvConversion, 'mode' | 'waiting'>, of: Found) {
+  /** For the server's anonymous counts. Async, so that nothing it throws
+   * reaches the film that is being counted. */
+  async function say(said: Omit<TvConversion, 'mode' | 'waiting'>, of: Found) {
     const mode = body.capabilities.cast ? 'cast' : 'browser'
     const conversion: TvConversion = { mode, ...said, waiting: waits(of) }
-    void ask('desfecho', { conversion })
+    await ask('desfecho', { conversion })
   }
+  const broke = (error: Error) =>
+    trouble('conversion_count', { reason: errorCode(error.name) })
   return {
     replaced: () => count?.replaced(),
     denied,
@@ -149,7 +152,11 @@ function converter(
       try {
         const counting = conversionCount(
           () => patience() ?? FIRST_MS,
-          (said) => say(said, opens),
+          (said) =>
+            void say(said, opens)
+              .catch(broke)
+              // The report broke too: nobody is left to tell.
+              .catch(() => {}),
         )
         const play = (await film())(
           { ...(answer.body as ConvertedFile), download },

@@ -9,6 +9,7 @@ import {
 } from 'vite-plus/test'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { type Judge, titleSources } from './converted-sources'
+import type { Asking } from './site'
 import type { Troubles } from './trouble'
 
 beforeEach(() => {
@@ -270,6 +271,9 @@ async function converting(
   judge: Judge = cast ? castPlays : () => 'convert',
 ) {
   const counts: object[] = []
+  const told: { trouble?: string }[] = []
+  const stop = vi.fn<() => void>()
+  let isMute = false
   let heard: Parameters<ReturnType<typeof filmOf>>[1] | undefined
   function filmOf() {
     return (_: object, given: { works?: () => void; trouble: Troubles }) => {
@@ -277,7 +281,7 @@ async function converting(
       return {
         start: (_video: HTMLVideoElement, _at: number, lost: () => void) =>
           void (ends = lost),
-        stop: () => undefined,
+        stop,
         voices: {
           names: [],
           on: () => 0,
@@ -288,29 +292,34 @@ async function converting(
     }
   }
   let ends = () => {}
+  const answer: Asking = async (action, body) => {
+    if (action === 'desfecho') {
+      const { conversion } = body as { conversion?: object }
+      if (conversion) counts.push(conversion)
+      else told.push(body)
+      // A lost count.
+      return null
+    }
+    if (action === 'conversao') return { status: 200, body: {} }
+    const { from } = body as { from: number }
+    const file = files[from]
+    if (!file) return { status: 404, body: { error: 'no_source' } }
+    const { download, ...detail } = file
+    const next = from + 1
+    return {
+      status: 200,
+      body: {
+        url: 'f',
+        next,
+        download,
+        sourceDetails: [{ next, ...detail }],
+      },
+    }
+  }
   const sources = titleSources(
-    async (action, body) => {
-      if (action === 'desfecho') {
-        const { conversion } = body as { conversion?: object }
-        if (conversion) counts.push(conversion)
-        // A lost count.
-        return null
-      }
-      if (action === 'conversao') return { status: 200, body: {} }
-      const { from } = body as { from: number }
-      const file = files[from]
-      if (!file) return { status: 404, body: { error: 'no_source' } }
-      const { download, ...detail } = file
-      const next = from + 1
-      return {
-        status: 200,
-        body: {
-          url: 'f',
-          next,
-          download,
-          sourceDetails: [{ next, ...detail }],
-        },
-      }
+    (...asked) => {
+      if (isMute) throw new TypeError()
+      return answer(...asked)
     },
     {
       audio: 'en',
@@ -333,6 +342,9 @@ async function converting(
   const first = await opens()
   return {
     counts,
+    told,
+    stop,
+    mute: () => void (isMute = true),
     sources,
     first,
     opens,
@@ -470,3 +482,29 @@ test('a film started again counts only what it asked for', async () => {
   lose()
   expect(counts).toHaveLength(1)
 })
+
+test.each(['lost', 'stop', 'works'] as const)(
+  'a count that breaks never reaches the film: %s',
+  async (moment) => {
+    for (const isMute of [false, true]) {
+      const film = await converting([hevc, { ...hevc, download: 'b' }])
+      await film.beside()
+      film.first.film!.voices.language = () => {
+        throw new TypeError()
+      }
+      const { lose, works, lost, stop } = film
+      if (moment === 'lost') film.trouble('first_byte', { reason: 'empty' })
+      const act = { lost: lose, works, stop: () => film.first.film!.stop() }
+      if (isMute) film.mute()
+      expect(act[moment]).not.toThrow()
+      await Promise.resolve()
+      expect(lost).toHaveBeenCalledTimes(moment === 'lost' ? 1 : 0)
+      expect(stop).toHaveBeenCalledTimes(moment === 'stop' ? 1 : 0)
+      expect(film.counts).toEqual([])
+      const broke = { trouble: 'conversion_count', reason: 'type_error' }
+      expect(
+        film.told.filter((said) => said.trouble === broke.trouble),
+      ).toEqual(isMute ? [] : [broke])
+    }
+  },
+)
