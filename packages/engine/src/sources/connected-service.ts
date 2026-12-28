@@ -145,7 +145,8 @@ export type ServiceChange =
     }
   | {
       /** What it had of the title is gone: every watch, its rating, or its
-       * state, which takes it out of her list. */
+       * state, which takes it out of her list, and on a `oneEntry` service
+       * everything else of it too. */
       readonly change: 'unwatched' | 'unrated' | 'unlisted'
       readonly title: ServiceTitle
     }
@@ -193,6 +194,16 @@ export interface LiveService {
   readonly connection: ServiceConnection
   /** Accepts each episode by its own IMDb number. */
   readonly episodeIds?: boolean
+  /** A title is a single entry there: its watches, its Nota and its state come
+   * and go together, and some writes move the state by themselves. What a write
+   * may be for it is in `imports/service-entry.ts`. */
+  readonly oneEntry?: true
+  /** Which account this is, in the service's own words, to know hers again as
+   * she reconnects; null when it does not say. Absent: it cannot be known. */
+  readonly account?: (
+    person: string,
+    lease?: string,
+  ) => OnHerAccount<{ readonly id: string | null }>
   /** The title's page there, for whoever shows what came from it. */
   readonly page?: (title: ServiceTitle) => string | null
   /** Her changes since `cursor`; null for her whole list. No `read` on a

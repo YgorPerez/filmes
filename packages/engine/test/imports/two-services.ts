@@ -53,6 +53,8 @@ export const liveOf = (fake: FakeService): LiveService => ({
   connection: fake.connection,
   read: fake.read,
   write: fake.write,
+  account: fake.account,
+  ...(fake.oneEntry && { oneEntry: fake.oneEntry }),
 })
 
 /** What the operation gave; throws when it failed. */
@@ -62,10 +64,14 @@ export const ok = async <A>(done: Promise<Outcome<A>>) => {
   return outcome.output
 }
 
-export const useTwo = (over?: (live: LiveService) => LiveService) => {
+/** `oneEntry`: whether her Kitsu keeps a title as Simkl does. */
+export const useTwo = (
+  over?: (live: LiveService) => LiveService,
+  oneEntry = false,
+) => {
   const fixture = useFixture()
   const simkl = new FakeService({ id: 'simkl' })
-  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false })
+  const kitsu = new FakeService({ id: 'kitsu', sinceCursor: false, oneEntry })
   const mal = new FakeService({ id: 'myanimelist', writeOnly: true })
   const woken: string[][] = []
   const engine = makeEngine(fixture.vars, {

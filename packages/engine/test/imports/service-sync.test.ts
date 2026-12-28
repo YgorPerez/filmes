@@ -207,6 +207,8 @@ test('the first read brings films and shows, the activities before the lists and
     `/sync/all-items/shows${EVERY}`,
     `/sync/all-items/movies${EVERY}`,
     `/sync/all-items/anime${EVERY}`,
+    // Whose account it is, only on the first read of a connection.
+    '/users/settings',
   ])
   expect(facts()).toEqual({
     ratings: [['tt9000202', 4.5, '2026-09-01']],

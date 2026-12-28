@@ -30,6 +30,18 @@ export interface SimklItem {
   anime_type?: string
 }
 
+/** An item of a write. */
+interface Sent {
+  ids: Readonly<Record<string, string | number>>
+  seasons?: {
+    number: number
+    episodes: { number: number; watched_at?: string }[]
+  }[]
+  watched_at?: string
+  rating?: number
+  to?: Status
+}
+
 const SHOW = { shows: 'show', movies: 'movie', anime: 'show' } as const
 const ACTIVITY = {
   shows: 'tv_shows',
@@ -57,11 +69,16 @@ const network: typeof fetch = (address, init) => installed!(address, init)
 export class SimklSite {
   /** The path and query of each request, without the app's own parameters. */
   readonly asked: string[] = []
-  /** What the Finder wrote there. It takes it all, and lists none of it. */
+  /** What the Finder wrote there. It takes it all, and lists it only with
+   * `applies`. */
   readonly sent: { readonly path: string; readonly body: unknown }[] = []
   /** Answers given before the real one, in order. */
   readonly answers: Response[] = []
   token = 'simkl_at_1'
+  /** Whether a write changes her lists, as its documentation says. */
+  applies = false
+  /** Her account's number there. */
+  account = 4232
   /** The lists whose answer with every Episódio is too long. */
   readonly tooLong = new Set<string>()
   private readonly items = new Map<
@@ -106,6 +123,71 @@ export class SimklSite {
   remove(simkl: number) {
     this.tick(this.items.get(simkl)!.kind, 'removed_from_list')
     this.items.delete(simkl)
+  }
+
+  /** Her item with one of these numbers. */
+  find(ids: Readonly<Record<string, string | number>>) {
+    return [...this.items.values()].find(
+      (item) => item.simkl === ids.simkl || item.ids?.imdb === ids.imdb,
+    )
+  }
+
+  /** One item of a write (api-reference/simkl: add-to-history,
+   * remove-from-history, add-to-list, add-ratings, remove-ratings). */
+  private write(path: string, kind: Kind, sent: Sent) {
+    const { ids, seasons } = sent
+    const found = this.find(ids)
+    const film = kind === 'movies'
+    const base: SimklItem = found ?? {
+      kind,
+      simkl: Number(ids.simkl ?? 9000 + this.items.size),
+      ids: ids.imdb === undefined ? {} : { imdb: String(ids.imdb) },
+      title: 'Sent',
+      status: film ? 'completed' : 'watching',
+      episodes: [],
+    }
+    const watched = (seasons ?? []).flatMap(({ number, episodes }) =>
+      episodes.map((one): [number, number, string] => [
+        number,
+        one.number,
+        one.watched_at ?? '2026-11-20T12:00:00Z',
+      ]),
+    )
+    const others = (base.episodes ?? []).filter(
+      ([season, number]) =>
+        !watched.some((one) => one[0] === season && one[1] === number),
+    )
+    switch (path) {
+      case '/sync/history/remove':
+        if (!found) return
+        // Without its seasons, all of it goes, the rating too.
+        if (seasons) this.put({ ...found, episodes: others })
+        else this.remove(found.simkl)
+        return
+      case '/sync/history':
+        this.put({
+          ...base,
+          status: film ? 'completed' : 'watching',
+          watchedAt: sent.watched_at ?? watched.at(-1)?.[2] ?? null,
+          episodes: [...others, ...watched],
+        })
+        return
+      case '/sync/add-to-list':
+        this.put({
+          ...base,
+          status: film && sent.to === 'watching' ? 'completed' : sent.to!,
+        })
+        return
+      case '/sync/ratings':
+        if (!found) this.put(base)
+        this.rate(base.simkl, sent.rating!)
+        return
+      case '/sync/ratings/remove':
+        if (found) this.rate(found.simkl, null)
+        return
+      default:
+        throw new Error(`no such write: ${path}`)
+    }
   }
 
   activities() {
@@ -223,9 +305,16 @@ export class SimklSite {
     if (init?.method === 'POST') {
       const body: unknown = await new Request(url, init).json()
       this.sent.push({ path: pathname, body })
+      if (this.applies)
+        for (const [kind, items] of Object.entries(
+          body as Record<Kind, Sent[]>,
+        ))
+          for (const item of items) this.write(pathname, kind as Kind, item)
       const missing = { movies: [], shows: [], episodes: [] }
       return Response.json({ added: {}, not_found: missing }, { status: 201 })
     }
+    if (pathname === '/users/settings')
+      return Response.json({ account: { id: this.account, type: 'free' } })
     if (pathname === '/sync/activities') return Response.json(this.activities())
     const [, , list, kind, status] = pathname.split('/')
     if (
@@ -256,6 +345,7 @@ export class SimklLogins {
   renewals = 0
   running: string | null = null
   private serial = 0
+  private token = 'simkl_at_1'
 
   constructor(
     private readonly site: SimklSite,
@@ -272,9 +362,10 @@ export class SimklLogins {
         return ACCESS_REVOKED
       }
       if (!this.people.has(person)) return null
-      if (refused === undefined) return 'simkl_at_1'
+      if (refused === undefined) return this.token
       this.renewals += 1
-      return this.site.token
+      this.token = this.site.token
+      return this.token
     },
     connected: async (person) => this.people.has(person),
     lastSync: async (person, lease) =>

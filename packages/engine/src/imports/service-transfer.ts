@@ -76,14 +76,15 @@ import {
   snapshot,
   type PriorScore,
 } from './service-snapshot.ts'
+import { asIs, fitted, type Due, type Going } from './service-entry.ts'
 import { readAndBring, reloadFacts } from './service-sync.ts'
-import { changeOf } from './service-titles.ts'
 import {
   closeSends,
   continueUndo,
   dropUndo,
   noteSends,
   readUndo,
+  undoIsDue,
   type Sending,
 } from './service-undo.ts'
 
@@ -337,6 +338,8 @@ interface Known {
   readonly file: Snapshot
   readonly has: (title: ServiceTitle, holder: string) => boolean
   readonly inPart: ReadonlySet<string>
+  /** Whether it has, or may have, watches the agreement does not know. */
+  readonly more: (title: ServiceTitle, holder: string) => boolean
 }
 
 const knownOf = Effect.fnUntraced(function* (
@@ -369,6 +372,20 @@ const knownOf = Effect.fnUntraced(function* (
     ]),
   )
   const partial = new Set(limits.partial)
+  const inPart = new Set(
+    list.flatMap(({ key, title }) => (partial.has(key) ? [shown(title)] : [])),
+  )
+  const waits = waiting.filter(({ entry }) => entry.watched.length > 0)
+  const unknown = new Set([
+    ...partial,
+    ...waits.flatMap(({ entry: { key, ids } }) => [
+      key,
+      `${base}:${ids[base]}`,
+    ]),
+  ])
+  const unplaced = new Set(
+    waits.flatMap(({ title }) => (title ? [shown(title)] : [])),
+  )
   return {
     limits,
     lacking: new Map(
@@ -381,19 +398,25 @@ const knownOf = Effect.fnUntraced(function* (
     has: (title, holder) =>
       keys.has(`${base}:${title.ids[base]}`) ||
       (!title.anime && titles.has(holder)),
-    inPart: new Set(
-      list.flatMap(({ key, title }) =>
-        partial.has(key) ? [shown(title)] : [],
-      ),
-    ),
+    inPart,
+    more: (title, holder) =>
+      unknown.has(`${base}:${title.ids[base]}`) ||
+      (!title.anime && (inPart.has(holder) || unplaced.has(holder))),
   } satisfies Known
 })
 
 const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   yield* ownSignIn
-  const person = yield* resolvePerson(input.person)
-  const { slug } = person
   const nothing = { busy: false }
+  // Some time goes by from a change to its sync: she may be gone by now.
+  const person = yield* resolvePerson(input.person).pipe(
+    Effect.catchIf(
+      ({ code }) => code === 'unknown_person',
+      () => Effect.succeed(null),
+    ),
+  )
+  if (person === null) return nothing
+  const { slug } = person
   if (childAgeOn(person.birthYear, (yield* Run).today) !== null) return nothing
   const services = yield* LiveServices
   if (input.changed) {
@@ -423,10 +446,13 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     if (held === 'busy') return { busy: true }
     if (!held) continue
     // An undo cut short goes on before anything else is read or sent there.
-    const undoing = (yield* readUndo(slug, service.id))?.running
+    // Of a new connection, the read says first whether it is the same account.
+    const undoing =
+      held.previous.syncedAt !== null &&
+      undoIsDue(yield* readUndo(slug, service.id), now)
     if (
       !undoing ||
-      (yield* continueUndo(slug, held).pipe(
+      (yield* continueUndo(person, held).pipe(
         Effect.catchTag('SourceFailure', (failure) =>
           Effect.as(logServiceFailure(service.id, 'send', failure), {
             over: false,
@@ -677,7 +703,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const first = !service.read && previous.syncedAt === null
     const is = planned.known.get(id)!
     const all = service.connection.sendsAll ?? true
-    const changes = new Map<ServiceChange, string>()
+    const holderOf = (row: Observation) =>
+      places.get(row.id)?.ids.imdb ?? row.id
+    const due: Due[] = []
     for (const [place, row] of ledger) {
       if (!service.read && (first || !row.pending)) continue
       // An unsettled attempt may have replaced the last value read.
@@ -685,12 +713,42 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       // She undid it there, or never said yes to it. What she asked to have
       // back there goes anyway.
       if (isHeld(row, id) || !(all || is.lacking.has(place))) continue
+      if (row.byItself) continue
       const title = yield* target(service, row, places, mapped, anime)
-      if (title) changes.set(changeOf(row, title), place)
+      if (title) due.push({ place, row, title })
     }
+    let going: readonly Going[] = due.map(asIs)
+    if (service.oneEntry) {
+      const entryOf = ({ row, title }: Due) =>
+        JSON.stringify([holderOf(row), title.ids])
+      const holders = new Set(due.map(({ row }) => holderOf(row)))
+      const rows: Due[] = []
+      for (const [place, row] of ledger) {
+        if (!holders.has(holderOf(row))) continue
+        const title = yield* target(service, row, places, mapped, anime)
+        if (title) rows.push({ place, row, title })
+      }
+      const known = Map.groupBy(rows, entryOf)
+      going = [...Map.groupBy(due, entryOf)].flatMap(([entry, own]) => {
+        const [{ row, title }] = own as [Due]
+        const holder = holderOf(row)
+        return fitted(id, {
+          due: own,
+          rows: known.get(entry)!,
+          more: is.more(title, holder),
+          listed: is.has(title, holder),
+          // The parts of a split show have a state each.
+          unstated:
+            (mapped.get(holder)?.length ?? 0) > 1
+              ? undefined
+              : { id: holder, kind: title.kind === 'film' ? 'film' : 'show' },
+        })
+      })
+    }
+    const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
     const numbers = new Map(
-      (service.read && changes.size ? yield* readServiceList(slug, id) : [])
+      (service.read && changes.length ? yield* readServiceList(slug, id) : [])
         .filter((entry) => entry.via === 'account' && !entry.anime)
         .map((entry) => [entry.title, entry.ids]),
     )
@@ -699,18 +757,18 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     // The answer can be lost after the service took the write. Keep what goes
     // out first, or a later read would take our own change for hers.
     const time = yield* Clock.currentTimeMillis
-    if (changes.size) {
-      const sends = [...changes].flatMap(([{ title }, place]): Sending[] => {
-        const row = ledger.get(place)!
+    if (changes.length) {
+      const sends = going.flatMap(({ place, row, title, told }): Sending[] => {
         // It was hers there before: no undo takes it out again.
-        if (is.lacking.has(place)) return []
+        if (is.lacking.has(place) || row.byItself) return []
         const seen = id in row.observed
         const was = is.file.get(place)
-        const holder = places.get(row.id)?.ids.imdb ?? row.id
+        const holder = holderOf(row)
         return [
           {
             place,
-            row,
+            field: row.field,
+            told,
             title,
             ids: idsOf(title),
             before: seen
@@ -734,20 +792,12 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         store.transaction(commit, () =>
           Effect.gen(function* () {
             const saved = yield* agreements(slug)
-            for (const [change, place] of changes) {
+            for (const { place, told, title } of going) {
               const current = saved.get(place)
-              const row = ledger.get(place)
-              if (current && row)
+              if (current)
                 saved.set(
                   place,
-                  sending(
-                    current,
-                    id,
-                    row,
-                    time,
-                    change.title,
-                    idsOf(change.title),
-                  ),
+                  sending(current, id, told, time, title, idsOf(title)),
                 )
             }
             yield* keep(slug, saved)
@@ -757,9 +807,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       )
       if (!held) return nothing
     }
-    const done = changes.size
+    const done = changes.length
       ? yield* service
-          .write(slug, [...changes.keys()], lease)
+          .write(slug, changes, lease)
           .pipe(
             Effect.catchTag('SourceFailure', (failure) =>
               failed(slug, account, 'send', failure),
@@ -768,11 +818,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       : { leftOut: [] }
     if (done === null || done === ACCESS_REVOKED) continue
     const skipped = new Set<ServiceChange>(done.leftOut)
-    const confirmed = new Map<string, ServiceTitle>()
+    const confirmed = new Map<string, Going>()
     const refused = new Set<string>()
-    for (const [change, place] of changes)
-      if (skipped.has(change)) refused.add(place)
-      else confirmed.set(place, change.title)
+    for (const one of going)
+      if (skipped.has(one.change)) refused.add(one.place)
+      else confirmed.set(one.place, one)
     yield* saveResult(
       slug,
       account,
@@ -783,9 +833,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           for (const [place, row] of ledger) {
             const found = saved.get(place)
             if (!found) continue
-            const title = confirmed.get(place)
+            const gone = confirmed.get(place)
             const current =
-              title || refused.has(place) ? settled(found, id) : found
+              gone || refused.has(place) ? settled(found, id) : found
             const unchanged =
               current.instant === row.instant &&
               current.origin === row.origin &&
@@ -793,13 +843,14 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             // Another run can hold a different account's lease. Only merge
             // this account's confirmation into the latest agreement. It says
             // what this account took, even when a newer value won meanwhile.
-            if (!title) {
+            if (!gone) {
               saved.set(
                 place,
                 first && unchanged ? { ...current, pending: false } : current,
               )
               continue
             }
+            const { title, told } = gone
             saved.set(place, {
               ...current,
               ...(service.read
@@ -807,10 +858,14 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
                     awaiting: awaitingRead(current, id, title, idsOf(title)),
                   }
                 : unchanged && { pending: false }),
-              ...observing(current, id, row),
+              ...observing(current, id, told),
               ...(current.held && { held: without(current.held, id) }),
             })
           }
+          // Known from now on, the state it got there is no news in a read.
+          for (const [place, { row, told }] of confirmed)
+            if (row.byItself && !saved.has(place))
+              saved.set(place, { ...row, ...observing(row, id, told) })
           yield* keep(slug, saved)
           yield* closeSends(slug, id, time, refused)
           // The account has it again: from now on its loss is a new one.

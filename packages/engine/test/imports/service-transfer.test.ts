@@ -32,7 +32,7 @@ import {
   type ServiceRead,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
-import { FakeService } from '../sources/fake-service.ts'
+import { besidesState, FakeService } from '../sources/fake-service.ts'
 
 const asLiveService = (fake: FakeService): LiveService => ({
   id: fake.id,
@@ -42,6 +42,8 @@ const asLiveService = (fake: FakeService): LiveService => ({
   connection: fake.connection,
   read: fake.read && ((...args) => fake.read!(...args)),
   write: (...args) => fake.write(...args),
+  account: fake.account,
+  ...(fake.oneEntry && { oneEntry: fake.oneEntry }),
 })
 
 const person = 'teo'
@@ -163,7 +165,9 @@ test('concurrent runs do not send twice, a later deletion propagates, and an unk
     at,
   })
   await Promise.all([sync(), sync()])
-  expect(second.written.flatMap((batch) => batch.changes)).toEqual([episode(1)])
+  expect(
+    besidesState(second.written.flatMap((batch) => batch.changes)),
+  ).toEqual([episode(1)])
   await sync()
   second.does(person, { title: episode(1).title, change: 'unwatched' })
   await sync()
@@ -364,7 +368,7 @@ test('a refused write waits for Retry-After even on an explicit run and catches 
   expect(record?.failure).toBe('HTTP 429')
   await second.connection.keepSync!(person, { ...record!, waitUntil: null })
   await run()
-  expect(second.list(person)).toEqual([episode(1)])
+  expect(besidesState(second.list(person))).toEqual([episode(1)])
   await run()
   expect(attempts).toBe(2)
 })
@@ -567,9 +571,9 @@ test.each(['complete', 'listed', 'explicit', 'native'])(
         .filter((change) => change.change === 'unwatched'),
     ).toEqual([{ change: 'unwatched', title: episode(1).title }])
     expect(first.written).toHaveLength(1)
-    expect(second.list(person).map((item) => item.change)).toEqual(
-      evidence === 'explicit' ? ['rated'] : [],
-    )
+    expect(
+      besidesState(second.list(person)).map((item) => item.change),
+    ).toEqual(evidence === 'explicit' ? ['rated'] : [])
   },
 )
 
@@ -681,8 +685,10 @@ test.each([null, at])(
     clock.mockReturnValue(Date.parse('2026-11-20T11:00:00Z'))
     await sync()
     await sync()
-    expect(second.list(person)).toEqual([])
-    expect(second.written).toHaveLength(0)
+    expect(besidesState(second.list(person))).toEqual([])
+    expect(
+      besidesState(second.written.flatMap(({ changes }) => changes)),
+    ).toEqual([])
     silent = false
     await sync()
     const restored: ServiceChange = {
@@ -696,9 +702,11 @@ test.each([null, at])(
     await sync()
     await sync()
     expect(first.written.flatMap((batch) => batch.changes)).toEqual([removal])
-    expect(second.written.flatMap((batch) => batch.changes)).toEqual([restored])
+    expect(
+      besidesState(second.written.flatMap(({ changes }) => changes)),
+    ).toEqual([restored])
     for (const service of [first, second])
-      expect(service.list(person)).toEqual([restored])
+      expect(besidesState(service.list(person))).toEqual([restored])
   },
 )
 
@@ -938,7 +946,8 @@ test.each(['trakt', 'simkl'])(
   async (winner) => {
     const { vars } = useFixture()
     const accounts = (['trakt', 'simkl'] as const).map((id) => {
-      const fake = new FakeService({ id }).connect(person)
+      // Both keep the Nota of an episode, which Simkl itself does not.
+      const fake = new FakeService({ id, oneEntry: false }).connect(person)
       const gate = {
         reading: Promise.withResolvers<void>(),
         resume: Promise.withResolvers<void>(),
@@ -1105,9 +1114,9 @@ test.each([
     await sync(both)
     for (const service of [trakt, simkl])
       expect(
-        service
-          .list(person)
-          .map((item) => (item.change === 'rated' ? item.rating : item.change)),
+        besidesState(service.list(person))
+          .map((item) => (item.change === 'rated' ? item.rating : item.change))
+          .toSorted(),
       ).toEqual(
         sent === 'unrated'
           ? // A Nota given in the Finder also makes the film seen.

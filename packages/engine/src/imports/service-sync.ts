@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Clock, Effect, Exit, Option } from 'effect'
 import type { AnimeMapStore } from '../catalog/anime-map.ts'
 import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
@@ -79,7 +80,7 @@ import {
 import { matchEntries, type Match } from './service-match.ts'
 import { mappedOf } from './service-snapshot.ts'
 import { lastWatched, numbered, sameWatch } from './service-titles.ts'
-import { dropUndo, readUndo, undoOf } from './service-undo.ts'
+import { dropUndo, readUndo, undoIsDue, undoOf } from './service-undo.ts'
 import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 // Bringing what a Pessoa has on a connected service [service sync] (#4197, spec #4191), and taking it out when she disconnects.
@@ -617,6 +618,26 @@ export type ServiceSync =
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
 
+/** Which account it is, as a hash; null when nobody can tell. */
+const accountOf = Effect.fnUntraced(function* (
+  { id, account }: LiveService,
+  slug: string,
+  lease: string | undefined,
+) {
+  if (account === undefined) return null
+  const who = yield* account(slug, lease).pipe(
+    // Down for a moment, it is asked again with the next read.
+    Effect.catchIf(
+      ({ transient }) => !transient,
+      (failure) => Effect.as(logServiceFailure(id, 'read', failure), null),
+    ),
+  )
+  if (who === ACCESS_REVOKED) return who
+  return who?.id
+    ? createHash('sha256').update(`${id} ${who.id}`).digest('hex').slice(0, 16)
+    : null
+})
+
 /** Reads the account and brings what changed, unless too much of her list
  * is gone at once: then it keeps only the question (`service-limits.ts`),
  * and the next read starts where this one did. */
@@ -636,17 +657,26 @@ export const readAndBring = Effect.fnUntraced(function* (
 ) {
   const { id, connection } = service
   const { slug } = person
+  const kept = yield* readLimits(slug, id)
+  // Of a new connection, whether it is the account of the one before. An
+  // expired grant ends a connection, and not what the Finder wrote there.
+  const fresh = previous.syncedAt === null
   const read = yield* service.read(slug, previous.cursor, lease)
   if (read === null || read === ACCESS_REVOKED) return read
+  const who = fresh ? yield* accountOf(service, slug, lease) : null
+  if (who === ACCESS_REVOKED) return who
+  const same = who !== null && kept?.account === who
   const { placed, waiting, left, had } = yield* hadOn(person, id)
-  const kept = yield* readLimits(slug, id)
   const weighed = yield* weigh(
     service,
     person,
     service.episodeIds ? yield* numbered(read) : read,
     had,
-    limitsOf(kept, previous, triedAt),
-    kept?.left ? undefined : yield* sentThere(person, service, read),
+    {
+      ...limitsOf(kept, same ? { syncedAt: triedAt } : previous, triedAt),
+      ...(who !== null && { account: who }),
+    },
+    kept?.left ? undefined : yield* sentThere(person, service, read, had),
   )
   const store = yield* DataStore
   /** With the record of the sync, or not at all: she may have disconnected. */
@@ -682,7 +712,7 @@ export const readAndBring = Effect.fnUntraced(function* (
       ),
     )
   }
-  const { entries, gone, fresh, limits } = weighed
+  const { entries, gone, fresh: givenBack, limits } = weighed
   const came = new Set(entries.map(({ key }) => key))
   const again = [...left.keys()]
     .filter((key) => !came.has(key) && !gone.has(key))
@@ -721,20 +751,20 @@ export const readAndBring = Effect.fnUntraced(function* (
       (match.placed === null) === (placed.get(entry.key) === undefined)
     return same ? [] : [{ entry, match }]
   })
-  const mapped = fresh.length
+  const mapped = givenBack.length
     ? yield* mappedOf([...placed.values(), ...placing.flatMap(placedOf)])
     : new Map<string, never>()
   // No requests or identity lookups under the grant's write lock.
   const syncedAt = yield* Clock.currentTimeMillis
   const record = { cursor: read.cursor, syncedAt, failure: null, triedAt }
-  const changed = placing.length > 0 || gone.size > 0 || fresh.length > 0
+  const changed = placing.length > 0 || gone.size > 0 || givenBack.length > 0
   const apply =
     changed || JSON.stringify(kept) !== JSON.stringify(limits)
       ? store.transaction({ author, message: `sync ${id} ${slug}` }, (db) =>
           Effect.gen(function* () {
             yield* writeLimits(slug, id, limits)
             // A new connection: what went out by another is not its own.
-            if (previous.syncedAt === null) yield* dropUndo(slug, id)
+            if (fresh && !same) yield* dropUndo(slug, id)
             // What stayed when she disconnected is of no account by now.
             if (kept?.left)
               yield* writeServiceList(
@@ -761,7 +791,7 @@ export const readAndBring = Effect.fnUntraced(function* (
               placing,
               gone,
             )
-            if (fresh.length > 0)
+            if (givenBack.length > 0)
               yield* giveBack(
                 db,
                 person,
@@ -769,7 +799,7 @@ export const readAndBring = Effect.fnUntraced(function* (
                 (yield* readServiceList(slug, id)).filter(
                   ({ via }) => via === 'account',
                 ),
-                fresh,
+                givenBack,
                 mapped,
               )
             yield* around?.after(db) ?? Effect.void
@@ -852,7 +882,10 @@ export const syncService = Effect.fnUntraced(function* (
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
           // Its own removals there are no edits of hers (`service-undo.ts`).
-          if ((yield* readUndo(slug, service.id))?.running)
+          if (
+            before.syncedAt !== null &&
+            undoIsDue(yield* readUndo(slug, service.id), now)
+          )
             return { status: 'undoing' }
           const failed = (failure: string, waitUntil: number | null = null) => {
             const record = {

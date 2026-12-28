@@ -1,5 +1,5 @@
 import type { AnimeMapStore } from '../catalog/anime-map.ts'
-import { guardSnapshot } from './service-had.ts'
+import { guardSnapshot, noteSnapshot } from './service-had.ts'
 import { layServiceFacts } from './service-list.ts'
 import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
@@ -1298,6 +1298,7 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
   showsFailed: string | null,
 ) {
   yield* requireImportTables(db)
+  if (user === 'me') yield* noteSnapshot(person.slug)
   const before = yield* traktFactCounts(db, person.slug)
   const showsBefore = yield* traktShowCounts(db, person.slug)
   const taste = yield* tasteSnapshot(db, person.slug)

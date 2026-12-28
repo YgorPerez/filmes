@@ -1,6 +1,6 @@
 // `/simkl` on the server (#4197): the login of Simkl's OAuth V2, the first read as she comes back, "Ler agora", the disconnect and
 // who is refused, over the app's own engine and an API in memory (`simkl-site.ts`). No request reaches the network.
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
 
 // The sqlite store, as in production: only it deletes a Conta.
@@ -10,7 +10,7 @@ vi.hoisted(() => {
 
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { appOver, ORIGIN } from '../../test/service-app'
-import { appEngine } from './engine'
+import { appEngine, syncServicesOf } from './engine'
 import { appImportsPage } from './imports'
 import { runAccountDeletion } from './push'
 import { withRequestScope } from './server-env'
@@ -186,7 +186,11 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   expect([site.asked, posts]).toEqual([[], []])
   fixture.docs.write(file, adult)
 
-  // Deleting the Conta revokes it too, and leaves nothing.
+  // Deleting the Conta revokes it too, and leaves nothing, not even a sync of
+  // somebody who is gone.
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout'], shouldAdvanceTime: true })
+  onTestFinished(() => void vi.useRealTimers())
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const deleted = await withRequestScope(async () => {
     const request = new Request(ORIGIN, {
       method: 'POST',
@@ -201,6 +205,14 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   for (const table of ['service_grants', 'service_syncs', 'service_attempts'])
     expect(auth.prepare(`SELECT * FROM ${table}`).all()).toEqual([])
   expect(fixture.docs.list('connected-services')).toEqual([])
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  // Nor does one that was already waiting run.
+  await syncServicesOf({ person: 'vera', changed: true })
+  expect(log.mock.calls).toEqual([])
+  // One that fails says why, and not for whom.
+  fixture.docs.write(file, 'nothing of hers')
+  await syncServicesOf({ person: 'vera', changed: true })
+  expect(log.mock.calls).toEqual([['engine: services sync: invalid_data']])
   await appEngine().dispose()
 })
 

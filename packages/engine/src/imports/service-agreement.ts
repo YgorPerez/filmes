@@ -65,6 +65,9 @@ const Row = Schema.Struct({
   diaryTarget: Schema.optionalKey(Schema.String),
   /** The Finder changed since the write-only connection was established. */
   pending: Schema.optionalKey(Schema.Boolean),
+  /** A state the service gave the title by itself, for a write of the
+   * Finder's. It is of that service alone, and goes to no other. */
+  byItself: Schema.optionalKey(Schema.Literal(true)),
   ...Field.fields,
   origin: Origin,
   instant: Schema.Finite,
@@ -448,7 +451,8 @@ export function compare(
             ...seen,
             awaiting,
             ...(old?.sent && { sent: old.sent }),
-            ...(old?.held && { held: old.held }),
+            // What she undid is held only until its value changes.
+            ...(old?.held && old.value === change.value && { held: old.held }),
             pending: old?.value !== change.value || !!old?.pending,
           }
         : { ...old, ...seen, awaiting },

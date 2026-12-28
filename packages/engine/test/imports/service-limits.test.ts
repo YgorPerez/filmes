@@ -6,6 +6,7 @@ import {
   Fetch,
   forgetService,
   makeEngine,
+  personRate,
   personSeen,
   personSeenOf,
   serviceSummary,
@@ -289,6 +290,19 @@ test('what she took out in the Finder is no mass deletion', async () => {
     expect((await summary(service)).stopped).toBeNull()
 })
 
+test('a Nota she took out in the Finder hides no other loss of its title', async () => {
+  const films = FILMS.slice(0, 4)
+  const { simkl, sync, summary, seen, engine } = await agreed(useTwo(), films)
+  simkl.does(person, ...films.map((id) => rated(id, 8)))
+  await sync()
+  // Seen, with no Nota: that is not sent yet when the list comes empty.
+  await ok(engine.run(personRate({ person, ratings: [], seen: films })))
+  simkl.empties(person)
+  await sync()
+  expect((await summary('simkl')).stopped).toMatchObject({ titles: 4 })
+  expect(await seen()).toBe(4)
+})
+
 test('no other read goes around it: one service alone, or before a Sessão', async () => {
   const films = FILMS.slice(0, 12)
   const { simkl, engine, sync, summary, seen, woken } = await agreed(
@@ -415,4 +429,28 @@ test('what came from a Trakt she disconnected stays, whatever the next account h
   films = []
   await run(syncServices({ person, asked: true }))
   expect(await stopped()).toMatchObject({ titles: 2, of: 2 })
+})
+
+test('a title only her last snapshot brought is asked about too, but not one already known to be gone', async () => {
+  let films: readonly string[] = FILMS.slice(0, 12)
+  const { run, seen, stopped } = useTrakt(() => films)
+  const snapshot = async () =>
+    (await run(syncTrakt({ person, author: AUTHOR }))).exitCode === 0
+  const sync = () => run(syncServices({ person, asked: true }))
+  await sync()
+  expect(await snapshot()).toBe(true)
+  // They leave one by one, which each sync hears of: no news to the snapshot.
+  for (const left of [11, 10, 9]) {
+    films = FILMS.slice(0, left)
+    await sync()
+  }
+  expect(await snapshot()).toBe(true)
+  expect(await seen()).toBe(9)
+  // The next ones come with a snapshot, and are gone before any sync.
+  films = FILMS.slice(0, 14)
+  expect(await snapshot()).toBe(true)
+  films = FILMS.slice(0, 9)
+  expect(await snapshot()).toBe(false)
+  expect(await stopped()).toMatchObject({ titles: 5, of: 14 })
+  expect(await seen()).toBe(14)
 })

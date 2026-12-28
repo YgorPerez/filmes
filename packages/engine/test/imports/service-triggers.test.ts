@@ -2,6 +2,7 @@
 import { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
+  DataStore,
   episodeHistory,
   markEpisodes,
   personRate,
@@ -11,6 +12,7 @@ import {
   unmarkEpisodes,
   type ServiceChange,
 } from '../../src/index.ts'
+import { besidesState } from '../sources/fake-service.ts'
 import { at, FILMS, person, useTwo, watched, ok } from './two-services.ts'
 
 const SHOW = 'tt9050701'
@@ -123,7 +125,30 @@ test.each(['before the first agreement', 'after it'])(
       await sync()
       expect(await history()).not.toContain(EPISODE)
       for (const service of [simkl, kitsu])
-        expect(service.list(person)).toEqual([watched(FILMS[0]!)])
+        expect(besidesState(service.list(person))).toEqual([watched(FILMS[0]!)])
     }
   },
 )
+
+test('who is gone wakes nothing, whichever of her files goes last', async () => {
+  const { engine, woken } = useTwo()
+  const author = { name: 'Bruno', email: 'bruno@example.org' }
+  const change = (paths: readonly string[], gone: readonly string[]) =>
+    engine.run(
+      Effect.flatMap(DataStore, (store) =>
+        store.transactionFiles({ author, message: 'test' }, () =>
+          Effect.andThen(
+            Effect.forEach(paths, (path) => store.write(path, '{}')),
+            Effect.forEach(gone, (path) => store.remove(path)),
+          ),
+        ),
+      ),
+    )
+  const own = 'people/lia.md'
+  const episodes = 'episodes/lia.json'
+  await change([own, episodes], [own, episodes])
+  await change([own, episodes], [episodes, own])
+  expect(woken).toEqual([])
+  await change([own, episodes], [episodes])
+  expect(woken).toEqual([['written', 'lia']])
+})

@@ -20,7 +20,7 @@ import {
   settled,
   type Ledger,
 } from './service-agreement.ts'
-import { factsOf, joined, pick } from './service-facts.ts'
+import { factOf, factsOf, joined, pick } from './service-facts.ts'
 import {
   readServiceList,
   type PlacedEntry,
@@ -47,6 +47,8 @@ const Facts = Schema.Array(Schema.String)
 const Limits = Schema.Struct({
   /** When this connection was first read, or first sent to. */
   since: Schema.Finite,
+  /** Which account it is, as a hash; absent when the service does not say. */
+  account: Schema.optionalKey(Schema.String),
   /** She disconnected, and what had come stays hers: the next account may be
    * another one, and has lost nothing. */
   left: Schema.optionalKey(Schema.Literal(true)),
@@ -69,6 +71,8 @@ const Limits = Schema.Struct({
       facts: Facts,
     }),
   ),
+  /** When the last snapshot of her own Trakt came. */
+  snapshotAt: Schema.optionalKey(Schema.Finite),
   /** What she keeps and the service has not got back yet. */
   lacking: Schema.optionalKey(Facts),
 })
@@ -107,7 +111,7 @@ export const dropLimits = (slug: string, service: ServiceId) =>
  * its 30 days start now, but a question of hers stays open. */
 export const limitsOf = (
   kept: Limits | null,
-  { syncedAt }: SyncRecord,
+  { syncedAt }: Pick<SyncRecord, 'syncedAt'>,
   now: number,
 ): Limits => ({ ...kept, since: (syncedAt !== null && kept?.since) || now })
 
@@ -140,12 +144,11 @@ function lossesOf(
   return losses
 }
 
-/** The titles whose loss is no news: the Finder took it out there, or she
- * took it out here and it has not been sent yet. */
+/** The facts whose loss is no news: the Finder took them out there, or she
+ * took them out here and that has not been sent yet. */
 const ownRemovals = Effect.fnUntraced(function* (
   person: Person,
   service: ServiceId,
-  losses: ReadonlyMap<string, readonly string[]>,
   sent: ReadonlyMap<string, readonly string[]>,
 ) {
   const { slug } = person
@@ -157,7 +160,7 @@ const ownRemovals = Effect.fnUntraced(function* (
   const edited = new Set(
     service === 'trakt'
       ? person.traktEdits?.flatMap(({ removed, film }) =>
-          removed ? [`imdb:${film}`] : [],
+          removed ? [factOf(`imdb:${film}`, 'watched')] : [],
         )
       : [],
   )
@@ -166,7 +169,7 @@ const ownRemovals = Effect.fnUntraced(function* (
       const facts = new Map<string, string[]>()
       snapshot(db, placed, mapped, { facts })
       const here = yield* local(db, person)
-      const own = new Set<string>()
+      const own = new Set<string>(edited)
       for (const [place, from] of [...facts, ...sent]) {
         const row = ledger.get(place)
         if (
@@ -178,11 +181,7 @@ const ownRemovals = Effect.fnUntraced(function* (
         )
           for (const fact of from) own.add(fact)
       }
-      return new Set(
-        [...losses].flatMap(([key, left]) =>
-          edited.has(key) || left.some((fact) => own.has(fact)) ? [key] : [],
-        ),
-      )
+      return own
     }),
   )
 })
@@ -230,16 +229,30 @@ export const weigh = Effect.fnUntraced(function* (
     if (keeps)
       for (const fact of left) if (answered.has(fact)) lacking.add(fact)
   }
-  if (tooMany(news.size, there.size))
-    for (const key of yield* ownRemovals(
+  if (tooMany(news.size, there.size)) {
+    const own = yield* ownRemovals(
       person,
       service.id,
-      losses,
       sent?.places ?? new Map(),
-    )) {
-      news.delete(key)
-      losses.delete(key)
+    )
+    for (const [key, left] of losses) {
+      const rest = left.filter((fact) => !own.has(fact))
+      if (rest.length === left.length) continue
+      // The state a title has by itself goes with the last thing of it.
+      const { state } = there.get(key)!
+      const follows =
+        rest.length === 1 &&
+        rest[0] === factOf(key, 'state') &&
+        (state === 'watching' || state === 'completed')
+      if (rest.length > 0 && !follows) {
+        losses.set(key, rest)
+        if (rest.every((fact) => answered.has(fact))) news.delete(key)
+      } else {
+        news.delete(key)
+        losses.delete(key)
+      }
     }
+  }
   if (tooMany(news.size, there.size)) {
     // With what an earlier answer was about: this one is for all of it.
     const facts = [...losses.values()].flat().toSorted()

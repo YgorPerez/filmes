@@ -7,8 +7,11 @@ import type {
   LiveService,
   ServiceChange,
   ServiceRead,
+  ServiceTitle,
 } from '../sources/connected-service.ts'
 import { field } from '../sources/json.ts'
+import { text } from '../sqlite/row.ts'
+import { Sqlite } from '../sqlite/Sqlite.ts'
 import { TRAKT_NUMBERS, traktChanges } from '../sources/trakt-service.ts'
 import {
   readServiceList,
@@ -18,7 +21,7 @@ import {
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { agreements, coverage } from './service-agreement.ts'
 import { factsOf } from './service-facts.ts'
-import { changeOf, numbered, titlesOf, whole } from './service-titles.ts'
+import { changeOf, keyOf, numbered, titlesOf, whole } from './service-titles.ts'
 import { storedImports, TRAKT_API_KIND } from './stored.ts'
 
 // What a Pessoa had on an account before a read (#4232), which is what the read may have lost.
@@ -84,14 +87,42 @@ export const hadOn = Effect.fnUntraced(function* (
   return { placed, waiting, left, had }
 })
 
+/** The titles that the read and her list have, by each number of theirs. The
+ * service may name one it was sent by a number of its own. */
+const namesOf = (
+  service: LiveService,
+  read: ServiceRead,
+  had: ReadonlyMap<string, ServiceEntry>,
+) => {
+  const names = new Map<string, Map<string | null, ServiceTitle>>()
+  const titles: readonly ServiceTitle[] = [
+    ...had.values(),
+    ...(read.complete ?? []),
+    ...read.changes.map(({ title }) => title),
+  ]
+  for (const title of titles)
+    for (const [base, number] of Object.entries(title.ids)) {
+      const same = names.get(`${base}:${number}`) ?? new Map()
+      names.set(`${base}:${number}`, same.set(keyOf(service, title), title))
+    }
+  return (title: ServiceTitle) => {
+    const all = Object.entries(title.ids).flatMap(([base, number]) => [
+      ...(names.get(`${base}:${number}`) ?? []),
+    ])
+    return [...new Map(all).values()]
+  }
+}
+
 /** What the Finder wrote there and no read had told of until this one, which
  * does: her list has not got it, and it can be lost all the same. */
 export const sentThere = Effect.fnUntraced(function* (
   person: Person,
   service: LiveService,
   read: ServiceRead,
+  had: ReadonlyMap<string, ServiceEntry>,
 ) {
   const { id } = service
+  const known = namesOf(service, read, had)
   const covered = coverage(service, read)
   const sent = new Map<string, ServiceChange>()
   const { today } = yield* Run
@@ -132,15 +163,67 @@ export const sentThere = Effect.fnUntraced(function* (
   const all = { changes: [...sent.values()], cursor: null, whole: true }
   // As the read it is weighed with: an Episódio is of its show.
   const { changes } = service.episodeIds ? yield* numbered(all) : all
+  const named = [...sent.keys()].flatMap((place, i) => {
+    const change = changes[i]!
+    const { title } = change
+    const same = known(title)
+    // An anime of several entries: which one it is cannot be told.
+    if (same.length > 1) return []
+    const ids = { ...title.ids, ...same[0]?.ids }
+    return [[place, { ...change, title: { ...title, ids } }] as const]
+  })
   return {
-    entries: told(changes),
+    entries: told(named.map(([, change]) => change)),
     places: new Map(
-      [...sent.keys()].map((place, i) => [
-        place,
-        [...factsOf(told([changes[i]!])[0])],
-      ]),
+      named.map(([place, change]) => [place, [...factsOf(told([change])[0])]]),
     ),
   }
+})
+
+/** What the next snapshot may lose: her list, and what only the last snapshot
+ * brought, since the two are read apart. A title a later read already found
+ * gone was no secret. */
+const hadInSnapshot = Effect.fnUntraced(function* (person: Person) {
+  const { slug } = person
+  const { had } = yield* hadOn(person, 'trakt')
+  const limits = yield* readLimits(slug, 'trakt')
+  if (limits?.left) return had
+  const last = yield* snapshotEntries(person)
+  const extra = [...last].filter(([key]) => !had.has(key))
+  if (extra.length === 0) return had
+  // What left before the snapshot came back with it.
+  const gone = [...(yield* agreements(slug)).values()].flatMap((row) =>
+    row.value === null
+      ? row.instant >= (limits?.snapshotAt ?? 0)
+        ? [row.id]
+        : []
+      : row.observed['trakt'] === null
+        ? [row.id]
+        : [],
+  )
+  const shows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      'SELECT serie_id FROM episodios WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(gone),
+    ),
+  )
+  const known = new Set(
+    [...gone, ...shows.map((row) => text(row, 'serie_id'))].map(
+      (id) => `imdb:${id}`,
+    ),
+  )
+  return new Map([...had, ...extra.filter(([key]) => !known.has(key))])
+})
+
+/** Says when her last snapshot came, inside the write that keeps it. */
+export const noteSnapshot = Effect.fnUntraced(function* (slug: string) {
+  const now = yield* Clock.currentTimeMillis
+  const kept = yield* readLimits(slug, 'trakt')
+  yield* writeLimits(slug, 'trakt', {
+    ...kept,
+    since: kept?.since ?? now,
+    snapshotAt: now,
+  })
 })
 
 /** Fails when the new snapshot of her own Trakt has lost too much at once,
@@ -164,8 +247,8 @@ export const guardSnapshot = Effect.fnUntraced(function* (
       cursor: null,
       whole: true,
     }),
-    (yield* hadOn(person, 'trakt')).had,
-    limitsOf(kept, { cursor: null, syncedAt: now, failure: null }, now),
+    yield* hadInSnapshot(person),
+    limitsOf(kept, { syncedAt: now }, now),
   )
   if (weighed.stop) {
     const { stop } = weighed

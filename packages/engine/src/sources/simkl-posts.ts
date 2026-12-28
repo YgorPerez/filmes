@@ -82,7 +82,9 @@ export function simklPosts(changes: readonly ServiceChange[]) {
         (!title.number ||
           (!title.anime && title.season === undefined) ||
           !['watched', 'unwatched'].includes(change.change))) ||
-      (title.kind === 'show' && change.change === 'watched')
+      // Of a whole show, one means every episode, and the other all of it.
+      (title.kind === 'show' &&
+        (change.change === 'watched' || change.change === 'unwatched'))
     ) {
       leftOut.push(change)
       continue

@@ -22,7 +22,7 @@ import {
   type Vars,
   normalizeEmail,
 } from '@filmes/engine'
-import { logEngineError } from './engine-log'
+import { logEngineError, valueOrCode } from './engine-log'
 import { peopleDirectory } from './people-directory'
 import {
   borrowedProfile,
@@ -64,10 +64,12 @@ let engine: Engine | undefined
 export async function syncServicesOf(
   input: Parameters<typeof syncServices>[0],
 ): Promise<{ readonly busy: boolean }> {
-  const outcome = await processEngine().run(syncServices(input))
-  if (outcome.exitCode === 0) return outcome.output
-  logEngineError(outcome)
-  return { busy: false }
+  return (
+    valueOrCode(
+      'services sync',
+      await processEngine().run(syncServices(input)),
+    ) ?? { busy: false }
+  )
 }
 
 /** The same a little later, for whoever changed something of hers. */
