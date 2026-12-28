@@ -21,7 +21,7 @@ import {
 } from './debrid-client'
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
-import { leavesOut, planLeavesOut } from './key-rests'
+import { keyAnswered, leavesOut, planLeavesOut } from './key-rests'
 import { isUsenet, type SourceKind } from './source-kind'
 import { outsideFailed } from './outside-failure'
 
@@ -229,6 +229,7 @@ async function call(
   try {
     const reply = await send(key, signal, path, asked)
     status = reply.status
+    keyAnswered(accountOf(key))
     if (!reply.ok) return refused(reply, await refusalCode(reply))
     const answer: unknown = await reply.json()
     const { success, error, data } = record(answer) ? answer : {}

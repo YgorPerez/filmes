@@ -183,6 +183,13 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return !this.#late(file) && mayHaveOneOf(file, this.#languages)
   }
 
+  /** Whether `other` may play in the place of a file that is slow to open: not
+   * when it is further from her language (#4673). */
+  mayReplace(file: F, other: F) {
+    if (!this.#languages || !mayHaveOneOf(file, this.#languages)) return true
+    return this.#mayHave(other) && (isUnstated(file) || !isUnstated(other))
+  }
+
   /** Whether another file after this one may have it. */
   #othersMay(file: F) {
     return this.#files
