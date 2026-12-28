@@ -667,8 +667,21 @@ it.each([
     const again = open(asking('pt-BR', after))
     await again.play()
     expect(again.player().source?.fileId).toBe(HERS)
+    await again.leave()
   },
 )
+
+it('starts over in her language too, after the page is loaded again', async () => {
+  const [before, after] = [another(), another()]
+  resolver = () => Response.json(played([hers]))
+  await watchedUntil(40, asking('pt-BR', before))
+  loadedAgain(before, after)
+  resolver = () => Response.json(foundHers())
+  const again = open(asking('pt-BR', after))
+  await act(() => again.player().restart())
+  expect(again.player().source?.fileId).toBe(HERS)
+  expect(asked[0]!.resolution).toBeUndefined()
+})
 
 it('plays the one in another language when nobody answers', async () => {
   const props = asking('pt-BR', another())
