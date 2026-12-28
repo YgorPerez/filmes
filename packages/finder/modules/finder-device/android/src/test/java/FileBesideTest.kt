@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -45,6 +46,7 @@ class FileBesideTest {
     private var plays: () -> FilmPlace? = { film }
     private val surface = Surface(SurfaceTexture(0))
     private var beside: FileBeside? = null
+    private val clock = FilmClock()
 
     @Before fun chip() = decoders.have(true, 1920, 1080, "video/avc" to CodecProfileLevel.AVCProfileHigh)
     @After fun close() {
@@ -68,6 +70,7 @@ class FileBesideTest {
         val end = System.currentTimeMillis() + ms
         while (said == null && System.currentTimeMillis() < end) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            clock.passed()
             Thread.sleep(5)
         }
     }
@@ -253,7 +256,7 @@ class FileBesideTest {
     }
 
     /** What opens the file comes at once, and the rest at a ninth of what it plays, by the test's clock. */
-    private class Dripping(private val file: DataSource) : DataSource by file {
+    private inner class Dripping(private val file: DataSource) : DataSource by file {
         private var began = 0L
         private var given = 0
         override fun open(spec: DataSpec): Long {
@@ -261,10 +264,9 @@ class FileBesideTest {
             return file.open(spec)
         }
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-            while (given >= 1_500 + (SystemClock.elapsedRealtime() - began) * RATE / 1_000) Thread.sleep(2)
+            clock.until { given < 1_500 + (SystemClock.elapsedRealtime() - began) * 100 / 1_000 }
             return file.read(buffer, offset, minOf(length, 100)).also { given += it }
         }
-        private companion object { const val RATE = 100L }
     }
 
     /** In the place of a slow file (#4999), it shows its picture as any other once it proved that it keeps up. */
@@ -283,6 +285,46 @@ class FileBesideTest {
         open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Dripping(FileDataSource()) })
         pass(25_000)
         assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
+    }
+
+    /** Each source that is open, of a file that never ends. */
+    private inner class Open(private val file: DataSource) : DataSource by file {
+        override fun open(spec: DataSpec) = file.open(spec).also { open.incrementAndGet() }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            // The tracks are at the beginning, and what comes after them never arrives.
+            clock.until { read.get() < 6_000 }
+            return file.read(buffer, offset, minOf(length, 100)).also { read.addAndGet(it) }
+        }
+        override fun close() {
+            file.close()
+            open.decrementAndGet()
+            clock.passed()
+        }
+    }
+    private val open = AtomicInteger()
+    private val read = AtomicInteger()
+
+    private fun closes() {
+        assertTrue("Its file is still open", clock.within(8_000) { open.get() == 0 })
+    }
+
+    /** What it holds stays for the next decoder only when there is one to come (#5004). */
+    @Test fun aFileNobodyWaitsForAnyMoreIsClosed() {
+        film = FilmPlace(5_000, moving = false)
+        val view = open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Open(FileDataSource()) })
+        pass(3_000)
+        assertFalse(view.player!!.currentTracks.groups.isEmpty())
+        assertEquals(1, open.get())
+        beside!!.cancel()
+        closes()
+    }
+
+    @Test fun aFileThatWasTooSlowIsClosed() {
+        film = FilmPlace(5_000, moving = false)
+        open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Open(FileDataSource()) })
+        pass(25_000)
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
+        closes()
     }
 
     @Test fun whileTheFilmReadsFirstItHoldsASecondAndNoMore() {

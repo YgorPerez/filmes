@@ -278,18 +278,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         media.playWhenReady = playWhenReady
     }
 
-    /** The title plays [url] now, opened by [openBeside]. */
+    /** The title plays [url] now, opened beside the film. */
     internal fun adopt(url: String, subtitles: List<ExternalSubtitle>) {
         this.url = url
         this.subtitles = subtitles
         loaded.clear()
         undone.clear()
-    }
-
-    /** As [open], for a player that waits paused at [at] while the title is still another file's. */
-    internal fun openBeside(media: Player, url: String, subtitles: List<ExternalSubtitle>, at: Long) {
-        media.setMediaItem(itemOf(url, subtitles) { it.url }, at)
-        media.playWhenReady = false
     }
 
     /**
@@ -535,6 +529,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
     val ahead = file?.let { filmAhead(it, url, playback) }
     val player = PlayerFile(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
         backstage = backstage), titleSources(context, ahead))
+    backstage?.file = player
     backstage.told {
         playback?.ahead = ahead
         playback?.file = player

@@ -11,6 +11,7 @@ import {
   FilmFirst,
   FIRST_SHARE,
   FIRST_WINDOW_MS,
+  KeptFile,
   LIMIT_MS,
   nextDown,
   ofQuality,
@@ -62,6 +63,14 @@ const golden = JSON.parse(
     same: number[]
     down: number | null
     lower: number[]
+  }[]
+  kept: {
+    name: string
+    file: string
+    before: string[]
+    playing: string
+    now: string[]
+    stays: boolean
   }[]
 }
 
@@ -176,6 +185,17 @@ void test('another file is of the same quality or the next one down, in her lang
     assert.equal(down ?? null, each.down, name)
     assert.deepEqual(numbers(down), each.lower, name)
   }
+})
+
+void test('a file that stayed is looked at again once the list has another', () => {
+  assert.ok(golden.kept.length)
+  const files = (ids: string[]) => ids.map((fileId) => ({ fileId }))
+  for (const { name, file, before, playing, now, stays } of golden.kept)
+    assert.equal(
+      new KeptFile(file, files(before)).stays(playing, files(now)),
+      stays,
+      name,
+    )
 })
 
 void test('the numbers are the app’s', () => {

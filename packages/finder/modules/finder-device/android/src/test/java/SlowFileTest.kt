@@ -114,6 +114,14 @@ class SlowFileTest {
         }
     }
 
+    @Test fun aFileThatStayedIsLookedAtAgainOnceTheListHasAnother() {
+        for (case in golden.objects("kept")) {
+            fun files(key: String) = case.getJSONArray(key).let { list -> List(list.length()) { list.getString(it) } }
+            assertEquals(case.getString("name"), case.getBoolean("stays"),
+                KeptFile(case.getString("file"), files("before")).stays(case.getString("playing")) { files("now") })
+        }
+    }
+
     @Test fun theNumbersAreTheSites() {
         assertEquals(golden.getLong("windowMs"), SLOW_WINDOW_MS)
         assertEquals(golden.getLong("readyMs"), OTHER_READY_MS)

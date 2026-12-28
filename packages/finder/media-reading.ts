@@ -3,6 +3,7 @@
 // itself; a stream the page builds and a playlist each say their own way.
 
 import { heldUntil } from './playback-recovery.ts'
+import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
   /** It holds all it may, and reads no more for now. */
@@ -40,6 +41,27 @@ export const holdReading = (element: HTMLVideoElement, on: boolean) =>
 /** Where the film that `element` holds around its place ends, in ms. */
 export const heldTo = (element: HTMLVideoElement) =>
   heldUntil(element.buffered, element.currentTime) * 1000
+
+/** What a file's buffer may lack of its end, in ms. */
+const ENDS_MS = 1000
+
+/** One look at the film of `element`, which is at `at` of `duration`, in ms:
+ * how much it holds, and whether it still reads or stands with nothing. */
+export function lookAt(
+  element: HTMLVideoElement,
+  at: number,
+  duration?: number,
+) {
+  const held = Math.max(0, heldTo(element) - at)
+  const left = duration ? duration - at : undefined
+  const film: FilmLook = { at, held, left, speed: element.playbackRate }
+  const ends = left !== undefined && left - held <= ENDS_MS
+  return {
+    film,
+    reads: !ends && !readingRests(element),
+    stands: element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
+  }
+}
 
 type Playlist = {
   readonly engine: {
