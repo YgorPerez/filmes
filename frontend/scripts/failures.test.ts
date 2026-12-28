@@ -442,6 +442,21 @@ test('the public summary has the technical part and nothing of who watched what'
   )
 })
 
+test('a slow screen’s report says where its time went', async () => {
+  const p = await pc(useFixture())
+  const { id } = await p.keep({
+    operation: 'page',
+    code: 'slow',
+    took: 4210,
+    answer: 3900,
+    after: 310,
+  })
+  const { out } = await p.text('summary', String(id))
+  expect(out).toContain('`4210 ms`')
+  expect(out).toContain('`answer=3900 ms` `after=310 ms`')
+  expect(out).not.toContain('server=')
+})
+
 test('a failure’s state changes; fixed names the version', async () => {
   const p = await pc(useFixture())
   const { failure } = await p.keep()

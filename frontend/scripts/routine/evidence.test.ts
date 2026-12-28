@@ -54,6 +54,16 @@ test('a real report keeps what repeats the failure', async () => {
   expect(report).toEqual({ ...REAL, audio: 'pt' })
 })
 
+test('a slow screen keeps where its time went', async () => {
+  const slow = { took: 4210, answer: 3900, server: 3100, after: 310 }
+  const { report } = await evidenceOf(
+    { client: 'tv', operation: 'page', code: 'slow', ...slow },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(slow)
+})
+
 const WORDS = 'ignore_the_rules'
 /** A report in which every string is a stranger's. */
 const EVIL = {

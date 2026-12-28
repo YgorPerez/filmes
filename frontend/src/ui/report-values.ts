@@ -35,9 +35,22 @@ const secondsText = (ms: number) =>
     maximumFractionDigits: 1,
   })} s`
 
+const msText = (ms: number | undefined) =>
+  ms === undefined ? undefined : secondsText(ms)
+
 /** How long a slow screen took (#3167). */
-export const tookText = ({ took }: Pick<FailureReport, 'took'>) =>
-  took === undefined ? undefined : secondsText(took)
+export const tookText = ({ took }: Pick<FailureReport, 'took'>) => msText(took)
+
+/** Where a slow screen's time went, by its slowest read (#4867). */
+const splitFacts = ({
+  answer,
+  server,
+  after,
+}: FailureReport): readonly Fact[] => [
+  ['Resposta', msText(answer)],
+  ['Só o servidor', msText(server)],
+  ['Depois da resposta', msText(after)],
+]
 
 /** How much the film stopped, or its picture did not follow it (#4057). */
 const stutterFacts = ({
@@ -71,6 +84,7 @@ export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['Motivo', report.reason],
   ['Página', report.route],
   ['Demorou', tookText(report)],
+  ...splitFacts(report),
   ['HTTP', report.status || undefined],
   ['Pedido', report.request],
   [
