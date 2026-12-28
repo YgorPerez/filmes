@@ -81,13 +81,13 @@ internal class Looks(private val now: () -> Long = SystemClock::elapsedRealtime)
             // Of another file nothing is known yet.
             holds = !look.unknown && (!look.unsure || holds && look.file == known?.file)
             file = look
-            heard = at
+            // Once she is asked, her answer starts it again.
+            heard = at.takeUnless { look.unknown }
             return look
         }
         val since = heard ?: at
         val unknown = at - since >= UNANSWERED_MS
         holds = holds && !unknown
-        // Her answer starts it again.
         heard = if (unknown) null else since
         return Preparing(known?.file, unsure = !unknown, unknown = unknown)
     }

@@ -23,7 +23,10 @@ export class Looks {
   /** When the last answer came, or she said that it goes on. */
   private heard?: number
 
-  constructor(private readonly now = () => performance.now()) {}
+  private readonly now: () => number
+  constructor(now = () => performance.now()) {
+    this.now = now
+  }
 
   waiting = () => this.file !== undefined
 
@@ -43,15 +46,16 @@ export class Looks {
     const now = this.now()
     if (look) {
       this.file = look
-      this.heard = now
+      // Once she is asked, her answer starts it again.
+      this.heard = look.unknown ? undefined : now
       return look
     }
+    const fileId = file?.fileId
     this.heard ??= now
     if (now - this.heard < UNANSWERED_MS)
-      return { ...file, unsure: true as const }
-    // Her answer starts it again.
+      return { fileId, unsure: true as const }
     this.heard = undefined
-    return { fileId: file?.fileId, unknown: true as const }
+    return { fileId, unknown: true as const }
   }
   end() {
     this.file = undefined
