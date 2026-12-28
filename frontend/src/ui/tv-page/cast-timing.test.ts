@@ -6,6 +6,7 @@ import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { receiverTiming } from '../../../test/cast-timing'
 import { castLink } from '../cast-link'
 import { convertedFilm } from './converted-film'
+import { readMessages } from './words'
 import { castTv } from './cast'
 
 beforeEach(() => {
@@ -87,17 +88,19 @@ function listedCopies(alternative: string) {
   const audio = (next: number) =>
     alternative === 'direct'
       ? undefined
-      : [next === 2 && alternative === 'foreign' ? 'fr' : 'en']
-  return [1, 2].map((next) => ({
-    next,
-    resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
-    ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
-    fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
-    codec: 'H.264',
-    audio: audio(next),
-    camera: (next === 2 && alternative === 'camera') || undefined,
-    release: 'Private.AAC',
-  }))
+      : [next === 2 && alternative.startsWith('foreign') ? 'fr' : 'en']
+  return (alternative === 'foreign-then-direct' ? [1, 2, 3] : [1, 2]).map(
+    (next) => ({
+      next,
+      resolution: next === 2 && alternative === 'lower' ? 720 : 1080,
+      ambiguousAudio: (next === 2 && alternative === 'ambiguous') || undefined,
+      fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
+      codec: 'H.264',
+      audio: audio(next),
+      camera: (next === 2 && alternative === 'camera') || undefined,
+      release: 'Private.AAC',
+    }),
+  )
 }
 
 function grant() {
@@ -132,7 +135,8 @@ function receiverRequests(
     await wait(200)
     copies++
     if (copies === 2 && alternative === 'network') throw new TypeError()
-    if (copies > 2) return new Response(null, { status: 404 })
+    if (copies > listedCopies(alternative).length)
+      return new Response(null, { status: 404 })
     return Response.json({
       url: 'https://private.example/direct.mp4',
       next: copies,
@@ -263,6 +267,7 @@ async function baseline(silent = false, alternative = 'direct') {
     () => performance.now() + 50_000,
   )
   castTv({
+    readMessages,
     context,
     film: async () => convertedFilm,
     player: timing.player,
@@ -372,6 +377,22 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
   expect(timing.copies[1]).toMatchObject({ motion: 2620, audio: 2630 })
 })
 
+test('a rejected voice leaves the next direct copy a turn before conversion times out', async () => {
+  const { probes, link, pieces, resolving } = await baseline(
+    true,
+    'foreign-then-direct',
+  )
+  await advance(3000)
+  expect(resolving).toHaveLength(3)
+  expect(probes).toHaveLength(1)
+  expect(pieces[0]?.aborted).toBe(true)
+  expect(link.state().frame).toMatchObject({
+    playing: true,
+    position: 60_000,
+    source: 3,
+  })
+})
+
 test.each(['foreign', 'ambiguous', 'lower', 'same-file'])(
   'a %s copy cannot displace a slow conversion',
   async (mode) => {
@@ -381,6 +402,16 @@ test.each(['foreign', 'ambiguous', 'lower', 'same-file'])(
     expect(timing.copies).toMatchObject([{ converted: true }])
   },
 )
+
+test('a foreground failure during resolution reuses the pending request', async () => {
+  const { video, resolving, link } = await baseline(true, 'english')
+  await advance(2300)
+  video.setAttribute('src', 'blob:film')
+  video.dispatchEvent(new Event('error'))
+  await advance(500)
+  expect(resolving).toHaveLength(2)
+  expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
+})
 
 test('a converter that fails during preparation does not lose the direct copy', async () => {
   const { timing, video, link } = await baseline(true, 'english')
@@ -392,6 +423,15 @@ test('a converter that fails during preparation does not lose the direct copy', 
   expect(
     timing.requests.filter(({ stage }) => stage === 'resolver'),
   ).toHaveLength(2)
+})
+
+test('shutdown before the first file arrives cancels startup without opening video', async () => {
+  const { resolving, timing, on } = await baseline()
+  await advance(50)
+  on.event('shutdown')
+  await advance(300)
+  expect(resolving[0]?.aborted).toBe(true)
+  expect(timing.copies).toEqual([])
 })
 
 test('shutdown aborts both requests and ignores a late resolution', async () => {

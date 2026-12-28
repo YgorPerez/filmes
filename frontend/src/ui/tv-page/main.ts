@@ -9,6 +9,7 @@ import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
 import { tvKind } from './tv-kind'
+import { pageMessages } from './words'
 import { wait } from './wait'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
@@ -67,6 +68,7 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     act: (action) => on.act(action),
   })
   const on = new Stage({
+    readMessages,
     receiver: tv,
     say: link.say,
     site,
@@ -97,6 +99,7 @@ async function casts(
     }
   }
   castTv({
+    readMessages,
     context: cast.framework.CastReceiverContext.getInstance(),
     player,
     show,
@@ -125,8 +128,9 @@ async function browses(page: Page) {
   }
 }
 
+const readMessages = pageMessages(document.getElementById('messages')!)
 const root = document.getElementById('tv')!
-const show = screens(root, root.dataset['site'] ?? location.host)
+const show = screens(root)
 const shown = picture()
 void (root.dataset['cast'] === undefined
   ? browses({ ...shown, show, keys: followKeys(shown.video) })

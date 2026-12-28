@@ -1,3 +1,4 @@
+import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import {
   sourceNumber,
   resolutionLabel,
@@ -30,14 +31,14 @@ export function castSources(
   file: Found,
   profile: AudioLists & { maxResolution: number },
   quality: number | undefined,
-  blocked: ReadonlySet<string | SourceDetail>,
+  blocked: RestrictedFiles,
 ) {
   const cap = profile.maxResolution
   const source = file.detail.next
   const converts = { ...file.converts, packed: false }
   const choices = (file.listed || []).filter((detail) => {
     if (detail.next === source) return true
-    if (blocked.has(fileKey(detail))) return false
+    if (blocked.excludes(detail)) return false
     if (detail.unplayable || (detail.resolution || 0) > cap) return false
     // Only resolution and release metadata are available before resolution.
     // The picked file's container is checked again before opening.
@@ -104,8 +105,6 @@ type Voice = {
   choices: SourceDetail[]
   language: string
 }
-
-export const fileKey = (detail: SourceDetail) => detail.fileId || detail
 
 export function sameFile(file: Found, detail: Found['detail']) {
   return (
