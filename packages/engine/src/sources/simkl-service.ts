@@ -303,7 +303,9 @@ const titleOf = (
   const ids = Object.fromEntries(
     SIMKL_NUMBERS.flatMap((base) => {
       const id = field(theirs, base)
-      return typeof id === 'number' || typeof id === 'string'
+      // An empty number would make one series of all that lack it.
+      return (typeof id === 'number' || typeof id === 'string') &&
+        !/^[\s0]*$/.test(String(id))
         ? [[base, String(id)]]
         : []
     }),

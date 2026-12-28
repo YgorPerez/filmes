@@ -100,6 +100,29 @@ const uploads = (record: YamlMapping) => {
   return isSequence(hashes) ? hashes : []
 }
 
+/** The days of the copies that became this one. */
+const mergedDays = (record: YamlMapping) => {
+  const days = record.get('merged_dates')
+  return isSequence(days) ? days.map(pyStrValue) : []
+}
+
+/** One place per copy the Pessoa ever stored, in order of day: a copy that
+ * merged into a later one still says what she had on its own day. */
+export const copiesOf = (
+  records: readonly YamlMapping[],
+): { index: number; day: string }[] => {
+  const dayOf = (record: YamlMapping) => pyStrValue(record.get('date') ?? null)
+  const copies = records.map((record, index) => ({ index, day: dayOf(record) }))
+  for (const [index, record] of records.entries())
+    for (const day of mergedDays(record)) {
+      const at = copies.findIndex(
+        (copy) => copy.day > day || copy.index === index,
+      )
+      copies.splice(at, 0, { index, day })
+    }
+  return copies
+}
+
 // Rewrite a stored copy in its original position. Preserve all upload
 // identities, including the digest of a previously exported copy.
 export const replaceStoredImport = Effect.fnUntraced(function* (
@@ -131,6 +154,16 @@ export const replaceStoredImport = Effect.fnUntraced(function* (
     ]),
   ])
   clean.set('file', file).set('sha256', sha)
+  if (other) {
+    const day = pyStrValue(target.get('date') ?? null)
+    const days = new Set([
+      ...mergedDays(other),
+      ...mergedDays(target),
+      pyStrValue(other.get('date') ?? null),
+    ])
+    days.delete(day)
+    if (days.size) clean.set('merged_dates', [...days].sort())
+  }
   const imports = person.imports
     .filter((record) => record !== other)
     .map((record) => (record === target ? clean : record))

@@ -49,6 +49,7 @@ const ownNumbers = ({ key, ids, anime }: ServiceEntry) => [
 function seriesOf(json: unknown, today: string) {
   const entries: ServiceEntry[] = []
   const adults: ServiceEntry[] = []
+  const bare: ServiceEntry[] = []
   const items: unknown[] = []
   const ignored = new Set<unknown>()
   const excluded = new Set<unknown>()
@@ -56,14 +57,21 @@ function seriesOf(json: unknown, today: string) {
     for (const item of list(field(json, kind))) {
       if (field(item, 'anime_type') === 'movie') continue
       const show = field(item, 'show')
-      const changes = simklShowChanges(item, kind === 'anime')
-      const [entry] = titlesOf(
-        { numbers: kind === 'anime' ? ANIME_NUMBERS : SIMKL_NUMBERS },
-        { changes, whole: true, cursor: null },
-        new Map(),
-        today,
-        'file',
-      ).entries
+      const entryOf = (row: unknown) =>
+        titlesOf(
+          { numbers: kind === 'anime' ? ANIME_NUMBERS : SIMKL_NUMBERS },
+          {
+            changes: simklShowChanges(row, kind === 'anime'),
+            whole: true,
+            cursor: null,
+          },
+          new Map(),
+          today,
+          'file',
+        ).entries[0]
+      const entry = entryOf(item)
+      // A row with nothing of hers still says which numbers are one series.
+      const named = entry ?? entryOf({ show, status: 'watching' })
       if (
         [item, show].some(
           (row) =>
@@ -71,17 +79,17 @@ function seriesOf(json: unknown, today: string) {
         )
       ) {
         excluded.add(item)
-        if (entry) adults.push(entry)
+        if (named) adults.push(named)
         continue
       }
       if (field(item, 'is_rewatch') === true || !entry) ignored.add(item)
       if (entry) {
         items.push(item)
         entries.push(entry)
-      }
+      } else if (named) bare.push(named)
     }
   }
-  return { entries, items, adults, excluded, ignored }
+  return { entries, items, adults, bare, excluded, ignored }
 }
 
 // The kept copy is also part of her export. Apply the same privacy rules
@@ -137,9 +145,22 @@ const placeSeries = Effect.fnUntraced(function* (
 const adultsOf = (placing: readonly Placing[]) =>
   placing.flatMap(({ entry, match }) => (match.kind === 'adult' ? [entry] : []))
 
-// One row may say what another row or copy of the same series does not.
-function sameSeriesAs(adults: readonly ServiceEntry[]) {
+// One row may say what another row or copy of the same series does not,
+// and two of them may share a number only with a third.
+function sameSeriesAs(
+  adults: readonly ServiceEntry[],
+  known: readonly ServiceEntry[],
+) {
   const numbers = new Set(adults.flatMap(ownNumbers))
+  let before = -1
+  while (numbers.size > before) {
+    before = numbers.size
+    for (const entry of known) {
+      const own = ownNumbers(entry)
+      if (own.some((number) => numbers.has(number)))
+        for (const number of own) numbers.add(number)
+    }
+  }
   return (entry: ServiceEntry) =>
     ownNumbers(entry).some((number) => numbers.has(number))
 }
@@ -184,12 +205,16 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
     backups.flatMap((b) => b.series.entries),
     author,
   )
+  const adults = [
+    ...backups.flatMap((b) => b.series.adults),
+    ...adultsOf(matched),
+  ]
   const found = hideAdults(
     matched,
-    sameSeriesAs([
-      ...backups.flatMap((b) => b.series.adults),
-      ...adultsOf(matched),
-    ]),
+    sameSeriesAs(
+      adults,
+      backups.flatMap((b) => [...b.series.entries, ...b.series.bare]),
+    ),
   )
   const latest = new Map<string, Placing>()
   let offset = 0
@@ -202,6 +227,7 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
         remember(latest, one.entry.key, one)
     if (
       !series.excluded.size &&
+      !(adults.length && series.ignored.size) &&
       !placing.some((one) => one.match.kind === 'adult')
     )
       continue
@@ -313,15 +339,21 @@ export const importSimkl = Effect.fnUntraced(function* (
   const series = seriesOf(json, today)
   const matched = yield* placeSeries(series.entries, input.author)
   const adults = [...series.adults, ...adultsOf(matched)]
-  // Older copies may name the same series by other numbers. Look them up
-  // here: no network inside the transaction that cleans them.
-  if (adults.length) {
+  const known = [...series.entries, ...series.bare]
+  // Older copies may name the same series by other numbers, or know that a
+  // series nobody could classify here is adult. Look them up now: no
+  // network inside the transaction that cleans them.
+  if (
+    adults.length ||
+    matched.some(({ match }) => match.kind === 'kept' && !match.named)
+  ) {
     const stored = yield* storedImports(
       yield* resolvePerson(input.person),
       'simkl',
       (path, bytes) =>
         attempt(() => seriesOf(readSimklBackup(path, bytes).json, today)),
     )
+    known.push(...stored.flatMap((one) => [...one.entries, ...one.bare]))
     adults.push(
       ...stored.flatMap((one) => one.adults),
       ...adultsOf(
@@ -332,7 +364,7 @@ export const importSimkl = Effect.fnUntraced(function* (
       ),
     )
   }
-  const isAdult = sameSeriesAs(adults)
+  const isAdult = sameSeriesAs(adults, known)
   const placing = hideAdults(matched, isAdult)
   const content = keptContent(input.content, json, series, placing)
   // Match every row before dropping rewatches. Even a repeated key may
@@ -351,8 +383,10 @@ export const importSimkl = Effect.fnUntraced(function* (
     const previous = seriesOf(saved, today)
     for (const [i, entry] of previous.entries.entries())
       if (isAdult(entry)) previous.excluded.add(previous.items[i])
-    if (!previous.excluded.size) return bytes
-    const keep = (item: unknown) => !previous.excluded.has(item)
+    // An ignored row brings nothing, and may name the series.
+    if (!previous.excluded.size && !previous.ignored.size) return bytes
+    const keep = (item: unknown) =>
+      !previous.excluded.has(item) && !previous.ignored.has(item)
     return Buffer.from(
       JSON.stringify({
         movies: list(field(saved, 'movies')),

@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { recordingsCopy } from '../sources/support.ts'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vite-plus/test'
@@ -14,7 +15,7 @@ import {
   reloadData,
 } from '../../src/index.ts'
 import { AUTHOR, signUp } from '../data/accounts.ts'
-import { useFixture } from '../fixture.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
 import { unzipStored, zipOf } from './zip.ts'
 
 test.each(['json', 'zip'])(
@@ -432,6 +433,7 @@ test.each(
       carla.as,
     )
     expect(await ratings(carla.person)).toEqual({ [movie]: 8 })
+    // A digest or an account's random id may have the same digits.
     for (const archive of [
       zip,
       (await f.ok(exportMyData({ account: carla.account }), {}, carla.as))
@@ -441,7 +443,7 @@ test.each(
         expect(
           name.endsWith('manifest.json')
             ? ''
-            : String(bytes).replaceAll(/[0-9a-f]{64}/g, ''),
+            : String(bytes).replaceAll(/[0-9a-f-]{36,}/g, ''),
         ).not.toMatch(HIDDEN)
   },
 )
@@ -471,4 +473,180 @@ test('a row marked adult hides the same series in a stored backup and in its own
   for (const path of f.docs.list('imports/' + person))
     expect(f.docs.read(path)).not.toMatch(HIDDEN)
   expect(f.docs.exists('unmatched/' + person + '.json')).toBe(false)
+})
+
+/** Imports her Simkl backups one after the other. Online, TMDB says that
+ * tt9999901 is adult and knows none of the series' other numbers. */
+const simklOf = async (f: Fixture) => {
+  const { person, as } = await signUp(f, 'ana-test', 'Ana')
+  const recordings = recordingsCopy(f)
+  writeFileSync(
+    join(recordings, 'tmdb', 'find-tt9999901-pt-BR.json'),
+    JSON.stringify({ movie_results: [], tv_results: [{ id: 1, adult: true }] }),
+  )
+  const online = {
+    FILMES_CACHE: join(f.root, 'adult-cache.sqlite'),
+    FILMES_GRAVACOES: recordings,
+    FILMES_TMDB_CHAVE: 'k',
+  }
+  const upload = (backup: object, env = {}) =>
+    f.ok(
+      importSimkl({
+        person,
+        original: 'SimklBackup.json',
+        content: Buffer.from(JSON.stringify(backup)),
+        author: AUTHOR,
+      }),
+      env,
+      as,
+    )
+  const remove = (file: string, env = {}) =>
+    f.ok(removeImport({ person, file, author: AUTHOR }), env, as)
+  // Everything of hers that keeps a series: the copies and the waiting list.
+  const kept = () =>
+    [
+      ...f.docs.list('imports/' + person),
+      ...['unmatched/' + person + '.json'].filter(f.docs.exists),
+    ]
+      .map((path) => f.docs.read(path))
+      .join('\n')
+  const listed = () => {
+    using db = new DatabaseSync(f.database, { readOnly: true })
+    return db
+      .prepare(
+        "SELECT filme_id, data FROM watchlist WHERE pessoa = ? AND fato_id LIKE 'simkl:%' ORDER BY filme_id",
+      )
+      .all(person)
+      .map((row) => ({ ...row }))
+  }
+  // Copies from before the import cleaned them were kept as uploaded.
+  const keepVerbatim = (file: string, backup: object) => {
+    const bytes = Buffer.from(JSON.stringify(backup))
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const path = 'imports/' + person + '/simkl-' + sha + '.json'
+    const profile = 'people/' + person + '.md'
+    const old = /simkl-([0-9a-f]{64})/.exec(file)![1]!
+    f.docs.write(path, bytes)
+    f.docs.remove(file)
+    f.docs.write(profile, f.docs.read(profile).replaceAll(old, sha))
+    return path
+  }
+  return { online, upload, remove, kept, listed, keepVerbatim }
+}
+
+const series = (ids: object, extra: object = {}) => ({
+  show: { title: 'Hidden name', ids },
+  status: 'watching',
+  ...extra,
+})
+const ADULT_IDS = { simkl: 888, imdb: 'tt9999901' }
+
+test.each([
+  ['TMDB', [series(ADULT_IDS)]],
+  ['the row', [series({ simkl: 888 }, { adult: true })]],
+  [
+    'a row with nothing of hers',
+    [{ show: { ids: { simkl: 888 }, adult: true } }],
+  ],
+])(
+  'an adult series known by %s leaves the copies only a third one links to it',
+  async (_, shows) => {
+    const { upload, online, kept } = await simklOf(useFixture())
+    await upload({ movies: [], shows: [series({ tvdb: 5551, mal: 1 })] })
+    await upload({ movies: [], shows: [series({ tvdb: 5551, tmdb: 77001 })] })
+    await upload({ movies: [], shows: [series({ simkl: 888, tmdb: 77001 })] })
+    expect(kept()).toContain('5551')
+    await upload({ movies: [], shows }, online)
+    expect(kept()).not.toMatch(/Hidden|5551|77001|888|tt9999901/)
+  },
+)
+
+test('a series this backup cannot classify is hidden when a stored copy can', async () => {
+  const { upload, online, kept } = await simklOf(useFixture())
+  await upload({ movies: [], shows: [series(ADULT_IDS)] })
+  await upload({ movies: [], shows: [series({ simkl: 888 })] }, online)
+  expect(kept()).not.toMatch(/Hidden|888|tt9999901/)
+})
+
+test.each(['import', 'removal'])(
+  'a copy kept as uploaded loses the row with nothing of hers on the %s',
+  async (action) => {
+    const { upload, online, kept, remove, keepVerbatim } =
+      await simklOf(useFixture())
+    const movies = [
+      { movie: { ids: { imdb: 'tt9000202' } }, status: 'completed' },
+    ]
+    const old = await upload({ movies })
+    keepVerbatim(old.file, {
+      movies,
+      shows: [{ show: series(ADULT_IDS).show }],
+    })
+    expect(kept()).toContain('Hidden name')
+    const other = await upload({
+      movies: [{ movie: { ids: { imdb: 'tt9000201' } }, status: 'completed' }],
+    })
+    if (action === 'import')
+      await upload({ movies: [], shows: [series(ADULT_IDS)] }, online)
+    else {
+      await upload({ movies: [], shows: [series(ADULT_IDS)] })
+      await remove(other.file, online)
+    }
+    expect(kept()).not.toMatch(/Hidden|888|tt9999901/)
+    expect(kept()).toContain('tt9000202')
+  },
+)
+
+test.each(['import', 'removal'])(
+  'copies made equal by the %s keep the day each film went on the watchlist',
+  async (action) => {
+    const f = useFixture()
+    const { upload, online, remove, kept, listed } = await simklOf(f)
+    const wanted = (...ids: string[]) =>
+      ids.map((imdb) => ({ movie: { ids: { imdb } }, status: 'plantowatch' }))
+    const both = wanted('tt9000202', 'tt9000201')
+    const on = (day: string) => ({ FILMES_HOJE: day })
+    await upload({ movies: both, shows: [series(ADULT_IDS)] }, on('2026-10-08'))
+    // She took the second film off and put it back later.
+    const between = await upload(
+      { movies: wanted('tt9000202') },
+      on('2026-10-20'),
+    )
+    await upload({
+      movies: both,
+      shows: [series({ ...ADULT_IDS, mal: 5 })],
+    })
+    const days = [
+      { filme_id: 'tt9000201', data: '2026-11-20' },
+      { filme_id: 'tt9000202', data: '2026-10-08' },
+    ]
+    expect(listed()).toEqual(days)
+    if (action === 'import')
+      await upload({ movies: both, shows: [series(ADULT_IDS)] }, online)
+    else {
+      const other = await upload({ movies: both, shows: [] })
+      await remove(other.file, online)
+    }
+    expect(kept()).not.toMatch(/Hidden|888|tt9999901/)
+    await f.ok(reloadData)
+    expect(listed()).toEqual(days)
+    // Without the copy between them, both films never left the list.
+    await remove(between.file)
+    expect(listed().map((row) => row['data'])).toEqual([
+      '2026-10-08',
+      '2026-10-08',
+    ])
+  },
+)
+
+test('an empty number does not make two series one', async () => {
+  const { upload, online, kept } = await simklOf(useFixture())
+  await upload({
+    shows: [series({ simkl: 501, imdb: 'tt9050701', tvdb: '', tmdb: 0 })],
+  })
+  await upload(
+    { movies: [], shows: [series({ ...ADULT_IDS, tvdb: '', tmdb: 0 })] },
+    online,
+  )
+  expect(kept()).toContain('tt9050701')
+  expect(kept()).not.toMatch(/888|tt9999901/)
 })

@@ -50,6 +50,7 @@ import {
   type LeftOutFilm,
   type FilmResolution,
   type ResolvedBy,
+  copiesOf,
   storedImports,
   redactOtherImports,
   storeImport,
@@ -1018,10 +1019,13 @@ const personSimklBackups = (
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
       attempt(() => readSimklBackup(basename(path), content).rows),
     )
-    const days = records.map((record) => pyStrValue(record.get('date') ?? null))
+    const copies = copiesOf(records).map(({ index, day }) => ({
+      day,
+      rows: backups[index] ?? [],
+    }))
     const listed = listedDays(
-      backups.map((rows, index) => ({
-        day: days[index] ?? '',
+      copies.map(({ day, rows }) => ({
+        day,
         entries: new Map(
           rows
             .filter(({ kind }) => kind === 'watchlist')
@@ -1029,8 +1033,7 @@ const personSimklBackups = (
         ),
       })),
     )
-    const dated = backups.map((rows, index) => {
-      const day = days[index] ?? ''
+    const dated = copies.map(({ day, rows }) => {
       const dayOf = ({ kind, film }: SimklRow) =>
         (kind === 'watchlist' ? listed.get(JSON.stringify(film)) : null) ?? day
       return {
