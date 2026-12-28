@@ -329,8 +329,8 @@ test(
           () => press(page, cdp, box, by),
           'pointerdown',
         )
-      await type('', [...NONE])
-      await type(NONE, ['Backspace', 'Backspace', ...ONE.slice(3)])
+      await type('', NONE.split(''))
+      await type(NONE, ['Backspace', 'Backspace', ...ONE.slice(3).split('')])
       const cleared = [
         { name: 'clear', wanted: { kind: 'text', texts: [''] } as const },
         {
@@ -353,7 +353,7 @@ test(
           'pointerdown',
         )
       await box.focus()
-      await type('', [...MANY], 'Enter')
+      await type('', MANY.split(''), 'Enter')
       const result = (n: number) => {
         const id = listOf.get(MANY)![n]!
         return {

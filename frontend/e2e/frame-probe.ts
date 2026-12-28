@@ -34,7 +34,7 @@ export const addFrameProbe = <Look extends object, Arg>(
   arg: Arg,
 ) =>
   page.addInitScript(
-    `(${install})(${reader}, ${rests}, ${JSON.stringify(arg)}, '${HEARD}')`,
+    `(${String(install)})(${String(reader)}, ${String(rests)}, ${JSON.stringify(arg)}, '${HEARD}')`,
   )
 
 function install<Look extends object, Arg>(
