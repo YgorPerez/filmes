@@ -2042,17 +2042,22 @@ async function afterPairing(
  * collect it. Gives the error the Dono is shown, or null once it is kept. */
 async function keepGrant(
   codes: Exchange['codes'],
-  code: string,
+  { code, lease }: { code: string; lease: number },
   household: string,
   grant: { deviceToken: string; id: string },
   engine: Engine,
 ) {
-  const kept = withCodes('approve', () => codes.approve(code, household, grant))
+  const kept = withCodes('approve', () =>
+    codes.approve(code, lease, household, grant),
+  )
   if (kept === true) return null
   if (kept === false) codeFailed('approve', 'expired')
   const undone = await engine.run(signOutDevice(grant.deviceToken))
-  if (undone.exitCode !== 0)
+  if (undone.exitCode !== 0) {
+    // The sweep takes it out later, by the Casa and the id alone.
     codeFailed('approve', 'device stays: ' + undone.output.error.code)
+    withCodes('approve', () => codes.strand({ household, id: grant.id }))
+  }
   return kept === 'unavailable' ? 'casa' : 'codigo'
 }
 
@@ -2071,13 +2076,17 @@ async function confirm(
   if (entry === 'unavailable') return destination('/tv?erro=casa')
   if (typeof entry === 'string') {
     codeFailed('confirm', entry)
-    attempts.wrong(guesser, now())
+    // A code another confirmation holds was typed right.
+    if (entry !== 'reserved') attempts.wrong(guesser, now())
     return destination('/tv?erro=codigo')
   }
   let approved = false
   try {
     const paired = await pairs(household, entry, by, engine)
-    if (paired.exitCode !== 0) return destination('/tv?erro=casa')
+    if (paired.exitCode !== 0) {
+      codeFailed('approve', paired.output.error.code)
+      return destination('/tv?erro=casa')
+    }
     if (entry.webName)
       await introduce(engine, paired.output.deviceToken, entry.webName, {
         browser: by.browser,
@@ -2085,7 +2094,7 @@ async function confirm(
       })
     const refused = await keepGrant(
       codes,
-      code,
+      { code, lease: entry.lease },
       household,
       paired.output,
       engine,
@@ -2096,7 +2105,7 @@ async function confirm(
       await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
     )
   } finally {
-    if (!approved) withCodes('release', () => codes.release(code))
+    if (!approved) withCodes('release', () => codes.release(code, entry.lease))
   }
 }
 
