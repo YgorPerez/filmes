@@ -298,6 +298,9 @@ export const isServiceError = (value: unknown): value is ServiceError =>
 export const isBusy = ({ connected, syncing, undo, waitUntil }: ServiceView) =>
   connected && (syncing || (undo?.running === true && waitUntil === null))
 
+/** Where MyAnimeList gives her the file of her list (#5146), signed in there. */
+export const MAL_EXPORT = 'https://myanimelist.net/panel.php?go=export'
+
 const WHEN =
   'ao conectar, quando você abre o Finder ou uma Sessão (no máximo a cada 15 minutos), quando algo seu muda no Finder e quando você pedir aqui'
 const GRANT = (name: string) =>
@@ -488,6 +491,11 @@ export const isConnectable = (
   service: ServiceId,
 ): service is ConnectableService => service in CONSENTS
 
+/** Whether its panel asks for the file: with a connection to be had, that
+ * comes first (#5146). */
+export const takesFile = ({ way, connected }: ServiceView) =>
+  way === 'file' || (way === 'write' && connected)
+
 /** Whether she connects it with her password there. */
 export const asksPassword = (service: ConnectableService) =>
   'password' in CONSENTS[service]
@@ -674,6 +682,27 @@ export const SERVICES_WORDS = {
       `A sua lista do ${name} entra pelo arquivo que o site exporta. O que você mudar lá depois só entra aqui com um arquivo novo.`,
     link: 'Importar o arquivo',
     linkLabel: (name: string) => `Importar o arquivo do ${name}`,
+    /** Under the button, which opens the site there. */
+    how: (name: string) =>
+      `O ${name} abre para você baixar o arquivo. Depois, volte para o Finder e escolha o arquivo.`,
+    have: 'Já tenho o arquivo',
+    /** The page that waits for the file (#5146). */
+    step: {
+      title: (name: string) => `Importar do ${name}`,
+      steps: (name: string) => [
+        `No ${name}, entre na sua conta e exporte a lista de anime (Anime List).`,
+        'Baixe o arquivo. Ele termina em .xml.gz, e você não precisa abrir.',
+        'Volte para cá e escolha o arquivo.',
+      ],
+      open: (name: string) => `Abrir o ${name}`,
+      pick: 'Escolher o arquivo',
+      done: (name: string) =>
+        `Se o ${name} está conectado, o envio começa sozinho em alguns minutos. Em Serviços conectados você acompanha ou envia na hora.`,
+      /** The file was of another service, so it starts nothing. */
+      other: (name: string, from: string) =>
+        `A lista do ${from} entrou no Finder, mas o envio ao ${name} não começa com ela: ele ainda espera o arquivo exportado do ${name}.`,
+      back: 'Ir para Serviços conectados',
+    },
   },
   notices: {
     confirmada: 'Certo. O Finder tira daqui o que sumiu de lá.',
@@ -745,7 +774,6 @@ export const APP_SERVICES_WORDS = {
       `O site do Finder abre no navegador, já com a sua Conta. Lá você autoriza, e o ${name} pede que você entre e aprove. Depois, volte para o Finder.`,
     failed: 'Não foi possível abrir o navegador.',
   },
-  file: 'O arquivo entra pelo site do Finder, que abre no navegador, já com a sua Conta.',
   errors: {
     offline: 'O Finder não respondeu. Confira a conexão e tente de novo.',
     devagar: 'Foram pedidos demais agora. Espere um minuto e tente de novo.',
@@ -777,7 +805,7 @@ export const APP_SERVICES_WORDS = {
     onPhoneLead: (name: string) =>
       `O ${name} não dá um código para a TV. Leia o QR com o celular e conecte por lá.`,
     managed:
-      'Para sincronizar, desfazer o envio ou desconectar, use o celular.',
+      'Para importar um arquivo, sincronizar, desfazer o envio ou desconectar, use o celular.',
     agree: 'Autorizar e mostrar o código',
     /** The address stands beside the code, for who has no camera at hand. */
     code: (name: string, page: string) =>

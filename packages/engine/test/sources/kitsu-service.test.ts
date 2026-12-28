@@ -208,7 +208,7 @@ test.each([
   const real = site.fetch
   const page = (await (
     await real(
-      'https://kitsu.app/api/edge/library-entries?' +
+      'https://kitsu.io/api/edge/library-entries?' +
         new URLSearchParams({
           'filter[userId]': String(site.account),
           include: 'anime',

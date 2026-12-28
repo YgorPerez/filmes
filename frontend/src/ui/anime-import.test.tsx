@@ -329,3 +329,90 @@ test('only decompressed list XML leaves the anime picker, including when gzip fi
   const plain = send.mock.calls[2]![0].data.get('arquivo') as File
   expect(await plain.text()).toBe(xml)
 })
+
+test('the page that waits for MyAnimeList’s file asks for it alone, and leads back to send it (#5146)', async () => {
+  vi.spyOn(imports, 'animeListMutation').mockResolvedValue({
+    source: 'myanimelist',
+    matched: 1,
+    adult: 0,
+    manga: 0,
+    episodes: 1,
+    outside: 0,
+    rewatches: 0,
+    rewatching: 0,
+  })
+  await showScreen(
+    '/meu-gosto/importar',
+    <PersonImportsScreen
+      slug="bruno"
+      page={{ ...IMPORTS, own: true }}
+      opened="myanimelist"
+    />,
+  )
+  expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1)
+  const input = await screen.findByLabelText<HTMLInputElement>(
+    'Arquivo do MyAnimeList',
+  )
+  // Android's picker goes by the type the file was saved with.
+  expect(input.accept.split(',')).toEqual(
+    expect.arrayContaining(['application/gzip', 'application/octet-stream']),
+  )
+  await userEvent.upload(
+    input,
+    new File([new Uint8Array(gzipSync(xml))], 'animelist_1.xml.gz', {
+      type: 'application/octet-stream',
+    }),
+  )
+  const back = () =>
+    screen.queryByRole('link', { name: 'Ir para Serviços conectados' })
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Ver prévia da lista' }),
+  )
+  await screen.findByText('Prévia · Nada foi salvo')
+  expect(back()).toBeNull()
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Confirmar importação' }),
+  )
+  await screen.findByText('Lista importada')
+  expect(back()?.getAttribute('href')).toBe(
+    '/servicos?servico=myanimelist#myanimelist',
+  )
+})
+
+test.each([
+  ['myanimelist', /^Se o MyAnimeList está conectado, o envio começa sozinho/],
+  ['anilist', /^A lista do AniList entrou no Finder, mas o envio/],
+  ['kitsu', /^A lista do Kitsu entrou no Finder, mas o envio/],
+] as const)(
+  'the send begins by itself only after a file of MyAnimeList (%s, #5146)',
+  async (source, words) => {
+    vi.spyOn(imports, 'animeListMutation').mockResolvedValue({
+      source,
+      matched: 1,
+      adult: 0,
+      manga: 0,
+      episodes: 1,
+      outside: 0,
+      rewatches: 0,
+      rewatching: 0,
+    })
+    await showScreen(
+      '/meu-gosto/importar',
+      <PersonImportsScreen
+        slug="bruno"
+        page={{ ...IMPORTS, own: true }}
+        opened="myanimelist"
+      />,
+    )
+    await userEvent.upload(
+      await screen.findByLabelText('Arquivo do MyAnimeList'),
+      new File([xml], 'lista.xml', { type: 'application/xml' }),
+    )
+    for (const name of ['Ver prévia da lista', 'Confirmar importação'])
+      await userEvent.click(await screen.findByRole('button', { name }))
+    await screen.findByText(words)
+    expect(screen.queryAllByText(/envio começa sozinho/)).toHaveLength(
+      source === 'myanimelist' ? 1 : 0,
+    )
+  },
+)

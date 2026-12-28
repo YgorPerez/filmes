@@ -107,9 +107,10 @@ export function OverPicture({
           onSkip={() => jump(video, skip.to)}
         />
       )}
+      {/* Only what is drawn takes a tap: beside it are the controls. */}
       {countdown && (
         <div
-          className="absolute inset-x-2 z-30 overflow-y-auto @lg:right-4 @lg:left-auto @lg:w-[22rem]"
+          className="pointer-events-none absolute inset-x-2 z-30 overflow-y-auto *:pointer-events-auto @lg:right-4 @lg:left-auto @lg:w-[22rem]"
           style={{
             bottom: 'clamp(0.5rem, 100% - 16rem, 8rem)',
             maxHeight: 'min(15.5rem, 100% - 1rem)',

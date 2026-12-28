@@ -68,6 +68,23 @@ export function keepPositionsInPage(page: Page) {
   })
 }
 
+/** What ends is reported as half an hour long. The fixture lasts a minute, and
+ * the engine takes a file far shorter than the episode for an addon's notice,
+ * not for a viewing (#5130). */
+export function reportWholeEpisode(page: Page) {
+  return page.addInitScript(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      if (input !== '/api/tv/posicao' || typeof init?.body !== 'string')
+        return request(input, init)
+      const report = JSON.parse(init.body) as { completed?: boolean }
+      if (!report.completed) return request(input, init)
+      const body = JSON.stringify({ ...report, duration: 30 * 60_000 })
+      return request(input, { ...init, body })
+    }
+  })
+}
+
 /** Holds the next source lookup until the returned function lets it go. */
 export async function holdResolver(page: Page) {
   let answer = () => {}

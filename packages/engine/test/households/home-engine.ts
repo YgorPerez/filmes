@@ -1,11 +1,15 @@
 import { DatabaseSync } from 'node:sqlite'
 import { onTestFinished } from 'vite-plus/test'
+import type { Effect } from 'effect'
 import {
   accountShelves,
   type AdminJobs,
+  type EngineServices,
   makeAdminJobs,
   makeEngine,
+  personSeen,
   reloadIfBehind,
+  type Run,
   type Vars,
 } from '../../src/index.ts'
 import { type Fixture } from '../fixture.ts'
@@ -48,18 +52,75 @@ export const manyNotas = (fixture: Fixture) => {
 }
 
 /** A home whose rows come from the worker thread, as in the app, and what
- * was asked of it. */
-export const workerHome = (vars: Vars) => {
+ * was asked of it. `before` runs ahead of each job. */
+export const workerHome = (
+  vars: Vars,
+  before: (person: string) => Promise<void> = async () => {},
+) => {
   const jobs = makeAdminJobs(vars)
   onTestFinished(() => jobs.dispose())
   const asked: Parameters<AdminJobs['home']>[0][] = []
   const home = homeEngine(vars, {
-    home: (request) => {
+    home: async (request) => {
       asked.push(request)
+      await before(request.person)
       return jobs.home(request)
     },
   })
-  return { ...home, asked }
+  return {
+    ...home,
+    asked,
+    /** How many homes were made: one may take a second job for its shelves. */
+    made: () => asked.filter((request) => request.shows !== null).length,
+  }
+}
+
+/** The same, with each job from `hold` on waiting for `release`. */
+export const heldHome = (vars: Vars) => {
+  let gate = Promise.withResolvers<void>()
+  gate.resolve()
+  return {
+    ...workerHome(vars, () => gate.promise),
+    hold: () => {
+      gate = Promise.withResolvers<void>()
+    },
+    release: () => gate.resolve(),
+  }
+}
+
+type Home = ReturnType<typeof heldHome>
+type Rows = Awaited<ReturnType<Home['load']>>
+
+export const idsOf = (rows: Rows, slug?: string) =>
+  rows
+    .filter((row) => slug === undefined || row.slug === slug)
+    .flatMap((row) => row.films.map((film) => film.id))
+/** The rows ranked for her, not the ones of what comes out. */
+export const ranked = (rows: Rows) =>
+  rows.filter((row) => !['lancamentos', 'estreias'].includes(row.slug))
+
+export const act = async <A, E>(
+  { engine }: Pick<Home, 'engine'>,
+  effect: Effect.Effect<A, E, EngineServices | Run>,
+  owner = 'bruno',
+) => {
+  const outcome = await engine.run(effect, { owner })
+  if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+  return outcome.output
+}
+
+export const see = (
+  home: Pick<Home, 'engine'>,
+  film: string,
+  person = 'bruno',
+) => act(home, personSeen({ person, film, watched: null }), person)
+
+/** Bruno's home, ready, and every job from now on held. */
+export async function readyHome({ vars }: Fixture) {
+  const home = heldHome(vars)
+  const rows = await home.load('bruno')
+  home.hold()
+  return { home, rows }
 }
 
 /** What names the engine of an app built by the deploy. */
