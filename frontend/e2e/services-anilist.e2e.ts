@@ -56,11 +56,12 @@ test('she connects AniList, and again before its access ends', async ({
   await page.goto('/meu-gosto/importar')
   await page.getByText('AniList', { exact: true }).click()
   await expect(page.getByText('Conecte de novo antes disso')).toBeVisible()
+  await snap(page, info, 'anilist-importar')
   await page.goto('/servicos?servico=anilist')
   await expect(aniList.getByText('Conecte de novo antes disso')).toBeVisible()
   await snap(page, info, 'anilist-perto-do-fim')
   const again = 'Conectar o AniList de novo'
-  await reactHydrated(aniList.getByRole('checkbox', { includeHidden: true }))
+  await reactHydrated(aniList.locator('[role=checkbox]'))
   await aniList.getByText(again).first().click()
   await aniList.getByRole('checkbox').click()
   await snap(page, info, 'anilist-de-novo')
@@ -72,3 +73,23 @@ test('she connects AniList, and again before its access ends', async ({
   await expect(aniList.getByText('Conectado', { exact: true })).toHaveCount(0)
   await expect(waiting).toHaveCount(0)
 })
+
+test(
+  'the yes she gives to AniList fits the phone',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    test.skip(info.project.name === 'desktop', 'the other test has it there')
+    await loginAsBruno(page)
+    await page.goto('/servicos?servico=anilist')
+    const connect = page.getByRole('button', { name: 'Conectar o AniList' })
+    await connect.scrollIntoViewIfNeeded()
+    await expect(connect).toBeInViewport()
+    // Nothing is wider than the screen.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+    await snap(page, info, 'anilist-antes')
+  },
+)
