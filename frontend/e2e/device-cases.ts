@@ -8,6 +8,9 @@
 // The files are NZBs, which only a debrid opens: the app takes a torrent to its
 // own engine, and that one would look for peers.
 //
+// Each request of a clip is told in the console and at `/casos/pedidos`: the
+// pictures look alike, and an address may have another one than it names.
+//
 // At the fake Google's port: `/casos` lists the titles and the login, `/casos/cair` drops
 // every connection to a clip and refuses new ones, `/casos/voltar` ends that,
 // and `/casos/preparado` ends the preparing.
@@ -80,7 +83,37 @@ const TALL = readFileSync(new URL('./fixture-wide-1080.webm', import.meta.url))
  * a little more than it plays. */
 const [PACED_AT_ONCE, PACED_BYTES] = [7000, 500]
 
+/** The clip at each address: what it is listed as, and its picture. */
+const PICTURES: Record<string, { quality: string; picture: string }> = {
+  [CLIPS[1080]]: { quality: '1080p', picture: '1920x800' },
+  [CLIPS.paced]: { quality: '1080p', picture: '1920x800' },
+  [CLIPS[720]]: { quality: '720p', picture: '1280x534' },
+}
+/** The title each address was last given for: several have the same clip, so
+ * it is the one that asks only while one device plays one title. */
+const givenFor = new Map<string, string>()
+const titleOf = (film: string) => CASES[film]?.title ?? film
+
+const MOST_KEPT = 200
+const requests: object[] = []
+
+/** Keeps what was asked, and nothing else of the request. */
+function record(pathname: string, range = '') {
+  const [bytes = 'whole'] = /^bytes=\d*-\d*$/.exec(range) ?? []
+  const one = {
+    time: new Date().toISOString(),
+    title: givenFor.get(pathname) ?? 'none yet',
+    ...PICTURES[pathname],
+    bytes: bytes.replace('bytes=', ''),
+    answer: offline ? 'refused' : 'sent',
+  }
+  requests.push(one)
+  if (requests.length > MOST_KEPT) requests.shift()
+  console.log('fixture: clip', ...Object.values(one))
+}
+
 let prepared = false
+let offline = false
 const indexer = 'https://indexer.test/'
 const hashOf = (link: string) => createHash('md5').update(link).digest('hex')
 /** Every file asked for so far, by the hash TorBox knows it by; its place is
@@ -128,9 +161,9 @@ async function linkOf(id: string | null, signal?: AbortSignal | null) {
   if (link === 'restricted' || link === 'missing') return REFUSALS[link]()
   if (link === 'slow')
     await sleep(SLOW_MS, undefined, { signal: signal ?? undefined })
-  return answer(
-    process.env.GOOGLE_STUB_ORIGIN + CLIPS[paced ? 'paced' : height],
-  )
+  const clip = CLIPS[paced ? 'paced' : height]
+  givenFor.set(clip, titleOf(film))
+  return answer(process.env.GOOGLE_STUB_ORIGIN + clip)
 }
 
 function itemOf(id: string | null) {
@@ -240,7 +273,6 @@ async function prepareCasa() {
   }
 }
 
-let offline = false
 const playing = new Set<ServerResponse>()
 
 /** The first and last byte `range` asks for, of the 1080p clip. */
@@ -304,17 +336,20 @@ const ACTIONS: Record<string, () => void> = {
   },
 }
 
+function tell(response: ServerResponse, what: object) {
+  response.setHeader('content-type', 'application/json; charset=utf-8')
+  response.end(JSON.stringify(what, null, 2))
+}
+
 /** Does what the address says, and tells how things are. */
 function told(act: () => void, response: ServerResponse) {
   act()
-  response.setHeader('content-type', 'application/json; charset=utf-8')
   const cases = Object.entries(CASES).map(([film, { title, says }]) => ({
     film,
     title,
     says,
   }))
-  const state = { offline, prepared, login: LOGIN, cases }
-  response.end(JSON.stringify(state, null, 2))
+  tell(response, { offline, prepared, login: LOGIN, cases })
 }
 
 /** A clip, which `cair` may cut. `others` has the 720p one. */
@@ -324,6 +359,7 @@ function sendClip(
   response: ServerResponse,
   others: () => void,
 ) {
+  record(pathname, request.headers.range)
   if (offline) return response.destroy()
   playing.add(response)
   response.once('close', () => playing.delete(response))
@@ -339,6 +375,8 @@ function serve(
   const { pathname } = new URL(request.url!, 'http://localhost')
   const act = ACTIONS[pathname]
   if (act) told(act, response)
+  else if (pathname === '/casos/pedidos')
+    tell(response, { clips: PICTURES, requests })
   else if (pathname.endsWith('.webm'))
     sendClip(pathname, request, response, others)
   else others()
