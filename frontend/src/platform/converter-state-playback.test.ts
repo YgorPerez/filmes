@@ -3,6 +3,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { forgetConverterFiles } from '../../server/converter-files'
 import { forgetConverterState } from '../../server/converter-state'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeptLists } from '../../server/kept-list'
@@ -30,6 +31,7 @@ beforeEach(() => {
   logged = []
   forgetKeyFailures()
   forgetConverterState()
+  forgetConverterFiles()
   forgetOutsideFailures()
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
   for (const level of ['log', 'info', 'warn', 'error'] as const)
@@ -124,13 +126,16 @@ async function casa(fixture: Fixture) {
   return {
     rd,
     play,
+    /** The Casa plays through another account from now on. */
+    otherAccount: () => saveDebrid(engine, 'real-debrid', 'fake-other-key'),
     /** Which file a play starts from. */
     starts: async (body?: object, token?: string) => {
       const { url } = await play(body, token)
       return url?.includes('/a') ? UHD : PLAIN
     },
     /** The page says how a conversion ended. */
-    says: (gave: unknown) => ask('conversao', { download: 'DOWNLOAD1', gave }),
+    says: (gave: unknown, download = 'DOWNLOAD1') =>
+      ask('conversao', { download, gave }),
     deviceToken,
   }
 }
@@ -293,4 +298,170 @@ test('the page of a TV and the Cast receiver go by the same state, and the app, 
     await starts({ capabilities: { ...tv, cast: true, nativeContainers: [] } }),
   ).toBe(PLAIN)
   expect(rd.pieces).toHaveLength(2)
+})
+
+/** The converter gives film of everything but what a play opened. */
+const failsOne =
+  (answer: () => Promise<Response> | Response = down) =>
+  (download: string) =>
+    download.startsWith('OLDFILM') ? new Response('....moof') : answer()
+
+/** Bruno's page plays a file, the 4K one unless it `asks` for another, and says that the converter gave none of
+ * it. */
+async function failedFile(
+  fixture: Fixture,
+  answer?: Parameters<typeof failsOne>[0],
+  asks: object = {},
+) {
+  const at = await casa(fixture)
+  const { rd, play, says } = at
+  const { download } = await play(asks)
+  rd.converter = failsOne(answer)
+  rd.converts = true
+  later(10 * SECOND)
+  await says(false, download)
+  await rd.when(() => rd.pieces.includes(download!))
+  // What the check found is kept once its answer was read.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  rd.converts = false
+  return { ...at, download: download! }
+}
+
+test('a file the converter failed goes last for 1 hour through any account, and stays in the list', async () => {
+  const { play, starts, otherAccount } = await failedFile(useFixture())
+  expect(await starts()).toBe(PLAIN)
+  await otherAccount()
+  const found = await play()
+  expect(found.url).toContain('/b')
+  expect(found.sourceDetails?.map(({ resolution }) => resolution)).toEqual([
+    1080, 2160,
+  ])
+  later(60 * MINUTE - 1)
+  expect(await starts()).toBe(PLAIN)
+  later(1)
+  expect(await starts()).toBe(UHD)
+})
+
+const lost = () => {
+  throw new TypeError('fetch failed')
+}
+const silent = () => {
+  throw new DOMException('silent', 'TimeoutError')
+}
+
+test.each([
+  ['an error', down],
+  ['silence', silent],
+  ['an empty answer', () => new Response('')],
+])('%s of the converter for one file puts it last', async (_, answer) => {
+  const { starts } = await failedFile(useFixture(), answer)
+  expect(await starts()).toBe(PLAIN)
+})
+
+test.each([
+  ['a refusal of the file', () => new Response(null, { status: 451 })],
+  ['a lost network', lost],
+  ['a page that lies', () => new Response('....moof')],
+])('%s does not put it last', async (_, answer) => {
+  const { starts } = await failedFile(useFixture(), answer)
+  expect(await starts()).toBe(UHD)
+})
+
+test('an outage marks no file, and the file is not even asked for', async () => {
+  const { rd, play, starts, says } = await casa(useFixture())
+  const { download } = await play()
+  rd.converter = down
+  rd.converts = true
+  // Seconds after a check that found it up: the next one waits its turn.
+  const waits: (() => void)[] = []
+  const wait = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    if (ms !== 7 * SECOND) return wait(then, ms)
+    waits.push(then)
+    return { unref: () => {} }
+  })
+  later(3 * SECOND)
+  await says(false, download)
+  expect(waits).toHaveLength(1)
+  expect(rd.pieces).toHaveLength(1)
+  later(7 * SECOND)
+  waits[0]!()
+  await vi.waitFor(async () => expect(await starts()).toBe(PLAIN))
+  expect(rd.pieces).toEqual(['OLDFILM0', 'OLDFILM0', 'OLDFILM1'])
+  expect(rd.pieces).not.toContain(download)
+  rd.converter = undefined
+  rd.converts = false
+  later(MINUTE)
+  expect(await starts()).toBe(UHD)
+})
+
+test('the server asks once for a file, however many times and through whichever play pages say it failed', async () => {
+  const { rd, play, says, download } = await failedFile(useFixture())
+  const again = (await play({ exactQuality: 2160 })).download!
+  expect(again).not.toBe(download)
+  const { length } = rd.pieces
+  for (const each of [download, again, 'NEVEROPENED']) await says(false, each)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(rd.pieces).toHaveLength(length)
+})
+
+test('a file that failed is obeyed when picked by hand, and plays when nothing else is left', async () => {
+  const { play, starts } = await failedFile(useFixture())
+  const { sourceDetails = [] } = await play()
+  const [plain, uhd] = sourceDetails
+  expect(
+    await starts({
+      manual: true,
+      from: uhd!.next - 1,
+      expectedFile: uhd!.fileId,
+    }),
+  ).toBe(UHD)
+  expect(await starts({ exactQuality: 2160 })).toBe(UHD)
+  expect(await starts({ failedFiles: [plain!.fileId] })).toBe(UHD)
+})
+
+test('it goes last on the page of a TV and the Cast receiver too, and not where the device opens it', async () => {
+  const { starts, deviceToken } = await failedFile(useFixture())
+  const tv = { ...page.capabilities, skipUnplayable: true }
+  expect(await starts({ capabilities: tv })).toBe(PLAIN)
+  expect(
+    await starts({ capabilities: { ...tv, cast: true, nativeContainers: [] } }),
+  ).toBe(PLAIN)
+  expect(await starts({ motor: true, remux: true, torrents: true })).toBe(UHD)
+  expect(
+    await starts({ capabilities: { ...page.capabilities, extension: true } }),
+  ).toBe(UHD)
+  const opens = {
+    ...page.capabilities,
+    video: ['H.264', 'HEVC'],
+    audio: ['DTS'],
+  }
+  expect(await starts({ capabilities: opens })).toBe(UHD)
+  expect(
+    await starts(
+      {
+        browser: undefined,
+        capabilities: { video: ['H.264', 'HEVC'], audio: ['DTS'] },
+      },
+      deviceToken,
+    ),
+  ).toBe(UHD)
+})
+
+test('the page does not wait for the converter on a file it failed and the browser opens, unless picked by hand', async () => {
+  const fullHd = { exactQuality: 1080 }
+  const { play } = await failedFile(useFixture(), down, fullHd)
+  const found = await play(fullHd)
+  expect(found.url).toContain('/b')
+  expect(found.converterDown).toBe(true)
+  const { next, fileId } = found.sourceDetails!.find(
+    ({ resolution }) => resolution === 1080,
+  )!
+  const picked = await play({
+    manual: true,
+    from: next - 1,
+    expectedFile: fileId,
+  })
+  expect(picked.url).toContain('/b')
+  expect(picked.converterDown).toBeUndefined()
 })

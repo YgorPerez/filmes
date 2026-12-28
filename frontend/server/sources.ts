@@ -376,6 +376,9 @@ export type Ranking = {
   /** The debrid's converter does not work now (`converter-state.ts`, #4917):
    * what the page or the receiver opens without it goes first. */
   converterDown?: boolean
+  /** The converter failed this file lately, for anyone (`converter-files.ts`,
+   * #4918): it ranks as it would with the converter down. */
+  converterFailed?: (stream: Stream) => boolean
 }
 
 /** One of the debrid keys a file may open through (#3455). */
@@ -722,7 +725,8 @@ export const usesConverter = (
   capabilities.convertLinks === true &&
   !readsLinks(capabilities, { converts })
 
-/** How much of the play is lost with the converter down: 0 when the device
+/** How much of the play is lost with the converter down, or with a file that
+ * it failed: 0 when the device
  * opens the file by itself, 1 when it does and may be heard in another
  * language, or may turn out not to, and 2 when only the converter opens it. */
 export function converterNeed(
@@ -731,8 +735,9 @@ export function converterNeed(
   route: PlaybackRoute,
 ) {
   const { debrid, capabilities = {} } = ranking
-  if (!ranking.converterDown || route !== 'debrid' || !debrid) return 0
+  if (route !== 'debrid' || !debrid) return 0
   if (!usesConverter(ranking, debrid)) return 0
+  if (!ranking.converterDown && !ranking.converterFailed?.(stream)) return 0
   if (capabilities.cast) {
     const cast = castDelivery(false, stream)
     if (cast !== 'plays') return cast === 'ask' ? 1 : 2
@@ -1165,7 +1170,8 @@ type Ranked = Stream & {
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
   selfSufficient?: true
-  /** Only the converter, which is down, opens it (#4917). */
+  /** Only the converter opens it, and it is down (#4917) or failed the file
+   * (#4918). */
   needsConverter?: true
 }
 
@@ -1173,7 +1179,7 @@ type Ranked = Stream & {
  * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > no camera recording
  * (#3598) > with the converter down, what the page opens without it, below a
- * quality she picked (#4917) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
+ * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known

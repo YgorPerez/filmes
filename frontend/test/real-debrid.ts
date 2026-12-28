@@ -123,6 +123,8 @@ export function realDebrid(listed: [string, Listed][]) {
     converter: undefined as
       | ((download: string) => Promise<Response> | Response)
       | undefined,
+    /** It says how it converts the files a play opened too. */
+    converts: false,
     /** The downloads the converter was asked for a piece of. */
     pieces: [] as string[],
     /** The waits after each request too many. */
@@ -201,8 +203,9 @@ export function realDebrid(listed: [string, Listed][]) {
     'torrents/delete': (id) => remove(torrents, id),
     'downloads/delete': (id) => remove(downloads, id),
     'streaming/mediaInfos': (id) => {
-      // It lists no tracks of the files a play opens.
-      if (!id.startsWith('OLDFILM')) throw new TypeError('fetch failed')
+      // Without it, it lists no tracks of the files a play opens.
+      if (!rd.converts && !id.startsWith('OLDFILM'))
+        throw new TypeError('fetch failed')
       return Response.json({
         modelUrl: `https://1.stream.real-debrid.com/t/${id}/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
         duration: 60,

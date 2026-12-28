@@ -22,7 +22,11 @@ import { directLink } from './direct-link'
 import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
 import { outsideFailed, successful } from './outside-failure'
-import { checkConverter, type DownloadRow } from './real-debrid-converter'
+import {
+  checkConverted,
+  checkConverter,
+  type DownloadRow,
+} from './real-debrid-converter'
 import { statedLanguage } from './matroska-tracks'
 
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -566,5 +570,7 @@ export const realDebrid = (key: string): DebridClient => ({
       downloads: (signal) => newestDownloads(key, signal),
       about: (download, signal) => convertedFile(key, download, signal),
     }),
+  checkConverted: (download) =>
+    checkConverted(download, (id, signal) => convertedFile(key, id, signal)),
   tracks: (download, signal) => listedTracks(key, download, signal),
 })

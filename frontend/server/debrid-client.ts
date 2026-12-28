@@ -137,6 +137,9 @@ export interface DebridClient {
   /** Whether the converter gives film now, by files of the account (#4917).
    * It never throws: what kept it from telling is in the log. */
   checkConverter?(): Promise<ConverterVerdict>
+  /** Whether it gives film of this one download (#4918): `down` only when the
+   * service answered with none. It never throws either. */
+  checkConverted?(download: string): Promise<ConverterVerdict>
   /** The Faixas do arquivo as the service lists them. */
   tracks?(
     download: string,
