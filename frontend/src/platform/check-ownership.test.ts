@@ -257,6 +257,19 @@ test('while another process looks at the torrent, the check is skipped', async (
   expect(asked()).toContain(ADD)
 })
 
+test('a check slower than its turn gives back only its own', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => void vi.useRealTimers())
+  const slow = takeTurn('torrent')!
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  const next = takeTurn('torrent')
+  expect(next).toBeDefined()
+  slow()
+  expect(takeTurn('torrent')).toBeUndefined()
+  next!()
+  expect(takeTurn('torrent')).toBeDefined()
+})
+
 test('a play that comes during the check keeps the torrent', async () => {
   const { rd, device, asked, look } = await casa(useFixture())
   let play: Promise<unknown> | undefined
