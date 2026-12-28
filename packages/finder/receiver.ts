@@ -1,5 +1,6 @@
 import {
   CANCEL,
+  sameTitle,
   type Playback,
   type RememberedRemote,
   type RemoteKey,
@@ -103,6 +104,8 @@ type Sent = {
 type Offer = Sent & {
   /** The sender waits for the answer. */
   answers: boolean
+  /** Its sender said yes to replacing whatever is here (#4921). */
+  confirmed: boolean
 }
 
 const titleOf = ({ film, position, ...m }: TvTitle): TvTitle => {
@@ -117,8 +120,6 @@ const titleOf = ({ film, position, ...m }: TvTitle): TvTitle => {
         ...place,
       }
 }
-const same = (a: TvTitle, b: TvTitle) =>
-  a.film === b.film && a.episodeId === b.episodeId
 const nothing: Step = { say: [] }
 const act = (action: Action): Step => ({ say: [], act: action })
 
@@ -196,7 +197,8 @@ export function receiver(
   function replaced(old: Sent | undefined, next: Sent): TvFrame[] {
     if (!old) return []
     const { controller, first } = old
-    if (controller === next.controller && same(first, next.first)) return []
+    if (controller === next.controller && sameTitle(first, next.first))
+      return []
     const { position: _, ...title } = first
     return [{ type: 'replaced', controller, ...title }]
   }
@@ -255,6 +257,7 @@ export function receiver(
           controller: frame.controller,
           // An older remote does not know the answer here.
           answers: frame.position !== undefined,
+          confirmed: false,
         })
       default:
         return nothing
@@ -306,6 +309,7 @@ export function receiver(
             person: frame.chooser,
             controller: frame.controller,
             answers: true,
+            confirmed: frame.replace === true,
           }
           // Over what is on, the remote asks first and says `replace`.
           const busy = (playing ?? offer) && !frame.replace
@@ -361,10 +365,11 @@ export function receiver(
       return { say: [here()], act: leave() }
     },
     decline: () => drop('declined'),
-    /** What played is paused, and its place kept or not: a title whose place
-     * is not kept stays on. */
+    /** What played is paused, and its place kept or not. One that is not kept
+     * stays on, unless the title over it was confirmed: the place is also saved
+     * as it plays, so only the last stretch is lost. */
     left(kept: boolean): Step {
-      if (!kept) return drop('declined')
+      if (!kept && !offer?.confirmed) return drop('declined')
       leaving = false
       if (!offer) return playing ? act({ do: 'play' }) : nothing
       const sent = offer

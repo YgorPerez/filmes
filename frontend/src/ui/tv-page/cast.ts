@@ -1,5 +1,10 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
-import type { TvFrame, TvReply, TvTitle } from '@filmes/finder/live'
+import {
+  sameTitle,
+  type TvFrame,
+  type TvReply,
+  type TvTitle,
+} from '@filmes/finder/live'
 import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
 import { CAST_CAPABILITIES, CAST_HEIGHT, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
@@ -285,11 +290,10 @@ export function castTv({
   /** Whoever sent the old title hears that another took its place. */
   function gavePlace(
     { sent: old, sender: whose }: NonNullable<typeof holder>,
-    { film, episodeId }: Sent,
+    next: Sent,
     sender?: string,
   ) {
-    const same = old.film === film && old.episodeId === episodeId
-    if (whose === sender && same) return
+    if (whose === sender && sameTitle(old, next)) return
     const { code: _, named: __, position: ___, replace: ____, ...title } = old
     tell({ ...title, type: 'replaced' }, whose)
   }

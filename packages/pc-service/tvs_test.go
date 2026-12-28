@@ -2,13 +2,18 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -102,7 +107,7 @@ func (p *page) do(action string, body map[string]any) int {
 func (p *page) setUp(tv string) {
 	p.h.t.Helper()
 	p.next("setups")
-	p.do("search", map[string]any{"casa": "casa-1"})
+	p.do("search", map[string]any{"household": "casa-1"})
 	p.next("nearby")
 	p.next("nearby")
 	p.do("pair", map[string]any{"tv": tv, "name": "Sala", "service": "Sala"})
@@ -138,7 +143,7 @@ func TestATVIsSetUpOnceAndOpensFinder(t *testing.T) {
 	if len(tvs) != 1 || tvs[0].(map[string]any)["id"] != "tv-1" {
 		t.Fatalf("got %v", tvs)
 	}
-	later.do("search", map[string]any{"casa": "casa-1"})
+	later.do("search", map[string]any{"household": "casa-1"})
 	later.next("nearby")
 	near := later.next("nearby")["near"].([]any)[0].(map[string]any)
 	if near["tv"] != "tv-1" || near["name"] != "Sala de estar" || near["near"] != placeMark("casa-1", "127.0.0.1") {
@@ -153,16 +158,56 @@ func TestThePageHearsNoAddress(t *testing.T) {
 	h := newHouse(t)
 	p := h.open()
 	p.next("setups")
-	p.do("search", map[string]any{"casa": "casa-1"})
+	p.do("search", map[string]any{"household": "casa-1"})
 	p.next("nearby")
 	p.next("nearby")
 	if strings.Contains(p.frames.Text(), "127.0.0.1") {
 		t.Fatal(p.frames.Text())
 	}
-	// The mark is the app's own (placeMark in WholeTvSearch.kt):
-	// printf 'casa-1|192.168.0.7' | sha256sum | cut -c1-16
-	if got := placeMark("casa-1", "192.168.0.7"); got != "b9c10849e614d190" {
-		t.Fatal(got)
+}
+
+// packages/finder/open-tv-golden.json, which the site and the app follow too.
+func TestTheLinkItsCodeAndTheMarkAreTheAppsOwn(t *testing.T) {
+	b, err := os.ReadFile("../finder/open-tv-golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Code struct {
+			Pattern        string
+			Taken, Refused []string
+		}
+		Links []struct{ App, Code, Link string }
+		Marks []struct{ Household, Address, Mark string }
+	}
+	if err := json.Unmarshal(b, &golden); err != nil {
+		t.Fatal(err)
+	}
+	if callCode.String() != golden.Code.Pattern {
+		t.Errorf("got %s", callCode)
+	}
+	for _, code := range golden.Code.Taken {
+		if !callCode.MatchString(code) {
+			t.Errorf("%q is a code", code)
+		}
+	}
+	for _, code := range golden.Code.Refused {
+		if callCode.MatchString(code) {
+			t.Errorf("%q is no code", code)
+		}
+	}
+	if len(golden.Links) == 0 || len(golden.Marks) == 0 {
+		t.Fatal("no example")
+	}
+	for _, each := range golden.Links {
+		if got := finderLink(each.App, each.Code); got != each.Link {
+			t.Errorf("got %s", got)
+		}
+	}
+	for _, each := range golden.Marks {
+		if got := placeMark(each.Household, each.Address); got != each.Mark {
+			t.Errorf("got %s", got)
+		}
 	}
 }
 
@@ -216,7 +261,7 @@ func TestAWrongCodeAsksAgain(t *testing.T) {
 	h := newHouse(t)
 	p := h.open()
 	p.next("setups")
-	p.do("search", map[string]any{"casa": "casa-1"})
+	p.do("search", map[string]any{"household": "casa-1"})
 	p.next("nearby")
 	p.next("nearby")
 	p.do("pair", map[string]any{"tv": "new:Sala", "name": "Sala", "service": "Sala"})
@@ -270,6 +315,97 @@ func TestATVIsFoundAgainAtAnotherAddress(t *testing.T) {
 	if setups, _ := h.tvs.read(); setups["tv-1"].Host != "127.0.0.1" {
 		t.Fatalf("still at %s", setups["tv-1"].Host)
 	}
+}
+
+// heard is what the log got, which never has the TV's address or its code.
+type heard struct {
+	mu   sync.Mutex
+	text bytes.Buffer
+}
+
+func (h *heard) Write(b []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.text.Write(b)
+}
+
+func (h *heard) has(t *testing.T, kind string, never ...string) {
+	t.Helper()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	said := h.text.String()
+	if !strings.Contains(said, kind) {
+		t.Errorf("%q is not in the log: %q", kind, said)
+	}
+	for _, private := range append(never, "127.0.0.1", "192.0.2.7") {
+		if strings.Contains(said, private) {
+			t.Errorf("the log has %q: %q", private, said)
+		}
+	}
+}
+
+func hearLog(t *testing.T) *heard {
+	h := &heard{}
+	logger.SetOutput(h)
+	t.Cleanup(func() { logger.SetOutput(io.Discard) })
+	return h
+}
+
+func TestASearchThatFailsSaysWhichWay(t *testing.T) {
+	for word, err := range map[string]error{
+		"no-wifi": errNoNetwork,
+		"failed":  fmt.Errorf("route of 192.0.2.7: %w", errors.New("broken")),
+	} {
+		log := hearLog(t)
+		h := newHouse(t)
+		h.tvs.Search = func(context.Context, func(NearTV)) error { return err }
+		p := h.open()
+		p.next("setups")
+		p.do("search", map[string]any{"household": "casa-1"})
+		p.next("nearby")
+		if f := p.next("nearby"); f["trouble"] != word {
+			t.Errorf("got %v, want %s", f, word)
+		}
+		log.has(t, "tvs: search ended: ")
+	}
+}
+
+func TestASetupThatFailsLeavesItsKind(t *testing.T) {
+	log := hearLog(t)
+	h := newHouse(t)
+	p := h.open()
+	p.next("setups")
+	search := func() {
+		p.do("search", map[string]any{"household": "casa-1"})
+		p.next("nearby")
+		p.next("nearby")
+	}
+	pair := func() string {
+		p.do("pair", map[string]any{"tv": "new:Sala", "name": "Sala", "service": "Sala"})
+		return p.next("setup")["step"].(string)
+	}
+	search()
+	if step := pair(); step != "code" {
+		t.Fatal(step)
+	}
+	// It turned off with its code on the screen.
+	code := <-h.tv.code
+	p.h.tvs.mu.Lock()
+	page := p.h.tvs.sessions[p.session]
+	p.h.tvs.mu.Unlock()
+	page.setup.pairing.wire.conn.Close()
+	p.do("code", map[string]any{"code": code})
+	if f := p.next("setup"); f["step"] != "expired" {
+		t.Fatalf("got %v", f)
+	}
+	log.has(t, "tvs: code not taken: ", code)
+
+	search()
+	h.tv.setups.Close()
+	if step := pair(); step != "away" {
+		t.Fatal(step)
+	}
+	log.has(t, "tvs: setup not started: ")
 }
 
 // Closing the tab ends its search and its setup.

@@ -8,7 +8,7 @@ import type { TvTitle } from '@filmes/finder/live'
 import type { OpenStep } from '@filmes/finder/open-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import type { Connected } from './cast-sender'
-import { hasApp, metMotor, openApp, searchesTvs, tvList } from './tv-list'
+import { hasApp, leaveToApp, metMotor, searchesTvs, tvList } from './tv-list'
 
 export type HandedTo = {
   viewer: Viewer
@@ -83,10 +83,6 @@ export function overFilm(show: (shown?: Shown) => void) {
     },
   }
 }
-
-/** The app is not on this phone. */
-export const NOT_INSTALLED =
-  'O app do Finder não está neste celular. Com ele, o Finder abre também nas TVs em que está fechado.'
 
 const UNSAVED = 'Não foi possível guardar o ponto agora. Tente de novo.'
 
@@ -207,11 +203,13 @@ export function handing(
     const position = await now().player.toTv.hold()
     if (!going()) return
     if (position === undefined) return stay(UNSAVED)
-    const { tvInApp } = await import('@filmes/finder/web-player')
-    const link = await tvInApp({ ...now(), ...viewer }, position)
-    if (!going()) return
-    if (!link) return stay(UNSAVED)
-    forgetApp = openApp(link, () => stay(NOT_INSTALLED))
+    const left = await leaveToApp({ ...now(), ...viewer }, position, {
+      going,
+      unsaved: () => stay(UNSAVED),
+      missing: stay,
+    })
+    if (!left) return
+    forgetApp = left
     show({
       step: 'left',
       words: 'O filme vai para a TV pelo app do Finder.',

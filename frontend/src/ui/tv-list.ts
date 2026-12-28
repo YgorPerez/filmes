@@ -9,7 +9,10 @@ import { motorTvs } from '@filmes/finder/motor-tvs'
 import { COMPUTER, tvOpener } from '@filmes/finder/open-tv'
 import { browserStorage } from '@filmes/finder/settings'
 import { watchOnTv } from '@filmes/finder/watch-on-tv'
+import type { tvInApp } from '@filmes/finder/web-player'
 import type { BrowserLink } from './browser-link'
+
+type TvInApp = typeof tvInApp
 
 /** This browser found the Motor before, so it may ask it for TVs. */
 export const metMotor = () => metLocalService(browserStorage())
@@ -21,7 +24,7 @@ const IN_APP = 'Outra TV, pelo app do Finder'
 
 /** Leaves to the app by `link`. `missing`: the app is not on this phone, which
  * Android says by the address of the page it stays on. */
-export function openApp(link: string, missing: () => void) {
+function openApp(link: string, missing: () => void) {
   function changed() {
     if (location.hash !== '#' + NO_APP) return
     stop()
@@ -33,6 +36,34 @@ export function openApp(link: string, missing: () => void) {
   addEventListener('hashchange', changed)
   location.assign(link)
   return stop
+}
+
+/** The app is not on this phone. */
+const NOT_INSTALLED =
+  'O app do Finder não está neste celular. Com ele, o Finder abre também nas TVs em que está fechado.'
+
+/** The app on this phone takes the title to the TV (#4937), from the place the
+ * server holds for it. Returns how to stop waiting to hear that the app is not
+ * here; undefined when nothing opened. */
+export async function leaveToApp(
+  title: Parameters<TvInApp>[0],
+  position: number | undefined,
+  {
+    going,
+    unsaved,
+    missing,
+  }: {
+    /** She may have given up meanwhile. */
+    going: () => boolean
+    unsaved: () => void
+    missing: (words: string) => void
+  },
+) {
+  const { tvInApp } = await import('@filmes/finder/web-player')
+  const link = await tvInApp(title, position)
+  if (!going()) return
+  if (!link) return unsaved()
+  return openApp(link, () => missing(NOT_INSTALLED))
 }
 
 /** Whether the list also has TVs whose Finder is closed, or says how it would:
@@ -65,11 +96,13 @@ export function tvList(
     show,
     tell,
     casts,
+    listsCast,
     cast,
   }: {
     show: (list: { step: 'list' } & TvList) => void
     tell: (step: SendStep) => void
     casts: () => boolean
+    listsCast?: boolean
     cast: (title: TvTitle) => void
   },
   /** A Chromecast in the place of the Casa's TVs (#4029): nothing is searched. */
@@ -82,7 +115,7 @@ export function tvList(
     link,
     watchOnTv(link, { ask: none, say: none }),
     opens?.opener,
-    { tell, changed: draw, casts, cast },
+    { tell, changed: draw, casts, listsCast, cast },
   )
   function draw() {
     if (!state.open) return

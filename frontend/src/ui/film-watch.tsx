@@ -6,9 +6,11 @@ import type { FinderPlayerProps } from './finder-player'
 import type { BrowserLink } from './browser-link'
 import { comingTo, takesEpisode } from './from-tv'
 import { SendToTv } from './send-to-tv'
+import { TvSends } from './tv-sends'
 import {
   lazy,
   Suspense,
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -636,7 +638,9 @@ export function FilmPlayer({
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
   const { opened, ended, root, close } = usePlace(player)
-  const install = useMotorInstall(player, ended)
+  // An episode's is the page's (`show-on-tv.tsx`).
+  const sentOn = use(TvSends)?.remote
+  const install = useMotorInstall(player, ended, Boolean(onTv[0] ?? sentOn))
   const episode = props.episode?.code
   const refused = useRefused(player, opened, props)
   const { handed, remote } = useOnTv(

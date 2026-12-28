@@ -30,7 +30,10 @@ var errNoNetwork = errors.New("no local network")
 // which a TV answers alone (Windows), and from the port of the group, which it
 // answers to the group (Linux's ufw).
 func searchTVs(ctx context.Context, found func(NearTV)) error {
-	networks := localNetworks()
+	networks, err := localNetworks()
+	if err != nil {
+		return err
+	}
 	if len(networks) == 0 {
 		return errNoNetwork
 	}
@@ -45,7 +48,7 @@ func searchTVs(ctx context.Context, found func(NearTV)) error {
 			each.Go(func() { searchBy(ctx, group, mdnsGroup, found) })
 		}
 		if err != nil && groupErr != nil {
-			logf("tvs: one network not searched: %v", errors.Unwrap(err))
+			logf("tvs: one network not searched: %s", tvErrorKind(err))
 		}
 	}
 	each.Wait()
@@ -58,17 +61,20 @@ type localNetwork struct {
 }
 
 // localNetworks are this computer's that carry multicast.
-func localNetworks() []localNetwork {
+func localNetworks() ([]localNetwork, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []localNetwork
 	for _, i := range interfaces {
 		if i.Flags&net.FlagRunning == 0 || i.Flags&net.FlagMulticast == 0 || i.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		addresses, _ := i.Addrs()
+		addresses, err := i.Addrs()
+		if err != nil {
+			logf("tvs: one network without its address: %s", tvErrorKind(err))
+		}
 		for _, a := range addresses {
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
 				out = append(out, localNetwork{i, n.IP.To4()})
@@ -76,7 +82,7 @@ func localNetworks() []localNetwork {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 func searchBy(ctx context.Context, conn *net.UDPConn, to *net.UDPAddr, found func(NearTV)) {

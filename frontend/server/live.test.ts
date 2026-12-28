@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import { serveWebTv } from '#/platform/web-tv'
@@ -972,6 +973,35 @@ test('whoever sent the title that gave its place hears it, in every page of that
   for (const each of [tv, page, other, back]) each.leave()
 })
 
+test('every sender of the titles replaced in one pass hears of theirs, now and after coming back (#4921)', async () => {
+  const { tv, page } = await controlledByBrowser()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const other = connect('celular')
+  other.say(claim(code, 'bruno'))
+  await other.next('connected')
+  const told = async (who: typeof page, count = 1) => {
+    const titles: unknown[] = []
+    while (titles.length < count) {
+      const { replaced } = await who.next('tvs')
+      if (replaced) titles.push(replaced)
+    }
+    return titles
+  }
+  // One played, another opened and the last still asked on the TV.
+  const pier = { film: 'tt9000103' }
+  const cove = { film: 'tt9000104' }
+  tv.say({ type: 'replaced', controller: 'browser-1', ...seaside })
+  tv.say({ type: 'replaced', controller: 'celular', ...pier })
+  tv.say({ type: 'replaced', controller: 'browser-1', ...cove })
+  expect(await told(page, 2)).toEqual(expect.arrayContaining([seaside]))
+  expect(await told(other)).toEqual([pier])
+  const back = browser('browser-1')
+  back.say({ type: 'watch', household, person: 'iara' })
+  expect(await told(back, 2)).toEqual([seaside, cove])
+  for (const each of [tv, page, other, back]) each.leave()
+})
+
 test('a report that crosses a press leaves it good, and one press spends every report (#4138)', async () => {
   const { tv, phone } = await controlled()
   tv.say({ type: 'viewing', attendees: ['iara'] })
@@ -1181,6 +1211,14 @@ test('the page open twice keeps the newer one, and tells the other why', async (
 // A TV whose Finder a phone opened (#4924): the TV gives the code of the link
 // back, and that alone says which TV it is.
 
+/** What the app and the Motor do filmes take for a code and give as a mark. */
+const opening = JSON.parse(
+  readFileSync(
+    new URL('../../packages/finder/open-tv-golden.json', import.meta.url),
+    'utf8',
+  ),
+) as { code: { pattern: string }; marks: { mark: string }[] }
+
 /** A phone that asked for the code it opens a TV with. `tv`: the one it says
  * it opens, by what an earlier code told it. */
 async function calling(from = connect('celular'), tv?: string) {
@@ -1193,7 +1231,7 @@ async function calling(from = connect('celular'), tv?: string) {
 
 test('the code a TV gives back tells the phone which one it opened, and connects both', async () => {
   const { phone, code, expiresIn } = await calling()
-  expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/)
+  expect(code).toMatch(new RegExp(opening.code.pattern))
   expect(expiresIn).toBe(60)
   const tv = await openTv(['wait'])
   tv.say({ type: 'called', code })
@@ -1317,7 +1355,7 @@ test('a phone the TV removed does not come back by opening it', async () => {
 })
 
 test('a phone hears where on the network its open TVs are, and only marks of it', async () => {
-  const mark = '0123456789abcdef'
+  const [{ mark }] = opening.marks as [{ mark: string }]
   const { tv, phone } = await controlled()
   tv.leave()
   await phone.next('tvs')

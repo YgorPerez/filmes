@@ -1,7 +1,9 @@
+import { castPath } from './cast-address.ts'
 import { chooseTv, type SendStep, type TvList } from './choose-tv.ts'
 import { openTvs } from './hand-to-tv.ts'
 import type { TvTitle } from './live.ts'
 import { closedTvs, type tvOpener } from './open-tv.ts'
+import { NO_CHROME } from './player-to-tv.ts'
 import type { remoteLink, RemoteTv } from './remote-link.ts'
 import type { watchOnTv } from './watch-on-tv.ts'
 import type { WholeTvFrame } from './whole-tv.ts'
@@ -23,12 +25,15 @@ export function titleSender(
   {
     list,
     accepted,
+    chrome,
     after,
   }: {
     /** Asks the native side for the TVs this phone was set up on. */
     list: () => void
     /** `direct`: the title came from the site. */
     accepted: (direct: boolean) => void
+    /** Opens a page of the site in Chrome; false when Chrome is not there. */
+    chrome: (path: string) => Promise<boolean>
     after: (run: () => void, ms: number) => () => void
   },
 ) {
@@ -47,9 +52,9 @@ export function titleSender(
   const tvs = chooseTv(link, play, opener, {
     tell,
     changed: draw,
-    // Chrome has its own page for it, from the player.
-    casts: () => false,
-    cast: () => {},
+    casts: link.casts,
+    listsCast: false,
+    cast: (sent) => void castInstead(sent),
   })
   link.subscribe(draw)
 
@@ -58,6 +63,16 @@ export function titleSender(
     stopTimer = () => {}
     shown = step
     for (const listener of listeners) listener()
+  }
+  /** Chrome casts it, in the page of the site that does (#4030). */
+  async function castInstead(title: TvTitle) {
+    const mine = picking
+    const opened = await chrome(castPath(title))
+    // Closed, or another title, meanwhile.
+    if (!mine || picking !== mine) return
+    if (!opened) return show({ step: 'refused', words: NO_CHROME })
+    picking = undefined
+    show()
   }
   function tell(step: SendStep) {
     if (!picking) return

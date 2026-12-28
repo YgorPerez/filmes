@@ -66,6 +66,7 @@ import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import {
   checkFailedFile,
   converterFailedFile,
+  failedDownload,
   openedForPage,
 } from '../../server/converter-files'
 import {
@@ -4256,7 +4257,8 @@ async function convertedAnswer(
   if (debridRef !== undefined && !client) return forbidden()
   if (!client?.converted) return response({ error: 'no_source' }, 404)
   if (gave !== undefined) {
-    converterEnded(client, gave)
+    // One it is known to fail says nothing of the service (#4918).
+    if (gave || !failedDownload(download)) converterEnded(client, gave)
     // The page waits for none of it.
     if (!gave) void checkFailedFile(client, download)
     return response({})

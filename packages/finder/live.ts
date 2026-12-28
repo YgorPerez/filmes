@@ -102,6 +102,11 @@ export type TvTitle = { film: string; position?: number } & (
   | { episodeId?: never; season?: never; episode?: never }
   | { episodeId: string; season: number; episode: number }
 )
+/** The same film or episode, wherever each is. */
+export const sameTitle = (
+  a: Pick<TvTitle, 'film' | 'episodeId'>,
+  b: Pick<TvTitle, 'film' | 'episodeId'>,
+) => a.film === b.film && a.episodeId === b.episodeId
 /** The sender said yes to replacing whatever the TV has (#4921), only for one
  * that accepts `replace`. It answers this title always. */
 type Replaces = {

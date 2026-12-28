@@ -395,6 +395,38 @@ test('an outage marks no file, and the file is not even asked for', async () => 
   expect(await starts()).toBe(UHD)
 })
 
+test('a file known to fail is no sign of an outage: the check asks for the next one, and with too few it cannot tell', async () => {
+  const { rd, play } = await failedFile(useFixture())
+  rd.listsOpened = rd.converts = true
+  rd.films = ['Antigo.1.mkv']
+  rd.converter = down
+  rd.pieces.length = 0
+  later(5 * MINUTE)
+  expect((await play()).converterDown).toBeUndefined()
+  expect(rd.pieces).toEqual(['OLDFILM0'])
+})
+
+test('with two others that fail beside it, the converter is down', async () => {
+  const { rd, play, download } = await failedFile(useFixture())
+  rd.listsOpened = rd.converts = true
+  rd.converter = down
+  rd.pieces.length = 0
+  later(5 * MINUTE)
+  expect((await play()).converterDown).toBe(true)
+  expect(rd.pieces).toEqual(['OLDFILM0', 'OLDFILM1'])
+  expect(rd.pieces).not.toContain(download)
+})
+
+test('one more failure of a file known to fail says nothing of the converter', async () => {
+  const { rd, says, download } = await failedFile(useFixture())
+  // Long enough after the last check for a page to cause another.
+  later(MINUTE)
+  rd.pieces.length = 0
+  await says(false, download)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(rd.pieces).toEqual([])
+})
+
 test('the server asks once for a file, however many times and through whichever play pages say it failed', async () => {
   const { rd, play, says, download } = await failedFile(useFixture())
   const again = (await play({ exactQuality: 2160 })).download!

@@ -317,7 +317,7 @@ class LiveHostTest {
         host.onScreen(true)
         server("""{"type":"opened","id":"tv",${phones(true)}}""")
         val gone = mapOf<String, () -> Unit>(
-            "another title" to { server("""{"type":"title","film":"tt9000102","chooser":"iara","controller":"p2"}""") },
+            "another title" to { server("""{"type":"title","replace":true,"film":"tt9000102","chooser":"iara","controller":"p2"}""") },
             "a player" to { Player().let { host.attach(it); host.detach(it) } },
             "its phone" to { server("""{"type":"remotes",${phones(false)}}""") },
             "the connection" to { closed(1006); later(3); server("""{"type":"opened","id":"tv",${phones(true)}}""") },
@@ -332,6 +332,42 @@ class LiveHostTest {
             assertFalse(what, "nobody" in answers())
             host.page("chosen", "")
         }
+    }
+
+    /** It is what the TV is opening, so its place is asked for as a playing one's (#4921). */
+    @Test fun anotherPhoneIsAskedBeforeItTakesThePlaceOfAWaitingTitle() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val replaced = { connections.last().sent.filter { it.getString("type") == "replaced" }.map { it.getString("controller") } }
+        val other = """{"type":"title","wait":true,"film":"tt9000102","chooser":"iara","controller":"p2"}"""
+        server(waitingTitle)
+        later(60)
+        server(other)
+        assertEquals(listOf("waiting", "busy"), answers())
+        assertEquals(emptyList<String>(), replaced())
+        // The one that waited goes on from the time it had.
+        later(60)
+        assertEquals(listOf("waiting", "busy", "nobody"), answers())
+        server(waitingTitle)
+        server(other.replace("{\"type\"", "{\"replace\":true,\"type\""))
+        assertEquals(listOf("waiting", "waiting"), answers().drop(3))
+        assertEquals(listOf("p1"), replaced())
+        host.page("chosen", "yes")
+        assertEquals("tt9000102", told.last().getString("film"))
+    }
+
+    @Test fun thePhoneOfTheWaitingTitleIsAskedOnlyForAnotherTitle() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        server(waitingTitle)
+        server(waitingTitle.replace("9000,", "12000,"))
+        assertEquals(listOf("waiting", "waiting"), answers())
+        server(waitingTitle.replace("tt9000101", "tt9000102"))
+        assertEquals(listOf("waiting", "waiting", "busy"), answers())
+        assertTrue(connections.last().sent.none { it.getString("type") == "replaced" })
+        host.page("chosen", "yes")
+        assertEquals("tt9000101", told.last().getString("film"))
+        assertEquals(12_000, told.last().getInt("position"))
     }
 
     @Test fun theCodeOfAPhonesLinkGoesBackOnceAsSoonAsTheServerListens() {

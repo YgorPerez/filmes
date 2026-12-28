@@ -1,14 +1,15 @@
-import type {
-  ClaimRefusal,
-  FailedTitle,
-  LoadingTitle,
-  PhoneFrame,
-  PhoneReply,
-  RemoteFrame,
-  TitleAnswer,
-  TvAccepts,
-  TvScreen,
-  TvTitle,
+import {
+  sameTitle,
+  type ClaimRefusal,
+  type FailedTitle,
+  type LoadingTitle,
+  type PhoneFrame,
+  type PhoneReply,
+  type RemoteFrame,
+  type TitleAnswer,
+  type TvAccepts,
+  type TvScreen,
+  type TvTitle,
 } from './live.ts'
 import type { PanelFrame } from './remote-panels.ts'
 import { isTvCode } from './tv-code.ts'
@@ -92,9 +93,6 @@ export const REPLACED =
   'O título que você mandou para a TV foi substituído por outro.'
 
 const TITLES: readonly unknown[] = ['title', 'start', 'replace']
-const same = (a: TvTitle, b: TvTitle) =>
-  a.film === b.film && a.episodeId === b.episodeId
-
 const FIRST_WAIT = 3000
 const LAST_WAIT = 60_000
 
@@ -139,7 +137,7 @@ export function remoteLink(
   }
   /** Another page of this browser may have sent the one replaced. */
   function lostPlace(title?: TvTitle) {
-    if (!title || !mine || !same(title, mine)) return
+    if (!title || !mine || !sameTitle(title, mine)) return
     mine = undefined
     set({ ...state, notice: REPLACED })
   }

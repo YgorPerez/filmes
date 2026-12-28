@@ -112,10 +112,11 @@ internal class WholeTv(
                         nearby[tv.name] = tv
                         tellNearby(known)
                     }
-                }) { synchronized(lock) { tellNearby(known, "denied") } }
-            } catch (_: Exception) {
+                }) { trouble -> synchronized(lock) { tellNearby(known, trouble) } }
+            } catch (error: Exception) {
+                noteWholeTv("search", error)
                 // Android refuses it by this too, without the permission of the local network.
-                tellNearby(known, "denied")
+                tellNearby(known, if (error is SecurityException) "denied" else "failed")
                 null
             }
         }
@@ -163,7 +164,10 @@ internal class WholeTv(
                 if (setup.over) pairing.close()
                 pairing.start("Finder")
                 null
-            } catch (_: Exception) { "away" }
+            } catch (error: Exception) {
+                if (!setup.over) noteWholeTv("setup", error)
+                "away"
+            }
             step(setup, failed ?: "code")
             if (failed != null) drop(setup)
         }
@@ -186,7 +190,10 @@ internal class WholeTv(
             if (setup.over || pairing == null) return@later
             val outcome = try {
                 if (pairing.finish(code)) "done" else "wrong"
-            } catch (_: Exception) { "expired" }
+            } catch (error: Exception) {
+                if (!setup.over) noteWholeTv("code", error)
+                "expired"
+            }
             if (outcome != "done" || setup.over) {
                 step(setup, outcome)
                 if (outcome == "expired") drop(setup)
@@ -276,7 +283,10 @@ internal class WholeTv(
     private fun press(key: TvKey) {
         val link = synchronized(lock) { followed }
         later(writer) {
-            try { (link?.socket ?: throw IOException()).press(key) } catch (_: Exception) { say("lost") }
+            try { (link?.socket ?: throw IOException()).press(key) } catch (error: Exception) {
+                noteWholeTv("key", error)
+                say("lost")
+            }
         }
     }
 
@@ -294,7 +304,9 @@ internal class WholeTv(
             socket?.close()
         }
 
-        protected fun attempt(): Outcome {
+        protected fun tried() = runCatching(::attempt).onFailure { noteWholeTv("connection", it) }.getOrDefault(Outcome.AWAY)
+
+        private fun attempt(): Outcome {
             val setup = setups.read().optJSONObject(tv) ?: return Outcome.REFUSED
             val identity = keys.read(setup.getString("key")) ?: return Outcome.REFUSED
             val known = setup.getString("host")
@@ -321,7 +333,7 @@ internal class WholeTv(
                     synchronized(found) { found[tv.name] = tv }
                     if (tv.name == service) named.countDown()
                 }) { named.countDown() }
-            }.getOrNull() ?: return emptyList()
+            }.onFailure { noteWholeTv("search", it) }.getOrNull() ?: return emptyList()
             searching.use { named.await(times.search, TimeUnit.MILLISECONDS) }
             return synchronized(found) { found.values.sortedByDescending { it.name == service } }
         }
@@ -345,6 +357,7 @@ internal class WholeTv(
             } catch (_: NoKeys) {
                 Outcome.NO_KEYS
             } catch (error: Exception) {
+                if (!over) noteWholeTv("connection", error)
                 when {
                     socket.ready -> Outcome.FELL
                     error is SSLException -> Outcome.REFUSED
@@ -387,7 +400,7 @@ internal class WholeTv(
             report("connecting")
             var wait = times.retry
             while (!over) {
-                val outcome = runCatching(::attempt).getOrDefault(Outcome.AWAY)
+                val outcome = tried()
                 if (outcome == Outcome.FELL) wait = times.retry
                 refusals = if (outcome == Outcome.REFUSED) refusals + 1 else 0
                 // Android's TLS says a connection that broke the same way as a refusal: believe the second one.
@@ -415,10 +428,10 @@ internal class WholeTv(
         }
 
         private fun run() {
-            var outcome = runCatching(::attempt).getOrDefault(Outcome.AWAY)
+            var outcome = tried()
             // As in [Link]: only the second refusal is one.
             if (outcome == Outcome.REFUSED && !over && !ended.await(times.retry, TimeUnit.MILLISECONDS))
-                outcome = runCatching(::attempt).getOrDefault(Outcome.AWAY)
+                outcome = tried()
             if (!sent && !over) say("launch", "step" to if (outcome == Outcome.FELL) "away" else outcome.word())
         }
     }

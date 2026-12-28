@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { receiveFailures } from './failure-report.ts'
 import { motorTvs } from './motor-tvs.ts'
 import type { WholeTvFrame } from './whole-tv.ts'
 
@@ -9,6 +10,9 @@ const settle = () => new Promise((done) => setTimeout(done, 5))
 function computer({
   met = true,
   status = { tvs: true } as object | null,
+  /** What it answers to the stream, and to what is asked. */
+  stream = 200,
+  ask = 204,
 } = {}) {
   const asked: string[] = []
   const frames: WholeTvFrame[] = []
@@ -18,7 +22,7 @@ function computer({
     const path = new URL(url).pathname
     if (init.method === 'POST') {
       asked.push(init.body as string)
-      return Promise.resolve(new Response(null, { status: 204 }))
+      return Promise.resolve(new Response(null, { status: ask }))
     }
     asked.push('GET ' + path)
     if (!status) return Promise.reject(new TypeError('refused'))
@@ -33,7 +37,7 @@ function computer({
       ended += 1
       out?.error(new DOMException('', 'AbortError'))
     })
-    return Promise.resolve(new Response(body))
+    return Promise.resolve(new Response(body, { status: stream }))
   }) as typeof fetch
   const motor = motorTvs('casa-1', (frame) => void frames.push(frame), {
     met: () => met,
@@ -65,7 +69,7 @@ void test('the list asks the Motor, and hears its frames whole', async () => {
   // What was asked waits for the session.
   await pc.says('{"type":"session","session":"S1"}\n{"type":"set')
   assert.deepEqual(pc.asked(), [
-    post({ casa: 'casa-1', do: 'search', session: 'S1' }),
+    post({ household: 'casa-1', do: 'search', session: 'S1' }),
   ])
   await pc.says('ups","tvs":[]}\n')
   assert.deepEqual(pc.frames(), [{ type: 'setups', tvs: [] }])
@@ -134,4 +138,37 @@ void test('giving up a list never opens a connection', async () => {
   pc.motor.act('cancel', {})
   await settle()
   assert.deepEqual(pc.asked(), [])
+})
+
+void test('a Motor that refuses leaves its status, and the list says it stopped', async (t) => {
+  const said: object[] = []
+  t.after(
+    receiveFailures({
+      leaves: () => Promise.resolve(true),
+      send: (failure) => void said.push(failure),
+    }),
+  )
+  const closed = computer({ stream: 503 })
+  closed.motor.act('search', {})
+  await settle()
+  const lost = computer({ ask: 404 })
+  lost.motor.act('search', {})
+  await settle()
+  await lost.says('{"type":"session","session":"S1"}\n')
+  for (const pc of [closed, lost])
+    assert.deepEqual(pc.frames(), [
+      { type: 'nearby', tvs: [], trouble: 'no-motor' },
+    ])
+  assert.deepEqual(said, [
+    {
+      operation: 'action',
+      code: 'refused_503',
+      steps: [{ step: 'motor_tvs', ago: 0, status: 503 }],
+    },
+    {
+      operation: 'action',
+      code: 'refused_404',
+      steps: [{ step: 'motor_ask', ago: 0, status: 404 }],
+    },
+  ])
 })

@@ -49,7 +49,10 @@ export const NEW_TV = 'new:'
 /** Why this phone, or this computer, finds no TV. */
 export type NearTrouble =
   | 'no-wifi'
+  /** Android did not let the app look. */
   | 'denied'
+  /** The search broke for another reason. */
+  | 'failed'
   /** On a computer (#4937): the browser never met a Motor, it does not answer,
    * or it is from before it opened TVs. */
   | 'get-motor'

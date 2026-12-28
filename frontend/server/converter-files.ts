@@ -51,6 +51,13 @@ export const converterFailedFile = (source: Stream) =>
   mayBeDefinite(source) &&
   resultOf(playbackFile(source)) === 'down'
 
+/** Whether `download` is of a file the converter failed in the last hour: what
+ * it does with that one again says nothing of the service. */
+export function failedDownload(download: string) {
+  const file = files.get(download)
+  return file !== undefined && resultOf(file) === 'down'
+}
+
 /** A page says that the converter gave none of `download`. With the service
  * up, the server asks for the file through the same account. */
 export async function checkFailedFile(client: DebridClient, download: string) {

@@ -5,8 +5,14 @@ import { tvOpen } from '@filmes/finder/hand-to-tv'
 import { WHICH_TV } from '@filmes/finder/watch-on-tv'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
+import { castLink } from './cast-link'
 import {
-  NOT_INSTALLED,
+  castContext,
+  castReceiver,
+  hasDevice,
+  type CastContext,
+} from './cast-sender'
+import {
   overFilm,
   titleOf,
   type Handing,
@@ -14,19 +20,56 @@ import {
   type Shown,
   type Through,
 } from './handing'
-import { hasApp, metMotor, openApp, tvList } from './tv-list'
+import { hasApp, leaveToApp, metMotor, tvList } from './tv-list'
 
 /** The title of the page, or an episode of it. */
 export type Sent = Pick<Handing, 'film' | 'episode' | 'details'>
 /** The TV has the title, and this is the connection that controls it. */
 export type Accepted = (connection: BrowserLink) => void
 
+/** The page around it. */
+type Around = {
+  offer: (open: boolean) => void
+  show: (shown?: Shown) => void
+}
+
+/** The Chromecast a title goes to once a TV did not open (#4030): this browser
+ * looks for one only while she sends, and the title goes by its connection. */
+function pageCast(viewer: Viewer, { show }: Pick<Around, 'show'>) {
+  let context: CastContext | undefined
+  let hand: ReturnType<typeof sending> | undefined
+  return {
+    look() {
+      const receiver = castReceiver()
+      if (receiver)
+        void castContext(receiver).then((found) => (context = found))
+    },
+    there: () => context !== undefined && hasDevice(context),
+    /** From the tap itself: Chrome opens its choice of device in no other. */
+    send(...sent: [Sent, Accepted, number?]) {
+      if (!context) return
+      hand?.rest()
+      const [{ details, episode }] = sent
+      const through = castLink(
+        viewer,
+        context,
+        () => details && { title: details.title, code: episode?.code },
+      )
+      hand = sending(viewer, { offer: () => undefined, show }, through)
+      void hand.send(...sent)
+    },
+    /** What sends to it now. */
+    hand: () => hand,
+    rest() {
+      hand?.rest()
+      hand = undefined
+    },
+  }
+}
+
 export function sending(
   viewer: Viewer,
-  {
-    offer,
-    show,
-  }: { offer: (open: boolean) => void; show: (shown?: Shown) => void },
+  { offer, show }: Around,
   /** A Chromecast in the place of the Casa's TVs (#4030). */
   through?: Through,
   /** Of the browser that came in by the Casa. */
@@ -39,7 +82,8 @@ export function sending(
   let closed = false
   let forgetApp = () => {}
   /** The title the list is for. */
-  let listed: Parameters<typeof send> | undefined
+  let listed: [Sent, Accepted, number?] | undefined
+  const chromecast = pageCast(viewer, { show })
   const tvs = tvList(
     connection,
     {
@@ -50,9 +94,12 @@ export function sending(
         over.clear()
         accepted?.(connection)
       },
-      // The page of a title has no Chromecast of its own.
-      casts: () => false,
-      cast: () => undefined,
+      casts: chromecast.there,
+      listsCast: false,
+      cast() {
+        over.clear()
+        if (listed) chromecast.send(...listed)
+      },
     },
     through !== undefined,
   )
@@ -80,7 +127,9 @@ export function sending(
     /** `position`: the place to go on from, when who sends knows it better
      * than the server. */
     async send(...sent: [Sent, Accepted, number?]) {
+      chromecast.rest()
       if (!searches()) return send(...sent)
+      chromecast.look()
       // The network is searched for the closed ones while this is open.
       listed = sent
       tvs.open()
@@ -98,20 +147,27 @@ export function sending(
       const [title, , position] = listed
       tvs.shut()
       show({ step: 'wait', words: 'Abrindo o app do Finder…' })
-      const { tvInApp } = await import('@filmes/finder/web-player')
-      const link = await tvInApp({ ...title, ...viewer, shared }, position)
-      if (closed) return
-      if (!link)
-        return over.refused(
-          'Não foi possível falar com o Finder agora. Tente de novo.',
-        )
+      const left = await leaveToApp({ ...title, ...viewer, shared }, position, {
+        going: () => !closed,
+        unsaved: () =>
+          over.refused(
+            'Não foi possível falar com o Finder agora. Tente de novo.',
+          ),
+        missing: over.refused,
+      })
+      if (!left) return
       over.clear()
       forgetApp()
-      forgetApp = openApp(link, () => over.refused(NOT_INSTALLED))
+      forgetApp = left
     },
     code: (typed: string) => tvs.code(typed),
-    answer: (id: number) => tvs.answer(id),
+    answer(id: number) {
+      const cast = chromecast.hand()
+      if (cast) cast.answer(id)
+      else tvs.answer(id)
+    },
     cancel() {
+      chromecast.hand()?.cancel()
       tvs.shut()
       tvs.cancel()
       over.clear()
@@ -119,6 +175,7 @@ export function sending(
     /** The page closed. */
     rest() {
       closed = true
+      chromecast.rest()
       forgetApp()
       document.removeEventListener('visibilitychange', seen)
       tvs.shut()

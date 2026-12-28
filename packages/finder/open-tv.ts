@@ -44,6 +44,8 @@ type OpenWords = {
 }
 
 const SEARCHING = 'Procurando outras TVs ligadas nesta rede…'
+const NOT_SEARCHED =
+  'Não foi possível procurar outras TVs nesta rede. Abra a lista de novo.'
 
 const PHONE: OpenWords = {
   failed: {
@@ -70,7 +72,9 @@ const PHONE: OpenWords = {
       ? 'O Android não deixou o Finder procurar TVs nesta rede. Libere o acesso à rede local nos ajustes do app.'
       : trouble === 'no-wifi'
         ? 'Sem Wi-Fi: as TVs com o Finder fechado só aparecem na mesma rede delas.'
-        : SEARCHING,
+        : trouble === 'failed'
+          ? NOT_SEARCHED
+          : SEARCHING,
 }
 
 /** The site on a computer, by the Motor do filmes (#4937). */
@@ -101,7 +105,9 @@ export const COMPUTER: OpenWords = {
           ? 'Atualize o Motor do filmes para abrir o Finder também nas TVs em que ele está fechado.'
           : trouble === 'no-wifi'
             ? 'Este computador está sem rede: as TVs com o Finder fechado só aparecem na mesma rede delas.'
-            : SEARCHING,
+            : trouble === 'failed'
+              ? NOT_SEARCHED
+              : SEARCHING,
 }
 
 /** The TVs around whose Finder is not open. One is the same as an open one by

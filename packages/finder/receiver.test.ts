@@ -306,6 +306,20 @@ void test('what plays stays on when its place could not be kept', () => {
   assert.equal(it.receive(it.over({ type: 'pause' })).act?.do, 'pause')
 })
 
+void test('a title its sender confirmed comes in though the place of what plays was not kept', () => {
+  const it = playing()
+  it.receive(over(other))
+  assert.deepEqual(it.left(false), {
+    say: [
+      gave(),
+      said('opening'),
+      { type: 'viewing', attendees: ['iara'] },
+      PLAYER,
+    ],
+    act: { do: 'start', title: other, person: 'iara' },
+  })
+})
+
 void test('an older remote hears no answer to a replacement', () => {
   const it = playing()
   it.receive(
