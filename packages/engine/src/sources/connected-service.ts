@@ -211,6 +211,32 @@ export type NotePlays = <A>(
   request: OnHerAccount<A>,
 ) => OnHerRecord<A>
 
+/** What an entry of an anime list holds that the Finder may write: where she
+ * is with it, how many episodes she saw and her Nota from 1 to 10, 0 for
+ * none. */
+export interface EntryFields {
+  readonly status?: ServiceState
+  readonly progress?: number
+  readonly score?: number
+}
+
+/** Writes to one entry of her list, whole and with nothing read
+ * (`imports/mal-send.ts`). Both may be repeated. `refused`: the service takes
+ * no entry of that title. */
+export interface EntryWrites {
+  readonly put: (
+    person: string,
+    id: number,
+    fields: EntryFields,
+    lease?: string,
+  ) => OnHerAccount<'done' | 'refused'>
+  readonly remove: (
+    person: string,
+    id: number,
+    lease?: string,
+  ) => OnHerAccount<'done' | 'refused'>
+}
+
 /** A service that is on, over the connection the app keeps. */
 export interface LiveService {
   readonly id: ServiceId
@@ -256,6 +282,9 @@ export interface LiveService {
         lease?: string,
       ) => OnHerAccount<ServiceRead>)
     | null
+  /** On a service with no `read` whose entries hold a count: what goes there is
+   * decided entry by entry, and `write` is not used. */
+  readonly entries?: EntryWrites
   /** The cursor a read would leave now, by the cheapest question there is: the
    * same one as before says that nothing changed there since. Absent: only a
    * read can tell. */

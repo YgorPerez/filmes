@@ -25,6 +25,8 @@ import {
   type LiveService,
   type SyncRecord,
 } from '../sources/connected-service.ts'
+import { forgetSends } from './mal-record.ts'
+import { type EntrySends, sendsOf } from './mal-send.ts'
 import {
   SERVICE_IDS,
   SERVICE_NAMES,
@@ -1165,6 +1167,8 @@ export interface ServiceSummary {
     /** What the last undo left there. */
     readonly stayed: number
   } | null
+  /** Of a service sent to entry by entry; null of the others. */
+  readonly sends: EntrySends | null
 }
 
 /** What a service brought her and what waits for a place. */
@@ -1183,6 +1187,7 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
       ? { id: stop.id, at: stop.at, titles: stop.titles, of: stop.of }
       : null,
     undo: yield* undoOf(person.slug, input.service),
+    sends: service?.entries ? yield* sendsOf(person.slug) : null,
     child: yield* childNow(person),
     reads: service !== undefined && service.read !== null,
     titles: list.filter(({ via }) => via === 'account').length,
@@ -1281,6 +1286,7 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         const agreed = yield* agreements(person.slug)
         yield* forgetAgreement(person.slug, service)
         yield* dropUndo(person.slug, service)
+        if (service === 'myanimelist') yield* forgetSends(person.slug)
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
           const lastPlay = yield* forgetPlays(person.slug, service)

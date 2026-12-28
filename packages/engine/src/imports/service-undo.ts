@@ -29,6 +29,7 @@ import {
   type Ledger,
   type Observation,
 } from './service-agreement.ts'
+import { undoOfSends, undoSends } from './mal-send.ts'
 import { claim, failed, saveResult, type Account } from './service-lease.ts'
 import {
   byItself,
@@ -882,6 +883,8 @@ export const undoServiceSends = Effect.fnUntraced(function* (input: {
   if (!service) return { status: 'off' } satisfies ServiceUndo
   if (childAgeOn(person.birthYear, (yield* Run).today) !== null)
     return { status: 'child' } satisfies ServiceUndo
+  if (service.entries)
+    return (yield* undoSends(slug, service)) satisfies ServiceUndo
   // Asked for even while a sync runs: that one ends it, or the next.
   const asked = yield* (yield* DataStore).transaction(
     { author: ENGINE_AUTHOR, message: `undo ${service.id} ${slug}` },
@@ -928,8 +931,9 @@ export const undoOf = Effect.fnUntraced(function* (
   slug: string,
   service: ServiceId,
 ) {
-  const record = yield* readUndo(slug, service)
   const live = (yield* LiveServices).find(({ id }) => id === service)
+  if (live?.entries) return yield* undoOfSends(slug)
+  const record = yield* readUndo(slug, service)
   return (
     record && {
       until: record.until,

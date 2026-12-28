@@ -946,6 +946,8 @@ export {
   type SyncRecord,
 } from './sources/connected-service.ts'
 export { syncServices } from './imports/service-transfer.ts'
+export { answerSends, type EntrySends } from './imports/mal-send.ts'
+export { malService } from './sources/mal-service.ts'
 export { answerServiceStop } from './imports/service-limits.ts'
 export {
   expireUndos,

@@ -24,6 +24,7 @@ import {
   type PlacedEntry,
   type ServiceEntry,
 } from './service-list.ts'
+import { noteFile, wakeAfterFile } from './mal-send.ts'
 import { matchEntries, type Match } from './service-match.ts'
 import { bringEntries } from './service-sync.ts'
 import { whole } from './service-titles.ts'
@@ -320,7 +321,10 @@ export const importAnimeFile = Effect.fnUntraced(function* (input: {
   const preview = yield* InImportPreview
   for (let attempt = 0; attempt < 3; attempt++) {
     const result = yield* tryImport(person.slug, author, parsed)
-    if (result !== null) return result
+    if (result !== null) {
+      if (parsed.service === 'myanimelist') yield* wakeAfterFile(person.slug)
+      return result
+    }
     if (preview) break
   }
   return yield* engineError(
@@ -376,6 +380,8 @@ const tryImport = Effect.fnUntraced(function* (
           'file',
           placing,
         )
+        if (service === 'myanimelist')
+          yield* noteFile(db, current.slug, entries, matches)
         // One removable list per site, independent of a connection to that site.
         const { files, waiting: left } = yield* historyOf(current.slug, service)
         const prior = current.imports
