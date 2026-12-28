@@ -16,17 +16,19 @@ jobs:
       b: ${{ steps.read.outputs.b }}
       pa: ${{ steps.read.outputs.pa }}
       pb: ${{ steps.read.outputs.pb }}
+      s: ${{ steps.read.outputs.s }}
+      ps: ${{ steps.read.outputs.ps }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - id: read
         run: |
-          # compare/RUNS: A and B, a line each: the run and the prefix of its artifacts.
-          { read -r a pa; read -r b pb; } < compare/RUNS
-          for one in "$a" "$b"; do [[ $one =~ ^[0-9]+$ ]]; done
-          for one in "$pa" "$pb"; do [[ $one =~ ^[a-z0-9-]+$ ]]; done
-          printf 'a=%s\nb=%s\npa=%s\npb=%s\n' "$a" "$b" "$pa" "$pb" | tee -a "$GITHUB_OUTPUT"
+          # compare/RUNS: A, B, and the A of the servers, a line each: the run and the prefix of its artifacts.
+          { read -r a pa; read -r b pb; read -r s ps; } < compare/RUNS
+          for one in "$a" "$b" "$s"; do [[ $one =~ ^[0-9]+$ ]]; done
+          for one in "$pa" "$pb" "$ps"; do [[ $one =~ ^[a-z0-9-]+$ ]]; done
+          printf 'a=%s\nb=%s\npa=%s\npb=%s\ns=%s\nps=%s\n' "$a" "$b" "$pa" "$pb" "$s" "$ps" | tee -a "$GITHUB_OUTPUT"
 
   apks:
     needs: runs
@@ -109,8 +111,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.runs.outputs.pa }}fixture-server-windows-x64
-          run-id: ${{ needs.runs.outputs.a }}
+          name: ${{ needs.runs.outputs.ps }}fixture-server-windows-x64
+          run-id: ${{ needs.runs.outputs.s }}
           github-token: ${{ github.token }}
           path: got/a
       - uses: actions/download-artifact@v4
