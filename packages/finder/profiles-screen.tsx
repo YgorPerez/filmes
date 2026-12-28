@@ -103,6 +103,12 @@ export const ProfilesPage = memo(function ProfilesPage({
             )
             if (!isCurrent()) return screen
             showViewing(opened, forgetTarget, watch)
+            // The TVs answer only whoever is in, and the remote opens over
+            // her pages (#4937).
+            if (opened.viewing && opened.tv)
+              return openViewers(screen, viewers, chooser, {
+                asOwn: verifiedPerson === chooser.person,
+              })
             return screen
           },
           { shelves: !target },

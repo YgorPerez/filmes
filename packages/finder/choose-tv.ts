@@ -56,7 +56,7 @@ export function chooseTv(
   /** The title a TV did not open for, which Chrome can still cast. */
   let instead: TvTitle | undefined
   const hand = handToTv(link, play, tell)
-  opener?.onChange(changed)
+  const deafen = opener?.onChange(changed)
 
   /** Finder opens there first; from then on it is a TV as any other. */
   function openThere(service: string, title: TvTitle, name: string) {
@@ -121,6 +121,8 @@ export function chooseTv(
       opener?.cancel()
       hand.cancel()
     },
+    /** Nobody shows this list again. */
+    end: () => deafen?.(),
     /** The time of the last wait is over. */
     late: () => (opener?.going() ? opener.late() : hand.late()),
   }

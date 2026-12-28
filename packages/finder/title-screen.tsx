@@ -12,7 +12,7 @@ import {
   account,
   accountOf,
 } from './app-device'
-import { playOnTv, useTvOpen } from './app-remote'
+import { sender } from './app-remote'
 import { dismissCredit } from './back'
 import { facetScreen, nameScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
@@ -432,7 +432,8 @@ function Title({
   )
 }
 
-/** Assistir na TV (#3037), while a TV that remembers this phone is open. */
+/** Assistir na TV (#3037), always there on the phone: its list also has the TVs
+ * whose Finder is closed (#4937). */
 function WatchOnTv({
   film,
   episode,
@@ -445,7 +446,6 @@ function WatchOnTv({
   leave?: () => void
   before: (play: () => void) => void
 }) {
-  if (!useTvOpen()) return null
   const title = episode
     ? {
         film: film.id,
@@ -459,7 +459,7 @@ function WatchOnTv({
     <TvAction
       play={() => {
         leave?.()
-        before(() => playOnTv(title, name))
+        before(() => sender.open(title, name))
       }}
     />
   )

@@ -49,6 +49,7 @@ import {
 import {
   appLink,
   continuationLink,
+  tvLinkInApp,
   continuationPlace,
   finderLinks,
   playbackLinks,
@@ -1941,6 +1942,26 @@ async function continueInApp(
     /* The title's own link still opens the app. */
   }
   return plain
+}
+
+/** Ver na TV by the app of this phone (#4937): the link that carries the title
+ * and its place; undefined when the server did not hold it. */
+export async function tvInApp(
+  props: Pick<
+    FilmPlayerProps,
+    'household' | 'person' | 'film' | 'episode' | 'shared'
+  >,
+  position = 0,
+) {
+  try {
+    const place = continuationPlace({ position })
+    const answer = await post(props as FilmPlayerProps, 'continuar', place)
+    const { handoff } = (await answer.json()) as { handoff?: unknown }
+    if (typeof handoff === 'string')
+      return tvLinkInApp(playbackTarget(props), handoff)
+  } catch {
+    // `send` already reported why; who asked says that it did not go.
+  }
 }
 
 /** What the browser kept for a card that is gone (#3186). */

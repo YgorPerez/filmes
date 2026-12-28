@@ -154,6 +154,7 @@ export function playerToTv(
     },
     end() {
       unsubscribe()
+      tvs.end()
       if (looking || telling) closed()
     },
   }

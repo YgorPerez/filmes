@@ -1,7 +1,7 @@
 // What stands over the film or its page while a TV takes a title (#3768): the
 // TVs there are, a question, a wait, or why it does not play there.
 import { lazy, Suspense, useState } from 'react'
-import { optionRowLabel } from '@filmes/finder/player-options'
+import { CHROMECAST_LABEL, optionRowLabel } from '@filmes/finder/player-options'
 import { TV_GUIDE_PATH } from '#/content/paths'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -17,7 +17,14 @@ const ROLES = {
   refused: 'alert',
   list: undefined,
   code: undefined,
+  left: 'status',
 } as const
+
+/** What the last button says, when it is not Cancelar. */
+const OUT: Partial<Record<Shown['step'], string>> = {
+  refused: 'Fechar',
+  left: 'Continuar aqui',
+}
 
 const titleOf = (shown: Shown) =>
   shown.step === 'list'
@@ -29,6 +36,8 @@ const titleOf = (shown: Shown) =>
 /** None where it stands over a page that already has its Chromecast. */
 type ListProps = {
   pick?: (picked: Picked) => void
+  /** The Finder app of this phone opens the TV. */
+  app?: () => void
   /** The guide of the TVs opened in another tab. */
   guide?: () => void
   /** Finder's own receiver on a Chromecast. */
@@ -40,6 +49,7 @@ type ListProps = {
 function List({
   shown: { choices, note },
   pick,
+  app,
   guide,
   cast,
 }: ListProps & { shown: Extract<Shown, { step: 'list' }> }) {
@@ -59,9 +69,13 @@ function List({
               {choice.label}
             </AppLink>
           )
-        if (choice.route === 'cast')
+        if (choice.route === 'cast' || choice.route === 'app')
           return (
-            <Button key="cast" variant="secondary" onClick={cast}>
+            <Button
+              key={choice.route}
+              variant="secondary"
+              onClick={choice.route === 'cast' ? cast : app}
+            >
               {choice.label}
             </Button>
           )
@@ -159,6 +173,11 @@ export function HandDialog({
               </Button>
             ))}
           {shown.step === 'list' && <List shown={shown} {...list} />}
+          {shown.step === 'left' && shown.cast && (
+            <Button variant="secondary" onClick={list.cast}>
+              {CHROMECAST_LABEL}
+            </Button>
+          )}
           {shown.step === 'code' && (
             <CodeForm shown={shown} code={code} key={String(shown.wrong)} />
           )}
@@ -166,7 +185,7 @@ export function HandDialog({
             variant={shown.step === 'list' ? 'quiet' : 'secondary'}
             onClick={cancel}
           >
-            {shown.step === 'refused' ? 'Fechar' : 'Cancelar'}
+            {OUT[shown.step] ?? 'Cancelar'}
           </Button>
         </div>
       </ModalDialog>

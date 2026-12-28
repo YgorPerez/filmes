@@ -316,7 +316,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
             val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
-                (it.code in setOf(403, 429) && action == "desbloquear")
+                (it.code in setOf(403, 429) && action == "desbloquear") ||
+                // Why a Continuar no app is refused (#2571): the right profile can still take it.
+                (it.code in setOf(403, 404, 409) && action == "retomar")
             if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
                 val header = it.header("X-Finder-Error")

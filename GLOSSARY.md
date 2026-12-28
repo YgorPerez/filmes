@@ -320,8 +320,8 @@ _Evitar_: modo do controle, aba
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
-**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`]:
-O título vai da página dele, no celular ou no site, para uma TV com o Finder aberto, sem tocar aqui antes. A TV começa de onde o servidor sabe (#3037, #4023).
+**Assistir na TV** [`watchOnTv`, `SendToTv`, `sending`; no app, `sender`]:
+O título vai da página dele, no celular ou no site, para uma TV, sem tocar aqui antes. Se o Finder está fechado nela, o celular ou o Motor do filmes o abre. A TV começa de onde o servidor sabe (#3037, #4023, #4937).
 _Evitar_: transmitir, espelhar
 
 **Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:

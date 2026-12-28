@@ -14,6 +14,7 @@ const meta = {
     shown: { step: 'wait', words: 'Esperando TV da sala…' },
     pick: fn(),
     code: fn(),
+    app: fn(),
     guide: fn(),
     cast: fn(),
     answer: fn(),
@@ -98,6 +99,22 @@ export const NoTvs: Story = {
       ],
       note: 'Para abrir o Finder numa TV em que ele está fechado, use o Motor do filmes neste computador.',
     },
+  },
+}
+
+/** An Android phone (#4937), after the app took the film: it waits here. */
+export const LeftForTheApp: Story = {
+  args: {
+    shown: {
+      step: 'left',
+      words: 'O filme vai para a TV pelo app do Finder.',
+      cast: true,
+    },
+  },
+  play: async ({ args }) => {
+    const left = await dialog('O filme vai para a TV pelo app do Finder.')
+    await userEvent.click(left.getByRole('button', { name: 'Continuar aqui' }))
+    await expect(args.cancel).toHaveBeenCalledOnce()
   },
 }
 

@@ -111,6 +111,7 @@ function useHanding(given: Handing, begin?: Begin) {
         shown={shown}
         pick={(picked: Picked) => void current.current?.start(picked)}
         code={(typed) => current.current?.code(typed)}
+        app={() => void current.current?.app()}
         guide={() => current.current?.guide()}
         cast={() => current.current?.cast()}
         answer={(id) => current.current?.answer(id)}

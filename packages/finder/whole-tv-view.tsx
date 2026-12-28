@@ -106,7 +106,11 @@ export function WholeTvSetup({
         </Text>
       )}
       {(step === 'code' || step === 'wrong' || step === 'checking') && (
-        <Code wrong={step === 'wrong'} busy={step === 'checking'} send={send} />
+        <GoogleCode
+          wrong={step === 'wrong'}
+          busy={step === 'checking'}
+          send={send}
+        />
       )}
       {(step === 'expired' || step === 'away') && (
         <View className="gap-2">
@@ -125,11 +129,14 @@ export function WholeTvSetup({
   )
 }
 
-function Code({
+/** Where she types Google's code, on the remote and in the list of TVs. */
+export function GoogleCode({
+  words = 'Digite o código de 6 letras e números que está na TV.',
   wrong,
   busy,
   send,
 }: {
+  words?: string
   wrong: boolean
   busy: boolean
   send: (code: string) => void
@@ -143,9 +150,7 @@ function Code({
   }
   return (
     <View className="gap-2">
-      <Text className="text-fg-2">
-        Digite o código de 6 letras e números que está na TV.
-      </Text>
+      <Text className="text-fg-2">{words}</Text>
       {wrong && (
         <Text accessibilityRole="alert" className="text-fg-2">
           O código não confere. Olhe na TV e digite de novo.

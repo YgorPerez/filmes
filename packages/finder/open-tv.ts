@@ -148,7 +148,8 @@ export function tvOpener(
   let near: readonly NearTv[] = []
   let trouble: NearTrouble | undefined
   let going: Opening | undefined
-  let changed: () => void = () => undefined
+  const listeners = new Set<() => void>()
+  const changed = () => listeners.forEach((listener) => listener())
 
   function leave() {
     const { opened } = link.state().call ?? {}
@@ -227,7 +228,11 @@ export function tvOpener(
     near: () => near,
     /** How the search goes, for under the list. */
     note: () => words.note(trouble),
-    onChange: (run: () => void) => void (changed = run),
+    /** The player's list and the pages' (#4937) each hear it. */
+    onChange(run: () => void) {
+      listeners.add(run)
+      return () => void listeners.delete(run)
+    },
     /** Only while the list of Ver na TV is on the screen. */
     search: () => act('search', {}),
     stop: () => act('cancel', {}),

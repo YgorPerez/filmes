@@ -11,9 +11,10 @@ import { ask } from './question'
 import { remoteLink } from './remote-link'
 import { wholeTv, type WholeTvFrame } from './whole-tv'
 import { toast } from './toast'
+import { titleSender } from './send-title'
 import { TV_GUIDE_PATH } from './tv-guide'
 import { tvPath, tvRoute } from './tv-path'
-import { titleFromPhone, tvBar, watchOnTv } from './watch-on-tv'
+import { titleFromPhone, watchOnTv } from './watch-on-tv'
 
 const send = (action: string) => (message: object) =>
   device.control(action, JSON.stringify(message))
@@ -101,16 +102,26 @@ export const useTvLink = () =>
 /** Assistir na TV (#3037), from a title's page. */
 export const playOnTv = watchOnTv(tvLink, { ask, say: toast })
 
-/** Whether Finder is open on a TV that remembers this phone. */
-export const useTvOpen = () =>
-  useSyncExternalStore(tvLink.subscribe, () => !!tvBar(tvLink.state()))
+/** The remote is what she sees once a title the site sent is on the TV. */
+let openRemote = () => {}
+
+/** The TVs a title may go to (#4937), open or not, over the app's pages. */
+export const sender = titleSender(tvLink, playOnTv, opener, {
+  list: () => device.wholeTv('list', '{}'),
+  accepted: (direct) => (direct ? openRemote() : toast('Abrindo na TV.')),
+  after: (run, ms) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+})
 
 /** Ver na TV (#3768), from the player over these pages. `openRemote`: the
  * film goes on there, and the remote is what she sees as the player closes. */
-export function usePlayerToTv(openRemote: () => void) {
-  const accepted = useEffectEvent(openRemote)
+export function usePlayerToTv(remote: () => void) {
+  const accepted = useEffectEvent(remote)
   useEffect(() => {
     if (device.television) return
+    openRemote = () => accepted()
     const player = playerToTv(tvLink, playOnTv, opener, {
       tell: send('hand'),
       accepted: () => accepted(),
@@ -124,7 +135,11 @@ export function usePlayerToTv(openRemote: () => void) {
     )
     const near = DeviceEventEmitter.addListener(
       'FinderWholeTv',
-      (data: string) => opener.receive(JSON.parse(data) as WholeTvFrame),
+      (data: string) => {
+        const frame = JSON.parse(data) as WholeTvFrame
+        opener.receive(frame)
+        sender.receive(frame)
+      },
     )
     return () => {
       frames.remove()
