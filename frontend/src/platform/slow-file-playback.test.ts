@@ -210,6 +210,7 @@ async function casa(
     rejectedFiles?: string[]
     sourceDetails?: { fileId?: string }[]
     failures?: Record<string, string>
+    asks?: { languages: { label: string }[] }
     advance?: { fileId: string; reason: string; remaining: number }
   }
   const read = async (answer: Response) => ({
@@ -458,51 +459,196 @@ test('a slow file stays in the list, with its own reason', async () => {
 })
 
 const bothKeys = { held: true, cached: true }
-/** Real-Debrid says nothing of the first file, and TorBox refuses it. */
-async function silentAndRefused(fixture: Fixture, files: Record<string, File>) {
+const english = { held: true, name: 'Film English 1080p' }
+/** The first file is of both keys: one says nothing of it, and the other refuses
+ * it, `after` so long. `first` is the one asked first. */
+async function silentAndRefused(
+  fixture: Fixture,
+  files: Record<string, File>,
+  { first, after = 0 }: { first: 'silent' | 'refused'; after?: number },
+) {
   const services: DebridService[] = ['real-debrid', 'torbox']
   const made = await casa(fixture, files, { services })
-  made.silent.add('info a')
-  made.box.hooks.set('torrents/requestdl', refusedBy(403, 'ITEM_NOT_ALLOWED'))
+  const [silent, refusing] =
+    first === 'silent'
+      ? ['info a', 'torbox requestdl']
+      : ['torbox requestdl', 'link a']
+  made.silent.add(silent!)
+  if (after) made.slow.set(refusing!, after)
+  if (first === 'silent')
+    made.box.hooks.set('torrents/requestdl', refusedBy(403, 'ITEM_NOT_ALLOWED'))
+  // Only that file.
+  else
+    made.rd.hooks.set('unrestrict/link', () =>
+      made.asked.at(-1) === 'link a' ? rejected(451, 35) : undefined,
+    )
   return made
 }
+/** Each order of the two, how long the refusal takes, and then the answer. */
+const ORDERS = [
+  ['the silent key first', { first: 'silent' }, HALF],
+  [
+    'the silent key first, a late refusal',
+    { first: 'silent', after: 3000 },
+    HALF + 3000,
+  ],
+  ['the refusing key first', { first: 'refused' }, ALL],
+  [
+    'the refusing key first, a late refusal',
+    { first: 'refused', after: 3000 },
+    ALL,
+  ],
+] as const
 
-test.each([
-  ['at first', stepped],
-  ['for an older client', {}],
-  ['picked by hand', byHand('a')],
-  ['beside the peers of the device', { ...byHand('a'), readyDebrid: true }],
-])(
-  'a file that one key is slow to open and the other refuses, %s, did not open, and is told as slow',
-  async (_, body) => {
-    const { device } = await silentAndRefused(useFixture(), { a: bothKeys })
-    const { asked, ...answer } = await device(body)
+test.each(ORDERS)(
+  'the last file of hers slow with one key and refused by the other, %s: the answer asks for another language',
+  async (_, order, ms) => {
+    const { device } = await silentAndRefused(
+      useFixture(),
+      { a: bothKeys, b: english },
+      order,
+    )
+    const only = { ...stepped, audio: 'pt-BR', acceptedAudio: ['pt-BR'] }
+    const { asks, asked, ...answer } = await device(only)
     expect(answer).toMatchObject({
       status: 404,
-      ms: HALF,
+      ms,
       error: 'no_source',
       failures: { [idOf('a')]: 'file_stalled' },
     })
-    expect(asked).toContain('torbox requestdl')
+    expect(asks?.languages.map(({ label }) => label)).toEqual(['Inglês'])
+    // Nothing of the English file is asked for, and nothing of hers twice.
+    expect(asked.filter((name) => name.endsWith(' b'))).toEqual([])
+    for (const name of ['link a', 'torbox requestdl'])
+      expect(asked.filter((one) => one === name).length).toBeLessThan(2)
+    expect(said('household key account_down')).toEqual([])
   },
 )
 
-test('another language plays once the last file in hers was slow with one key and refused by the other', async () => {
-  const english = { held: true, name: 'Film English 1080p' }
-  const { device } = await silentAndRefused(useFixture(), {
-    a: bothKeys,
-    b: english,
+test.each(ORDERS)(
+  'with no other file, %s, it did not open and is told as slow',
+  async (_, order, ms) => {
+    for (const body of [stepped, {}, byHand('a')]) {
+      made++
+      const { device } = await silentAndRefused(
+        useFixture(),
+        { a: bothKeys },
+        order,
+      )
+      const { asks, ...answer } = await device(body)
+      expect(answer).toMatchObject({
+        status: 404,
+        ms,
+        error: 'no_source',
+        failures: { [idOf('a')]: 'file_stalled' },
+      })
+      expect(asks).toBeUndefined()
+    }
+  },
+)
+
+test.each(['silent', 'refused'] as const)(
+  'a last file slow with one key and refused by the other after another one failed, the %s key first, takes no more than the play has',
+  async (first) => {
+    const { device } = await silentAndRefused(
+      useFixture(),
+      { a: bothKeys },
+      { first },
+    )
+    expect(await device(recovering)).toMatchObject({
+      status: 404,
+      ms: ALL,
+      error: 'no_source',
+      failures: { [idOf('a')]: 'file_stalled' },
+    })
+  },
+)
+
+test('neither key is blamed for a file that one is slow with and the other refused', async () => {
+  const files = { a: bothKeys, b: bothKeys, c: held }
+  const { rd, device } = await silentAndRefused(useFixture(), files, {
+    first: 'refused',
   })
-  const hers = { ...stepped, requestedAudio: 'pt' }
-  expect(await device(hers)).toMatchObject({ status: 404, error: 'no_source' })
-  const any = { step: true, failedFiles: [idOf('a')] }
-  expect(await device(any)).toMatchObject({ ms: 0, url: urlOf('b') })
+  rd.hooks.set('unrestrict/link', () => rejected(451, 35))
+  const slow = (letter: string) => ({
+    status: 404,
+    ms: ALL,
+    failures: { [idOf(letter)]: 'file_stalled' },
+  })
+  // The refusal is remembered: that key is not asked about the file again.
+  expect(await device(byHand('a'))).toMatchObject(slow('a'))
+  const again = await device(byHand('a'))
+  expect(again).toMatchObject(slow('a'))
+  expect(again.asked).not.toContain('link a')
+  expect(await device(byHand('b'))).toMatchObject(slow('b'))
+  expect(said('account_down')).toEqual([])
+})
+
+/** The same orders when another file may take the place of hers. */
+const REPLACED = ORDERS.map(
+  ([name, order]) =>
+    [
+      name,
+      order,
+      // The last key has half of what the first one left.
+      { silent: HALF + 3000, refused: 9000 }[order.first] *
+        Number('after' in order) || HALF,
+    ] as const,
+)
+
+test.each(REPLACED)(
+  'her settings allow another language, %s: it plays by itself',
+  async (_, order, ms) => {
+    const { device } = await silentAndRefused(
+      useFixture(),
+      { a: bothKeys, b: english },
+      order,
+    )
+    expect(await device({ ...stepped, audio: 'pt-BR' })).toMatchObject({
+      status: 200,
+      ms,
+      url: urlOf('b'),
+      failures: { [idOf('a')]: 'file_stalled' },
+    })
+  },
+)
+
+test.each(
+  ORDERS.flatMap(([order, how]) =>
+    (
+      [
+        ['a quality', picks4K],
+        ['the file', byHand('a')],
+        [
+          'the file last time',
+          { ...stepped, preferredFile: idOf('a'), pickedFile: true },
+        ],
+        ['a language', { ...stepped, requestedAudio: 'pt' }],
+        ['a quality after another file failed', { ...picks4K, ...recovering }],
+      ] as const
+    ).map(([what, pick]) => [what, order, how, pick] as const),
+  ),
+)('she picked %s, %s: nothing else is opened', async (_, _order, how, pick) => {
+  const files = { a: { ...bothKeys, quality: '2160p' }, b: english }
+  const { device } = await silentAndRefused(useFixture(), files, how)
+  const { asked, ms, ...answer } = await device(pick)
+  expect(answer).toMatchObject({
+    status: 404,
+    error: 'no_source',
+    failures: { [idOf('a')]: 'file_stalled' },
+  })
+  expect(answer.asks).toBeUndefined()
+  expect(ms).toBeLessThanOrEqual(ALL)
+  // Its entry may be read beside hers, which opens nothing.
+  expect(asked).not.toContain('link b')
 })
 
 test('when no key answers about the last file, it is an outage', async () => {
-  const { silent, device } = await silentAndRefused(useFixture(), {
-    a: bothKeys,
-  })
+  const { silent, device } = await silentAndRefused(
+    useFixture(),
+    { a: bothKeys },
+    { first: 'silent' },
+  )
   silent.add('info').add('add').add('torbox')
   expect(await device()).toMatchObject({
     status: 502,
