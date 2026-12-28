@@ -1,5 +1,5 @@
 import { dayThere } from '../runtime/EngineError.ts'
-import type { Before, Removed, Taken } from './anilist-before.ts'
+import type { Before, Removed, TakenEntry } from './anilist-before.ts'
 import { rawOf, ratingOf, type ScoreFormat } from './anilist-score.ts'
 import type { ServiceChange } from './connected-service.ts'
 
@@ -165,8 +165,8 @@ export const taking = (
   { entry }: Current,
   write: Write,
   next: Before | null,
-  rest: Pick<Taken, 'left' | 'stayed'> & Pick<Taken, 'nota'>,
-): Taken => {
+  rest: Pick<TakenEntry, 'left' | 'stayed'> & Pick<TakenEntry, 'nota'>,
+): TakenEntry => {
   const { save } = write
   return {
     id: entry?.id ?? null,
@@ -192,7 +192,7 @@ export const taking = (
  * it is now: she may have changed a part of it since, but none is still as it
  * was. */
 export const hasLanded = (
-  { id, to, over }: Taken,
+  { id, to, over }: TakenEntry,
   entry: Current['entry'],
   format: ScoreFormat,
 ) => {

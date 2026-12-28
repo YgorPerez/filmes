@@ -30,7 +30,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { Effect } from 'effect'
 import { SaxesParser } from 'saxes'
-import { Fetch, networkReason } from '../sources/Source.ts'
+import { Fetch, networkReason } from '../sources/failure.ts'
 import { posixName, requireImportTables, isTraktFile } from './trakt.ts'
 import {
   hasServiceList,

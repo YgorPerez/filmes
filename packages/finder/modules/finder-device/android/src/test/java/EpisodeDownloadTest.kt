@@ -54,6 +54,19 @@ class EpisodeDownloadTest {
     private val requests = mutableListOf<JSONObject>()
     private val events = mutableListOf<JSONObject>()
     private val tasks = ArrayDeque<Runnable>()
+    @Test fun aDownloadedFillerIsPassedAndTheNextOneAfterItIsOffered() {
+        fun saved(season: Int, number: Int, successor: String = "") =
+            Download("bruno", "Bruno", "tt$season$number", "", 720, "tt9050701", season, number, successor)
+        val first = saved(1, 1, successor = "T2E1")
+        val filler = saved(1, 2, successor = "T2E1")
+        val following = saved(2, 1)
+        assertEquals(following, first.next(listOf(first, filler, following)))
+        assertNull(first.next(listOf(first, filler)))
+        assertEquals(saved(2, 2), first.next(listOf(first, filler, saved(2, 2))))
+        // Without a successor in what was saved, the next one here.
+        assertEquals(filler, saved(1, 1).next(listOf(first, filler, following)))
+    }
+
     @Test fun theLastProfileChoiceCoversQueuedAndSavedEpisodesOffline() {
         pair(token)
         val queue = phone()

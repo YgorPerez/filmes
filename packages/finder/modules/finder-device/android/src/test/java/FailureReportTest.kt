@@ -232,6 +232,15 @@ class FailureReportTest {
         assertEquals(404, reports().single().getInt("status"))
     }
 
+    /** Nothing broke (#4920): there is no file yet. */
+    @Test fun anEpisodeThatHasNotAiredIsNotReported() {
+        repeat(3) {
+            screen.answer(JSONObject("""{"error":"no_source","status":404,"notAired":{"message":"Este episódio ainda não estreou"}}"""))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(emptyList<String>(), codes())
+    }
+
     @Test fun theDayOfAWithheldEpisodeThatNobodyAnswersIsReported() {
         viewing = JSONObject(viewing).put("episode",
             JSONObject("""{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}""")).toString()
@@ -712,6 +721,71 @@ class FailureReportTest {
         assertEquals("motorola edge 40", deviceModel("motorola", "motorola edge 40"))
     }
 
+    /** The files that this play says it left before their picture (#5013). */
+    private fun left() = screen.trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }
+        .filter { it.getString("step") == "left_file" }
+
+    private fun refuse(status: Int) {
+        val spec = androidx.media3.datasource.DataSpec(android.net.Uri.parse("https://private.test"))
+        Played.listener.onPlayerError(PlaybackException("https://private.test", androidx.media3.datasource.HttpDataSource
+            .InvalidResponseCodeException(status, "private", null, emptyMap(), spec, ByteArray(0)),
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun aRefusedFileSaysItsStatusAndHowLongItHad() {
+        source()
+        goOn(3)
+        refuse(403)
+        findNothing()
+        val report = reports().single()
+        val steps = report.getJSONArray("steps").let { steps -> List(steps.length(), steps::getJSONObject) }
+        val told = steps.single { it.getString("step") == "left_file" }
+        assertEquals("refused", told.getString("reason"))
+        assertEquals(403, told.getInt("status"))
+        assertEquals("debrid", told.getString("route"))
+        assertEquals("media_io_bad_http_status", told.getString("origin"))
+        assertTrue(told.toString(), told.getLong("duration") in 3_000L..3_500L)
+        assertFalse(screen.sent.toString().contains("private"))
+    }
+
+    @Test fun aFileTheDeviceDoesNotReadSaysSoAndOneThatPlayedSaysNothing() {
+        source()
+        fail()
+        assertEquals(listOf("unplayable"), left().map { it.getString("reason") })
+        assertEquals("media_decoder_init_failed", left().single().getString("origin"))
+    }
+
+    @Test fun aFileThatShowedItsPictureIsNotLeftBeforeIt() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        assertEquals(emptyList<JSONObject>(), left())
+    }
+
+    @Test fun aLinkThatNeverAnswersSaysSoOnceWithTheWholeWait() {
+        source()
+        become(Player.STATE_BUFFERING)
+        goOn(90)
+        val told = left().single()
+        assertEquals("no_answer", told.getString("reason"))
+        // The try in place is of the same file.
+        assertTrue(told.toString(), told.getLong("duration") > 20_000)
+    }
+
+    @Test fun aFileInAnotherLanguageThanSaidSaysSo() {
+        twoSources()
+        goOn(2)
+        turnTo("ar")
+        shadowOf(Looper.getMainLooper()).idle()
+        val told = left().single()
+        assertEquals("wrong_file", told.getString("reason"))
+        assertEquals("wrong_language", told.getString("origin"))
+        assertTrue(told.toString(), told.getLong("duration") in 2_000L..2_500L)
+    }
+
     private fun aSlowStartIsReported(client: String) {
         source()
         goOn(9)
@@ -750,6 +824,11 @@ class FailureReportTest {
         assertTrue(report.toString(), report.getLong("took") >= 9_000L)
         assertEquals(file, report.getJSONObject("file").getString("id"))
         assertTrue(report.getJSONArray("steps").length() > 0)
+        // The report is made as she leaves, and the file on its way is already in it.
+        val steps = report.getJSONArray("steps")
+        val told = List(steps.length(), steps::getJSONObject).single { it.getString("step") == "left_file" }
+        assertEquals("closed", told.getString("reason"))
+        assertTrue(told.toString(), told.getLong("duration") >= 9_000L)
     }
 
     @Test fun aFastStartEmitsNoSlowStart() {

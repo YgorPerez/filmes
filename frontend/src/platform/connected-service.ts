@@ -839,7 +839,7 @@ const given = (value: unknown) =>
 
 /** Why it failed, safe to log: our own fixed messages, or the kind of what
  * `fetch` threw, whose message may have an address. */
-export const failureOf = (error: unknown): string => {
+export const accessFailure = (error: unknown): string => {
   if (!(error instanceof Error)) return 'unknown error'
   if (error.name === 'TimeoutError') return 'timed out'
   if (error.name === 'AbortError') return 'aborted'
@@ -923,7 +923,9 @@ export class ConnectedService {
         writing,
       )
     } catch (error) {
-      console.warn(`${this.provider.name} access failed: ${failureOf(error)}`)
+      console.warn(
+        `${this.provider.name} access failed: ${accessFailure(error)}`,
+      )
       throw error
     }
   }
@@ -1011,7 +1013,7 @@ export class ConnectedService {
       return refused === null ? seeOther(page) : this.failed(refused)
     } catch (error) {
       const what = leaves ? 'disconnect' : 'connection'
-      console.warn(`${name} ${what} failed: ${failureOf(error)}`)
+      console.warn(`${name} ${what} failed: ${accessFailure(error)}`)
       return leaves
         ? seeOther(servicePath(service, { erro: 'falha' }))
         : this.failed()
@@ -1063,7 +1065,7 @@ export class ConnectedService {
       return (await this.kept(attempt, tokens, visitor)) ? null : 'servico'
     } catch (error) {
       if (error instanceof LoginRefused) return error.why
-      console.warn(`${name} connection failed: ${failureOf(error)}`)
+      console.warn(`${name} connection failed: ${accessFailure(error)}`)
       return 'indisponivel'
     } finally {
       this.store.forget(attempt)
@@ -1131,7 +1133,7 @@ export class ConnectedService {
       )
       return attempt
     } catch (error) {
-      console.warn(`${name} code failed: ${failureOf(error)}`)
+      console.warn(`${name} code failed: ${accessFailure(error)}`)
       return null
     }
   }
@@ -1159,7 +1161,7 @@ export class ConnectedService {
         return 'over'
       }
       // One answer lost: the next question may bring it.
-      console.warn(`${name} connection failed: ${failureOf(error)}`)
+      console.warn(`${name} connection failed: ${accessFailure(error)}`)
       return 'waiting'
     }
   }
@@ -1262,7 +1264,9 @@ export class ConnectedService {
         console.warn(`${this.provider.name} revoke failed: HTTP ${status}`)
     } catch (error) {
       // The tokens expire on their own.
-      console.warn(`${this.provider.name} revoke failed: ${failureOf(error)}`)
+      console.warn(
+        `${this.provider.name} revoke failed: ${accessFailure(error)}`,
+      )
     }
   }
 

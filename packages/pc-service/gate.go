@@ -32,6 +32,8 @@ type Gate struct {
 	Fingerprints http.Handler
 	// Listening answers /filmes/listen (#1945); nil without it.
 	Listening http.Handler
+	// TVs answers /filmes/tvs (#4937); nil without it.
+	TVs http.Handler
 }
 
 // Status is what GET /filmes answers: how the site tells the service is here.
@@ -42,6 +44,8 @@ type Status struct {
 	Ready   bool   `json:"ready"`
 	// Remux: the site may send it an MKV, AC3 or DTS file to play as HLS.
 	Remux bool `json:"remux"`
+	// TVs: the site may ask it to open Finder on a TV.
+	TVs bool `json:"tvs"`
 }
 
 const serviceName = "filmes-motor"
@@ -77,6 +81,19 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Path == tvsPath {
+		// Only a page of Finder: a player on this machine has no use for it.
+		if origin == "" {
+			refuse(w, "origin not allowed")
+			return
+		}
+		if g.TVs == nil {
+			http.NotFound(w, r)
+			return
+		}
+		g.TVs.ServeHTTP(w, r)
 		return
 	}
 	if r.URL.Path == fingerprintPath {
@@ -152,6 +169,7 @@ func (g *Gate) status(w http.ResponseWriter) {
 		Engine:  EngineVersion,
 		Ready:   engine != nil,
 		Remux:   g.Remux,
+		TVs:     g.TVs != nil,
 	})
 }
 

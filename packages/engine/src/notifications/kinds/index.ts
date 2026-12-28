@@ -24,7 +24,10 @@ import {
   TIME_ZONE,
 } from '../../runtime/EngineError.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
-import { serviceIds, type WatchProviders } from '../../sources/Source.ts'
+import {
+  serviceIds,
+  type WatchProviders,
+} from '../../sources/watch-providers.ts'
 import {
   isMapping,
   pyStrValue,
@@ -908,6 +911,13 @@ export interface PushSubscription {
   readonly timeZone?: string
   /** The Aviso kinds it takes; null, every kind. */
   readonly kinds: ReadonlyArray<string> | null
+  /** What a newer version wrote and this one does not know, kept for it
+   * (#5081): the other fields, and the kinds it offered and she takes. */
+  readonly unknown?: {
+    readonly fields: Readonly<Record<string, unknown>>
+    readonly kinds: ReadonlyArray<string>
+    readonly offered: ReadonlyArray<string>
+  }
 }
 
 /** Who signs a write: the Pessoa's slug, else the logged-in one. */
@@ -949,6 +959,37 @@ const withLater = (kinds: ReadonlyArray<string>, offered: unknown) => {
   return [...kinds, ...later]
 }
 
+const ENTRY_FIELDS: ReadonlySet<string> = new Set([
+  'endpoint',
+  'keys',
+  'created_on',
+  'device',
+  'kinds',
+  'offered',
+  'timeZone',
+])
+
+const isKnownKind = (kind: string) =>
+  NOTIFICATION_KINDS.some(({ name }) => name === kind)
+
+const unknownOf = (
+  entry: Readonly<Record<string, unknown>>,
+  kinds: ReadonlyArray<string>,
+): Pick<PushSubscription, 'unknown'> => {
+  const offered: ReadonlyArray<unknown> = Array.isArray(entry['offered'])
+    ? entry['offered']
+    : []
+  const fields = Object.entries(entry).filter(([key]) => !ENTRY_FIELDS.has(key))
+  const unknown = {
+    fields: Object.fromEntries(fields),
+    kinds: kinds.filter((kind) => !isKnownKind(kind)),
+    offered: offered.filter(isText).filter((kind) => !isKnownKind(kind)),
+  }
+  return fields.length + unknown.kinds.length + unknown.offered.length === 0
+    ? {}
+    : { unknown }
+}
+
 const decodeEntry = (entry: unknown): PushSubscription | null => {
   if (typeof entry !== 'object' || entry === null) return null
   const e = entry as Record<string, unknown>
@@ -972,7 +1013,8 @@ const decodeEntry = (entry: unknown): PushSubscription | null => {
       Option.isSome(DateTime.zoneMakeNamed(e['timeZone'])) && {
         timeZone: e['timeZone'],
       }),
-    kinds: kinds && withLater(kinds, e['offered']),
+    kinds: kinds && withLater(kinds.filter(isKnownKind), e['offered']),
+    ...unknownOf(e, kinds ?? []),
   }
 }
 
@@ -1004,12 +1046,16 @@ const encodeEntry = (s: PushSubscription) => ({
   created_on: s.created_on,
   device: s.device,
   ...(s.timeZone && { timeZone: s.timeZone }),
+  ...s.unknown?.fields,
   // Read back, `kinds` has every later one already.
   ...(s.kinds === null
     ? {}
     : {
-        kinds: s.kinds,
-        offered: NOTIFICATION_KINDS.map(({ name }) => name),
+        kinds: [...s.kinds, ...(s.unknown?.kinds ?? [])],
+        offered: [
+          ...NOTIFICATION_KINDS.map(({ name }) => name),
+          ...(s.unknown?.offered ?? []),
+        ],
       }),
 })
 
@@ -1084,8 +1130,12 @@ const subscribed = (
   keys: { p256dh: next.keys.p256dh, auth: next.keys.auth },
   created_on: before?.created_on ?? today,
   device: next.device,
-  ...(next.timeZone && { timeZone: next.timeZone }),
+  // A page from before #4182 renews without saying it.
+  ...((next.timeZone ?? before?.timeZone) && {
+    timeZone: next.timeZone ?? before?.timeZone,
+  }),
   kinds: next.kinds !== undefined ? next.kinds : (before?.kinds ?? null),
+  ...(before?.unknown && { unknown: before.unknown }),
 })
 
 /** Subscribes a browser for the Pessoa: the same endpoint replaces hers,

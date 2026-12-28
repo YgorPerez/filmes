@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { setShowState, showStates } from '../../src/index.ts'
+import type { KitsuSite } from '../sources/kitsu-site.ts'
 import { NARUTO } from '../anime-shows.ts'
 import { KITSU_NARUTO, useSync as sceneOf } from './kitsu-scene.ts'
 import { person } from './two-services.ts'
@@ -19,7 +20,8 @@ afterEach(() => {
  * what comes next here. */
 const syncScene = async (second = false) => {
   const scene = await sceneOf(second)
-  scene.site.runUntil(Date.now() - 30_000)
+  const site: KitsuSite = scene.site
+  site.runUntil(Date.now() - 30_000)
   return scene
 }
 

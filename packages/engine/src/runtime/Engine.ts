@@ -1,13 +1,6 @@
+import { Timing } from './timing.ts'
 import { restartStoreLayer } from './RestartStore.ts'
-import {
-  Context,
-  Duration,
-  Effect,
-  Cause,
-  Exit,
-  Layer,
-  ManagedRuntime,
-} from 'effect'
+import { Effect, Cause, Exit, Layer, ManagedRuntime } from 'effect'
 import { AniList } from '../sources/AniList.ts'
 import { AnimeMapStore } from '../catalog/anime-map.ts'
 import { NameReader } from '../catalog/title-names.ts'
@@ -57,33 +50,6 @@ import {
   type Vars,
   Today,
 } from './EngineError.ts'
-
-// How long the parts of one engine call took (#1085, map #1070): the app times each `engine.run` whole
-// (`Server-Timing`, #888), and a call that does several heavy things, as the Estatísticas' sections, names each
-// part with `timedPart`. The edge that wants them passes `onTiming` to `engine.run(op, { onTiming })`; without it,
-// nothing is measured.
-
-/** Where a request's part timings go: the name of the part and its
- * milliseconds; `null` when nobody listens. */
-export const Timing = Context.Reference<
-  ((name: string, ms: number) => void) | null
->('@filmes/engine/runtime/Timing', {
-  defaultValue: () => null,
-})
-
-/** `effect`, its time reported as the part `name` when the request
- * listens. */
-export const timedPart = <A, E, R>(
-  name: string,
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.gen(function* () {
-    const report = yield* Timing
-    if (report === null) return yield* effect
-    const [took, value] = yield* Effect.timed(effect)
-    report(name, Duration.toMillis(took))
-    return value
-  })
 
 // The edge: how the web app, the MCP and the CLI run the engine (ADR 0003). Each process builds one `Engine` from
 // its environment variables and runs every request through `engine.run`, which gives the request a fresh `Run` and

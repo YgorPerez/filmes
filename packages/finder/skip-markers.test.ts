@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { inCredits, skipAt } from './skip-markers.ts'
+import { episodeSkips, inCredits, skipAt } from './skip-markers.ts'
 
 const markers = {
   recap: { start: 0, end: 8.5 },
@@ -31,8 +31,24 @@ void test('the credits start where their marker does, and never without one', ()
   assert.equal(inCredits(undefined, 59), false)
 })
 
+void test('what the Motor just heard comes before an older fingerprint, and after IntroDB', () => {
+  const heard = (start: number, end: number) => ({
+    start,
+    end,
+    source: 'fingerprint' as const,
+  })
+  const recap = { start: 0, end: 5, duration: 60, source: 'introdb' as const }
+  const old = { recap, intro: heard(10, 30) }
+  const fingerprint = { recap: heard(1, 4), intro: heard(12, 32) }
+  assert.deepEqual(episodeSkips({ ...old, fingerprint }, 60), {
+    recap,
+    intro: heard(12, 32),
+  })
+  assert.deepEqual(episodeSkips(old, 60), old)
+})
+
 void test('chapters win, then matching AniSkip, IntroDB and the fingerprint per segment', async () => {
-  const { episodeSkips, chaptersOf } = await import('./skip-markers.ts')
+  const { chaptersOf } = await import('./skip-markers.ts')
   const { readChapters } = await import('./ass-track.ts')
   const { readFileSync } = await import('node:fs')
   const head = readFileSync(

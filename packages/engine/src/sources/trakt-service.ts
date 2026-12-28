@@ -11,14 +11,13 @@ import {
 } from './connected-service.ts'
 import { field, list } from './json.ts'
 import {
-  logServiceFailure,
   readTraktLists,
-  SourceFailure,
   traktTimestamp,
   writeTrakt,
   type TraktItems,
   type TraktSyncPath,
 } from './Source.ts'
+import { logServiceFailure, SourceFailure } from './failure.ts'
 
 // Trakt as a connected service (#4193), over the readers and the writer in `Source.ts`. It names a film, a show and an
 // Episódio by their own IMDb numbers, and its scores go from 1 to 10, so a rating is the same on both sides. It has no

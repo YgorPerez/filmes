@@ -48,7 +48,7 @@ import {
   failed,
   oneWrite,
   saveResult,
-  type Account,
+  type LeasedAccount,
 } from './service-lease.ts'
 import {
   agreedOf,
@@ -91,7 +91,7 @@ import { changeOf, numbered } from './service-titles.ts'
 
 const DAY_MS = 86_400_000
 /** For how long after she connects the sends can be undone. */
-export const UNDO_MS = 30 * DAY_MS
+const UNDO_MS = 30 * DAY_MS
 /** Changes in one write of an undo: what an interruption repeats. */
 const AT_ONCE = 200
 /** The same where it counts, and each entry takes a few slow requests: a write
@@ -1145,7 +1145,7 @@ const doneOf = (
  * it did. */
 const endStep = Effect.fnUntraced(function* (
   slug: string,
-  account: Account,
+  account: LeasedAccount,
   previous: SyncRecord,
   sent: Step['sent'],
   refused: ReadonlySet<string>,
@@ -1192,7 +1192,7 @@ const endStep = Effect.fnUntraced(function* (
  * undone. Null when the account does not say, or is no longer hers. */
 export const settleStep = Effect.fnUntraced(function* (
   slug: string,
-  account: Account,
+  account: LeasedAccount,
 ) {
   const { service, lease, previous } = account
   const record = yield* readRecord(slug, service.id)
@@ -1218,7 +1218,7 @@ export const settleStep = Effect.fnUntraced(function* (
  * run. `over` once it has ended. */
 export const continueUndo = Effect.fnUntraced(function* (
   person: Person,
-  account: Account,
+  account: LeasedAccount,
 ) {
   const { slug } = person
   const { service, lease } = account

@@ -421,6 +421,7 @@ test('only the follower gets the next broadcast, on the card of the show', async
     const response = await api('prateleiras', deviceToken, {
       person,
       attendees,
+      timeZone: 'America/Sao_Paulo',
     })
     expect(response.status).toBe(200)
     const { shelves } = (await response.json()) as { shelves: ShelfView[] }

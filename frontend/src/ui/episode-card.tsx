@@ -107,6 +107,73 @@ async function revealEpisode(preview: Preview) {
   }
 }
 
+/** The episode, with the details she asked for once they came. */
+function useRevealed(preview: Preview) {
+  const [opened, open] = useState<Preview>()
+  const [failed, fail] = useState(false)
+  const item =
+    preview.hidden && opened?.episode === preview.episode ? opened : preview
+  async function reveal() {
+    const details = await revealEpisode(preview)
+    if (details) open(details)
+    else fail(true)
+  }
+  return { item, failed, reveal }
+}
+
+/** What a card says of an episode still to air, and the way to its details. */
+function Unaired({ item, failed, reveal }: ReturnType<typeof useRevealed>) {
+  return (
+    <>
+      {futureAirDate(item) && (
+        <p className="text-body-m text-brand-ink">{UPCOMING_WARNING}</p>
+      )}
+      {item.reveal && (
+        <Button variant="quiet" onClick={reveal}>
+          {failed ? 'Tentar novamente' : 'Mostrar detalhes'} de {item.code}
+        </Button>
+      )}
+    </>
+  )
+}
+
+function CommentsButton({
+  comments,
+  name,
+  open,
+  show,
+}: {
+  comments: NonNullable<EpisodeCardProps['comments']>
+  name: string
+  open: boolean
+  show: (open: boolean) => void
+}) {
+  return (
+    <>
+      <Button
+        variant="quiet"
+        icon="comment"
+        aria-label={`Comentários de ${name}`}
+        aria-haspopup="dialog"
+        onClick={() => show(true)}
+      >
+        Comentários
+      </Button>
+      <Sheet
+        open={open}
+        onClose={() => show(false)}
+        title={`Comentários de ${name}`}
+      >
+        {open && (
+          <Suspense fallback={null}>
+            <EpisodeComments {...comments} />
+          </Suspense>
+        )}
+      </Sheet>
+    </>
+  )
+}
+
 export function EpisodeCard({
   item: preview,
   comments,
@@ -121,15 +188,7 @@ export function EpisodeCard({
   mark,
   translator = browserTranslator(),
 }: EpisodeCardProps) {
-  const [opened, open] = useState<Preview>()
-  const [failed, fail] = useState(false)
-  const item =
-    preview.hidden && opened?.episode === preview.episode ? opened : preview
-  async function reveal() {
-    const details = await revealEpisode(preview)
-    if (details) open(details)
-    else fail(true)
-  }
+  const { item, failed, reveal } = useRevealed(preview)
   const { many, whole, away } = use(ManyCards)
   const [reading, read] = useState(false)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
@@ -197,14 +256,7 @@ export function EpisodeCard({
           )}
           {offer === 'mark' && mark?.(place(true))}
         </CardText>
-        {futureAirDate(item) && (
-          <p className="text-body-m text-brand-ink">{UPCOMING_WARNING}</p>
-        )}
-        {item.reveal && (
-          <Button variant="quiet" onClick={reveal}>
-            {failed ? 'Tentar novamente' : 'Mostrar detalhes'} de {item.code}
-          </Button>
-        )}
+        <Unaired item={item} failed={failed} reveal={reveal} />
         <Synopsis
           synopsis={synopsis}
           credits={credits}
@@ -213,28 +265,12 @@ export function EpisodeCard({
           cut={cut}
         />
         {comments && (
-          <>
-            <Button
-              variant="quiet"
-              icon="comment"
-              aria-label={`Comentários de ${item.code ?? item.title}`}
-              aria-haspopup="dialog"
-              onClick={() => read(true)}
-            >
-              Comentários
-            </Button>
-            <Sheet
-              open={reading}
-              onClose={() => read(false)}
-              title={`Comentários de ${item.code ?? item.title}`}
-            >
-              {reading && (
-                <Suspense fallback={null}>
-                  <EpisodeComments {...comments} />
-                </Suspense>
-              )}
-            </Sheet>
-          </>
+          <CommentsButton
+            comments={comments}
+            name={item.code ?? item.title}
+            open={reading}
+            show={read}
+          />
         )}
         <EpisodeSheet
           name={name}
@@ -243,8 +279,12 @@ export function EpisodeCard({
           close={sheet.close}
         >
           {mark?.(place(false))}
-          {play && <SendToTv title={play} leave={sheet.close} inSheet />}
-          {play && <Download {...play} />}
+          {play && (
+            <>
+              <SendToTv title={play} leave={sheet.close} inSheet />
+              <Download {...play} />
+            </>
+          )}
           <div ref={setExtras} className="contents" />
         </EpisodeSheet>
       </div>

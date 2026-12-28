@@ -3,13 +3,8 @@ import { groupLimit } from '../households/child-limit.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { field, jsonText, list } from '../sources/json.ts'
-import {
-  failureKind,
-  getPage,
-  SourceFailure,
-  TraktAccess,
-  Transport,
-} from '../sources/Source.ts'
+import { getPage, TraktAccess, Transport } from '../sources/Source.ts'
+import { failureKind, SourceFailure } from '../sources/failure.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'

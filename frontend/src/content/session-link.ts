@@ -343,8 +343,10 @@ export const readQuickReactionTaste = createServerFn({ method: 'GET' })
   .validator(quickReactionInput)
   .handler(async ({ data }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
-    const { appQuickReactionTaste } = await import('#/platform/imports')
-    const { serviceOff } = await import('#/platform/connected-service')
+    const [{ appQuickReactionTaste }, { serviceOff }] = await Promise.all([
+      import('#/platform/imports'),
+      import('#/platform/connected-service'),
+    ])
     const taste = await appQuickReactionTaste(data)
     if (
       taste === 'expired' &&

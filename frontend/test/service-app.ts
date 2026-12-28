@@ -4,10 +4,7 @@ import { makeEngine } from '@filmes/engine'
 import type { ServiceId } from '@filmes/engine/service-ids'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { AniListSite } from '../../packages/engine/test/sources/anilist-site.ts'
-import {
-  KitsuSite,
-  LOGIN,
-} from '../../packages/engine/test/sources/kitsu-site.ts'
+import { KitsuSite } from '../../packages/engine/test/sources/kitsu-site.ts'
 import { MalSite } from '../../packages/engine/test/sources/mal-site.ts'
 import { SimklSite } from '../../packages/engine/test/sources/simkl-site.ts'
 import { TraktSite } from '../../packages/engine/test/sources/trakt-site.ts'
@@ -194,7 +191,7 @@ export async function appOver(
     trakt,
     kitsu,
     answers,
-    connectKitsu: (senha: string, usuario = LOGIN) =>
+    connectKitsu: (senha: string, usuario = KitsuSite.login) =>
       post('/kitsu/conectar', { consentir: 'sim', usuario, senha }),
     connectTrakt: async () => {
       const consent = await post('/trakt/conectar', { consentir: 'sim' })

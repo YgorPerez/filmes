@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as AbrirNaTvRouteImport } from './routes/abrir-na-tv'
 import { Route as ApkRouteImport } from './routes/apk'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as ConfirmarRouteImport } from './routes/confirmar'
@@ -158,6 +159,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AbrirNaTvRoute = AbrirNaTvRouteImport.update({
+  id: '/abrir-na-tv',
+  path: '/abrir-na-tv',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApkRoute = ApkRouteImport.update({
@@ -886,6 +892,7 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/abrir-na-tv': typeof AbrirNaTvRoute
   '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
@@ -1028,6 +1035,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/abrir-na-tv': typeof AbrirNaTvRoute
   '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
@@ -1171,6 +1179,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/abrir-na-tv': typeof AbrirNaTvRoute
   '/apk': typeof ApkRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
@@ -1315,6 +1324,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/abrir-na-tv'
     | '/apk'
     | '/buscar'
     | '/confirmar'
@@ -1457,6 +1467,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/abrir-na-tv'
     | '/apk'
     | '/buscar'
     | '/confirmar'
@@ -1599,6 +1610,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_owner'
+    | '/abrir-na-tv'
     | '/apk'
     | '/buscar'
     | '/confirmar'
@@ -1743,6 +1755,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  AbrirNaTvRoute: typeof AbrirNaTvRoute
   ApkRoute: typeof ApkRoute
   BuscarRoute: typeof BuscarRoute
   ConfirmarRoute: typeof ConfirmarRoute
@@ -1839,6 +1852,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof OwnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/abrir-na-tv': {
+      id: '/abrir-na-tv'
+      path: '/abrir-na-tv'
+      fullPath: '/abrir-na-tv'
+      preLoaderRoute: typeof AbrirNaTvRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/apk': {
@@ -2968,6 +2988,7 @@ const AppAtualizacaoRouteWithChildren = AppAtualizacaoRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  AbrirNaTvRoute: AbrirNaTvRoute,
   ApkRoute: ApkRoute,
   BuscarRoute: BuscarRoute,
   ConfirmarRoute: ConfirmarRoute,

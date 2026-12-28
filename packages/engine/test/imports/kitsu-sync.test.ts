@@ -357,7 +357,8 @@ test('and not one she wrote on since', async () => {
 })
 
 test('a page that fails, or a pause Kitsu asks for, takes nothing out', async () => {
-  const { site, sync, here, logins } = await useSync(true)
+  const { sync, here, logins, ...scene } = await useSync(true)
+  const site: KitsuSite = scene.site
   site.put(KITSU_NARUTO, { progress: 2 })
   await sync(2)
   const { cursor } = logins.records.get(person)!

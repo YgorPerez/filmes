@@ -6,7 +6,10 @@ import { BackgroundReads } from '../runtime/BackgroundReads.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import { cachedRead, Run, sharedRead } from '../runtime/Run.ts'
 import { field, jsonText, list } from '../sources/json.ts'
-import { type WatchProvider, type WatchProviders } from '../sources/Source.ts'
+import {
+  type WatchProvider,
+  type WatchProviders,
+} from '../sources/watch-providers.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import {
   posterUrl,

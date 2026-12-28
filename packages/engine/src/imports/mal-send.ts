@@ -18,7 +18,7 @@ import {
   type EntryFields,
   type LiveService,
 } from '../sources/connected-service.ts'
-import { logServiceFailure, type SourceFailure } from '../sources/Source.ts'
+import { logServiceFailure, type SourceFailure } from '../sources/failure.ts'
 import { type Connection, Sqlite } from '../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -40,7 +40,7 @@ import {
 } from './mal-record.ts'
 import { agreements, LEASE_MS } from './service-agreement.ts'
 import {
-  type Account,
+  type LeasedAccount,
   claim,
   failed,
   oneWrite,
@@ -470,7 +470,7 @@ const ANSWER_MS = 10_000
  * whether something still waits. */
 export const sendEntries = Effect.fnUntraced(function* (
   slug: string,
-  account: Account,
+  account: LeasedAccount,
   budget = BUDGET_MS,
 ) {
   const { service, lease, previous } = account

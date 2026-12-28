@@ -5,6 +5,7 @@ import {
   asksAirDate,
   type AtTheEnd,
 } from './dates.ts'
+import type { LastAired, NotAired } from './not-aired.ts'
 import {
   PlaybackLifecycle,
   ProgressOwner,
@@ -49,6 +50,7 @@ import {
 import {
   appLink,
   continuationLink,
+  tvLinkInApp,
   continuationPlace,
   finderLinks,
   playbackLinks,
@@ -1164,6 +1166,15 @@ type Beside = {
   loading?: { file: string; refuse: () => void }
 }
 type MediaTrigger = 'silent' | 'stalled' | 'error'
+/** Why a file was left before its picture (#5013), of the words of
+ * `LEFT_FILE_WORDS` that a browser can tell. It hides a link's status, and
+ * whether bytes came. */
+type LeftFile = 'data_stopped' | 'unplayable' | 'late' | 'closed' | 'unknown'
+const LEFT_BY = { silent: 'unplayable', stalled: 'late' } as const
+/** By the number of a `MediaError`. A refused link and a format it does not
+ * know are both 4. */
+const leftByError = (error?: number): LeftFile =>
+  error === 2 ? 'data_stopped' : error === 3 ? 'unplayable' : 'unknown'
 type AudioResult =
   | 'pending'
   | 'playable'
@@ -1187,6 +1198,8 @@ class NoSource extends Error {
     readonly status?: number,
     /** With "Só estes": whether another language may play (#3940). */
     readonly asks?: AskedLanguage,
+    /** The Episódio has not aired (#4920). */
+    readonly notAired?: NotAired,
     /** Why a pick found none, when it is known here (#4866). */
     readonly ending?: PickEnding,
   ) {
@@ -1194,7 +1207,7 @@ class NoSource extends Error {
   }
 }
 const endedIn = (ending: PickEnding) =>
-  new NoSource(undefined, undefined, undefined, ending)
+  new NoSource(undefined, undefined, undefined, undefined, ending)
 /** The resolver's error code, as the server answered it, or the transport
  * failure that stood for it (#2147), with the HTTP status. */
 class PlaybackProblem extends Error {
@@ -1359,6 +1372,7 @@ async function post(
       debrid?: string
       language?: string
       asks?: AskedLanguage
+      notAired?: NotAired
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     if (data?.error === 'playback_terms') {
@@ -1387,7 +1401,7 @@ async function post(
       )
     // With the question, every file of hers may also be blocked.
     if (code === 'no_source' || data?.asks)
-      throw new NoSource(tried, status, data?.asks)
+      throw new NoSource(tried, status, data?.asks, data?.notAired)
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) {
@@ -1901,7 +1915,13 @@ type Failure = {
   terms?: true
   /** `message` asks whether another language may play (#3940): these. */
   languages?: OfferedLanguage[]
+  /** The Episódio has not aired (#4920): the last one that did. */
+  last?: LastAired
 }
+
+/** Nothing to find yet, unless another language of the title may play. */
+const notAiredOf = (error: unknown) =>
+  error instanceof NoSource && !error.asks ? error.notAired : undefined
 
 /** What a failed play says, from what failed. */
 function failureOf(
@@ -1911,7 +1931,8 @@ function failureOf(
 ): Failure {
   if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
-    const installers = motorInstallers()
+    // A film that goes on needs no install (#4919).
+    const installers = source && !mediaFailed ? [] : motorInstallers()
     // The outcome, never the way the file would travel (#2567); with the
     // language asked for, that this browser reaches none in it (#2638).
     const why = error.language
@@ -1922,13 +1943,17 @@ function failureOf(
     return {
       mediaFailed,
       code: 'torrent_only',
-      // The app reaches the peers; whether it hears the language, it checks
-      // there. The Motor is folded below, with what it does (#2880).
+      // The app and the Motor reach the peers; whether they hear the
+      // language, they check there.
       message:
         why +
         (error.language
-          ? '. O app alcança essas fontes.'
-          : '. No app ele toca.'),
+          ? installers.length > 0
+            ? '. Com o Motor do filmes neste computador, elas podem tocar aqui.'
+            : '. O app alcança essas fontes.'
+          : installers.length > 0
+            ? '. Com o Motor do filmes neste computador, ele toca aqui.'
+            : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
@@ -1941,6 +1966,16 @@ function failureOf(
       message:
         'Nenhum torrent deste título respondeu. Tente de novo em instantes.',
       actions: ['retry'],
+    }
+  const unaired = notAiredOf(error)
+  if (unaired && !source && !mediaFailed)
+    return {
+      mediaFailed,
+      code: 'no_source',
+      refused: true,
+      message: unaired.message,
+      actions: ['retry'],
+      last: unaired.last,
     }
   // Anything else broke in this page before an answer, as `app_error` does
   // on Android (#2171).
@@ -2072,6 +2107,38 @@ async function continueInApp(
     /* The title's own link still opens the app. */
   }
   return plain
+}
+
+/** Ver na TV by the app of this phone (#4937): the link that carries the title
+ * and its place; undefined when the server did not hold it. */
+export async function tvInApp(
+  props: Pick<
+    FilmPlayerProps,
+    'household' | 'person' | 'film' | 'episode' | 'shared'
+  >,
+  position = 0,
+) {
+  let reason = 'no_handoff'
+  try {
+    const place = continuationPlace({ position })
+    const answer = await post(props as FilmPlayerProps, 'continuar', place)
+    const { handoff } = (await answer.json()) as { handoff?: unknown }
+    if (typeof handoff === 'string')
+      return tvLinkInApp(playbackTarget(props), handoff)
+  } catch (error) {
+    // Who asked tells her that it did not go.
+    reason = kindOf(error)
+  }
+  reportFailure(
+    {
+      operation: 'action',
+      // `error` for an answer without the place.
+      code:
+        reason === 'no_handoff' ? 'error' : reason.replace('http_', 'refused_'),
+      steps: [{ step: 'to_app', ago: 0, reason }],
+    },
+    props.shared?.viewers.map((v) => v.person) ?? [props.person],
+  )
 }
 
 /** What the browser kept for a card that is gone (#3186). */
@@ -2371,6 +2438,7 @@ function useSource(
    * (#3236). */
   const [timer] = useState(playTimer)
   function endPlay(stage: PlayEnd) {
+    if (stage === 'left') leftFile('closed')
     const play = timer.end(stage)
     if (!play) return
     const took = slowStartMs(stage, play.stages)
@@ -2424,6 +2492,9 @@ function useSource(
   /** What the play says of its switches, and the last file with a picture. */
   const change = useRef(NO_CHANGE)
   const pictured = useRef('')
+  /** The file on the screen since it began to open, until it is told why it
+   * was left before its picture (#5013). */
+  const begun = useRef<{ url: string; at: number }>(undefined)
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
@@ -2733,6 +2804,8 @@ function useSource(
       const next = outcomeAttempt(chosen)
       attempt.current = next && { ...next, began: began.current }
     }
+    // The same file tried again goes on with its time.
+    if (begun.current?.url !== chosen.url) begun.current = beginning(chosen.url)
     engine.activate(chosen.url)
     // The play says what it switched on its own (#2052, #2092).
     const note = fromStart
@@ -3663,8 +3736,27 @@ function useSource(
     recoveringFrom.current = true
     trace.note({ step: 'recovery', reason: how })
   }
+  /** The file on the screen is left. One that showed its picture, or that was
+   * told already, says nothing. */
+  function leftFile(reason: LeftFile, origin?: string) {
+    const file = begun.current
+    if (!file || !source || source.supplied || file.url !== source.url) return
+    begun.current = undefined
+    if (pictured.current === source.url) return
+    trace.note({
+      step: 'left_file',
+      reason,
+      ...(origin && { origin }),
+      duration: Math.round(performance.now() - file.at),
+      route: source.linkId ? 'debrid' : source.local ? 'torrent' : 'link',
+    })
+  }
   function mediaFailure(trigger: MediaTrigger) {
     const error = mediaError()
+    leftFile(
+      trigger === 'error' ? leftByError(error) : LEFT_BY[trigger],
+      trigger === 'error' && error ? `media_error_${error}` : undefined,
+    )
     lastMedia.current =
       trigger === 'error' && error ? `media_error_${error}` : `media_${trigger}`
     if (!source?.supplied) trace.media(trigger)
@@ -4692,7 +4784,12 @@ function useSource(
               : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
           if (every) Object.assign(failed, allBlocked(files.length))
         }
-        if (automatic && !pick && error instanceof NoSource) {
+        if (
+          automatic &&
+          !pick &&
+          error instanceof NoSource &&
+          !notAiredOf(error)
+        ) {
           const asked = error.asks ?? (await askedLanguage())
           if (version !== revision.current) return
           if (asked)
@@ -5046,6 +5143,9 @@ function useSource(
   }
 }
 
+/** A file that begins to open now. */
+const beginning = (url: string) => ({ url, at: performance.now() })
+
 /** The same attempt, its wait counted from here. */
 const fromNow = <T extends { began: number }>(attempt: T): T => ({
   ...attempt,
@@ -5317,8 +5417,8 @@ function browserCapabilities() {
     // From the file's host, or through the Finder's server (#3619).
     proxy: true,
     // Real-Debrid converts what it links to (#2879), and with the extension
-    // the page does it (#3116).
-    convertLinks: extensionVersion() !== undefined || !converterRests(),
+    // the page does it (#3116). The server knows when it is down (#4917).
+    convertLinks: true,
     // The picture too, where it has the threads for it (#2878).
     convertVideo: convertedPictures().filter(
       (codec) => !video.includes(codec) && !(blind && codec === 'DV'),
@@ -5428,7 +5528,13 @@ function conversion(
   { next, audio, sourceDetails, debridRef }: KeptSource,
   failures: ConversionFailures,
   note: Note,
+  down = false,
 ): Conversion {
+  failures.heard(download, (gave) => {
+    // Only a hint for the server, which checks by itself: without it, what it
+    // knows of the converter ends by its own time.
+    void post(props, 'conversao', { download, debridRef, gave }).catch(() => {})
+  })
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
   let asked: ReturnType<Conversion['about']> | undefined
   const left = new AbortController()
@@ -5486,7 +5592,7 @@ function conversion(
     oneLanguage: audio?.length === 1,
     about,
     ask: async () => {
-      if (!converterRests(download)) return about()
+      if (!down && !converterRests(download)) return about()
       note({ step: 'conversion', reason: 'resting' })
       return undefined
     },
@@ -5697,10 +5803,13 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   function linked({
     download,
     converts,
+    converterDown,
     ...link
   }: Source & {
     remux?: boolean
     download?: string
+    /** The browser opens the file, and the converter is known to be down. */
+    converterDown?: boolean
     /** False from a debrid that converts nothing, which no Extension reads. */
     converts?: false
   }): Source & {
@@ -5717,6 +5826,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
             link,
             conversions.current(link.debridRef),
             note,
+            converterDown,
           )
         : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),
@@ -6901,6 +7011,13 @@ export function usePlayer(
           !video?.ended &&
           checkpoint.keeps()
         )
+      },
+      /** About where the film is, in ms, with nothing stopped or saved. */
+      at: () => {
+        const video = current.current
+        return isOpen(video) && video
+          ? Math.round(video.currentTime * 1000)
+          : undefined
       },
       hold: async () => {
         const video = current.current

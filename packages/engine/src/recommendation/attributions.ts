@@ -13,8 +13,8 @@ import {
   OMDB_NAME,
   DDD_ATTRIBUTION,
   DDD_NAME,
-  JUSTWATCH_ATTRIBUTION,
 } from '../sources/Source.ts'
+import { JUSTWATCH_ATTRIBUTION } from '../sources/watch-providers.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { GUARDIAN_NAME } from '../sources/Guardian.ts'
 import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'

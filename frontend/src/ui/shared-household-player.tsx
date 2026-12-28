@@ -15,6 +15,7 @@ import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
   TITLE_PAGE,
+  titleActions,
   type TitlePage,
 } from '@filmes/finder/title-page'
 import { useEarlySources } from '@filmes/finder/web-player'
@@ -84,7 +85,7 @@ function CasaTitle({
           <p className="text-body-m">{you.predicted.caption}</p>
         )}
         <div className="flex flex-wrap gap-2">
-          {you?.actions.map((item) => {
+          {(you ? titleActions(you) : []).map((item) => {
             const key =
               item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind
             return (

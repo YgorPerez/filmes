@@ -44,9 +44,11 @@ import {
   directOrPeerFile,
   refreshAddon,
   resolveAddon,
+  type SourceOptions,
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
+import { keptPlace } from '../../server/side-search'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
@@ -63,6 +65,17 @@ import {
   watchedAccount,
 } from '../../server/real-debrid-proxy'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
+import {
+  checkFailedFile,
+  converterFailedFile,
+  failedDownload,
+  openedForPage,
+} from '../../server/converter-files'
+import {
+  converterEnded,
+  converterIsDown,
+  converterKnownDown,
+} from '../../server/converter-state'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import { checkLimits, checkTracks } from '../../server/track-check'
@@ -74,6 +87,7 @@ import {
   groupOf,
   observedOf,
   playsAsItIs,
+  usesConverter,
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
@@ -81,6 +95,7 @@ import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { resumeCount, type ResumeCount } from '../../server/resume-counts'
+import { type NotAired, notAired } from '@filmes/finder/not-aired'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
   languageBase,
@@ -126,7 +141,7 @@ import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
-import { episodeMarkers } from '../../server/introdb'
+import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
   decodePoints,
@@ -158,6 +173,7 @@ import {
   browseRequestOf,
 } from '#/content/gallery-search'
 import { createHash, randomBytes } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -263,6 +279,7 @@ import {
   filmTileMeta,
   nameEpisodes,
   outsideOfEpisode,
+  unlistedSeasons,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -389,7 +406,7 @@ import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import { titleLine } from '@filmes/finder/title-card'
-import type { TitlePage } from '@filmes/finder/title-page'
+import { titleActions, type TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
@@ -2781,7 +2798,9 @@ export async function addonHousehold(
 
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
   if (request.season === undefined) return true
-  const show = await engine.run(showEpisodes({ show: request.film }))
+  const show = await engine.run(
+    showEpisodes({ show: request.film, whole: true }),
+  )
   return (
     show.exitCode === 0 &&
     unambiguousEpisodes(show.output.episodes).some(
@@ -2900,10 +2919,20 @@ type OpenDebrids = { own: OpenDebrid[]; fallback?: OpenDebrid }
 type KeyAnswer = { answer: Response; failure?: DebridFailureKind }
 
 type PlaybackRecovery = {
+  /** The files are ranked for a converter that is down (#4917). */
+  converterDown?: boolean
   failures: Map<string, string>
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
+  /** For a receiver that still starts (#4334): what counts only once a player
+   * has the answer. */
+  ahead?: NonNullable<SourceOptions['ahead']> & {
+    plays?: (from: PlayedFrom) => Promise<void>
+    resumes?: () => void
+    /** Whether the files would still be ranked by the same converter. */
+    stands?: () => boolean
+  }
 }
 
 async function addonPlayback(
@@ -2937,7 +2966,11 @@ async function addonPlayback(
   const resolved = await resolveAddon(
     request,
     clients,
-    { ...sourceOptions(body), ...recovery },
+    {
+      ...sourceOptions(body),
+      ...recovery,
+      playing: { player: recovery.from.player, title: titleOf(body) },
+    },
     check,
   )
   if (resolved instanceof Response) return resolved
@@ -2991,12 +3024,18 @@ async function addonPlayback(
     check(client),
   ])
   if (denied) return denied
-  // A Chave do Finder opened it, for a player still there (#3452).
-  if (client.cachedOnly && !recovery.signal?.aborted)
-    await countOpen(engine, request.household, playedTitle(body))
-  playStarts(playId(recovery.from, body), client, recovery.from.network)
-  // The page cannot read the link and hears its first audio track (#3110).
-  if (body.browser === true) learnBeside(resolved, url, client)
+  const plays = async (from: PlayedFrom) => {
+    // A Chave do Finder opened it, for a player still there (#3452).
+    if (client.cachedOnly && !recovery.signal?.aborted)
+      await countOpen(engine, request.household, playedTitle(body))
+    playStarts(playId(from, body), client, from.network)
+    // Any client's play teaches the next one, on every device (#5010).
+    learnBeside(resolved, url, client, resolved.learned)
+    if (body.browser === true && client.converted)
+      openedForPage(resolved.download, resolved.tracksId)
+  }
+  if (recovery.ahead) recovery.ahead.plays = plays
+  else await plays(recovery.from)
   return response({
     url,
     remaining: resolved.remaining,
@@ -3012,6 +3051,8 @@ async function addonPlayback(
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
+    converterDown:
+      (body.browser === true && resolved.converterDown) || undefined,
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
@@ -3254,6 +3295,7 @@ function sourceOptions(body: Record<string, unknown>) {
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     history: playbackHistory(body.context),
+    converterFailed: converterFailedFile,
   }
 }
 
@@ -3593,11 +3635,12 @@ const playedFrom = (player: string, asking: Request): PlayedFrom => ({
   network: clientNetworkHash(asking),
 })
 
+const titleOf = ({ film, season, episode }: Record<string, unknown>) =>
+  JSON.stringify([film, season, episode])
+
 /** What the player plays, by which a place it saves is of the same play. */
-const playId = (
-  { player }: PlayedFrom,
-  { film, season, episode }: Record<string, unknown>,
-) => JSON.stringify([player, film, season, episode])
+const playId = ({ player }: PlayedFrom, body: Record<string, unknown>) =>
+  JSON.stringify([player, titleOf(body)])
 
 /** A device's name here, whatever profiles its token opens. */
 const devicePlayer = (token: string) =>
@@ -3644,13 +3687,14 @@ const videoPath = (
     ? issueVideo({ ...target, viewer })
     : undefined
 
-async function playbackEpisodes(
+/** The Episódios of a show in watching order, with the days they aired: the
+ * placeholders of seasons to come too, since one may be what plays (#4950). */
+async function datedEpisodes(
   engine: Engine,
-  request: PlaybackRequest,
-  credential: PlaybackCredential,
+  film: string,
+  season: number,
+  people: readonly string[],
 ) {
-  const { film, household, season, episode } = request
-  if (!positive(season) || !positive(episode)) return {}
   // For the next screen: playback waits for no name (#3790).
   void engine.run(nameEpisodes(film, { first: season })).then((named) => {
     if (named.exitCode !== 0)
@@ -3659,16 +3703,30 @@ async function playbackEpisodes(
   const result = await engine.run(
     showEpisodes({
       show: film,
-      viewer: { attendees: request.attendees },
+      viewer: { attendees: people },
       airDates: true,
+      whole: true,
     }),
   )
-  if (result.exitCode !== 0) {
-    console.error(`engine: next episode: ${result.output.error.code}`)
-    return {}
-  }
+  if (result.exitCode === 0) return result.output.episodes
+  console.error(`engine: next episode: ${result.output.error.code}`)
+  return undefined
+}
+
+async function playbackEpisodes(
+  engine: Engine,
+  request: PlaybackRequest,
+  credential: PlaybackCredential,
+) {
+  const { film, household, season, episode } = request
+  if (!positive(season) || !positive(episode)) return {}
+  const all = await datedEpisodes(engine, film, season, request.attendees)
+  if (!all) return {}
+  const episodes = all.filter(
+    (e) => !e.placeholder || (e.season === season && e.number === episode),
+  )
   const available = episodeAvailability()
-  return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
+  return playerEpisodes(episodes, season, episode, (s, n) =>
     available(household, film, s, n, credential),
   )
 }
@@ -3702,6 +3760,60 @@ async function animeTimes(
     return aniSkipTimes(site.id, range.first)
 }
 
+/** Whether the play asks for any file of the title. One that goes on from a
+ * file, or wants a given one, had something to play. */
+const asksForAny = (body: Record<string, unknown>) =>
+  !body.from &&
+  body.manual !== true &&
+  body.resolution === undefined &&
+  body.expectedFile === undefined &&
+  !listing(body) &&
+  !asksReadyDebrid(body) &&
+  ![body.failedFiles, body.blocked].some((ids) => strings(ids) && ids.length)
+
+/** The seasons of `unlistedSeasons`; none when that read failed. */
+async function unlistedOf(engine: Engine, film: string) {
+  const unlisted = await engine.run(unlistedSeasons(film))
+  if (unlisted.exitCode === 0) return new Set(unlisted.output)
+  console.error(`engine: unlisted seasons: ${unlisted.output.error.code}`)
+  return new Set<number>()
+}
+
+/** What to say of an Episódio with no source that has not aired (#4920). */
+async function unairedEpisode(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  credential: PlaybackCredential,
+  answer: Response,
+) {
+  const { film, household, season, episode } = request
+  if (answer.status !== 404 || !asksForAny(body)) return undefined
+  if (!positive(season) || !positive(episode)) return undefined
+  const { error, tried } = (await answer.clone().json()) as {
+    error?: string
+    tried?: number
+  }
+  if (error !== 'no_source' || tried) return undefined
+  const episodes = await datedEpisodes(engine, film, season, request.attendees)
+  if (!episodes) return undefined
+  const missing = await unlistedOf(engine, film)
+  const available = episodeAvailability()
+  // This play was let search, by torrents too: any other may.
+  const may = (s: number, n: number) =>
+    dynamicSources() || available(household, film, s, n, credential)
+  return notAired(
+    episodes.map((e) => ({ ...e, unlisted: missing.has(e.season ?? 0) })),
+    season,
+    episode,
+    may,
+  )
+}
+
+/** Older clients read only the error. */
+const withNotAired = (answer: Response, said?: NotAired) =>
+  said ? response({ error: 'no_source', notAired: said }, 404) : answer
+
 /** For a device that asked (`successor`): playable episodes and the
  * current episode's markers for its skip buttons (#1946). */
 async function episodeExtras(
@@ -3722,10 +3834,24 @@ async function episodeExtras(
   return { ...episodes, markers: aniSkip ? { ...markers, aniSkip } : markers }
 }
 
+type SourceMarkers = EpisodeMarkers & { aniSkip?: unknown }
+
+/** The sources' markers with the Impressão's under a name of its own, which a
+ * client asks last. The installed app (#4225) reads only the top level: with
+ * no marker of IntroDB's there, the Impressão's go there too. */
+function withFingerprint(
+  markers: SourceMarkers | undefined,
+  fingerprint: EpisodeMarkers | undefined,
+) {
+  if (!markers) return fingerprint
+  const introDb = markers.recap ?? markers.intro ?? markers.credits
+  return { ...(!introDb && fingerprint), ...markers, fingerprint }
+}
+
 /** Without IntroDB's markers, an episode's source names its file
  * (`audioFile`), for the device to upload the Impressão do áudio of it
  * (#1947), and brings the markers the season's fingerprints show. */
-function audioExtras<T extends { markers?: unknown }>(
+function audioExtras<T extends { markers?: SourceMarkers | undefined }>(
   extras: T,
   request: PlaybackRequest,
   key: string | undefined,
@@ -3740,7 +3866,7 @@ function audioExtras<T extends { markers?: unknown }>(
   return {
     ...extras,
     audioFile: key,
-    markers: extras.markers ? { ...extras.markers, fingerprint } : fingerprint,
+    markers: withFingerprint(extras.markers, fingerprint),
   }
 }
 
@@ -3781,24 +3907,33 @@ async function resolvePlayback(
   owner: Owner | undefined,
   asking: Request,
 ) {
+  return resolved(engine, token, body, owner, {
+    signal: asking.signal,
+    from: playedFrom(playerOf(token, owner), asking),
+  })
+}
+
+async function resolved(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner: Owner | undefined,
+  by: Pick<PlaybackRecovery, 'signal' | 'from' | 'ahead'>,
+) {
   const failures = new Map<string, string>()
   const resume = resumeCount(body)
   let answer = await sourceAnswer(
     engine,
     token,
     body,
-    {
-      failures,
-      resume,
-      signal: asking.signal,
-      from: playedFrom(playerOf(token, owner), asking),
-    },
+    { ...by, failures, resume },
     owner,
   )
   // 409: the debrid prepares the file, and the TV asks for it again and again.
   // The answer that ends the wait is the one that counts.
-  if (!asking.signal.aborted && answer.status !== 409)
-    resume?.keep(answer.status === 200)
+  const { status } = answer
+  if (by.ahead) by.ahead.resumes = () => resume?.keep(true)
+  else if (!by.signal?.aborted && status !== 409) resume?.keep(status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {
@@ -3811,6 +3946,49 @@ async function resolvePlayback(
   return body.details === true && answer.status === 200
     ? withFilm(engine, body, answer, owner)
     : answer
+}
+
+/** Resolves for a Chromecast that still starts (#4334), as `resolvePlayback`
+ * will for the same request. Null when it found no file to play: the receiver's
+ * own request then says why. Whoever takes it is asked again whether she may
+ * play, through the same keys, and only then it counts as a play. */
+async function resolveAhead(
+  body: Record<string, unknown>,
+  owner: Owner,
+  over: AbortSignal,
+) {
+  const engine = appEngine()
+  const stop = new AbortController()
+  const signal = AbortSignal.any([over, stop.signal])
+  const ahead: NonNullable<PlaybackRecovery['ahead']> = {
+    giveUp() {
+      // It says nothing of its own once it was stopped.
+      console.log('Cast ahead: left to the receiver, the account would change')
+      stop.abort()
+    },
+  }
+  const may = () => authorizedPlay(engine, null, body, owner)
+  const player = playerOf(null, owner)
+  const before = await may()
+  if (before instanceof Response) return null
+  const from = { player, network: '' }
+  const by = { signal, from, ahead }
+  const answer = await resolved(engine, null, body, owner, by)
+  if (answer.status !== 200 || signal.aborted) return null
+  return {
+    async take(asking: Request) {
+      const now = await may()
+      if (
+        ahead.stands?.() === false ||
+        now instanceof Response ||
+        !isDeepStrictEqual(now.access.output, before.access.output)
+      )
+        return null
+      await ahead.plays?.(playedFrom(player, asking))
+      ahead.resumes?.()
+      return answer
+    },
+  }
 }
 
 /** The film beside the source, once the playback was allowed, for the
@@ -3838,6 +4016,22 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
+/** Whether the files are ranked for a converter that is down (#4917): only for
+ * a device that would use it. Her own pick waits for no check. */
+async function withoutConverter(
+  body: Record<string, unknown>,
+  { own, fallback }: OpenDebrids,
+) {
+  const options = sourceOptions(body)
+  const clients = [...own, ...(fallback ? [fallback] : [])]
+    .map(({ client }) => client)
+    .filter((client) =>
+      usesConverter(options, { converts: client.converted !== undefined }),
+    )
+  if (!clients.length) return false
+  return options.manual ? converterKnownDown() : converterIsDown(clients)
+}
+
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa
  * fails (#3451), or an independent source once it refuses too (#2568). */
 async function debridPlayback(
@@ -3848,6 +4042,10 @@ async function debridPlayback(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
+  const converterDown = await withoutConverter(body, { own, fallback })
+  // It may be found down before the receiver asks (#4917).
+  if (recovery.ahead)
+    recovery.ahead.stands = () => converterDown || !converterKnownDown()
   const other = asksReadyDebrid(body) ? undefined : fallback
   const { answer, keys } = await throughKeys(own, other, async (some) => {
     // What another key said of a file is not said of this one.
@@ -3855,6 +4053,7 @@ async function debridPlayback(
     const tried = await addonPlayback(engine, request, body, some, authorize, {
       ...recovery,
       failures,
+      converterDown,
     })
     return tried instanceof Response
       ? { answer: { viaDebrid: tried, failures } }
@@ -3921,12 +4120,13 @@ function dynamicPlayback(
   const openDebrids = openDebridsOf(credential)
   if (openDebrids) keptPlays(openDebrids, body, recovery.from)
   const route = openDebrids ? 'debrid' : 'torrent'
+  let unaired: NotAired | undefined
   return timeResolver(
     body,
     listing(body) ? 'list' : route,
     recovery.signal,
-    () =>
-      openDebrids
+    async () => {
+      const answer = await (openDebrids
         ? debridPlayback(
             engine,
             request,
@@ -3935,7 +4135,12 @@ function dynamicPlayback(
             authorize,
             recovery,
           )
-        : torrentPlayback(engine, request, body, recovery.signal),
+        : torrentPlayback(engine, request, body, recovery.signal))
+      unaired = await unairedEpisode(engine, request, body, credential, answer)
+      return withNotAired(answer, unaired)
+    },
+    // There was nothing to find: the search did not fail.
+    (answer) => answer.status === 200 || unaired !== undefined,
   )
 }
 
@@ -3963,10 +4168,12 @@ async function authorizedPlay(
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
- * itself in the wanted language, and files nobody knows yet are looked at. */
+ * itself in the wanted language, and files nobody knows yet are looked at. A
+ * device asks which one its next play may begin with (#5015), and closes the
+ * request when the page is left. */
 async function checkPlayback(
   engine: Engine,
-  token: BrowserAccess | null,
+  token: string | BrowserAccess | null,
   asked: Record<string, unknown>,
   owner: Owner | undefined,
   { signal }: Request,
@@ -3982,6 +4189,7 @@ async function checkPlayback(
   const [first] = acceptedAudio(known) ?? []
   const body = first ? { ...known, requestedAudio: first } : known
   const { own, fallback } = openDebrids
+  const converterDown = await withoutConverter(body, openDebrids)
   const counter = checkCounter(engine, request.household)
   // The Chave do Finder goes on with what the Casa's keys left of them.
   const limits = checkLimits()
@@ -3989,7 +4197,14 @@ async function checkPlayback(
     const found = await checkTracks(
       request,
       keys.map(({ client }) => client),
-      { ...sourceOptions(body), signal, limits, looks: counter.looks },
+      {
+        ...sourceOptions(body),
+        converterDown,
+        signal,
+        limits,
+        lookAhead: typeof token === 'string',
+        looks: counter.looks,
+      },
       addonAuthorization(authorizePlayback, keys),
     )
     if (found instanceof Response) return { answer: found }
@@ -4031,7 +4246,7 @@ async function sourceAnswer(
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
-  return curatedPlayback(
+  const answer = await curatedPlayback(
     engine,
     token,
     body,
@@ -4040,6 +4255,10 @@ async function sourceAnswer(
     access.output,
     authorizePlayback,
     recovery,
+  )
+  return withNotAired(
+    answer,
+    await unairedEpisode(engine, request, body, access.output, answer),
   )
 }
 /** The title's original languages, for any play: only one that asks for the
@@ -4138,11 +4357,17 @@ async function tvPageConversion(
 }
 
 /** The download to convert, and the key that opened it as the answer with the
- * file named it; a page from before #3450 names none. */
-function conversionAsked({ download, debridRef }: Record<string, unknown>) {
+ * file named it; a page from before #3450 names none. With `gave`, the page
+ * says how the converter did with it instead (#4917). */
+function conversionAsked({
+  download,
+  debridRef,
+  gave,
+}: Record<string, unknown>) {
   if (!downloadId(download)) return null
   if (debridRef !== undefined && typeof debridRef !== 'string') return null
-  return { download, debridRef }
+  if (gave !== undefined && typeof gave !== 'boolean') return null
+  return { download, debridRef, gave }
 }
 
 /** The key that opened a file. The Chave do Finder goes on with what it opened
@@ -4161,15 +4386,40 @@ function keyOfFile({ own, fallback }: OpenDebrids, reference?: string) {
   return reference === fallback?.reference && failed ? fallback : undefined
 }
 
+/** The client of the key that opened a file, while the Casa may use it. */
+function clientOfFile(credential: PlaybackCredential, reference?: string) {
+  const openDebrids = openDebridsOf(credential)
+  return openDebrids && keyOfFile(openDebrids, reference)?.client
+}
+
+/** A page says how the conversion of `download` ended: `gave` film or none. */
+function conversionEnded(
+  client: DebridClient,
+  download: string,
+  gave: boolean,
+) {
+  // One it is known to fail says nothing of the service (#4918).
+  if (gave || !failedDownload(download)) converterEnded(client, gave)
+  // The page waits for none of it.
+  if (!gave) void checkFailedFile(client, download)
+}
+
 async function convertedAnswer(
   credential: PlaybackCredential,
-  { download, debridRef }: NonNullable<ReturnType<typeof conversionAsked>>,
+  {
+    download,
+    debridRef,
+    gave,
+  }: NonNullable<ReturnType<typeof conversionAsked>>,
 ) {
-  const openDebrids = openDebridsOf(credential)
-  const client = openDebrids && keyOfFile(openDebrids, debridRef)?.client
+  const client = clientOfFile(credential, debridRef)
   // The Casa may not use that key, or no more.
   if (debridRef !== undefined && !client) return forbidden()
   if (!client?.converted) return response({ error: 'no_source' }, 404)
+  if (gave !== undefined) {
+    conversionEnded(client, download, gave)
+    return response({})
+  }
   try {
     const file = await asPlay(client.account, async () =>
       client.converted?.(download, AbortSignal.timeout(10_000)),
@@ -4453,6 +4703,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    unshown: stream.unshown,
     converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail
@@ -4785,6 +5036,9 @@ async function pairedEpisodes(
     ...catalog.output,
     episodes: catalog.output.episodes.map((item) => ({
       ...item,
+      // An app from before #4225 names a download by this alone; the client
+      // takes it out again (`seasons`).
+      ...(item.hidden && { title: `Episódio ${item.number}` }),
       // The phone's downloads move from these ids to this one (#4137).
       ...(former?.has(item.episode) && { former: former.get(item.episode) }),
       playable:
@@ -4859,6 +5113,7 @@ async function deviceReports(
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
+  conferir: checkPlayback,
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
   'audio-anime': forProfile(({ as, owner }, body) =>
@@ -4997,7 +5252,9 @@ const PLAY: Readonly<Record<string, Play>> = {
             tvShelves(token, person, episodeAvailability(), attendees),
           ),
           attendees,
-          typeof timeZone === 'string' ? timeZone : undefined,
+          // An app from before #4225 sends none, and shows no day on a card of
+          // Próximos episódios: it goes on without that row.
+          typeof timeZone === 'string' ? timeZone : null,
         )
       : invalid(),
   sessao: deviceFilmRequest,
@@ -5075,7 +5332,7 @@ function cardedRows<Row extends ShelfRow>(
   person: string,
   rows: readonly Row[],
   attendees?: readonly string[],
-  timeZone?: string,
+  timeZone?: string | null,
 ) {
   return homeRows(
     engine,
@@ -5096,7 +5353,7 @@ async function cardedShelves<Row extends ShelfRow>(
     unfinished: readonly { id: string }[]
   }>,
   attendees?: readonly string[],
-  timeZone?: string,
+  timeZone?: string | null,
 ) {
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
@@ -5246,8 +5503,11 @@ function positionAnswer(
   from: PlayedFrom,
 ) {
   // Asking for the place alone plays nothing.
-  if (saved.exitCode === 0 && body.position !== undefined)
+  if (saved.exitCode === 0 && body.position !== undefined) {
     playGoesOn(playId(from, body), from.network)
+    // It has a picture, or she left: nothing more of it is searched for (#5012).
+    keptPlace(from.player, titleOf(body))
+  }
   return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }
 
@@ -5276,7 +5536,7 @@ async function watchEpisode(
   )
   if (access.exitCode !== 0) return result(access)
   const show = target.film
-  const catalog = await engine.run(showEpisodes({ show }), session)
+  const catalog = await engine.run(showEpisodes({ show, whole: true }), session)
   if (catalog.exitCode !== 0) return result(catalog)
   const matches = catalog.output.episodes.filter(
     (e) => e.season === season && e.number === episode,
@@ -5886,14 +6146,15 @@ const castCasas: CastCasas = async (household, person) => {
 
 const castPlay =
   (request: Request, action: string) =>
-  (body: Record<string, unknown>, owner: Owner) =>
+  (body: Record<string, unknown>, owner: Owner, signal = request.signal) =>
     personalPlayback(
       appEngine(),
       action,
       body,
       owner,
       pairing.handoffs,
-      request,
+      // Its body was read, which a copy of the request itself would not allow.
+      new Request(request.url, { headers: request.headers, signal }),
     )
 
 /** Whether a page of this site posted it, and no device. */
@@ -5952,7 +6213,11 @@ export async function serveTv(request: Request, action: string) {
           ? (body) => outcomeOrProof(appEngine(), body)
           : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
-  if (action === 'transmissao') return serveCastSender(request, castCasas)
+  if (action === 'transmissao')
+    return serveCastSender(request, {
+      casas: castCasas,
+      ahead: { place: castPlay(request, 'posicao'), resolve: resolveAhead },
+    })
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') return browserControl(request)
@@ -6498,7 +6763,9 @@ async function browserSeries(
       session,
     ),
   )
-  const entries = catalog.exitCode === 0 ? catalog.output : []
+  const entries = (catalog.exitCode === 0 ? catalog.output : []).filter(
+    ({ item }) => !item?.placeholder,
+  )
   const ids = [...new Set(entries.map((e) => e.film))]
   const tiles = await engine.run(filmTileMeta(ids))
   const films = (tiles.exitCode === 0 ? tiles.output : []).map((tile) => ({
@@ -6803,7 +7070,7 @@ async function householdTitleAction(
     return page.you.showState === undefined
       ? null
       : { kind: 'showState' as const, state: SHOW_STATE_ACTIONS[action] }
-  return selectedTitleAction(page.you.actions, action)
+  return selectedTitleAction(titleActions(page.you), action)
 }
 
 /** Já vi without a Nota, Não vi and its Desfazer, from a card's sheet
@@ -8228,11 +8495,14 @@ async function ownerDownloadScope(
 async function downloadCodes(
   engine: Engine,
   film: string,
+  person: string,
   season: unknown,
   episodeId: unknown,
 ) {
   if (!positive(season)) return new Set([''])
-  const show = await engine.run(showEpisodes({ show: film }))
+  const show = await engine.run(
+    showEpisodes({ show: film, viewer: { person }, whole: true }),
+  )
   if (show.exitCode !== 0) return null
   // The page may be from before the episode got its IMDb id (#4083).
   const current =
@@ -8243,11 +8513,15 @@ async function downloadCodes(
         )
       : undefined
   if (current === null) return null
-  const isAsked = (item: { episode: string; season: number | null }) =>
+  const isAsked = (item: {
+    episode: string
+    season: number | null
+    placeholder?: true
+  }) =>
     current
       ? item.episode === current &&
         (item.season === season || current !== episodeId)
-      : !episodeId && item.season === season
+      : !episodeId && item.season === season && !item.placeholder
   return new Set(
     show.output.episodes.filter(isAsked).flatMap(({ code }) => code || []),
   )
@@ -8285,7 +8559,13 @@ async function sendDownload(
   const { film, season } = body
   if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
     return invalid()
-  const codes = await downloadCodes(engine, film, season, body.episodeId)
+  const codes = await downloadCodes(
+    engine,
+    film,
+    person,
+    season,
+    body.episodeId,
+  )
   if (!codes) return invalid()
   const titles = await engine.run(
     castTitles(household, [person], token, () => new Map([[film, codes]]), ''),
@@ -8310,7 +8590,7 @@ async function sendDownload(
 /** With the addons there is no list of titles to look in: the one asked
  * for counts, and playing it is what finds its source (#3037). */
 async function anyTitle(engine: Engine, film: string) {
-  const show = await engine.run(showEpisodes({ show: film }))
+  const show = await engine.run(showEpisodes({ show: film, whole: true }))
   const episodes = show.exitCode === 0 ? show.output.episodes : []
   const codes = new Set(['', ...episodes.flatMap(({ code }) => code ?? [])])
   return () => new Map([[film, codes]])

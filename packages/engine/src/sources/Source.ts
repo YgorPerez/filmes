@@ -1,3 +1,11 @@
+import {
+  failureKind,
+  Fetch,
+  logServiceFailure,
+  networkReason,
+  NO_CONNECTION,
+  SourceFailure,
+} from './failure.ts'
 import { field, jsonText, list, truthy } from './json.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,7 +33,6 @@ import { SourceCache, type CachedAnswer } from './SourceCache.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { createHash } from 'node:crypto'
 import { ACCESS_REVOKED, type ServiceConnection } from './connected-service.ts'
-import type { ServiceId } from './service-ids.ts'
 
 // An on-demand source: the cache first, then the API, and a warning instead of a failure
 // (`filmes/sob_demanda/fonte.py`). OMDb, Does the Dog Die and TMDB each say how to ask their API; the rules they
@@ -54,19 +61,6 @@ const TIMEOUT = '10 seconds'
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */
 const PAUSE = '2 seconds'
-
-/** The source did not answer as it should: the network, a refused key, a
- * usage limit. Only a transient one is tried again. */
-export class SourceFailure extends Schema.TaggedError<
-  SourceFailure,
-  { readonly brand: unique symbol }
->()('SourceFailure', {
-  /** Shown in the warning: "HTTP 503", "Request limit reached!". */
-  reason: Schema.String,
-  transient: Schema.Boolean,
-  /** Seconds before the next request, when the server rate limits us. */
-  retryAfter: Schema.optionalKey(Schema.Int),
-}) {}
 
 /** What the shared rules need to know about a source. */
 export interface SourceProfile {
@@ -191,15 +185,6 @@ const readRecording = (
     return post ? field(answer, 'response') : read()
   })
 
-/** The `fetch` the sources call: the global one, unless an effect provides another (tests do, so no test reaches the
- * network). Plain `fetch`, not `effect/http`'s HttpClient: that module is flagged unstable, and the lint denies the warning. */
-export const Fetch = Context.Reference<typeof globalThis.fetch>(
-  '@filmes/engine/sources/Fetch',
-  {
-    defaultValue: () => globalThis.fetch,
-  },
-)
-
 /** Whether the sources answer only from what the cache keeps: what it lacks
  * is no answer, with no request and no warning (#3962). */
 export const KeptAnswersOnly = Context.Reference<boolean>(
@@ -210,51 +195,6 @@ export const KeptAnswersOnly = Context.Reference<boolean>(
 const transient = (reason: string) =>
   new SourceFailure({ reason, transient: true })
 
-/** What failed on the way: the deepest cause's message ("connect
- * ECONNREFUSED ..."), as Python shows the `URLError`'s reason. */
-export const networkReason = (error: unknown): string => {
-  let message = String(error)
-  let cause = error
-  while (cause instanceof Error) {
-    message = cause.message
-    cause = cause.cause
-  }
-  return message
-}
-
-/** Why a POST did not reach the source; its cause may quote what it sent. */
-const NO_CONNECTION = 'erro de conexão'
-
-// A rejected connection may include the grant or an address in its message.
-// Keep only known network and store codes, including fetch's nested cause.
-const connectionCodes = new Set([
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ETIMEDOUT',
-  'EACCES',
-  'ENOSPC',
-  'ERR_SQLITE_ERROR',
-])
-
-export const connectionFailure = (error: unknown) => {
-  if (error instanceof Error && error.name === 'TimeoutError')
-    return 'timed out'
-  for (const item of [error, error instanceof Error ? error.cause : null]) {
-    if (
-      item &&
-      typeof item === 'object' &&
-      'code' in item &&
-      typeof item.code === 'string' &&
-      connectionCodes.has(item.code)
-    )
-      return item.code
-  }
-  return NO_CONNECTION
-}
 const NOT_JSON = 'resposta não é JSON'
 
 /** Reads JSON within `TIMEOUT`, with the answer's headers. A 404 has a null
@@ -360,37 +300,6 @@ export const postJson = (
   body: string,
 ) => requestJson(url, { ...headers, 'Content-Type': 'application/json' }, body)
 
-/** What the log may say of a failure: its status, the network's code or that
- * the time ran out. The rest of a reason can quote an address. */
-export const failureKind = ({ reason }: SourceFailure) =>
-  /^(?:HTTP \d{3}(?:\/\d{3})?(?: [a-z_]{1,40})?|timed out|resposta não é JSON)$|\bE[A-Z_]{4,}\b/.exec(
-    reason,
-  )?.[0] ?? 'failed'
-
-// The daily anime map needs no service-specific suffix after an HTTP
-// status. Only known connection codes may come from a longer message.
-export const mapDownloadFailure = (failure: SourceFailure) => {
-  const status = /^HTTP [1-5]\d{2}\b/.exec(failure.reason)
-  if (status) return status[0]
-  const kind = failureKind(failure)
-  return connectionCodes.has(kind) ||
-    kind === 'timed out' ||
-    kind === 'resposta não é JSON'
-    ? kind
-    : 'failed'
-}
-
-/** Logs why a request to a connected service failed: which one, at what, and
- * the kind of the failure, never a title nor a token. */
-export const logServiceFailure = (
-  service: ServiceId,
-  doing: 'read' | 'send',
-  failure: SourceFailure,
-) =>
-  Effect.logWarning(
-    `connected service ${service}: ${doing} failed: ${failure.reason === NO_CONNECTION ? 'no connection' : failureKind(failure)}`,
-  )
-
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
  * A cached answer `current` rejects is asked for again, and serves when the
@@ -467,187 +376,6 @@ export const makeObtain: Effect.Effect<
       )
     })
 })
-
-// Where to watch a film in Brazil (#478): TMDB's `/movie/<id>/watch/providers`, whose data is JustWatch's. Only
-// `results.BR` counts. The offers keep TMDB's kinds (`flatrate` is a subscription, `free`, `ads` free with ads,
-// `rent`, `buy`), each in TMDB's `display_priority` order. The link is the TMDB watch page, which sends to
-// JustWatch: TMDB gives no deep link to the provider. JustWatch's terms ask for `JUSTWATCH_ATTRIBUTION` wherever
-// this shows, beside TMDB's.
-
-export const JUSTWATCH_NAME = 'JustWatch'
-export const JUSTWATCH_ATTRIBUTION = {
-  source: JUSTWATCH_NAME,
-  text: 'Dados de onde assistir: JustWatch.',
-} as const
-
-const LOGOS = 'https://image.tmdb.org/t/p/w92'
-
-export const WATCH_PROVIDER_KINDS = [
-  'flatrate',
-  'free',
-  'ads',
-  'rent',
-  'buy',
-] as const
-
-export type WatchProviderKind = (typeof WATCH_PROVIDER_KINDS)[number]
-
-/** One service that offers the film. */
-export interface WatchProvider {
-  /** TMDB's provider id. */
-  readonly id: number
-  readonly name: string
-  /** The logo's URL, at w92; null when TMDB has none. */
-  readonly logo: string | null
-}
-
-/** Where to watch a film in Brazil. Every kind is there, empty with no
- * offer of it; a film TMDB has with no entry for Brazil has them all
- * empty and no link. */
-export type WatchProviders = {
-  /** TMDB's watch page for Brazil. */
-  readonly link: string | null
-  /** `YYYY-MM-DD`: the day TMDB gave this answer, the cache's (#1175). */
-  readonly checkedOn: string
-} & { readonly [K in WatchProviderKind]: ReadonlyArray<WatchProvider> }
-
-const priority = (offer: unknown) => {
-  const value = field(offer, 'display_priority')
-  return typeof value === 'number' ? value : Number.POSITIVE_INFINITY
-}
-
-/** TMDB's names that are not what the service calls itself in Brazil
- * (#938): one name per service, so "Disney Plus" on one list and
- * "Disney+" on another read the same. Apple TV+ became Apple TV in 2025,
- * which TMDB lists apart from Apple's store under the same name: on the
- * Casa's list the two are one service (`streamingServicesOf`). */
-const SERVICE_NAMES: Readonly<Record<string, string>> = {
-  'Disney Plus': 'Disney+',
-  'Paramount Plus': 'Paramount+',
-  'Star Plus': 'Star+',
-  'Apple TV Plus': 'Apple TV',
-  'Apple TV+': 'Apple TV',
-  'Apple iTunes': 'Apple TV',
-  'Claro tv+': 'Claro TV+',
-  'Google Play Movies': 'Google Play Filmes',
-}
-
-/** The name the service goes by. */
-const serviceName = (tmdb: string) => SERVICE_NAMES[tmdb] ?? tmdb
-
-/** Two names of one service: case and spacing aside. */
-const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')
-
-/** The first of each name, in the order given. */
-const onePerName = <T extends WatchProvider>(
-  providers: ReadonlyArray<T>,
-): T[] =>
-  providers.filter(
-    (provider, i) =>
-      providers.findIndex((p) => nameKey(p.name) === nameKey(provider.name)) ===
-      i,
-  )
-
-const providerOf = (offer: unknown): WatchProvider | undefined => {
-  const id = field(offer, 'provider_id')
-  const name = serviceName(jsonText(field(offer, 'provider_name')))
-  if (!Number.isSafeInteger(id) || name === '') return undefined
-  const logo = jsonText(field(offer, 'logo_path'))
-  return {
-    id: id as number,
-    name,
-    logo: logo.startsWith('/') ? `${LOGOS}${logo}` : null,
-  }
-}
-
-const offersOf = (country: unknown, kind: WatchProviderKind) =>
-  onePerName(
-    [...list(field(country, kind))]
-      .sort((a, b) => priority(a) - priority(b))
-      .map(providerOf)
-      .filter((provider) => provider !== undefined),
-  )
-
-/** The Brazilian offers of a watch/providers answer, fetched on
- * `checkedOn`. */
-export const watchProvidersOf = (
-  body: unknown,
-  checkedOn: string,
-): WatchProviders => {
-  const brazil = field(field(body, 'results'), 'BR')
-  const link = jsonText(field(brazil, 'link'))
-  return {
-    link: link.startsWith('https://') ? link : null,
-    checkedOn,
-    flatrate: offersOf(brazil, 'flatrate'),
-    free: offersOf(brazil, 'free'),
-    ads: offersOf(brazil, 'ads'),
-    rent: offersOf(brazil, 'rent'),
-    buy: offersOf(brazil, 'buy'),
-  }
-}
-
-/** A streaming service of Brazil, as a Casa says it has one (#494). */
-export interface StreamingService extends WatchProvider {
-  /** TMDB's other ids under the same name (#938), the least common
-   * first: one a Casa stored before is this service. */
-  readonly aliases: ReadonlyArray<number>
-}
-
-const brazilPriority = (offer: unknown) => {
-  const value = field(field(offer, 'display_priorities'), 'BR')
-  return typeof value === 'number' ? value : priority(offer)
-}
-
-/** The services of a `/watch/providers/movie?watch_region=BR` answer, the most common in Brazil first (TMDB's Brazilian
- * display priority), each once: the ids under one name are one service, the most common's id with the others as its aliases. */
-export const streamingServicesOf = (
-  body: unknown,
-): ReadonlyArray<StreamingService> => {
-  const all = [...list(field(body, 'results'))]
-    .sort((a, b) => brazilPriority(a) - brazilPriority(b))
-    .map(providerOf)
-    .filter((provider) => provider !== undefined)
-    .filter(
-      (provider, i, all) => all.findIndex((p) => p.id === provider.id) === i,
-    )
-  return onePerName(all).map((service) => ({
-    ...service,
-    aliases: all
-      .filter(
-        (p) => p.id !== service.id && nameKey(p.name) === nameKey(service.name),
-      )
-      .map((p) => p.id),
-  }))
-}
-
-/** The service of `id`, by its own id or an alias. */
-export const serviceWithId = <T extends StreamingService>(
-  services: ReadonlyArray<T>,
-  id: number,
-): T | undefined => services.find((s) => s.id === id || s.aliases.includes(id))
-
-/** The ids that are the same service as each of `ids` (#1186): its own id
- * and its aliases, so Apple's store (2) is the Apple TV (350) asked. An id
- * no service has stays as it is. */
-export const sameServiceIds = (
-  services: ReadonlyArray<StreamingService>,
-  ids: ReadonlySet<number>,
-): ReadonlySet<number> =>
-  new Set(
-    [...ids].flatMap((id) => {
-      const service = serviceWithId(services, id)
-      return service === undefined ? [id] : [id, service.id, ...service.aliases]
-    }),
-  )
-
-/** All the TMDB ids of the service a Casa stored as `id` (#1696); without
- * TMDB's list of services (`known` null), just `id`. */
-export const serviceIds = (
-  known: ReadonlyArray<StreamingService> | null,
-  id: number,
-): ReadonlySet<number> =>
-  known === null ? new Set([id]) : sameServiceIds(known, new Set([id]))
 
 // OMDb: the `Rated` field, for the child Restrição when no local source has an age rating
 // (`filmes/sob_demanda/omdb.py`), and the critics' score (Rotten Tomatoes, Metacritic) of the same answer (#282).

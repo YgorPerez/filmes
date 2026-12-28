@@ -18,7 +18,7 @@ import {
   useAnime,
 } from '../../../packages/engine/test/anime-shows.ts'
 import { mappedScene } from '../../../packages/engine/test/imports/anime-scene.ts'
-import { LOGIN } from '../../../packages/engine/test/sources/kitsu-site.ts'
+import { KitsuSite } from '../../../packages/engine/test/sources/kitsu-site.ts'
 import { appOver, ORIGIN } from '../../test/service-app'
 import { appEngine, syncServicesOf } from './engine'
 import { runAccountDeletion } from './push'
@@ -77,8 +77,8 @@ test('she connects Kitsu with a password that stays nowhere, and leaves it', asy
           readFileSync(join(one.parentPath, one.name)).toString('latin1'),
         ),
     ].join('\n')
-    return [...TRACES, LOGIN, kitsu.token, kitsu.refresh].filter((one) =>
-      texts.includes(one),
+    return [...TRACES, KitsuSite.login, kitsu.token, kitsu.refresh].filter(
+      (one) => texts.includes(one),
     )
   }
   kitsu
@@ -88,7 +88,10 @@ test('she connects Kitsu with a password that stays nowhere, and leaves it', asy
   expect(await view('kitsu')).toMatchObject({ connected: false, titles: 0 })
   // With no yes, or no password, nothing goes there.
   expect(
-    await post('/kitsu/conectar', { usuario: LOGIN, senha: PASSWORD }),
+    await post('/kitsu/conectar', {
+      usuario: KitsuSite.login,
+      senha: PASSWORD,
+    }),
   ).toBe(page('consentimento'))
   expect(await post('/kitsu/conectar', { consentir: 'sim' })).toBe(
     page('dados'),
@@ -118,7 +121,11 @@ test('she connects Kitsu with a password that stays nowhere, and leaves it', asy
   expect(kitsu.logins).toHaveLength(4)
   expect(kitsu.logins.at(-1)).toEqual({
     path: 'token',
-    body: { grant_type: 'password', username: LOGIN, password: PASSWORD },
+    body: {
+      grant_type: 'password',
+      username: KitsuSite.login,
+      password: PASSWORD,
+    },
   })
   // The first sync ran as she came back.
   await vi.waitFor(async () =>

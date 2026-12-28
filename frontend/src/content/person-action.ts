@@ -12,7 +12,8 @@ import {
 } from './reaction-search'
 import { EPISODE } from './show-search'
 import { personPath, titlePath } from './paths'
-import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
+import type { FilmActionInput } from '#/content/gallery'
+import type { ShowActionInput } from '#/content/show-action'
 import type { HistoryInput } from './lists'
 import type { ReactionsInput } from '#/content/reactions'
 

@@ -109,7 +109,7 @@ const live = async (seed: number, all: ReturnType<typeof useTrakt>) => {
   let syncing = false
   Object.assign(all.site, {
     fetch: (async (input, init) => {
-      const { site } = account
+      const site: TraktSite = account.site
       const before = new Map(site.plays.map((play) => [play.id, play]))
       try {
         return await (site === all.site ? first : site.fetch)(input, init)

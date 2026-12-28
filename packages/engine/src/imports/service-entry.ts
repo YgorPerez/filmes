@@ -334,7 +334,7 @@ const isStill = ({ seen }: Taken, change: ServiceChange) => {
  * each entry of her list there that was placed on it. */
 export type Names = readonly ServiceTitle[]
 
-export const isOne = (title: ServiceTitle, names: Names) =>
+const isOne = (title: ServiceTitle, names: Names) =>
   names.some((name) => shares(title, name))
 
 /** Whether the read has anything of the title. */

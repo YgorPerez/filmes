@@ -7,17 +7,17 @@ import {
   PART_WORDS,
   type Part,
 } from '@filmes/finder/show-parts'
-import { showActionSubmit } from '#/content/gallery'
+import { showActionSubmit } from '#/content/show-action'
 import { PART_ACTIONS, SHOW_MARK_PATH } from '#/content/person-action'
 import { shortDate } from './dates'
 import { Button } from './ds/button'
 import { OptionsSheet } from './ds/card-menu'
+import { ratingNow } from '@filmes/finder/stars'
 import { FoldRow } from './ds/fold-row'
 import { StarScale } from './ds/star-scale'
 import { Stars } from './ds/stars'
 import { MarkAction } from './episode-menu'
 import { useEpisodeSubmit } from './episode-submit'
-import { FILM_ACTIONS } from './film-declared'
 import { usePageClient } from './page-client'
 import { ValidatedForm } from './post-form'
 import { personTarget } from './show-form'
@@ -203,7 +203,7 @@ function PartRating({ part, show, person }: PartProps) {
           <StarScale
             label={
               rating
-                ? FILM_ACTIONS.ratingNow(rating.value, shortDate(rating.date))
+                ? ratingNow(rating.value, shortDate(rating.date))
                 : PART_WORDS.yourRating
             }
             submit="nota"

@@ -46,7 +46,10 @@ import {
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import { sameServiceIds, type WatchProviders } from '../sources/Source.ts'
+import {
+  sameServiceIds,
+  type WatchProviders,
+} from '../sources/watch-providers.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import { ANIME_SQL } from './title-kind.ts'

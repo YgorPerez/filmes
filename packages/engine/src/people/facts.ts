@@ -35,7 +35,7 @@ import {
   type PyValue,
   casefold,
 } from '../compat/text.ts'
-import { hasServiceList, ownRatings } from '../imports/service-list.ts'
+import { finderRatings, hasServiceList } from '../imports/service-list.ts'
 import { reloadPersonSimkl } from '../imports/backups.ts'
 import { syncEpisodes } from '../episodes/facts.ts'
 import {
@@ -608,13 +608,13 @@ export const syncPerson = (
   Effect.gen(function* () {
     yield* createMissingTables(db)
     const before = (yield* hasServiceList(person.slug))
-      ? yield* ownRatings(db, person.slug)
+      ? yield* finderRatings(db, person.slug)
       : null
     yield* deleteRows(db, person.slug)
     yield* loadPerson(db, person)
     // A Finder Nota can displace a connected rating or give it back.
     if (before !== null) {
-      const after = yield* ownRatings(db, person.slug)
+      const after = yield* finderRatings(db, person.slug)
       if (
         before.size !== after.size ||
         [...before].some((title) => !after.has(title))

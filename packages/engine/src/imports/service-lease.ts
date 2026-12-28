@@ -15,7 +15,7 @@ import {
   failureKind,
   logServiceFailure,
   SourceFailure,
-} from '../sources/Source.ts'
+} from '../sources/failure.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import { LEASE_MS } from './service-agreement.ts'
 
@@ -67,7 +67,7 @@ export const NOTHING: SyncRecord = {
   failure: null,
 }
 
-export interface Account {
+export interface LeasedAccount {
   readonly service: LiveService
   readonly lease: string | undefined
   readonly previous: SyncRecord
@@ -136,7 +136,7 @@ export const saveWith = Effect.fnUntraced(function* <
   R = never,
 >(
   slug: string,
-  { service, lease }: Pick<Account, 'service' | 'lease'>,
+  { service, lease }: Pick<LeasedAccount, 'service' | 'lease'>,
   record: SyncRecord,
   data: Change<A, E, R> | null,
 ) {
@@ -227,7 +227,7 @@ export const claim = Effect.fnUntraced(function* (
 /** Whether it was kept and the run may go on. */
 export const saveResult = <A = never, E = never, R = never>(
   slug: string,
-  account: Account,
+  account: LeasedAccount,
   record: SyncRecord,
   data: Change<A, E, R> | null,
 ) =>
@@ -238,7 +238,7 @@ export const saveResult = <A = never, E = never, R = never>(
 
 export const failed = Effect.fnUntraced(function* (
   slug: string,
-  account: Account,
+  account: LeasedAccount,
   doing: 'send' | 'read',
   failure: SourceFailure,
 ) {

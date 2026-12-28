@@ -1,4 +1,5 @@
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
+import type { LastAired } from '@filmes/finder/not-aired'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
@@ -50,6 +51,7 @@ import {
   type Playing,
 } from './player'
 import { Proof } from './proof'
+import { CONTEXT, playId, playRequest } from './request'
 import type { Asking, Profile } from './site'
 import {
   type Episode,
@@ -67,8 +69,9 @@ import { wait } from './wait'
 type Now =
   /** `tried`: the files that did not open. */
   | { at: 'loading'; tried: number; camera?: true; preparing?: true }
-  /** Whether another language than hers plays (#3940). */
-  | { at: 'ask'; asks: AskedLanguage }
+  /** Whether another language than hers plays (#3940), or the `last` Episódio
+   * that aired in the place of one that has not (#4920). */
+  | { at: 'ask'; asks: AskedLanguage; last?: LastAired }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
   /** `camera`: it was recorded in a cinema. */
@@ -98,6 +101,9 @@ type Given = {
   sources?: Listing
   /** With none, the site is asked. */
   named?: Named
+  /** The id of its first play, by which the server knows what it already
+   * looks for (#4334). */
+  play?: string
   /** The view or the player is another. */
   changed: () => void
   /** The next episode took the place of this one. */
@@ -119,13 +125,6 @@ const AGAIN_MS = [0, 2000, 5000]
 const PREPARING_MS = 10_000
 const PREPARING_TIMES = 12
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
-
-const CONTEXT = { device: 'tv', network: 'unknown' }
-/** `crypto.randomUUID` came after these browsers. */
-const playId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('')
 
 type Told = {
   film: string
@@ -166,6 +165,7 @@ export class Viewing {
   private readonly _who: { household: string; attendees: string[] }
   private _title: TvTitle
   private _called: Named | undefined
+  private _playId: string | undefined
   private _view: View = { at: 'loading', tried: 0 }
   private _resumeAt = 0
   private _place: Place | undefined
@@ -219,6 +219,7 @@ export class Viewing {
     this._casting = given.kind === 'chromecast'
     this._title = given.title
     this._called = given.named
+    this._playId = given.play
     this._proof = new Proof(given.ask, given.kind)
     const { household, profile } = given
     this._who = { household, attendees: [profile.person] }
@@ -472,39 +473,22 @@ export class Viewing {
   }
   private _request(capabilities: object) {
     const { person, playbackProfile: tastes } = this._given.profile
-    const { preferredAudioLanguage: first, audioLanguages = [] } = tastes
-    const code = this._accepted?.code
-    // Any other plays: no list, and hers goes behind.
-    const any = this._accepted !== undefined && !code
+    const play = this._playId ?? playId()
+    // Another opening of the title is another play.
+    this._playId = undefined
     return {
-      ...this._who,
-      ...this._named(),
-      chooser: person,
-      browser: true,
-      sources: true,
-      ...(this._title.episodeId === undefined
-        ? { title: true, details: true }
-        : { successor: true }),
-      audio: code || first,
-      fallback: tastes.fallbackAudioLanguage,
-      acceptedAudio:
-        tastes.onlyAudioLanguages && !any
-          ? (code ? [code] : []).concat(audioLanguages)
-          : undefined,
-      avoidAudio: any ? first : undefined,
-      maxResolution: tastes.maxResolution,
+      ...playRequest({
+        household: this._who.household,
+        person,
+        title: this._title,
+        tastes,
+        accepted: this._accepted,
+        capabilities,
+        resumed: this._resumed(),
+        play,
+      }),
       restricted: this._blocked,
       observed: this._observed(),
-      // With nothing observed, the server still counts the resume (#4962).
-      resumed: this._resumed(),
-      pickedQuality: false,
-      play: playId(),
-      context: CONTEXT,
-      capabilities: {
-        ...capabilities,
-        convertLinks: true,
-        skipUnplayable: true,
-      },
     }
   }
   /** The files from the next one on, until one opens at `position`. */
@@ -528,7 +512,13 @@ export class Viewing {
     }
   }
   private _offer(next: NoSource, position: number) {
-    const { asks } = next
+    const { asks, notAired: { message = '', last } = {} } = next
+    if (!asks && last)
+      return this._show({
+        at: 'ask',
+        asks: { message, languages: [last] },
+        last,
+      })
     if (!asks) return this._given.over(next)
     // The language she takes goes on from here.
     this._title = { ...this._title, position }
@@ -614,6 +604,7 @@ export class Viewing {
   choose = (label: string) => {
     const view = this._view
     if (view.at !== 'ask') return
+    if (view.last) return void this._goOn(view.last)
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
@@ -1159,7 +1150,10 @@ export class Viewing {
     const view = this._view
     if (view.at === 'loading') return 'loading'
     if (view.at === 'ask')
-      return { choices: view.asks.languages.map(({ label }) => label) }
+      return {
+        choices: view.asks.languages.map(({ label }) => label),
+        pick: view.asks.message,
+      }
     return {
       ...this.now(),
       hasNext: this._next() !== undefined,

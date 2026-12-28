@@ -52,7 +52,8 @@ test('what she has here goes to Trakt once, and what is there never goes again',
 test.each(['before', 'after', 'late'] as const)(
   'a send whose answer was lost (%s it got there) leaves one play',
   async (loses) => {
-    const { site, sync, sees, later } = useTrakt()
+    const { sync, sees, later, ...scene } = useTrakt()
+    const site: TraktSite = scene.site
     await sync()
     await sees(FILM)
     site.loses = loses

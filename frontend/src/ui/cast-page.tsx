@@ -50,7 +50,7 @@ function whatPlays(page: FilmPage, title: TvTitle) {
       sent: { film, details } as Sent,
       household: playbackPosition?.household,
     }
-  const code = page.seasons
+  const code = [...page.seasons, ...(page.placeholders ?? [])]
     .flatMap(({ episodes }) => episodes)
     .find((each) => each.episode === episodeId)?.code
   return {

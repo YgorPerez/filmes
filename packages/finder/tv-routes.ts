@@ -128,6 +128,26 @@ export const ROUTES: Record<string, Step[]> = {
     { kind: 'ok', key: 'select', ...page },
     { kind: 'back', key: 'back', ...page },
   ],
+  // A second key 60 ms after an arrow, before the card opens (#5023): OK, an
+  // arrow back, and one to another shelf. Then Ver todos by a tap and back.
+  'shelf-moving': [
+    ...toHome,
+    { setup: Array<KeyName>(6).fill('down'), pause: 2500 },
+    ...(['right', 'left'] as const).flatMap((key): Step[] => [
+      { setup: [key], pause: 15 },
+      { kind: 'ok-moving', key: 'select', ...page },
+      { kind: 'back', key: 'back', ...page },
+    ]),
+    { setup: ['right'], pause: 15 },
+    { kind: 'turn-moving', key: 'left' },
+    { setup: ['right'], pause: 15 },
+    { kind: 'down-moving', key: 'down', ...page },
+    { kind: 'up', key: 'up', ...page },
+    { kind: 'hold-right', hold: 'right', ms: 3500, ...page },
+    { kind: 'from-end', key: 'left', ...page },
+    { kind: 'to-end', key: 'right', ...page },
+    { kind: 'from-end', key: 'left', ...page },
+  ],
   launch: [...launchCycle, ...launchCycle],
   menu: [
     ...toHome,

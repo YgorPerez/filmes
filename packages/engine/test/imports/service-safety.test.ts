@@ -61,11 +61,11 @@ const bothServices = async (
   readOnly = false,
 ) => {
   const { scene, simkl } = await mappedScene(mapped, ranged)
-  const site = new SimklSite().install()
+  const site: SimklSite = new SimklSite().install()
   site.applies = true
   site.datesUndated = true
   const { connection } = new SimklLogins(site, person)
-  const kitsu = new FakeService({
+  const kitsu: FakeService = new FakeService({
     id: 'kitsu',
     sinceCursor: false,
     oneEntry,

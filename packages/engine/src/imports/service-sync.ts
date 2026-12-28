@@ -32,12 +32,12 @@ import {
   SERVICE_NAMES,
   type ServiceId,
 } from '../sources/service-ids.ts'
+import { type Transport } from '../sources/Source.ts'
 import {
   failureKind,
   logServiceFailure,
   SourceFailure,
-  type Transport,
-} from '../sources/Source.ts'
+} from '../sources/failure.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -78,7 +78,7 @@ import {
   byTitle,
   dayOf,
   reloadListFacts,
-  ownRatings,
+  finderRatings,
   readServiceList,
   readUnmatched,
   showStanding,
@@ -1270,7 +1270,7 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
         ? 0
         : yield* (yield* Sqlite).read((db) =>
             Effect.map(
-              ownRatings(db, person.slug),
+              finderRatings(db, person.slug),
               (own) =>
                 list.filter(
                   (entry) =>

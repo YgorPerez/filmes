@@ -1,9 +1,15 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
-import type { TvFrame, TvReply, TvTitle } from '@filmes/finder/live'
+import {
+  sameTitle,
+  type TvFrame,
+  type TvReply,
+  type TvTitle,
+} from '@filmes/finder/live'
 import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
-import { CAST_CAPABILITIES, CAST_HEIGHT, castPlays } from './cast-files'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import type { Player } from './player'
+import { castHeight } from './request'
 import { asker, askingBy, type Answer, type Casa } from './site'
 import { Stage } from './stage'
 import type { Named } from './viewing'
@@ -22,12 +28,12 @@ export type CastReceiver = {
   stop: () => void
   addCustomMessageListener: (
     channel: string,
-    heard: (event: { data: unknown }) => void,
+    heard: (event: { data: unknown; senderId?: string }) => void,
   ) => void
   /** With no sender named, to all of them. */
   sendCustomMessage: (
     channel: string,
-    sender: undefined,
+    sender: string | undefined,
     message: object,
   ) => void
   addEventListener: (type: string, heard: () => void) => void
@@ -62,7 +68,9 @@ const LAST_PLACE_MS = 5000
 const ENDED = 'A transmissão terminou. No Finder, transmita o título de novo.'
 const WORDS = { unauthorized: ENDED, unknown: ENDED }
 
-type Sent = TvTitle & { code?: string; named?: Named }
+/** `replace`: whether its sender said yes to replacing what is on (#4921). A
+ * page from before asked too, and does not say it. */
+type Sent = TvTitle & { code?: string; named?: Named; replace?: boolean }
 type Show = {
   casting: (opening?: boolean) => void
   stage: (shown: ReturnType<Stage['shown']>) => void
@@ -82,11 +90,8 @@ type Given = {
 /** The title is resolved for this device, whatever the profile asks for. */
 function forDevice(casa: Casa) {
   // This grant is fresh JSON, owned only by this receiver.
-  for (const { playbackProfile } of casa.profiles) {
-    const height = playbackProfile.maxResolution
-    if (!(height > 0 && height <= CAST_HEIGHT))
-      playbackProfile.maxResolution = CAST_HEIGHT
-  }
+  for (const { playbackProfile } of casa.profiles)
+    playbackProfile.maxResolution = castHeight(playbackProfile.maxResolution)
   return casa
 }
 
@@ -113,6 +118,11 @@ export function castTv({
   let screen: TvFrame | undefined
   /** One title at a time, each with its own grant. */
   let turn: Promise<void> = Promise.resolve()
+  /** The last title sent, while it has the TV: whose it is, and whether it is
+   * still on its way to the stage. */
+  let holder: { sent: Sent; sender?: string; coming: boolean } | undefined
+  /** Calls off the code of a title that gave its place meanwhile. */
+  let claiming: AbortController | undefined
   let idle: ReturnType<typeof setTimeout> | undefined
 
   function say(frames: TvFrame[]) {
@@ -121,14 +131,17 @@ export function castTv({
       const said: TvFrame = empty ? nothing() : each
       if (!TOLD.includes(said.type)) continue
       remember(said)
-      context.sendCustomMessage(CAST_CHANNEL, undefined, said)
+      // The other senders did not ask.
+      tell(said, said.type === 'title' ? holder?.sender : undefined)
     }
   }
+  const tell = (message: object, sender?: string) =>
+    context.sendCustomMessage(CAST_CHANNEL, sender, message)
   /** Invitations are answered once. A reconnect replays the screen and playback. */
   function remember(said: TvFrame) {
     if (said.type === 'state') generation = said.generation
     if (said.type === 'idle' && said.loading) {
-      const { choices: _, ...loading } = said.loading
+      const { choices: _, pick: __, ...loading } = said.loading
       lastTitle = loading
     }
     if (said.type === 'screen') screen = said
@@ -147,6 +160,7 @@ export function castTv({
       { type: 'title', controller: SENDER, answer: 'declined' },
       { type: 'idle' },
     ])
+    holder = undefined
   }
 
   function rest(playing: boolean) {
@@ -189,31 +203,43 @@ export function castTv({
     context.stop()
   }
 
-  async function play({ code, named, ...title }: Sent) {
+  async function play(mine: NonNullable<typeof holder>) {
+    if (holder !== mine) return
+    const { code, named, replace: _, ...title } = mine.sent
     show.casting(true)
     rest(true)
     await leave()
+    if (holder !== mine) return
+    claiming = new AbortController()
     const answer = await grant('receber', {
       body: {
         code,
         film: title.episodeId === undefined ? title.film : undefined,
       },
+      cancel: claiming,
     })
+    if (holder !== mine) return
+    mine.coming = false
     if (!answer || answer.status !== 200) {
       console.warn('Cast: code', answer ? answer.status : 'no answer')
       return refuse()
     }
-    const granted = answer.body as Casa & { place?: Answer }
+    const granted = answer.body as Casa & { place?: Answer; play?: string }
     const casa = forDevice(granted)
     const tv = receiver(casa.household, Date.now, generation)
-    on = { stage: staged(casa, tv, named, granted.place), tv }
+    on = { stage: staged(granted, tv, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     hear({ type: 'opened', id: CAST_RECEIVER, remotes })
     const [{ person }] = casa.profiles as [Casa['profiles'][number]]
     hear({ ...title, type: 'title', chooser: person, controller: SENDER })
   }
-  function staged(casa: Casa, tv: Receiver, named?: Named, place?: Answer) {
+  function staged(
+    { place, play: first, ...casa }: Casa & { place?: Answer; play?: string },
+    tv: Receiver,
+    named?: Named,
+  ) {
     return new Stage({
+      play: first,
       openings,
       receiver: tv,
       say,
@@ -250,15 +276,39 @@ export function castTv({
     if (screen) say([screen])
     if (!on?.stage.report()) say([frame])
   }
-  function heard(data: unknown) {
+  /** Whether a title is on, or on its way. One that ended, or did not open,
+   * gives its place to nobody. */
+  const holds = () =>
+    holder?.coming === true || on?.stage.shown().view !== undefined
+  function take(sent: Sent, sender?: string) {
+    const old = holds() ? holder : undefined
+    if (old && sent.replace === false)
+      return tell({ type: 'title', controller: SENDER, answer: 'busy' }, sender)
+    if (old) gavePlace(old, sent, sender)
+    const mine = { sent, sender, coming: true }
+    holder = mine
+    claiming?.abort()
+    turn = turn.then(() => play(mine))
+  }
+  /** Whoever sent the old title hears that another took its place. */
+  function gavePlace(
+    { sent: old, sender: whose }: NonNullable<typeof holder>,
+    next: Sent,
+    sender?: string,
+  ) {
+    if (whose === sender && sameTitle(old, next)) return
+    const { code: _, named: __, position: ___, replace: ____, ...title } = old
+    tell({ ...title, type: 'replaced' }, whose)
+  }
+  function heard(data: unknown, sender?: string) {
     const message = data as { type: string }
     if (message.type === 'hello') return replay()
-    if (message.type === 'title') {
-      const sent = message as unknown as Sent
-      turn = turn.then(() => play(sent))
-    } else if (HEARD.includes(message.type)) hear(message as TvReply)
+    if (message.type === 'title') take(message as unknown as Sent, sender)
+    else if (HEARD.includes(message.type)) hear(message as TvReply)
   }
-  context.addCustomMessageListener(CAST_CHANNEL, ({ data }) => heard(data))
+  context.addCustomMessageListener(CAST_CHANNEL, ({ data, senderId }) =>
+    heard(data, senderId),
+  )
   // A site that came back, as after a reload, hears where it is.
   context.addEventListener('senderconnected', replay)
   context.addEventListener('shutdown', () => void leave())

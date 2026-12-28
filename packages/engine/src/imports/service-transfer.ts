@@ -60,7 +60,7 @@ import {
   readUnmatched,
   without,
 } from './service-list.ts'
-import { logServiceFailure } from '../sources/Source.ts'
+import { logServiceFailure } from '../sources/failure.ts'
 import { hasLeft } from './mal-record.ts'
 import { sendEntries } from './mal-send.ts'
 import {
@@ -69,7 +69,7 @@ import {
   oneWrite,
   promised,
   saveResult,
-  type Account,
+  type LeasedAccount,
 } from './service-lease.ts'
 import { pick } from './service-facts.ts'
 import { hadOn } from './service-had.ts'
@@ -497,7 +497,7 @@ interface Again {
  * this run (`service-entry.ts`). */
 const entriesGoing = Effect.fnUntraced(function* (
   person: Person,
-  { service, lease }: Account,
+  { service, lease }: LeasedAccount,
   due: readonly Due[],
   is: Known,
   read: ServiceRead | null,
@@ -840,7 +840,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   }
   const store = yield* DataStore
   const commit = { author: ENGINE_AUTHOR, message: 'sync services ' + slug }
-  const accounts: Account[] = []
+  const accounts: LeasedAccount[] = []
   const now = yield* Clock.currentTimeMillis
   const asked = input.asked || input.changed || false
   for (const service of services) {
@@ -912,7 +912,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     }),
   }
   const prior: [ServiceId, PlacedEntry][] = []
-  const ready: Account[] = []
+  const ready: LeasedAccount[] = []
   /** What each service told in this run. */
   const told = new Map<ServiceId, ServiceRead>()
   /** Of the withheld, the ones the service told and the Finder does not show:

@@ -11,8 +11,6 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
 
-private val DEFAULT_LOOK = SubtitleAppearance()
-
 /** A recurring miss of the 30 fps drawing deadline or a burst of video drops.
  * Ignore the decoder history before this track and isolated slow font/scene changes. */
 internal class StyledBudget {
@@ -30,7 +28,7 @@ internal class StyledBudget {
 }
 
 /** Keep the authored drawing over the picture. Media3's transcript stays live underneath
- * for speech synchronization, custom dialogue appearance and a lossless switch to plain text. */
+ * for speech synchronization, the dialogue in her look and a lossless switch to plain text. */
 internal class StyledOverlay(
     private val root: PlayerView,
     private val media: ExoPlayer,
@@ -46,7 +44,6 @@ internal class StyledOverlay(
     private var failed = false
     private var images = emptyList<Ink>()
     private var lastTime = -1L
-    private var lastLook = false
     private var lastWidth = 0
     private var lastHeight = 0
     private var budget = StyledBudget()
@@ -102,15 +99,13 @@ internal class StyledOverlay(
         if (pending || width <= 0 || height <= 0) return
         val delayed = media.currentPosition - playback.subtitleDelayMs
         val time = playback.fit?.let { ((delayed - it.offset) / it.ratio).toLong() } ?: delayed
-        val custom = playback.appearance != DEFAULT_LOOK || playback.captionRoom != null
         val factor = maxOf(1f, width / 1920f, height / 1080f)
         val w = (width / factor).toInt()
         val h = (height / factor).toInt()
-        if (lastTime == time && lastLook == custom && lastWidth == w && lastHeight == h && scale == factor) return
+        if (lastTime == time && lastWidth == w && lastHeight == h && scale == factor) return
         lastWidth = w
         lastHeight = h
         lastTime = time
-        lastLook = custom
         val counts = media.videoDecoderCounters
         counts?.ensureUpdated()
         val dropped = counts?.droppedBufferCount ?: 0
@@ -126,7 +121,7 @@ internal class StyledOverlay(
                 }
                 val engine = renderer ?: StyledRenderer(file).also { renderer = it }
                 val start = System.nanoTime()
-                val drawn = engine.frame(script, time, custom, w, h)
+                val drawn = engine.frame(script, time, w, h)
                 check(!cost.tooHeavy(start / 1_000_000, dropped, (System.nanoTime() - start) / 1_000_000)) { "ass_too_slow" }
                 drawn
             }

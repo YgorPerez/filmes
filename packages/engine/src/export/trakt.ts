@@ -20,7 +20,6 @@ import { field } from '../sources/json.ts'
 import {
   type Transport,
   guardTraktSend,
-  logServiceFailure,
   readOwnTraktFilms,
   TRAKT_REVOKED,
   TRAKT_UNSURE,
@@ -30,6 +29,7 @@ import {
   writeTrakt,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { logServiceFailure } from '../sources/failure.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 

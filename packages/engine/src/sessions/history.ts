@@ -21,7 +21,6 @@ import { field } from '../sources/json.ts'
 import {
   guardTraktSend,
   readOwnTraktFilms,
-  SourceFailure,
   TRAKT_REVOKED,
   TraktAccess,
   type TraktConnection,
@@ -30,6 +29,7 @@ import {
   traktTimestamp as timestamp,
   writeTrakt,
 } from '../sources/Source.ts'
+import { SourceFailure } from '../sources/failure.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import {
   DELETED_NAME,

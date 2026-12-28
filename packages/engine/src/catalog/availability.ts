@@ -60,12 +60,15 @@ import {
   type Topic,
   type Topics,
   type TopicState,
+} from '../sources/Source.ts'
+import {
   JUSTWATCH_ATTRIBUTION,
   type WatchProvider,
   type WatchProviders,
-} from '../sources/Source.ts'
+} from '../sources/watch-providers.ts'
 import { resolvePerson } from '../people/people.ts'
-import { timedPart, type EngineServices } from '../runtime/Engine.ts'
+import { type EngineServices } from '../runtime/Engine.ts'
+import { timedPart } from '../runtime/timing.ts'
 import { FILTER_KINDS, passesServices, withAliases } from './list-filters.ts'
 import {
   keepsKind,

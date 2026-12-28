@@ -134,6 +134,10 @@ const WAYS = {
     'cancelFriendInvite',
     'readInviter',
     'acceptOpenedInvite',
+    // content/calendar.ts
+    'readCalendar',
+    // content/show-action.ts
+    'showActionMutation',
     // content/gallery.ts
     'readGallery',
     'readExploreLanding',
@@ -147,10 +151,8 @@ const WAYS = {
     'readOwnerSagaCards',
     'readOwnerSagaFilms',
     'readReleases',
-    'readCalendar',
     'filmActionMutation',
     'nominateFromGalleryMutation',
-    'showActionMutation',
     // content/household-collection.ts
     'readHouseholdSeen',
     'readHouseholdShows',
@@ -362,6 +364,7 @@ const WAYS = {
     'GET /tv',
     'GET /receptor',
     '/saude',
+    '/abrir-na-tv',
     '/apk',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',

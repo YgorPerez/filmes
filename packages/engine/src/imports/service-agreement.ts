@@ -67,7 +67,7 @@ export type Try = typeof Try.Type
 /** How the Finder knows a viewing of hers, where each one counts: by its
  * number; as it went out, by its date; or, with no day, by the year the title
  * came out and when it went. `service-plays.ts` says what it is for. */
-export const KnownPlay = Schema.Union([
+const KnownPlay = Schema.Union([
   Schema.Struct({ id: Schema.String }),
   Schema.Struct({ at: Schema.String }),
   Schema.Struct({ released: Schema.Int, time: Schema.Finite }),

@@ -82,12 +82,11 @@ const only = (query: URLSearchParams | undefined, row: Row): Row => {
   }
 }
 
-/** Her name there, as she logs in. */
-export const LOGIN = 'vera@kitsu.test'
-
 const JSON_API = 'application/vnd.api+json'
 
 export class KitsuSite {
+  /** Her name there, as she logs in. */
+  static readonly login = 'vera@kitsu.test'
   /** Each question, by its path and query. */
   readonly asked: string[] = []
   readonly written: Written[] = []
@@ -99,7 +98,7 @@ export class KitsuSite {
   onRequest: ((method: string, path: string) => void) | null = null
   token = 'kitsu_at_1'
   account = 4200
-  /** Her password there; her name is `LOGIN`. */
+  /** Her password there; her name is `login`. */
   password = 'right'
   refresh = 'kitsu_rt_1'
   /** Each login, renewal and revocation, by what was in it. */
@@ -172,13 +171,6 @@ export class KitsuSite {
   remove(anime: number) {
     const has = this.of(anime)
     if (has) this.library.delete(has.id)
-  }
-
-  /** She has another account there, with a list of its own. */
-  switchTo(account: number) {
-    this.account = account
-    this.library.clear()
-    return this
   }
 
   /** A save, by the callbacks of `library_entry.rb`; null when it refuses. */
@@ -402,7 +394,7 @@ export class KitsuSite {
       this.renew()
     else if (
       body.grant_type !== 'password' ||
-      body.username !== LOGIN ||
+      body.username !== KitsuSite.login ||
       body.password !== this.password
     )
       return Response.json({ error: 'invalid_grant' }, { status: 400 })

@@ -34,7 +34,8 @@ import {
 } from '../runtime/EngineError.ts'
 import { cachedWithAiring } from '../catalog/episode-calendar.ts'
 import { Run, Owner, AccountAccess } from '../runtime/Run.ts'
-import { Timing, timedPart, type EngineServices } from '../runtime/Engine.ts'
+import { type EngineServices } from '../runtime/Engine.ts'
+import { Timing, timedPart } from '../runtime/timing.ts'
 import {
   filmSections,
   showSection,

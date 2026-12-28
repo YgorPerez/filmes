@@ -13,6 +13,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { episodeId, nameOf } from '../episodes/added.ts'
 import { KeptAnswersOnly } from '../sources/Source.ts'
 import { originalOf, seasonDetails } from './same-work.ts'
+import { refreshListedSeasons } from './season-places.ts'
 
 // The name every screen says of an episode (#3790): TMDB in Portuguese, then the IMDb original, then English, and the
 // code stands alone. The Catálogo has the IMDb's, which may be in any language: it only stands in for the one TMDB
@@ -379,10 +380,13 @@ export const nameEpisodes = Effect.fnUntraced(function* (
         episodes.some(({ name }) => name === null),
     )
     .toSorted(([a], [b]) => Number(b === first) - Number(a === first))
+  let unlisted = false
   for (const [season, episodes] of seasons) {
-    const { failure } = yield* readSeason(show, season, episodes)
+    const { details, failure } = yield* readSeason(show, season, episodes)
     if (failure && failure !== EMPTIED) return
+    unlisted ||= !details?.size
   }
+  if (unlisted) yield* refreshListedSeasons(show)
 })
 
 /** Reads ahead the names of the shows someone watches, so Continuar assistindo and the player have them after a

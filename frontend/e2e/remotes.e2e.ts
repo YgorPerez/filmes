@@ -736,6 +736,56 @@ test('an older TV starts where the server knows, and one that closes leaves the 
   await expect(now.getByRole('button', { name: 'Ver na TV' })).toHaveCount(0)
 })
 
+test('a title takes the place of one the TV still opens, and the tab that sent that one says so (#4921)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  await openTv(tv, ['place', 'replace'])
+  tv.send({ type: 'screen', at: 'app' })
+  await controlledFromSite(tv, page)
+  tv.send({ type: 'idle' })
+  await page.goto('/filme/tt9000102')
+  await page.getByRole('button', { name: 'Assistir na TV' }).click()
+  const first = await heard(tv)
+  expect(first).toMatchObject({ type: 'title', film: 'tt9000102' })
+  expect(first).not.toHaveProperty('replace')
+  tv.send({ type: 'title', controller: first.controller, answer: 'opening' })
+  await expect(
+    page.getByRole('application', { name: 'Setas e OK da TV' }),
+  ).toBeVisible()
+  tv.send({ type: 'viewing', attendees: ['bruno'] })
+  tv.send({ type: 'screen', at: 'player' })
+  const opening = { type: 'idle', loading: { film: 'tt9000102' } }
+  tv.send(opening)
+
+  const tab = await page.context().newPage()
+  await tab.goto('/filme/tt9000101')
+  await tab.getByRole('button', { name: 'Assistir na TV' }).click()
+  const replace = tab.getByRole('dialog', { name: /^Substituir o que/ })
+  await expect(replace).toContainText('entra no lugar')
+  await snapSizes(tab, info, 'substituir-abrindo')
+  // The TV heard nothing of it yet.
+  await replace.getByRole('button', { name: 'Substituir na TV' }).click()
+  const second = await heard(tv)
+  expect(second).toMatchObject({
+    type: 'title',
+    replace: true,
+    film: 'tt9000101',
+  })
+  tv.send({
+    type: 'replaced',
+    controller: first.controller,
+    film: 'tt9000102',
+  })
+  tv.send({ type: 'title', controller: second.controller, answer: 'opening' })
+  await expect(
+    page.getByText(/^O título que você mandou para a TV foi substituído/),
+  ).toBeVisible()
+  await snapSizes(page, info, 'substituido')
+  await expect(tab.getByText(/foi substituído por outro/)).toHaveCount(0)
+})
+
 /** The remote of a TV that plays `title` for `attendees`, with Ver aqui. */
 async function watchesOnTv(
   page: Page,

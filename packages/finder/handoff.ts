@@ -8,30 +8,37 @@ import type { TvTitle } from './live.ts'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
  * place the server holds for 30 minutes: never a media link or a credential. */
-type Target = { film: string; handoff?: string } & (
-  | { season?: never; episode?: never }
-  | { season: number; episode: number }
-)
+type Target = {
+  film: string
+  handoff?: string
+  /** For a TV (#4937), and only with a handoff: another site has none to
+   * give, so it can start nothing there. */
+  tv?: true
+} & ({ season?: never; episode?: never } | { season: number; episode: number })
 
 export function readHandoff(url: string): Target | null {
   const match =
-    /^finder:\/\/play\/(tt\d{7,10})(?:\/([1-9]\d*)\/([1-9]\d*))?(?:\?continuar=([\w-]{32}))?$/.exec(
+    /^finder:\/\/play\/(tt\d{7,10})(?:\/([1-9]\d*)\/([1-9]\d*))?(?:\?continuar=([\w-]{32})(&tv)?)?$/.exec(
       url,
     )
   if (!match) return null
-  const [, film, season, episode, handoff] = match
-  const place = handoff ? { film, handoff } : { film }
+  const [, film, season, episode, handoff, tv] = match
+  const place = {
+    film,
+    ...(handoff && { handoff }),
+    ...(tv && { tv: true as const }),
+  }
   if (!season) return place
   if (!Number.isSafeInteger(+season) || !Number.isSafeInteger(+episode))
     return null
   return { ...place, season: +season, episode: +episode }
 }
 
-function playPath({ film, season, episode, handoff }: Target) {
+function playPath({ film, season, episode, handoff, tv }: Target) {
   return (
     'finder://play/' +
     (season ? film + '/' + season + '/' + episode : film) +
-    (handoff ? '?continuar=' + handoff : '')
+    (handoff ? '?continuar=' + handoff + (tv ? '&tv' : '') : '')
   )
 }
 /** An Android intent that opens `uri` in `app`, or this page without it. */
@@ -94,6 +101,21 @@ export function continuationLink(
 ) {
   return intent(playPath({ ...target, handoff }), finderApp(page), page)
 }
+
+/** The same for a TV (#4937): the app takes the place and hands it to the TV
+ * she uses. Without the app, the page hears `NO_APP` in its address. */
+export const NO_APP = 'sem-o-app'
+export const tvLinkInApp = (
+  target: Target,
+  handoff: string,
+  page = location.href,
+) =>
+  intent(
+    playPath({ ...target, handoff, tv: true }),
+    finderApp(page),
+    page,
+    NO_APP,
+  )
 
 /** What the browser sends for a Continuar no app: the title and where it
  * stopped. The subtitle file and the media link stay in the browser. */
@@ -450,10 +472,14 @@ export async function handoffViewing(
     ...selection,
   }
   if (target.episode === undefined) return viewing
-  const seasons = await client.seasons(viewing.attendees, target.film)
-  const episode = seasons
-    .find((season) => season.number === target.season)
-    ?.episodes.find((entry) => entry.number === target.episode)
+  const find = (seasons: Awaited<ReturnType<typeof client.seasons>>) =>
+    seasons
+      .find((season) => season.number === target.season)
+      ?.episodes.find((entry) => entry.number === target.episode)
+  // A season to come is out of the list and found by its number (#4950).
+  const episode =
+    find(await client.seasons(viewing.attendees, target.film)) ??
+    find(await client.seasons(viewing.attendees, target.film, target.season))
   if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
   return { ...viewing, episode }
 }
@@ -477,6 +503,23 @@ export async function viewingFromTv(
   )
 }
 
+/** A viewing as a TV takes it. At its very start the browser knew no place, and
+ * the TV starts from the server's. */
+export function tvTitle({
+  film,
+  episode,
+  resume,
+}: {
+  film: string
+  episode?: Episode
+  resume?: { position: number }
+}): { title: TvTitle; code?: string } {
+  const at = resume?.position ? { position: resume.position } : {}
+  if (!episode) return { title: { film, ...at } }
+  const { episode: episodeId, season, number, code } = episode
+  return { title: { film, episodeId, season, episode: number, ...at }, code }
+}
+
 /** Resolve a browser handoff only after the live account and the Casa agree. */
 export async function launchPhoneViewing(
   client: ReturnType<typeof finderClient>,
@@ -496,6 +539,10 @@ export async function launchPhoneViewing(
           start.chooser,
         )
       : undefined
+  // Another profile's, or behind her PIN: who is watching is asked, and the
+  // link waits for the answer.
+  if (opened?.keep && screen.kind === 'profiles' && 'start' in screen)
+    screen.start = undefined
   return { screen, viewing: opened?.viewing, opened }
 }
 
@@ -511,6 +558,8 @@ export async function targetViewing(
   viewing: Awaited<ReturnType<typeof handoffViewing>>
   notice?: string
   keep?: boolean
+  /** It is for a TV, and plays nothing here. */
+  tv?: true
 }> {
   const viewing = await handoffViewing(
     target,
@@ -520,7 +569,35 @@ export async function targetViewing(
     chooser,
   )
   if (!viewing || !target.handoff) return { viewing }
-  return continuedViewing(viewing, target.handoff, client)
+  const taken = await continuedViewing(viewing, target.handoff, client)
+  if (!target.tv) return taken
+  // Expired, it still opens the title here; on a TV it starts nothing.
+  const { viewing: held, ...said } = taken
+  return { viewing: held && 'resume' in held ? held : null, ...said, tv: true }
+}
+
+/** What a link opens for the profile she chose. The page that asked may be read
+ * again, by a newer shelf or the connection coming back: the server gives the
+ * browser's place once, so a later read has the first answer, and `show` runs
+ * once. A read that failed is asked again. */
+export function openedOnce<T>(
+  read: () => Promise<T>,
+  show: (opened: T) => void,
+) {
+  let opened: Promise<T> | undefined
+  let shown = false
+  return async (isCurrent: () => boolean) => {
+    opened ??= read()
+    const answer = await opened.catch((error: unknown) => {
+      opened = undefined
+      throw error
+    })
+    if (isCurrent() && !shown) {
+      shown = true
+      show(answer)
+    }
+    return answer
+  }
 }
 
 export function playbackDetails({

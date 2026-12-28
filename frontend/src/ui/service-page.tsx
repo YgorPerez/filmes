@@ -150,6 +150,12 @@ type FormError = (typeof FORM_ERRORS)[number]
 const isFormError = (error: ServiceError | undefined): error is FormError =>
   (FORM_ERRORS as readonly unknown[]).includes(error)
 
+/** What the panel's corner says of it. */
+const standing = ({ connected, way }: ServiceView) => {
+  if (connected) return COPY.connected
+  return way === 'file' ? COPY.onlyFile : undefined
+}
+
 function ServicePanel({
   view,
   child,
@@ -169,66 +175,89 @@ function ServicePanel({
 }) {
   const { service, way, connected, remains, waiting, undo } = view
   const name = SERVICE_NAMES[service]
-  const consent: ServiceConsent | null = isConnectable(service)
-    ? CONSENTS[service]
-    : null
-  const differs = consent?.differs
   return (
-    <Panel
-      id={service}
-      title={name}
-      aside={
-        connected ? COPY.connected : way === 'file' ? COPY.onlyFile : undefined
-      }
-    >
+    <Panel id={service} title={name} aside={standing(view)}>
       <div className="flex flex-col items-start gap-3 text-body-m">
         {children}
         {/* A child's syncs nothing: only the way out is left. */}
         {connected && !child && way !== 'file' && (
           <Connected view={view} way={way} wrong={wrong} />
         )}
-        {remains && (
-          <>
-            <PlainNotice>
-              {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
-            </PlainNotice>
-            <Post
-              action={disconnectPath(service)}
-              label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
-            />
-          </>
-        )}
+        {remains && <Remains service={service} way={way} />}
         {!connected && !child && isConnectable(service) && way !== 'file' && (
-          <>
-            <p>{COPY.offer(service)}</p>
-            <Consent
-              service={service}
-              way={way}
-              label={COPY.connect(name)}
-              open={open}
-              wrong={wrong}
-            />
-          </>
+          <Offer service={service} way={way} open={open} wrong={wrong} />
         )}
         {way !== 'both' && !child && <FileWay view={view} />}
         {waiting.length > 0 && <Waiting view={view} open={dismissing} />}
         {connected && isConnectable(service) && (
-          <div className="flex flex-col items-start gap-2">
-            {undo && undo.changes > 0 && <p>{COPY.undoEnds(name)}</p>}
-            {differs && !child && (
-              <p className="text-caption text-fg-2">{differs}</p>
-            )}
-            <Post
-              action={disconnectPath(service)}
-              label={COPY.disconnect(name)}
-            />
-            <p className="text-caption text-fg-2">
-              {CONSENTS[service].leaving}
-            </p>
-          </div>
+          <Leaving service={service} undo={undo} child={child} />
         )}
       </div>
     </Panel>
+  )
+}
+
+/** What a service she has not connected gives, and the form that connects it. */
+function Offer({
+  service,
+  way,
+  open,
+  wrong,
+}: {
+  service: ConnectableService
+  way: 'both' | 'write'
+  open: boolean
+  wrong: FormError | undefined
+}) {
+  return (
+    <>
+      <p>{COPY.offer(service)}</p>
+      <Consent
+        service={service}
+        way={way}
+        label={COPY.connect(SERVICE_NAMES[service])}
+        open={open}
+        wrong={wrong}
+      />
+    </>
+  )
+}
+
+/** What is left here of a service she disconnected, and the way to erase it. */
+function Remains({ service, way }: Pick<ServiceView, 'service' | 'way'>) {
+  const name = SERVICE_NAMES[service]
+  return (
+    <>
+      <PlainNotice>
+        {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+      </PlainNotice>
+      <Post
+        action={disconnectPath(service)}
+        label={way === 'write' ? COPY.eraseWrite : COPY.erase(name)}
+      />
+    </>
+  )
+}
+
+/** The way out of a service, with what goes with it. */
+function Leaving({
+  service,
+  undo,
+  child,
+}: {
+  service: ConnectableService
+  undo: ServiceView['undo']
+  child: boolean
+}) {
+  const name = SERVICE_NAMES[service]
+  const { differs, leaving }: ServiceConsent = CONSENTS[service]
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {undo && undo.changes > 0 && <p>{COPY.undoEnds(name)}</p>}
+      {differs && !child && <p className="text-caption text-fg-2">{differs}</p>}
+      <Post action={disconnectPath(service)} label={COPY.disconnect(name)} />
+      <p className="text-caption text-fg-2">{leaving}</p>
+    </div>
   )
 }
 
@@ -252,6 +281,80 @@ function Post({
   )
 }
 
+/** When it last synced, or that it does now, and what came of it. */
+function Progress({
+  view,
+  way,
+  still,
+}: {
+  view: ServiceView
+  way: 'both' | 'write'
+  still: boolean
+}) {
+  const { service, titles, own, counted, syncing, syncedAt, sends } = view
+  const name = SERVICE_NAMES[service]
+  return (
+    <div role="status" className="flex flex-col gap-1">
+      {syncing && !still ? (
+        <p>{COPY.syncing[way]}</p>
+      ) : (
+        <p>
+          {syncedAt === null ? COPY.never[way] : COPY.last[way](at(syncedAt))}
+        </p>
+      )}
+      {titles > 0 && <p>{COPY.brought(titles, name)}</p>}
+      {sends && sends.left > 0 && <p>{COPY.sends.left(sends.left)}</p>}
+      {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
+      {counted > 0 && (
+        <p className="text-fg-2">{COPY.counted(counted, name)}</p>
+      )}
+    </div>
+  )
+}
+
+/** The day its grant ends; near it, the way to connect again. */
+function Ending({
+  view: { service, endsAt, endsSoon },
+  way,
+  wrong,
+}: {
+  view: ServiceView
+  way: 'both' | 'write'
+  wrong: FormError | undefined
+}) {
+  const name = SERVICE_NAMES[service]
+  if (endsAt === null) return null
+  if (!endsSoon)
+    return <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
+  if (!isConnectable(service)) return null
+  return (
+    <>
+      <Notice tone="alert">{COPY.endsSoon(name, at(endsAt))}</Notice>
+      <Consent
+        service={service}
+        way={way}
+        label={COPY.again(name)}
+        open={wrong !== undefined}
+        wrong={wrong}
+      />
+    </>
+  )
+}
+
+/** The way to sync now, and that the last one failed. */
+function SyncNow({ view, way }: { view: ServiceView; way: 'both' | 'write' }) {
+  const { service, failed, sends } = view
+  const words = way === 'write' ? COPY.failedWrite : COPY.failed
+  return (
+    <>
+      {failed && <Alert>{words(SERVICE_NAMES[service])}</Alert>}
+      {!sends?.needsFile && (
+        <Post action={SERVICES_SYNC} label={COPY.now[way]} service={service} />
+      )}
+    </>
+  )
+}
+
 function Connected({
   view,
   way,
@@ -261,59 +364,27 @@ function Connected({
   way: 'both' | 'write'
   wrong: FormError | undefined
 }) {
-  const { service, titles, own, counted, syncing, syncedAt, failed } = view
-  const { waitUntil, slow, endsAt, endsSoon, stopped, undo, sends } = view
+  const { service, syncing, waitUntil, slow } = view
+  const { stopped, undo, sends } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
   return (
     <>
-      <div role="status" className="flex flex-col gap-1">
-        {syncing && !still ? (
-          <p>{COPY.syncing[way]}</p>
-        ) : (
-          <p>
-            {syncedAt === null ? COPY.never[way] : COPY.last[way](at(syncedAt))}
-          </p>
-        )}
-        {titles > 0 && <p>{COPY.brought(titles, name)}</p>}
-        {sends && sends.left > 0 && <p>{COPY.sends.left(sends.left)}</p>}
-        {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
-        {counted > 0 && (
-          <p className="text-fg-2">{COPY.counted(counted, name)}</p>
-        )}
-      </div>
+      <Progress view={view} way={way} still={still} />
       {sends?.needsFile && (
         <PlainNotice>{COPY.sends.needsFile(name)}</PlainNotice>
       )}
       {stopped && <Stopped service={service} stopped={stopped} />}
-      {endsAt !== null && !endsSoon && (
-        <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
-      )}
-      {endsAt !== null && endsSoon && isConnectable(service) && (
-        <>
-          <Notice tone="alert">{COPY.endsSoon(name, at(endsAt))}</Notice>
-          <Consent
-            service={service}
-            way={way}
-            label={COPY.again(name)}
-            open={wrong !== undefined}
-            wrong={wrong}
-          />
-        </>
-      )}
-      {waitUntil !== null && (
-        <PlainNotice>
-          {(slow ? COPY.slow : COPY.wait)(name, at(waitUntil))}
-        </PlainNotice>
-      )}
-      {failed && waitUntil === null && !syncing && !still && (
-        <Alert>
-          {(way === 'write' ? COPY.failedWrite : COPY.failed)(name)}
-        </Alert>
-      )}
-      {waitUntil === null && !syncing && !still && !sends?.needsFile && (
-        <Post action={SERVICES_SYNC} label={COPY.now[way]} service={service} />
+      <Ending view={view} way={way} wrong={wrong} />
+      {!still && !syncing && waitUntil === null ? (
+        <SyncNow view={view} way={way} />
+      ) : (
+        waitUntil !== null && (
+          <PlainNotice>
+            {(slow ? COPY.slow : COPY.wait)(name, at(waitUntil))}
+          </PlainNotice>
+        )
       )}
       {sends && sends.asks.length > 0 && !still && (
         <Asks service={service} asks={sends.asks} />

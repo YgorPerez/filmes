@@ -23,7 +23,8 @@ internal class StyledRenderer(private val file: StyledFile) : AutoCloseable {
     private var active = emptyList<StyledLine>()
     private var images = emptyList<Ink>()
 
-    fun frame(script: StyledTrack, time: Long, personal: Boolean, width: Int, height: Int): StyledDrawing {
+    /** Only what the author placed or timed: the dialogue follows her look, Padrão too (#3944). */
+    fun frame(script: StyledTrack, time: Long, width: Int, height: Int): StyledDrawing {
         if (!fontsReady) {
             check(file.fonts.isNotEmpty()) { "ass_no_fonts" }
             for ((name, bytes) in file.fonts) {
@@ -41,7 +42,7 @@ internal class StyledRenderer(private val file: StyledFile) : AutoCloseable {
             track.readBuffer(script.header)
         }
         renderer.setFrameSize(width, height)
-        val next = script.lines.filter { time >= it.start && time < it.start + it.duration && !(personal && it.dialogue) }
+        val next = script.lines.filter { time >= it.start && time < it.start + it.duration && !it.dialogue }
         if (next != active) {
             track.clearEvent()
             for (line in next) track.readChunk(line.start, line.duration, line.packet.toByteArray())

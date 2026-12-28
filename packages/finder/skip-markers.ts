@@ -86,8 +86,12 @@ export function episodeSkips(
   const kinds = ['intro', 'recap', 'credits'] as const
   for (const kind of kinds) add(kind, markers.chapter?.[kind])
   for (const timing of markers.aniSkip ?? []) add(timing.kind, timing)
-  for (const kind of kinds) add(kind, markers[kind])
+  const older = (kind: Kind) => markers[kind]?.source === 'fingerprint'
+  for (const kind of kinds) if (!older(kind)) add(kind, markers[kind])
+  // What the Motor heard during this play comes before the fingerprint the
+  // source brought, which the server also writes in the parts themselves.
   for (const kind of kinds) add(kind, markers.fingerprint?.[kind])
+  for (const kind of kinds) if (older(kind)) add(kind, markers[kind])
   const closing = selected.credits
   if (
     closing &&

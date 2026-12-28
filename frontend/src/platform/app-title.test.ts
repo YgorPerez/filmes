@@ -25,6 +25,7 @@ import {
 } from '@filmes/engine'
 import {
   breakdownLines,
+  titleActions,
   type TitleActionDone,
   type TitlePage,
 } from '@filmes/finder/title-page'
@@ -1530,13 +1531,13 @@ test('paired phone and TV can toggle filler on their profile and only on a class
     { episodeKind: 'mixed' },
   ])
   expect(on.status).toBe(200)
-  expect(
-    ((await on.json()) as TitleActionDone).page.you?.actions,
-  ).toContainEqual({ kind: 'includeFiller' })
-  expect(
-    ((await (await act('incluir-fillers')).json()) as TitleActionDone).page.you
-      ?.actions,
-  ).toContainEqual({ kind: 'skipFiller' })
+  const youOf = async (answer: Response) =>
+    ((await answer.json()) as TitleActionDone).page.you!
+  expect(titleActions(await youOf(on))).toContainEqual({
+    kind: 'includeFiller',
+  })
+  const off = await youOf(await act('incluir-fillers'))
+  expect(titleActions(off)).toContainEqual({ kind: 'skipFiller' })
   expect((await act('pular-fillers', 'tt9050701')).status).toBe(409)
 })
 
@@ -1782,8 +1783,11 @@ test('a TV group covers unseen episodes for every viewer, including details afte
       })
     ).json()
   const hidden = { episode: 'tt9050713', hidden: true, title: '' }
+  // The whole list names it for the installed app's downloads (#4225).
   expect(await read()).toMatchObject({
-    episodes: expect.arrayContaining([expect.objectContaining(hidden)]),
+    episodes: expect.arrayContaining([
+      expect.objectContaining({ ...hidden, title: 'Episódio 1' }),
+    ]),
   })
   expect(await read(2, 'tt9050713')).toMatchObject({
     episodes: [

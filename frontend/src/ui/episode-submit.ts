@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { showActionSubmit } from '#/content/gallery'
+import { showActionSubmit } from '#/content/show-action'
 
 /** Marks episodes once, however many times she presses. With `saved`, the mark
  * is in and only the page it came back to did not load. */

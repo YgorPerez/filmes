@@ -248,7 +248,7 @@ test(
 /** Where the canvas of a styled subtitle is painted `colour`, in parts of its
  * size. The screen itself has the shade of the controls over it. */
 async function inkOf(page: Page, colour: number[]) {
-  const canvas = page.locator('video ~ canvas')
+  const canvas = page.locator('video ~ div > canvas')
   return canvas.evaluate((canvas: HTMLCanvasElement, wanted) => {
     const { width, height } = canvas
     const context = new OffscreenCanvas(width, height).getContext('2d')!
@@ -324,26 +324,20 @@ test('the dialogue of an ASS subtitle takes the look, Padrão too, and a placed 
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await menu.getByRole('button', { name: /Aparência/ }).click()
   const panel = page.getByRole('dialog', { name: 'Aparência' })
-  const orange = () => inkOf(page, [255, 181, 46])
+  const speech = page.getByText('Uma fala da cena', { exact: true })
   const sign = () => inkOf(page, [255, 0, 255])
-  await expect.poll(async () => (await orange()).count).toBeGreaterThan(100)
+  await expect(speech).toHaveCSS('color', 'rgb(255, 181, 46)')
+  await expect.poll(async () => (await sign()).count).toBeGreaterThan(100)
+  // Nor is it in the canvas a second time, in the file's own style.
   expect((await inkOf(page, [0, 255, 0])).count).toBe(0)
   await snap(page, info, 'subtitle-ass', video.locator('..'))
-  const low = await orange()
-  // The file writes in 28 of 360: capitals are about 5% of the picture.
-  expect(low.bottom - low.top).toBeGreaterThan(0.045)
-  expect(low.bottom - low.top).toBeLessThan(0.075)
   const placed = await sign()
-  expect(placed.count).toBeGreaterThan(100)
+  const low = await heightPercent(speech)
   await panel.locator('summary').click()
   await panel.getByRole('slider', { name: 'Altura da legenda' }).fill('50')
-  await expect
-    .poll(async () => (await orange()).bottom)
-    .toBeLessThan(low.bottom - 0.2)
+  await expect.poll(() => heightPercent(speech)).toBeGreaterThan(low + 20)
   await panel.getByRole('radio', { name: 'Ciano' }).click()
-  await expect
-    .poll(async () => (await inkOf(page, [77, 208, 225])).count)
-    .toBeGreaterThan(100)
+  await expect(speech).toHaveCSS('color', 'rgb(77, 208, 225)')
   const after = await sign()
   expect(after.top).toBeCloseTo(placed.top, 2)
   expect(after.left).toBeCloseTo(placed.left, 2)

@@ -24,6 +24,7 @@ import {
   TITLE_PAGE,
   actionKeys,
   actionLabel,
+  titleActions,
   inMenu,
   UNDO_MS,
   type TitleAction,
@@ -358,7 +359,7 @@ export const isWant = ({ kind }: TitleAction) =>
 
 /** Nunca mais, or a Tirar o Veto for each of hers. */
 export const vetoesOf = (you?: TitleYou) =>
-  you?.actions.filter((action) => !isWant(action)) ?? []
+  you ? titleActions(you).filter((action) => !isWant(action)) : []
 
 /** What her Nota is called on the title's page. */
 export const ratingTitle = (you: TitleYou, group: boolean, name: string) =>

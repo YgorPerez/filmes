@@ -558,7 +558,8 @@ test('what she did just before the undo, not sent yet, goes after it', async () 
 // Whose account it is
 
 test('after her grant ends, the same account keeps what may be undone, and another one does not', async () => {
-  const { site, sync, run, undo, summary, logins, there } = useSimkl()
+  const { sync, run, undo, summary, logins, there, ...scene } = useSimkl()
+  const site: SimklSite = scene.site
   await sync()
   await run(personSeen({ person, film, watched: '2026-10-02' }))
   await sync()

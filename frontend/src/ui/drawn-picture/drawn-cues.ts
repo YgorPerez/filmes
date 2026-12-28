@@ -21,14 +21,6 @@ async function draw(renderer: JASSUB, video: HTMLVideoElement, again: boolean) {
   await renderer.manualRender({ ...frame, width, height }, again)
 }
 
-/** Shows a new look on a film that stands, whose frames ask for no draw. */
-export async function redraw(renderer: JASSUB, video: HTMLVideoElement) {
-  for (let drawn = 0; drawn < DRAWS; drawn++) {
-    await draw(renderer, video, true)
-    await new Promise(requestAnimationFrame)
-  }
-}
-
 /** Has `renderer` draw the cue of each moment of a film whose picture the page
  * draws, until `signal`. */
 export function followDrawn(

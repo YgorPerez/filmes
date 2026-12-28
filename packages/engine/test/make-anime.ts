@@ -59,20 +59,3 @@ ranges = [{ first = 8, last = 8, season = 2, episode = 1 }, { first = 13, last =
 export function addWatchOrder(fixture: { database: string }) {
   makeAnime(fixture, 'tt9016501', 'tt9016502', 'tt9016503', 'tt9016504')
 }
-
-/** Three films as entries of MyAnimeList (#4199). They count once the test has the map made too (`updateAnimeMap`). */
-export function addMalFilms(fixture: { config: string }) {
-  appendFileSync(
-    join(fixture.config, 'anime_ids.toml'),
-    ['tt9115502', 'tt9271301', 'tt9271303']
-      .map(
-        (title, n) => `
-[[entries]]
-site = "mal"
-id = ${9_990_001 + n}
-title = "${title}"
-`,
-      )
-      .join(''),
-  )
-}

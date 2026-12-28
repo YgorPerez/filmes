@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
-import { audioTrack, matroska, videoTrack } from '../test/matroska'
+import { audioTrack, hevcSetup, matroska, videoTrack } from '../test/matroska'
 import { closeFileTracks, knownTracks } from './file-tracks'
 import { learnTracks } from './learn-tracks'
 
@@ -57,6 +57,30 @@ const listed = (audio: object, more: object = {}) => ({
   },
 })
 const english = { eng1: { lang_iso: 'eng', codec: 'aac', channels: 2 } }
+
+const avc = (profile: number) => [1, profile, 0, 40, 0xff, 0xe0]
+const av1 = (depth: number) => [0x81, 0x08, depth, 0]
+test.each([
+  ['HEVC Main', 'V_MPEGH/ISO/HEVC', hevcSetup(8), false],
+  ['HEVC Main 10', 'V_MPEGH/ISO/HEVC', hevcSetup(10), true],
+  ['H.264 High', 'V_MPEG4/ISO/AVC', avc(100), false],
+  ['H.264 High 10', 'V_MPEG4/ISO/AVC', avc(110), true],
+  ['AV1 in 8 bits', 'V_AV1', av1(0x0c), false],
+  ['AV1 in 10 bits', 'V_AV1', av1(0x4c), true],
+  ['no configuration', 'V_MPEGH/ISO/HEVC', undefined, undefined],
+  ['one of another format', 'V_MPEGH/ISO/HEVC', [0, 0, 0, 1], undefined],
+  ['one cut short', 'V_MPEGH/ISO/HEVC', [1], undefined],
+  ['H.264 cut short', 'V_MPEG4/ISO/AVC', [1], undefined],
+  ['AV1 cut short', 'V_AV1', [0x81], undefined],
+  ['AV1 cut before its depth', 'V_AV1', [0x81, 0x08], undefined],
+])(
+  'the header says whether the picture needs more than 8 bits: %s (#5014)',
+  async (_, codec, configuration, deep) => {
+    setup(mkv([videoTrack(codec, 1920, 800, configuration), german]))
+    await learnTracks(file, key)
+    expect(knownTracks([fileId]).get(fileId)?.video?.deep).toBe(deep)
+  },
+)
 
 test('one bounded read of the start of a file gives its tracks in file order', async () => {
   const { asked } = setup(

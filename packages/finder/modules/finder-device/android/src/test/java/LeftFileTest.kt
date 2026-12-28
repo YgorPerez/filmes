@@ -1,0 +1,93 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import androidx.media3.common.PlaybackException
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Why a file was left before its picture (#5013). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class LeftFileTest {
+    private var now = 1_000L
+    private val trace = PlaybackTrace()
+    private val start = FileStart({ now }) { trace }
+    private fun steps() = trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }
+    private fun told() = steps().single()
+
+    @Test fun theReasonsAndTheirWordsAreTheServers() {
+        val server = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "packages/engine/src/failures/words.ts") }.first { it.isFile }.readText()
+        val listed = server.substringAfter("LEFT_FILE_WORDS = {").substringBefore("} as const")
+        assertEquals(Regex("(\\w+): '([^']+)'").findAll(listed).map { it.groupValues[1] to it.groupValues[2] }.toList(),
+            LeftFile.entries.map { it.code to it.words })
+        assertTrue(server.contains("LEFT_FILE = '${LeftFile.STEP}'") && server.contains("'${LeftFile.LABEL}'"))
+    }
+
+    @Test fun aWaitThatRunsOutSaysWhatHadCome() {
+        fun waited(look: () -> Unit): String {
+            val before = steps().size
+            start.begin("debrid", 0)
+            look()
+            start.stalled()
+            return steps()[before].getString("reason")
+        }
+        assertEquals("no_answer", waited { now += 15_000; start.look(0) })
+        assertEquals("data_stopped", waited { start.look(500); now += 9_000; start.look(500) })
+        assertEquals("late", waited { now += 9_000; start.look(500); now += 500 })
+        // Read from what the device kept: nothing came from the network.
+        assertEquals("data_stopped", waited { start.came(); now += 9_000; start.look(0) })
+    }
+
+    @Test fun aConnectionThatBreaksSaysWhetherDataHadCome() {
+        val error = PlaybackException(null, null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        assertEquals(LeftFile.NO_ANSWER, LeftFile.by(error, came = false))
+        assertEquals(LeftFile.DATA_STOPPED, LeftFile.by(error, came = true))
+    }
+
+    @Test fun theSameFileReadAnotherWayKeepsItsTime() {
+        start.begin("debrid", 0)
+        now += 4_000
+        start.readAgain()
+        start.released()
+        start.begin("debrid", 0)
+        now += 3_000
+        start.leave(LeftFile.LATE)
+        assertEquals(7_000, told().getLong("duration"))
+    }
+
+    @Test fun onlyTheFirstReasonStaysAndAFileWithItsPictureHasNone() {
+        start.begin("torrent", 0)
+        start.leave(LeftFile.WRONG_FILE, "wrong_language")
+        start.released()
+        assertEquals("wrong_file", told().getString("reason"))
+        start.begin("torrent", 0)
+        start.shown()
+        start.stalled()
+        start.released()
+        assertEquals(1, steps().size)
+    }
+
+    @Test fun aRaceNeitherHidesTheFileThePlayerOpenedNorFillsTheReport() {
+        repeat(16) { trace.Attempt("start").finish() }
+        repeat(23) { trace.note("link_test", "readable") }
+        trace.left(LeftFile.REFUSED, "debrid", 6_200, status = 403)
+        repeat(20) { trace.left(LeftFile.ANOTHER_FILE, "torrent", 100, opened = false) }
+        assertEquals(PlaybackTrace.MOST_STEPS, steps().size)
+        val left = steps().filter { it.getString("step") == LeftFile.STEP }
+        assertEquals(PlaybackTrace.MOST_LEFT, left.size)
+        assertEquals(403, left.first().getInt("status"))
+    }
+
+    @Test fun theSheetSaysItInWords() {
+        val line = stepLine(JSONObject().put("step", "left_file").put("reason", "refused").put("status", 403).put("duration", 6200).put("ago", 900))
+        assertEquals("0,9 s antes · Arquivo deixado antes da imagem · o link foi recusado · HTTP 403 · 6200 ms", line)
+        // The other steps read as before.
+        assertEquals("0,9 s antes · recovery · next_file", stepLine(JSONObject().put("step", "recovery").put("reason", "next_file").put("ago", 900)))
+    }
+}
