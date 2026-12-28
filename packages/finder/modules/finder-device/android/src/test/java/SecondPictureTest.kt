@@ -9,7 +9,9 @@ import android.os.Looper
 import android.view.Surface
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.TextView
 import androidx.core.view.allViews
+import androidx.core.widget.doAfterTextChanged
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -511,6 +513,148 @@ class SecondPictureTest {
 
     @Test fun onTheTvAFilmThatBreaksGoesOnFromItsPlaceInTheFileBeside() = goesOnFromWhereTheFilmBroke(tv = true)
     @Test fun onThePhoneAFilmThatBreaksGoesOnFromItsPlaceInTheFileBeside() = goesOnFromWhereTheFilmBroke(tv = false)
+
+    /** The film goes on to 12 s, playing if it [plays], and its decoder breaks there. */
+    private fun ViewingActivity.breaks(film: PlayerView, plays: Boolean = false) {
+        val player = film.player as ExoPlayer
+        player.seekTo(12_000)
+        until("the film jumps") { player.playbackState == Player.STATE_READY }
+        player.playWhenReady = plays
+        player.createMessage { _, _ ->
+            throw ExoPlaybackException.createForUnexpected(RuntimeException("The decoder broke"), PlaybackException.ERROR_CODE_DECODING_FAILED)
+        }.send()
+        until("the film is gone") { film.player == null }
+    }
+
+    /** All that the notice over the film says from here on; nothing is the notice gone. */
+    private fun ViewingActivity.notices() = mutableListOf<String>().also { told ->
+        screen().allViews.filterIsInstance<PickNotice>().single().doAfterTextChanged { told += "$it" }
+    }
+
+    private fun ViewingActivity.texts() = screen().allViews.filterIsInstance<TextView>().filter { it.isShown }.map { "${it.text}" }.toList()
+
+    private fun ViewingActivity.option(row: String, label: String) {
+        screen().allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+        screen().allViews.single { it.isShown && it.tag == "menu:$row" }.performClick()
+        screen().allViews.filterIsInstance<Button>().single { it.isShown && it.text == label }.performClick()
+        screen().allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.contentDescription == "Fechar" }?.performClick()
+        idle()
+    }
+
+    /** As it was: the place, playing or paused, and the speed; and one change. */
+    private fun entersAsTheFilmWas(tv: Boolean, plays: Boolean, twoPictures: Boolean) {
+        val viewing = watching(tv, twoPictures = twoPictures)
+        val film = viewing.pictures().single()
+        viewing.option("Velocidade", "1,5×")
+        val told = viewing.notices()
+        val answers = CountDownLatch(1)
+        late["/2.mkv"] = answers
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        viewing.answer(source(2))
+        idle()
+        assertEquals(if (twoPictures) 2 else 1, viewing.pictures().size)
+        viewing.breaks(film, plays)
+        answers.countDown()
+        viewing.until("the file takes over") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
+        val player = viewing.pictures().single().player!!
+        assertEquals(host.url("/2.mkv").toString(), player.currentMediaItem!!.localConfiguration!!.uri.toString())
+        // One that plays has moved on a little by now.
+        assertTrue("${player.currentPosition}", player.currentPosition in 12_000L..(if (plays && twoPictures) 14_000L else 12_000L))
+        // [PausedFile] opens a file of its own paused.
+        if (twoPictures) assertEquals(plays, player.playWhenReady)
+        assertEquals(1.5f, player.playbackParameters.speed)
+        assertEquals("Nothing else is looked for", asked, viewing.asked.size)
+        assertEquals(listOf("Mudando para 480p…", ""), told)
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun onTheTvTheFileEntersPlayingAsTheFilmThatBroke() = entersAsTheFilmWas(tv = true, plays = true, twoPictures = true)
+    @Test fun onTheTvTheFileEntersPausedAsTheFilmThatBroke() = entersAsTheFilmWas(tv = true, plays = false, twoPictures = true)
+    @Test fun onThePhoneTheFileEntersPlayingAsTheFilmThatBroke() = entersAsTheFilmWas(tv = false, plays = true, twoPictures = true)
+    @Test fun onThePhoneTheFileEntersPausedAsTheFilmThatBroke() = entersAsTheFilmWas(tv = false, plays = false, twoPictures = true)
+    @Test fun withOneDecoderTheFileOpensWhereTheFilmBroke() = entersAsTheFilmWas(tv = true, plays = false, twoPictures = false)
+
+    /** The film broke, and the download that she waits for goes on: it is said on the screen of the title, past the minute,
+     * and the file opens where the film stopped (#4669). */
+    private fun aDownloadGoesOnWithoutTheFilm(tv: Boolean) {
+        val heights = listOf(1080, 480)
+        val viewing = watching(tv, heights)
+        val film = viewing.pictures().single()
+        viewing.picks("480p")
+        val preparing = source(2, heights).apply {
+            remove("url")
+            listed(2).put("toFetch", true)
+            put("advance", JSONObject().put("fileId", id(2)).put("next", 2).put("reason", "preparing").put("remaining", 0))
+        }
+        fun looks() {
+            val before = viewing.asked.size
+            viewing.answer(preparing)
+            idle(LOOK_MS)
+            assertEquals(before + 1, viewing.asked.size)
+        }
+        looks()
+        viewing.breaks(film)
+        repeat(8) { looks() }
+        assertEquals(480, viewing.asked.last().getInt("exactQuality"))
+        assertEquals("""["${id(1)}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        assertTrue("${viewing.texts()}", preparingNote(WaitsOver.STARTS) in viewing.texts())
+        viewing.answer(source(2, heights))
+        viewing.until("the file opens") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
+        val player = viewing.pictures().single().player!!
+        assertEquals(host.url("/2.mkv").toString(), player.currentMediaItem!!.localConfiguration!!.uri.toString())
+        assertEquals(12_000L, player.currentPosition)
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun onTheTvADownloadGoesOnWithoutTheFilmAndOpensWhereItStopped() = aDownloadGoesOnWithoutTheFilm(tv = true)
+    @Test fun onThePhoneADownloadGoesOnWithoutTheFilmAndOpensWhereItStopped() = aDownloadGoesOnWithoutTheFilm(tv = false)
+
+    /** The 10 s of a file with no picture (#4808) go on when the film breaks, and the next one opens where it stopped. */
+    @Test fun aSilentFileGivesWayInTenSecondsWithoutTheFilmToo() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        silent += "/2.mkv"
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        viewing.answer(source(2, heights))
+        idle(5_000)
+        viewing.breaks(film)
+        assertEquals(asked, viewing.asked.size)
+        idle(5_500)
+        assertEquals(asked + 1, viewing.asked.size)
+        viewing.answer(source(3, heights))
+        viewing.until("the next one opens") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
+        assertEquals(12_000L, viewing.pictures().single().player!!.currentPosition)
+        surfaces.forEach(Surface::release)
+    }
+
+    /** The minute of the pick ends with no answer: with no film to keep, the title's other files have their turn there. */
+    @Test fun theMinuteOfAPickEndsWithoutTheFilmToo() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights)
+        val film = viewing.pictures().single()
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        val late = viewing.answer
+        idle(5_000)
+        viewing.breaks(film)
+        idle(50_000)
+        assertEquals(asked, viewing.asked.size)
+        idle(5_500)
+        assertEquals(asked + 1, viewing.asked.size)
+        // The answer to the pick that ended opens nothing.
+        late(source(2, heights))
+        idle(1_000)
+        assertEquals(emptyList<PlayerView>(), viewing.pictures())
+        viewing.answer(source(3, heights))
+        viewing.until("another one opens") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
+        val player = viewing.pictures().single().player!!
+        assertEquals(host.url("/3.mkv").toString(), player.currentMediaItem!!.localConfiguration!!.uri.toString())
+        assertEquals(12_000L, player.currentPosition)
+        surfaces.forEach(Surface::release)
+    }
 
     @Test fun theTvTurnsToThePictureThatIsReady() = changes(tv = true)
     @Test fun thePhoneTurnsToThePictureThatIsReady() = changes(tv = false)
