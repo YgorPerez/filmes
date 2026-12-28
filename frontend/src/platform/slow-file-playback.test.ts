@@ -212,7 +212,12 @@ async function casa(
     sourceDetails?: { fileId?: string }[]
     failures?: Record<string, string>
     asks?: { languages: { label: string }[] }
-    advance?: { fileId: string; reason: string; remaining: number }
+    advance?: {
+      fileId: string
+      reason: string
+      slow?: true
+      remaining: number
+    }
   }
   const read = async (answer: Response) => ({
     status: answer.status,
@@ -558,6 +563,75 @@ test.each(['silent', 'refused'] as const)(
     })
   },
 )
+
+/** Nothing of the first file, and then nothing in time of the one that the first
+ * key refuses: the time ends with another file never asked for. */
+const leftOver = async (fixture: Fixture, files: Record<string, File>) => {
+  const made = await silentAndRefused(fixture, files, { first: 'refused' })
+  made.silent.add('info d')
+  return made
+}
+
+test.each([
+  ['at first', stepped],
+  ['after another file failed', recovering],
+])(
+  'when the time ends on a slow file, %s, a stepped play goes on to the file never asked for',
+  async (_, body) => {
+    const files = { d: held, a: bothKeys, c: lower }
+    const { rd, silent, device } = await leftOver(useFixture(), files)
+    const answer = await device(body)
+    expect(answer).toMatchObject({
+      status: 202,
+      ms: ALL,
+      advance: {
+        fileId: idOf('a'),
+        reason: 'no_source',
+        slow: true,
+        remaining: 1,
+      },
+      failures: { [idOf('d')]: 'file_stalled' },
+    })
+    expect(answer.asked).not.toContain('link c')
+    silent.clear()
+    rd.hooks.clear()
+    const next = { step: true, failedFiles: [idOf('d'), idOf('a')] }
+    expect(await device(next)).toMatchObject({ ms: 0, url: urlOf('c') })
+  },
+)
+
+test('when the time ends on a slow file an older client, which has no steps, is told that none opened', async () => {
+  const files = { d: held, a: bothKeys, c: lower }
+  const { device } = await leftOver(useFixture(), files)
+  expect(await device({})).toMatchObject({
+    status: 404,
+    ms: ALL,
+    error: 'no_source',
+  })
+})
+
+test('when the time ends on a slow file after another one failed, a file to download is still left', async () => {
+  const files = { a: bothKeys, b: { quality: '720p' } }
+  const { box, device } = await silentAndRefused(useFixture(), files, {
+    first: 'silent',
+  })
+  expect(await device(recovering)).toMatchObject({
+    status: 202,
+    ms: ALL,
+    advance: { fileId: idOf('a'), slow: true, remaining: 1 },
+  })
+  expect(box.fetched).toEqual([])
+  for (const body of [stepped, {}]) {
+    made++
+    const fresh = await silentAndRefused(useFixture(), files, {
+      first: 'silent',
+    })
+    expect(await fresh.device(body)).toMatchObject({
+      ms: HALF,
+      url: urlOf('b'),
+    })
+  }
+})
 
 test('neither key is blamed for a file that one is slow with and the other refused', async () => {
   const files = { a: bothKeys, b: bothKeys, c: held }
