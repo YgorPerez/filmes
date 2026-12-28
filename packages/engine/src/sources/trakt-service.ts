@@ -7,7 +7,7 @@ import {
   type ServiceRead,
   type ServiceTitle,
 } from './connected-service.ts'
-import { field } from './json.ts'
+import { field, list } from './json.ts'
 import {
   readTraktLists,
   SourceFailure,
@@ -22,11 +22,11 @@ import {
 // Episódio by their own IMDb numbers, and its scores go from 1 to 10, so a rating is the same on both sides. It has no
 // read from a cursor here: each one brings the whole lists.
 
-const NUMBERS = ['imdb', 'tmdb', 'tvdb'] as const
+export const TRAKT_NUMBERS = ['imdb', 'tmdb', 'tvdb'] as const
 
 const idsOf = (of: unknown): ServiceTitle['ids'] =>
   Object.fromEntries(
-    NUMBERS.flatMap((base) => {
+    TRAKT_NUMBERS.flatMap((base) => {
       const id = field(field(of, 'ids'), base)
       return typeof id === 'string' || typeof id === 'number'
         ? [[base, String(id)]]
@@ -57,7 +57,7 @@ type Items = readonly unknown[]
 
 /** The changes `make` finds in a list's items of `kind`. */
 const changesOf = (
-  items: Items = [],
+  items: Items,
   kind: ServiceTitle['kind'],
   make: (title: ServiceTitle, item: unknown) => ServiceChange | null,
 ) =>
@@ -91,6 +91,20 @@ const planned = (title: ServiceTitle, item: unknown): ServiceChange => ({
 const cut = (items: Items = []) =>
   items.length > 0 && items.length % TRAKT_PAGE === 0
 
+/** Her lists, by their keys in the kept snapshot (`imports/trakt.ts`). */
+export const traktChanges = (lists: object): readonly ServiceChange[] => {
+  const of = (key: string) => list(field(lists, key))
+  return [
+    ...changesOf(of('history'), 'film', watched),
+    ...changesOf(of('episodeHistory'), 'episode', watched),
+    ...changesOf(of('ratings'), 'film', rated),
+    ...changesOf(of('showRatings'), 'show', rated),
+    ...changesOf(of('episodeRatings'), 'episode', rated),
+    ...changesOf(of('watchlist'), 'film', planned),
+    ...changesOf(of('showWatchlist'), 'show', planned),
+  ]
+}
+
 const read = (connection: ServiceConnection, token: string) =>
   Effect.gen(function* () {
     const lists = yield* readTraktLists('me', connection.clientId, token)
@@ -100,17 +114,9 @@ const read = (connection: ServiceConnection, token: string) =>
         reason: lists === 'private' ? 'HTTP 401/403' : 'HTTP 404',
         transient: false,
       })
-    const { history, ratings, watchlist, shows, showsFailed } = lists
+    const { history, shows, showsFailed } = lists
     const brought: ServiceRead = {
-      changes: [
-        ...changesOf(history, 'film', watched),
-        ...changesOf(shows.episodeHistory, 'episode', watched),
-        ...changesOf(ratings, 'film', rated),
-        ...changesOf(shows.showRatings, 'show', rated),
-        ...changesOf(shows.episodeRatings, 'episode', rated),
-        ...changesOf(watchlist, 'film', planned),
-        ...changesOf(shows.showWatchlist, 'show', planned),
-      ],
+      changes: traktChanges({ ...lists, ...shows }),
       cursor: null,
       whole:
         showsFailed === null && !cut(history) && !cut(shows.episodeHistory),
@@ -218,7 +224,7 @@ export const traktService = (connection: ServiceConnection): LiveService => ({
   id: 'trakt',
   episodeIds: true,
   name: 'Trakt',
-  numbers: NUMBERS,
+  numbers: TRAKT_NUMBERS,
   scale: { max: 10, step: 1 },
   connection,
   read: (person, _cursor, lease) =>

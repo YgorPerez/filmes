@@ -1,3 +1,5 @@
+import type { AnimeMapStore } from '../catalog/anime-map.ts'
+import { guardSnapshot } from './service-had.ts'
 import { layServiceFacts } from './service-list.ts'
 import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
@@ -1276,6 +1278,7 @@ const readTrakt = (
       person,
       input,
     )
+    if (user === 'me') yield* guardSnapshot(person, content, input.author)
     const joining = input.join ? yield* joiningSnapshot(content) : []
     const writer = yield* DataStore
     return yield* writer.transaction(
@@ -1404,7 +1407,7 @@ export const syncTrakt = (
 ): Effect.Effect<
   TraktSync,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | Tmdb | DataStore | Transport
+  AnimeMapStore | Environment | Sqlite | Run | Tmdb | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
@@ -1455,7 +1458,7 @@ export const syncAttendeesTrakt = (
 ): Effect.Effect<
   string[],
   never,
-  Environment | Sqlite | Run | Tmdb | DataStore | Transport
+  AnimeMapStore | Environment | Sqlite | Run | Tmdb | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess

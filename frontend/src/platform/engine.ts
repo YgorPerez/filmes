@@ -14,6 +14,7 @@ import {
   warmTastes,
   type AdminJobs,
   type Engine,
+  syncServices,
   updateAnimeMap,
   updateAnimeFacts,
   joinImported,
@@ -30,6 +31,7 @@ import {
   serverEnv,
   timedEngine,
 } from './server-env'
+import { serviceWakes } from './service-wakes'
 import { simklServices } from './simkl'
 import { traktConnection } from './trakt'
 
@@ -55,12 +57,22 @@ export function engineVars(env: NodeJS.ProcessEnv): Vars {
 
 let engine: Engine | undefined
 
+/** Syncs the connected services of these Pessoas a little later (#4232),
+ * whoever asked: an episode the TV ends in her profile is hers too. */
+export const syncServicesSoon = serviceWakes(async (input) => {
+  const outcome = await processEngine().run(syncServices(input))
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return { busy: false }
+})
+
 /** The process's one engine. A broken environment (no `FILMES_CONFIG`) is
  * not a crash: every run answers with that error. */
 const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
     services: simklServices(process.env, () => peopleDirectory(appEngine())),
+    wake: syncServicesSoon,
     // A Pessoa's stored Notas previstas (#1703) are computed in the admin
     // worker, and the page that asked goes on with what it has.
     predictions: (person) => {

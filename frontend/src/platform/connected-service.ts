@@ -57,6 +57,9 @@ export interface ServiceProvider {
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
+  /** False where her consent is not to send all she has in the Finder: the
+   * sync of the services only reads it (#4232). */
+  readonly sendsAll?: false
   /** The request that trades `grant` for tokens. */
   readonly token: (
     grant: OAuthGrant,
@@ -590,6 +593,10 @@ export class ConnectedService {
     this.now = options.now ?? Date.now
   }
 
+  get sendsAll() {
+    return this.provider.sendsAll ?? true
+  }
+
   connected(identity: ServiceIdentity) {
     return this.store.expiry(identity) !== null
   }
@@ -876,6 +883,7 @@ export function engineConnection(
   }
   return {
     clientId,
+    sendsAll: service.sendsAll,
     writeToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
         service.accessToken(identity, signal, refused, lease, true),

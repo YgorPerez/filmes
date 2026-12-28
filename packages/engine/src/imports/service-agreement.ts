@@ -14,7 +14,7 @@ export const LEASE_MS = 6 * 60_000
 
 // The Finder and each account have their own observation. A successful write
 // predicts the next observation, so an echo with a different date is harmless.
-const Value = Schema.Union([
+export const Value = Schema.Union([
   Schema.Int,
   Schema.Literals([
     'watched',
@@ -26,7 +26,7 @@ const Value = Schema.Union([
   ]),
   Schema.Null,
 ])
-const Field = Schema.Struct({
+export const Field = Schema.Struct({
   id: Schema.String,
   part: Schema.optionalKey(Schema.String),
   kind: Schema.Literals(['film', 'show', 'episode']),
@@ -51,6 +51,15 @@ const Pending = Schema.Union([
     ...Place,
   }),
 ])
+/** A value that went out. */
+export const Try = Schema.Struct({
+  value: Value,
+  /** The date that went with it. */
+  at: Schema.NullOr(Schema.String),
+  /** When it went out. */
+  time: Schema.Finite,
+})
+type Try = typeof Try.Type
 const Row = Schema.Struct({
   /** The diary viewing whose score was cleared by a service. */
   diaryTarget: Schema.optionalKey(Schema.String),
@@ -68,15 +77,7 @@ const Row = Schema.Struct({
     Schema.Record(
       Schema.String,
       Schema.Struct({
-        tries: Schema.Array(
-          Schema.Struct({
-            value: Value,
-            /** The date that went with it. */
-            at: Schema.NullOr(Schema.String),
-            /** When it went out. */
-            time: Schema.Finite,
-          }),
-        ),
+        tries: Schema.Array(Try),
         ...Place,
       }),
     ),
@@ -87,6 +88,8 @@ const Row = Schema.Struct({
   dates: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   ),
+  /** The value she undid on each account: it is not sent there again. */
+  held: Schema.optionalKey(Schema.Record(Schema.String, Value)),
 })
 export type Observation = typeof Field.Type
 export type Agreement = typeof Row.Type
@@ -184,23 +187,50 @@ export const watchedAgain = (
   redated(before, at) &&
   (row.observed[service] === null || Date.parse(at) > row.instant)
 
+type Told = Pick<Observation, 'value' | 'at'>
+
+/** Whether the Finder does not send this value to the account: she undid it
+ * there, and has not changed it since. */
+export const isHeld = ({ held, value }: Agreement, service: ServiceId) =>
+  held !== undefined && service in held && held[service] === value
+
+/** Whether what a read says is what the Finder put back there as she undid
+ * what it had sent. It is no edit of hers. */
+export const isPutBack = (
+  row: Agreement | undefined,
+  service: ServiceId,
+  { value, at }: Told,
+) =>
+  row?.held !== undefined &&
+  service in row.held &&
+  row.observed[service] === value &&
+  !redated(row.dates?.[service], at)
+
 /** Whether what the service says now is a write of ours that nobody
  * answered. Her own edit there may have the same value, and its date tells:
  * a watch has the day of the viewing, a Nota the moment she gave it. */
 export const isOurs = (
   row: Agreement | undefined,
   service: ServiceId,
-  { value, at }: Pick<Observation, 'value' | 'at'>,
+  told: Told,
 ) =>
-  row?.sent?.[service]?.tries.some((one) => {
+  row !== undefined && wrote(row.sent?.[service]?.tries ?? [], row.field, told)
+
+/** Whether one of the `tries` is what the account says. */
+export const wrote = (
+  tries: readonly Try[],
+  field: Observation['field'],
+  { value, at }: Told,
+) =>
+  tries.some((one) => {
     if (one.value !== value) return false
     if (value === null || at === null) return true
     if (one.at !== null && second(one.at) === second(at)) return true
-    if (one.at !== null && row.field === 'watched') return false
+    if (one.at !== null && field === 'watched') return false
     // Some services date what arrives without a date, or a state, themselves.
-    const late = one.at === null || row.field === 'state' ? LEASE_MS : 0
+    const late = one.at === null || field === 'state' ? LEASE_MS : 0
     return Date.parse(at) <= one.time + late
-  }) ?? false
+  })
 
 export function settled(row: Agreement, service: ServiceId): Agreement {
   if (!row.sent?.[service]) return row
@@ -418,6 +448,7 @@ export function compare(
             ...seen,
             awaiting,
             ...(old?.sent && { sent: old.sent }),
+            ...(old?.held && { held: old.held }),
             pending: old?.value !== change.value || !!old?.pending,
           }
         : { ...old, ...seen, awaiting },
@@ -440,6 +471,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     delete awaiting[id]
     const { sent } = settled(row, id)
     const { [id]: _date, ...dates } = row.dates ?? {}
+    const { [id]: _undone, ...held } = row.held ?? {}
     const origin =
       row.origin === id
         ? SERVICE_IDS.find(
@@ -455,6 +487,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
         ...(sent && { sent }),
         observed,
         dates,
+        ...(row.held && { held }),
         ...(id === 'myanimelist' && { pending: false }),
       })
   }

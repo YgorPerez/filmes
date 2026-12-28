@@ -52,6 +52,9 @@ export interface ServiceConnection {
   ) => Promise<ServiceAccess>
   /** Only a grant whose token explicitly includes the required write scope. */
   readonly writeToken?: ServiceConnection['accessToken']
+  /** Whether what she agreed to as she connected is that everything goes
+   * there. When false, a sync only reads it; absent: yes. */
+  readonly sendsAll?: boolean
   /** Whether she has her own account connected, without asking the service
    * (#1741: her Trakt watches are hers to edit). Absent: never. */
   readonly connected?: (person: string) => Promise<boolean>

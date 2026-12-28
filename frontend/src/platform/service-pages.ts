@@ -1,7 +1,7 @@
 import {
   forgetService,
   serviceSummary,
-  syncService,
+  syncServices,
   type ServiceSummary,
 } from '@filmes/engine'
 import {
@@ -11,12 +11,13 @@ import {
   SIMKL_PATH as PAGE,
   SIMKL_READ,
 } from '#/content/connected-services'
-import { appEngine, logEngineError } from './engine'
+import { appEngine, logEngineError, syncServicesSoon } from './engine'
 import type { ServiceVisitor } from './connected-service'
 import { authFromEnvironment, type Owner } from './owners'
 import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import { Simkl, simklOptions } from './simkl'
+import { traktOptions } from './trakt'
 
 // The browser's side of a connected service that is read (#4197): the `/simkl` page, its connect, "Ler agora" and disconnect,
 // and the reading that starts as she opens the Finder. Trakt's is in `imports.ts`. The engine does the reading
@@ -24,7 +25,14 @@ import { Simkl, simklOptions } from './simkl'
 
 const SERVICE = 'simkl'
 
-const NOBODY: ServiceSummary = { child: false, titles: 0, own: 0, waiting: [] }
+const NOBODY: ServiceSummary = {
+  child: false,
+  titles: 0,
+  own: 0,
+  waiting: [],
+  stopped: null,
+  undo: null,
+}
 
 const summaryOf = async (person: string) => {
   const outcome = await appEngine().run(
@@ -65,7 +73,7 @@ export async function simklPage(request: Request) {
   if (!identity) return { status: 'login' } as const
   const summary = await summaryOf(identity.person)
   if (summary?.child) return { status: 'child' } as const
-  const { titles, own, waiting } = summary ?? NOBODY
+  const { titles, own, waiting, stopped } = summary ?? NOBODY
   const brought = { name: identity.name, titles, own, waiting }
   if (!simkl.connected(identity))
     return { status: 'disconnected', ...brought } as const
@@ -80,6 +88,8 @@ export async function simklPage(request: Request) {
     /** Simkl takes no more of her requests until then. */
     waitUntil:
       (last?.waitUntil ?? 0) > Date.now() ? (last?.waitUntil ?? null) : null,
+    /** Too much of her list there is gone at once, and it waits for her. */
+    stopped: stopped && { titles: stopped.titles, of: stopped.of },
   } as const
 }
 export type SimklPageView = Exclude<
@@ -98,13 +108,13 @@ export async function simklLink(
   return { connected: new Simkl(options).connected(found) }
 }
 
-/** Reads her list, never rejecting: what fails stays in her sync record and
- * in the log. */
-async function read(person: string, asked: boolean) {
-  const outcome = await appEngine().run(
-    syncService({ person, service: SERVICE, asked }),
-  )
+/** Syncs her services, never rejecting: what fails stays in the sync record
+ * of each and in the log. */
+async function sync(person: string, asked: boolean) {
+  const outcome = await appEngine().run(syncServices({ person, asked }))
   if (outcome.exitCode !== 0) logEngineError(outcome)
+  // Another one had started before what she asks for now.
+  else if (asked && outcome.output.busy) syncServicesSoon([person], 'session')
 }
 
 /** A short list is there when the page comes back; a long one says it is
@@ -112,7 +122,7 @@ async function read(person: string, asked: boolean) {
 const PATIENCE_MS = 1500
 const readForPage = (person: string) =>
   Promise.race([
-    read(person, true),
+    sync(person, true),
     new Promise<void>((resolve) => {
       setTimeout(resolve, PATIENCE_MS).unref()
     }),
@@ -168,11 +178,13 @@ export async function handleSimklRequest(request: Request) {
 const nextRead = new Map<string, number>()
 const EVERY_MS = 15 * 60_000
 
-/** She opened the Finder: reads what changed there since, at most once in 15
+/** She opened the Finder: reads what changed there since, and sends what
+ * could not go before, at most once in 15
  * minutes, and nobody waits for it. */
 export function readServicesSoon(person: string, now = Date.now()) {
   if (now < (nextRead.get(person) ?? 0)) return
-  if (!simklOptions(serverEnv())) return
+  const env = serverEnv()
+  if (!simklOptions(env) && !traktOptions(env)) return
   nextRead.set(person, now + EVERY_MS)
-  void read(person, false)
+  void sync(person, false)
 }

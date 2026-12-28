@@ -939,6 +939,13 @@ export {
   type SyncRecord,
 } from './sources/connected-service.ts'
 export { syncServices } from './imports/service-transfer.ts'
+export { answerServiceStop } from './imports/service-limits.ts'
+export {
+  expireUndos,
+  undoServiceSends,
+  type ServiceUndo,
+} from './imports/service-undo.ts'
+export type { WakeReason } from './runtime/ServiceWake.ts'
 export { simklService } from './sources/simkl-service.ts'
 export {
   forgetService,
