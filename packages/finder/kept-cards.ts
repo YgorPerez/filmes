@@ -1,3 +1,5 @@
+import type { Translated } from './use-translation'
+
 // What an Episódio's card keeps between draws (#3471): whether its synopsis is
 // cut, and the picture that did not come. It goes by the Episódio, on the page
 // and not in the card, because a list gives the views of a card that left the
@@ -9,6 +11,8 @@ export type KeptCard = {
   readonly cut?: boolean
   /** The still that failed, by its address: another one is tried. */
   readonly failed?: string
+  /** Its synopsis in Portuguese (#4419). */
+  readonly translation?: Translated<string>
 }
 
 const NOTHING: KeptCard = {}
@@ -25,7 +29,8 @@ export function keptCards() {
       if (
         next.expanded === now.expanded &&
         next.cut === now.cut &&
-        next.failed === now.failed
+        next.failed === now.failed &&
+        next.translation === now.translation
       )
         return
       cards.set(episode, next)
