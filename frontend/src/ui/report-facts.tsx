@@ -100,6 +100,7 @@ export function Steps({
               step.duration ? `${step.duration} ms` : undefined,
               step.format === 'none' ? undefined : step.format,
               step.origin,
+              step.route,
               step.language,
               step.position === undefined ? undefined : clock(step.position),
             ]
