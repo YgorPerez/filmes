@@ -147,7 +147,7 @@ class TitleVolumeTest {
         val controls = controls(volume)
         volume.rerouted = { controls.panel.refresh() }
         val inner = Proxy.newProxyInstance(AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)) { _, _, _ -> null } as AudioSink
-        val sink = RoutedSink(inner) { volume }
+        val sink = RoutedSink(inner) { volume.heard(it) }
         sink.configure(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3).setChannelCount(6).setSampleRate(48000).build(), 0, null)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("O som vai direto para a soundbar ou o receiver. Mude o volume por lá." in controls.shows())
