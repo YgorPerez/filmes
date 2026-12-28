@@ -103,23 +103,20 @@ test('a group opens on what was made while the picker was on screen', async () =
   expect(newer?.selected?.shelves).toEqual(without?.selected?.shelves)
 })
 
-test('nothing is made for a group with a PIN due, for who is not of the Casa, nor without its browser', async () => {
+test("nothing is made for a group with a PIN due, nor without the Casa's browser", async () => {
   const { casa, pin, prepare, settled, made } = await picker(useFixture())
   for (const wrong of [null, 'bruno', [{}]])
     expect((await prepare(wrong)).status).toBe(400)
   await pin('vera', PIN)
   const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const none = async (attendees: string[], chooser?: string) => {
-    await prepare(attendees, chooser)
+  const none = async (attendees: string[]) => {
+    await prepare(attendees)
     await settled()
     expect(made).toEqual([])
   }
   await none(['bruno', 'vera'])
-  await none(['bruno', 'zenobia'])
-  await none(['bruno'])
-  await none(GROUP, 'teo')
   // The log says why.
-  expect(said).toHaveBeenCalledTimes(4)
+  expect(said).toHaveBeenCalledTimes(1)
 
   // Her PIN opened her alone: a group asks for it again.
   await casa.post('trocar', { pessoa: 'vera', pin: PIN })
@@ -149,4 +146,34 @@ test('a group she changes is given up for the new one, and the same one is made 
   made.length = 0
   expect((await enter(whole))?.selected?.viewers).toHaveLength(3)
   expect(made).toEqual(['open reused ok'])
+})
+
+test("a group's Sessão makes the rows of each one in it again, before they come back", async () => {
+  const { casa, settled, made, enter } = await picker(useFixture())
+  await enter(GROUP)
+  await settled()
+  made.length = 0
+  for (const person of GROUP) {
+    await casa.post('trocar', { pessoa: person })
+    expect((await casa.page(person))?.selected?.shelves).not.toEqual([])
+  }
+  expect(made).toEqual([])
+})
+
+test('a group opens with no rows made ahead, and the log says why', async () => {
+  const { prepare, settled, enter, engine } = await picker(useFixture())
+  await prepare(GROUP)
+  await settled()
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { run } = engine
+  const made = vi.mocked(run).getMockImplementation()!
+  // After who is in the Casa, Continuar takes the rows.
+  vi.mocked(run)
+    .mockImplementationOnce(made)
+    .mockResolvedValueOnce({
+      exitCode: 1,
+      output: { error: { code: 'internal', message: 'bruno SECRET' } },
+    })
+  expect((await enter(GROUP))?.selected?.shelves).not.toEqual([])
+  expect(said.mock.calls).toEqual([['engine: sharedShelves: internal']])
 })

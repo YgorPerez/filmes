@@ -2381,8 +2381,11 @@ async function deviceFilmRequest(
   ) {
     const { attendees } = body
     const opened = await engine.run(tvSession(token, attendees))
-    if (opened.exitCode === 0)
-      behind('remakeTvHomes', engine.run(remakeTvHomes(token, attendees)))
+    // An older app does not say who chooses: she is the first.
+    const chooser =
+      attendees.find((person) => person === body.chooser) ?? attendees[0]
+    if (opened.exitCode === 0 && chooser !== undefined)
+      remakeBehind(engine, token, { attendees, chooser })
     return groupShelf(engine, body, opened)
   }
   const profiles = await engine.run(tvProfiles(token))
@@ -2391,10 +2394,17 @@ async function deviceFilmRequest(
   return submitDeviceRequest(engine, token, body)
 }
 
-/** `made` ahead of who asks for it, so nobody waits: when it fails, whoever
- * asks has it computed then, and the log has the code. */
-const behind = (what: string, made: Promise<Outcome<unknown>>) =>
-  void made.then((outcome) => valueOrCode(what, outcome))
+/** The rows of each one in a Sessão just opened, made ahead of who asks for
+ * them, so nobody waits: when it fails, whoever asks has them computed then,
+ * and the log has the code. */
+const remakeBehind = (
+  engine: Engine,
+  access: BrowserAccess | string,
+  group: { attendees: readonly string[]; chooser: string },
+) =>
+  void engine
+    .run(remakeTvHomes(access, group))
+    .then((outcome) => valueOrCode('remakeTvHomes', outcome))
 
 const askedAhead = (asked: unknown) =>
   object(asked) && strings(asked.attendees) && typeof asked.chooser === 'string'
@@ -5844,6 +5854,7 @@ async function openGroup(
   access: BrowserAccess,
   attendees: string[],
   query: string | null,
+  chooser: string,
 ) {
   const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -5861,8 +5872,15 @@ async function openGroup(
           attendees[0]!,
           filters.visto !== 'todos',
         )
-  const opened = await appEngine().run(tvSession(access, attendees, options))
-  return opened.exitCode === 0 ? { ...opened.output, attendees, explore } : null
+  const opened = valueOrCode(
+    'tvSession',
+    await appEngine().run(tvSession(access, attendees, options)),
+  )
+  if (!opened) return null
+  // Her next choice drops the PINs of this one.
+  const proofs = new Map(access.proofs)
+  remakeBehind(appEngine(), { ...access, proofs }, { attendees, chooser })
+  return { ...opened, attendees, explore }
 }
 
 // POST once. Back, reload and preloading the resulting GET never open another Session.
@@ -5936,7 +5954,7 @@ async function filteredGroup(
   const ahead = explore === null && entry.ahead === groupKey(people, chooser)
   delete entry.ahead
   const rows = ahead && (await sharedRows(entry.access, chooser, people))
-  const group = await openGroup(entry.access, people, explore)
+  const group = await openGroup(entry.access, people, explore, chooser)
   if (!group) return sharedRedirect('/perfis?erro=perfis')
   return storeGroup(entry, { ...group, chooser, ...(rows && { rows }) })
 }
@@ -6754,7 +6772,8 @@ async function sharedRows(
       attendees,
     ),
   )
-  return result.exitCode === 0 ? result.output : null
+  // With none, the page goes on without them and asks again.
+  return valueOrCode('sharedShelves', result)
 }
 
 async function personalRows(
