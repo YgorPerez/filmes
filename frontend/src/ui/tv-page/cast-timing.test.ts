@@ -16,6 +16,7 @@ import { readMessages } from './words'
 import { castTv } from './cast'
 
 beforeEach(() => {
+  conversions = []
   vi.useFakeTimers()
 })
 afterEach(() => {
@@ -167,11 +168,20 @@ function copyResolver(
   }
 }
 
+/** What the receiver counts of its conversions (#4758), in the last test. */
+let conversions: object[] = []
+
 function outcome(body: RequestInit['body'], troubles: unknown[]) {
   const report = JSON.parse(body as string) as {
     trouble?: string
+    conversion?: object
   }
   if (report.trouble) troubles.push(report)
+  // A count that fails must change nothing.
+  if (report.conversion) {
+    conversions.push(report.conversion)
+    throw new TypeError()
+  }
   return Response.json({})
 }
 
@@ -540,6 +550,27 @@ test('shutdown before the first file arrives cancels startup without opening vid
   await advance(300)
   expect(resolving[0]?.aborted).toBe(true)
   expect(timing.copies).toEqual([])
+})
+
+test('a silent conversion is counted once, and the next file plays all the same (#4758)', async () => {
+  const { link } = await baseline(true, 'stalled')
+  await advance(27_000)
+  expect(conversions).toEqual([
+    { mode: 'cast', ended: 'silent', ms: 20_000, wait: 20, waiting: false },
+  ])
+  expect(link.state().frame).toMatchObject({ playing: true })
+})
+
+test('a conversion that a direct copy beat, or that she closed, is no failure (#4758)', async () => {
+  await baseline(true)
+  await advance(3000)
+  expect(conversions).toMatchObject([{ ended: 'replaced' }])
+  conversions = []
+  const { on } = await baseline(true, 'closing')
+  await advance(1000)
+  on.event('shutdown')
+  await advance(100)
+  expect(conversions).toMatchObject([{ ended: 'left' }])
 })
 
 test('shutdown aborts both requests and ignores a late resolution', async () => {
