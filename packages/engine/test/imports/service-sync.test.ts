@@ -20,6 +20,7 @@ import {
   showStates,
   simklService,
   syncService,
+  syncServices,
   updateAnimeMap,
   type Engine,
   type Outcome,
@@ -1446,3 +1447,21 @@ test.each([{ mal: '38524' }, { anilist: '104578' }])(
     expect(facts().ratings).toEqual([[TITAN, 2, '2026-08-10']])
   },
 )
+
+test('a generic Simkl 429 with Retry-After stops retries and the next explicit sync', async () => {
+  const { site, run, ok, logins } = useSimkl()
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  const sync = () => ok(run(syncServices({ person: 'teo', asked: true })))
+  site.answers.push(refusal(429, 'rate_limit', { 'Retry-After': '60' }))
+  await sync()
+  expect(site.asked).toHaveLength(1)
+  expect(logins.records.get('teo')?.waitUntil).toBe(start + 60_000)
+  clock.mockReturnValue(start + 59_999)
+  await sync()
+  expect(site.asked).toHaveLength(1)
+  clock.mockReturnValue(start + 60_000)
+  await sync()
+  expect(site.asked.length).toBeGreaterThan(1)
+  expect(logins.records.get('teo')?.failure).toBeNull()
+})

@@ -29,7 +29,7 @@ import {
   titleSuggestions,
   type TitleNames,
 } from '../src/index.ts'
-import type { Effect } from 'effect'
+import { Effect, Logger } from 'effect'
 import { type Fixture, useFixture } from './fixture.ts'
 import { addReleases, ORIGINAL, RELEASE } from './releases.ts'
 import { titledCatalog } from './titled-catalog.ts'
@@ -301,6 +301,18 @@ test('a Sessão keeps the default names, and says them as each one reads', async
   const brazilian = ['O Farol de Areia', 'Il faro di sabbia']
   expect(await read('bruno')).toEqual([english, english, english])
   expect(await read('iara')).toEqual([brazilian, brazilian, brazilian])
+
+  const warnings: unknown[] = []
+  const logger = Logger.make(({ logLevel, message }) => {
+    if (logLevel === 'Warn') warnings.push(message)
+  })
+  const stored = await fixture.ok(
+    readSessionSummary(session).pipe(Effect.provide(Logger.layer([logger]))),
+    { FILMES_BANCO: `${fixture.database}.missing` },
+    { owner: 'bruno' },
+  )
+  expect(stored?.tonightTitle).toBe('O Farol de Areia')
+  expect(warnings).toEqual([['Reader names', 'missing_database']])
 })
 
 test('what goes to another service does not follow the choice', async () => {

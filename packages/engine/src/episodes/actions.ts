@@ -1,14 +1,19 @@
 import { defaultNameSql } from '../catalog/title-names.ts'
 import { targetLabel } from '../people/facts.ts'
 import { stillAiring } from '../catalog/episode-calendar.ts'
-import { DataStore } from '../data/DataStore.ts'
+import type { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
+import { SERVICE_NAMES } from '../sources/service-ids.ts'
 import type { Transport } from '../sources/Source.ts'
 import {
   alsoFrom,
   type WatchedEpisode,
   episodeLines,
   readHistory,
+  undoWatch,
+  ratingOnMark,
+  replacedRating,
+  receiptsFor,
   saveHistory,
 } from './facts.ts'
 import { pyReprStr } from '../compat/text.ts'
@@ -302,22 +307,35 @@ export const episodeHistory = (person: string) =>
     const db = yield* Sqlite
     return yield* db.read(
       Effect.fnUntraced(function* (connection: Connection) {
+        // Ratings without a watch stay visible here, outside episodios_vistos and progress.
+        const ratingsOnly = (yield* readHistory(person)).filter(
+          (line) => line.ratingOnly,
+        )
         const rows = yield* connection.all(
-          `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
+          `WITH marks AS (
+             SELECT serie_id, episodio_id, data, sem_data, fonte, nota FROM episodios_vistos WHERE pessoa = ?
+             UNION ALL
+             SELECT shown_title(value ->> 'show'), value ->> 'episode', value ->> 'date', 1,
+                    value ->> 'source', value ->> 'rating' FROM json_each(?)
+           )
+           SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
                   e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${titlesSql('f', 'title')}
-           FROM episodios_vistos v
+           FROM marks v
            LEFT JOIN episodios e ON e.id = v.episodio_id
            LEFT JOIN filmes f ON f.id = v.serie_id
-           WHERE v.pessoa = ? ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
+           ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
           person,
+          JSON.stringify(ratingsOnly),
         )
         // Keep the latest rating per series, preferring an explicit Nota.
         const ratings = yield* connection.all(
           `SELECT filme_id, fato_id, nota FROM notas
-           WHERE pessoa = ? AND filme_id IN (SELECT serie_id FROM episodios_vistos WHERE pessoa = ?)
+           WHERE pessoa = ? AND filme_id IN (SELECT value FROM json_each(?))
            ORDER BY fato_id LIKE 'notas_de_episodios:%' DESC, data, fato_id`,
           person,
-          person,
+          JSON.stringify([
+            ...new Set(rows.map((row) => text(row, 'serie_id'))),
+          ]),
         )
         return groupEpisodeHistory(rows, ratings)
       }),
@@ -560,19 +578,6 @@ export const markEpisodes = (
 const changesRating = (line: WatchedEpisode, rating: number | null) =>
   rating !== null && rating !== line.rating
 
-// Keep receipts in the same document transaction as history. An empty entry
-// remains a completed request even after undo. Never persist device credentials.
-const receiptsFor = Effect.fnUntraced(function* (slug: string) {
-  const store = yield* DataStore
-  const path = 'episode-receipts/' + slug + '.json'
-  const raw = yield* store.read(path)
-  const entries: Record<string, string[]> = raw
-    ? (JSON.parse(raw) as Record<string, string[]>)
-    : {}
-  const save = () => store.write(path, JSON.stringify(entries) + '\n')
-  return { entries, save }
-})
-
 function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
   const ids = new Set(prior)
   return {
@@ -598,14 +603,16 @@ function addMarks(
   for (const e of episodes) {
     const at = held.at(e.episode)
     let line: WatchedEpisode
-    if (at === undefined) {
+    if (at === undefined || lines[at]!.ratingOnly) {
       line = {
         ...entry,
-        rating,
+        ...ratingOnMark(at === undefined ? undefined : lines[at], rating),
+        ...(rating !== null && at !== undefined && { ratedOn: entry.date }),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }
-      held.add(line)
+      if (at === undefined) held.add(line)
+      else lines[at] = line
       marked.push(e)
       history.push(line)
     } else {
@@ -613,7 +620,17 @@ function addMarks(
       const before = alsoFrom(lines[at]!, entry.source)
       lines[at] = before
       if (!changesRating(before, rating)) continue
-      line = { ...before, rating }
+      line = {
+        ...before,
+        ratedOn: entry.date,
+        replacedRating: replacedRating(before),
+        rating,
+        ratingService:
+          before.ratingService ||
+          before.source.startsWith(SERVICE_NAMES.trakt + ' de ')
+            ? 'finder'
+            : undefined,
+      }
       lines[at] = line
     }
     if (rating !== null) ratings.push(line)
@@ -743,21 +760,6 @@ export const unmarkEpisodes = (
 export const correctEpisode = (input: UnmarkEpisodeInput) =>
   unmarkIn(input, [input.episode], `desmarcar ${input.episode}`, true)
 
-function revokeAdditions(
-  entries: Record<string, string[]>,
-  gone: ReadonlySet<string>,
-) {
-  let changed = false
-  for (const [key, ids] of Object.entries(entries)) {
-    const remaining = ids.filter((id) => !gone.has(id))
-    if (remaining.length !== ids.length) {
-      entries[key] = remaining
-      changed = true
-    }
-  }
-  return changed
-}
-
 const unmarkIn = (
   by: WrittenBy & { readonly person: string; readonly receipt?: string },
   asked: readonly string[],
@@ -771,16 +773,20 @@ const unmarkIn = (
       const episodes = [...new Set(asked.map(current))]
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
-      const book = yield* receiptsFor(person.slug)
       const allowed = new Set(
-        by.receipt ? (book.entries[by.receipt] ?? []) : episodes,
+        by.receipt
+          ? ((yield* receiptsFor(person.slug)).entries[by.receipt] ?? [])
+          : episodes,
       )
       const undone = episodes.filter((id) => allowed.has(id))
       // The line may be under another release's id (#3377), but not the one a receipt marked.
       const { episodeIds } = db.releases()
       const ids = new Set(by.receipt ? undone : undone.flatMap(episodeIds))
       const lines = history.filter(
-        (h) => ids.has(h.episode) && (!personal || editableEpisode(h.source)),
+        (h) =>
+          !h.ratingOnly &&
+          ids.has(h.episode) &&
+          (!personal || editableEpisode(h.source)),
       )
       if (personal && lines.length === 0)
         return yield* invalidUsage(
@@ -795,11 +801,10 @@ const unmarkIn = (
         ),
       ]
       if (removed.length > 0) {
-        if (revokeAdditions(book.entries, gone)) yield* book.save()
         yield* saveHistory(
           db,
           person.slug,
-          history.filter((h) => !gone.has(h.episode)),
+          history.flatMap((h) => (gone.has(h.episode) ? undoWatch(h) : [h])),
         )
       }
       return { person: person.slug, removed }

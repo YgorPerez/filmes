@@ -68,6 +68,7 @@ export interface ServiceProvider {
 
 /** What a grant's row seals. Trakt's from before the seam have this shape. */
 interface ServiceTokens {
+  readonly mediaWrite?: boolean
   readonly access: string
   readonly refresh: string | null
   readonly expiresAt: number
@@ -235,6 +236,7 @@ class ServiceStore {
     refresh: ((token: string) => Promise<ServiceTokens>) | null,
     refused?: string,
     leaseId?: string,
+    writing = false,
   ): Promise<ServiceAccess> {
     const { person, email } = identity
     const { service, name } = this.provider
@@ -260,7 +262,7 @@ class ServiceStore {
       throw new Error(`Invalid ${name} grant`)
     const tokens = this.unseal(identity, Buffer.from(row.tokens))
     if (row.expires_at > now + 30_000 && tokens.access !== refused)
-      return tokens.access
+      return writing && !tokens.mediaWrite ? null : tokens.access
 
     // Refresh tokens are single-use, including across the blue/green
     // processes that share auth.sqlite. Claim with a bounded lease.
@@ -302,7 +304,9 @@ class ServiceStore {
           person,
           row.tokens,
         )
-      return saved.changes === 1 ? renewed.access : null
+      return saved.changes === 1 && (!writing || renewed.mediaWrite)
+        ? renewed.access
+        : null
     } finally {
       db.prepare(
         `UPDATE ${this.grants} SET refresh_until = 0 WHERE service = ? AND person = ? AND tokens = ? AND refresh_until = ?`,
@@ -333,7 +337,12 @@ class ServiceStore {
       cursor: typeof row.cursor === 'string' ? row.cursor : null,
       syncedAt: typeof row.synced_at === 'number' ? row.synced_at : null,
       failure: typeof row.failure === 'string' ? row.failure : null,
-      ...(typeof row.tried_at === 'number' && { triedAt: row.tried_at }),
+      // Under a lease this stamp belongs to the current reader. The
+      // previous attempt was checked atomically when taking the lease.
+      ...(lease === undefined &&
+        typeof row.tried_at === 'number' && {
+          triedAt: row.tried_at,
+        }),
       ...(typeof row.wait_until === 'number' && { waitUntil: row.wait_until }),
     }
   }
@@ -361,7 +370,12 @@ class ServiceStore {
 
   /** Takes her one sync until `until`; null while another has it, in this
    * process or in the other image's, or without a grant. */
-  startSync({ person, email }: ServiceIdentity, now: number, until: number) {
+  startSync(
+    { person, email }: ServiceIdentity,
+    now: number,
+    until: number,
+    triedThrough?: number,
+  ) {
     using db = openAuthDatabase(this.database)
     const lease = randomBytes(16).toString('hex')
     const result = db
@@ -370,7 +384,8 @@ class ServiceStore {
        SELECT service, person, ?, ?, ? FROM ${this.grants}
        WHERE service = ? AND person = ? AND identity_hash = ?
        ON CONFLICT DO UPDATE SET running_until = excluded.running_until, lease = excluded.lease, tried_at = excluded.tried_at
-       WHERE running_until <= ?`,
+       WHERE running_until <= ?
+         AND (? IS NULL OR tried_at IS NULL OR tried_at <= ?)`,
       )
       .run(
         until,
@@ -380,6 +395,8 @@ class ServiceStore {
         person,
         tokenHash(email),
         now,
+        triedThrough ?? null,
+        triedThrough ?? null,
       )
     return result.changes === 1 ? lease : null
   }
@@ -588,6 +605,7 @@ export class ConnectedService {
     signal: AbortSignal,
     refused?: string,
     lease?: string,
+    writing = false,
   ) {
     try {
       return await this.store.access(
@@ -602,6 +620,7 @@ export class ConnectedService {
           : null,
         refused,
         lease,
+        writing,
       )
     } catch (error) {
       console.warn(`${this.provider.name} access failed: ${failureOf(error)}`)
@@ -617,9 +636,9 @@ export class ConnectedService {
     this.store.keepSync(identity, record)
   }
 
-  startSync(identity: ServiceIdentity, forMs: number) {
+  startSync(identity: ServiceIdentity, forMs: number, triedThrough?: number) {
     const now = this.now()
-    return this.store.startSync(identity, now, now + forMs)
+    return this.store.startSync(identity, now, now + forMs, triedThrough)
   }
 
   stageSync(identity: ServiceIdentity, lease: string, record: SyncRecord) {
@@ -786,7 +805,7 @@ export class ConnectedService {
     const { name, refreshes } = this.provider
     if (!body || typeof body !== 'object')
       throw new Error(`Invalid ${name} OAuth response`)
-    const { access_token, refresh_token, expires_in } = body as Record<
+    const { access_token, refresh_token, expires_in, scope } = body as Record<
       string,
       unknown
     >
@@ -807,6 +826,8 @@ export class ConnectedService {
     return {
       access,
       refresh,
+      ...(typeof scope === 'string' &&
+        scope.split(/\s+/).includes('media:write') && { mediaWrite: true }),
       expiresAt: this.now() + Number(expires_in) * 1000,
     }
   }
@@ -855,6 +876,10 @@ export function engineConnection(
   }
   return {
     clientId,
+    writeToken: (slug, signal, refused, lease) =>
+      of<ServiceAccess>(slug, null, (identity) =>
+        service.accessToken(identity, signal, refused, lease, true),
+      ),
     accessToken: (slug, signal, refused, lease) =>
       of<ServiceAccess>(slug, null, (identity) =>
         service.accessToken(identity, signal, refused, lease),
@@ -869,9 +894,9 @@ export function engineConnection(
       of<void>(slug, undefined, (identity) =>
         service.keepSync(identity, record),
       ),
-    startSync: (slug, forMs) =>
+    startSync: (slug, forMs, triedThrough) =>
       of<string | null>(slug, null, (identity) =>
-        service.startSync(identity, forMs),
+        service.startSync(identity, forMs, triedThrough),
       ),
     stageSync: (slug, lease, record) =>
       of<((commit: boolean) => void) | null>(slug, null, (identity) =>

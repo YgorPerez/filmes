@@ -3,7 +3,6 @@ import {
   personRate,
   personSeenOf,
   ratePart,
-  showParts,
   tvTitles,
   type Engine,
   type Outcome,
@@ -32,6 +31,7 @@ import { newsOf } from './title-news'
 import {
   foreignReleases,
   personalShowProgress,
+  readShowPartsView,
   titlePage,
   type Allowed,
   type Log,
@@ -252,14 +252,9 @@ async function appTitleParts(
 ) {
   const found = await granted(engine, token, person, async (allowed) => {
     if (!(await allowed([film])).includes(film)) return 'unknown'
-    const read = await engine.run(showParts({ show: film, person }), {
-      owner: person,
-    })
-    if (read.exitCode === 0) return read.output.parts
-    log(read)
-    return null
+    return readShowPartsView(engine, film, person, log)
   })
-  return pageReply(found, refused, (parts) => ({ parts }))
+  return pageReply(found, refused)
 }
 
 /** `titulo`: the title page as the profile sees it. */

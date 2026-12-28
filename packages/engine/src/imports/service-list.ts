@@ -14,6 +14,7 @@ import { LiveServices } from '../sources/connected-service.ts'
 import { SERVICE_IDS, SERVICE_NAMES } from '../sources/service-ids.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { agreements } from './service-agreement.ts'
 import { inCatalog } from './stored.ts'
 
 // What came from a connected service [service list] (#4197, spec #4191), of each Pessoa: `connected-services/<slug>/<service>.json`
@@ -31,8 +32,14 @@ const Watch = Schema.Struct({
   number: Schema.NullOr(Schema.Int),
   /** The instant or the day; null when nobody knows. */
   at: Schema.NullOr(Schema.String),
+  /** The latest time, when the service told of others after that one. */
+  last: Schema.optionalKey(Schema.String),
   /** The Episódios (tt...) it is, once placed; on a film, none. */
   episodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** An episode can have a rating without a history entry on Trakt. */
+  rating: Schema.optionalKey(Schema.Int),
+  ratedAt: Schema.optionalKey(Schema.String),
+  ratingOnly: Schema.optionalKey(Schema.Literal(true)),
 })
 export type ListedWatch = typeof Watch.Type
 
@@ -174,7 +181,7 @@ export const dayOf = (at: string | null | undefined) =>
   at === null || at === undefined ? null : at.length === 10 ? at : dayThere(at)
 
 /** The latest of the instants; null with none. */
-const latest = (instants: readonly (string | null | undefined)[]) =>
+export const latest = (instants: readonly (string | null | undefined)[]) =>
   instants
     .filter((at) => at !== null && at !== undefined)
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))
@@ -219,8 +226,10 @@ const regular = (entries: readonly PlacedEntry[]) => {
   const own = entries.filter(
     ({ watched, state }) =>
       state === 'planned' ||
-      watched.length === 0 ||
-      watched.some(({ episodes = [] }) => episodes.length > 0),
+      watched.every((watch) => watch.ratingOnly) ||
+      watched.some(
+        ({ episodes = [], ratingOnly }) => !ratingOnly && episodes.length > 0,
+      ),
   )
   return own.length > 0 ? own : entries
 }
@@ -239,7 +248,7 @@ export const showStanding = (
   if (begun.length === 0) {
     const [planned] = about
     return planned === undefined ||
-      entries.some(({ watched }) => watched.length > 0)
+      entries.some(({ watched }) => watched.some((watch) => !watch.ratingOnly))
       ? null
       : { state: 'planned', at: latest(about.map(({ stateAt }) => stateAt)) }
   }
@@ -287,7 +296,7 @@ const filmFact = (entry: PlacedEntry, own: boolean): Fato | null => {
 }
 
 /** A show's Nota, the average of its entries', and its place in the watchlist. Its Episódios are in her history. */
-const showFacts = (
+export const showFacts = (
   of: string,
   entries: readonly PlacedEntry[],
   own: boolean,
@@ -359,6 +368,7 @@ export const layServiceFacts = Effect.fnUntraced(function* (
   const { slug, name } = person
   const entries = yield* readServiceList(slug, service)
   if (entries.length === 0) return
+  const ledger = yield* agreements(slug)
   const prefix = `${service}:%`
   if (entries.some(({ via }) => via === 'account'))
     yield* db.run(
@@ -380,8 +390,22 @@ export const layServiceFacts = Effect.fnUntraced(function* (
     const facts = group.some((entry) => entry.as === 'show')
       ? showFacts(title, group, own.has(title))
       : group.flatMap((entry) => filmFact(entry, own.has(title)) ?? [])
-    for (const fact of facts)
+    for (const fact of facts) {
+      const field =
+        fact.table === 'notas'
+          ? 'rated'
+          : fact.table === 'watchlist'
+            ? 'state'
+            : 'watched'
+      const agreed = ledger.get(field + ' ' + title)
+      if (
+        group.some((entry) => entry.via === 'account') &&
+        agreed &&
+        (agreed.value === null || agreed.origin !== service)
+      )
+        continue
       yield* insertFact(db, slug, source, title, service, fact)
+    }
   }
 })
 

@@ -1,0 +1,462 @@
+import { Effect, Schema } from 'effect'
+import { DataStore } from '../data/DataStore.ts'
+import { engineError } from '../runtime/EngineError.ts'
+import type {
+  LiveService,
+  ServiceRead,
+  ServiceTitle,
+} from '../sources/connected-service.ts'
+import { SERVICE_IDS, type ServiceId } from '../sources/service-ids.ts'
+import { traktTimestamp } from '../sources/Source.ts'
+
+/** How long a sync may take before another may start. */
+export const LEASE_MS = 6 * 60_000
+
+// The Finder and each account have their own observation. A successful write
+// predicts the next observation, so an echo with a different date is harmless.
+const Value = Schema.Union([
+  Schema.Int,
+  Schema.Literals([
+    'watched',
+    'planned',
+    'watching',
+    'completed',
+    'paused',
+    'left',
+  ]),
+  Schema.Null,
+])
+const Field = Schema.Struct({
+  id: Schema.String,
+  part: Schema.optionalKey(Schema.String),
+  kind: Schema.Literals(['film', 'show', 'episode']),
+  field: Schema.Literals(['rated', 'watched', 'state']),
+  value: Value,
+  at: Schema.NullOr(Schema.String),
+})
+const Origin = Schema.Literals(['finder', ...SERVICE_IDS])
+// Previously only the stale value was kept. A pending write needs the
+// service's own numbers too, so a partial read can identify what it covers.
+const Place = {
+  ids: Schema.Record(Schema.String, Schema.String),
+  season: Schema.optionalKey(Schema.Int),
+  number: Schema.optionalKey(Schema.Int),
+}
+const Pending = Schema.Union([
+  Value,
+  Schema.Struct({
+    before: Value,
+    /** The date of that value. */
+    at: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    ...Place,
+  }),
+])
+const Row = Schema.Struct({
+  /** The diary viewing whose score was cleared by a service. */
+  diaryTarget: Schema.optionalKey(Schema.String),
+  /** The Finder changed since the write-only connection was established. */
+  pending: Schema.optionalKey(Schema.Boolean),
+  ...Field.fields,
+  origin: Origin,
+  instant: Schema.Finite,
+  /** The last read before a send. A delta can leave that stale image in place. */
+  awaiting: Schema.optionalKey(Schema.Record(Schema.String, Pending)),
+  /** Kept before each send, until the service answers or a read settles it.
+   * A write may land, even late, when nobody answered or part of it was
+   * refused. A retry adds to it. */
+  sent: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        tries: Schema.Array(
+          Schema.Struct({
+            value: Value,
+            /** The date that went with it. */
+            at: Schema.NullOr(Schema.String),
+            /** When it went out. */
+            time: Schema.Finite,
+          }),
+        ),
+        ...Place,
+      }),
+    ),
+  ),
+  observed: Schema.Record(Schema.String, Value),
+  /** The date of what each account has, as it was read or sent. The same
+   * value with a later one is a new edit there. */
+  dates: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+  ),
+})
+export type Observation = typeof Field.Type
+export type Agreement = typeof Row.Type
+export type Ledger = Map<string, Agreement>
+export type Snapshot = Map<string, Observation>
+export const key = (item: Observation) =>
+  item.field + ' ' + item.id + (item.part ? ' ' + item.part : '')
+const path = (slug: string) => 'connected-services/' + slug + '/agreement.json'
+const decode = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(Row)),
+)
+export const agreements = Effect.fnUntraced(function* (slug: string) {
+  const body = yield* (yield* DataStore).read(path(slug))
+  const rows =
+    body === null
+      ? []
+      : yield* decode(body).pipe(
+          Effect.mapError(() =>
+            engineError('invalid_data', 'registro de sincronização inválido'),
+          ),
+        )
+  return new Map(rows.map((row) => [key(row), row]))
+})
+export const keep = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {
+  const store = yield* DataStore
+  if (ledger.size)
+    yield* store.write(path(slug), JSON.stringify([...ledger.values()]) + '\n')
+  else yield* store.remove(path(slug))
+})
+
+const prior = (pending: typeof Pending.Type) =>
+  pending !== null && typeof pending === 'object' ? pending.before : pending
+
+const dateBefore = (pending: typeof Pending.Type) =>
+  pending !== null && typeof pending === 'object' ? pending.at : undefined
+
+const placeOf = (title: ServiceTitle, ids: ServiceTitle['ids']) => ({
+  ids: { ...ids, ...title.ids },
+  ...(title.season !== undefined && { season: title.season }),
+  ...(title.number !== undefined && { number: title.number }),
+})
+
+export const sending = (
+  row: Agreement,
+  service: ServiceId,
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+  time: number,
+  title: ServiceTitle,
+  ids: ServiceTitle['ids'],
+): Agreement => ({
+  ...row,
+  sent: {
+    ...row.sent,
+    [service]: {
+      tries: [
+        ...(row.sent?.[service]?.tries ?? []).filter(
+          (one) => one.value !== value || one.at !== at,
+        ),
+        { value, at, time },
+      ],
+      ...placeOf(title, ids),
+    },
+  },
+})
+
+const second = (at: string) =>
+  Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
+
+/** Whether an account dates a value otherwise than it did. */
+const redated = (known: string | null | undefined, at: string | null) =>
+  known !== undefined &&
+  at !== null &&
+  (known === null || second(known) !== second(at))
+
+/** What an account has now, by a read or by a send it took. */
+export const observing = (
+  { observed, dates }: Pick<Agreement, 'observed' | 'dates'>,
+  service: ServiceId,
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+) => ({
+  observed: { ...observed, [service]: value },
+  dates: { ...dates, [service]: at },
+})
+
+/** Whether she watched again, on the account, an episode that the Finder
+ * no longer has: its list there may still show the watch that went out. */
+export const watchedAgain = (
+  row: Agreement | undefined,
+  service: ServiceId,
+  before: string | null,
+  at: string | null,
+) =>
+  row?.value === null &&
+  at !== null &&
+  redated(before, at) &&
+  (row.observed[service] === null || Date.parse(at) > row.instant)
+
+/** Whether what the service says now is a write of ours that nobody
+ * answered. Her own edit there may have the same value, and its date tells:
+ * a watch has the day of the viewing, a Nota the moment she gave it. */
+export const isOurs = (
+  row: Agreement | undefined,
+  service: ServiceId,
+  { value, at }: Pick<Observation, 'value' | 'at'>,
+) =>
+  row?.sent?.[service]?.tries.some((one) => {
+    if (one.value !== value) return false
+    if (value === null || at === null) return true
+    if (one.at !== null && second(one.at) === second(at)) return true
+    if (one.at !== null && row.field === 'watched') return false
+    // Some services date what arrives without a date, or a state, themselves.
+    const late = one.at === null || row.field === 'state' ? LEASE_MS : 0
+    return Date.parse(at) <= one.time + late
+  }) ?? false
+
+export function settled(row: Agreement, service: ServiceId): Agreement {
+  if (!row.sent?.[service]) return row
+  const { [service]: _done, ...sent } = row.sent
+  return { ...row, sent }
+}
+
+export function awaitingRead(
+  row: Agreement,
+  service: ServiceId,
+  title: ServiceTitle,
+  ids: ServiceTitle['ids'],
+) {
+  const previous = row.awaiting?.[service]
+  const before =
+    previous === undefined ? (row.observed[service] ?? null) : prior(previous)
+  const at =
+    previous === undefined ? row.dates?.[service] : dateBefore(previous)
+  return {
+    ...row.awaiting,
+    [service]: {
+      before,
+      ...(at !== undefined && { at }),
+      ...placeOf(title, ids),
+    },
+  }
+}
+
+const removal = { rated: 'unrated', state: 'unlisted', watched: 'unwatched' }
+
+// A complete title covers all its episodes. A list of IDs only proves
+// absence when we know its native ID, or the list itself is empty.
+export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
+  const listed = read.listed && new Set(read.listed)
+  const base = numbers[0]
+  return (row: Agreement) => {
+    const pending = row.awaiting?.[id] ?? row.sent?.[id]
+    if (!pending || typeof pending !== 'object') return read.whole
+    const matches = (title: ServiceTitle) => {
+      const shared = numbers.find(
+        (n) => pending.ids[n] !== undefined && title.ids[n] !== undefined,
+      )
+      return shared !== undefined && title.ids[shared] === pending.ids[shared]
+    }
+    if (read.complete?.some(matches)) return true
+    const changes = read.changes.filter((change) => matches(change.title))
+    if (!changes.length) {
+      const native = base && pending.ids[base]
+      return (
+        read.whole ||
+        listed?.size === 0 ||
+        (listed !== undefined && native !== undefined && !listed.has(native))
+      )
+    }
+    if (read.whole && !read.complete) return true
+    return changes.some(
+      ({ title, change }) =>
+        (change === row.field || change === removal[row.field]) &&
+        title.number === pending.number &&
+        title.season === pending.season,
+    )
+  }
+}
+
+export function compare(
+  ledger: Ledger,
+  origin: ServiceId | 'finder',
+  snapshot: Snapshot,
+  now: number,
+  {
+    covered,
+    duringRead,
+  }: {
+    covered?: ((row: Agreement) => boolean) | undefined
+    duringRead?: boolean
+  } = {},
+) {
+  for (const [place, row] of ledger)
+    if (
+      (row.observed[origin] != null ||
+        row.awaiting?.[origin] !== undefined ||
+        row.sent?.[origin] !== undefined) &&
+      !snapshot.has(place)
+    )
+      snapshot.set(place, {
+        id: row.id,
+        ...(row.part && { part: row.part }),
+        field: row.field,
+        kind: row.kind,
+        value: null,
+        at: null,
+      })
+  for (const [place, change] of snapshot) {
+    const saved = ledger.get(place)
+    const attempt = origin === 'finder' ? undefined : saved?.sent?.[origin]
+    // Whatever a read says of the title settles the attempt.
+    const old = saved && origin !== 'finder' ? settled(saved, origin) : saved
+    const waits = old?.awaiting?.[origin]
+    // The same value may come with a new date. The next send keeps it, to
+    // know the image it leaves behind.
+    const dated =
+      old && origin !== 'finder' && change.at !== null
+        ? { dates: { ...old.dates, [origin]: change.at } }
+        : {}
+    // With another date it is no stale image of what we replaced.
+    const pending =
+      waits !== undefined &&
+      prior(waits) === change.value &&
+      redated(dateBefore(waits), change.at)
+        ? undefined
+        : waits
+    if (
+      old &&
+      pending !== undefined &&
+      prior(pending) === change.value &&
+      old.observed[origin] !== change.value &&
+      !covered?.(saved ?? old)
+    )
+      continue
+    const awaiting = { ...old?.awaiting }
+    delete awaiting[origin]
+    let again = false
+    if (saved && old && attempt) {
+      const last = Math.max(...attempt.tries.map(({ time }) => time))
+      const same = change.value === (old.observed[origin] ?? null)
+      // She may rate or watch it again as it was before the write. The
+      // date we sent with that value ourselves may be later than now.
+      again =
+        same &&
+        change.field !== 'state' &&
+        change.at !== null &&
+        redated(old.dates?.[origin], change.at) &&
+        !(origin !== 'finder' && isOurs(saved, origin, change)) &&
+        change.at.length > 10 &&
+        Date.parse(change.at) > Math.max(last, old.instant)
+      if (same && !again) {
+        // Without news of the title the attempt stays, and is sent again. A
+        // read after its last chance to land would have told of it.
+        const over = covered?.(saved) || now >= last + LEASE_MS
+        const observed = { ...old.observed, [origin]: change.value }
+        ledger.set(
+          place,
+          over
+            ? { ...old, ...dated, awaiting, observed }
+            : { ...saved, ...dated, awaiting },
+        )
+        continue
+      }
+      // Our own write, whose answer was lost. It is no edit of hers, so the
+      // Finder's newer value stays and goes out again.
+      if (!same && origin !== 'finder' && isOurs(saved, origin, change)) {
+        ledger.set(place, {
+          ...old,
+          awaiting,
+          ...observing(old, origin, change),
+        })
+        continue
+      }
+    }
+    if (old?.observed[origin] === change.value && !again) {
+      ledger.set(place, { ...old, ...dated, awaiting })
+      continue
+    }
+    const had = { observed: old?.observed ?? {}, dates: old?.dates ?? {} }
+    const seen =
+      origin === 'finder'
+        ? { ...had, observed: { ...had.observed, finder: change.value } }
+        : observing(had, origin, change)
+    const recorded = Date.parse(change.at ?? '')
+    const changedList =
+      origin === 'simkl' &&
+      change.field === 'state' &&
+      old?.observed[origin] != null
+    // An account that had no watch, or confirmed the removal, and now reports one
+    // recorded a new edit, even when the viewing itself was years ago.
+    const restored =
+      change.field === 'watched' &&
+      change.value === 'watched' &&
+      (old?.observed[origin] === null ||
+        (attempt !== undefined && old?.observed[origin] === undefined)) &&
+      pending === undefined
+    // A viewing day doesn't date the edit. A day-only rating is at least
+    // as new as the agreement it changed. For edits seen under the write
+    // lock we also know they happened during this read.
+    let instant = Number.isFinite(recorded) ? recorded : 0
+    if (restored) instant = Math.max(instant, now)
+    else if (change.value === null || changedList) instant = now
+    else if (origin === 'finder' && (old || duringRead)) {
+      if (!Number.isFinite(recorded) || change.field === 'watched')
+        instant = now
+      else if (change.at?.length === 10) {
+        // An invalidated account observation cannot date a Finder edit.
+        // Its replacement competes on its own timestamp below.
+        const baseline =
+          old && old.observed[old.origin] !== undefined ? old.instant : 0
+        instant = duringRead ? now : Math.max(instant, baseline)
+      }
+    }
+    const wins =
+      !old ||
+      instant > old.instant ||
+      (instant === old.instant &&
+        (origin === 'finder' || old.origin === origin))
+    ledger.set(
+      place,
+      wins
+        ? {
+            ...change,
+            ...(origin !== 'finder' &&
+              old?.diaryTarget && {
+                diaryTarget: old.diaryTarget,
+              }),
+            origin,
+            instant,
+            ...seen,
+            awaiting,
+            ...(old?.sent && { sent: old.sent }),
+            pending: old?.value !== change.value || !!old?.pending,
+          }
+        : { ...old, ...seen, awaiting },
+    )
+  }
+}
+
+// A disconnect is not a deletion to pass on. Only another account that
+// already has this value can own it now. A local line that remains will be
+// observed afresh on the next run.
+export const forgetAgreement = Effect.fnUntraced(function* (
+  slug: string,
+  id: ServiceId,
+) {
+  const ledger = yield* agreements(slug)
+  if (!ledger.size) return
+  for (const [place, row] of ledger) {
+    const { [id]: _gone, ...observed } = row.observed
+    const awaiting = { ...row.awaiting }
+    delete awaiting[id]
+    const { sent } = settled(row, id)
+    const { [id]: _date, ...dates } = row.dates ?? {}
+    const origin =
+      row.origin === id
+        ? SERVICE_IDS.find(
+            (other) => other !== 'myanimelist' && observed[other] === row.value,
+          )
+        : row.origin
+    if (!origin) ledger.delete(place)
+    else
+      ledger.set(place, {
+        ...row,
+        origin,
+        awaiting,
+        ...(sent && { sent }),
+        observed,
+        dates,
+        ...(id === 'myanimelist' && { pending: false }),
+      })
+  }
+  yield* keep(slug, ledger)
+})
