@@ -51,6 +51,12 @@ export class EmbeddedSwitchError extends Error {
   }
 }
 
+export class RestrictedFile extends EmbeddedSwitchError {
+  constructor() {
+    super('connection', { answer: 'refused', stage: 'first_byte', status: 451 })
+  }
+}
+
 /** A failure as the player tells it: the browser's buffer or the decoder's
  * memory running out is `memory`; anything else unknown, `fallback`. */
 export function failureOf(error: unknown, fallback: SwitchFailure) {
@@ -67,7 +73,7 @@ export function failureOf(error: unknown, fallback: SwitchFailure) {
 export type EmbeddedFile = {
   /** Who reads it now: this page, from the file's host or through the
    * Finder's server (#3619), or Real-Debrid's converter. */
-  readonly reader: 'page' | 'proxy' | 'converter'
+  readonly reader: 'page' | 'proxy' | 'motor' | 'converter'
   readonly tracks: EmbeddedTrack[]
   /** The browser cannot decode the picture as it is: played from the file,
    * it may give the sound alone (#2878). */

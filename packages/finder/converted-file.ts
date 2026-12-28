@@ -110,13 +110,23 @@ export type ConversionFailure = {
 /** One play's converter route only. Remember an exhausted piece across
  * reader changes, never its signed address or a cancellation. */
 export class ConversionFailures {
+  private readonly denied = new Set<string>()
+
+  restricted(download: string) {
+    return this.denied.has(download)
+  }
+
   private readonly unavailable = new Map<string, number>()
   /** A second lookup may recover a transient metadata failure (#2936). */
   mayAsk(download: string) {
-    return (this.unavailable.get(download) ?? 0) < 2
+    return (
+      !this.restricted(download) && (this.unavailable.get(download) ?? 0) < 2
+    )
   }
 
   missing(download: string, status?: number) {
+    if (status === 451 || status === 401 || status === 403)
+      this.denied.add(download)
     const previous = this.unavailable.get(download) ?? 0
     this.unavailable.set(
       download,
@@ -169,7 +179,10 @@ export class ConversionFailures {
     return {
       previous: this.failed.get(key),
       recovered: () => this.failed.delete(key),
-      fail: (why: ConversionFailure) => this.failed.set(key, why),
+      fail: (why: ConversionFailure) => {
+        if (why.status === 451) this.denied.add(download)
+        this.failed.set(key, why)
+      },
     }
   }
 }
