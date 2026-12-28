@@ -751,3 +751,36 @@ test('a shared TheTVDB number does not hide a show with another IMDb number', as
   expect(kept()).toContain('tt9050701')
   expect(kept()).not.toMatch(/888|tt9999901/)
 })
+
+test('the IMDb number of one adult series does not keep another', async () => {
+  const { upload, kept } = await simklOf(useFixture())
+  await upload({
+    movies: [],
+    shows: [series({ imdb: 'tt9999777', tvdb: 5551 })],
+  })
+  await upload({
+    movies: [],
+    shows: [
+      series({ simkl: 888, tvdb: 5551 }, { adult: true }),
+      series({ simkl: 999, imdb: 'tt9999901' }, { adult: true }),
+    ],
+  })
+  expect(kept()).not.toMatch(/Hidden|888|999|5551/)
+})
+
+test('a show before the row that gives the adult series its IMDb number stays', async () => {
+  const { upload, kept } = await simklOf(useFixture())
+  await upload({
+    movies: [],
+    shows: [
+      series({ simkl: 501, imdb: 'tt9050701', tvdb: 5551 }),
+      series(ADULT_IDS),
+    ],
+  })
+  await upload({
+    movies: [],
+    shows: [series({ simkl: 888, tvdb: 5551 }, { adult: true })],
+  })
+  expect(kept()).toContain('tt9050701')
+  expect(kept()).not.toMatch(/888|tt9999901/)
+})

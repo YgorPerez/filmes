@@ -151,25 +151,35 @@ function sameSeriesAs(
   adults: readonly ServiceEntry[],
   known: readonly ServiceEntry[],
 ) {
-  const numbers = new Set(adults.flatMap(ownNumbers))
-  // A wrong number shared by two shows does not make them one when their
-  // IMDb numbers differ.
-  const another = ({ ids, anime }: ServiceEntry) =>
+  const all = known.map((entry) => ({ entry, numbers: ownNumbers(entry) }))
+  const groups = adults.map((adult) => {
+    const group = new Set(ownNumbers(adult))
+    const next = (base: string) =>
+      all.find(
+        ({ entry, numbers }) =>
+          numbers.some((one) => one.startsWith(base) && group.has(one)) &&
+          numbers.some((one) => !group.has(one)) &&
+          joins(group, entry),
+      )
+    // Simkl's own number is never wrong about it, so follow it first.
+    for (let row; (row = next('simkl:') ?? next(''));)
+      for (const number of row.numbers) group.add(number)
+    return group
+  })
+  return (entry: ServiceEntry) => groups.some((group) => joins(group, entry))
+}
+
+// A wrong number shared by two shows does not make them one when their
+// IMDb numbers differ.
+function joins(group: ReadonlySet<string>, entry: ServiceEntry) {
+  const { ids, anime } = entry
+  const another =
     !anime &&
     ids['imdb'] !== undefined &&
-    !numbers.has('imdb:' + ids['imdb']) &&
-    !numbers.has('simkl:' + ids['simkl']) &&
-    [...numbers].some((number) => number.startsWith('imdb:'))
-  const same = (entry: ServiceEntry) =>
-    ownNumbers(entry).some((number) => numbers.has(number)) && !another(entry)
-  let before = -1
-  while (numbers.size > before) {
-    before = numbers.size
-    for (const entry of known)
-      if (same(entry))
-        for (const number of ownNumbers(entry)) numbers.add(number)
-  }
-  return same
+    !group.has('imdb:' + ids['imdb']) &&
+    !group.has('simkl:' + ids['simkl']) &&
+    [...group].some((number) => number.startsWith('imdb:'))
+  return !another && ownNumbers(entry).some((number) => group.has(number))
 }
 
 const hideAdults = (
