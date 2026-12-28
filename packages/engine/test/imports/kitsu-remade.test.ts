@@ -259,7 +259,8 @@ test('a removal that never got there and that nobody answered is undone, and is 
   let lost = 0
   put(async (address, init) => {
     const method = address instanceof Request ? address.method : init?.method
-    if (method !== 'DELETE' && !String(init?.body).includes('delete'))
+    const body = typeof init?.body === 'string' ? init.body : ''
+    if (method !== 'DELETE' && !body.includes('delete'))
       return await fetch(address, init)
     lost++
     throw new TypeError('it never got there')
