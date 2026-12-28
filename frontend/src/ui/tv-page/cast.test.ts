@@ -1680,6 +1680,71 @@ test('a restriction follows only that file across lists within the current grant
   expect(last('state')).toMatchObject({ source: 1, sources: [1, 2, 3] })
 })
 
+test('automatic recovery skips the file refused during a manual pick', async () => {
+  const ids = ['a', 'b', 'c']
+  const { on, last, of, player, video } = chromecast({
+    resolver: (body) => {
+      if (body.manual) return 451
+      const from =
+        Array.isArray(body.blocked) && body.blocked.includes('b')
+          ? 2
+          : Number(body.from)
+      return {
+        ...listed({ from }),
+        fileId: ids[from],
+        sourceDetails: ids.map((fileId, i) => ({
+          ...files[1],
+          fileId,
+          next: i + 1,
+        })),
+      }
+    },
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({ blocked: ['b'] })
+  expect(video.url).toBe('https://private.example/2')
+})
+
+test.each(['ready', 'cancel', 'timeout'])(
+  'a preparing copy survives a decoder failure: %s',
+  async (mode) => {
+    let checks = 0
+    const { on, last, player, video } = chromecast({
+      resolver: (body) => {
+        if (body.from === 1 && (++checks === 1 || mode === 'timeout'))
+          return 409
+        return {
+          ...listed(body),
+          sourceDetails: [files[0], files[1], { ...files[1], next: 3 }],
+        }
+      },
+    })
+    on.hears(title)
+    await settle()
+    vi.spyOn(player, 'open').mockImplementationOnce(async () => {
+      player.close()
+      return 'media_decoder'
+    })
+    on.hears({ ...last('state'), type: 'quality', value: 720 })
+    await settle()
+    expect(last('state')).toMatchObject({ waiting: true })
+    if (mode === 'cancel') on.hears({ ...last('state'), type: 'cancel' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(checks).toBe(mode === 'ready' ? 2 : mode === 'cancel' ? 1 : 6)
+    expect(video).toMatchObject({
+      url: 'https://private.example/' + (mode === 'ready' ? '1' : '0'),
+      playing: true,
+      position: title.position,
+    })
+    expect(last('state')).not.toHaveProperty('waiting')
+  },
+)
+
 test('a missing file keeps the picture without waiting or excluding a later pick', async () => {
   const { on, last, of } = chromecast({
     resolver: (body) => (body.manual ? 404 : listed(body)),
