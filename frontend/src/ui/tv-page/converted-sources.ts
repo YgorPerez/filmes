@@ -245,14 +245,20 @@ export function titleSources(
     ahead.push(file)
     if ('error' in file) return
     if (direct(file, first)) return file
-    if (
+    if (convertsInstead(file, first))
+      first.film!.standby?.(file, body.maxResolution, DOUBTED_MS)
+    return null
+  }
+
+  /** Whether the converter may still be asked for `file`, as a different one
+   * from `first`. */
+  function convertsInstead(file: Found, first: Found) {
+    return (
       !conversions.isOut() &&
       !refused(file) &&
       !sameFile(first, file.detail) &&
       file.converts.download !== first.converts.download
     )
-      first.film!.standby?.(file, body.maxResolution, DOUBTED_MS)
-    return null
   }
 
   function take(file: Found) {

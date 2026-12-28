@@ -142,6 +142,13 @@ function grant(alternative: string, place?: object) {
   })
 }
 
+/** What the converter takes: the first copy, and the next one if packed. */
+function packedCopy(alternative: string, copy: number) {
+  if (copy > 1 && !alternative.startsWith('packed')) return undefined
+  const download = alternative === 'packed-same' ? 'private' : String(copy)
+  return { download, remux: true }
+}
+
 function copyResolver(
   silent: boolean,
   alternative: string,
@@ -163,11 +170,7 @@ function copyResolver(
     return Response.json({
       url: 'https://private.example/direct.mp4',
       next: copies,
-      ...(silent &&
-        (copies === 1 || alternative.startsWith('packed')) && {
-          download: alternative === 'packed-same' ? 'private' : String(copies),
-          remux: true,
-        }),
+      ...(silent && packedCopy(alternative, copies)),
       sourceDetails: listedCopies(alternative),
     })
   }
