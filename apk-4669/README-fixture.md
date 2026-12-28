@@ -81,6 +81,8 @@ A file that has to be downloaded moves 1% a second, up to 99%, and is there only
 | Sal e Ferrugem     | 1080p comes little by little, for a connection lost while it plays; 720p plays; 480p has to be downloaded |
 | any other (Vento Norte) | 1080p and 720p that play                                                                 |
 
+Bruno asks for Portuguese and then English, no other language is left out, and there is no quality limit. Every film lasts 1 minute there, as its clips do: the app leaves a file that is not as long as its film.
+
 ## Which clip plays
 
 720p and 1080p are the same gray, and 480p is brown. `/fixture-96.webm` carries the 1080p picture here, `/fixture-wide-2160.webm` the 480p with both voices, and `/fixture.webm` the 480p with the English voice alone. `http://127.0.0.1:<Google port>/casos/pedidos` has each request of a clip: the time in UTC, the title, the quality, the size of the picture, its voices, the bytes asked for, and whether it was sent. `Select-String '^fixture: clip' fixture.log` has the same. The title is the last one that the address was given for, so it is right while one device plays one title. The quality and the size are always right.

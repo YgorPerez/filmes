@@ -117,8 +117,6 @@ const base = {
   blocked: [],
   links: [],
   chooser: 'bruno',
-  // The language this Casa asks for.
-  audio: 'pt-BR',
   sources: true,
   maxResolution: 2160,
   pickedQuality: false,
@@ -158,6 +156,131 @@ const say = (r) =>
     remaining: r.remaining,
     list: r.sourceDetails?.map((d) => d.resolution),
   })
+// What the app reads as it opens, and never what this check would like: her order of
+// languages, and how long each film is.
+const people = await ask(`${SITE}/api/tv/perfis`, {
+  headers: { authorization: `Bearer ${token}` },
+})
+const served = JSON.stringify(people.json())
+const hers = findProfile(people.json())
+function findProfile(value) {
+  if (!value || typeof value !== 'object') return undefined
+  if (
+    value.slug === 'bruno' ||
+    value.person === 'bruno' ||
+    value.id === 'bruno'
+  )
+    if (value.playbackProfile) return value.playbackProfile
+  for (const inner of Object.values(value)) {
+    const found = findProfile(inner)
+    if (found) return found
+  }
+  return undefined
+}
+check(
+  'the profile of Bruno is served',
+  Boolean(hers),
+  hers ? '' : served.slice(0, 300),
+)
+base.audio = hers.audioLanguages[0]
+console.log(
+  `  his languages: ${hers.audioLanguages}; only these: ${hers.onlyAudioLanguages}; up to: ${hers.maxResolution || 'any'}`,
+)
+check('no language but his is left out', hers.onlyAudioLanguages === false)
+check('no quality is left out', !hers.maxResolution)
+const person = {
+  household: 'casa-do-bruno',
+  person: 'bruno',
+  attendees: ['bruno'],
+}
+/** The language the app asks for first in a title: the title's own, where the
+ * profile says so. */
+const firstOf = (page) =>
+  hers.audioLanguages
+    .flatMap((one) =>
+      one === 'original'
+        ? (page.about?.originalLanguages ?? []).map(({ code }) => code)
+        : [one],
+    )
+    .at(0)
+/** The seconds a WebM says it lasts: Duration, in its default steps of 1 ms. */
+const secondsOf = (bytes) => {
+  const at = bytes.indexOf(Buffer.from([0x44, 0x89, 0x88]))
+  return at < 0 ? 0 : bytes.readDoubleBE(at + 3) / 1000
+}
+/** `notAsLongAs` of PlayerDetails.kt, by which the app leaves a file for another:
+ * FailureReportTest.kt has the same lengths. */
+const notAsLongAs = (minutes, seconds) => {
+  const film = minutes * 60
+  return seconds > 0 && film > 0 && (seconds < film * 0.6 || seconds > film * 2)
+}
+const minutesOf = (label) => {
+  const [, h, m, alone] = /^(?:(\d+)h(\d{2})|(\d+)min)$/.exec(label ?? '') ?? []
+  return alone ? Number(alone) : h ? Number(h) * 60 + Number(m) : undefined
+}
+const lasts = []
+for (const path of Object.keys(
+  (await (await ask('http://localhost:5181/casos/pedidos')).json()).clips,
+))
+  lasts.push(secondsOf((await ask('http://localhost:5181' + path)).bytes))
+check(
+  'every clip says how long it is',
+  lasts.length === 4 && lasts.every((s) => s > 0),
+  `${lasts} s`,
+)
+for (const film of [...cases.map((one) => one.film), 'tt9000302']) {
+  const page = await api('titulo', token, { ...person, film })
+  const play = await api('resolver', token, {
+    ...base,
+    play: crypto.randomUUID(),
+    film,
+    details: true,
+    waits: true,
+    pressed: true,
+    list: true,
+  })
+  const said = {
+    'the page': page.header?.runtimeMinutes,
+    Detalhes: minutesOf(
+      page.about?.ficha?.find(({ label }) => label === 'Duração')?.value,
+    ),
+    'the play': minutesOf(play.details?.duration),
+  }
+  for (const [where, minutes] of Object.entries(said))
+    if (minutes !== undefined || where !== 'the play')
+      check(
+        `${page.title}: ${where} has a length that its clips have`,
+        minutes > 0 && lasts.every((s) => !notAsLongAs(minutes, s)),
+        `${minutes} min, clips of ${lasts} s`,
+      )
+  if (['tt9000201', 'tt9000202', 'tt9000203'].includes(film))
+    check(
+      `${page.title}: Portuguese is what the app asks for first`,
+      firstOf(page)?.startsWith('pt'),
+      `${firstOf(page)}`,
+    )
+}
+const { shelves } = await api('prateleiras', token, person)
+// A series has the time of an episode there, and the app does not go by it.
+const onShelves = shelves
+  .flatMap(({ films }) => films)
+  .filter(
+    (one) => one.runtimeMinutes && one.kind !== 'show' && one.kind !== 'series',
+  )
+check(
+  'so has every film of the shelves',
+  onShelves.length > 0 &&
+    onShelves.every((one) =>
+      lasts.every((s) => !notAsLongAs(one.runtimeMinutes, s)),
+    ),
+  onShelves
+    .filter((one) => notAsLongAs(one.runtimeMinutes, 60))
+    .map(
+      (one) =>
+        `${one.title} ${one.runtimeMinutes} ${JSON.stringify(Object.keys(one))} ${one.kind}`,
+    )
+    .join(', ') || `${onShelves.length} films`,
+)
 const heightOf = (r, id) =>
   r.sourceDetails?.find((d) => d.fileId === id)?.resolution
 async function through(film, body = {}) {
