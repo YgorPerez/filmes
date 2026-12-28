@@ -5,6 +5,7 @@
 // a row per theme they share with it.
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
+import { TvColumnGrid } from './tv-columns'
 import { Choice, label } from './access'
 import { TitleCard as Poster } from './cinema'
 import { pageKey, type PageEvent } from './page-cache'
@@ -116,6 +117,16 @@ export function SimilarTitles({
   explore: (tags: readonly string[]) => void
   open: (card: Film) => void
 }) {
+  const poster = (card: Film) => (
+    <View
+      key={card.id}
+      className={television ? 'w-1/4 px-0.75' : 'w-1/3 px-0.75'}
+    >
+      <Choice card onPress={() => open(card)}>
+        <Poster film={card} />
+      </Choice>
+    </View>
+  )
   return (
     <View className="gap-3">
       <View className="flex-row">
@@ -140,20 +151,17 @@ export function SimilarTitles({
         <AllSimilar
           opening={titles}
           list={list}
-          draw={(titles) => (
-            <View className="mx-[-6px] flex-row flex-wrap gap-y-4">
-              {titles.map((card) => (
-                <View
-                  key={card.id}
-                  className={television ? 'w-1/5 px-0.75' : 'w-1/3 px-0.75'}
-                >
-                  <Choice card onPress={() => open(card)}>
-                    <Poster film={card} />
-                  </Choice>
-                </View>
-              ))}
-            </View>
-          )}
+          draw={(cards) =>
+            television ? (
+              <TvColumnGrid items={cards} across={4} height={270}>
+                {poster}
+              </TvColumnGrid>
+            ) : (
+              <View className="mx-[-6px] flex-row flex-wrap gap-y-4">
+                {cards.map(poster)}
+              </View>
+            )
+          }
         />
       )}
     </View>

@@ -12,7 +12,17 @@ import { PlayRow } from './play-row'
 import { PREVIEW } from './preview-words'
 import { phoneDestination } from './send-to-phone'
 import { fingerOn } from './story-finger'
-import { readable, uncut } from './story-fit'
+import {
+  columnLine,
+  columnSays,
+  goIn,
+  opensBeside,
+  remoteInside,
+  remoteOnLine,
+  waits,
+  drawnInside,
+} from './story-columns'
+import { onScreen, readable, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { NOT_SAVED, TRY_AGAIN } from './announce'
 import { find, onTv, pinnedLogo, settles } from './story-press'
@@ -1232,6 +1242,8 @@ export const TVVideos = {
     // The page was covered, and the remote is where it was.
     await until('the card is back', () => document.activeElement === teaser)
     goBack()
+    await remoteOnLine('Sobre')
+    goBack()
     await until('the trailer is back', () => playing('') === 1)
   },
 }
@@ -1376,35 +1388,147 @@ export const TVReading = {
     listSays([FIRST, 'Sobre', 'Baixar nesta TV', 'Baixar no celular']),
 }
 
-/** A line opens its section in the list's place, with the remote in it, and
- * Back comes to the line she left. */
+const many = titleClient({
+  ...FILM_PAGE,
+  about: {
+    ...FILM_PAGE.about,
+    cast: Array.from({ length: 300 }, (_, at) => ({
+      name: 'Pessoa ' + (at + 1),
+    })),
+  },
+})
+const COLUMN = ['Por que', 'Sobre', 'Elenco', 'Parecidos']
+const BESIDE = [
+  ['Por que', 'Por que você vai gostar'],
+  ['Sobre', 'Onde assistir'],
+  ['Elenco', 'Marina Duarte'],
+  ['Parecidos', 'O que assistir parecido com este?'],
+] as const
+
+/** A line opens the two columns (#3966) on its section, in the list's place.
+ * What is beside follows the remote down them, with no OK. Right goes into it,
+ * Back comes out of it, and Back again goes to the line she left. */
 export const TVSections = {
   ...remote,
   render: () => <Filme television />,
   play: async (play: TvPage) => {
     await read()
-    for (const [name, holds] of [
-      ['Por que', 'Por que você vai gostar'],
-      ['Sobre', 'Onde assistir'],
-      ['Elenco', 'Marina Duarte'],
-      ['Parecidos', 'O que assistir parecido com este?'],
-    ] as const) {
+    for (const [name, holds] of BESIDE) {
       line(name).focus()
       await play.userEvent.keyboard('{Enter}')
-      await remoteOn(name + ', ' + FILM.title)
-      const piece = await play.canvas.findByText(holds)
-      await settles(() => {
-        if (!piece.offsetParent) throw new Error(name + ' has no ' + holds)
-      })
+      await remoteOnLine(name)
+      await columnSays(COLUMN)
+      await opensBeside(name, holds)
       if (
         document.querySelector<HTMLElement>('[data-testid="title-list"]')!
           .offsetParent
       )
         throw new Error('The list shows with ' + name)
+      const [other, there] = BESIDE.find(([one]) => one !== name)!
+      columnLine(other).focus()
+      await opensBeside(other, there)
+      goIn()
+      await remoteInside()
       goBack()
-      await remoteOn(name)
+      await remoteOnLine(other)
+      goBack()
       await listSays([...LIST, ...RARE])
+      await remoteOn(name)
+      onScreen([line(name)])
     }
+  },
+}
+
+/** No cast, reasons or similar titles to offer. */
+export const TVOnlyAbout = {
+  ...remote,
+  render: () => (
+    <Filme
+      television
+      reads={{
+        ...titleClient({
+          ...FILM_PAGE,
+          you: undefined,
+          about: { ...FILM_PAGE.about, cast: [] },
+        }),
+        similarTitles: async () => [],
+      }}
+    />
+  ),
+  play: async (play: TvPage) => {
+    await play.userEvent.click(line('Sobre'))
+    await opensBeside('Sobre', 'Onde assistir')
+    await columnSays(['Sobre'])
+  },
+}
+
+const late: { answer?: () => void } = {}
+const slow: typeof client = {
+  ...client,
+  title: () =>
+    new Promise((answer) => {
+      late.answer = () => answer(FILM_PAGE)
+    }),
+}
+
+/** Sobre opened before the page is read: its shape, in its column only. What
+ * comes leaves the remote where it is. */
+export const TVSlow = {
+  ...remote,
+  render: () => <Filme television reads={slow} />,
+  play: async (play: TvPage) => {
+    await play.userEvent.click(line('Sobre'))
+    await waits()
+    await remoteOnLine('Sobre')
+    await columnSays(['Sobre'])
+    late.answer!()
+    await opensBeside('Sobre', 'Onde assistir')
+    await columnSays(COLUMN)
+    await remoteOnLine('Sobre')
+  },
+}
+
+/** An Elenco of 300: only what is near is drawn, and she
+ * gets to the last. */
+export const TVLongLists = {
+  ...remote,
+  render: () => <Filme television reads={many} />,
+  play: async (play: TvPage) => {
+    await read()
+    await play.userEvent.click(line('Elenco'))
+    await opensBeside('Elenco', 'Pessoa 1')
+    const near = () => {
+      if (drawnInside() > 60) throw new Error(`${drawnInside()} are drawn`)
+    }
+    await settles(near)
+    const scroller = scrollerOf(
+      document.querySelector<HTMLElement>(
+        '[data-testid="columns-content"] [tabindex="0"]',
+      )!,
+    )
+    await settles(() => {
+      scroller.scrollTop = scroller.scrollHeight
+      const piece = [...scroller.querySelectorAll('[tabindex="0"]')].at(-1)!
+      if (!piece.textContent.includes('Pessoa 300'))
+        throw new Error('No last face')
+      onScreen([piece])
+    })
+    near()
+    goBack()
+    await remoteOn('Elenco')
+  },
+}
+
+/** The system's font at its largest: no line of the left column is cut. */
+export const TVSectionsLargeText = {
+  ...remote,
+  decorators: [framedLargeText],
+  render: () => <Filme television />,
+  play: async (play: TvPage) => {
+    await read()
+    await play.userEvent.click(line('Elenco'))
+    await opensBeside('Elenco', 'Marina Duarte')
+    uncut(document.querySelector('[data-testid="columns-lines"]')!)
   },
 }
 
@@ -1415,7 +1539,7 @@ const opened = (name: string) => ({
   play: async (play: TvPage) => {
     await read()
     await play.userEvent.click(line(name))
-    await find('[role=heading]', name)
+    await columnSays(COLUMN)
     if (name === 'Sobre') {
       await play.canvas.findByText(FOREIGN)
       await play.canvas.findByText(NAMES)
@@ -1554,6 +1678,8 @@ export const TVNome = {
       }
       await visits('Helena Prates, Direção, Roteiro', 'Helena Prates')
       goBack()
+      await remoteOnLine('Sobre')
+      goBack()
       await read()
       await play.userEvent.click(line('Elenco'))
       await visits('Marina Duarte, Lia', 'Marina Duarte')
@@ -1568,7 +1694,7 @@ export const TVParecidos = {
     await read()
     line('Parecidos').focus()
     await play.userEvent.keyboard('{Enter}')
-    similar()
+    await settles(similar)
     // The next ones come by themselves, and the filters stay on the phone.
     await play.canvas.findByText(NEXT)
     if (play.canvas.queryByLabelText('Filtros'))
