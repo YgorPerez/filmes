@@ -184,6 +184,15 @@ function subtitles(alternative: string) {
   })
 }
 
+async function receiverGrant(alternative: string) {
+  if (alternative !== 'delayed') return grant(alternative)
+  await wait(300)
+  return grant(alternative, {
+    status: 200,
+    body: { position: 60_000, revisions: [7] },
+  })
+}
+
 function receiverRequests(
   silent: boolean,
   alternative: string,
@@ -192,7 +201,8 @@ function receiverRequests(
   troubles: unknown[],
 ): typeof fetch {
   const resolve = copyResolver(silent, alternative, resolving)
-  function position(body: RequestInit['body']) {
+  async function position(body: RequestInit['body']) {
+    if (alternative === 'delayed') await wait(300)
     if (typeof body !== 'string') throw new Error('Expected a JSON request')
     if (body.includes('"position"')) writes.push(body)
     return Response.json({ position: 60_000, revisions: [1] })
@@ -203,16 +213,8 @@ function receiverRequests(
         return outcome(options.body, troubles)
       case '/api/tv/perfis':
       case '/api/tv/receber':
-        if (alternative === 'delayed') {
-          await wait(300)
-          return grant(alternative, {
-            status: 200,
-            body: { position: 60_000, revisions: [7] },
-          })
-        }
-        return grant(alternative)
+        return receiverGrant(alternative)
       case '/api/tv/posicao':
-        if (alternative === 'delayed') await wait(300)
         return position(options.body)
       case '/api/tv/legendas':
         return subtitles(alternative)
