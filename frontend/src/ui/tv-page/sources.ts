@@ -98,6 +98,12 @@ export type Sources = {
     language: string | undefined,
     cancel: AbortController,
   ) => Promise<PickResult>
+  /** The same file in the way that it did not come in. */
+  besidesThis?: (
+    file: Found,
+    language: string | undefined,
+    cancel: AbortController,
+  ) => Promise<PickResult>
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & {

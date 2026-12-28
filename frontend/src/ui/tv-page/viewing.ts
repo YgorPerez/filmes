@@ -1091,6 +1091,30 @@ export class Viewing {
     if (!current()) return
     this._pending!.waiting = false
     if (typeof file !== 'object') return file
+    const ends = Date.now() + PICK_FILE_LIMIT_MS
+    const open = (way: Found) =>
+      this._openChoice(way, ends - Date.now(), wanted, quality)
+    const opened = await open(file)
+    // A file of a quality she picked has both ways in its turn, before the next
+    // one: they share its time (#4669).
+    const over = () => !current() || Date.now() >= ends
+    if (opened || !quality || this._failure === 'source_changed' || over())
+      return opened
+    const other = await this._files!.besidesThis?.(
+      file,
+      language,
+      this._pending!,
+    )
+    if (typeof other !== 'object') return other
+    return over() ? undefined : open(other)
+  }
+
+  private async _openChoice(
+    file: Found,
+    limit: number,
+    wanted?: string,
+    quality?: number,
+  ) {
     const reason = this._mismatch(file, wanted, quality)
     if (reason) {
       this._files!.trouble('source', { reason })
@@ -1106,7 +1130,7 @@ export class Viewing {
     // Until it opens: the time of the pick may end with this one.
     const id = file.detail.fileId ?? ''
     this._broken.add(id)
-    if (!(await this._replace(file, this._turn, quality))) return
+    if (!(await this._replace(file, this._turn, limit, quality))) return
     this._broken.delete(id)
     return (this._chosen = file)
   }
@@ -1348,19 +1372,19 @@ export class Viewing {
     void this._subtitles(file, turn)
   }
 
-  private async _replace(file: Found, turn: number, quality?: number) {
+  private async _replace(
+    file: Found,
+    turn: number,
+    limit?: number,
+    quality?: number,
+  ) {
     this._life.replace()
     const player = this._player
     const opening = this._opening!
     const { position } = opening
     const asked = Date.now()
     this._failure = undefined
-    const failure = await player.open(
-      file.url,
-      position,
-      file.film,
-      file === this._found ? undefined : PICK_FILE_LIMIT_MS,
-    )
+    const failure = await player.open(file.url, position, file.film, limit)
     if (turn !== this._turn) return false
     this._failure ||= failure
     if (
