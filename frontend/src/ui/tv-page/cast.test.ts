@@ -1315,6 +1315,24 @@ test('it starts with its own video and channel, and none of Google\u2019s player
   expect(shows).toEqual(['waiting'])
 })
 
+test('Chromecast shows only the original Brazilian badge and retires it after five seconds', async () => {
+  const { on, shows, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      details: { brazilianRating: '14' },
+    }),
+  })
+  on.hears(title)
+  await settle()
+  expect(of('resolver')[0]).toMatchObject({ details: true })
+  expect(shows.at(-1)).toMatchObject({ rating: '14' })
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(shows.at(-1)).toMatchObject({
+    view: { at: 'playing' },
+    rating: undefined,
+  })
+})
+
 test('a code plays the title from the place sent, with its subtitle, as whoever sent it', async () => {
   const { on, video, of, last, shows } = chromecast()
   on.hears(title)

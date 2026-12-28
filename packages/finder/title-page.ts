@@ -308,6 +308,7 @@ export type CastEntry = {
 export type TitleAbout = {
   /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
   readonly ageRating?: string
+  readonly brazilianRating?: import('./details-panel.ts').AgeRating
   readonly backdrop?: string
   /** Its title as the film draws it (#3959): `film-logo.tsx`. */
   readonly logo?: string

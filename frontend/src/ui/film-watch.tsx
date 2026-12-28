@@ -240,7 +240,7 @@ function OpenedPlayer({
             </Suspense>
           }
         >
-          <FinderPlayer {...props} wait={wait} />
+          <FinderPlayer key={props.film} {...props} wait={wait} />
         </Suspense>
       )}
     </WholePlayer>

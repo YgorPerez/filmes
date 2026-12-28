@@ -858,7 +858,7 @@ open class ViewingActivity : Activity() {
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         loading.onHidden = { if (overlay.shown) overlay.settleFocus() }
         loading.onStopped = { main.post(::report) }
-        if (television) ageRating = AgeRatingCard(this).also { it.attach(layout) }
+        ageRating = AgeRatingCard(this).also { it.attach(layout, television) }
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
         skip.attach(layout)
         languageOffer = LanguageOffer(this, television, ::acceptLanguage, ::declineLanguage)
@@ -886,6 +886,7 @@ open class ViewingActivity : Activity() {
         attachBarActions()
         phone?.onFloating = { active ->
             floating = active
+            if (active) ageRating?.leave()
             overlay.pictureMode(active)
             languageOffer.floating(active)
         }

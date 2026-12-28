@@ -156,6 +156,9 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
+  get brazilianRating() {
+    return this._found?.brazilianRating
+  }
   /** The file she picked by hand. */
   private _chosen: Found | undefined
   /** The file that takes over from a silent one, already asked for. */
@@ -451,7 +454,7 @@ export class Viewing {
       browser: true,
       sources: true,
       ...(this._title.episodeId === undefined
-        ? { title: true }
+        ? { title: true, details: true }
         : { successor: true }),
       audio: code || first,
       fallback: tastes.fallbackAudioLanguage,

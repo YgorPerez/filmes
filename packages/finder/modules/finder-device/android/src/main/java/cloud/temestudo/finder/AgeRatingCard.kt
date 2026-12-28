@@ -12,7 +12,7 @@ import android.widget.TextView
 import androidx.media3.common.text.Cue
 
 /**
- * The Brazilian rating in the TV's corner as the film starts (#3974), once for each title. It waits for the first
+ * The Brazilian rating in the player's corner as the film starts (#3974), once for each title. It waits for the first
  * controls to go, and whatever comes over the film takes it away for good. It has no reasons: TMDB has a field for
  * them, `descriptors`, empty in every answer seen for Brazil. The remote never lands on it, and the screen reader says it as it appears.
  */
@@ -51,10 +51,12 @@ internal class AgeRatingCard(context: Context) {
     private var over = false
     private var atTop = true
 
-    fun attach(root: FrameLayout) {
+    fun attach(root: FrameLayout, television: Boolean) {
         root.addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
             // Inside the overscan, as the controls.
-            setMargins(card.dp(48), card.dp(27), 0, card.dp(27))
+            val side = card.dp(if (television) 48 else 16)
+            val edge = card.dp(if (television) 27 else 12)
+            setMargins(side, edge, side, edge)
         })
     }
 
