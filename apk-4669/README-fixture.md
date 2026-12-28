@@ -92,6 +92,6 @@ Only that process is stopped. It writes its data to `%TEMP%\e2e-run-<pid>-*` (th
 ## Limits
 
 - The server asks nothing of the internet, and the apps built for it take no JavaScript from it (their updates are off).
-- The clips are 60 s of one color in VP8, with no sound, and their link names say nothing of their height. They prove no decoding of a real film, nor the times of a real provider.
+- The clips are 60 s of one color in VP8, and their link names say nothing of their height. Each has two voices, which are quiet steady tones: Portuguese at 220 Hz and English at 440 Hz. Only the 1080p of Sal e Ferrugem has no sound. They prove no decoding of a real film, nor the times of a real provider.
 - The slowness, the refusals and the lost connection are of this server, not of a network.
 - No torrent, no poster, no real title.
