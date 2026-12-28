@@ -2,7 +2,7 @@
 // each look comes to, and when she is asked. The words are in
 // `preparation-words.ts`.
 
-import { LOST_LOOKS, type Preparing } from './preparation-words.ts'
+import { UNANSWERED_MS, type Preparing } from './preparation-words.ts'
 
 /** What a play does once a look is over: the same request again, or what comes
  * after the file. */
@@ -20,10 +20,17 @@ export type Press = { covers?: true | string }
 /** The looks of one search, one after another. */
 export class Looks {
   private file?: Preparing
-  private lost = 0
+  /** When the last answer came, or she said that it goes on. */
+  private heard?: number
+
+  constructor(private readonly now = () => performance.now()) {}
 
   waiting = () => this.file !== undefined
 
+  /** The next look begins. */
+  asks() {
+    this.heard ??= this.now()
+  }
   /** What the last look says of the wait: `look` from the server, or a request
    * that got no answer, which says nothing of a file that is waited for. None
    * when it is over, or never was one. */
@@ -33,15 +40,21 @@ export class Looks {
       this.end()
       return undefined
     }
-    this.lost = look ? 0 : this.lost + 1
-    this.file = look ?? file
-    if (look) return look
-    if (this.lost < LOST_LOOKS) return { ...file, unsure: true as const }
-    this.lost = 0
+    const now = this.now()
+    if (look) {
+      this.file = look
+      this.heard = now
+      return look
+    }
+    this.heard ??= now
+    if (now - this.heard < UNANSWERED_MS)
+      return { ...file, unsure: true as const }
+    // Her answer starts it again.
+    this.heard = undefined
     return { fileId: file?.fileId, unknown: true as const }
   }
   end() {
     this.file = undefined
-    this.lost = 0
+    this.heard = undefined
   }
 }

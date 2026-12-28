@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -163,7 +162,7 @@ class DownloadWaitTest {
     @Test fun onTheTvOnceTheServerCannotTellSheChooses() = chooses(true) { answers(preparing(download, unknown = true)) }
 
     @Test fun onceNoLookGetsAnAnswerSheChooses() = chooses(false) {
-        looks(LOST_LOOKS - 1) { lost }
+        looks((UNANSWERED_MS / LOOK_MS).toInt() - 1) { lost }
         assertFalse(says(UNKNOWN_PREPARATION))
         answers(lost)
     }
@@ -255,7 +254,7 @@ class DownloadWaitTest {
     private fun unanswered(tv: Boolean) {
         val viewing = waits(tv)
         goesBy(LOOK_MS)
-        viewing.looks(LOST_LOOKS - 1) { lost.also { assertTrue(viewing.lit()) } }
+        viewing.looks((UNANSWERED_MS / LOOK_MS).toInt() - 1) { lost.also { assertTrue(viewing.lit()) } }
         assertTrue(viewing.lit())
         viewing.answers(lost)
         assertTrue(viewing.says(UNKNOWN_PREPARATION))
@@ -276,23 +275,6 @@ class DownloadWaitTest {
         viewing.answers(preparing(download, unknown = true))
         assertTrue(viewing.says(UNKNOWN_PREPARATION))
         assertFalse(viewing.lit())
-    }
-
-    /** Looks more than a minute apart start the server's two minutes again, and it might never ask her. */
-    @Test fun silenceDoesNotKeepTheScreenOnForEver() {
-        val viewing = waits(false)
-        goesBy(LOOK_MS)
-        val waited = SystemClock.elapsedRealtime()
-        while (viewing.lit()) {
-            assertTrue("held for ${SystemClock.elapsedRealtime() - waited} ms", SystemClock.elapsedRealtime() - waited <= HELD_MS)
-            viewing.looks(6) { lost }
-            viewing.answers(preparing(download, unsure = true))
-            goesBy(LOOK_MS)
-        }
-        assertFalse(viewing.says(UNKNOWN_PREPARATION))
-        assertTrue("the wait goes on", viewing.says(preparingNote(WaitsOver.STARTS)))
-        viewing.answers(preparing(download))
-        assertTrue("and holds it again once confirmed", viewing.lit())
     }
 
     @Test fun onThePhoneCancellingTheWaitLetsTheScreenGo() = cancelled(false)

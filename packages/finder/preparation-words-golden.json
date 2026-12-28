@@ -45,5 +45,5 @@
   "again": "Tentar novamente",
   "next": "Próxima fonte",
   "lookMs": 10000,
-  "lostLooks": 12
+  "unansweredMs": 120000
 }

@@ -2,7 +2,7 @@
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
 import { preparingNote } from '@filmes/finder/preparation-words'
-import { liveController } from '@filmes/finder/live'
+import { liveController, type TvTitle } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
   afterEach,
@@ -18,6 +18,7 @@ import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
+import { firstCastRequest } from './request'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -221,6 +222,47 @@ const listed = ({ from }: Body) => ({
   sourceDetails: files,
   converts: false,
 })
+
+test.each<[string, object, object]>([
+  ['a film', { position: 60_000 }, {}],
+  ['a film from its beginning', { position: 0 }, { maxResolution: 720 }],
+  [
+    'an episode in some languages',
+    { position: 5000, episodeId: 'tt9050704', season: 2, episode: 1 },
+    { onlyAudioLanguages: true, audioLanguages: ['en', 'fr'] },
+  ],
+  ['a film above 1080p', { position: 1 }, { maxResolution: 2160 }],
+])(
+  'the server knows what a receiver asks first for %s (#4334)',
+  async (_, sent, more) => {
+    const playbackProfile = { ...tastes, autoSkip: false, ...more }
+    const play = 'a'.repeat(32)
+    const { on, of } = chromecast({
+      receber: () => ({
+        household: 'casa-do-bruno',
+        name: 'Casa do Bruno',
+        playback: true,
+        profiles: [{ person: 'bruno', name: 'Bruno', playbackProfile }],
+        play,
+      }),
+    })
+    const target = { film: 'tt9000101', ...sent } as TvTitle
+    on.hears({ ...target, type: 'title', code: 'one-time' })
+    await settle()
+    const [first] = of('resolver')
+    // Strictly, as the server compares them: an undefined field would differ.
+    expect(first).toStrictEqual(
+      firstCastRequest({
+        household: 'casa-do-bruno',
+        person: 'bruno',
+        title: target,
+        tastes: playbackProfile,
+        resumed: Number(target.position) > 0,
+        play,
+      }),
+    )
+  },
+)
 
 test('a slow direct Cast open survives a new grant and keeps manual numbers (#4929)', async () => {
   const slow = 'a'.repeat(64)
@@ -4889,6 +4931,18 @@ test.each([true, false])(
   },
 )
 
+test('only the first look at a picked file begins its wait, and each pick has one', async () => {
+  const { last, looks, asks, pick } = await looksAtSecond(() => downloads())
+  const flags = () => asks().map(({ waiting }) => waiting)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(looks()).toBe(3)
+  expect(flags()).toEqual([undefined, true, true])
+  pick()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(last('state')).toMatchObject({ source: 1, waiting: true })
+  expect(flags().slice(3)).toEqual([undefined, true])
+})
+
 test('when nobody can tell how the picked file goes, the film stays and she picks again', async () => {
   const { on, last, video, of } = chromecast({
     resolver: (body) =>
@@ -4930,15 +4984,17 @@ const NO_ANSWER: [string, () => Response][] = [
 /** A pick of Fonte 2 over the film, and what each look at it gets. */
 async function looksAtSecond(answers: (at: number) => Response | undefined) {
   let looks = 0
-  const { on, last, video } = chromecast({
+  const { on, last, video, of } = chromecast({
     resolver: (body) =>
       (body.manual ? answers(looks++) : undefined) ?? listed(body),
   })
   on.hears(title)
   await settle()
-  on.hears({ ...last('state'), type: 'source', value: 2 })
+  const pick = () => on.hears({ ...last('state'), type: 'source', value: 2 })
+  pick()
   await settle()
-  return { last, video, looks: () => looks }
+  const asks = () => of('resolver').filter(({ manual }) => manual)
+  return { last, video, looks: () => looks, asks, pick }
 }
 const downloads = () =>
   Response.json({ error: 'preparing', fileId: 'b' }, { status: 409 })
@@ -5028,6 +5084,40 @@ test('the TV says that it waits for a download, and the sender has the answers o
     pressed: true,
   })
   expect(video).toMatchObject({ url: 'https://private.example/0' })
+})
+
+/** The debrid downloads the file, and then no look gets an answer: the receiver
+ * gives each up after a minute and a half. */
+const silent = () => {
+  let looks = 0
+  return chromecast({
+    resolver: () =>
+      looks++ ? new Promise<never>(() => undefined) : downloads(),
+  })
+}
+const GIVES_UP_MS = 90_000
+
+test('on Cast she is asked once 2 minutes went by with no answer, however long each look takes (#4669)', async () => {
+  const { on, last, of } = silent()
+  const choices = () => (last('idle')!.loading as { choices: string[] }).choices
+  on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(2 * (10_000 + GIVES_UP_MS) - 1000)
+  expect(choices()).toEqual(['Cancelar'])
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(choices()).toEqual(['Tentar novamente', 'Próxima fonte', 'Cancelar'])
+  expect(of('resolver')).toHaveLength(3)
+})
+
+test('"Cancelar" during a look that gets no answer ends the wait on Cast (#4669)', async () => {
+  const { on, of } = silent()
+  on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(of('resolver')).toHaveLength(2)
+  on.hears({ type: 'choose', value: 'Cancelar' })
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(of('resolver')).toHaveLength(2)
 })
 
 test('"Cancelar" in the sender ends the wait for a download on Cast (#4669)', async () => {
