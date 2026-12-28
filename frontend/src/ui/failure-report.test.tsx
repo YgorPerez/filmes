@@ -431,7 +431,9 @@ it('reports a refused automatic checkpoint once without the file or response', a
   const { player } = open()
   const usual = fetch
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
-    url.endsWith('posicao') && String(init?.body).includes('checkpoint')
+    url.endsWith('posicao') &&
+    typeof init?.body === 'string' &&
+    init.body.includes('checkpoint')
       ? Response.json({ error: 'private' }, { status: 400 })
       : usual(url, init),
   )
