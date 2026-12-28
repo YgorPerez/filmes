@@ -1,3 +1,4 @@
+import { deviceReason } from './app-failure-report.ts'
 import { isPageRead } from './app-reads.ts'
 import { isOnline } from './connection.ts'
 import { reportFailure } from './failure-report.ts'
@@ -50,7 +51,6 @@ export function screenOpening(path?: string) {
     failed(error: unknown, waited = true) {
       opened(undefined, false)
       if (!waited) return
-      const code = error instanceof Object && 'code' in error && error.code
       reportFailure(
         {
           operation: 'page',
@@ -61,9 +61,7 @@ export function screenOpening(path?: string) {
               step: 'open_page',
               ago: 0,
               reason: isOnline()
-                ? code === 'timeout' || code === 'offline' || code === 'refused'
-                  ? code
-                  : 'unknown'
+                ? deviceReason(error, 'page')
                 : 'no_connection',
             },
           ],
