@@ -3,7 +3,6 @@
 // turn once the service itself showed, for a while, that it does not; what it
 // did not say, or said oddly, is no evidence of that. Nobody waits for ever in
 // silence either: then the client is told, and she chooses.
-import type { DebridClient } from './debrid-client'
 
 /** All the limits of the wait; why they are these is in
  * `docs/decisions/finder-tv/debrid.md`. There is none on the whole download. */
@@ -55,37 +54,50 @@ type Followed = {
 const downloads = new Map<string, Followed>()
 const MOST = 1024
 
-const nameOf = ({ account }: DebridClient, hash: string) =>
+/** The account that downloads. */
+type Client = { readonly account: string }
+
+const nameOf = ({ account }: Client, hash: string) =>
   `${account}:${hash.toLowerCase()}`
 
 /** Forgets every download: for tests, as a restart does. */
 export const forgetPreparations = () => downloads.clear()
 
 /** Whether a play was waiting for the file a moment ago. */
-export function isFollowed(client: DebridClient, hash: string) {
+export function isFollowed(client: Client, hash: string) {
   const known = downloads.get(nameOf(client, hash))
   return known !== undefined && Date.now() - known.looked <= LIMITS.gapMs
 }
 
 /** The file is there: nothing is waited for. */
-export const unfollow = (client: DebridClient, hash: string) =>
+export const unfollow = (client: Client, hash: string) =>
   void downloads.delete(nameOf(client, hash))
 
 type Meaning = 'moves' | 'still' | 'queued' | 'stage' | 'unclear'
 
-/** What the look says of the download. */
-function meaning(
+/** Whether something came in since the look before. */
+function moves(
   { progress: before }: Followed,
-  reading: Reading | undefined,
-): Meaning {
+  { progress, speed = 0 }: Reading,
+) {
+  const known = progress !== undefined && before !== undefined
+  return speed > 0 || (known && progress !== before)
+}
+
+/** What a state says by itself, once nothing came in. */
+const SAID: Partial<Record<Reading['state'], Meaning>> = {
+  working: 'stage',
+  stalled: 'still',
+}
+
+/** What the look says of the download. */
+function meaning(before: Followed, reading: Reading | undefined): Meaning {
   if (!reading) return 'unclear'
   const { state, progress, speed } = reading
   if (state === 'queued') return 'queued'
-  const changed =
-    progress !== undefined && before !== undefined && progress !== before
-  if (changed || (speed ?? 0) > 0) return 'moves'
-  if (state === 'working') return 'stage'
-  if (state === 'stalled') return 'still'
+  if (moves(before, reading)) return 'moves'
+  const said = SAID[state]
+  if (said) return said
   // The same number is only half of it: the service may count in steps that
   // take minutes. It has to say that nothing comes in, too.
   return progress !== undefined && speed === 0 ? 'still' : 'unclear'
@@ -124,7 +136,7 @@ const past = (began: number | undefined, limit: number) =>
 
 /** Takes one more look at the download, and says what comes of the wait. */
 export function follow(
-  client: DebridClient,
+  client: Client,
   hash: string,
   reading: Reading | undefined,
 ): Verdict {

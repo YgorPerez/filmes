@@ -126,19 +126,22 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     torrents.set(id, letter)
     return answered({ torrent_id: id, hash: hashOf(letter), auth_id: 'SECRET' })
   }
+  /** How a download stands, as a test says or as TorBox does by itself. */
+  const goingOf = (letter: string) => {
+    const step = steps.get(letter)
+    if (step === undefined) return { download_state: box.going }
+    return {
+      download_state: STATES[typeof step === 'number' ? 'going' : step],
+      ...progressOf(step, reached.get(letter)),
+    }
+  }
   const item = (letter: string | undefined, about: object) => {
     if (!letter) return refusedBy(404, 'ITEM_NOT_FOUND')()
     const cached = files[letter]?.cached === true
     const ready = cached && box.slow-- <= 0
-    const step = steps.get(letter)
     return answered({
       ...about,
-      download_state: cached
-        ? 'cached'
-        : step === undefined
-          ? box.going
-          : STATES[typeof step === 'number' ? 'going' : step],
-      ...(step !== undefined && progressOf(step, reached.get(letter))),
+      ...(cached ? { download_state: 'cached' } : goingOf(letter)),
       download_present: ready,
       download_finished: ready,
       files: ready

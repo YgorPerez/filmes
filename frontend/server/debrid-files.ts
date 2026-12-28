@@ -154,7 +154,7 @@ export const add = (
 
 /** Adds a source only to look at a file of it (#3316). Once sent, the request
  * is not cancelled: the service could add an entry nobody has the id of. */
-export async function addToCheck(
+async function addToCheck(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
@@ -218,16 +218,9 @@ async function job(
   }
   if (jobs.size >= 1024) fail('provider_unavailable')
   // Read ahead of the add, and waited for only by who has to choose a file.
-  const before =
-    pressed || !client.torrents ? undefined : torrentsNow(client, signal)
-  // Thrown to who waits for it.
-  before?.catch(() => {})
+  const isOurs = pressed ? undefined : besideTheAccount(client, source, signal)
   const id = addOnce(client, source, signal, fetches)
-  const mayChoose = async () => {
-    if (!before) return true
-    const all = await before
-    return all !== undefined && !isThere(all, source, await id)
-  }
+  const mayChoose = async () => (isOurs ? isOurs(await id) : true)
   jobs.set(ref, { id, signal, mayChoose, expires: now + JOB_MS })
   try {
     return { id: await id, mayChoose }
@@ -235,6 +228,23 @@ async function job(
     jobs.delete(ref)
     rememberRefusal([torrent], error)
     throw error
+  }
+}
+
+/** Asks what the account has now. It tells whether an entry added after that is a
+ * new one; none for a service that says so itself. */
+function besideTheAccount(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+) {
+  if (!client.torrents) return undefined
+  const before = torrentsNow(client, signal)
+  // Thrown to who waits for it.
+  before.catch(() => {})
+  return async (id: string) => {
+    const all = await before
+    return all !== undefined && !isThere(all, source, id)
   }
 }
 
@@ -339,16 +349,14 @@ async function torrentsNow(client: DebridClient, signal: AbortSignal) {
     if (!all) console.warn('debrid check: list not whole', client.service)
     return all && withoutDeleted(all)
   } catch (error) {
-    const failed = error instanceof DebridFailure ? error : undefined
-    console.warn(
-      'debrid check: no list',
-      client.service,
-      failed?.kind ?? 'unknown',
-    )
-    if (failed?.kind.startsWith('account_') && !failed.inconclusive)
-      throw failed
-    return undefined
+    return noList(client, error)
   }
+}
+function noList({ service }: DebridClient, error: unknown) {
+  const failed = error instanceof DebridFailure ? error : undefined
+  console.warn('debrid check: no list', service, failed?.kind ?? 'unknown')
+  if (failed?.kind.startsWith('account_') && !failed.inconclusive) throw failed
+  return undefined
 }
 
 /** Whether the account had the torrent, by its hash or by the id of its entry. */

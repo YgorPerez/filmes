@@ -6,7 +6,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { closeCheckEntries, takeTurn } from '../../server/check-entries'
-import { realDebrid as realDebridClient } from '../../server/real-debrid-client'
+import { clientOf } from '../../server/debrid-clients'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeptLists } from '../../server/kept-list'
 import { forgetKeyFailures } from '../../server/key-rests'
@@ -244,7 +244,7 @@ test('two checks of one torrent on one key take turns, and only the first adds',
 
 test('while another process looks at the torrent, the check is skipped', async () => {
   const { look, asked } = await casa(useFixture())
-  const { account } = realDebridClient(`fake-rd-ownership-${made}-own`)
+  const { account } = clientOf(`fake-rd-ownership-${made}-own`)
   const end = takeTurn(`${account}:${hashOf('a')}`)
   expect(end).toBeDefined()
   expect(await look()).toMatchObject({ status: 404 })

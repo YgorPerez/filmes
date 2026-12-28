@@ -36,15 +36,35 @@ const COMMON = {
 }
 const VIDEO = { video: ['H.264'], audio: [], skipUnplayable: true }
 
+/** Where a play in steps is: the next number, how many files the last answer
+ * left, and why it ends once none is. */
+const begins = () => ({ from: 0, remaining: Infinity, reason: 'no_source' })
+type Place = ReturnType<typeof begins>
+type Step = NonNullable<Answer['advance']>
+/** The place after `step`, which is of a file that both leave out by now. */
+const goesOn = (at: Place, { next, remaining = 0, reason }: Step): Place => ({
+  from: next!,
+  remaining: Math.min(at.remaining - 1, remaining),
+  reason:
+    reason === 'preparing' || at.reason === 'no_source' ? reason : at.reason,
+})
+
+/** The site takes no step without a file or a count. */
+const isWhole = ({ fileId, remaining }: Step) =>
+  Boolean(fileId) && Number.isSafeInteger(remaining)
+
 /** `resolve` of the web player. */
 async function web(send: Send): Promise<End> {
   const failedFiles: string[] = []
-  let [from, remaining, reason] = [0, Infinity, 'no_source']
+  const leavesOut = (ids: string[]) => {
+    for (const id of ids) if (!failedFiles.includes(id)) failedFiles.push(id)
+  }
+  let at = begins()
   let links: unknown[] = []
   for (;;) {
     const answer = await send({
       ...COMMON,
-      from,
+      from: at.from,
       browser: true,
       independent: true,
       check: true,
@@ -52,32 +72,24 @@ async function web(send: Send): Promise<End> {
       failedFiles,
       step: true,
       links,
-      preparingOnly: reason === 'preparing' || undefined,
+      preparingOnly: at.reason === 'preparing' || undefined,
     })
-    for (const id of Object.keys(answer.failures ?? {}))
-      if (!failedFiles.includes(id)) failedFiles.push(id)
-    if (answer.error) return { error: answer.error }
-    const { advance, fileId } = answer
-    if (!advance) {
-      // It takes no file that it left out.
-      return failedFiles.includes(fileId!)
-        ? { error: 'no_source' }
-        : { url: answer.url }
-    }
-    if (
-      !advance.fileId ||
-      failedFiles.includes(advance.fileId) ||
-      !Number.isSafeInteger(advance.remaining)
-    )
+    leavesOut(Object.keys(answer.failures ?? {}))
+    const { advance } = answer
+    if (!advance) return ends(answer, failedFiles)
+    if (failedFiles.includes(advance.fileId) || !isWhole(advance))
       return { error: 'no_source' }
-    failedFiles.push(advance.fileId)
+    leavesOut([advance.fileId])
     links = advance.links ?? links
-    if (advance.reason === 'preparing' || reason === 'no_source')
-      reason = advance.reason
-    remaining = Math.min(remaining - 1, advance.remaining!)
-    if (remaining <= 0) return { error: reason }
-    from = advance.next!
+    at = goesOn(at, advance)
+    if (at.remaining <= 0) return { error: at.reason }
   }
+}
+/** An answer with no step: a failure, or a file. Neither player takes one that it
+ * left out. */
+function ends({ error, fileId, url }: Answer, out: readonly string[]): End {
+  if (error) return { error }
+  return out.includes(fileId!) ? { error: 'no_source' } : { url }
 }
 
 /** `resolve` of the app, with no torrent engine. It asks for her language alone
@@ -85,13 +97,20 @@ async function web(send: Send): Promise<End> {
 async function app(send: Send): Promise<End> {
   const failed = new Set<string>()
   const preparing = new Set<string>()
-  let [from, remaining, reason] = [0, Infinity, 'no_source']
+  let at = begins()
   let requestedAudio: string | undefined = 'pt-BR'
+  /** Whether her language ran out now: then any other has its turn. */
+  const ranOut = () => {
+    const had = requestedAudio !== undefined
+    requestedAudio = undefined
+    if (had) at = { ...at, remaining: Infinity }
+    return had
+  }
   for (;;) {
     const excluded = [...failed, ...preparing]
     const answer = await send({
       ...COMMON,
-      from,
+      from: at.from,
       failedFiles: excluded,
       step: true,
       preparingOnly: (!failed.size && preparing.size > 0) || undefined,
@@ -101,31 +120,20 @@ async function app(send: Send): Promise<End> {
       context: { device: 'phone', network: 'wifi' },
     })
     for (const id of Object.keys(answer.failures ?? {})) failed.add(id)
-    const ranOut = () => {
-      if (requestedAudio === undefined) return false
-      requestedAudio = undefined
-      remaining = Infinity
-      return true
-    }
     const { advance } = answer
-    if (advance) {
-      if (!advance.fileId || excluded.includes(advance.fileId))
-        return { error: 'no_source' }
-      remaining = Math.min(remaining - 1, advance.remaining ?? 0)
-      if (advance.reason === 'preparing') preparing.add(advance.fileId)
-      else failed.add(advance.fileId)
-      if (advance.reason === 'preparing') reason = 'preparing'
-      if (remaining > 0) from = advance.next!
-      else if (!ranOut()) return { error: reason }
-      continue
-    }
-    if (answer.error) {
+    if (!advance) {
       if (answer.error === 'no_source' && ranOut()) continue
-      return { error: answer.error }
+      return ends(answer, excluded)
     }
-    return excluded.includes(answer.fileId!)
-      ? { error: 'no_source' }
-      : { url: answer.url }
+    if (['', ...excluded].includes(advance.fileId ?? ''))
+      return { error: 'no_source' }
+    ;(advance.reason === 'preparing' ? preparing : failed).add(advance.fileId)
+    const { from } = at
+    at = goesOn(at, advance)
+    if (at.remaining > 0) continue
+    // The next language begins from where this one ended.
+    at = { ...at, from }
+    if (!ranOut()) return { error: at.reason }
   }
 }
 

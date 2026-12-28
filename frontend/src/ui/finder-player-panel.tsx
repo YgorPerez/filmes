@@ -553,12 +553,15 @@ export function LoadingScreen({
   paused,
   game = true,
   recovering = false,
+  still = false,
   children,
 }: {
   /** Under the game. */
   children?: ReactNode
   /** The search went on past the first source: how long is not known. */
   recovering?: boolean
+  /** It waits for her: nothing loads. */
+  still?: boolean
   title?: string
   backdrop?: string | null
   step: string
@@ -593,7 +596,7 @@ export function LoadingScreen({
         <LoadingLines
           title={title}
           step={step}
-          estimate={estimate}
+          estimate={still ? '' : estimate}
           alone={!game}
         />
         {game && (

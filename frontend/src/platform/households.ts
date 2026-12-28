@@ -2855,16 +2855,22 @@ async function waitAnswer(
   if (!stepped || preparation.unknown)
     return response({ error: 'preparing' }, 409)
   await pause(OLDER_WAIT_MS, signal)
-  const before = strings(body.failedFiles)
-    ? body.failedFiles.filter(isStandIn).length
-    : 0
+  return standInAnswer(from, body)
+}
+
+/** The file that is waited for, under a name that the client never had. */
+function standInAnswer(next: number, body: Record<string, unknown>) {
+  const [failed, links] = [body.failedFiles, body.links].map((list) =>
+    strings(list) ? list : [],
+  )
+  const before = failed!.filter(isStandIn).length
   return response(
     {
       advance: {
         fileId: STAND_IN + String(before + 1),
-        next: from,
+        next,
         reason: 'preparing',
-        links: strings(body.links) ? body.links : [],
+        links,
         remaining: NO_END,
       },
     },

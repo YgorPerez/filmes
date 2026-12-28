@@ -1236,13 +1236,13 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
-      const toFetch = mustWait(stream, ranking, route)
+      const marked = withFetch(stream, mustWait(stream, ranking, route))
       const place = key(stream, route, ranking)
-      return { stream, route, converts, toFetch, key: place }
+      return { stream: marked, route, converts, key: place }
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return keyed.map(
-    ({ stream: { assumedEnglish, ...listed }, route, converts, toFetch }) => {
+    ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
       // Known only of a device that says what it plays.
       const unplayable =
         asked.capabilities !== undefined &&
@@ -1252,7 +1252,6 @@ function rankFiles(
         ...listed,
         saysMulti: listed.ambiguousAudio,
         ...(unplayable && { unplayable }),
-        ...(toFetch && { toFetch }),
         ...(asked.capabilities?.skipUnplayable && {
           converts: route === 'debrid' && converts,
         }),
@@ -1265,6 +1264,9 @@ function rankFiles(
     },
   )
 }
+
+const withFetch = (stream: Ranked, toFetch: boolean): Ranked =>
+  toFetch ? { ...stream, toFetch } : stream
 
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
   cap === undefined || resolution <= cap
