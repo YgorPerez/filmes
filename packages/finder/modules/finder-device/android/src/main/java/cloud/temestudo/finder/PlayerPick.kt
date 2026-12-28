@@ -79,14 +79,6 @@ internal fun pickTold(pick: PlayerPick, stage: PickStage, opened: OpenedPick = O
     }
 }
 
-/** Whether a file of the height [opened] may take the place of the one in play once she asked for [asked]: the
- * qualities are tried downwards from it ([fallbackTiers]), and stop at the one in play. */
-internal fun takesOver(asked: Int?, opened: Int?, playing: Int?): Boolean {
-    if (asked == null || opened == asked) return true
-    fun down(height: Int?) = if ((height ?: 0) > asked) Int.MAX_VALUE else asked - (height ?: 0)
-    return down(opened) < down(playing)
-}
-
 /** The quality kept for the title once a pick is at [stage]: the one she [asked] for, until a lower one [opened] in its
  * place, or nothing of it opened or she left it, which gives back the one [before] (#3916). A tap on the quality that
  * plays asks for that one. */

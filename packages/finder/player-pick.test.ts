@@ -6,11 +6,11 @@ import {
   PICK_LIMIT_MS,
   choiceAfter,
   pickTold,
-  takesOver,
   type OpenedPick,
   type PickStage,
   type PlayerPick,
 } from './player-pick.ts'
+import { overFilm } from './quality-list.ts'
 
 // The examples the site and the app follow (#3914, #3915).
 const golden = JSON.parse(
@@ -32,7 +32,12 @@ const golden = JSON.parse(
     asked: number | null
     opened: number | null
     playing: number | null
+    languages?: string[]
+    openedAudio?: string[]
+    playingAudio?: string[]
     takes: boolean
+    /** It does not, but what comes after it may. */
+    higher?: boolean
   }[]
   choice: {
     name: string
@@ -50,11 +55,16 @@ for (const { name, pick, stage, opened, ...told } of golden.told)
     assert.deepEqual({ button, ...said }, told)
   })
 
-for (const { name, asked, opened, playing, takes } of golden.takesOver)
+for (const { name, asked, opened, playing, ...more } of golden.takesOver)
   void test('takes the place of what plays: ' + name, () => {
+    const { languages = [], openedAudio, playingAudio, takes, higher } = more
     assert.equal(
-      takesOver(asked ?? undefined, opened ?? undefined, playing ?? undefined),
-      takes,
+      overFilm(
+        { picked: asked ?? undefined, languages },
+        { resolution: opened ?? undefined, audio: openedAudio },
+        { resolution: playing ?? undefined, audio: playingAudio },
+      ),
+      takes ? 'takes' : higher ? 'higher' : 'stays',
     )
   })
 

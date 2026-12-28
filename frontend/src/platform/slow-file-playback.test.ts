@@ -632,14 +632,18 @@ async function toDownload(
 const TV = { browser: true }
 const HELD_720 = { ...TV, exactQuality: 720, anyAudio: true, failedFiles: [] }
 
-test.each([
-  ['the page of a TV and Cast', TV],
-  ['Cast after a quality she picked', HELD_720],
-  ['Cast with "Só estes"', { ...HELD_720, acceptedAudio: ['pt-BR'] }],
-  ['an older client', {}],
+test.each<[string, object, number]>([
+  ['the page of a TV and Cast', TV, ALL],
+  ['Cast after a quality she picked', HELD_720, HALF + 5000],
+  [
+    'Cast with "Só estes"',
+    { ...HELD_720, acceptedAudio: ['pt-BR'] },
+    HALF + 5000,
+  ],
+  ['an older client', {}, ALL],
 ])(
   'when the time ends on a slow file %s, with no steps, waits for the one to download',
-  async (_, body) => {
+  async (_, body, withAnother) => {
     const first = await toDownload(useFixture(), ['torbox', 'real-debrid'])
     const waits = {
       status: 409,
@@ -658,9 +662,11 @@ test.each([
       d: held,
     })
     later.silent.add('info d')
-    const { ms, ...answer } = await later.device(body)
-    expect(answer).toMatchObject({ status: 409, error: 'preparing' })
-    expect(ms).toBeLessThanOrEqual(ALL)
+    expect(await later.device(body)).toMatchObject({
+      status: 409,
+      error: 'preparing',
+      ms: withAnother,
+    })
     expect(later.box.fetched).toEqual(['b'])
   },
 )
@@ -833,6 +839,20 @@ test.each(
     )
   },
 )
+
+test('a client with no steps hears of every slow file, those of its last turn too', async () => {
+  const other = { ...english, quality: '720p' }
+  const files = { a: { ...lower }, c: sd, d: held, b: other }
+  const { silent, device } = await casa(useFixture(), files)
+  for (const letter of 'acd') silent.add('info ' + letter)
+  const body = { ...HELD_720, marksAudio: true, audio: 'pt-BR' }
+  const slow = (letter: string) => [idOf(letter), 'file_stalled']
+  expect(await device(body)).toMatchObject({
+    url: urlOf('b'),
+    ms: ALL + 5000,
+    failures: Object.fromEntries(['a', 'c', 'd'].map(slow)),
+  })
+})
 
 test('when the time ends on a slow file after another one failed, a file to download is still left', async () => {
   const files = { a: bothKeys, b: { quality: '720p' } }

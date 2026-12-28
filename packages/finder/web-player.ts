@@ -131,6 +131,7 @@ import { keepQuality, keptQuality } from './kept-quality'
 import {
   fallbackTiers,
   namesNone,
+  overFilm,
   qualityHas,
   qualityNotice,
   qualityShown,
@@ -147,7 +148,6 @@ import {
   matchesQuality,
   pictureHeight,
   pickTold,
-  takesOver,
   type PickStage,
   type PickTold,
   type PlayerPick,
@@ -396,13 +396,17 @@ function keepPlay(
   fileId: string | undefined,
   selection: Selection,
   video: HTMLVideoElement,
+  /** Its language is not what the next play starts from. */
+  alone: boolean,
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
     const { subtitles, hint, picked } = selection
     const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
       .audioTracks
-    const audio = spokenLanguage(tracks, hint) ?? undefined
+    const audio = alone
+      ? undefined
+      : (spokenLanguage(tracks, hint) ?? undefined)
     browserStorage()?.setItem(
       key,
       JSON.stringify({ fileId, audio, subtitles, picked: picked || undefined }),
@@ -2225,11 +2229,14 @@ function useSource(
   const { maxResolution } = props.profile
   /** The quality she picked for the title (#3652); none is Automática. */
   const exact = useRef<ExactQuality>(undefined)
+  /** What plays is of a row marked "só em". */
+  const marked = useRef(false)
   const [pickedQuality, setPickedQuality] = useState<number>()
   /** The height the player said it plays instead of that one. */
   const toldQuality = useRef<number>(undefined)
   function askFor(quality?: ExactQuality) {
     exact.current = quality
+    marked.current = quality?.marked !== undefined
     toldQuality.current = undefined
     setPickedQuality(quality?.height)
   }
@@ -2242,6 +2249,7 @@ function useSource(
     const { current } = exact
     if (current)
       exact.current = { ...current, voice: language, marked: undefined }
+    marked.current = false
   }
   /** The language this play looks for first: the one of a row marked "só em",
    * the voice she picked, else hers. */
@@ -2251,12 +2259,13 @@ function useSource(
     automaticLanguage(props, listed.current)
   /** What a play of `files` tries, tier by tier. */
   function tiersOf(files: readonly SourceDetail[], wanted?: string) {
-    return fallbackTiers(files, {
-      picked: exact.current?.height,
-      anyAudio: exact.current?.anyAudio,
-      languages: wanted ? [wanted] : [],
-    })
+    return fallbackTiers(files, qualityAsked(wanted))
   }
+  const qualityAsked = (wanted?: string) => ({
+    picked: exact.current?.height,
+    anyAudio: exact.current?.anyAudio,
+    languages: wanted ? [wanted] : [],
+  })
   /** A quality she picked is not left for another file's sake. */
   const keepsQuality = (file: Source, shown = source) =>
     !exact.current || heightOf(file) === (shown && heightOf(shown))
@@ -3658,6 +3667,10 @@ function useSource(
     const showStep = (step: () => string) => {
       if (!filmInPlay || manual) setRecovering(step())
     }
+    /** "Tentar de novo" after a film that stopped looks for another file first,
+     * and with none left goes back to that one. */
+    const triesAgain =
+      failure?.mediaFailed && !mediaFailed && !manual && !newQuality && !avoid
     const version = ++revision.current
     if (!mediaFailed) {
       recoveringFrom.current = false
@@ -3665,9 +3678,7 @@ function useSource(
       passedOver.current.clear()
       tested.current.clear()
       preparing.current.clear()
-      // "Tentar de novo" after a film that stopped looks for another file first.
-      if (!failure?.mediaFailed || manual || newQuality || avoid)
-        setAside.current.clear()
+      if (!triesAgain) setAside.current.clear()
       stalled.current = 0
       setRecovering('')
       preferredUnplayable.current = 0
@@ -4400,10 +4411,24 @@ function useSource(
           if (asked) setSource((now) => now && { ...now, manual: undefined })
           return undefined
         }
-        if (!takesOver(asked, heightOf(found), heightOf(playing))) {
-          drop()
-          throw new NoSource()
+        const over = overFilm(
+          qualityAsked(preferredLanguage()),
+          detailOf(found) ?? { audio: found.audio },
+          { audio: playing.audio, ...detailOf(playing) },
+        )
+        if (over !== 'takes') drop()
+        if (over === 'higher' && found.fileId) {
+          // The next ones in the order may still take its place.
+          const above = (found.sourceDetails ?? []).filter(
+            (d) => (d.resolution ?? 0) > asked!,
+          )
+          recovery.failedFiles.push(
+            found.fileId,
+            ...above.flatMap(({ fileId = [] }) => fileId),
+          )
+          continue
         }
+        if (over !== 'takes') throw new NoSource()
         try {
           await preview(found)
           return found
@@ -4424,7 +4449,18 @@ function useSource(
     }
     let chosen: Source
     try {
-      const opens = filmInPlay && !manual ? findBeside(filmInPlay) : find()
+      const opens =
+        filmInPlay && !manual
+          ? findBeside(filmInPlay)
+          : find().catch((error: unknown) => {
+              const stopped = setAside.current.size
+              if (!triesAgain || !stopped || !(error instanceof NoSource))
+                throw error
+              setAside.current.clear()
+              links.current = recovery.links = []
+              recovery.failedFiles = leftOut()
+              return find()
+            })
       // Not everything it waits for hears of the abort.
       const found = await (pick
         ? Promise.race([opens, aborted(work.signal)])
@@ -4480,8 +4516,6 @@ function useSource(
         (error instanceof NoSource ||
           (!manual && fileFailure(error) === 'restricted'))
       ) {
-        // With no other, the next try has that one back.
-        if (!mediaFailed) setAside.current.clear()
         await ranOut(source, manual ? from + 1 : undefined)
         if (version !== revision.current) return
       } else {
@@ -4575,7 +4609,7 @@ function useSource(
       work.signal.removeEventListener('abort', letGo)
       if (version !== revision.current) return
       setReplacement(undefined)
-      show(chosen, false, only() ?? exact.current?.marked)
+      show(chosen, false, only())
     } else await resume(chosen, version)
     if (version !== revision.current) return
     if (manual) holdVoice(requestedAudio)
@@ -4802,6 +4836,7 @@ function useSource(
     searchQuality,
     voice,
     holdVoice,
+    marked,
     searchWith,
     close,
     settle,
@@ -6115,14 +6150,17 @@ export function usePlayer(
   function keepFilm() {
     keeps.current = !Object.keys(picked).length
     if (!keeps.current) return
+    // The language of a row marked "só em" is for this playback alone.
+    const alone = marked.current
     if (current.current)
-      keepPlay(key, fileId, selection.current, current.current)
-    if (shown) keepLink(browserStorage(), key, shown)
+      keepPlay(key, fileId, selection.current, current.current, alone)
+    if (shown && !alone) keepLink(browserStorage(), key, shown)
   }
   const {
     searchWith,
     searchQuality,
     holdVoice,
+    marked,
     close,
     found,
     stalledVideo,
@@ -6403,7 +6441,7 @@ export function usePlayer(
       // Until this element plays, its tracks must not replace the last working pair.
       const persist = () => {
         if (successful.current === video && keeps.current)
-          keepPlay(key, fileId, selection.current, video)
+          keepPlay(key, fileId, selection.current, video, marked.current)
       }
       const exit = () => {
         save(video, true)
@@ -6451,6 +6489,7 @@ export function usePlayer(
       key,
       fileId,
       selfSufficient,
+      marked,
       initialTracks,
       life,
       reached,

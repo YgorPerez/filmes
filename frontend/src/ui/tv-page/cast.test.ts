@@ -1467,6 +1467,32 @@ test.each([false, true])(
   },
 )
 
+test('sent again after its only file stopped, a title plays it on Cast at the first tap', async () => {
+  const cast = await castFrom([FULL])
+  await cast.breaks()
+  expect(cast.last('idle')).toMatchObject({ failed: { film: title.film } })
+  cast.on.hears({ ...title, code: 'again' })
+  await settle()
+  expect(cast.plays()).toBe('a')
+  expect(cast.asks().at(-1)).toEqual({ from: 0, failedFiles: [] })
+})
+
+// Down to the film's own place in the order, and never above her pick (#4669).
+test.each([
+  { film: 'de-1080', left: ['de-720', 'en-720'], plays: 'de-1080' },
+  { film: 'en-1080', left: ['de-720', 'de-900', 'en-720'], plays: 'en-720' },
+  { film: 'de-1080', left: ['de-720', 'de-480', 'en-720'], plays: 'de-480' },
+])(
+  'over a film in $film, with $left and the German 720p refused, $plays plays on Cast',
+  async ({ film, left, plays }) => {
+    const rows = inLanguage(film, ...left)
+    const { says, refused, video } = await castFrom(rows, undefined, german1st)
+    refused.add('de-720')
+    await says('quality', 720)
+    expect(video.url.split('/').at(-1)).toBe(plays)
+  },
+)
+
 test('with nothing left in the voice she picked the film stays on Cast, and it is said', async () => {
   const cast = await castFrom(
     [...EVERY, ...inFrench.slice(0, 2)],

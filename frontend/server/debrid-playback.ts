@@ -877,6 +877,8 @@ async function lastTurn(
       )
     } catch (error) {
       if (notReady(error)) throw error
+      // It said nothing in its time: the client hears of it as of the others.
+      if (signal.aborted && !options.signal?.aborted) stalled.add(file)
       console.warn('Finder resolver last turn', whyUnopened(error))
     }
   }
