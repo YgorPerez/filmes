@@ -348,11 +348,35 @@ export function profileGuard(app: string, name: string | undefined) {
   const pattern =
     `resource-id="menu/you"[^>]*${inApp}.*` +
     `${inApp}[^>]*content-desc="${name}"[^>]*bounds="\\[939,2190\\]\\[1005,2256\\]"`
-  const seen = '/data/local/tmp/phoneguard.xml'
-  const command =
-    `for i in 1 2 3; do rm -f ${seen}; uiautomator dump ${seen} >/dev/null 2>&1; ` +
-    `if grep -qE '${pattern}' ${seen}; then rm -f ${seen}; exit 0; fi; sleep 1; done; exit 3`
-  return { pattern, command }
+  return { pattern, command: untilSeen(`grep -qE '${pattern}' ${SEEN}`) }
+}
+
+const SEEN = '/data/local/tmp/phoneguard.xml'
+/** Reads the screen up to three times, until `test` passes on it. */
+const untilSeen = (test: string) =>
+  `for i in 1 2 3; do rm -f ${SEEN}; uiautomator dump ${SEEN} >/dev/null 2>&1; ` +
+  `if ${test}; then rm -f ${SEEN}; exit 0; fi; sleep 1; done; exit 3`
+
+/** What has to be on the screen before a script touches `point` for `words`:
+ * that text or description, in `app`, with the point inside it. A page that
+ * left by itself, or stopped somewhere else, has none there. `pattern` finds
+ * the node in a dump, up to its bounds. */
+export function wordsGuard(
+  app: string,
+  words: string,
+  point: { x: number; y: number },
+) {
+  if (!/^[\p{L}\d ]+$/u.test(words))
+    throw new Error(`a guard cannot look for ${JSON.stringify(words)}`)
+  const inApp = `package="${app.replaceAll('.', '[.]')}"`
+  const pattern =
+    `(text="${words}"[^>]*${inApp}|${inApp}[^>]*content-desc="${words}")` +
+    `[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
+  const inside =
+    `grep -oE '${pattern}' ${SEEN} | sed 's/.*bounds="//' | tr -c '0-9\\n' ' ' | ` +
+    `( while read l t r b; do [ $l -le ${point.x} ] && [ $r -ge ${point.x} ] && ` +
+    `[ $t -le ${point.y} ] && [ $b -ge ${point.y} ] && exit 0; done; exit 1 )`
+  return { pattern, command: untilSeen(inside) }
 }
 
 /** The toucher's script for one launch of the app, cold or warm: what each

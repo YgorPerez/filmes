@@ -89,12 +89,12 @@ const tab = (name: string, kind = 'tab'): PhoneStep => ({
 const TITLE_TAB = { response: 'page', ready: 'page', window: 2000 } as const
 
 const AUTOPLAY = words(PLAYBACK_LABELS.autoplay)
-const toggle: PhoneStep = {
-  kind: 'toggle',
-  do: [AUTOPLAY],
-  response: 'middle',
-  ready: 'page',
-}
+/** A change that is not saved sends the app back to Ajustes by itself, so
+ * each touch looks first at where it lands. */
+const toggle: PhoneStep[] = [
+  { guard: { words: PLAYBACK_LABELS.autoplay }, pause: 1000 },
+  { kind: 'toggle', do: [AUTOPLAY], response: 'middle', ready: 'page' },
+]
 
 /** The player on its side, 2400 x 1080: its controls sit where the native
  * view centres them (PlayerControls.kt), 84 dp of play between two of 60. */
@@ -308,16 +308,20 @@ export const PHONE_ROUTES: Record<string, Route> = {
       scroll(-1100),
       scroll(-1100),
       scroll(-1100),
-      ...times(10, () => [toggle]),
+      ...times(10, () => toggle),
       // Persisted: change it, leave, come back, look and put it back.
-      toggle,
+      ...toggle,
+      { guard: { words: PLAYBACK_LABELS.autoplay }, pause: 1000 },
       { kind: 'back', do: [BACK], ...page },
+      { guard: { words: 'Reprodução' }, pause: 1000 },
       { kind: 'open-playback', do: [words('Reprodução')], ...page },
       scroll(-1100),
       scroll(-1100),
       scroll(-1100),
-      toggle,
+      ...toggle,
+      { guard: { words: PLAYBACK_LABELS.autoplay }, pause: 1000 },
       { kind: 'back', do: [BACK], ...page },
+      { guard: { words: 'Este aparelho' }, pause: 1000 },
       ...times(4, (): PhoneStep[] => [
         { kind: 'open-device', do: [words('Este aparelho')], ...page },
         { kind: 'back', do: [BACK], ...page },
@@ -377,6 +381,9 @@ export const PHONE_ROUTES: Record<string, Route> = {
       { do: letters('matrix'), pause: 3000 },
       { do: [ENTER], pause: 1500 },
       { do: [tap(CARD)], pause: 3500 },
+      // Only this film's page, and only while nobody has begun it.
+      { guard: { words: 'The Matrix' }, pause: 100 },
+      { guard: { words: 'Assistir neste celular' }, pause: 1000 },
       { do: [words('Assistir neste celular')], pause: 25_000 },
       {
         kind: 'show',

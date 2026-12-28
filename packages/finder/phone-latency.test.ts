@@ -14,6 +14,7 @@ import {
   readFrameStats,
   readThreads,
   readTouches,
+  wordsGuard,
   SAME,
 } from './phone-latency.ts'
 
@@ -370,4 +371,34 @@ void test('a signed-in launch reads the screen before its first touch', () => {
   assert.ok(guard > lines.findIndex((line) => line.includes('am start')))
   assert.ok(guard < lines.findIndex((line) => line.startsWith('down ')))
   assert.throws(() => phonePlan('app.id', 'cold', 'signed-in'))
+})
+
+void test('a guard on words finds them in the app, by text or description', () => {
+  const { pattern, command } = wordsGuard('app.id', 'Próximo episódio', {
+    x: 928,
+    y: 1790,
+  })
+  const finds = (node: string) => new RegExp(pattern).test(node)
+  const at = 'bounds="[44,1702][1036,1875]"'
+  assert.ok(
+    finds(
+      `<node text="" package="app.id" content-desc="Próximo episódio" ${at} />`,
+    ),
+  )
+  assert.ok(
+    finds(
+      `<node text="Próximo episódio" package="app.id" content-desc="" ${at} />`,
+    ),
+  )
+  assert.ok(
+    !finds(
+      `<node text="Próximo episódio" package="other.id" content-desc="" ${at} />`,
+    ),
+  )
+  assert.ok(
+    !finds(`<node text="Próximo" package="app.id" content-desc="" ${at} />`),
+  )
+  // The touch has to fall inside what it found.
+  assert.match(command, /-le 928 .*-ge 928 .*-le 1790 .*-ge 1790 /)
+  assert.throws(() => wordsGuard('app.id', "x' .*", { x: 1, y: 1 }))
 })

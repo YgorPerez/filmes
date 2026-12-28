@@ -3,7 +3,7 @@
 // phone's side of tv-screen.ts, whose judge and distances it uses; the device
 // side is phone-latency-run.ts.
 
-import { profileGuard, readings } from './phone-latency.ts'
+import { profileGuard, readings, wordsGuard } from './phone-latency.ts'
 import {
   judgeScreen,
   tileDistance,
@@ -94,8 +94,9 @@ export type Act =
 export type PhoneStep =
   | { do: Act[]; pause?: number }
   | { shell: string; pause?: number }
-  /** Goes on only with the named profile's tab bar on the screen. */
-  | { guard: 'profile'; pause?: number }
+  /** Goes on only with the named profile's tab bar on the screen, or with
+   * these words where the rehearsal found them. */
+  | { guard: 'profile' | { words: string }; pause?: number }
   | {
       kind: string
       do: Act[]
@@ -301,8 +302,14 @@ export function phoneScreenPlan(
     if (!('kind' in step)) {
       lines.push(`mark trial ${index} setup - -`)
       if ('shell' in step) lines.push(`exec ${step.shell}`)
-      if ('guard' in step)
-        lines.push(`guard ${profileGuard(app, profile).command}`)
+      if ('guard' in step) {
+        const { guard } = step
+        const { command } =
+          guard === 'profile'
+            ? profileGuard(app, profile)
+            : wordsGuard(app, guard.words, at(guard))
+        lines.push(`guard ${command}`)
+      }
       for (const each of 'do' in step ? step.do : []) {
         act(each)
         lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)

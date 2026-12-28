@@ -334,9 +334,12 @@ async function record(
     adb('pull', VIDEO, join(folder, 'screen.mp4'))
     adb('shell', `rm -f ${VIDEO}`)
   }
-  if (/^guard [1-9]/m.test(log))
+  const guards = [...log.matchAll(/^guard (\d+)/gm)].map((each) => each[1])
+  if (guards.some((code) => code !== '0'))
     throw new Error(
-      'the named profile is not the one open: stopped before any touch',
+      guards.length === 1
+        ? 'the named profile is not the one open: stopped before any touch'
+        : `guard ${guards.length} did not find its words where the rehearsal did: nothing touched after it`,
     )
 }
 
@@ -395,8 +398,12 @@ async function rehearse(flow: string, folder: string) {
     }
   }
   for (const step of routeOf(flow).steps(app)) {
-    if ('guard' in step) adb('shell', profileGuard(app, profile()).command)
-    else if ('shell' in step) adb('shell', step.shell)
+    if ('guard' in step) {
+      const { guard } = step
+      if (guard === 'profile')
+        adb('shell', profileGuard(app, profile()).command)
+      else await place(guard)
+    } else if ('shell' in step) adb('shell', step.shell)
     else {
       // Found before the first is touched: a burst's targets share a screen.
       const burst = 'kind' in step && step.do.length > 1

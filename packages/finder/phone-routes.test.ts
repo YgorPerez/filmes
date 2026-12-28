@@ -123,3 +123,21 @@ void test('no route touches the phone before it reads whose profile is open', ()
     )
   }
 })
+
+void test('no switch is touched before the screen shows it, and nothing plays but the test film', () => {
+  const settings = PHONE_ROUTES.settings!.steps(APP)
+  settings.forEach((step, at) => {
+    if ('kind' in step && step.kind === 'toggle') {
+      const before = settings[at - 1]
+      assert.ok(before && 'guard' in before && before.guard !== 'profile')
+    }
+  })
+  const player = PHONE_ROUTES.player!.steps(APP)
+  const plays = player.findIndex((step) =>
+    JSON.stringify(step).includes('"tap":{"words":"Assistir neste celular"'),
+  )
+  assert.deepEqual(
+    player.slice(plays - 2, plays).map((step) => 'guard' in step && step.guard),
+    [{ words: 'The Matrix' }, { words: 'Assistir neste celular' }],
+  )
+})
