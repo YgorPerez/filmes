@@ -75,6 +75,16 @@ function Estimate({ item, block }: { item: Showtime; block: SeatBlock }) {
   )
 }
 
+function SeatReview({ item, block }: { item: Showtime; block: SeatBlock }) {
+  if (!item.seatMap) return null
+  return (
+    <>
+      <BlockDetails block={block} map={item.seatMap} />
+      <Estimate item={item} block={block} />
+    </>
+  )
+}
+
 export default function CinemaCheckout({
   item,
   block,
@@ -99,10 +109,7 @@ export default function CinemaCheckout({
   }
   return (
     <div className="flex w-full flex-col items-start gap-2" aria-live="polite">
-      {!pending && item.seatMap && (
-        <BlockDetails block={block} map={item.seatMap} />
-      )}
-      {!pending && <Estimate item={item} block={block} />}
+      {!pending && <SeatReview item={item} block={block} />}
       {accepted && accepted !== suggestion ? (
         <>
           <p className="text-body-m">
