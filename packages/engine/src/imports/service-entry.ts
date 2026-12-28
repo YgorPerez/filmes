@@ -12,7 +12,7 @@ import {
   type Observation,
 } from './service-agreement.ts'
 import { without, type ServiceEntry } from './service-list.ts'
-import { changesNear, completeNear } from './service-near.ts'
+import { changesNear, completeNear, isWithheld } from './service-near.ts'
 import { changeOf, lastWatched } from './service-titles.ts'
 
 // What may be written to a service where a title is one entry (`oneEntry`, #4232). By Simkl's documentation of 2026-12-27:
@@ -247,11 +247,12 @@ export const isSame = (a: ServiceTitle, b: ServiceTitle) =>
 
 /** Whether the read says all there is of the title, or that it is not there. */
 export const toldAll = (read: ServiceRead, title: ServiceTitle) =>
-  read.complete
+  !isWithheld(read, title) &&
+  (read.complete
     ? completeNear(read, title).some((other) => shares(other, title)) ||
       (read.whole &&
         !changesNear(read, title).some((other) => shares(other.title, title)))
-    : read.whole
+    : read.whole)
 
 /** Some services put a title in a list by themselves when a watch comes. */
 export const byItself = (change: ServiceChange) =>
@@ -318,6 +319,7 @@ export const has = (read: ServiceRead, names: Names) =>
  * or that it left. Without the number the service lists it by, it may. */
 export const touches = (read: ServiceRead, names: Names, base: NumberBase) =>
   has(read, names) ||
+  names.some((name) => isWithheld(read, name)) ||
   names.some((name) =>
     completeNear(read, name).some((title) => shares(title, name)),
   ) ||

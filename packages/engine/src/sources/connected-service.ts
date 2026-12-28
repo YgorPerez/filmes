@@ -182,6 +182,13 @@ export interface ServiceRead {
   /** Every title she has there now, by its own number, when the service can
    * only say that of what left: the ones not here are gone. */
   readonly listed?: readonly string[]
+  /** The titles she has there that this read does not tell, for being adult or
+   * impossible to read: each by the first of the service's own `numbers`, and
+   * with nothing else. They are not told, which is not the same as gone: what
+   * was known of them stays, nothing goes there, and an undo leaves them. A
+   * service that keeps some back refuses their writes too, since a later read
+   * of changes alone may not name them again. */
+  readonly withheld?: readonly string[]
   /** What a Nota of the Finder's reads back as there, when her scale has fewer
    * steps than ten. Both are the same Nota. Absent: itself. */
   readonly kept?: (rating: number) => number

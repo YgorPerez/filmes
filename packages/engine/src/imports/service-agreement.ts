@@ -9,7 +9,7 @@ import type {
 } from '../sources/connected-service.ts'
 import { SERVICE_IDS, type ServiceId } from '../sources/service-ids.ts'
 import { traktTimestamp } from '../sources/Source.ts'
-import { changesNear, completeNear } from './service-near.ts'
+import { changesNear, completeNear, isWithheld } from './service-near.ts'
 
 /** How long a sync may take before another may start. */
 export const LEASE_MS = 6 * 60_000
@@ -338,6 +338,8 @@ export function stillThere({ id, numbers }: LiveService, read: ServiceRead) {
   return (row: Agreement) => {
     const pending = row.awaiting?.[id] ?? row.sent?.[id]
     if (!pending || typeof pending !== 'object') return false
+    // Nobody said that it left.
+    if (isWithheld(read, pending)) return true
     const last = changesNear(read, pending).findLast(
       ({ change, title }) =>
         (change === row.field || change === removal[row.field]) &&
@@ -359,6 +361,7 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
   return (row: Agreement) => {
     const pending = row.awaiting?.[id] ?? row.sent?.[id]
     if (!pending || typeof pending !== 'object') return read.whole
+    if (isWithheld(read, pending)) return false
     const matches = (title: ServiceTitle) => {
       const shared = numbers.find(
         (n) => pending.ids[n] !== undefined && title.ids[n] !== undefined,

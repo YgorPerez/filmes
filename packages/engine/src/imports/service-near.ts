@@ -43,6 +43,19 @@ const near = <T extends object>(
   return places.map((place) => all[place]!)
 }
 
+const kept = new WeakMap<object, ReadonlySet<string>>()
+
+/** Whether the read keeps the title back: what it has there is not known. */
+export const isWithheld = (
+  { withheld = [] }: Pick<ServiceRead, 'withheld'>,
+  { ids }: Numbers,
+) => {
+  if (withheld.length === 0) return false
+  const all = kept.get(withheld) ?? new Set(withheld)
+  kept.set(withheld, all)
+  return Object.entries(ids).some(([base, id]) => all.has(`${base}:${id}`))
+}
+
 /** The changes of the read that may be of one of the titles. */
 export const changesNear = (
   { changes }: Pick<ServiceRead, 'changes'>,

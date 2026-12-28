@@ -185,11 +185,13 @@ export const titlesOf = (
     read.listed === undefined
       ? null
       : new Set(read.listed.map((id) => `${service.numbers[0]}:${id}`))
+  const withheld = new Set(read.withheld)
   const gone = new Set(
     [...had.keys()].filter(
       (key) =>
-        ((read.whole || complete.has(key)) && !entries.has(key)) ||
-        (there !== null && !there.has(key) && !entries.has(key)),
+        !withheld.has(key) &&
+        (((read.whole || complete.has(key)) && !entries.has(key)) ||
+          (there !== null && !there.has(key) && !entries.has(key))),
     ),
   )
   for (const [key, entry] of entries)

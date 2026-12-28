@@ -1,3 +1,4 @@
+import { isWithheld } from './service-near.ts'
 import {
   outsideEntriesOf,
   type OutsideEntry,
@@ -721,7 +722,10 @@ const entriesGoing = Effect.fnUntraced(function* (
   return {
     again,
     going: going.filter(
-      (one) => !stays.has(one.change) && (still || !whole.has(one)),
+      (one) =>
+        !stays.has(one.change) &&
+        (still || !whole.has(one)) &&
+        !(now && isWithheld(now, one.title)),
     ),
     withheld:
       at !== null && Object.keys(withheld).length > 0
@@ -1145,7 +1149,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       )
         continue
       const title = yield* target(service, row, places, mapped, anime)
-      if (title) due.push({ place, row, title })
+      const read = told.get(id)
+      if (title && !(read && isWithheld(read, title)))
+        due.push({ place, row, title })
     }
     let going: readonly Going[] = due.map(asIs)
     if (service.oneEntry) {
