@@ -2696,7 +2696,9 @@ export async function addonHousehold(
 
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
   if (request.season === undefined) return true
-  const show = await engine.run(showEpisodes({ show: request.film }))
+  const show = await engine.run(
+    showEpisodes({ show: request.film, whole: true }),
+  )
   return (
     show.exitCode === 0 &&
     unambiguousEpisodes(show.output.episodes).some(
@@ -3566,14 +3568,22 @@ const videoPath = (
     ? issueVideo({ ...target, viewer })
     : undefined
 
-/** The Episódios of a show in watching order, with the days they aired. */
-async function datedEpisodes(engine: Engine, film: string, season: number) {
+/** The Episódios of a show in watching order, with the days they aired: the
+ * placeholders of seasons to come too, since one may be what plays (#4950). */
+async function datedEpisodes(
+  engine: Engine,
+  film: string,
+  season: number,
+  people: readonly string[],
+) {
   // For the next screen: playback waits for no name (#3790).
   void engine.run(nameEpisodes(film, { first: season })).then((named) => {
     if (named.exitCode !== 0)
       console.error(`engine: episode names: ${named.output.error.code}`)
   })
-  const result = await engine.run(showEpisodes({ show: film, airDates: true }))
+  const result = await engine.run(
+    showEpisodes({ show: film, airDates: true, people, whole: true }),
+  )
   if (result.exitCode === 0) return result.output.episodes
   console.error(`engine: next episode: ${result.output.error.code}`)
   return undefined
@@ -3586,8 +3596,11 @@ async function playbackEpisodes(
 ) {
   const { film, household, season, episode } = request
   if (!positive(season) || !positive(episode)) return {}
-  const episodes = await datedEpisodes(engine, film, season)
-  if (!episodes) return {}
+  const all = await datedEpisodes(engine, film, season, request.attendees)
+  if (!all) return {}
+  const episodes = all.filter(
+    (e) => !e.placeholder || (e.season === season && e.number === episode),
+  )
   const available = episodeAvailability()
   return playerEpisodes(episodes, season, episode, (s, n) =>
     available(household, film, s, n, credential),
@@ -3621,7 +3634,7 @@ async function unairedEpisode(
     tried?: number
   }
   if (error !== 'no_source' || tried) return undefined
-  const episodes = await datedEpisodes(engine, film, season)
+  const episodes = await datedEpisodes(engine, film, season, request.attendees)
   if (!episodes) return undefined
   const unlisted = await engine.run(unlistedSeasons(film))
   if (unlisted.exitCode !== 0)
@@ -5206,7 +5219,7 @@ async function watchEpisode(
   )
   if (access.exitCode !== 0) return result(access)
   const show = target.film
-  const catalog = await engine.run(showEpisodes({ show }), session)
+  const catalog = await engine.run(showEpisodes({ show, whole: true }), session)
   if (catalog.exitCode !== 0) return result(catalog)
   const matches = catalog.output.episodes.filter(
     (e) => e.season === season && e.number === episode,
@@ -6281,7 +6294,9 @@ async function addonSeries(
   )
   const enabled = grant.exitCode === 0 && !!grant.output?.plays
   const show =
-    enabled && film ? await engine.run(showEpisodes({ show: film })) : null
+    enabled && film
+      ? await engine.run(showEpisodes({ show: film, people: attendees }))
+      : null
   const items =
     show?.exitCode === 0 ? unambiguousEpisodes(show.output.episodes) : []
   const episodes = items.flatMap((e) =>
@@ -6329,7 +6344,9 @@ async function browserSeries(
       session,
     ),
   )
-  const entries = catalog.exitCode === 0 ? catalog.output : []
+  const entries = (catalog.exitCode === 0 ? catalog.output : []).filter(
+    ({ item }) => !item?.placeholder,
+  )
   const ids = [...new Set(entries.map((e) => e.film))]
   const tiles = await engine.run(filmTileMeta(ids))
   const films = (tiles.exitCode === 0 ? tiles.output : []).map((tile) => ({
@@ -7972,11 +7989,14 @@ async function ownerDownloadScope(
 async function downloadCodes(
   engine: Engine,
   film: string,
+  person: string,
   season: unknown,
   episodeId: unknown,
 ) {
   if (!positive(season)) return new Set([''])
-  const show = await engine.run(showEpisodes({ show: film }))
+  const show = await engine.run(
+    showEpisodes({ show: film, people: [person], whole: true }),
+  )
   if (show.exitCode !== 0) return null
   // The page may be from before the episode got its IMDb id (#4083).
   const current =
@@ -7987,11 +8007,15 @@ async function downloadCodes(
         )
       : undefined
   if (current === null) return null
-  const isAsked = (item: { episode: string; season: number | null }) =>
+  const isAsked = (item: {
+    episode: string
+    season: number | null
+    placeholder?: true
+  }) =>
     current
       ? item.episode === current &&
         (item.season === season || current !== episodeId)
-      : !episodeId && item.season === season
+      : !episodeId && item.season === season && !item.placeholder
   return new Set(
     show.output.episodes.filter(isAsked).flatMap(({ code }) => code || []),
   )
@@ -8029,7 +8053,13 @@ async function sendDownload(
   const { film, season } = body
   if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
     return invalid()
-  const codes = await downloadCodes(engine, film, season, body.episodeId)
+  const codes = await downloadCodes(
+    engine,
+    film,
+    person,
+    season,
+    body.episodeId,
+  )
   if (!codes) return invalid()
   const titles = await engine.run(
     castTitles(household, [person], token, () => new Map([[film, codes]]), ''),
@@ -8054,7 +8084,7 @@ async function sendDownload(
 /** With the addons there is no list of titles to look in: the one asked
  * for counts, and playing it is what finds its source (#3037). */
 async function anyTitle(engine: Engine, film: string) {
-  const show = await engine.run(showEpisodes({ show: film }))
+  const show = await engine.run(showEpisodes({ show: film, whole: true }))
   const episodes = show.exitCode === 0 ? show.output.episodes : []
   const codes = new Set(['', ...episodes.flatMap(({ code }) => code ?? [])])
   return () => new Map([[film, codes]])

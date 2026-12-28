@@ -853,6 +853,63 @@ test.each([
   },
 )
 
+test('a season to come is out of the next Episódio, the lists and the downloads, and its Episódio still opens (#4950)', async () => {
+  const f = useFixture()
+  await unlistedSeason(f, { sizes: [2, 2] })
+  const { api, deviceToken } = await pairedDevice(f)
+  const film = 'tt9050701'
+  const at = { ...direct, film }
+  sources({ ...at, season: 2, episode: 2 }, { ...at, season: 3, episode: 1 })
+  const codesOf = (list: { code: string }[]) => list.map(({ code }) => code)
+  const play = async (season: number, episode: number, episodeId: string) =>
+    (
+      await api('resolver', deviceToken, {
+        ...unairedPlay,
+        season,
+        episode,
+        episodeId,
+        successor: true,
+        navigationOnly: true,
+      })
+    ).json() as Promise<{
+      nextEpisode?: object
+      allEpisodes: { code: string }[]
+    }>
+  const last = await play(2, 2, 'tt9050714')
+  expect(last.nextEpisode).toBeUndefined()
+  expect(codesOf(last.allEpisodes)).toEqual(['T1E1', 'T1E2', 'T2E1', 'T2E2'])
+  const linked = await play(3, 1, 'tt9050715')
+  expect(codesOf(linked.allEpisodes)).toContain('T3E1')
+
+  const listed = async (more: object = {}) => {
+    const asked = { person: 'bruno', show: film, ...more }
+    const answer = await api('episodios', deviceToken, asked)
+    const { episodes } = (await answer.json()) as {
+      episodes: { code: string }[]
+    }
+    return codesOf(episodes)
+  }
+  expect(await listed()).toEqual(['T1E1', 'T1E2', 'T2E1', 'T2E2'])
+  expect(await listed({ season: 3 })).toEqual(['T3E1'])
+
+  vi.stubEnv('AUTH_DATABASE_PATH', join(tempFolder('coming'), 'auth'))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const download = async (more: object) =>
+    (
+      await api('baixar', deviceToken, {
+        household: tvCasa,
+        person: 'bruno',
+        film,
+        season: 3,
+        ...more,
+      })
+    ).status
+  expect(await download({})).toBe(400)
+  expect(await download({ episodeId: 'tt9050715' })).toBe(200)
+})
+
 test.each([
   ['TMDB failed', {}],
   ['TMDB has its Episódios under other seasons', { sizes: [2, 3] }],

@@ -683,6 +683,10 @@ _Evitar_: indisponível, que é o Episódio sem arquivo
 **Último que estreou** [last aired, `LastAired`]:
 O Episódio mais recente da Série de TV que já estreou, oferecido no lugar de um que não tem fonte porque ainda não estreou (`notAired`, #4920).
 
+**Temporada por vir sem Episódios** [placeholder, `placeholder`, `placeholdersIn`]:
+Uma das últimas Temporadas de uma Série de TV que o IMDb lista com um Episódio só, sem dia, e que o TMDB ainda não tem. Fica fora do que se lista e se conta, menos para quem marcou o Episódio (#4950).
+_Evitar_: Temporada vazia, que é a de um Lançamento sem Episódio no Catálogo
+
 **Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
 O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).
 
