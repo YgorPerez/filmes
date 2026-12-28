@@ -226,7 +226,7 @@ jobs:
           curl -fsS --retry 5 -o "$out/node/node.exe" "https://nodejs.org/dist/$version/win-x64/node.exe"
           curl -fsS --retry 5 "https://nodejs.org/dist/$version/SHASUMS256.txt" | tr -d '\r' > shasums.txt
           want=$(awk '$2 == "win-x64/node.exe" { print $1 }' shasums.txt)
-          got=$(sha256sum "$out/node/node.exe" | cut -d' ' -f1)
+          got=$(sha256sum < "$out/node/node.exe" | cut -d' ' -f1)
           echo "node.exe $version: $got, nodejs.org says $want"
           [ -n "$want" ] && [ "$got" = "$want" ]
           curl -fsS --retry 5 -o "$out/node/LICENSE" "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE"
