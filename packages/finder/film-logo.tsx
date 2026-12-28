@@ -1,5 +1,6 @@
 // The title as the film draws it (#3959), where the typed one goes.
 import { useEffect, useState, type ReactNode } from 'react'
+import { reportFailure } from './failure-report'
 import { FinderDevice } from './device'
 import { Image } from './image'
 
@@ -36,7 +37,7 @@ function useLogo(url: string | null | undefined) {
       },
       // Like any picture that does not come: the typed title stays, and the
       // next time she opens the title asks again.
-      () => undefined,
+      (error) => reportFailure({ operation: 'page', code: 'logo_load', error }),
     )
     return () => {
       shown = false
@@ -53,14 +54,17 @@ function useLogo(url: string | null | undefined) {
 export function FilmLogo({
   url,
   room,
+  backgroundColor,
   children,
 }: {
   url: string | null | undefined
   room: { readonly width: number; readonly height: number }
+  backgroundColor?: string
   children: ReactNode
 }) {
   const logo = useLogo(url)
-  if (!logo) return children
+  const [broken, setBroken] = useState<string>()
+  if (!logo || !room.width || broken === url) return children
   const scale = Math.min(room.width / logo.width, room.height / logo.height)
   return (
     <Image
@@ -68,7 +72,15 @@ export function FilmLogo({
       accessible={false}
       source={{ uri: logo.uri }}
       resizeMode="contain"
-      style={{ width: logo.width * scale, height: logo.height * scale }}
+      onError={() => {
+        setBroken(url ?? undefined)
+        reportFailure({ operation: 'page', code: 'logo_decode' })
+      }}
+      style={{
+        backgroundColor,
+        width: logo.width * scale,
+        height: logo.height * scale,
+      }}
     />
   )
 }

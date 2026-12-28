@@ -229,6 +229,7 @@ import {
   revokeTv,
   nameDevice,
   tvProfiles,
+  tvProfileTitle,
   tvPosition,
   dismissPlayback,
   subtitleAppearanceSet,
@@ -4798,6 +4799,12 @@ const PLAY: Readonly<Record<string, Play>> = {
       )
     },
   ),
+  // The title behind a face of "Quem vai assistir?" (#3971): the only answer
+  // about a profile whose PIN is due, so it goes out as the engine gives it.
+  'perfil-fundo': async (engine, token, { person }) =>
+    typeof person === 'string'
+      ? result(await engine.run(tvProfileTitle(token, person)))
+      : invalid(),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
   prateleiras: async (engine, token, { person, attendees }) =>

@@ -113,7 +113,9 @@ export function TitleHeader({
           <OpenPoster film={card} />
         </View>
         <Identity testID="title-header">
-          <Title as="h1">{film.title}</Title>
+          <Title as="h1" logo={film.logo ?? page?.about.logo}>
+            {film.title}
+          </Title>
           {film.originalTitle && film.originalTitle !== film.title && (
             <Original>{film.originalTitle}</Original>
           )}
