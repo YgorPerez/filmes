@@ -255,6 +255,26 @@ test.describe('a pressed card', () => {
     await expectLook('0.6', '1')
   })
 
+  test('the router opens dims too, and is given back', async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto(FILM.path + '#parecidos')
+    const card = page.locator('#parecidos li a[href*="/filme/tt"]').first()
+    await reactHydrated(card)
+    await card.evaluate((one) => {
+      const going: (string | null)[] = []
+      new MutationObserver(() =>
+        going.push(one.getAttribute('data-going')),
+      ).observe(one, { attributeFilter: ['data-going'] })
+      Object.assign(window, { going })
+    })
+    await card.click()
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { going: unknown[] }).going),
+      )
+      .toEqual(['', null])
+  })
+
   test(
     'does not dim under a finger that scrolls or holds it',
     {

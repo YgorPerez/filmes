@@ -58,8 +58,10 @@ export const addTitleProbe = (page: Page) =>
       const marked = () => {
         const tabs = visible('[data-title-tabs] [role=tab]').filter(
           (tab) =>
-            getComputedStyle(tab.firstElementChild!).borderBottomColor !==
-            'rgba(0, 0, 0, 0)',
+            // A page that is still arriving has a tab before its word.
+            tab.firstElementChild !== null &&
+            getComputedStyle(tab.firstElementChild).borderBottomColor !==
+              'rgba(0, 0, 0, 0)',
         )
         return tabs.length === 1 ? tabs[0]!.getAttribute('aria-controls') : null
       }
@@ -147,7 +149,7 @@ export const addTitleProbe = (page: Page) =>
         if (!persisted) return
         // The message it waited for is lost with the page it left.
         loop++
-        requestAnimationFrame(() => frame())
+        frame()
       })
       addEventListener('pagehide', () => {
         const last = probe.samples.at(-1)

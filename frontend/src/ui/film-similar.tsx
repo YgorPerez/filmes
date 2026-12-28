@@ -9,7 +9,7 @@ import {
   type SimilarView,
 } from '@filmes/finder/title-page'
 import { capitalized } from '@filmes/finder/words'
-import { lazy, Suspense, startTransition, useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { CardSends } from './card-marks'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -97,29 +97,22 @@ function AllTitles({
 >) {
   // Once she opens the tab, the list stays while she looks at another.
   const [opened, setOpened] = useState(open)
-  // The first titles stay until the list is there: React holds one that takes
-  // the place of a fallback for 300 ms (#4754).
-  useEffect(() => {
-    if (open) startTransition(() => setOpened(true))
-  }, [open])
+  if (open && !opened) setOpened(true)
   const first = (
     <>
       {FILTERS_ROOM}
       <FilmGrid films={titles} />
     </>
   )
+  if (!opened) return first
   return (
     <Suspense fallback={first}>
-      {opened ? (
-        <SimilarList
-          page={page}
-          opening={titles}
-          room={FILTERS_ROOM}
-          paged={paged}
-        />
-      ) : (
-        first
-      )}
+      <SimilarList
+        page={page}
+        opening={titles}
+        room={FILTERS_ROOM}
+        paged={paged}
+      />
     </Suspense>
   )
 }
