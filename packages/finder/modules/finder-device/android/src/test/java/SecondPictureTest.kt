@@ -11,10 +11,14 @@ import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -65,6 +69,8 @@ class SecondPictureTest {
     }
     /** The paths the host takes a request for and never answers. */
     private val silent = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The paths the host answers only once told to. */
+    private val late = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()
     /** The paths of the files that are not the usual one. */
     private val others = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     /** The files' host, on this machine: it gives the film from the byte it is asked for. */
@@ -72,6 +78,7 @@ class SecondPictureTest {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.path in silent) return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                late[request.path]?.await()
                 val file = others[request.path] ?: file
                 val from = request.getHeader("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
                 return MockResponse().setResponseCode(206).setHeader("Accept-Ranges", "bytes")
@@ -474,6 +481,36 @@ class SecondPictureTest {
         viewing.turnsTo(viewing.pictures().single { it !== film }, film)
         surfaces.forEach(Surface::release)
     }
+
+    /** Reported failure 67: the file waited at another place than the one where the film's decoder broke. */
+    private fun goesOnFromWhereTheFilmBroke(tv: Boolean) {
+        val viewing = watching(tv)
+        val film = viewing.pictures().single()
+        val answers = CountDownLatch(1)
+        late["/2.mkv"] = answers
+        viewing.picks("480p")
+        viewing.answer(source(2))
+        idle()
+        val next = viewing.pictures().single { it !== film }
+        film.player!!.seekTo(12_000)
+        viewing.until("the film jumps") { film.player!!.playbackState == Player.STATE_READY }
+        (film.player as ExoPlayer).createMessage { _, _ ->
+            throw ExoPlaybackException.createForUnexpected(RuntimeException("The decoder broke"), PlaybackException.ERROR_CODE_DECODING_FAILED)
+        }.send()
+        viewing.until("the film is gone") { film.player == null }
+        assertEquals("The file waits where the film was", 5_000L, next.player!!.currentPosition)
+        answers.countDown()
+        viewing.until("the file takes over") {
+            next.layoutParams.width == ViewGroup.LayoutParams.MATCH_PARENT && next.player?.playbackState == Player.STATE_READY
+        }
+        assertEquals(12_000L, next.player!!.currentPosition)
+        idle(1_000)
+        assertFalse("${viewing.sent}", viewing.sent.any { it.getString("code") == "seek_elsewhere" })
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun onTheTvAFilmThatBreaksGoesOnFromItsPlaceInTheFileBeside() = goesOnFromWhereTheFilmBroke(tv = true)
+    @Test fun onThePhoneAFilmThatBreaksGoesOnFromItsPlaceInTheFileBeside() = goesOnFromWhereTheFilmBroke(tv = false)
 
     @Test fun theTvTurnsToThePictureThatIsReady() = changes(tv = true)
     @Test fun thePhoneTurnsToThePictureThatIsReady() = changes(tv = false)
