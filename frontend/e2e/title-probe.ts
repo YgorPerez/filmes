@@ -20,6 +20,8 @@ interface TitleProbe {
   cost: number
   /** When the tab of the Parecidos came, which waits for the page to rest. */
   similar: number | null
+  /** The browser brought the page back whole. */
+  kept: boolean
 }
 type ProbeWindow = { titles: TitleProbe }
 
@@ -30,7 +32,12 @@ export const addTitleProbe = (page: Page) =>
   page.addInitScript(
     ({ heardKey, cardKey }) => {
       const now = () => performance.timeOrigin + performance.now()
-      const probe: TitleProbe = { samples: [], cost: 0, similar: null }
+      const probe: TitleProbe = {
+        samples: [],
+        cost: 0,
+        similar: null,
+        kept: false,
+      }
       const seen = (one: Element) => {
         const box = one.getBoundingClientRect()
         return (
@@ -65,6 +72,11 @@ export const addTitleProbe = (page: Page) =>
         const of = /\/(tt\d+)\.jpg$/u.exec(image.currentSrc)?.[1]
         return path !== undefined && !!of && path.split('/').at(-1) !== of
       }
+      /** Whether the poster of the card is drawn as pressed. */
+      const isHeld = (card: Element | undefined) =>
+        [...(card?.querySelectorAll('.title-card > div > *') ?? [])].some(
+          (one) => getComputedStyle(one).scale !== 'none',
+        )
       /** The Parecidos keep room for their filters, which load as they open. */
       const waits = (part: HTMLElement | undefined) =>
         part?.id === 'parecidos' &&
@@ -92,24 +104,30 @@ export const addTitleProbe = (page: Page) =>
           part: part?.id ?? null,
           items: part?.querySelectorAll('li, p, section').length ?? 0,
           card: card ? Math.round(card.getBoundingClientRect().top) : null,
+          held: isHeld(card),
           blank: images.filter((one) => !one.complete).length,
           wrong: images.filter(isWrong).length,
         }
       }
-      const frame = () => {
+      let loop = 0
+      const frame = (own = loop) => {
         const { port1, port2 } = new MessageChannel()
         port1.onmessage = () => {
+          if (own !== loop) return
           const from = performance.now()
           const sample = look()
           probe.cost += performance.now() - from
           requestAnimationFrame(() => {
-            probe.samples.push({ at: now(), ...sample })
-            frame()
+            const at = now()
+            // The page that opens has no look of the one the press was on.
+            if (sample.held && !probe.samples.at(-1)?.held) hear('held', at)
+            probe.samples.push({ at, ...sample })
+            frame(own)
           })
         }
         port2.postMessage(null)
       }
-      requestAnimationFrame(frame)
+      requestAnimationFrame(() => frame())
       // In the tab's session: a press may open another document.
       const hear = (type: string, at: number) => {
         const heard = JSON.parse(
@@ -124,6 +142,13 @@ export const addTitleProbe = (page: Page) =>
           (event) => hear(type, performance.timeOrigin + event.timeStamp),
           { capture: true, passive: true },
         )
+      addEventListener('pageshow', ({ persisted }) => {
+        probe.kept = persisted
+        if (!persisted) return
+        // The message it waited for is lost with the page it left.
+        loop++
+        requestAnimationFrame(() => frame())
+      })
       addEventListener('pagehide', () => {
         const last = probe.samples.at(-1)
         if (last) hear('left', last.at)
@@ -160,7 +185,26 @@ export const seen = (page: Page): Promise<TitleProbe & { heard: Heard[] }> =>
       }),
       HEARD,
     )
-    .catch(() => ({ samples: [], cost: 0, similar: null, heard: [] }))
+    .catch(() => ({
+      samples: [],
+      cost: 0,
+      similar: null,
+      kept: false,
+      heard: [],
+    }))
+
+/** Whether the browser had kept this page whole (its back/forward cache), and
+ * why not. */
+export const keptPage = (page: Page) =>
+  page.evaluate(() => {
+    const [visit] = performance.getEntriesByType('navigation') as {
+      notRestoredReasons?: { reasons?: { reason: string }[] } | null
+    }[]
+    return {
+      kept: (window as unknown as ProbeWindow).titles.kept,
+      why: visit?.notRestoredReasons?.reasons?.map(({ reason }) => reason),
+    }
+  })
 
 /** Goes back in the history, the browser's own command, which no key or tap
  * gives in a headless window: it counts from the call. */

@@ -24,7 +24,14 @@ import { compressedSite } from './compressed-site'
 import { posterSite } from './shelf-posters'
 import { engineRun, expect, loginAsBruno, reactHydrated, test } from './support'
 import { CAST, FILM, pictures, SHOW, SIMILAR } from './title-fixture'
-import { addTitleProbe, forget, goBack, seen, watchCard } from './title-probe'
+import {
+  addTitleProbe,
+  forget,
+  goBack,
+  keptPage,
+  seen,
+  watchCard,
+} from './title-probe'
 
 /** The parts of each title, in the order of its tabs. */
 const PARTS = {
@@ -80,12 +87,214 @@ for (const kind of ['film', 'show'] as const)
     },
   )
 
+test(
+  'two parts pressed fast from the top of a title: the second one opens, and the page stays',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto(FILM.path)
+    const similar = tabOf(page, 'parecidos')
+    await expect(similar).toBeVisible()
+    await reactHydrated(similar)
+    const [cast, last] = [
+      await placeOf(tabOf(page, 'elenco')),
+      await placeOf(similar),
+    ]
+    const by = info.project.name === 'mobile' ? 'touch' : 'pointer'
+    const cdp = await page.context().newCDPSession(page)
+    await pressAt(page, cdp, cast, by)
+    await pressAt(page, cdp, last, by)
+    await expect(similar).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('#parecidos')).toBeVisible()
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  },
+)
+
+test(
+  'a tab of a title is marked as she presses it, and gives it back when she lets go elsewhere',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto(FILM.path)
+    await reactHydrated(tabOf(page, 'elenco'))
+    /** The words with the line of the open tab under them. */
+    const marked = () =>
+      page
+        .locator('[data-title-tabs] [role=tab]')
+        .evaluateAll((tabs) =>
+          tabs
+            .filter(
+              (tab) =>
+                getComputedStyle(tab.firstElementChild!).borderBottomColor !==
+                'rgba(0, 0, 0, 0)',
+            )
+            .map((tab) => tab.textContent),
+        )
+    const box = await placeOf(tabOf(page, 'elenco'))
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await expect.poll(marked).toEqual(['Elenco'])
+    await expect(page.locator('#sobre')).toBeVisible()
+    await page.mouse.move(x, y - 150)
+    await page.mouse.up()
+    await expect.poll(marked).toEqual(['Sobre'])
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(page.locator('#elenco')).toBeVisible()
+    expect(await marked()).toEqual(['Elenco'])
+  },
+)
+
+test.describe('a pressed card', () => {
+  // A page it opens is out of reach of `route`.
+  test.use({ serviceWorkers: 'block' })
+
+  /** Início with the film's card in the middle, and how its poster looks. The
+   * film's page waits for `open`. */
+  async function cardOf(page: Page) {
+    await loginAsBruno(page)
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/filme/tt*', async (route) => {
+      await gate.promise
+      await route.continue().catch(() => undefined)
+    })
+    await page.goto('/')
+    const card = page.locator('main li a[href*="/filme/tt"]').first()
+    await reactHydrated(card)
+    await card.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+    const box = await placeOf(card)
+    // The page says how it looks at each change: it answers no question while
+    // it waits for another one.
+    const looks: string[] = []
+    await page.exposeFunction('looks', (one: string) => void looks.push(one))
+    await card.evaluate((one) => {
+      const poster = one.querySelector('.title-card > div > *')!
+      let last = ''
+      const look = () => {
+        const { opacity, scale } = getComputedStyle(poster)
+        const now = `${opacity} ${scale === 'none' ? '1' : scale}`
+        if (now !== last)
+          (window as unknown as { looks: (one: string) => void }).looks(now)
+        last = now
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    const expectLook = (opacity: string, scale: string) =>
+      expect.poll(() => looks.at(-1)).toBe(`${opacity} ${scale}`)
+    return {
+      card,
+      looks,
+      expectLook,
+      open: () => gate.resolve(),
+      at: [box.x + box.width / 2, box.y + box.height / 2] as const,
+    }
+  }
+
+  test('shrinks as she presses it, dims until its page comes, and is as before on Back', async ({
+    page,
+  }) => {
+    const { card, expectLook, open, at } = await cardOf(page)
+    await page.mouse.move(...at)
+    await page.mouse.down()
+    await expectLook('1', '0.98')
+    await page.mouse.up()
+    await expectLook('0.6', '0.98')
+    open()
+    await expect(page.locator('main article h1')).toBeVisible()
+    await page.goBack()
+    await expect(card).toBeVisible()
+    await expect(page.locator('[data-going], [data-pressed]')).toHaveCount(0)
+  })
+
+  test('is given back when she stops waiting for the page', async ({
+    page,
+  }) => {
+    const { card, expectLook } = await cardOf(page)
+    await card.click({ noWaitAfter: true })
+    await expectLook('0.6', '0.98')
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Page.stopLoading')
+    await expectLook('1', '1')
+    // And the next press is another one.
+    await card.click({ noWaitAfter: true })
+    await expectLook('0.6', '0.98')
+  })
+
+  test('does not dim when she lets go elsewhere or opens a new tab, and Enter dims it', async ({
+    page,
+  }) => {
+    const { card, looks, expectLook, at } = await cardOf(page)
+    const [x, y] = at
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y - 250, { steps: 4 })
+    await page.mouse.up()
+    await expectLook('1', '1')
+    for (const press of [
+      { modifiers: ['ControlOrMeta' as const] },
+      { button: 'middle' as const },
+    ]) {
+      const tab = page.context().waitForEvent('page')
+      await card.click({ ...press, noWaitAfter: true })
+      await (await tab).close()
+      await expectLook('1', '1')
+    }
+    expect(looks.filter((look) => !look.startsWith('1 '))).toEqual([])
+    await card.focus()
+    await page.keyboard.press('Enter')
+    await expectLook('0.6', '0.98')
+  })
+
+  test('only dims under reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const { card, expectLook } = await cardOf(page)
+    await card.click({ noWaitAfter: true })
+    await expectLook('0.6', '1')
+  })
+
+  test(
+    'does not dim under a finger that scrolls or holds it',
+    {
+      tag: '@layout',
+    },
+    async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'Only the phone is touched')
+      const { looks, expectLook, at } = await cardOf(page)
+      const cdp = await page.context().newCDPSession(page)
+      const touch = (type: string, y?: number) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: y === undefined ? [] : [{ x: at[0], y }],
+        } as never)
+      await touch('touchStart', at[1])
+      for (const up of [10, 40, 80, 120]) await touch('touchMove', at[1] - up)
+      await touch('touchEnd')
+      await expectLook('1', '1')
+      const { y } = (await page
+        .locator('main li a[href*="/filme/tt"]')
+        .first()
+        .boundingBox())!
+      await touch('touchStart', y + 40)
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await touch('touchEnd')
+      await expectLook('1', '1')
+      expect(looks.filter((look) => !look.startsWith('1 '))).toEqual([])
+    },
+  )
+})
+
 // The timings: E2E_TITLE_LAUNCHES launches of each input, one JSON line per
 // command in E2E_TITLE_OUT. `docs/research/2026-12-27-web-title-pages.md` has
 // the procedure.
 const launches = Number(process.env.E2E_TITLE_LAUNCHES ?? 0)
 const out = process.env.E2E_TITLE_OUT ?? 'test-results/title-pages.jsonl'
 const traced = process.env.E2E_TITLE_TRACE === '1'
+/** Playwright turns off the browser's back/forward cache, which a real visit
+ * has. */
+const caches = process.env.E2E_TITLE_BFCACHE === '1'
 const NEVER_MS = 5000
 /** What was asked for stays this long before the next command. */
 const REST_MS = 250
@@ -175,6 +384,7 @@ test(
     )
     await using chrome = await chromium.launch({
       channel: 'chrome',
+      ignoreDefaultArgs: caches ? ['--disable-back-forward-cache'] : [],
       args: [
         `--host-resolver-rules=MAP image.tmdb.org:443 127.0.0.1:${posters.port}, MAP www.youtube-nocookie.com ~NOTFOUND`,
         '--ignore-certificate-errors',
@@ -209,6 +419,11 @@ test(
       const cdp = await context.newCDPSession(page)
       await slowDown(cdp, phone)
       await addTitleProbe(page)
+      // A phone already invited to install the app, as on most visits: the
+      // invite asks for the APK, and the browser keeps no page that did.
+      await page.addInitScript(() =>
+        localStorage.setItem('filmes:instalar-agora-nao', '1'),
+      )
       const home = async () => {
         await page.waitForSelector('nav a[data-tab]')
         await readiness(page)
@@ -232,7 +447,7 @@ test(
         const came = async () => {
           const all = await seen(page)
           const at = all.heard.findLast(
-            ({ type }) => type !== 'click' && type !== 'left',
+            ({ type }) => !['click', 'left', 'held'].includes(type),
           )?.at
           return {
             ...all,
@@ -245,6 +460,7 @@ test(
         await sleep(REST_MS)
         const { samples, heard, cost, similar, at, answer } = await came()
         const left = heard.find(({ type }) => type === 'left')?.at
+        const held = heard.find(({ type }) => type === 'held')?.at
         const frames = [...(left ? [left] : []), ...samples.map(({ at }) => at)]
         lines.push({
           project: info.project.name,
@@ -258,6 +474,8 @@ test(
           load: loadavg()[0],
           at,
           heard: heard.map(({ type }) => type),
+          /** The card she pressed showed it. */
+          held: held && at && held - at,
           gap: Math.max(
             0,
             ...frames.slice(1).map((one, i) => one - frames[i]!),
@@ -266,6 +484,7 @@ test(
           cost,
           similar: wanted.kind === 'title' && similar && at && similar - at,
           ...answer,
+          ...(name === 'back' && (await keptPage(page))),
           seen: answer?.agree && !answer.stale ? undefined : steps(samples),
         } as (typeof lines)[number])
         // As it comes: a launch that fails keeps what it measured.

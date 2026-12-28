@@ -9,6 +9,7 @@ const sample = (at: number, over: Partial<Sample> = {}): Sample => ({
   part: 'sobre',
   items: 1,
   card: null,
+  held: false,
   blank: 0,
   wrong: 0,
   ...over,
