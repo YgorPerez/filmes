@@ -11,6 +11,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.SimpleCache
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.drawee.backends.pipeline.Fresco
@@ -211,6 +212,9 @@ internal object VideoCache {
         if (keptUnder != null && opening == null) landing.ahead(link())
         val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
         val disk = CheckedRanges(shared(app, bytes))
+        // A bounded read can cache the last span without telling Media3 where the file ends.
+        // Otherwise reading through that span opens another range at EOF (#4977).
+        disk.applyContentMetadataMutations(key, ContentMetadataMutations.setContentLength(ContentMetadataMutations(), size))
         val kept = checked(app, bytes, key).setCache(disk)
             .setCacheWriteDataSinkFactory { LateWrites(CacheDataSink(disk, FRAGMENT)) }
         return Triple(key, size, kept.setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
