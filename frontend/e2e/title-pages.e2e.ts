@@ -480,6 +480,22 @@ function around({ samples, heard, similar, at }: Outcome, wanted: Wanted) {
   }
 }
 
+/** What the destination document saw on opening a title or going back. */
+async function navigationTiming(
+  page: Page,
+  name: string,
+  wanted: Wanted,
+  { at, answer }: Outcome,
+) {
+  return {
+    arrival:
+      wanted.kind === 'title' && at && answer?.agree
+        ? await titleArrival(page, at)
+        : undefined,
+    ...(name === 'back' && (await keptPage(page))),
+  }
+}
+
 /** Gives a command and writes what came of its last press. */
 async function command(
   { page, about, lines, clocks }: Visit,
@@ -511,11 +527,7 @@ async function command(
     cost,
     similar,
     ...answer,
-    arrival:
-      wanted.kind === 'title' && at && answer?.agree
-        ? await titleArrival(page, at)
-        : undefined,
-    ...(name === 'back' && (await keptPage(page))),
+    ...(await navigationTiming(page, name, wanted, came)),
     seen: answer?.agree && !answer.stale ? undefined : steps(samples),
   }
   lines.push(line)
