@@ -174,7 +174,7 @@ class DownloadWaitTest {
     }
 
     @Test fun onceNoLookGetsAnAnswerSheChooses() = chooses(false) {
-        looks(LOST_LOOKS - 1) { lost }
+        looks((UNANSWERED_MS / LOOK_MS).toInt() - 1) { lost }
         assertFalse(says(UNKNOWN_PREPARATION))
         answers(lost)
     }

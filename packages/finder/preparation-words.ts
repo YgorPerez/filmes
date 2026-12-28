@@ -32,7 +32,8 @@ export const PREPARATION_CHOICES = {
  * told nothing, and whether none did for so long that she is asked. */
 export type Preparing = { fileId?: string; unsure?: true; unknown?: true }
 
-/** How long a player lets pass between two looks, and how many in a row may bring
- * no answer at all before she is asked. */
+/** How long a player lets pass between two looks, and how long after Finder's last
+ * answer she is asked, once the look under way is over. While Finder answers and the
+ * debrid has no news, the server counts, by a rule of its own. */
 export const LOOK_MS = 10_000
-export const LOST_LOOKS = 12
+export const UNANSWERED_MS = 2 * 60_000

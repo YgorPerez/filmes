@@ -5086,6 +5086,40 @@ test('the TV says that it waits for a download, and the sender has the answers o
   expect(video).toMatchObject({ url: 'https://private.example/0' })
 })
 
+/** The debrid downloads the file, and then no look gets an answer: the receiver
+ * gives each up after a minute and a half. */
+const silent = () => {
+  let looks = 0
+  return chromecast({
+    resolver: () =>
+      looks++ ? new Promise<never>(() => undefined) : downloads(),
+  })
+}
+const GIVES_UP_MS = 90_000
+
+test('on Cast she is asked once 2 minutes went by with no answer, however long each look takes (#4669)', async () => {
+  const { on, last, of } = silent()
+  const choices = () => (last('idle')!.loading as { choices: string[] }).choices
+  on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(2 * (10_000 + GIVES_UP_MS) - 1000)
+  expect(choices()).toEqual(['Cancelar'])
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(choices()).toEqual(['Tentar novamente', 'Próxima fonte', 'Cancelar'])
+  expect(of('resolver')).toHaveLength(3)
+})
+
+test('"Cancelar" during a look that gets no answer ends the wait on Cast (#4669)', async () => {
+  const { on, of } = silent()
+  on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(of('resolver')).toHaveLength(2)
+  on.hears({ type: 'choose', value: 'Cancelar' })
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(of('resolver')).toHaveLength(2)
+})
+
 test('"Cancelar" in the sender ends the wait for a download on Cast (#4669)', async () => {
   const { on, of } = chromecast({
     resolver: () => Response.json({ error: 'preparing' }, { status: 409 }),
