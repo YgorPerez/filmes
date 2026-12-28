@@ -7,7 +7,8 @@ import type { Player, Playing } from './player'
 import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
-import { type Named, type SlowOpen, type View, Viewing } from './viewing'
+import { Openings } from './openings'
+import { type Named, type View, Viewing } from './viewing'
 import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
@@ -31,7 +32,8 @@ export type Shown = {
 type Panel = { name: string; row: number; buttons: Button[] }
 
 type Given = {
-  slow?: SlowOpen
+  /** Of whoever has a stage for each title; else they are of this one. */
+  openings?: Openings
   receiver: Receiver
   say: (frames: TvFrame[]) => void
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
@@ -79,7 +81,7 @@ const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 export class Stage implements Taker {
   private readonly _given: Given
   private _casa: Casa | undefined
-  private readonly _slow: SlowOpen
+  private readonly _openings: Openings
   private _session: Viewing | undefined
   private _profile: Profile | undefined
   private _failure: string | undefined
@@ -97,7 +99,7 @@ export class Stage implements Taker {
 
   constructor(given: Given) {
     this._given = given
-    this._slow = given.slow ?? {}
+    this._openings = given.openings ?? new Openings()
     this._pulse = setInterval(() => this.report(), REPORT_MS)
     this._clock = setInterval(() => {
       if (this._session) given.changed()
@@ -164,7 +166,7 @@ export class Stage implements Taker {
     const session: Viewing = new Viewing({
       ...given,
       ask: site.asking,
-      slow: this._slow,
+      openings: this._openings,
       household: this._casa!.household,
       profile,
       title,

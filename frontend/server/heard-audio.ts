@@ -35,7 +35,7 @@ function heardOf({ audio = [], assumedAudio }: Listed, tracks?: FileTracks) {
 
 /** What the tracks of each of `files` say it has; the others are absent. A
  * link keeps its own (`linkAudio`). */
-function tracksByFile<F extends Listed>(files: readonly F[]) {
+export function tracksByFile<F extends Listed>(files: readonly F[]) {
   const definite = files
     .filter(mayBeDefinite)
     .map((file) => ({ file, id: playbackFile(file) }))
