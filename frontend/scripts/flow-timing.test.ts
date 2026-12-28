@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { flowAnswer, isAmbiguous } from './flow-timing.ts'
+import { flowAnswer, isAmbiguous, joinLooks, movedOf } from './flow-timing.ts'
 
 /** A frame each 16 ms from 0, each with what the switch showed. */
 const frames = (...shown: string[]) =>
@@ -50,4 +50,25 @@ test('an answer drawn between two frames around 100 ms may be on either side', (
   expect(isAmbiguous({ taken: 100, unseen: 84 })).toBe(false)
   expect(isAmbiguous({ taken: 140, unseen: 124 })).toBe(false)
   expect(isAmbiguous({ taken: null, unseen: 5000 })).toBe(false)
+})
+
+test('the looks of a page she left join the ones of the next, each once', () => {
+  const look = (at: number) => ({ at })
+  expect(
+    joinLooks([look(20)], [look(60), look(80)], [look(10), look(20), look(40)]),
+  ).toEqual([20, 40, 60, 80].map(look))
+  expect(joinLooks([], [look(60)], [look(40)])).toEqual([look(60)])
+  expect(joinLooks([], [], [look(40)])).toEqual([look(40)])
+})
+
+test('what moves without a stop is one stretch, and what moves again is another', () => {
+  const samples = ['0', '0', '1', '2', '2', '2', '3'].map((moving, i) => ({
+    at: i * 16,
+    moving,
+  }))
+  expect(movedOf(samples)).toEqual([
+    [16, 48],
+    [80, 96],
+  ])
+  expect(movedOf([])).toEqual([])
 })

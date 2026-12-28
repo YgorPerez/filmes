@@ -2,7 +2,6 @@
 // the profile's network and processor, and the commands given on it, each with
 // what came of it (`scripts/flow-timing.ts`), one JSON line per command.
 
-import { appendFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type {
@@ -13,9 +12,10 @@ import type {
   Page,
 } from '@playwright/test'
 import { machineLoad } from '../../scripts/local-workers'
-import { readTrace } from '../scripts/command-timing'
 import {
   flowAnswer,
+  joinLooks,
+  movedOf,
   type FlowSample,
   type FlowWanted,
 } from '../scripts/flow-timing'
@@ -30,10 +30,12 @@ import {
   addFrameProbe,
   forget,
   HEARD,
+  lastOf,
   rest,
   seenOf,
   type Heard,
 } from './frame-probe'
+import { endTrace, waitUntil, writeLines } from './timing-launch'
 
 /** What every flow's look has: `moving` changes while something moves. */
 export interface BaseLook {
@@ -127,19 +129,7 @@ export const benchmarkIndex = (page: Page) =>
 export const cpuBusy = () =>
   Math.round((machineLoad() / availableParallelism()) * 100)
 
-export async function openLaunch<Look extends BaseLook, Arg>({
-  browser,
-  context: options,
-  line,
-  by,
-  traced,
-  out,
-  reader,
-  rests,
-  arg,
-  before,
-  crosses = false,
-}: {
+interface LaunchOptions<Look extends BaseLook, Arg> {
   browser: Browser
   context: BrowserContextOptions
   /** What each line of the launch says of it. */
@@ -155,7 +145,34 @@ export async function openLaunch<Look extends BaseLook, Arg>({
   /** Whether a command opens another document: the last looks at the one she
    * leaves are lost with it, unless each is handed out at once. */
   crosses?: boolean
-}) {
+}
+
+/** Hands out each look of the page as it is taken, into what this gives. */
+async function hearLooks<Look>(page: Page, cdp: CDPSession) {
+  const told: FlowSample<Look>[] = []
+  await cdp.send('Runtime.enable')
+  await cdp.send('Runtime.addBinding', { name: TOLD })
+  cdp.on('Runtime.bindingCalled', ({ name, payload }) => {
+    if (name === TOLD) told.push(JSON.parse(payload) as FlowSample<Look>)
+  })
+  await page.addInitScript(tellLooks, TOLD)
+  return told
+}
+
+/** The page of a launch, on its network and processor, and what it wrote. */
+async function openFlow<Look extends BaseLook, Arg>({
+  browser,
+  context: options,
+  line,
+  by,
+  traced,
+  out,
+  reader,
+  rests,
+  arg,
+  before,
+  crosses = false,
+}: LaunchOptions<Look, Arg>) {
   const busy = cpuBusy()
   const context = await browser.newContext(options)
   const page = await context.newPage()
@@ -164,254 +181,289 @@ export async function openLaunch<Look extends BaseLook, Arg>({
   await addFrameProbe(page, reader, rests, arg)
   await page.addInitScript(keepLooks, { key: PAST, heardIn: HEARD })
   const cdp: CDPSession = await context.newCDPSession(page)
-  const told: FlowSample<Look>[] = []
-  if (crosses) {
-    await cdp.send('Runtime.enable')
-    await cdp.send('Runtime.addBinding', { name: TOLD })
-    cdp.on('Runtime.bindingCalled', ({ name, payload }) => {
-      if (name === TOLD) told.push(JSON.parse(payload) as FlowSample<Look>)
-    })
-    await page.addInitScript(tellLooks, TOLD)
-  }
+  const told = crosses ? await hearLooks<Look>(page, cdp) : null
   await slowDown(cdp, line.project === 'mobile')
-  const lines: object[] = []
-  const onset: Onset = by === 'keyboard' ? 'keydown' : 'pointerdown'
-  let first = true
-  let tracing = false
-  let load: object = {}
-  let calm = { mean: Number.NaN, max: Number.NaN }
+  return {
+    browser,
+    page,
+    cdp,
+    by,
+    out,
+    /** What each line starts with. */
+    about: { ...line, traced, by },
+    told,
+    busy,
+    lines: [] as object[],
+    isFirst: true,
+    tracing: false,
+    load: {} as object,
+    calm: { mean: Number.NaN, max: Number.NaN },
+  }
+}
+interface Flow<Look> extends Omit<
+  Awaited<ReturnType<typeof openFlow>>,
+  'told'
+> {
+  /** The looks it handed out; null when its commands stay on one document. */
+  readonly told: FlowSample<Look>[] | null
+}
 
-  const look = async () => {
-    const last = await page.evaluate(() =>
-      (
-        window as unknown as { frameProbe: { samples: object[] } }
-      ).frameProbe.samples.at(-1),
-    )
-    if (!last) throw new Error('the page drew nothing')
-    return last as FlowSample<Look>
-  }
-  /** Opens `url` and says, from the start of its load, when it first painted,
-   * when `target` could be used and when every picture in the window was
-   * there. */
-  async function open(url: string, target: Locator) {
-    await page.goto(url, { waitUntil: 'commit' })
-    load = await target.evaluate(async (node) => {
-      const frame = () =>
-        new Promise<void>((done) => requestAnimationFrame(() => done()))
-      let usable = 0
-      for (;;) {
-        const alive =
-          !node.closest('form[inert]') &&
-          Object.keys(node).some((name) => name.startsWith('__reactProps$'))
-        if (!usable && alive) usable = performance.now()
-        const whole = [...document.images].every((image) => {
-          const { top, left } = image.getBoundingClientRect()
-          return image.complete || top > innerHeight || left > innerWidth
-        })
-        if (usable && whole) break
-        if (performance.now() > 60_000) throw new Error('never usable')
-        await frame()
-      }
-      const [paint] = performance.getEntriesByName('first-contentful-paint')
-      return { paint: paint?.startTime, usable, whole: performance.now() }
-    })
-  }
-  /** Waits for a look that `is` so. */
-  async function until(is: (now: Look) => boolean, limit = 40_000) {
-    const end = Date.now() + limit
+async function lookAt<Look>(page: Page) {
+  const last = await lastOf<Look>(page)
+  if (!last) throw new Error('the page drew nothing')
+  return last
+}
+
+/** Opens `url` and says, from the start of its load, when it first painted,
+ * when `target` could be used and when every picture in the window was
+ * there. */
+async function openAt(page: Page, url: string, target: Locator) {
+  await page.goto(url, { waitUntil: 'commit' })
+  return target.evaluate(async (node) => {
+    const frame = () =>
+      new Promise<void>((done) => requestAnimationFrame(() => done()))
+    let usable = 0
     for (;;) {
-      const now = await look()
-      if (is(now)) return
-      if (Date.now() > end) throw new Error(`never so: ${JSON.stringify(now)}`)
-      await sleep(100)
+      const alive =
+        !node.closest('form[inert]') &&
+        Object.keys(node).some((name) => name.startsWith('__reactProps$'))
+      if (!usable && alive) usable = performance.now()
+      const whole = [...document.images].every((image) => {
+        const { top, left } = image.getBoundingClientRect()
+        return image.complete || top > innerHeight || left > innerWidth
+      })
+      if (usable && whole) break
+      if (performance.now() > 60_000) throw new Error('never usable')
+      await frame()
     }
+    const [paint] = performance.getEntriesByName('first-contentful-paint')
+    return { paint: paint?.startTime, usable, whole: performance.now() }
+  })
+}
+
+/** Waits for a look that `is` so. */
+async function untilLook<Look>(
+  page: Page,
+  is: (now: Look) => boolean,
+  limit = 40_000,
+) {
+  const end = Date.now() + limit
+  for (;;) {
+    const now = await lookAt<Look>(page)
+    if (is(now)) return
+    if (Date.now() > end) throw new Error(`never so: ${JSON.stringify(now)}`)
+    await sleep(100)
   }
-  /** Waits for `ready`, for the page to rest, and says how even its frames
-   * are with nothing to do. */
+}
+
+/** How even the frames of a page at rest are, with nothing to do. */
+async function calmOf(page: Page) {
+  await rest(page)
+  await forget(page)
+  await sleep(1000)
+  const { samples } = await seenOf(page)
+  const gaps = samples.slice(1).map(({ at }, i) => at - samples[i]!.at)
+  return {
+    mean: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
+    max: Math.max(...gaps),
+  }
+}
+
+/** What came of the commands `all`, asked again and again. */
+function watch<Look extends BaseLook>(
+  { page, told }: Flow<Look>,
+  all: readonly Asked<Look>[],
+  from: Onset | 'load',
+) {
+  // What an earlier reading saw stays: another document starts with none, and
+  // the browser may open it before the one she leaves hands over its own.
+  // Each reading takes only what is new, to weigh little on the page.
+  let samples: FlowSample<Look>[] = []
+  return async () => {
+    const {
+      samples: news,
+      heard,
+      cost,
+    } = await seenOf<Look>(page, samples.at(-1)?.at)
+    samples = told ? joinLooks(samples, news, told) : [...samples, ...news]
+    const loaded =
+      from === 'load'
+        ? await page.evaluate(() => performance.timeOrigin).catch(() => 0)
+        : 0
+    const given = heard.filter(({ type }) => type === from)
+    const answers = all.map(({ wanted }, nth) => {
+      const at = loaded || given[nth]?.at
+      return at === undefined
+        ? null
+        : { at, ...flowAnswer(samples, at, wanted) }
+    })
+    return { samples, cost, answers }
+  }
+}
+
+/** Gives commands, waits for the outcome of the last and writes what came of
+ * each. `from`: the event each starts with, or the load of a page. */
+async function giveCommands<Look extends BaseLook>(
+  flow: Flow<Look>,
+  asked: (now: FlowSample<Look>) => readonly Asked<Look>[],
+  give: () => Promise<unknown>,
+  from: Onset | 'load' = flow.by === 'keyboard' ? 'keydown' : 'pointerdown',
+) {
+  const { page, told, about, busy, lines } = flow
+  await forget(page)
+  told?.splice(0)
+  const all = asked(await lookAt<Look>(page))
+  await give()
+  const came = watch(flow, all, from)
+  await waitUntil(
+    NEVER_MS,
+    async () => {
+      const last = (await came()).answers.at(-1)
+      return !!last && last.landed !== null
+    },
+    100,
+  )
+  await rest(page, NEVER_MS)
+  const { samples, cost, answers } = await came()
+  for (const [i, { name }] of all.entries()) {
+    lines.push({
+      ...about,
+      name,
+      first: flow.isFirst,
+      load: busy,
+      frames: samples.length,
+      cost,
+      ...(i === 0 && { moved: movedOf(samples) }),
+      ...(answers[i] ?? { taken: null, landed: null, unheard: true }),
+    })
+    flow.isFirst = false
+  }
+  return answers
+}
+
+/** Scrolls to `target` when it is out of the window, before any press. */
+async function bring(target: Locator) {
+  const moved = await target.evaluate((node) => {
+    const { top, bottom } = node.getBoundingClientRect()
+    if (top >= 64 && bottom <= innerHeight - 96) return false
+    node.scrollIntoView({ block: 'center', behavior: 'instant' })
+    return true
+  })
+  if (moved) await sleep(300)
+}
+
+/** What the page's last save took on the network, from `since`. */
+const savedSince = (page: Page, since: number) =>
+  page.evaluate((from) => {
+    const sent = (
+      performance.getEntriesByType(
+        'resource',
+      ) as unknown as PerformanceResourceTiming[]
+    ).find(
+      ({ name, startTime }) =>
+        performance.timeOrigin + startTime >= from &&
+        name.includes('/_serverFn/') &&
+        // A read has what it asks for in its address.
+        !name.includes('?'),
+    )
+    const at = (time: number) => performance.timeOrigin + time - from
+    return sent
+      ? { sent: at(sent.startTime), came: at(sent.responseEnd) }
+      : null
+  }, since)
+
+const finger = (
+  cdp: CDPSession,
+  type: 'touchStart' | 'touchMove' | 'touchEnd',
+  x?: number,
+  y?: number,
+) =>
+  cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: x === undefined || y === undefined ? [] : [{ x, y }],
+  })
+
+/** The finger or the mouse on a place of the page. */
+async function pressPlace<Look>(
+  { page, cdp, by }: Flow<Look>,
+  x: number,
+  y: number,
+) {
+  if (by !== 'touch') return page.mouse.click(x, y, { delay: HOLD_MS })
+  await finger(cdp, 'touchStart', x, y)
+  await sleep(HOLD_MS)
+  await finger(cdp, 'touchEnd')
+}
+
+/** Ends the launch and writes its lines. */
+async function closeFlow<Look>(flow: Flow<Look>) {
+  const { browser, page, about, busy, calm, load, lines, out } = flow
+  if (about.traced) {
+    const { frames } = await endTrace(browser, page)
+    lines.push({ ...about, name: 'trace', frames })
+  }
+  await page.context().close()
+  lines.push({
+    ...about,
+    name: 'launch',
+    calm,
+    ready: load,
+    busy: [busy, cpuBusy()],
+  })
+  writeLines(out, lines)
+}
+
+export async function openLaunch<Look extends BaseLook, Arg>(
+  options: LaunchOptions<Look, Arg>,
+) {
+  const flow: Flow<Look> = await openFlow(options)
+  const { browser, page, cdp, by, about, lines } = flow
+  const until = (is: (now: Look) => boolean, limit?: number) =>
+    untilLook(page, is, limit)
+  /** Waits for `is` and for the page to rest, and says how calm it is. */
   async function ready(is: (now: Look) => boolean) {
     await until(is)
-    await rest(page)
-    await forget(page)
-    await sleep(1000)
-    const { samples } = await seenOf<Look>(page)
-    const gaps = samples.slice(1).map(({ at }, i) => at - samples[i]!.at)
-    calm = {
-      mean: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
-      max: Math.max(...gaps),
-    }
-    if (traced && !tracing)
+    flow.calm = await calmOf(page)
+    if (about.traced && !flow.tracing)
       await browser.startTracing(page, { categories: CATEGORIES })
-    tracing = traced
+    flow.tracing = about.traced
   }
-
-  /** Gives commands, waits for the outcome of the last and writes what came
-   * of each. `from`: the event each starts with, or the load of a page. */
-  async function commands(
+  const commands = (
     asked: (now: FlowSample<Look>) => readonly Asked<Look>[],
     give: () => Promise<unknown>,
-    from: Onset | 'load' = onset,
-  ) {
-    await forget(page)
-    told.length = 0
-    const all = asked(await look())
-    await give()
-    // What an earlier reading saw stays: another document starts with none, and
-    // the browser may open it before the one she leaves hands over its own.
-    // Each reading takes only what is new, to weigh little on the page.
-    const samples: FlowSample<Look>[] = []
-    const came = async () => {
-      const since = samples.at(-1)?.at
-      const { samples: now, heard, cost } = await seenOf<Look>(page, since)
-      if (crosses) {
-        const from = samples[0]?.at ?? now[0]?.at ?? 0
-        const all = [...samples, ...now, ...told].filter(({ at }) => at >= from)
-        const each = new Map(all.map((one) => [one.at, one]))
-        samples.splice(0, Infinity, ...each.values())
-        samples.sort((a, b) => a.at - b.at)
-      } else samples.push(...now)
-      const loaded =
-        from === 'load'
-          ? await page.evaluate(() => performance.timeOrigin).catch(() => 0)
-          : 0
-      const answers = all.map(({ wanted }, nth) => {
-        const at = loaded || heard.filter(({ type }) => type === from)[nth]?.at
-        return at === undefined
-          ? null
-          : { at, ...flowAnswer(samples, at, wanted) }
-      })
-      return { cost, answers }
-    }
-    const end = Date.now() + NEVER_MS
-    while ((await came()).answers.at(-1)?.landed == null && Date.now() < end)
-      await sleep(100)
-    await rest(page, NEVER_MS)
-    const { cost, answers } = await came()
-    const moved: [number, number][] = []
-    for (const [i, { at, moving }] of samples.entries()) {
-      const last = samples[i - 1]
-      if (!last || last.moving === moving) continue
-      const span = moved.at(-1)
-      if (span?.[1] === last.at) span[1] = at
-      else moved.push([last.at, at])
-    }
-    for (const [i, { name }] of all.entries()) {
-      lines.push({
-        ...line,
-        traced,
-        by,
-        name,
-        first,
-        load: busy,
-        frames: samples.length,
-        cost,
-        ...(i === 0 && { moved }),
-        ...(answers[i] ?? { taken: null, landed: null, unheard: true }),
-      })
-      first = false
-    }
-    return answers
-  }
+  ) => giveCommands(flow, asked, give)
   const command = async (
     name: string,
     wanted: (now: FlowSample<Look>) => FlowWanted<Look>,
     give: () => Promise<unknown>,
     from?: Onset | 'load',
-  ) =>
-    (await commands((now) => [{ name, wanted: wanted(now) }], give, from))[0] ??
-    null
-
-  /** Scrolls to `target` when it is out of the window, before any press. */
-  async function bring(target: Locator) {
-    const moved = await target.evaluate((node) => {
-      const { top, bottom } = node.getBoundingClientRect()
-      if (top >= 64 && bottom <= innerHeight - 96) return false
-      node.scrollIntoView({ block: 'center', behavior: 'instant' })
-      return true
-    })
-    if (moved) await sleep(300)
+  ) => {
+    const asked = (now: FlowSample<Look>) => [{ name, wanted: wanted(now) }]
+    const [answer] = await giveCommands(flow, asked, give, from)
+    return answer ?? null
   }
-  /** Presses `target` the way of this launch. */
-  const pressOn = (target: Locator) => press(page, cdp, target, by)
-  const key = (name: string) => page.keyboard.press(name, { delay: HOLD_MS })
-  /** The finger or the mouse on a place of the page. */
-  async function pressAt(x: number, y: number) {
-    if (by !== 'touch') return page.mouse.click(x, y, { delay: HOLD_MS })
-    await finger('touchStart', x, y)
-    await sleep(HOLD_MS)
-    await finger('touchEnd')
-  }
-  const finger = (
-    type: 'touchStart' | 'touchMove' | 'touchEnd',
-    x?: number,
-    y?: number,
-  ) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: x === undefined || y === undefined ? [] : [{ x, y }],
-    })
-
-  async function close() {
-    if (traced) {
-      const at = await page.evaluate(
-        () =>
-          performance.timeOrigin + performance.mark('command-clock').startTime,
-      )
-      const { traceEvents } = JSON.parse(
-        String(await browser.stopTracing()),
-      ) as { traceEvents: Parameters<typeof readTrace>[0] }
-      const { frames } = readTrace(traceEvents, { name: 'command-clock', at })
-      lines.push({ ...line, traced, by, name: 'trace', frames })
-    }
-    await context.close()
-    lines.push({
-      ...line,
-      traced,
-      by,
-      name: 'launch',
-      calm,
-      ready: load,
-      busy: [busy, cpuBusy()],
-    })
-    appendFileSync(out, lines.map((one) => JSON.stringify(one) + '\n').join(''))
-  }
-  /** What the page's last save took on the network, from `since`. */
-  const saved = (since: number) =>
-    page.evaluate((from) => {
-      const sent = (
-        performance.getEntriesByType(
-          'resource',
-        ) as unknown as PerformanceResourceTiming[]
-      ).find(
-        ({ name, startTime }) =>
-          performance.timeOrigin + startTime >= from &&
-          name.includes('/_serverFn/') &&
-          // A read has what it asks for in its address.
-          !name.includes('?'),
-      )
-      const at = (time: number) => performance.timeOrigin + time - from
-      return sent
-        ? { sent: at(sent.startTime), came: at(sent.responseEnd) }
-        : null
-    }, since)
-  /** A line of its own, that is no command. */
-  const note = (name: string, values: object) =>
-    lines.push({ ...line, traced, by, name, ...values })
-
   return {
     page,
-    look,
-    open,
+    by,
+    look: () => lookAt<Look>(page),
+    open: async (url: string, target: Locator) => {
+      flow.load = await openAt(page, url, target)
+    },
     ready,
     until,
     bring,
     command,
     commands,
-    pressOn,
-    pressAt,
-    finger,
-    key,
-    saved,
-    note,
-    close,
+    /** Presses `target` the way of this launch. */
+    pressOn: (target: Locator) => press(page, cdp, target, by),
+    pressAt: (x: number, y: number) => pressPlace(flow, x, y),
+    finger: (type: Parameters<typeof finger>[1], x?: number, y?: number) =>
+      finger(cdp, type, x, y),
+    key: (name: string) => page.keyboard.press(name, { delay: HOLD_MS }),
+    saved: (since: number) => savedSince(page, since),
+    /** A line of its own, that is no command. */
+    note: (name: string, values: object) =>
+      lines.push({ ...about, name, ...values }),
+    close: () => closeFlow(flow),
   }
 }

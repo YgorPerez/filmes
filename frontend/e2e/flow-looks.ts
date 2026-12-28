@@ -41,39 +41,52 @@ export const playerLook = () => {
     (text ?? '')
       .split(':')
       .reduce((sum, part) => sum * 60 + Number(part.replace(/\D/gu, '')), 0)
-  return () => {
+  /** What the button of the film offers: to play it or to pause it. */
+  const offerIn = (controls: Element) =>
+    [...controls.querySelectorAll<HTMLElement>('button[aria-label]')]
+      .find(
+        (one) =>
+          /^(?:Reproduzir|Pausar)/u.test(one.ariaLabel ?? '') &&
+          one.getClientRects().length > 0,
+      )
+      ?.ariaLabel?.split(' ')[0] ?? ''
+  /** How far the thumb is on the bar, from 0 to 1. */
+  const barIn = (controls: Element) => {
+    const thumb = controls.querySelector('[role=slider][aria-label=Buscar]')
+    const track = thumb?.parentElement?.getBoundingClientRect()
+    const at = thumb?.getBoundingClientRect()
+    return track && at ? (at.x + at.width / 2 - track.x) / track.width : 0
+  }
+  const controlsNow = () => {
+    const controls = document.querySelector('[data-controls-content]')
+    if (!controls) return { opacity: 0, says: '', clock: 0, bar: 0 }
+    const clock = controls.querySelector(
+      '[data-controls-bottom] time, .tabular-nums',
+    )
+    return {
+      opacity: Number(getComputedStyle(controls).opacity),
+      says: offerIn(controls),
+      clock: seconds(clock?.textContent),
+      bar: barIn(controls),
+    }
+  }
+  const filmNow = () => {
     const video = document.querySelector<HTMLVideoElement>(
       '[data-player] video',
     )
-    const controls = document.querySelector('[data-controls-content]')
-    const button = [
-      ...(controls?.querySelectorAll<HTMLElement>('button[aria-label]') ?? []),
-    ].find(
-      (one) =>
-        /^(?:Reproduzir|Pausar)/u.test(one.ariaLabel ?? '') &&
-        one.getClientRects().length > 0,
-    )
-    const thumb = controls?.querySelector('[role=slider][aria-label=Buscar]')
-    const track = thumb?.parentElement?.getBoundingClientRect()
-    const at = thumb?.getBoundingClientRect()
-    const opacity = controls ? Number(getComputedStyle(controls).opacity) : 0
-    const bar = track && at ? (at.x + at.width / 2 - track.x) / track.width : 0
+    if (!video) return { paused: true, seeking: false, time: 0, data: 0 }
+    const { paused, seeking, currentTime, readyState } = video
+    return { paused, seeking, time: currentTime, data: readyState }
+  }
+  return () => {
+    const controls = controlsNow()
     const spinner = document.querySelector('[data-player] svg.text-brand')
     return {
       open: document.querySelector('[data-player]') !== null,
-      opacity,
-      says: button?.ariaLabel?.split(' ')[0] ?? '',
-      clock: seconds(
-        controls?.querySelector('[data-controls-bottom] time, .tabular-nums')
-          ?.textContent,
-      ),
-      bar,
-      paused: video?.paused ?? true,
-      seeking: video?.seeking ?? false,
-      time: video?.currentTime ?? 0,
-      data: video?.readyState ?? 0,
+      ...controls,
+      ...filmNow(),
       waiting: spinner?.checkVisibility() ?? false,
-      moving: `${opacity}`,
+      moving: `${controls.opacity}`,
     }
   }
 }
@@ -81,83 +94,84 @@ export type PlayerLook = ReturnType<ReturnType<typeof playerLook>>
 
 /** The faces, Você and what it opens (#4449). */
 export const profileLook = () => {
-  const visible = (one: Element) => one.checkVisibility()
-  return () => {
+  const firstVisible = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].find((one) =>
+      one.checkVisibility(),
+    )
+  /** The name each place says is watching. */
+  const namesShown = () => {
+    const bar = firstVisible('button[aria-label^="Perfil"]')?.ariaLabel ?? ''
+    const inBar = /^Perfil de (.+), trocar perfil$/u.exec(bar)?.[1]
+    const inPage = firstVisible('main button[aria-current=true]')
+    const name = inPage?.querySelector(':scope > span:not([aria-hidden])')
+    return [
+      ...(inBar ? [inBar] : []),
+      ...(inPage ? [name?.firstChild?.textContent ?? ''] : []),
+    ]
+  }
+  /** The tab she goes to, or the one she is on. */
+  const tabNow = () =>
+    (
+      firstVisible('nav a[data-tab][data-going]') ??
+      firstVisible('nav a[data-tab][aria-current=page]')
+    )?.dataset.tab ?? ''
+  const menuNow = () => {
     const dialog = [...document.querySelectorAll('[role=dialog]')].find((one) =>
       one.checkVisibility({ opacityProperty: true }),
     )
-    const box = dialog?.getBoundingClientRect()
-    const inBar = /^Perfil de (.+), trocar perfil$/u.exec(
-      [
-        ...document.querySelectorAll<HTMLElement>(
-          'button[aria-label^="Perfil"]',
-        ),
-      ].find(visible)?.ariaLabel ?? '',
-    )?.[1]
-    const inPage = [
-      ...document.querySelectorAll('main button[aria-current=true]'),
-    ].find(visible)
+    if (!dialog) return { menu: false, moving: '0 ' }
+    const top = Math.round(dialog.getBoundingClientRect().top)
+    return { menu: true, moving: `${top} ${getComputedStyle(dialog).opacity}` }
+  }
+  return () => {
     const picked = document.querySelector('li button[aria-busy=true]')
     return {
       who: document.documentElement.dataset.profile ?? '',
-      /** The name each place says is watching. */
-      shown: [
-        ...(inBar ? [inBar] : []),
-        ...(inPage
-          ? [
-              inPage.querySelector(':scope > span:not([aria-hidden])')
-                ?.firstChild?.textContent ?? '',
-            ]
-          : []),
-      ],
-      menu: dialog !== undefined,
+      shown: namesShown(),
+      ...menuNow(),
       faces: document.querySelectorAll('[role=dialog] li button').length,
       picked: picked !== null && getComputedStyle(picked).opacity !== '1',
-      tab:
-        [
-          ...document.querySelectorAll<HTMLElement>(
-            'nav a[data-tab][data-going], nav a[data-tab][aria-current=page]',
-          ),
-        ]
-          .filter(visible)
-          .toSorted(
-            (a, b) =>
-              Number('going' in b.dataset) - Number('going' in a.dataset),
-          )[0]?.dataset.tab ?? '',
+      tab: tabNow(),
       path: location.pathname,
-      page:
-        [...document.querySelectorAll('h1')].find(visible)?.textContent ?? '',
+      page: firstVisible('h1')?.textContent ?? '',
       busy:
         document.querySelector(
           'main[aria-busy=true], main [aria-busy=true]:not(button), [data-hero-skeleton]',
         ) !== null,
-      moving: `${Math.round(box?.top ?? 0)} ${dialog ? getComputedStyle(dialog).opacity : ''}`,
     }
   }
 }
 export type ProfileLook = ReturnType<ReturnType<typeof profileLook>>
 
 /** The deck of a Presente's link (#4452). */
-export const voteLook = () => () => {
-  const deck = document.querySelector('dialog[open]')
-  const card = deck?.querySelector('article:not([aria-hidden])')
-  const behind = deck?.querySelector('article[aria-hidden]')
-  const place = /Título (\d+) de (\d+)/u.exec(deck?.textContent ?? '')
-  const picture = card?.querySelector('img')
-  const { transform = 'none' } = card ? getComputedStyle(card) : {}
+export const voteLook = () => {
   const title = (one: Element | null | undefined) =>
     one?.querySelector('h2')?.textContent ?? ''
-  return {
-    place: Number(place?.[1] ?? 0),
-    total: Number(place?.[2] ?? 0),
-    title: title(card),
-    behind: title(behind),
-    /** The question about a title she saw. */
-    question: card ? '' : title(deck),
-    /** Whether the card's own picture is in place. */
-    whole: !picture || (picture.complete && picture.naturalWidth > 0),
-    transform,
-    moving: `${transform} ${behind ? getComputedStyle(behind).transform : ''}`,
+  /** Which of how many titles she is on. */
+  const placeIn = (deck: Element | null) => {
+    const said = /Título (\d+) de (\d+)/u.exec(deck?.textContent ?? '')
+    return { place: Number(said?.[1] ?? 0), total: Number(said?.[2] ?? 0) }
+  }
+  /** Whether the card's own picture is in place. */
+  const isWhole = (card: Element | null | undefined) => {
+    const picture = card?.querySelector('img')
+    return !picture || (picture.complete && picture.naturalWidth > 0)
+  }
+  return () => {
+    const deck = document.querySelector('dialog[open]')
+    const card = deck?.querySelector('article:not([aria-hidden])')
+    const behind = deck?.querySelector('article[aria-hidden]')
+    const transform = card ? getComputedStyle(card).transform : 'none'
+    return {
+      ...placeIn(deck),
+      title: title(card),
+      behind: title(behind),
+      /** The question about a title she saw. */
+      question: card ? '' : title(deck),
+      whole: isWhole(card),
+      transform,
+      moving: `${transform} ${behind ? getComputedStyle(behind).transform : ''}`,
+    }
   }
 }
 export type VoteLook = ReturnType<ReturnType<typeof voteLook>>

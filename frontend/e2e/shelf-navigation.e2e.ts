@@ -1,28 +1,34 @@
 // The shelves of Início on the web (#4428): a row keeps its place, and the
 // timings of a command on it, which opt in with E2E_SHELF_LAUNCHES.
 
-import { appendFileSync, mkdirSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { personRate } from '@filmes/engine'
-import { chromium, type Locator, type Page } from '@playwright/test'
-import { readTrace } from '../scripts/command-timing'
+import type { Locator, Page } from '@playwright/test'
+import { longestGap } from '../scripts/command-timing'
 import { shelfAnswer, type Wanted } from '../scripts/shelf-timing'
 import {
   CATEGORIES,
-  contextOptions,
   HOLD_MS,
   placeOf,
   press,
+  pressKey,
   readiness,
   slowDown,
   swipe,
   type Input,
 } from './command-launch'
-import { compressedSite } from './compressed-site'
-import { posterSite } from './shelf-posters'
 import { addShelfProbe, forget, rest, seen } from './shelf-probe'
 import { engineRun, expect, loginAsBruno, reactHydrated, test } from './support'
+import {
+  arrive,
+  endTrace,
+  inputsOf,
+  timingStage,
+  waitUntil,
+  writeLines,
+  type Stage,
+} from './timing-launch'
 
 const ROW = 'Para você'
 /** Films Bruno had not rated, so that the row comes (`home.e2e.ts`). */
@@ -110,304 +116,312 @@ const traced = process.env.E2E_SHELF_TRACE === '1'
 const BURST_MS = 120
 const NEVER_MS = 4000
 
+type Direction = 1 | -1
+
+/** What the launches share. */
+interface NamedStage extends Stage {
+  /** The title each card opens, to know its page by. */
+  readonly names: ReadonlyMap<string, string>
+}
+
+/** The names of the titles on `page`, by their ids. */
+async function namesOn(page: Page, baseURL: string) {
+  const names = new Map<string, string>()
+  for (const card of await page.locator('main li a').all())
+    names.set(
+      new URL((await card.getAttribute('href'))!, baseURL).pathname
+        .split('/')
+        .at(-1)!,
+      (await card.getByRole('heading').textContent())!,
+    )
+  return names
+}
+
+/** Início on the profile's network and processor, with the row at rest. */
+async function openShelf({ chrome, origin, ...stage }: NamedStage, by: Input) {
+  const context = await chrome.newContext(stage.context)
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  await slowDown(cdp, stage.project === 'mobile')
+  await addShelfProbe(page, ROW)
+  await arrive(page, origin)
+  const row = rowOf(page)
+  await row.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+  await rest(page)
+  if (traced) await chrome.startTracing(page, { categories: CATEGORIES })
+  return {
+    page,
+    cdp,
+    row,
+    by,
+    viewport: stage.context.viewport!,
+    about: {
+      project: stage.project,
+      build: process.env.E2E_SHELF_BUILD,
+      traced,
+      by,
+    },
+    start: await page.evaluate(() => performance.timeOrigin),
+    lines: [] as object[],
+  }
+}
+type Shelf = Awaited<ReturnType<typeof openShelf>>
+
+const latest = async (page: Page) => (await seen(page)).samples.at(-1)!
+
+/** The cards of the row, in order. */
+const orderOf = (row: Locator) =>
+  row
+    .locator('li a')
+    .evaluateAll((links) =>
+      links.map((a) => (a as HTMLAnchorElement).pathname.split('/').at(-1)!),
+    )
+
+/** The first card out of the row on the side of `dir`. */
+async function outside({ page, row }: Shelf, dir: Direction) {
+  const [cards, { whole }] = [await orderOf(row), await latest(page)]
+  return dir > 0
+    ? cards[cards.indexOf(whole.at(-1)!) + 1]
+    : cards[cards.indexOf(whole[0]!) - 1]
+}
+
+/** What came of the last command so far. */
+async function outcome(page: Page, wanted: Wanted) {
+  const all = await seen(page)
+  const at = all.heard.findLast(({ type }) => type !== 'touchend')?.at
+  const lift = all.heard.findLast(({ type }) => type === 'touchend')?.at
+  return {
+    ...all,
+    at,
+    lifted: lift && at && lift - at,
+    answer: at === undefined ? null : shelfAnswer(all.samples, at, wanted),
+  }
+}
+
+/** Gives a command and writes what came of it. */
+async function command(
+  { page, about, lines }: Shelf,
+  name: string,
+  wanted: Wanted,
+  give: () => Promise<unknown>,
+) {
+  await forget(page)
+  await give()
+  if (wanted.kind === 'title')
+    await page
+      .waitForURL((url) => wanted.href.startsWith(url.pathname), {
+        timeout: 10_000,
+      })
+      .catch(() => undefined)
+  // Not there yet: a row that waits for its code is still too.
+  await waitUntil(NEVER_MS, async () => {
+    const { answer } = await outcome(page, wanted)
+    return answer !== null && answer.landed !== null
+  })
+  await rest(page, NEVER_MS)
+  const { samples, cost, heard, at, lifted, answer } = await outcome(
+    page,
+    wanted,
+  )
+  lines.push({
+    ...about,
+    name,
+    first: lines.length === 0,
+    wanted,
+    load: loadavg()[0],
+    at,
+    heard: heard.length,
+    lifted,
+    gap: longestGap(samples),
+    frames: samples.length,
+    cost,
+    ...answer,
+  })
+}
+
+/** The middle of the window, over the row. */
+async function middleOf({ row, viewport: { width, height } }: Shelf) {
+  const box = await placeOf(row.getByRole('list'))
+  return { x: width / 2, y: Math.min(box.y + 80, height - 100) }
+}
+
+/** A page of the row, by the input of the launch. */
+async function turn(shelf: Shelf, dir: Direction) {
+  const { page, cdp, row, by } = shelf
+  if (by === 'keyboard')
+    return pressKey(page, dir > 0 ? 'ArrowRight' : 'ArrowLeft')
+  if (by === 'pointer') {
+    const name = dir > 0 ? 'Próximos' : 'Anteriores'
+    return press(page, cdp, row.getByRole('button', { name }), by)
+  }
+  const from = await middleOf(shelf)
+  return swipe(cdp, { ...from, x: from.x + dir * 120 }, { x: dir * -240, y: 0 })
+}
+
+/** Down or up the page, by the input of the launch. */
+async function scroll(shelf: Shelf, dir: Direction) {
+  const { page, cdp, by } = shelf
+  if (by === 'keyboard')
+    return pressKey(page, dir > 0 ? 'ArrowDown' : 'ArrowUp')
+  const from = await middleOf(shelf)
+  if (by === 'touch')
+    return swipe(
+      cdp,
+      { ...from, y: from.y + dir * 60 },
+      { x: 0, y: dir * -120 },
+    )
+  await page.mouse.move(from.x, from.y)
+  return page.mouse.wheel(0, dir * 120)
+}
+
+/** A page at a time, there and back; where the row stood at each. */
+async function turnPages(shelf: Shelf) {
+  const places = [(await latest(shelf.page)).x]
+  for (const dir of [1, 1, 1, -1, -1, -1] as const) {
+    const card = await outside(shelf, dir)
+    // The end of the row: nothing to ask for.
+    if (!card) continue
+    await command(
+      shelf,
+      dir > 0 ? 'next' : 'back',
+      { kind: 'page', dir, card },
+      () => turn(shelf, dir),
+    )
+    places.push((await latest(shelf.page)).x)
+  }
+  return places
+}
+
+/** Two ahead and one back, before the first arrived. */
+async function burst(shelf: Shelf, to: number | undefined) {
+  const card = await outside(shelf, 1)
+  if (!card) return
+  await command(
+    shelf,
+    'burst',
+    { kind: 'page', dir: 1, card, to },
+    async () => {
+      for (const dir of [1, 1, -1] as const) {
+        await turn(shelf, dir)
+        await sleep(BURST_MS - HOLD_MS)
+      }
+    },
+  )
+}
+
+/** From card to card: each has its ⋯ between it and the next. */
+async function walkCards(shelf: Shelf) {
+  const { page, row } = shelf
+  for (const dir of [1, 1, 1, -1, -1] as const) {
+    const cards = await orderOf(row)
+    const on = await row
+      .locator('li a:focus')
+      .evaluate((a) => (a as HTMLAnchorElement).pathname.split('/').at(-1)!)
+      .catch(() => cards[0]!)
+    const tab = dir > 0 ? 'Tab' : 'Shift+Tab'
+    await page.keyboard.press(tab)
+    await command(
+      shelf,
+      'card',
+      { kind: 'focus', card: cards[cards.indexOf(on) + dir]! },
+      () => pressKey(page, tab),
+    )
+  }
+}
+
+/** Opens a title off the first page, which stands at `start`; where the row
+ * was then. */
+async function openTitle(
+  shelf: Shelf,
+  names: NamedStage['names'],
+  start: number,
+) {
+  const { page, cdp, row, by } = shelf
+  if ((await latest(page)).x === start) {
+    await turn(shelf, 1)
+    await sleep(HOLD_MS)
+    await rest(page)
+  }
+  const { whole } = await latest(page)
+  const card = whole.at(by === 'touch' ? 0 : 2)!
+  const target = row.locator(`a[href^="/filme/${card}"]`)
+  if (by === 'keyboard') await target.focus()
+  const kept = (await latest(page)).x
+  await command(
+    shelf,
+    'open',
+    { kind: 'title', href: `/filme/${card} ${names.get(card)}` },
+    () => press(page, cdp, target, by),
+  )
+  return kept
+}
+
+/** Back to Início, where the row was `kept` from its start. */
+async function comeBack({ page, about, lines }: Shelf, kept: number) {
+  await page.goBack({ waitUntil: 'commit' })
+  await page.waitForSelector('nav a[data-tab]')
+  await readiness(page)
+  await waitUntil(NEVER_MS, async () => (await latest(page)).x === kept)
+  const { samples } = await seen(page)
+  const drawn = samples.findIndex(({ whole }) => whole.length > 0)
+  const back = samples.findLastIndex(({ x }) => x !== kept) + 1
+  lines.push({
+    ...about,
+    name: 'return',
+    kept,
+    came: samples.at(-1)!.x,
+    // From the row's first frame to the one at its place, to stay.
+    after: samples[back] && samples[back].at - samples[drawn]!.at,
+  })
+}
+
+async function launch(stage: NamedStage, by: Input) {
+  const shelf = await openShelf(stage, by)
+  const { page, row, about, start, lines } = shelf
+  if (by === 'keyboard') {
+    await row.locator('li a').first().focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await rest(page)
+  }
+  const places = await turnPages(shelf)
+  if (by !== 'touch') await burst(shelf, places[1])
+  for (const dir of [1, -1, 1, -1] as const)
+    await command(shelf, dir > 0 ? 'down' : 'up', { kind: 'scroll', dir }, () =>
+      scroll(shelf, dir),
+    )
+  if (by === 'keyboard') await walkCards(shelf)
+  await comeBack(shelf, await openTitle(shelf, stage.names, places[0]!))
+  if (traced) {
+    const { frames, drawn } = await endTrace(stage.chrome, page)
+    lines.push({ ...about, name: 'trace', start, frames, drawn })
+  }
+  writeLines(out, lines)
+  await page.context().close()
+}
+
 test(
   'the time of a command on a shelf',
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!launches, 'Set E2E_SHELF_LAUNCHES to time the shelves')
     test.setTimeout(60_000 + launches * 120_000)
-    const phone = info.project.name === 'mobile'
     await homeWithShelves(login)
-    const storageState = await login.context().storageState()
-    // The title each card opens, to know its page by.
-    const names = new Map<string, string>()
-    for (const card of await login.locator('main li a').all())
-      names.set(
-        new URL((await card.getAttribute('href'))!, baseURL).pathname
-          .split('/')
-          .at(-1)!,
-        (await card.getByRole('heading').textContent())!,
-      )
-    using site = await compressedSite(baseURL!)
-    const origin = site.origin.replace('127.0.0.1', 'localhost')
-    mkdirSync(info.outputDir, { recursive: true })
-    using posters = await posterSite(await browser.newPage(), info.outputDir)
-    for (const id of names.keys())
-      await Promise.all([92, 154, 185, 342].map((w) => posters.draw(id, w)))
-    await using chrome = await chromium.launch({
-      channel: 'chrome',
-      args: [
-        `--host-resolver-rules=MAP image.tmdb.org:443 127.0.0.1:${posters.port}, MAP www.youtube-nocookie.com ~NOTFOUND`,
-        '--ignore-certificate-errors',
-      ],
+    const names = await namesOn(login, baseURL!)
+    const painter = await browser.newPage()
+    await using shared = await timingStage({
+      painter,
+      login,
+      info,
+      baseURL: baseURL!,
     })
-
-    async function launch(by: Input) {
-      const context = await chrome.newContext({
-        ...contextOptions(info.project.use),
-        storageState,
-        // Its reads are out of reach of the page's slow network.
-        serviceWorkers: 'block',
-      })
-      const page = await context.newPage()
-      const cdp = await context.newCDPSession(page)
-      await slowDown(cdp, phone)
-      await addShelfProbe(page, ROW)
-      await page.goto(origin, { waitUntil: 'commit' })
-      await page.waitForSelector('nav a[data-tab]')
-      await readiness(page)
-      const row = rowOf(page)
-      await row.evaluate((one) => one.scrollIntoView({ block: 'center' }))
-      await rest(page)
-      if (traced) await chrome.startTracing(page, { categories: CATEGORIES })
-      const start = await page.evaluate(() => performance.timeOrigin)
-      const lines: object[] = []
-      let first = true
-
-      const now = async () => (await seen(page)).samples.at(-1)!
-      /** The cards of the row, in order, and which are whole in it. */
-      const order = () =>
-        row
-          .locator('li a')
-          .evaluateAll((links) =>
-            links.map((a) =>
-              (a as HTMLAnchorElement).pathname.split('/').at(-1)!,
-            ),
-          )
-      /** The first card out of the row on the side of `dir`. */
-      const outside = async (dir: 1 | -1) => {
-        const [cards, { whole }] = [await order(), await now()]
-        return dir > 0
-          ? cards[cards.indexOf(whole.at(-1)!) + 1]
-          : cards[cards.indexOf(whole[0]!) - 1]
-      }
-
-      /** Gives a command and writes what came of it. */
-      async function command(
-        name: string,
-        wanted: Wanted,
-        give: () => Promise<unknown>,
-      ) {
-        await forget(page)
-        await give()
-        if (wanted.kind === 'title')
-          await page
-            .waitForURL((url) => wanted.href.startsWith(url.pathname), {
-              timeout: 10_000,
-            })
-            .catch(() => undefined)
-        const until = Date.now() + NEVER_MS
-        const came = async () => {
-          const all = await seen(page)
-          const at = all.heard.findLast(({ type }) => type !== 'touchend')?.at
-          const lift = all.heard.findLast(({ type }) => type === 'touchend')?.at
-          return {
-            ...all,
-            at,
-            lifted: lift && at && lift - at,
-            answer:
-              at === undefined ? null : shelfAnswer(all.samples, at, wanted),
-          }
-        }
-        // Not there yet: a row that waits for its code is still too.
-        while ((await came()).answer?.landed == null && Date.now() < until)
-          await sleep(50)
-        await rest(page, NEVER_MS)
-        const { samples, cost, heard, at, lifted, answer } = await came()
-        lines.push({
-          project: info.project.name,
-          build: process.env.E2E_SHELF_BUILD,
-          traced,
-          by,
-          name,
-          first,
-          wanted,
-          load: loadavg()[0],
-          at,
-          heard: heard.length,
-          lifted,
-          gap: Math.max(
-            0,
-            ...samples.slice(1).map((one, i) => one.at - samples[i]!.at),
-          ),
-          frames: samples.length,
-          cost,
-          ...answer,
-        })
-        first = false
-      }
-
-      const arrow = (dir: 1 | -1) =>
-        row.getByRole('button', { name: dir > 0 ? 'Próximos' : 'Anteriores' })
-      const key = async (name: string) => {
-        const keys = name.split('+')
-        for (const one of keys) await page.keyboard.down(one)
-        await sleep(HOLD_MS)
-        for (const one of keys.toReversed()) await page.keyboard.up(one)
-      }
-      const middle = async () => {
-        const box = await placeOf(row.getByRole('list'))
-        const { width, height } = info.project.use.viewport!
-        return {
-          x: width / 2,
-          y: Math.min(box.y + 80, height - 100),
-        }
-      }
-      const page1 = async (dir: 1 | -1) => {
-        if (by === 'keyboard') return key(dir > 0 ? 'ArrowRight' : 'ArrowLeft')
-        if (by === 'pointer') return press(page, cdp, arrow(dir), 'pointer')
-        const from = await middle()
-        return swipe(
-          cdp,
-          { ...from, x: from.x + dir * 120 },
-          { x: dir * -240, y: 0 },
-        )
-      }
-
-      if (by === 'keyboard') {
-        await row.locator('li a').first().focus()
-        await page.keyboard.press('Tab')
-        await page.keyboard.press('Shift+Tab')
-        await rest(page)
-      }
-      // A page at a time, there and back.
-      const places = [(await now()).x]
-      for (const dir of [1, 1, 1, -1, -1, -1] as const) {
-        const card = await outside(dir)
-        // The end of the row: nothing to ask for.
-        if (!card) continue
-        await command(
-          dir > 0 ? 'next' : 'back',
-          { kind: 'page', dir, card },
-          () => page1(dir),
-        )
-        places.push((await now()).x)
-      }
-      // Two ahead and one back, before the first arrived.
-      if (by !== 'touch') {
-        const card = await outside(1)
-        if (card)
-          await command(
-            'burst',
-            { kind: 'page', dir: 1, card, to: places[1] },
-            async () => {
-              for (const dir of [1, 1, -1] as const) {
-                await page1(dir)
-                await sleep(BURST_MS - HOLD_MS)
-              }
-            },
-          )
-      }
-      // Up and down the page.
-      for (const dir of [1, -1, 1, -1] as const)
-        await command(
-          dir > 0 ? 'down' : 'up',
-          { kind: 'scroll', dir },
-          async () => {
-            if (by === 'keyboard') return key(dir > 0 ? 'ArrowDown' : 'ArrowUp')
-            const from = await middle()
-            if (by === 'touch')
-              return swipe(
-                cdp,
-                { ...from, y: from.y + dir * 60 },
-                { x: 0, y: dir * -120 },
-              )
-            await page.mouse.move(from.x, from.y)
-            return page.mouse.wheel(0, dir * 120)
-          },
-        )
-      if (by === 'keyboard') {
-        // From card to card: each has its ⋯ between it and the next.
-        for (const dir of [1, 1, 1, -1, -1] as const) {
-          const cards = await order()
-          const on = await row
-            .locator('li a:focus')
-            .evaluate((a) =>
-              (a as HTMLAnchorElement).pathname.split('/').at(-1)!,
-            )
-            .catch(() => cards[0]!)
-          const tab = dir > 0 ? 'Tab' : 'Shift+Tab'
-          await page.keyboard.press(tab)
-          await command(
-            'card',
-            { kind: 'focus', card: cards[cards.indexOf(on) + dir]! },
-            () => key(tab),
-          )
-        }
-      }
-      // A title off the first page, and back to it.
-      if ((await now()).x === places[0]) {
-        await page1(1)
-        await sleep(HOLD_MS)
-        await rest(page)
-      }
-      const wholeNow = await now()
-      const card = wholeNow.whole.at(by === 'touch' ? 0 : 2)!
-      const target = row.locator(`a[href^="/filme/${card}"]`)
-      const wanted = {
-        kind: 'title',
-        href: `/filme/${card} ${names.get(card)}`,
-      } as const
-      if (by === 'keyboard') await target.focus()
-      const kept = (await now()).x
-      await command('open', wanted, () => press(page, cdp, target, by))
-      await page.goBack({ waitUntil: 'commit' })
-      await page.waitForSelector('nav a[data-tab]')
-      await readiness(page)
-      const until = Date.now() + NEVER_MS
-      while ((await now()).x !== kept && Date.now() < until) await sleep(50)
-      const { samples } = await seen(page)
-      const drawn = samples.findIndex(({ whole }) => whole.length > 0)
-      const back = samples.findLastIndex(({ x }) => x !== kept) + 1
-      lines.push({
-        project: info.project.name,
-        build: process.env.E2E_SHELF_BUILD,
-        traced,
-        by,
-        name: 'return',
-        kept,
-        came: samples.at(-1)!.x,
-        // From the row's first frame to the one at its place, to stay.
-        after: samples[back] && samples[back].at - samples[drawn]!.at,
-      })
-      const clock = traced
-        ? await page.evaluate(
-            () =>
-              performance.timeOrigin +
-              performance.mark('command-clock').startTime,
-          )
-        : 0
-      if (traced) {
-        const trace = readTrace(
-          (
-            JSON.parse(String(await chrome.stopTracing())) as {
-              traceEvents: Parameters<typeof readTrace>[0]
-            }
-          ).traceEvents,
-          { name: 'command-clock', at: clock },
-        )
-        lines.push({
-          project: info.project.name,
-          build: process.env.E2E_SHELF_BUILD,
-          traced,
-          by,
-          name: 'trace',
-          start,
-          frames: trace.frames,
-          drawn: trace.drawn,
-        })
-      }
-      appendFileSync(
-        out,
-        lines.map((line) => JSON.stringify(line) + '\n').join(''),
+    for (const id of names.keys())
+      await Promise.all(
+        [92, 154, 185, 342].map((w) => shared.posters.draw(id, w)),
       )
-      await context.close()
-    }
-
+    const stage: NamedStage = { ...shared, names }
     for (let turn = 0; turn < launches; turn++)
-      for (const by of phone
-        ? (['touch'] as const)
-        : (['pointer', 'keyboard'] as const))
-        await launch(by)
+      for (const by of inputsOf(info.project.name === 'mobile'))
+        await launch(stage, by)
   },
 )
