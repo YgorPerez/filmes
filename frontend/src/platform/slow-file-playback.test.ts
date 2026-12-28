@@ -161,40 +161,46 @@ async function casa(
     waiting.delete(name)
   }
   const late = new Map<string, () => void>()
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
-    const url = new URL(input)
-    const real = url.host === 'api.real-debrid.com'
-    if (real || url.host === 'api.torbox.app') {
-      init.signal?.throwIfAborted()
-      const name = requestOf(url, init)
-      asked.push(name)
-      if (silent.has(name) || silent.has(name.split(' ')[0]!))
-        await wait(name, init.signal)
-      const ms = slow.get(name)
-      if (ms !== undefined) {
-        const answered = wait(name, init.signal)
-        setTimeout(late.get(name)!, ms)
-        await answered
-      }
-    }
-    if (url.host === 'vod.example')
-      return new Response(null, { headers: { 'content-type': 'video/mp4' } })
-    if (url.host === 'torrentio.test') {
-      const list = (await (await toRealDebrid(input, init)).json()) as {
-        streams: object[]
-      }
-      const direct = links.map((link) => ({
-        name: '1080p',
-        title: 'Filme Dublado',
-        url: link,
-      }))
-      return Response.json({ streams: [...list.streams, ...direct] })
-    }
-    return (real || url.host === 'cdn.example' ? toRealDebrid : toTorBox)(
-      input,
-      init,
-    )
-  })
+  /** Waits as `silent` and `slow` say. */
+  const debridWait = async (name: string, signal?: AbortSignal | null) => {
+    signal?.throwIfAborted()
+    asked.push(name)
+    if (silent.has(name) || silent.has(name.split(' ')[0]!))
+      await wait(name, signal)
+    const ms = slow.get(name)
+    if (ms === undefined) return
+    const answered = wait(name, signal)
+    setTimeout(late.get(name)!, ms)
+    await answered
+  }
+  const listing = async (reply: Response) => {
+    const { streams } = (await reply.json()) as { streams: object[] }
+    const direct = links.map((url) => ({
+      name: '1080p',
+      title: 'Filme Dublado',
+      url,
+    }))
+    return Response.json({ streams: [...streams, ...direct] })
+  }
+  type Fetch = (input: string, init: RequestInit) => Promise<Response>
+  const hosts: Record<string, Fetch> = {
+    'api.real-debrid.com': async (input, init) => {
+      await debridWait(requestOf(new URL(input), init), init.signal)
+      return toRealDebrid(input, init)
+    },
+    'api.torbox.app': async (input, init) => {
+      await debridWait(requestOf(new URL(input), init), init.signal)
+      return toTorBox(input, init)
+    },
+    'torrentio.test': async (input, init) =>
+      listing(await toRealDebrid(input, init)),
+    'cdn.example': toRealDebrid,
+    'vod.example': async () =>
+      new Response(null, { headers: { 'content-type': 'video/mp4' } }),
+  }
+  vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) =>
+    (hosts[new URL(input).host] ?? toTorBox)(input, init),
+  )
   type Answer = {
     url?: string
     error?: string

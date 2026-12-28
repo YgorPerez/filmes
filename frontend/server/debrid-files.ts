@@ -163,6 +163,22 @@ export async function addToCheck(
   }
 }
 
+/** The entry that an earlier request added, with what to do when it is gone;
+ * none when that request gave up and the service said nothing: this one goes
+ * on by itself (#4673). */
+async function joined(ref: string, active: Job, signal: AbortSignal) {
+  try {
+    return {
+      id: await active.id,
+      // Another play may have added it again already.
+      forget: () => void (jobs.get(ref) === active && jobs.delete(ref)),
+    }
+  } catch (error) {
+    if (!active.signal.aborted || signal.aborted) throw error
+    return undefined
+  }
+}
+
 /** The entry of a source added for a play, added once for all that ask. One
  * that an earlier request added comes with what to do when it is gone. */
 async function job(
@@ -178,18 +194,10 @@ async function job(
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
   if (active)
-    try {
-      return {
-        id: await active.id,
-        // Another play may have added it again already.
-        forget: () => void (jobs.get(ref) === active && jobs.delete(ref)),
-      }
-    } catch (error) {
-      // The request that sent it gave up, and the service said nothing: this
-      // one goes on by itself (#4673).
-      if (!active.signal.aborted || signal.aborted) throw error
-      return job(client, source, signal, fetches)
-    }
+    return (
+      (await joined(ref, active, signal)) ??
+      job(client, source, signal, fetches)
+    )
   if (jobs.size >= 1024) fail('provider_unavailable')
   const id = addOnce(client, source, signal, fetches)
   jobs.set(ref, { id, signal, expires: now + 3600000 })
