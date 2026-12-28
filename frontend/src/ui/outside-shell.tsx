@@ -14,11 +14,24 @@ type Props = ComponentProps<'a'> & {
   'data-route'?: boolean | string
   'data-back'?: boolean | string
   'data-reload'?: boolean | string
+  /** Its page is not read ahead: a tap opens something else. */
+  preload?: false
+}
+
+/** A title's card stays pressed until the router has its page, as the ones the
+ * browser opens do (`early-press-script.ts`). */
+function waitOnCard(link: Element, router: ReturnType<typeof useRouter>) {
+  if (!link.querySelector('.title-card')) return
+  link.setAttribute('data-going', '')
+  const stop = router.subscribe('onResolved', () => {
+    stop()
+    link.removeAttribute('data-going')
+  })
 }
 
 /** Use the browser for downloads, external links, and pages that reset their
  * local state on a new query. Standalone pieces also render outside a router. */
-export function AppLink(props: Props) {
+export function AppLink({ preload, ...props }: Props) {
   const router = useRouter({ warn: false })
   const { href, onClick, ...rest } = props
   if (
@@ -43,6 +56,7 @@ export function AppLink(props: Props) {
   return (
     <Link
       {...rest}
+      preload={preload}
       to={url.pathname}
       search={search}
       hash={url.hash.slice(1)}
@@ -57,6 +71,7 @@ export function AppLink(props: Props) {
           event.preventDefault()
           router.history.back()
         }
+        if (plainClick(event)) waitOnCard(event.currentTarget, router)
       }}
     />
   )
