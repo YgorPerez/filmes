@@ -12,10 +12,14 @@ import {
   FILES,
   FilmFirst,
   type FilmLook,
+  KeptFile,
   LIMIT_MS,
   SlowFileWatch,
 } from './slow-file.ts'
 import type { SourceDetail } from './source-details.ts'
+
+/** The film's file, and the list it is of. */
+type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
 
 /** What a play knows of its slow files. */
 export class SlowFiles {
@@ -24,15 +28,23 @@ export class SlowFiles {
   private changes = 0
   /** Those that only arrived too slowly: she may still ask for them. */
   readonly files = new Set<string>()
-  /** A file as slow as the film whose place none could take: it is not looked
-   * at again while the list is the same. */
-  kept?: string
+  /** The one none could take the place of. */
+  private kept?: KeptFile
   /** The quality a slow file took the play down to: nothing goes above it by
    * itself, unless nothing else plays. */
   lowered?: number
 
-  mayLeave(file: string | undefined) {
-    return file !== undefined && file !== this.kept && this.changes < CHANGES
+  mayLeave({ fileId, sourceDetails = [] }: Playing) {
+    return (
+      fileId !== undefined &&
+      this.changes < CHANGES &&
+      !this.kept?.stays(fileId, sourceDetails)
+    )
+  }
+
+  /** No other took the place of the film's file. */
+  keeps({ fileId, sourceDetails = [] }: Playing) {
+    if (fileId) this.kept = new KeptFile(fileId, sourceDetails)
   }
 
   isHigher({ resolution = 0 }: Pick<SourceDetail, 'resolution'>) {

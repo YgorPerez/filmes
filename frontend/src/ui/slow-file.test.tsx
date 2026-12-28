@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
+import { playingNow } from '@filmes/finder/failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -321,6 +322,56 @@ it('a film that breaks meanwhile waits for the file on its way', async () => {
   expect(current()).toBe('b')
   expect(asked).toHaveLength(1)
   expect(player().recovering).toBe('')
+})
+
+it('a film that stands completely still does not wait for the file on its way', async () => {
+  files = many()
+  const { player, runs, rates, reel, beside, file: current } = await playing()
+  // None opens, and each has its twenty seconds.
+  for (const letter of 'bcdef') rates[letter] = 0
+  await runs(12)
+  expect(beside()).toBe('b')
+  reel().breaks()
+  let stood = 0
+  while (stood < 60 && !player().recovering)
+    stood += await runs(1).then(() => 1)
+  expect(stood).toBeLessThan(40)
+  expect(player().recovering).toBe(
+    'Sem progresso. Tentando a mesma fonte novamente.',
+  )
+  expect(beside()).toBeUndefined()
+  expect(current()).toBe('a')
+})
+
+it('a file that stayed gives way to one that joins the list', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const { player, runs, reel, rates, file: current } = await playing(0.8, 12)
+  rates.b = 0.4
+  await runs(40)
+  expect(current()).toBe('a')
+  // An addon that was late: the list comes again, with its file.
+  files.push(file(4, 'd', 1080))
+  await act(async () => void player().chooseQuality(1080))
+  await pass()
+  reel().end = reel().at + 12
+  await runs(20)
+  expect(current()).toBe('d')
+  expect(
+    asked.filter(({ expectedFile }) => expectedFile === id('b')),
+  ).toHaveLength(1)
+})
+
+it('why a file did not take the place of the slow one is in the report', async () => {
+  const { player, runs, rates, beside } = await playing()
+  rates.b = 0
+  await runs(12)
+  expect(beside()).toBe('b')
+  await act(async () => player().replacement!.check())
+  await pass()
+  const [{ steps = [] }] = playingNow()!
+  expect(
+    steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : [])),
+  ).toEqual(['found', 'unplayable'])
 })
 
 it('goes back up only when no other film in her language is left', async () => {

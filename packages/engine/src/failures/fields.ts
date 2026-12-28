@@ -263,6 +263,8 @@ const CODES: Readonly<Record<string, readonly RegExp[]>> = {
     // Cinemas: the seat maps, the address search and the browser's own number
     // for a place it did not find.
     /^(?:cinema_seats_(?:network|failed)|photon_(?:\d{3}|timeout|network|response)|geolocation_\d)$/,
+    // A list file she picked to import.
+    /^(?:picker|file|anime_(?:json|json_syntax|gzip|xml|large|entities|empty))$/,
   ],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],

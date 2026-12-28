@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { MANY_TITLES } from '../../../../packages/finder/story-other-titles'
 import { MANY_VIDEOS } from '../../../../packages/finder/story-other-videos'
+import { partsOver } from '../../../../packages/finder/story-parts'
 import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
 import { releasesQuery } from '../film-releases-query'
 import { OUTSIDE } from '../outside-reviews.fixture'
@@ -11,6 +12,7 @@ import { otherTitlesQuery } from '../other-titles-query'
 import { otherVideosQuery } from '../other-videos-query'
 import { galleryQuery } from '../gallery-pages'
 import type { GallerySearch } from '#/content/gallery-search'
+import { showPartsQuery } from '../show-parts-query'
 import { NEWS } from '../title-news.fixture'
 import { newsQuery } from '../title-news-query'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
@@ -102,6 +104,27 @@ export const withSimilar = ({ id, viewer }: FilmPage, themes = THEMES) =>
           listed(films.filter((card) => card.id !== id)),
         )
     })
+    return <Story />
+  }
+
+/** A decorator: the parts of `page` are read already (#4189). */
+export const withParts = (
+  { id, seasons, viewer }: FilmPage,
+  cuts: Parameters<typeof partsOver>[1],
+) =>
+  function Parts(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(showPartsQuery(id, viewer!.person).queryKey, {
+        show: id,
+        parts: partsOver(seasons, cuts).map((part) => ({
+          ...part,
+          name: null,
+          format: 'TV',
+          ids: {},
+        })),
+      }),
+    )
     return <Story />
   }
 

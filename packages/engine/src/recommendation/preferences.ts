@@ -53,6 +53,7 @@ import { join } from 'node:path'
 import { text, num } from '../sqlite/row.ts'
 import { integerText, tmdbKeywordText } from '../evidence/wording.ts'
 import { cachedRead } from '../runtime/Run.ts'
+import { aniListTags } from '../sources/AniList.ts'
 
 // Aclamado ↔ Tanto faz (#1007, map #985): how much the film's acclaim weighs. The step's number multiplies the
 // film's own bonuses for acclaim, the film lines of the signals marked `acclaim` (IMDb rating) and the critics' score: ×2 at the Aclamado end, ×1 at the default, ×0 at Tanto faz. It only reorders: the
@@ -388,7 +389,13 @@ export const candidatesJson = (round: Round): string => {
 // has one; a tag the file hides is left out, and so is a TMDB keyword with no label.
 
 /** Where a Tag was found. */
-export type TagSource = 'genome' | 'movielens' | 'tmdb' | 'wikidata' | 'imdb'
+export type TagSource =
+  | 'anilist'
+  | 'genome'
+  | 'movielens'
+  | 'tmdb'
+  | 'wikidata'
+  | 'imdb'
 
 export interface Tag {
   /** The name as a source has it: the Tag Genome's, else MovieLens's, the
@@ -408,6 +415,8 @@ export interface Tag {
 
 /** A Tag as the search gives it. */
 export interface TagMatch {
+  /** Present when the name is only usable in this browse filter. */
+  readonly filter?: 'animeTags'
   readonly name: string
   readonly label: string | null
   readonly sources: ReadonlyArray<TagSource>
@@ -419,6 +428,7 @@ export interface TagSearch {
 }
 
 export interface TagSearchRequest {
+  readonly recommendation?: boolean
   readonly query: string
   /** At most this many; `TAG_SEARCH_LIMIT` when absent. */
   readonly limit?: number
@@ -530,7 +540,10 @@ const sourcesOf = (tag: Tag): ReadonlyArray<TagSource> => [
 
 /** How well a Tag's name or label answers the query: 0 the whole name, 1
  * its start, 2 any word's start, 3 anywhere; undefined, not at all. */
-const rankOf = (tag: Tag, query: string): number | undefined => {
+const rankOf = (
+  tag: Pick<Tag, 'name' | 'label'>,
+  query: string,
+): number | undefined => {
   const ranks = [tag.name, ...(tag.label === null ? [] : [tag.label])].map(
     (name): number | undefined => {
       const key = searchKey(name)
@@ -565,9 +578,7 @@ export const tagMatch = (tag: Tag): TagMatch => ({
 
 /** `searchTags`: the Tags whose English name or pt-BR label has the query,
  * accent- and case-insensitive; the whole name first, then its start. */
-export const searchTags = (
-  request: TagSearchRequest,
-): Effect.Effect<TagSearch, EngineError | SqliteError, Sqlite | Environment> =>
+export const searchTags = (request: TagSearchRequest) =>
   Effect.gen(function* () {
     const query = pyStrip(request.query)
     const key = searchKey(query)
@@ -583,7 +594,31 @@ export const searchTags = (
         `o limite da busca de tags vai de 1 a ${TAG_SEARCH_LIMIT_MAX}`,
       )
     const found = yield* (yield* Sqlite).read((db) => tagsNamed(db, key))
-    return { query, tags: found.slice(0, limit).map(tagMatch) }
+    const extra = request.recommendation ? [] : yield* aniListTags
+    if (!extra.length)
+      return { query, tags: found.slice(0, limit).map(tagMatch) }
+    const matches = new Map(
+      found.map((tag) => [searchKey(tag.name), tagMatch(tag)]),
+    )
+    for (const tag of extra) {
+      if (rankOf(tag, key) === undefined) continue
+      const name = searchKey(tag.name)
+      const known = matches.get(name)
+      if (!known)
+        matches.set(name, { ...tag, sources: ['anilist'], filter: 'animeTags' })
+      else if (!known.sources.includes('anilist'))
+        matches.set(name, { ...known, sources: [...known.sources, 'anilist'] })
+    }
+    const tags = [...matches.values()]
+      .map((tag) => ({ tag, rank: rankOf(tag, key)! }))
+      .sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          (a.tag.name < b.tag.name ? -1 : a.tag.name > b.tag.name ? 1 : 0),
+      )
+      .slice(0, limit)
+      .map(({ tag }) => tag)
+    return { query, tags } satisfies TagSearch
   })
 
 /** The Tags asked for, by English name or pt-BR label, each once in the

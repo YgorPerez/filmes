@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { serviceNames } from '../sources/service-ids.ts'
 import { DatabasePool } from '../sqlite/pool.ts'
 
 // The error a person can see: a code from a closed list and a PT-BR message. It replaces the Python
@@ -86,6 +87,14 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * not her own, a Lista too long, a Seguir, a Curtida, a Comentário público
  * and Moderação have them. */
 const ERROR_REASONS = [
+  'anime_json',
+  'anime_scale',
+  'anime_xml',
+  'anime_gzip',
+  'anime_large',
+  'anime_entities',
+  'anime_empty',
+  'anime_manga',
   'profile_locked',
   // It takes her own sign-in, and someone else opened her profile (#3676,
   // `invalid_usage`).
@@ -117,10 +126,13 @@ const ERROR_REASONS = [
   // Reading a Pessoa's Trakt (#269): no Trakt user by that name
   // (`invalid_usage`), a profile Trakt keeps private (`source_unavailable`),
   // a Pessoa with neither a connection nor a username (`invalid_usage`), a
-  // server with no Trakt client id (`source_unavailable`).
+  // server with no Trakt client id (`source_unavailable`), an account that
+  // lost too much of her list at once, which waits for her answer
+  // (`trakt_stopped`, #4232, `source_unavailable`).
   'trakt_user_missing',
   'trakt_private',
   'trakt_not_linked',
+  'trakt_stopped',
   // Trakt gave part of a list, so nothing was sent on it (#4779).
   'trakt_partial',
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
@@ -617,6 +629,7 @@ export const SOURCE_KEY_VARIABLES = [
   'FILMES_OMDB_CHAVE',
   'FILMES_DDD_CHAVE',
   'FILMES_TMDB_CHAVE',
+  'FILMES_ANNICT_CHAVE',
   'FILMES_GUARDIAN_CHAVE',
 ] as const
 
@@ -645,6 +658,8 @@ export type ConfigName =
   | 'official_languages'
   | 'origins'
   | 'other_releases'
+  | 'anime_ids'
+  | 'anime_filler'
   | 'saga_labels'
 
 const LocalToml = Schema.Struct({
@@ -732,6 +747,12 @@ export interface EnvironmentShape {
   /** `weights.toml`, decoded. */
   readonly weights: Weights
   /** The on-demand sources' API keys that are set. */
+  /** FILMES_ANIMETHEMES=off skips even cached songs on title pages. */
+  readonly animeThemes: boolean
+  readonly animeClients: {
+    mal: Redacted.Redacted<string> | undefined
+    simkl: Redacted.Redacted<string> | undefined
+  }
   readonly sourceKeys: Readonly<
     Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
   >
@@ -947,12 +968,22 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const dataKey = get('FILMES_DATA_KEY')
   const usersPool = new DatabasePool()
   yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
+  const off = serviceNames(get('FILMES_CONNECTIONS_OFF'))
+  const client = (service: string, variable: string) => {
+    const id = get(variable)
+    return id && !off.includes(service) ? Redacted.make(id) : undefined
+  }
   return Environment.of({
+    animeClients: {
+      mal: client('myanimelist', 'FILMES_MAL_CLIENT_ID'),
+      simkl: client('simkl', 'FILMES_SIMKL_CLIENT_ID'),
+    },
     usersPool,
     config,
     paths,
     weights,
     sourceKeys: readSourceKeys(get),
+    animeThemes: get('FILMES_ANIMETHEMES') !== 'off',
     debridKey:
       get('FILMES_DEBRID_CHAVE') === undefined
         ? undefined

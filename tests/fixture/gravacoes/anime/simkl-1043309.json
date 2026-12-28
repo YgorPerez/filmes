@@ -1,0 +1,6 @@
+{
+  "ids": { "simkl": 1043309, "slug": "kimetsu-no-yaiba-kyoudai-no-kizuna" },
+  "relations": [
+    { "relation_type": "full story", "ids": { "simkl": 933500 } }
+  ]
+}

@@ -1,9 +1,17 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  TITAN,
+  TITAN_SEASONS,
+  useAnime,
+} from '../../../packages/engine/test/anime-shows.ts'
 import { homeRows } from './shelf-context'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   accountShelves,
   addHouseholdMember,
   browseCatalog,
+  childBirthYearSet,
   type Engine,
   makeEngine,
   personCreate,
@@ -11,6 +19,7 @@ import {
   refreshReleases,
   releases,
   setupGuide,
+  watchlistAdd,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
@@ -377,4 +386,90 @@ test('a duplicate release keeps its own extras and the first prediction', async 
   expect(shelves.map((row) => row.films[0])).toMatchObject(
     [0, 1, 2].map((index) => ({ index, predicted })),
   )
+})
+
+test('only the follower gets the next broadcast, on the card of the show', async () => {
+  const fixture = withRecordings(useFixture())
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, FILMES_HOJE: '2026-11-18' },
+  })
+  await afterDailyRead(engine)
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const person = 'bruno'
+  const film = 'tt9408201'
+  const upcoming = async () =>
+    (await appHomeShelves(person)).shelves.find(
+      (row) => row.title === 'Próximos episódios',
+    )
+  expect(await upcoming()).toBeUndefined()
+  const added = await engine.run(watchlistAdd({ person, film }), {
+    owner: person,
+  })
+  expect(added.exitCode).toBe(0)
+  const row = await upcoming()
+  expect(row).toMatchObject({
+    films: [
+      {
+        id: film,
+        kind: 'show',
+        airing: { date: '2026-11-19', season: 1, number: 2, airsAt: null },
+      },
+    ],
+  })
+  const deviceRow = async (attendees: string[]) => {
+    const response = await api('prateleiras', deviceToken, {
+      person,
+      attendees,
+      timeZone: 'America/Sao_Paulo',
+    })
+    expect(response.status).toBe(200)
+    const { shelves } = (await response.json()) as { shelves: ShelfView[] }
+    return shelves.find((shelf) => shelf.key === 'episodes')
+  }
+  expect(await deviceRow([person])).toEqual(row)
+  const child = childBirthYearSet({ person: 'teo', birthYear: 2018 })
+  expect((await engine.run(child, { owner: person })).exitCode).toBe(0)
+  expect(await deviceRow([person, 'teo'])).toBeUndefined()
+})
+
+test('the seventh evening in Manaus is already day eight in São Paulo', async () => {
+  const { fixture, vars, recordings, add, update } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  writeFileSync(
+    join(recordings, 'anime', 'calendar-2026-11.json'),
+    JSON.stringify({
+      calendar: [
+        {
+          simkl_id: 931899,
+          date: '2026-11-27T03:30:00Z',
+          has_time: true,
+          episode: { episode: 1 },
+        },
+      ],
+      metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+    }),
+  )
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...vars, FILMES_SIMKL_CLIENT_ID: 'test' },
+  })
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-27T14:00Z'))
+  const person = 'bruno'
+  await engine.run(watchlistAdd({ person, film: TITAN }), { owner: person })
+  const row = (page: { shelves: readonly ShelfView[] }) =>
+    page.shelves.find((shelf) => shelf.key === 'episodes')
+  const zone = 'America/Manaus'
+  const expected = { films: [{ id: TITAN, airing: { date: '2026-11-26' } }] }
+  expect(row(await appHomeShelves(person, zone))).toMatchObject(expected)
+  expect(row(await appHomeShelves(person, 'America/Sao_Paulo'))).toBeUndefined()
+  const response = await api('prateleiras', deviceToken, {
+    person,
+    timeZone: zone,
+  })
+  expect(
+    row((await response.json()) as { shelves: ShelfView[] }),
+  ).toMatchObject(expected)
 })

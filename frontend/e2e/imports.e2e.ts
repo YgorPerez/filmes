@@ -383,6 +383,25 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
 
   await openSource(page, 'Outro site ou planilha')
   const form = page.getByRole('form', { name: 'Outro CSV' })
+  await expect(async () => {
+    await form.locator('input[type=file]').setInputFiles({
+      name: 'lista.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        JSON.stringify({
+          lists: [{ series_id: 123, series_type: 0, status: 2 }],
+          messages: ['private'],
+        }),
+      ),
+    })
+    await expect(form.getByText('Esse arquivo não é um CSV.')).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await expect(form.getByRole('combobox')).toHaveCount(0)
+  await expect(form.getByRole('button', { name: 'Ver a prévia' })).toHaveCount(
+    0,
+  )
   const file = {
     name: 'planilha.csv',
     mimeType: 'text/csv',
@@ -429,20 +448,40 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
   await loginAsBruno(page)
   await page.goto('/importar/sara')
 
+  const backup: unknown = JSON.parse(
+    readFileSync(join(FIXTURE, 'simkl/SimklBackup.json'), 'utf8'),
+  )
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup))
+    throw new Error('Invalid Simkl fixture')
+
   await upload(
     page,
     'SimklBackup.zip',
     zipOf([
       [
         'SimklBackup.json',
-        readFileSync(join(FIXTURE, 'simkl/SimklBackup.json')),
+        JSON.stringify({
+          ...backup,
+          shows: [
+            {
+              show: { ids: { imdb: 'tt9050701' } },
+              user_rating: 8,
+              seasons: [
+                {
+                  number: 1,
+                  episodes: [{ number: 1, watched_at: '2026-11-03T14:00:00Z' }],
+                },
+              ],
+            },
+          ],
+        }),
       ],
     ]),
     'application/zip',
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do Finder não tem\.$/,
+    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do Finder não tem\. Séries de TV: entraram .* e 1 episódio\./,
   )
   await expect(section(page, RESULTS)).toContainText(
     'Simkl: 3 Notas, 2 Já vistos sem Nota e 1 filme na watchlist',
@@ -662,4 +701,69 @@ test('Importar records a saga, and then shows its films as already seen', async 
       .getByRole('dialog', { name: 'Trilogia do Cais' })
       .getByRole('button', { name: /, já visto$/u }),
   ).toHaveCount(4)
+})
+
+test('a Pessoa previews an anime list before bringing it in', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1200 })
+  await addPerson('Ami')
+  await loginAsBruno(page)
+  await page.goto('/importar/ami')
+  await openSource(page, 'Outro site ou planilha')
+  const input = page.getByLabel('Lista de anime', { exact: true })
+  await input.setInputFiles({
+    name: 'kitsu-private-anime.xml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>7654321</series_animedb_id><my_status>Dropped</my_status></anime><manga><manga_title>private</manga_title></manga></myanimelist>',
+    ),
+  })
+  await page.getByRole('button', { name: 'Ver prévia da lista' }).click()
+  await expect(page.getByText('Prévia · Nada foi salvo')).toBeVisible()
+  await expect(page.getByText(/Mangás ignorados: 1/)).toBeVisible()
+  await expect(page.getByText(/private/)).toHaveCount(0)
+  if (process.env.E2E_SCREENSHOTS)
+    await page
+      .locator('#outros')
+      .locator('../..')
+      .screenshot({
+        path: join(process.env.E2E_SCREENSHOTS, 'lane7-after.png'),
+      })
+  await page.getByRole('button', { name: 'Confirmar importação' }).click()
+  await expect(page.getByText('Lista importada')).toBeVisible()
+  await input.setInputFiles({
+    name: 'private.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        lists: [{ series_type: 0, series_id: 912378, status: 2, score: 4 }],
+        messages: ['private'],
+      }),
+    ),
+  })
+  await page.getByRole('button', { name: 'Ver prévia da lista' }).click()
+  const scale = page.getByRole('button', { name: '5 pontos' })
+  await expect(scale).toBeVisible()
+  if (process.env.E2E_SCREENSHOTS)
+    await page
+      .locator('#outros')
+      .locator('../..')
+      .screenshot({
+        path: join(process.env.E2E_SCREENSHOTS, 'anilist-scale.png'),
+      })
+  await scale.click()
+  await expect(page.getByText('Prévia · Nada foi salvo')).toBeVisible()
+  await expect(page.getByText(/private/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Confirmar importação' }).click()
+  await expect(page.getByText('Lista importada')).toBeVisible()
+  if (process.env.E2E_SCREENSHOTS) {
+    await page.goto('/privacidade')
+    await page
+      .locator('p')
+      .filter({ hasText: 'guardamos o arquivo enviado' })
+      .screenshot({
+        path: join(process.env.E2E_SCREENSHOTS, 'lane7-privacy-after.png'),
+      })
+  }
 })

@@ -2,6 +2,7 @@
 // series with their page as the server builds it (title-page.ts), the
 // seasons of the series, Início's shelves, and clients that answer from
 // memory, with no server.
+import type { ShowState } from './show-state'
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
 import face from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
@@ -16,7 +17,7 @@ import { MANY_VIDEOS } from './story-other-videos'
 import { MANY_RELEASES } from './story-releases'
 import { SAGAS_OF_FAROL } from './story-sagas'
 import { STUDIO_LOGOS } from './story-studios'
-import type { TitlePage, TitleWriteupView } from './title-page'
+import type { TitleActionDone, TitlePage, TitleWriteupView } from './title-page'
 import { REASONS, type ReasonLine } from './title-reasons'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { WriteupsReader } from './title-writeups'
@@ -50,6 +51,7 @@ export const ANA: Profile = {
 export const FILM: Film = {
   ...farol,
   originalTitle: 'The Sand Lighthouse',
+  secondTitle: 'Suna no Tōdai',
   backdrop,
   genres: ['Drama', 'Mistério'],
   synopsis:
@@ -590,6 +592,15 @@ export const titleClient = (page: TitlePage) => ({
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
+  showState: async (
+    _person: string,
+    _film: string,
+    state: ShowState | null,
+  ): Promise<TitleActionDone> => ({
+    notice: '',
+    page: { ...page, you: page.you && { ...page.you, showState: state } },
+  }),
+  createList: async () => 'a1b2c3d4e5',
 })
 
 const outsideReview = (

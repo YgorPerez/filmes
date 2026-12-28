@@ -304,7 +304,7 @@ export class Viewing {
     return first === 'original' ? this._found!.converts.original[0] : first
   }
   /** Another file takes the place of a slow one, at the same point. */
-  private _takeOver({ file, probe }: SlowReady, told?: string) {
+  private _takeOver({ file, probe }: SlowReady, told: string) {
     const { position } = this.now()
     const mine = ++this._turn
     this._proof.spoil()
@@ -318,7 +318,7 @@ export class Viewing {
       context: CONTEXT,
       stages: { slow: Math.round(performance.now() - this._beganAt) },
     })
-    if (told) this._notify(told)
+    this._notify(told)
     void this._begin()
   }
 
@@ -369,7 +369,8 @@ export class Viewing {
       this._listed,
       this._choice,
       this._spoken,
-      this._tastes,
+      // Only a title known to be an anime follows that preference (#4207).
+      { ...this._tastes, animeAudio: undefined },
       ({ language, match }) => ({ language, origin: match }),
     )
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)

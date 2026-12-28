@@ -109,9 +109,9 @@ export function tvTitleSearch(
     const films = await initial
     return chars.length
       ? films.filter((card) =>
-          searchable(card.title + ' ' + (card.originalTitle ?? '')).includes(
-            chars[0],
-          ),
+          searchable(
+            [card.title, card.secondTitle, card.originalTitle].join(' '),
+          ).includes(chars[0]),
         )
       : films
   }
@@ -140,7 +140,11 @@ export function searchRequest<T extends object>(screen: T, input: Search) {
   return {
     pending,
     finish<U>(this: void, current: U, result: Search): U {
-      return waiting(current) ? ({ ...current, search: result } as U) : current
+      if (!waiting(current)) return current
+      // Lista can finish behind an open calendar or its title sheet.
+      const { calendar, broadcast } = current.search
+      const search = calendar ? { ...result, calendar, broadcast } : result
+      return { ...current, search } as U
     },
   }
 }

@@ -8,7 +8,12 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { isShownSql } from '../catalog/shown-entry.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
-import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
+import {
+  type SecondTitle,
+  titlesSql,
+  secondOf,
+  portugueseLabelSql,
+} from '../catalog/title.ts'
 import { animeSql, titleKindSql } from '../catalog/title-kind.ts'
 import type { RankingTuning } from './sections/index.ts'
 import { casefold } from '../compat/text.ts'
@@ -219,7 +224,7 @@ export const asJson = (films: ReadonlyArray<string>): string =>
 // Each progress item keeps its full counts. Read the display titles of just the two previews, in one batch for the
 // whole section (#1693).
 
-interface ProgressFilm {
+interface ProgressFilm extends SecondTitle {
   readonly filmId: string
   /** Null for a film the Catálogo no longer has. */
   readonly title: string | null
@@ -251,7 +256,7 @@ const withProgress = <A>(
       ids.length === 0
         ? []
         : yield* db.all(
-            `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
+            `SELECT f.id, ${titlesSql('f')}, f.ano
      FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?))`,
             asJson(ids),
           )
@@ -266,6 +271,7 @@ const withProgress = <A>(
           filmId,
           seen: watched.has(filmId),
           title: row ? text(row, 'titulo') : null,
+          ...(row && secondOf(row)),
           year: row ? numOrNull(row, 'ano') : null,
         }
       }),
@@ -598,7 +604,7 @@ export const filmListsProgress = (
 
 const FILM_SERIES = 'Q24856'
 
-interface SeriesFilm {
+interface SeriesFilm extends SecondTitle {
   readonly filmId: string
   readonly title: string
   readonly year: number | null
@@ -624,7 +630,7 @@ const SERIES = `
 SELECT DISTINCT a.entidade_id AS serie,
        CASE WHEN ${portugueseLabelSql('e')}
             THEN COALESCE(NULLIF(r.pt_br, ''), NULLIF(r.pt, ''), e.rotulo) END AS rotulo,
-       a.filme_id, ${displayTitleSql('f')} AS titulo, f.ano,
+       a.filme_id, ${titlesSql('f')}, f.ano,
        a.filme_id IN (SELECT value FROM json_each(?1)) AS visto
 FROM arestas a
 JOIN filmes f ON f.id = a.filme_id
@@ -697,6 +703,7 @@ export const startedSeries = (db: Connection, films: ReadonlyArray<string>) =>
       found.push({
         filmId: text(row, 'filme_id'),
         title: text(row, 'titulo'),
+        ...secondOf(row),
         year: numOrNull(row, 'ano'),
       })
       series.set(key, entry)
@@ -716,7 +723,7 @@ export const seriesProgress = (
 /** The titles in the JSON list `?2` as the page draws them, with the Nota
  * of `rating`, which reads the Pessoa from `?1`. */
 export const titleRowsSql = (rating: string) => `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min,
+SELECT f.id, ${titlesSql('f')}, f.ano, f.duracao_min,
        f.nota_imdb, ${titleKindSql('f')}, ${rating} AS nota
 FROM json_each(?2) j JOIN filmes f ON f.id = j.value
 `

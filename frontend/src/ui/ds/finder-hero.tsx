@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { heroAction, HERO_LIST, titleFacts } from '@filmes/finder/title-facts'
 import type { TrailerDevice } from '@filmes/finder/home'
 import { lazy, Suspense, useState, useTransition } from 'react'
@@ -256,7 +257,7 @@ function HeroWords({ title, film }: { title: string; film: HomeFilm }) {
           film.title.length <= 40 && 'min-[900px]:text-display-wide',
         )}
       >
-        {film.title}
+        {titleLine(film)}
       </h2>
       {line && <p className="text-body-m text-fg">{line}</p>}
       {film.synopsis && (

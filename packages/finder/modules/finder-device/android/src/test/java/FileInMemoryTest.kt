@@ -19,6 +19,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
@@ -45,6 +46,7 @@ class FileInMemoryTest {
     private var said: Result<FileTrial.Ready>? = null
     private var plays: () -> FilmPlace? = { FilmPlace(5_000, moving = false) }
     private var waiting: FileInMemory? = null
+    private val clock = FilmClock()
 
     private val Player.reads get() = currentMediaItem?.localConfiguration?.uri.toString()
 
@@ -73,6 +75,8 @@ class FileInMemoryTest {
         val end = System.currentTimeMillis() + ms
         while (!what() && System.currentTimeMillis() < end) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            clock.passed()
+            // The real player reads on threads of its own.
             Thread.sleep(5)
         }
         return what()
@@ -111,6 +115,19 @@ class FileInMemoryTest {
         assertEquals("https://fixture.test/next.mkv", player.reads)
         assertEquals(5_000L, player.currentPosition)
         assertTrue("$held ms", held >= 4_000)
+    }
+
+    /** The lines and the fonts are each file's own, and the player is the same. */
+    @Test fun theDrawnSubtitlesAreThoseOfTheFileItGoesOnWith() {
+        plays = { FilmPlace(1_000, moving = false) }
+        open("https://fixture.test/styled.mkv", from = DataSource.Factory { ByteArrayDataSource(File("../../../../../frontend/e2e/styled.mkv").readBytes()) })
+        answer().goesOn(1_000)
+        assertNull(playback.overlay)
+        val drawn = player.currentTracks.groups.single { it.type == C.TRACK_TYPE_TEXT }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(drawn.mediaTrackGroup, 0)).build()
+        until("they are drawn") { playback.overlay != null }
+        assertEquals(setOf("square.ttf"), playback.file!!.styled!!.fonts.keys.toSet())
     }
 
     /** The host is asked once for the seconds held, though the player took them from another place than they began. */
@@ -259,7 +276,7 @@ class FileInMemoryTest {
                 private var given = 0
                 override fun open(spec: DataSpec) = real.open(spec).also { began = SystemClock.elapsedRealtime(); given = if (spec.position == 0L) -1_500 else 0 }
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                    while (given >= 100 + (SystemClock.elapsedRealtime() - began) * film.size * 6 / 10 / 30_000) Thread.sleep(2)
+                    clock.until { given < 100 + (SystemClock.elapsedRealtime() - began) * film.size * 6 / 10 / 30_000 }
                     return real.read(buffer, offset, minOf(length, 100)).also { given += it }
                 }
             }
@@ -288,7 +305,7 @@ class FileInMemoryTest {
             val real = ByteArrayDataSource(subtitleInTheIndex())
             object : DataSource by real {
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                    while (given.get() >= 1_500 + (SystemClock.elapsedRealtime() - began) / 10) Thread.sleep(2)
+                    clock.until { given.get() < 1_500 + (SystemClock.elapsedRealtime() - began) / 10 }
                     return real.read(buffer, offset, minOf(length, 100)).also { given.addAndGet(it) }
                 }
             }

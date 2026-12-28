@@ -7,7 +7,6 @@ import {
   SUBTITLE_PRESETS,
   TINT_CONTROLS,
   appearanceOf,
-  assStyle,
   colourOf,
   cueData,
   lookControls,
@@ -131,46 +130,9 @@ void test('Personalizar has the controls and the ready colours of the table, and
     )
 })
 
-const fileStyle = {
-  Name: 'Default',
-  FontName: 'Papyrus',
-  FontSize: 40,
-  PrimaryColour: 0x00ff0000,
-  OutlineColour: 0x00000000,
-  BackColour: 0x00000080,
-  BorderStyle: 1,
-  Outline: 2,
-  Shadow: 1,
-  MarginV: 20,
-}
-
-void test('a plain cue and an ASS one are drawn in the look, Padrão too', () => {
-  for (const { look: drawn, cue, ass } of golden.drawn) {
+void test('a cue is drawn in the look', () => {
+  for (const { look: drawn, cue } of golden.drawn)
     assert.deepEqual(cueData(look(drawn)), cue)
-    const { Name, ...style } = assStyle(look(drawn), fileStyle, 720)
-    assert.equal(Name, 'Default')
-    const hex = (colour: number) =>
-      colour.toString(16).toUpperCase().padStart(8, '0')
-    assert.deepEqual(
-      {
-        ...style,
-        PrimaryColour: hex(style.PrimaryColour),
-        OutlineColour: hex(style.OutlineColour),
-        BackColour: hex(style.BackColour),
-      },
-      ass,
-    )
-  }
-})
-
-void test('an ASS line at the greatest height leaves room for three rows of the largest size', () => {
-  const highest = assStyle(
-    look({ subtitlePosition: '80%', subtitleScale: 200 }),
-    fileStyle,
-    720,
-  )
-  assert.ok(highest.MarginV + 3 * highest.FontSize <= 720)
-  assert.ok(highest.MarginV > 720 / 2)
 })
 
 void test('every ready style and ready colour is read on a light and on a dark scene; a look that is not, says so', () => {

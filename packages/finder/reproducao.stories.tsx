@@ -3,6 +3,7 @@ import type { AccountPage } from './administration'
 import { LanguageOrder } from './language-order'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
+import { find } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { onTv } from './story-press'
 import { framed, phone, tv } from './story-rooms'
@@ -74,8 +75,13 @@ function account(wait = 0, look: Partial<typeof ANA.playback> = {}) {
     if (command.action === 'playback') {
       const playback = command.profile as typeof ANA.playback
       saves.push(playback)
-      kept = { ...ANA, playback }
+      kept = { ...kept, playback }
     }
+    if (command.action === 'titleNames' && command.person === kept.person)
+      kept = {
+        ...kept,
+        titleNames: command.titleNames as typeof ANA.titleNames,
+      }
     // A new answer each time, as the server's.
     return { ...kept }
   }
@@ -130,6 +136,7 @@ const page = (
     await canvas.findByText(
       section === 'playback' ? 'Episódios' : 'Privacidade',
     )
+    if (section === 'profile') canvas.getByText('Nome principal')
   },
 })
 
@@ -182,6 +189,25 @@ const ordered = (television: boolean) => {
 
 export const PhoneLanguages = ordered(false)
 export const TVLanguages = ordered(true)
+const names = (television: boolean) => {
+  const profile = page('profile', television)
+  return {
+    ...profile,
+    play: async (play: Play) => {
+      await profile.play(play)
+      const { canvas, userEvent } = play
+      await userEvent.click(canvas.getByText('Brasileiro'))
+      await userEvent.click(await find('[dir="auto"]', 'Romaji'))
+      await canvas.findByText('Romaji')
+      await userEvent.click(canvas.getByText('Automático'))
+      await userEvent.click(await find('[dir="auto"]', 'Nenhum'))
+      await canvas.findByText('Nenhum')
+      canvas.getByText('Romaji')
+    },
+  }
+}
+export const PhoneNames = names(false)
+export const TVNames = names(true)
 
 function FourLanguages() {
   const [list, setList] = useState(['original', 'pt-BR', 'en', 'de'])
@@ -420,6 +446,36 @@ const customized = (television: boolean) => {
 
 export const PhoneCustomize = customized(false)
 export const TVCustomize = customized(true)
+
+const spoilers = (television: boolean) => {
+  const playback = page('playback', television)
+  return {
+    ...playback,
+    play: async (play: Play) => {
+      await playback.play(play)
+      const control = play.canvas
+        .getByText('Ocultar spoilers de episódios que ainda não vi')
+        .closest('[role=switch]')!
+      expect(
+        'off by default',
+        control
+          .querySelector('[aria-checked]')
+          ?.getAttribute('aria-checked') === 'false',
+      )
+      await play.userEvent.click(control)
+      expect(
+        'on after pressing',
+        control
+          .querySelector('[aria-checked]')
+          ?.getAttribute('aria-checked') === 'true',
+      )
+      control.scrollIntoView({ block: 'center' })
+    },
+  }
+}
+
+export const PhoneSpoilers = spoilers(false)
+export const TVSpoilers = spoilers(true)
 
 /** The largest line at the greatest height stays whole inside the preview, on
  * the page and in Personalizar (#3936). */

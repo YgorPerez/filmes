@@ -5,9 +5,12 @@ import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import { audioTrack, hevcSetup, matroska, videoTrack } from '../test/matroska'
 import { closeFileTracks, knownTracks } from './file-tracks'
 import { learnTracks } from './learn-tracks'
+import { forgetOutsideFailures } from './outside-failure'
 
 const READ = 256 * 1024
 const link = 'https://cdn.example/d/SECRETLINK/Invented.Film.mkv'
+/** Where the link may lead: a public address, so that no name is looked up. */
+const moved = 'https://93.184.215.14/d/SECRETLINK/Invented.Film.mkv'
 const key = 'secret-key'
 const fileId = 'a'.repeat(64)
 const file = { fileId, url: link, download: 'ABCDEFGH12345' }
@@ -25,11 +28,12 @@ function setup(host: () => Response | Promise<Response>, list?: object) {
   const path = join(tempFolder('file-tracks'), 'file-tracks.sqlite')
   vi.stubEnv('FILMES_FILE_TRACKS', path)
   const asked: { url: string; headers: Headers }[] = []
-  const answers = { host, list }
+  const answers = { host, list, moved: host }
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     asked.push({ url: input, headers: new Headers(init.headers) })
-    expect(init.redirect).toBe('error')
     if (input === link) return answers.host()
+    if (input === moved) return answers.moved()
+    expect(init.redirect).toBe('error')
     return answers.list
       ? Response.json(answers.list)
       : new Response(null, { status: 503 })
@@ -232,6 +236,41 @@ test.each([
   expect(await learnTracks(file, key)).toBeUndefined()
   expect(knownTracks([fileId]).size).toBe(0)
 })
+
+const leadsTo = (location: string) => () =>
+  new Response(null, { status: 302, headers: { Location: location } })
+
+test('the start of a file is read where its link leads', async () => {
+  const { asked, answers } = setup(leadsTo(moved), listed(english))
+  answers.moved = mkv([video, german])
+  const learned = await learnTracks(file, key)
+  expect(learned?.source).toBe('header')
+  expect(learned?.audio[0]?.language).toBe('de')
+  expect(asked.map(({ url }) => url)).toEqual([link, moved])
+  for (const { headers } of asked)
+    expect(headers.get('Range')).toBe(`bytes=0-${READ - 1}`)
+})
+
+test.each([
+  ['a private address', 'https://10.0.0.8/film.mkv', 'unsafe', 1],
+  ['itself without end', moved, 'redirects', 4],
+])(
+  'a link that leads to %s is not followed, and says why',
+  async (_, to, why, times) => {
+    const { asked, answers } = setup(leadsTo(to))
+    answers.moved = leadsTo(moved)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    onTestFinished(() => warn.mockRestore())
+    forgetOutsideFailures()
+    expect(await learnTracks(file, key)).toBeUndefined()
+    const hosts = asked.map(({ url }) => new URL(url).host)
+    expect(hosts.filter((host) => host !== 'api.real-debrid.com')).toHaveLength(
+      times,
+    )
+    expect(warn).toHaveBeenCalledWith(`outside: real-debrid file start: ${why}`)
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/SECRET|10\.0|93\.184/)
+  },
+)
 
 test("Real-Debrid's list gives way to a header, never the reverse", async () => {
   const { asked, answers } = setup(

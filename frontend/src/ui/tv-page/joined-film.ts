@@ -92,7 +92,9 @@ export class JoinedFilm {
   private _most = MOST_BYTES
   /** It holds all it may, and waits for room. */
   private _rests = false
-  private _second = false
+  /** Another film reads first. */
+  private _heldBack = false
+  private readonly _unread: () => void
 
   constructor(
     video: HTMLVideoElement,
@@ -105,10 +107,10 @@ export class JoinedFilm {
     this._track = track
     this._from = at
     this._heard = heard
-    readBy(video, {
+    this._unread = readBy(video, {
       rests: () => this._rests,
       hold: (on) => {
-        this._second = on
+        this._heldBack = on
       },
     })
     this._media.addEventListener('sourceopen', this._opened, { once: true })
@@ -144,6 +146,7 @@ export class JoinedFilm {
   }
   stop() {
     this._leave()
+    this._unread()
     URL.revokeObjectURL(this._url)
     this._media.removeEventListener('sourceopen', this._opened)
     this._video.removeEventListener('seeking', this._seeking)
@@ -390,7 +393,9 @@ export class JoinedFilm {
       await this._forget(this._now() - BEHIND, run)
       const ahead = this._ahead()
       const fits = ahead < AHEAD && this._bytes() + bytes <= this._most
-      const waits = this._second ? ahead >= HELD_BACK : !fits && ahead >= LEAST
+      const waits = this._heldBack
+        ? ahead >= HELD_BACK
+        : !fits && ahead >= LEAST
       this._rests = waits && !run.over
       if (!this._rests) return
       await wait(CHECK_MS)

@@ -206,6 +206,24 @@ test.each([
   },
 )
 
+test.each([
+  [false, 'Pular fillers', 'Incluir fillers'],
+  [true, 'Incluir fillers', 'Pular fillers'],
+])(
+  "in a Casa, an anime's page offers the choice about fillers (skips: %s)",
+  async (skipsFiller, offered, other) => {
+    const title = FILM.title!
+    const view = {
+      ...FILM,
+      title: { ...title, you: { ...title.you!, skipsFiller } },
+    }
+    open(`/perfis?pessoa=bruno&sessao=&filme=${casaFilm.id}`)
+    await visit(<Casa view={view} item={casaFilm} />)
+    expect(screen.getByRole('button', { name: offered })).toBeDefined()
+    expect(screen.queryByRole('button', { name: other })).toBeNull()
+  },
+)
+
 test('a page the browser kept whole comes back with its player closed', async () => {
   open(`/filme/${film.id}`)
   await visit(<FilmWatch page={film} paged />)

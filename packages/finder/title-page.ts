@@ -6,6 +6,7 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import type { ShowState } from './show-state.ts'
 import type { TitlePrize, TitleScore } from './prizes.ts'
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
 import type { Facet } from './facet-page.ts'
@@ -303,7 +304,28 @@ export type CastEntry = {
   readonly character?: string
 }
 
-/** The Catálogo's part, the same for anyone who looks. Empty facts are left
+type ScoreLink = { readonly label: string; readonly url: string }
+export type AnimeScores = {
+  readonly visible: readonly ScoreLink[]
+  readonly more: readonly ScoreLink[]
+}
+
+export type AnimeTheme = {
+  readonly label: string
+  readonly name: string
+  readonly artist: string
+  readonly video: string | null
+  readonly song: string | null
+}
+
+export function themeLinks({ video, song }: AnimeTheme) {
+  return [
+    ...(song ? [{ label: 'Ouvir', url: song }] : []),
+    ...(video ? [{ label: 'AnimeThemes', url: video }] : []),
+  ]
+}
+
+/** The Catálogo's part, with spoilers filtered for this viewer. Empty facts are left
  * out, so the page stays light. */
 export type TitleAbout = {
   /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
@@ -315,10 +337,24 @@ export type TitleAbout = {
   /** "81 mil votos" on the IMDb. */
   readonly votes?: string
   readonly imdbUrl: string
+  /** Its page on each connected service that brought it to her: "Simkl", whose
+   * rules ask for the link where its data shows (#4231). */
+  readonly services?: readonly {
+    readonly name: string
+    readonly page: string
+  }[]
   readonly trailer?: string
   /** It has videos besides the trailer (#3838), which the page reads when
    * their section comes near. */
   readonly otherVideos?: true
+  readonly animeScores?: AnimeScores
+  readonly watchOrder?: readonly {
+    card: TitleCard
+    label: string
+    next: boolean
+    simkl?: string
+  }[]
+  readonly animeThemes?: readonly AnimeTheme[]
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
   /** TMDB has its dates in other countries, which the page reads when
@@ -327,6 +363,13 @@ export type TitleAbout = {
   /** It has other names in other countries (#3815), which the page reads
    * when their section comes near. */
   readonly otherTitles?: true
+  readonly sourceWorks?: readonly string[]
+  readonly voices?: readonly { id: string; name: string; character: string }[]
+  readonly animeTags?: readonly {
+    tag: string
+    label: string
+    spoiler: boolean
+  }[]
   readonly ficha?: readonly FichaRow[]
   /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
   readonly fullCrew?: true
@@ -355,7 +398,9 @@ export type TitleAbout = {
 
 /** What she may do on the title from the page. */
 export type TitleAction =
-  | { readonly kind: 'want' | 'unwant' | 'veto' }
+  | {
+      readonly kind: 'want' | 'unwant' | 'veto' | 'skipFiller' | 'includeFiller'
+    }
   | { readonly kind: 'unveto'; readonly id: string; readonly text: string }
 
 /** Her part of the page: none for a visitor. */
@@ -385,7 +430,13 @@ export type TitleYou = {
   readonly rating?: number
   /** Her facts on the title, in words: "Você já viu · 20 nov". */
   readonly facts?: readonly string[]
+  /** What an app from before #4225 knows; `titleActions` has all of them. */
   readonly actions: readonly TitleAction[]
+  /** Only on a show with fillers (#4201): whether they are passed. */
+  readonly skipsFiller?: boolean
+  /** Only on a série (#4190): the one she said, or null. Its buttons are
+   * `showStateChoices`. */
+  readonly showState?: ShowState | null
 }
 
 /** What the app's header shows of a title, for a page opened with no card or
@@ -393,6 +444,8 @@ export type TitleYou = {
 export type TitleHeaderFacts = {
   readonly poster?: string
   readonly originalTitle?: string
+  /** The second name of the profile that opened it (#4187). */
+  readonly secondTitle?: string
   readonly seasons?: number
   readonly runtimeMinutes?: number
   readonly imdbRating?: number
@@ -553,6 +606,11 @@ export const reasonsOn = (you: TitleYou): readonly ReasonSection[] =>
 
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
+  animeScores: 'Notas do público',
+  moreScores: 'Mais notas',
+  fewerScores: 'Menos notas',
+  watchOrder: 'Ordem para assistir',
+  animeThemes: 'Aberturas e encerramentos',
   predicted: 'Nota prevista',
   /** What was written of the title in the Finder (#3832). */
   writeups: {
@@ -599,6 +657,10 @@ export const TITLE_PAGE = {
   showSpoiler: 'Mostrar spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
+  demographic: 'Público',
+  voices: 'Vozes',
+  animeTags: 'Tags do AniList',
+  spoilerTags: 'Tags com spoilers',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {
     readonly title: string
@@ -737,11 +799,22 @@ export const firstNames = <T>(names: readonly T[]) => ({
 export const moreNames = (count: number) => `mais ${count}`
 
 const ACTIONS = {
+  skipFiller: 'Pular fillers',
+  includeFiller: 'Incluir fillers',
   want: 'Quero ver',
   unwant: 'Tirar da minha lista',
   veto: 'Nunca mais',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
 } as const
+
+/** What she may do from the page, Pular fillers with it. */
+export const titleActions = ({
+  actions,
+  skipsFiller,
+}: Pick<TitleYou, 'actions' | 'skipsFiller'>): readonly TitleAction[] =>
+  skipsFiller === undefined
+    ? actions
+    : [{ kind: skipsFiller ? 'includeFiller' : 'skipFiller' }, ...actions]
 
 export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto' ? ACTIONS.unveto(action.text) : ACTIONS[action.kind]
@@ -752,6 +825,8 @@ export function actionKeys(actions: readonly TitleAction[]) {
   let vetoed = false
   return actions.map((action) => {
     if (action.kind === 'want' || action.kind === 'unwant') return 'want'
+    if (action.kind === 'skipFiller' || action.kind === 'includeFiller')
+      return 'filler'
     const first = !vetoed
     vetoed = true
     return !first && action.kind === 'unveto' ? 'veto ' + action.id : 'veto'
@@ -771,7 +846,9 @@ export const caughtUpLabel = 'Você está em dia'
 
 /** Only episodes the host can play, in catalog order. A gap in history
  * after the last numbered episode is not proof of completion. */
-export function showAction<T extends { episode: string; code: string | null }>(
+export function showAction<
+  T extends { episode: string; code: string | null; skipFiller?: boolean },
+>(
   available: readonly T[],
   viewerProgress?: ShowProgressView,
   interrupted = viewerProgress?.interrupted,
@@ -783,6 +860,7 @@ export function showAction<T extends { episode: string; code: string | null }>(
     (next
       ? available.find(
           (e) =>
+            !e.skipFiller &&
             e.code &&
             e.code.localeCompare(next, 'pt-BR', { numeric: true }) >= 0,
         )
@@ -801,7 +879,7 @@ export function showAction<T extends { episode: string; code: string | null }>(
       !item &&
       !interrupted &&
       available.length > 0 &&
-      available.every((e) => watched.has(e.episode)),
+      available.every((e) => e.skipFiller || watched.has(e.episode)),
   }
 }
 

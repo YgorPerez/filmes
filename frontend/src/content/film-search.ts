@@ -14,6 +14,12 @@ const FILM_NOTICES = [
   // On her Lista do Finder, or off it (#970).
   'na-lista',
   'fora-da-lista',
+  'sem-fillers',
+  'com-fillers',
+  // Pausado, Larguei, or neither any more (#4190).
+  'pausada',
+  'largada',
+  'retomada',
   // It was there already: nothing changed.
   'igual',
   // Não vi (#2029): the film is not seen any more, with "Desfazer" for a while; and back after it.

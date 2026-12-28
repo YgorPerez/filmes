@@ -12,7 +12,7 @@ export const MOTOR_PORT = 11471
 const STREMIO_PORT = 11470
 /** The release whose installers the site offers (`motor-v*` tags,
  * .github/workflows/pc-service.yml). */
-export const MOTOR_RELEASE = 'motor-v0.2.0'
+export const MOTOR_RELEASE = 'motor-v0.3.0'
 
 export type LocalService = {
   /** Its base URL, ending in `/`. */

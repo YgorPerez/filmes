@@ -11,6 +11,7 @@ import { Image, prefetchPicture } from './image'
 import type { Film } from './screens'
 import { SLIDE_MS, useCrossfade } from './shelf-slide'
 import { theme } from './theme'
+import { airingText } from './title-card'
 import { resumeFacts, titleFacts } from './title-facts'
 import { Badge } from './ui/badge'
 import { Text } from './ui/text'
@@ -238,7 +239,8 @@ function CardBadge({
   )
 }
 
-/** The facts and the synopsis, in the room every row keeps for them. */
+/** The second name, the facts and the synopsis, in the room every row keeps for
+ * them: the name takes a line of the synopsis. */
 export function WideWords({
   film,
   box,
@@ -249,16 +251,22 @@ export function WideWords({
   /** Its OK plays on from where she stopped, as in all of its row. */
   resumes: boolean
 }) {
-  const facts = resumes ? resumeFacts(film) : titleFacts(film)
+  const facts = [
+    film.airing && airingText(film.airing).when,
+    resumes ? resumeFacts(film) : titleFacts(film),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <View
       testID="wide-words"
       className="px-1.5 pt-1.5"
       style={{ height: box.words }}
     >
+      {!!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>}
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
-        <Text className="text-fg-2" numberOfLines={3}>
+        <Text className="text-fg-2" numberOfLines={film.secondTitle ? 2 : 3}>
           {film.synopsis}
         </Text>
       )}

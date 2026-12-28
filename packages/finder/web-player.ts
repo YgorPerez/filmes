@@ -18,9 +18,9 @@ import {
   subtitleTrack,
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
-import { heldTo, readingRests } from './media-reading'
-import { SlowChange, SlowFiles, TooSlow } from './slow-change'
-import { type FilmLook, nextDown, ofQuality } from './slow-file'
+import { lookAt } from './media-reading'
+import { SlowChange, SlowFiles, TooLate, TooSlow } from './slow-change'
+import { type FilmLook, fileToTry } from './slow-file'
 import { switchNotice } from './play-labels'
 import { siteFetch } from './web-profile'
 import {
@@ -210,11 +210,14 @@ import {
   type TorrentObservation,
 } from './browser-torrent'
 import {
+  chooseSubtitle,
+  signs,
   languageName,
   namesLanguage,
   languageBase as language,
   externalLabel,
   fileHash,
+  type FileEnds,
   sourceHash,
   type ExternalSubtitle,
   type SubtitleCandidate,
@@ -312,6 +315,7 @@ function withSubtitles(
   others.delete(code)
   return {
     ...profile,
+    animeAudio: undefined,
     subtitleLanguage: code,
     subtitleFallbacks: [...others],
     subtitlesOnlyWhenAudioDiffers: false,
@@ -577,6 +581,7 @@ export function subtitleCandidate(track: {
         ? origin
         : 'embedded',
     forced: /forced|forçad/i.test(track.label ?? ''),
+    label: track.label,
   }
 }
 
@@ -615,14 +620,54 @@ function readAddress({ file, url, converted }: Source) {
 export async function externalSubtitles(
   props: FilmPlayerProps,
   source: Source,
+  chapterFailed: (reason: string) => void,
 ): Promise<FoundSubtitles> {
   const url = readAddress(source)
+  let ends: FileEnds | undefined
+  const inspect = (value: FileEnds) => {
+    ends = value
+  }
   const file = await (
     source.local && !source.file
-      ? fileHash(url)
-      : sourceHash(url, () => knownLocalService(browserStorage()))
+      ? fileHash(url, fetch, inspect)
+      : sourceHash(
+          url,
+          () => knownLocalService(browserStorage()),
+          fetch,
+          inspect,
+        )
   ).catch(() => undefined)
-  return listedSubtitles(props, file, releaseOf(source))
+  const listed = listedSubtitles(props, file, releaseOf(source))
+  if (!ends || !file) return listed
+  const { assTracks, readChapters } = await import('./ass-track')
+  const chapters = props.episode
+    ? await readChapters(ends).catch((error: unknown) => {
+        chapterFailed(
+          error instanceof Error && error.name === 'TimeoutError'
+            ? 'timeout'
+            : 'unreadable',
+        )
+        return undefined
+      })
+    : undefined
+  const chapter = chapters
+    ? (await import('./skip-markers.ts')).chaptersOf(chapters)
+    : undefined
+  const withChapter = chapter ? { markers: { ...source.markers, chapter } } : {}
+  if (!new TextDecoder('latin1').decode(ends.head).includes('S_TEXT/ASS'))
+    return { ...(await listed), ...withChapter }
+  const embedded = assTracks(ends).map((track) => ({
+    ...track,
+    url: track.url + ':' + file.hash,
+  }))
+  return {
+    ...(await listed),
+    ...withChapter,
+    styledSubtitles: [
+      ...embedded,
+      ...(source.styledSubtitles ?? []).filter((t) => !t.embedded),
+    ],
+  }
 }
 
 /** The release name of the file `source` plays, which ranks the subtitles
@@ -672,7 +717,12 @@ async function listedSubtitles(
 type SubtitleFile = { hash: string; size: number }
 type FoundSubtitles = Pick<
   Source,
-  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'needsEmbedded'
+  | 'subtitles'
+  | 'subtitleFile'
+  | 'subtitleDelay'
+  | 'needsEmbedded'
+  | 'markers'
+  | 'styledSubtitles'
 >
 
 /** Saves the subtitle delay of the file `source` plays, for every device
@@ -856,7 +906,27 @@ export function audioHint(source?: Source) {
 
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
  * through JASSUB with its styles, which no browser `<track>` keeps. */
-export type StyledSubtitle = { url: string; language: string; label?: string }
+export type StyledSubtitle = {
+  url: string
+  language: string
+  label?: string
+  forced?: boolean
+  embedded?: import('./ass-track').EmbeddedAss
+}
+
+/** If the script cannot be read, keep the selected language and purpose. */
+export function plainAlternative(
+  video: HTMLVideoElement,
+  subtitle: StyledSubtitle,
+) {
+  const tracks = subtitleTracks(video.textTracks)
+  const partial = signs({ ...subtitle, origin: 'embedded' })
+  return tracks.find(
+    (track) =>
+      language(track.language) === language(subtitle.language) &&
+      signs(subtitleCandidate(track)) === partial,
+  )
+}
 
 /** Which ASS subtitle starts showing: the profile's language, unless the
  * profile shows subtitles only when the audio is in another language and it
@@ -869,6 +939,26 @@ export function styledDefault(
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
+  if (profile.animeAudio) {
+    const active = showing(subtitleTracks(video.textTracks))
+    const candidates: SubtitleCandidate[] = tracks.map(
+      ({ language, label, forced }) => ({
+        language,
+        label,
+        forced,
+        origin: 'embedded',
+      }),
+    )
+    if (active) candidates.push(subtitleCandidate(active))
+    const index = chooseSubtitle(candidates, {
+      audio: spokenLanguage(audio, hint),
+      subtitleLanguage: profile.subtitleLanguage,
+      subtitleFallbacks: profile.subtitleFallbacks,
+      onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
+      animeAudio: profile.animeAudio,
+    })
+    return index === null ? undefined : tracks[index]
+  }
   if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
@@ -888,6 +978,7 @@ export type FilmPlayerProps = {
     /** Only on an anime, which Assistir and the picture name (#3189). */
     anime?: boolean
     title: string
+    secondTitle?: string
     year?: number | null
     poster?: string | null
     /** The wide image the player's loading screen dims (#1972). */
@@ -939,11 +1030,8 @@ export type FilmPlayerProps = {
 }
 /** Where an episode's recap, intro and credits are, in seconds from its
  * start (IntroDB, #1946). */
-export type EpisodeMarkers = {
-  recap?: { start: number; end: number }
-  intro?: { start: number; end: number }
-  credits?: { start: number; end: number }
-}
+export type { EpisodeMarkers } from './skip-markers.ts'
+import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
@@ -951,7 +1039,7 @@ export type Source = {
   /** Without IntroDB's markers, the file whose Impressão do áudio (#1947)
    * the Motor may read for the server. */
   audioFile?: string
-  /** ASS/SSA subtitles beside the file, when a source has them. */
+  /** ASS/SSA subtitles beside or inside the file. */
   styledSubtitles?: StyledSubtitle[]
   allEpisodes?: ReturnType<typeof playerEpisodes>['allEpisodes']
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
@@ -1084,7 +1172,7 @@ type Beside = {
   loading?: { file: string; refuse: () => void }
 }
 /** The change from a slow file (#5001), while another gets ready. */
-type Slowly = Pick<Beside, 'loading'> & {
+type SlowChanging = Pick<Beside, 'loading'> & {
   change: SlowChange<SourceDetail, Source>
   /** What she heard as it began. */
   voice?: string
@@ -1204,6 +1292,18 @@ function fileFailure(error: unknown) {
   }
 }
 
+/** Why the file that got ready beside a slow one did not take its place. */
+function besideFailure(error: unknown) {
+  if (error instanceof TooSlow) return 'slow'
+  if (error instanceof TooLate) return 'late'
+  if (error instanceof PreviewFailure)
+    return error.result === 'incompatible' ? 'unplayable' : 'wrong_file'
+  if (error instanceof NoSource) return 'unavailable'
+  if (error instanceof PlaybackProblem)
+    return error.code === 'preparing' ? 'preparing' : 'refused'
+  return kindOf(error)
+}
+
 /** Fails with the reason of `signal` once it aborts. */
 const aborted = (signal: AbortSignal) =>
   new Promise<never>((_, fail) =>
@@ -1247,6 +1347,7 @@ async function post(
     | 'legendas'
     | 'impressao'
     | 'aparencia'
+    | 'audio-anime'
     | 'continuar'
     | 'conferir'
     | 'conversao'
@@ -1404,9 +1505,6 @@ function previewCheck(
 /** Seconds a file may have run by itself by the time its metadata is heard:
  * no seek of hers. */
 const MOMENT = 0.5
-
-/** What a file's buffer may lack of its end, in ms. */
-const ENDS_MS = 1000
 
 /** Seconds of play with no audio decoded before a file tried as it is counts
  * as one the browser cannot hear. */
@@ -2429,7 +2527,7 @@ function useSource(
   const beside = useRef<Beside>(undefined)
   const startup = useRef<ReturnType<typeof startPlayback>>(undefined)
   const slow = useRef(new SlowFiles())
-  const slowly = useRef<Slowly>(undefined)
+  const slowChange = useRef<SlowChanging>(undefined)
   /** When this play began, for what is told of a film that had started. */
   const filmBegan = useRef(0)
   const asking = useAskFirst()
@@ -2622,7 +2720,7 @@ function useSource(
       controller.current?.abort()
       seeking.current?.stop()
       startup.current?.cancel()
-      slowly.current?.change.cancel()
+      slowChange.current?.change.cancel()
     },
     [],
   )
@@ -2822,8 +2920,6 @@ function useSource(
       }
       return mapped
     })
-    // Others may keep up.
-    slow.current.kept = undefined
     const listing = { next, sources, sourceDetails: files }
     setSource((now) => now && { ...now, ...listing })
     return { ...shown, ...listing }
@@ -3233,7 +3329,7 @@ function useSource(
     film: FilmLook,
     { goes, reads, stands }: { goes: boolean; reads: boolean; stands: boolean },
   ) {
-    const { current } = slowly
+    const { current } = slowChange
     if (current) {
       slow.current.watch.again()
       const lost = stopped.current !== undefined
@@ -3251,7 +3347,7 @@ function useSource(
       // A slow start has its own rule (#3242).
       pictured.current === source.url &&
       converting !== source.fileId &&
-      slow.current.mayLeave(source.fileId)
+      slow.current.mayLeave(source)
     if (slow.current.watch.slow(now, film, counts)) leaveSlow(source!, now)
   }
   const spokenNow = () => film.speaks()
@@ -3287,26 +3383,23 @@ function useSource(
       trace.note({ step: 'slow', reason, route: route ?? 'link' })
     const change = new SlowChange<SourceDetail, Source>(
       {
-        next(below) {
-          const files = besidesSlow(from, wanted)
-          const quality = below ? nextDown(files, height, wanted) : height
-          return ofQuality(files, quality, wanted)[0]
-        },
+        next: (below) =>
+          fileToTry(besidesSlow(from, wanted), height, wanted, below),
         open: (file, signal, placed) =>
           openBeside(mine, file, wanted, signal, placed),
         failed(file, error) {
-          tells(error instanceof TooSlow ? 'slow' : 'unopened')
+          tells(besideFailure(error))
           return rejectBeside(from, file, error)
         },
         won(found, since) {
           tells('changed')
           tellSlow(route)
-          slowly.current = undefined
+          slowChange.current = undefined
           takeSlow(from, found, since)
         },
         over() {
           tells('kept')
-          slow.current.kept = from.fileId
+          slow.current.keeps(from)
           dropSlow()
           goOnFromStop()
         },
@@ -3314,8 +3407,8 @@ function useSource(
       slow.current.watch.rate,
       now,
     )
-    const mine: Slowly = { change, from, voice }
-    slowly.current = mine
+    const mine: SlowChanging = { change, from, voice }
+    slowChange.current = mine
     tells('found')
   }
   /** Counts the change, by the kind of the source it left and no more. */
@@ -3327,13 +3420,14 @@ function useSource(
       context,
       route: route ?? 'none',
       stages: { slow: Math.round(performance.now() - filmBegan.current) },
+      // A count of what already went well: one that does not arrive is one less.
     }).catch(() => undefined)
   }
   /** What she does comes before a change of the player's own. */
   function dropSlow() {
-    const { current } = slowly
+    const { current } = slowChange
     if (!current) return
-    slowly.current = undefined
+    slowChange.current = undefined
     current.change.cancel()
     setReplacement(undefined)
     engine.activate(current.from.url)
@@ -3916,11 +4010,11 @@ function useSource(
       avoid,
       newQuality,
     } = request
-    if (mediaFailed && (changing || slowly.current)) {
+    if (mediaFailed && (changing || slowChange.current)) {
       if (!stopped.current) mediaFailure(trigger)
       stopped.current = trigger
       // The film ended: what gets ready for a slow one is what comes next.
-      if (slowly.current) setRecovering(attemptNote(tried.current + 2))
+      if (slowChange.current) setRecovering(attemptNote(tried.current + 2))
       return
     }
     if (
@@ -5120,8 +5214,10 @@ function useSource(
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
   function stalledVideo(video: HTMLVideoElement) {
-    // Another file is on its way to a slow one's place.
-    if (!source || pending || failure || slowly.current) return
+    if (!source || pending || failure) return
+    // One that stands completely still has its own rule: the file that gets
+    // ready for a slow one is not waited for.
+    dropSlow()
     remember()
     const over = !source.manual && source.remaining === 0
     // The files left for last are still to be tried (#4891).
@@ -5206,7 +5302,7 @@ function useSource(
   )
   /** The file prepared beside would play another language than hers. */
   function refuseBeside(file?: string) {
-    const loading = (slowly.current ?? beside.current)?.loading
+    const loading = (slowChange.current ?? beside.current)?.loading
     if (!loading || loading.file !== file) return false
     loading.refuse()
     return true
@@ -6477,15 +6573,61 @@ export function useAudioMarkers(
     return () => stop.abort()
   }, [audioFile, src])
   const detected = found?.key === audioFile ? found?.markers : undefined
-  return source?.markers ?? detected
+  return detected
+    ? { ...source?.markers, fingerprint: detected }
+    : source?.markers
+}
+
+// A still-open page can start another episode before it reloads the profile.
+// A fresh profile always takes precedence over an earlier local choice.
+const pageVoices = new WeakMap<
+  FilmPlayerProps['profile'],
+  Map<string, string>
+>()
+
+/** A manual voice is an exception for this chooser and show, across episodes. */
+function animePlayback({
+  profile,
+  details,
+  episode,
+  person,
+  film,
+}: FilmPlayerProps) {
+  const mode = details?.anime ? profile.animeAudio : undefined
+  if (mode !== 'dubbed' && mode !== 'subtitled') return {}
+  const shared = episode && profile.animeVoices?.[film]
+  const key = episode && JSON.stringify([person, film])
+  const audio =
+    shared ?? (mode === 'dubbed' ? profile.subtitleLanguage : 'original')
+  return { audio: (key && pageVoices.get(profile)?.get(key)) || audio, key }
 }
 
 export function usePlayer(
-  given: FilmPlayerProps,
+  input: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
   /** Reads the speech in the browser when no Motor does (#2641). */
   readSpeech?: SpeechReader,
 ) {
+  const [anime] = useState(() => animePlayback(input))
+  const base = useMemo(() => {
+    if (anime.audio) return withAudio(input.profile, anime.audio)
+    return input.profile.animeAudio
+      ? { ...input.profile, animeAudio: undefined }
+      : input.profile
+  }, [input.profile, anime.audio])
+  const given = { ...input, profile: base }
+  function keepVoice(language?: string) {
+    if (!anime.key || !language || language === 'und') return
+    void post(given, 'audio-anime', { person: given.person, language }).catch(
+      (error: unknown) => {
+        note({ step: 'track', reason: kindOf(error) })
+        tell('wrong_audio', { audio: language })
+      },
+    )
+    const choices = pageVoices.get(input.profile) ?? new Map<string, string>()
+    choices.set(anime.key, language)
+    pageVoices.set(input.profile, choices)
+  }
   const [picked, pick] = useState<Picked>({})
   const heardProfile = useMemo(
     () => withAudio(given.profile, picked.audio),
@@ -6659,22 +6801,13 @@ export function usePlayer(
   /** The player's own seek, to where the film goes on, is no jump of hers. */
   const sent = useRef(false)
   const look = useEffectEvent((video: HTMLVideoElement) => {
-    const { currentTime, duration, paused, playbackRate, readyState } = video
-    const at = currentTime * 1000
-    const held = Math.max(0, heldTo(video) - at)
-    const left = Number.isFinite(duration) ? duration * 1000 - at : undefined
+    const { currentTime, duration, paused } = video
+    const length = Number.isFinite(duration) ? duration * 1000 : undefined
+    const { film, reads, stands } = lookAt(video, currentTime * 1000, length)
     const now = performance.now()
     const spared = now - jumpedAt.current < JUMP_MS
-    followSlow(
-      now,
-      { at, held, left, speed: playbackRate },
-      {
-        goes: isOpen(video) && !paused && !spared && !handing.current,
-        reads:
-          !readingRests(video) && (left === undefined || left - held > ENDS_MS),
-        stands: readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
-      },
-    )
+    const goes = isOpen(video) && !paused && !spared && !handing.current
+    followSlow(now, film, { goes, reads, stands })
   })
   useEffect(() => {
     if (!video) return
@@ -6766,7 +6899,13 @@ export function usePlayer(
   const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     if (!source.subtitles)
-      return found(source, await externalSubtitles(reading, source))
+      return found(
+        source,
+        await externalSubtitles(reading, source, (reason) => {
+          note({ step: 'track', reason: 'chapter_' + reason })
+          tell('app_error')
+        }),
+      )
     if (props.shared || !source.needsEmbedded) return
     const motor = await knownLocalService(browserStorage())
     if (!motor) return
@@ -7088,7 +7227,10 @@ export function usePlayer(
       ...(reader === 'proxy' && { format: reader }),
     })
     if (failed) tell('wrong_audio', { audio: language })
-    else heard.current.set(fileId, { language, hers: true })
+    else {
+      keepVoice(language)
+      heard.current.set(fileId, { language, hers: true })
+    }
   }
   /** Only the converter keeps her language from playing here (#3004). */
   const converterOut = Boolean(
@@ -7104,6 +7246,7 @@ export function usePlayer(
   }
   /** Another voice while the title opens (#3466): searched for at once. */
   function pickAudio(audio: string) {
+    keepVoice(audio)
     pickedTracks.current = {
       ...pickedTracks.current,
       // The original is the title's to say.
@@ -7127,6 +7270,10 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
+    chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
+      keepVoice(args[1])
+      return shared.chooseSource(...args)
+    },
     restart,
     recovered: (picture = true) => {
       if (shared.recovered(picture) === false) return
@@ -7334,6 +7481,10 @@ export function usePlayer(
     /** Hears the tracks Voz read in a file. */
     tracksRead: fileRead,
     audioChosen,
+    styledFailed: (reason: string, language: string) => {
+      note({ step: 'track', reason, language })
+      tell('wrong_subtitle', { subtitle: language })
+    },
     subtitleDelay,
     subtitleSync,
   }

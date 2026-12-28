@@ -195,6 +195,8 @@ Respostas das fontes sob demanda como a API devolve, em `<fonte>/<tconst>.json`.
 
 - `catalogo/`: trechos dos TSVs do IMDb e das respostas SPARQL JSON do QLever, coletados em 2026-11-20. Exercitam o corte de 100 votos, a exclusão de adultos, a ponte de IDs, o elenco, os créditos do `title.principals` (Schindler's List, Matrix e Miss Jerry) e o P345 de dois atores, os idiomas e os rótulos reais de classificação. `atualizar` lê essas gravações em vez de acessar a rede. O P179 de Matrix (The Matrix series, `Q1210827`) e a linha dela em `wikidata-series.json` são reais, de 2026-11-21; a variável `raiz` dessa linha (Q24856) entrou no #165, com o que a consulta nova responde para uma série que é instância direta de série de filmes. As datas P577 de Schindler's List em `wikidata-ids.json` têm um 1993-01-01, a data só com ano do Wikidata. O P179 de Schindler's List para a lista da BBC (`Q26705935`) é inventado: a lista existe, mas o filme não está nela. Serve para a aresta que a reconstrução tira.
 
+- `anime/`: trechos do `mappings.min.json` do AniBridge (MIT) e do `anime-list-full.json` do Fribb (ODbL), baixados em 2026-12-27, para o mapa de anime (#4184). Os IDs são reais: Attack on Titan (duas temporadas partidas em duas), o OVA dele, Virgin Fleet (um OVA com título próprio), Naruto (numerado do 1 ao 220) e A Viagem de Chihiro. Nenhum está no Catálogo da fixture; cada teste escreve as temporadas que usa.
+
 ## embeddings/
 
 Os Vetores do enredo (#1412) sem modelo: `texts.jsonl` é o que o `pnpm embeddings prepare` escreveria para Two Days, Schindler's List e Matrix, com o modelo inventado `fake/tiny-embedder` e o sha256 de cada texto, e `vectors.jsonl` o que o `run.py` da GPU devolveria, vetores de 4 dimensões e norma 1 escolhidos para a quantização dar números redondos: as escalas são 1, 0,6, 0,8 e 0,5, e Matrix vira `[127, 0, 0, 0]`.
@@ -280,7 +282,7 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 
 As Séries de TV (#514) vêm de `ratings-shows.json` (Vila Serena com 9; Série Perdida, fora do Catálogo), `ratings-episodes.json` (T1E1 de Vila Serena com 7 e os três episódios de O Vale Calado com 8, 6 e 10, o último sem IMDb: a mediana dá a Nota derivada 8), `watched-history-2.json` (T1E1 de Vila Serena visto duas vezes, T1E2 sem IMDb, achado pela temporada e pelo número, e T1E1 de O Vale Calado) e `watchlist-shows.json` (Estação Norte). `watched-shows.json` é o resumo, que só vale sem histórico.
 
-A leitura pela API (#515) responde de `gravacoes/trakt/`, um arquivo por página, com as contagens que o Trakt manda nos cabeçalhos (`pages` e `count`, #4779): o perfil `teo_trakt` tem as mesmas séries e episódios (`history-episodes-1` é o `watched-history-2.json`), o `teo_sem_episodios` é o mesmo perfil com o histórico de episódios fora do ar (HTTP 503) e a conta conectada (`me`) não tem série nenhuma.
+A leitura pela API (#515) responde de `gravacoes/trakt/`, um arquivo por página, com as contagens que o Trakt manda nos cabeçalhos (`pages` e `count`, #4779): o perfil `teo_trakt` tem as mesmas séries e episódios (`history-episodes-1` é o `watched-history-2.json`), o `teo_sem_episodios` é o mesmo perfil com o histórico de episódios fora do ar (HTTP 503) e a conta conectada (`me`) não tem série nenhuma, nem entre as largadas (`get-me-dropped-shows-1`).
 
 ## CSV de avaliações do IMDb
 
@@ -501,7 +503,7 @@ Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca se
 
 O progresso (#617) monta um Catálogo à parte com `tests/fixture/awards`, `tests/fixture/curated_lists` e `tests/fixture/stats_progress`, que traz Topo Um (`tt9061701`, 50.000 votos, 9), Topo Dois (`tt9061702`, 30.000, 9), Topo Três (`tt9061703`, 25.000, 8) e Quase no Topo (`tt9061704`, 24.999, 9,5, fora pelos votos). Com As Horas Lentas e Sombra Morna, 5 filmes passam do mínimo de votos. Na competição de Cannes estão A Coleção e A Palma, e O Pátio e A Travessia foram indicados à Palma de Ouro: 4 filmes. Na Série de filmes, a Olga vê 3 dos 4 Cais (falta Cais: Origens) e os 2 Lados; Estelar é franquia e não conta.
 
-Anime (#2713): uma animação do IMDb (Animation) em japonês ou do Japão (`Q17`, o QID real, como o japonês `Q5287`). Lanterna do Vale (`tt9271301`), filme do Japão, e Pequenos Espíritos (`tt9271302`), Série de TV em japonês, são anime; Caixa de Lápis (`tt9271303`), animação em português, não é, nem Chuva em Quioto (`tt9115502`), em japonês e sem Animation. Os três têm menos de 1.000 votos e nunca são Candidatos.
+Anime (#2713, #4186): uma animação do IMDb (Animation) em japonês, chinês ou coreano, ou do Japão, da China, de Taiwan, de Hong Kong ou da Coreia do Sul. A fixture só tem as do Japão (`Q17`, o QID real, como o japonês `Q5287`); as outras, um teste faz com `makeAnimation`. Lanterna do Vale (`tt9271301`), filme do Japão, e Pequenos Espíritos (`tt9271302`), Série de TV em japonês, são anime; Caixa de Lápis (`tt9271303`), animação em português, não é, nem Chuva em Quioto (`tt9115502`), em japonês e sem Animation. Os três têm menos de 1.000 votos e nunca são Candidatos.
 
 ### Linhas por tema (#3842)
 

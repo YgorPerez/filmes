@@ -11,14 +11,25 @@ import { filmText } from '../evidence/wording.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import {
+  alone,
+  noPlayOnTheWay,
+  playedLately,
+  sendingPlays,
+  syncsAll,
+} from '../imports/service-plays.ts'
+import { field } from '../sources/json.ts'
+import {
   guardTraktSend,
+  readOwnTraktFilms,
   TRAKT_REVOKED,
   TraktAccess,
+  type TraktConnection,
   traktRevokedWarning,
   TRAKT_UNSURE,
   traktTimestamp as timestamp,
   writeTrakt,
 } from '../sources/Source.ts'
+import { SourceFailure } from '../sources/failure.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import {
   DELETED_NAME,
@@ -121,6 +132,8 @@ interface Seen {
   readonly film: string
   readonly date: string
   readonly rating: number | null
+  /** The Session's film: a viewing of its own, and not a mark of her file. */
+  readonly chosen: boolean
 }
 
 /** The persisted Já vi marks live in the Pessoas' Fatos, including marks
@@ -131,12 +144,12 @@ const seenForTrakt = (session: string) =>
     const sqlite = yield* Sqlite
     const rows = yield* sqlite.read((db) =>
       db.all(
-        `SELECT v.pessoa AS pessoa, v.filme_id AS filme_id, v.data AS data, n.nota
+        `SELECT v.pessoa AS pessoa, v.filme_id AS filme_id, v.data AS data, n.nota, 0 AS escolhido
          FROM ja_vistos v LEFT JOIN notas n ON n.fato_id = v.fato_id
          WHERE v.fonte = ? AND v.tipo IN ('nota', 'declarado') AND v.filme_id GLOB 'tt[0-9]*'
            AND NOT EXISTS (SELECT 1 FROM filmes f WHERE f.id = v.filme_id AND f.kind = 'show')
          UNION ALL
-         SELECT p.pessoa, s.escolhido, s.data, r.nota
+         SELECT p.pessoa, s.escolhido, s.data, r.nota, 1
          FROM sessoes s JOIN sessao_presentes p ON p.sessao = s.id
          LEFT JOIN reacoes r ON r.sessao = s.id AND r.pessoa = p.pessoa
          WHERE s.id = ? AND s.escolhido IS NOT NULL
@@ -153,7 +166,9 @@ const seenForTrakt = (session: string) =>
       if (!/^tt\d+$/.test(film)) continue
       const films = people.get(person) ?? new Map<string, Seen>()
       const rating = numOrNull(row, 'nota') ?? films.get(film)?.rating ?? null
-      films.set(film, { film, date: text(row, 'data'), rating })
+      const chosen =
+        row['escolhido'] === 1 || (films.get(film)?.chosen ?? false)
+      films.set(film, { film, date: text(row, 'data'), rating, chosen })
       people.set(person, films)
     }
     return people
@@ -204,6 +219,112 @@ const unsent = (
   return { history, ratings }
 }
 
+type Due = ReturnType<typeof unsent>
+
+const DAY_MS = 86_400_000
+
+/** Whether her history there has a viewing of the film about that day: noon
+ * is the Finder's, and an evening here is the next day there. */
+const isThere = (plays: readonly unknown[], { film, date }: Seen) =>
+  plays.some((play) => {
+    const at = field(play, 'watched_at')
+    return (
+      field(field(field(play, 'movie'), 'ids'), 'imdb') === film &&
+      typeof at === 'string' &&
+      Math.abs(Date.parse(at) - Date.parse(timestamp(date))) <= DAY_MS
+    )
+  })
+
+/** What is left to send when the sync of the services sends her files: only
+ * the Session's film, and not a viewing her account already has. */
+const besidesSync = (connection: TraktConnection, person: string, due: Due) =>
+  Effect.gen(function* () {
+    const chosen = {
+      history: due.history.filter((s) => s.chosen),
+      ratings: due.ratings.filter((s) => s.chosen),
+    }
+    if (chosen.history.length === 0) return chosen
+    const token = yield* Effect.tryPromise({
+      try: (signal) => connection.accessToken(person, signal),
+      catch: () =>
+        new SourceFailure({
+          reason: 'não deu para ler a conexão com o Trakt',
+          transient: false,
+        }),
+    })
+    if (token === null) return { history: [], ratings: [] }
+    if (token === TRAKT_REVOKED) return TRAKT_REVOKED
+    const account = yield* readOwnTraktFilms(connection.clientId, token)
+    if (typeof account === 'string')
+      return yield* new SourceFailure({
+        reason: 'o Trakt não deu o histórico',
+        transient: false,
+      })
+    const lately = yield* playedLately(person, 'trakt')
+    const history = chosen.history.filter(
+      (s) => !lately.has(s.film) && !isThere(account.history, s),
+    )
+    // It may be in what did not come: sent again, it would be there twice.
+    if (history.length > 0 && !account.whole)
+      return yield* new SourceFailure({
+        reason: 'o Trakt não deu o histórico inteiro',
+        transient: false,
+      })
+    return { ...chosen, history }
+  })
+
+/** Sends what is due of a Pessoa; the films Trakt does not know go into
+ * `missing`. False when Trakt refused her grant. */
+const sendSeen = (
+  connection: TraktConnection,
+  person: string,
+  all: Due,
+  missing: Set<string>,
+) =>
+  Effect.gen(function* () {
+    const due = syncsAll(connection)
+      ? yield* besidesSync(connection, person, all)
+      : all
+    if (due === TRAKT_REVOKED) return false
+    const history = due.history.map(({ film, date }) => ({
+      ids: { imdb: film },
+      watched_at: timestamp(date),
+    }))
+    if (history.length > 0) {
+      yield* noPlayOnTheWay(person, 'trakt')
+      const out = yield* sendingPlays(
+        person,
+        'trakt',
+        due.history.map(({ film }) => film),
+        writeTrakt('history', { movies: history }, connection, person),
+      )
+      if (out === null) return true
+      if (out === TRAKT_REVOKED) return false
+      for (const film of out) missing.add(film)
+    }
+    const ratings = due.ratings.flatMap(({ film, date, rating }) =>
+      rating === null || missing.has(film)
+        ? []
+        : [
+            {
+              ids: { imdb: film },
+              rating: Math.round(rating * 2),
+              rated_at: timestamp(date),
+            },
+          ],
+    )
+    if (ratings.length === 0) return true
+    const rated = yield* writeTrakt(
+      'ratings',
+      { movies: ratings },
+      connection,
+      person,
+    )
+    if (rated === TRAKT_REVOKED) return history.length > 0
+    for (const film of rated ?? []) missing.add(film)
+    return true
+  })
+
 /** Called after the Feedback and its commit; returns its warnings. A film
  * Trakt does not know is left out with a warning, and the rest goes. A
  * refused grant warns and skips that Pessoa. A failed source is done for
@@ -224,46 +345,13 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
                 ? { history: [...seen.values()], ratings: [...seen.values()] }
                 : unsent(seen, sent.get(person))
             if (due.history.length === 0 && due.ratings.length === 0) continue
-            const history = due.history.map(({ film, date }) => ({
-              ids: { imdb: film },
-              watched_at: timestamp(date),
-            }))
-            if (history.length > 0) {
-              const out = yield* writeTrakt(
-                'history',
-                { movies: history },
-                connection,
-                person,
-              )
-              if (out === null) continue
-              if (out === TRAKT_REVOKED) {
-                warnings.push(traktRevokedWarning(yield* personName(person)))
-                continue
-              }
-              for (const film of out) missing.add(film)
-            }
-            const ratings = due.ratings.flatMap(({ film, date, rating }) =>
-              rating === null || missing.has(film)
-                ? []
-                : [
-                    {
-                      ids: { imdb: film },
-                      rating: Math.round(rating * 2),
-                      rated_at: timestamp(date),
-                    },
-                  ],
-            )
-            if (ratings.length === 0) continue
-            const rated = yield* writeTrakt(
-              'ratings',
-              { movies: ratings },
-              connection,
+            const taken = yield* alone(
               person,
+              connection,
+              sendSeen(connection, person, due, missing),
             )
-            if (rated === TRAKT_REVOKED && history.length === 0)
+            if (!taken)
               warnings.push(traktRevokedWarning(yield* personName(person)))
-            else if (rated !== null && rated !== TRAKT_REVOKED)
-              for (const film of rated) missing.add(film)
           }
           for (const film of missing)
             warnings.push(unknownToTrakt(yield* filmName(film)))

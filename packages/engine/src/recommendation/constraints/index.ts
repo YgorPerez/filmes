@@ -63,14 +63,16 @@ import { SEEN_AGAINST } from '../../people/actions.ts'
 import { WANTED } from '../signals/index.ts'
 import { readCollection } from '../../households/collection-file.ts'
 import {
-  sameServiceIds,
-  type WatchProviders,
   DDD_ATTRIBUTION,
   DDD_NAME,
   DoesTheDogDie,
   findTopic,
   topicState,
 } from '../../sources/Source.ts'
+import {
+  sameServiceIds,
+  type WatchProviders,
+} from '../../sources/watch-providers.ts'
 import { pyStrip, factId, compareTuple } from '../../compat/text.ts'
 import {
   isMapping,

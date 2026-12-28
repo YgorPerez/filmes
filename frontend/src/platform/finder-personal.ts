@@ -59,6 +59,8 @@ import { accountZip, personCsv } from '../../server/account-zip'
 import { serverEnv } from './server-env'
 
 import { finderImport } from './finder-import'
+import { readServicesSoon } from './service-pages'
+import { phoneServiceAct, phoneServices } from './finder-services'
 import { applyEdit } from './personal-edits'
 
 export type PersonalDeps = {
@@ -68,6 +70,8 @@ export type PersonalDeps = {
   engine: Engine
   /** Reads per Conta, in this process. */
   reads: RequestLimit
+  /** She opened the app, by any read of it. */
+  opened?: (person: string) => void
   /** Actions per Conta, in this process; apart from the reads. */
   writes?: RequestLimit
   /** Seals the `next` of the Amigos pages (the Session link's key, `signingKey`). */
@@ -87,6 +91,8 @@ const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
 const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
 const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
 const SITE = 'site'
+const SERVICES = 'servicos'
+const SERVICE_ACT = 'servico'
 const HOUSEHOLD = 'casa'
 
 const bearerToken = (request: Request) =>
@@ -224,6 +230,10 @@ const READERS = {
   ...SOCIAL_READERS,
   ...SESSION_READERS,
   estatisticas: readStats,
+  // Her connected services (#4231): of her Conta alone, never in a profile a
+  // device opened (`opensToCasa`).
+  [SERVICES]: async (_url, _engine, { owner }) =>
+    reply(await phoneServices(owner)),
 } satisfies Record<
   string,
   (url: URL, engine: Engine, caller: SocialCaller) => Promise<Response>
@@ -273,6 +283,7 @@ function isWrite(action: string) {
       HOUSEHOLD,
       'autorizar-perfil',
       'relatorios',
+      SERVICE_ACT,
       SITE,
     ].includes(action)
   )
@@ -325,25 +336,48 @@ async function reportSettings(request: Request, as: Engine, person: string) {
     : reply({ error: 'invalid_request' }, 400)
 }
 
+/** Whether her sign-in still stands, asked again before it gives something
+ * away or keeps it. */
+const stillSigned =
+  (request: Request, signed: Holder, { verify }: PersonalDeps) =>
+  async () => {
+    const again = await holder(request, verify)
+    return (
+      !(again instanceof Response) &&
+      again.account === signed.account &&
+      again.owner.person === signed.owner.person
+    )
+  }
+
+/** What she does with a connected service (#4231). Her password of one passes
+ * here once, and no answer nor log has it. */
+async function serviceAct(
+  request: Request,
+  signed: Holder,
+  deps: PersonalDeps,
+) {
+  const body: unknown = await request.json().catch(() => null)
+  if (!record(body)) return invalid()
+  const { person, email } = signed.owner
+  const done = await phoneServiceAct(
+    { person, email, live: stillSigned(request, signed, deps) },
+    body,
+  )
+  return reply(done, 'error' in done ? 400 : 200)
+}
+
 /** Entrar na Casa of a Casa of hers (#3206). */
 async function sharedHousehold(
   request: Request,
   engine: Engine,
   signed: Holder,
-  { verify }: PersonalDeps,
+  deps: PersonalDeps,
 ) {
   const { body, status } = await phoneHouseholdShare({
     engine,
     person: signed.owner.person,
     body: await request.json().catch(() => null),
-    live: async () => {
-      const again = await holder(request, verify)
-      return (
-        !(again instanceof Response) &&
-        again.account === signed.account &&
-        again.owner.person === signed.owner.person
-      )
-    },
+    live: stillSigned(request, signed, deps),
   })
   return reply(body, status)
 }
@@ -353,7 +387,7 @@ async function sharedHousehold(
 const OPEN_TO_CASA = new Set(['importar', 'editar', 'marcar', 'aparencia'])
 
 const opensToCasa = (action: string) =>
-  isRead(action) ||
+  (isRead(action) && action !== SERVICES) ||
   isSessionAction(action) ||
   isSocialAction(action) ||
   OPEN_TO_CASA.has(action)
@@ -447,6 +481,7 @@ export async function personalRequest(
     if (action === 'relatorios')
       return reportSettings(request, as, signed.owner.person)
     if (action === HOUSEHOLD) return sharedHousehold(request, as, signed, deps)
+    if (action === SERVICE_ACT) return serviceAct(request, signed, deps)
     if (action === 'autorizar-perfil')
       return approveOwnProfile(
         engine,
@@ -457,6 +492,7 @@ export async function personalRequest(
   }
   if (!allowed(reads, signed.account, now()))
     return reply({ error: 'busy' }, 429)
+  deps.opened?.(signed.owner.person)
   return READERS[action](new URL(request.url), as, {
     ...signed,
     ...cursorsOf(cursorKey, signed.account),
@@ -506,5 +542,6 @@ export function servePersonal(
     cursorKey,
     siteLink: (holder, path) => auth.siteLink(holder, path),
     siteLinks: appSiteLinks,
+    opened: readServicesSoon,
   })
 }

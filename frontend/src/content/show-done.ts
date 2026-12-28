@@ -6,6 +6,7 @@ export function readShowDone(search: ShowSearch): ShowDone | undefined {
   const { serie: show, resultado, marcados } = search
   if (show === undefined || resultado === undefined) return undefined
   if (resultado === 'desfeito') return { kind: 'undone', show }
+  if (resultado === 'avaliado') return { kind: 'rated', show }
   if (resultado === 'recusado') return { kind: 'refused', show }
   return {
     kind: 'marked',

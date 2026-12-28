@@ -144,12 +144,7 @@ internal class FileBeside(
      * as soon as the film's is gone. [close] lets go of it all.
      */
     class Kept(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage, val source: KeptSource, val tracks: Tracks) {
-        fun close() {
-            Handler(player.playbackLooper).post { source.leave() }
-            view.player = null
-            player.release()
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
+        fun close() = letGo(view, player, source)
     }
 
     /** It showed no picture in the time it had for one, and another file is left to try. */
@@ -198,15 +193,6 @@ internal class FileBeside(
         }
     }
     private val late = Runnable { if (opened) finish() else end(Result.failure(FileTrial.Stuck())) }
-    private val timed = object : Runnable {
-        override fun run() {
-            slow?.look(player)
-            if (tooSlow()) end(Result.failure(SlowTrial.TooSlow())) else main.postDelayed(this, SlowTrial.LOOK_MS)
-        }
-    }
-
-    /** With no film left, any that opens will do. */
-    private fun tooSlow() = slow?.keeps == false && film() != null
 
     init {
         // A picture too large is not even begun: its decoder could take the film's.
@@ -247,7 +233,7 @@ internal class FileBeside(
         if (silentMs < limitMs) main.postDelayed(silent, silentMs)
         main.postDelayed(late, limitMs)
         main.postDelayed(room, FULL_MS)
-        if (slow != null) main.postDelayed(timed, SlowTrial.LOOK_MS)
+        slow?.start(player, film) { end(Result.failure(SlowTrial.TooSlow())) }
     }
 
     /** The time a picture is given to come, by what the last one took. */
@@ -289,7 +275,7 @@ internal class FileBeside(
     private fun join() {
         if (over || !waiting) return
         val place = film() ?: return finish()
-        if (slow != null && slow.keeps != true) {
+        if (slow?.mayEnter(place) == false) {
             main.postDelayed(follow, LOOK_MS)
             return
         }
@@ -316,7 +302,7 @@ internal class FileBeside(
 
     private fun finish() {
         if (over) return
-        if (slow != null && slow.keeps != true && film() != null) return end(Result.failure(SlowTrial.TooSlow()))
+        if (slow?.mayEnter(film()) == false) return end(Result.failure(SlowTrial.TooSlow()))
         // Sent to another place, it shows nothing yet: the player after it begins where the film is.
         val shown = if (waiting) Shown(view, player, backstage) else null
         end(Result.success(FileTrial.Ready(player.currentTracks, if (waiting) player.currentPosition else null, shown)))
@@ -340,7 +326,7 @@ internal class FileBeside(
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
-        main.removeCallbacks(timed)
+        slow?.stop()
         // Not from inside its own callback.
         main.post {
             if (cancelled) return@post
@@ -350,11 +336,7 @@ internal class FileBeside(
         }
     }
 
-    private fun release() {
-        view.player = null
-        player.release()
-        (view.parent as? ViewGroup)?.removeView(view)
-    }
+    private fun release() = letGo(view, player, source)
 
     /** Once [done] was told, the player is not this one's any more. */
     override fun cancel() {
@@ -365,7 +347,7 @@ internal class FileBeside(
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
-        main.removeCallbacks(timed)
+        slow?.stop()
         release()
     }
 
@@ -389,6 +371,14 @@ internal class FileBeside(
         private const val FULL_MS = 1_000L
         /** Media3's codes of a decoder and of a sound that did not open, and not of the file's reading. */
         private val OF_THE_DEVICE = 4000..5999
+
+        /** The [source] first, or it would keep open what the [player] leaves. */
+        private fun letGo(view: PlayerView, player: ExoPlayer, source: KeptSource) {
+            Handler(player.playbackLooper).post { source.leave() }
+            view.player = null
+            player.release()
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
 
         /** The error is of a decoder or of the sound's way out, and not of the file. */
         fun isOfTheDevice(error: PlaybackException) = error.errorCode in OF_THE_DEVICE

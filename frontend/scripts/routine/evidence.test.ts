@@ -182,6 +182,20 @@ test('why a file was left before its picture is known (#5013)', async () => {
   expect(report.steps!.map(({ reason }) => reason)).toEqual(reasons)
 })
 
+test('how a change from a slow file went is known (#4998)', async () => {
+  const reasons =
+    'found down kept changed slow no_room late unplayable wrong_file unavailable preparing refused media_stalled media_wrong_language'
+  const { report } = await evidenceOf(
+    {
+      ...REAL,
+      steps: reasons.split(' ').map((reason) => ({ step: 'slow', reason })),
+    },
+    git,
+    'HEAD',
+  )
+  expect(report.steps!.map(({ reason }) => reason).join(' ')).toBe(reasons)
+})
+
 test('why a title did not go to the TV, or come from it, is known', async () => {
   const reasons = [
     'nobody',

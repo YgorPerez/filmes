@@ -47,6 +47,8 @@ export const SETTINGS = {
 /** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
 export type PlaybackPreferences = {
   theme?: ThemePreference
+  animeAudio?: string
+  animeVoices?: Readonly<Record<string, string>>
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   /** Her audio in order, `original` or a language (#3937); a profile kept by
@@ -59,6 +61,7 @@ export type PlaybackPreferences = {
   subtitleFallbacks: readonly string[]
   autoplay: boolean
   autoSkip: boolean
+  hideSpoilers?: boolean
   maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleAutosync: boolean
@@ -118,9 +121,37 @@ export const LANGUAGES: Options = [
   ['ar', 'Árabe'],
 ]
 
+export const ANIME_AUDIO: Options = [
+  ['default', 'Seguir a preferência geral'],
+  ['dubbed', 'Dublado no idioma das legendas'],
+  ['subtitled', 'Legendado com áudio original'],
+]
+
 export const PREFERRED_AUDIO: Options = [
   ['original', 'Áudio original'],
   ...LANGUAGES,
+]
+
+/** Nomes de título (#4187): the words of the choice of the names a profile
+ * reads, on the site, the phone and the TV. */
+export const TITLE_NAMES = {
+  title: 'Nomes dos títulos',
+  lead: 'Valem para filmes e séries, em todos os aparelhos deste perfil. Quando falta o nome escolhido, aparece o original. No automático, o segundo nome é o romaji em animes e o original nos demais títulos. Se o principal for original ou romaji, o segundo será o brasileiro.',
+  main: 'Nome principal',
+  second: 'Segundo nome',
+} as const
+
+export const MAIN_NAME_OPTIONS: Options = [
+  ['brazilian', 'Brasileiro'],
+  ['english', 'Inglês'],
+  ['original', 'Original'],
+  ['romaji', 'Romaji'],
+]
+
+export const SECOND_NAME_OPTIONS: Options = [
+  ['automatic', 'Automático'],
+  ...MAIN_NAME_OPTIONS,
+  ['none', 'Nenhum'],
 ]
 
 export const THEME_OPTIONS: Options = [
@@ -132,6 +163,7 @@ export const THEME_OPTIONS: Options = [
 /** The words of each preference, on the site, the phone and the TV. */
 export const PLAYBACK_LABELS = {
   theme: 'Tema no celular e na web',
+  animeAudio: 'Áudio de animes',
   audioLanguages: 'Idiomas do áudio, em ordem',
   addAudioLanguage: 'Adicionar idioma de áudio',
   onlyAudioLanguages: 'Só estes: nenhum outro áudio começa sozinho',
@@ -143,6 +175,7 @@ export const PLAYBACK_LABELS = {
   subtitleAutosync:
     'Sincronizar automaticamente as legendas feitas para outra versão do vídeo',
   autoplay: 'Reproduzir o próximo episódio automaticamente',
+  hideSpoilers: 'Ocultar spoilers de episódios que ainda não vi',
   autoSkip: 'Pular aberturas e resumos automaticamente',
 } as const
 

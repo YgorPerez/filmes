@@ -12,6 +12,7 @@ export type TransferStage =
   | 'listening'
   | 'select'
   | 'reading'
+  | 'scale'
   | 'map'
   | 'preview'
   | 'applying'
@@ -21,6 +22,8 @@ export type TransferStage =
   | 'done'
   | 'failed'
   | 'cancelled'
+
+export const scoreScales = ['10', '100', '5', '3'] as const
 
 export function fileResult(value: string) {
   if (value.startsWith('saved:'))
