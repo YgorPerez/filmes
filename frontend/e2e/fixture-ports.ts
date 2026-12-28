@@ -4,9 +4,10 @@
 // takes them to the ports the servers listen on here. So every address in an
 // answer has the device's ports, and only what this process asks for, and what
 // a browser of this machine sees, has the ones of this machine.
+import { subscribe } from 'node:diagnostics_channel'
 import { setDefaultResultOrder } from 'node:dns'
 import { once } from 'node:events'
-import { Server, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { connect, createServer } from 'node:net'
 
 // `adb reverse` calls 127.0.0.1, and on Windows `localhost` may be ::1 first.
@@ -128,23 +129,21 @@ const headersHere = (value: unknown): unknown => {
  * redirects go out with the one it can follow. */
 export function answerThisMachine() {
   if (!moved.length) return
-  const emit = Server.prototype.emit
-  Server.prototype.emit = function (this: Server, event, ...rest: unknown[]) {
-    const bound = this.address()
-    const ours = typeof bound === 'object' && bound?.port === SITE.here
-    if (ours && (event === 'request' || event === 'upgrade')) {
-      const [request, response] = rest as [IncomingMessage, ServerResponse]
-      if (fromThisMachine(request) && event === 'request') {
-        const { setHeader, writeHead } = response
-        response.setHeader = (name, value) =>
-          setHeader.call(response, name, headersHere(value) as typeof value)
-        response.writeHead = ((...head: unknown[]) =>
-          writeHead.apply(
-            response,
-            head.map(headersHere) as Parameters<typeof writeHead>,
-          )) as typeof writeHead
-      }
+  // Node says it before the site gets the request.
+  subscribe('http.server.request.start', (message) => {
+    const { request, response, server } = message as {
+      request: IncomingMessage
+      response: ServerResponse
+      server: Server
     }
-    return emit.call(this, event, ...rest)
-  } as typeof emit
+    const bound = server.address()
+    const ours = typeof bound === 'object' && bound?.port === SITE.here
+    if (!ours || !fromThisMachine(request)) return
+    const setHeader = response.setHeader.bind(response)
+    const writeHead = response.writeHead.bind(response)
+    response.setHeader = (name, value) =>
+      setHeader(name, headersHere(value) as typeof value)
+    response.writeHead = (...head: unknown[]) =>
+      writeHead(...(head.map(headersHere) as Parameters<typeof writeHead>))
+  })
 }
