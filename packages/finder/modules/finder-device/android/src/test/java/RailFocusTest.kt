@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import com.facebook.react.uimanager.BackgroundStyleApplicator
@@ -231,6 +232,105 @@ class RailFocusTest {
         root.viewTreeObserver.dispatchOnPreDraw()
         root.viewTreeObserver.dispatchOnPreDraw()
         assertEquals(listOf("menu/you", ""), told)
+    }
+
+    private fun key(action: Int, code: Int) = rail.dispatchKeyEvent(KeyEvent(action, code))
+
+    /** As the window hands it on. */
+    private fun ok(action: Int) = KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER).let {
+        if (!rail.dispatchKeyEvent(it)) root.dispatchKeyEvent(it)
+    }
+
+    /** OK on Início, and Down to Explorar before Início is there: its card comes with the focus in it. */
+    private fun walksOnBeforeThePage(): Pair<View, View> {
+        val home = item("menu/today")
+        val explore = item("menu/explore")
+        assertTrue(home.requestFocus())
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(explore.requestFocus())
+        return explore to Button(activity).apply {
+            tag = "poster/0/film"
+            isFocusableInTouchMode = true
+            assertTrue(requestFocus())
+        }
+    }
+
+    @Test fun aPageThatComesLateLeavesTheRemoteOnTheItemSheWalkedTo() {
+        val (explore, card) = walksOnBeforeThePage()
+        root.addView(card)
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame(explore, root.findFocus())
+        assertEquals("the menu still names it", "menu/explore", told.last())
+        assertTrue(card.requestFocus())
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSame("the next key is the menu's too", explore, root.findFocus())
+        assertTrue(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertSame(card, root.findFocus())
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame(card, root.findFocus())
+    }
+
+    @Test fun aPressOnTheItemSheCameInByIsWholeToo() {
+        val home = item("menu/today")
+        val card = item("poster/0/film")
+        var opened = 0
+        home.setOnClickListener { opened++ }
+        assertTrue(home.requestFocus())
+        ok(KeyEvent.ACTION_DOWN)
+        assertTrue(card.requestFocus())
+        ok(KeyEvent.ACTION_UP)
+        assertEquals(1, opened)
+    }
+
+    @Test fun okThatWentDownOnTheMenuBeforeThePageCameStillOpensItsItem() {
+        val (explore, card) = walksOnBeforeThePage()
+        var opened = 0
+        explore.setOnClickListener { opened++ }
+        ok(KeyEvent.ACTION_DOWN)
+        root.addView(card)
+        ok(KeyEvent.ACTION_UP)
+        assertEquals(1, opened)
+        assertTrue("the page she asked for has the remote", card.requestFocus())
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertSame(card, root.findFocus())
+    }
+
+    /** Filtros, two lines of three posters and Mais resultados, narrow and at the left. */
+    private inner class Grid {
+        private fun piece(parent: ViewGroup, key: String?, left: Int, top: Int) = Button(activity).apply {
+            tag = key
+            isFocusableInTouchMode = true
+            parent.addView(this)
+            layout(left, top, left + 100, top + 100)
+        }
+        private val page = LinearLayout(activity).also { root.addView(it); root.layout(0, 0, 900, 900); it.layout(0, 0, 900, 900) }
+        val filters = piece(page, null, 0, 0)
+        private val grid = LinearLayout(activity).apply { tag = "grid"; page.addView(this); layout(200, 100, 800, 500) }
+        val posters = List(6) { piece(grid, null, it % 3 * 200, it / 3 * 200) }
+        val more = piece(page, "grid/more", 200, 600)
+        fun up(repeat: Int = 0) = rail.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, repeat))
+    }
+
+    @Test fun upFromMoreResultsGoesBackToTheColumnSheLeft() = Grid().run {
+        for (poster in posters.takeLast(3)) {
+            assertTrue(poster.requestFocus())
+            assertTrue(more.requestFocus())
+            assertTrue(up())
+            assertSame(poster, root.findFocus())
+        }
+    }
+
+    @Test fun upHeldStopsOnTheFirstLineAndANewPressGoesOn() = Grid().run {
+        assertTrue(posters[4].requestFocus())
+        assertFalse("the line over it", up(repeat = 1))
+        assertTrue(posters[1].requestFocus())
+        assertTrue(up(repeat = 2))
+        assertSame(posters[1], root.findFocus())
+        assertFalse(up())
+        assertTrue(filters.requestFocus())
+        assertFalse("over the grid it goes on", up(repeat = 1))
     }
 
     @Test fun theOutlineHasTheCornersOfWhatHoldsTheFocus() {
