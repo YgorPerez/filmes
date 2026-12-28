@@ -63,6 +63,11 @@ import {
   watchedAccount,
 } from '../../server/real-debrid-proxy'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
+import {
+  converterEnded,
+  converterIsDown,
+  converterKnownDown,
+} from '../../server/converter-state'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import { checkLimits, checkTracks } from '../../server/track-check'
@@ -74,6 +79,7 @@ import {
   groupOf,
   observedOf,
   playsAsItIs,
+  usesConverter,
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
@@ -2802,6 +2808,8 @@ type OpenDebrids = { own: OpenDebrid[]; fallback?: OpenDebrid }
 type KeyAnswer = { answer: Response; failure?: DebridFailureKind }
 
 type PlaybackRecovery = {
+  /** The files are ranked for a converter that is down (#4917). */
+  converterDown?: boolean
   failures: Map<string, string>
   signal: AbortSignal | undefined
   from: PlayedFrom
@@ -2913,6 +2921,8 @@ async function addonPlayback(
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
+    converterDown:
+      (body.browser === true && resolved.converterDown) || undefined,
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
@@ -3692,6 +3702,22 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
+/** Whether the files are ranked for a converter that is down (#4917): only for
+ * a device that would use it. Her own pick waits for no check. */
+async function withoutConverter(
+  body: Record<string, unknown>,
+  { own, fallback }: OpenDebrids,
+) {
+  const options = sourceOptions(body)
+  const clients = [...own, ...(fallback ? [fallback] : [])]
+    .map(({ client }) => client)
+    .filter((client) =>
+      usesConverter(options, { converts: client.converted !== undefined }),
+    )
+  if (!clients.length) return false
+  return options.manual ? converterKnownDown() : converterIsDown(clients)
+}
+
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa
  * fails (#3451), or an independent source once it refuses too (#2568). */
 async function debridPlayback(
@@ -3702,6 +3728,7 @@ async function debridPlayback(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
+  const converterDown = await withoutConverter(body, { own, fallback })
   const other = asksReadyDebrid(body) ? undefined : fallback
   const { answer, keys } = await throughKeys(own, other, async (some) => {
     // What another key said of a file is not said of this one.
@@ -3709,6 +3736,7 @@ async function debridPlayback(
     const tried = await addonPlayback(engine, request, body, some, authorize, {
       ...recovery,
       failures,
+      converterDown,
     })
     return tried instanceof Response
       ? { answer: { viaDebrid: tried, failures } }
@@ -3836,6 +3864,7 @@ async function checkPlayback(
   const [first] = acceptedAudio(known) ?? []
   const body = first ? { ...known, requestedAudio: first } : known
   const { own, fallback } = openDebrids
+  const converterDown = await withoutConverter(body, openDebrids)
   const counter = checkCounter(engine, request.household)
   // The Chave do Finder goes on with what the Casa's keys left of them.
   const limits = checkLimits()
@@ -3843,7 +3872,13 @@ async function checkPlayback(
     const found = await checkTracks(
       request,
       keys.map(({ client }) => client),
-      { ...sourceOptions(body), signal, limits, looks: counter.looks },
+      {
+        ...sourceOptions(body),
+        converterDown,
+        signal,
+        limits,
+        looks: counter.looks,
+      },
       addonAuthorization(authorizePlayback, keys),
     )
     if (found instanceof Response) return { answer: found }
@@ -3992,11 +4027,17 @@ async function tvPageConversion(
 }
 
 /** The download to convert, and the key that opened it as the answer with the
- * file named it; a page from before #3450 names none. */
-function conversionAsked({ download, debridRef }: Record<string, unknown>) {
+ * file named it; a page from before #3450 names none. With `gave`, the page
+ * says how the converter did with it instead (#4917). */
+function conversionAsked({
+  download,
+  debridRef,
+  gave,
+}: Record<string, unknown>) {
   if (!downloadId(download)) return null
   if (debridRef !== undefined && typeof debridRef !== 'string') return null
-  return { download, debridRef }
+  if (gave !== undefined && typeof gave !== 'boolean') return null
+  return { download, debridRef, gave }
 }
 
 /** The key that opened a file. The Chave do Finder goes on with what it opened
@@ -4017,13 +4058,21 @@ function keyOfFile({ own, fallback }: OpenDebrids, reference?: string) {
 
 async function convertedAnswer(
   credential: PlaybackCredential,
-  { download, debridRef }: NonNullable<ReturnType<typeof conversionAsked>>,
+  {
+    download,
+    debridRef,
+    gave,
+  }: NonNullable<ReturnType<typeof conversionAsked>>,
 ) {
   const openDebrids = openDebridsOf(credential)
   const client = openDebrids && keyOfFile(openDebrids, debridRef)?.client
   // The Casa may not use that key, or no more.
   if (debridRef !== undefined && !client) return forbidden()
   if (!client?.converted) return response({ error: 'no_source' }, 404)
+  if (gave !== undefined) {
+    converterEnded(client, gave)
+    return response({})
+  }
   try {
     const file = await asPlay(client.account, async () =>
       client.converted?.(download, AbortSignal.timeout(10_000)),

@@ -4982,8 +4982,8 @@ function browserCapabilities() {
     // From the file's host, or through the Finder's server (#3619).
     proxy: true,
     // Real-Debrid converts what it links to (#2879), and with the extension
-    // the page does it (#3116).
-    convertLinks: extensionVersion() !== undefined || !converterRests(),
+    // the page does it (#3116). The server knows when it is down (#4917).
+    convertLinks: true,
     // The picture too, where it has the threads for it (#2878).
     convertVideo: convertedPictures().filter(
       (codec) => !video.includes(codec) && !(blind && codec === 'DV'),
@@ -5093,7 +5093,13 @@ function conversion(
   { next, audio, sourceDetails, debridRef }: KeptSource,
   failures: ConversionFailures,
   note: Note,
+  down = false,
 ): Conversion {
+  failures.heard(download, (gave) => {
+    // Only a hint for the server, which checks by itself: without it, what it
+    // knows of the converter ends by its own time.
+    void post(props, 'conversao', { download, debridRef, gave }).catch(() => {})
+  })
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
   let asked: ReturnType<Conversion['about']> | undefined
   const left = new AbortController()
@@ -5151,7 +5157,7 @@ function conversion(
     oneLanguage: audio?.length === 1,
     about,
     ask: async () => {
-      if (!converterRests(download)) return about()
+      if (!down && !converterRests(download)) return about()
       note({ step: 'conversion', reason: 'resting' })
       return undefined
     },
@@ -5353,10 +5359,13 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   function linked({
     download,
     converts,
+    converterDown,
     ...link
   }: Source & {
     remux?: boolean
     download?: string
+    /** The browser opens the file, and the converter is known to be down. */
+    converterDown?: boolean
     /** False from a debrid that converts nothing, which no Extension reads. */
     converts?: false
   }): Source & {
@@ -5373,6 +5382,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
             link,
             conversions.current(link.debridRef),
             note,
+            converterDown,
           )
         : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),
