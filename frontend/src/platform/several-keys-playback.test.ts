@@ -206,6 +206,29 @@ test('a better file only the second key holds beats a worse one the first holds'
   expect(rd.log).toEqual(['torrents'])
 })
 
+test('a slow open gives way only to an equivalent the same key holds (#4960)', async () => {
+  const filename = 'Filme.2021.1080p.H264.AAC.Dublado.mp4'
+  const { site } = await casa(useFixture(), BOTH, [
+    ['a', { name: filename, filename, held: true }],
+    ['b', { name: filename, filename, cached: true }],
+    ['c', { name: filename, filename, held: true }],
+  ])
+  // The equivalent TorBox holds comes first, and would open through its key.
+  const answer = await site({
+    ...stepped,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      video: ['H.264'],
+      nativeContainers: ['mp4'],
+      extension: false,
+      convertLinks: true,
+      skipUnplayable: true,
+    },
+    observed: { [idOf('a')]: { slowDirect: true } },
+  })
+  expect(answer).toMatchObject({ fileId: idOf('c'), url: viaRealDebrid('c') })
+})
+
 test('a file both hold opens through the first in the order; one nobody holds is fetched by the first', async () => {
   const { box, rd, device, reorder } = await casa(useFixture(), BOTH, [
     ['a', { held: true, cached: true }],
