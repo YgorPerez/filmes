@@ -1973,7 +1973,11 @@ open class ViewingActivity : Activity() {
         recovering = false
         // The engine keeps it for the player now.
         now.torrent = null
-        if (controls.prepared == null) return load(id, source, null)
+        if (controls.prepared == null) {
+            // The film broke meanwhile: this file waits a little ahead of it, or where it was before she jumped.
+            media?.let { shown?.player?.seekTo(it.positionMs) }
+            return load(id, source, null)
+        }
         savePosition()
         remember()
         if (at != null) media?.run { restore(at.toInt(), playWhenReady) }

@@ -74,6 +74,27 @@ it('searches at once on Enter, and not again after', async () => {
   expect(gone).toHaveLength(1)
 })
 
+it('empties the box at once on ×, and asks for the whole list right after', async () => {
+  const { gone, type, box } = openBox()
+  type('farol')
+  await pass(300)
+  fireEvent.click(screen.getByRole('button', { name: 'Limpar a busca' }))
+  expect(box().value).toBe('')
+  expect(gone).toEqual([{ q: 'farol' }])
+  await pass(50)
+  expect(gone).toEqual([{ q: 'farol' }, {}])
+})
+
+it('keeps the search she types right after ×', async () => {
+  const { gone, type } = openBox()
+  type('farol')
+  await pass(300)
+  fireEvent.click(screen.getByRole('button', { name: 'Limpar a busca' }))
+  type('casa')
+  await pass(1000)
+  expect(gone).toEqual([{ q: 'farol' }, { q: 'casa' }])
+})
+
 it('searches nothing once she leaves the page', async () => {
   const { gone, type, leave } = openBox()
   type('farol')
