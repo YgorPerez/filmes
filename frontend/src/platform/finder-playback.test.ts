@@ -878,10 +878,15 @@ function torrentInfoReply(ready: boolean) {
   })
 }
 
-function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
+function stubRealDebrid(
+  key: string,
+  filename?: string,
+  extra?: object[],
+  held: string[] = [],
+) {
   const calls: string[] = []
   const account = { reject: undefined as (() => Response) | undefined }
-  let ready = false
+  let ready = held.length > 0
   let selected = ''
   let addonHeaders: HeadersInit | undefined
   const provider = async (input: string, init: RequestInit) => {
@@ -893,8 +898,10 @@ function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
       return addonReply(url, filename, extra)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
-    // The account holds no torrent yet.
-    if (url.pathname.endsWith('/torrents')) return Response.json([])
+    if (url.pathname.endsWith('/torrents'))
+      return Response.json(
+        held.map((hash) => ({ hash, id: 'ABC', status: 'downloaded' })),
+      )
     if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
     if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
@@ -1112,6 +1119,95 @@ test('an independent source keeps the requested language over quality and never 
     failedFiles: [],
   })
   expect(missing.status).toBe(404)
+})
+
+test('a slow direct TV file yields only to an equally ranked downloaded MP4 (#4929)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'slow-mp4'
+  await saveDebrid(engine, 'real-debrid', key)
+  const filename = 'Film.2021.1080p.H264.AAC.German.mp4'
+  const hashes = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(40))
+  stubRealDebrid(
+    key,
+    filename,
+    hashes.slice(1).map((infoHash, i) => ({
+      infoHash,
+      fileIdx: 1,
+      name: i === 2 ? 'Torrentio 720p' : 'Torrentio 1080p',
+      behaviorHints: {
+        filename: i === 2 ? filename.replace('1080', '720') : filename,
+      },
+    })),
+    [hashes[0]!, hashes[1]!, hashes[3]!],
+  )
+  async function list(observed?: object, extra: object = {}) {
+    const answer = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      browser: true,
+      sources: true,
+      refresh: true,
+      requestedAudio: 'de',
+      context: { device: 'tv', network: 'unknown' },
+      capabilities: {
+        video: ['H.264'],
+        cast: true,
+        audio: [],
+        nativeContainers: ['mp4'],
+        extension: false,
+        convertLinks: true,
+        skipUnplayable: true,
+      },
+      observed,
+      ...extra,
+    })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { fileId: string }[]
+    }
+    return sourceDetails.map((file) => file.fileId)
+  }
+  const initial = await list()
+  expect(initial).toHaveLength(4)
+  const [first, second, ...rest] = initial
+  expect(await list({ [first!]: { slowDirect: true } })).toEqual([
+    second,
+    first,
+    ...rest,
+  ])
+  expect(await list({ [second!]: { slowDirect: true } })).toEqual(initial)
+  expect(await list({ [first!]: { slowDirect: 1 } })).toEqual(initial)
+  expect(
+    await list(
+      { [first!]: { slowDirect: true } },
+      { context: { device: 'phone', network: 'unknown' } },
+    ),
+  ).toEqual(initial)
+  expect(
+    await list(
+      { [first!]: { slowDirect: true } },
+      { manual: true, from: 1, expectedFile: first, failedFiles: [] },
+    ),
+  ).toEqual([second, first, ...rest])
+  // Matching but uncertain audio makes both releases Cast fallbacks.
+  const uncertain = filename.replace('AAC.', '')
+  stubRealDebrid(
+    key,
+    uncertain,
+    [
+      {
+        infoHash: hashes[1],
+        fileIdx: 1,
+        name: 'Torrentio 1080p',
+        behaviorHints: { filename: uncertain },
+      },
+    ],
+    hashes,
+  )
+  const fallback = await list()
+  expect(fallback).toHaveLength(2)
+  expect(await list({ [fallback[0]!]: { slowDirect: true } })).toEqual(fallback)
 })
 
 test('a browser says what it converts and what it saw, and the resolver ranks by sustainable quality (#2575)', async () => {

@@ -206,6 +206,58 @@ const listed = ({ from }: Body) => ({
   converts: false,
 })
 
+test('a slow direct Cast open survives a new grant and keeps manual numbers (#4929)', async () => {
+  const slow = 'a'.repeat(64)
+  const fast = 'b'.repeat(64)
+  const { on, of, player, video, last } = chromecast({
+    resolver: ({ observed, from }) => {
+      const ids = observed ? [fast, slow] : [slow, fast]
+      const fileId = ids[Number(from)]
+      return {
+        fileId,
+        next: Number(from) + 1,
+        url: fileId === slow ? 'slow.mp4' : 'fast.mp4',
+        sourceDetails: ids.map((id, i) => ({
+          ...files[0],
+          next: i + 1,
+          fileId: id,
+        })),
+      }
+    },
+  })
+  const open = player.open
+  player.open = (url, ...args) => {
+    vi.setSystemTime(Date.now() + (url === 'slow.mp4' ? 9500 : 300))
+    return open(url, ...args)
+  }
+  on.hears(title)
+  await settle()
+  expect(video.url).toBe('slow.mp4')
+  on.hears({ ...title, code: 'another' })
+  await settle()
+  expect(of('receber')).toHaveLength(2)
+  const observed = { [slow]: { slowDirect: true } }
+  expect(of('resolver').map((body) => body.observed)).toEqual([
+    undefined,
+    observed,
+  ])
+  expect(video.url).toBe('fast.mp4')
+  expect(
+    of('desfecho')
+      .filter((body) => body.played)
+      .map((body) => body.firstFrame),
+  ).toEqual([9500, 300])
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({
+    manual: true,
+    from: 1,
+    expectedFile: slow,
+    observed,
+  })
+  expect(video.url).toBe('slow.mp4')
+})
+
 test('the sender switches a paused film using only the compatible file numbers', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
   const { cast, video, player, of, on } = chromecast({ resolver: listed })
