@@ -1,6 +1,6 @@
 // The code and the grant of a Chromecast (#4029, ADR 0014), through the app: its environment, its engine and its real
 // login. What is proved here is mostly what the grant does not do.
-import { expect, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 
 // The sqlite store: the git store refuses to delete a Conta (research #590).
 vi.hoisted(() => {
@@ -370,6 +370,40 @@ test('a title watched whole proves the Chromecast, and no other kind of TV', asy
     finished: 'chromecast',
   })
   expect(none.status).toBe(401)
+})
+
+test('a Chromecast has its conversions counted, and only by the fixed words (#4758)', async () => {
+  const it = await casting(useFixture())
+  // The same counts the route has just loaded.
+  const { closeServerStages, serverStages } =
+    await import('../../server/playback-stages')
+  onTestFinished(closeServerStages)
+  const { tv } = await it.connected()
+  const conversion = {
+    mode: 'cast',
+    ended: 'answered',
+    ms: 9000,
+    wait: 20,
+    waiting: true,
+  }
+  const says = async (more: object) =>
+    (
+      await it.receives(tv, 'desfecho', {
+        conversion: { ...conversion, ...more },
+      })
+    ).status
+  expect(await says({})).toBe(204)
+  expect(await says({ ended: 'Film.mkv' })).toBe(400)
+  expect(serverStages().report().conversions).toEqual([
+    {
+      mode: 'cast',
+      copy: 'waiting',
+      wait: 20,
+      ended: 'answered',
+      upTo: 12,
+      count: 1,
+    },
+  ])
 })
 
 test('the terms and the switch of the Casa count as on the site', async () => {
