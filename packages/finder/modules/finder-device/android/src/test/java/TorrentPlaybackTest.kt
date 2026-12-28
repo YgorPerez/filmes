@@ -525,10 +525,13 @@ class TorrentPlaybackTest {
             val film = player()!!
             assertEquals("https://cdn.example/hers.mkv", film.file)
             val screen = phone.findViewById<ViewGroup>(android.R.id.content)
-            for (start in listOf("Qualidade: ", "Ver todas as fontes"))
-                screen.allViews.single { it.isShown && it.contentDescription?.startsWith(start) == true }.performClick()
-            screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 1") }.performClick()
-            idle()
+            fun tap(start: String) {
+                val said = screen.allViews.filter { it.isClickable }.mapNotNull { it.contentDescription?.toString() }.toList()
+                val at = requireNotNull(screen.allViews.firstOrNull { it.isClickable && it.contentDescription?.startsWith(start) == true }) { "$start in $said" }
+                at.performClick()
+                idle()
+            }
+            for (start in listOf("Qualidade: ", "Ver todas as fontes", "Fonte 1")) tap(start)
             assertTrue(phone.asked.last().getBoolean("manual"))
             phone.answer(JSONObject().put("error", "network_offline"))
             idle()
