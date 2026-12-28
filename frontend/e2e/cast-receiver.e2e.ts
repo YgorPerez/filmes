@@ -626,6 +626,53 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
   }
 })
 
+async function offerConversion(tv: Page) {
+  await tv.route('**/api/tv/conversao', (route) =>
+    route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+        duration: 40,
+        video: 'h264',
+        audio: [{ language: 'eng', track: 'eng1' }],
+      },
+    }),
+  )
+}
+
+async function offerAliasedFiles(tv: Page, origin: string) {
+  const ids = ['a', 'a', 'b'].map((id) => id.repeat(64))
+  let aliasOpened = false
+  tv.on('request', (request) => {
+    if (request.url() === origin + '/fixture.webm') aliasOpened = true
+  })
+  await tv.route('**/api/tv/resolver', (route) => {
+    const { from, failedFiles } = route.request().postDataJSON() as {
+      from: number
+      failedFiles?: string[]
+    }
+    if (!ids[from])
+      return route.fulfill({ status: 404, json: { error: 'no_source' } })
+    return route.fulfill({
+      json: {
+        url: origin + (from === 2 ? '/sustained.mkv' : '/fixture.webm'),
+        next: from + 1,
+        fileId: failedFiles && ids[from],
+        download: from === 0 ? 'E2EDOWNLOAD1' : undefined,
+        audio: ['en'],
+        originalAudio: ['en'],
+        sourceDetails: ids.map((_, index) => ({
+          next: index + 1,
+          resolution: 720,
+          codec: index === 0 ? 'HEVC' : 'H.264',
+          audio: ['en'],
+          release: 'Film.AAC',
+        })),
+      },
+    })
+  })
+  return () => aliasOpened
+}
+
 test('a Chromecast resumes from an earlier converter piece at the point sent by its remote (#4785)', async ({
   page,
   browser,
@@ -652,16 +699,7 @@ test('a Chromecast resumes from an earlier converter piece at the point sent by 
         },
       })
     })
-    await tv.route('**/api/tv/conversao', (route) =>
-      route.fulfill({
-        json: {
-          url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
-          duration: 40,
-          video: 'h264',
-          audio: [{ language: 'eng', track: 'eng1' }],
-        },
-      }),
-    )
+    await offerConversion(tv)
     const requested: string[] = []
     await tv.route('**/converted/**', (route) => {
       const { pathname, search } = new URL(route.request().url())
@@ -703,48 +741,8 @@ test('the receiver skips an alias after empty conversion and keeps picture, soun
     const origin = `http://localhost:${GOOGLE_PORT}`
     await instrument(tv, origin)
     await markSubtitles(tv, 60)
-    const ids = ['a', 'a', 'b'].map((id) => id.repeat(64))
-    let aliasOpened = false
-    tv.on('request', (request) => {
-      if (request.url() === origin + '/fixture.webm') aliasOpened = true
-    })
-    await tv.route('**/api/tv/resolver', (route) => {
-      const { from, failedFiles } = route.request().postDataJSON() as {
-        from: number
-        failedFiles?: string[]
-      }
-      if (!ids[from])
-        return route.fulfill({ status: 404, json: { error: 'no_source' } })
-      return route.fulfill({
-        json: {
-          url: origin + (from === 2 ? '/sustained.mkv' : '/fixture.webm'),
-          next: from + 1,
-          fileId: failedFiles && ids[from],
-          download: from === 0 ? 'E2EDOWNLOAD1' : undefined,
-          audio: ['en'],
-          originalAudio: ['en'],
-          sourceDetails: ids.map((_, index) => ({
-            next: index + 1,
-            resolution: 720,
-            codec: index === 0 ? 'HEVC' : 'H.264',
-            audio: ['en'],
-            release: 'Film.AAC',
-          })),
-        },
-      })
-    })
-    await tv.route('**/api/tv/conversao', (route) =>
-      route.fulfill({
-        json: {
-          url:
-            origin +
-            '/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}',
-          duration: 40,
-          video: 'h264',
-          audio: [{ language: 'eng', track: 'eng1' }],
-        },
-      }),
-    )
+    const aliasOpened = await offerAliasedFiles(tv, origin)
+    await offerConversion(tv)
     let empty = 0
     await tv.route('**/converted/**', (route) => {
       empty++
@@ -776,7 +774,7 @@ test('the receiver skips an alias after empty conversion and keeps picture, soun
       await expect(video).toHaveJSProperty('muted', false)
     }
     expect(await stalls()).toBe(before)
-    expect(aliasOpened).toBe(false)
+    expect(aliasOpened()).toBe(false)
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(video).toHaveJSProperty('paused', true)
     expect(refused).toEqual([])
