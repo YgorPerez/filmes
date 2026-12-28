@@ -57,6 +57,11 @@ test(
     await expect(button(/Comprar/)).toHaveCount(0)
     expect(calls).toBe(10)
     await expect(compare).toBeFocused()
+    await button(/Tentar de novo.*14:10/).click()
+    await expect(button(/Comprar|Tentar de novo/).first()).toHaveText(
+      /Comprar.*14:10/,
+    )
+    await page.clock.fastForward(31_000)
     const failed = button(/13:10.*Verificar assentos/)
     await failed.click()
     await expect(
@@ -116,6 +121,7 @@ test(
     await expect(panel.getByText(/2 de 6/)).toBeVisible()
     const buy = button(/Comprar.*14:10/)
     await expect(buy).toBeEnabled()
+    await expect(button(/Tentar de novo.*13:10/)).toBeEnabled()
     await snap(page, info, '4722-compare-after')
     await buy.click()
     await expect(panel.getByText(/Busca cancelada/)).toBeVisible()
