@@ -235,9 +235,9 @@ open class ViewingActivity : Activity() {
         toldMissed = true
         // A file she picked is as she asked.
         if (source.manual) return
-        val wanted = language.preferred
+        val wanted = exact?.marked ?: language.preferred
         // As is a track she turned to. A language the file promised and does not play is `wrong_audio`.
-        val hers = exact?.foreign == true || media?.audioPicked == true || wanted?.let(source::promises) == true
+        val hers = media?.audioPicked == true || wanted?.let(source::promises) == true
         missedOf(source.data, exact?.height ?: ceiling, playingResolution(source.data, source.next), wanted, heard(source).takeUnless { hers })
             .forEach { (code, missed) -> holdFailure(code, source)("missed", missed) }
     }
@@ -1359,8 +1359,8 @@ open class ViewingActivity : Activity() {
         pickedAudio = code
         pickedEarlier = false
         language = playLanguage().also { it.learn(JSONArray(language.originals), null) }
-        // From here on the language comes before the quality.
-        exact = exact?.let { ExactQuality(it.height) }
+        // From here on the language comes before the quality, and no other plays in the one she picked now.
+        exact = exact?.let { ExactQuality(it.height, now = it.now) }
         val playback = media
         playback?.speak(code)
         val shown = controls.prepared?.media3
@@ -1469,13 +1469,18 @@ open class ViewingActivity : Activity() {
     }
 
     /**
-     * The quality the play asks for beside the ceiling (#3653). With [anyAudio] she picked it for this very play: every
-     * file of it, in any language, goes before the next quality down. With [foreign] she knew it is only in another one.
+     * The quality the play asks for beside the ceiling (#3653). With [anyAudio] she picked it for this very play. [marked] is
+     * the language of the row she picked, `só em`: the first of this playback, and nothing keeps it. [now]: it came of a
+     * pick in this playback, whose voice stays (#4669).
      */
-    private class ExactQuality(val height: Int, val anyAudio: Boolean = false, val foreign: Boolean = false)
+    private class ExactQuality(val height: Int, val anyAudio: Boolean = false, val marked: String? = null, val now: Boolean = anyAudio)
 
     /** The one she picked for the title, now or in another play; none is Automática. */
     private var exact: ExactQuality? = null
+        set(value) {
+            field = value
+            language.marked = value?.marked
+        }
 
     /** The quality of a title: the one its play asks for, and the one [kept] for the next, which the ceiling may be under. */
     private class Choice(val exact: ExactQuality?, val kept: Int?)
@@ -1488,13 +1493,18 @@ open class ViewingActivity : Activity() {
     /** The most Ajustes and this device let a play ask for. */
     private val ceiling get() = store.quality().limit(session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0)
     /** The language the next automatic request is limited to: none while a quality she picked goes before it. */
-    private val requestedAudio get() = language.requested.takeUnless { exact?.anyAudio == true }
+    private val requestedAudio get() = language.requested.takeUnless { exact?.anyAudio == true || exact?.marked != null }
+
+    /** The voice she picked by hand, here or in the file, and then a quality: no other plays (#4669). */
+    private val heldVoice: String? get() = if (exact?.now != true || exact?.marked != null) null else media?.trackVoice ?: language.held
+
+    /** The language this play looks for first. */
+    private val wantedAudio get() = exact?.marked ?: heldVoice ?: language.preferred
 
     /**
-     * The language a file that names none is read for before it plays (#3778): none once any language plays, or when
-     * she picked a quality she knew to be in another.
+     * The language a file that names none is read for before it plays (#3778): none once any language plays.
      */
-    private val readFor get() = language.requested.takeUnless { exact?.foreign == true }
+    private val readFor get() = exact?.marked ?: heldVoice ?: language.requested
 
     private fun recallQuality(title: String) {
         exact = store.qualities.of(session.getString("household"), chooser, title)?.takeIf { it <= ceiling }?.let { ExactQuality(it) }
@@ -1503,14 +1513,14 @@ open class ViewingActivity : Activity() {
     }
 
     private fun askedQuality(quality: ExactQuality) = AskedQuality(quality.height,
-        listOfNotNull(language.preferred.takeIf { language.avoided == null && !quality.foreign }), anyAudio = quality.anyAudio)
+        listOfNotNull(wantedAudio.takeIf { language.avoided == null }), anyAudio = quality.anyAudio)
 
-    /** Whether only her languages may start by themselves (#3937): not in a quality she knew to be in another. */
-    private val onlyHers get() = language.onlyHers && exact?.foreign != true
+    /** Whether only her languages may start by themselves (#3937). */
+    private val onlyHers get() = language.onlyHers
 
     /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
     private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
-        raceCandidates(data, failed, leftOut() + blockedFiles, ceiling, requestedAudio, first, unread = readFor != null)
+        raceCandidates(data, failed, leftOut() + blockedFiles, ceiling, heldVoice ?: requestedAudio, first, unread = readFor != null)
             .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
             .filter { !onlyHers || language.accepts(it) || readFor != null && isUnread(it) }
 
@@ -1658,7 +1668,7 @@ open class ViewingActivity : Activity() {
      * not kept (#3916). */
     private fun settleQuality(now: Picking, stage: PickStage, opened: Int? = null) {
         val asked = choice()
-        val plays = opened?.takeIf { asked.exact != null && it != asked.exact.height }?.let { Choice(ExactQuality(it), it) }
+        val plays = opened?.takeIf { asked.exact != null && it != asked.exact.height }?.let { Choice(ExactQuality(it, marked = asked.exact?.marked, now = true), it) }
         val left = choiceAfter(stage, asked, now.before, plays ?: asked)
         if (left === asked) return
         exact = left.exact
@@ -1887,7 +1897,7 @@ open class ViewingActivity : Activity() {
     private fun linkFor(body: JSONObject): JSONObject? {
         val now = picking?.takeIf { it.pick.kind == PickKind.QUALITY && controls.prepared != null } ?: return null
         val asked = now.pick.asked.quality
-        val wanted = language.preferred.takeUnless { exact?.foreign == true }
+        val wanted = wantedAudio
         val here = prepared?.data?.optString("fileId")
         return playedLinks.entries.lastOrNull { (file, link) ->
             val source = runCatching { parseSource(link.response) }.getOrNull()
@@ -1989,16 +1999,15 @@ open class ViewingActivity : Activity() {
         val automatic = prepared?.takeUnless { arriving || it.manual || it.local || picking != null }
         val shown = qualityShown(exact?.height, automatic?.let { playingHeight() })
         val lines = if (details.isEmpty()) openingQualities(ceiling) else qualityLines(details, active, gone, ceiling,
-            AskedQuality(shown, listOfNotNull(language.picked ?: language.profile), listener().original),
+            AskedQuality(shown, listOfNotNull(heldVoice ?: language.asked), listener().original),
             waits, shownQualities.values.toSet())
         return qualitySection(lines, shown, sources) { line ->
-            // The one note of a quality is the language it has instead of hers.
-            pickQuality(line.quality, foreign = line.quality != null && line.note != null)
+            pickQuality(line.quality, line.language)
         }
     }
 
     /** The best source of [height] from the same point, now and in the title's other episodes; without one, Automática. */
-    private fun pickQuality(height: Int?, foreign: Boolean) {
+    private fun pickQuality(height: Int?, marked: String?) {
         if (ended || replacing || offline) return
         closePanels()
         val before = choice()
@@ -2017,7 +2026,7 @@ open class ViewingActivity : Activity() {
         }
         undoVoice()
         store.qualities.keep(session.getString("household"), chooser, titleId, height)
-        exact = height?.let { ExactQuality(it, anyAudio = true, foreign) }
+        exact = height?.let { ExactQuality(it, anyAudio = true, marked) }
         // A language undone after this leaves it as she picked it.
         beforePick?.exact = exact
         toldQuality = null
@@ -2029,7 +2038,7 @@ open class ViewingActivity : Activity() {
             return keepPlaying(requireNotNull(film))
         }
         showQuality()
-        val wanted = language.preferred.takeUnless { foreign }
+        val wanted = wantedAudio
         if (source != null && (wanted == null || !source.lacks(wanted))) return keepPlaying(source)
         startPick(PickKind.QUALITY, PickedFile(height), before)
         store.forgetLastFile(chooser, playedTitle(titleId))
@@ -2554,6 +2563,7 @@ open class ViewingActivity : Activity() {
     /** The server was asked what the title has, once this device's files ran out. */
     private var askedServer = false
     private fun playLanguage() = PlaybackLanguage(session.optJSONObject("playbackProfile"), pickedAudio, acceptedAudio, pickedEarlier)
+        .also { it.marked = exact?.marked }
 
     private fun resetAttempts() {
         deviceTried = 0
@@ -2632,7 +2642,7 @@ open class ViewingActivity : Activity() {
 
     /** With "Só estes" and no file of hers left, the server says which languages the title has. False when it already did. */
     private fun asksServer(id: String): Boolean {
-        if (askedServer || !onlyHers || terminalReason == "preparing") return false
+        if (askedServer || !onlyHers || heldVoice != null || terminalReason == "preparing") return false
         askedServer = true
         language.giveUp()
         remaining = Int.MAX_VALUE
@@ -3064,10 +3074,11 @@ open class ViewingActivity : Activity() {
      */
     private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
         val another = notAsLongAs(filmDuration(source), length)
-        val wanted = requestedAudio
+        val held = heldVoice
+        val wanted = held ?: requestedAudio
         val hers = source.manual || source.local || chosenSource || replay != null || isPicked(source)
         if (hers || controls.prepared != null) return false
-        val refused = onlyHers && tracks.lackAudio(language.order)
+        val refused = if (held != null) tracks.lackAudio(listOf(held)) else onlyHers && tracks.lackAudio(language.order)
         if (!refused && passedOver >= MOST_PASSED_OVER) return false
         if (!refused && !another && (wanted == null || !source.speaks(wanted) || !tracks.lackAudio(listOf(wanted)))) return false
         val file = source.data.optString("fileId")
@@ -3740,7 +3751,9 @@ open class ViewingActivity : Activity() {
         if (tapped != null) body.put("expectedFile", tapped)
         /** Her language ran out: the list is refreshed once for it, or any language plays (#2607). */
         fun ranOut(): Boolean {
-            if (manual || !body.has("requestedAudio")) return false
+            // The voice she picked before a quality is the only one.
+            val only = heldVoice != null && picking?.pick?.kind != PickKind.VOICE
+            if (manual || only || !body.has("requestedAudio")) return false
             if (language.ranOut()) refreshLanguage(id, from, choice) else otherLanguage(id, from, choice)
             return true
         }
@@ -3880,7 +3893,7 @@ open class ViewingActivity : Activity() {
         if (!language.learn(response.optJSONArray("originalAudio"), details)) return
         val wanted = language.preferred ?: return
         if (details == null || language.spokenBy(details, wanted) || language.speaks(response.optJSONArray("audio"))) return
-        if (exact?.foreign != true) missedLanguage = wanted
+        if (exact?.marked == null) missedLanguage = wanted
         language.giveUp()
     }
 
@@ -3913,15 +3926,19 @@ open class ViewingActivity : Activity() {
             }
         val anyAudio = exact?.anyAudio == true
         language.write(body, asking = !manual && !anyAudio && !body.has("preferredFile"))
-        // Not limited to it, the files in the language she picked still go first.
-        if (anyAudio) language.picked?.let { body.put("audio", it) }
+        // Not limited to it, the files in a language she picked in an earlier title still go first.
+        if (anyAudio && exact?.marked == null) language.picked?.let { body.put("audio", it) }
+        heldVoice?.takeUnless { manual }?.let {
+            body.put("requestedAudio", it)
+            body.remove("acceptedAudio")
+        }
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", ceiling)
         // Said, or the server takes a phone for an old app that picked (#3359).
         body.put("pickedQuality", false).put("play", playId)
         exact?.let { body.put("exactQuality", it.height) }
-        if (anyAudio) body.put("anyAudio", true)
-        if (!onlyHers) body.remove("acceptedAudio")
+        // `audio` says the language of a row marked `só em`.
+        if (anyAudio) body.put("anyAudio", true).put("marksAudio", true)
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true).put("check", true)
         body.put("capabilities", capabilities)
@@ -4244,7 +4261,7 @@ open class ViewingActivity : Activity() {
             else PlaybackRecovery.languageNote(wanted, before + tried, before + files)
         loading.search(note(0, files.size))
         waitActions()
-        val ranked = requestedAudio ?: language.preferred
+        val ranked = requestedAudio ?: wantedAudio
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
         var failures = 0
         lateinit var self: SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>
@@ -4685,7 +4702,7 @@ open class ViewingActivity : Activity() {
             shown.data.optString("fileId").takeIf { it.isNotBlank() && !shown.local }
                 ?.let {
                     // A file played in place of the quality she picked is not her choice, though the language was.
-                    val spoken = language.picked != null && (exact == null || playingResolution(shown.data, shown.next) == exact?.height)
+                    val spoken = language.picked != null && exact?.marked == null && (exact == null || playingResolution(shown.data, shown.next) == exact?.height)
                     store.saveLastFile(chooser, playedTitle(id), it, shown.manual || spoken || hers)
                 }
             if (episode == null && phone == null) announceFilm(id, shown)
@@ -4703,7 +4720,7 @@ open class ViewingActivity : Activity() {
             // A panel she opened while it loaded stays, now about what plays (#3466).
             refreshPanels()
             loading.done()
-            if (!shown.manual && !hers && exact?.anyAudio != true) language.preferred?.let { seekLanguage(shown, it) }
+            if (!shown.manual && !hers && exact?.anyAudio != true && exact?.marked == null) language.preferred?.let { seekLanguage(shown, it) }
             if (overTheFilm) refreshControls() else showTransport()
             if (back != null) main.post {
                 val now = picking?.takeIf { it.back === back && !ended } ?: return@post
@@ -4797,7 +4814,7 @@ open class ViewingActivity : Activity() {
         /** What the resolver numbers and ranks the files by: a list asked for with another is not this one's. */
         private var asked: List<Any?>? = null
         private var answer: JSONObject? = null
-        private fun question(id: String) = listOf(id, playedTitle(id), chooser, ceiling, exact?.height, exact?.anyAudio, language.avoided)
+        private fun question(id: String) = listOf(id, playedTitle(id), chooser, ceiling, exact?.height, exact?.anyAudio, exact?.marked, heldVoice, language.avoided)
 
         fun coming(id: String) = asked == question(id) && answer == null
         fun list(id: String) = answer?.takeIf { asked == question(id) }
@@ -4836,8 +4853,8 @@ open class ViewingActivity : Activity() {
         val left = change.left.takeIf { fellBack || switched && !chosenSource }
         // The same source again, as when a better one did not start, is still in the place it took.
         if (fellBack || switched || chosenSource || active == 0) previous = left
-        // A quality she picked for this play may leave her language, too.
-        val lost = language.preferred?.takeIf { it != toldLanguage && exact?.anyAudio == true && exact?.foreign != true && !source.manual && source.audioTag != null }
+        // A quality she picked for this play may leave her language, too, once nothing in it is left.
+        val lost = wantedAudio?.takeIf { it != toldLanguage && exact?.anyAudio == true && !source.manual && source.audioTag != null }
         val missed = (missedLanguage ?: lost)?.takeIf { wanted -> source.audioTag?.let { speaksLanguage(JSONArray().put(it), wanted) } != true }
         missedLanguage = null
         // Once for a pick: each file after it is told as any other.
