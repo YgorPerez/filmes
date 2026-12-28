@@ -63,7 +63,8 @@ function countsOf(folder) {
   const casa = fs.readFileSync(join(folder, CASA), 'utf8')
   return {
     logins: /^household_login:/m.test(casa) ? 1 : 0,
-    devices: entriesOf(casa, 'tv_devices'),
+    // Each device of the Casa has the day it signed in.
+    devices: (casa.match(/\bpaired_on:/g) ?? []).length,
     places: fs
       .readdirSync(people)
       .filter((name) => name.endsWith('.md'))

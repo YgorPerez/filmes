@@ -39,7 +39,7 @@ O nome da pasta de dados leva o número do processo: `e2e-run-22704-…` é a do
 $ajuda = "$novo\frontend\keep-data.mjs"
 $texto = [IO.File]::ReadAllText($ajuda).Replace("`r`n", "`n").TrimEnd("`n") + "`n"
 $soma = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash((New-Object Text.UTF8Encoding $false).GetBytes($texto))).Replace('-', '').ToLower()
-if ($soma -eq '12e3e349f008b6b812189617c4bfa9cf281e4f030740ba0f3e7554b1d68c7b2f') { 'O arquivo está certo' } else { Write-Host "PARE: o arquivo é outro ($soma)" }
+if ($soma -eq '43829fb0bb7d991f80392d3a76fb965accc0d1a10a6ef7b4ab1ce04dc43cd95d') { 'O arquivo está certo' } else { Write-Host "PARE: o arquivo é outro ($soma)" }
 ```
 
 **3. Uma cópia com o servidor ainda rodando.** Nada para, e a origem só é lida. Cada banco é copiado pelo backup do próprio SQLite (o `node:sqlite` do Node que vem no servidor novo), não como arquivo. Depois a cópia é conferida com a origem: a integridade e o conteúdo de cada tabela, o arquivo da Casa igual, e o mesmo número de logins, aparelhos e lugares guardados. Só números aparecem.
@@ -113,7 +113,7 @@ Se `$usar` estiver vazio (falhou antes do passo 4), nada parou: o antigo ainda e
 
 **A TCL vai depois**, na próxima sessão dela, para este mesmo servidor novo: `adb -s <serial da TCL> reverse tcp:5182 tcp:5182` e `adb -s <serial da TCL> reverse tcp:5181 tcp:5181`, e entrar de novo, com a senha do antigo. Então o outro servidor (41868) pode parar. Os dois aparelhos no mesmo servidor dividem os `caso …`: **um de cada vez**.
 
-<details><summary><code>keep-data.mjs</code> (SHA-256 <code>12e3e349f008b6b812189617c4bfa9cf281e4f030740ba0f3e7554b1d68c7b2f</code>)</summary>
+<details><summary><code>keep-data.mjs</code> (SHA-256 <code>43829fb0bb7d991f80392d3a76fb965accc0d1a10a6ef7b4ab1ce04dc43cd95d</code>)</summary>
 
 ```js
 // The data of a fixture server of the devices (made-up people and films only), carried
@@ -181,7 +181,8 @@ function countsOf(folder) {
   const casa = fs.readFileSync(join(folder, CASA), 'utf8')
   return {
     logins: /^household_login:/m.test(casa) ? 1 : 0,
-    devices: entriesOf(casa, 'tv_devices'),
+    // Each device of the Casa has the day it signed in.
+    devices: (casa.match(/\bpaired_on:/g) ?? []).length,
     places: fs
       .readdirSync(people)
       .filter((name) => name.endsWith('.md'))
