@@ -89,10 +89,45 @@ class OpeningBytesTest {
     private fun assertBytes(from: Int, size: Int, read: ByteArray) =
         assertArrayEquals(film.copyOfRange(from, from + size), read)
 
+    @Test fun aFailedLengthWriteReportsOnceAndLeavesTheLinkReadable() {
+        VideoCache.keeps(app, "missing")
+        androidx.media3.database.StandaloneDatabaseProvider(app).use { provider ->
+            val db = provider.writableDatabase
+            val table = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%CacheIndex%'", null).use {
+                assertTrue(it.moveToFirst())
+                it.getString(0)
+            }
+            db.execSQL("CREATE TRIGGER reject_length BEFORE INSERT ON $table BEGIN SELECT RAISE(ABORT, 'private link'); END")
+            val trace = PlaybackTrace()
+            val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
+                opening = OpeningBytes(OkHttpClient(), link), trace = trace)
+            assertEquals(film.size.toLong(), video.length())
+            assertBytes(0, 1000, part(video, 0, 1000))
+            assertBytes(3 * MB, 1000, part(video, 3 * MB, 1000))
+            assertEquals("none", video.did)
+            val steps = trace.steps()
+            assertEquals(1, steps.length())
+            val step = steps.getJSONObject(0)
+            assertEquals("cache_metadata", step.getString("step"))
+            assertEquals("cache_exception", step.getString("reason"))
+            assertEquals(setOf("step", "reason", "ago"), step.keys().asSequence().toSet())
+        }
+    }
+
+    @Test fun aDisabledCacheLeavesNoFailureStep() {
+        val trace = PlaybackTrace()
+        val video = VideoCache.phone(app, link, "viewer/film", 0, fileId = "file",
+            opening = OpeningBytes(OkHttpClient(), link), trace = trace)
+        assertBytes(0, 1000, part(video, 0, 1000))
+        assertEquals("none", video.did)
+        assertEquals(0, trace.steps().length())
+    }
+
     @Test fun aReadThroughTheCachedTailEndsWithoutReopeningTheLink() {
         tag = null
+        val trace = PlaybackTrace()
         val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
-            opening = OpeningBytes(OkHttpClient(), link))
+            opening = OpeningBytes(OkHttpClient(), link), trace = trace)
         val source = video.createDataSource()
         try {
             val last = film.size - 1000
@@ -101,6 +136,7 @@ class OpeningBytesTest {
             assertBytes(last, 1000, DataSourceUtil.readToEnd(source))
             assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(1), 0, 1))
         } finally { source.close() }
+        assertEquals(0, trace.steps().length())
         assertFalse("GET bytes=${film.size}-" in asked)
     }
 
