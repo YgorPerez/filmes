@@ -25,6 +25,13 @@ export type Outcome = {
   explanation: string
 }
 
+/** Why there is no outcome, in the script's words and never the agent's.
+ * `limited`: the account that pays for the agent is over its limit. */
+export type NoAnswer = { noAnswer: string; limited: boolean }
+
+/** What the API answers to an account that is over a limit. */
+const LIMITED = 429
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -150,19 +157,21 @@ export async function runAgent({
   login,
   api,
   claude = join(homedir(), '.local', 'bin', 'claude'),
-}: AgentRun): Promise<Outcome | null> {
+}: AgentRun): Promise<Outcome | NoAnswer> {
   const { cases, hosts } = copyCase(folder, report, sandbox)
   const door = join(sandbox.layer, 'door')
   discard(door)
   mkdirSync(door)
+  const statuses: number[] = []
   const gateway = await openGateway({
     socket: join(door, 'model'),
     login,
     hosts,
+    heard: (status) => statuses.push(status),
     ...(api !== undefined && { api }),
   })
   try {
-    const { output } = await runInSandbox(sandbox, {
+    const { code, output } = await runInSandbox(sandbox, {
       command: COMMAND,
       env: ENV,
       readable: [
@@ -176,7 +185,14 @@ export async function runAgent({
       input: promptOf(report, evidence, feedback),
       timeoutMs: TIMEOUT_MS,
     })
-    return outcomeOf(output)
+    const how = code === null ? 'out of time' : `exit ${code}`
+    const last = statuses.at(-1)
+    return (
+      outcomeOf(output) ?? {
+        noAnswer: `${how}, the model's last status: ${last ?? 'none'}`,
+        limited: last === LIMITED,
+      }
+    )
   } finally {
     gateway.closeAllConnections()
     gateway.close()
