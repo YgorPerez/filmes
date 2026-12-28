@@ -299,7 +299,8 @@ open class ViewingActivity : Activity() {
     private var monitoring: AutoCloseable? = null
     @Volatile private var revoked = false
     private val ended get() = revoked || isFinishing || isDestroyed
-    private var trace = PlaybackTrace()
+    internal var trace = PlaybackTrace()
+        private set
     internal fun diagnostics() = trace.read()
     private var operation = "start"
     @Volatile private var resolution = 0
@@ -446,7 +447,7 @@ open class ViewingActivity : Activity() {
 
     /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
     private fun offerNext(id: String, source: Source, view: PlayerView) {
-        val next = source.data.optJSONObject("nextEpisode") ?: return
+        val next = source.data.optJSONObject("nextEpisode") ?: return decideWithheld(id, view)
         val autoplay = !paused && broughtToEnd !== view && (session.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
         val missing = next.optJSONObject("missing")
         nextEpisode.show(next.getString("code"), autoplay, missing?.getString("code"), find = {
@@ -469,6 +470,44 @@ open class ViewingActivity : Activity() {
             if (answer?.optString("stillToAir") == next) main.post {
                 if (!ended && titleView === view && nextEpisode.counting) nextEpisode.cancelCountdown()
             }
+        }
+    }
+
+    /** The episode that follows, when its day had not come as this one opened (#4691). */
+    private val withheld get() = prepared?.data?.optString("stillToAir")?.takeIf { it.isNotEmpty() && successor == null }
+
+    /** The last ask of [decideWithheld]: the play, and whether it had ended. */
+    private var decided: Pair<PlayerView, Boolean>? = null
+
+    /** At the credits, and again at the end for a day that turned meanwhile: the site says whether the withheld episode
+     *  airs by now, and it is offered as any other. With no answer in time it stays withheld. */
+    private fun decideWithheld(id: String, view: PlayerView) {
+        val next = withheld ?: return
+        val now = view to (controls.player == null)
+        if (decided == now) return
+        decided = now
+        val body = episode?.resolve(0)?.put("navigationOnly", true) ?: return report()
+        val device = token ?: return report()
+        var waiting = true
+        fun answered(reason: String?, aired: JSONObject?) {
+            if (!waiting) return
+            waiting = false
+            reason?.let { trace.note("next_day", it) }
+            if (ended || titleView !== view) return
+            if (aired != null && successor == null) {
+                prepared?.data?.put("nextEpisode", aired)
+                refreshControls()
+            }
+            // During the credits the ticker offers it, and after a replay nothing does.
+            val offers = successor != null && controls.player == null && !replacing && !nextEpisode.offered && !overlay.panel.isOpen
+            if (offers) prepared?.let { offerNext(id, it, view) } else report()
+        }
+        main.postDelayed({ answered("network_timeout", null) }, AIRED_WAIT_MS)
+        worker.execute {
+            val answer = runCatching { requests.resolve(device, body) }
+            val aired = answer.getOrNull()?.optJSONObject("nextEpisode")?.takeIf { it.optString("episode") == next }
+            val reason = answer.exceptionOrNull()?.let { failedSource(it).optString("error") }
+            main.post { answered(reason, aired) }
         }
     }
 
@@ -4400,7 +4439,7 @@ open class ViewingActivity : Activity() {
         media?.restore(0, true)
         // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
         showTransport()
-        controls.complete(reportIdle = episode == null || successor == null)
+        controls.complete(reportIdle = episode == null || (successor == null && withheld == null))
         refreshControls()
     }
 
@@ -4793,6 +4832,7 @@ open class ViewingActivity : Activity() {
                         null
                     }
                     data.put("nextEpisode", navigation?.optJSONObject("nextEpisode"))
+                    data.put("stillToAir", navigation?.opt("stillToAir"))
                     data.put("allEpisodes", navigation?.optJSONArray("allEpisodes"))
                     data.put("seasonEpisodes", navigation?.optJSONArray("seasonEpisodes"))
                 }
@@ -5164,6 +5204,7 @@ open class ViewingActivity : Activity() {
                         loading.done()
                     }
                     completedFilm = false
+                    decided = null
                     nextEpisode.clear()
                     val current = controls.titleReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)
@@ -5232,6 +5273,8 @@ open class ViewingActivity : Activity() {
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
 /** The film that comes back to its place has this long to show its picture before the loading screen comes. */
 private const val SWAP_MS = 1_000L
+/** How long the end waits for the site to decide on a withheld episode: `AIRED_WAIT_MS` in `dates.ts` (#4691). */
+private const val AIRED_WAIT_MS = 5_000L
 /** The file ready beside the film has this long to show its picture before the film comes back. */
 private const val TAKE_MS = 10_000L
 /** A file left for its missing picture gives back this much of the film at most. */

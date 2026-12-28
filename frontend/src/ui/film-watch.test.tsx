@@ -4,11 +4,13 @@ import {
   act,
   renderHook,
   cleanup,
+  fireEvent,
   render,
   screen,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi, type Mock } from 'vite-plus/test'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
@@ -16,6 +18,7 @@ import { PLAYBACK_TERMS } from '#/content/terms'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -102,6 +105,151 @@ it('counts to the next episode only while the site does not say that it is still
   expect(await count()).toEqual([[next.episode]])
   expect(await count(undefined, false)).toEqual([[next.episode]])
   vi.useRealTimers()
+})
+
+it('counts to a withheld episode once the site says that it airs today', async () => {
+  const next = {
+    episode: 'tt9050714',
+    season: 2,
+    number: 2,
+    code: 'T2E2',
+    title: 'O Farol',
+    airDate: '2026-11-21',
+    today: '2026-11-21',
+  }
+  const advance = vi.fn<(id: string) => void>()
+  let atTheEnd: (signal?: AbortSignal | null) => Response | Promise<Response>
+  const asked = vi.fn<() => void>()
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('posicao'))
+      return Response.json({ position: 0, revisions: [1] })
+    const body = JSON.parse((init?.body as string) ?? '{}') as {
+      list?: boolean
+      navigationOnly?: boolean
+    }
+    if (body.navigationOnly) {
+      asked()
+      return atTheEnd(init?.signal)
+    }
+    return url.endsWith('resolver') && !body.list
+      ? Response.json({
+          url: 'https://link.example/episode.mp4',
+          fileId: 'a'.repeat(64),
+          next: 1,
+          sources: [1],
+          stillToAir: next.episode,
+        })
+      : Response.json({ subtitles: [], sources: [] })
+  })
+  const end = async () => {
+    render(
+      <FilmPlayer
+        {...film}
+        advance={advance}
+        episode={{
+          episodeId: 'tt9050713',
+          season: 2,
+          episode: 1,
+          code: 'T2E1',
+        }}
+      />,
+    )
+    const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
+    Object.defineProperty(video, 'readyState', { value: 4 })
+    await act(async () => fireEvent.loadedMetadata(video))
+    expect(asked).not.toHaveBeenCalled()
+    vi.useFakeTimers()
+    await act(async () => fireEvent.ended(video))
+  }
+  const over = () => {
+    cleanup()
+    vi.useRealTimers()
+    asked.mockClear()
+  }
+
+  atTheEnd = () => Response.json({ nextEpisode: next })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(screen.getByText(/Próximo episódio em 10 s/)).not.toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(advance.mock.calls).toEqual([[next.episode]])
+  over()
+
+  atTheEnd = () => Response.json({ stillToAir: next.episode })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(20_000))
+  expect(asked).toHaveBeenCalledOnce()
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  over()
+
+  const failures = vi.fn<(failure: { code?: string }) => void>()
+  const stop = receiveFailures({ leaves: async () => true, send: failures })
+  atTheEnd = () => Response.json({}, { status: 500 })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(20_000))
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  over()
+  atTheEnd = (signal) =>
+    new Promise((resolve, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason as Error))
+      setTimeout(() => resolve(Response.json({ nextEpisode: next })), 9000)
+    })
+  await end()
+  await act(() => vi.advanceTimersByTimeAsync(20_000))
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  expect(failures.mock.calls.map(([{ code }]) => code)).toEqual([
+    'gateway_error',
+    'network_timeout',
+  ])
+  stop()
+  expect(advance).toHaveBeenCalledOnce()
+})
+
+it('asks at the credits and again at the end, for a day that turns between them', async () => {
+  const next = { episode: 'tt9050714', code: 'T2E2', title: 'O Farol' }
+  const answers = [{ stillToAir: next.episode }, { nextEpisode: next }]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = JSON.parse((init?.body as string) ?? '{}') as {
+      list?: boolean
+      navigationOnly?: boolean
+    }
+    if (body.navigationOnly) return Response.json(answers.shift())
+    if (url.endsWith('posicao'))
+      return Response.json({ position: 0, revisions: [1] })
+    return url.endsWith('resolver') && !body.list
+      ? Response.json({
+          url: 'https://link.example/episode.mp4',
+          fileId: 'a'.repeat(64),
+          next: 1,
+          sources: [1],
+          stillToAir: next.episode,
+          markers: { credits: { start: 50, end: 60 } },
+        })
+      : Response.json({ subtitles: [], sources: [] })
+  })
+  render(
+    <FilmPlayer
+      {...film}
+      advance={vi.fn<(id: string) => void>()}
+      episode={{ episodeId: 'tt9050713', season: 2, episode: 1, code: 'T2E1' }}
+    />,
+  )
+  const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
+  Object.defineProperty(video, 'readyState', { value: 4 })
+  await act(async () => fireEvent.loadedMetadata(video))
+  for (const [seconds, left] of [
+    [40, 2],
+    [51, 1],
+    [52, 1],
+  ] as const) {
+    video.currentTime = seconds
+    await act(async () => fireEvent.timeUpdate(video))
+    expect(answers).toHaveLength(left)
+  }
+  expect(screen.queryByText(/Próximo episódio/)).toBeNull()
+  await act(async () => fireEvent.ended(video))
+  expect(answers).toHaveLength(0)
+  expect(await screen.findByText(/Próximo episódio em/)).not.toBeNull()
 })
 
 it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {

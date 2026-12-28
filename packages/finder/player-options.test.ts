@@ -1,4 +1,4 @@
-import { asksAirDate } from './dates.ts'
+import { airedByNow, asksAirDate } from './dates.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -119,6 +119,32 @@ void test('the site is asked again only of a day nobody knew', () => {
   assert.equal(asksAirDate({}), true)
   assert.equal(asksAirDate({ airDate: '2026-11-19' }), false)
   assert.equal(asksAirDate({ missing: { code: 'T1E2' } }), false)
+})
+
+void test('a withheld episode is the next one once its day arrives, and only then', () => {
+  const at = (today: string, available = true) =>
+    playerEpisodes(
+      ['2026-11-19', '2026-11-21'].map((airDate, i) => ({
+        episode: 'tt' + i,
+        number: i + 1,
+        season: 1,
+        code: 'T1E' + (i + 1),
+        title: '',
+        airDate,
+        today,
+      })),
+      1,
+      1,
+      () => available,
+    )
+  const { stillToAir } = at('2026-11-20')
+  assert.equal(stillToAir, 'tt1')
+  assert.equal(airedByNow('tt1', at('2026-11-21'))?.code, 'T1E2')
+  assert.equal(airedByNow('tt1', at('2026-11-22'))?.code, 'T1E2')
+  assert.equal(airedByNow('tt1', at('2026-11-20')), undefined)
+  assert.equal(airedByNow('tt1', at('2026-11-21', false)), undefined)
+  assert.equal(airedByNow('tt9', at('2026-11-21')), undefined)
+  assert.equal(airedByNow('tt1', undefined), undefined)
 })
 
 void test('an ambiguous successor blocks automatic advance even across seasons', () => {
