@@ -40,7 +40,11 @@ export function showSlot(api: NonNullable<Api>, slot: Element) {
   const inView =
     card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
   if (inView) return
-  const index = api.slideNodes().indexOf(slot as HTMLElement)
+  showCard(api, api.slideNodes().indexOf(slot as HTMLElement))
+}
+
+/** Turns the row to the page that has the card. */
+export function showCard(api: NonNullable<Api>, index: number) {
   const page = api
     .internalEngine()
     .slideRegistry.findIndex((group) => group.includes(index))

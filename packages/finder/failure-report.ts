@@ -227,15 +227,20 @@ export function waitingOf(
   }
 }
 
-/** For the `catch` of a read that TanStack Query makes, which would keep the
- * error to itself: reports its kind and lets it go on. Of what the server read
- * and refused, its log has the reason. */
+/** Whether `error` is someone who gave up, and no failure. */
+export const isCancelled = (error: unknown) =>
+  (error as { name?: unknown } | null | undefined)?.name === 'AbortError'
+
+/** For the `catch` of a read whose screen would keep the error to itself, or
+ * that TanStack Query makes: reports its kind and lets it go on. Of what the
+ * server read and refused, its log has the reason. */
 export function readFailed(error: { code?: unknown }): never {
-  reportFailure(
-    error.code === 'timeout'
-      ? { operation: 'page', code: 'network_timeout' }
-      : { operation: 'page', error },
-  )
+  if (!isCancelled(error))
+    reportFailure(
+      error.code === 'timeout'
+        ? { operation: 'page', code: 'network_timeout' }
+        : { operation: 'page', error },
+    )
   throw error
 }
 

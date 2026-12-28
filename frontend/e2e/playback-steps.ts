@@ -140,8 +140,13 @@ export async function expectPlaying(
  * after the last activity, and on a busy runner the real seconds between two
  * steps would otherwise fade them early. Pausing jumps 1 s ahead: the page's
  * clock keeps running until the call lands, and it cannot go back. */
-export async function holdClock(page: Page) {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+export async function holdClock(page: Page, ahead = 1000) {
+  // The page's clock goes on between the read and the pause: on a busy machine
+  // it gets past the time asked for, which `pauseAt` refuses, and it is read
+  // again (#4821).
+  await expect(async () =>
+    page.clock.pauseAt(await page.evaluate((ms) => Date.now() + ms, ahead)),
+  ).toPass()
 }
 export const CUT_PROMPT = /^Acertar o corte · Toque ou Espaço/
 

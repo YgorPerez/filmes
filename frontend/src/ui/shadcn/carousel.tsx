@@ -80,6 +80,8 @@ const NO_ENDS: Ends = { canPrev: false, canNext: false }
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
   on: boolean
+  api: Api | undefined
+  showCard: typeof showCard
   /** Null until the row is measured. */
   ends: Ends | null
   prev: () => void
@@ -88,7 +90,7 @@ type CarouselState = {
 
 const CarouselContext = createContext<CarouselState | null>(null)
 
-function useCarousel(): CarouselState {
+export function useCarousel(): CarouselState {
   const state = useContext(CarouselContext)
   if (!state) throw new Error('a carousel piece outside a Carousel')
   return state
@@ -153,6 +155,12 @@ function showFocused(api: Api, on: boolean, target: Element) {
     return
   }
   engine?.showSlot(api, slot)
+}
+
+/** Embla's row at the page that has the card. A stable function: a row's
+ * opening card depends on it. */
+function showCard(api: NonNullable<Api>, index: number) {
+  engine?.showCard(api, index)
 }
 
 type CarouselProps = {
@@ -233,7 +241,7 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport: setViewport, on, ends, prev, next }}
+      value={{ viewport: setViewport, on, api, showCard, ends, prev, next }}
     >
       {drag &&
         createElement(drag.default, {

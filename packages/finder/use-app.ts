@@ -40,6 +40,8 @@ import { ACTIONS, latestActions, pageParts } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   facetScreen,
+  nameScreen,
+  type NameScreen,
   type FacetScreen,
   pageOf,
   type ProfilesHome,
@@ -60,7 +62,7 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showFromTv, showViewing, withShelf } from './app-viewing'
+import { showFromTv, showViewing, stoppedOn, withShelf } from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -95,7 +97,7 @@ import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
 import { toast } from './toast'
-import { similarDraft, type AskDraft } from './request-guide'
+import { personDraft, similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
@@ -520,12 +522,17 @@ export function useApp() {
       ),
     [knownTerms, setScreen, setHousehold, setSelected],
   )
+  const showStop = useEffectEvent((play: PhonePlayback) => {
+    setPlayback(play)
+    newerHome.stopped(play, screen.kind === 'shelf' ? screen : shelfShell)
+    setScreen((current) => stoppedOn(current, play))
+  })
   useEffect(() => {
     return visit.listen('FinderPlayback', (data: string) => {
       const result = JSON.parse(data) as
         | PhonePlayback
         | { findShow: string; person: string; title: string; code: string }
-      if (!('findShow' in result)) return setPlayback(result)
+      if (!('findShow' in result)) return showStop(result)
       void open(
         async () => {
           const fresh = await readHome()
@@ -553,7 +560,7 @@ export function useApp() {
         { shelves: true },
       )
     })
-  }, [open, openViewers, readHome, setPlayback])
+  }, [open, openViewers, readHome])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -742,20 +749,25 @@ export function useApp() {
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
     if (screen.kind !== 'pair') return
-    const watch = pairingWatch(screen, client.resume, (next) => {
-      if (!device.television && next.kind === 'profiles')
-        void open((current) => launchPhone(current, next, target), {
-          shelves: true,
-        })
-      else {
-        // A new code keeps the way back of the one that ran out.
-        const shown =
-          next.kind === 'pair'
-            ? { ...next, back: screen.back }
-            : lastHome.passed(next)
-        setScreen((current) => (current === screen ? shown : current))
-      }
-    })
+    const watch = pairingWatch(
+      screen,
+      client.resume,
+      (next) => {
+        if (!device.television && next.kind === 'profiles')
+          void open((current) => launchPhone(current, next, target), {
+            shelves: true,
+          })
+        else {
+          // A new code keeps the way back of the one that ran out.
+          const shown =
+            next.kind === 'pair'
+              ? { ...next, back: screen.back }
+              : lastHome.passed(next)
+          setScreen((current) => (current === screen ? shown : current))
+        }
+      },
+      device.keepAwake,
+    )
     // A QR she comes back to may have ended meanwhile (#3039).
     void watch.check()
     const timer = setInterval(() => void watch.check(), 5000)
@@ -1300,13 +1312,14 @@ export function useApp() {
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
   /** O que assistir?, back to `back`. */
-  function ask(back: ShelfScreen, start?: AskDraft) {
+  function ask(back: ShelfScreen, start?: AskDraft, from?: NameScreen) {
     void open(
       async () => ({
         kind: 'ask',
         access: await sessionAccess(back),
         back,
         start,
+        from,
       }),
       pageOpening('ask', 'text'),
     )
@@ -1396,6 +1409,9 @@ export function useApp() {
   /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
     ask(screen, similarDraft(film))
+  /** O que assistir? with the person of `from`; Back returns to her page. */
+  const askWith = (from: NameScreen, id: string, name: string) =>
+    ask(from.back, personDraft(id, name), { ...from, name })
   /** Explorar with `filters`, from a theme of the Parecidos of a title (#3842)
    * or the page of a studio, a country or a language (#3818); Back returns to
    * it. Hers alone, as a link's filters. */
@@ -1437,18 +1453,14 @@ export function useApp() {
   function openPlace(place: Place) {
     // The TV shows this QR, it never opens one.
     if (place.page === 'control' && device.television) return
-    if (
-      place.page === 'site' ||
-      // The TV has none of these pages (#3818).
-      (place.page === 'facet' && device.television)
-    ) {
+    if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
       openWeb(placePath(place))
       return
     }
     const asked = 'filters' in place ? place.filters : undefined
-    const filters = place.page === 'explore' ? asked : undefined
+    const filters = place.page === 'explore' ? place.filters : undefined
     const season = place.page === 'title' ? place.season : undefined
     if (!asked && season === undefined && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
@@ -1478,8 +1490,13 @@ export function useApp() {
       case 'facet':
         interrupt()
         return setScreen(
-          facetScreen(returnToShelf(shell), place.facet, { filters: asked }),
+          facetScreen(returnToShelf(shell), place.facet, {
+            filters: place.filters,
+          }),
         )
+      case 'name':
+        interrupt()
+        return setScreen(nameScreen(returnToShelf(shell), place, place.filters))
       case 'control':
         // The remote says how it went.
         claimRemote(place.code)
@@ -1589,6 +1606,7 @@ export function useApp() {
     administer,
     askFilm,
     askSimilar,
+    askWith,
     back,
     changeGroup,
     changeTo,

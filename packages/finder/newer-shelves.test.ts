@@ -1,15 +1,21 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Screen, ShelfScreen } from './app-screens.ts'
-import { finderClient, type Profile } from './client.ts'
+import {
+  finderClient,
+  type PhonePlayback,
+  type Profile,
+  type ShelfData,
+} from './client.ts'
 import { receiveFailures } from './failure-report.ts'
-import { newerShelves, withContinuing } from './newer-shelves.ts'
+import { newerShelves, withContinuing, withStop } from './newer-shelves.ts'
 import {
   authorizedPages,
   FRESH_MS,
   type PageEvent,
   type SavedPage,
 } from './page-cache.ts'
+import type { Film } from './screens'
 
 const PREFERENCES: Profile['playbackProfile'] = {
   preferredAudioLanguage: 'pt-BR',
@@ -48,7 +54,13 @@ const settle = async () => {
 /** A TV whose server answers what `server` says at the moment it is asked. */
 async function tv() {
   let now = Date.parse('2026-12-24T20:00:00Z')
-  const server = { film: 'old', group: 'old', going: ['a'], down: false }
+  const server = {
+    film: 'old',
+    group: 'old',
+    going: ['a'],
+    at: 900,
+    down: false,
+  }
   const asked: string[] = []
   const waits: (() => void)[] = []
   let slow = false
@@ -90,7 +102,10 @@ async function tv() {
                   films: [film(server.film)],
                 },
               ],
-              unfinished: going(...server.going),
+              unfinished: going(...server.going).map((each) => ({
+                ...each,
+                position: server.at,
+              })),
             }
       if (slow) await new Promise<void>((done) => waits.push(done))
       return page
@@ -392,4 +407,103 @@ void test('someone on her way in is answered by the server, never by the copy ke
   pins.add('ana')
   await newer.read([ana], ana)
   await assert.rejects(newer.read([ana], ana, true), { code: 'refused' })
+})
+
+const stop = (more: Partial<PhonePlayback> = {}): PhonePlayback => ({
+  film: 'a',
+  person: 'ana',
+  position: 4000,
+  ...more,
+})
+const places = (shelf: ShelfData) =>
+  shelf.unfinished?.map(({ id, position }) => [id, position])
+
+void test('where the player stopped is on the shelves with no answer of the server', () => {
+  const shelf: ShelfData = { title: '', films: [], unfinished: going('b', 'a') }
+  const after = (more?: Partial<PhonePlayback>, page?: Film) =>
+    places(withStop(shelf, stop(more), page))
+  assert.deepEqual(after(), [
+    ['b', 900],
+    ['a', 4000],
+  ])
+  assert.deepEqual(after({ position: 0, completed: true }), [['b', 900]])
+  // It never played: what she had stays.
+  assert.equal(withStop(shelf, stop({ position: 0 })), shelf)
+  // The first time she plays it, its page has the film.
+  assert.equal(withStop(shelf, stop({ film: 'c' })), shelf)
+  assert.deepEqual(after({ film: 'c' }, film('c')), [
+    ['c', 4000],
+    ['b', 900],
+    ['a', 900],
+  ])
+})
+
+void test('a title taken out of Continuar assistindo and played again is back in it', () => {
+  const [a] = going('a')
+  const shelf = withStop(
+    {
+      title: '',
+      films: [],
+      unfinished: [{ ...a!, position: 0, dismissed: true }],
+    },
+    stop(),
+  )
+  assert.equal(shelf.unfinished?.[0]?.dismissed, undefined)
+  assert.deepEqual(places(shelf), [['a', 4000]])
+})
+
+void test('the player says where an episode stopped only of the one the card names, not at its end', () => {
+  const [a] = going('a')
+  const episode = {
+    episode: 'a1',
+    season: 1,
+    number: 1,
+    code: 'T1E1',
+    title: '',
+  }
+  const shelf: ShelfData = {
+    title: '',
+    films: [],
+    unfinished: [{ ...a!, episode, places: { a2: 70 } }],
+  }
+  const after = withStop(shelf, stop({ episodeId: 'a1' }))
+  assert.deepEqual(places(after), [['a', 4000]])
+  assert.deepEqual(after.unfinished?.[0]?.places, { a2: 70 })
+  assert.equal(withStop(shelf, stop({ episodeId: 'a2' })), shelf)
+  // Its credits: the server says which episode is next.
+  assert.equal(
+    withStop(shelf, stop({ episodeId: 'a1', position: 8500 })),
+    shelf,
+  )
+})
+
+void test('an answer from before the save does not bring the old time back', async () => {
+  for (const down of [false, true]) {
+    const { server, newer, pick } = await tv()
+    const home = await pick(ana)
+    let screen: Screen = { ...home, film: film('a') }
+    const go = (update: (now: Screen) => Screen) =>
+      void (screen = newer.enter(screen, update(screen)))
+    const time = () => screen.kind === 'shelf' && places(screen.shelf)
+    newer.stopped(stop(), home)
+    go((now) =>
+      now.kind === 'shelf'
+        ? { ...now, shelf: withStop(now.shelf, stop()) }
+        : now,
+    )
+    // The server still says 900, or nothing.
+    server.down = down
+    await newer.played(screen, undefined, go)
+    assert.deepEqual(time(), [['a', 4000]], String(down))
+    go(() => home)
+    assert.deepEqual(time(), [['a', 4000]], String(down))
+    // Another time is news, from another device for one.
+    server.down = false
+    server.at = 5000
+    await newer.played(screen, undefined, go)
+    assert.deepEqual(time(), [['a', 5000]], String(down))
+    server.at = 900
+    await newer.played(screen, undefined, go)
+    assert.deepEqual(time(), [['a', 900]], String(down))
+  }
 })

@@ -18,8 +18,9 @@ import org.robolectric.annotation.RealObject
  * rest of the run, held by the store's authorizations and by what its parked worker never ran (#3236). */
 class Screens : ExternalResource() {
     private val opened = mutableListOf<ActivityController<*>>()
-    fun <T : Activity> open(type: Class<T>, intent: Intent): ActivityController<T> =
-        Robolectric.buildActivity(type, intent).also { opened += it }.setup()
+    /** `ready` gives the screen what it needs before it starts. */
+    fun <T : Activity> open(type: Class<T>, intent: Intent, ready: (T) -> Unit = {}): ActivityController<T> =
+        Robolectric.buildActivity(type, intent).also { opened += it; ready(it.get()) }.setup()
     /** Leaves a screen before the test ends. */
     fun close(screen: Activity) = opened.single { it.get() === screen }.close()
     override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }

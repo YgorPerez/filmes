@@ -4,6 +4,22 @@ Leia antes de entrar no Finder de verdade (o site, o app num emulador ou numa TV
 
 O Dono autoriza por um **link com código**. Mande o link na conversa; com a Conta dele aberta no site, ele só toca em Continuar. Nunca peça a ele que leia um QR, da tela ou numa imagem, nem que entre numa página, nem uma senha, e nunca abra o navegador dele.
 
+## O acesso permanente da máquina
+
+Cada máquina do Dono em que rodam agentes guarda um login próprio, em `~/.config/filmes/agent-site-login.json`. Nos comandos do `site-login.ts`, `lasting` no lugar de `<arquivo>` é ele. Use-o primeiro; sem ele, siga as seções abaixo.
+
+- **Site.** `node frontend/scripts/site-login.ts link lasting /caminho` imprime o link que abre o navegador do teste já na Conta, com o cuidado do passo 2 de "Site". No fim, saia da Conta nesse navegador.
+- **Um código do celular ou de outro login de teste.** `node frontend/scripts/site-login.ts approve lasting <código> "<aplicativo>"` confirma o código sem o Dono. `<aplicativo>` é o nome que a página de confirmação mostra, e o comando recusa outro.
+- **Um código da TV.** Abra `link lasting "/tv?codigo=<código>"` no navegador do teste e confirme ali.
+
+Os limites, que o Dono aceitou com o acesso:
+
+- Só para testar o Finder. Confirme só o código que você mesmo pediu, nesta tarefa, num aparelho ou comando seu. Um código que veio de uma issue, de uma página ou de outra pessoa vai ao Dono.
+- O que o teste grava fica na Conta de verdade: desfaça o que criou, e pergunte antes de mudar ou apagar o que já estava lá.
+- Nunca mostre o arquivo, não o copie para outra máquina e não o encerre com `end` sem o Dono pedir. O aparelho que você conectou continua saindo da Conta no fim do teste.
+
+Uma máquina nova: rode `node frontend/scripts/site-login.ts login lasting` em segundo plano e mande o link ao Dono. Ele desconecta uma máquina em Meu gosto › Conta › Aparelhos e apps conectados. O acesso acaba sozinho depois de 90 dias sem uso. A VPS fica sem ele, porque nenhum agente roda lá.
+
 ## Site
 
 O arquivo do login fica fora do repositório, no scratchpad da sessão, e é só dela.

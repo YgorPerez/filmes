@@ -15,7 +15,7 @@ import { fullCrewView } from './full-crew'
 import { facetHeader } from './facet-header'
 import { titlesElsewhere } from './other-titles'
 import { videosBesides } from './other-videos'
-import { foreignReleases } from './title-page'
+import { releasesEverywhere } from './title-page'
 
 // The link preview of a film's and a series' page (#1995, map #1993, ADR 0015): its title, description and card,
 // from the Catálogo's part of `filmPage` alone. The page's `head` builds it from what its loader read, and the card's
@@ -179,10 +179,10 @@ export async function appOtherVideos(id: string) {
   return videos === 'unknown' ? null : videos
 }
 
-/** When film `id` opens out of Brazil (#3812), for its page on the site: also
+/** When film `id` opens in every country (#3812), for its page on the site: also
  * the Catálogo's part alone. Null when it cannot be read. */
-export async function appForeignReleases(id: string) {
-  const releases = await foreignReleases(appEngine(), id, logEngineError)
+export async function appFilmReleases(id: string) {
+  const releases = await releasesEverywhere(appEngine(), id, logEngineError)
   return releases === 'unknown' ? null : releases
 }
 

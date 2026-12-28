@@ -12,8 +12,9 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
-import { closeFileTracks } from '../../server/file-tracks'
+import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
@@ -68,6 +69,7 @@ let logged: string[]
 /** Keys of their own for each test: the server remembers what it added. */
 let made = 0
 beforeEach(() => {
+  forgetKeptLists()
   logged = []
   made++
   forgetKeyFailures()
@@ -596,6 +598,7 @@ test('resuming a film and changing its source work when the key that opened it f
   for (const body of [resumes, changes])
     expect(await device(body)).toMatchObject({ url: viaRealDebrid('b') })
   rd.hooks.set('torrents', () => rejected(503, 25))
+  forgetKeptLists()
   for (const body of [resumes, changes])
     expect(await device(body)).toMatchObject({ url: viaTorBox('b') })
 })
@@ -1146,4 +1149,316 @@ test('a check of torrents and NZBs through a Chave do Finder of TorBox counts on
   await checks(nzbAlone)
   expect(await nzbAlone.opens()).toEqual(today)
   await cleaned(nzbAlone)
+})
+
+async function expectHeader(fileId: string, codec: string) {
+  await vi.waitFor(() =>
+    expect(knownTracks([fileId]).get(fileId)).toMatchObject({
+      source: 'header',
+      video: { codec },
+    }),
+  )
+}
+
+test('a failed first file leaves no automatic request for a file with no playable route', async () => {
+  const { site, device, box } = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      ['a', { cached: true, filename: 'a.1080p.x264.mp4' }],
+      [
+        'b',
+        {
+          cached: true,
+          filename: 'b.1080p.x265.mkv',
+          videoCodec: 'V_MPEGH/ISO/HEVC',
+        },
+      ],
+    ],
+  )
+  const failed = { step: true, failedFiles: [idOf('a')] }
+  const limited = {
+    ...failed,
+    capabilities: { video: ['H.264'], audio: [], skipUnplayable: true },
+  }
+  for (const play of [site, device]) {
+    expect(await play(limited)).toMatchObject({
+      status: 404,
+      error: 'no_source',
+    })
+  }
+  expect(box.log).not.toContain('torrents/requestdl')
+  expect(box.log).not.toContain('torrents/createtorrent')
+  const manual = { ...limited, manual: true, expectedFile: idOf('b') }
+  expect(await site(manual)).toMatchObject({ url: viaTorBox('b') })
+  await expectHeader(idOf('b'), 'hevc')
+  expect(await device(failed)).toMatchObject({ url: viaTorBox('b') })
+  expect(
+    await device({
+      ...failed,
+      capabilities: { video: ['HEVC'], skipUnplayable: true },
+    }),
+  ).toMatchObject({ url: viaTorBox('b') })
+})
+
+test('an AVC header overrides an x265 label for an HEVC-only device after manual web playback', async () => {
+  const { site, device, box } = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      [
+        'b',
+        {
+          cached: true,
+          filename: 'b.1080p.x265.mkv',
+          videoCodec: 'V_MPEG4/ISO/AVC',
+        },
+      ],
+    ],
+  )
+  const request = {
+    ...stepped,
+    capabilities: { video: ['HEVC'], skipUnplayable: true },
+  }
+  expect(
+    await site({ ...request, manual: true, expectedFile: idOf('b') }),
+  ).toMatchObject({ url: viaTorBox('b') })
+  await expectHeader(idOf('b'), 'h264')
+  const before = box.log.length
+  expect(await device(request)).toMatchObject({
+    status: 404,
+    error: 'no_source',
+  })
+  expect(box.log.slice(before)).not.toContain('torrents/requestdl')
+})
+
+test('a receiver that opens no MKV still gets its conversion, including older TV pages', async () => {
+  const { site } = await casa(
+    useFixture(),
+    ['real-debrid'],
+    [['a', { held: true, filename: 'a.1080p.x265.mkv' }]],
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4'],
+    extension: false,
+  }
+  const tv = {
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+  }
+  for (const client of [
+    capabilities,
+    { ...capabilities, convertLinks: true, skipUnplayable: true },
+  ]) {
+    const answer = await site({ ...tv, capabilities: client })
+    expect(answer).toMatchObject({
+      url: viaRealDebrid('a'),
+      sourceDetails: [{ next: 1 }],
+    })
+    expect(answer.download).toBeTruthy()
+  }
+})
+
+test('each TV choice reports its own conversion route even when the first key cannot convert', async () => {
+  const { site } = await casa(
+    useFixture(),
+    ['torbox', 'real-debrid'],
+    [
+      ['a', { cached: true, filename: 'a.1080p.x264.mp4' }],
+      ['b', { held: true, filename: 'b.720p.av1.mkv', name: '720p' }],
+    ],
+  )
+  const tv = {
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      video: ['H.264', 'HEVC'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+      skipUnplayable: true,
+    },
+  }
+  expect(await site(tv)).toMatchObject({
+    url: viaTorBox('a'),
+    sourceDetails: [
+      { fileId: idOf('a'), converts: false },
+      { fileId: idOf('b'), converts: true },
+    ],
+  })
+  expect(await site({ ...tv, failedFiles: [idOf('a')] })).toMatchObject({
+    url: viaRealDebrid('b'),
+  })
+})
+
+test('Cast prefers stereo over surround while native phone and TV keep the first playable MP4', async () => {
+  const { site, device, rd } = await casa(
+    useFixture(),
+    ['real-debrid'],
+    [
+      [
+        'a',
+        {
+          held: true,
+          filename: 'a.1080p.mp4',
+          name: 'Filme Dublado 1080p x264 AAC 5.1',
+        },
+      ],
+      [
+        'b',
+        {
+          held: true,
+          filename: 'b.1080p.mp4',
+          name: 'Filme Dublado 1080p x264 AAC 2.0',
+        },
+      ],
+    ],
+  )
+  const capabilities = { video: ['H.264'], audio: [], skipUnplayable: true }
+  const request = {
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+  }
+  const receiver = {
+    ...request,
+    capabilities: {
+      ...capabilities,
+      cast: true,
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+    },
+  }
+  expect(await site(receiver)).toMatchObject({ fileId: idOf('b') })
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+  expect(await site({ ...receiver, failedFiles: [idOf('b')] })).toMatchObject({
+    fileId: idOf('a'),
+    download: expect.any(String),
+  })
+  for (const kind of ['phone', 'tv']) {
+    expect(
+      await device({
+        ...request,
+        context: { device: kind, network: 'wifi' },
+        capabilities,
+      }),
+    ).toMatchObject({ fileId: idOf('a') })
+  }
+})
+
+test('a TV browser that opens Matroska prefers the file it decodes over a conversion', async () => {
+  const { site } = await casa(
+    useFixture(),
+    ['real-debrid'],
+    [
+      ['a', { held: true, name: 'Filme Dublado 1080p x265 AAC' }],
+      ['b', { held: true, name: 'Filme Dublado 1080p x264 AAC' }],
+    ],
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    skipUnplayable: true,
+    nativeContainers: ['mp4', 'mkv'],
+    convertLinks: true,
+  }
+  const request = {
+    ...stepped,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities,
+  }
+  expect(await site(request)).toMatchObject({ fileId: idOf('b') })
+  expect(
+    await site({ ...request, manual: true, expectedFile: idOf('a') }),
+  ).toMatchObject({ fileId: idOf('a') })
+})
+
+test('an HEVC header moves the same MP4 from TorBox to the key that converts it', async () => {
+  const { site, rd, box } = await casa(
+    useFixture(),
+    ['torbox', 'real-debrid'],
+    [
+      [
+        'a',
+        {
+          cached: true,
+          held: true,
+          filename: 'a.1080p.mp4',
+          videoCodec: 'V_MPEGH/ISO/HEVC',
+        },
+      ],
+      ['b', { cached: true, filename: 'b.720p.x264.mp4', name: '720p' }],
+    ],
+  )
+  const played = await site({
+    ...stepped,
+    sources: true,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      video: ['H.264'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+      skipUnplayable: true,
+    },
+  })
+  expect(played.url).toBe(viaRealDebrid('a'))
+  expect(played.download).toBeTruthy()
+  expect(played).toMatchObject({
+    sourceDetails: [
+      { fileId: idOf('a'), converts: true },
+      { fileId: idOf('b') },
+    ],
+  })
+  expect(box.log.filter((call) => call === 'torrents/requestdl')).toHaveLength(
+    1,
+  )
+  expect(rd.reads).toEqual(['a'])
+})
+
+test('web recovery skips a newly proven dead end but a manual selection still opens it', async () => {
+  const { site, box } = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      [
+        'a',
+        {
+          cached: true,
+          filename: 'a.1080p.mp4',
+          videoCodec: 'V_MPEGH/ISO/HEVC',
+        },
+      ],
+      ['b', { cached: true, filename: 'b.720p.x264.mp4', name: '720p' }],
+    ],
+  )
+  const request = {
+    ...stepped,
+    sources: true,
+    capabilities: {
+      video: ['H.264'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      skipUnplayable: true,
+    },
+  }
+  const played = await site(request)
+  expect(played).toMatchObject({
+    url: viaTorBox('b'),
+    sourceDetails: [
+      { fileId: idOf('a'), unplayable: true },
+      { fileId: idOf('b') },
+    ],
+  })
+  const recovery = { ...request, failedFiles: [idOf('b')] }
+  const before = box.log.length
+  expect(await site(recovery)).toMatchObject({ error: 'no_source' })
+  expect(box.log.slice(before)).not.toContain('torrents/requestdl')
+  expect(
+    await site({ ...recovery, manual: true, expectedFile: idOf('a') }),
+  ).toMatchObject({ url: viaTorBox('a') })
 })

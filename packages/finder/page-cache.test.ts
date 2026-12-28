@@ -826,43 +826,28 @@ void test('a Para ver asked for before a change does not come back after it (#36
   assert.equal(await pages.request('para-ver', { person }), 'new')
 })
 
-void test('a child joining the chooser cannot reuse solo filmography posters', async () => {
+void test('a child joining the chooser cannot reuse the titles of a person read alone (#4518)', async () => {
   const store = memoryStore()
+  let left = 0
   const pages = savedPages(
     async (_, body) => ({
-      filmography: {
-        name: 'Marina',
-        titles: body?.attendees ? [] : [{ id: 'tt18' }],
-        size: 12,
-        total: body?.attendees ? 0 : 1,
-      },
+      page: null,
+      films: body?.attendees ? [] : [{ id: 'tt18', title: 'Tarde' }],
+      total: body?.attendees ? left : 1,
+      next: null,
     }),
     store,
   )
   const client = finderClient(pages.request)
-  assert.equal((await client.filmography('bruno', 'tt1', 'Q1', 0)).total, 1)
-  assert.equal(
-    (await client.filmography('bruno', 'tt1', 'Q1', 0, ['bruno', 'teo'])).total,
-    0,
-  )
+  const alone = { person: 'bruno', name: 'Q1' }
+  const group = { ...alone, attendees: ['bruno', 'teo'] }
+  assert.equal((await client.namePage(alone)).total, 1)
+  assert.equal((await client.namePage(group)).total, 0)
   assert.equal(
     [...store.pages.keys()].filter((key) => pageOf(key, 'teo')).length,
     1,
   )
-})
-
-void test('a new group limit applies even to a just opened filmography', async () => {
-  let total = 1
-  const pages = savedPages(
-    async () => ({
-      filmography: { name: 'Marina', titles: [], size: 12, total },
-    }),
-    memoryStore(),
-  )
-  const client = finderClient(pages.request)
-  const read = () =>
-    client.filmography('bruno', 'tt1', 'Q1', 0, ['bruno', 'teo'])
-  assert.equal((await read()).total, 1)
-  total = 0
-  assert.equal((await read()).total, 0)
+  // A new limit of the group applies to a page she has just opened.
+  left = 2
+  assert.equal((await client.namePage(group)).total, 2)
 })

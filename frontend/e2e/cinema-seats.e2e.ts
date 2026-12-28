@@ -28,6 +28,12 @@ test(
     await expect(
       page.getByText('Conferir: 3 assentos juntos a partir da 2ª fileira'),
     ).toBeVisible()
+    await expect(
+      page.getByRole('img', {
+        name: /3 assentos juntos.*2ª fileira.*à esquerda.*K8, K6, K4/,
+      }),
+    ).toBeVisible()
+    await expect(page.getByText(/Estimativa para/)).toHaveCount(0)
     await snapSizes(page, info, 'seats')
     await page.getByText('Idioma, formato, sala e assento').click()
     const box = page.getByLabel('D-BOX', { exact: true })
@@ -91,6 +97,11 @@ test(
     await expect(page.getByText(/H1, H2, H3.*11:43/)).toBeVisible()
     await expect(page.getByText(/K8, K6, K4/)).toHaveCount(0)
     await expect(official).toHaveCount(0)
+    await expect(
+      page.getByRole('img', {
+        name: /3 assentos juntos.*4ª fileira.*H1, H2, H3/,
+      }),
+    ).toBeVisible()
     await snapSizes(page, info, 'changed')
     await page.getByRole('button', { name: 'Aceitar novos assentos' }).click()
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])

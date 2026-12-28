@@ -1,3 +1,5 @@
+import type { EpisodeDetails } from '@filmes/finder/episode-marks'
+import { upcomingStart, type EpisodeCalendar } from '@filmes/finder/play-labels'
 import {
   queryOptions,
   useQueries,
@@ -21,14 +23,15 @@ import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
-export type Preview = {
-  episode: string
-  title: string
-  code: string | null
-  still?: string
-  synopsis?: string
-  runtime?: number | null
-}
+export type Preview = EpisodeCalendar &
+  EpisodeDetails & {
+    upcomingHeading?: boolean
+    episode: string
+    title: string
+    code: string | null
+    still?: string
+    runtime?: number | null
+  }
 
 const HOUR_MS = 3_600_000
 
@@ -213,6 +216,7 @@ export function useSeason<E extends Listed>({
     next,
   })
   const details = useSeasonDetails(show, seasons, open, access)
+  const heading = upcomingStart(open?.episodes ?? [], details.rows)
   const ranges = open ? episodeRanges(open.episodes) : []
   const startOf = ({ episodes }: Season<E>) =>
     seasonStart(episodes, { interrupted, next })
@@ -293,7 +297,12 @@ export function useSeason<E extends Listed>({
         </SeasonList>
       </div>
     ),
-    preview: (episode: Preview) => details.rows.get(episode.episode) ?? episode,
+    preview: (episode: Preview) => {
+      const item = details.rows.get(episode.episode) ?? episode
+      return heading === item.episode
+        ? { ...item, upcomingHeading: true }
+        : item
+    },
     /** Keeps this season open when her place moves on. */
     stay: () => open && change(open.number, current?.jump),
     /** The stills and synopses of the season she reads came, or never will. */

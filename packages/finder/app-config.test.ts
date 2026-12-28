@@ -134,6 +134,7 @@ async function inCheckout<T>(work: (app: string) => Promise<T>) {
         '--',
         'packages/finder',
         'frontend/public/brand',
+        'frontend/public/flags',
         'frontend/scripts/finder-assets.ts',
         'frontend/src/fonts',
         'frontend/src/ui/ds/icons.tsx',
@@ -238,11 +239,13 @@ await test('the APK and the update of one commit have one runtime version, befor
     'certs',
     'download-options.json',
     'language-flags.json',
+    'seals.json',
     'player-timing.json',
     'player-drawable.ts',
     '../../frontend/src/fonts/archivo-latin-500.ttf',
     '../../frontend/scripts/finder-assets.ts',
     '../../frontend/public/brand/finder.svg',
+    '../../frontend/public/flags',
   ])
     assert.ok(hashed.includes(path), path)
 })

@@ -104,8 +104,14 @@ const DETAILS: FilmDetails = {
 
 /** Bruno's reasons, as the engine writes them (`evidence/reasons.ts`), the one
  * that counts most first. */
+const PONTE_AEREA = {
+  id: 'tt9000604',
+  title: 'Ponte Aérea (2016)',
+}
+
 export const REASONS_FOR: FilmPageViewer['reasons'] = [
   {
+    picture: { kind: 'person', person: 'Q9000011', titles: [] },
     text: 'Você deu nota a 6 filmes com Marta Lume: média 8,9, 1,4 acima da sua média.',
     against: false,
     weight: 0.42,
@@ -124,6 +130,7 @@ export const REASONS_FOR: FilmPageViewer['reasons'] = [
     ],
   },
   {
+    picture: { kind: 'titles', titles: [PONTE_AEREA] },
     text: 'Você deu 9 a Ponte Aérea (2016); das 1.204 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este.',
     against: false,
     weight: 0.3,
@@ -133,6 +140,7 @@ export const REASONS_FOR: FilmPageViewer['reasons'] = [
     details: [],
   },
   {
+    picture: { kind: 'person', person: 'Q9000012', titles: [] },
     text: 'Você disse "amo o Caio Pena"; com Caio Pena no elenco.',
     against: false,
     weight: 0.28,
@@ -146,6 +154,7 @@ export const REASONS_FOR: FilmPageViewer['reasons'] = [
 /** The ones past the first three. */
 export const MORE_REASONS: FilmPageViewer['reasons'] = [
   {
+    picture: { kind: 'people' },
     text: '23 pessoas de gosto parecido deram 8,6 em média a este título.',
     against: false,
     weight: 0.2,
@@ -155,6 +164,12 @@ export const MORE_REASONS: FilmPageViewer['reasons'] = [
     details: [],
   },
   {
+    // TMDB has no photo of her: the title she rated stands in.
+    picture: {
+      kind: 'person',
+      person: 'Q9000015',
+      titles: [{ id: 'tt9000606', title: 'Vento Sul (2019)' }],
+    },
     text: 'Você deu 8 a Vento Sul (2019), também com Ana Serra.',
     against: false,
     weight: 0.1,
@@ -167,6 +182,14 @@ export const MORE_REASONS: FilmPageViewer['reasons'] = [
 
 export const REASONS_AGAINST: FilmPageViewer['reasons'] = [
   {
+    picture: {
+      kind: 'titles',
+      titles: [
+        { id: 'tt9000602', title: 'Faróis do Norte 2 (2011)' },
+        { id: 'tt9000603', title: 'Faróis do Norte (2009)' },
+        { id: 'tt9000605', title: 'Faróis do Norte 3 (2013)' },
+      ],
+    },
     text: 'Você deu nota a 2 filmes da série Faróis do Norte: média 3,0, 4,5 abaixo da sua média.',
     against: true,
     weight: 0.5,
@@ -200,7 +223,14 @@ export const FILM_PAGE: FilmPage = {
   series: [],
   tmdbCollection: null,
   otherRelease: null,
-  awards: ['indicado ao Grande Prêmio do Cinema Brasileiro'],
+  awards: [
+    {
+      id: 'Q9000901',
+      name: 'Grande Prêmio do Cinema Brasileiro',
+      won: false,
+      text: 'indicado ao Grande Prêmio do Cinema Brasileiro',
+    },
+  ],
   curatedLists: [],
   poster: farol,
   synopsis:
@@ -208,7 +238,9 @@ export const FILM_PAGE: FilmPage = {
   synopsisLanguage: 'pt',
   trailer: null,
   details: DETAILS,
-  critics: ['91% no Rotten Tomatoes'],
+  critics: [
+    { source: 'Rotten Tomatoes', score: 91, text: '91% no Rotten Tomatoes' },
+  ],
   attributions: [],
   viewer: {
     person: 'bruno',

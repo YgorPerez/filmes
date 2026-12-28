@@ -236,7 +236,8 @@ class SourceTest {
                 posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
-                val output = if (action == "resolver")
+                val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
+                else if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
@@ -1527,6 +1528,143 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theCountStopsWhenTheNextEpisodeIsStillToAir() = countWithDay("tt9050714", advances = false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theCountGoesOnWhenNobodyKnowsTheNextEpisodesDay() = countWithDay(null, advances = true)
+
+    /** The day was not known as the episode opened; at its end the site says that [stillToAir] waits. */
+    private fun countWithDay(stillToAir: String?, advances: Boolean) {
+        intent.putExtra("navigation", JSONObject().putOpt("stillToAir", stillToAir).toString())
+        finishEpisode()
+        phone.worker.runAll()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(java.time.Duration.ofSeconds(11))
+        assertEquals(if (advances) 2 else 1, phone.resolutions)
+        if (!advances) assertTrue(phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>()
+            .any { it.isShown && it.text == "Reproduzir agora T2E2" })
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeCountsDownOnceItsDayArrives() {
+        endWithheld(aired)
+        assertTrue(phone.state().getBoolean("countdown"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals(2, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvCountsDownToAWithheldEpisodeOnceItsDayArrives() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        aWithheldEpisodeCountsDownOnceItsDayArrives()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeStillToAirStaysWithheld() {
+        endWithheld(future)
+        staysWithheld()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeStaysSoWhenTheSiteFails() {
+        intent.putExtra("status", 500)
+        endWithheld(aired)
+        staysWithheld()
+        assertTrue(phone.trace.steps().toString().contains("next_day"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeStaysSoWhenTheAnswerIsSlow() {
+        endWithheld(aired, answers = false)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        phone.worker.runAll()
+        staysWithheld()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aReplayDropsTheAnswerAboutTheWithheldEpisode() {
+        endWithheld(aired, answers = false)
+        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Reproduzir" }.performClick()
+        phone.worker.runAll()
+        staysWithheld()
+    }
+
+    // She has a panel open, or opens it while the site is asked: the offer comes all the same.
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeIsOfferedOverAnOpenPanel() {
+        endWithheld(aired, answers = false)
+        bar("Legenda").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(phone.state().getBoolean("countdown"))
+    }
+
+    // Media3 tells the end twice, and the second is a report: an idle there takes the title from the remote.
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aRemoteKeepsTheTitleWhileTheSiteIsAsked() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        endWithheld(future, answers = false)
+        val asking = phone.state()
+        assertEquals("state", asking.getString("type"))
+        assertFalse(asking.getBoolean("playing"))
+        assertFalse(asking.getBoolean("countdown"))
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(phone.state().has("countdown"))
+    }
+
+    // The day turns between the credits and the end: each asks once.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeIsAskedAtTheCreditsAndAgainAtTheEnd() {
+        intent.putExtra("navigation", future)
+        openEpisode()
+        phone.answer(source(1).put("stillToAir", "tt9050714").put("markers", JSONObject("""{"credits":{"start":50,"end":60}}""")))
+        ready()
+        at(player, 12000, playing = true)
+        phone.worker.runAll()
+        assertEquals(0, navigations())
+        repeat(3) { at(player, 51000L + it * 1000, playing = true) }
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, navigations())
+        assertFalse(phone.state().has("countdown"))
+        intent.putExtra("navigation", aired)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, navigations())
+        assertTrue(phone.state().getBoolean("countdown"))
+    }
+
+    private val future = """{"stillToAir":"tt9050714"}"""
+    private val aired = """{"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2","airDate":"2026-11-21","today":"2026-11-21"}}"""
+    private fun navigations() = phone.posts.count { it.second.optBoolean("navigationOnly") }
+
+    /** The episode ends with the next one withheld as it opened; the site then says [navigation]. */
+    private fun endWithheld(navigation: String, answers: Boolean = true) {
+        intent.putExtra("navigation", navigation)
+        openEpisode()
+        phone.answer(source(1).put("stillToAir", "tt9050714"))
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        phone.worker.runAll()
+        assertEquals(0, navigations())
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        if (!answers) return
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, navigations())
+    }
+
+    private fun staysWithheld() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        assertFalse(phone.state().has("countdown"))
+        assertEquals(1, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun gapRequiresExplicitSkipEvenAfterTheTimerAndMediaNext() {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050716","season":2,"number":4,"title":"Fim","code":"T2E4","missing":{"episode":"tt9050714","season":2,"number":2,"code":"T2E2","title":"O Farol"}}""")
@@ -1646,7 +1784,7 @@ class SourceTest {
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
         drain()
-        assertTrue(phone.posts.last().second.getBoolean("completed"))
+        assertTrue(phone.posts.last { it.first != "resolver" }.second.getBoolean("completed"))
         assertTrue(phone.state().getBoolean("countdown"))
         main.idleFor(java.time.Duration.ofSeconds(10))
         drain()
@@ -2138,6 +2276,13 @@ class SourceTest {
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aBrokenFileOnTheTvPreparesThreeAlternativesAtOnce() = alternativesSideBySide(true)
 
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aBrokenFileOnTheAndroidTvPreparesThreeAlternativesAtOnce() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().getSystemService(android.app.UiModeManager::class.java))
+            .setCurrentModeType(android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
+        alternativesSideBySide(true, fire = false)
+    }
+
     /** Runs the main looper until its clock reads [at]: other tasks on it may move the clock as well. */
     private fun idleUntil(at: Long) {
         while (android.os.SystemClock.uptimeMillis() < at)
@@ -2145,23 +2290,25 @@ class SourceTest {
     }
 
     /** #2588: the web's race after a broken file, on Media3, with the looper's clock. */
-    private fun alternativesSideBySide(tv: Boolean) {
+    private fun alternativesSideBySide(tv: Boolean, fire: Boolean = tv) {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
-            .setSystemFeature("amazon.hardware.fire_tv", tv)
+            .setSystemFeature("amazon.hardware.fire_tv", fire)
         fun file(n: Int) = n.toString().repeat(64)
-        val details = org.json.JSONArray((1..5).map {
+        val details = org.json.JSONArray((1..6).map {
             JSONObject().put("next", it).put("fileId", file(it)).put("audio", org.json.JSONArray("[\"pt-BR\"]"))
+                .put("unplayable", it == 4)
         })
         fun answer(n: Int) = JSONObject().put("url", "https://fixture.test/$n").put("next", n).put("fileId", file(n))
-            .put("sources", org.json.JSONArray("[1,2,3,4,5]")).put("sourceDetails", details)
+            .put("sources", org.json.JSONArray("[1,2,3,4,5,6]")).put("sourceDetails", details)
         phone.answer(answer(1))
         assertTrue(phone.request.has("capabilities"))
+        assertTrue(phone.request.getJSONObject("capabilities").getBoolean("skipUnplayable"))
         assertTrue(phone.request.getJSONObject("capabilities").has("audio"))
         ready()
         player.seekTo(13000)
         error()
         // The next three files prepare at once, each asked for by its file; the resolver's step waits.
-        assertEquals(listOf(file(2), file(3), file(4)), phone.alternatives.map { it.first.getString("expectedFile") })
+        assertEquals(listOf(file(2), file(3), file(5)), phone.alternatives.map { it.first.getString("expectedFile") })
         assertTrue(phone.alternatives.all { it.first.getBoolean("manual") })
         assertEquals(1, phone.resolutions)
         // Of the bar, which waits over the loading screen, only the quality is a word.
@@ -2172,22 +2319,22 @@ class SourceTest {
         // A file that will not open is replaced by the next.
         phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(file(5), phone.alternatives[3].first.getString("expectedFile"))
+        assertEquals(file(6), phone.alternatives[3].first.getString("expectedFile"))
         assertTrue(phone.alternatives[3].first.getJSONArray("failedFiles").toString().contains(file(2)))
         // This play says no language it wants: a worse file ready waits five seconds for the better one.
         val answered = android.os.SystemClock.uptimeMillis()
-        phone.alternatives[3].second(answer(5))
+        phone.alternatives[3].second(answer(6))
         idleUntil(answered + SourceRace.GRACE_MS - 1)
         assertTrue(views.isEmpty())
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == READY_WAIT })
         idleUntil(answered + SourceRace.GRACE_MS)
         ready()
-        assertEquals("https://fixture.test/5", player.url)
+        assertEquals("https://fixture.test/6", player.url)
         assertEquals(13000L, player.currentPosition)
         // The better file's late answer changes nothing while this one plays.
         phone.alternatives[1].second(answer(3))
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("https://fixture.test/5", player.url)
+        assertEquals("https://fixture.test/6", player.url)
         assertEquals(1, phone.resolutions)
         // This one stops: the other, ready beside it, takes over at the same point (#2780).
         error()

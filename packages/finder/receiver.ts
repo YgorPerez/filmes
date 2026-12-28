@@ -92,6 +92,7 @@ export type PlayerReport =
       selectedSubtitles?: number
       subtitleSettings?: Playback['subtitleSettings']
       pick?: string
+      waiting?: boolean
     }
 
 type Sent = {

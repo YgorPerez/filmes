@@ -62,8 +62,9 @@ internal fun qualityLines(
     }
 }
 
-/** Whether the title has the quality she picked in a language this play takes, only in another, or not at all. */
-internal enum class HasQuality { HERS, OTHER, NONE }
+/** Whether the title has the quality she picked in a language this play takes, only in another, or not at all.
+ * [MISLABELED]: what plays was listed in it, and its picture is of another. */
+internal enum class HasQuality { HERS, OTHER, NONE, MISLABELED }
 
 /** Which of them it is. A quality of a source that names no language is not only in another (#3778). */
 internal fun qualityHas(details: List<SourceDetail>, asked: AskedQuality): HasQuality {
@@ -75,6 +76,20 @@ internal fun qualityHas(details: List<SourceDetail>, asked: AskedQuality): HasQu
     }
 }
 
+/** The quality of a picture of [width] by [height]. Widescreen releases often crop the black bars: 1280 x 544 is 720p,
+ * and 854 x 364 is 480p. */
+internal fun pictureQuality(width: Int, height: Int): Int = maxOf(height, when (width) {
+    7680 -> 4320
+    3840 -> 2160
+    2560 -> 1440
+    1920 -> 1080
+    1280 -> 720
+    1024 -> 576
+    in 848..854 -> 480
+    640 -> 360
+    else -> 0
+})
+
 /** What the player says when it plays another quality than the one she [picked]. */
 internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String? {
     if (picked == null || picked == playing) return null
@@ -83,6 +98,7 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
         HasQuality.HERS -> "Nenhuma fonte em $label abriu."
         HasQuality.OTHER -> "$label aqui só em outro idioma."
         HasQuality.NONE -> "Sem fonte em $label aqui."
+        HasQuality.MISLABELED -> "A fonte de $label tem outra qualidade."
     }
     return "$why Tocando em ${playing?.let(::resolutionLabel) ?: "outra qualidade"}."
 }

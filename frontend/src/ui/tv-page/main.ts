@@ -3,12 +3,13 @@ import { capabilities } from './capabilities'
 import type { CastReceiver } from './cast'
 import { followKeys } from './keys'
 import { liveLink } from './live-link'
-import { pairing } from './pairing'
-import { VideoPlayer } from './player'
+import { pairing, screenAwake } from './pairing'
+import { videoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
 import { Stage } from './stage'
 import { tvKind } from './tv-kind'
+import { pageMessages } from './words'
 import { wait } from './wait'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
@@ -19,17 +20,14 @@ const site = tvSite()
 
 /** The picture and the subtitles, behind everything the page writes. */
 function picture() {
-  const video = document.createElement('video')
-  video.preload = 'auto'
-  const line = document.createElement('span')
+  const media = videoPlayer()
   const cues = document.createElement('div')
   cues.className = 'cues'
   const rows = document.createElement('div')
-  rows.append(line)
+  rows.append(media.line)
   cues.append(rows)
-  document.body.insertBefore(cues, document.body.firstChild)
-  document.body.insertBefore(video, cues)
-  return { video, line, player: new VideoPlayer(video, line) }
+  document.body.prepend(media.video, cues)
+  return media
 }
 
 /** The site's word on the Casa, however long the connection takes. */
@@ -67,14 +65,16 @@ async function live(casa: Casa, { show, keys, line, player }: Page) {
     receiver: tv,
     stillIn: async () => (await site.casa()) !== 'out',
     changed: draw,
+    reconnected: () => on.report(),
     act: (action) => on.act(action),
   })
   const on = new Stage({
+    readMessages,
     receiver: tv,
     say: link.say,
     site,
     player,
-    capabilities,
+    capabilities: () => capabilities(root.dataset['mkv']!),
     kind: tvKind(navigator.userAgent),
     changed: draw,
   })
@@ -100,6 +100,7 @@ async function casts(
     }
   }
   castTv({
+    readMessages,
     context: cast.framework.CastReceiverContext.getInstance(),
     player,
     show,
@@ -122,14 +123,16 @@ async function browses(page: Page) {
     confirmed =
       (await pairing(
         site,
-        { code: show.pairing, trouble: show.trouble },
+        { code: show.pairing, trouble: show.trouble, awake },
         wait,
       )) === 'confirmed'
   }
 }
 
+const readMessages = pageMessages(document.getElementById('messages')!)
+const awake = screenAwake()
 const root = document.getElementById('tv')!
-const show = screens(root, root.dataset['site'] ?? location.host)
+const show = screens(root)
 const shown = picture()
 void (root.dataset['cast'] === undefined
   ? browses({ ...shown, show, keys: followKeys(shown.video) })

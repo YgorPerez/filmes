@@ -46,7 +46,8 @@ export function trailerEmbed(trailer: string | null | undefined) {
 
 const say = (message: object) =>
   JSON.stringify({ ...message, id: 1, channel: 'widget' })
-const command = (func: string, ...args: string[]) =>
+/** An order to the player, as YouTube's own script gives it. */
+export const command = (func: string, ...args: (string | number | boolean)[]) =>
   say({ event: 'command', func, args })
 
 /** What makes the player tell its state: sent until its first answer. */
@@ -78,8 +79,14 @@ export function trailerHeard(message: unknown): 'playing' | 'failed' | null {
  * the player says of its state, and `sound` turns the sound on and off. */
 export function trailerPage(trailer: string | null | undefined) {
   const embed = trailerEmbed(trailer)
-  if (!embed) return null
-  return `<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;background:#000;overflow:hidden}iframe{border:0;width:100vw;height:100vh;display:block}</style><iframe allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" src="${embed.replaceAll('&', '&amp;')}"></iframe><script>
+  return embed && playerPage(embed, /playerState|onError/)
+}
+
+/** A page with the player of `embed` alone in it, for the TV's web view: it
+ * passes on what the player says that has `heard` in it, and `tell` gives it
+ * an order. */
+export const playerPage = (embed: string, heard: RegExp) =>
+  `<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;background:#000;overflow:hidden}iframe{border:0;width:100vw;height:100vh;display:block}</style><iframe allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" src="${embed.replaceAll('&', '&amp;')}"></iframe><script>
 const player = document.querySelector('iframe')
 const tell = (message) => player.contentWindow.postMessage(message, 'https://www.youtube-nocookie.com')
 const sound = (on) => tell(on ? ${JSON.stringify(trailerSound(true))} : ${JSON.stringify(trailerSound(false))})
@@ -87,7 +94,6 @@ const hello = setInterval(() => ${JSON.stringify(TRAILER_HELLO)}.forEach(tell), 
 onmessage = ({ data, source }) => {
   if (source !== player.contentWindow) return
   clearInterval(hello)
-  if (/playerState|onError/.test(data)) Finder.said(String(data))
+  if (${heard}.test(data)) Finder.said(String(data))
 }
 </script>`
-}

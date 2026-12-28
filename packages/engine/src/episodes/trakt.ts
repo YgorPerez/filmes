@@ -3,6 +3,7 @@ import { unknownToTrakt } from '../sessions/history.ts'
 import {
   guardTraktSend,
   TRAKT_REVOKED,
+  TRAKT_UNSURE,
   TraktAccess,
   type TraktConnection,
   traktRevokedWarning,
@@ -18,6 +19,7 @@ import type { WatchedEpisode } from './facts.ts'
 // out with a warning, a refused grant asks her to reconnect. Nothing is taken back.
 
 const FAILED = 'Os episódios foram marcados. O envio ao Trakt falhou.'
+const UNSURE = `Os episódios foram marcados. ${TRAKT_UNSURE}`
 
 /** What a marking has to send: the episodes it added, and the ones whose
  * rating it gave or changed. */
@@ -68,8 +70,14 @@ const unknownIn = (missing: ReadonlySet<string>, due: EpisodesDue) => {
   })
 }
 
-/** Posts the marks, then the ratings of the ones Trakt knows. */
-const post = (person: Sender, due: EpisodesDue, connection: TraktConnection) =>
+/** Posts the marks, then the ratings of the ones Trakt knows. `onMarks` runs
+ * once Trakt has the marks, whatever becomes of the ratings. */
+const post = (
+  person: Sender,
+  due: EpisodesDue,
+  connection: TraktConnection,
+  onMarks: () => void,
+) =>
   Effect.gen(function* () {
     const revoked = [traktRevokedWarning(person.name)]
     const missing = new Set<string>()
@@ -80,6 +88,7 @@ const post = (person: Sender, due: EpisodesDue, connection: TraktConnection) =>
     const marks = yield* write('history', due.history.map(historyItem))
     if (marks === null) return []
     if (marks === TRAKT_REVOKED) return revoked
+    onMarks()
     for (const episode of marks) missing.add(episode)
     const known = due.ratings.filter((e) => !missing.has(e.episode))
     const ratings = yield* write('ratings', known.map(ratingItem))
@@ -90,7 +99,9 @@ const post = (person: Sender, due: EpisodesDue, connection: TraktConnection) =>
   })
 
 /** The same send, with whether it is over: Trakt took it, or she has no Trakt
- * to send to. False when a later try may do better. */
+ * to send to. False when a later try may do better. `marked` when Trakt has
+ * the marks, or may have them: those never go again by themselves, even when
+ * the ratings do. */
 export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
   Effect.gen(function* () {
     const due = {
@@ -99,15 +110,22 @@ export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
     }
     const none: ReadonlyArray<string> = []
     if (due.history.length + due.ratings.length === 0)
-      return { warnings: none, taken: true }
+      return { warnings: none, taken: true, marked: true }
     const connection = yield* TraktAccess
-    if (!connection) return { warnings: none, taken: false }
-    const warnings = yield* guardTraktSend(FAILED, () =>
-      post(person, due, connection),
+    if (!connection) return { warnings: none, taken: false, marked: false }
+    let marksIn = false
+    const onMarks = () => {
+      marksIn = true
+    }
+    const warnings = yield* guardTraktSend(
+      FAILED,
+      () => post(person, due, connection, onMarks),
+      UNSURE,
     )
-    const untaken = [FAILED, traktRevokedWarning(person.name)]
+    const untaken = [FAILED, UNSURE, traktRevokedWarning(person.name)]
     return {
       warnings,
       taken: !warnings.some((said) => untaken.includes(said)),
+      marked: marksIn || warnings.includes(UNSURE),
     }
   })

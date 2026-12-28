@@ -1,5 +1,12 @@
+import { observe, remaining, type Observation } from './seat-cache'
+import {
+  listingKey,
+  seatCheckKey,
+  type SeatRequest,
+} from '../content/seat-checks'
+import { compareSeatMaps, type Deadline } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
-import { requestToday } from '@filmes/engine'
+import { requestToday, TIME_ZONE } from '@filmes/engine'
 import type {
   Cinema,
   CinemaSchedule,
@@ -8,6 +15,7 @@ import type {
 } from '@filmes/finder/cinema-schedules'
 import { visitorCache } from './open-page'
 import { object } from './is-object'
+import { cinemark, temporaryFailure } from './cinemark'
 import { appEngine } from './engine'
 
 // Both malls publish showtimes without a ticketing API account (#4392).
@@ -29,9 +37,10 @@ function report(error: unknown) {
     'Cinema schedule unavailable',
     error instanceof ListingFailure
       ? error.message
-      : error instanceof Error
-        ? error.name
-        : 'unknown',
+      : error instanceof SyntaxError
+        ? 'SyntaxError'
+        : (temporaryFailure(error) ??
+          (error instanceof TypeError ? 'TypeError' : 'unknown')),
   )
 }
 
@@ -45,11 +54,11 @@ const offline = process.env.FILMES_GRAVACOES
     ).offlineCinemaListing
   : undefined
 
-async function listing(url: string) {
+async function listing(url: string, timeout = 5000) {
   const response = offline
     ? await offline(url)
     : await fetch(url, {
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(timeout),
         redirect: 'error',
       })
   if (!response.ok) throw new ListingFailure('HTTP ' + response.status)
@@ -101,7 +110,7 @@ function activeShowtime(showtime: Record<string, unknown>, day: string) {
     !/^\d+$/.test(id) ||
     typeof start !== 'string' ||
     !start.startsWith(day) ||
-    !/T(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
+    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:\d\d-03:00$/.test(start) ||
     !Number.isFinite(Date.parse(start))
   )
     throw new ListingFailure('invalid showtime')
@@ -112,13 +121,15 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
   const title = label(film.titulo)
   const originalTitle = film.tituloOriginal ? label(film.tituloOriginal) : null
   const preSale = film.emPreVenda
-  if (typeof preSale !== 'boolean') throw new ListingFailure('invalid film')
+  if (typeof preSale !== 'boolean' && preSale != null)
+    throw new ListingFailure('invalid film')
   return records(film.salas).flatMap((room) => {
     const name = label(room.nome)
     return records(room.sessoes).flatMap((showtime) => {
       if (showtime.sessaoAtiva === false) return []
       const { id, time } = activeShowtime(showtime, day)
       const { preco: price } = showtime
+      const checkout = ingressoCheckout(id, showtime.urlCompra)
       return [
         {
           id,
@@ -135,8 +146,9 @@ function moocaFilm(film: Record<string, unknown>, day: string): Showtime[] {
           features: records(showtime.tipos).map((type) =>
             label(type.nome === 'Normal' ? type.apelido : type.nome),
           ),
-          checkout: ingressoCheckout(id, showtime.urlCompra),
-          preSale,
+          checkout,
+          ...(cinemark && checkout ? { canCheckSeats: true } : {}),
+          preSale: preSale ?? null,
         },
       ]
     })
@@ -154,21 +166,76 @@ function moocaDays(body: unknown) {
   return records(JSON.parse(body.response))
 }
 
-async function moocaSchedule(today: string): Promise<CinemaSchedule> {
+// The mall republishes Ingresso's fields in Portuguese. Translate the
+// public programme before applying the same showtime and checkout checks.
+function ingressoFilm(film: Record<string, unknown>) {
+  return {
+    titulo: film.title,
+    tituloOriginal: film.originalTitle,
+    emPreVenda: film.inPreSale,
+    salas: records(film.rooms).map((room) => ({
+      nome: room.name,
+      sessoes: records(room.sessions)
+        .filter((session) => session.enabled !== false)
+        .map((session) => ({
+          id: session.id,
+          sessaoAtiva: session.enabled,
+          horario: {
+            dataHora: object(session.date) ? session.date.localDate : null,
+          },
+          preco: session.price,
+          urlCompra: session.siteURL,
+          tipos: records(session.types).map((type) => ({
+            nome: type.name,
+            apelido: type.alias,
+          })),
+        })),
+    })),
+  }
+}
+
+async function mallProgramme(today: string) {
   const body = JSON.parse(
     await listing(
       'https://moocaplaza.com.br/aliansce/shopping/rest/cinema/filmes.json',
     ),
   )
+  return moocaProgramme(today, moocaDays(body), moocaFilm)
+}
+
+function moocaProgramme(
+  today: string,
+  days: Record<string, unknown>[],
+  readFilm: typeof moocaFilm,
+) {
   const films = new Map<string, unknown>()
-  for (const { data: day, filmes: entries } of moocaDays(body)) {
+  for (const { data: day, filmes: entries } of days) {
     if (typeof day !== 'string' || !validDay(day))
       throw new ListingFailure('invalid day')
     if (day >= today) films.set(day, entries)
   }
   if (!films.size) throw new ListingFailure('missing days')
   return collectDays(mooca, [...films.keys()], async (day) =>
-    records(films.get(day)).flatMap((film) => moocaFilm(film, day)),
+    records(films.get(day)).flatMap((film) => readFilm(film, day)),
+  )
+}
+
+async function moocaSchedule(today: string) {
+  try {
+    const schedule = await mallProgramme(today)
+    if (!schedule.unavailable) return schedule
+  } catch (error) {
+    report(error)
+  }
+  const body = await listing(
+    'https://api-content.ingresso.com/v0/sessions/city/1/theater/954/partnership/home',
+  )
+  const days = records(JSON.parse(body)).map(({ date, movies }) => ({
+    data: date,
+    filmes: movies,
+  }))
+  return moocaProgramme(today, days, (film, day) =>
+    moocaFilm(ingressoFilm(film), day),
   )
 }
 
@@ -211,6 +278,7 @@ function guarulhosFilm(listings: string, day: string, title: string) {
       showtimes.push({
         id,
         cinema: guarulhos,
+        canCheckSeats: Boolean(cinemark),
         title,
         originalTitle: null,
         day,
@@ -245,7 +313,7 @@ function guarulhosDay(html: string, day: string) {
 }
 
 async function guarulhosSchedule(today: string): Promise<CinemaSchedule> {
-  const html = await listing(guarulhos.url)
+  const html = await listing(guarulhos.url, 10_000)
   const calendarDays = calendar(html, today)
   if (!calendarDays.size || calendarDays.size > 14)
     throw new ListingFailure('invalid calendar')
@@ -295,12 +363,46 @@ async function readSchedule(
     return await schedules.read(cinema.id + today, async (spoil) => {
       const schedule = await read(today)
       if (schedule.unavailable) spoil()
+      else lastRead.set(cinema.id, { today, schedule })
       return schedule
     })
   } catch (error) {
     report(error)
     return empty(cinema)
   }
+}
+
+/** The last listing each cinema gave, and the day it was asked on (#4791). */
+const lastRead = new Map<
+  Cinema['id'],
+  { today: string; schedule: CinemaSchedule }
+>()
+
+/** The last listing of today, with a newer one read behind it when it is
+ * older than the cache keeps. Without one, whoever asks waits for the read. */
+async function keptSchedule(...asked: Parameters<typeof readSchedule>) {
+  const [cinema, today] = asked
+  const reading = readSchedule(...asked)
+  const last = lastRead.get(cinema.id)
+  return last?.today === today ? last.schedule : reading
+}
+
+/** How long Cinemas waits for the first listing of the day: a page that takes
+ * 3 s is reported as slow, and Guarulhos alone takes 5. */
+const PAGE_WAIT_MS = 1500
+
+/** `keptSchedule`, or that the cinema is still loading. The read goes on. */
+async function promptSchedule(...asked: Parameters<typeof readSchedule>) {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<CinemaSchedule>((done) => {
+    timer = setTimeout(
+      () => done({ ...empty(asked[0]), unavailable: false, loading: true }),
+      PAGE_WAIT_MS,
+    )
+  })
+  return Promise.race([keptSchedule(...asked), late]).finally(() =>
+    clearTimeout(timer),
+  )
 }
 
 function validSeat(value: unknown) {
@@ -326,17 +428,35 @@ function validScreen(value: Record<string, unknown>) {
   )
 }
 
+function validMapChecks(value: Record<string, unknown>) {
+  const { incomplete, unreadableNumbers, dBoxCheck } = value
+  return (
+    (incomplete === undefined || typeof incomplete === 'boolean') &&
+    (unreadableNumbers === undefined ||
+      typeof unreadableNumbers === 'boolean') &&
+    (dBoxCheck === undefined ||
+      dBoxCheck === 'number' ||
+      dBoxCheck === 'availability' ||
+      dBoxCheck === 'type')
+  )
+}
+
+function validRows(rows: unknown) {
+  return (
+    Array.isArray(rows) &&
+    rows.length > 0 &&
+    rows.every((row: unknown) => Array.isArray(row) && row.every(validSeat))
+  )
+}
+
 function validSeatMap(value: unknown): value is SeatMap {
   return (
     object(value) &&
     typeof value.checkedAt === 'string' &&
     value.checkedAt.trim().length > 0 &&
+    validMapChecks(value) &&
     validScreen(value) &&
-    Array.isArray(value.rows) &&
-    value.rows.length > 0 &&
-    value.rows.every(
-      (row: unknown) => Array.isArray(row) && row.every(validSeat),
-    )
+    validRows(value.rows)
   )
 }
 
@@ -355,15 +475,51 @@ function recordedMaps(replay: string) {
   return maps
 }
 
-export async function cinemaSchedules() {
+const localTime = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+async function listings(read: typeof readSchedule = readSchedule) {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
-  const schedules = await Promise.all([
-    readSchedule(mooca, today.output, moocaSchedule),
-    readSchedule(guarulhos, today.output, guarulhosSchedule),
+  const cached = await Promise.all([
+    read(mooca, today.output, moocaSchedule),
+    read(guarulhos, today.output, guarulhosSchedule),
   ])
-  // Neither mall offers a verified read-only chart (#4392). Only an offline
-  // replay can supply a normalized map. Never read inventory from a listing.
+  // A pinned fixture day starts at midnight. Recheck the clock after each
+  // read so a five-minute listing cache cannot keep a started session.
+  const time = process.env.FILMES_HOJE ? '' : localTime.format(Date.now())
+  const current = time ? await appEngine().run(requestToday) : today
+  if (current.exitCode !== 0) throw new ListingFailure('missing local date')
+  const schedules = cached.map((schedule) => ({
+    ...schedule,
+    today: current.output,
+    showtimes: schedule.showtimes.filter(
+      (item) =>
+        item.day > current.output ||
+        (item.day === current.output && item.time > time),
+    ),
+  }))
+  return { schedules, today: current.output }
+}
+
+const READ_EVERY_MS = 30 * 60_000
+
+/** Reads the listings as the server starts and every half hour, so the first
+ * to open Cinemas in a day does not wait for the malls (#4791). */
+export function startCinemaReads() {
+  const read = () => void listings().catch(report)
+  read()
+  setInterval(read, READ_EVERY_MS).unref()
+}
+
+/** `prompt`: for a page that opens before a slow cinema answers. */
+export async function cinemaSchedules({ prompt = false } = {}) {
+  const { schedules } = await listings(prompt ? promptSchedule : keptSchedule)
+  // Only offline replays can supply maps on page load.
   const replay = offline && process.env.E2E_CINEMA_MAPS
   if (!replay) return schedules
   const maps = recordedMaps(replay)
@@ -376,9 +532,84 @@ export async function cinemaSchedules() {
   }))
 }
 
-// Separate from the cached schedule and the search snapshot. Neither pilot
-// currently publishes a verified read-only seat map (#4392).
-export function freshSeatMap(id: string) {
+// Always re-resolve from the public listings. A caller cannot supply a URL
+// or the expected details against which the page is verified.
+function confirmedShowtime(schedules: CinemaSchedule[], id: string) {
+  const matches = schedules
+    .flatMap((s) => s.showtimes)
+    .filter((s) => showtimeKey(s) === listingKey(id))
+  const [item] = matches
+  if (
+    matches.length !== 1 ||
+    !item?.canCheckSeats ||
+    seatCheckKey(item) !== id ||
+    !item.checkout ||
+    (item.cinema.id === 'guarulhos' &&
+      partner.exec(item.checkout)?.[1] !== item.id)
+  )
+    throw new ListingFailure('unconfirmed showtime')
+  return item
+}
+
+const unavailable = Symbol('temporary failure')
+
+async function freshSeatMap(
+  id: string,
+  source: () => ReturnType<typeof listings>,
+  deadline: Deadline,
+  purchase: boolean,
+): Promise<Observation | null> {
+  if (!cinemark || !/^(guarulhos|mooca):/.test(id) || id.length > 4096)
+    return null
+  try {
+    const { schedules, today } = await source()
+    if (deadline.expired()) return null
+    const item = confirmedShowtime(schedules, id)
+    const { title, day, time, room, features } = item
+    const reader = cinemark
+    return await observe(id, purchase, deadline, async (readerSignal) => {
+      const map = await reader(
+        {
+          cinema: item.cinema.id,
+          id: item.cinema.id === 'guarulhos' ? item.id : undefined,
+          title,
+          day,
+          time,
+          room,
+          features,
+          today,
+        },
+        readerSignal,
+      ).catch((error: unknown) => {
+        if (!temporaryFailure(error)) throw error
+        report(error)
+        return unavailable
+      })
+      readerSignal.throwIfAborted()
+      if (map === unavailable) return null
+      if (!validSeatMap(map)) throw new ListingFailure('unverified map')
+      return map
+    })
+  } catch (error) {
+    report(error)
+    return null
+  }
+}
+
+export async function freshSeatMaps({ ids, purchase }: SeatRequest) {
   const replay = offline && process.env.E2E_CINEMA_REFRESH
-  return replay ? (recordedMaps(replay).get(id) ?? null) : null
+  if (replay) {
+    const maps = recordedMaps(replay)
+    return compareSeatMaps(ids, async (id) => {
+      const map = maps.get(listingKey(id))
+      return map ? { ...map, remainingMs: 30_000 } : null
+    })
+  }
+  let source: ReturnType<typeof listings> | undefined
+  const resolveListings = () => (source ??= listings())
+  const start = Date.now()
+  const results = await compareSeatMaps(ids, (id, deadline) =>
+    freshSeatMap(id, resolveListings, deadline, purchase),
+  )
+  return results.map((result) => remaining(result, start))
 }

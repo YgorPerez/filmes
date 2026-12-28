@@ -2,6 +2,7 @@ import type { FilmPage } from '@filmes/engine'
 import type { ShowDone } from '#/content/person-action'
 import type { FilmNotice, FilmRefusal } from '#/content/film-search'
 import type { TitlePage } from '@filmes/finder/title-page'
+import { cinemaTabPath, signInPath } from '#/content/paths'
 import { useTitleBack } from './title-back'
 import { PostAnswers } from './post-form'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -10,7 +11,7 @@ import { EmptyState } from './ds/notice'
 import { FilmView } from './film-view'
 import { FilmViewSkeleton } from './film-view-skeleton'
 import { TitleTop } from './film-more'
-import { useContext } from 'react'
+import { useContext, type ReactElement } from 'react'
 import { QueryClientContext } from '@tanstack/react-query'
 import { answerOf } from './my-taste-queries'
 import { stampPoster } from './gallery-stamp'
@@ -31,6 +32,8 @@ const COLUMN = 'mx-auto w-full max-w-page px-gutter pt-10'
 
 type FilmScreenProps = {
   page: FilmPage | null
+  loadingShowtimes?: boolean
+  cinema?: ReactElement | 'sign-in'
   notice?: FilmNotice
   refusal?: FilmRefusal
   /** When Não vi's "Desfazer" stops (epoch ms, #2029). */
@@ -50,6 +53,8 @@ type FilmScreenProps = {
  * (`refusal`); its `view` gives Onde assistir, Amigos que viram and the Listas, each when read. A show's page (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
+  loadingShowtimes,
+  cinema,
   notice,
   refusal,
   undoUntil,
@@ -64,7 +69,7 @@ export function FilmScreen({
   const stamp = useStampOnAnswer(page?.id)
   return (
     <PostAnswers onAnswer={stamp}>
-      <main className={MAIN}>
+      <main className={MAIN} aria-busy={loadingShowtimes}>
         {page === null ? (
           <div className={COLUMN}>
             {back}
@@ -75,6 +80,19 @@ export function FilmScreen({
         ) : (
           <FilmView
             page={page}
+            loadingShowtimes={loadingShowtimes}
+            cinema={
+              cinema === 'sign-in' ? (
+                <AppLink
+                  href={signInPath(cinemaTabPath(page.id))}
+                  className={buttonClass()}
+                >
+                  Entrar para ver horários e poltronas
+                </AppLink>
+              ) : (
+                cinema
+              )
+            }
             view={view}
             notice={notice}
             refusal={refusal}

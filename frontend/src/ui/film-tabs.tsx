@@ -1,4 +1,4 @@
-import { TITLE_TABS, type TitleTab } from '@filmes/finder/title-page'
+import { TITLE_TABS } from '@filmes/finder/title-page'
 import {
   useEffect,
   useRef,
@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { cx } from './ds/cx'
 import { FILM_PAGE } from './film-declared'
-import { TAB_IDS } from './film-sections'
+import { TAB_IDS, type TitleTab } from './film-sections'
 import { plainClick } from './plain-click'
 import type { useTitleTabs } from './title-tabs'
 
@@ -102,7 +102,11 @@ export function FilmTabs({
       <div
         role="tablist"
         aria-label={FILM_PAGE.parts}
-        className={cx('flex gap-6', column)}
+        className={cx(
+          'flex gap-6',
+          tabs.includes('cinema') && 'max-[359px]:gap-4',
+          column,
+        )}
         onKeyDown={move}
       >
         {tabs.map((name) => (
@@ -162,7 +166,7 @@ function Tab({
           marked ? 'border-brand' : 'border-transparent',
         )}
       >
-        {TITLE_TABS[name]}
+        {name === 'cinema' ? 'No cinema' : TITLE_TABS[name]}
       </span>
     ),
   } as const

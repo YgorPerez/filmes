@@ -1,0 +1,26 @@
+name: Cinemark reader
+'on':
+  pull_request:
+    branches: [master, 'spec/**']
+    paths:
+      - '.github/workflows/cinemark.yml'
+      - 'frontend/cinemark.Dockerfile'
+      - 'frontend/e2e/cinemark*.ts'
+      - 'frontend/server/cinemark-*.ts'
+      - 'frontend/server/public-address.ts'
+      - 'frontend/src/platform/cinemark.ts'
+permissions:
+  contents: read
+jobs:
+  offline-reader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f frontend/cinemark.Dockerfile -t cinema-reader frontend
+      - name: Verify the unprivileged image without network or persistent storage
+        run: |
+          docker run --rm --init --network=none --read-only --tmpfs /tmp:size=192m \
+            --cap-drop=ALL --security-opt=no-new-privileges --memory=768m --cpus=2 --pids-limit=192 \
+            -v "$PWD/frontend/e2e:/reader/e2e:ro" cinema-reader \
+            sh -ec 'test "$(id -u)" = 1000 && node e2e/cinemark-smoke.ts'

@@ -91,6 +91,7 @@ import {
 import { Owner, Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { filmDetails, type FilmDetails } from '../catalog/film-details.ts'
+import { reasonPictures } from '../catalog/reason-pictures.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   additionsOf,
@@ -132,6 +133,7 @@ import { tonightOf, type Tonight } from '../sessions/votes.ts'
 import { personColors } from '../people/colors.ts'
 import type {
   BillboardPerson,
+  BillboardReason,
   BillboardReasons,
   BillboardRequest,
   BillboardDropped,
@@ -826,6 +828,13 @@ const readsAs = (line: BodyEvidence, motivo: FilmReason): boolean => {
   return read !== null && sameReason(read, motivo)
 }
 
+/** A Presente's reasons before the titles in their pictures have names. */
+type ReadReasons = Omit<BillboardReasons, 'reasons'> & {
+  readonly reasons: ReadonlyArray<
+    Omit<BillboardReason, 'picture'> & Pick<BodyReason, 'picture'>
+  >
+}
+
 /** Each Presente's reasons on the film, each made from her own block of the
  * body alone (#3826). */
 const reasonsFor = (
@@ -842,7 +851,7 @@ const reasonsFor = (
     readonly motivo: FilmReason | null
     readonly words?: ReadonlyMap<string, string>
   },
-): BillboardReasons[] =>
+): ReadReasons[] =>
   Object.entries(reasons).flatMap(([person, hers]) => {
     if (hers.length === 0) return []
     const say = (text: string) =>
@@ -856,10 +865,11 @@ const reasonsFor = (
         person,
         reasons: [...hers]
           .sort((a, b) => Number(first(b)) - Number(first(a)))
-          .map(({ text, against, weight, evidence }) => ({
+          .map(({ text, against, weight, evidence, picture }) => ({
             text: say(text),
             against,
             weight,
+            picture,
             ...reasonOrigin(
               evidence.map((line) => ({
                 text: line.text,
@@ -1178,8 +1188,11 @@ const visibleTo = (
   }
 }
 
-/** A card before its Ficha técnica, which is read after the cards. */
-type ShownCard = Omit<BillboardFilm, 'details'>
+/** A card before its Ficha técnica and the pictures of its reasons, which are
+ * read after the cards. */
+type ShownCard = Omit<BillboardFilm, 'details' | 'reasons'> & {
+  readonly reasons?: ReadonlyArray<ReadReasons>
+}
 type Card = Omit<ShownCard, 'lines' | 'rowLine'> & {
   readonly lines: ReadonlyArray<RuledLine>
 }
@@ -1189,8 +1202,9 @@ type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
   readonly chosen?: ChosenBlock
 }
 
-/** The Ficha técnica of each card and of the chosen film's block (#572):
- * catalog facts and TMDB's extras, read now, never saved. */
+/** The Ficha técnica of each card and of the chosen film's block (#572), and
+ * the pictures of the reasons (#4527): catalog facts and TMDB's extras, read
+ * now, never saved. */
 const withDetails = (model: ModelWithoutDetails) =>
   Effect.gen(function* () {
     const { chosen, ...rest } = model
@@ -1200,7 +1214,24 @@ const withDetails = (model: ModelWithoutDetails) =>
     ]
     const fichas = yield* filmDetails({ films: ids })
     const ficha = (i: number) => fichas[i] as FilmDetails
-    const films = model.films.map((film, i) => ({ ...film, details: ficha(i) }))
+    const drawn = yield* reasonPictures(
+      model.films.flatMap(({ reasons = [] }) =>
+        reasons.flatMap((theirs) => theirs.reasons.map((r) => r.picture)),
+      ),
+    )
+    const films = model.films.map(({ reasons, ...film }, i) => ({
+      ...film,
+      ...(reasons !== undefined && {
+        reasons: reasons.map((theirs) => ({
+          ...theirs,
+          reasons: theirs.reasons.map((reason) => ({
+            ...reason,
+            picture: drawn(reason.picture),
+          })),
+        })),
+      }),
+      details: ficha(i),
+    }))
     return {
       ...rest,
       films,

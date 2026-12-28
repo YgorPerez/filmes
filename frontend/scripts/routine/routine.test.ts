@@ -787,12 +787,35 @@ test('a merge GitHub made is fetched before it is looked for, by the run that ma
 test('an agent that never answers is tried in three runs, and then the owner is told', async () => {
   const p = await pc(useFixture())
   const { failure: id } = await p.keep()
-  p.agent.mockResolvedValue(null)
+  p.agent.mockResolvedValue({ noAnswer: 'exit 1', limited: false })
   for (let i = 0; i < 3; i++) expect(await p.run()).toBe(1)
   expect(p.app.told).toEqual([])
   expect(await p.run()).toBe(0)
   expect(p.agent).toHaveBeenCalledTimes(3)
   expect(await p.stateOf(id)).toEqual(['investigating', null, ['owner']])
+})
+
+test('a usage limit costs no try and no start, holds every other Falha until the next run, and says why', async () => {
+  const p = await pc(useFixture())
+  const { failure: first } = await p.keep()
+  const { failure: second } = await p.keep({ code: 'forbidden' })
+  p.agent.mockResolvedValue({
+    noAnswer: "exit 1, the model's last status: 429",
+    limited: true,
+  })
+  // More than the tries of one Falha, and than the starts of one day.
+  for (let i = 0; i < 13; i++) expect(await p.run()).toBe(1)
+  expect(p.agent).toHaveBeenCalledTimes(13)
+  expect(p.app.told).toEqual([])
+  const { problem } = p.state.last()!
+  expect(readFileSync(problem!.replace('see ', ''), 'utf8')).toContain('429')
+
+  p.agent.mockResolvedValue(fixed())
+  deployed(p)
+  expect(await p.run()).toBe(0)
+  expect(p.agent).toHaveBeenCalledTimes(15)
+  expect(await p.stateOf(first)).toEqual(['fixed', FIXED_IN, []])
+  expect(await p.stateOf(second)).toEqual(['fixed', FIXED_IN, []])
 })
 
 test('a native fix carries the next version and publishes the APK of the merged commit, after the site', async () => {

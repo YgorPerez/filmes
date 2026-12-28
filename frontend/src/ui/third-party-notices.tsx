@@ -9,7 +9,7 @@ import { ENTRIES, TextColumn } from './legal-page'
 
 const PAGE = {
   title: 'Bibliotecas de terceiros',
-  lead: 'O player carrega estas bibliotecas só quando um arquivo precisa delas. Cada uma vem com a licença dela, na íntegra.',
+  lead: 'As bibliotecas que o player carrega só quando um arquivo precisa delas, e as bandeiras dos países. Cada uma vem com a licença dela, na íntegra.',
   libraries: 'Bibliotecas',
   source: 'Código-fonte',
   license: 'Licença',

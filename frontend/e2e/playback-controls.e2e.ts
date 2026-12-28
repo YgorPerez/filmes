@@ -169,7 +169,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 18
@@ -193,7 +193,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   expect(asked).toMatchObject({ exactQuality: 720, anyAudio: true, from: 0 })
   // The file that played last does not come back in its place (#3240).
   expect(asked).not.toHaveProperty('preferredFile')
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
@@ -204,7 +204,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   const back = page.waitForRequest('**/api/tv/resolver')
   await picked.getByRole('radio', { name: 'Automática' }).click()
   expect((await back).postDataJSON()).not.toHaveProperty('exactQuality')
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   // The ceiling stays in Ajustes.
   await page.goto('/reproducao')
   await expect(
@@ -223,7 +223,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-2160.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.currentTime = 18
     v.dataset.original = 'yes'
@@ -274,7 +274,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   await expect(changing).toBeVisible()
   const left = await time()
   answer()
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
   await expect(frame.getByText('Tocando em 720p.')).toBeVisible()
   await expect(video).toHaveJSProperty('paused', false)
   expect(await time()).toBeGreaterThanOrEqual(left)
@@ -940,22 +940,35 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
   test.skip(!isMobile, 'Under a mouse they are in the bar')
   const { video, frame } = await playUpright(page)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const centre = async (part: Locator) => {
-    const box = (await part.boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  }
+  // All in one read: a turned phone's page scrolls the player back into view
+  // (`page-place.ts`), and between two reads that moves one box and not the
+  // other (#4512).
+  const measure = () =>
+    frame.evaluate((player) => {
+      const box = (selector: string) =>
+        player.querySelector(selector)!.getBoundingClientRect()
+      const centre = ({ x, y, width, height }: DOMRect) => ({
+        x: x + width / 2,
+        y: y + height / 2,
+      })
+      return {
+        picture: centre(player.getBoundingClientRect()),
+        play: centre(box('button[aria-label="Reproduzir"]')),
+        middle: box('[data-controls-middle]').bottom,
+        bar: box('[data-controls-bottom]').top,
+      }
+    })
   /** Play and the jumps cover none of the bar under them. */
   const expectClear = async (name: string) => {
-    const bar = (await frame.locator('[data-controls-bottom]').boundingBox())!
-    const middle = (await frame
-      .locator('[data-controls-middle]')
-      .boundingBox())!
-    expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
+    const { middle, bar } = await measure()
+    expect(middle, name).toBeLessThanOrEqual(bar)
   }
   const expectCentred = async (name: string, lifted = 1) => {
     await snap(page, info, 'centre-' + name, frame)
-    const picture = await centre(frame)
-    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
+    await expect(
+      frame.getByRole('button', { name: 'Reproduzir' }),
+    ).toBeVisible()
+    const { picture, play } = await measure()
     expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
     expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(lifted)
     await expectClear(name)

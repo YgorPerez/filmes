@@ -8,6 +8,7 @@ import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
 import { outsideReviewViews } from './outside-reviews'
 import { newsOf } from './title-news'
+import { isCrawler } from '#/content/crawler'
 import { titleWriteupsPage } from './title-page'
 import {
   acceptInvite,
@@ -1904,9 +1905,15 @@ export const appOutsideReviews = async (id: string, viewer: string | null) => {
   return reviews === 'unknown' ? null : reviews
 }
 
-/** The Notícias of film `id` (#3850), for the site: none when the engine
- * failed (logged). */
-export const appTitleNews = async (id: string, viewer: string | null) => {
+/** The Notícias of film `id` (#3850), for the site: null when the engine
+ * failed (logged). A crawler, which never logs in, gets none (#4537): the
+ * Guardian answers 500 requests a day. */
+export const appTitleNews = async (
+  id: string,
+  viewer: string | null,
+  userAgent: string,
+) => {
+  if (viewer === null && (!userAgent || isCrawler(userAgent))) return []
   const news = await newsOf(appEngine(), id, viewer, { log: logEngineError })
   return news === 'unknown' ? null : news
 }
@@ -2389,7 +2396,7 @@ function householdShelfFromEngine(
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
-    episodes: (show) => engine.run(showEpisodes({ show })),
+    episodes: (show) => engine.run(showEpisodes({ show, airDates: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

@@ -131,6 +131,15 @@ describe('catalog browse', () => {
   }
 
   describe('each filter alone', () => {
+    test('the page and count intersect the programme with other filters, even when empty', async () => {
+      const fixture = useFixture()
+      const showing = { minRating: 7, filmIds: ['tt9000101', 'tt9000104'] }
+      expect(await ids(fixture, showing)).toEqual(['tt9000104'])
+      expect((await fixture.ok(browseCount(showing))).total).toBe(1)
+      expect(await ids(fixture, { filmIds: [] })).toEqual([])
+      expect((await fixture.ok(browseCount({ filmIds: [] }))).total).toBe(0)
+    })
+
     test('a minimum IMDb rating leaves out the films without one', async () => {
       const fixture = useFixture()
 
@@ -2090,7 +2099,7 @@ describe('tmdb', () => {
   const catalogFile = (file: string) =>
     readFileSync(join(CATALOG, file), 'utf8')
 
-  test('the TMDB collection lists the other films in release order', async () => {
+  test("the TMDB collection lists its films in release order, the page's own marked (#4535)", async () => {
     const fixture = useFixture()
     const vars = await titledCatalog(fixture, {
       files: {
@@ -2112,8 +2121,14 @@ describe('tmdb', () => {
       tmdbCollection: {
         name: 'Fichas - Coleção',
         films: [
-          { id: 'tt9055803', title: 'Ficha Nova', year: 2020 },
-          { id: 'tt9055801', title: 'Ficha Completa', year: 2019 },
+          { id: 'tt9055802', title: 'Ficha Vazia', year: 2020, current: true },
+          { id: 'tt9055803', title: 'Ficha Nova', year: 2020, current: false },
+          {
+            id: 'tt9055801',
+            title: 'Ficha Completa',
+            year: 2019,
+            current: false,
+          },
         ],
       },
       attributions: [TMDB_ATTRIBUTION],

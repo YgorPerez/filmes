@@ -29,7 +29,8 @@ export function bringOffset(
   const over = Math.min(room, offset)
   // The pixel is what Android rounds.
   if (top >= over - 1 && top + item.height + room <= view.height + 1) return
-  return Math.max(0, offset + top - (view.height - item.height) / 2)
+  // One taller than the view is read from its start.
+  return Math.max(0, offset + top - Math.max(0, view.height - item.height) / 2)
 }
 
 /** Tells where `target` and the scroll are in the window, and how far down the

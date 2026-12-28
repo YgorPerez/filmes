@@ -74,11 +74,23 @@ const PARTS = {
     'setScreen',
     'width',
   ],
-  /** The page of a studio, a country or a language, on the phone. */
+  /** The page of a studio, a country or a language. */
   facet: [
     'back',
     'choosePosters',
     'exploreFrom',
+    'household',
+    'marks',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'watch',
+    'width',
+  ],
+  /** The page of a person. */
+  name: [
+    'askWith',
+    'back',
     'household',
     'marks',
     'playback',
@@ -272,6 +284,7 @@ export const ACTIONS = [
   'administer',
   'askFilm',
   'askSimilar',
+  'askWith',
   'back',
   'changeGroup',
   'changeTo',

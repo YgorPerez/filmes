@@ -35,6 +35,8 @@ const REFUSED = [
   /^frontend\/server\/(viewing-grants|administration|household-link|debrid-account|torbox-client|direct-(link|http|probe|tracks|playlist)|public-(address|fetch)|(real-debrid|video)-proxy|addons\/configured|failure-link|live|signaling|file-transfer|account-zip)\.ts$/,
   // Whose profile opens which route (#3676): with it, a fix cannot open one.
   /^frontend\/src\/platform\/access-inventory\.test\.ts$/,
+  // The isolated browser, its socket and the outbound requests it may make.
+  /^frontend\/server\/cinemark-(browser|public|reader)\.ts$/,
   // Who reads a video through the server, and from where (#3619).
   /^frontend\/src\/routes\/api\/video\//,
   // Loaded by the deploy, by the build of the app and by the routine, beside their keys.

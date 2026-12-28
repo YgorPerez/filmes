@@ -85,6 +85,7 @@ export const VARIABLES = {
   FILMES_CHECK_ENTRIES: text,
   FILMES_FILE_TRACKS: text,
   FILMES_PLAYBACK_STAGES: text,
+  FILMES_TV_CODES: text,
 
   // The Relatórios de falha: on with `on`, off with anything else.
   FILMES_FAILURE_REPORTS: text,
@@ -100,6 +101,11 @@ export const VARIABLES = {
   FILMES_UPDATES: text,
   FILMES_UPDATES_KEY: text,
   FILMES_APP_CERTIFICATES: text,
+
+  // Only the exact value "1" enables on-demand public seat checks.
+  FILMES_CINEMARK: text,
+  // The engine validates the date. Cinemas only checks whether it is pinned.
+  FILMES_HOJE: text,
 
   // The addons and the subtitles' services.
   FILMES_TORRENTIO_URL: addon,
