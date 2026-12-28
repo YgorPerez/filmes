@@ -157,12 +157,46 @@ const finished = (world: ReleaseWorld) =>
     .filter((folder) => existsSync(join(folder, 'teste.sha256')))
     .sort((a, b) => codeIn(b) - codeIn(a))
 
+// Only a resumed release can predate profiles. Check both manifests before
+// sending anything, including the exact names interpolated into the shell.
+function releaseFiles(
+  folder: string,
+  code: number,
+  sums: string,
+  ready: boolean,
+) {
+  const [release] = JSON.parse(
+    readFileSync(join(folder, 'versions.json'), 'utf8'),
+  ) as { code: number; profiles?: Record<string, string> }[]
+  const files = ready && release?.profiles === undefined ? REQUIRED : FILES
+  const lines = sums.split('\n')
+  const entries = lines.map((line) => /^[a-f0-9]{64}  (.+)$/.exec(line)?.[1])
+  if (
+    release?.code !== code ||
+    entries.length !== files.length ||
+    !files.every((file) => entries.includes(file)) ||
+    (files === FILES &&
+      !PROFILES.every((name) =>
+        lines.includes(`${release.profiles?.[name]}  ${name}`),
+      ))
+  )
+    throw new Error('Incomplete release manifest')
+  return files
+}
+
 /** On the server: the new folder whole, and then the channel's link. */
-function putOnline(vps: Vps, web: string, code: number, before: number) {
+function putOnline(
+  vps: Vps,
+  web: string,
+  code: number,
+  before: number,
+  ready: boolean,
+) {
   const sums = readFileSync(join(web, '..', 'teste.sha256'), 'utf8').trim()
+  const files = releaseFiles(join(web, String(code)), code, sums, ready)
   const at = `set -eu\ncd ${SERVER}\n`
   const right = (folder: string) =>
-    `(cd ${folder} && test "$(find . -mindepth 1 | wc -l)" = ${FILES.length} && sha256sum --quiet -c - >&2 <<'SUMS'\n${sums}\nSUMS\n)\n`
+    `(cd ${folder} && test "$(find . -mindepth 1 | wc -l)" = ${files.length} && sha256sum --quiet -c - >&2 <<'SUMS'\n${sums}\nSUMS\n)\n`
   // One that stopped before the channel moved may have left another build.
   const there = vps
     .run(
@@ -173,7 +207,7 @@ function putOnline(vps: Vps, web: string, code: number, before: number) {
   if (there !== 'same') {
     const stage = `.${code}.next`
     vps.run(`${at}rm -rf ${stage}\nmkdir -m 0755 ${stage}\n`)
-    for (const file of FILES)
+    for (const file of files)
       vps.send(join(web, String(code), file), `${SERVER}/${stage}/${file}`)
     vps.run(`${at}chmod 0644 ${stage}/*\n${right(stage)}mv -Tn ${stage} ${code}
 test ! -e ${stage}\n`)
@@ -442,7 +476,7 @@ async function publish(
     await step('test')
   }
   const vps = world.vps()
-  putOnline(vps, join(folder, 'web'), code, before)
+  putOnline(vps, join(folder, 'web'), code, before, ready)
   await step('verify', 'teste')
   if (only === 'teste') {
     writeFileSync(lockFile(world), JSON.stringify({ ...held, who: OWNER }))

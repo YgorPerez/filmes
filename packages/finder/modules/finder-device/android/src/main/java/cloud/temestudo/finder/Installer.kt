@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.InputStream
+import java.lang.ref.WeakReference
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -58,7 +59,7 @@ internal fun profileName(): String? = when {
 }
 
 // Keep the validated APK available for the system installer until the session has a final result.
-internal class ProfileInstall(private val context: Context, private val apk: Intent) {
+internal class ProfileInstall(private val context: Activity, private val apk: Intent) {
     private val installer = context.packageManager.packageInstaller
     private val id = installer.createSession(
         PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -81,16 +82,20 @@ internal class ProfileInstall(private val context: Context, private val apk: Int
 
     fun launch() {
         try {
+            hosts[id] = WeakReference(context)
             commit()
         } catch (failure: Exception) {
             updateFailure(failure)
+            hosts.remove(id)
             abandon()
             context.startActivity(apk)
         }
     }
 
     private fun commit() {
-        val result = Intent(context, InstallResult::class.java).putExtra(FALLBACK, apk)
+        val result = Intent(context, InstallResult::class.java)
+            .putExtra(FALLBACK, apk)
+            .putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
         // Android supplies the status and confirmation intent on each callback.
         val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val receiver = PendingIntent.getBroadcast(context, id, result, flags or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -102,14 +107,42 @@ internal fun updateFailure(error: Throwable) {
     Log.w(TAG, "Update failed: ${error.javaClass.simpleName}")
 }
 
+// Commit and callbacks run on the main thread. If the process or requesting
+// screen is gone, release the session and require a fresh tap on Atualizar.
+private val hosts = mutableMapOf<Int, WeakReference<Activity>>()
+
 class InstallResult : BroadcastReceiver() {
+    private fun confirm(context: Context, intent: Intent, id: Int, host: Activity?) {
+        val consent = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        when {
+            consent == null -> Log.w(TAG, "Missing install confirmation")
+            host == null || host.isFinishing || host.isDestroyed || !host.hasWindowFocus() ->
+                Log.w(TAG, "Install confirmation lost foreground")
+            else -> try {
+                host.startActivity(consent)
+                return
+            } catch (failure: Exception) {
+                updateFailure(failure)
+            }
+        }
+        runCatching { context.packageManager.packageInstaller.abandonSession(id) }
+            .onFailure { updateFailure(it) }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
+        if (!intent.hasExtra(PackageInstaller.EXTRA_STATUS)) {
+            Log.w(TAG, "Missing install status")
+            return
+        }
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        val host = hosts.remove(id)?.get()
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION)
+            return confirm(context, intent, id, host)
         val apk = intent.getParcelableExtra<Intent>(FALLBACK) ?: return
-        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION && status != PackageInstaller.STATUS_SUCCESS)
+        if (status != PackageInstaller.STATUS_SUCCESS)
             Log.w(TAG, "Install status: $status")
         val next = when (status) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: apk
             PackageInstaller.STATUS_SUCCESS -> context.packageManager.getLaunchIntentForPackage(context.packageName)
             PackageInstaller.STATUS_FAILURE_INVALID, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
             PackageInstaller.STATUS_FAILURE -> apk

@@ -171,8 +171,11 @@ function promote() {
     digest(join(root, candidate, 'source.tar.gz')),
     release.sourceSha256,
   )
-  for (const name of ['Finder-28.dm', 'Finder-31.dm'])
-    assert.equal(digest(join(root, candidate, name)), release.profiles?.[name])
+  for (const name of ['Finder-28.dm', 'Finder-31.dm']) {
+    const file = join(root, candidate, name)
+    if (release.profiles === undefined) assert(!existsSync(file))
+    else assert.equal(digest(file), release.profiles[name])
+  }
   point('estavel', release.code)
 }
 mkdirSync(root, { recursive: true })

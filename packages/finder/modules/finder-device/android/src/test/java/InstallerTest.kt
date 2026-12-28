@@ -25,7 +25,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class InstallerTest {
-    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
     private val folder = File(activity.cacheDir, "updates")
     private val version = BuildConfig.VERSION_CODE + 1
     private val archive = PackageInfo().apply {
@@ -35,6 +36,7 @@ class InstallerTest {
     }
 
     init {
+        controller.windowFocusChanged(true)
         // Each test has a new cache directory. Attach the provider to reset its cached root.
         Robolectric.setupContentProvider(FileProvider::class.java)
         val manager = shadowOf(activity.packageManager)
@@ -138,15 +140,40 @@ class InstallerTest {
         }
     }
 
-    @Test fun systemConfirmationIsForwardedAndCancellationDoesNotPromptAgain() {
-        val callback = Intent().putExtra("apk", download("verified"))
+    private fun pendingConsent(): Intent {
+        confirmTestUpdate(Answer(), "modern").second()
+        val id = activity.packageManager.packageInstaller.mySessions.single().sessionId
+        return Intent().putExtra("apk", download("verified"))
+            .putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
+            .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
             .putExtra(Intent.EXTRA_INTENT, Intent("confirm"))
-        fun deliver(status: Int) {
-            InstallResult().onReceive(activity, callback.putExtra(PackageInstaller.EXTRA_STATUS, status))
-        }
-        deliver(PackageInstaller.STATUS_PENDING_USER_ACTION)
+    }
+
+    @Test fun leavingBeforeConsentAbandonsTheSessionAndAllowsAnotherTap() {
+        val callback = pendingConsent()
+        controller.windowFocusChanged(false).pause().stop()
+        InstallResult().onReceive(activity.application, callback)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertTrue(activity.packageManager.packageInstaller.mySessions.isEmpty())
+        controller.restart().start().resume().windowFocusChanged(true)
+        InstallResult().onReceive(activity.application, pendingConsent())
         assertEquals("confirm", shadowOf(activity).nextStartedActivity.action)
-        deliver(PackageInstaller.STATUS_FAILURE_ABORTED)
+    }
+
+    @Test fun blockedConfirmationAbandonsWithoutAnApkPrompt() {
+        val callback = pendingConsent()
+        shadowOf(activity.application).checkActivities(true)
+        InstallResult().onReceive(activity.application, callback)
+        assertTrue(activity.packageManager.packageInstaller.mySessions.isEmpty())
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test fun systemConfirmationIsForwardedAndCancellationDoesNotPromptAgain() {
+        val callback = pendingConsent()
+        InstallResult().onReceive(activity.application, callback)
+        assertEquals("confirm", shadowOf(activity).nextStartedActivity.action)
+        callback.putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
+        InstallResult().onReceive(activity.application, callback)
         assertNull(shadowOf(activity).nextStartedActivity)
     }
 

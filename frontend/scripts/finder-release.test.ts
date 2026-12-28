@@ -330,6 +330,52 @@ const commitOnline = (p: { at: (...names: string[]) => string }) =>
     { encoding: 'utf8' },
   )
 
+test('a four-file release resumes and promotes without rebuilding or changing teste', async () => {
+  const p = await stoppedBeforeTeste()
+  const folder = p.at('releases/1.2.0-beta.28-1107')
+  const web = join(folder, 'web/1107')
+  const manifest = join(web, 'versions.json')
+  const history = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    profiles?: Record<string, string>
+  }[]
+  delete history[0]!.profiles
+  write(manifest, JSON.stringify(history))
+  for (const name of ['Finder-28.dm', 'Finder-31.dm']) rmSync(join(web, name))
+  write(
+    join(folder, 'teste.sha256'),
+    execFileSync('sha256sum', readdirSync(web), { cwd: web, encoding: 'utf8' }),
+  )
+  rmSync(p.at('server/1107'), { recursive: true })
+  await p.release.publish(p.old, 'a session', 'teste')
+  expect(readdirSync(p.at('server/teste')).sort()).toEqual(
+    readdirSync(web).sort(),
+  )
+  await p.release.publish(p.old, 'owner')
+  expect(p.codeAt('estavel')).toBe(1107)
+  expect(builds(p)).toBe(1)
+})
+
+test('a resumed build cannot omit or substitute a declared profile', async () => {
+  const p = await stoppedBeforeTeste()
+  const folder = p.at('releases/1.2.0-beta.28-1107')
+  const web = join(folder, 'web/1107')
+  const profile = join(web, 'Finder-31.dm')
+  const publish = () => p.release.publish(p.old, 'a session')
+  rmSync(profile)
+  for (const replacement of [null, 'different metadata']) {
+    if (replacement !== null) write(profile, replacement)
+    write(
+      join(folder, 'teste.sha256'),
+      execFileSync('sha256sum', readdirSync(web), {
+        cwd: web,
+        encoding: 'utf8',
+      }),
+    )
+    await expect(publish()).rejects.toThrow('Incomplete release manifest')
+    expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1106, 1106])
+  }
+})
+
 test('a ready build that never got to teste goes out only for its own commit', async () => {
   const p = await stoppedBeforeTeste()
   await p.release.publish(p.old, 'a session')
