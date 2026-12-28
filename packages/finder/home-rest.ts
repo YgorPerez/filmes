@@ -26,12 +26,9 @@ export function restWork(
     timer = undefined
     if (place.passing()) return
     const here = place.last()?.number ?? 0
-    // Prepare the neighboring shelf and the one beyond it. Filling every
-    // distant shelf keeps the TV mounting cards through the first arrows.
-    const distance = (part: Part) => Math.abs(part.number - here)
-    const near = [...parts]
-      .filter((part) => distance(part) <= 2)
-      .sort((a, b) => distance(a) - distance(b))
+    const near = [...parts].sort(
+      (a, b) => Math.abs(a.number - here) - Math.abs(b.number - here),
+    )
     // The nearest shelf first; with nothing to do in any, until something
     // changes.
     if (near.some((part) => part.next())) timer = setTimeout(work, NEXT_MS)

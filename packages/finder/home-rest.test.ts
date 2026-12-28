@@ -41,27 +41,3 @@ void test('while the remote rests the nearest shelf is drawn first, and an arrow
   t.mock.timers.tick(5000)
   assert.deepEqual(done, [2, 2, 3, 0, 1])
 })
-
-void test('a distant shelf waits until the remote comes within two rows (#4406)', (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
-  const place = homePlace()
-  const rest = restWork(place)
-  const drawn: number[] = []
-  const land = (number: number) =>
-    place.onCard({ id: 'film', row: String(number), number, index: 0 })
-  land(0)
-  for (const number of [3, 2]) {
-    rest.add({
-      number,
-      next: () => !drawn.includes(number) && drawn.push(number) > 0,
-    })
-  }
-  const end = rest.begin()
-  t.mock.timers.tick(REST_MS)
-  t.mock.timers.tick(NEXT_MS)
-  assert.deepEqual(drawn, [2])
-  land(1)
-  t.mock.timers.tick(REST_MS)
-  assert.deepEqual(drawn, [2, 3])
-  end()
-})
