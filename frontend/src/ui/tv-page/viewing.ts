@@ -1,7 +1,14 @@
 import { errorCode } from '@filmes/finder/failure-report'
 import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import { requestFailure } from './trouble'
-import { PICK_LIMIT_MS, PICK_FILE_LIMIT_MS } from '@filmes/finder/player-pick'
+import {
+  PICK_LIMIT_MS,
+  PICK_FILE_LIMIT_MS,
+  PickRecovery,
+  RestrictedFiles,
+  matchesQuality,
+  pickQueue,
+} from '@filmes/finder/player-pick'
 import { recoveryMessage } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
@@ -26,7 +33,7 @@ import {
   languageBase,
   namesLanguage,
 } from '@filmes/finder/language-lists'
-import { castSources, fileKey, sameFile } from './cast-files'
+import { castSources, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { passing, Place } from './place'
@@ -155,7 +162,7 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
-  private readonly _blocked = new Set<string | SourceDetail>()
+  private readonly _blocked = new RestrictedFiles()
   // A cancelled pick must not complete over a new one on the same file.
   private _pending?: AbortController & { waiting?: boolean }
   private _pick: string | undefined
@@ -729,24 +736,6 @@ export class Viewing {
     if (languageBase(heard || '') !== wanted) return 'voice_unavailable'
   }
 
-  private _queue(choices: SourceDetail[], wanted?: string) {
-    const incompatible = 2
-    const rank = ({ audio = [] }: SourceDetail) =>
-      audio.some((tag) => languageBase(tag) === wanted)
-        ? 0
-        : audio.some(namesLanguage)
-          ? incompatible
-          : 1
-    if (wanted) choices.sort((a, b) => rank(a) - rank(b))
-    const seen = new Set<string | SourceDetail>()
-    return choices.filter((detail) => {
-      const id = fileKey(detail)
-      if (seen.has(id)) return false
-      seen.add(id)
-      return !wanted || rank(detail) !== incompatible
-    })
-  }
-
   private async _tryChoice(
     detail: SourceDetail,
     current: () => boolean,
@@ -757,10 +746,6 @@ export class Viewing {
     const file = await this._files!.pick(detail, language, this._pending!)
     if (!current()) return
     this._pending!.waiting = false
-    if (file === 'file_restricted') {
-      this._blocked.add(fileKey(detail))
-      this._invalidateChoices()
-    }
     if (typeof file !== 'object') return file
     const reason = this._mismatch(file, wanted, quality)
     if (reason) {
@@ -781,39 +766,21 @@ export class Viewing {
     queue: SourceDetail[],
     pick: (detail: SourceDetail) => Promise<PickResult>,
   ): Promise<PickResult> {
+    const retry = new PickRecovery(this._pending!.signal, this._blocked)
     let result: PickResult = 'voice_unavailable'
-    let preparing: SourceDetail | undefined
-    for (const detail of queue) {
+    const waiting = (file: SourceDetail) => {
+      this._pending!.waiting = true
+      this._notify('Preparando a Fonte ' + file.next + '…')
+    }
+    while (current()) {
+      const detail =
+        queue.shift() ?? (!this._opening && (await retry.recheck(waiting)))
+      if (!detail || !current()) return result
       result = await pick(detail)
       if (!current() || typeof result === 'object') return result
-      if (result === 'preparing') preparing ??= detail
-      else if (
-        result &&
-        !['file_restricted', 'no_source', 'voice_unavailable'].includes(result)
-      )
-        return result
+      if (!retry.refused(detail, result)) return result
+      if (result === 'file_restricted') this._invalidateChoices()
     }
-    // Recheck a preparing file only after trying the other eligible copies,
-    // and only while the original film still plays.
-    if (preparing) return this._recheck(preparing, current, pick)
-    return result
-  }
-
-  private async _recheck(
-    preparing: SourceDetail,
-    current: () => boolean,
-    pick: (detail: SourceDetail) => Promise<PickResult>,
-  ) {
-    if (this._opening) return
-    let result
-    do {
-      this._pending!.waiting = true
-      this._notify('Preparando a Fonte ' + preparing.next + '…')
-      await wait(PREPARING_MS)
-      if (!current()) return
-      result = await pick(preparing)
-    } while (result === 'preparing')
-    return result
   }
 
   /** A voice or quality pick must confirm the language before replacing the
@@ -847,7 +814,7 @@ export class Viewing {
     }, PICK_LIMIT_MS)
     const next = await this._resolvePick(
       current,
-      this._queue(choices, wanted),
+      pickQueue(choices, this._blocked, wanted),
       (detail) => this._tryChoice(detail, current, language, wanted, quality),
     )
     clearTimeout(timer)
@@ -942,7 +909,11 @@ export class Viewing {
     )
     if (turn !== this._turn) return false
     this._failure ||= failure
-    if (quality && this._height(file) !== quality && !this._failure)
+    if (
+      quality &&
+      !matchesQuality(quality, this._height(file)) &&
+      !this._failure
+    )
       this._failure = 'source_changed'
     const reason = await this._resume(opening, position)
     if (turn !== this._turn) return false
