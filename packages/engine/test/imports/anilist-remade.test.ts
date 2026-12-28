@@ -184,7 +184,7 @@ test.each([
   { status: 'DROPPED', score: 87, progress: 5 },
   { status: 'COMPLETED', score: 0, progress: 12 },
 ] as const)('an undo of %o ends the same wherever it is cut', async (was) => {
-  for (const how of ['down', 'lost', 'dies'] as const) {
+  for (const how of ['down', 'lost', 'taken', 'dies'] as const) {
     let wasCut = true
     let at = 1
     for (; wasCut; at++) {
@@ -193,7 +193,9 @@ test.each([
       const { there } = films[0]!
       await takesOut(was)
       const lives =
-        how === 'dies' ? diesAt(logins, at) : cutsAt(site, installed, at, how)
+        how === 'dies'
+          ? diesAt(logins, at)
+          : cutsAt(site, installed, at, how, logins)
       await untilCut(undo(), how)
       wasCut = lives()
       for (let i = 0; i < 4; i++) {
@@ -219,7 +221,9 @@ test('one she makes again while an undo is cut is hers', async () => {
       const { there } = films[0]!
       await takesOut(WANTED)
       const lives =
-        how === 'dies' ? diesAt(logins, at) : cutsAt(site, installed, at, how)
+        how === 'dies'
+          ? diesAt(logins, at)
+          : cutsAt(site, installed, at, how, logins)
       await untilCut(undo(), how)
       wasCut = lives()
       // The undo had put it there, and did not get to know.
@@ -239,3 +243,24 @@ test('one she makes again while an undo is cut is hers', async () => {
     expect([how, begun > 1]).toEqual([how, true])
   }
 })
+
+test.each([87, 0])(
+  'a planned one that an undo put back with score %i stays planned as she gives it another there',
+  async (score) => {
+    const { site, films, passes, takesOut, sync, undo } = await sceneOf(1, 12)
+    const { there } = films[0]!
+    await takesOut({ status: 'PLANNING', score })
+    await undo()
+    await sync(2)
+    passes()
+    site.put(there, { score: 40 })
+    for (let i = 0; i < 4; i++) {
+      await sync()
+      expect(site.of(there)).toMatchObject({
+        status: 'PLANNING',
+        progress: 0,
+        score: 40,
+      })
+    }
+  },
+)

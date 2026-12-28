@@ -26,14 +26,16 @@ export const emptied = async (
 type Fetch = typeof globalThis.fetch
 
 /** From now on, the request number `at` to the site gets no good answer: the
- * service is `down`, or it did what was asked and its answer is `lost`. The
+ * service is `down`, or it did what was asked and its answer is `lost`. Or it
+ * answers, and by then another run has `taken` the lease. The
  * answer says whether it came to that one, and ends it. The engine keeps the
  * first `fetch` it finds, so `install` puts the site's own on its way again. */
 export const cutsAt = <Site extends { readonly fetch: Fetch }>(
   site: Site,
   install: (site: Site) => unknown,
   at: number,
-  how: 'down' | 'lost',
+  how: 'down' | 'lost' | 'taken',
+  logins: { running: string | null },
 ) => {
   const { fetch } = site
   const { setTimeout } = globalThis
@@ -51,12 +53,17 @@ export const cutsAt = <Site extends { readonly fetch: Fetch }>(
   put(async (...args) => {
     if (++asked !== at) return await fetch(...args)
     if (how === 'down') return new Response('{}', { status: 503 })
+    if (how === 'taken') {
+      logins.running = 'another'
+      return await fetch(...args)
+    }
     await fetch(...args)
     throw new TypeError('the answer is lost')
   })
   return () => {
     put(fetch)
     globalThis.setTimeout = setTimeout
+    if (how === 'taken') logins.running = null
     return asked >= at
   }
 }
@@ -65,7 +72,7 @@ export const cutsAt = <Site extends { readonly fetch: Fetch }>(
  * the cut itself and says nothing more. */
 export const untilCut = async (
   running: Promise<unknown>,
-  how: 'down' | 'lost' | 'dies',
+  how: 'down' | 'lost' | 'taken' | 'dies',
 ) => {
   try {
     await running

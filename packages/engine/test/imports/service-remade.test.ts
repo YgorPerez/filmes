@@ -264,7 +264,7 @@ test.each(CUT)(
       episodes: was.episodes?.map(([s, n]) => [s, n]) ?? [],
     })
     vi.useRealTimers()
-    for (const how of ['down', 'lost', 'dies'] as const) {
+    for (const how of ['down', 'lost', 'taken', 'dies'] as const) {
       let wasCut = true
       let at = 1
       for (; wasCut; at++) {
@@ -273,7 +273,7 @@ test.each(CUT)(
         const lives =
           how === 'dies'
             ? diesAt(logins, at)
-            : cutsAt(site, (one) => one.install(), at, how)
+            : cutsAt(site, (one) => one.install(), at, how, logins)
         await untilCut(undo(), how)
         wasCut = lives()
         if (how === 'dies') await restart()
@@ -313,7 +313,7 @@ test('what the Finder puts there again itself is not hers: the undo puts back al
 })
 
 test('one she made again stays hers while the undo of another is cut', async () => {
-  for (const how of ['down', 'lost', 'dies'] as const) {
+  for (const how of ['down', 'lost', 'taken', 'dies'] as const) {
     let wasCut = true
     let at = 1
     for (; wasCut; at++) {
@@ -328,7 +328,7 @@ test('one she made again stays hers while the undo of another is cut', async () 
       const lives =
         how === 'dies'
           ? diesAt(logins, at)
-          : cutsAt(site, (one) => one.install(), at, how)
+          : cutsAt(site, (one) => one.install(), at, how, logins)
       await untilCut(undo(), how)
       wasCut = lives()
       if (how === 'dies') await restart()
