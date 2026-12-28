@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [head]
+        what: [head, fixed]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +31,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
+      - if: matrix.what == 'fixed'
+        run: |
+          python3 - <<'P'
+          f='packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/ViewingActivity.kt'
+          s=open(f).read(); a='        if (pausedToSwap) controls.player?.start()\n'
+          assert s.count(a)==1
+          open(f,'w').write(s.replace(a,a+'        cancelPick()\n'))
+          P
       - run: pnpm run prebuild
         working-directory: packages/finder
       - working-directory: packages/finder/android
@@ -40,7 +48,8 @@ jobs:
             -Dorg.gradle.internal.repository.max.retries=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
-          ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*FinderRequestsTest.review*'
+          T='./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun'
+          if [ '${{ matrix.what }}' = fixed ]; then $T --init-script ../kotlin-forks.gradle; else $T --tests '*FinderRequestsTest.review*'; fi
       - if: always()
         run: |
           python3 - <<'P'

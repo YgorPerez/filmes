@@ -1689,11 +1689,14 @@ class FinderRequestsTest {
     @Config(shadows = [PausedTitle::class])
     @Test fun reviewASavedPlaceThatFailsEndsThePick() = sentTitle("iara", more = listing) {
         waitsOverTheFilm()
+        settledMedia().seekTo(13_000)
+        main()
         placesFail = true
+        said.clear()
         receive(state().apply { remove("position") }.put("type", "replace").put("film", "tt9000102").put("chooser", "iara").put("controller", "phone"))
         repeat(4) { drain() }
         passes(60)
-        println("ROW|fails| film ${state().optString("film")} notice [${notice()}] lit ${lit()}")
+        println("ROW|fails| state ${state().toString().take(300)} notice [${notice()}] lit ${views().filter { it.keepScreenOn }.map { it.javaClass.simpleName }.toList()} films ${resolutions().map { it.getString("film") }} words ${words()} answers ${answers()}")
     }
 
     @Config(shadows = [PausedTitle::class])
