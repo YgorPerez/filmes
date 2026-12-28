@@ -10,6 +10,7 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { chromecasts, PLACE } from '../../test/chromecasts'
+import { playbackFile } from '../../server/playback-file'
 import { hashOf, realDebrid, rejected } from '../../test/real-debrid'
 import { fakeTorBox } from '../../test/torbox'
 
@@ -274,7 +275,10 @@ test('the early search looks at no file that names no language, and takes part i
   const { inLook, joinLook } = await import('../../server/shared-look')
   // A look added one of them, and goes on with it.
   const entry = { kind: 'torrents', id: 'LOOKED' } as const
-  const look = joinLook(`${it.account()}:${hashOf('a')}`)
+  const look = joinLook(
+    it.account(),
+    playbackFile({ hash: hashOf('a'), index: 0 }),
+  )
   look.uses(entry)
   await it.chooses(PLACE)
   await givesUp()

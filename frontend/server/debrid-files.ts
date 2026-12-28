@@ -33,7 +33,7 @@ import {
 import type { FileTracks } from './file-tracks'
 import { isFollowed } from './preparation'
 import { playbackFile } from './playback-file'
-import { inLook, isAddedAnew, joinLook } from './shared-look'
+import { addedFor, addsFor, inLook, isAdded, joinLook } from './shared-look'
 
 type Job = {
   expires: number
@@ -487,12 +487,21 @@ function noList({ service }: DebridClient, error: unknown) {
   return undefined
 }
 
-/** Whether the account had the torrent, by its hash or by the id of its entry. */
+/** Whether the account had the torrent, by its hash or by the id of its entry: not by
+ * the hash of `other`, which is known to be for another file. */
 const isThere = (
   { ids, entries }: AccountContents,
   { hash }: DebridSource,
   id: string,
-) => ids.has(id) || entries.has(hash.toLowerCase())
+  other?: string,
+) => ids.has(id) || (other === undefined && entries.has(hash.toLowerCase()))
+
+/** The file by which looks share an entry: by its name when nobody says its place, for
+ * two episodes of a torrent are two files. */
+export const lookedFile = ({ hash, index, filename }: DebridSource) =>
+  index === undefined
+    ? JSON.stringify([hash, filename])
+    : playbackFile({ hash, index })
 
 /** What a check adds to an account, to look at a file of it (#4669). Decision of
  * the Owner: the whole list of the account is read before the add, and only an
@@ -510,20 +519,25 @@ export async function addProven(
   const before = listing ? await list() : undefined
   if (listing && !before) return undefined
   const had = before?.entries.get(source.hash.toLowerCase())
+  const file = lookedFile(source)
+  const left = addedFor(client.account, file)
+  if (left !== undefined && before?.ids.has(left)) {
+    const entry: Entry = { kind: 'torrents', id: left }
+    // Another look added it for this very file: this one goes on with it.
+    if (stillOurs(entry)) return { entry, ours: true, shared: true }
+  }
   if (had !== undefined) {
     const entry: Entry = { kind: 'torrents', id: had }
-    // A look that ended left it: this one goes on with it, and adds no other.
-    return stillOurs(entry)
-      ? { entry, ours: true, shared: true }
-      : { entry, ours: false }
+    // One that a look added for another file of the torrent has that one chosen.
+    if (!isAdded(had) || !stillOurs(entry)) return { entry, ours: false }
   }
   const sent = moment()
   const { id, existed } = await addToCheck(client, source, signal)
   const entry: Entry = { kind: 'torrents', id }
-  if (existed || (before && isThere(before, source, id)))
+  if (existed || (before && isThere(before, source, id, had)))
     return { entry, ours: false }
   const ours = recordEntry(client.account, entry, sent)
-  if (ours) isAddedAnew(client.account, entry)
+  if (ours) addsFor(client.account, file, entry)
   return { entry, ours }
 }
 
@@ -738,7 +752,7 @@ export async function openToLook(
   /** The link it asked for, and the entry that it goes on with. */
   const links: Entry[] = []
   let used: Entry | undefined
-  const look = joinLook(torrentOf(client, source))
+  const look = joinLook(client.account, lookedFile(source))
   /** The turn to look at the torrent, while it is this one's. */
   let turn: (() => void) | undefined
   const giveTurn = () => {
@@ -808,6 +822,11 @@ export async function openToLook(
       contents,
     ])
     if (!before) throw notListed()
+    // One that another look added and still has is not to go before this one is over.
+    if (held && id !== undefined && stillOurs({ kind: 'torrents', id })) {
+      used = { kind: 'torrents', id }
+      look.uses(used)
+    }
     const file = held ?? (await addedInTurn())
     if (file.link === undefined) throw noSource()
     signal.throwIfAborted()

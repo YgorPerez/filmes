@@ -7,6 +7,7 @@
 // volume; in memory without it), so what a crash or a deploy leaves behind is
 // removed on the account's next check: no key, title, Casa or Person.
 import { DatabaseSync } from 'node:sqlite'
+import { forgetSharedLooks } from './shared-look'
 
 /** By the name of Real-Debrid's own list: an NZB is among the `torrents`. */
 export type Entry = { kind: 'torrents' | 'downloads'; id: string }
@@ -80,6 +81,7 @@ function database() {
 export function closeCheckEntries() {
   opened?.db.close()
   opened = undefined
+  forgetSharedLooks()
   live.clear()
   taken.clear()
   deleted.clear()
