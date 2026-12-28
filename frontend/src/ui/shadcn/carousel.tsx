@@ -46,11 +46,10 @@ function useEngine(wanted: boolean, giveUp: (dragless: boolean) => void) {
   const [loaded, setLoaded] = useState(() => engine)
   useEffect(() => {
     if (wanted && !loaded)
-      loadEngine().then(
-        setLoaded,
+      loadEngine()
+        .then(setLoaded)
         // The browser already told why in its console.
-        () => giveUp(true),
-      )
+        .catch(() => giveUp(true))
   }, [wanted, loaded, giveUp])
   return wanted && loaded
 }
@@ -210,11 +209,10 @@ export function Carousel({
   useEffect(() => {
     if (!viewport || !place || drags === null || (on && !api)) return
     const gone = new AbortController()
-    loadPlace().then(
-      ({ followRow }) => followRow(viewport, api, place, gone.signal),
+    loadPlace()
+      .then(({ followRow }) => followRow(viewport, api, place, gone.signal))
       // Offline: the row moves, and Back starts it over.
-      () => {},
-    )
+      .catch(() => {})
     return () => gone.abort()
   }, [viewport, api, place, drags, on])
   const queueNext = usePendingScroll(api, on)

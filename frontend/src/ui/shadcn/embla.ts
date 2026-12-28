@@ -70,7 +70,8 @@ export default function Embla({ viewport, start, ref }: EmblaProps) {
     },
     containScroll: 'trimSnaps',
     slidesToScroll: 'auto',
-    startIndex: start,
+    // An explicit undefined would take the place of Embla's own 0, and the row would not move.
+    startIndex: start ?? 0,
     watchFocus: false,
     // A finger or a wheel in a card's sheet is not the row's.
     watchDrag: (_, event) => !inSheet(event.target),

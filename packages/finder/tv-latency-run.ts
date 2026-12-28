@@ -4,7 +4,7 @@
 // procedure, and how to read what it prints, is in
 // docs/research/2026-12-27-tv-keydown-baseline.md.
 //
-//   node packages/finder/tv-latency-run.ts record <folder> [--no-video]
+//   node packages/finder/tv-latency-run.ts record <folder> [--no-video] --serial <serial>
 //   node packages/finder/tv-latency-run.ts analyze <folder>
 //   node packages/finder/tv-latency-run.ts report <folder>...
 //   node packages/finder/tv-latency-run.ts trace <folder>
@@ -14,7 +14,7 @@
 // judge; the batch is in
 // docs/research/2026-12-28-tv-firestick-flows-baseline.md:
 //
-//   node packages/finder/tv-latency-run.ts screen-record <flow> <folder> [--no-video]
+//   node packages/finder/tv-latency-run.ts screen-record <flow> <folder> [--no-video] --serial <serial>
 //   node packages/finder/tv-latency-run.ts screen-analyze <folder>
 //   node packages/finder/tv-latency-run.ts screen-report <folder>...
 //
@@ -74,7 +74,6 @@ import {
   tracePlan,
 } from './tv-trace.ts'
 
-const serial = option('--serial') ?? '192.168.31.30:5555'
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
 const LAYER = `${app}/cloud.temestudo.finder.MainActivity#0`
 /** The player is an activity of its own; the film is another layer. */
@@ -82,13 +81,20 @@ const PLAYER = 'cloud.temestudo.finder.ViewingActivity'
 const DEVICE = '/data/local/tmp'
 const VIDEO = '/sdcard/tv-latency.mp4'
 
+/** The device, always named: this machine sees other people's too. */
+function serial() {
+  const named = option('--serial')
+  if (!named) throw new Error('Say which device: --serial <serial>')
+  return named
+}
+
 function option(name: string) {
   const at = process.argv.indexOf(name)
   return at > 0 ? process.argv[at + 1] : undefined
 }
 
 function adb(...args: string[]) {
-  return execFileSync('adb', ['-s', serial, ...args], {
+  return execFileSync('adb', ['-s', serial(), ...args], {
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 64 << 20,
@@ -256,7 +262,7 @@ async function record(
       'adb',
       [
         '-s',
-        serial,
+        serial(),
         'shell',
         `screenrecord --bugreport --size 960x540 --time-limit 180 ${VIDEO} & echo $! > ${DEVICE}/tvrec.pid; wait`,
       ],

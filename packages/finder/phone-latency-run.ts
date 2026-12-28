@@ -77,12 +77,18 @@ import {
   type Point,
 } from './phone-screen.ts'
 
-const serial = option('--serial') ?? 'GMWWRKHMBIWGC6JF'
 const app = option('--package') ?? 'cloud.temestudo.finder'
 const DEVICE = '/data/local/tmp'
 const VIDEO = '/sdcard/phone-latency.mp4'
 /** From an input to the readings that close its trial (phone-latency.ts). */
 const TRIAL_WINDOW_MS = 1200
+
+/** The device, always named: this machine sees other people's too. */
+function serial() {
+  const named = option('--serial')
+  if (!named) throw new Error('Say which device: --serial <serial>')
+  return named
+}
 
 function option(name: string) {
   const at = process.argv.indexOf(name)
@@ -90,7 +96,7 @@ function option(name: string) {
 }
 
 function adb(...args: string[]) {
-  return execFileSync('adb', ['-s', serial, ...args], {
+  return execFileSync('adb', ['-s', serial(), ...args], {
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 64 << 20,
@@ -298,7 +304,7 @@ async function record(
       'adb',
       [
         '-s',
-        serial,
+        serial(),
         'shell',
         `screenrecord --bugreport --size ${RECORDING.size}x${RECORDING.size} --time-limit 180 ${VIDEO} & echo $! > ${DEVICE}/phonerec.pid; wait`,
       ],
