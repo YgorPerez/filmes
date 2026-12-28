@@ -555,9 +555,9 @@ function DetailsRow({
   return (
     <>
       <View className="flex-row flex-wrap items-start gap-x-3">
-        {buttons.map(({ words, label: said, expanded, busy, press }) => (
+        {buttons.map(({ id, words, label: said, expanded, busy, press }) => (
           <Choice
-            key={said}
+            key={id}
             quiet
             expanded={expanded}
             busy={busy}

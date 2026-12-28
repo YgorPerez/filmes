@@ -75,6 +75,8 @@ export function episodeSynopsis(
 
 /** A button under the card, in the order the clients draw them. */
 export type DetailsButton = {
+  /** The same as its words change, so the focus stays on it. */
+  id: 'details' | 'translation' | 'elsewhere'
   words: string
   /** Said with the Episódio's name. */
   label: string
@@ -106,6 +108,7 @@ export function detailsButtons(
   const buttons: DetailsButton[] = []
   if (more || action?.makes || elsewhere)
     buttons.push({
+      id: 'details',
       words: expanded ? 'Recolher detalhes' : 'Detalhes',
       label: 'Detalhes de ' + name,
       expanded,
@@ -113,10 +116,20 @@ export function detailsButtons(
     })
   if (action && (expanded || !action.makes)) {
     const { words, busy, press } = action
-    buttons.push({ words, label: words + ': ' + name, busy, press })
+    buttons.push({
+      id: 'translation',
+      words,
+      label: words + ': ' + name,
+      busy,
+      press,
+    })
   }
   if (expanded && elsewhere)
-    buttons.push({ ...elsewhere, label: elsewhere.words + ': ' + name })
+    buttons.push({
+      ...elsewhere,
+      id: 'elsewhere',
+      label: elsewhere.words + ': ' + name,
+    })
   return buttons
 }
 

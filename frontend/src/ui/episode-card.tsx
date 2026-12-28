@@ -437,9 +437,9 @@ function Synopsis({
           expanded,
           turn: () => expand(!expanded),
           action: synopsis.action,
-        }).map(({ words, label, busy, press, expanded: open }) => (
+        }).map(({ id, words, label, busy, press, expanded: open }) => (
           <button
-            key={label}
+            key={id}
             type="button"
             aria-label={label}
             aria-expanded={open}
