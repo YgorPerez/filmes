@@ -4,6 +4,7 @@
 import { onTestFinished, vi } from 'vite-plus/test'
 import {
   answerServiceStop,
+  personRate,
   personSeen,
   personWatchlistOf,
   watchlistAdd,
@@ -23,6 +24,7 @@ import {
   titan,
   aniListScene,
 } from './anilist-scene.ts'
+import { diesAt, filmThere, manyMapped } from './anilist-many.ts'
 import { liveOf, person } from './two-services.ts'
 
 /** The same numbers each time for a seed. */
@@ -77,7 +79,13 @@ const ALL = Array.from({ length: 12 }, (_, n) => n + 1)
 
 /** Plays the sequence of `seed`: the steps, what was sent over and over at the
  * end, and what of hers was lost or changed. */
-export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
+export async function played(
+  anime: ReturnType<typeof useAnime>,
+  seed: number,
+  /** Many more films of hers, and an undo that is cut short at this point, or
+   * goes to its end with 0. */
+  cut?: number,
+) {
   onTestFinished(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -92,6 +100,7 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     sinceCursor: false,
   }).connect(person)
   const live = liveOf(simkl)
+  const films = cut === undefined ? [] : manyMapped(anime, 28)
   const scene = await aniListScene(anime, {
     others: [
       {
@@ -113,6 +122,9 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   const { site, sync, mark, unmark, rate, run, history, undo, sent } = scene
   site.scoreFormat = FORMATS[seed % FORMATS.length]!
   site.snaps = seed % 2 === 1
+  site.knows(...films.map(filmThere))
+  /** What the undo left there and says that stayed. */
+  let undone: unknown
   const now = () => new Date().toISOString()
 
   const done: string[] = [site.scoreFormat]
@@ -422,9 +434,27 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     if (wrong.length > 0) throw new Error(JSON.stringify([done, wrong]))
   }
 
+  /** The Nota she has given here to each of the many films. */
+  let nota = 0
+  const rateAll = async () => {
+    const isFirst = nota === 0
+    if (isFirst) {
+      for (const { there } of films)
+        site.put(there, { status: 'PLANNING', score: site.kept(63) })
+      await sync()
+    }
+    nota = isFirst ? 9 : 4
+    vi.setSystemTime(Date.now() + 86_400_000)
+    scene.today(now().slice(0, 10))
+    const ratings = films.map(({ id }) => ({ film: id, rating: nota }))
+    await run(personRate({ person, ratings }))
+    await sync()
+  }
+
   /** She asks for the undo, whose writes may fail or be lost, and goes on
    * with nothing until it is over. */
   const takesBack = async () => {
+    if (films.length > 0) await rateAll()
     // What she marked and no sync has seen goes out later, as anything new.
     const last = one(['', 'fails', 'lost'])
     if (last) site.failsWrite(aniError(400, 'no'), last === 'lost')
@@ -432,7 +462,8 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     await answer()
     site.failsNoMore()
     vi.setSystemTime(Date.now() + 8 * 60_000)
-    const how = one(['', 'down', 'lost', 'limit'])
+    const some = one(['', 'down', 'lost', 'limit'])
+    const how = cut === undefined ? some : ''
     // Not a 400: that may be of an empty date, which then goes no more.
     const down = aniError(408, 'no')
     done.push(`sync ${last}`, `undo ${how}`)
@@ -443,7 +474,13 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       site.failsWrite(aniError(429, 'no', {}, { 'Retry-After': '120' }))
     else if (how) site.failsWrite(down, how === 'lost')
     undoes = true
-    const first = await undo()
+    const lives = cut ? diesAt(scene.logins, cut) : undefined
+    const first = await undo().catch((error: unknown) => {
+      // Only the process that dies says nothing.
+      if (!cut) throw error
+      return { status: 'running' } as const
+    })
+    if (lives) done.push(lives() ? `cut at ${cut}` : 'not cut')
     for (let i = 0; i < 4 && (await scene.summary()).undo?.running; i++) {
       vi.setSystemTime(Date.now() + 3_600_000)
       await sync()
@@ -451,6 +488,18 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     }
     undoes = false
     site.failsNoMore()
+    undone = {
+      stayed: (await scene.summary()).undo?.stayed ?? 0,
+      there: [...site.entries.values()]
+        .map(({ updatedAt: _at, id: _id, createdAt: _made, ...is }) => is)
+        .toSorted((a, b) => a.mediaId - b.mediaId),
+    }
+    for (const { id, there } of films) {
+      if ((await scene.nota(id)) !== nota) wrong.push([id, 'the Nota here'])
+      const { status, score } = site.of(there)!
+      if (status !== 'PLANNING' || score !== site.kept(63))
+        wrong.push([there, 'not as she had it', status, score])
+    }
     if ((await scene.summary()).undo?.running)
       wrong.push('the undo does not end')
     // Whether something of the Finder's stayed, and whether it may have.
@@ -747,5 +796,5 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   // Nothing goes back and forth.
   const back = sent()
   await takesBack()
-  return { done, back, wrong }
+  return { done, back, wrong, undone }
 }

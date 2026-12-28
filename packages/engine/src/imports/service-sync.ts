@@ -96,6 +96,7 @@ import {
   dropUndo,
   knownThere,
   readUndo,
+  settleStep,
   undoIsDue,
   undoOf,
 } from './service-undo.ts'
@@ -763,6 +764,9 @@ export const readAndBring = Effect.fnUntraced(function* (
   const other =
     who !== null && kept?.account !== undefined && kept.account !== who
   const stayed = kept?.left || other
+  // Reconnected in the middle of an undo.
+  if (same && !(yield* settleStep(slug, { service, lease, previous })))
+    return null
   // Her whole account is tens of thousands of things: between the steps the
   // rest of the server gets its turn.
   yield* Effect.yieldNow
@@ -1002,9 +1006,10 @@ export const syncService = Effect.fnUntraced(function* (
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
           // Its own removals there are no edits of hers (`service-undo.ts`).
+          const undo = yield* readUndo(slug, service.id)
           if (
             before.syncedAt !== null &&
-            undoIsDue(yield* readUndo(slug, service.id), now)
+            (undoIsDue(undo, now) || undo?.step !== undefined)
           )
             return { status: 'undoing' }
           const failed = (failure: string, waitUntil: number | null = null) => {

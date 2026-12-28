@@ -7,14 +7,21 @@ import {
   type Answer,
   type Ask,
 } from './anilist-api.ts'
-import { readBefore, writeBefore, type Before } from './anilist-before.ts'
+import {
+  readBefore,
+  writeBefore,
+  type Before,
+  type Taken,
+} from './anilist-before.ts'
 import { aniListGate, type AniListGate } from './anilist-gate.ts'
 import {
   confirmed,
   emptied,
+  hasLanded,
   isOut,
   mediaTakeBack,
   mediaWrite,
+  taking,
   undated,
   type Agreed,
   type Current,
@@ -34,6 +41,7 @@ import type {
   ServiceRead,
   ServiceState,
   ServiceTitle,
+  TookBack,
 } from './connected-service.ts'
 import { field } from './json.ts'
 import { SourceFailure } from './Source.ts'
@@ -483,6 +491,25 @@ const TYPES: Readonly<Record<string, string>> = {
   hiddenFromStatusLists: 'Boolean',
 }
 
+const entryOf = (
+  entry: (typeof Looked.Type)['Page']['media'][number]['mediaListEntry'],
+): Current['entry'] =>
+  entry && {
+    ...entry,
+    score: Math.round(entry.score),
+    progress: entry.progress ?? 0,
+    repeat: entry.repeat ?? 0,
+    started: dayOrPart(entry.startedAt),
+    finished: dayOrPart(entry.completedAt),
+    private: entry.private === true,
+    hiddenFromStatusLists: entry.hiddenFromStatusLists === true,
+    hers:
+      !!entry.notes?.trim() ||
+      (entry.repeat ?? 0) > 0 ||
+      isOwnList(entry.customLists) ||
+      isByCategory(entry.advancedScores),
+  }
+
 /** Several entries in one question. What is not said of one stays as it is. */
 const mutationOf = (writes: readonly Write[]) => {
   const names: string[] = []
@@ -685,14 +712,54 @@ export const aniListService = (
         known.raw &&
         ![known.raw.to, known.raw.was].includes(raw) &&
         !(known.asked && known.raw.from === raw)
-      )
-        book.set(media, { ...known, raw: { from: raw, to: raw } })
-      else continue
+      ) {
+        const { asked: _asked, ...rest } = known
+        book.set(media, { ...rest, raw: { from: raw, to: raw } })
+      } else continue
       isNew = true
     }
     if (isNew && (yield* isHeld(person, lease)))
       yield* writeBefore(person, book)
   })
+  const tookBack: NonNullable<LiveService['tookBack']> = (
+    person,
+    numbers,
+    lease,
+  ) =>
+    asking(person, lease, (ask) =>
+      Effect.gen(function* () {
+        const book = yield* readBefore(person)
+        const did = new Map<string, TookBack>()
+        const open: string[] = []
+        const says = ({ left, stayed, nota }: Taken, days = 0): TookBack => ({
+          left,
+          stayed: stayed + days,
+          ...(nota !== undefined && { nota }),
+        })
+        for (const id of numbers) {
+          const taken = book.get(id)?.taken
+          if (taken?.landed) did.set(id, says(taken))
+          else if (taken) open.push(id)
+        }
+        // Nobody answered these: the entry tells.
+        for (const ids of chunksOf(open, AT_ONCE)) {
+          const { Viewer, Page } = yield* all(
+            Looked,
+            yield* ask(LOOK, { ids: ids.map(Number) }),
+          )
+          for (const { id, mediaListEntry } of Page.media) {
+            const taken = book.get(String(id))!.taken!
+            const entry = entryOf(mediaListEntry)
+            if (hasLanded(taken, entry, Viewer.mediaListOptions.scoreFormat))
+              did.set(
+                String(id),
+                says(taken, taken.days.filter((day) => entry?.[day]).length),
+              )
+          }
+        }
+        return did
+      }),
+    )
   const writing =
     (isUndo: boolean) =>
     (person: string, changes: readonly ServiceChange[], lease?: string) =>
@@ -727,26 +794,11 @@ export const aniListService = (
                 leftOut.push(...own)
                 continue
               }
-              const { mediaListEntry: entry } = media
               const current: Current = {
                 media: media.id,
                 agreed: run && (run.get(media.id) ?? null),
                 episodes: media.episodes || null,
-                entry: entry && {
-                  ...entry,
-                  score: Math.round(entry.score),
-                  progress: entry.progress ?? 0,
-                  repeat: entry.repeat ?? 0,
-                  started: dayOrPart(entry.startedAt),
-                  finished: dayOrPart(entry.completedAt),
-                  private: entry.private === true,
-                  hiddenFromStatusLists: entry.hiddenFromStatusLists === true,
-                  hers:
-                    !!entry.notes?.trim() ||
-                    (entry.repeat ?? 0) > 0 ||
-                    isOwnList(entry.customLists) ||
-                    isByCategory(entry.advancedScores),
-                },
+                entry: entryOf(media.mediaListEntry),
               }
               const known = before.get(id!)
               const done = isUndo
@@ -762,38 +814,52 @@ export const aniListService = (
               // Before the write: its answer may be lost. An undo that fails is
               // tried again, by what was known.
               if (done.before && !isUndo) book.set(id!, done.before)
-              if (
-                isUndo &&
-                known?.raw &&
-                done.write.save?.scoreRaw !== undefined
-              )
-                book.set(id!, { ...known, asked: true })
+              if (!isUndo || !known) continue
+              const { save } = done.write
+              const isRated = !save || save.scoreRaw !== undefined
+              book.set(id!, {
+                ...known,
+                ...(known.raw &&
+                  save?.scoreRaw !== undefined && { asked: true as const }),
+                taken: taking(current, done.write, done.before, {
+                  left: own.flatMap((one, i) =>
+                    done.leftOut.includes(one) ? [i] : [],
+                  ),
+                  stayed: done.stayed ?? 0,
+                  ...(notas.has(id!)
+                    ? { nota: notas.get(id!)! }
+                    : (isRated || !current.entry) && {
+                        nota: ratingOf(save?.scoreRaw ?? 0, scoreFormat),
+                      }),
+                }),
+              })
             }
             if (isUndo ? writes.length > 0 : noted.size > 0) {
               if (!(yield* isHeld(person, lease))) return null
               yield* writeBefore(person, book)
             }
             if (writes.length === 0) continue
+            const asked = new Map(book)
             for (const { one, saved, isRefused } of yield* sendAll(
               ask,
               writes,
             )) {
               const id = String(one.media)
               const next = noted.get(id)
+              const days = isRefused
+                ? 0
+                : emptied(one).filter((name) => hasDay(saved, name)).length
+              stayed += days
               if (isRefused) leftOut.push(...one.changes)
-              else
-                stayed += emptied(one).filter((name) =>
-                  hasDay(saved, name),
-                ).length
-              const is = isRefused
-                ? before.get(id)
-                : next &&
-                  (one.remove === undefined
-                    ? confirmed(next, Number(field(saved, 'id')))
-                    : // She took it out herself in between.
-                      field(saved, 'deleted') === true
-                      ? isOut(next)
-                      : null)
+              const rest = !next
+                ? null
+                : one.remove === undefined
+                  ? confirmed(next, Number(field(saved, 'id')))
+                  : // She took it out herself in between.
+                    field(saved, 'deleted') === true
+                    ? isOut(next)
+                    : null
+              const is = isRefused ? before.get(id) : rest
               if (is) book.set(id, is)
               else book.delete(id)
               if (isRefused) continue
@@ -806,6 +872,19 @@ export const aniListService = (
                 !there.get(one.media)?.mediaListEntry
               )
                 notas.set(id, ratingOf(score, scoreFormat))
+              // It stays until the agreement has it.
+              const known = asked.get(id)
+              if (known?.taken)
+                book.set(id, {
+                  ...known,
+                  taken: {
+                    ...known.taken,
+                    ...(notas.has(id) && { nota: notas.get(id)! }),
+                    stayed: known.taken.stayed + days,
+                    rest,
+                    landed: true,
+                  },
+                })
             }
             if (!(yield* isHeld(person, lease))) return null
             yield* writeBefore(person, book)
@@ -878,5 +957,6 @@ export const aniListService = (
       ),
     write: writing(false),
     takeBack: writing(true),
+    tookBack,
   }
 }

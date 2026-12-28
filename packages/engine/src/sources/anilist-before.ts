@@ -29,7 +29,7 @@ const Removed = Schema.Struct({
   hiddenFromStatusLists: Schema.Boolean,
 })
 export type Removed = typeof Removed.Type
-const Before = Schema.Struct({
+const known = {
   /** The entry's own number: one she took out and added again is another.
    * Absent until AniList answers that the Finder's is there. */
   id: Schema.optionalKey(Schema.Int),
@@ -68,6 +68,39 @@ const Before = Schema.Struct({
    * there is what that one put back. */
   asked: Schema.optionalKey(Schema.Literal(true)),
   time: Schema.Finite,
+}
+const Values = Schema.Struct({
+  raw: Schema.optionalKey(Schema.Int),
+  progress: Schema.optionalKey(Schema.Int),
+  status: Schema.optionalKey(Schema.String),
+})
+/** What an undo does to the entry, written before it asks and kept until the
+ * agreement has it (`settleTaken`): one cut short at any point says the same as
+ * it goes on. */
+const Taken = Schema.Struct({
+  /** The entry it goes to; null for one that it puts there again. */
+  id: Schema.NullOr(Schema.Int),
+  /** What it asks for there, and what that takes the place of. Null for an
+   * entry that goes. */
+  to: Schema.NullOr(Values),
+  over: Values,
+  /** The Nota that this leaves there, null for none. Absent: her score is not
+   * of this undo. */
+  nota: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  /** The changes of the entry that it leaves out, by their order. */
+  left: Schema.Array(Schema.Int),
+  /** What else stays, and the days it empties, which may stay too. */
+  stayed: Schema.Int,
+  days: Schema.Array(Schema.Literals(['started', 'finished'])),
+  /** What there is still to know of the entry after it. */
+  rest: Schema.NullOr(Schema.Struct(known)),
+  /** AniList has answered that it is done. */
+  landed: Schema.optionalKey(Schema.Literal(true)),
+})
+export type Taken = typeof Taken.Type
+const Before = Schema.Struct({
+  ...known,
+  taken: Schema.optionalKey(Taken),
 })
 export type Before = typeof Before.Type
 const BeforeFile = Schema.Struct({
@@ -99,24 +132,52 @@ export const readBefore = Effect.fnUntraced(function* (slug: string) {
   )
 })
 
-export const writeBefore = Effect.fnUntraced(function* (
+/** Inside a write of the store that is already open. */
+const put = Effect.fnUntraced(function* (
   slug: string,
   entries: ReadonlyMap<string, Before>,
 ) {
   const store = yield* DataStore
   if (entries.size === 0) return yield* store.remove(beforePath(slug))
   const until = Math.max(...[...entries.values()].map(({ time }) => time))
+  yield* store.write(
+    beforePath(slug),
+    JSON.stringify({
+      until: until + KEPT_MS,
+      entries: Object.fromEntries(entries),
+    }) + '\n',
+  )
+})
+
+export const writeBefore = Effect.fnUntraced(function* (
+  slug: string,
+  entries: ReadonlyMap<string, Before>,
+) {
+  const store = yield* DataStore
+  if (entries.size === 0) return yield* store.remove(beforePath(slug))
   yield* store.transactionFiles(
     { author: ENGINE_AUTHOR, message: `sync anilist ${slug}` },
-    () =>
-      store.write(
-        beforePath(slug),
-        JSON.stringify({
-          until: until + KEPT_MS,
-          entries: Object.fromEntries(entries),
-        }) + '\n',
-      ),
+    () => put(slug, entries),
   )
+})
+
+/** Lets go of what an undo did, inside the write that puts it in the agreement.
+ * What is neither in `settled` nor answered never got there, and is still to be
+ * undone. */
+export const settleTaken = Effect.fnUntraced(function* (
+  slug: string,
+  settled: ReadonlySet<string>,
+) {
+  const book = yield* readBefore(slug)
+  let isNew = false
+  for (const [media, { taken, ...before }] of book) {
+    if (!taken) continue
+    isNew = true
+    if (!taken.landed && !settled.has(media)) book.set(media, before)
+    else if (taken.rest) book.set(media, taken.rest)
+    else book.delete(media)
+  }
+  if (isNew) yield* put(slug, book)
 })
 
 /** Whether nothing of the file at `path` counts any more. */

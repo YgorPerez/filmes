@@ -369,6 +369,22 @@ export interface LiveService {
     changes: readonly ServiceChange[],
     lease?: string,
   ) => OnHerRecord<ServiceWritten>
+  /** Of a `takeBack` whose answer never got to the agreement, what it did all
+   * the same, by the service's own number: of the ones not here, nothing. */
+  readonly tookBack?: (
+    person: string,
+    numbers: readonly string[],
+    lease?: string,
+  ) => OnHerRecord<ReadonlyMap<string, TookBack>>
+}
+
+/** What an undo did to one title there. */
+export interface TookBack {
+  /** The changes it left out, by their order among the ones of the title. */
+  readonly left: readonly number[]
+  readonly stayed: number
+  /** As in `ServiceWritten.notas`; absent when it wrote no score. */
+  readonly nota?: number | null
 }
 
 /** The services that are on in this process, in the order they are sent to. */

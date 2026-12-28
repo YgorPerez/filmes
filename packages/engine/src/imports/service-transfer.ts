@@ -136,6 +136,7 @@ import {
   noteSends,
   playsThere,
   readUndo,
+  settleStep,
   undoIsDue,
   type Sending,
 } from './service-undo.ts'
@@ -853,8 +854,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       held.previous.syncedAt !== null &&
       undoIsDue(yield* readUndo(slug, service.id), now)
     if (
-      !undoing ||
-      (yield* continueUndo(person, held).pipe(
+      undoing &&
+      !(yield* continueUndo(person, held).pipe(
         Effect.catchTag('SourceFailure', (failure) =>
           Effect.as(logServiceFailure(service.id, 'send', failure), {
             over: false,
@@ -862,7 +863,18 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         ),
       )).over
     )
-      accounts.push(held)
+      continue
+    // While an undo waits for its next try, the rest goes on. What the last try
+    // did there all the same is no edit of hers. Of a new connection, the read
+    // sees to it (`readAndBring`).
+    const isTold =
+      held.previous.syncedAt === null ||
+      (yield* settleStep(slug, held).pipe(
+        Effect.catchTag('SourceFailure', (failure) =>
+          failed(slug, held, 'read', failure),
+        ),
+      ))
+    if (isTold) accounts.push(held)
   }
   if (accounts.length === 0) return nothing
   const overrides = new Map<string, PriorScore>()

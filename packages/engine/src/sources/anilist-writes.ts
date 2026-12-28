@@ -1,5 +1,5 @@
 import { dayThere } from '../runtime/EngineError.ts'
-import type { Before, Removed } from './anilist-before.ts'
+import type { Before, Removed, Taken } from './anilist-before.ts'
 import { rawOf, ratingOf, type ScoreFormat } from './anilist-score.ts'
 import type { ServiceChange } from './connected-service.ts'
 
@@ -159,6 +159,56 @@ export const isOut = ({ id, unsure, removed, time }: Before): Before | null =>
   removed === undefined || id === undefined
     ? null
     : { id, ...(unsure && { unsure }), removed, time }
+
+/** What an undo is about to do to the entry, by its `write`. */
+export const taking = (
+  { entry }: Current,
+  write: Write,
+  next: Before | null,
+  rest: Pick<Taken, 'left' | 'stayed'> & Pick<Taken, 'nota'>,
+): Taken => {
+  const { save } = write
+  return {
+    id: entry?.id ?? null,
+    to: save
+      ? {
+          ...(save.scoreRaw !== undefined && { raw: save.scoreRaw }),
+          ...(save.progress !== undefined && { progress: save.progress }),
+          ...(save.status !== undefined && { status: save.status }),
+        }
+      : null,
+    over: entry
+      ? { raw: entry.score, progress: entry.progress, status: entry.status }
+      : {},
+    ...rest,
+    days: emptied(write).map((name) =>
+      name === 'startedAt' ? 'started' : 'finished',
+    ),
+    rest: next && entry && confirmed(next, entry.id),
+  }
+}
+
+/** Whether the write of an undo that nobody answered got there, by the entry as
+ * it is now: she may have changed a part of it since, but none is still as it
+ * was. */
+export const hasLanded = (
+  { id, to, over }: Taken,
+  entry: Current['entry'],
+  format: ScoreFormat,
+) => {
+  if (to === null) return entry?.id !== id
+  if (entry === null || (id !== null && entry.id !== id)) return false
+  const has = valuesOf(entry)
+  const asked = (['raw', 'progress', 'status'] as const).filter(
+    (name) => to[name] !== undefined && to[name] !== over[name],
+  )
+  const isThere = (name: (typeof asked)[number]) =>
+    has[name] === to[name] ||
+    // AniList may keep a score at a step of her scale.
+    (name === 'raw' &&
+      ratingOf(entry.score, format) === ratingOf(to.raw!, format))
+  return asked.some(isThere) && asked.every((name) => has[name] !== over[name])
+}
 
 const isSeenAgain = (entry: Current['entry']) =>
   entry?.status === 'REPEATING' || (entry?.repeat ?? 0) > 0
@@ -520,7 +570,7 @@ export function mediaTakeBack(
     entry?.id === noted.id &&
     entry?.score === noted.raw.from
   ) {
-    const { raw: _raw, asked: _asked, ...rest } = noted
+    const { raw: _raw, asked: _asked, taken: _taken, ...rest } = noted
     const others = changes.filter(
       ({ change }) => change !== 'rated' && change !== 'unrated',
     )

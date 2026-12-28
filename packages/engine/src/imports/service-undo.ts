@@ -12,8 +12,13 @@ import {
   type ServiceChange,
   type ServiceRead,
   type ServiceTitle,
+  type SyncRecord,
 } from '../sources/connected-service.ts'
-import { beforeIsOver, beforePath } from '../sources/anilist-before.ts'
+import {
+  beforeIsOver,
+  beforePath,
+  settleTaken,
+} from '../sources/anilist-before.ts'
 import { type ServiceId, SERVICE_IDS } from '../sources/service-ids.ts'
 import {
   agreements,
@@ -25,7 +30,7 @@ import {
   CLOCKS_APART_MS,
   second,
   sending,
-  settled,
+  settled as settledRow,
   Try,
   Value,
   wrote,
@@ -153,6 +158,29 @@ const UndoFile = Schema.Struct({
    * for her to read: most end after the page has answered. */
   stayed: Schema.optionalKey(Schema.Int),
   sent: Schema.Array(Sent),
+  /** What the undo is doing now, on a service that can tell later what became
+   * of it (`tookBack`): each send as it ends, and each change by the title it
+   * is of there, with the sends it undoes. Cut short, it is told from this. */
+  step: Schema.optionalKey(
+    Schema.Struct({
+      sent: Schema.Array(
+        Schema.Struct({
+          place: Schema.String,
+          undone: Schema.Boolean,
+          back: Schema.Struct({
+            value: Value,
+            at: Schema.NullOr(Schema.String),
+          }),
+        }),
+      ),
+      changes: Schema.Array(
+        Schema.Struct({
+          of: Schema.String,
+          places: Schema.Array(Schema.String),
+        }),
+      ),
+    }),
+  ),
 })
 type UndoRecord = typeof UndoFile.Type
 
@@ -953,6 +981,119 @@ const hold = (ledger: Ledger, service: ServiceId, record: UndoRecord) => {
   }
 }
 
+/** The title of it there, by the service's own number. */
+const ownNumber = (
+  { numbers }: Pick<LiveService, 'numbers'>,
+  { ids }: Pick<ServiceTitle, 'ids'>,
+) => ids[numbers[0]!] ?? ''
+
+/** Ends a step of an undo in the agreement: what each send left there, but for
+ * the places it was `refused`. The service's own record of it goes in the same
+ * write, and never before. */
+const endStep = Effect.fnUntraced(function* (
+  slug: string,
+  account: Account,
+  previous: SyncRecord,
+  sent: Step['sent'],
+  refused: ReadonlySet<string>,
+  notas: ReadonlyMap<string, number | null> | undefined,
+  also: number,
+  time: number,
+  settled: ReadonlySet<string> = new Set(),
+) {
+  const { service } = account
+  const { id } = service
+  const undone = sent.filter(
+    ({ one, undone: is }) => is && !refused.has(one.place),
+  )
+  const left = sent.length - undone.length + also
+  const over = new Set(sent.map(({ one }) => one.place))
+  const kept = yield* saveResult(
+    slug,
+    account,
+    previous,
+    oneWrite({ author: ENGINE_AUTHOR, message: `undo ${id} ${slug}` }, () =>
+      Effect.gen(function* () {
+        const ledger = yield* agreements(slug)
+        for (const step of sent) {
+          const { one } = step
+          /** The Nota the title has there now, when the undo wrote one. */
+          const nota =
+            one.field === 'rated'
+              ? notas?.get(ownNumber(service, one.title))
+              : undefined
+          const row = ledger.get(one.place)
+          if (!row || (nota === undefined && !undone.includes(step))) continue
+          const back =
+            nota === undefined ? step.back : { ...step.back, value: nota }
+          ledger.set(one.place, {
+            ...settledRow(row, id),
+            ...(service.read && {
+              awaiting: awaitingRead(row, id, one.title, {}, time),
+            }),
+            ...observing(row, id, back),
+          })
+        }
+        yield* keep(slug, ledger)
+        if (id === 'anilist') yield* settleTaken(slug, settled)
+        const now = yield* readUndo(slug, id)
+        if (!now) return
+        const { step: _step, ...rest } = now
+        yield* write(slug, id, {
+          ...rest,
+          stayed: (now.stayed ?? 0) + left,
+          sent: now.sent.filter(({ place }) => !over.has(place)),
+        })
+      }),
+    ),
+  )
+  return kept ? { undone: undone.length, left } : null
+})
+
+/** Puts in the agreement what the step of an undo that was cut short did there
+ * all the same. Before any read of the account is compared: a score that the
+ * undo put back would be an edit of hers. The rest of the step is still to be
+ * undone. Null when the account does not say, or is no longer hers. */
+export const settleStep = Effect.fnUntraced(function* (
+  slug: string,
+  account: Account,
+) {
+  const { service, lease, previous } = account
+  const record = yield* readUndo(slug, service.id)
+  if (!record?.step || !service.tookBack) return { undone: 0, left: 0 }
+  const { step } = record
+  const byTitle = Map.groupBy(step.changes, ({ of }) => of)
+  const did = yield* service.tookBack(slug, [...byTitle.keys()], lease)
+  if (did === null || did === ACCESS_REVOKED) return null
+  const refused = new Set<string>()
+  const notas = new Map<string, number | null>()
+  let also = 0
+  for (const [of, { left, stayed, nota }] of did) {
+    for (const at of left)
+      for (const place of byTitle.get(of)?.[at]?.places ?? [])
+        refused.add(place)
+    if (nota !== undefined) notas.set(of, nota)
+    also += stayed
+  }
+  const sends = new Map(record.sent.map((one) => [one.place, one]))
+  return yield* endStep(
+    slug,
+    account,
+    previous,
+    step.sent.flatMap(({ place, undone, back }) => {
+      const one = sends.get(place)
+      return one && did.has(ownNumber(service, one.title))
+        ? [{ one, undone, back }]
+        : []
+    }),
+    refused,
+    notas,
+    also,
+    yield* Clock.currentTimeMillis,
+    new Set(did.keys()),
+  )
+})
+
 /** Takes the next steps of an undo she asked for, under the lease of the
  * run. `over` once it has ended. */
 export const continueUndo = Effect.fnUntraced(function* (
@@ -993,6 +1134,14 @@ export const continueUndo = Effect.fnUntraced(function* (
     ),
   )
   if (!started) return ended(false)
+  const cut = yield* settleStep(slug, { ...account, previous }).pipe(
+    Effect.catchTag('SourceFailure', (failure) =>
+      failed(slug, account, 'read', failure),
+    ),
+  )
+  if (cut === null) return ended(false)
+  done += cut.undone
+  left += cut.left
   if (!(yield* readUndo(slug, id))?.sent.length) return ended(true)
   /** What is left to undo, by what the account has now; null when that is not
    * known. */
@@ -1160,6 +1309,22 @@ export const continueUndo = Effect.fnUntraced(function* (
               )
             }
             yield* keep(slug, ledger)
+            const record = service.tookBack && (yield* readUndo(slug, id))
+            if (record)
+              yield* write(slug, id, {
+                ...record,
+                step: {
+                  sent: sent.map(({ one: { place }, undone, back }) => ({
+                    place,
+                    undone,
+                    back: { value: back.value, at: back.at },
+                  })),
+                  changes: [...changes].map(([{ title }, places]) => ({
+                    of: ownNumber(service, title),
+                    places,
+                  })),
+                },
+              })
           }),
         ),
       )
@@ -1178,54 +1343,22 @@ export const continueUndo = Effect.fnUntraced(function* (
         : { leftOut: [] }
     if (answer === null || answer === ACCESS_REVOKED) return ended(false)
     const { stayed: also = 0, notas } = answer
-    /** The Nota that the title has there now, when the undo wrote one. */
-    const notaOf = ({ field, title }: Sent) =>
-      field === 'rated'
-        ? notas?.get(title.ids[service.numbers[0]!] ?? '')
-        : undefined
     const refused = new Set(
       answer.leftOut.flatMap((one) => changes.get(one) ?? []),
     )
-    const undone = sent.filter(
-      ({ one, undone: is }) => is && !refused.has(one.place),
-    )
-    const over = new Set(sent.map(({ one }) => one.place))
-    const kept = yield* saveResult(
+    const result = yield* endStep(
       slug,
       account,
       previous,
-      oneWrite(commit, () =>
-        Effect.gen(function* () {
-          const ledger = yield* agreements(slug)
-          for (const step of sent) {
-            const { one } = step
-            const nota = notaOf(one)
-            const row = ledger.get(one.place)
-            if (!row || (nota === undefined && !undone.includes(step))) continue
-            const back =
-              nota === undefined ? step.back : { ...step.back, value: nota }
-            ledger.set(one.place, {
-              ...settled(row, id),
-              ...(read && {
-                awaiting: awaitingRead(row, id, one.title, {}, time),
-              }),
-              ...observing(row, id, back),
-            })
-          }
-          yield* keep(slug, ledger)
-          const now = yield* readUndo(slug, id)
-          if (now)
-            yield* write(slug, id, {
-              ...now,
-              stayed: (now.stayed ?? 0) + sent.length - undone.length + also,
-              sent: now.sent.filter(({ place }) => !over.has(place)),
-            })
-        }),
-      ),
+      sent,
+      refused,
+      notas,
+      also,
+      time,
     )
-    if (!kept) return ended(false)
-    done += undone.length
-    left += sent.length - undone.length + also
+    if (!result) return ended(false)
+    done += result.undone
+    left += result.left
   }
   if (seen === null) return ended(false)
   const { waits } = seen

@@ -7,7 +7,7 @@ import { played } from './anilist-sequences.ts'
 test.each([480, 5074, 10_006, 10_030])(
   'nothing of hers is lost or changed (seed %i)',
   async (seed) => {
-    const { done, ...end } = await played(useAnime(), seed)
-    expect({ done, ...end }).toEqual({ done, back: [], wrong: [] })
+    const { done, back, wrong } = await played(useAnime(), seed)
+    expect({ done, back, wrong }).toEqual({ done, back: [], wrong: [] })
   },
 )
