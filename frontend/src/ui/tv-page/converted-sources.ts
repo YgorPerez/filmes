@@ -208,18 +208,16 @@ export function titleSources(
     restart()
     for (;;) {
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
-      if (converting) {
-        if (conversions.isOut()) end ??= await files.end(cancel)
-        else if (kept.length) {
-          const found = await conversions.of(kept.shift()!, undefined, cancel)
-          if (found) return found
-          continue
-        }
-      }
-      if (end) return last(end)
-      const opens = await listed(cancel)
+      const opens = converting ? await fallback(cancel) : await listed(cancel)
       if (opens) return opens
     }
+  }
+
+  async function fallback(cancel?: AbortController) {
+    if (conversions.isOut()) end ??= await files.end(cancel)
+    else if (kept.length)
+      return conversions.of(kept.shift()!, undefined, cancel)
+    return end ? last(end) : listed(cancel)
   }
 
   function last(why: NoSource) {
@@ -245,6 +243,14 @@ export function titleSources(
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)
+    return convert(file, said, cancel)
+  }
+
+  function convert(
+    file: Found,
+    said: 'ask' | 'convert',
+    cancel?: AbortController,
+  ) {
     if (!file.converts.download) return said === 'ask' ? file : undefined
     if (said === 'ask') unsaid.push(file)
     return conversions.isOut()

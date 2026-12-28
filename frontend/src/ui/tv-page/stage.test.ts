@@ -6,6 +6,7 @@ import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
 import type { Player } from './player'
 import type { Answer, Casa, Profile, Unlocked } from './site'
+import { readMessages } from './words'
 import { Stage } from './stage'
 
 beforeEach(() => {
@@ -130,6 +131,7 @@ function tv(
   const machine = receiver(casa.household)
   const lock = vi.fn<() => Promise<Answer>>(async () => ok({}))
   const on = new Stage({
+    readMessages,
     receiver: machine,
     say: (frames) => void said.push(...frames),
     site: {

@@ -62,6 +62,24 @@ function wanted(body: Body) {
   )
 }
 
+async function resolveFile(body: Body) {
+  if (!body.list) asked.push(body)
+  await held
+  const found = wanted(body)
+  if (found && found.fileId === restricted)
+    return Response.json({ error: 'file_restricted' }, { status: 451 })
+  if (found && found.fileId === preparing)
+    return Response.json({ error: 'preparing' }, { status: 409 })
+  if (!found || refused.has(found.fileId))
+    return Response.json({ error: 'no_source' }, { status: 404 })
+  return Response.json({
+    ...found,
+    url: 'https://link.example/' + found.fileId[0],
+    sources: files.map((f) => f.next),
+    sourceDetails: files,
+  })
+}
+
 beforeEach(() => {
   localStorage.clear()
   files = [
@@ -92,21 +110,7 @@ beforeEach(() => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
     const body = JSON.parse(init!.body as string) as Body
-    if (!body.list) asked.push(body)
-    await held
-    const found = wanted(body)
-    if (found && found.fileId === restricted)
-      return Response.json({ error: 'file_restricted' }, { status: 451 })
-    if (found && found.fileId === preparing)
-      return Response.json({ error: 'preparing' }, { status: 409 })
-    if (!found || refused.has(found.fileId))
-      return Response.json({ error: 'no_source' }, { status: 404 })
-    return Response.json({
-      ...found,
-      url: 'https://link.example/' + found.fileId[0],
-      sources: files.map((f) => f.next),
-      sourceDetails: files,
-    })
+    return resolveFile(body)
   })
 })
 afterEach(() => {
