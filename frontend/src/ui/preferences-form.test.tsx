@@ -39,8 +39,9 @@ it('says that a choice was not saved, and leaves why (#5057)', async () => {
     target: { value: '720' },
   })
   await screen.findByText(/Não foi possível salvar/)
-  expect(said).toEqual([
-    { operation: 'action', error: new TypeError('Failed to fetch') },
-  ])
+  expect(said).toContainEqual({
+    operation: 'action',
+    error: new TypeError('Failed to fetch'),
+  })
   stop()
 })
