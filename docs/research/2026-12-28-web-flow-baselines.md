@@ -241,3 +241,112 @@ A segunda rodada do computador teve a CPU cheia na mediana, e os números dela f
 - **Mouse contra teclado:** pausar leva 96 ms com o mouse e 25 pelo teclado. O botão age ao soltar, e só isso são 50 ms.
 - **Toque na imagem:** mostrar ou esconder os controles leva cerca de 250 ms no celular, contra 184 a 218 de um toque em pausar ou continuar.
 - **Barra no celular:** nos ensaios, tocar na barra fez os controles sumirem e voltarem com o filme à espera. Não foi medido. O `tapped` de `frontend/src/ui/player-fade.ts` só reconhece como controle o botão, o `[role=slider]`, o `[data-volume-slider]` e o `dialog`.
+
+## Perfil e Conta ([#4449](https://github.com/YgorPerez/filmes/issues/4449))
+
+**No computador, escolher um perfil responde dentro da meta, e nenhum quadro mostrou o nome de um perfil com a página de outro. O menu é o que demora: 244 ms com o mouse para abrir na primeira vez e 229 para fechar.** O que falta está em [#4841](https://github.com/YgorPerez/filmes/issues/4841).
+
+A Casa de teste tem três perfis inventados. Cada abertura começa em Você, entra em Ajustes e na página da Conta e volta duas vezes. No computador, abre o menu do perfil, fecha e abre de novo. Escolhe o segundo perfil, abre Você, escolhe o primeiro e abre Você outra vez. No celular, os perfis ficam na própria página Você, e o menu não se aplica.
+
+**Resposta certa:**
+
+- abrir uma página e voltar: a página diz que está carregando ou já é a pedida;
+- abrir Você: a aba fica marcada;
+- menu: está à vista, ou saiu;
+- escolher: o rosto escolhido muda de aparência, ou a página já é a do novo perfil;
+- resultado completo: a página pedida está inteira, e o endereço, o nome no menu e o perfil do documento são da mesma Pessoa. Depois de escolher, é o Início do novo perfil.
+
+Em todo quadro, o nome à vista foi comparado com o perfil do documento. Nenhum discordou.
+
+| Perfil e entrada    | Comando                    | Amostras | Até 100   | Ambíguas | p50 / p95 / pior | Sem resposta | Maior tempo sem quadro | Meta     |
+| ------------------- | -------------------------- | -------: | --------- | -------: | ---------------- | -----------: | ---------------------: | -------- |
+| Computador, mouse   | abrir Ajustes              |       10 | 0 (0%)    |        1 | 116 / 151 / 151  |            0 |                     62 | aberta   |
+| Computador, mouse   | abrir a Conta              |       10 | 10 (100%) |        0 | 89 / 95 / 95     |            0 |                     54 | cumprida |
+| Computador, mouse   | voltar                     |       20 | 12 (60%)  |        7 | 98 / 103 / 120   |            0 |                     43 | parcial  |
+| Computador, mouse   | abrir o menu, primeira vez |       10 | 0 (0%)    |        0 | 244 / 268 / 268  |            0 |                     86 | aberta   |
+| Computador, mouse   | fechar o menu              |       10 | 0 (0%)    |        0 | 229 / 240 / 240  |            0 |                     33 | aberta   |
+| Computador, mouse   | abrir o menu de novo       |       20 | 0 (0%)    |        0 | 130 / 147 / 147  |            0 |                     61 | aberta   |
+| Computador, mouse   | escolher o perfil          |       20 | 19 (95%)  |        0 | 93 / 99 / 133    |            0 |                   2023 | cumprida |
+| Computador, mouse   | abrir Você                 |       20 | 20 (100%) |        0 | 25 / 27 / 28     |            0 |                     82 | cumprida |
+| Computador, teclado | abrir Ajustes              |       10 | 10 (100%) |        0 | 32 / 45 / 45     |            0 |                     40 | cumprida |
+| Computador, teclado | abrir a Conta              |       10 | 10 (100%) |        0 | 27 / 33 / 33     |            0 |                     54 | cumprida |
+| Computador, teclado | voltar                     |       20 | 20 (100%) |        0 | 34 / 40 / 40     |            0 |                     36 | cumprida |
+| Computador, teclado | abrir o menu, primeira vez |       10 | 0 (0%)    |        0 | 182 / 197 / 197  |            0 |                     84 | aberta   |
+| Computador, teclado | fechar o menu              |       10 | 0 (0%)    |        0 | 163 / 167 / 167  |            0 |                     34 | aberta   |
+| Computador, teclado | abrir o menu de novo       |       20 | 20 (100%) |        0 | 71 / 80 / 83     |            0 |                     67 | cumprida |
+| Computador, teclado | escolher o perfil          |       20 | 20 (100%) |        0 | 24 / 31 / 34     |            0 |                    215 | cumprida |
+| Computador, teclado | abrir Você                 |       20 | 20 (100%) |        0 | 61 / 70 / 79     |            0 |                     79 | cumprida |
+| Celular, toque      | abrir Ajustes              |       10 | 0 (0%)    |        0 | 231 / 246 / 246  |            0 |                    111 | aberta   |
+| Celular, toque      | abrir a Conta              |       10 | 0 (0%)    |        0 | 162 / 188 / 188  |            0 |                    374 | aberta   |
+| Celular, toque      | voltar                     |       20 | 0 (0%)    |        7 | 196 / 258 / 300  |            0 |                    189 | aberta   |
+| Celular, toque      | escolher o perfil          |       20 | 0 (0%)    |        8 | 131 / 151 / 158  |            0 |                   1682 | aberta   |
+| Celular, toque      | abrir Você                 |       20 | 2 (10%)   |       18 | 129 / 202 / 219  |            0 |                    402 | parcial  |
+
+O primeiro comando de cada abertura é abrir Ajustes.
+
+**O fluxo foi medido duas vezes, e só a segunda conta.** Escolher um perfil carrega outro documento, e na primeira vez o medidor perdia os últimos quadros da página que saía. Escolher com o mouse parecia levar 500 ms na mediana, com 19 de 20 amostras ambíguas. Agora cada leitura sai da página na hora. Nos outros comandos do computador, as medianas das duas vezes ficaram a até 7 ms uma da outra.
+
+### Até a página inteira
+
+| Perfil e entrada    | Comando                    | Resultado completo    | Nunca |
+| ------------------- | -------------------------- | --------------------- | ----: |
+| Computador, mouse   | abrir Ajustes              | 116 / 151 / 151       |     0 |
+| Computador, mouse   | abrir a Conta              | 505 / 669 / 669       |     0 |
+| Computador, mouse   | voltar                     | 98 / 103 / 120        |     0 |
+| Computador, mouse   | abrir o menu, primeira vez | 244 / 268 / 268       |     0 |
+| Computador, mouse   | fechar o menu              | 229 / 240 / 240       |     0 |
+| Computador, mouse   | abrir o menu de novo       | 130 / 147 / 147       |     0 |
+| Computador, mouse   | escolher o perfil          | 513 / 2.493 / 2.926   |     0 |
+| Computador, mouse   | abrir Você                 | 129 / 482 / 485       |     0 |
+| Computador, teclado | abrir Ajustes              | 64 / 76 / 76          |     0 |
+| Computador, teclado | abrir a Conta              | 441 / 522 / 522       |     0 |
+| Computador, teclado | voltar                     | 34 / 40 / 40          |     0 |
+| Computador, teclado | abrir o menu, primeira vez | 182 / 197 / 197       |     0 |
+| Computador, teclado | fechar o menu              | 163 / 167 / 167       |     0 |
+| Computador, teclado | abrir o menu de novo       | 71 / 80 / 83          |     0 |
+| Computador, teclado | escolher o perfil          | 410 / 485 / 540       |     0 |
+| Computador, teclado | abrir Você                 | 414 / 425 / 426       |     0 |
+| Celular, toque      | abrir Ajustes              | 329 / 407 / 407       |     0 |
+| Celular, toque      | abrir a Conta              | 1.315 / 1.351 / 1.351 |     0 |
+| Celular, toque      | voltar                     | 196 / 258 / 300       |     0 |
+| Celular, toque      | escolher o perfil          | 858 / 2.810 / 2.881   |     0 |
+| Celular, toque      | abrir Você                 | 984 / 1.326 / 1.375   |     0 |
+
+Os dois primeiros perfis escolhidos em cada rodada levaram de 2,0 a 2,9 s com o mouse e de 2,3 a 2,9 no celular. O servidor acabava de subir e ainda não tinha montado o Início de nenhum dos dois. O teclado vem depois do mouse na mesma rodada, e por isso não tem esse caso.
+
+O teste "two faces pressed in a row open one profile, the same everywhere" segura a troca e aperta dois rostos seguidos: vale o primeiro, e o nome é o mesmo em toda a página.
+
+### Página pronta
+
+Página Você, p50 / p95 / pior em ms. Primeira pintura e página utilizável: mouse 520 / 664 / 664 e 1.357 / 1.502 / 1.502, teclado 488 / 572 / 572 e 1.303 / 1.424 / 1.424, celular 1.072 / 1.428 / 1.428 e 5.679 / 6.361 / 6.361. Os rostos já estavam no lugar.
+
+### Quadros
+
+| Perfil e entrada    | Trecho                  | Quadros | Média (meta 6,06) | Pior 1% (meta 16,67) |
+| ------------------- | ----------------------- | ------: | ----------------: | -------------------: |
+| Computador, mouse   | algo se move            |      66 |             18,81 |       159 (1 quadro) |
+| Computador, mouse   | do comando ao resultado |     484 |             10,16 |      140 (5 quadros) |
+| Computador, teclado | algo se move            |      70 |                20 |       170 (1 quadro) |
+| Computador, teclado | do comando ao resultado |     389 |             11,10 |      150 (4 quadros) |
+| Celular, toque      | do comando ao resultado |     594 |                22 |      314 (6 quadros) |
+
+O que se move é o menu, que só existe no computador. São poucos quadros, e o pior 1% é um só.
+
+### Carga
+
+| Rodada | Perfil     | Aberturas | Índice de velocidade | CPU antes / depois, na mediana |
+| ------ | ---------- | --------: | -------------------: | ------------------------------ |
+| 1      | computador |         8 |                  727 | 24% / 86%                      |
+| 1      | celular    |         4 |                  721 | 25% / 36%                      |
+| 2      | computador |         6 |                  707 | 45% / 67%                      |
+| 2      | celular    |         3 |                  733 | 33% / 30%                      |
+| 3      | computador |         6 |                  736 | 32% / 46%                      |
+| 3      | celular    |         3 |                  737 | 60% / 30%                      |
+
+O medidor custou no máximo 0,43 ms por quadro no computador e 1,92 no celular.
+
+### Pistas, sem teste
+
+- **Fechar o menu** leva 229 ms com o mouse e 163 pelo teclado em toda rodada. Um número tão firme parece a duração de uma transição.
+- **Primeira abertura do menu:** 244 ms com o mouse, contra 130 nas seguintes.
+- **Escolher um perfil** carrega um documento inteiro. Até ele aparecer, houve até 215 ms sem quadro no computador e 502 no celular, e até 2,0 s nas primeiras trocas da rodada.
