@@ -91,9 +91,11 @@ function Sessoes({
   television,
   rows = ROWS,
   failed = false,
+  provided,
 }: {
   television: boolean
   failed?: boolean
+  provided?: ReturnType<typeof accessOf>
   rows?: readonly SessionRow[]
 }) {
   const [access] = useState(() =>
@@ -106,7 +108,7 @@ function Sessoes({
       <SessionsScreen
         enter={press}
         tv={television}
-        access={access}
+        access={provided ?? access}
         ask={press}
         back={press}
         open={press}
@@ -117,7 +119,10 @@ function Sessoes({
 
 export const Phone = { ...phone, render: () => <Sessoes television={false} /> }
 
-type Play = { userEvent: { click: (element: Element) => Promise<void> } }
+type Play = {
+  canvas: { findByText: (text: string) => Promise<HTMLElement> }
+  userEvent: { click: (element: Element) => Promise<void> }
+}
 
 const buttons = () => [...document.querySelectorAll('[role=button]')]
 const nameOf = (node: Element) =>
@@ -190,6 +195,52 @@ export const TVBackToNotice = {
       await button(notice)
       const preferred = [...document.querySelectorAll('[data-tv-focus]')]
       if (preferred.length !== 1 || !nameOf(preferred[0]!).startsWith(notice))
+        throw new Error('The remote lands on ' + preferred.map(nameOf).join())
+    }),
+}
+
+/** The last save succeeded, but the list comes back after she leaves (#4881). */
+let answer: () => void
+export const TVLastTold = {
+  ...tv,
+  render: () => {
+    const access = accessOf([ROWS[2]!])
+    let told = false
+    return (
+      <Sessoes
+        television
+        provided={{
+          ...access,
+          tell: async () => {
+            told = true
+          },
+          sessions: async () => {
+            if (!told) return access.sessions()
+            await new Promise<void>((resolve) => {
+              answer = resolve
+            })
+            return []
+          },
+        }}
+      />
+    )
+  },
+  play: ({ canvas, userEvent }: Play) =>
+    onTv(async () => {
+      const notice = '1 Sessão para contar'
+      await userEvent.click(await button(notice))
+      await userEvent.click(await button('Cais'))
+      await userEvent.click(await button('Não vimos nada'))
+      await userEvent.click(await button('Gravar e fechar a Sessão'))
+      await userEvent.click(await button('Voltar para Sessões'))
+      await button(notice)
+      answer()
+      await canvas.findByText('Nenhuma Sessão ainda.')
+      const preferred = [...document.querySelectorAll('[data-tv-focus]')]
+      if (
+        preferred.length !== 1 ||
+        !nameOf(preferred[0]!).includes('O que assistir?')
+      )
         throw new Error('The remote lands on ' + preferred.map(nameOf).join())
     }),
 }
