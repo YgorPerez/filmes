@@ -1075,7 +1075,16 @@ O que a última sincronização de um Serviço conectado deixou de cada Pessoa: 
 Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde veio, quando mudou e o que cada Serviço conectado confirmou, ou recebeu sem responder. Um valor que volta igual a um desses é um eco. Do MyAnimeList só se sabe o que foi enviado ou veio no arquivo.
 
 **Leitura de um Serviço conectado** [service sync, `syncService`]:
-O que o Finder traz da conta de uma Pessoa num Serviço conectado além do Trakt: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos) e no "Ler agora". Uma Nota que ela deu no Finder não muda por uma leitura.
+O que o Finder traz da conta de uma Pessoa num Serviço conectado: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Uma Nota que ela deu no Finder não muda por uma leitura.
+
+**Sincronização dos serviços** [`syncServices`]:
+A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos), pede em "Ler agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
+
+**Limite da sincronização** [service limits, `Limits`; o arquivo, `connected-services/<slug>/<serviço>-limits.json`]:
+Quantos títulos podem sumir de uma vez da lista de um Serviço conectado. Acima dele a sincronização daquele serviço fica **parada** [`stopped`]: nada é apagado em lugar nenhum e nada vai para lá até a Pessoa responder [`answerServiceStop`] se apaga também [`confirm`] ou se o serviço recebe de volta [`keep`].
+
+**Desfazer o envio** [undo of the sends, `undoServiceSends`; o registro, `connected-services/<slug>/<serviço>-undo.json`]:
+Pôr de volta, por 30 dias depois de conectar, o que o Finder criou ou mudou num Serviço conectado, sem tocar no que a Pessoa mudou lá desde então. O valor desfeito fica **retido** [`held`] no acordo: não vai de novo àquele serviço enquanto ela não o mudar.
 
 **Lista de um serviço** [service list, `ServiceEntry`, `PlacedEntry`; o arquivo, `connected-services/<slug>/<serviço>.json`]:
 Os títulos que um Serviço conectado, ou um arquivo dele, trouxe de uma Pessoa e que têm lugar no Catálogo, com o que o serviço diz de cada um. Os Fatos dela saem daí a cada reconstrução. Desconectar a apaga, com os Fatos e os episódios que vieram só de lá.

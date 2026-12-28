@@ -57,14 +57,21 @@ export function engineVars(env: NodeJS.ProcessEnv): Vars {
 
 let engine: Engine | undefined
 
-/** Syncs the connected services of these Pessoas a little later (#4232),
- * whoever asked: an episode the TV ends in her profile is hers too. */
-export const syncServicesSoon = serviceWakes(async (input) => {
+/** Syncs the connected services of a Pessoa (#4232), as nobody's request: its
+ * writes are not hers to be limited (#527), and an episode the TV ends in her
+ * profile goes too. Never rejects: what fails stays in the sync record of each
+ * service and in the log. */
+export async function syncServicesOf(
+  input: Parameters<typeof syncServices>[0],
+): Promise<{ readonly busy: boolean }> {
   const outcome = await processEngine().run(syncServices(input))
   if (outcome.exitCode === 0) return outcome.output
   logEngineError(outcome)
   return { busy: false }
-})
+}
+
+/** The same a little later, for whoever changed something of hers. */
+export const syncServicesSoon = serviceWakes(syncServicesOf)
 
 /** The process's one engine. A broken environment (no `FILMES_CONFIG`) is
  * not a crash: every run answers with that error. */

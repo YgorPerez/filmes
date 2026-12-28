@@ -1777,3 +1777,35 @@ test.each(
     expect(notaOf('tt9050711')).toBe(rating)
   },
 )
+
+test('an episode only a file has, unmarked during the first read of an account, does not come back or go there', async () => {
+  const { vars, docs } = useFixture()
+  const fake = new FakeService({ id: 'simkl' })
+  const during: (() => Promise<unknown>)[] = []
+  const live = asLiveService(fake)
+  const engine = makeEngine(vars, {
+    services: [
+      {
+        ...live,
+        read: (...args) =>
+          Effect.andThen(
+            Effect.promise(async () => during.pop()?.()),
+            live.read!(...args),
+          ),
+      },
+    ],
+  })
+  engines.push(engine)
+  const ok = async (done: Promise<{ readonly exitCode: number }>) =>
+    expect((await done).exitCode).toBe(0)
+  const { has } = await withSimklFile({ engine, ok, docs })
+  fake.connect(person, [episode(2)])
+  during.push(() =>
+    ok(engine.run(unmarkEpisodes({ person, episodes: ['tt9050711'] }))),
+  )
+  for (let run = 0; run < 3; run++) {
+    await ok(engine.run(syncServices({ person, asked: true })))
+    expect(has()).toEqual(['tt9050712'])
+    expect(fake.list(person)).toEqual([episode(2)])
+  }
+})

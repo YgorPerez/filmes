@@ -57,6 +57,8 @@ const network: typeof fetch = (address, init) => installed!(address, init)
 export class SimklSite {
   /** The path and query of each request, without the app's own parameters. */
   readonly asked: string[] = []
+  /** What the Finder wrote there. It takes it all, and lists none of it. */
+  readonly sent: { readonly path: string; readonly body: unknown }[] = []
   /** Answers given before the real one, in order. */
   readonly answers: Response[] = []
   token = 'simkl_at_1'
@@ -209,14 +211,21 @@ export class SimklSite {
       if (query.get(name) !== value) return refusal(412, 'client_id_failed')
       query.delete(name)
     }
-    this.asked.push(
-      `${pathname}${query.size > 0 ? `?${decodeURIComponent(query.toString())}` : ''}`,
-    )
+    if (init?.method !== 'POST')
+      this.asked.push(
+        `${pathname}${query.size > 0 ? `?${decodeURIComponent(query.toString())}` : ''}`,
+      )
     const next = this.answers.shift()
     if (next) return next
     const { authorization } = Object.fromEntries(new Headers(init?.headers))
     if (authorization !== `Bearer ${this.token}`)
       return refusal(401, 'invalid_token')
+    if (init?.method === 'POST') {
+      const body: unknown = await new Request(url, init).json()
+      this.sent.push({ path: pathname, body })
+      const missing = { movies: [], shows: [], episodes: [] }
+      return Response.json({ added: {}, not_found: missing }, { status: 201 })
+    }
     if (pathname === '/sync/activities') return Response.json(this.activities())
     const [, , list, kind, status] = pathname.split('/')
     if (

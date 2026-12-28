@@ -39,7 +39,7 @@ const COPY = {
       title: 'O Finder lê do seu Simkl',
       items: [
         'o que você viu, as notas, os estados e a lista para ver, de filmes, séries e animes',
-        'ao conectar, quando você abre o Finder ou uma Sessão (no máximo a cada 15 minutos) e quando você pedir aqui',
+        'ao conectar, quando você abre o Finder ou uma Sessão (no máximo a cada 15 minutos), quando algo seu muda no Finder e quando você pedir aqui',
       ],
     },
     {
@@ -51,19 +51,19 @@ const COPY = {
       ],
     },
     {
-      title: 'Envio futuro ao Simkl',
+      title: 'O Finder envia ao seu Simkl',
       items: [
-        'por enquanto, o Finder só lê a sua lista. A autorização inclui o envio quando essa função estiver disponível',
-        'no primeiro envio, o Finder vai levar ao Simkl o histórico que já está aqui, inclusive o que veio de outros serviços. Depois, vai enviar as mudanças nos filmes e episódios vistos, nas notas, nos estados e na lista para ver',
+        'ao conectar, o histórico que já está aqui, inclusive o que veio de outros serviços',
+        'depois, o que mudar nos filmes e episódios vistos, nas notas, nos estados e na lista para ver, inclusive o que você tirar',
       ],
     },
   ],
-  consent: 'Autorizo a leitura, a guarda e o envio futuro descritos acima',
+  consent: 'Autorizo a leitura, a guarda e o envio descritos acima',
   after:
     'O Simkl pede que você entre e aprove. Depois você volta para esta página, e a lista começa a entrar.',
   connected: 'Sua conta está conectada.',
   reading:
-    'Lendo a sua lista. A primeira leitura pode levar alguns minutos; você pode sair desta página.',
+    'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
   never: 'A sua lista ainda não foi lida.',
   readAt: (at: string) => `Última leitura: ${at}`,
   brought: (n: number) =>
@@ -72,12 +72,14 @@ const COPY = {
     `${plural(n, 'título já tinha', 'títulos já tinham')} uma nota sua no Finder: vale a que você deu aqui.`,
   readNow: 'Ler agora',
   failed:
-    'A última leitura não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.',
+    'A última atualização com o Simkl não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.',
   wait: (at: string) =>
     `O seu Simkl chegou ao limite de pedidos do dia. O Finder volta a ler depois de ${at}.`,
+  stopped: (titles: number, of: number) =>
+    `Sumiram ${titles.toLocaleString('pt-BR')} dos ${plural(of, 'título', 'títulos')} da sua lista no Simkl de uma vez. O Finder não apagou nada e parou de ler e de enviar. Se eles voltarem à lista de lá, ele continua sozinho.`,
   disconnect: 'Desconectar o Simkl',
   leaving:
-    'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl não muda.',
+    'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
   remains:
     'A conexão com o Simkl acabou, e o que veio dele continua aqui. Conecte de novo para atualizar, ou apague.',
   erase: 'Apagar o que veio do Simkl',
@@ -200,7 +202,7 @@ function Connected({
 }: {
   page: Extract<SimklPageView, { status: 'connected' }>
 }) {
-  const { reading, readAt, failed, waitUntil, titles, own } = page
+  const { reading, readAt, failed, waitUntil, titles, own, stopped } = page
   const at = (ms: number) => dateTime(new Date(ms).toISOString())
   return (
     <>
@@ -215,6 +217,7 @@ function Connected({
         {titles > 0 && <p>{COPY.brought(titles)}</p>}
         {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
       </div>
+      {stopped && <Alert>{COPY.stopped(stopped.titles, stopped.of)}</Alert>}
       {waitUntil !== null ? (
         <PlainNotice>{COPY.wait(at(waitUntil))}</PlainNotice>
       ) : (

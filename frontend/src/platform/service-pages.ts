@@ -1,7 +1,6 @@
 import {
   forgetService,
   serviceSummary,
-  syncServices,
   type ServiceSummary,
 } from '@filmes/engine'
 import {
@@ -11,7 +10,12 @@ import {
   SIMKL_PATH as PAGE,
   SIMKL_READ,
 } from '#/content/connected-services'
-import { appEngine, logEngineError, syncServicesSoon } from './engine'
+import {
+  appEngine,
+  logEngineError,
+  syncServicesOf,
+  syncServicesSoon,
+} from './engine'
 import type { ServiceVisitor } from './connected-service'
 import { authFromEnvironment, type Owner } from './owners'
 import { peopleDirectory } from './people-directory'
@@ -108,13 +112,11 @@ export async function simklLink(
   return { connected: new Simkl(options).connected(found) }
 }
 
-/** Syncs her services, never rejecting: what fails stays in the sync record
- * of each and in the log. */
-async function sync(person: string, asked: boolean) {
-  const outcome = await appEngine().run(syncServices({ person, asked }))
-  if (outcome.exitCode !== 0) logEngineError(outcome)
+/** Syncs her services because she asked. */
+async function syncAsked(person: string) {
+  const { busy } = await syncServicesOf({ person, asked: true })
   // Another one had started before what she asks for now.
-  else if (asked && outcome.output.busy) syncServicesSoon([person], 'session')
+  if (busy) syncServicesSoon([person], 'session')
 }
 
 /** A short list is there when the page comes back; a long one says it is
@@ -122,7 +124,7 @@ async function sync(person: string, asked: boolean) {
 const PATIENCE_MS = 1500
 const readForPage = (person: string) =>
   Promise.race([
-    sync(person, true),
+    syncAsked(person),
     new Promise<void>((resolve) => {
       setTimeout(resolve, PATIENCE_MS).unref()
     }),
@@ -186,5 +188,5 @@ export function readServicesSoon(person: string, now = Date.now()) {
   const env = serverEnv()
   if (!simklOptions(env) && !traktOptions(env)) return
   nextRead.set(person, now + EVERY_MS)
-  void sync(person, false)
+  void syncServicesOf({ person })
 }
