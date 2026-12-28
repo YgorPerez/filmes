@@ -149,6 +149,7 @@ async function casa(
       ...film,
       play,
       step: true,
+      waits: true,
       requestedAudio: 'pt-BR',
       ...body,
     })

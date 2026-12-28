@@ -15,7 +15,8 @@ const meetings = new Map<string, Meeting>()
 
 /** Whether a look uses the entry: the last of those removes it. */
 export const inLook = ({ kind, id }: Entry) =>
-  kind === 'torrents' && meetings.values().some(({ entry }) => entry?.id === id)
+  kind === 'torrents' &&
+  [...meetings.values()].some(({ entry }) => entry?.id === id)
 
 /** A look at `torrent` begins. */
 export function joinLook(torrent: string) {

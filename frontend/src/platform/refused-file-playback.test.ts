@@ -269,3 +269,25 @@ test('a file still being prepared, or that met an outage, is asked for again', a
   expect(await play(byHand('a'))).toMatchObject({ url: urlOf('a') })
   expect(asked).toEqual(['+a', 'a1', 'a1'])
 })
+
+test("an addon's notice that it still searches leaves nothing in what the server remembers of the debrid", async () => {
+  const { asked, relist, play } = await casa(useFixture(), 'a', {
+    torrentio: [{ letter: 'a', index: 0 }],
+  })
+  const answers = fetch
+  // As Comet answers while it has no room for one more search (#5104).
+  const notice = { name: 'Comet', url: 'https://comet.example' }
+  let busy = true
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    busy && new URL(input).host === 'torrentio.test'
+      ? Promise.resolve(Response.json({ streams: [notice] }))
+      : answers(input, init),
+  )
+  const nothing = await play()
+  // The addon did not answer: it is asked again, and the debrid was asked for nothing.
+  expect(nothing).toEqual({ status: 502, error: 'addon_unavailable' })
+  expect(asked).toEqual([])
+  busy = false
+  relist([{ letter: 'a', index: 0 }])
+  expect(await play()).toMatchObject({ status: 200, url: urlOf('a') })
+})
