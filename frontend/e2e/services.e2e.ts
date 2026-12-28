@@ -3,7 +3,8 @@
 // what the Finder sent. `E2E_SCREENSHOTS=<folder>` saves each screen there.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { markEpisodes } from '@filmes/engine'
+import { DataStore, ENGINE_AUTHOR, markEpisodes } from '@filmes/engine'
+import { Effect } from 'effect'
 import type { TraktPlay } from '../../packages/engine/test/sources/trakt-site.ts'
 import { serverOf } from './servers'
 import {
@@ -46,6 +47,21 @@ test('she connects Trakt, answers a deletion that stopped, and undoes what went'
         episodes: ['tt9050711', 'tt9050712'],
         source: 'Finder',
       }),
+    ),
+  )
+  // One the Finder has no record of yet gets no play in the first hour.
+  await engineRun((engine) =>
+    engine.run(
+      Effect.flatMap(DataStore, (store) =>
+        store.transaction(
+          { author: ENGINE_AUTHOR, message: 'an older connection' },
+          () =>
+            store.write(
+              'connected-services/bruno/trakt-limits.json',
+              '{"since":0}\n',
+            ),
+        ),
+      ),
     ),
   )
   // Trakt asks her and says yes: the browser never leaves for it.
