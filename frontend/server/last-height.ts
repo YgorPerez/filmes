@@ -13,11 +13,17 @@ type Asked = LastFile &
   }
 
 /** The files at the height that played last, for a title she comes back to. Her
- * language is chosen before it (#4669): with none in it there, and one at
- * another height, that height keeps none out. The last file still holds it when
- * she picked it, or when nobody knows its language (#2705). */
+ * language is chosen before it, and what is ready in it before a download (#4669):
+ * the height keeps none out while another one has the better file of hers. The
+ * last file still holds it when she picked it, or when nobody knows its language
+ * (#2705). */
 export function atLastHeight<
-  T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard' | 'resolution'>,
+  T extends Pick<
+    Stream,
+    'hash' | 'index' | 'audio' | 'heard' | 'resolution'
+  > & {
+    toFetch?: true
+  },
 >(files: T[], asked: Asked): T[] {
   const { lastHeight, preferredFile, pickedFile, avoidAudio } = asked
   if (lastHeight === undefined) return files
@@ -35,5 +41,7 @@ export function atLastHeight<
   }
   const last = there.find((file) => playbackFile(file) === preferredFile)
   const holds = last && (pickedFile || !heard(last).length)
-  return holds || there.some(hers) || !files.some(hers) ? there : files
+  const isReady = (file: T) => hers(file) && !file.toFetch
+  const best = files.some(isReady) ? isReady : hers
+  return holds || there.some(best) || !files.some(best) ? there : files
 }

@@ -132,6 +132,24 @@ test('once the one in her language fails at the last height, the next in it has 
   ).toMatchObject(plays('b'))
 })
 
+test.each([
+  ['English', 'a'],
+  ['the one in her language that has to be downloaded', 'c'],
+])(
+  'what is ready in her language plays before the last height is downloaded: the last file was %s',
+  async (_, last) => {
+    const files = { a: en(480, ready), b: pt(1080, ready), c: pt(480) }
+    const { box, asks } = await casa(useFixture(), files)
+    const body = { preferredFile: idOf(last) }
+    expect(await asks(body)).toMatchObject(plays('b'))
+    expect(box.fetched).toEqual([])
+    const picked = { ...body, pickedFile: true }
+    expect(await asks(picked)).toMatchObject(
+      last === 'c' ? preparing('c') : plays('a'),
+    )
+  },
+)
+
 /** From before the app said that nobody picked the quality: the height may be
  * her pick, and holds as it did. */
 const older = { pickedQuality: undefined, maxResolution: 1080 }
@@ -146,6 +164,12 @@ test.each<[string, Record<string, File>, object, string]>([
   [
     'her language has the height, and the last file was English',
     { a: en(480, ready), b: pt(1080, ready), c: pt(480, ready) },
+    afterEnglish,
+    'c',
+  ],
+  [
+    'none in her language is ready at any height',
+    { a: en(480, ready), b: pt(1080), c: pt(480) },
     afterEnglish,
     'c',
   ],
@@ -184,7 +208,8 @@ test.each<[string, Record<string, File>, object, string]>([
   async (_, files, body, letter) => {
     const { asks } = await casa(useFixture(), files)
     const answer = await asks({ ...body, maxResolution: 1080 })
-    expect(answer).toMatchObject(plays(letter))
+    const waited = 'advance' in answer
+    expect(answer).toMatchObject(waited ? preparing(letter) : plays(letter))
     expect(answer).toEqual(await asks({ ...body, ...older }))
   },
 )
