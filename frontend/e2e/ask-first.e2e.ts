@@ -69,7 +69,7 @@ async function converterReport(page: Page) {
       steps: expect.arrayContaining([
         expect.objectContaining({
           step: 'conversion',
-          origin: 'converter/refused',
+          origin: 'converter/unreachable',
           status: 503,
         }),
       ]),

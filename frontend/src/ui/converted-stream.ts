@@ -11,8 +11,11 @@ import {
   ConversionFailures,
   converterFailed,
   converterWorked,
+  conversionExhausted,
+  conversionResponse,
   pieceAddress,
   type ConvertedFile,
+  type Conversion,
 } from '@filmes/finder/converted-file'
 import { secondsAhead } from '@filmes/finder/playback-outcome'
 import { FilmAhead, isFull } from './film-ahead'
@@ -78,6 +81,7 @@ function playsCodec(kind: 'audio' | 'video', name: string | undefined) {
 export function convertedFile(
   file: ConvertedFile,
   failures = new ConversionFailures(),
+  trouble?: Conversion['trouble'],
 ): EmbeddedFile | undefined {
   if (
     typeof MediaSource === 'undefined' ||
@@ -85,6 +89,7 @@ export function convertedFile(
     !file.audio.length
   )
     return undefined
+  const left = new AbortController()
   const begin = async (element: HTMLVideoElement, id: number) => {
     const audio = file.audio[id - 1]
     if (!audio) throw new EmbeddedSwitchError('format')
@@ -92,7 +97,7 @@ export function convertedFile(
     try {
       await attach(element, media)
       media.duration = file.duration
-      return new Pieces(element, media, file, audio.track, failures)
+      return new Pieces(element, media, file, audio.track, failures, trouble)
     } catch (error) {
       throw failureOf(error, 'format')
     }
@@ -127,8 +132,8 @@ export function convertedFile(
       stream.seek(time)
       return stream
     },
-    gives: (id, time) => probe(file, failures, id, time),
-    dispose: () => undefined,
+    gives: (id, time) => probe(file, failures, id, time, left.signal, trouble),
+    dispose: () => left.abort(),
   }
 }
 
@@ -137,29 +142,36 @@ async function probe(
   failures: ConversionFailures,
   id: number,
   time: number,
-) {
+  left: AbortSignal,
+  trouble: Conversion['trouble'],
+): Promise<boolean | 'refused'> {
   const audio = file.audio[id - 1]
-  if (!audio) return false
+  if (!audio || left.aborted) return false
+  const piece = failures.piece(file, audio.track, time)
+  if (piece.previous?.answer === 'refused') return 'refused'
   const over = new AbortController()
   const signal = AbortSignal.any([
+    left,
     over.signal,
     AbortSignal.timeout(FIRST_SILENCE_MS),
   ])
+  const answer: ConverterAnswer = { stage: 'first_byte', answer: 'empty' }
   try {
     let boxes = 0
-    for await (const _ of filmFrom(file, audio.track, time, signal)) {
-      // The header alone is not film yet.
+    for await (const _ of filmFrom(file, audio.track, time, signal, answer)) {
+      if (left.aborted) return false
       if (++boxes < 2) continue
-      failures.piece(file, audio.track, time).recovered()
+      piece.recovered()
       converterWorked()
       return true
     }
-  } catch {
-    // Down, or silent for too long.
   } finally {
     over.abort()
   }
-  return false
+  if (left.aborted) return false
+  if (answer.answer === 'refused') piece.fail(answer)
+  trouble?.('probe', answer)
+  return answer.answer === 'refused' ? 'refused' : false
 }
 
 /** The whole boxes of the piece that starts at the second `at`, as they come:
@@ -169,18 +181,32 @@ export async function* filmFrom(
   audio: string,
   at: number,
   signal: AbortSignal,
+  answer: ConverterAnswer,
 ) {
-  const { body, ok } = await fetch(pieceAddress(file, audio, Math.floor(at)), {
-    signal,
-    referrerPolicy: 'no-referrer',
-  })
-  if (!ok || !body) return
-  const fragments = new Fragments()
-  const reader = body.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) return
-    for (const bytes of fragments.add(value)) yield placed(bytes)
+  try {
+    const { body, ok, status } = await fetch(
+      pieceAddress(file, audio, Math.floor(at)),
+      {
+        signal,
+        referrerPolicy: 'no-referrer',
+      },
+    )
+    if (!ok) Object.assign(answer, conversionResponse(status))
+    if (!ok || !body) return
+    const fragments = new Fragments()
+    const reader = body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      if (value.length) answer.stage = 'fragment'
+      for (const bytes of fragments.add(value)) yield placed(bytes)
+    }
+  } catch (error) {
+    answer.answer = signal.aborted
+      ? 'silent'
+      : error instanceof EmbeddedSwitchError
+        ? 'decode'
+        : 'unreachable'
   }
 }
 
@@ -192,10 +218,14 @@ function placed(bytes: Uint8Array<ArrayBuffer>) {
   const view = new DataView(bytes.buffer)
   const inside = (from: number, to: number, path: readonly string[]) => {
     for (let at = from; at + 8 <= to; at += view.getUint32(at)) {
+      const size = view.getUint32(at)
+      if (size < 8 || at + size > to) throw new EmbeddedSwitchError('format')
       if (boxName(bytes, at) !== path[0]) continue
-      if (path.length > 1)
-        inside(at + 8, at + view.getUint32(at), path.slice(1))
-      else view.setUint8(at + 9, view.getUint8(at + 9) | 0x02)
+      if (path.length > 1) inside(at + 8, at + size, path.slice(1))
+      else {
+        if (size < 10) throw new EmbeddedSwitchError('format')
+        view.setUint8(at + 9, view.getUint8(at + 9) | 0x02)
+      }
     }
   }
   inside(0, bytes.length, ['moof', 'traf', 'tfhd'])
@@ -225,6 +255,7 @@ class Pieces {
     private readonly file: ConvertedFile,
     private readonly audio: string,
     private readonly failures: ConversionFailures,
+    private readonly trouble: Conversion['trouble'],
   ) {
     this.buffer = media.addSourceBuffer(CONVERTED_TYPE)
     element.addEventListener(
@@ -352,6 +383,7 @@ class Pieces {
       if (signal.aborted) return
       const ended = Math.max(at, reached) >= this.file.duration - ENDING
       if (Math.floor(reached) > at) {
+        if (this.answer.answer !== 'empty') this.trouble?.('cut', this.answer)
         if (!this.works) converterWorked()
         this.works = true
         at = Math.floor(reached)
@@ -359,6 +391,7 @@ class Pieces {
         if (reached < this.file.duration - 1) continue
       }
       if (
+        this.answer.answer !== 'refused' &&
         at > time &&
         ended &&
         (empty > 0 || reached >= this.file.duration - 1)
@@ -366,18 +399,25 @@ class Pieces {
         return this.end(signal)
       empty++
       if (
-        this.answer.answer === 'refused' ||
-        empty >= EMPTY_PIECES ||
-        (!this.works && Date.now() + RETRY_MS >= until)
+        conversionExhausted(this.answer, empty, {
+          limit: EMPTY_PIECES,
+          delay: RETRY_MS,
+          deadline: this.works ? Infinity : until,
+        })
       ) {
         piece.fail(this.answer, reached)
-        if (!this.works && this.answer.answer === 'refused')
+        if (
+          !this.works &&
+          this.answer.answer === 'refused' &&
+          this.answer.status !== 451
+        )
           converterFailed(this.file)
         throw new EmbeddedSwitchError(
           this.works || !navigator.onLine ? 'connection' : 'converter',
           this.answer,
         )
       }
+      this.trouble?.('retry', this.answer)
       await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))
     }
   }
@@ -405,7 +445,7 @@ class Pieces {
         },
       )
       if (signal.aborted) return at
-      if (!ok) this.answer = { answer: 'refused', status, stage: 'first_byte' }
+      if (!ok) this.answer = conversionResponse(status)
       if (!ok || !body) return at
       const reader = body.getReader()
       let first = true

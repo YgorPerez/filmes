@@ -27,6 +27,10 @@ export type ConvertedFile = {
 /** How a source reaches its converted version. */
 export type Conversion = {
   failures?: ConversionFailures
+  trouble?: (
+    reason: 'probe' | 'retry' | 'cut' | 'speech',
+    answer: ConversionFailure,
+  ) => void
   /** Real-Debrid's name for the download. */
   download: string
   /** Asks the server for it, once; undefined when there is none. */
@@ -67,17 +71,22 @@ export function converterRests(download?: string) {
  * hours. */
 const AGAIN_MS = [10_000, 20_000, 60_000, 120_000, 300_000]
 
+export type ConversionProbe = () => Promise<boolean | 'refused'>
+
 /** Asks the converter again now and then (`gives`), while the page is seen,
  * until it gives film; false once `wanted` says that nobody waits for it. */
 export async function converterBack(
-  gives: () => Promise<boolean>,
+  gives: ConversionProbe,
   wanted: () => boolean,
 ) {
   for (let tries = 0; ; tries++) {
     const wait = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]
     await new Promise((resolve) => setTimeout(resolve, wait))
     if (!wanted()) return false
-    if (!document.hidden && (await gives())) return wanted()
+    if (document.hidden) continue
+    const result = await gives()
+    if (result === 'refused') return false
+    if (result) return wanted()
   }
 }
 
@@ -105,6 +114,34 @@ export type ConversionFailure = {
   stage: 'first_byte' | 'fragment' | 'playback'
   answer: 'refused' | 'empty' | 'silent' | 'unreachable' | 'decode'
   status?: number
+}
+
+/** A service failure can recover on a later probe. An explicit HTTP
+ * answer still ends this piece without spending retries on it. */
+export function conversionResponse(status: number): ConversionFailure {
+  const transient = status >= 500 || status === 408 || status === 429
+  return {
+    stage: 'first_byte',
+    status,
+    answer: transient ? 'unreachable' : 'refused',
+  }
+}
+
+export function conversionExhausted(
+  failure: ConversionFailure,
+  empty: number,
+  {
+    limit,
+    delay,
+    deadline,
+  }: { limit: number; delay: number; deadline: number },
+) {
+  return (
+    failure.status !== undefined ||
+    failure.answer === 'refused' ||
+    empty >= limit ||
+    Date.now() + delay >= deadline
+  )
 }
 
 /** One play's converter route only. Remember an exhausted piece across

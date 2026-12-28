@@ -60,13 +60,13 @@ async function readFile(
 }
 
 /** The file as the converter gives it; undefined when it gives none. */
-async function convertFile({ ask, failures, download }: Conversion) {
+async function convertFile({ ask, failures, download, trouble }: Conversion) {
   const file = await ask()
   const denied = failures?.restricted(download)
   if (denied) throw new RestrictedFile(denied)
   if (!file) return undefined
   const stream = await import('./converted-stream')
-  return stream.convertedFile(file, failures)
+  return stream.convertedFile(file, failures, trouble)
 }
 
 /** The file's tracks and how to play them; undefined when nobody reads it. */
@@ -129,11 +129,14 @@ function original(url: string, others: OtherReaders, next: NextReader[]) {
       others.originalUnread?.({ origin: 'unreachable' })
       return undefined
     })
-    if (!stream || signal.aborted) return
+    if (!stream || left.aborted) return
     const { file, blocked, why } = await stream.originalFile(url, signal)
     if (signal.aborted) {
-      if (!left.aborted) others.originalUnread?.({ origin: 'unreachable' })
       file?.dispose()
+      if (left.aborted) return
+      const timeout = { origin: 'unreachable' } as const
+      others.originalUnread?.(timeout)
+      queueFallbacks(url, others, next, stream, false, timeout)
       return
     }
     if (file) return byPosition(file)

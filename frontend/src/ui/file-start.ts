@@ -10,7 +10,11 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
-import { converterBack, type Conversion } from '@filmes/finder/converted-file'
+import {
+  converterBack,
+  type ConversionProbe,
+  type Conversion,
+} from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
 import {
   RestrictedFile,
@@ -54,7 +58,7 @@ export type FileStart = () => {
   another?: (language?: string) => Promise<LanguageChoice | undefined>
   /** The converter gave nothing of this file's track: `gives` asks it for the
    * same again (#3391). */
-  unconverted?: (gives: () => Promise<boolean>) => void
+  unconverted?: (gives: ConversionProbe) => void
   /** Hears each step of the page's own reading (#2926). */
   note?: (step: {
     step: string
@@ -117,6 +121,11 @@ class Start {
     this.proxy = proxy
     this.converted = converted && {
       ...converted,
+      trouble: (reason, answer) => {
+        if (this.stopped) return
+        this.note(reason, 'converter', answer, 'converter')
+        if (answer.status === 451) this.refused(451)
+      },
       ask: () => {
         this.waits(true)
         return converted.ask()
@@ -436,7 +445,7 @@ class Start {
     const { video, url, file } = this
     this.from().unheard?.(language)
     const back = await converterBack(
-      async () => Boolean(await file?.gives?.(track, video.currentTime)),
+      async () => (await file?.gives?.(track, video.currentTime)) ?? false,
       // Not with another file, nor once she chose the track herself.
       () => !this.stopped && video.getAttribute('src') === url,
     )

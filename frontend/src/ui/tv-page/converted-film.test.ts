@@ -434,3 +434,18 @@ test('the earlier fragment alone cannot confirm a voice or extend a shortened re
   expect(lost).toHaveBeenCalledOnce()
   film.stop()
 })
+
+test('a receiver cannot treat a restricted last piece as the end and reopen it', async () => {
+  let requests = 0
+  vi.stubGlobal('fetch', async () =>
+    ++requests === 1 ? piece(366) : new Response(null, { status: 451 }),
+  )
+  const { film, lost } = await started(['de'], 366)
+  expect(trouble).toHaveBeenCalledWith('first_byte', { status: 451 })
+  expect(lost).toHaveBeenCalledOnce()
+  film.stop()
+  film.start(video, 0, lost)
+  await passes(1000)
+  expect(requests).toBe(2)
+  film.stop()
+})

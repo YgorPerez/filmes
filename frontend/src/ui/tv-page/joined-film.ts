@@ -1,6 +1,8 @@
 import {
   type ConversionFailures,
   type ConversionFailure,
+  conversionExhausted,
+  conversionResponse,
   pieceAddress,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
@@ -207,25 +209,30 @@ export class JoinedFilm {
       const reached = await this._piece(piece.start, run, late)
       at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
-      if (run.over || this._isWhole(at, from, reached, empty)) break
-      if (!empty) late = Infinity
-      else if (this._exhausted(run.answer, empty, late)) {
+      if (
+        run.over ||
+        (run.answer.answer !== 'refused' &&
+          this._isWhole(at, from, reached, empty))
+      )
+        break
+      if (!empty) {
+        late = Infinity
+        continue
+      }
+      const delay = RETRY_MS * empty
+      if (
+        conversionExhausted(run.answer, empty, {
+          limit: EMPTY,
+          delay,
+          deadline: late,
+        })
+      ) {
         piece.fail(run.answer, reached)
         throw new Error('The converter gave no film')
-      } else await wait(RETRY_MS * empty)
+      }
+      await wait(delay)
     }
     await this._end(run)
-  }
-  private _exhausted(
-    { answer }: ConversionFailure,
-    empty: number,
-    late: number,
-  ) {
-    return (
-      answer === 'refused' ||
-      empty >= EMPTY ||
-      Date.now() + RETRY_MS * empty >= late
-    )
   }
 
   /** Whether the film got to its end, or as near as the converter takes it. */
@@ -262,7 +269,7 @@ export class JoinedFilm {
   private _reader({ ok, status, body }: Response, run: Run) {
     if (run.over) return
     if (!ok) {
-      run.answer = { stage: 'first_byte', answer: 'refused', status }
+      run.answer = conversionResponse(status)
       this._heard.trouble('first_byte', { status })
       return
     }

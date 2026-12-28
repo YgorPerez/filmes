@@ -100,7 +100,7 @@ export type EmbeddedFile = {
   ): Promise<EmbeddedPlayback>
   /** Whether what converts the file gives the film of `track` at `time` now;
    * only where it may be down (#2936). */
-  gives?(track: number, time: number): Promise<boolean>
+  gives?(track: number, time: number): Promise<boolean | 'refused'>
   dispose(): void
 }
 
