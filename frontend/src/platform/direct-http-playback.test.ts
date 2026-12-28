@@ -2095,3 +2095,218 @@ test('a browser that repackages MKV through the proxy plays a nameless Matroska 
     proxy: expect.stringMatching(/^\/api\/video\//),
   })
 })
+
+const hevc = () =>
+  matroska([
+    videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080),
+    audioTrack({ codec: 'A_AAC', language: 'por' }),
+  ])
+
+test('a header overrides the listing for this decoder only, without a second read (#4774)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      link('first.mkv', { title: 'Filme Dublado H.264' }),
+      link('second.mp4', { name: '720p' }),
+    ],
+    { probe: mkvs({ 'first.mkv': hevc() }) },
+  )
+  const capabilities = { video: ['H.264'], skipUnplayable: true }
+  await device({ capabilities, list: true })
+  expect(asked).toEqual([])
+  expect(await device({ capabilities })).toMatchObject({
+    url: at('second.mp4'),
+  })
+  expect(
+    await device({ capabilities: { ...capabilities, video: ['HEVC'] } }),
+  ).toMatchObject({ url: at('first.mkv') })
+  expect(await device({ capabilities, manual: true })).toMatchObject({
+    url: at('first.mkv'),
+  })
+  expect(headersRead(asked)).toEqual([at('first.mkv')])
+})
+
+test('a browser can still convert the video discovered without a language request (#4774)', async () => {
+  const { site, asked } = await casa(useFixture(), [link('movie.mkv')], {
+    probe: mkvs({ 'movie.mkv': hevc() }),
+  })
+  const capabilities = {
+    video: ['H.264'],
+    nativeContainers: ['mkv'],
+    convertVideo: ['HEVC'],
+    repackage: ['mkv'],
+    proxy: true,
+    skipUnplayable: true,
+  }
+  const played = await site({ capabilities, avoidAudio: 'en' })
+  expect(played).toMatchObject({ url: at('movie.mkv'), remux: true })
+  expect(headersRead(asked)).toEqual([at('movie.mkv')])
+})
+
+test('debrid reuses the language probe and cached video for each decoder before opening again (#4774)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-decoders',
+    held: [
+      ['1', unstated('por')],
+      ['2', { ...lower, name: 'Filme Dublado H.264' }],
+    ],
+  })
+  holds(rd!, '12')
+  rd!.hooks.set('read', () => new Response(hevc()))
+  const limited = { capabilities: { video: ['H.264'], skipUnplayable: true } }
+  expect(await device(limited)).toMatchObject({ url: cdn('2') })
+  expect(opensOf(rd!)).toBe(2)
+  expect(await device(limited)).toMatchObject({ url: cdn('2') })
+  expect(opensOf(rd!)).toBe(3)
+  expect(
+    await device({ capabilities: { video: ['HEVC'], skipUnplayable: true } }),
+  ).toMatchObject({ url: cdn('1') })
+  expect(rd!.reads).toEqual(['1'])
+})
+
+test('an unreadable debrid header is tried just once before the web answer and leaves the file available (#4774)', async () => {
+  const { site, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-inconclusive',
+    held: [
+      ['1', dubbed],
+      ['2', lower],
+    ],
+  })
+  holds(rd!, '12')
+  rd!.hooks.set('read', () => new Response('not Matroska'))
+  const played = await site({
+    capabilities: { ...reader, skipUnplayable: true },
+  })
+  expect(played).toMatchObject({ url: cdn('1') })
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(opensOf(rd!)).toBe(1)
+  expect(rd!.reads).toEqual(['1'])
+  expect(logged.some((line) => line.includes('unreadable'))).toBe(true)
+})
+
+function nextHeaderDeadline() {
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const limit = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+    ms === 2500 && !limit.signal.aborted ? limit.signal : timeout(ms),
+  )
+  return limit
+}
+
+test('a metadata timeout yields to a ready link without resting or rejecting the slow one (#4774)', async () => {
+  const limit = nextHeaderDeadline()
+  const { device, asked } = await casa(
+    useFixture(),
+    [link('slow.mkv'), link('ready.mp4', { title: 'Filme Dublado H.264 AAC' })],
+    {
+      probe: ({ method }, signal) => {
+        if (method === 'HEAD') return video()
+        limit.abort()
+        signal.throwIfAborted()
+        return video()
+      },
+    },
+  )
+  const capabilities = { skipUnplayable: true, video: ['H.264'] }
+  const played = await device({ capabilities })
+  expect(played).toMatchObject({ url: at('ready.mp4') })
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(headersRead(asked)).toEqual([at('slow.mkv')])
+  expect(
+    await device({ capabilities, failedFiles: [played.fileId] }),
+  ).toMatchObject({ url: at('slow.mkv') })
+})
+
+test('a stalled debrid header uses the same deadline and yields to a known held file (#4774)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-stalled',
+    held: [
+      ['1', dubbed],
+      ['2', { name: 'Filme Dublado H.264 AAC' }],
+    ],
+  })
+  holds(rd!, '12')
+  const limit = nextHeaderDeadline()
+  rd!.hooks.set('read', () => {
+    limit.abort()
+    return Promise.reject(limit.signal.reason)
+  })
+  const played = await device({
+    capabilities: { video: ['H.264'], skipUnplayable: true },
+  })
+  expect(played).toMatchObject({ url: cdn('2') })
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(rd!.reads).toEqual(['1'])
+  expect(opensOf(rd!)).toBe(2)
+  expect(logged).toContain('Finder resolver debrid tracks timeout')
+})
+
+test('a direct MP4 wins before opening an equal conversion and leaves it for recovery', async () => {
+  const {
+    site,
+    device: native,
+    rd,
+  } = await casa(
+    useFixture(),
+    [link('film.mp4', { title: 'Filme Dublado x264 AAC' })],
+    {
+      key: 'fake-ready-direct',
+      held: [
+        ['a', { name: 'Filme Dublado x265', videoCodec: 'V_MPEGH/ISO/HEVC' }],
+      ],
+    },
+  )
+  holds(rd!, 'a')
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4'],
+    skipUnplayable: true,
+    convertLinks: true,
+  }
+  for (const device of ['phone', 'desktop', 'tv']) {
+    const request = { capabilities, context: { device, network: 'unknown' } }
+    const before = opensOf(rd!)
+    const first = await site(request)
+    expect(first.url).toBe(at('film.mp4'))
+    expect(opensOf(rd!)).toBe(before)
+    expect(
+      await site({ ...request, failedFiles: [first.fileId] }),
+    ).toMatchObject({
+      url: cdn('a'),
+      download: expect.any(String),
+    })
+  }
+  // Android TV and Fire TV share the TV device class and report their decoders.
+  for (const device of ['phone', 'tv']) {
+    const context = { device, network: 'wifi' }
+    const appCapabilities = {
+      linkHeaders: true,
+      skipUnplayable: true,
+      audio: [],
+    }
+    const play = (video: string[]) =>
+      native({ context, capabilities: { ...appCapabilities, video } })
+    expect((await play(['H.264'])).url).toBe(at('film.mp4'))
+    expect((await play(['H.264', 'HEVC'])).url).toBe(cdn('a'))
+  }
+})
+
+test('a browser prefers the direct link over an equal link needing local conversion', async () => {
+  const { site, asked } = await casa(useFixture(), [
+    link('packed.mkv', { title: 'Filme Dublado x264' }),
+    link('plain.mp4', { title: 'Filme Dublado x264' }),
+  ])
+  const capabilities = {
+    ...reader,
+    nativeContainers: ['mp4'],
+    proxy: true,
+    skipUnplayable: true,
+  }
+  const first = await site({ capabilities })
+  expect(first.url).toBe(at('plain.mp4'))
+  expect(asked.map((one) => one.url)).not.toContain(at('packed.mkv'))
+  expect(
+    await site({ capabilities, failedFiles: [first.fileId] }),
+  ).toMatchObject({ url: at('packed.mkv') })
+})

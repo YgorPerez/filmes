@@ -1,7 +1,7 @@
 // The torrents and NZBs of a film or an episode, from every addon at once,
 // merged by hash and ranked for the device and the profile that asked.
 import { setImmediate as turn } from 'node:timers/promises'
-import { languageBase } from '@filmes/finder/source-details'
+import { castDelivery, languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
@@ -17,7 +17,7 @@ import {
 import { isUnstated, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
-import { readsLinks } from './self-sufficient'
+import { readsLinks, withTrackCodecs } from './self-sufficient'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
@@ -411,6 +411,11 @@ function sustainable(stream: Stream, seen?: Observation) {
 /** What a browser or the Android app converts or decodes on the device, as
  * it probed it. */
 export type Capabilities = {
+  /** Automatic requests can skip files the device cannot play by any route.
+   * Older players still expect to try them last. */
+  skipUnplayable?: true
+  /** The receiver uses the conservative Chromecast release checks. */
+  cast?: true
   /** Containers it repackages for its player (MKV through MSE, #2570). */
   repackage?: readonly string[]
   /** Audio codecs it converts to one it plays (AC-3 to AAC, #2572). */
@@ -471,6 +476,8 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     nativeContainers: nativeContainers as string[] | undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
     linkHeaders: value.linkHeaders === true || undefined,
+    cast: value.cast === true || undefined,
+    skipUnplayable: value.skipUnplayable === true || undefined,
     proxy: value.proxy === true || undefined,
   }
 }
@@ -659,7 +666,7 @@ const linkDelivery = (
   debrid !== false &&
   debrid.converts &&
   capabilities.convertLinks &&
-  !showsWrong(stream, capabilities)
+  !(onlyDolbyVision(stream) && showsWrong(stream, capabilities))
     ? 'converted'
     : undefined
 
@@ -869,7 +876,7 @@ function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
 
 /** Whether the device plays the stream, by any of its routes. A browser on a
  * Casa without Real-Debrid plays only what its own peers reach (#2573). */
-function playsHere(s: Stream, asked: Ranking) {
+export function playsHere(s: Stream, asked: Ranking) {
   const ranking = throughKey(s, asked)
   return ranking.browser && !ranking.debrid
     ? ranking.independent?.(s) === true && browserOpens(s, ranking.capabilities)
@@ -933,7 +940,7 @@ const pageTakesLink = (stream: Stream, ranking: Ranking) =>
 
 /** Whether the device plays the link (#3602). Only an app that says so sends
  * its headers. */
-function takesLink(stream: Stream, ranking: Ranking) {
+export function takesLink(stream: Stream, ranking: Ranking) {
   const { headers, hls } = stream.direct!
   const { browser, motor, capabilities } = ranking
   if (browser || motor) return pageTakesLink(stream, ranking)
@@ -1043,6 +1050,34 @@ export const beatsPeers = (
   (before(exactPlace(link, asked), exactPlace(file, asked)) ||
     missesOf(link, asked) - missesOf(file, asked)) <= 0
 
+/** A Cast receiver asks for conversion even when the browser would decode
+ * the codecs, e.g. for surround sound. Keep uncertain releases as fallbacks. */
+function preferredDelivery(
+  s: Stream,
+  asked: Ranking,
+  way: Delivery,
+  route: PlaybackRoute,
+): Delivery {
+  const { capabilities } = asked
+  if (!way || !asked.browser || !capabilities?.skipUnplayable) return way
+  if (capabilities.cast && castDelivery(false, s) !== 'plays')
+    return 'converted'
+  // A TV may decode MKV itself. Only break ties between eligible routes.
+  return route === 'debrid' ? (ownDelivery(s, capabilities) ?? way) : way
+}
+
+function browserDelivery(s: Ranked, asked: Ranking): Delivery {
+  if (!asked.browser || !asked.capabilities?.skipUnplayable) return undefined
+  if (isDirect(s)) {
+    if (linkUnproven(s, asked)) return undefined
+    return preferredDelivery(s, asked, pageDelivery(s, asked), 'debrid')
+  }
+  const way = s.selfSufficient
+    ? 'direct'
+    : delivery(s, throughKey(s, asked), 'debrid')
+  return preferredDelivery(s, asked, way, 'debrid')
+}
+
 /** Where a file or a link stands for the links to find their place. */
 function placeIn(asked: Ranking) {
   const least = leastHeight(asked)
@@ -1051,7 +1086,14 @@ function placeIn(asked: Ranking) {
     const height = Math.min(s.resolution ?? 0, least)
     const misses = missesOf(s, asked)
     const picture = s.resolution ?? 0
-    return { arrives, height, misses, picture, unstated: isUnstated(s) }
+    return {
+      arrives,
+      height,
+      misses,
+      picture,
+      delivery: browserDelivery(s, asked),
+      unstated: isUnstated(s),
+    }
   }
 }
 
@@ -1125,7 +1167,7 @@ function rankFiles(
       qualityOrder(s),
       last(unstated),
       last(!alone),
-      last(way === 'converted'),
+      last(preferredDelivery(s, ranking, way, route) === 'converted'),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
@@ -1157,31 +1199,39 @@ function rankFiles(
       const heard = known?.get(listed)
       const sufficient: Ranked = heard ? asKnown(listed, heard) : listed
       const ranking = throughKey(sufficient, asked)
-      const stream = readByPage(ranking) ? listed : sufficient
+      const stream: Ranked = readByPage(ranking) ? listed : sufficient
       // The debrid lets the server read an unstated file, which is of use only
       // where there is another one to play instead.
       const compared = onlyOne
         ? { ...stream, unstatedAudio: undefined }
         : stream
       const route = routeOf(compared, ranking)
-      return { stream, route, key: key(stream, route, ranking) }
+      const converts = ranking.debrid && ranking.debrid.converts
+      return { stream, route, converts, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
-  return keyed.map(({ stream: { assumedEnglish, ...listed }, route }) => {
-    // Known only of a device that says what it plays.
-    const unplayable =
-      asked.capabilities !== undefined && arrivalOf(listed, asked) === 'never'
-    const stream = {
-      ...listed,
-      saysMulti: listed.ambiguousAudio,
-      ...(unplayable && { unplayable }),
-    }
-    const routed =
-      asked.debrid && route === 'torrent'
-        ? { ...stream, route: 'torrent' as const, unstatedAudio: undefined }
-        : stream
-    return heardAs(routed, assumedEnglish)
-  })
+  return keyed.map(
+    ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
+      // Known only of a device that says what it plays.
+      const unplayable =
+        asked.capabilities !== undefined &&
+        !listed.selfSufficient &&
+        arrivalOf(listed, asked) === 'never'
+      const stream = {
+        ...listed,
+        saysMulti: listed.ambiguousAudio,
+        ...(unplayable && { unplayable }),
+        ...(asked.capabilities?.skipUnplayable && {
+          converts: route === 'debrid' && converts,
+        }),
+      }
+      const routed =
+        asked.debrid && route === 'torrent'
+          ? { ...stream, route: 'torrent' as const, unstatedAudio: undefined }
+          : stream
+      return heardAs(routed, assumedEnglish)
+    },
+  )
 }
 
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
@@ -1196,11 +1246,29 @@ const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(asked)
   return links
-    .filter((s) => withinCap(s, asked) && takesLink(s, asked))
-    .map((s) => ({
-      s,
-      key: [placeOf(s).misses, qualityOrder(s), last(linkUnproven(s, asked))],
-    }))
+    .filter((s) => withinCap(s, asked))
+    .flatMap((listing): Stream[] => {
+      const stream = asked.capabilities?.skipUnplayable
+        ? withTrackCodecs(listing, linkTracks(listing.hash))
+        : listing
+      if (takesLink(stream, asked)) return [stream]
+      // A previously offered file stays selectable by hand.
+      return stream !== listing && takesLink(listing, asked)
+        ? [{ ...stream, unplayable: true }]
+        : []
+    })
+    .map((s) => {
+      const place = placeOf(s)
+      return {
+        s: asked.capabilities?.skipUnplayable ? { ...s, converts: false } : s,
+        key: [
+          place.misses,
+          qualityOrder(s),
+          last(linkUnproven(s, asked)),
+          last(place.delivery === 'converted'),
+        ],
+      }
+    })
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>
       heardAs({ ...stream, saysMulti: stream.ambiguousAudio }, assumedEnglish),

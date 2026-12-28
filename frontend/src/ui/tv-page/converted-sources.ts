@@ -27,7 +27,11 @@ type Body = {
   acceptedAudio?: readonly string[]
   maxResolution?: number
   restricted?: ReadonlySet<string>
-  capabilities: { nativeContainers?: string[] }
+  capabilities: {
+    nativeContainers?: string[]
+    skipUnplayable?: boolean
+    convertLinks?: boolean
+  }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
 
@@ -275,7 +279,8 @@ export function titleSources(
       converting = true
       return undefined
     }
-    if (file.detail.camera || refused(file)) return
+    if (!eligibleChallenger(file.detail, body.maxResolution) || refused(file))
+      return
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)
