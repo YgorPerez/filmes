@@ -6,7 +6,7 @@ import {
 } from '../content/seat-checks'
 import { compareSeatMaps, type Deadline } from './seat-comparison'
 import { showtimeKey } from '@filmes/finder/cinema-schedules'
-import { requestToday } from '@filmes/engine'
+import { requestToday, TIME_ZONE } from '@filmes/engine'
 import type {
   Cinema,
   CinemaSchedule,
@@ -441,14 +441,35 @@ function recordedMaps(replay: string) {
   return maps
 }
 
+const localTime = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
 async function listings() {
   const today = await appEngine().run(requestToday)
   if (today.exitCode !== 0) throw new ListingFailure('missing local date')
-  const schedules = await Promise.all([
+  const cached = await Promise.all([
     readSchedule(mooca, today.output, moocaSchedule),
     readSchedule(guarulhos, today.output, guarulhosSchedule),
   ])
-  return { schedules, today: today.output }
+  // A pinned fixture day starts at midnight. Recheck the clock after each
+  // read so a five-minute listing cache cannot keep a started session.
+  const time = process.env.FILMES_HOJE ? '' : localTime.format(Date.now())
+  const current = time ? await appEngine().run(requestToday) : today
+  if (current.exitCode !== 0) throw new ListingFailure('missing local date')
+  const schedules = cached.map((schedule) => ({
+    ...schedule,
+    today: current.output,
+    showtimes: schedule.showtimes.filter(
+      (item) =>
+        item.day > current.output ||
+        (item.day === current.output && item.time > time),
+    ),
+  }))
+  return { schedules, today: current.output }
 }
 
 export async function cinemaSchedules() {

@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { readCinemaSchedules, refreshSeats } from '#/content/cinemas'
+import { readCinemaSchedules, requestCinemaSeats } from '#/content/cinemas'
+import { cinemaTabPath } from '#/content/paths'
 import { Cinemas } from '#/ui/cinemas'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -11,11 +12,24 @@ export const Route = createFileRoute('/_owner/cinemas')({
         ? String(filme)
         : undefined,
   }),
-  loaderDeps: ({ search }) => ({ all: search.programacao === 'toda' }),
+  loaderDeps: ({ search }) => ({
+    film: search.filme,
+    all: search.programacao === 'toda',
+  }),
   beforeLoad: ({ context: { owner } }) => {
     if (owner.borrowed) throw redirect({ href: '/explorar' })
   },
-  loader: ({ deps }) => readCinemaSchedules({ data: deps.all }),
+  loader: async ({ deps: { all, film } }) => {
+    const { schedules, titles } = await readCinemaSchedules({ data: all })
+    if (film && titles) {
+      const matches = Object.keys(titles).filter((id) =>
+        titles[id]?.includes(film),
+      )
+      if (matches.length === 1)
+        throw redirect({ href: cinemaTabPath(matches[0]!) })
+    }
+    return { schedules }
+  },
   pendingComponent: pendingShape('list'),
   component: CinemaPage,
 })
@@ -23,25 +37,16 @@ export const Route = createFileRoute('/_owner/cinemas')({
 function CinemaPage() {
   const owner = Route.useRouteContext().owner.person
   const { filme, programacao } = Route.useSearch()
-  const { schedules, titles } = Route.useLoaderData()
+  const { schedules } = Route.useLoaderData()
   return (
     <Cinemas
       key={JSON.stringify([owner, filme, programacao])}
-      refresh={(data) =>
-        refreshSeats({
-          data,
-          signal: AbortSignal.timeout(22_000),
-        })
-      }
+      refresh={requestCinemaSeats}
       initialTitle={filme}
       allShowtimes={programacao === 'toda'}
       owner={owner}
       schedules={schedules}
-      initialTitles={
-        filme && titles
-          ? (titles.find((group) => group.includes(filme)) ?? [])
-          : undefined
-      }
+      initialTitles={filme && programacao === 'toda' ? [] : undefined}
     />
   )
 }

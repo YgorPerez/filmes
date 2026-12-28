@@ -75,6 +75,7 @@ function* availableGroups(map: SeatMap, partySize: number, minimumRow: number) {
       const start = end - partySize + 1
       yield {
         row: index + 1,
+        start,
         offset:
           Math.abs((start + end) / 2 - map.screenCenter) / map.screenWidth,
         group: row.slice(start, end + 1).map((place) => place!),
@@ -127,7 +128,7 @@ function seatBlock(
   if (!map) return { status: 'unverified' }
   let best: SeatBlock | undefined
   let unresolved = map.incomplete
-  for (const { row, offset, group } of availableGroups(
+  for (const { row, start, offset, group } of availableGroups(
     map,
     partySize,
     minimumRow,
@@ -142,6 +143,8 @@ function seatBlock(
     if (!betterBlock(best, offset, dBox, choice)) continue
     best = {
       dBox,
+      start,
+      seatTypes: group.map((place) => place.dBox),
       labels: group.map((place) => place.label),
       row,
       offset,
@@ -187,7 +190,12 @@ function seatReason(map: SeatMap, choice: Choices['D-BOX']) {
   return undefined
 }
 
-function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
+function check(
+  item: Showtime,
+  choices: Choices,
+  seats: SeatCriteria,
+  showSeatRequirement: boolean,
+) {
   const match = seatBlock(
     item.seatMap,
     seats.partySize,
@@ -202,7 +210,10 @@ function check(item: Showtime, choices: Choices, seats: SeatCriteria) {
   }
   if (match.status === 'unavailable')
     violations.push('Sem bloco de assentos para o grupo')
-  if (!item.seatMap || (!block && item.seatMap.incomplete))
+  if (
+    showSeatRequirement &&
+    (!item.seatMap || (!block && item.seatMap.incomplete))
+  )
     missing.push(seatRequirement(seats.partySize, seats.minimumRow))
   return { item, missing, preferred, violations, block }
 }
@@ -212,9 +223,10 @@ export function filterShowtimes(
   choices: Choices,
   seats: SeatCriteria,
   exclusions: (item: Showtime) => string[],
+  { showSeatRequirement = true } = {},
 ) {
   const checked = items.map((item) => {
-    const match = check(item, choices, seats)
+    const match = check(item, choices, seats, showSeatRequirement)
     match.violations.push(...exclusions(item))
     return match
   })

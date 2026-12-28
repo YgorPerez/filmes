@@ -7,19 +7,23 @@ import {
   googleLogin,
   loginAsBruno,
   reactHydrated,
+  snap,
   snapSizes,
   test,
 } from './support'
 
-const shortcut = 'Ver horários e poltronas'
+const cinema = { name: 'No cinema' }
 
 async function expectListing(page: Page, title: string) {
-  await expect(
-    page.getByRole('searchbox', { name: 'Buscar filme' }),
-  ).toHaveValue(title)
-  const article = page.getByRole('article')
+  const panel = page.getByRole('tabpanel', cinema)
+  await expect(panel).toBeVisible()
+  const article = panel.getByRole('article')
+  await expect(panel.getByRole('searchbox')).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Em cartaz' })).toHaveCount(0)
   await expect(article).toHaveCount(1)
-  await expect(article.getByRole('heading')).toHaveText(title)
+  await expect(
+    article.getByRole('link', { name: '13:10 · ' + title }),
+  ).toBeVisible()
   return article
 }
 
@@ -29,12 +33,16 @@ test(
   async ({ page }, info) => {
     await page.goto('/filme/tt9000106')
     await reactHydrated(page.getByRole('main'))
-    const link = page.getByRole('link', { name: shortcut })
-    await expect(link).toBeVisible()
-    await link.click({ trial: true })
+    const tab = page.getByRole('tab', cinema)
+    await expect(tab).toBeVisible()
+    await tab.click({ trial: true })
     await snapSizes(page, info, 'visitor')
-    await link.click()
+    await tab.click()
+    await page
+      .getByRole('link', { name: 'Entrar para ver horários e poltronas' })
+      .click()
     await googleLogin(page, 'bruno@example.org')
+    await expect(page).toHaveURL(/tt9000106#no-cinema$/)
     const article = await expectListing(page, "Curta + 'da' & Madrugáda?#")
     await expect(article).toContainText('Pré-venda')
   },
@@ -66,9 +74,9 @@ test('a borrowed profile cannot open the listing', async ({ page }) => {
     headers: { Origin: new URL(page.url()).origin },
   })
   expect(response.ok()).toBe(true)
-  await page.goto('/filme/tt9000104')
+  await page.goto('/filme/tt9000104#no-cinema')
   await reactHydrated(page.getByRole('main'))
-  await expect(page.getByRole('link', { name: shortcut })).toHaveCount(0)
+  await expect(page.getByRole('tab', cinema)).toHaveCount(0)
   await page.goto('/cinemas?filme=As%20Horas%20Lentas&programacao=toda')
   await expect(page).toHaveURL(/\/explorar$/)
 })
@@ -77,13 +85,43 @@ test(
   'open the listed film directly from its page',
   { tag: '@layout' },
   async ({ page }, info) => {
+    if (info.project.name === 'mobile')
+      await page.setViewportSize({ width: 390, height: 844 })
     await loginAsBruno(page)
     await page.goto('/filme/tt9000104')
     await reactHydrated(page.getByRole('main'))
-    await expect(page.getByRole('link', { name: shortcut })).toBeVisible()
+    await expect(page.getByRole('tab', cinema)).toBeVisible()
     await snapSizes(page, info, 'film')
-    await page.getByRole('link', { name: shortcut }).click()
+    await page.getByRole('tab', cinema).click()
+    await expect(page).toHaveURL(/tt9000104#no-cinema$/)
     const article = await expectListing(page, 'As Horas Lentas')
+    const panel = page.getByRole('tabpanel', cinema)
+    const days = panel.getByRole('group', { name: 'Dias' })
+    await expect(days.getByRole('button', { name: /23\/11/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(days.getByRole('button', { name: /20\/11/ })).toHaveCount(0)
+    await expect(panel.getByText('Programação parcial')).toHaveCount(0)
+    await expect(
+      article.getByRole('button', { name: /Verificar assentos/ }),
+    ).toBeInViewport({ ratio: 1 })
+    for (let i = 0; i < 6; i++)
+      await panel.getByRole('button', { name: 'Adicionar pessoa' }).click()
+    await expect(panel.getByText('7 pessoas')).toBeVisible()
+    await panel.getByRole('button', { name: /Filtros/ }).click()
+    await panel.getByLabel('Fileira mínima').fill('3')
+    await panel.getByLabel('Início a partir de').fill('14:00')
+    await expect(article).toHaveCount(0)
+    await panel.getByLabel('Início a partir de').fill('13:10')
+    await panel.getByRole('button', { name: /Filtros/ }).click()
+    await expect(panel.getByText(/3ª fileira/).first()).toBeVisible()
+    await page.goto('/explorar')
+    await page.goBack()
+    await expect(page.getByRole('tab', cinema)).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     await expect(
       article.getByRole('link', { name: /13:10.*As Horas Lentas/ }),
     ).toBeVisible()
@@ -96,12 +134,33 @@ test(
   },
 )
 
-test('open the exact pre-sale listing', async ({ page }) => {
+test('direct and legacy links open the exact pre-sale listing', async ({
+  page,
+}, info) => {
   await loginAsBruno(page)
-  await page.goto('/filme/tt9000101')
-  await page.getByRole('link', { name: shortcut }).click()
+  await page.goto('/filme/tt9000101#no-cinema')
   const article = await expectListing(page, 'O Farol de Areia')
   await expect(article).toContainText('Pré-venda')
+  await page.goto('/cinemas?filme=O%20Farol%20de%20Areia&programacao=toda')
+  await expect(page).toHaveURL(/tt9000101#no-cinema$/)
+  await expectListing(page, 'O Farol de Areia')
+  await snap(page, info, '4722-legacy-after')
+})
+
+test('sign-in resolves a verified legacy shortcut to the film', async ({
+  page,
+}) => {
+  await page.goto('/cinemas?filme=As%20Horas%20Lentas&programacao=toda')
+  await googleLogin(page, 'bruno@example.org')
+  await expect(page).toHaveURL(/tt9000104#no-cinema$/)
+  await expectListing(page, 'As Horas Lentas')
+})
+
+test('an ambiguous all-sale title stays in the search', async ({ page }) => {
+  await loginAsBruno(page)
+  await page.goto('/cinemas?filme=Reprise&programacao=toda')
+  await expect(page.getByRole('searchbox')).toHaveValue('Reprise')
+  await expect(page.getByRole('tab', cinema)).toHaveCount(0)
 })
 
 test('show both venues only for spellings verified against the same film', async ({
@@ -109,7 +168,7 @@ test('show both venues only for spellings verified against the same film', async
 }) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000102')
-  await page.getByRole('link', { name: shortcut }).click()
+  await page.getByRole('tab', cinema).click()
   await expect(
     page.getByRole('link', { name: /13:10.*Mare Baixa/ }),
   ).toBeVisible()
@@ -117,7 +176,10 @@ test('show both venues only for spellings verified against the same film', async
     page.getByRole('link', { name: /17:20.*Maré Baixa/ }),
   ).toBeVisible()
   await expect(
-    page.getByRole('article').filter({ hasText: 'Maré Baixa' }),
+    page
+      .getByRole('tabpanel', cinema)
+      .getByRole('article')
+      .filter({ has: page.getByRole('link', { name: /17:20.*Maré Baixa/ }) }),
   ).toContainText('Pré-venda não informada')
   await expect(page.getByRole('link', { name: /MARE BAIXA/ })).toHaveCount(0)
 })
@@ -137,15 +199,23 @@ test('the deep link respects a saved requirement and keeps the selected film', a
     .getByLabel('Dublado', { exact: true })
     .selectOption({ label: 'Exijo' })
   await page.goto('/filme/tt9000102')
-  await page.getByRole('link', { name: shortcut }).click()
-  await expect(page.getByRole('searchbox')).toHaveValue('Maré Baixa')
+  await page.getByRole('tab', cinema).click()
+  await expect(page).toHaveURL(/tt9000102#no-cinema$/)
+  await expect(page.getByText(/Falta Dublado/)).toBeHidden()
+  await page.getByText('1 horário ficou fora').click()
   await expect(page.getByText(/Falta Dublado/)).toBeVisible()
-  await expect(page.getByRole('article').getByRole('heading')).toHaveText(
-    'Mare Baixa',
-  )
+  await expect(
+    page
+      .getByRole('tabpanel', cinema)
+      .getByRole('article')
+      .getByRole('link', { name: /13:10.*Mare Baixa/ }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /17:20.*Maré Baixa/ }),
+  ).toHaveCount(0)
 })
 
-test('no shortcut for ambiguous, missing or unavailable listings or a series', async ({
+test('no cinema tab for ambiguous, missing or unavailable listings or a series', async ({
   page,
 }) => {
   await loginAsBruno(page)
@@ -153,9 +223,9 @@ test('no shortcut for ambiguous, missing or unavailable listings or a series', a
     await page.goto('/filme/' + id)
     await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByRole('link', { name: shortcut })).toHaveCount(0)
+    await expect(page.getByRole('tab', cinema)).toHaveCount(0)
   }
   await page.goto('/serie/tt9050701')
   await reactHydrated(page.getByRole('main'))
-  await expect(page.getByRole('link', { name: shortcut })).toHaveCount(0)
+  await expect(page.getByRole('tab', cinema)).toHaveCount(0)
 })

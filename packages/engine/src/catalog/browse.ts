@@ -249,6 +249,8 @@ export interface BrowseRequest extends ShelfRequest {
   readonly notOnWatchlist?: boolean
   /** A Lista visible to the viewer (#1693). */
   readonly filmList?: string
+  /** Verified titles from a programme. An empty set must match nothing. */
+  readonly filmIds?: readonly string[]
   /** Streaming services, by TMDB provider id: only the films one of them
    * offers in Brazil by subscription, free or with ads, looked for on
    * demand up to `[watch_providers] reach` films a page (#559). */
@@ -448,6 +450,11 @@ function filtersOf(
   const params: Array<string | number> = clauses.flatMap(
     (clause) => clause.params,
   )
+  if (request.filmIds !== undefined) {
+    const films = filmsClause(request.filmIds)
+    where.push(films.sql)
+    params.push(...films.params)
+  }
   if (request.since !== undefined) {
     where.push('f.ano >= ?')
     params.push(request.since)

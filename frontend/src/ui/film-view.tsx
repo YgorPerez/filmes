@@ -1,5 +1,5 @@
 import type { FilmPage } from '@filmes/engine'
-import type { TitlePage, TitleTab } from '@filmes/finder/title-page'
+import type { TitlePage } from '@filmes/finder/title-page'
 import type { ShowDone } from '#/content/person-action'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 import { useShowControls } from './show-controls'
@@ -15,6 +15,7 @@ import { isRestored } from './kept-sheet'
 import { SimilarTitles } from './film-similar'
 import { useSimilarTitles } from './similar-titles'
 import { FilmTabPanel, FilmTabs } from './film-tabs'
+import type { TitleTab } from './film-sections'
 import { useTitleTabs } from './title-tabs'
 import { SkeletonText } from './ds/skeleton'
 import { cx } from './ds/cx'
@@ -57,6 +58,7 @@ export type FilmViewProps = OwnPartProps & {
   back?: ReactNode
   /** The tab it opens on, when not its first. */
   tab?: TitleTab
+  cinema?: ReactNode
   /** Opened from a Session (#1534): the night's actions (`top`), right under Assistir, and each Presente's Evidência
    * (`people`), after "Por que". */
   session?: { top?: ReactNode; people?: ReactNode }
@@ -103,6 +105,19 @@ function usePageShowControls(
   )
 }
 
+// Wait for the first visit, then keep seat checks and filters across tab changes.
+function CinemaPanel({
+  open,
+  children,
+}: {
+  open: boolean
+  children: ReactNode
+}) {
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  return opened ? children : null
+}
+
 export function FilmView({
   page,
   view = null,
@@ -112,6 +127,7 @@ export function FilmView({
   address,
   back,
   tab,
+  cinema,
   session,
   ...own
 }: FilmViewProps) {
@@ -120,6 +136,7 @@ export function FilmView({
   const parts = useTitleTabs(page, {
     paged,
     first: tab,
+    cinema: Boolean(cinema),
     similar: similar.titles.length,
   })
   const show = usePageShowControls(page, view, () => parts.choose('episodes'))
@@ -181,6 +198,11 @@ export function FilmView({
             </FilmTabPanel>
             <FilmTabPanel {...parts} name="about">
               <FilmAboutTab page={page} view={view} people={session?.people} />
+            </FilmTabPanel>
+            <FilmTabPanel {...parts} name="cinema">
+              <CinemaPanel key={page.id} open={parts.tab === 'cinema'}>
+                {cinema}
+              </CinemaPanel>
             </FilmTabPanel>
             <FilmTabPanel {...parts} name="cast">
               <PageCast cast={page.details.cast} />

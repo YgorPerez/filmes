@@ -1,6 +1,6 @@
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
-import { seasonPath } from '#/content/paths'
+import { cinemaTabPath, seasonPath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
@@ -180,6 +180,7 @@ function PosterActionRows({
 }
 
 type GalleryPosterProps = {
+  cinema?: boolean
   film: GalleryFilm
   n: number
   anchor?: string
@@ -216,6 +217,7 @@ export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
 }
 
 function GalleryPosterLink({
+  cinema,
   date,
   place,
   originalTitle,
@@ -224,12 +226,15 @@ function GalleryPosterLink({
   n,
 }: Omit<GalleryPosterProps, 'anchor'>) {
   const { openFilm } = useContext(PosterActions)!
-  const { mark, open, link } = useRateTap(film, () => openFilm(film.id))
+  const { mark, open, link } = useRateTap(
+    film,
+    cinema ? undefined : () => openFilm(film.id),
+  )
   const card = mark === undefined ? film : { ...film, seen: mark }
   const sizes = usePosterImage()
   return (
     <AppLink
-      href={pathOf(film, season)}
+      href={cinema ? cinemaTabPath(film.id) : pathOf(film, season)}
       {...link}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date, place]
@@ -642,6 +647,10 @@ type ResultsPage = {
   readonly poster: NonNullable<GridProps['poster']>
 }
 
+function cinemaPoster(film: GalleryFilm, n: number) {
+  return <GalleryPoster cinema film={film} n={n} />
+}
+
 type ResultsProps = {
   gallery: GalleryView
   search: GallerySearch
@@ -676,7 +685,7 @@ export function Results({ gallery, search, go, more, page }: ResultsProps) {
           label={words.list}
           focusOn={focusOn}
           onEnd={auto}
-          poster={page?.poster}
+          poster={page?.poster ?? (search.cinema ? cinemaPoster : undefined)}
         />
       )}
       {gallery.more && more && (
@@ -710,6 +719,32 @@ type CatalogFiltersProps = {
   search: GallerySearch
   onSearch: GoSearch | undefined
   arrivals: boolean
+}
+
+function CinemaChips({
+  search,
+  onSearch,
+  owner,
+}: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & { owner: boolean }) {
+  const { cinema, ...rest } = search
+  const next: GallerySearch = cinema ? rest : { ...search, cinema: 'sim' }
+  return (
+    <>
+      <ChipLink
+        href={galleryHref(next)}
+        on={!!cinema}
+        current="true"
+        go={onSearch && (() => onSearch(next))}
+      >
+        No cinema
+      </ChipLink>
+      {owner && (
+        <ChipLink href="/cinemas" on={false}>
+          Cinemas
+        </ChipLink>
+      )}
+    </>
+  )
 }
 
 /** Explorar's header (#2715), Dar notas' too: the search with Filtros and
@@ -755,9 +790,11 @@ export function CatalogFilters({
             }
             row={catalogRow({
               cinemaLink: cinemas && (
-                <ChipLink href="/cinemas" on={false}>
-                  Cinemas
-                </ChipLink>
+                <CinemaChips
+                  search={search}
+                  onSearch={onSearch}
+                  owner={!visitor}
+                />
               ),
               search,
               onSearch,
@@ -803,7 +840,9 @@ function catalogRow({
       <KindChips search={search} none={sagas} hrefOf={hrefOf} go={onSearch} />
     ),
     // A title search has no Destaques on the web, as before.
-    highlights: !search.q && (
+    highlights: search.q ? (
+      cinemaLink
+    ) : (
       <HighlightChips lists={!rating} arrivals={arrivals}>
         {cinemaLink}
         {lead && (
@@ -858,6 +897,23 @@ type GalleryScreenProps = {
   sendNominate?: SendNominate
 }
 
+function CinemaGuide() {
+  const visitor = useVisitorSignIn() !== null
+  return (
+    <p className="font-ui text-caption text-fg-2">
+      Inclui pré-vendas.{' '}
+      {!visitor && (
+        <AppLink
+          className="text-brand-ink underline"
+          href="/cinemas?programacao=toda"
+        >
+          Ver também os filmes fora do Catálogo
+        </AppLink>
+      )}
+    </p>
+  )
+}
+
 export function GalleryScreen({
   sheet,
   gallery,
@@ -892,6 +948,7 @@ export function GalleryScreen({
         arrivals={arrivals}
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
+          {search.cinema && cinemas && <CinemaGuide />}
           {pending ? (
             <PendingResults label={titleWords(search).list} />
           ) : (
