@@ -768,13 +768,14 @@ export class Viewing {
   ): Promise<PickResult> {
     const retry = new PickRecovery(this._pending!.signal, this._blocked)
     let result: PickResult = 'voice_unavailable'
-    const waiting = (file: SourceDetail) => {
-      this._pending!.waiting = true
-      this._notify('Preparando a Fonte ' + file.next + '…')
-    }
+    const recheck = () =>
+      !this._opening &&
+      retry.recheck((file) => {
+        this._pending!.waiting = true
+        this._notify('Preparando a Fonte ' + file.next + '…')
+      })
     while (current()) {
-      const detail =
-        queue.shift() ?? (!this._opening && (await retry.recheck(waiting)))
+      const detail = queue.shift() ?? (await recheck())
       if (!detail || !current()) return result
       result = await pick(detail)
       if (!current() || typeof result === 'object') return result
