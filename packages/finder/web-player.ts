@@ -138,6 +138,7 @@ import {
   setAsideForAll,
   lacksAudio,
   listFiles,
+  mayHaveMore,
   otherLength,
   type FileTracks,
 } from './set-aside-files'
@@ -2173,6 +2174,12 @@ function neededLanguages(props: FilmPlayerProps, listing: Listing) {
     ? [wanted]
     : audioOrder(onlyAudio(props.profile) ?? [], listing.originalAudio)
 }
+/** Whether the source says its languages, and has none of the `needed` ones. */
+const lacksAll = (kept: KeptSource, needed: readonly string[]) =>
+  needed.length > 0 &&
+  !namesNone(kept) &&
+  !guessedAudio(kept) &&
+  !needed.some((code) => speaks(kept.audio, code))
 /** Whether `file` may start by itself (#3937). */
 const mayStart = (
   { profile }: FilmPlayerProps,
@@ -2182,7 +2189,11 @@ const mayStart = (
 
 /** Whether the source's language is only the server's guess: English alone,
  * marked ambiguous, for a release that names none. It promises nothing. */
-function guessedAudio({ next, audio = [], sourceDetails }: Source) {
+function guessedAudio({
+  next,
+  audio = [],
+  sourceDetails,
+}: Pick<Source, 'next' | 'audio' | 'sourceDetails'>) {
   const detail = sourceDetails?.find((item) => item.next === next)
   return Boolean(
     detail?.ambiguousAudio && audio.every((tag) => language(tag) === 'en'),
@@ -2568,12 +2579,18 @@ function useSource(
     if (takenBack.current || isPicked(kept.fileId)) return false
     const needed = neededLanguages(props, kept)
     const aside = setAsideForAll(browserStorage(), needed)
-    if (!aside.has(kept.fileId!)) return false
-    const files = filesOf(titleOf(props))
+    // One that played by itself in another language waits for hers too (#2705).
+    if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
+    // What is kept with the link names no other file: only what this page
+    // listed, all of it, shows that none has hers.
+    const others = filesOf(titleOf(props)).filter(
+      ({ fileId }) => fileId !== kept.fileId,
+    )
     const cap = capOf(maxResolution)
     if (
-      files.length &&
-      !files.some(
+      others.length &&
+      !mayHaveMore(titleOf(props)) &&
+      !others.some(
         (file) =>
           !aside.has(file.fileId) &&
           eligibleChallenger(file, cap) &&
@@ -6028,15 +6045,17 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         fileId?: string
         audio?: string[]
         failures?: Record<string, string>
+        more?: boolean
       }
     signal.throwIfAborted()
     remember(value.failures)
     listed(value)
     const { fileId, audio } = value
-    listFiles(titleOf(props), [
-      { fileId, audio },
-      ...(value.sourceDetails ?? []),
-    ])
+    listFiles(
+      titleOf(props),
+      [{ fileId, audio }, ...(value.sourceDetails ?? [])],
+      value.sourceDetails && value.more === true,
+    )
     if (value.advance)
       for (const _ of Object.keys(value.failures ?? {})) skipped()
     finish(response, value.advance?.reason, true)
@@ -6551,8 +6570,10 @@ export function useEarlySources(
       maxResolution: capOf(maxResolution),
     }
     post(props, 'resolver', request, undefined, signal)
-      .then((answer) => answer.json() as Promise<Listing>)
-      .then(({ sourceDetails }) => listFiles(titleOf(props), sourceDetails))
+      .then((answer) => answer.json() as Promise<Listing & { more?: boolean }>)
+      .then(({ sourceDetails, more = false }) =>
+        listFiles(titleOf(props), sourceDetails, more),
+      )
       .catch(() => undefined)
   })
   const title = props && cacheScope(props)
