@@ -40,6 +40,7 @@ import {
   leftThere,
   shares,
   toldAll,
+  toldBy,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
 import { playsOnTheWay, writeTo } from './service-plays.ts'
@@ -300,18 +301,6 @@ const ownPlay = (one: Sent, read: ServiceRead) => {
       )
   return ours ? only.play : null
 }
-
-const toldBy = (change: ServiceChange) => ({
-  value:
-    change.change === 'rated'
-      ? change.rating
-      : change.change === 'state'
-        ? change.state
-        : change.change === 'watched'
-          ? ('watched' as const)
-          : null,
-  at: 'at' in change ? change.at : null,
-})
 
 /** What to do with each send: put back what was there, count it as undone,
  * leave what is there now, or ask again in a moment. */

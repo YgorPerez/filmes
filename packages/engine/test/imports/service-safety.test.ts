@@ -57,10 +57,13 @@ const bothServices = async (
   mapped: ReturnType<typeof useAnime>,
   ranged: boolean,
   oneEntry: boolean,
+  /** The second service is only read, as Trakt may be, and keeps what it has. */
+  readOnly = false,
 ) => {
   const { scene, simkl } = await mappedScene(mapped, ranged)
   const site = new SimklSite().install()
   site.applies = true
+  site.datesUndated = true
   const { connection } = new SimklLogins(site, person)
   const kitsu = new FakeService({
     id: 'kitsu',
@@ -98,7 +101,10 @@ const bothServices = async (
               }),
             ),
         }),
-        failing(liveOf(kitsu)),
+        failing({
+          ...liveOf(kitsu),
+          connection: { ...kitsu.connection, sendsAll: !readOnly },
+        }),
       ],
     },
   )
@@ -166,6 +172,24 @@ const bothServices = async (
         ...(show?.rating ? [`nota ${HARBOR}`] : []),
       ])
     },
+    /** What Simkl has of one of them: its Nota, or the day of its watch. */
+    valueThere: (fact: string) => {
+      const id = fact.replace('nota ', '')
+      if (fact.startsWith('nota')) return site.find({ imdb: id })?.rating
+      if (fact === 'film') return site.find({ imdb: film })?.watchedAt
+      const n = Number(/^entry (\d)$/.exec(fact)?.[1])
+      const [season, number] =
+        fact === 'episode unknown here'
+          ? UNKNOWN
+          : n
+            ? [1, n]
+            : fact === HARBOR_EPISODES[2]
+              ? [2, 1]
+              : [1, HARBOR_EPISODES.indexOf(fact as never) + 1]
+      return site
+        .find(n ? { simkl } : { imdb: HARBOR })
+        ?.episodes?.find((one) => one[0] === season && one[1] === number)?.[2]
+    },
     onKitsu: () =>
       new Set(
         kitsu.all(person).flatMap(({ change, title }) => {
@@ -205,10 +229,14 @@ const stepsOf = (
     const [season, number] = place(id)
     return { ...show, kind: 'episode', season, number } as const
   }
+  /** A title taken out there comes back by the number it had. */
+  const numberOf = (imdb: string, first: number) =>
+    [...site.known.values()].find(({ ids }) => ids?.imdb === imdb)?.simkl ??
+    first
   const harbor = (): SimklItem =>
     site.find({ imdb: HARBOR }) ?? {
       kind: 'shows',
-      simkl: 501,
+      simkl: numberOf(HARBOR, 501),
       ids: { imdb: HARBOR },
       title: 'Quiet Harbor',
       status: 'watching',
@@ -217,7 +245,7 @@ const stepsOf = (
   const movieThere = (): SimklItem =>
     site.find({ imdb: film }) ?? {
       kind: 'movies',
-      simkl: 601,
+      simkl: numberOf(film, 601),
       ids: { imdb: film },
       title: 'Seen',
       status: 'completed',
@@ -234,6 +262,21 @@ const stepsOf = (
     )
   const pausing = (of: string, state: 'paused' | 'left' | null) => () =>
     run(setShowState({ person, show: of, state }))
+  /** She deletes the last play of a title that has another one. */
+  const losesPlay = (kind: 'film' | 'episode') => {
+    const plays = kitsu
+      .all(person)
+      .flatMap((one) =>
+        one.change === 'watched' && one.title.kind === kind && one.at
+          ? [{ title: one.title, at: one.at }]
+          : [],
+      )
+    const [of] = [
+      ...Map.groupBy(plays, ({ title }) => JSON.stringify(title)).values(),
+    ].filter((own) => own.length > 1)
+    const last = of?.toSorted((a, b) => a.at.localeCompare(b.at)).at(-1)
+    if (last) kitsu.losesPlay(person, last.title, last.at)
+  }
   const without = (item: SimklItem, season: number, number: number) =>
     (item.episodes ?? []).filter(([s, n]) => s !== season || n !== number)
   return {
@@ -308,6 +351,26 @@ const stepsOf = (
     'Simkl: sees the film': () => {
       site.put({ ...movieThere(), status: 'completed', watchedAt: now() })
     },
+    'Simkl: sees the film on no day': () => {
+      site.put({ ...movieThere(), status: 'completed', watchedAt: null })
+    },
+    // In one go, so its episodes have no day of their own.
+    'Simkl: finishes the show': () => {
+      const day = now()
+      site.put({
+        ...harbor(),
+        status: 'completed',
+        watchedAt: day,
+        episodes: [
+          [1, 1, day],
+          [1, 2, day],
+          [2, 1, day],
+          ...(harbor().episodes ?? [])
+            .filter(([season]) => season === UNKNOWN[0])
+            .map(([season, n]) => [season, n, day] as [number, number, string]),
+        ],
+      })
+    },
     'Simkl: rates the film': () => {
       const item = site.find({ imdb: film })
       if (!item) site.put(movieThere())
@@ -315,7 +378,11 @@ const stepsOf = (
     },
     'Simkl: lists the film': () => {
       if (!site.find({ imdb: film }))
-        site.put({ ...movieThere(), status: 'plantowatch' })
+        site.put({ ...movieThere(), status: 'plantowatch', addedAt: now() })
+    },
+    'Simkl: takes the film back to her list': () => {
+      const item = site.find({ imdb: film })
+      if (item) site.put({ ...item, status: 'plantowatch', addedAt: now() })
     },
     'Simkl: takes the film out': () => {
       const item = site.find({ imdb: film })
@@ -344,6 +411,8 @@ const stepsOf = (
       kitsu.does(person, { change: 'watched', title: movie, at: now() }),
     'Kitsu: unsees the film': () =>
       kitsu.does(person, { change: 'unwatched', title: movie }),
+    'Kitsu: loses a play of the film': () => losesPlay('film'),
+    'Kitsu: loses a play of an episode': () => losesPlay('episode'),
     'Kitsu: rates the film': () =>
       kitsu.does(person, {
         change: 'rated',
@@ -426,7 +495,17 @@ test('an episode that Simkl answers under a title nobody can place stays here', 
 
 const STEPS = 10
 
-test.each(Array.from({ length: 21 }, (_, seed) => seed))(
+// Of the first 200, each of the first three lines fails without one thing: the look at Simkl before a whole title leaves in a
+// sync, the same in an undo, and the rule that a new date alone is no edit of hers. A change of the steps changes what each
+// seed does: choose them again.
+const SEEDS = [
+  [32, 33, 41, 43, 48],
+  [9, 11, 49, 66],
+  [29, 31, 39, 44],
+  [0, 5],
+].flat()
+
+test.each(SEEDS)(
   'nothing leaves that nobody took out (seed %i)',
   async (seed) => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -435,13 +514,41 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
       vi.setSystemTime(Date.now() + minutes * 60_000)
     const random = randomOf(seed)
     const ranged = seed % 2 === 0
-    const both = await bothServices(useAnime(), ranged, seed % 4 < 2)
+    // What each one starts with: a second service that is only read, with some
+    // plays of a title, or watches of no day on Simkl.
+    const shape = (['', 'plays', 'undated', '', 'plays'] as const)[seed % 5]
+    const both = await bothServices(
+      useAnime(),
+      ranged,
+      seed % 4 < 2,
+      shape === 'plays',
+    )
     const { site, fails, meanwhile, sync, undo, summary } = both
-    const { here, there, onKitsu } = both
+    const { here, there, onKitsu, valueThere } = both
     if (seed % 3 > 0) site.put(both.anime)
     // Without it, Simkl answers with a title nobody can place.
     if (seed % 6 > 0) site.known.set(both.anime.simkl, both.anime)
     const steps = stepsOf(both, random)
+    if (shape === 'plays')
+      for (const day of ['2026-09-01', '2026-09-15', '2026-10-02'])
+        for (const title of [
+          { kind: 'film', ids: { imdb: film } } as const,
+          {
+            kind: 'episode',
+            ids: { imdb: HARBOR },
+            season: 1,
+            number: 1,
+          } as const,
+        ])
+          both.kitsu.does(person, {
+            change: 'watched',
+            title,
+            at: `${day}T20:00:00Z`,
+          })
+    if (shape === 'undated') {
+      void steps['Simkl: finishes the show']!()
+      void steps['Simkl: sees the film on no day']!()
+    }
     const listed = seed % 3 === 1
     // One that starts with the show in her list is likely to take it out.
     const names = [
@@ -451,6 +558,22 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
             i % 2 ? 'unlists the show' : 'lists the show',
           )
         : []),
+      ...(shape === 'plays'
+        ? Array.from({ length: 6 }, () => [
+            'Kitsu: loses a play of the film',
+            'Kitsu: loses a play of an episode',
+            'Simkl: takes the film out',
+            'Simkl: takes the film back to her list',
+            'unmarks an episode',
+          ]).flat()
+        : []),
+      ...(shape === 'undated'
+        ? Array.from({ length: 8 }, () => [
+            'unmarks an episode',
+            'Kitsu: unsees the film',
+            'undo',
+          ]).flat()
+        : []),
     ]
     const onSimkl = names.filter((name) => /^Simkl: (?!takes)/.test(name))
     /** What somebody took out, and nobody put back. */
@@ -459,6 +582,13 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
     const hers = new Set(there())
     if (listed) await steps['lists the show']!()
     await sync(2)
+    /** Older than these tests: an undo takes a watch of hers with no day for one
+     * the Finder sent of the same film or episode. */
+    const isUndated = (fact: string) =>
+      fact === 'film'
+        ? valueThere(fact) === null
+        : HARBOR_EPISODES.some((id) => id === fact) &&
+          site.find({ imdb: HARBOR })?.status === 'completed'
     const log: string[] = []
     const refusals: string[] = []
     for (let i = 0; i < STEPS; i++) {
@@ -471,11 +601,13 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
       const how = fail && fail[Math.floor(random() * 2)]!
       log.push(how ? `${name} (${how})` : name)
       const before = [await here(), there(), onKitsu()] as const
+      let did = true
       try {
         await steps[name]!()
       } catch (error) {
         // The Finder refuses some, such as a film seen twice.
         refusals.push(String(error))
+        did = false
       }
       expect(
         refusals.filter((one) => !/"code":"(?!internal)/.test(one)),
@@ -502,35 +634,56 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
             if (simkl && !had.has(fact)) hers.add(fact)
           }
       }
+      // The Finder goes on showing it while a service has a copy.
+      if (did && name === 'unsees the film')
+        for (const fact of ['film', `nota ${film}`]) {
+          out.add(fact)
+          justOut.add(fact)
+        }
       // What takes a whole title out is where it may cost her something.
       const unlists = name.endsWith('unlists the show')
+      /** What she put on Simkl during it, as she put it. */
+      const put = new Map<string, unknown>()
+      let during: string | undefined
       if (unlists || random() < 0.3) {
-        // A film listed here for the first time goes there with no question
-        // before it, so one she sees there in those seconds is not covered.
-        const may = onSimkl.filter((one) =>
-          unlists
-            ? /episode|rates the show/.test(one)
-            : site.find({ imdb: film }) || !one.includes('film'),
+        const may = onSimkl.filter(
+          (one) => !unlists || /episode|rates the show/.test(one),
         )
-        const during = may[Math.floor(random() * may.length)]!
+        const next = may[Math.floor(random() * may.length)]!
+        during = next
         log.push(`(meanwhile) ${during}`)
         meanwhile.does = () => {
           const had = there()
           // By its date alone it can be told from what the Finder sends.
           later(0.1)
-          void steps[during]!()
+          // Simkl's clock goes a minute on with each of her changes.
+          site.runUntil(Date.now() - 60_000)
+          void steps[next]!()
           for (const fact of there()) {
-            if (had.has(fact)) continue
+            // Watched or rated again, it is as new as one that was not there.
+            const again =
+              (during === 'Simkl: sees the film' && fact === 'film') ||
+              (during === 'Simkl: rates the film' && fact === `nota ${film}`)
+            if (had.has(fact) && !(again && !undoes)) continue
+            if (undoes && isUndated(fact)) continue
             hers.add(fact)
+            put.set(fact, valueThere(fact))
             after[1].add(fact)
-            // At once with its removal, either may win.
-            if (justOut.has(fact)) continue
+            // A whole film stays when she watches it again at once with its
+            // removal. A Nota or an episode goes alone, with no question
+            // before it (#4777), and either may win.
+            if (justOut.has(fact) && (undoes || fact !== 'film')) continue
             out.delete(fact)
             for (const one of heldBy(fact, ranged)) out.delete(one)
             out.delete(entryOf(fact))
           }
         }
       }
+      for (const fact of undoes ? there() : [])
+        if (isUndated(fact)) {
+          hers.delete(fact)
+          out.add(fact)
+        }
       fails.how = how
       const answer = undoes ? await undo() : await sync()
       fails.how = null
@@ -538,6 +691,10 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
       later(10)
       await sync(3)
       const [finder, simkl] = [await here(), there()]
+      // What the Finder sent at once with hers took its place there, and is its
+      // own to undo (#4777).
+      for (const [fact, value] of put)
+        if (!undoes && valueThere(fact) !== value) hers.delete(fact)
       const said = `${log.join(' > ')}: ${JSON.stringify(answer)}`
       const lost = (had: ReadonlySet<string>, has: ReadonlySet<string>) =>
         [...had].filter((fact) => !has.has(fact) && !out.has(fact))
@@ -556,6 +713,16 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
         (fact) => !undoes || hers.has(fact),
       )
       expect({ said, simkl: gone }).toEqual({ said, simkl: [] })
+      // Nor does what is out come back by a step that only takes something out.
+      const takes = /takes|unsees|unmarks|unlists|loses/.test(name) && !during
+      const back = (had: ReadonlySet<string>, has: ReadonlySet<string>) =>
+        [...has].filter((fact) => !had.has(fact))
+      expect({
+        said,
+        // An undo gives back what it took on Simkl, and brings nothing here.
+        finder: takes || (undoes && !during) ? back(before[0], finder) : [],
+        simkl: takes ? back(before[1], simkl) : [],
+      }).toEqual({ said, finder: [], simkl: [] })
       const { undo: record, stopped } = await summary('simkl')
       expect({ said, stopped, record: undoes ? record : null }).toEqual({
         said,

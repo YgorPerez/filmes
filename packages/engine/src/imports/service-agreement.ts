@@ -3,6 +3,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import type {
   LiveService,
+  NumberBase,
   ServiceRead,
   ServiceTitle,
 } from '../sources/connected-service.ts'
@@ -182,7 +183,7 @@ export const second = (at: string) =>
   Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
 
 /** Whether an account dates a value otherwise than it did. */
-const redated = (known: string | null | undefined, at: string | null) =>
+export const redated = (known: string | null | undefined, at: string | null) =>
   known !== undefined &&
   at !== null &&
   (known === null || second(known) !== second(at))
@@ -287,6 +288,20 @@ export function awaitingRead(
   }
 }
 
+/** What these sites number apart: the same number is one film and one show. */
+const APART: ReadonlySet<NumberBase> = new Set<NumberBase>(['tmdb', 'tvdb'])
+
+/** Whether a number is of the same title in both. By the other ones it is,
+ * even an anime film that a service files as a show. */
+export const isNumbered = (
+  base: NumberBase,
+  a: Pick<ServiceTitle, 'kind' | 'ids'>,
+  b: Pick<ServiceTitle, 'kind' | 'ids'>,
+) =>
+  a.ids[base] !== undefined &&
+  a.ids[base] === b.ids[base] &&
+  (!APART.has(base) || (a.kind === 'film') === (b.kind === 'film'))
+
 const removal = { rated: 'unrated', state: 'unlisted', watched: 'unwatched' }
 
 /** Whether the read has what went out by the numbers it went with: the last it
@@ -301,9 +316,8 @@ export function stillThere({ id, numbers }: LiveService, read: ServiceRead) {
         (change === row.field || change === removal[row.field]) &&
         title.number === pending.number &&
         (title.season ?? 1) === (pending.season ?? 1) &&
-        numbers.some(
-          (n) =>
-            pending.ids[n] !== undefined && pending.ids[n] === title.ids[n],
+        numbers.some((n) =>
+          isNumbered(n, { kind: row.kind, ids: pending.ids }, title),
         ),
     )
     return last?.change === row.field
@@ -322,7 +336,10 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
       const shared = numbers.find(
         (n) => pending.ids[n] !== undefined && title.ids[n] !== undefined,
       )
-      return shared !== undefined && title.ids[shared] === pending.ids[shared]
+      return (
+        shared !== undefined &&
+        isNumbered(shared, { kind: row.kind, ids: pending.ids }, title)
+      )
     }
     if (read.complete?.some(matches)) return true
     const changes = read.changes.filter((change) => matches(change.title))
@@ -341,6 +358,49 @@ export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
         title.number === pending.number &&
         title.season === pending.season,
     )
+  }
+}
+
+/** Whether an account that is to lose a value has it from after its removal.
+ * Any other new date says nothing: she may have deleted a later play or put a
+ * day right, and a service dates by itself what had no date or what we wrote. */
+const datedAfter = (
+  row: Agreement,
+  service: ServiceId,
+  { kind, field, value, at }: Observation,
+) =>
+  row.value === null &&
+  value !== null &&
+  field !== 'state' &&
+  at !== null &&
+  at.length > 10 &&
+  Date.parse(at) > row.instant &&
+  row.observed[service] === value &&
+  // Episodes marked in one go get theirs once another one is watched.
+  (kind === 'film' || row.dates?.[service] != null) &&
+  row.awaiting?.[service] === undefined &&
+  redated(row.dates?.[service], at) &&
+  !isOurs(row, service, { value, at })
+
+/** The row once she put a value on an account while its removal was on the way
+ * there, at `now`. */
+export function putAgain(
+  row: Agreement,
+  service: ServiceId,
+  { value, at }: Told,
+  now: number,
+): Agreement {
+  const { byItself: _byItself, held: _held, ...rest } = row
+  const { [service]: _read, ...awaiting } = row.awaiting ?? {}
+  return {
+    ...rest,
+    value,
+    at,
+    origin: service,
+    instant: now,
+    ...observing(row, service, { value, at }),
+    awaiting,
+    pending: true,
   }
 }
 
@@ -430,20 +490,25 @@ export function compare(
       old.observed[origin] === change.value &&
       old.dates?.[origin] != null &&
       redated(old.dates[origin], change.at)
-    let again = anew
+    const given =
+      origin !== 'finder' &&
+      saved !== undefined &&
+      datedAfter(saved, origin, change)
+    let again = anew || given
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
       const same = change.value === (old.observed[origin] ?? null)
       // She may rate or watch it again as it was before the write. The
       // date we sent with that value ourselves may be later than now.
       again =
-        same &&
-        change.field !== 'state' &&
-        change.at !== null &&
-        redated(old.dates?.[origin], change.at) &&
-        !(origin !== 'finder' && isOurs(saved, origin, change)) &&
-        change.at.length > 10 &&
-        Date.parse(change.at) > Math.max(last, old.instant)
+        given ||
+        (same &&
+          change.field !== 'state' &&
+          change.at !== null &&
+          redated(old.dates?.[origin], change.at) &&
+          !(origin !== 'finder' && isOurs(saved, origin, change)) &&
+          change.at.length > 10 &&
+          Date.parse(change.at) > Math.max(last, old.instant))
       if (same && !again) {
         // Without news of the title the attempt stays, and is sent again. A
         // read after its last chance to land would have told of it.
@@ -494,6 +559,7 @@ export function compare(
       change.field === 'watched' &&
       change.value === 'watched' &&
       (anew ||
+        given ||
         old?.observed[origin] === null ||
         (attempt !== undefined && old?.observed[origin] === undefined)) &&
       pending === undefined

@@ -275,6 +275,13 @@ export class FakeService implements LiveService {
     for (const change of changes) account.apply(change)
   }
 
+  /** She deletes one of the plays she has of a title there. */
+  losesPlay(person: string, title: ServiceTitle, at: string) {
+    const change = { change: 'watched', title, at } as const
+    const { list, log } = this.accountOf(person)
+    if (list.delete(placeOf(change))) log.push({ change: 'unwatched', title })
+  }
+
   /** Her list there goes at once, by accident or not. */
   empties(person: string) {
     const account = this.accountOf(person)
