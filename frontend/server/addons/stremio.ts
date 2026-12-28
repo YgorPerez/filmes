@@ -46,6 +46,8 @@ export type Stream = {
   unstatedAudio?: true
   /** Once ranked: nothing of the Casa or the device plays it here. */
   unplayable?: true
+  /** Whether this file's route offers link conversion, independent of the playing one. */
+  converts?: boolean
   /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
    * set for a title that says nothing (#3662). */
   saysMulti?: boolean

@@ -446,6 +446,7 @@ internal fun raceCandidates(
     return List(details.length()) { details.optJSONObject(it) }.filterNotNull().filter { d ->
         val file = d.optString("fileId")
         val next = d.optInt("next")
+        !d.optBoolean("unplayable") &&
         file.isNotBlank() && file != failedFile && file !in excluded && next != failed && next in choices &&
             (cap <= 0 || d.optInt("resolution") <= cap) &&
             (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted) ||

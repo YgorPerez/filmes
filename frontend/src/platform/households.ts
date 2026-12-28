@@ -4307,6 +4307,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail
 

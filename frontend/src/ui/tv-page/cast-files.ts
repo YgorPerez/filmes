@@ -44,7 +44,7 @@ export function castSources(
     // The picked file's container is checked again before opening.
     return (
       castPlays({ converts }, detail) !== 'convert' ||
-      (!converts.never && !!converts.download)
+      offersConversion(file, detail)
     )
   })
   const heights = new Set<number>()
@@ -113,13 +113,15 @@ export function sameFile(file: Found, detail: Found['detail']) {
   )
 }
 
+/** Older servers only describe the current link. */
+function offersConversion(file: Found, detail: SourceDetail) {
+  return detail.converts ?? (!file.converts.never && !!file.converts.download)
+}
+
 function alternatives(file: Found, detail: SourceDetail) {
   const { audio, assumedAudio, ambiguousAudio } = detail
   if (!audio || assumedAudio || sameFile(file, detail)) return []
-  if (
-    (audio.length > 1 || ambiguousAudio) &&
-    (file.converts.never || !file.converts.download)
-  )
+  if ((audio.length > 1 || ambiguousAudio) && !offersConversion(file, detail))
     return []
   return audio
 }
