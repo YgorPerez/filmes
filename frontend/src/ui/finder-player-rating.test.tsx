@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ratingAtStart } from './opening-rating'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import FinderPlayer from './finder-player'
 import { OpeningRating } from './finder-player-panel'
+import { profile, storyPlayer } from './player.fixture'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -98,3 +100,45 @@ it('dismisses the card when a source replaces the one on screen', () => {
   later(400)
   expect(screen.queryByText('12')).toBeNull()
 })
+
+it.each([false, true])(
+  'never comes over the film while another file she picked is tried (picked: %s)',
+  (picked) => {
+    const pick = {
+      kind: 'quality',
+      told: { changing: true, notice: 'Mudando para 720p…' },
+    } as const
+    const shown = (changing: boolean) => (
+      <FinderPlayer
+        film="tt9000101"
+        player={{ ...storyPlayer, pick: changing ? pick : undefined }}
+        wait={{
+          cut: undefined,
+          setCut: () => undefined,
+          panel: undefined,
+          show: () => undefined,
+          over: () => undefined,
+          leave: () => undefined,
+        }}
+        source={{ url: 'https://link.example/film.mp4', next: 1, sources: [1] }}
+        profile={profile}
+        details={{ title: 'Maré', brazilianRating: '14' }}
+      />
+    )
+    render(shown(picked))
+    const video = document.querySelector('video')!
+    Object.defineProperties(video, {
+      readyState: { value: 4 },
+      paused: { value: false },
+      currentTime: { value: 1, writable: true },
+    })
+    for (const heard of ['loadedmetadata', 'loadeddata', 'play', 'playing'])
+      fireEvent(video, new Event(heard))
+    let seen = false
+    for (let second = 0; second < 20; second++) {
+      later(1000)
+      seen ||= screen.queryByText('14') !== null
+    }
+    expect(seen).toBe(!picked)
+  },
+)
