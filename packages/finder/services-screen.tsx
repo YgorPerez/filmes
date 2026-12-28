@@ -2,10 +2,18 @@
 // as her own Conta. A service with a page of its own is connected on the site, which opens signed in and leads back here; one that
 // takes her password has the fields here, which forget it as they send it.
 import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AppState, View } from 'react-native'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { AccessibilityInfo, AppState, Platform, View } from 'react-native'
 import { Choice, Credential } from './access'
 import { shortDateTime as at } from './dates'
+import type { ViewNode } from './native-refs'
 import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import type { PersonalClient } from './personal'
@@ -20,6 +28,7 @@ import {
   serviceErrorOf,
   SERVICES_WORDS as COPY,
   shownServices,
+  takesFile,
   waitingWords,
   type AppServiceError,
   type AppServices,
@@ -73,8 +82,11 @@ type Said = { service: ServiceId } & (
 )
 
 type Links = {
-  /** The page of a service on the site, or of Importar for null. */
-  openSite: (service: ServiceId | null) => Promise<void>
+  /** The page of a service on the site. */
+  openSite: (service: ServiceId) => Promise<void>
+  /** Importar, for the file of MyAnimeList; `have`: she has it already, and its
+   * site stays closed (#5146). */
+  importList: (have: boolean) => void
   openUrl: (url: string) => void
   openTitle: (title: string, show: boolean) => void
   find: (name: string) => void
@@ -289,26 +301,29 @@ function Panel({
         </Connected>
       )}
       {remains && (
-        <>
-          <Told>
-            {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
-          </Told>
-          <Choice
-            disabled={busy}
-            onPress={() => act({ action: 'desconectar' })}
-          >
-            <Text>{way === 'write' ? COPY.eraseWrite : COPY.erase(name)}</Text>
-          </Choice>
-        </>
+        <Told>
+          {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+        </Told>
       )}
       {!connected && !child && isConnectable(service) && way !== 'file' && (
         <>
           <Text className="text-body-m">{COPY.offer(service)}</Text>
-          <Connect {...connecting} label={COPY.connect(name)} />
+          <Connect
+            {...connecting}
+            label={COPY.connect(name)}
+            // Its file waits for the connection, so this is the first button.
+            lead={way === 'write'}
+          />
         </>
       )}
-      {way !== 'both' && !child && (
-        <FileWay view={view} open={() => links.openSite(null)} />
+      {/* After the way to connect again (#5146). */}
+      {remains && (
+        <Choice disabled={busy} onPress={() => act({ action: 'desconectar' })}>
+          <Text>{way === 'write' ? COPY.eraseWrite : COPY.erase(name)}</Text>
+        </Choice>
+      )}
+      {takesFile(view) && !child && (
+        <FileWay view={view} open={links.importList} />
       )}
       {waiting.length > 0 && (
         <Waiting view={view} busy={busy} act={act} links={links} />
@@ -635,11 +650,11 @@ function Undo({
 /** A button that opens the browser, and says when it could not. */
 function OpensSite({
   words,
-  label,
+  primary,
   open,
 }: {
   words: string
-  label?: string
+  primary: boolean
   open: () => Promise<void>
 }) {
   const [failed, setFailed] = useState(false)
@@ -653,11 +668,7 @@ function OpensSite({
   }
   return (
     <>
-      <Choice
-        disabled={opening}
-        accessibilityLabel={label}
-        onPress={() => void press()}
-      >
+      <Choice primary={primary} disabled={opening} onPress={() => void press()}>
         <Text>{words}</Text>
       </Choice>
       {failed && <Told alert>{APP.page.failed}</Told>}
@@ -674,9 +685,12 @@ function Connect({
   front,
   links,
   refused,
+  lead = false,
 }: {
   view: AppServiceView
   label: string
+  /** Closed, it is a button in place of a row (#5146). */
+  lead?: boolean
   busy: boolean
   run: Run
   front: boolean
@@ -685,13 +699,25 @@ function Connect({
   refused: AppServiceError | undefined
 }) {
   const [open, setOpen] = useState(false)
+  const place = useRef<ViewNode>(null)
+  useEffect(() => {
+    if (lead && open && place.current) landOn(place.current)
+  }, [lead, open])
   const name = SERVICE_NAMES[service]
+  if (lead && !open)
+    return (
+      <Choice primary onPress={() => setOpen(true)}>
+        <Text>{label}</Text>
+      </Choice>
+    )
   return (
     <>
-      <ListRow title={label} expanded={open} onPress={() => setOpen(!open)} />
+      {!lead && (
+        <ListRow title={label} expanded={open} onPress={() => setOpen(!open)} />
+      )}
       {open && (
         <View className="gap-3">
-          <ConsentWords service={service} />
+          <ConsentWords service={service} place={lead ? place : undefined} />
           {login === 'password' ? (
             front && (
               <Password
@@ -704,7 +730,11 @@ function Connect({
             )
           ) : (
             <>
-              <OpensSite words={label} open={() => links.openSite(service)} />
+              <OpensSite
+                words={label}
+                primary={lead}
+                open={() => links.openSite(service)}
+              />
               <Text className="text-caption text-fg-2">
                 {APP.page.after(name)}
               </Text>
@@ -716,11 +746,32 @@ function Connect({
   )
 }
 
-export function ConsentWords({ service }: { service: ServiceId }) {
+/** The button she pressed gave its place to what `node` begins (#5146): the
+ * keyboard and TalkBack go there, and not to the top of the page. */
+function landOn(node: ViewNode) {
+  if (Platform.OS === 'web') return node.focus()
+  node.requestTVFocus()
+  AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
+}
+
+export function ConsentWords({
+  service,
+  place,
+}: {
+  service: ServiceId
+  /** Its first line, which then takes the focus. */
+  place?: Ref<ViewNode> | undefined
+}) {
   if (!isConnectable(service)) return null
-  return CONSENTS[service].does.map(({ title, items }) => (
+  return CONSENTS[service].does.map(({ title, items }, index) => (
     <View key={title} className="gap-1">
-      <Text className="text-title-s">{title}</Text>
+      {place && index === 0 ? (
+        <View ref={place} accessible focusable accessibilityRole="header">
+          <Text className="text-title-s">{title}</Text>
+        </View>
+      ) : (
+        <Text className="text-title-s">{title}</Text>
+      )}
       {items.map((item) => (
         <Text key={item} className="text-body-m">
           {`• ${item}`}
@@ -808,11 +859,11 @@ function Password({
 /** The file of her list there: the only way in from a service the Finder does
  * not read. */
 function FileWay({
-  view: { service, way },
+  view: { service, way, sends },
   open,
 }: {
   view: AppServiceView
-  open: () => Promise<void>
+  open: Links['importList']
 }) {
   const name = SERVICE_NAMES[service]
   return (
@@ -820,12 +871,17 @@ function FileWay({
       <Text className="text-body-m">
         {way === 'write' ? COPY.oneWay(name) : COPY.file.text(name)}
       </Text>
-      <OpensSite
-        words={COPY.file.link}
-        label={COPY.file.linkLabel(name)}
-        open={open}
-      />
-      <Text className="text-caption text-fg-2">{APP.file}</Text>
+      <Choice
+        primary={sends?.needsFile === true}
+        accessibilityLabel={COPY.file.linkLabel(name)}
+        onPress={() => open(false)}
+      >
+        <Text>{COPY.file.link}</Text>
+      </Choice>
+      <Text className="text-caption text-fg-2">{COPY.file.how(name)}</Text>
+      <Choice quiet onPress={() => open(true)}>
+        <Text>{COPY.file.have}</Text>
+      </Choice>
     </>
   )
 }

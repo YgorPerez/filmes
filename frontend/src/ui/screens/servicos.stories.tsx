@@ -265,6 +265,11 @@ export const ConsentMyAnimeList: Story = {
   },
 }
 
+/** The same as she finds it: the first button connects (#5146). */
+export const OfferMyAnimeList: Story = {
+  args: { page: open([{ ...NONE, service: 'myanimelist', way: 'write' }]) },
+}
+
 /** Connected, and nothing goes before a file of her list. */
 export const NeedsFile: Story = {
   args: {

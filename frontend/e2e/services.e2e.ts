@@ -176,10 +176,21 @@ test(
     const file = page.getByRole('link', {
       name: 'Importar o arquivo do MyAnimeList',
     })
+    // Its export page opens in another tab, and this one waits for the file.
+    await page
+      .context()
+      .route('https://myanimelist.net/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: 'Export' }),
+      )
+    await reactHydrated(file)
+    const opened = page.waitForEvent('popup')
     await file.click()
-    await expect(page.getByLabel('Lista de anime')).toBeAttached()
-    await expect(
-      page.getByRole('heading', { name: 'MyAnimeList, Kitsu e AniList' }),
-    ).toBeInViewport()
+    const there = await opened
+    await expect(there).toHaveURL('https://myanimelist.net/panel.php?go=export')
+    await there.close()
+    await expect(page).toHaveURL('/meu-gosto/importar?fonte=myanimelist')
+    await expect(page.getByText('Escolher o arquivo')).toBeInViewport()
+    await expect(page.getByLabel('Arquivo do MyAnimeList')).toBeAttached()
+    await snap(page, info, 'mal-esperando-arquivo')
   },
 )
