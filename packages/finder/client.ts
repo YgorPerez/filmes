@@ -497,14 +497,23 @@ function readPlaybackTerms(value: unknown): PlaybackTerms | undefined {
  * the TV and the phone move on alone once the Dono confirms in the browser.
  * Two questions at once could spend the grant on one and lose it on the
  * other, so a check while one is out is dropped. `moved` gets the Casa, or a
- * fresh challenge when the code expired. */
+ * fresh challenge when the code expired. `awake` keeps the screen on while
+ * the code shows (#4635): a screensaver pauses the app, and a paused app
+ * never collects the grant. It turns off once, when the screen changes. */
 export function pairingWatch(
   pair: Pairing,
   resume: (pair: Pairing) => Promise<Home>,
   moved: (next: Home) => void,
+  awake: (on: boolean) => void,
 ) {
   let asking = false
   let stopped = false
+  awake(true)
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    awake(false)
+  }
   return {
     async check() {
       if (asking || stopped) return
@@ -512,7 +521,7 @@ export function pairingWatch(
       try {
         const next = await resume(pair)
         if (!stopped && next !== pair) {
-          stopped = true
+          stop()
           moved(next)
         }
       } catch {
@@ -521,9 +530,7 @@ export function pairingWatch(
         asking = false
       }
     },
-    stop() {
-      stopped = true
-    },
+    stop,
   }
 }
 

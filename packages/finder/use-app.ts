@@ -742,20 +742,25 @@ export function useApp() {
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
     if (screen.kind !== 'pair') return
-    const watch = pairingWatch(screen, client.resume, (next) => {
-      if (!device.television && next.kind === 'profiles')
-        void open((current) => launchPhone(current, next, target), {
-          shelves: true,
-        })
-      else {
-        // A new code keeps the way back of the one that ran out.
-        const shown =
-          next.kind === 'pair'
-            ? { ...next, back: screen.back }
-            : lastHome.passed(next)
-        setScreen((current) => (current === screen ? shown : current))
-      }
-    })
+    const watch = pairingWatch(
+      screen,
+      client.resume,
+      (next) => {
+        if (!device.television && next.kind === 'profiles')
+          void open((current) => launchPhone(current, next, target), {
+            shelves: true,
+          })
+        else {
+          // A new code keeps the way back of the one that ran out.
+          const shown =
+            next.kind === 'pair'
+              ? { ...next, back: screen.back }
+              : lastHome.passed(next)
+          setScreen((current) => (current === screen ? shown : current))
+        }
+      },
+      device.keepAwake,
+    )
     // A QR she comes back to may have ended meanwhile (#3039).
     void watch.check()
     const timer = setInterval(() => void watch.check(), 5000)
