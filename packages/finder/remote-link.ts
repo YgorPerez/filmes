@@ -18,7 +18,21 @@ import { isTvCode } from './tv-code.ts'
 // when either side comes back. The one connection is the native socket, or
 // the page's; here is only what to say on it.
 
-export type RemoteTv = { id: string; name: string }
+export type RemoteTv = {
+  id: string
+  name: string
+  /** Marks of where it is on the house's network (#4924). */
+  near?: readonly string[]
+}
+/** A TV this phone opens Finder on (#4924), from asking for the code on. */
+type TvCall = {
+  /** For the link that opens it. */
+  code?: string
+  /** The TV that gave the code back. */
+  opened?: RemoteTv
+  /** Another Casa's TV gave it back, or one that removed this phone. */
+  refused?: 'household' | 'forgotten'
+}
 export type RemoteLinkState = {
   /** The open TVs that remember this phone; none while not connected. */
   tvs?: readonly RemoteTv[]
@@ -38,6 +52,8 @@ export type RemoteLinkState = {
   answer?: { answer: TitleAnswer }
   /** Its last word that a title it played goes on here (#3767). */
   here?: object
+  /** None while it opens no TV, and once the connection falls. */
+  call?: TvCall
   /** What the last code or connection came to, for the person to read. */
   notice?: string
 }
@@ -164,8 +180,10 @@ export function remoteLink(
   function listed(tvs: readonly RemoteTv[]) {
     const here = (id?: string) => tvs.find((tv) => tv.id === id)
     const tv = here(state.tv?.id)
-    if (state.tv && !tv) set({ tvs, lost: state.tv, notice: state.notice })
-    else set({ ...state, tvs, tv })
+    if (state.tv && !tv) {
+      const { tv: lost, notice, call } = state
+      set({ tvs, lost, notice, call })
+    } else set({ ...state, tvs, tv })
     if (wanted !== undefined && !state.tv && here(wanted))
       wire.send({ type: 'control', id: wanted })
   }
@@ -228,6 +246,21 @@ export function remoteLink(
       wanted = tv.id
       set({ ...state, lost: tv, notice: undefined })
     },
+    /** Asks for the code that opens Finder on a TV (#4924). `tv`: the one it
+     * is, as an earlier code told. False while not connected. */
+    call: (tv?: string) => {
+      if (!connected) return false
+      set({ ...state, call: {} })
+      wire.send({ type: 'call', ...(tv !== undefined && { tv }) })
+      return true
+    },
+    /** The call is over: its code opens nothing from here on. */
+    hangUp: () => {
+      if (!state.call) return
+      const { opened, refused } = state.call
+      set({ ...state, call: undefined })
+      if (!opened && !refused) wire.send({ type: 'hangUp' })
+    },
     /** Stops controlling, still remembered. The TV ends what it plays with
      * her profile, which a connection that only falls leaves on. */
     release() {
@@ -264,7 +297,20 @@ export function remoteLink(
             tvs: state.tvs,
             tv: { id: frame.tv, name: frame.name },
             accepts: frame.accepts,
+            call: state.call,
           })
+        case 'call':
+          // One given up before the code came is not a call any more.
+          if (state.call) set({ ...state, call: { code: frame.code } })
+          return
+        case 'called': {
+          const { tv: id, name } = frame
+          if (state.call) set({ ...state, call: { opened: { id, name } } })
+          return
+        }
+        case 'uncalled':
+          if (state.call) set({ ...state, call: { refused: frame.reason } })
+          return
         case 'screen':
           if (state.tv) set({ ...state, screen: frame })
           return

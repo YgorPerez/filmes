@@ -102,6 +102,15 @@ An app can send keys only to its own windows, so outside Finder the phone speaks
 - **Not asked for.** The phone leaves out the protocol's text feature, which would tell it the app in front, because some TVs then offer the phone's keyboard over what is on.
 - **Permission.** With target SDK 36 the local network needs only `INTERNET`. Android 17 requires `ACCESS_LOCAL_NETWORK` from apps that target 37, and an app that targets less must not ask. A test in `app-config.test.ts` fails when the target gets there: ask then, on the tap that starts the setup.
 
+### Opening Finder on the TV (#4924, spec #4916, Owner decision of 2026-12-28)
+
+Ver na TV on the phone also opens Finder on an Android TV where it is closed, by the same setup, key and pinned certificate as the whole TV. The connection for the link is its own: it asks for the protocol's app-link feature, sends one link and lingers a moment before it closes.
+
+- **The tie is a code, never a name or an address.** The phone asks the server for a call (`call`), sends the TV a link with its code, and the TV's Finder gives the code back on its own socket (`called`). Only then does the server say which TV of the Casa it is, and the phone keeps its setup under that id. A code has 128 random bits, lives 60 seconds in memory, works once and belongs to one connection of one remembered phone. A TV of another Casa that returns it spends it and learns nothing; the phone hears only that. `tv-calls.ts` has the codes and knows neither phone nor app, so any remote of the live socket can use them (#4937).
+- **The link.** `https://finder.temestudo.cloud/abrir-na-tv#code`, verified, so Android opens the official Finder without asking, even beside a debug install. The code is in the fragment, which reaches no server; a TV without the app gets the guide. An install with another id uses a scheme equal to its id, so a debug phone opens a debug TV. `TvCallActivity` takes the link, apart from `MainActivity`: a new intent there would close the player over it. Any app of the TV can open the link, but a code it invents matches no call.
+- **The same TV is not listed twice.** An open TV says `near`: a mark of the Casa and each of its addresses, cut to 64 bits. The phone makes the same marks for what NSD finds. They only hide a row, since an address can be guessed from its mark; nothing is ever sent because of one.
+- **A title can wait.** `wait` in a `title` lets a TV that names it in `accepts` hold the title while nobody is chosen. The native `LiveHost` holds it, because the pages may still be loading. The TV answers `waiting` at once, then `opening`, or `nobody` after two minutes.
+
 Apps from before #3035 keep the older frames: the TV opens a viewing with `host`, each sender asks with `request`, someone approves on the TV, and the approval ends with the viewing, the connection or 30 idle minutes. `host` still requires `target`. A TV on `open` never shows in their `list`, and a browser can no longer ask: the site controls only TVs on `open`. Keep the resolver deployment gate above in place.
 
 ## The page of a TV's browser (#4024, spec #4020, Owner decision of 2026-12-26)

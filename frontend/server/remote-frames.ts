@@ -60,6 +60,7 @@ export const remoteInput = (m: Frame) => inputs.get(m.type)?.(m)
 const ANSWERS: Record<TitleAnswer, true> = {
   opening: true,
   asking: true,
+  waiting: true,
   nobody: true,
   busy: true,
   declined: true,
@@ -71,6 +72,16 @@ export const isTitleAnswer = (answer: unknown): answer is TitleAnswer =>
 export function tvAccepts(value: unknown): TvAccepts[] | undefined {
   if (Array.isArray(value))
     return RECEIVER_ACCEPTS.filter((a) => value.includes(a))
+}
+
+/** The marks of where a TV is on its network (#4924), never an address. */
+export function tvMarks(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return
+  const marks = value.filter(
+    (mark): mark is string =>
+      typeof mark === 'string' && /^[0-9a-f]{16}$/.test(mark),
+  )
+  return marks.length ? marks.slice(0, 8) : undefined
 }
 
 const record = (value: unknown) =>

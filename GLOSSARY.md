@@ -336,6 +336,10 @@ _Evitar_: puxar da TV, transferir para o celular
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google
 
+**Chamado da TV** [TV call, `tvCall`; na TV, `called`]:
+O pedido do celular para o Finder abrir numa TV em que ele está fechado. Leva um código do servidor que vale uma vez e por 60 segundos. O Finder da TV devolve o código, e só isso diz ao celular qual TV da Casa ele abriu [tie, `tie`]: nunca o nome (#4924).
+_Evitar_: convite (é o de Conectar celular), pareamento
+
 **QR do Finder** [Finder QR, `FinderQr`]:
 Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`tv`), o de Conectar celular (`control`), o da autorização de administração (`admin`) e o Link da Sessão (`session`). O leitor do app recusa qualquer outro (#3034).
 

@@ -16,8 +16,10 @@ import {
   isTitleAnswer,
   remoteInput,
   tvAccepts,
+  tvMarks,
   tvScreen,
 } from './remote-frames'
+import { CALL_LIFETIME, tvCalls } from './tv-calls'
 
 // Two kinds of TV share this socket (ADR 0014, "Live controls"). An app from
 // before #3035 connects with `host` for one viewing and approves each sender.
@@ -53,6 +55,8 @@ type LiveTv = {
     name: string
     /** What it takes beyond the first remote; an older one does not say. */
     accepts?: TvAccepts[]
+    /** Where it is on the house's network, for a phone on it (#4924). */
+    near?: string[]
     remotes: readonly SavedRemote[]
     /** The last list the TV was told. */
     told?: string
@@ -83,7 +87,7 @@ type LiveRemote = {
   /** What the TVs remember: its device id, or the browser's. */
   id: string
   /** The last list of TVs it was told. */
-  told?: readonly { id: string; name: string }[]
+  told?: readonly { id: string; name: string; near?: string[] }[]
 }
 type Report = { state: Frame; at: number }
 type Controller = {
@@ -102,6 +106,8 @@ const hosts = new Map<string, LiveTv>()
 const controls = new Map<string, Controller>()
 const liveRemotes = new Map<string, LiveRemote>()
 const codes = connectCodes()
+/** Only the connection that asked for one hears of it: it ends with it. */
+const calls = tvCalls<LiveRemote>()
 const attempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
 const send = (peer: Peer, data: Frame) => peer.send(JSON.stringify(data))
 const integer = (v: unknown): v is number =>
@@ -121,6 +127,8 @@ function leave(peer: Peer) {
       leaveTv(tv)
     } else for (const c of tv.controllers.values()) reject(c.peer)
   }
+  const remote = liveRemotes.get(peer.id)
+  if (remote) calls.end(remote)
   liveRemotes.delete(peer.id)
   leaveController(peer)
 }
@@ -530,9 +538,11 @@ async function sendTitle(c: Controller, { film, ...m }: Frame) {
   sendsAnother(c)
   const replaces =
     m.replace === true && c.tv.app?.accepts?.includes('replace') === true
+  const waits = m.wait === true && c.tv.app?.accepts?.includes('wait') === true
   await pass(c, {
     type: 'title',
     ...(replaces && { replace: true }),
+    ...(waits && { wait: true }),
     film,
     ...target,
     ...place(m),
@@ -737,7 +747,7 @@ function tellRemotes(tv: LiveTv) {
   send(tv.peer, { type: 'remotes', remotes })
 }
 
-async function openTv(peer: Peer, household: string, accepts: unknown) {
+async function openTv(peer: Peer, household: string, m: Frame) {
   const saved = await savedRemotes(peer, {})
   if (saved?.household !== household) return reject(peer)
   // It may have closed while the app answered.
@@ -746,7 +756,8 @@ async function openTv(peer: Peer, household: string, accepts: unknown) {
   const { remotes } = saved
   const app: NonNullable<LiveTv['app']> = {
     name: tvName(saved),
-    accepts: tvAccepts(accepts),
+    accepts: tvAccepts(m.accepts),
+    near: tvMarks(m.near),
     page: isPage(peer),
     remotes,
     work: Promise.resolve(),
@@ -776,6 +787,7 @@ function receiveApp(tv: LiveTv, m: Frame) {
     return forget(tv, m.remote)
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
+  if (m.type === 'called') return answerCall(tv, m.code)
   const answer = answers.get(m.type)
   if (answer) return answer(tv, m)
   if (isReport(tv, m)) return publish(tv, m)
@@ -808,7 +820,7 @@ const tvsOf = (remote: LiveRemote) =>
   [...hosts.values()].flatMap(({ id, household, app }) =>
     household === remote.household &&
     app?.remotes.some((r) => r.id === remote.id)
-      ? [{ id, name: app.name }]
+      ? [{ id, name: app.name, near: app.near }]
       : [],
   )
 function tellLiveRemotes(household: string) {
@@ -897,6 +909,28 @@ async function control(remote: LiveRemote, id: unknown) {
   // It closed, or forgot this phone: the list says which are left.
   return tellTvs(remote, true)
 }
+/** The TV a phone opened gave the code back (#4924): that ties the two, and
+ * never a name. It is spent whatever comes of it. Whoever sent it was let in by
+ * Google's own code on that TV's screen, so the TV remembers it as one that
+ * read its QR; one it removed since needs the QR. */
+async function answerCall(tv: LiveTv, code: unknown) {
+  const call = calls.spend(code)
+  if (!call) return dropped('call unknown or old')
+  const { remote } = call
+  if (!(await checkRemote(remote))) return
+  const refuse = (reason: 'household' | 'forgotten') =>
+    send(remote.peer, { type: 'uncalled', reason })
+  if (remote.household !== tv.household) return refuse('household')
+  if (!tv.app?.remotes.some((r) => r.id === remote.id)) {
+    if (call.tv === tv.id) return refuse('forgotten')
+    const remember = { phone: remote.id, person: remote.person }
+    if (!(await changeRemotes(tv, { remember }))) return reject(tv.peer)
+  }
+  // It gave up or left while the app answered.
+  if (!canAttach(remote) || !hosts.has(tv.peer.id)) return
+  send(remote.peer, { type: 'called', tv: tv.id, name: tv.app?.name })
+  attach(remote, tv)
+}
 const canAttach = (remote: LiveRemote) =>
   liveRemotes.get(remote.peer.id) === remote
 function attach(remote: LiveRemote, tv: LiveTv) {
@@ -925,7 +959,7 @@ function attach(remote: LiveRemote, tv: LiveTv) {
   tellRemotes(tv)
 }
 /** What a phone says about itself; the rest goes to the TV it controls. */
-const aboutRemote = new Set<unknown>(['watch', 'claim', 'control'])
+const aboutRemote = new Set<unknown>(['watch', 'claim', 'control', 'call'])
 /** The Pessoa the phone acts as now, its control included. */
 function actAs(remote: LiveRemote, person: unknown) {
   if (typeof person !== 'string') return
@@ -940,6 +974,7 @@ function release(c: Controller) {
   leaveController(c.peer)
 }
 function receiveRemote(remote: LiveRemote, m: Frame) {
+  if (m.type === 'hangUp') return calls.end(remote)
   if (aboutRemote.has(m.type)) return answerRemote(remote, m)
   const c = controls.get(remote.peer.id)
   if (!c) return
@@ -953,6 +988,12 @@ async function answerRemote(remote: LiveRemote, m: Frame) {
   actAs(remote, m.person)
   if (!(await checkRemote(remote))) return
   if (m.type === 'control') return control(remote, m.id)
+  if (m.type === 'call')
+    return send(remote.peer, {
+      type: 'call',
+      code: calls.issue(remote, m.tv),
+      expiresIn: CALL_LIFETIME,
+    })
   if (m.type === 'claim') await claim(remote, m.code)
   if (canAttach(remote)) await tellTvs(remote, true)
 }
@@ -1003,7 +1044,7 @@ function join(peer: Peer, m: Frame) {
   const { household, attendees, person } = m
   if (!householdId(household)) return reject(peer)
   if (m.type === 'host') return host(peer, household, attendees)
-  if (m.type === 'open') return openTv(peer, household, m.accepts)
+  if (m.type === 'open') return openTv(peer, household, m)
   if (typeof person !== 'string') return reject(peer)
   if (m.type === 'watch' || m.type === 'claim')
     return joinRemote(peer, m, household, person)

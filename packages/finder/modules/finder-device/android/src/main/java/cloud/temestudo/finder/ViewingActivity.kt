@@ -1139,6 +1139,8 @@ open class ViewingActivity : Activity() {
                 }
             }
 
+            override fun failed(reason: String) = trace.note("to_tv", reason)
+
             override fun accepted() {
                 elsewhere = true
                 finish()
@@ -2103,8 +2105,7 @@ open class ViewingActivity : Activity() {
         return optionRows(speedPanel(), float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem,
-            tv = tvs?.takeIf { it.open || it.casts }?.let { it::choose },
-            guide = tvs?.takeIf { it.none && !it.casts }?.let { it::guide })
+            tv = tvs?.takeIf { it.open || it.casts || it.none }?.let { it::choose })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */

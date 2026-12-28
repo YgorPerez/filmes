@@ -96,13 +96,21 @@ class HandToTvTest {
     }
 
     private companion object {
+        /** One TV with Finder open. */
+        const val TVS = """{"step":"tvs","open":true,"choices":[{"route":"finder","id":"aabbccdd","label":"TV da sala · Finder"}]}"""
         const val MOVIE = """{"film":"tt9000102","title":"Maré Baixa","household":"home","attendees":["bruno"]}"""
     }
 
     private val told = mutableListOf<JSONObject>()
+    /** When the network is searched, and when that ends (#4924). */
+    private val searches = mutableListOf<String>()
 
     @Before fun pages() {
-        HandToTv.tell = { told += JSONObject(it) }
+        HandToTv.tell = { said ->
+            val frame = JSONObject(said)
+            val what = frame.getString("do")
+            if (what == "search" || what == "searched") searches += what else told += frame
+        }
         ShadowToast.reset()
     }
     @After fun noPages() {
@@ -152,11 +160,18 @@ class HandToTvTest {
         window.decorView.allViews.first { it.contentDescription == "Opções" }.performClick()
         return controls.panel.allViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
     }
-    /** Takes the row, with the film [playing] or paused. */
-    private fun Viewing.send(playing: Boolean = true) {
+    /** Opens the list of Ver na TV. */
+    private fun Viewing.list() {
         options()
-        player().playWhenReady = playing
         window.decorView.allViews.first { it.tag == "menu:Ver na TV" }.performClick()
+        idle()
+    }
+    private fun rows() = question().listView.adapter.let { list -> List(list.count) { list.getItem(it).toString() } }
+    /** Takes the first TV of the list, with the film [playing] or paused. */
+    private fun Viewing.send(playing: Boolean = true) {
+        list()
+        player().playWhenReady = playing
+        shadowOf(question()).clickOnItem(0)
         assertFalse(player().playWhenReady)
         idle()
     }
@@ -166,35 +181,33 @@ class HandToTvTest {
         val viewing = playing()
         assertEquals(listOf("look"), did())
         assertFalse("Ver na TV" in viewing.options())
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         assertTrue("Ver na TV" in viewing.options())
         pages("""{"step":"tvs","open":false}""")
         assertFalse("Ver na TV" in viewing.options())
         val network = viewing.getSystemService(ConnectivityManager::class.java)
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         shadowOf(network).setActiveNetworkInfo(null)
         assertFalse("Ver na TV" in viewing.options())
     }
 
-    @Test fun theGuideIsThereOnlyOnceTheSiteSaysThatNoTvIsOpen() {
+    @Test fun theRowIsThereTooOnceTheSiteSaysThatNoTvIsOpen() {
         val viewing = playing()
-        assertFalse("Finder na sua TV" in viewing.options())
-        pages("""{"step":"tvs","open":false,"none":true}""")
-        assertTrue("Finder na sua TV" in viewing.options())
         assertFalse("Ver na TV" in viewing.options())
-        pages("""{"step":"tvs","open":true,"none":false}""")
-        assertFalse("Finder na sua TV" in viewing.options())
+        pages("""{"step":"tvs","open":false,"none":true}""")
+        // The guide is in the list, beside the TVs of this network where Finder is closed (#4924).
+        assertTrue("Ver na TV" in viewing.options())
         pages("""{"step":"tvs","open":false,"none":false}""")
-        assertFalse("Finder na sua TV" in viewing.options())
+        assertFalse("Ver na TV" in viewing.options())
     }
 
-    /** Takes the row of the guide, with the film playing. */
+    /** Takes the guide, with the film playing. */
     private fun Viewing.guide() {
-        pages("""{"step":"tvs","open":false,"none":true}""")
+        pages("""{"step":"tvs","open":false,"none":true,"choices":[{"route":"guide","label":"Finder na sua TV"}]}""")
         did()
-        options()
+        list()
         player().playWhenReady = true
-        window.decorView.allViews.first { it.tag == "menu:Finder na sua TV" }.performClick()
+        shadowOf(question()).clickOnItem(0)
         assertFalse(player().playWhenReady)
     }
 
@@ -240,6 +253,67 @@ class HandToTvTest {
         idle()
         assertEquals("start", told.single().getString("do"))
         assertEquals("aabbccdd", told.single().getString("id"))
+    }
+
+    @Test fun theNetworkIsSearchedOnlyWhileTheListIsOnTheScreen() {
+        val viewing = playing()
+        pages(TVS)
+        viewing.options()
+        assertEquals(emptyList<String>(), searches)
+        viewing.list()
+        assertEquals(listOf("search"), searches)
+        question().cancel()
+        idle()
+        assertEquals(listOf("search", "searched"), searches)
+        assertTrue(did().none { it == "start" })
+    }
+
+    @Test fun aTvWithFinderClosedEntersTheListAsItIsFoundAndIsPickedByWhatTheNetworkCallsIt() {
+        val viewing = playing()
+        pages(TVS)
+        viewing.list()
+        assertEquals(listOf("TV da sala · Finder"), rows())
+        pages("""{"step":"tvs","open":true,"note":"Procurando…","choices":[
+            {"route":"finder","id":"aabbccdd","label":"TV da sala · Finder"},
+            {"route":"closed","service":"Quarto","label":"Quarto · abrir o Finder"},
+            {"route":"cast","label":"Chromecast pelo Chrome"}]}""")
+        assertEquals(listOf("TV da sala · Finder", "Quarto · abrir o Finder", "Chromecast pelo Chrome"), rows())
+        assertTrue(question().window!!.decorView.allViews.filterIsInstance<TextView>().any { it.text.toString() == "Procurando…" })
+        // It turned out to be one that is open: it is there once, and nothing else moves.
+        pages("""{"step":"tvs","open":true,"choices":[
+            {"route":"finder","id":"aabbccdd","label":"TV da sala · Finder"},
+            {"route":"finder","id":"eeff0011","label":"TV do quarto · Finder"},
+            {"route":"cast","label":"Chromecast pelo Chrome"}]}""")
+        assertEquals(listOf("TV da sala · Finder", "Chromecast pelo Chrome", "TV do quarto · Finder"), rows())
+        pages("""{"step":"tvs","open":true,"choices":[{"route":"closed","service":"Quarto","label":"Quarto · abrir o Finder"}]}""")
+        did()
+        shadowOf(question()).clickOnItem(rows().indexOf("Quarto · abrir o Finder"))
+        idle()
+        assertEquals("Quarto", told.single { it.getString("do") == "start" }.getString("service"))
+        // The search goes on for the setup of the TV she picked.
+        assertEquals(listOf("search"), searches)
+    }
+
+    @Test fun theTvsCodeIsAskedOverThePlayerAndGoesAsSheTypedIt() {
+        val viewing = playing()
+        pages(TVS)
+        viewing.send()
+        did()
+        pages("""{"step":"code","title":"Quarto","text":"Digite o código que está na TV.","wrong":false}""")
+        val field = question().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        assertEquals("Código que está na TV", field.contentDescription)
+        field.setText("12ab c3")
+        question().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals("12ab c3", told.single().getString("code"))
+        did()
+        pages("""{"step":"code","title":"Quarto","text":"Digite o código que está na TV.","wrong":true}""")
+        assertTrue(question().window!!.decorView.allViews.filterIsInstance<TextView>()
+            .any { "O código não confere" in it.text })
+        question().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(listOf("cancel"), did())
+        assertTrue(viewing.player().playWhenReady)
     }
 
     /** Takes Chromecast at 50 seconds, with the film playing. */
@@ -303,7 +377,7 @@ class HandToTvTest {
 
     @Test fun theFilmStopsAtItsPlaceAndThePlayerClosesOnlyOnceTheTvAccepts() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         did()
         viewing.send()
         assertEquals(listOf(42_000), viewing.saved)
@@ -324,7 +398,7 @@ class HandToTvTest {
     @Test fun anEpisodeGoesAsOne() {
         val viewing = playing("""{"film":"tt9050703","household":"home","attendees":["bruno"],
             "episode":{"episode":"tt9050733","season":2,"number":1,"code":"T2E1","title":"Parte 1"}}""")
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         did()
         viewing.send()
         val title = told.single().getJSONObject("title")
@@ -335,7 +409,7 @@ class HandToTvTest {
 
     @Test fun aRefusalLeavesTheFilmPlayingAndSaysWhy() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         viewing.send()
         pages("""{"step":"wait","words":"Esperando TV da sala…","seconds":15}""")
         pages("""{"step":"refused","words":"Na TV, escolha quem vai assistir e tente de novo.","reason":"declined"}""")
@@ -347,7 +421,7 @@ class HandToTvTest {
 
     @Test fun aFilmSheHadPausedStaysPausedAfterARefusal() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         viewing.send(playing = false)
         pages("""{"step":"refused","words":"A TV não aceitou o título.","reason":"declined"}""")
         assertFalse(viewing.player().playWhenReady)
@@ -355,7 +429,7 @@ class HandToTvTest {
 
     @Test fun aTvThatDoesNotAnswerIsGivenUpInTime() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         viewing.send()
         pages("""{"step":"wait","words":"Esperando TV da sala…","seconds":15}""")
         did()
@@ -371,7 +445,7 @@ class HandToTvTest {
 
     @Test fun sheAnswersOverThePlayerOrGivesUp() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         viewing.send()
         did()
         pages("""{"step":"ask","title":"Ver em qual TV?","answers":["TV da sala","TV do quarto"]}""")
@@ -391,7 +465,7 @@ class HandToTvTest {
 
     @Test fun aPlaceThatCouldNotBeKeptSendsNothing() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         did()
         viewing.saves = false
         viewing.player().seekTo(50_000)
@@ -417,7 +491,7 @@ class HandToTvTest {
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102"}""")).get()
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
         idle()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         did()
         viewing.syncs = false
         viewing.player().seekTo(42_000)
@@ -482,7 +556,7 @@ class HandToTvTest {
 
     private fun readyWhileTheTvDecides(): List<Int> {
         val ready = changing()
-        pages("""{"step":"tvs","open":true}""")
+        pages(TVS)
         PlayerEvents.at = 42_000
         // The source opens paused in a test.
         viewing.player().playWhenReady = true

@@ -39,6 +39,7 @@ internal class LiveHost(
     page: (event: String, body: String?) -> Unit = { event, body ->
         FinderHost.reactContext(context)?.emitDeviceEvent(event, body)
     },
+    private val addresses: () -> List<String> = ::ownAddresses,
 ) {
     /** The player on the screen: it takes what the phones send it, and what changes about them. */
     internal interface Viewing {
@@ -53,10 +54,41 @@ internal class LiveHost(
     private val socket by lazy { LiveSocket(this.store, factory, confirm ?: { FinderRequests(LiveSocket.http, this.store).confirmAccess(it) }, ::receive) }
     private val again = Runnable(::connect)
     private var wait = FIRST_WAIT
-    private var shown = false
+    /** Finder is on the screen. */
+    var shown = false
+        private set
     private var viewing: Viewing? = null
     private val remote by lazy { TvRemote(context, { if (open) send(it) }, page) }
     @Volatile private var commanded: Long? = null
+
+    /** Someone is chosen in the app's pages, which are up. */
+    private var chosen = false
+    /** A title a phone sent while no one was (#4924): it starts once someone is, or goes. */
+    private var waiting: JSONObject? = null
+    private val tooLate = Runnable {
+        waiting?.let { answer(it.getString("controller"), "nobody") }
+        waiting = null
+    }
+
+    private fun dropWaiting(): JSONObject? {
+        main.removeCallbacks(tooLate)
+        return waiting.also { waiting = null }
+    }
+
+    /** The code a phone opened Finder here with (#4924), and until when it is worth giving back. */
+    private var call: Pair<String, Long>? = null
+
+    /** A phone's link opened Finder: the server hears its code from this TV, as soon as it listens. */
+    fun called(code: String) {
+        call = code to clock() + CALL_MS
+        if (open) answerCall()
+    }
+
+    private fun answerCall() {
+        val (code, until) = call ?: return
+        call = null
+        if (clock() < until) send(JSONObject().put("type", "called").put("code", code))
+    }
 
     /** The server answered this connection. */
     var open = false
@@ -83,7 +115,9 @@ internal class LiveHost(
         val token = store.deviceToken() ?: return
         open = false
         // A grant starts with its Casa.
-        val hello = JSONObject().put("type", "open").put("household", token.substringBefore('.')).put("accepts", JSONArray(ACCEPTS))
+        val casa = token.substringBefore('.')
+        val hello = JSONObject().put("type", "open").put("household", casa).put("accepts", JSONArray(ACCEPTS))
+        addresses().ifEmpty { null }?.let { all -> hello.put("near", JSONArray(all.map { placeMark(casa, it) })) }
         socket.connect(token, hello.toString())
     }
 
@@ -95,6 +129,8 @@ internal class LiveHost(
 
     private fun left() {
         open = false
+        // The phone that sent it takes the TV as gone, and its film goes on there.
+        dropWaiting()
         remotes = remotes.map { it.copy(connected = false) }
         remote.phones(false)
     }
@@ -102,6 +138,8 @@ internal class LiveHost(
     /** [viewing] is on the screen, and its Presentes watch. */
     fun attach(viewing: Viewing) {
         this.viewing = viewing
+        // Someone started another here.
+        dropWaiting()?.let(::replaced)
         announce()
     }
 
@@ -154,6 +192,11 @@ internal class LiveHost(
 
     /** The pages of the app ask through the bridge: `open` for what is known now, `send` for these three only. */
     fun page(action: String, body: String) {
+        if (action == "chosen") {
+            chosen = body == "yes"
+            if (chosen) dropWaiting()?.let(tell)
+            return
+        }
         if (action == "open") return tell(if (open) phones().put("type", "opened") else JSONObject().put("type", "closed"))
         if (action != "send") return
         val message = JSONObject(body)
@@ -182,9 +225,12 @@ internal class LiveHost(
                 // The server starts a connection with nobody watching.
                 if (viewing != null) announce()
                 remote.phones(remotes.any { it.connected })
+                answerCall()
             }
             "remotes" -> {
                 remotes = Remote.list(frame)
+                // Its phone left, and nobody there waits for it any more.
+                if (waiting?.getString("controller")?.let { id -> remotes.none { it.id == id && it.connected } } == true) dropWaiting()
                 tell(frame)
                 viewing?.receive(frame)
                 remote.phones(remotes.any { it.connected })
@@ -216,7 +262,13 @@ internal class LiveHost(
             "title" -> {
                 commanded = clock()
                 val player = viewing?.takeUnless { it.closing }
-                if (player == null) tell(frame)
+                val waits = frame.remove("wait") == true
+                dropWaiting()?.let { if (it.getString("controller") != frame.getString("controller")) replaced(it) }
+                if (player == null && waits && !chosen) {
+                    waiting = frame
+                    main.postDelayed(tooLate, WAIT_MS)
+                    answer(frame.getString("controller"), "waiting")
+                } else if (player == null) tell(frame)
                 else if (frame.optBoolean("replace")) player.receive(frame)
                 else answer(frame.getString("controller"), "busy")
             }
@@ -227,6 +279,7 @@ internal class LiveHost(
             }
             else -> {
                 commanded = clock()
+                if (frame.getString("type") == "left" && waiting?.getString("controller") == frame.getString("controller")) dropWaiting()
                 viewing?.receive(frame)
             }
         }
@@ -236,14 +289,18 @@ internal class LiveHost(
         /**
          * What this TV takes beyond the first remote (`TV_ACCEPTS`, packages/finder/live.ts). `place`: a title with the
          * place to go on from, which it answers however it comes (#3768). `replace`: a title over whatever the player
-         * has (#4921). `here`: Ver aqui, closing the
+         * has (#4921). `wait`: a title while no one is chosen here (#4924). `here`: Ver aqui, closing the
          * player once the phone shows the title (#3767). The others are the player's panels (#3765).
          */
-        private val ACCEPTS = listOf("place", "replace", "here") + RemotePanels.NAMES
+        private val ACCEPTS = listOf("place", "replace", "wait", "here") + RemotePanels.NAMES
         private const val FIRST_WAIT = 3_000L
         private const val LAST_WAIT = 60_000L
         private const val FRAME_LIMIT = 2_000
         private val NAMES = listOf("sourceNames", "audioNames", "subtitleNames")
+        /** As `CHOOSER_SECONDS` of `hand-to-tv.ts`, which waits a little longer. */
+        private const val WAIT_MS = 2 * 60_000L
+        /** As the server's `CALL_LIFETIME`. */
+        private const val CALL_MS = 60_000L
         const val BUSY_MS = 5 * 60_000L
         @Volatile private var shared: LiveHost? = null
 

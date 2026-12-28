@@ -104,7 +104,12 @@ export type TvTitle = { film: string; position?: number } & (
 )
 /** The sender said yes to replacing whatever the TV has (#4921), only for one
  * that accepts `replace`. It answers this title always. */
-type Replaces = { replace?: true }
+type Replaces = {
+  replace?: true
+  /** With no one chosen there the TV keeps the title until someone is
+   * (#4924), only for one that accepts `wait`. */
+  wait?: true
+}
 export type SentTitle = {
   type: 'title'
   chooser: string
@@ -113,22 +118,32 @@ export type SentTitle = {
   TvTitle
 /** What the TV did with it. `asking`: the phone's profile is not the one
  * chosen there, and the TV asks. `nobody`: no one is chosen on it.
+ * `waiting`: no one is chosen on it, and it keeps the title until someone is
+ * (#4924), only for one sent with `wait`.
  * `declined`: only for a title with its place, whose sender waits to close its
  * own player. */
-export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
+export type TitleAnswer =
+  | 'opening'
+  | 'asking'
+  | 'waiting'
+  | 'nobody'
+  | 'busy'
+  | 'declined'
 
 /** What a TV takes beyond the first remote: it says it as it opens, and a
  * phone hears it as it takes the TV. One from before says nothing.
  * `place`: a title with the place to go on from, started, replaced or with
  * nothing on. The TV answers each one, `opening` once it plays it.
  * `replace`: a title in the place of what it opens, plays or is stuck on
- * (#4921). The others: the panels of its player it answers with
+ * (#4921). `wait`: a title while no one is chosen there, kept for a while
+ * (#4924). The others: the panels of its player it answers with
  * (`remote-panels.ts`).
  * `here`: Ver aqui (#3767), closing its player once another one has the
  * title. */
 export const TV_ACCEPTS = [
   'place',
   'replace',
+  'wait',
   'here',
   'voice',
   'subtitles',
@@ -174,7 +189,16 @@ export const LIVE_CLOSE = {
 
 /** From the TV: open while Finder is on the screen, with no Presentes. */
 export type TvFrame =
-  | { type: 'open'; household: string; accepts?: TvAccepts[] }
+  /** `near`: marks of its addresses on the house's network (#4924), which only
+   * a phone on that network can tell. */
+  | {
+      type: 'open'
+      household: string
+      accepts?: TvAccepts[]
+      near?: string[]
+    }
+  /** A phone opened Finder here with this one-use code (#4924). */
+  | { type: 'called'; code: string }
   /** The player opened for these Presentes, and reports as it always did;
    * with none, it closed. */
   | { type: 'viewing'; attendees: string[] }
@@ -250,6 +274,11 @@ export type TvReply =
  * remember it, `control` takes one of them, `release` gives it up. */
 export type PhoneFrame =
   | { type: 'claim'; household: string; person: string; code: string }
+  /** Asks for a one-use code to open Finder on a TV where it is closed
+   * (#4924). `tv`: the one it opens, as an earlier code told it. */
+  | { type: 'call'; tv?: string }
+  /** It gave up: the code is good for nothing. */
+  | { type: 'hangUp' }
   | { type: 'watch'; household: string; person: string }
   | { type: 'control'; id: string }
   /** Sair do controle: it controls no TV, and stays connected. */
@@ -262,12 +291,19 @@ export type PhoneFrame =
 export type PhoneReply =
   | { type: 'connected'; tv: string; name: string; accepts?: TvAccepts[] }
   | { type: 'refused'; reason: ClaimRefusal }
+  /** For the link that opens the TV. `expiresIn` is in seconds. */
+  | { type: 'call'; code: string; expiresIn: number }
+  /** The TV gave the code back: this is the one that opened, and `connected`
+   * comes next. */
+  | { type: 'called'; tv: string; name: string }
+  /** Another Casa's TV gave it back, or one that removed this phone. */
+  | { type: 'uncalled'; reason: 'household' | 'forgotten' }
   /** `cast`: the site has a receiver of its own for a Chromecast (#4030). An
    * older one does not say it. `replaced`: the last title of this device that
    * gave its place to another (#4921), for the page that sent it. */
   | {
       type: 'tvs'
-      tvs: { id: string; name: string }[]
+      tvs: { id: string; name: string; near?: string[] }[]
       cast?: boolean
       replaced?: TvTitle
     }

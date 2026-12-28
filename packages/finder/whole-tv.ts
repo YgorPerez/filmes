@@ -34,6 +34,28 @@ type Step =
   | 'expired'
   | 'away'
 
+/** An Android TV on this network, by its name there. */
+export type NearTv = {
+  service: string
+  /** The setup this phone has on it: Finder's id of it or, while no code
+   * tied it to one, `NEW_TV` and the service. */
+  tv?: string
+  /** The setup's name. */
+  name?: string
+  /** The mark of its address, as an open TV says its own. */
+  near?: string
+}
+export const NEW_TV = 'new:'
+/** Why this phone finds no TV. */
+export type NearTrouble = 'no-wifi' | 'denied'
+/** `sent`: the TV has the link. */
+export type LaunchStep =
+  | 'sent'
+  | Extract<
+      Connection,
+      'away' | 'no-wifi' | 'unpaired' | 'changed' | 'unsupported'
+    >
+
 export type WholeTvState = {
   setups: readonly RemoteTv[]
   /** The one it is connected to, or tries to be. */
@@ -48,11 +70,18 @@ export type WholeTvState = {
 
 export type WholeTvFrame =
   | { type: 'setups'; tvs: readonly RemoteTv[] }
-  | { type: 'nearby'; tvs: readonly string[] }
+  | {
+      type: 'nearby'
+      tvs: readonly string[]
+      /** The same TVs, for Ver na TV (`open-tv.ts`). */
+      near?: readonly NearTv[]
+      trouble?: NearTrouble
+    }
   | { type: 'setup'; step: Step | 'done' }
   | { type: 'state'; tv: string; state: Connection; on?: boolean }
   | { type: 'volume'; level: number; max: number; muted: boolean }
   | { type: 'lost' }
+  | { type: 'launch'; step: LaunchStep }
 
 /** Google's code as typed, any case and spacing; none while incomplete. */
 export const googleCode = (typed: string) => {
@@ -154,6 +183,9 @@ export function wholeTv(
         }
         case 'lost':
           return lost()
+        // Ver na TV's alone.
+        case 'launch':
+          return
       }
     },
   }

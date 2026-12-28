@@ -224,3 +224,16 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Só a aba que mandou o título substituído avisa, e não as outras do mesmo navegador.
   - No app da TV, um título confirmado de outro perfil sem PIN entra sem pergunta na TV e toca no perfil de quem mandou. Se o perfil tem PIN, a TV pede o PIN, e o que ela tem continua até ele estar certo; recusar não muda nada. Isso troca o #3037 só na substituição confirmada: sem nada na TV, ela ainda pergunta por outro perfil.
   - Um app da TV de antes não troca o que está abrindo. O aparelho de quem manda escolhe "Cancelar" na tela de carregamento dela, ou aperta Voltar quando ela faz outra pergunta, e manda o título quando a TV fica livre; se a TV não diz os botões a ele, espera o primeiro título tocar e o troca. Depois de 60 segundos, desiste.
+- **Ver na TV abre o Finder da TV que está em outro app ou no início.** De 2026-12-28 (#4924, spec #4916). Emenda "Ver na TV reúne o Finder e o Chromecast no player" (#4359).
+  - No app do celular, Ver na TV mostra também as TVs Android da mesma rede com o Finder fechado, como "Sala · abrir o Finder". Um toque abre o Finder lá e o título toca do ponto, no perfil de quem mandou.
+  - Se a TV está em "Quem vai assistir?", o título espera. Ele começa quando alguém é escolhido, e some depois de 2 minutos, quando outro título começa ou quando o celular sai.
+  - A TV mostra um código uma vez por celular. É a mesma configuração do Controle da TV toda (#3145): um código serve aos dois, e "Parar de controlar a TV toda" desfaz os dois.
+  - Depois do código, o celular só fala com a TV que mostrou o mesmo certificado. Uma TV de outra Casa, ou que não responde, não recebe nada.
+  - Se o Finder não abre em 20 segundos, ou não está instalado, o celular diz isso e oferece "Chromecast pelo Chrome". O filme continua no celular até a TV aceitar, e nunca toca nos dois.
+  - A rede só é procurada enquanto a lista está aberta. Por isso a lista abre sempre no celular, mesmo com uma TV só.
+  - **Um Chromecast simples continua pela página do Chrome** (#4030, #4359). Decisão do Dono. O app não fala o protocolo Cast: os termos do Google, que valem para o receptor registrado, proíbem um emissor sem o SDK deles, e perder o registro acabaria também com o Transmitir do Chrome. O SDK do Google Cast não entra no app. No site, quem abre o Finder da TV é o app do celular ou o Motor (#4937).
+  - Do agente:
+    - A TV com o Finder aberto aparece uma vez só. O celular a reconhece pelo código anterior ou pelo lugar dela na rede, que a TV diz ao servidor como uma marca da Casa, e não como endereço. Um app da TV anterior a este ainda aparece duas vezes até o primeiro código.
+    - Quem removeu este celular na TV não é contrariado: a TV só volta com o código dela.
+    - "Finder na sua TV" passou para dentro da lista de Ver na TV no app do celular. No site nada mudou.
+    - "Assistir na TV", na página do título, continua só com as TVs que têm o Finder aberto.
