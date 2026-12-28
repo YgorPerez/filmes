@@ -205,16 +205,19 @@ function picked(
 }
 
 /** The quality she picked on Cast, once its file broke (#4669): its copies,
- * then lower ones, then the nearest above. The ones in the `voice` that played
- * come first, and `failed` are not asked for again. */
+ * then lower ones, then the nearest above. With a `voice` she picked, no other
+ * plays, and `failed` are not asked for again. */
 export type HeldQuality = {
   quality: number
   voice?: string
   failed: readonly string[]
 }
-const holding = ({ quality }: HeldQuality) => ({
+const holding = ({ quality, voice }: HeldQuality) => ({
   exactQuality: quality,
   anyAudio: true,
+  // `audio` says the language of a row marked "só em".
+  marksAudio: true,
+  requestedAudio: voice,
 })
 
 function manualPick(next: number, expectedFile?: string) {
@@ -231,7 +234,6 @@ export function fileSources(
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
   let opened: string[] = [...(held?.failed ?? [])]
-  let voice = held?.voice
   let from = 0
   let tried = 0
   /** With the ones that failed before this list. */
@@ -252,15 +254,6 @@ export function fileSources(
       },
       cancel,
     )
-  /** The next one. With none left in the voice that played, in any other that
-   * may start. */
-  async function following(cancel?: AbortController) {
-    if (!voice) return resolve(undefined, cancel)
-    const answer = await resolve({ requestedAudio: voice }, cancel)
-    if (isRead(answer) || refusalOf(answer).error !== 'no_source') return answer
-    voice = undefined
-    return resolve(undefined, cancel)
-  }
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
@@ -294,7 +287,7 @@ export function fileSources(
     },
     async next(cancel, speculative) {
       if (tried >= MOST) return end(cancel)
-      const answer = await following(cancel)
+      const answer = await resolve(undefined, cancel)
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: all() }
       if (!isRead(answer)) {
         if (speculative) trouble('source', requestFailure(answer))

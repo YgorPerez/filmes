@@ -13,6 +13,9 @@ export type Playback = {
   /** Beside `qualities`: what the play knows of each (#4672). An older
    * receiver says none. */
   qualityProofs?: QualityProof[]
+  /** Beside `qualities`: the one language each is only in, when it is not hers
+   * (#4669), as `só em inglês`; empty when it is. */
+  qualityNotes?: string[]
   sources?: number[]
   /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
   audioNames?: string[]

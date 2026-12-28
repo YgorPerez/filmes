@@ -1,5 +1,6 @@
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import type { TriedCopies } from '@filmes/finder/quality-proof'
+import { onlyIn, onlyInWords, type Asked } from '@filmes/finder/quality-list'
 import {
   castDelivery,
   sourceNumber,
@@ -36,6 +37,7 @@ export function castSources(
   quality: number | undefined,
   blocked: RestrictedFiles,
   tried: TriedCopies,
+  asked: Asked,
 ) {
   const cap = profile.maxResolution
   const source = file.detail.next
@@ -54,9 +56,22 @@ export function castSources(
   const copies = qualityCopies(file, choices, quality, tried)
   const qualities = [...copies.keys()].sort((a, b) => b - a)
   const voices = castVoices(file, choices, profile)
+  const heard = voices.find(({ selected }) => selected)?.language
+  const marks = new Map(
+    qualities.map((height) => {
+      const now = height === quality ? [playingNow(file)] : []
+      return [height, onlyIn(now.concat(copies.get(height)!), asked, heard)]
+    }),
+  )
+  const notes = qualities.map((height) => {
+    const language = marks.get(height)
+    return language ? onlyInWords(language) : ''
+  })
   return {
     choices,
     voices,
+    /** The language each quality is only in, when it is not hers. */
+    marks,
     report: {
       ...voiceReport(voices),
       quality,
@@ -64,6 +79,7 @@ export function castSources(
       qualityProofs: qualities.map((height) =>
         tried.proof(height, copies.get(height)!),
       ),
+      ...(notes.some(Boolean) && { qualityNotes: notes }),
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(
@@ -74,6 +90,13 @@ export function castSources(
     },
   }
 }
+
+/** The file on now, with the languages its converted version has. */
+const playingNow = ({ detail, film }: Found): SourceDetail => ({
+  ...detail,
+  next: detail.next!,
+  audio: film?.voices.languages ?? detail.audio,
+})
 
 /** The copies left of each quality, besides the file on now. One that this
  * play tried stays in Fonte, where she can ask for it again. */
