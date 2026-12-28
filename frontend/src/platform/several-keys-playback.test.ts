@@ -14,7 +14,7 @@ import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
-import { closeFileTracks } from '../../server/file-tracks'
+import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
@@ -1151,13 +1151,29 @@ test('a check of torrents and NZBs through a Chave do Finder of TorBox counts on
   await cleaned(nzbAlone)
 })
 
+async function expectHeader(fileId: string, codec: string) {
+  await vi.waitFor(() =>
+    expect(knownTracks([fileId]).get(fileId)).toMatchObject({
+      source: 'header',
+      video: { codec },
+    }),
+  )
+}
+
 test('a failed first file leaves no automatic request for a file with no playable route', async () => {
   const { site, device, box } = await casa(
     useFixture(),
     ['torbox'],
     [
       ['a', { cached: true, filename: 'a.1080p.x264.mp4' }],
-      ['b', { cached: true, filename: 'b.1080p.x265.mkv' }],
+      [
+        'b',
+        {
+          cached: true,
+          filename: 'b.1080p.x265.mkv',
+          videoCodec: 'V_MPEGH/ISO/HEVC',
+        },
+      ],
     ],
   )
   const failed = { step: true, failedFiles: [idOf('a')] }
@@ -1175,6 +1191,7 @@ test('a failed first file leaves no automatic request for a file with no playabl
   expect(box.log).not.toContain('torrents/createtorrent')
   const manual = { ...limited, manual: true, expectedFile: idOf('b') }
   expect(await site(manual)).toMatchObject({ url: viaTorBox('b') })
+  await expectHeader(idOf('b'), 'hevc')
   expect(await device(failed)).toMatchObject({ url: viaTorBox('b') })
   expect(
     await device({
@@ -1182,6 +1199,37 @@ test('a failed first file leaves no automatic request for a file with no playabl
       capabilities: { video: ['HEVC'], skipUnplayable: true },
     }),
   ).toMatchObject({ url: viaTorBox('b') })
+})
+
+test('an AVC header overrides an x265 label for an HEVC-only device after manual web playback', async () => {
+  const { site, device, box } = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      [
+        'b',
+        {
+          cached: true,
+          filename: 'b.1080p.x265.mkv',
+          videoCodec: 'V_MPEG4/ISO/AVC',
+        },
+      ],
+    ],
+  )
+  const request = {
+    ...stepped,
+    capabilities: { video: ['HEVC'], skipUnplayable: true },
+  }
+  expect(
+    await site({ ...request, manual: true, expectedFile: idOf('b') }),
+  ).toMatchObject({ url: viaTorBox('b') })
+  await expectHeader(idOf('b'), 'h264')
+  const before = box.log.length
+  expect(await device(request)).toMatchObject({
+    status: 404,
+    error: 'no_source',
+  })
+  expect(box.log.slice(before)).not.toContain('torrents/requestdl')
 })
 
 test('a receiver that opens no MKV still gets its conversion, including older TV pages', async () => {
