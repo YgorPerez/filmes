@@ -276,7 +276,8 @@ function Row({
       }
     >
       {films.map((film, i) => (
-        <ShelfItem key={film.id}>
+        // The one that asks for more is seen before it is on screen.
+        <ShelfItem key={film.id} film={i === trigger ? undefined : film}>
           {i === trigger && !done && !failed && (
             <span
               ref={nearEnd}

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within, waitFor } from 'storybook/test'
 import { Poster } from './poster'
 import { CARD_LINK, FinderCard } from './finder-card'
+import { CardMenu } from './card-menu'
 import { ShelfRowSkeleton } from './finder-card-skeleton'
 import { dark, light, SAMPLE_FILMS } from './theme-decorators'
 import { PosterCover, BlankCover } from './film-cover'
@@ -250,6 +251,67 @@ export const ShelfRowFocusShowsTheCard: ShelfRowStory = {
       await expect(card.left).toBeGreaterThanOrEqual(Math.floor(inRow.left))
       await expect(card.right).toBeLessThanOrEqual(Math.ceil(inRow.right))
     })
+  },
+}
+
+const MANY = Array.from({ length: 24 }, (_, i) => ({
+  id: `tt${i}`,
+  title: `Maré ${i + 1}`,
+  // The tallest card is off screen.
+  secondTitle: i === 20 ? 'Tide 21' : undefined,
+  year: 2024,
+}))
+
+/** The cards past the edge are not drawn, and nothing shows it (#4986): the
+ * row is as tall as with all of them, the target of a ⋯ still reaches past its
+ * slot, and a card far along the row takes the focus. */
+export const ShelfRowSkipsWhatIsOffScreen: ShelfRowStory = {
+  parameters: shelfRowMeta.parameters,
+  decorators: shelfRowMeta.decorators,
+  render: () => (
+    // A name of its own: a row opens where the last one of its name stood.
+    <ShelfRow title="Marés">
+      {MANY.map((film) => (
+        <ShelfItem key={film.id} film={film}>
+          <CardMenu film={film} row="shelf" href={`#${film.id}`}>
+            <a
+              href={`#${film.id}`}
+              aria-label={film.title}
+              className={CARD_LINK}
+            >
+              <FinderCard menu film={film} />
+            </a>
+          </CardMenu>
+        </ShelfItem>
+      ))}
+    </ShelfRow>
+  ),
+  play: async ({ canvasElement }) => {
+    const slots = [...canvasElement.querySelectorAll('li')]
+    const drawn = (slot: Element) =>
+      slot.querySelector('a')!.checkVisibility({ contentVisibilityAuto: true })
+    await waitFor(() => expect(drawn(slots.at(-1)!)).toBe(false))
+    await expect(drawn(slots[0]!)).toBe(true)
+
+    const row = canvasElement.querySelector('ul')!
+    const { height } = row.getBoundingClientRect()
+    for (const slot of slots) slot.style.contentVisibility = 'visible'
+    await expect(row.getBoundingClientRect().height).toBeCloseTo(height, 0)
+    for (const slot of slots) slot.style.contentVisibility = ''
+
+    const dots = within(slots[0]!).getByRole('button')
+    const { right, top } = dots.getBoundingClientRect()
+    await expect(right).toBeGreaterThan(slots[0]!.getBoundingClientRect().right)
+    // The first card is drawn again a frame after its style is back.
+    await waitFor(() =>
+      expect(
+        dots.contains(document.elementFromPoint(right - 2, top + 20)),
+      ).toBe(true),
+    )
+
+    within(slots[20]!).getByRole('link').focus()
+    await waitFor(() => expect(drawn(slots[20]!)).toBe(true))
+    await expect(row.getBoundingClientRect().height).toBeCloseTo(height, 0)
   },
 }
 
