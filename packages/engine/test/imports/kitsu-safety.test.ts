@@ -314,6 +314,8 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
       const noted = (await rating()).length
       /** What she moved during the sync, once no save was under way. */
       let moved: Partial<NonNullable<ReturnType<typeof entry>>> = {}
+      /** How far she was there before that. */
+      let earlier = 0
       const chance = first ? (first.fails ? 0 : 1) : random()
       const countedBefore = (await summary()).counted
       const lowers =
@@ -349,6 +351,7 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
           // One that goes in the middle of a save has no way to be seen.
           if (method !== 'GET' && at !== null) return
           const is = before
+          earlier = was.progress
           moved = Object.fromEntries(
             MOVED.flatMap((name) =>
               was[name] === is[name] ? [] : [[name, is[name]]],
@@ -384,7 +387,11 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
           field === 'progress' &&
           Number(is) < Number(was) &&
           [1, 2, 3, 4].every(
-            (n) => n <= Number(is) || n > Number(was) || !mine.includes(n),
+            (n) =>
+              n <= Number(is) ||
+              n > Number(was) ||
+              // And no other than she had before that.
+              (n <= earlier && !mine.includes(n)),
           )
         if (!fills && !goes)
           holds([`her ${field}, of the middle of the sync, went`])

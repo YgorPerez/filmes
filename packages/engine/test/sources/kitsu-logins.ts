@@ -25,7 +25,7 @@ export class KitsuLogins {
   readonly people: Set<string>
   revoked = false
   renewals = 0
-  private running: string | null = null
+  running: string | null = null
   private serial = 0
   private token: string
 

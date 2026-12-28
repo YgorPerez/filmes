@@ -174,6 +174,35 @@ test('undo makes again a film that the Finder took out, as it was', async () => 
   expect(site.of(FIRST)).toMatchObject(hers)
 })
 
+test('an undo ends with more than 1000 of her titles hidden there', async () => {
+  const simkl = new FakeService({ id: 'simkl' }).connect(person)
+  const films = 1050
+  const { site, engine, add, sync } = await useFilms(films, simkl)
+  site.hidesAdult = true
+  for (let n = 0; n <= films; n++) add(n)
+  await sync()
+  await sync()
+  for (const n of [0, 1])
+    for (const change of ['unwatched', 'unrated'] as const)
+      simkl.does(person, { change, title: film(imdb(n)) })
+  for (let run = 0; run < 3; run++) await sync()
+  expect([site.of(FIRST), site.of(FIRST + 1)]).toEqual([undefined, undefined])
+  // All but the second one are hidden from her by now.
+  for (let n = 0; n <= films; n++)
+    if (n !== 1) site.anime.get(FIRST + n)!.ageRating = 'R18'
+  expect(
+    await ok(engine.run(undoServiceSends({ person, service: 'kitsu' }))),
+  ).toEqual({ status: 'running' })
+  expect(site.of(FIRST + 1)).toMatchObject({
+    status: 'completed',
+    ratingTwenty: 15,
+  })
+  await sync()
+  expect(
+    await ok(engine.run(undoServiceSends({ person, service: 'kitsu' }))),
+  ).toEqual({ status: 'nothing' })
+}, 60_000)
+
 test('thousands gone at once stop and ask, with no question for each one', async () => {
   const films = 1500
   const { site, engine, add, sync } = await useFilms(films)
