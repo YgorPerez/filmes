@@ -517,6 +517,7 @@ test.describe('the time of a command', () => {
         const run = await openLaunch({
           ...(await times.shared(by)),
           reader: profileLook,
+          crosses: true,
           rests: (now: ProfileLook, before: ProfileLook) =>
             !now.busy &&
             !now.picked &&

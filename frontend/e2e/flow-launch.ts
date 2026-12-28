@@ -53,6 +53,7 @@ export interface Asked<Look> {
 
 const NEVER_MS = 10_000
 const PAST = 'probe-past'
+const TOLD = 'tellLook'
 
 /** The looks at a page she left go with her to the next document, and the
  * first move of her mouse and the lift of her finger are heard as a press is:
@@ -83,6 +84,20 @@ const keepLooks = ({ key, heardIn }: { key: string; heardIn: string }) => {
   }
   addEventListener('pointermove', hear, { capture: true, passive: true })
   addEventListener('pointerup', hear, { capture: true, passive: true })
+}
+
+/** Hands each look out as it is taken. */
+const tellLooks = (name: string) => {
+  const { samples } = (
+    window as unknown as { frameProbe: { samples: object[] } }
+  ).frameProbe
+  const tell = (window as unknown as Record<string, (text: string) => void>)[
+    name
+  ]!
+  samples.push = (...looks) => {
+    for (const look of looks) tell(JSON.stringify(look))
+    return Array.prototype.push.apply(samples, looks)
+  }
 }
 
 /** Lighthouse's `computeBenchmarkIndex`: how fast the page's processor is. It
@@ -125,6 +140,7 @@ export async function openLaunch<Look extends BaseLook, Arg>({
   rests,
   arg,
   before,
+  crosses = false,
 }: {
   browser: Browser
   context: BrowserContextOptions
@@ -138,6 +154,9 @@ export async function openLaunch<Look extends BaseLook, Arg>({
   arg: Arg
   /** What the page runs before any of its own code. */
   before?: (page: Page) => Promise<unknown>
+  /** Whether a command opens another document: the last looks at the one she
+   * leaves are lost with it, unless each is handed out at once. */
+  crosses?: boolean
 }) {
   const busy = cpuBusy()
   const context = await browser.newContext(options)
@@ -147,6 +166,15 @@ export async function openLaunch<Look extends BaseLook, Arg>({
   await addFrameProbe(page, reader, rests, arg)
   await page.addInitScript(keepLooks, { key: PAST, heardIn: HEARD })
   const cdp: CDPSession = await context.newCDPSession(page)
+  const told: FlowSample<Look>[] = []
+  if (crosses) {
+    await cdp.send('Runtime.enable')
+    await cdp.send('Runtime.addBinding', { name: TOLD })
+    cdp.on('Runtime.bindingCalled', ({ name, payload }) => {
+      if (name === TOLD) told.push(JSON.parse(payload) as FlowSample<Look>)
+    })
+    await page.addInitScript(tellLooks, TOLD)
+  }
   await slowDown(cdp, line.project === 'mobile')
   const lines: object[] = []
   const onset: Onset = by === 'keyboard' ? 'keydown' : 'pointerdown'
@@ -226,6 +254,7 @@ export async function openLaunch<Look extends BaseLook, Arg>({
     from: Onset | 'load' = onset,
   ) {
     await forget(page)
+    told.length = 0
     const all = asked(await look())
     await give()
     // What an earlier reading saw stays: another document starts with none, and
@@ -235,7 +264,13 @@ export async function openLaunch<Look extends BaseLook, Arg>({
     const came = async () => {
       const since = samples.at(-1)?.at
       const { samples: now, heard, cost } = await seenOf<Look>(page, since)
-      samples.push(...now)
+      if (crosses) {
+        const from = samples[0]?.at ?? now[0]?.at ?? 0
+        const all = [...samples, ...now, ...told].filter(({ at }) => at >= from)
+        const each = new Map(all.map((one) => [one.at, one]))
+        samples.splice(0, Infinity, ...each.values())
+        samples.sort((a, b) => a.at - b.at)
+      } else samples.push(...now)
       const loaded =
         from === 'load'
           ? await page.evaluate(() => performance.timeOrigin).catch(() => 0)
