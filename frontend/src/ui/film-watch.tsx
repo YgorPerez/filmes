@@ -37,6 +37,7 @@ import {
   useCountdown,
   useEarlySources,
   useViewing,
+  useWithheld,
   type FilmPlayerProps,
   type Source,
   type SpeechReader,
@@ -653,7 +654,7 @@ export function FilmPlayer({
           advance={props.advance}
           ended={player.ended}
           markers={markers}
-          overlay={nextOffer(source, profile.autoplay, props)}
+          overlay={nextOffer(player, profile.autoplay, props)}
           onRefused={refused.hear}
           refused={refused.over}
           failed={
@@ -969,15 +970,41 @@ function EpisodeGap({
 }
 
 /** What comes after the episode, when there is one to go to. */
-const nextOffer = (
-  source: Source | undefined,
+function nextOffer(
+  { source, ended, aired }: ReturnType<typeof usePlayer>,
   autoplay: boolean,
   props: FilmPlayerProps,
-) =>
-  source?.nextEpisode &&
-  props.advance && (
-    <NextEpisode next={source.nextEpisode} autoplay={autoplay} player={props} />
+) {
+  if (!source || !props.advance) return null
+  const { nextEpisode, stillToAir } = source
+  if (nextEpisode)
+    return <NextEpisode next={nextEpisode} autoplay={autoplay} player={props} />
+  return (
+    stillToAir && (
+      <WithheldEpisode
+        key={stillToAir + (ended ? ' ended' : ' credits')}
+        episode={stillToAir}
+        aired={aired}
+        player={props}
+      />
+    )
   )
+}
+
+/** Shows nothing: once the day of `episode` arrives, `NextEpisode` takes its
+ * place (#4691). */
+function WithheldEpisode({
+  episode,
+  aired,
+  player,
+}: {
+  episode: string
+  aired: (next: Next) => void
+  player: FilmPlayerProps
+}) {
+  useWithheld(episode, player, aired)
+  return null
+}
 
 function NextEpisode({
   next,

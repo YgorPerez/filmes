@@ -33,6 +33,7 @@ export const storyPlayer = {
   audioResults: {},
   vlc: undefined,
   supply: idle,
+  aired: idle,
   endSearch: undefined,
   replacement: undefined,
   recovering: '',
