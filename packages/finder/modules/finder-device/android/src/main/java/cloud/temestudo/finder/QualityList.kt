@@ -122,10 +122,15 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
     return "$why Tocando em ${playing?.let(::resolutionLabel) ?: "outra qualidade"}."
 }
 
+/** The quality marked in the list: the one she [picked], until a higher one is [playing] for want of it and of any
+ * below (#4669). What she picked is still what the next play asks for. */
+internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && playing != null && playing > picked) playing else picked
+
 /**
  * The files of a play in the order they are tried, each tier whole before the next one. In Automática there is one.
  * With a quality picked, its files come first, then the next qualities down, then the ones above it; a quality kept
- * from another play goes down before it leaves her language. In a height, what names no language comes between hers
+ * from another play goes down before it leaves her language. Above one picked for this play, the nearest goes first in
+ * hers, and then in the others (#4669). In a height, what names no language comes between hers
  * and the others (#3778). What nothing plays here comes after every other.
  */
 internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> {
@@ -134,8 +139,9 @@ internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): Li
         if (detail.unplayable) return Triple(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
         val height = detail.resolution ?: 0
         val away = asked.distance(detail)
-        val down = if (height > picked) Int.MAX_VALUE else picked - height
-        return if (asked.anyAudio) Triple(down, away, 0) else Triple(away / 2, down, away)
+        val above = height > picked
+        val down = if (above) Int.MAX_VALUE else picked - height
+        return if (asked.anyAudio) Triple(down, away, if (above) height else 0) else Triple(away / 2, down, away)
     }
     return details.groupBy(::place).entries.sortedWith(compareBy({ it.key.first }, { it.key.second }, { it.key.third }))
         .map { (_, files) -> files.sortedWith(compareBy({ !it.selfSufficient }, { it.next })) }

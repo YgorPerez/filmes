@@ -1986,10 +1986,12 @@ open class ViewingActivity : Activity() {
         // One being prepared was left aside, not refused (#4672).
         val waits = details.filter { it.fileId in preparedFiles && it.fileId !in failedFiles + blockedFiles }.map { it.next }.toSet()
         val gone = details.filter { it.fileId in failedFiles + blockedFiles || it.next !in choices }.map { it.next }.toSet() - waits
+        val automatic = prepared?.takeUnless { arriving || it.manual || it.local || picking != null }
+        val shown = qualityShown(exact?.height, automatic?.let { playingHeight() })
         val lines = if (details.isEmpty()) openingQualities(ceiling) else qualityLines(details, active, gone, ceiling,
-            AskedQuality(exact?.height, listOfNotNull(language.picked ?: language.profile), listener().original),
+            AskedQuality(shown, listOfNotNull(language.picked ?: language.profile), listener().original),
             waits, shownQualities.values.toSet())
-        return qualitySection(lines, exact?.height, sources) { line ->
+        return qualitySection(lines, shown, sources) { line ->
             // The one note of a quality is the language it has instead of hers.
             pickQuality(line.quality, foreign = line.quality != null && line.note != null)
         }
