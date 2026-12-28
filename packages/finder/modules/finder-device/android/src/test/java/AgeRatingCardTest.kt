@@ -147,7 +147,7 @@ class AgeRatingCardTest {
         tap { (it.tag as? String)?.startsWith("quality:") == true && it.text.contains("480p") }
         val notice = viewing.root.allViews.filterIsInstance<PickNotice>().single()
         later(10)
-        assertFalse(viewing.controls.shown)
+        assertFalse("DIAG panel=${viewing.controls.panel.isOpen} notice=${notice.text} asked=${viewing.asked.size} playing=${viewing.player.isPlaying} words=${viewing.root.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { "${it.text}" }.toList()}", viewing.controls.shown)
         assertEquals("Mudando para 480p…", notice.text.toString())
         assertNull(viewing.rating)
         viewing.answer(JSONObject().put("error", "no_source"))
