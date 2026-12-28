@@ -2,6 +2,7 @@
   "accepts": [
     "place",
     "replace",
+    "wait",
     "here",
     "voice",
     "subtitles",

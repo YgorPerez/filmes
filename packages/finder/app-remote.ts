@@ -5,6 +5,7 @@ import { AppState, DeviceEventEmitter } from 'react-native'
 import { device, openChrome, openWeb } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type SentTitle } from './live'
+import { tvOpener } from './open-tv'
 import { playerToTv, type PlayerAsks } from './player-to-tv'
 import { ask } from './question'
 import { remoteLink } from './remote-link'
@@ -35,6 +36,11 @@ const missed = () => toast('A TV não recebeu o último toque.')
 export const wholeLink = wholeTv(
   (action, body) => device.wholeTv(action, JSON.stringify(body)),
   missed,
+)
+
+/** Ver na TV on a TV with Finder closed (#4924). */
+const opener = tvOpener(tvLink, (action, body) =>
+  device.wholeTv(action, JSON.stringify(body)),
 )
 
 export const useWholeTv = () =>
@@ -105,7 +111,7 @@ export function usePlayerToTv(openRemote: () => void) {
   const accepted = useEffectEvent(openRemote)
   useEffect(() => {
     if (device.television) return
-    const player = playerToTv(tvLink, playOnTv, {
+    const player = playerToTv(tvLink, playOnTv, opener, {
       tell: send('hand'),
       accepted: () => accepted(),
       guide: () => openWeb(TV_GUIDE_PATH),
@@ -116,8 +122,13 @@ export function usePlayerToTv(openRemote: () => void) {
       'FinderHandToTv',
       (data: string) => player.receive(JSON.parse(data) as PlayerAsks),
     )
+    const near = DeviceEventEmitter.addListener(
+      'FinderWholeTv',
+      (data: string) => opener.receive(JSON.parse(data) as WholeTvFrame),
+    )
     return () => {
       frames.remove()
+      near.remove()
       player.end()
     }
   }, [])
@@ -162,6 +173,13 @@ export function useTitlesFromPhones(
     )
     return () => frames.remove()
   }, [])
+  // After the listener above: a title that waited for this comes at once
+  // (#4924).
+  const chosen = shell !== undefined
+  useEffect(() => {
+    if (!device.television) return
+    device.control('chosen', chosen ? 'yes' : '')
+  }, [chosen])
 }
 
 /** Follows her TVs while she is in, whatever page she is on (#3036): the

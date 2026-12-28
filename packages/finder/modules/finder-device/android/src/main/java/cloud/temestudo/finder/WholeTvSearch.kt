@@ -7,12 +7,27 @@ import android.os.Build
 import java.io.Closeable
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
+import java.security.MessageDigest
 
 /** A TV with Google's remote service on this network. */
 internal data class NearbyTv(val name: String, val host: String)
 
-/** Tells each TV found until it is closed. */
-internal fun interface TvSearch { fun start(found: (NearbyTv) -> Unit): Closeable }
+/** Tells each TV found until it is closed, or that Android did not let it look. */
+internal fun interface TvSearch { fun start(found: (NearbyTv) -> Unit, refused: () -> Unit): Closeable }
+
+/**
+ * Where a TV is on the house's network, said without its address (#4924): the TV's Finder says its own and the phone
+ * compares, so that a TV with Finder open shows once in Ver na TV. It ties nothing: only the code a TV gives back does.
+ */
+internal fun placeMark(casa: String, address: String) = MessageDigest.getInstance("SHA-256")
+    .digest("$casa|$address".encodeToByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+/** This device's addresses on its networks. */
+internal fun ownAddresses(): List<String> = runCatching {
+    NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress?.substringBefore('%') }
+}.getOrDefault(emptyList())
 
 /**
  * Through Android's own discovery (NSD). With the app's target SDK at 36 it needs no permission beyond INTERNET;
@@ -21,11 +36,11 @@ internal fun interface TvSearch { fun start(found: (NearbyTv) -> Unit): Closeabl
 internal class AndroidTvSearch(context: Context) : TvSearch {
     private val manager = context.applicationContext.getSystemService(NsdManager::class.java)
 
-    override fun start(found: (NearbyTv) -> Unit): Closeable = Search(found).also {
+    override fun start(found: (NearbyTv) -> Unit, refused: () -> Unit): Closeable = Search(found, refused).also {
         manager.discoverServices(SERVICE, NsdManager.PROTOCOL_DNS_SD, it)
     }
 
-    private inner class Search(private val found: (NearbyTv) -> Unit) : NsdManager.DiscoveryListener, Closeable {
+    private inner class Search(private val found: (NearbyTv) -> Unit, private val refused: () -> Unit) : NsdManager.DiscoveryListener, Closeable {
         /** Android resolves one at a time. */
         private val waiting = ArrayDeque<NsdServiceInfo>()
         private var resolving = false
@@ -72,7 +87,7 @@ internal class AndroidTvSearch(context: Context) : TvSearch {
         override fun onServiceLost(service: NsdServiceInfo) = Unit
         override fun onDiscoveryStarted(type: String) = Unit
         override fun onDiscoveryStopped(type: String) = Unit
-        override fun onStartDiscoveryFailed(type: String, error: Int) = Unit
+        override fun onStartDiscoveryFailed(type: String, error: Int) = refused()
         override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
     }
 

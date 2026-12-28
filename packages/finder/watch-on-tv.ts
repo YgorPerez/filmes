@@ -18,6 +18,8 @@ import type { remoteLink, RemoteLinkState, RemoteTv } from './remote-link.ts'
 const ANSWERS: Record<Exclude<TitleAnswer, 'busy'>, (tv: string) => string> = {
   opening: (tv) => `Abrindo em ${tv}.`,
   asking: () => 'Outro perfil está escolhido lá. Confirme na TV.',
+  waiting: () =>
+    'Na TV, escolha quem vai assistir. O título começa em seguida.',
   nobody: () => 'Na TV, escolha quem vai assistir e tente de novo.',
   declined: () => 'A TV não aceitou o título.',
 }
@@ -127,6 +129,11 @@ export function watchOnTv(
     return place ? { ...plain, position } : plain
   }
 
+  /** For a TV with no player open: one that can keeps the title until someone
+   * is chosen there (#4924). */
+  const waits = () =>
+    link.state().accepts?.includes('wait') ? { wait: true } : {}
+
   /** With nothing on the title goes at once; over what the TV opens, plays or
    * is stuck on, only after she says yes. */
   function deliver(title: TvTitle, name: string) {
@@ -134,7 +141,8 @@ export function watchOnTv(
     sent = { title, name, confirmed: false }
     asker.sent?.()
     const target = fitting(title)
-    if (!playback.cast(target)) link.send({ type: 'title', ...target })
+    if (!playback.cast(target))
+      link.send({ type: 'title', ...waits(), ...target })
   }
 
   function confirm(title: TvTitle, name: string) {
@@ -159,7 +167,12 @@ export function watchOnTv(
    * she was asked. */
   function replace(title: TvTitle) {
     if (link.state().accepts?.includes('replace'))
-      return link.send({ type: 'title', replace: true, ...fitting(title) })
+      return link.send({
+        type: 'title',
+        replace: true,
+        ...waits(),
+        ...fitting(title),
+      })
     after = { title, until: now() + OLDER_MS }
     replaceOlder(after)
   }
@@ -254,6 +267,7 @@ export function titleFromPhone(
   // Nothing is on there: it replaces nothing.
   const cast = { ...sent }
   delete cast.replace
+  delete cast.wait
   const selection = viewingSelection(shell.viewers, shell.chooser)
   const { films, rows = [], series = [], unfinished = [] } = shell.shelf
   // The name and the wide image of the loading screen (#3182), for what this

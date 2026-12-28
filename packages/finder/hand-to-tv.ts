@@ -11,13 +11,23 @@ import { AWAY, type Said, type watchOnTv } from './watch-on-tv.ts'
 /** What the player shows meanwhile. */
 export type HandStep =
   | { step: 'wait'; words: string; seconds: number }
-  | { step: 'ask'; title: string; text?: string; answers: string[] }
+  /** `reason`: what went wrong, when that is why it asks. */
+  | {
+      step: 'ask'
+      title: string
+      text?: string
+      answers: string[]
+      reason?: string
+    }
   /** The film stays here, and the words say why; `reason` is their kind, for
    * the player's last steps. */
   | {
       step: 'refused'
       words: string
-      reason: Exclude<Said, 'opening' | 'asking'> | 'no_answer' | 'replaced'
+      reason:
+        | Exclude<Said, 'opening' | 'asking' | 'waiting'>
+        | 'no_answer'
+        | 'replaced'
     }
   | { step: 'accepted' }
 
@@ -25,6 +35,9 @@ const ANSWER_SECONDS = 15
 /** Someone goes to the TV, and may type a PIN on it. A TV from before `place`
  * asks for it too, and does not say that it does when it had a player open. */
 const PERSON_SECONDS = 120
+/** The TV keeps the title for `PERSON_SECONDS` while it asks who is watching
+ * (#4924), and says when that is over. */
+const CHOOSER_SECONDS = PERSON_SECONDS + 10
 
 /** Which TVs the player can offer; undefined while nobody said
  * so, and then it offers neither the TV nor the guide of them (#4027). */
@@ -130,6 +143,7 @@ export function handToTv(
         say(words, answer) {
           if (going !== mine) return
           if (answer === 'asking') return wait(words, PERSON_SECONDS)
+          if (answer === 'waiting') return wait(words, CHOOSER_SECONDS)
           if (answer !== 'opening') return refuse(words, answer)
           going = undefined
           show({ step: 'accepted' })

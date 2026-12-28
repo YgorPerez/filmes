@@ -18,7 +18,13 @@ import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { castPath } from './cast-address.ts'
 import { readHandoff } from './handoff.ts'
-import { HOUSEHOLD_LINK_PATH, LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
+import {
+  APP_PACKAGE,
+  HOUSEHOLD_LINK_PATH,
+  LINK_HOST,
+  SIGN_IN_RETURN,
+  TV_CALL_PATH,
+} from './app-links.ts'
 import { readInvitation } from './invitation.ts'
 import { linkPlace } from './routes.ts'
 
@@ -439,4 +445,27 @@ await test('the app asks for the local network only from the target SDK that clo
   )
   assert.ok(target > 0)
   assert.equal(manifest.includes('ACCESS_LOCAL_NETWORK'), target >= 37)
+})
+
+// The link that opens Finder on a TV (#4924) goes to an activity of its own,
+// in the module's manifest, and never to MainActivity.
+await test('the link of Ver na TV is verified, and only its own activity takes it', () => {
+  const src = 'modules/finder-device/android/src/main/'
+  const read = (file: string) =>
+    readFileSync(new URL(src + file, import.meta.url), 'utf8')
+  const activity = /<activity [^>]*TvCallActivity[\s\S]*?<\/activity>/.exec(
+    read('AndroidManifest.xml'),
+  )?.[0]
+  assert.ok(activity)
+  assert.match(activity, /<intent-filter android:autoVerify="true">/)
+  assert.ok(
+    activity.includes(
+      `android:scheme="https" android:host="${LINK_HOST}" android:path="${TV_CALL_PATH}"`,
+    ),
+  )
+  const kotlin = read('java/cloud/temestudo/finder/TvCallActivity.kt')
+  assert.ok(kotlin.includes(`CALL_PATH = "${TV_CALL_PATH}"`))
+  assert.ok(kotlin.includes(`"https://${LINK_HOST}$CALL_PATH#$code"`))
+  assert.ok(kotlin.includes(`OFFICIAL = "${APP_PACKAGE}"`))
+  assert.ok(!JSON.stringify(config).includes(TV_CALL_PATH))
 })

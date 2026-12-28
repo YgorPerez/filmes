@@ -74,7 +74,7 @@ const askOff = () =>
 const askRemove = (tv: RemoteTv) =>
   ask({
     title: 'Parar de controlar a TV toda?',
-    text: `Este celular apaga a chave de ${tv.name}. Com o Finder aberto nela, o controle continua.`,
+    text: `Este celular apaga a chave de ${tv.name}. Com o Finder aberto nela, o controle continua. Para abrir o Finder nela por Ver na TV, será preciso outro código.`,
     answers: [
       { text: 'Parar', danger: true, onPress: () => wholeLink.forget(tv.id) },
     ],

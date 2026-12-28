@@ -17,6 +17,8 @@ let unanswered: number
 let removed: boolean
 /** The site's login, which a sign-out ends. */
 let signedIn: boolean
+/** The Casa the TV is in, when not this one. */
+let otherCasa: string | undefined
 
 const SITE = 'http://finder.test'
 const PAGE_TOKEN = 'casa-do-bruno.' + 'a'.repeat(43)
@@ -79,7 +81,7 @@ function controls(body: string) {
   remotes = remotes.filter((r) => r.id !== forget)
   return Response.json({
     id: 'tv-da-sala',
-    household,
+    household: otherCasa ?? household,
     deviceName: 'TV da sala',
     members,
     remotes,
@@ -173,6 +175,7 @@ beforeEach(() => {
   unanswered = 0
   removed = false
   signedIn = true
+  otherCasa = undefined
 })
 
 test('an app that cannot answer tells the device to try again, not that it was removed', async () => {
@@ -1173,4 +1176,163 @@ test('the page open twice keeps the newer one, and tells the other why', async (
   // As revoked it would come back, and the two would take turns.
   expect(await first.closed()).toBe(LIVE_CLOSE.taken)
   second.leave()
+})
+
+// A TV whose Finder a phone opened (#4924): the TV gives the code of the link
+// back, and that alone says which TV it is.
+
+/** A phone that asked for the code it opens a TV with. `tv`: the one it says
+ * it opens, by what an earlier code told it. */
+async function calling(from = connect('celular'), tv?: string) {
+  from.say({ type: 'watch', household, person: 'iara' })
+  await from.next('tvs')
+  from.say({ type: 'call', tv })
+  const { code, expiresIn } = await from.next('call')
+  return { phone: from, code, expiresIn }
+}
+
+test('the code a TV gives back tells the phone which one it opened, and connects both', async () => {
+  const { phone, code, expiresIn } = await calling()
+  expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/)
+  expect(expiresIn).toBe(60)
+  const tv = await openTv(['wait'])
+  tv.say({ type: 'called', code })
+  expect(await phone.next('called')).toEqual({
+    type: 'called',
+    tv: 'tv-da-sala',
+    name: 'TV da sala',
+  })
+  expect(await phone.next('connected')).toMatchObject({
+    tv: 'tv-da-sala',
+    accepts: ['wait'],
+  })
+  // The phone is remembered from here on, as one that read the TV's QR.
+  expect(remotes).toMatchObject([{ id: 'celular', person: 'iara' }])
+  phone.say({ type: 'title', film: 'tt9000102', wait: true })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    film: 'tt9000102',
+    wait: true,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  tv.say({ type: 'title', controller: 'celular', answer: 'waiting' })
+  expect(await phone.next('title')).toEqual({
+    type: 'title',
+    answer: 'waiting',
+  })
+  tv.leave()
+  phone.leave()
+})
+
+test('a browser of the Casa calls a TV as a phone does', async () => {
+  const { phone: page, code } = await calling(browser('navegador'))
+  const tv = await openTv()
+  tv.say({ type: 'called', code })
+  expect(await page.next('called')).toMatchObject({ tv: 'tv-da-sala' })
+  await page.next('connected')
+  tv.leave()
+  page.leave()
+})
+
+test('a code is good once, and only the last one asked for', async () => {
+  const first = await calling()
+  first.phone.say({ type: 'call' })
+  const { code } = await first.phone.next('call')
+  const tv = await openTv()
+  tv.say({ type: 'called', code: first.code })
+  tv.say({ type: 'called', code })
+  await first.phone.next('called')
+  await first.phone.next('connected')
+  tv.say({ type: 'called', code })
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(first.phone.heard().filter((type) => type === 'called')).toHaveLength(
+    1,
+  )
+  tv.leave()
+  first.phone.leave()
+})
+
+test.for(['hangUp', 'late', 'leave'] as const)(
+  'a code connects nobody after its phone gave up, waited too long or left (%s)',
+  async (end) => {
+    const { phone, code } = await calling()
+    const tv = await openTv()
+    if (end === 'hangUp') {
+      phone.say({ type: 'hangUp' })
+      phone.say({ type: 'watch', household, person: 'iara' })
+      await phone.next('tvs')
+    } else if (end === 'leave') phone.leave()
+    const later = Date.now() + 60_000
+    const time = vi.spyOn(Date, 'now')
+    if (end === 'late') time.mockReturnValue(later)
+    try {
+      tv.say({ type: 'called', code })
+      tv.say({ type: 'invite' })
+      await tv.next('invite')
+    } finally {
+      time.mockRestore()
+    }
+    expect(phone.heard()).not.toContain('called')
+    expect(remotes).toEqual([])
+    tv.leave()
+    phone.leave()
+  },
+)
+
+test('a TV of another Casa spends the code, and the phone hears only that', async () => {
+  const { phone, code } = await calling()
+  otherCasa = 'outra-casa'
+  const other = connect('tv')
+  other.say({ type: 'open', household: 'outra-casa' })
+  await other.next('opened')
+  other.say({ type: 'called', code })
+  expect(await phone.next('uncalled')).toEqual({
+    type: 'uncalled',
+    reason: 'household',
+  })
+  other.leave()
+  otherCasa = undefined
+  const tv = await openTv()
+  tv.say({ type: 'called', code })
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(phone.heard()).not.toContain('called')
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone the TV removed does not come back by opening it', async () => {
+  const { phone, code } = await calling(undefined, 'tv-da-sala')
+  const tv = await openTv()
+  tv.say({ type: 'called', code })
+  expect(await phone.next('uncalled')).toEqual({
+    type: 'uncalled',
+    reason: 'forgotten',
+  })
+  expect(remotes).toEqual([])
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone hears where on the network its open TVs are, and only marks of it', async () => {
+  const mark = '0123456789abcdef'
+  const { tv, phone } = await controlled()
+  tv.leave()
+  await phone.next('tvs')
+  const back = connect('tv')
+  back.say({
+    type: 'open',
+    household,
+    near: [mark, '192.0.2.7', 7, mark.toUpperCase()],
+  })
+  await back.next('opened')
+  await vi.waitFor(async () =>
+    expect(await phone.next('tvs')).toMatchObject({
+      tvs: [{ id: 'tv-da-sala', near: [mark] }],
+    }),
+  )
+  back.leave()
+  phone.leave()
 })

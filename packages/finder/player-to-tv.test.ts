@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { playerToTv } from './player-to-tv.ts'
+import { tvOpener } from './open-tv.ts'
 import { remoteLink } from './remote-link.ts'
 import { watchOnTv } from './watch-on-tv.ts'
 
@@ -11,10 +12,12 @@ const title = { film: 'tt9000102', position: 754_000 }
 function pages() {
   const wire: string[] = []
   const heard: object[] = []
+  const sent: object[] = []
+  const native: object[] = []
   const link = remoteLink(
     {
       open: () => void wire.push('open'),
-      send: () => undefined,
+      send: (frame) => void sent.push(frame),
       close: () => void wire.push('close'),
     },
     () => () => undefined,
@@ -27,7 +30,11 @@ function pages() {
   let guides = 0
   const opened: string[] = []
   let chrome = true
-  const player = playerToTv(link, play, {
+  const opener = tvOpener(
+    link,
+    (action, body) => void native.push({ action, ...body }),
+  )
+  const player = playerToTv(link, play, opener, {
     tell: (frame) => void heard.push(frame),
     accepted: () => void remote++,
     guide: () => void guides++,
@@ -41,6 +48,9 @@ function pages() {
   return {
     link,
     player,
+    opener,
+    sent: () => sent.splice(0),
+    native: () => native.splice(0),
     wire: () => wire.splice(0),
     heard: () => heard.splice(0),
     remote: () => remote,
@@ -259,4 +269,247 @@ void test('another open TV cannot take the place of the one chosen before saving
     },
   ])
   assert.deepEqual(opened, [])
+})
+
+// An Android TV with Finder closed (#4924).
+
+const TCL = { service: 'Smart TV Pro', near: '0123456789abcdef' }
+const closedTitle = { film: 'tt9000102', position: 754_000 }
+type Pages = ReturnType<typeof pages>
+
+/** The list of Ver na TV on the screen, with what the search found. */
+function searched(
+  given: Pages,
+  near: Parameters<Pages['opener']['receive']>[0] & { type: 'nearby' },
+  site: { tvs?: (typeof sala & { near?: string[] })[]; cast?: boolean } = {},
+) {
+  given.player.receive({ do: 'look' })
+  given.link.receive({ type: 'tvs', tvs: site.tvs ?? [], cast: site.cast })
+  given.player.receive({ do: 'search' })
+  given.opener.receive(near)
+  return given
+    .heard()
+    .flatMap((frame) => ('choices' in frame ? [frame] : []))
+    .at(-1) as { choices: { label: string }[]; note: string }
+}
+const near = (...tvs: object[]) => ({
+  type: 'nearby' as const,
+  tvs: [],
+  near: tvs as (typeof TCL)[],
+})
+
+void test('the network is searched only while the list is on the screen', () => {
+  const given = pages()
+  given.player.receive({ do: 'look' })
+  given.link.receive({ type: 'tvs', tvs: [] })
+  assert.deepEqual(given.native(), [])
+  const { choices, note } = searched(given, near(TCL), { cast: true })
+  assert.deepEqual(given.native(), [{ action: 'search' }])
+  assert.deepEqual(
+    choices.map(({ label }) => label),
+    [
+      'Smart TV Pro · abrir o Finder',
+      'Chromecast pelo Chrome',
+      'Finder na sua TV',
+    ],
+  )
+  assert.match(note, /Procurando/)
+  given.player.receive({ do: 'searched' })
+  assert.deepEqual(given.native(), [{ action: 'cancel' }])
+})
+
+void test('a phone that cannot search says why', () => {
+  for (const [trouble, words] of [
+    ['denied', /ajustes do app/],
+    ['no-wifi', /Sem Wi-Fi/],
+  ] as const) {
+    const { note } = searched(pages(), { ...near(), trouble })
+    assert.match(note, words)
+  }
+})
+
+void test('a TV with Finder open shows once: by the tie of its code, or by its place on the network', () => {
+  const labels = (tv: typeof sala & { near?: string[] }, found: object) =>
+    searched(pages(), near(found), { tvs: [tv] }).choices.map(
+      ({ label }) => label,
+    )
+  const open = 'TV da sala · Finder'
+  assert.deepEqual(labels(sala, { ...TCL, tv: sala.id }), [open])
+  assert.deepEqual(labels({ ...sala, near: [TCL.near] }, TCL), [open])
+  // The same name says nothing.
+  assert.deepEqual(labels(sala, { ...TCL, service: sala.name }), [
+    open,
+    'TV da sala · abrir o Finder',
+  ])
+})
+
+/** The first time on this TV, up to Finder open on it. */
+function opening(given: Pages, tv?: string) {
+  searched(given, near({ ...TCL, ...(tv && { tv, name: sala.name }) }), {
+    cast: true,
+  })
+  given.sent()
+  given.native()
+  given.player.receive({
+    do: 'start',
+    service: TCL.service,
+    title: closedTitle,
+    name: 'Maré Baixa',
+  })
+}
+const steps = (given: Pages) =>
+  given.heard().filter((frame) => !('open' in frame)) as {
+    step: string
+    words?: string
+    text?: string
+    wrong?: boolean
+    reason?: string
+    answers?: string[]
+  }[]
+
+void test('the first time asks for the code on the TV once, opens Finder and sends the film', () => {
+  const given = pages()
+  opening(given)
+  const setup = 'new:Smart TV Pro'
+  assert.deepEqual(given.native(), [
+    { action: 'pair', tv: setup, name: 'Smart TV Pro', service: TCL.service },
+  ])
+  assert.equal(steps(given)[0]!.step, 'wait')
+  given.opener.receive({ type: 'setup', step: 'code' })
+  assert.deepEqual(
+    steps(given).map(({ step, wrong }) => [step, wrong]),
+    [['code', false]],
+  )
+  given.player.receive({ do: 'code', code: 'nope' })
+  assert.equal(steps(given).at(-1)!.wrong, true)
+  assert.deepEqual(given.native(), [])
+  given.player.receive({ do: 'code', code: 'a1b2c3' })
+  assert.deepEqual(given.native(), [{ action: 'code', code: 'A1B2C3' }])
+  assert.deepEqual(given.sent(), [])
+  given.opener.receive({ type: 'setup', step: 'done' })
+  assert.deepEqual(given.sent(), [{ type: 'call' }])
+  given.link.receive({ type: 'call', code: 'uma-vez', expiresIn: 60 })
+  assert.deepEqual(given.native(), [
+    { action: 'launch', tv: setup, code: 'uma-vez' },
+  ])
+  assert.match(steps(given).at(-1)!.words!, /Abrindo o Finder/)
+  given.link.receive({ type: 'called', tv: sala.id, name: sala.name })
+  given.link.receive({
+    type: 'connected',
+    tv: sala.id,
+    name: sala.name,
+    accepts: ['place', 'replace', 'wait'],
+  })
+  assert.deepEqual(given.native(), [
+    { action: 'tie', from: setup, tv: sala.id, name: sala.name },
+  ])
+  // Nothing goes before the TV says what it has.
+  assert.deepEqual(given.sent(), [])
+  given.link.receive({ type: 'idle' })
+  assert.deepEqual(given.sent(), [
+    { type: 'title', wait: true, ...closedTitle },
+  ])
+  steps(given)
+  given.link.receive({ type: 'title', answer: 'waiting' })
+  assert.deepEqual(steps(given), [
+    {
+      step: 'wait',
+      words: 'Na TV, escolha quem vai assistir. O título começa em seguida.',
+      seconds: 130,
+    },
+  ])
+  assert.equal(given.remote(), 0)
+  given.link.receive({ type: 'title', answer: 'opening' })
+  assert.deepEqual(steps(given), [{ step: 'accepted' }])
+  assert.equal(given.remote(), 1)
+})
+
+/** From the tap on a TV set up before to its answer. */
+function called(given: Pages) {
+  opening(given, sala.id)
+  assert.deepEqual(given.native(), [])
+  assert.deepEqual(given.sent(), [{ type: 'call', tv: sala.id }])
+  given.link.receive({ type: 'call', code: 'uma-vez', expiresIn: 60 })
+  steps(given)
+}
+
+void test('a TV already set up opens with no code, and what it plays is asked about', () => {
+  const given = pages()
+  called(given)
+  given.link.receive({ type: 'called', tv: sala.id, name: sala.name })
+  given.link.receive({
+    type: 'connected',
+    tv: sala.id,
+    name: sala.name,
+    accepts: ['place', 'replace', 'wait'],
+  })
+  given.link.receive({ type: 'idle', loading: { film: 'tt9000101' } })
+  assert.equal(steps(given).at(-1)!.step, 'ask')
+  assert.deepEqual(given.sent(), [])
+})
+
+void test('a TV that does not open leaves Chrome to choose, and never both', async () => {
+  const given = pages()
+  called(given)
+  given.player.receive({ do: 'late' })
+  const [asked] = steps(given)
+  assert.equal(asked!.reason, 'no_finder')
+  assert.deepEqual(asked!.answers, ['Chromecast pelo Chrome'])
+  assert.match(asked!.text!, /instalado/)
+  assert.deepEqual(given.sent(), [{ type: 'hangUp' }])
+  // It opens now: too late.
+  given.link.receive({ type: 'called', tv: sala.id, name: sala.name })
+  given.player.receive({ do: 'answer', index: 0 })
+  await Promise.resolve()
+  assert.deepEqual(given.opened, ['/transmitir?titulo=tt9000102&ponto=754'])
+  assert.deepEqual(given.sent(), [])
+})
+
+void test('each way it fails says so, and sends nothing', () => {
+  for (const [frame, reason] of [
+    [{ type: 'launch', step: 'changed' }, 'changed'],
+    [{ type: 'launch', step: 'away' }, 'away'],
+    [{ type: 'launch', step: 'no-wifi' }, 'no-wifi'],
+    [{ type: 'uncalled', reason: 'household' }, 'household'],
+    [{ type: 'uncalled', reason: 'forgotten' }, 'forgotten'],
+    [{ type: 'closed' }, 'no_code'],
+  ] as const) {
+    const given = pages()
+    called(given)
+    if (frame.type === 'launch') given.opener.receive(frame)
+    else given.link.receive(frame)
+    const said = steps(given)
+    assert.deepEqual(
+      said.map((each) => each.reason),
+      [reason],
+    )
+    assert.ok(!given.sent().some((each) => 'film' in each))
+    assert.equal(
+      given
+        .native()
+        .some((each) => 'action' in each && each.action === 'forget'),
+      reason === 'forgotten',
+    )
+  }
+})
+
+void test('a TV that forgot this phone asks for its code again', () => {
+  const given = pages()
+  called(given)
+  given.opener.receive({ type: 'launch', step: 'unpaired' })
+  assert.deepEqual(given.sent(), [{ type: 'hangUp' }])
+  assert.ok(
+    given.native().some((each) => 'action' in each && each.action === 'pair'),
+  )
+})
+
+void test('given up while the TV opens, nothing goes to it', () => {
+  const given = pages()
+  called(given)
+  given.player.receive({ do: 'cancel' })
+  given.link.receive({ type: 'called', tv: sala.id, name: sala.name })
+  given.link.receive({ type: 'connected', tv: sala.id, name: sala.name })
+  given.link.receive({ type: 'idle' })
+  assert.deepEqual(given.sent(), [{ type: 'hangUp' }])
+  assert.deepEqual(steps(given), [])
 })

@@ -140,9 +140,13 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
     private val remotes = listen(host, keys, { it in phones }) { socket ->
         val connection = Connection(socket)
         connection.send("0a03 08ee04")
-        assertEquals("0a1b 0862 1217 1801 220131 2a09 ${"atvremote".hex()} 3205 ${"1.0.0".hex()}".filterNot { it == ' ' }, socket.inputStream.frame())
+        val phone = " 1217 1801 220131 2a09 ${"atvremote".hex()} 3205 ${"1.0.0".hex()}"
+        val said = socket.inputStream.frame()
+        // The one that opens a link takes the TV's links too.
+        val opens = said.startsWith("0a1c")
+        assertEquals(((if (opens) "0a1c 08e204" else "0a1b 0862") + phone).filterNot { it == ' ' }, said)
         connection.send("1203 08ee04")
-        assertEquals("12020862", socket.inputStream.frame())
+        assertEquals(if (opens) "120308e204" else "12020862", socket.inputStream.frame())
         connections.put(connection)
         while (true) received.put(socket.inputStream.frame())
     }
@@ -190,6 +194,7 @@ class WholeTvTest {
     private lateinit var tv: FakeTv
     private lateinit var whole: WholeTv
     private var wifi = true
+    private var denied = false
 
     @Before fun pairedPhone() {
         store = FinderStore(RuntimeEnvironment.getApplication(), tvKeys = keys) { sealing }
@@ -200,8 +205,12 @@ class WholeTvTest {
     }
 
     private fun remote(silence: Int = 16_000) =
-        WholeTv(store.wholeTvs, keys, { found -> nearby.forEach(found); Closeable {} }, { wifi },
-            WholeTv.Times(retry = 20, slowest = 20, search = 20, silence = silence), tv.ports) { told.put(it); everything += it.toString() }
+        WholeTv(store.wholeTvs, keys, { found, refused ->
+            if (denied) refused() else nearby.forEach(found)
+            Closeable {}
+        }, { wifi },
+            WholeTv.Times(retry = 20, slowest = 20, search = 20, silence = silence, linger = 50), tv.ports,
+            link = { "https://fixture.test/abrir-na-tv#$it" }, mark = { "at-$it" }) { told.put(it); everything += it.toString() }
 
     @After fun close() {
         whole.shutdown()
@@ -215,7 +224,7 @@ class WholeTvTest {
     private fun hear(type: String, field: String? = null, value: Any? = null): JSONObject {
         while (true) {
             val frame = requireNotNull(told.poll(20, TimeUnit.SECONDS)) { "Never heard $type $value, after $everything; the TV: ${tv.ends}" }
-            if (frame.getString("type") == type && (field == null || frame.get(field) == value)) return frame
+            if (frame.getString("type") == type && (field == null || frame.opt(field) == value)) return frame
         }
     }
 
@@ -455,5 +464,100 @@ class WholeTvTest {
         store.revoke("other.secret")
         assertTrue(keys.held.isEmpty())
         assertEquals("{}", store.wholeTvs.read().toString())
+    }
+
+    // Finder opened on a TV where it is closed (#4924).
+
+    private val link = "d205" + run {
+        val url = "https://fixture.test/abrir-na-tv#uma-vez".hex()
+        val inner = "0a%02x".format(url.length / 2) + url
+        "%02x".format(inner.length / 2) + inner
+    }
+    private fun launch(tv: String = "tv-1") = act("launch", "tv" to tv, "code" to "uma-vez")
+
+    @Test fun opensFinderByItsLinkAndLetsGoOfTheTv() {
+        setUp()
+        launch()
+        tv.connections.next().send(FakeTv.ON)
+        assertEquals(link, tv.received.next())
+        hear("launch", "step", "sent")
+        // It is no remote: nothing of it stays connected, and the one of the whole TV never hears of it.
+        assertTrue(everything.none { "\"state\"" in it })
+        assertTrue(everything.none { "uma-vez" in it })
+    }
+
+    @Test fun wakesATvThatIsOffAndNeverTurnsOffOneThatIsOn() {
+        setUp()
+        launch()
+        tv.connections.next().send(FakeTv.OFF)
+        assertEquals("520508e0011003", tv.received.next())
+        assertEquals(link, tv.received.next())
+    }
+
+    @Test fun opensNothingOnATvWithAnotherCertificate() {
+        setUp()
+        val ports = tv.ports
+        tv.close()
+        val other = FakeTv(keys = ports.keys, setup = ports.setup)
+        other.phones += tv.phones
+        tv = other
+        launch()
+        hear("launch", "step", "changed")
+        assertTrue(other.connections.isEmpty())
+    }
+
+    @Test fun saysWhyItDidNotReachTheTv() {
+        setUp()
+        tv.phones.clear()
+        launch()
+        hear("launch", "step", "unpaired")
+        tv.close()
+        launch()
+        hear("launch", "step", "away")
+        wifi = false
+        launch()
+        hear("launch", "step", "no-wifi")
+        launch("tv-2")
+        hear("launch", "step", "unpaired")
+    }
+
+    @Test fun theTvThatOpenedTakesTheSetupOverWithItsCertificateAndKey() {
+        setUp()
+        val old = store.wholeTvs.read().getJSONObject("tv-1").toString()
+        act("tie", "from" to "tv-1", "tv" to "finder-9", "name" to "Sala nova")
+        assertEquals("""[{"id":"finder-9","name":"Sala nova"}]""", hear("setups").getJSONArray("tvs").toString())
+        val now = store.wholeTvs.read().getJSONObject("finder-9")
+        assertEquals(JSONObject(old).getString("pin"), now.getString("pin"))
+        assertEquals(1, keys.held.size)
+        launch("finder-9")
+        tv.connections.next().send(FakeTv.ON)
+        assertEquals(link, tv.received.next())
+        // Undone on the phone, its key goes and it opens nothing more.
+        act("forget", "tv" to "finder-9")
+        assertEquals(0, hear("setups").getJSONArray("tvs").length())
+        assertTrue(keys.held.isEmpty())
+        launch("finder-9")
+        hear("launch", "step", "unpaired")
+    }
+
+    @Test fun theListSaysTheSetupOfEachTvAndWhereItIs() {
+        nearby += NearbyTv("Quarto", "127.0.0.9")
+        setUp()
+        told.clear()
+        act("search")
+        fun near() = hear("nearby").getJSONArray("near")
+        assertEquals(0, near().length())
+        assertEquals("""[{"service":"Sala","near":"at-127.0.0.1","tv":"tv-1","name":"TV da sala"}]""", near().toString())
+        assertEquals("""{"service":"Quarto","near":"at-127.0.0.9"}""", near().getJSONObject(1).toString())
+    }
+
+    @Test fun saysWhenThePhoneCannotLook() {
+        denied = true
+        act("search")
+        hear("nearby", "trouble", "denied")
+        wifi = false
+        denied = false
+        act("search")
+        hear("nearby", "trouble", "no-wifi")
     }
 }
