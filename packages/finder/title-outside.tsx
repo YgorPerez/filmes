@@ -1,6 +1,7 @@
 // The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on a title's page, as the site has them
 // (frontend/src/ui/outside-reviews.tsx): a closed section that asks for them when she opens it. The TV reads them
-// alone: it opens no page of another site. On the phone, one in another language opens in Google Tradutor (#3847).
+// in place, including a local translation. Only a phone may open a fallback outside the app (#4360).
+import { useTranslation } from './use-translation'
 
 import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
@@ -51,6 +52,7 @@ export function useOutsideReviews(
     )
   }
   return {
+    film,
     open,
     turn,
     reviews,
@@ -61,18 +63,26 @@ export function useOutsideReviews(
 }
 
 export function OutsideReviews({
-  read: { open, turn, reviews, takenOf, take },
+  show = false,
+  read: { film, open, turn, reviews, takenOf, take },
   television,
   translator = phoneTranslator,
+  names = [],
 }: {
+  show?: boolean
   read: ReturnType<typeof useOutsideReviews>
   television: boolean
+  names?: readonly string[]
   translator?: PhoneTranslator
 }) {
+  const [chrome, setChrome] = useState(false)
   const [translates, setTranslates] = useState(false)
   useEffect(() => {
     if (!open || television) return
     let here = true
+    void translator.browser?.available().then((can) => {
+      if (here) setChrome(can)
+    })
     void translator.available().then((can) => {
       if (here) setTranslates(can)
     })
@@ -95,6 +105,13 @@ export function OutsideReviews({
               taken={takenOf(review.id)}
               take={() => take(review.id)}
               television={television}
+              browser={
+                !television && chrome
+                  ? () => translator.browser?.open(film, show)
+                  : undefined
+              }
+              names={names}
+              translator={translator}
               translate={translates ? translator.open : undefined}
             />
           ))}
@@ -114,7 +131,13 @@ function Review({
   take,
   television,
   translate,
+  browser,
+  names,
+  translator,
 }: {
+  names: readonly string[]
+  browser: (() => void) | undefined
+  translator: PhoneTranslator
   review: OutsideReviewView
   taken: number
   take: () => void
@@ -122,7 +145,18 @@ function Review({
   /** Opens a text in the phone's translator, when it has one. */
   translate: ((text: string) => void) | undefined
 }) {
-  const { next, dir, blocks } = reading(review, taken)
+  const {
+    shown,
+    said,
+    turn,
+    press: translateHere,
+  } = useTranslation(review, names, translator.inline ?? null)
+  const { next, dir, blocks } = reading(shown, taken)
+  const fallback =
+    !television &&
+    (!turn || said === 'failed') &&
+    isForeign(review) &&
+    blocks.length > 0
   // Its button may go with the press: the remote stands on what it opened.
   const [pressed, press] = useState(false)
   return (
@@ -136,11 +170,16 @@ function Review({
       >
         <Text className="text-title-s text-fg">{review.author}</Text>
         <Text className={small}>{WORDS.when(review)}</Text>
+        {said && (
+          <Text accessibilityLiveRegion="polite" className={small}>
+            {WORDS.translation[said]}
+          </Text>
+        )}
         {blocks.map((block) => (
           <Block
             key={block.at}
             block={block}
-            language={review.language}
+            language={shown.language}
             fromRight={dir === 'rtl'}
             television={television}
           />
@@ -162,7 +201,31 @@ function Review({
             <Text className={link}>{WORDS.step[next]}</Text>
           </Choice>
         )}
-        {translate && isForeign(review) && blocks.length > 0 && (
+        {turn && blocks.length > 0 && (
+          <Choice
+            quiet
+            accessibilityLabel={WORDS.of(
+              WORDS.translation[turn],
+              review.author,
+            )}
+            onPress={translateHere}
+          >
+            <Text className={link}>{WORDS.translation[turn]}</Text>
+          </Choice>
+        )}
+        {fallback && browser && (
+          <Choice
+            quiet
+            accessibilityLabel={WORDS.of(
+              WORDS.translation.chrome,
+              review.author,
+            )}
+            onPress={browser}
+          >
+            <Text className={link}>{WORDS.translation.chrome}</Text>
+          </Choice>
+        )}
+        {fallback && translate && (
           <Choice
             quiet
             accessibilityLabel={WORDS.of(
