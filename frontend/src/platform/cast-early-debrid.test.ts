@@ -126,3 +126,51 @@ test('the key counts as playing only once the receiver took the file', async () 
   expect((await resolves(body)).status).toBe(200)
   expect(proxyRefusal(it.account(), 'another')).toBe('elsewhere')
 })
+
+const HERS = { name: 'Filme Dublado 2021 1080p H264 AAC mp4', neverReady: true }
+const ENGLISH = { name: 'Film English 2021 1080p H264 AAC mp4' }
+type Hers = { status?: string; selected?: number[] }
+// The language comes first, for the early search too (#4669).
+test.each<{ name: string; hers: Hers; refusedOnce?: true; hears: string }>([
+  { name: 'has to be downloaded', hers: {}, hears: '409 preparing' },
+  {
+    name: 'is being downloaded',
+    hers: { status: 'downloading', selected: [1] },
+    hears: '409 preparing',
+  },
+  {
+    name: 'did not open for the early search alone',
+    hers: { status: 'downloaded', selected: [1] },
+    refusedOnce: true,
+    hears: '200 a',
+  },
+])(
+  'a file in English that is ready never plays when the one in her language $name',
+  async ({ hers, refusedOnce, hears }) => {
+    const it = await chromecasts(useFixture())
+    const body = await it.asksFirst()
+    await it.debrid()
+    const rd = realDebrid([
+      ['a', HERS],
+      ['b', ENGLISH],
+    ])
+    const { status, selected = [] } = hers
+    if (status) rd.torrents.set('HERS', { hash: hashOf('a'), status, selected })
+    rd.torrents.set('ENGLISH', {
+      hash: hashOf('b'),
+      status: 'downloaded',
+      selected: [1],
+    })
+    if (refusedOnce)
+      rd.hooks.set('unrestrict/link', () => {
+        rd.hooks.delete('unrestrict/link')
+        return rejected(451, 35)
+      })
+    const { resolves } = await it.starts()
+    await searchEnds()
+    const answer = await resolves(body)
+    const { url, error } = (await answer.json()) as Record<string, string>
+    const said = error ?? new URL(url!).pathname[1]
+    expect(`${answer.status} ${said}`).toBe(hears)
+  },
+)
