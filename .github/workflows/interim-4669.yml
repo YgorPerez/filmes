@@ -1,0 +1,381 @@
+# INTERIM, not the delivery: the fixture APK and its server for device tests of spec #4669.
+# A throwaway branch that is never merged: no release, no channel, no secret, no release key.
+name: INTERIM fixture APK and server for the device tests of 4669
+'on':
+  push:
+    branches: [captures/4669-interim]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      spec: ${{ steps.gate.outputs.spec }}
+      prefix: ${{ steps.gate.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: gate
+        run: apk-4669/gate.sh "$PWD"
+
+  # The steps of the `android` job of finder.yml. Every cache is only read.
+  apk:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      COMMIT: ${{ needs.gate.outputs.sha }}
+      NOTE: 'INTERIM, not the delivery: a test build of the spec at ${{ needs.gate.outputs.spec }}, with the version number of master. When all files of a title take more than 7.5 s to answer, no film opens: that fault is known and is mended in the delivery.'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - name: The checkout is that commit
+        run: |
+          got=$(git rev-parse HEAD)
+          echo "commit asked: $COMMIT"
+          echo "commit here:  $got"
+          [ "$got" = "$COMMIT" ]
+          git log -1 --format='%H %cI %s'
+          test -z "$(git status --porcelain)"
+          # No key of a release is here.
+          env | cut -d= -f1 | grep '^FINDER_RELEASE' && exit 1 || echo 'no FINDER_RELEASE_* variable'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: packages/finder/modules/finder-device/android/build/generated/engine
+          key: torrent-engine-${{ hashFiles('packages/finder/modules/finder-device/android/engine/**') }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ccache-
+      - name: NDK r27 and ccache
+        run: |
+          ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
+          sudo apt-get install -y --no-install-recommends ccache > /dev/null
+      - name: The fixture APK
+        working-directory: packages/finder
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+          CCACHE_PCH_EXTSUM: 'true'
+          CCACHE_SLOPPINESS: pch_defines,time_macros
+        run: |
+          pnpm run prebuild
+          cd android
+          # Only here, not in the product: both run the JavaScript they carry,
+          # whatever the site publishes for the same native code.
+          manifest=app/src/main/AndroidManifest.xml
+          grep 'expo.modules.updates' "$manifest" | cut -c1-160
+          sed -i -E '/expo\.modules\.updates\.ENABLED"/s/android:value="true"/android:value="false"/' "$manifest"
+          grep -E 'expo\.modules\.updates\.ENABLED" +android:value="false"' "$manifest"
+          # Gradle takes this machine's debug key when there is one, and a new
+          # one would be another key at each run: the generated project's is used.
+          ls -l ~/.android/debug.keystore 2> /dev/null && { echo '::error::the runner has a debug key of its own'; exit 1; } || echo 'no debug key on the runner'
+          apk=app/build/outputs/apk/debug/Finder-debug.apk
+          mkdir -p "$RUNNER_TEMP/apks"
+          ./gradlew assembleDebug -PfinderFixture
+          cp "$apk" "$RUNNER_TEMP/apks/finder-fixture.apk"
+          ccache --show-stats
+      - uses: actions/checkout@v4
+        with:
+          path: gate
+          sparse-checkout: apk-4669
+          persist-credentials: false
+      - name: What each APK is
+        run: |
+          key="$PWD/packages/finder/android/app/debug.keystore"
+          check() { "$PWD/gate/apk-4669/check-apk.sh" "$RUNNER_TEMP/apks/$1.apk" "$2" "$3" "$COMMIT" "$PWD" "$key"; }
+          bad=0
+          echo '===== finder-fixture'
+          check finder-fixture cloud.temestudo.finder.fixture http://localhost:5182 || bad=1
+          echo '===== signatures'
+          cd "$RUNNER_TEMP/apks"
+          [ "$(cat finder-fixture.apk.cert)" = fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c ] && echo 'the certificate is the one of 1145' || bad=1
+          exit "$bad"
+      - name: The artifacts
+        run: |
+          for name in finder-fixture; do
+            mkdir -p "out/$name"
+            cp "$RUNNER_TEMP/apks/$name.apk" "out/$name/"
+            {
+              echo "$name.apk"
+              echo
+              echo "$NOTE"
+              echo
+              echo "Commit built: $COMMIT (YgorPerez/filmes, #4669)"
+              echo 'Package: cloud.temestudo.finder.fixture. It talks to http://localhost:5182, the fixture server over adb reverse.'
+              echo 'ABIs: arm64-v8a and armeabi-v7a. Signed with the public debug key; it is no release.'
+              echo "Signing certificate SHA-256: $(cat "$RUNNER_TEMP/apks/$name.apk.cert")"
+              echo "JavaScript updates are off, unlike in the shipped app. SHA-256 of the JavaScript it carries: $(cat "$RUNNER_TEMP/apks/$name.apk.js")"
+            } > "out/$name/README.txt"
+            echo "$COMMIT" > "out/$name/COMMIT"
+            (cd "out/$name" && sha256sum "$name.apk" README.txt COMMIT | tee SHA256SUMS)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.gate.outputs.prefix }}finder-fixture
+          path: out/finder-fixture/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  # What Android asks of an update: the same package and certificate, and no lower number.
+  # No device or emulator is used here.
+  over-1145:
+    needs: [gate, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.gate.outputs.prefix }}finder-fixture
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-2811faad1-finder-fixture
+          run-id: 52342432260
+          github-token: ${{ github.token }}
+          path: old
+      - run: |
+          (cd new && cat README.txt && sha256sum -c SHA256SUMS); (cd old && sha256sum -c SHA256SUMS)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for side in old new; do
+            apk=$side/finder-fixture.apk
+            "${tools}aapt2" dump badging "$apk" > $side.badging
+            sed -nE "s/^package: name='([^']*)' versionCode='([^']*)' versionName='([^']*)'.*/\1 \2 \3/p" $side.badging > $side.is
+            "${tools}apksigner" verify --print-certs "$apk" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+)/\1/p' | sort -u > $side.cert
+            echo "$side: $(cat $side.is), certificate $(cat $side.cert)"
+            grep -E '^(minSdkVersion|sdkVersion|native-code)' $side.badging > $side.device
+          done
+          read -r old_name old_code _ < old.is; read -r new_name new_code _ < new.is
+          [ "$new_name" = "$old_name" ] && [ "$new_name" = cloud.temestudo.finder.fixture ]
+          cmp old.cert new.cert && [ "$(cat new.cert)" = fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c ]
+          [ "$new_code" -ge 1146 ] && [ "$new_code" -ge "$old_code" ]
+          diff old.device new.device
+          echo 'PROVED: the same package and certificate, a number that is not lower, the same devices. NOT done here: the install itself.'
+
+  # The fixture server for a Windows PC that builds nothing.
+  bundle:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      COMMIT: ${{ needs.gate.outputs.sha }}
+      NOTE: 'INTERIM, not the delivery: a test build of the spec at ${{ needs.gate.outputs.spec }}, with the version number of master. When all files of a title take more than 7.5 s to answer, no film opens: that fault is known and is mended in the delivery.'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - name: The checkout is that commit
+        run: |
+          echo "commit asked: $COMMIT"
+          git log -1 --format='commit here:  %H %cI %s'
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ]
+          test -z "$(git status --porcelain)"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter frontend build
+      - uses: actions/checkout@v4
+        with:
+          path: gate
+          sparse-checkout: apk-4669
+          persist-credentials: false
+      - name: The bundle
+        run: |
+          out="$RUNNER_TEMP/finder-fixture-server"
+          node gate/apk-4669/pack-fixture.mjs . "$out"
+          mkdir -p "$out/node" "$out/check"
+          version=$(node -p process.version)
+          curl -fsS --retry 5 -o "$out/node/node.exe" "https://nodejs.org/dist/$version/win-x64/node.exe"
+          curl -fsS --retry 5 "https://nodejs.org/dist/$version/SHASUMS256.txt" | tr -d '\r' > shasums.txt
+          want=$(awk '$2 == "win-x64/node.exe" { print $1 }' shasums.txt)
+          got=$(sha256sum < "$out/node/node.exe" | cut -d' ' -f1)
+          echo "node.exe $version: $got, nodejs.org says $want"
+          [ -n "$want" ] && [ "$got" = "$want" ]
+          curl -fsS --retry 5 -o "$out/node/LICENSE" "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE"
+          cp gate/apk-4669/as-device.mjs gate/apk-4669/forward.mjs "$out/check/"
+          sed -e "s/@COMMIT@/$COMMIT/; s/@NODE@/$version/; s/@NOTE@/$NOTE/" gate/apk-4669/README-fixture.md > "$out/README.md"
+          echo "$COMMIT" > "$out/COMMIT"
+          gate/apk-4669/check-bundle.sh "$out"
+          mkdir -p out
+          (cd "$out" && 7z a -tzip -bso0 "$GITHUB_WORKSPACE/out/finder-fixture-server-windows-x64.zip" .)
+          cp "$out/README.md" "$out/COMMIT" out/
+          (cd out && sha256sum --text finder-fixture-server-windows-x64.zip README.md COMMIT | tr -d '\r' | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.gate.outputs.prefix }}fixture-server-windows-x64
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  # What a device is given is a film: no two frames alike, one after the other.
+  clips:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          sparse-checkout: frontend/e2e
+          persist-credentials: false
+      - run: |
+          which ffmpeg || { sudo apt-get update > /dev/null; sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null; }
+          bad=0
+          for clip in $(sed -nE "s/.*fileOf\('([^']+)'\).*/\1/p" frontend/e2e/device-cases.ts); do
+            file=frontend/e2e/fixture-$clip.webm
+            ffmpeg -v error -i "$file" -map 0:v -f framemd5 - | grep -v '^#' | awk -F, '{ print $6 }' > frames
+            all=$(wc -l < frames); same=$(uniq -d frames | wc -l)
+            echo "$clip: $all frames decoded, $same like the one before"
+            [ "$all" -ge 1200 ] && [ "$same" = 0 ] || { echo "::error::$clip is no film"; bad=1; }
+          done
+          exit "$bad"
+
+  # As on the test PC: no checkout, no install, a path with a space, and
+  # somebody else on 5181 and 5182.
+  bundle-alone:
+    needs: [gate, bundle]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.gate.outputs.prefix }}fixture-server-windows-x64
+          path: got
+      - name: Its checksum, and unpacked into a path with a space
+        run: |
+          Get-Content got/README.md -TotalCount 5
+          foreach ($line in Get-Content got/SHA256SUMS) {
+            $want, $file = $line -split '\s+\*?', 2
+            $have = (Get-FileHash "got/$file" -Algorithm SHA256).Hash.ToLower()
+            "$file $have"
+            if ($have -ne $want) { throw "the checksum of $file is another" }
+          }
+          Expand-Archive got/finder-fixture-server-windows-x64.zip 'C:\Finder fixture'
+          Get-ChildItem 'C:\Finder fixture' -Force | Select-Object Name
+      - name: Start, ask as a device, stop
+        working-directory: 'C:\Finder fixture'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $node = "$PWD\node\node.exe"
+          # The log of a throw shows only its line.
+          function Fail($why) { Write-Host "::error::$why"; throw $why }
+          function StartServer {
+            $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
+            $server.Id | Set-Content fixture.pid
+            $server
+          }
+          function WaitReady($server, $port) {
+            $began = Get-Date
+            foreach ($i in 1..180) {
+              if ($server.HasExited) { Get-Content fixture.log, fixture-errors.log; Fail 'the server ended' }
+              try { if ((Invoke-WebRequest "http://127.0.0.1:$port/saude" -TimeoutSec 5).StatusCode -eq 200) { "ready in $([int]((Get-Date) - $began).TotalSeconds) s"; return } } catch {}
+              Start-Sleep 1
+            }
+            Get-Content fixture.log, fixture-errors.log; Fail 'the server did not answer'
+          }
+          function StopServer($server, $ports) {
+            Stop-Process -Id (Get-Content fixture.pid)
+            $server.WaitForExit(10000) | Out-Null
+            if (-not $server.HasExited) { Fail 'the server goes on' }
+            if (Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue) { Fail 'a port is still taken' }
+            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($server.Id)") { Fail 'a child process is left' }
+            'stopped, and nothing of it is left'
+          }
+          function OnlyLoopback($server) {
+            $on = Get-NetTCPConnection -State Listen -OwningProcess $server.Id
+            $on | Format-Table LocalAddress, LocalPort | Out-String
+            netstat -ano -p TCP | Select-String "\s$($server.Id)$" | Select-String LISTENING
+            if ($on | Where-Object LocalAddress -ne '127.0.0.1') { Fail 'it listens on more than 127.0.0.1' }
+          }
+
+          '== 5181 and 5182 belong to somebody else'
+          @'
+          import { createServer } from 'node:http'
+          for (const port of [5181, 5182]) createServer((_, reply) => reply.setHeader('content-type', 'text/plain').end('somebody else')).listen(port, '127.0.0.1')
+          '@ | Set-Content "$env:RUNNER_TEMP\others.mjs"
+          $others = Start-Process $node -ArgumentList "`"$env:RUNNER_TEMP\others.mjs`"" -WindowStyle Hidden -PassThru
+          Start-Sleep 2
+
+          '== the default ports: it says which is taken, and ends'
+          $server = StartServer
+          if (-not $server.WaitForExit(60000)) { Fail 'it did not end' }
+          Get-Content fixture-errors.log
+          if (-not (Select-String 'the port 5182 is taken' fixture-errors.log)) { Fail 'the message does not name the port' }
+
+          '== the other ports, and adb reverse played by a forwarder on 127.0.0.2'
+          $env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
+          $server = StartServer
+          WaitReady $server 15182
+          OnlyLoopback $server
+          $forward = Start-Process $node -ArgumentList 'check\forward.mjs','127.0.0.2','5182:15182','5181:15181' -WindowStyle Hidden -PassThru
+          Start-Sleep 2
+          & $node check\as-device.mjs 127.0.0.2 15182 15181
+          $asked = $LASTEXITCODE
+          '-- its log'; Get-Content fixture.log, fixture-errors.log
+          if ($asked -ne 0) { Fail 'a check of the device failed' }
+          $clips = @(Select-String '^fixture: clip' fixture.log)
+          "$($clips.Count) requests of a clip in the console"
+          if (-not $clips.Count -or ($clips | Where-Object Line -match 'http|localhost|\.webm|bearer|casa-fixture')) { Fail 'the record in the console is missing, or says too much' }
+          '-- a browser of this PC signs in at the port of the PC'
+          $page = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' http://localhost:15182/auth/google
+          $page
+          if ($page -notmatch '^30\d http://localhost:15181/authorize\?.*localhost%3A15182') { Fail 'the sign-in leaves for the ports of the device' }
+          StopServer $server 15182, 15181
+          Stop-Process -Id $forward.Id
+          foreach ($port in 5181, 5182) {
+            if ((Invoke-WebRequest "http://127.0.0.1:$port/").Content -ne 'somebody else') { Fail "who had $port is gone" }
+          }
+          if ($others.HasExited) { Fail 'the other process was stopped' }
+          'the other process still has 5181 and 5182'
+          Stop-Process -Id $others.Id; $others.WaitForExit()
+
+          '== the default ports, free'
+          Remove-Item env:FINDER_FIXTURE_PORT, env:FINDER_FIXTURE_GOOGLE_PORT
+          $server = StartServer
+          WaitReady $server 5182
+          OnlyLoopback $server
+          & $node check\as-device.mjs 127.0.0.1 5182 5181 | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { Fail 'a check of the device failed' }
+          StopServer $server 5182, 5181
+
