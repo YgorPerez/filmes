@@ -71,6 +71,7 @@ const UNDO = {
   changes: 87,
   checks: true,
   running: false,
+  stayed: 0,
 }
 const TRAKT: ServiceView = { ...NONE, service: 'trakt' }
 const SIMKL: ServiceView = {
@@ -169,6 +170,14 @@ export const Answered: Story = {
 /** What the Finder sent is going back. */
 export const Undoing: Story = {
   args: { page: simkl({ undo: { ...UNDO, running: true } }) },
+}
+
+/** The undo ended, and left there what it could not tell from hers. */
+export const UndoneInPart: Story = {
+  args: {
+    page: simkl({ undo: { ...UNDO, changes: 0, stayed: 5 } }),
+    service: 'simkl',
+  },
 }
 
 /** Simkl took the access back: what came stays until she says. */

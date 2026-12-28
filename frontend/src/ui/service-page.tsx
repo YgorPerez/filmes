@@ -94,9 +94,13 @@ export function ServicesScreen({
           {view.service === service && error && error !== 'consentimento' && (
             <Alert>{COPY.errors[error](SERVICE_NAMES[service])}</Alert>
           )}
-          {view.service === service && !error && notice && (
-            <Notice tone="ok">{COPY.notices[notice]}</Notice>
-          )}
+          {view.service === service &&
+            !error &&
+            notice &&
+            // The panel says what it left there.
+            !(notice === 'desfeito' && view.undo?.stayed) && (
+              <Notice tone="ok">{COPY.notices[notice]}</Notice>
+            )}
         </ServicePanel>
       ))}
       {used.length > 0 && (
@@ -292,7 +296,7 @@ function Stopped({
 /** What the Finder sent there, which she may take back for 30 days. */
 function Undo({
   service,
-  undo: { until, changes, checks, running },
+  undo: { until, changes, checks, running, stayed },
   waitUntil,
 }: {
   service: ServiceId
@@ -309,9 +313,13 @@ function Undo({
           : undo.waits(name, at(waitUntil))}
       </PlainNotice>
     )
-  if (changes === 0) return null
+  const left = stayed > 0 && (
+    <PlainNotice>{undo.stayed(stayed, name)}</PlainNotice>
+  )
+  if (changes === 0) return left || null
   return (
     <div className="flex flex-col items-start gap-2">
+      {left}
       <h3 className="text-title-s">{undo.title}</h3>
       <p>{undo.text(changes, name, at(until))}</p>
       <Asked

@@ -60,6 +60,8 @@ export interface ServiceView {
     /** Whether it sees what she changed there since. */
     readonly checks: boolean
     readonly running: boolean
+    /** How many changes the last undo left there. */
+    readonly stayed: number
   } | null
 }
 
@@ -260,6 +262,9 @@ export const SERVICES_WORDS = {
     /** Nothing goes there before then, and the undo neither. */
     waits: (name: string, at: string) =>
       `Falta desfazer o que o Finder enviou ao ${name}. Isso só continua depois de ${at}. Você pode sair desta página.`,
+    /** What the undo could not put back, or had no right to. */
+    stayed: (n: number, name: string) =>
+      `O Finder desfez o que podia. ${plural(n, 'mudança continua', 'mudanças continuam')} no ${name}: você mexeu nesses títulos lá depois do envio, ou o ${name} não aceitou a volta.`,
     button: 'Desfazer o envio',
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,
