@@ -347,6 +347,8 @@ async function warmWhileServing(log: (line: string) => void) {
   // Not after the homes: a short file, kept nowhere, and the player has no
   // skips without it.
   void updateSkipsWeekly()
+  // Nor this: a title that joins the Catálogo makes every home old.
+  void joinImportedDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,
@@ -360,7 +362,6 @@ async function warmWhileServing(log: (line: string) => void) {
 
 /** The first of each daily read, one after another; each sets its own next. */
 async function readDaily(log: (line: string) => void) {
-  await joinImportedDaily(log)
   await readShowsDaily(log)
   await updateAnimeDaily(log)
 }
