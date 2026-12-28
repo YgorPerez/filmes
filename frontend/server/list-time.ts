@@ -3,17 +3,12 @@
 // arquivo só nessa reprodução e tentar outros no idioma preferido antes de outro
 // idioma permitido. Em contas grandes e lentas, isso pode impedir a adição automática."
 
-/** For every page and every reading of it, and for all the files of one request. */
+/** For every page and every reading of it, for all the files and in every request of the
+ * play. After it that account is asked for no list again in that play. */
 const LIST_MS = 7500
 
-/** How long an account that said nothing in all that time is not waited for again by
- * the same play: a search in steps takes one request for each file or height. */
-const SILENT_MS = 60_000
-
-/** What is left of it for each account, by what one request read so far. `silent`: the
- * accounts that said nothing to the requests of the play before it, and until when. */
-export function listTime(silent = new Map<string, number>()) {
-  const left = new Map<string, number>()
+/** `left`: what is left of it for each account, by what the play read so far. */
+export function listTime(left = new Map<string, number>()) {
   const reading = new Map<string, number>()
   return {
     /** What `work` reads, or undefined once the time is over. Its signal is aborted
@@ -24,12 +19,11 @@ export function listTime(silent = new Map<string, number>()) {
       work: (until: AbortSignal) => Promise<A>,
     ) {
       const ms = left.get(account) ?? LIST_MS
-      if (ms <= 0 || (silent.get(account) ?? 0) > Date.now()) return undefined
+      if (ms <= 0) return undefined
       const stop = new AbortController()
       const over = Promise.withResolvers<undefined>()
       const end = () => {
         left.set(account, 0)
-        silent.set(account, Date.now() + SILENT_MS)
         stop.abort()
         over.resolve(undefined)
       }
@@ -46,8 +40,9 @@ export function listTime(silent = new Map<string, number>()) {
       } finally {
         clearTimeout(timer)
         count(-1)
-        const rest = ms - (Date.now() - began)
-        left.set(account, Math.min(left.get(account) ?? LIST_MS, rest))
+        // Other requests of the play may read it at the same time.
+        const rest = (left.get(account) ?? LIST_MS) - (Date.now() - began)
+        left.set(account, Math.max(0, rest))
       }
     },
     /** Whether the list of the account is being read: it has its own time. */
@@ -60,10 +55,10 @@ const MOST_PLAYS = 500
 /** What each play knows of that, by the name its player gave it; the last one to ask at
  * the end. A player from before this may not say which files were passed over. */
 const plays = new Map<string, Passed>()
-type Passed = { files: Set<string>; silent: Map<string, number> }
+type Passed = { files: Set<string>; left: Map<string, number> }
 
 function passedBy(play: string) {
-  const known = plays.get(play) ?? { files: new Set(), silent: new Map() }
+  const known = plays.get(play) ?? { files: new Set(), left: new Map() }
   plays.delete(play)
   plays.set(play, known)
   const oldest = plays.keys().next().value
@@ -81,9 +76,9 @@ export function listsOf(
 ) {
   if (play === undefined || manual === true) return { lists: listTime() }
   if (pressed === true) plays.delete(play)
-  const { files, silent } = passedBy(play)
+  const { files, left } = passedBy(play)
   return {
-    lists: listTime(silent),
+    lists: listTime(left),
     passesOver: (file: string) => void files.add(file),
   }
 }

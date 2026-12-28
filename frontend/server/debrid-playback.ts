@@ -669,9 +669,9 @@ async function openInspected(
     rest,
   }: { opening: Opening; attempted: Set<string>; rest: Rest },
 ) {
-  const { now, later, going } = opening.waysOf(selected)
-  const others = now.filter(({ client }) => client !== way.client)
-  const ways = { now: [way, ...others], later, going }
+  const known = opening.waysOf(selected)
+  const others = known.now.filter(({ client }) => client !== way.client)
+  const ways = { ...known, now: [way, ...others] }
   return openThrough(selected, { ways, rest }, opening, async (one, signal) => {
     const { client, id, patient } = one
     const pressed = opening.covers(selected)
