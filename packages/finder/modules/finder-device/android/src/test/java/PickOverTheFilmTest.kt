@@ -512,6 +512,21 @@ class PickOverTheFilmTest {
         assertEquals(ultra[2].url, viewing.player().url)
     }
 
+    @Test fun aSlowFileOfThoseGettingReadyLeavesTheRestTheirTurnAndKeepsItsQuality() {
+        val viewing = watching()
+        firstFails(viewing)
+        val asked = viewing.asked.size
+        for ((body, answer) in viewing.beside.filter { it.first.has("expectedFile") }) {
+            val file = body.getString("expectedFile")
+            answer(JSONObject().put("error", "no_source").put("failures", JSONObject().put(file, "file_stalled")))
+        }
+        idle()
+        assertEquals(asked + 1, viewing.asked.size)
+        assertTrue(viewing.leftOut, ultra.all { it.id in viewing.leftOut })
+        viewing.answers(inUltra(playing))
+        assertEquals("a confirmar", viewing.known()["4K"])
+    }
+
     @Test fun whenNoneOfThemOpensTheServerGoesOnAndACancelledPickHearsNothing() {
         val viewing = watching()
         firstFails(viewing)
