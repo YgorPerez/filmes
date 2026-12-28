@@ -52,6 +52,8 @@ let tells: boolean
 let restricted: string | undefined
 /** What the server answers in place of a file, in turn. */
 let steps: object[]
+/** The server answers in the order of the list, whatever is asked for. */
+let lists: boolean
 /** What the resolver waits for. */
 let held: Promise<void> | undefined
 /** The Relatórios de falha that left. */
@@ -70,7 +72,7 @@ function ranked(body: Body) {
   const { exactQuality: exact, maxResolution: cap = 2160 } = body
   const { requestedAudio, acceptedAudio } = body
   const only = requestedAudio ? [requestedAudio] : acceptedAudio
-  if (!exact) return files
+  if (!exact || lists) return files
   const away = ({ audio }: File) => Number(audio[0] !== body.audio)
   const place = ({ resolution }: File) =>
     resolution > exact ? 9999 + resolution : exact - resolution
@@ -153,6 +155,7 @@ beforeEach(() => {
   steps = []
   asked = []
   held = undefined
+  lists = false
   reported = []
   stopReports = receiveFailures(siteFailures('20261226.101500-7ac8dd0a4'))
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -713,6 +716,35 @@ it.each([{}, { ...LIMITED, audioLanguages: ['pt-BR'] }])(
     }
     expect(player().failure).toBeDefined()
     expect(player().failure?.languages).toBeUndefined()
+  },
+)
+
+// The server has files to download last, and may answer with one that comes after
+// the film while a lower one in hers is left (#4669).
+it.each([
+  { left: ['pt-BR-480'], takes: 'pt-BR-480', turns: 4 },
+  { left: [], takes: undefined, turns: 1 },
+])(
+  'over a film in 1080p, 720p in English is passed by while $left is left, and ends the pick with nothing before the film',
+  async ({ left, takes, turns }) => {
+    const names = ['pt-BR-1080', 'pt-BR-720', 'en-720', 'en-480', ...left]
+    files = names.map((name, at) => {
+      const height = name.split('-').at(-1)!
+      const audio = name.slice(0, -height.length - 1)
+      return file(at + 1, 'abcdefg'[at]!, Number(height), [audio])
+    })
+    const { open, plays, row, player } = watch()
+    await open()
+    refused = new Set([id('b')])
+    // In the order of the list: the English ones come before it.
+    lists = tells = true
+    asked = []
+    await row(720)
+    expect(plays()).toBe(takes ?? 'pt-BR-1080')
+    expect(asked).toHaveLength(turns)
+    expect(player().pick?.told.notice).toBe(
+      takes ? undefined : '720p não abriu. Continua em 1080p.',
+    )
   },
 )
 

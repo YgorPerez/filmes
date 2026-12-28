@@ -446,21 +446,34 @@ class ExactQualityTest {
 
     @Test fun onTheTvAFileWhoseTracksLackHerVoiceDoesNotTakeOver() = lacksHerVoice(true)
 
-    /** Its label says French, and its tracks are German. */
-    private fun lacksHerVoice(tv: Boolean) {
+    /** The simulated tracks are the ones that the pick reads: with French ones the same file takes over. */
+    @Test fun aFileWithHerVoiceInItsTracksTakesOver() {
         val listed = listOf(File(1, 1080, "fr"), File(2, 720, "fr"))
+        val viewing = picksInFrench(false, listed, spoken = "fr")
+        assertEquals(listed[1].url, viewing.player().url)
+    }
+
+    /** She picked French, and then 720p over the film: what the server gives has its tracks in [spoken]. */
+    private fun picksInFrench(tv: Boolean, listed: List<File>, spoken: String): LanguageOrderTest.Viewing {
         val viewing = open(tv)
         viewing.pickVoice("Francês")
         viewing.plays(listed[0], listed)
         viewing.pick("720p")
         viewing.answer(source(listed[1], listed))
         idle()
-        PlayerEvents.tracks = mapOf(listed[1].url to spokenIn("de"))
+        PlayerEvents.tracks = mapOf(listed[1].url to spokenIn(spoken))
         try {
             ready()
         } finally {
             PlayerEvents.tracks = emptyMap()
         }
+        return viewing
+    }
+
+    /** Its label says French, and its tracks are German. */
+    private fun lacksHerVoice(tv: Boolean) {
+        val listed = listOf(File(1, 1080, "fr"), File(2, 720, "fr"))
+        val viewing = picksInFrench(tv, listed, spoken = "de")
         assertEquals(listed[0].url, viewing.player().url)
         assertEquals("""["${listed[1].id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
         assertEquals("fr", viewing.asked.last().getString("requestedAudio"))
@@ -615,7 +628,8 @@ class ExactQualityTest {
     }
 
     @Test fun theLanguageAPickLeavesIsSaidOnce() {
-        val listed = listOf(File(1, 1080), File(2, 1080, "en"), File(3, 1080, "en"), File(4, 720))
+        // Over a German film one in English would not take over.
+        val listed = listOf(File(1, 1080), File(2, 1080, "en"), File(3, 1080, "en"), File(4, 720, "en"))
         val viewing = open()
         viewing.plays(listed[3], listed)
         viewing.pick("1080p")
