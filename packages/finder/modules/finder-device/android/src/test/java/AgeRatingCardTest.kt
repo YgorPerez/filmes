@@ -145,7 +145,7 @@ class AgeRatingCardTest {
         fun goesOn(seconds: Int) = repeat(seconds) {
             PlayerEvents.at = PlayerEvents.at!! + 1_000
             later(1)
-            println("DIAG at=${PlayerEvents.at} shown=${viewing.controls.shown} panel=${viewing.controls.panel.isOpen} focus=${viewing.currentFocus} idle=${BuildConfig.CONTROLS_IDLE_MS} asked=${viewing.asked.size} words=${viewing.root.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { "${it.text}" }.toList()}")
+            println("DIAG at=${PlayerEvents.at} shown=${viewing.controls.shown} panel=${viewing.controls.panel.isOpen} focus=${viewing.currentFocus} asked=${viewing.asked.size} words=${viewing.root.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { "${it.text}" }.toList()}")
         }
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         later(0)
