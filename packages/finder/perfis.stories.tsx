@@ -1,13 +1,15 @@
 import { useState } from 'react'
+import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
+import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { WatchTogether } from './access'
-import type { Profile } from './client'
+import type { Profile, TitleBehind } from './client'
 import type { LastViewers } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { ListRow } from './page-parts'
 import { ProfilesView } from './profiles-view'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
 import { FontScale } from './story-react-native'
-import { onTv, press as pressOn, settles } from './story-press'
+import { find, onTv, press as pressOn, settles } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { pageRoom } from './viewport'
@@ -28,6 +30,8 @@ const press = () => undefined
 const ALONE: LastViewers = { people: ['ana'], chooser: 'ana' }
 const TOGETHER: LastViewers = { people: ['ana', 'iara'], chooser: 'ana' }
 
+const noTitle = async () => null
+
 function Perfis({
   television,
   profiles = HOUSEHOLD,
@@ -35,6 +39,7 @@ function Perfis({
   target = false,
   unlock = async () => undefined,
   group,
+  titleBehind = noTitle,
 }: {
   television: boolean
   profiles?: Profile[]
@@ -43,6 +48,7 @@ function Perfis({
   unlock?: () => Promise<void>
   /** She came to put a group together. */
   group?: boolean
+  titleBehind?: (person: string) => Promise<TitleBehind | null>
 }) {
   const { width } = useViewport()
   const [frame] = useState(pageFrame)
@@ -57,6 +63,7 @@ function Perfis({
         profiles={profiles}
         last={last}
         group={group}
+        titleBehind={television ? titleBehind : undefined}
         choose={press}
         cancelTarget={target ? press : undefined}
         report={press}
@@ -199,4 +206,54 @@ export const TVFromMenu = {
       await choose('Iara')
       await settles(onFace('Iara, escolhe o título'))
     }),
+}
+
+/** The title behind the face in focus (#3971): Ana's, and Teo's before his
+ * PIN; Iara has none, and Bia's does not come. */
+const BEHIND: Record<string, TitleBehind | null> = {
+  ana: { title: 'O Farol de Areia', backdrop },
+  iara: null,
+  teo: { title: 'Maré Baixa', backdrop: white },
+}
+const titleBehind = async (person: string) => {
+  if (!(person in BEHIND)) throw new Error('offline')
+  return BEHIND[person] ?? null
+}
+const behind = () =>
+  document.querySelector('[data-testid="title-behind"]')?.textContent ?? ''
+const isBehind = (title: string) => () => {
+  if (behind() !== title) throw new Error(`Behind the faces: "${behind()}"`)
+}
+const focusOn = async (name: string) => {
+  const face = await find('[role=button]', name)
+  ;(face as HTMLElement).focus()
+}
+
+export const TVTitle = {
+  ...onTV({ titleBehind }),
+  play: () => settles(isBehind('O Farol de Areia')),
+}
+
+/** Each face with its own, never the one of the face before. */
+export const TVTitleOfEach = {
+  ...onTV({ titleBehind }),
+  play: async () => {
+    await settles(isBehind('O Farol de Areia'))
+    await focusOn('Iara')
+    await settles(isBehind(''))
+    await focusOn('Bia, perfil infantil, classificação até 10 anos')
+    await settles(isBehind(''))
+    await focusOn('Teo, protegido por PIN')
+    await settles(isBehind('Maré Baixa'))
+  },
+}
+
+/** The PIN's page is plain. */
+export const TVTitlePin = {
+  ...onTV({ titleBehind }),
+  play: async (play: Play) => {
+    await settles(isBehind('O Farol de Areia'))
+    await askPin(play)
+    await settles(isBehind(''))
+  },
 }

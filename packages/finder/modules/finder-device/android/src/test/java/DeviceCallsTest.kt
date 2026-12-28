@@ -122,6 +122,22 @@ class DeviceCallsTest {
         }
     }
 
+    /** The title behind a locked face (#3971) goes out without her PIN, and the PIN does not wait for it. */
+    @Test fun thePinDoesNotWaitForTheTitleBehindTheFace() {
+        val phone = phone()
+        site.answers["desbloquear"] = 200 to JSONObject().put("unlock", proof).toString()
+        site.hold("perfil-fundo")
+        val waiting = phone.ask("perfil-fundo", """{"person":"bia"}""")
+        assertEquals("perfil-fundo", site.next())
+        assertEquals("Bearer $token", site.bearers["perfil-fundo"])
+        assertEquals("{}", phone.ask("desbloquear", """{"person":"bia","pin":"1234"}""").await().value)
+        assertEquals("desbloquear", site.next())
+        assertEquals("{}", phone.ask("prateleiras", """{"person":"bia"}""").await().value)
+        assertTrue(waiting.waiting)
+        site.letGo("perfil-fundo")
+        assertEquals("{}", waiting.await().value)
+    }
+
     /** What is hers in an open profile, by the Casa (#3680): read beside other pages, and never with the PIN from
      * before the profiles locked again. */
     @Test fun herPagesInAnOpenProfileAreReadAsPagesAndLockWithIt() {

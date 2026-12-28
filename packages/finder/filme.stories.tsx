@@ -60,6 +60,7 @@ import { TitleSections } from './title-sections'
 import type { WriteupsReader } from './title-writeups'
 import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
+import { StartOver } from './tv-title-list'
 import { TvTitleHeader } from './tv-title-header'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
@@ -129,6 +130,8 @@ function Filme({
   similar: similarOf = {},
   reader = writtenReader(press),
   plays = true,
+  stopped = false,
+  startOver = press,
   registration,
 }: {
   television: boolean
@@ -142,6 +145,9 @@ function Filme({
   reads?: ComponentProps<typeof TitleSections>['client']
   /** False in a Casa that does not play (#2610). */
   plays?: boolean
+  /** She stopped it in the middle. */
+  stopped?: boolean
+  startOver?: () => void
   /** A Casa of two or more: what stands in Já vi's place. */
   registration?: ReactNode
 }) {
@@ -200,9 +206,14 @@ function Filme({
                     list({
                       trailer,
                       play: plays && (
-                        <TvPlay preferred press={press}>
-                          Assistir nesta TV
-                        </TvPlay>
+                        <>
+                          <TvPlay preferred press={press}>
+                            {stopped
+                              ? 'Continuar de 42:10'
+                              : 'Assistir nesta TV'}
+                          </TvPlay>
+                          {stopped && <StartOver press={startOver} />}
+                        </>
                       ),
                     })
                   }
@@ -1162,6 +1173,35 @@ const LOGO =
     '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="160" viewBox="0 0 500 160"><text x="250" y="70" fill="#f4d58d" font-family="Georgia, serif" font-size="64" text-anchor="middle">O FAROL</text><text x="250" y="140" fill="#f4d58d" font-family="Georgia, serif" font-size="56" text-anchor="middle">DE AREIA</text></svg>',
   )
 
+export const PhoneLogo = {
+  ...phone,
+  render: () => <Filme television={false} film={{ ...FILM, logo: LOGO }} />,
+  play: async (play: Play) => {
+    await settles(() => {
+      const heading = play.canvas.getByRole('heading', { name: FILM.title })
+      if (!heading.querySelector('[data-testid="film-logo"]'))
+        throw new Error('No phone logo')
+    })
+    await firstScreen(play)
+  },
+}
+
+export const PhoneBrokenLogo = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      film={{ ...FILM, logo: 'data:image/png,broken' }}
+    />
+  ),
+  play: async (play: Play) => {
+    await firstScreen(play)
+    const heading = play.canvas.getByRole('heading', { name: FILM.title })
+    if (!heading.textContent?.includes(FILM.title))
+      throw new Error('No typed title')
+  },
+}
+
 /** With no wide picture the poster is whole at the right, clear of the
  * words. */
 export const TVNoWidePicture = {
@@ -1224,6 +1264,31 @@ export const TVLargeText = {
     await settles(() => {
       if (line('Nunca mais').getBoundingClientRect().bottom > 540)
         throw new Error('The page does not reach its last line')
+    })
+  },
+}
+
+let startedOver = 0
+
+/** Stopped in the middle (#3965): the remote starts on Continuar, and Começar
+ * do início is the line right under it. */
+export const TVStopped = {
+  ...remote,
+  render: () => <Filme television stopped startOver={() => startedOver++} />,
+  play: async (play: TvPage) => {
+    startedOver = 0
+    await listSays([
+      'Continuar de 42:10',
+      'Começar do início',
+      ...LIST.slice(1),
+      ...RARE,
+    ])
+    vertical()
+    tvFirstScreen(play.canvasElement, FILM.synopsis!)
+    await remoteOn('Continuar de 42:10')
+    await play.userEvent.click(line('Começar do início'))
+    await settles(() => {
+      if (startedOver !== 1) throw new Error('It did not start over')
     })
   },
 }
