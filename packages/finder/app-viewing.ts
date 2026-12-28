@@ -179,12 +179,14 @@ export function shelfPlay(
     episode?: Episode,
     participants = attendees,
     viewing = film,
+    startOver = false,
   ) => {
     const selection = viewingSelection(
       viewers,
       screen.chooser,
       episode,
       device.television ? participants : undefined,
+      startOver,
     )
     return JSON.stringify({
       household,

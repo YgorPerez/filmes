@@ -227,3 +227,4 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Sem imagem larga, o pôster fica inteiro à direita das palavras.
   - Com uma parte aberta, o trailer para; de volta à lista, o tempo dele conta de novo.
   - Numa Casa que não toca, a lista começa em Episódios ou, num filme, em Minha lista.
+- **"Começar do início" fica logo abaixo do Continuar, na TV.** A linha só aparece no filme ou no Episódio que ela parou no meio, e o foco continua começando no Continuar. O ponto antigo fica guardado até o filme tocar de novo, e continua lá se ele não abrir. Num grupo, recomeça para quem está assistindo. As fontes, a qualidade e o idioma são os mesmos do Continuar. Decisão do Dono de 2026-12-26 (#3965, spec #3954). O celular e o site ficam para o #3978.
