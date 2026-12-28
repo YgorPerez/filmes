@@ -194,9 +194,22 @@ describe('paths', () => {
   })
 
   it('takes the pages the TV\u2019s QR opens on the phone (#2173)', () => {
-    for (const page of ['/meu-gosto/importar', '/meu-gosto/dados', '/casas'])
+    for (const page of [
+      '/meu-gosto/importar',
+      // The page that waits for MyAnimeList's file (#5146).
+      '/meu-gosto/importar?fonte=myanimelist',
+      '/meu-gosto/dados',
+      '/casas',
+    ])
       expect(loginBack(page)).toBe(page)
-    for (const other of ['/casas/x', '/meu-gosto/importar?x=1', '/casasx'])
+    for (const other of [
+      '/casas/x',
+      '/meu-gosto/importar?x=1',
+      '/meu-gosto/importar?fonte=imdb',
+      '/meu-gosto/importar?fonte=myanimelist&x=1',
+      '/meu-gosto/dados?fonte=myanimelist',
+      '/casasx',
+    ])
       expect(loginBack(other)).toBeUndefined()
   })
 
