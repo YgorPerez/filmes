@@ -67,23 +67,35 @@ function turned(
   return found
 }
 
+interface Signs {
+  readonly answered: Holds
+  readonly landed: Holds
+}
+
+function scrollSigns(
+  { dir, to }: { dir: 1 | -1; to?: number },
+  before: ListSample,
+  after: readonly ListSample[],
+): Signs {
+  const moved = turned(before, after, dir)
+  const stop = to ?? after.at(-1)?.y ?? 0
+  return {
+    answered: (now) => moved.has(now),
+    landed: (now) => moved.has(now) && Math.abs(now.y - stop) <= 1,
+  }
+}
+
 /** What says that the command was answered, and that its outcome is in
  * place. */
 function signs(
   wanted: ListWanted,
   before: ListSample,
   after: readonly ListSample[],
-): { answered: Holds; landed: Holds } {
+): Signs {
   const same = (holds: Holds) => ({ answered: holds, landed: holds })
   switch (wanted.kind) {
-    case 'scroll': {
-      const moved = turned(before, after, wanted.dir)
-      const stop = wanted.to ?? after.at(-1)?.y ?? 0
-      return {
-        answered: (now) => moved.has(now),
-        landed: (now) => moved.has(now) && Math.abs(now.y - stop) <= 1,
-      }
-    }
+    case 'scroll':
+      return scrollSigns(wanted, before, after)
     case 'focus':
       return same((now) => now.focus === wanted.card)
     case 'sheet':

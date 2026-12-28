@@ -2,9 +2,13 @@
 
 // The timings opt in with E2E_COMMAND_SAMPLES.
 
-import { appendFileSync } from 'node:fs'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { readTrace } from '../scripts/command-timing'
+import type {
+  Browser,
+  BrowserContext,
+  CDPSession,
+  Locator,
+  Page,
+} from '@playwright/test'
 import {
   CATEGORIES,
   contextOptions,
@@ -12,11 +16,12 @@ import {
   press,
   readiness,
   slowDown,
+  type Box,
   type Input,
 } from './command-launch'
 import { addProbe, timed, want, type Wanted } from './command-probe'
-import { compressedSite } from './compressed-site'
 import { expect, loginAsBruno, reactHydrated, tab, test } from './support'
+import { endTrace, inputsOf, timedSite, writeLines } from './timing-launch'
 
 /** The colours of the tabs to `hrefs` as `page` draws them at each press and
  * after its click. The page tells them: Playwright cannot ask a page that is
@@ -133,159 +138,196 @@ const TABS = [
   ['/amigos', 'Amigos'],
   ['/', 'Início'],
 ] as const
+
+interface Kind {
+  readonly by: Input
+  readonly when: 'early' | 'usable'
+  readonly launch: 'cold' | 'warm'
+}
+
+/** What the launches share. */
+interface Stage {
+  readonly browser: Browser
+  readonly origin: string
+  /** The page that compares the pictures of the screen. */
+  readonly judge: Page
+  readonly project: string
+  /** How wide the window is, in px. */
+  readonly width: number
+}
+
+/** When a picture of the screen first shows `area` changed since the press:
+ * the proof, apart from the page, of the times it gives. */
+const pictured = (
+  { judge, width }: Stage,
+  pictures: readonly { at: number; jpeg: string }[],
+  area: Box,
+  pressed: number,
+) =>
+  judge.evaluate(
+    async ({ shots, area, view }) => {
+      const read = async (jpeg: string) => {
+        const image = new Image()
+        image.src = `data:image/jpeg;base64,${jpeg}`
+        await image.decode()
+        const scale = image.width / view
+        const [w, h] = [area.width * scale, area.height * scale]
+        const canvas = new OffscreenCanvas(Math.ceil(w), Math.ceil(h))
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, -area.x * scale, -area.y * scale)
+        return context.getImageData(0, 0, canvas.width, canvas.height).data
+      }
+      const before = shots.findLast((shot) => shot.after <= 0)
+      if (!before) return null
+      const old = await read(before.jpeg)
+      for (const shot of shots.filter(({ after }) => after > 0)) {
+        const now = await read(shot.jpeg)
+        // JPEG noise stays under 40 of 255.
+        const changed = now.filter(
+          (value, i) => Math.abs(value - old[i]!) > 40,
+        ).length
+        if (changed > now.length * 0.01) return shot.after
+      }
+      return null
+    },
+    {
+      shots: pictures
+        .filter(({ at }) => at > pressed - 1000 && at < pressed + 1500)
+        .map(({ at, jpeg }) => ({ after: at - pressed, jpeg })),
+      area,
+      view: width,
+    },
+  )
+
+/** Início on the profile's network and processor, just painted. */
+async function openHome(
+  { browser, origin, project }: Stage,
+  context: BrowserContext,
+) {
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  await slowDown(cdp, project === 'mobile')
+  await addProbe(page)
+  if (traced)
+    await browser.startTracing(page, {
+      screenshots: true,
+      categories: CATEGORIES,
+    })
+  await page.goto(origin, { waitUntil: 'commit' })
+  await page.waitForFunction(
+    () =>
+      performance.getEntriesByName('first-contentful-paint').length > 0 &&
+      document.querySelector('nav a[data-tab]'),
+  )
+  return { page, cdp }
+}
+
+/** What a launch asks for, and what to press for it. */
+function stepsOf(
+  page: Page,
+  project: string,
+  turn: number,
+): [Wanted, Locator][] {
+  if (ask === 'menu') {
+    const menu =
+      project === 'mobile'
+        ? page.locator('main button[aria-label^="Opções"]')
+        : page.locator('nav button')
+    return [[{ menu: true }, menu.first()]]
+  }
+  const steps = TABS.map(([href, name]): [Wanted, Locator] => [
+    { tab: href },
+    tab(page, name),
+  ])
+  // The two rooms take turns: Sessões' is not in Início's colours.
+  if (turn % 2) steps.unshift(...steps.splice(1, 1))
+  return steps
+}
+
+/** Gives the commands one after the other; what came of each, and where it
+ * was pressed. */
+async function giveAll(
+  page: Page,
+  cdp: CDPSession,
+  steps: readonly [Wanted, Locator][],
+  by: Input,
+) {
+  const commands = []
+  for (const [wanted, target] of steps) {
+    if (ask === 'menu') await target.scrollIntoViewIfNeeded()
+    await want(page, wanted)
+    const box = await placeOf(target)
+    await press(page, cdp, target, by)
+    commands.push({ ...(await timed(page, 4000)), box })
+    // The page it opened, before the next one.
+    if (steps.length > 1) await page.waitForLoadState('networkidle')
+  }
+  return commands
+}
+
+async function launch(
+  stage: Stage,
+  context: BrowserContext,
+  kind: Kind,
+  turn: number,
+) {
+  const { page, cdp } = await openHome(stage, context)
+  const ready = kind.when === 'usable' ? await readiness(page) : undefined
+  const steps = stepsOf(page, stage.project, turn)
+  // Pressed early, only the first command.
+  if (!ready) steps.splice(1)
+  const commands = await giveAll(page, cdp, steps, kind.by)
+  const trace = traced ? await endTrace(stage.browser, page) : undefined
+  const line = {
+    project: stage.project,
+    build: process.env.E2E_COMMAND_BUILD,
+    traced,
+    ...kind,
+    ask,
+    ready,
+    start: await page.evaluate(() => performance.timeOrigin),
+    commands: await Promise.all(
+      commands.map(async ({ box, ...command }) => ({
+        ...command,
+        // Pressed early, what changes first is the intro leaving.
+        seen:
+          trace && ready
+            ? await pictured(stage, trace.pictures, box, command.pressed)
+            : undefined,
+      })),
+    ),
+    frames: trace?.frames,
+    drawn: trace?.drawn,
+  }
+  writeLines(out, [line])
+  await page.close()
+}
+
 test(
   'the time of the first command',
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!samples, 'Set E2E_COMMAND_SAMPLES to time the first command')
     test.setTimeout(samples * 120_000)
-    const phone = info.project.name === 'mobile'
     await loginAsBruno(login)
     const storageState = await login.context().storageState()
-    using site = await compressedSite(baseURL!)
-    const origin = site.origin.replace('127.0.0.1', 'localhost')
-
-    const judge = await browser.newPage()
-
-    /** When a picture of the screen first shows `box` changed since the
-     * press: the proof, apart from the page, of the times it gives. */
-    const pictured = (
-      eye: Page,
-      pictures: readonly { at: number; jpeg: string }[],
-      box: { x: number; y: number; width: number; height: number },
-      pressed: number,
-    ) =>
-      eye.evaluate(
-        async ({ shots, area, view }) => {
-          const read = async (jpeg: string) => {
-            const image = new Image()
-            image.src = `data:image/jpeg;base64,${jpeg}`
-            await image.decode()
-            const scale = image.width / view
-            const [w, h] = [area.width * scale, area.height * scale]
-            const canvas = new OffscreenCanvas(Math.ceil(w), Math.ceil(h))
-            const context = canvas.getContext('2d')!
-            context.drawImage(image, -area.x * scale, -area.y * scale)
-            return context.getImageData(0, 0, canvas.width, canvas.height).data
-          }
-          const before = shots.findLast((shot) => shot.after <= 0)
-          if (!before) return null
-          const old = await read(before.jpeg)
-          for (const shot of shots.filter(({ after }) => after > 0)) {
-            const now = await read(shot.jpeg)
-            // JPEG noise stays under 40 of 255.
-            const changed = now.filter(
-              (value, i) => Math.abs(value - old[i]!) > 40,
-            ).length
-            if (changed > now.length * 0.01) return shot.after
-          }
-          return null
-        },
-        {
-          shots: pictures
-            .filter(({ at }) => at > pressed - 1000 && at < pressed + 1500)
-            .map(({ at, jpeg }) => ({ after: at - pressed, jpeg })),
-          area: box,
-          view: info.project.use.viewport!.width,
-        },
-      )
-
-    async function launch(
-      context: BrowserContext,
-      kind: { by: Input; when: 'early' | 'usable'; launch: 'cold' | 'warm' },
-      turn: number,
-    ) {
-      const page = await context.newPage()
-      const cdp = await context.newCDPSession(page)
-      await slowDown(cdp, phone)
-      await addProbe(page)
-      if (traced)
-        await browser.startTracing(page, {
-          screenshots: true,
-          categories: CATEGORIES,
-        })
-      await page.goto(origin, { waitUntil: 'commit' })
-      await page.waitForFunction(
-        () =>
-          performance.getEntriesByName('first-contentful-paint').length > 0 &&
-          document.querySelector('nav a[data-tab]'),
-      )
-      const ready = kind.when === 'usable' ? await readiness(page) : undefined
-      const commands = []
-      const steps: [Wanted, Locator][] =
-        ask === 'menu'
-          ? [
-              [
-                { menu: true },
-                phone
-                  ? page.locator('main button[aria-label^="Opções"]').first()
-                  : page.locator('nav button').first(),
-              ],
-            ]
-          : TABS.map(([href, name]) => [{ tab: href }, tab(page, name)])
-      // The two rooms take turns: Sessões' is not in Início's colours.
-      if (ask === 'tab' && turn % 2) steps.unshift(...steps.splice(1, 1))
-      // Pressed early, only the first command.
-      if (!ready) steps.splice(1)
-      for (const [wanted, target] of steps) {
-        if (ask === 'menu') await target.scrollIntoViewIfNeeded()
-        await want(page, wanted)
-        const box = await placeOf(target)
-        await press(page, cdp, target, kind.by)
-        commands.push({ ...(await timed(page, 4000)), box })
-        // The page it opened, before the next one.
-        if (steps.length > 1) await page.waitForLoadState('networkidle')
-      }
-      const clock = await page.evaluate(
-        () =>
-          performance.timeOrigin + performance.mark('command-clock').startTime,
-      )
-      const trace = traced
-        ? readTrace(
-            (
-              JSON.parse(String(await browser.stopTracing())) as {
-                traceEvents: Parameters<typeof readTrace>[0]
-              }
-            ).traceEvents,
-            { name: 'command-clock', at: clock },
-          )
-        : undefined
-      const start = await page.evaluate(() => performance.timeOrigin)
-      const line = {
-        project: info.project.name,
-        build: process.env.E2E_COMMAND_BUILD,
-        traced,
-        ...kind,
-        ask,
-        ready,
-        start,
-        commands: await Promise.all(
-          commands.map(async ({ box, ...command }) => ({
-            ...command,
-            // Pressed early, what changes first is the intro leaving.
-            seen:
-              trace && ready
-                ? await pictured(judge, trace.pictures, box, command.pressed)
-                : undefined,
-          })),
-        ),
-        frames: trace?.frames,
-        drawn: trace?.drawn,
-      }
-      appendFileSync(out, `${JSON.stringify(line)}\n`)
-      await page.close()
+    using site = await timedSite(baseURL!)
+    const stage: Stage = {
+      browser,
+      origin: site.origin,
+      judge: await browser.newPage(),
+      project: info.project.name,
+      width: info.project.use.viewport!.width,
     }
-
-    const inputs: Input[] = phone ? ['touch'] : ['pointer', 'keyboard']
     for (let turn = 0; turn < samples; turn++)
-      for (const by of inputs)
+      for (const by of inputsOf(info.project.name === 'mobile'))
         for (const when of ['early', 'usable'] as const) {
           const context = await browser.newContext({
             ...contextOptions(info.project.use),
             storageState,
           })
-          await launch(context, { by, when, launch: 'cold' }, turn)
-          await launch(context, { by, when, launch: 'warm' }, turn)
+          for (const launched of ['cold', 'warm'] as const)
+            await launch(stage, context, { by, when, launch: launched }, turn)
           await context.close()
         }
   },

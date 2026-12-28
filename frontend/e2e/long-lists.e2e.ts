@@ -1,27 +1,32 @@
 // Explorar's long list on the web (#4440): the timings of a command on it,
 // and how it holds in a long scroll, which opt in with E2E_LISTS_LAUNCHES.
 
-import { appendFileSync, mkdirSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { chromium, type CDPSession, type Page } from '@playwright/test'
-import { readTrace } from '../scripts/command-timing'
+import type { CDPSession, Page } from '@playwright/test'
+import { longestGap } from '../scripts/command-timing'
 import { listAnswer, listMotion, type ListWanted } from '../scripts/list-timing'
 import {
   CATEGORIES,
-  contextOptions,
+  closeSheet,
   HOLD_MS,
   press,
   pressKey,
-  readiness,
   slowDown,
   swipe,
   type Input,
 } from './command-launch'
-import { compressedSite } from './compressed-site'
 import { addListProbe, forget, latest, rest, seen } from './list-probe'
-import { posterSite } from './shelf-posters'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
+import {
+  arrive,
+  endTrace,
+  inputsOf,
+  timingStage,
+  waitUntil,
+  writeLines,
+  type Stage,
+} from './timing-launch'
 
 const LIST = 'main ul.poster-grid[data-first]'
 
@@ -94,6 +99,17 @@ const EVERY_MS = { pointer: 40, touch: 120, keyboard: 33 }
 const WHEEL_PX = 120
 /** The moves of a finger in a hurry to get to the end of the list. */
 const FLICK_MOVES = 4
+/** The event a move of each input starts with. */
+const ONSET = { pointer: 'wheel', touch: 'touchmove', keyboard: 'keydown' }
+/** How many moves go several screens down, and how many back up. */
+const SCREENS = {
+  pointer: [40, 15],
+  touch: [6, 3],
+  keyboard: [90, 45],
+} as const
+
+type Direction = 1 | -1
+type Seen = Awaited<ReturnType<typeof seen>>
 
 interface Title {
   readonly id: string
@@ -111,9 +127,6 @@ async function wholeList(page: Page) {
       ].map((link) => ({
         id: link.pathname.split('/').at(-1)!,
         name: link.dataset.cardTitle!,
-        width: Number(
-          /\/w(\d+)\//u.exec(link.querySelector('img')?.src ?? '')?.[1],
-        ),
       })),
       ends: list.nextElementSibling === null,
     }))
@@ -133,462 +146,460 @@ async function memoryOf(cdp: CDPSession) {
   return { heap: usedSize, nodes, listeners: jsEventListeners }
 }
 
+async function openPage({ chrome, context }: Stage) {
+  const page = await (await chrome.newContext(context)).newPage()
+  await addListProbe(page)
+  return page
+}
+
+/** Explorar with its first titles and their pictures. */
+async function explore(page: Page, origin: string) {
+  await arrive(page, `${origin}/explorar`)
+  await rest(page)
+}
+
+/** Explorar on the profile's network and processor. */
+async function openList(stage: Stage, titles: readonly Title[], by: Input) {
+  const page = await openPage(stage)
+  const cdp = await page.context().newCDPSession(page)
+  await slowDown(cdp, stage.project === 'mobile')
+  await explore(page, stage.origin)
+  const { width, height } = stage.context.viewport!
+  return {
+    page,
+    cdp,
+    by,
+    onset: ONSET[by],
+    height,
+    middle: { x: width / 2, y: height / 2 },
+    titles,
+    order: titles.map(({ id }) => id),
+    line: {
+      project: stage.project,
+      build: process.env.E2E_LISTS_BUILD ?? 'base',
+      traced,
+      by,
+    },
+    lines: [] as object[],
+    isFirst: true,
+  }
+}
+type List = Awaited<ReturnType<typeof openList>>
+
+async function memory({ page, cdp, line, lines }: List, when: string) {
+  if (traced) return
+  await forget(page)
+  lines.push({ ...line, name: 'memory', when, ...(await memoryOf(cdp)) })
+}
+
+/** One turn of the wheel, one swipe, or a page by its key. */
+function step(
+  { page, cdp, by, height, middle }: List,
+  dir: Direction,
+  moves?: number,
+) {
+  if (by === 'keyboard') return pressKey(page, dir > 0 ? 'PageDown' : 'PageUp')
+  if (by === 'pointer') return page.mouse.wheel(0, dir * WHEEL_PX)
+  const drag = height * 0.55
+  return swipe(
+    cdp,
+    { x: middle.x, y: middle.y + (dir * drag) / 2 },
+    { x: 0, y: -dir * drag },
+    moves,
+  )
+}
+
+/** Writes what came of a command given at `at`, by its outcome. */
+function told(
+  list: List,
+  name: string,
+  wanted: ListWanted,
+  at: number | undefined,
+  { samples, cost }: Seen,
+) {
+  const answer =
+    at === undefined
+      ? { answered: null, landed: null }
+      : listAnswer(samples, at, wanted)
+  list.lines.push({
+    ...list.line,
+    name,
+    first: list.isFirst,
+    wanted,
+    at,
+    load: loadavg()[0],
+    cost,
+    frames: samples.length,
+    gap: longestGap(samples, at, answer.landed),
+    ...answer,
+  })
+  list.isFirst = false
+}
+
+/** Gives a command and writes what came of it. */
+async function command(
+  list: List,
+  name: string,
+  wanted: ListWanted,
+  give: () => Promise<unknown>,
+  onset = list.onset,
+) {
+  const { page } = list
+  await forget(page)
+  await give()
+  const came = async () => {
+    const all = await seen(page)
+    return { all, at: all.heard.find(({ type }) => type === onset)?.at }
+  }
+  await waitUntil(NEVER_MS, async () => {
+    const { all, at } = await came()
+    return (
+      at !== undefined && listAnswer(all.samples, at, wanted).landed !== null
+    )
+  })
+  await rest(page, NEVER_MS)
+  const { all, at } = await came()
+  told(list, name, wanted, at, all)
+}
+
+/** One long motion, all that `give` does, and how the list held. */
+async function motion(
+  { page, onset, line, lines, order }: List,
+  name: string,
+  dir: Direction,
+  give: () => Promise<unknown>,
+) {
+  await forget(page)
+  await give()
+  await rest(page, NEVER_MS)
+  const { samples, heard } = await seen(page)
+  const from = heard.find(({ type }) => type === onset)?.at
+  const last = heard.findLast(({ type }) => [onset, 'touchend'].includes(type))
+  if (from === undefined || last === undefined)
+    throw new Error(`${name} moved nothing`)
+  const { y, left, cards } = samples.at(-1)!
+  lines.push({
+    ...line,
+    name,
+    run: true,
+    at: from,
+    load: loadavg()[0],
+    whole: order.length,
+    ...listMotion(samples, { from, last: last.at, dir, order }),
+    ended: { y, left, card: cards.at(dir > 0 ? -1 : 0)?.[1] },
+  })
+}
+
+/** Moves one way `count` times, without a stop. */
+async function moveOn(list: List, count: number, dir: Direction) {
+  const { page, by } = list
+  const held = dir > 0 ? 'ArrowDown' : 'ArrowUp'
+  for (let i = 0; i < count; i++) {
+    if (by === 'keyboard') await page.keyboard.down(held)
+    else await step(list, dir)
+    await sleep(EVERY_MS[by])
+  }
+  if (by === 'keyboard') await page.keyboard.up(held)
+}
+
+/** Several screens down and, still moving, back up. */
+async function severalScreens(list: List) {
+  const { page, by, onset, line, lines, order } = list
+  const [there, back] = SCREENS[by]
+  await forget(page)
+  await moveOn(list, there, 1)
+  await moveOn(list, back, -1)
+  await rest(page, NEVER_MS)
+  const all = await seen(page)
+  const given = all.heard.filter(({ type }) => type === onset)
+  const turn = given[there]?.at
+  told(list, 'reverse', { kind: 'scroll', dir: -1 }, turn, all)
+  const [from, last] = [given[0]!.at, given.at(-1)!.at]
+  const load = loadavg()[0]
+  lines.push(
+    {
+      ...line,
+      name: 'several screens',
+      run: true,
+      at: from,
+      load,
+      ...listMotion(
+        all.samples.filter(({ at }) => at <= turn!),
+        { from, last: turn!, dir: 1, order },
+      ),
+    },
+    {
+      ...line,
+      name: 'several screens, back',
+      run: true,
+      at: turn,
+      load,
+      // Where it turns, the list still goes the other way.
+      ...listMotion(all.samples.slice(farthest(all.samples)), {
+        from: turn!,
+        last,
+        dir: -1,
+        order,
+      }),
+    },
+  )
+}
+
+/** Where the list was farthest from its start. */
+const farthest = (samples: readonly { y: number }[]) =>
+  samples.reduce((best, { y }, i) => (y > samples[best]!.y ? i : best), 0)
+
+/** Whether the page stands at the end of the list, or at its start. */
+async function isAtEnd(page: Page, dir: Direction) {
+  const { y, left, waiting } = await latest(page)
+  return dir > 0 ? left <= 1 && !waiting : y <= 1
+}
+
+/** Goes to one end of the list as fast as the input does. */
+async function hurry(list: List, dir: Direction) {
+  const { page, by } = list
+  const until = Date.now() + 120_000
+  while (!(await isAtEnd(page, dir)) && Date.now() < until)
+    if (by === 'keyboard') {
+      await pressKey(page, dir > 0 ? 'End' : 'Home')
+      await sleep(300)
+    } else
+      for (let i = 0; i < (by === 'touch' ? 1 : 8); i++) {
+        await step(list, dir, FLICK_MOVES)
+        await sleep(EVERY_MS[by])
+      }
+}
+
+/** From one end to the other and back. */
+async function endToEnd(list: List) {
+  for (let trip = 1; trip <= trips; trip++) {
+    for (const dir of [1, -1] as const)
+      await motion(list, dir > 0 ? 'to the end' : 'to the start', dir, () =>
+        hurry(list, dir),
+      )
+    await memory(list, `trip ${trip}`)
+  }
+}
+
+/** The middle of the list, all of it read. */
+async function toTheMiddle(page: Page) {
+  await page.evaluate(() =>
+    scrollTo(0, document.documentElement.scrollHeight / 2),
+  )
+  await rest(page)
+}
+
+/** The first title whole under the bar: its place in the list and its id. */
+async function inSight(page: Page) {
+  const { cards } = await latest(page)
+  return cards.find(([, , top]) => top > 80)!
+}
+
+const cardOf = (page: Page, id: string) =>
+  page.locator(`${LIST} a[href$="/${id}"]`)
+
+/** The title that has the page's focus, on it or on its ⋯. */
+const focused = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.activeElement
+        ?.closest('[data-index]')
+        ?.querySelector<HTMLAnchorElement>('a[data-card-title]')
+        ?.pathname.split('/')
+        .at(-1) ?? null,
+  )
+
+/** Writes which title has the focus, and how far from the one that should. */
+async function keeps(
+  { page, line, lines, order }: List,
+  name: string,
+  wanted: string,
+) {
+  const kept = await focused(page)
+  lines.push({
+    ...line,
+    name,
+    selection: true,
+    wanted,
+    kept,
+    off: kept === null ? null : order.indexOf(kept) - order.indexOf(wanted),
+  })
+}
+
+/** From title to title: each has its ⋯ between it and the next. */
+async function walkTitles(list: List) {
+  const { page, order } = list
+  const [start] = await inSight(page)
+  await cardOf(page, order[start]!).focus()
+  for (const dir of [1, 1, 1, 1, -1, -1] as const) {
+    const on = order.indexOf((await focused(page))!)
+    const tab = dir > 0 ? 'Tab' : 'Shift+Tab'
+    await page.keyboard.press(tab)
+    await command(list, 'card', { kind: 'focus', card: order[on + dir]! }, () =>
+      page.keyboard.press(tab, { delay: HOLD_MS }),
+    )
+  }
+}
+
+/** Tab held through more rows than the page draws ahead. */
+async function holdTab(list: List) {
+  const { page, order } = list
+  for (const dir of [1, -1] as const) {
+    const on = order.indexOf((await focused(page))!)
+    await forget(page)
+    if (dir < 0) await page.keyboard.down('Shift')
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.down('Tab')
+      await sleep(EVERY_MS.keyboard)
+    }
+    await page.keyboard.up('Tab')
+    if (dir < 0) await page.keyboard.up('Shift')
+    await rest(page)
+    await keeps(list, 'tabs held', order[on + dir * 40]!)
+  }
+}
+
+/** The title with the focus goes far out of sight, and back. */
+async function leaveFocus(list: List) {
+  const { page, order } = list
+  const [index] = await inSight(page)
+  await cardOf(page, order[index]!).focus()
+  await rest(page)
+  for (const dir of [1, -1] as const)
+    for (let i = 0; i < 5; i++) {
+      await pressKey(page, dir > 0 ? 'PageDown' : 'PageUp')
+      await rest(page)
+    }
+  await keeps(list, 'focus out of sight', order[index]!)
+  // The next stop of the title that had it is its own ⋯.
+  await page.keyboard.press('Tab')
+  await keeps(list, 'tab after it', order[index]!)
+}
+
+/** Opens the sheet of a title twice and goes on to its page; the title and
+ * where the list was. */
+async function openTitle(list: List) {
+  const { page, cdp, by, titles } = list
+  const onset = by === 'keyboard' ? 'keydown' : 'pointerdown'
+  const [index, id] = await inSight(page)
+  const { name } = titles[index]!
+  const link = cardOf(page, id)
+  if (by === 'keyboard') await link.focus()
+  await rest(page)
+  const place = { y: (await latest(page)).y, card: id }
+  const open = (called: string) =>
+    command(
+      list,
+      called,
+      { kind: 'sheet', name },
+      () => press(page, cdp, link, by),
+      onset,
+    )
+  await open('open, first')
+  await command(
+    list,
+    'close',
+    { kind: 'closed', ...place },
+    () => closeSheet(page, cdp, by),
+    onset,
+  )
+  if (by === 'keyboard') await keeps(list, 'focus after close', id)
+  await open('open')
+  const toPage = page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Abrir página' })
+  await command(
+    list,
+    'page',
+    { kind: 'title', name },
+    () => press(page, cdp, toPage, by),
+    onset,
+  )
+  return place
+}
+
+/** Back to the list, with the title of `place` where it was. */
+async function comeBack(list: List, place: { y: number; card: string }) {
+  const { page, line, lines } = list
+  await forget(page)
+  const left = await page.evaluate(() => {
+    const at = performance.timeOrigin + performance.now()
+    setTimeout(() => history.back())
+    return at
+  })
+  const wanted = { kind: 'place', ...place } as const
+  await waitUntil(NEVER_MS, async () => {
+    const { samples } = await seen(page)
+    return listAnswer(samples, left, wanted).landed !== null
+  })
+  await rest(page, NEVER_MS)
+  const all = await seen(page)
+  told(list, 'back', wanted, left, all)
+  const last = all.samples.at(-1)
+  lines.push({
+    ...line,
+    name: 'return',
+    wanted: place,
+    kept: last?.y,
+    cards: last?.cards.map(([, one]) => one),
+    sheet: last?.sheet,
+    document: (await page.evaluate(() => performance.timeOrigin)) > left,
+  })
+}
+
+async function launch(stage: Stage, titles: readonly Title[], by: Input) {
+  const list = await openList(stage, titles, by)
+  const { page, middle, line, lines } = list
+  await memory(list, 'ready')
+  if (traced) await stage.chrome.startTracing(page, { categories: CATEGORIES })
+  if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
+  for (const dir of [1, 1, 1, -1, -1, -1] as const)
+    await command(list, dir > 0 ? 'down' : 'up', { kind: 'scroll', dir }, () =>
+      step(list, dir),
+    )
+  await severalScreens(list)
+  await endToEnd(list)
+  await toTheMiddle(page)
+  if (by === 'keyboard') {
+    await walkTitles(list)
+    await holdTab(list)
+    await leaveFocus(list)
+    await toTheMiddle(page)
+  }
+  await comeBack(list, await openTitle(list))
+  if (traced) {
+    const { frames, drawn } = await endTrace(stage.chrome, page)
+    lines.push({ ...line, name: 'trace', frames, drawn })
+  }
+  lines.push({ ...line, name: 'launch', load: loadavg() })
+  writeLines(out, lines)
+  await page.context().close()
+}
+
 test(
   'the time of a command on a long list',
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!launches, 'Set E2E_LISTS_LAUNCHES to time the long list')
     test.setTimeout(300_000 + launches * trips * 300_000)
-    const phone = info.project.name === 'mobile'
     await loginAsBruno(login)
-    const storageState = await login.context().storageState()
-    using site = await compressedSite(baseURL!)
-    const origin = site.origin.replace('127.0.0.1', 'localhost')
-    mkdirSync(info.outputDir, { recursive: true })
-    using posters = await posterSite(await browser.newPage(), info.outputDir)
-    await using chrome = await chromium.launch({
-      channel: 'chrome',
-      args: [
-        `--host-resolver-rules=MAP image.tmdb.org:443 127.0.0.1:${posters.port}, MAP www.youtube-nocookie.com ~NOTFOUND`,
-        '--ignore-certificate-errors',
-      ],
+    const painter = await browser.newPage()
+    await using stage = await timingStage({
+      painter,
+      login,
+      info,
+      baseURL: baseURL!,
     })
-    const open = async () => {
-      const context = await chrome.newContext({
-        ...contextOptions(info.project.use),
-        storageState,
-        // Its reads are out of reach of the page's slow network.
-        serviceWorkers: 'block',
-      })
-      const page = await context.newPage()
-      await addListProbe(page)
-      return { context, page }
-    }
-    /** Explorar with its first titles and their pictures. */
-    const explore = async (page: Page) => {
-      await page.goto(`${origin}/explorar`, { waitUntil: 'commit' })
-      await page.waitForSelector('nav a[data-tab]')
-      await readiness(page)
-      await rest(page)
-    }
-
     // The list and, as they are asked for here, its pictures: no timing waits
     // for one to be drawn.
-    const { context: first, page: all } = await open()
-    await explore(all)
+    const all = await openPage(stage)
+    await explore(all, stage.origin)
     const titles = await wholeList(all)
-    const order = titles.map(({ id }) => id)
-    await first.close()
+    await all.context().close()
 
-    async function launch(by: Input) {
-      const { context, page } = await open()
-      const cdp = await context.newCDPSession(page)
-      await slowDown(cdp, phone)
-      await explore(page)
-      const line = {
-        project: info.project.name,
-        build: process.env.E2E_LISTS_BUILD ?? 'base',
-        traced,
-        by,
-      }
-      const lines: object[] = []
-      const memory = async (at: string) => {
-        if (traced) return
-        await forget(page)
-        lines.push({
-          ...line,
-          name: 'memory',
-          when: at,
-          ...(await memoryOf(cdp)),
-        })
-      }
-      await memory('ready')
-      if (traced) await chrome.startTracing(page, { categories: CATEGORIES })
-      const onset = {
-        pointer: 'wheel',
-        touch: 'touchmove',
-        keyboard: 'keydown',
-      }[by]
-      const now = () => latest(page)
-      const { width, height } = info.project.use.viewport!
-      const middle = { x: width / 2, y: height / 2 }
-      if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
-      let isFirst = true
-
-      const key = (name: string) => pressKey(page, name)
-      /** One turn of the wheel, one swipe, or a page by its key. */
-      const step = (dir: 1 | -1, moves?: number) => {
-        if (by === 'keyboard') return key(dir > 0 ? 'PageDown' : 'PageUp')
-        if (by === 'pointer') return page.mouse.wheel(0, dir * WHEEL_PX)
-        const drag = height * 0.55
-        return swipe(
-          cdp,
-          { x: middle.x, y: middle.y + (dir * drag) / 2 },
-          { x: 0, y: -dir * drag },
-          moves,
-        )
-      }
-
-      /** Writes what came of a command given at `at`, by its outcome. */
-      const told = (
-        name: string,
-        wanted: ListWanted,
-        at: number | undefined,
-        { samples, cost }: Awaited<ReturnType<typeof seen>>,
-      ) => {
-        const answer =
-          at === undefined
-            ? { answered: null, landed: null }
-            : listAnswer(samples, at, wanted)
-        const till = answer.landed ?? Infinity
-        const after = samples.filter((one) => one.at >= (at ?? 0))
-        lines.push({
-          ...line,
-          name,
-          first: isFirst,
-          wanted,
-          at,
-          load: loadavg()[0],
-          cost,
-          frames: samples.length,
-          gap: Math.max(
-            0,
-            ...after
-              .slice(1)
-              .filter((one) => one.at - (at ?? 0) <= till)
-              .map((one, i) => one.at - after[i]!.at),
-          ),
-          ...answer,
-        })
-        isFirst = false
-      }
-      /** Gives a command and writes what came of it. */
-      async function command(
-        name: string,
-        wanted: ListWanted,
-        give: () => Promise<unknown>,
-        type = onset,
-      ) {
-        await forget(page)
-        await give()
-        const until = Date.now() + NEVER_MS
-        const came = async () => {
-          const all = await seen(page)
-          return { all, at: all.heard.find((one) => one.type === type)?.at }
-        }
-        for (;;) {
-          const { all, at } = await came()
-          if (at !== undefined && listAnswer(all.samples, at, wanted).landed)
-            break
-          if (Date.now() > until) break
-          await sleep(50)
-        }
-        await rest(page, NEVER_MS)
-        const { all, at } = await came()
-        told(name, wanted, at, all)
-      }
-
-      /** One long motion, `give` after `give`, and how the list held. */
-      async function run(
-        name: string,
-        dir: 1 | -1,
-        give: () => Promise<unknown>,
-      ) {
-        await forget(page)
-        await give()
-        await rest(page, NEVER_MS)
-        const all = await seen(page)
-        const [from, last] = [
-          all.heard.find(({ type }) => type === onset)?.at,
-          all.heard.findLast(
-            ({ type }) => type === onset || type === 'touchend',
-          )?.at,
-        ]
-        if (from === undefined || last === undefined)
-          throw new Error(`${name} moved nothing`)
-        lines.push({
-          ...line,
-          name,
-          run: true,
-          at: from,
-          load: loadavg()[0],
-          whole: titles.length,
-          ...listMotion(all.samples, { from, last, dir, order }),
-          ended: {
-            y: all.samples.at(-1)!.y,
-            left: all.samples.at(-1)!.left,
-            card: all.samples.at(-1)!.cards.at(dir > 0 ? -1 : 0)?.[1],
-          },
-        })
-        return all
-      }
-
-      for (const dir of [1, 1, 1, -1, -1, -1] as const)
-        await command(dir > 0 ? 'down' : 'up', { kind: 'scroll', dir }, () =>
-          step(dir),
-        )
-
-      // Several screens down and, still moving, back up.
-      const [there, back] = {
-        pointer: [40, 15],
-        touch: [6, 3],
-        keyboard: [90, 45],
-      }[by] as [number, number]
-      {
-        await forget(page)
-        const every = async (count: number, dir: 1 | -1) => {
-          const held = dir > 0 ? 'ArrowDown' : 'ArrowUp'
-          for (let i = 0; i < count; i++) {
-            if (by === 'keyboard') await page.keyboard.down(held)
-            else await step(dir)
-            await sleep(EVERY_MS[by])
-          }
-          if (by === 'keyboard') await page.keyboard.up(held)
-        }
-        await every(there, 1)
-        await every(back, -1)
-        await rest(page, NEVER_MS)
-        const all = await seen(page)
-        const given = all.heard.filter(({ type }) => type === onset)
-        const turn = given[there]?.at
-        told('reverse', { kind: 'scroll', dir: -1 }, turn, all)
-        const [from, last] = [given[0]!.at, given.at(-1)!.at]
-        const load = loadavg()[0]
-        lines.push(
-          {
-            ...line,
-            name: 'several screens',
-            run: true,
-            at: from,
-            load,
-            ...listMotion(
-              all.samples.filter(({ at }) => at <= turn!),
-              { from, last: turn!, dir: 1, order },
-            ),
-          },
-          {
-            ...line,
-            name: 'several screens, back',
-            run: true,
-            at: turn,
-            load,
-            // Where it turns, the list still goes the other way.
-            ...listMotion(all.samples.slice(farthest(all.samples)), {
-              from: turn!,
-              last,
-              dir: -1,
-              order,
-            }),
-          },
-        )
-      }
-
-      // From one end to the other and back.
-      const ended = async (dir: 1 | -1) => {
-        const { y, left, waiting } = await now()
-        return dir > 0 ? left <= 1 && !waiting : y <= 1
-      }
-      for (let trip = 1; trip <= trips; trip++) {
-        for (const dir of [1, -1] as const)
-          await run(dir > 0 ? 'to the end' : 'to the start', dir, async () => {
-            const until = Date.now() + 120_000
-            while (!(await ended(dir)) && Date.now() < until)
-              if (by === 'keyboard') {
-                await key(dir > 0 ? 'End' : 'Home')
-                await sleep(300)
-              } else
-                for (let i = 0; i < (by === 'touch' ? 1 : 8); i++) {
-                  await step(dir, FLICK_MOVES)
-                  await sleep(EVERY_MS[by])
-                }
-          })
-        await memory(`trip ${trip}`)
-      }
-
-      // A title in the middle of the list, all of it read.
-      const toTheMiddle = async () => {
-        await page.evaluate(() =>
-          scrollTo(0, document.documentElement.scrollHeight / 2),
-        )
-        await rest(page)
-      }
-      await toTheMiddle()
-      const inSight = async () => {
-        const { cards } = await now()
-        const tops = cards.filter(([, , top]) => top > 80)
-        return tops[0]!
-      }
-      const cardOf = (id: string) => page.locator(`${LIST} a[href$="/${id}"]`)
-      /** The title that has the page's focus, on it or on its ⋯. */
-      const held = () =>
-        page.evaluate(
-          () =>
-            document.activeElement
-              ?.closest('[data-index]')
-              ?.querySelector<HTMLAnchorElement>('a[data-card-title]')
-              ?.pathname.split('/')
-              .at(-1) ?? null,
-        )
-      /** Writes which title has the focus, and how far from the one that
-       * should. */
-      const keeps = async (name: string, wanted: string) => {
-        const kept = await held()
-        lines.push({
-          ...line,
-          name,
-          selection: true,
-          wanted,
-          kept,
-          off:
-            kept === null ? null : order.indexOf(kept) - order.indexOf(wanted),
-        })
-      }
-      if (by === 'keyboard') {
-        const [start] = await inSight()
-        await cardOf(order[start]!).focus()
-        // Each title has its ⋯ between it and the next.
-        for (const dir of [1, 1, 1, 1, -1, -1] as const) {
-          const on = order.indexOf((await held())!)
-          const tab = dir > 0 ? 'Tab' : 'Shift+Tab'
-          await page.keyboard.press(tab)
-          await command('card', { kind: 'focus', card: order[on + dir]! }, () =>
-            page.keyboard.press(tab, { delay: HOLD_MS }),
-          )
-        }
-        // Tab held through more rows than the page draws ahead.
-        for (const dir of [1, -1] as const) {
-          const on = order.indexOf((await held())!)
-          await forget(page)
-          if (dir < 0) await page.keyboard.down('Shift')
-          for (let i = 0; i < 80; i++) {
-            await page.keyboard.down('Tab')
-            await sleep(EVERY_MS.keyboard)
-          }
-          await page.keyboard.up('Tab')
-          if (dir < 0) await page.keyboard.up('Shift')
-          await rest(page)
-          await keeps('tabs held', order[on + dir * 40]!)
-        }
-        // The title with the focus goes far out of sight, and back.
-        const [index] = await inSight()
-        await cardOf(order[index]!).focus()
-        await rest(page)
-        for (const dir of [1, -1] as const)
-          for (let i = 0; i < 5; i++) {
-            await key(dir > 0 ? 'PageDown' : 'PageUp')
-            await rest(page)
-          }
-        await keeps('focus out of sight', order[index]!)
-        // The next stop of the title that had it is its own ⋯.
-        await page.keyboard.press('Tab')
-        await keeps('tab after it', order[index]!)
-        await toTheMiddle()
-      }
-
-      const button = by === 'keyboard' ? 'keydown' : 'pointerdown'
-      const [index, id] = await inSight()
-      const { name } = titles[index]!
-      const link = cardOf(id)
-      if (by === 'keyboard') await link.focus()
-      await rest(page)
-      const place = { y: (await now()).y, card: id }
-      for (const open of ['open, first', 'open']) {
-        await command(
-          open,
-          { kind: 'sheet', name },
-          () => press(page, cdp, link, by),
-          button,
-        )
-        // The last one goes on to the title's page.
-        if (open === 'open') break
-        await command(
-          'close',
-          { kind: 'closed', ...place },
-          () =>
-            by === 'keyboard'
-              ? key('Escape')
-              : press(
-                  page,
-                  cdp,
-                  page
-                    .getByRole('dialog')
-                    .getByRole('button', { name: 'Fechar' }),
-                  by,
-                ),
-          button,
-        )
-        if (by === 'keyboard') await keeps('focus after close', id)
-      }
-      await command(
-        'page',
-        { kind: 'title', name },
-        () =>
-          press(
-            page,
-            cdp,
-            page
-              .getByRole('dialog')
-              .getByRole('link', { name: 'Abrir página' }),
-            by,
-          ),
-        button,
-      )
-      await forget(page)
-      const left = await page.evaluate(() => {
-        const at = performance.timeOrigin + performance.now()
-        setTimeout(() => history.back())
-        return at
-      })
-      const until = Date.now() + NEVER_MS
-      const wanted = { kind: 'place', ...place } as const
-      while (
-        !listAnswer((await seen(page)).samples, left, wanted).landed &&
-        Date.now() < until
-      )
-        await sleep(50)
-      await rest(page, NEVER_MS)
-      const back_ = await seen(page)
-      told('back', wanted, left, back_)
-      lines.push({
-        ...line,
-        name: 'return',
-        wanted: place,
-        kept: back_.samples.at(-1)?.y,
-        cards: back_.samples.at(-1)?.cards.map(([, one]) => one),
-        sheet: back_.samples.at(-1)?.sheet,
-        document: (await page.evaluate(() => performance.timeOrigin)) > left,
-      })
-      if (traced) {
-        const at = await page.evaluate(
-          () =>
-            performance.timeOrigin +
-            performance.mark('command-clock').startTime,
-        )
-        const { traceEvents } = JSON.parse(
-          String(await chrome.stopTracing()),
-        ) as { traceEvents: Parameters<typeof readTrace>[0] }
-        const { frames, drawn } = readTrace(traceEvents, {
-          name: 'command-clock',
-          at,
-        })
-        lines.push({ ...line, name: 'trace', frames, drawn })
-      }
-      lines.push({ ...line, name: 'launch', load: loadavg() })
-      appendFileSync(
-        out,
-        lines.map((one) => JSON.stringify(one) + '\n').join(''),
-      )
-      await context.close()
-    }
-
+    const inputs = inputsOf(info.project.name === 'mobile')
     for (let turn = 0; turn < launches; turn++)
-      for (const by of phone
-        ? (['touch'] as const)
-        : (['pointer', 'keyboard'] as const))
-        if (!only || only === by) await launch(by)
+      for (const by of inputs)
+        if (!only || only === by) await launch(stage, titles, by)
   },
 )
-
-/** Where the list was farthest from its start. */
-const farthest = (samples: readonly { y: number }[]) =>
-  samples.reduce((best, { y }, i) => (y > samples[best]!.y ? i : best), 0)

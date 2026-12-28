@@ -2,17 +2,10 @@
 // late or a hurried answer never does (#4443, #4449, #4452), and the timings
 // of their commands (#4446 too), which opt in with E2E_FLOW_LAUNCHES.
 
-import { mkdirSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { recommendSession } from '@filmes/engine'
-import {
-  chromium,
-  type Browser,
-  type Locator,
-  type Page,
-} from '@playwright/test'
-import { contextOptions, placeOf, type Input } from './command-launch'
-import { compressedSite } from './compressed-site'
+import type { Locator, Page } from '@playwright/test'
+import { placeOf, type Input } from './command-launch'
 import { benchmarkIndex, openLaunch } from './flow-launch'
 import {
   playerLook,
@@ -26,7 +19,6 @@ import {
 } from './flow-looks'
 import { keepPositionsInPage } from './playback-support'
 import { START } from './playback-steps'
-import { posterSite } from './shelf-posters'
 import {
   engineRun,
   expect,
@@ -43,6 +35,7 @@ import {
   tab,
   test,
 } from './support'
+import { inputsOf, launchContext, timingStage } from './timing-launch'
 
 test.beforeAll(() => roomForOpenSessions(200))
 
@@ -178,6 +171,618 @@ const LOAD_MS = 40_000
 /** From one quick command to the next. */
 const QUICK_MS = 120
 
+/** What the launches of `flow` share on the profile of this project. */
+async function timing(login: Page, flow: string, baseURL: string) {
+  const info = test.info()
+  const painter = await login.context().newPage()
+  const stage = await timingStage({ painter, login, info, baseURL })
+  const { chrome: browser, project } = stage
+  const speed = await benchmarkIndex(await browser.newPage())
+  return {
+    origin: stage.origin,
+    shared: async (by: Input) => ({
+      browser,
+      // Her login as it is by now.
+      context: launchContext(
+        info.project.use,
+        await login.context().storageState(),
+      ),
+      line: {
+        flow,
+        project,
+        build: process.env.E2E_FLOW_BUILD ?? 'base',
+        round: process.env.E2E_FLOW_ROUND ?? '1',
+        speed,
+      },
+      by,
+      traced,
+      out,
+    }),
+    /** Runs `launch` for each turn of each input. */
+    async each(launch: (by: Input, turn: number) => Promise<void>) {
+      for (let turn = 0; turn < launches; turn++)
+        for (const by of inputsOf(project === 'mobile')) await launch(by, turn)
+    },
+    [Symbol.asyncDispose]: () => stage[Symbol.asyncDispose](),
+  }
+}
+type Timing = Awaited<ReturnType<typeof timing>>
+
+const settingsRun = async (times: Timing, by: Input) =>
+  openLaunch({
+    ...(await times.shared(by)),
+    reader: settingsLook,
+    rests: (now: SettingsLook, before: SettingsLook) =>
+      !now.busy &&
+      now.status !== 'Salvando…' &&
+      now.page === before.page &&
+      now.moving === before.moving,
+    arg: [NEXT, SKIP],
+  })
+type SettingsRun = Awaited<ReturnType<typeof settingsRun>>
+
+/** The switch `i` turns, and what she chose is saved. */
+const toggled = (i: 0 | 1) => (before: SettingsLook) => ({
+  taken: (now: SettingsLook) =>
+    now.on[i] !== before.on[i] && now.drawn[i] !== before.drawn[i],
+  landed: (now: SettingsLook) =>
+    now.on[i] !== before.on[i] && now.status === SAVED,
+})
+
+/** The page called `title` opens, and is `whole`. */
+const settingsOpen =
+  (title: string, whole: (now: SettingsLook) => boolean = () => true) =>
+  (before: SettingsLook) => ({
+    taken: (now: SettingsLook) => now.busy || now.page !== before.page,
+    landed: (now: SettingsLook) =>
+      now.page === title && !now.busy && whole(now),
+  })
+
+async function flip(run: SettingsRun, name: string) {
+  const box = switchOf(run.page, name)
+  if (run.by !== 'keyboard') return run.pressOn(box)
+  await box.focus()
+  await run.key('Space')
+}
+
+async function flipAndSave(run: SettingsRun, name: string, i: 0 | 1) {
+  await run.bring(switchOf(run.page, name))
+  const answer = await run.command('switch', toggled(i), () => flip(run, name))
+  if (answer) run.note('save', { saved: await run.saved(answer.at) })
+}
+
+async function changeQuality(run: SettingsRun) {
+  const select = run.page.locator('select[name=qualidade]')
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    await run.bring(select)
+    await select.focus()
+    await run.command(
+      'quality',
+      ({ quality }) => ({
+        taken: (now) => now.quality !== quality,
+        landed: (now) => now.quality !== quality && now.status === SAVED,
+      }),
+      () => run.key(key),
+    )
+  }
+}
+
+async function settingsLaunch(times: Timing, by: Input) {
+  const run = await settingsRun(times, by)
+  const { page } = run
+  await run.open(`${times.origin}/reproducao`, switchOf(page, NEXT))
+  await run.ready((now) => now.page === 'Reprodução' && !now.busy)
+  const was = (await run.look()).on
+  await flipAndSave(run, NEXT, 0)
+  await flipAndSave(run, SKIP, 1)
+  if (by === 'keyboard') await changeQuality(run)
+  const back = page.locator('main a[href="/voce/ajustes"]').first()
+  await run.bring(back)
+  await run.command('leave', settingsOpen('Ajustes'), () => run.pressOn(back))
+  // What she changed is what she finds.
+  const again = page.locator('main a[href="/reproducao"]').first()
+  await run.bring(again)
+  await run.command(
+    'reopen',
+    settingsOpen(
+      'Reprodução',
+      ({ on }) => on[0] !== was[0] && on[1] !== was[1],
+    ),
+    () => run.pressOn(again),
+  )
+  await run.bring(switchOf(page, NEXT))
+  await run.commands(
+    (now) => [
+      { name: 'switch, quick', wanted: toggled(0)(now) },
+      { name: 'switch, quick', wanted: toggled(1)(now) },
+    ],
+    async () => {
+      await flip(run, NEXT)
+      await sleep(QUICK_MS)
+      await flip(run, SKIP)
+    },
+  )
+  run.note('restored', { ok: (await run.look()).on.join() === was.join() })
+  await run.close()
+}
+
+/** Two minutes of film: the first 57 s come at once, and after them the
+ * connection is slower than the film. */
+const slowFilm = (page: Page) =>
+  page.addInitScript(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const answer = await request(input, init)
+      if (typeof input !== 'string' || !input.endsWith('/resolver'))
+        return answer
+      const text = await answer.text()
+      return new Response(
+        text.replaceAll(
+          /fixture(?:-96)?\.webm/gu,
+          'dialogue-front.webm?rate=400',
+        ),
+        answer,
+      )
+    }
+  })
+
+const playerRun = async (times: Timing, by: Input) =>
+  openLaunch({
+    ...(await times.shared(by)),
+    reader: playerLook,
+    rests: (now: PlayerLook, before: PlayerLook) =>
+      now.moving === before.moving,
+    arg: undefined,
+    before: async (page) => {
+      await keepPositionsInPage(page)
+      await slowFilm(page)
+    },
+  })
+type PlayerRun = Awaited<ReturnType<typeof playerRun>>
+
+const frameOf = (page: Page) => page.locator('[data-player]')
+
+/** A place of the picture with no control on it. */
+async function pictureOf(page: Page) {
+  const box = (await frameOf(page).boundingBox())!
+  return [box.x + box.width / 2, box.y + box.height * 0.22] as const
+}
+
+const controlsFade = (run: PlayerRun) =>
+  run.until((now) => now.opacity === 0, 20_000)
+
+const controlsShow = () => ({
+  taken: (now: PlayerLook) => now.opacity > 0.05,
+  landed: (now: PlayerLook) => now.opacity > 0.99,
+})
+
+/** What brings the controls back. */
+async function wake(run: PlayerRun) {
+  if (run.by === 'keyboard') return run.key('Shift')
+  const [x, y] = await pictureOf(run.page)
+  if (run.by === 'touch') return run.pressAt(x, y)
+  await run.page.mouse.move(x, y)
+  return run.page.mouse.move(x + 20, y + 5, { steps: 2 })
+}
+
+const controlOf = (page: Page, name: RegExp) =>
+  page
+    .locator('[data-controls-content]')
+    .getByRole('button', { name })
+    .filter({ visible: true })
+    .first()
+
+/** Pauses the film or lets it go on. */
+function toggle(run: PlayerRun, name: string, paused: boolean) {
+  const says = paused ? 'Reproduzir' : 'Pausar'
+  return run.command(
+    name,
+    (before) => ({
+      taken: (now) => now.says === says,
+      landed: (now) =>
+        now.says === says &&
+        now.paused === paused &&
+        (paused || now.time > before.time || now.data < 3),
+    }),
+    () =>
+      run.by === 'keyboard'
+        ? run.key('k')
+        : run.pressOn(controlOf(run.page, /^(?:Reproduzir|Pausar)/u)),
+  )
+}
+
+/** Goes `by` seconds ahead, or back. */
+function jump(run: PlayerRun, name: string, by: number) {
+  const [key, button] =
+    by > 0 ? (['l', /^Avançar/u] as const) : (['j', /^Retroceder/u] as const)
+  return run.command(
+    name,
+    ({ clock, time }) => ({
+      taken: (now) => Math.abs(now.clock - clock - by) <= 2,
+      landed: (now) =>
+        Math.abs(now.time - time - by) <= 3 && !now.seeking && now.data > 2,
+    }),
+    () =>
+      run.by === 'keyboard'
+        ? run.key(key)
+        : run.pressOn(controlOf(run.page, button)),
+  )
+}
+
+async function hideAndShow(run: PlayerRun) {
+  const [x, y] = await pictureOf(run.page)
+  await run.command(
+    'hide',
+    () => ({
+      taken: (now) => now.opacity < 0.95,
+      landed: (now) => now.opacity === 0,
+    }),
+    () => run.pressAt(x, y),
+  )
+  await run.command('show', controlsShow, () => wake(run))
+}
+
+/** Past what the connection has: the film stops to wait. */
+async function leap(run: PlayerRun) {
+  const { duration, track } = await frameOf(run.page).evaluate((node) => {
+    const box = node
+      .querySelector('[role=slider][aria-label=Buscar]')!
+      .parentElement!.getBoundingClientRect()
+    return {
+      duration: node.querySelector('video')!.duration,
+      track: { x: box.x, y: box.y + box.height / 2, width: box.width },
+    }
+  })
+  const target = duration * 0.6
+  await run.command(
+    'leap',
+    () => ({
+      taken: (now) => Math.abs(now.bar - target / duration) < 0.03,
+      landed: (now) =>
+        Math.abs(now.time - target) < 3 && (now.waiting || now.data > 2),
+    }),
+    () =>
+      run.by === 'keyboard'
+        ? run.key('6')
+        : run.pressAt(track.x + (track.width * target) / duration, track.y),
+  )
+  await run.until((now) => now.waiting, 10_000)
+}
+
+async function playerLaunch(times: Timing, by: Input) {
+  const run = await playerRun(times, by)
+  const { page } = run
+  const start = page.getByRole('button', { name: START })
+  await run.open(`${times.origin}/filme/tt9000101`, start)
+  await run.bring(start)
+  await run.ready((now) => !now.open)
+  await run.command(
+    'start',
+    () => ({
+      taken: (now) => now.open,
+      landed: (now) => now.time > 0 && now.data > 2,
+    }),
+    () => run.pressOn(start),
+  )
+  if (by === 'keyboard') await frameOf(page).focus()
+  await controlsFade(run)
+  await run.command(
+    'show',
+    controlsShow,
+    () => wake(run),
+    by === 'pointer' ? 'pointermove' : undefined,
+  )
+  await toggle(run, 'pause', true)
+  await toggle(run, 'resume', false)
+  await jump(run, 'forward', 10)
+  await jump(run, 'forward', 10)
+  await jump(run, 'back', -10)
+  if (by === 'touch') await hideAndShow(run)
+  await leap(run)
+  // A tap on faded controls only brings them back. After the leap they go
+  // and come again, for 5 s: wait those out.
+  await sleep(6000)
+  await controlsFade(run)
+  await wake(run)
+  await run.until((now) => now.opacity > 0.99, 5000)
+  await toggle(run, 'pause, buffering', true)
+  await toggle(run, 'resume, buffering', false)
+  run.note('buffering', { still: (await run.look()).data < 3 })
+  await run.close()
+}
+
+type Casa = Pick<Awaited<ReturnType<typeof ownCasa>>, 'bruno' | 'teo'>
+
+const profileRun = async (times: Timing, by: Input) =>
+  openLaunch({
+    ...(await times.shared(by)),
+    reader: profileLook,
+    crosses: true,
+    rests: (now: ProfileLook, before: ProfileLook) =>
+      !now.busy &&
+      !now.picked &&
+      now.page === before.page &&
+      now.path === before.path &&
+      now.moving === before.moving,
+    arg: undefined,
+  })
+type ProfileRun = Awaited<ReturnType<typeof profileRun>>
+type ProfileWanted = Parameters<ProfileRun['command']>[1]
+
+/** What the commands on the profiles of a casa ask for. */
+function profileWants({ bruno, teo }: Casa) {
+  const people = { [bruno.person]: bruno.name, [teo.person]: teo.name }
+  /** Two places of one frame that name two people. */
+  const never = ({ who, shown }: ProfileLook) =>
+    shown.some((name) => name !== people[who])
+  const isOf = (who: string) => (now: ProfileLook) =>
+    now.who === who && !never(now) && !now.busy
+  return {
+    isOf,
+    opens:
+      (path: string, who: string): ProfileWanted =>
+      (before) => ({
+        taken: (now) =>
+          now.busy || now.path !== before.path || now.page !== before.page,
+        landed: (now) =>
+          now.path === path && now.page !== before.page && isOf(who)(now),
+        never,
+      }),
+    you:
+      (who: string): ProfileWanted =>
+      () => ({
+        taken: (now) => now.tab === 'you',
+        landed: (now) =>
+          now.path === '/voce' && now.page !== '' && isOf(who)(now),
+        never,
+      }),
+    menu: (() => ({
+      taken: (now) => now.menu,
+      landed: (now) => now.menu && now.faces >= 3,
+      never,
+    })) satisfies ProfileWanted,
+    closed: (() => ({
+      taken: (now) => !now.menu,
+      landed: (now) => !now.menu,
+      never,
+    })) satisfies ProfileWanted,
+    pick:
+      (who: string): ProfileWanted =>
+      () => ({
+        taken: (now) => now.picked || now.who === who,
+        landed: (now) => now.path === '/' && !now.menu && isOf(who)(now),
+        never,
+      }),
+  }
+}
+
+async function profileLaunch(times: Timing, { bruno, teo }: Casa, by: Input) {
+  const run = await profileRun(times, by)
+  const { page } = run
+  const wants = profileWants({ bruno, teo })
+  const pressed = async (
+    name: string,
+    wanted: ProfileWanted,
+    target: Locator,
+  ) => {
+    await run.bring(target)
+    await run.command(name, wanted, () => run.pressOn(target))
+  }
+  const go = (name: string, path: string) =>
+    pressed(
+      name,
+      wants.opens(path, bruno.person),
+      page.locator(`main a[href="${path}"]:visible`).first(),
+    )
+  const you = (who: string) =>
+    run.command('you', wants.you(who), () => run.pressOn(tab(page, 'Você')))
+  const trigger = page.getByRole('button', { name: /trocar perfil$/u })
+  const menu = (name: string) =>
+    run.command(name, wants.menu, () => run.pressOn(trigger))
+  const pick = ({ person, name }: { person: string; name: string }) =>
+    pressed(
+      'pick',
+      wants.pick(person),
+      page
+        .getByRole('button', { name: new RegExp(`^${name}`, 'u') })
+        .filter({ visible: true })
+        .first(),
+    )
+
+  await run.open(`${times.origin}/voce`, tab(page, 'Você'))
+  await run.ready(wants.isOf(bruno.person))
+  await go('settings', '/voce/ajustes')
+  await go('account', '/meu-gosto/conta')
+  await go('return', '/voce/ajustes')
+  await go('return', '/voce')
+  // The phone has no menu of faces on its bar.
+  if (by !== 'touch') {
+    await menu('menu, first')
+    await run.command('menu, close', wants.closed, () =>
+      by === 'keyboard' ? run.key('Escape') : run.pressOn(trigger),
+    )
+    await menu('menu')
+  }
+  await pick(teo)
+  await you(teo.person)
+  if (by !== 'touch') await menu('menu')
+  await pick(bruno)
+  await you(bruno.person)
+  await run.close()
+}
+
+const voteRun = async (times: Timing, by: Input) =>
+  openLaunch({
+    ...(await times.shared(by)),
+    reader: voteLook,
+    rests: (now: VoteLook, before: VoteLook) =>
+      now.whole && now.title === before.title && now.moving === before.moving,
+    arg: undefined,
+  })
+type VoteRun = Awaited<ReturnType<typeof voteRun>>
+
+/** The arrow that gives each vote. */
+const ARROWS = {
+  Topo: 'ArrowRight',
+  Quero: 'ArrowUp',
+  Não: 'ArrowLeft',
+  'Já vi': 'ArrowDown',
+}
+type Vote = keyof typeof ARROWS
+
+const voteButton = (page: Page, name: string) =>
+  page.locator('dialog').getByRole('button', { name, exact: true })
+
+const cast = (run: VoteRun, vote: Vote) =>
+  run.by === 'keyboard'
+    ? run.key(ARROWS[vote])
+    : run.pressOn(voteButton(run.page, vote))
+
+/** The card behind comes up, and no other. */
+const nextCard = ({ place, title, behind }: VoteLook) => {
+  const taken = (now: VoteLook) =>
+    now.place === place + 1 && now.title === behind
+  return {
+    taken,
+    landed: (now: VoteLook) => taken(now) && now.whole,
+    never: (now: VoteLook) =>
+      now.title !== '' && now.title !== title && now.title !== behind,
+  }
+}
+
+/** What she finds when she comes back is where she was. */
+async function reloadDeck(run: VoteRun) {
+  const left = await run.look()
+  await run.command(
+    'reload',
+    () => ({
+      taken: (now) => now.place > 0,
+      landed: (now) =>
+        now.place === left.place && now.title === left.title && now.whole,
+    }),
+    () => run.page.reload(),
+    'load',
+  )
+  await reactHydrated(voteButton(run.page, 'Topo'), LOAD_MS)
+  await run.ready((now) => now.whole)
+}
+
+const voteTwice = (run: VoteRun) =>
+  run.commands(
+    ({ place }) =>
+      [1, 2].map((more) => ({
+        name: 'vote, quick',
+        wanted: {
+          taken: (now: VoteLook) => now.place >= place + more,
+          landed: (now: VoteLook) => now.place === place + 2 && now.whole,
+          never: (now: VoteLook) => now.place > place + 2,
+        },
+      })),
+    async () => {
+      await cast(run, 'Topo')
+      await sleep(QUICK_MS)
+      await cast(run, 'Quero')
+    },
+  )
+
+/** Takes a vote back, and says and unsays that she saw a title. */
+async function changeVotes(run: VoteRun) {
+  const undo = run.page
+    .locator('dialog')
+    .getByRole('button', { name: 'Desfazer' })
+  await run.command(
+    'undo',
+    ({ place }) => ({
+      taken: (now) => now.place === place - 1,
+      landed: (now) => now.place === place - 1 && now.whole,
+    }),
+    () => run.pressOn(undo),
+  )
+  const asks = (now: VoteLook) => now.question !== ''
+  await run.command(
+    'seen',
+    () => ({ taken: asks, landed: asks }),
+    () => cast(run, 'Já vi'),
+  )
+  await run.command(
+    'cancel',
+    ({ place }) => ({
+      taken: (now) => now.title !== '',
+      landed: (now) => now.place === place && now.title !== '' && now.whole,
+    }),
+    () => run.pressOn(voteButton(run.page, 'Voltar à votação')),
+  )
+}
+
+/** Votes with the card itself, dragged off the deck. */
+async function dragCard(run: VoteRun) {
+  const card = await placeOf(
+    run.page.locator('dialog article:not([aria-hidden])'),
+  )
+  const [x, y] = [card.x + card.width / 2, card.y + card.height * 0.4]
+  await run.finger('touchStart', x, y)
+  await run.command(
+    'drag',
+    ({ transform }) => {
+      const moves = (now: VoteLook) => now.transform !== transform
+      return { taken: moves, landed: moves }
+    },
+    async () => {
+      for (let step = 1; step <= 10; step++) {
+        await run.finger('touchMove', x + step * 17, y)
+        await sleep(16)
+      }
+    },
+    'touchmove',
+  )
+  await run.command(
+    'let go',
+    nextCard,
+    () => run.finger('touchEnd'),
+    'pointerup',
+  )
+}
+
+/** How many votes the page keeps as a draft: a não is in the server. */
+const drafts = (page: Page) =>
+  page.evaluate(
+    () =>
+      Object.entries(localStorage)
+        .filter(([key]) => key.startsWith('filmes-votos:'))
+        .flatMap(([, votes]) =>
+          Object.values(JSON.parse(votes) as Record<string, unknown>),
+        )
+        .filter((vote) => vote !== 'no').length,
+  )
+
+async function voteLaunch(times: Timing, link: URL, by: Input) {
+  const run = await voteRun(times, by)
+  const { page } = run
+  const vote = (name: Vote) =>
+    run.command('vote', nextCard, () => cast(run, name))
+  await run.open(
+    times.origin + link.pathname + link.search,
+    voteButton(page, 'Topo'),
+  )
+  await run.ready((now) => now.place === 1 && now.whole)
+  await vote('Topo')
+  await vote('Quero')
+  await reloadDeck(run)
+  const no = await run.command('no', nextCard, () => cast(run, 'Não'))
+  if (no) run.note('save', { saved: await run.saved(no.at) })
+  await voteTwice(run)
+  await changeVotes(run)
+  if (by === 'touch') await dragCard(run)
+  else await vote('Topo')
+  // The same after a não, which the server has: the others are a draft.
+  const drafted = await drafts(page)
+  await page.reload()
+  await reactHydrated(voteButton(page, 'Topo'), LOAD_MS)
+  await sleep(500)
+  run.note('return', { drafted, kept: await drafts(page) })
+  await run.close()
+}
+
 test.describe('the time of a command', () => {
   test.beforeEach(() => {
     test.skip(!launches, 'Set E2E_FLOW_LAUNCHES to time the flows')
@@ -186,595 +791,33 @@ test.describe('the time of a command', () => {
     )
   })
 
-  /** What the launches of `flow` share on the profile of this project. */
-  async function timing(login: Page, flow: string, baseURL: string) {
-    const info = test.info()
-    const project = info.project.name
-    const site = await compressedSite(baseURL)
-    mkdirSync(info.outputDir, { recursive: true })
-    const posters = await posterSite(
-      await login.context().newPage(),
-      info.outputDir,
-    )
-    const browser: Browser = await chromium.launch({
-      channel: 'chrome',
-      args: [
-        `--host-resolver-rules=MAP image.tmdb.org:443 127.0.0.1:${posters.port}, MAP www.youtube-nocookie.com ~NOTFOUND`,
-        '--ignore-certificate-errors',
-      ],
-    })
-    const speed = await benchmarkIndex(await browser.newPage())
-    const inputs: readonly Input[] =
-      project === 'mobile' ? ['touch'] : ['pointer', 'keyboard']
-    return {
-      origin: site.origin.replace('127.0.0.1', 'localhost'),
-      inputs,
-      shared: async (by: Input) => ({
-        browser,
-        context: {
-          ...contextOptions(info.project.use),
-          storageState: await login.context().storageState(),
-          // Its reads are out of reach of the page's slow network.
-          serviceWorkers: 'block' as const,
-        },
-        line: {
-          flow,
-          project,
-          build: process.env.E2E_FLOW_BUILD ?? 'base',
-          round: process.env.E2E_FLOW_ROUND ?? '1',
-          speed,
-        },
-        by,
-        traced,
-        out,
-      }),
-      async [Symbol.asyncDispose]() {
-        await browser.close()
-        posters[Symbol.dispose]()
-        site[Symbol.dispose]()
-      },
-    }
-  }
+  test('on the settings', { tag: '@layout' }, async ({ page, baseURL }) => {
+    const { email } = await ownOwner('Preferencia')
+    await loginAs(page, email)
+    await using times = await timing(page, 'settings', baseURL!)
+    await times.each((by) => settingsLaunch(times, by))
+  })
 
-  test(
-    'on the settings',
-    { tag: '@layout' },
-    async ({ page: login, baseURL }) => {
-      const { email } = await ownOwner('Preferencia')
-      await loginAs(login, email)
-      await using times = await timing(login, 'settings', baseURL!)
+  test('on the player', { tag: '@layout' }, async ({ page, baseURL }) => {
+    await loginAsBruno(page)
+    await using times = await timing(page, 'player', baseURL!)
+    await times.each((by) => playerLaunch(times, by))
+  })
 
-      async function launch(by: Input) {
-        const run = await openLaunch({
-          ...(await times.shared(by)),
-          reader: settingsLook,
-          rests: (now: SettingsLook, before: SettingsLook) =>
-            !now.busy &&
-            now.status !== 'Salvando…' &&
-            now.page === before.page &&
-            now.moving === before.moving,
-          arg: [NEXT, SKIP],
-        })
-        const { page } = run
-        await run.open(`${times.origin}/reproducao`, switchOf(page, NEXT))
-        await run.ready((now) => now.page === 'Reprodução' && !now.busy)
-        const toggled = (i: 0 | 1) => (before: SettingsLook) => ({
-          taken: (now: SettingsLook) =>
-            now.on[i] !== before.on[i] && now.drawn[i] !== before.drawn[i],
-          landed: (now: SettingsLook) =>
-            now.on[i] !== before.on[i] && now.status === SAVED,
-        })
-        const flip = async (name: string) => {
-          if (by !== 'keyboard') return run.pressOn(switchOf(page, name))
-          await switchOf(page, name).focus()
-          await run.key('Space')
-        }
-        const save = async (name: string, i: 0 | 1, which: string) => {
-          await run.bring(switchOf(page, name))
-          const answer = await run.command(which, toggled(i), () => flip(name))
-          if (answer) run.note('save', { saved: await run.saved(answer.at) })
-        }
-        const was = (await run.look()).on
-        await save(NEXT, 0, 'switch')
-        await save(SKIP, 1, 'switch')
-        if (by === 'keyboard')
-          for (const key of ['ArrowDown', 'ArrowUp']) {
-            const quality = page.locator('select[name=qualidade]')
-            await run.bring(quality)
-            await quality.focus()
-            await run.command(
-              'quality',
-              ({ quality }) => ({
-                taken: (now) => now.quality !== quality,
-                landed: (now) =>
-                  now.quality !== quality && now.status === SAVED,
-              }),
-              () => run.key(key),
-            )
-          }
-        const opens =
-          (title: string, whole: (now: SettingsLook) => boolean = () => true) =>
-          (before: SettingsLook) => ({
-            taken: (now: SettingsLook) => now.busy || now.page !== before.page,
-            landed: (now: SettingsLook) =>
-              now.page === title && !now.busy && whole(now),
-          })
-        const back = page.locator('main a[href="/voce/ajustes"]').first()
-        await run.bring(back)
-        await run.command('leave', opens('Ajustes'), () => run.pressOn(back))
-        // What she changed is what she finds.
-        const again = page.locator('main a[href="/reproducao"]').first()
-        await run.bring(again)
-        await run.command(
-          'reopen',
-          opens('Reprodução', ({ on }) => on[0] !== was[0] && on[1] !== was[1]),
-          () => run.pressOn(again),
-        )
-        await run.bring(switchOf(page, NEXT))
-        await run.commands(
-          (now) => [
-            { name: 'switch, quick', wanted: toggled(0)(now) },
-            { name: 'switch, quick', wanted: toggled(1)(now) },
-          ],
-          async () => {
-            await flip(NEXT)
-            await sleep(QUICK_MS)
-            await flip(SKIP)
-          },
-        )
-        run.note('restored', {
-          ok: (await run.look()).on.join() === was.join(),
-        })
-        await run.close()
-      }
+  test('on the profiles', { tag: '@layout' }, async ({ page, baseURL }) => {
+    const casa = await ownCasa()
+    await loginAs(page, casa.bruno.email)
+    await using times = await timing(page, 'profile', baseURL!)
+    await times.each((by) => profileLaunch(times, casa, by))
+  })
 
-      for (let turn = 0; turn < launches; turn++)
-        for (const by of times.inputs) await launch(by)
-    },
-  )
-
-  test(
-    'on the player',
-    { tag: '@layout' },
-    async ({ page: login, baseURL }) => {
-      await loginAsBruno(login)
-      await using times = await timing(login, 'player', baseURL!)
-
-      async function launch(by: Input) {
-        const run = await openLaunch({
-          ...(await times.shared(by)),
-          reader: playerLook,
-          rests: (now: PlayerLook, before: PlayerLook) =>
-            now.moving === before.moving,
-          arg: undefined,
-          before: async (page) => {
-            await keepPositionsInPage(page)
-            // Two minutes of film: the first 57 s come at once, and after them
-            // the connection is slower than the film.
-            await page.addInitScript(() => {
-              const request = window.fetch.bind(window)
-              window.fetch = async (input, init) => {
-                const answer = await request(input, init)
-                if (typeof input !== 'string' || !input.endsWith('/resolver'))
-                  return answer
-                const text = await answer.text()
-                return new Response(
-                  text.replaceAll(
-                    /fixture(?:-96)?\.webm/gu,
-                    'dialogue-front.webm?rate=400',
-                  ),
-                  answer,
-                )
-              }
-            })
-          },
-        })
-        const { page } = run
-        const start = page.getByRole('button', { name: START })
-        await run.open(`${times.origin}/filme/tt9000101`, start)
-        await run.bring(start)
-        await run.ready((now) => !now.open)
-        await run.command(
-          'start',
-          () => ({
-            taken: (now) => now.open,
-            landed: (now) => now.time > 0 && now.data > 2,
-          }),
-          () => run.pressOn(start),
-        )
-        const frame = page.locator('[data-player]')
-        /** A place of the picture with no control on it. */
-        const picture = async () => {
-          const box = (await frame.boundingBox())!
-          return [box.x + box.width / 2, box.y + box.height * 0.22] as const
-        }
-        const faded = () => run.until((now) => now.opacity === 0, 20_000)
-        const shows = () => ({
-          taken: (now: PlayerLook) => now.opacity > 0.05,
-          landed: (now: PlayerLook) => now.opacity > 0.99,
-        })
-        const wake = async () => {
-          if (by === 'keyboard') return run.key('Shift')
-          const [x, y] = await picture()
-          if (by === 'touch') return run.pressAt(x, y)
-          await page.mouse.move(x, y)
-          return page.mouse.move(x + 20, y + 5, { steps: 2 })
-        }
-        const button = (name: RegExp) =>
-          page
-            .locator('[data-controls-content]')
-            .getByRole('button', { name })
-            .filter({ visible: true })
-            .first()
-        const plays = (paused: boolean) => (before: PlayerLook) => ({
-          taken: (now: PlayerLook) =>
-            now.says === (paused ? 'Reproduzir' : 'Pausar'),
-          landed: (now: PlayerLook) =>
-            now.says === (paused ? 'Reproduzir' : 'Pausar') &&
-            now.paused === paused &&
-            (paused || now.time > before.time || now.data < 3),
-        })
-        const toggle = (name: string, paused: boolean) =>
-          run.command(name, plays(paused), () =>
-            by === 'keyboard'
-              ? run.key('k')
-              : run.pressOn(button(/^(?:Reproduzir|Pausar)/u)),
-          )
-        const jumps = (name: string, by_: number) =>
-          run.command(
-            name,
-            ({ clock, time }) => ({
-              taken: (now) => Math.abs(now.clock - clock - by_) <= 2,
-              landed: (now) =>
-                Math.abs(now.time - time - by_) <= 3 &&
-                !now.seeking &&
-                now.data > 2,
-            }),
-            () =>
-              by === 'keyboard'
-                ? run.key(by_ > 0 ? 'l' : 'j')
-                : run.pressOn(button(by_ > 0 ? /^Avançar/u : /^Retroceder/u)),
-          )
-
-        if (by === 'keyboard') await frame.focus()
-        await faded()
-        await run.command(
-          'show',
-          shows,
-          wake,
-          by === 'pointer' ? 'pointermove' : undefined,
-        )
-        await toggle('pause', true)
-        await toggle('resume', false)
-        await jumps('forward', 10)
-        await jumps('forward', 10)
-        await jumps('back', -10)
-        if (by === 'touch') {
-          const [x, y] = await picture()
-          await run.command(
-            'hide',
-            () => ({
-              taken: (now) => now.opacity < 0.95,
-              landed: (now) => now.opacity === 0,
-            }),
-            () => run.pressAt(x, y),
-          )
-          await run.command('show', shows, wake)
-        }
-        // Past what the connection has: the film stops to wait.
-        const { duration, track } = await frame.evaluate((node) => {
-          const box = node
-            .querySelector('[role=slider][aria-label=Buscar]')!
-            .parentElement!.getBoundingClientRect()
-          return {
-            duration: node.querySelector('video')!.duration,
-            track: { x: box.x, y: box.y + box.height / 2, width: box.width },
-          }
-        })
-        const target = duration * 0.6
-        await run.command(
-          'leap',
-          () => ({
-            taken: (now) => Math.abs(now.bar - target / duration) < 0.03,
-            landed: (now) =>
-              Math.abs(now.time - target) < 3 && (now.waiting || now.data > 2),
-          }),
-          () =>
-            by === 'keyboard'
-              ? run.key('6')
-              : run.pressAt(
-                  track.x + (track.width * target) / duration,
-                  track.y,
-                ),
-        )
-        await run.until((now) => now.waiting, 10_000)
-        // A tap on faded controls only brings them back. After the leap they go
-        // and come again, for 5 s: wait those out.
-        await sleep(6000)
-        await faded()
-        await wake()
-        await run.until((now) => now.opacity > 0.99, 5000)
-        await toggle('pause, buffering', true)
-        await toggle('resume, buffering', false)
-        run.note('buffering', { still: (await run.look()).data < 3 })
-        await run.close()
-      }
-
-      for (let turn = 0; turn < launches; turn++)
-        for (const by of times.inputs) await launch(by)
-    },
-  )
-
-  test(
-    'on the profiles',
-    { tag: '@layout' },
-    async ({ page: login, baseURL }) => {
-      const { bruno, teo } = await ownCasa()
-      await loginAs(login, bruno.email)
-      await using times = await timing(login, 'profile', baseURL!)
-
-      async function launch(by: Input) {
-        const run = await openLaunch({
-          ...(await times.shared(by)),
-          reader: profileLook,
-          crosses: true,
-          rests: (now: ProfileLook, before: ProfileLook) =>
-            !now.busy &&
-            !now.picked &&
-            now.page === before.page &&
-            now.path === before.path &&
-            now.moving === before.moving,
-          arg: undefined,
-        })
-        const { page } = run
-        const phone = by === 'touch'
-        const people = { [bruno.person]: bruno.name, [teo.person]: teo.name }
-        /** Two places of one frame that name two people. */
-        const never = ({ who, shown }: ProfileLook) =>
-          shown.some((name) => name !== people[who])
-        const isOf = (who: string) => (now: ProfileLook) =>
-          now.who === who && !never(now) && !now.busy
-        const opens = (path: string, who: string) => (before: ProfileLook) => ({
-          taken: (now: ProfileLook) =>
-            now.busy || now.path !== before.path || now.page !== before.page,
-          landed: (now: ProfileLook) =>
-            now.path === path && now.page !== before.page && isOf(who)(now),
-          never,
-        })
-        const pressed = async (
-          name: string,
-          wanted: Parameters<typeof run.command>[1],
-          target: Locator,
-        ) => {
-          await run.bring(target)
-          return run.command(name, wanted, () => run.pressOn(target))
-        }
-        const go = (name: string, path: string, who: string) =>
-          pressed(
-            name,
-            opens(path, who),
-            page.locator(`main a[href="${path}"]:visible`).first(),
-          )
-        const you = (who: string) =>
-          run.command(
-            'you',
-            () => ({
-              taken: (now) => now.tab === 'you',
-              landed: (now) =>
-                now.path === '/voce' && now.page !== '' && isOf(who)(now),
-              never,
-            }),
-            () => run.pressOn(tab(page, 'Você')),
-          )
-        const trigger = page.getByRole('button', { name: /trocar perfil$/u })
-        const menu = (name: string) =>
-          run.command(
-            name,
-            () => ({
-              taken: (now) => now.menu,
-              landed: (now) => now.menu && now.faces >= 3,
-              never,
-            }),
-            () => run.pressOn(trigger),
-          )
-        const pick = (person: { person: string; name: string }) =>
-          pressed(
-            'pick',
-            () => ({
-              taken: (now) => now.picked || now.who === person.person,
-              landed: (now) =>
-                now.path === '/' && !now.menu && isOf(person.person)(now),
-              never,
-            }),
-            page
-              .getByRole('button', { name: new RegExp(`^${person.name}`, 'u') })
-              .filter({ visible: true })
-              .first(),
-          )
-
-        await run.open(`${times.origin}/voce`, tab(page, 'Você'))
-        await run.ready(isOf(bruno.person))
-        await go('settings', '/voce/ajustes', bruno.person)
-        await go('account', '/meu-gosto/conta', bruno.person)
-        await go('return', '/voce/ajustes', bruno.person)
-        await go('return', '/voce', bruno.person)
-        if (!phone) {
-          await menu('menu, first')
-          await run.command(
-            'menu, close',
-            () => ({
-              taken: (now) => !now.menu,
-              landed: (now) => !now.menu,
-              never,
-            }),
-            () =>
-              by === 'keyboard' ? run.key('Escape') : run.pressOn(trigger),
-          )
-          await menu('menu')
-        }
-        await pick(teo)
-        await you(teo.person)
-        if (!phone) await menu('menu')
-        await pick(bruno)
-        await you(bruno.person)
-        await run.close()
-      }
-
-      for (let turn = 0; turn < launches; turn++)
-        for (const by of times.inputs) await launch(by)
-    },
-  )
-
-  test('on the votes', { tag: '@layout' }, async ({ page: login, baseURL }) => {
+  test('on the votes', { tag: '@layout' }, async ({ page, baseURL }) => {
     const host = await ownOwner('Sala')
-    await loginAs(login, host.email)
-    await using times = await timing(login, 'votes', baseURL!)
-
-    async function launch(by: Input, guest: string) {
-      const link = await voteDeck(login, host, guest)
-      const run = await openLaunch({
-        ...(await times.shared(by)),
-        reader: voteLook,
-        rests: (now: VoteLook, before: VoteLook) =>
-          now.whole &&
-          now.title === before.title &&
-          now.moving === before.moving,
-        arg: undefined,
-      })
-      const { page } = run
-      const answer = (name: string) =>
-        page.locator('dialog').getByRole('button', { name, exact: true })
-      await run.open(times.origin + link.pathname + link.search, answer('Topo'))
-      await run.ready((now) => now.place === 1 && now.whole)
-      const arrows: Record<string, string> = {
-        Topo: 'ArrowRight',
-        Quero: 'ArrowUp',
-        Não: 'ArrowLeft',
-        'Já vi': 'ArrowDown',
-      }
-      const cast = (name: string) =>
-        by === 'keyboard' ? run.key(arrows[name]!) : run.pressOn(answer(name))
-      /** The card behind comes up, and no other. */
-      const next = ({ place, title, behind }: VoteLook) => {
-        const taken = (now: VoteLook) =>
-          now.place === place + 1 && now.title === behind
-        return {
-          taken,
-          landed: (now: VoteLook) => taken(now) && now.whole,
-          never: (now: VoteLook) =>
-            now.title !== '' && now.title !== title && now.title !== behind,
-        }
-      }
-      await run.command('vote', next, () => cast('Topo'))
-      await run.command('vote', next, () => cast('Quero'))
-      // What she finds when she comes back is where she was.
-      const left = await run.look()
-      await run.command(
-        'reload',
-        () => ({
-          taken: (now) => now.place > 0,
-          landed: (now) =>
-            now.place === left.place && now.title === left.title && now.whole,
-        }),
-        () => page.reload(),
-        'load',
-      )
-      await reactHydrated(answer('Topo'), LOAD_MS)
-      await run.ready((now) => now.whole)
-      const no = await run.command('no', next, () => cast('Não'))
-      if (no) run.note('save', { saved: await run.saved(no.at) })
-      await run.commands(
-        ({ place }) =>
-          [1, 2].map((more) => ({
-            name: 'vote, quick',
-            wanted: {
-              taken: (now: VoteLook) => now.place >= place + more,
-              landed: (now: VoteLook) => now.place === place + 2 && now.whole,
-              never: (now: VoteLook) => now.place > place + 2,
-            },
-          })),
-        async () => {
-          await cast('Topo')
-          await sleep(QUICK_MS)
-          await cast('Quero')
-        },
-      )
-      await run.command(
-        'undo',
-        ({ place }) => ({
-          taken: (now) => now.place === place - 1,
-          landed: (now) => now.place === place - 1 && now.whole,
-        }),
-        () =>
-          run.pressOn(
-            page.locator('dialog').getByRole('button', {
-              name: 'Desfazer',
-            }),
-          ),
-      )
-      await run.command(
-        'seen',
-        () => ({
-          taken: (now) => now.question !== '',
-          landed: (now) => now.question !== '',
-        }),
-        () => cast('Já vi'),
-      )
-      await run.command(
-        'cancel',
-        ({ place }) => ({
-          taken: (now) => now.title !== '',
-          landed: (now) => now.place === place && now.title !== '' && now.whole,
-        }),
-        () => run.pressOn(answer('Voltar à votação')),
-      )
-      if (by === 'touch') {
-        const card = await placeOf(
-          page.locator('dialog article:not([aria-hidden])'),
-        )
-        const [x, y] = [card.x + card.width / 2, card.y + card.height * 0.4]
-        await run.finger('touchStart', x, y)
-        await run.command(
-          'drag',
-          ({ transform }) => ({
-            taken: (now) => now.transform !== transform,
-            landed: (now) => now.transform !== transform,
-          }),
-          async () => {
-            for (let step = 1; step <= 10; step++) {
-              await run.finger('touchMove', x + step * 17, y)
-              await sleep(16)
-            }
-          },
-          'touchmove',
-        )
-        await run.command(
-          'let go',
-          next,
-          () => run.finger('touchEnd'),
-          'pointerup',
-        )
-      } else await run.command('vote', next, () => cast('Topo'))
-      // The same after a não, which the server has: the others are a draft.
-      const kept = () =>
-        page.evaluate(
-          () =>
-            Object.entries(localStorage)
-              .filter(([key]) => key.startsWith('filmes-votos:'))
-              .flatMap(([, votes]) =>
-                Object.values(JSON.parse(votes) as Record<string, unknown>),
-              )
-              .filter((vote) => vote !== 'no').length,
-        )
-      const drafted = await kept()
-      await page.reload()
-      await reactHydrated(answer('Topo'), LOAD_MS)
-      await sleep(500)
-      run.note('return', { drafted, kept: await kept() })
-      await run.close()
-    }
-
-    for (let turn = 0; turn < launches; turn++)
-      for (const by of times.inputs) await launch(by, `Voto${turn}${by}`)
+    await loginAs(page, host.email)
+    await using times = await timing(page, 'votes', baseURL!)
+    await times.each(async (by, turn) => {
+      const link = await voteDeck(page, host, `Voto${turn}${by}`)
+      await voteLaunch(times, link, by)
+    })
   })
 })

@@ -10,64 +10,74 @@ export { forget, rest } from './frame-probe'
 
 type Look = Omit<Sample, 'at'>
 
+/** The row called `row`. Runs in the page: it sees only what is in it. */
+const shelfLook = (row: string) => {
+  let section: Element | undefined
+  const findRow = () => {
+    if (!section?.isConnected)
+      section = [...document.querySelectorAll('main section')].find(
+        (one) => one.querySelector('h2')?.textContent === row,
+      )
+    return section
+  }
+  /** What is wrong with the picture of a card in the window: not there yet, or
+   * another's. */
+  const faultOf = (item: Element, { top, bottom }: DOMRect, id: string) => {
+    if (bottom < 0 || top > innerHeight) return null
+    const picture = item.querySelector('img')
+    if (!picture?.complete || !picture.naturalWidth) return 'blank'
+    return picture.currentSrc.endsWith(`/${id}.jpg`) ? null : 'wrong'
+  }
+  const cardsIn = (items: Element[], view: DOMRect) => {
+    const found = {
+      focus: null as string | null,
+      whole: [] as string[],
+      blank: [] as string[],
+      wrong: [] as string[],
+    }
+    for (const item of items) {
+      const box = item.getBoundingClientRect()
+      const seen =
+        Math.min(box.right, view.right) - Math.max(box.left, view.left)
+      if (seen < box.width / 4) continue
+      const link = item.querySelector('a')
+      const id = link?.pathname.split('/').at(-1)
+      if (!link || !id) continue
+      if (seen > box.width - 1) {
+        found.whole.push(id)
+        if (link.matches(':focus-visible')) found.focus = id
+      }
+      const fault = faultOf(item, box, id)
+      if (fault) found[fault].push(id)
+    }
+    return found
+  }
+  return (): Look => {
+    const heading = document.querySelector('main h1')?.textContent ?? ''
+    const page = {
+      y: scrollY,
+      title: heading && `${location.pathname} ${heading}`,
+    }
+    const shelf = findRow()
+    const view = shelf
+      ?.querySelector('[data-slot="carousel-content"]')
+      ?.getBoundingClientRect()
+    const items = [...(shelf?.querySelectorAll('li') ?? [])]
+    if (!view || !items[0])
+      return { ...page, x: 0, focus: null, whole: [], blank: [], wrong: [] }
+    const start = items[0].getBoundingClientRect()
+    return {
+      ...page,
+      x: Math.round((view.left - start.left) * 10) / 10,
+      ...cardsIn(items, view),
+    }
+  }
+}
+
 export const addShelfProbe = (page: Page, name: string) =>
   addFrameProbe(
     page,
-    (row: string) => {
-      let section: Element | undefined
-      return (): Omit<Sample, 'at'> => {
-        const heading = document.querySelector('main h1')?.textContent ?? ''
-        const base = {
-          x: 0,
-          y: scrollY,
-          focus: null,
-          title: heading && `${location.pathname} ${heading}`,
-          whole: [],
-          blank: [],
-          wrong: [],
-        }
-        if (!section?.isConnected)
-          section = [...document.querySelectorAll('main section')].find(
-            (one) => one.querySelector('h2')?.textContent === row,
-          )
-        const view = section
-          ?.querySelector('[data-slot="carousel-content"]')
-          ?.getBoundingClientRect()
-        const items = [...(section?.querySelectorAll('li') ?? [])]
-        if (!view || !items[0]) return base
-        const [whole, blank, wrong]: [string[], string[], string[]] = [
-          [],
-          [],
-          [],
-        ]
-        let focus: string | null = null
-        const start = items[0].getBoundingClientRect()
-        for (const item of items) {
-          const box = item.getBoundingClientRect()
-          const seen =
-            Math.min(box.right, view.right) - Math.max(box.left, view.left)
-          if (seen < box.width / 4) continue
-          const link = item.querySelector('a')
-          const id = link?.pathname.split('/').at(-1)
-          if (!link || !id) continue
-          const isWhole = seen > box.width - 1
-          if (isWhole) whole.push(id)
-          if (isWhole && link.matches(':focus-visible')) focus = id
-          if (box.bottom < 0 || box.top > innerHeight) continue
-          const picture = item.querySelector('img')
-          if (!picture?.complete || !picture.naturalWidth) blank.push(id)
-          else if (!picture.currentSrc.endsWith(`/${id}.jpg`)) wrong.push(id)
-        }
-        return {
-          ...base,
-          x: Math.round((view.left - start.left) * 10) / 10,
-          focus,
-          whole,
-          blank,
-          wrong,
-        }
-      }
-    },
+    shelfLook,
     (now: Look, before: Look) =>
       now.x === before.x &&
       now.y === before.y &&

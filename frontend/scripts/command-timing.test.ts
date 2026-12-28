@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { commandTimes, frameWork, readTrace } from './command-timing.ts'
+import {
+  commandTimes,
+  frameWork,
+  longestGap,
+  readTrace,
+} from './command-timing.ts'
 
 describe('the time of a command', () => {
   it('counts one that never answered as a failure and as the slowest', () => {
@@ -90,5 +95,23 @@ describe('a trace', () => {
 
   it('refuses one without the mark that aligns the clocks', () => {
     expect(() => readTrace([], { name: 'clock', at: 100 })).toThrow('clock')
+  })
+})
+
+describe('the longest time without a frame', () => {
+  const samples = [100, 400, 416, 500, 532, 900].map((at) => ({ at }))
+
+  it('is between two frames that follow each other', () => {
+    expect(longestGap(samples)).toBe(368)
+  })
+
+  it('counts from the press up to the outcome', () => {
+    expect(longestGap(samples, 400, 132)).toBe(84)
+    expect(longestGap(samples, 400)).toBe(368)
+  })
+
+  it('is none with less than two frames', () => {
+    expect(longestGap([])).toBe(0)
+    expect(longestGap(samples, 900)).toBe(0)
   })
 })
