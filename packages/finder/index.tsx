@@ -7,7 +7,7 @@ import { imageAddress, ReasonImages } from './reason-images'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EpisodeComments } from './episode-comments'
-import { device, network, openWeb } from './app-device'
+import { device, drafts, network, openWeb } from './app-device'
 import {
   tvLink,
   useFollowTvs,
@@ -242,6 +242,7 @@ function Finder({ children }: { children: ReactNode }) {
           }
           tv={device.television}
           posterWidth={cardWidth}
+          drafts={drafts}
           report={report}
           exit={invitation.exit}
         />

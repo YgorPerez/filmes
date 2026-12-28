@@ -325,14 +325,13 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
-                // These small server function references, the mark that follows one on a poster
-                // and what was typed before a page was ready: most screens read them, each a few lines.
-                // So are the head of a sheet and how it closes, which a screen with the rating strip reads before
-                // any sheet opens. Keep the title header and reasons here too. The Cartaz and title page read both,
+                // These small server function references and the mark that follows one on a poster:
+                // most screens read them, each a few lines.
+                // Keep the title header and reasons here too. The Cartaz and title page read both,
                 // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|seat-checks|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|reason-card|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour)))|finder\/(?:reason-images|cinema-schedules))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|seat-checks|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|reason-card|ds\/film-header)|finder\/(?:reason-images|cinema-schedules))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).
@@ -369,7 +368,7 @@ export default defineConfig({
                 // Reprodução, which reads the lists of languages and the paced save (#3937, #3944).
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|prizes|rating|reasons|releases|sagas|screen|seasons|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|ficha-pictures|carousel-start|preview-section|review-(?:card|section)|country-grid|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|film-sections|film-releases-query|full-crew-query|other-titles-query|other-videos-query|outside-reviews-query|title-news-query|take-focus|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:crawler|film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-covers)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|(?:country|language)-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|prizes|preview-words|review-card|video-stills|crew-list|portrait|ficha|country-search|news-headlines|writeup-pages|outside-reviews|review-translation|use-(?:translation|episode-synopsis)|release-dates|sagas|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/(?:language-flags|seals)\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/(?:(?:country|language)-flag|person-portrait|star-row|studio-logo))\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|prizes|rating|reasons|releases|sagas|screen|seasons|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|ficha-pictures|carousel-start|preview-section|review-(?:card|section)|country-grid|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|film-sections|film-releases-query|full-crew-query|other-titles-query|other-videos-query|outside-reviews-query|title-news-query|take-focus|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:crawler|film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-covers)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|(?:country|language)-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|prizes|preview-words|review-card|video-stills|crew-list|portrait|ficha|country-search|news-headlines|writeup-pages|outside-reviews|review-translation|use-(?:translation|episode-synopsis)|release-dates|sagas|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/(?:language-flags|seals)\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/(?:(?:country|language)-flag|person-portrait|star-row|studio-logo))\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   priority: 7,
                 },
                 // The connection to the Casa's TVs and to a Chromecast (#3768, #4023, #4029), which a title's page and
@@ -433,22 +432,47 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // What sends a Relatório de falha, on its own or by "Relatar problema"
-                // (#2928): read only once something failed or she pressed the button.
+                // "Relatar problema" (#2928): read only once she pressed the button.
                 {
                   name: 'failure-reports',
-                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/(?:web-failure-report|error-facts)\.ts$/,
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$/,
                   minSize: 0,
                   priority: 7,
                 },
+                // What sends a Relatório de falha by itself. Every page that drew slow frames sends one, so it brings
+                // no screen along: with "Relatar problema", it loaded 240 kB on the phones that were already slow,
+                // under the finger of who was using them (#4693).
+                // page-failures.e2e.ts blocks it by this name.
+                {
+                  name: 'failure-sender',
+                  test: /\/finder\/(?:web-failure-report|error-facts)\.ts$/,
+                  minSize: 0,
+                  priority: 10,
+                },
                 // The open sheet and the open modal (#2870) are one popup on the
-                // same Dialog, loaded at the first press of a button. The question
-                // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds, with the form of a new Lista, which Amigos does
-                // without. shadcn's Sheet is under both.
+                // same Dialog, loaded at the first press of a button, with
+                // what a card's sheet holds. shadcn's Sheet is under both. The question of the vote,
+                // a few lines on that modal, is a file of its own: it reads the Sessões (#4693).
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|new-list-form)|shadcn\/sheet|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What an open sheet reads that whole screens read too. In `shared`, `reads` and `social`, it made the
+                // first ⋯ of a card load those screens, 340 kB, before its sheet opened (#4693). So nothing here
+                // may import them.
+                {
+                  name: 'sheet-parts',
+                  test: /\/ui\/ds\/(?:star-scale|sheet-(?:header|behaviour))\.tsx?$/,
+                  minSize: 0,
+                  priority: 10,
+                },
+                // The form of a new Lista, in the sheet of Listas and in a card's: its fields come from the screens'
+                // files, so the card's options load without it (#4693).
+                {
+                  name: 'new-list-form',
+                  test: /\/ui\/ds\/(?:card-new-list|new-list-form)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -496,10 +520,13 @@ export default defineConfig({
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out. `theme-of`, a few
                 // lines, goes with the shell: next to the popovers that read it, it
-                // brought all of Base UI's sheets to Amigos (#2944).
+                // brought all of Base UI's sheets to Amigos (#2944). So does `option`,
+                // which Amigos and the stars of a card's sheet read, and `playback-outcome`,
+                // which the player and what sends a failure do. With `typed-early` in `reads`, the
+                // first popover loaded all of `shared` (#4693).
                 {
                   name: 'shell',
-                  test: /\/routes\/_owner\.tsx\?|\/ui\/ds\/theme-of\.ts$/,
+                  test: /\/routes\/_owner\.tsx\?|\/ui\/ds\/(?:(?:theme-of|typed-early)\.ts|option\.tsx)$|\/finder\/playback-outcome\.ts$/,
                   priority: 9,
                   includeDependenciesRecursively: true,
                 },

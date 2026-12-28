@@ -18,9 +18,16 @@
 //   node packages/finder/tv-latency-run.ts screen-analyze <folder>
 //   node packages/finder/tv-latency-run.ts screen-report <folder>...
 //
-// Before `record`, open the app on the profile picker with the profile
-// focused. The folder keeps the video, which shows private titles: keep it
+// `profile <folder>` writes the TV's Baseline Profile from the same route, for
+// `plugins/baseline-profile/tv.txt` (#4703).
+//
+// Before `record`, `trace` and `profile`, open the app on the profile picker
+// with the profile focused. All that press keys from there also take
+// `--picker <png> --profile <png>`: good screenshots of that picker and of the
+// profile's Início with the menu closed, 1920x1080. On any other screen the
+// presser stops before its next key. The folder keeps the video, which shows private titles: keep it
 // on this machine, outside the repository.
+import { createHash } from 'node:crypto'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   closeSync,
@@ -40,20 +47,24 @@ import {
   CARD,
   earliestPresent,
   frameTimes,
+  guardedPlan,
   judgeTrial,
   launchPlan,
   matchPresents,
   OVERLAY,
+  PROFILE_STRIP,
   readOverlay,
   readRun,
   regionDistances,
   SAME,
   settledAt,
+  stoppedAt,
   summarize,
   type Look,
   type Moment,
   type Trial,
 } from './tv-latency.ts'
+import { profileRules } from './tv-profile.ts'
 import { PLAYER_ROUTES, ROUTES } from './tv-routes.ts'
 import {
   FRAME,
@@ -163,6 +174,17 @@ public class TvKeys {
         long wall = System.currentTimeMillis();
         System.out.println("clock " + wall + " " + System.nanoTime() + " " + TimeZone.getDefault().getOffset(wall) + " " + SystemClock.elapsedRealtimeNanos());
       } else if (p[0].equals("mark")) System.out.println("mark " + rest + " " + System.nanoTime());
+      else if (p[0].equals("expect")) {
+        String[] q = rest.split(" ", 3);
+        Process proc = new ProcessBuilder("sh", "-c", q[2]).start();
+        String sum = new BufferedReader(new java.io.InputStreamReader(proc.getInputStream())).readLine();
+        if (sum == null || !sum.startsWith(q[1])) {
+          System.out.println("stopped " + q[0] + " " + sum);
+          return;
+        }
+        System.out.println("expected " + q[0]);
+        due = System.nanoTime();
+      }
       else if (p[0].equals("exec")) {
         System.out.println("exec-begin " + System.nanoTime());
         Process proc = new ProcessBuilder("sh", "-c", rest).redirectErrorStream(true).start();
@@ -241,11 +263,37 @@ function setup() {
   }
 }
 
-async function record(
-  folder: string,
-  video: boolean,
-  script = launchPlan(LAYER),
-) {
+/** The plan with its looks at the picker and at the open profile, from two good
+ * screenshots of this household, which stay out of the repository. */
+function guarded(plan: string) {
+  const pixels = (name: string) => {
+    const file = option(name)
+    if (!file)
+      throw new Error(`Give a good screenshot: ${name} <png>, 1920x1080`)
+    return execFileSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+      { windowsHide: true, maxBuffer: 16 << 20 },
+    )
+  }
+  const sum = (bytes: Buffer) => createHash('md5').update(bytes).digest('hex')
+  const { from, bytes } = PROFILE_STRIP
+  return guardedPlan(plan, {
+    picker: sum(pixels('--picker')),
+    profile: sum(pixels('--profile').subarray(from, from + bytes)),
+  })
+}
+
+/** Fails a run that stopped at the wrong screen. */
+function unstopped(log: string) {
+  const look = stoppedAt(log)
+  if (look)
+    throw new Error(
+      `Stopped: the ${look} is not the expected one. No key after.`,
+    )
+}
+
+async function record(folder: string, video: boolean, script: string) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
   const plan = join(folder, 'plan.txt')
@@ -282,6 +330,30 @@ async function record(
     adb('pull', VIDEO, join(folder, 'screen.mp4'))
     adb('shell', `rm -f ${VIDEO}`)
   }
+  unstopped(log)
+}
+
+/** What ART saw run in one launch of the TV's route, added to the launches
+ * before it since the install, as the rules the build compiles from
+ * (`plugins/baseline-profile/tv.txt`, #4703). */
+async function profile(folder: string) {
+  await record(folder, false, guarded(launchPlan(LAYER)))
+  const pid = () => adb('shell', `pidof ${app}`).trim()
+  const walked = pid()
+  adb(
+    'shell',
+    `am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE ${app}/androidx.profileinstaller.ProfileInstallReceiver`,
+  )
+  await new Promise((done) => setTimeout(done, 4000))
+  // With the app closed, the broadcast starts it, and saves one that did nothing.
+  if (!walked || pid() !== walked)
+    throw new Error('The app that walked the route is gone: nothing to save')
+  adb('shell', `cmd package dump-profiles ${app}`)
+  const dump = adb('shell', `cat /data/misc/profman/${app}-primary.prof.txt`)
+  const rules = profileRules(dump.replaceAll('\r', ''))
+  const file = join(folder, 'tv.txt')
+  writeFileSync(file, `${rules.join('\n')}\n`)
+  console.log(`${rules.length} rules in ${file}`)
 }
 
 /** One launch under a system trace (#4409): the keys of `tracePlan`, with the
@@ -292,7 +364,7 @@ function trace(folder: string, options: { shelf?: number }) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
   const plan = join(folder, 'plan.txt')
-  writeFileSync(plan, tracePlan(options))
+  writeFileSync(plan, guarded(tracePlan(options)))
   adb('push', plan, `${DEVICE}/tvplan.txt`)
   writeFileSync(
     join(folder, 'setup.json'),
@@ -311,6 +383,7 @@ function trace(folder: string, options: { shelf?: number }) {
   }
   adb('pull', `${DEVICE}/tv.trace`, join(folder, 'trace.txt'))
   adb('shell', `rm -f ${DEVICE}/tv.trace`)
+  unstopped(readFileSync(join(folder, 'run.txt'), 'utf8'))
 }
 
 /** Each traced trial's stages and the frames' CPU, in `stages.json`. The
@@ -1169,7 +1242,7 @@ if (command === 'record')
   await record(
     resolve(folders[0] ?? ''),
     !rest.includes('--no-video'),
-    launchPlan(LAYER, walk),
+    guarded(launchPlan(LAYER, walk)),
   )
 else if (command === 'screen-record') {
   const route = ROUTES[folders[0] ?? '']
@@ -1189,7 +1262,9 @@ else if (command === 'screen-record') {
   await record(
     resolve(folders[1] ?? ''),
     !rest.includes('--no-video'),
-    screenPlan(player ? `${app}/${PLAYER}#0` : LAYER, app, route),
+    player
+      ? screenPlan(`${app}/${PLAYER}#0`, app, route)
+      : guarded(screenPlan(LAYER, app, route)),
   )
 } else if (command === 'screen-analyze')
   console.log(
@@ -1208,6 +1283,7 @@ else if (command === 'screen-record') {
 else if (command === 'screen-report')
   console.log(screenReport(folders.map((folder) => resolve(folder))))
 else if (command === 'trace') trace(resolve(folders[0] ?? ''), walk)
+else if (command === 'profile') await profile(resolve(folders[0] ?? ''))
 else if (command === 'trace-report')
   console.log(traceReport(folders.map((folder) => resolve(folder))))
 else if (command === 'analyze')

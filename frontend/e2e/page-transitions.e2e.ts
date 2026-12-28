@@ -44,6 +44,8 @@ const TABS = {
   you: 'Você',
 } as const
 type Tab = keyof typeof TABS
+/** What the ⋯ of a card opens, and her face on the wide bar. */
+type Menu = 'card' | 'face'
 /** The first heading of each tab's page. */
 const HEADINGS: Record<Tab, string> = {
   ...TABS,
@@ -431,17 +433,31 @@ async function leaveAndReturn(visit: Visit) {
   await page.evaluate(() => scrollTo(0, 0))
 }
 
-/** Opens the menu of `button` and closes it, three times. */
-async function openMenu(visit: Visit, name: string, button: Locator) {
+/** What opens a menu. */
+const menuButton = (page: Page, name: Menu): Locator =>
+  page
+    .locator(
+      name === 'card' ? 'main button[aria-label^="Opções"]' : 'nav button',
+    )
+    .first()
+
+async function openMenu(visit: Visit, name: Menu, turn: string) {
+  const { page, cdp, by } = visit
+  const button = menuButton(page, name)
+  await button.scrollIntoViewIfNeeded()
+  await sleep(REST_MS)
+  const box = await placeOf(button)
+  if (by === 'keyboard') await button.focus()
+  await command(visit, `${name} menu, ${turn}`, { kind: 'menu' }, () =>
+    by === 'keyboard' ? pressKey(page, 'Enter') : pressAt(page, cdp, box, by),
+  )
+}
+
+/** Opens a menu and closes it, three times. */
+async function openAndClose(visit: Visit, name: Menu) {
   const { page, cdp, by } = visit
   for (const turn of ['first', 'again', 'again']) {
-    await button.scrollIntoViewIfNeeded()
-    await sleep(REST_MS)
-    const box = await placeOf(button)
-    if (by === 'keyboard') await button.focus()
-    await command(visit, `${name} menu, ${turn}`, { kind: 'menu' }, () =>
-      by === 'keyboard' ? pressKey(page, 'Enter') : pressAt(page, cdp, box, by),
-    )
+    await openMenu(visit, name, turn)
     await command(visit, `close the ${name} menu`, { kind: 'closed' }, () =>
       by === 'keyboard'
         ? page.keyboard.press('Escape')
@@ -472,19 +488,25 @@ async function launch(stage: Stage, by: Input) {
   for (const id of ['sessions', 'explore', 'friends', 'today'] as const)
     await visitTab(visit, 'seen page', id)
   await leaveAndReturn(visit)
-  // The menu of a card, or of her face on the wide bar.
-  await openMenu(
-    visit,
-    'card',
-    page.locator('main button[aria-label^="Opções"]').first(),
-  )
-  if (!phone) await openMenu(visit, 'face', page.locator('nav button').first())
+  await openAndClose(visit, 'card')
+  if (!phone) await openAndClose(visit, 'face')
   if (traced) {
     const { frames, drawn } = await endTrace(stage.browser, page)
     lines.push({ ...about, name: 'trace', frames, drawn })
   } else await changeMind(visit, stage.origin)
   writeLines(out, lines)
   await page.context().close()
+}
+
+/** A menu on an Início just opened, before any other page brought its files (#4693). */
+async function launchMenu(stage: Stage, by: Input, name: Menu) {
+  const visit = await openTabs(stage, by)
+  await openMenu(visit, name, 'new Início')
+  writeLines(
+    out,
+    visit.lines.map((line) => ({ ...line, first: false })),
+  )
+  await visit.page.context().close()
 }
 
 test(
@@ -496,6 +518,7 @@ test(
     await loginAsBruno(login)
     const storageState = await login.context().storageState()
     using site = await timedSite(baseURL!)
+    const phone = info.project.name === 'mobile'
     const stage: Stage = {
       browser,
       origin: site.origin,
@@ -506,7 +529,11 @@ test(
       project: info.project.name,
     }
     for (let turn = 0; turn < launches; turn++)
-      for (const by of inputsOf(info.project.name === 'mobile'))
+      for (const by of inputsOf(phone)) {
         await launch(stage, by)
+        if (traced) continue
+        await launchMenu(stage, by, 'card')
+        if (!phone) await launchMenu(stage, by, 'face')
+      }
   },
 )

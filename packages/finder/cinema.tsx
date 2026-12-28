@@ -811,7 +811,18 @@ function ShelfCard({
       )}
       style={{ width: across }}
     >
-      {open ? (
+      {/* It stays under the open card, unseen: to draw it again as she leaves
+          was a fifth of an arrow's JavaScript on the Fire TV (#4410). On the TV
+          it is always a view of its own, or Android would make its views
+          again. */}
+      <View
+        collapsable={tv ? false : undefined}
+        className={open ? 'absolute top-[3px] left-[3px] opacity-0' : undefined}
+        style={open && { width: width - CARD_EDGE }}
+      >
+        <TitleCard film={film} />
+      </View>
+      {open && (
         <WideCard
           film={film}
           box={box}
@@ -825,8 +836,6 @@ function ShelfCard({
         >
           <SeenSoFar film={film} />
         </WideCard>
-      ) : (
-        <TitleCard film={film} />
       )}
     </Pressable>
   )
