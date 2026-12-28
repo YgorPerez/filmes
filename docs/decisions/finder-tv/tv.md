@@ -235,5 +235,13 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Do agente:
     - A TV com o Finder aberto aparece uma vez só. O celular a reconhece pelo código anterior ou pelo lugar dela na rede, que a TV diz ao servidor como uma marca da Casa, e não como endereço. Um app da TV anterior a este ainda aparece duas vezes até o primeiro código.
     - Quem removeu este celular na TV não é contrariado: a TV só volta com o código dela.
-    - "Finder na sua TV" passou para dentro da lista de Ver na TV no app do celular. No site nada mudou.
+    - "Finder na sua TV" passou para dentro da lista de Ver na TV no app do celular. No site, só onde ele abre a lista (#4937).
     - "Assistir na TV", na página do título, continua só com as TVs que têm o Finder aberto.
+- **O site no computador abre o Finder da TV pelo Motor do filmes.** De 2026-12-28 (#4937, spec #4916).
+  - Num navegador que já encontrou o Motor, Ver na TV abre uma lista sobre o filme: as TVs com o Finder aberto, as TVs Android da mesma rede com ele fechado e "Chromecast pelo Chrome". O filme segue tocando até alguém escolher. Assistir na TV, na página do título, aparece sempre e abre a mesma lista.
+  - A TV mostra um código uma vez por computador. Controlar TV desfaz: "Não abrir mais o Finder em Sala". A chave e o certificado da TV ficam no computador, num arquivo que só o usuário dele lê.
+  - Só as páginas do Finder pedem isso ao Motor, e ele só abre o link fixo do Finder, numa TV já configurada. O endereço da TV nunca chega à página.
+  - Sem o Motor, com um Motor antigo ou sem resposta da TV, a lista diz isso e o Chromecast continua. O filme nunca toca nos dois.
+  - Do agente:
+    - Um navegador que nunca encontrou o Motor não o procura por causa da TV, porque o Chrome pediria permissão. Com uma TV só aberta, Ver na TV continua indo direto a ela; com mais de uma opção, a lista diz para que serve o Motor.
+    - Atualizar o Motor é preciso: as versões até a 0.2.0 não abrem a TV.
