@@ -1,3 +1,4 @@
+import { ratingAtStart } from '../opening-rating'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvFrame, TvTitle } from '@filmes/finder/live'
 import { pinRefusal } from '@filmes/finder/pin-wait'
@@ -17,6 +18,7 @@ import { whyNot, type Messages, type Words } from './words'
 
 export type Button = { label: string; press: () => void }
 export type Shown = {
+  rating?: Viewing['brazilianRating']
   /** Over what plays, when something does. */
   question?: Question & { typed: number; trouble?: string }
   view?: View & { playing: Playing }
@@ -83,6 +85,7 @@ export class Stage implements Taker {
   private _casa: Casa | undefined
   private readonly _openings: Openings
   private _session: Viewing | undefined
+  private _rating = ratingAtStart()
   private _profile: Profile | undefined
   private _failure: string | undefined
   /** A PIN taken opened a profile, until the last viewing ends. */
@@ -182,6 +185,7 @@ export class Stage implements Taker {
           void this._end(why && this._whyNot(why, episode))
       },
     })
+    this._rating = ratingAtStart()
     this._session = session
     this._profile = profile
     session.start()
@@ -362,7 +366,15 @@ export class Stage implements Taker {
   private _viewed(session: Viewing) {
     const view = { ...session.view(), playing: session.now() }
     const quiet = this._bar === undefined && view.playing.playing
-    return { view, bar: view.at === 'playing' && !quiet }
+    const playing =
+      view.at === 'playing' && view.playing.playing && !view.playing.buffering
+    const rating = session.brazilianRating
+    const clear = quiet && !view.pick && !this._question() && Boolean(rating)
+    return {
+      view,
+      bar: view.at === 'playing' && !quiet,
+      rating: this._rating(playing, clear) ? rating : undefined,
+    }
   }
   shown(): Shown {
     const question = this._question()

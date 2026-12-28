@@ -11,7 +11,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,7 +45,8 @@ class FileTrialPictureTest {
         }
     }
 
-    private fun file(name: String) = File(checkNotNull(javaClass.classLoader!!.getResource(name)).toURI()).path
+    private fun resource(name: String) = checkNotNull(javaClass.classLoader!!.getResource(name))
+    private fun file(name: String) = resource(name).toExternalForm()
 
     private fun answer(within: Long = 10_000): Result<FileTrial.Ready> {
         pass(within)
@@ -148,7 +148,7 @@ class FileTrialPictureTest {
 
     /** Hide a Matroska element without changing file offsets or encoded frames. */
     private fun withoutElement(id: String): DataSource.Factory {
-        val bytes = File(file("keyframes.mkv")).readBytes()
+        val bytes = resource("keyframes.mkv").readBytes()
         val offset = bytes.toString(Charsets.ISO_8859_1).indexOf(id)
         require(offset >= 0)
         bytes[offset + id.lastIndex]++

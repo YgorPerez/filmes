@@ -1,3 +1,4 @@
+import { line, noPlayback } from './story-title-list'
 import { PREVIEW } from './preview-words'
 import { ReasonImages } from './reason-images'
 import { framed, phone, tv } from './story-rooms'
@@ -114,7 +115,7 @@ function Motivos({
         similarList={similarList}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
-        {({ draw }) => draw(null)}
+        {({ draw, list }) => draw(television && list(noPlayback))}
       </TitleSections>
     </ScreenFrame>
   )
@@ -255,10 +256,22 @@ export const PhoneNoImages = {
   play: noImage,
 }
 
+const fromList =
+  (check: (play: Play) => Promise<void>) => async (play: Play) => {
+    await play.canvas.findByText('Parecidos')
+    if (check === noSection) {
+      absent(play.canvas, 'Por que')
+      await play.userEvent.click(line('Sobre'))
+    } else {
+      await play.userEvent.click(line('Por que'))
+    }
+    await check(play)
+  }
+
 export const TVNoImages = {
   ...tv,
   render: () => iconsAlone(true),
-  play: noImage,
+  play: fromList(noImage),
 }
 
 export const PhoneOpened = {
@@ -270,29 +283,29 @@ export const PhoneOpened = {
 export const TVOpened = {
   ...tv,
   render: () => <Motivos television shows="long" />,
-  play: opensWhole,
+  play: fromList(opensWhole),
 }
 
 export const TVThree = {
   ...tv,
   render: () => <Motivos television shows="three" />,
-  play: threeShown,
+  play: fromList(threeShown),
 }
 
 export const TVMoreThanThree = {
   ...tv,
   render: () => <Motivos television shows="more" />,
-  play: opensTheRest,
+  play: fromList(opensTheRest),
 }
 
 export const TVOnlyAgainst = {
   ...tv,
   render: () => <Motivos television shows="against" />,
-  play: onlyAgainst,
+  play: fromList(onlyAgainst),
 }
 
 export const TVNoReasons = {
   ...tv,
   render: () => <Motivos television shows="none" />,
-  play: noSection,
+  play: fromList(noSection),
 }

@@ -15,7 +15,7 @@ internal data class LanguageVersion(val value: String, val label: String, val no
 internal data class LanguageLine(
     val value: String, val label: String, val note: String? = null, val spoken: String = label, val mark: LanguageMark? = null,
     val versions: List<LanguageVersion> = emptyList(),
-    /** What a line of Voz speaks, without the region; blank when the file does not say it. */
+    /** The language of a voice or subtitle, without the region; blank when the file does not say it. */
     val language: String = "",
     /** The language to look for in another file; none when the file that plays has a track of it to switch to. */
     val search: String? = null,
@@ -39,7 +39,7 @@ internal fun subtitleLines(tracks: List<ListedTrack>, lists: LanguageLists, on: 
         val stands = listed.firstOrNull { it.value == on } ?: listed.minByOrNull { rank(byValue.getValue(it.value)) } ?: return@mapNotNull null
         fun mark(entry: SubtitleEntry) = entry.language.takeIf { it.isNotEmpty() }?.let(::languageMark)
         LanguageLine(stands.value, name, stands.short, stands.spoken.removeSuffix(stands.label.removePrefix(name)), mark(stands),
-            severalOf(listed.map { LanguageVersion(it.value, it.label, it.short, it.spoken, mark(it)) }))
+            severalOf(listed.map { LanguageVersion(it.value, it.label, it.short, it.spoken, mark(it)) }), language = baseOf(stands.language))
     }
 }
 

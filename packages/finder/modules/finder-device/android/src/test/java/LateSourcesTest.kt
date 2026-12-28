@@ -69,6 +69,20 @@ class LateSourcesTest {
         assertEquals(1, viewing.asked.size)
     }
 
+    @Test fun tvOffersTheSecondVoiceWhenItsFileJoinsTheList() {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val viewing = playing(more = true)
+        fun presets() = viewing.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>()
+            .filter { it.isShown && it.contentDescription?.toString() in listOf("Alemão", "Inglês", "Outros") }
+            .map { it.contentDescription.toString() }.toList()
+        assertTrue(presets().isEmpty())
+        val added = listing(3, 1, 2)
+        added.getJSONArray("sourceDetails").getJSONObject(0).put("audio", JSONArray().put("en"))
+        viewing.beside.single().second(added)
+        idle()
+        assertEquals(listOf("Alemão", "Inglês", "Outros"), presets())
+    }
+
     @Test fun aFailedListLeavesThePlayAsItWas() {
         val viewing = playing(more = true)
         viewing.beside.single().second(JSONObject("""{"error":"network_error"}"""))

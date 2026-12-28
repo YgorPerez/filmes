@@ -265,3 +265,20 @@ test('a device and the browser of the Casa share the wait of the profile, and th
   }
   expect((await tryPin('0042')).status).toBe(429)
 })
+
+test('the title behind a locked profile answers a paired device with its name and picture at most, and nobody else (#3971)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  await setFinderPin(engine, 'iara', '0042')
+  const ask = (body: object, token?: string) => api('perfil-fundo', token, body)
+  const answer = await ask({ person: 'iara' }, deviceToken)
+  expect(answer.status).toBe(200)
+  // The fixture's films have no wide picture.
+  expect(await answer.json()).toEqual({})
+  expect((await ask({ person: 'vera' }, deviceToken)).status).toBe(400)
+  expect((await ask({}, deviceToken)).status).toBe(400)
+  expect((await ask({ person: 'iara' })).status).toBe(401)
+  expect((await ask({ person: 'iara' }, 'delivery.v1.x')).status).toBe(401)
+  // The PIN still guards everything else.
+  const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
+  expect(shelves.ok).toBe(false)
+})

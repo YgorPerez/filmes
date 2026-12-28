@@ -198,6 +198,7 @@ export function CasaPlayer(
         item.backdrop ??
         (item.kind === 'show' ? title?.about.backdrop : undefined),
       originalLanguages: title?.about.originalLanguages,
+      brazilianRating: title?.about.brazilianRating,
     },
     position: 0,
     profile: chooser.playbackProfile,
@@ -215,7 +216,11 @@ export function CasaPlayer(
           resume={asked && continuing ? item.episode?.episode : undefined}
         />
       ) : (
-        <CasaFilm {...playback} resumeNow={asked} />
+        <CasaFilm
+          {...playback}
+          position={item.position ?? 0}
+          resumeNow={asked}
+        />
       )}
       {item.kind !== 'show' && details}
       {personal}
@@ -468,7 +473,7 @@ function CasaEpisodePicker({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance) => {
+        row={(episode, playing, select, advance, _household, restart) => {
           const preview = browse.preview(episode)
           return (
             <EpisodeCard
@@ -481,6 +486,7 @@ function CasaEpisodePicker({
                 ...playback,
                 details: { ...item, episodeTitle: preview.title },
                 playing,
+                restart,
                 select,
                 episode: played(episode),
                 advance: (id) => advance(id, playback.household),

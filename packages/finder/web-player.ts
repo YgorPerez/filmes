@@ -874,6 +874,8 @@ export function styledDefault(
 export type FilmPlayerProps = {
   responseSession?: string
   resumeNow?: boolean
+  /** A new request from the series header, even for the current episode. */
+  restart?: number
   details?: {
     /** Only on an anime, which Assistir and the picture name (#3189). */
     anime?: boolean
@@ -889,7 +891,8 @@ export type FilmPlayerProps = {
     episodeTitle?: string
     /** What the pause screen tells besides (#2050): ClassInd's rating,
      * else another country's on its scale. */
-    ageRating?: 'L' | '10' | '12' | '14' | '16' | '18' | null
+    ageRating?: import('./details-panel.ts').AgeRating | null
+    brazilianRating?: import('./details-panel.ts').AgeRating | null
     directors?: readonly { name: string }[]
     /** The top-billed first. */
     cast?: readonly { name: string }[]
@@ -1593,6 +1596,13 @@ const SAVES_AGAIN_MS = 10_000
 function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
   const [finished, setFinished] = useState(false)
   const position = useRef(props.position / 1000)
+  // A deliberate restart still needs the saved revisions. Until the first
+  // picture, even a pause or a close at zero must leave the old place intact.
+  const restarting = useRef<{ previous: number }>(undefined)
+  function restart() {
+    if (!restarting.current) restarting.current = { previous: position.current }
+    position.current = 0
+  }
   const write = useRef<ReturnType<typeof checkpointWriter> | undefined>(
     undefined,
   )
@@ -1660,11 +1670,17 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     if (mine && !mine.shown) fromTv?.gaveUp()
   }, [fromTv])
   /** `left`: the Casa took her out, now or at a save of this play. */
-  async function restore(left: () => void) {
+  async function restore(
+    left: () => void,
+    restartRequest?: { previous: number },
+  ) {
+    const request = restartRequest ?? restarting.current
     if (write.current || unsaved.current || coming.current) return
     const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
-    position.current = localPosition(props, current) / 1000
+    const savedAt = localPosition(props, current) / 1000
+    if (request) request.previous = savedAt
+    else position.current = savedAt
     write.current = checkpointWriter(props, current, setFinished, left)
   }
   /** A play from the kept link starts where this browser stopped (#2889).
@@ -1675,11 +1691,13 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     left: () => void,
   ) {
     if (coming.current) return () => Promise.resolve()
-    const at = devicePosition(props) / 1000
+    // A retry can outlive the first picture. Keep this request's start.
+    const request = restarting.current
+    const at = request ? 0 : devicePosition(props) / 1000
     position.current = at
     return async () => {
       if (write.current) return
-      await restore(left)
+      await restore(left, request)
       const video = live()
       const now = video && isOpen(video) ? video.currentTime : at
       const moved =
@@ -1694,6 +1712,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
   }
   const save = useCallback(
     (video: HTMLVideoElement, exiting = false) => {
+      if (restarting.current) return
       if (isOpen(video) && !video.seeking)
         void write.current?.write(sampleOf(video, life), exiting)
       else if (exiting) void write.current?.write(undefined, true)
@@ -1707,7 +1726,8 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
       await new Promise((ended) =>
         video.addEventListener('seeked', ended, { once: true }),
       )
-    if (!isOpen(video) || !write.current) return 'not_open'
+    if (!isOpen(video) || !write.current || restarting.current)
+      return 'not_open'
     const lost = await write.current.keep(sampleOf(video, life))
     return lost ?? Math.round(video.currentTime * 1000)
   }
@@ -1723,7 +1743,11 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {
     stay()
-    if (video && isOpen(video)) {
+    if (restarting.current) {
+      position.current = restarting.current.previous
+      restarting.current = undefined
+      setOpened()
+    } else if (video && isOpen(video)) {
       rememberPosition(video)
       if (video.ended || watched(video)) position.current = 0
       save(video, true)
@@ -1732,6 +1756,10 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
   }
   return {
     leave,
+    restart,
+    shown: () => {
+      restarting.current = undefined
+    },
     come,
     onItsWay,
     arrived,
@@ -1740,7 +1768,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     restore,
     save,
     keep,
-    keeps: () => write.current?.owner.owns === true,
+    keeps: () => write.current?.owner.owns === true && !restarting.current,
     handOver,
     rememberPosition,
     setOpened,
@@ -6358,14 +6386,51 @@ export function usePlayer(
     checkpoint.come()
     void controls.play(0)
   }
-  const startEpisode = useEffectEvent(() => {
+  /** Plays `video`. When the browser refuses, it waits paused for her tap,
+   * with the focus. */
+  function playNow(video: HTMLVideoElement) {
+    life.intend(true)
+    void life
+      .resume(
+        async () => {
+          try {
+            await video.play()
+          } catch (error) {
+            note({ step: 'play', reason: kindOf(error) })
+            return (error as Error).name
+          }
+        },
+        () => video.pause(),
+      )
+      .then((result) => {
+        const reason = result && !result.paused && result.answer
+        if (!reason || current.current !== video) return
+        video.focus()
+        if (reason === 'NotAllowedError')
+          whenReady(video, () => {
+            if (isOpen(video) && life.playing) controls.awaitingTap()
+          })
+      })
+  }
+  async function restart() {
+    const video = current.current
+    if (video && isOpen(video)) {
+      video.currentTime = 0
+      playNow(video)
+      return
+    }
+    checkpoint.restart()
+    if (!controls.source) await controls.play(0)
+  }
+  const startEpisode = useEffectEvent((request?: number) => {
+    if (request) return void restart()
     // Her own file may be what took it out of `idle`: it plays already.
     if (props.episode && !controls.source) comeAndPlay()
   })
   const { idle = false } = props
   useEffect(() => {
-    if (!idle) startEpisode()
-  }, [idle])
+    if (!idle) startEpisode(props.restart)
+  }, [idle, props.restart])
   function pause(video: HTMLVideoElement) {
     if (!isOpen(video)) return
     life.intend(!video.paused)
@@ -6590,32 +6655,6 @@ export function usePlayer(
     },
     [position, profile, original, fileId, note, fileRead],
   )
-  /** Plays `video`. When the browser refuses, it waits paused for her tap,
-   * with the focus. */
-  function playNow(video: HTMLVideoElement) {
-    life.intend(true)
-    void life
-      .resume(
-        async () => {
-          try {
-            await video.play()
-          } catch (error) {
-            note({ step: 'play', reason: kindOf(error) })
-            return (error as Error).name
-          }
-        },
-        () => video.pause(),
-      )
-      .then((result) => {
-        const reason = result && !result.paused && result.answer
-        if (!reason || current.current !== video) return
-        video.focus()
-        if (reason === 'NotAllowedError')
-          whenReady(video, () => {
-            if (isOpen(video) && life.playing) controls.awaitingTap()
-          })
-      })
-  }
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
   function audioChosen(language?: string, failed?: string, reader?: string) {
@@ -6666,8 +6705,10 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
+    restart,
     recovered: (picture = true) => {
       if (shared.recovered(picture) === false) return
+      if (picture) checkpoint.shown()
       playback.started()
       successful.current = current.current
       pickedTracks.current = {}
