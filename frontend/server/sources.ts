@@ -1245,9 +1245,10 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { cap = Infinity } = asked
   const ranked = [...groups.values()]
     .map(({ place, streams }) => {
-      const [, down = 0, , above] = place
-      // All that is asked of a group is its own height.
-      const height = down === Infinity ? above : exact - down
+      const [, down = 0] = place
+      // All that is asked of a group is its own height. The ones above a kept
+      // quality are one group, which has none.
+      const height = down === Infinity ? place.at(3) : exact - down
       return { place, streams, height }
     })
     .filter(({ height = 0 }) => height <= cap)

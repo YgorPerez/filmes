@@ -834,7 +834,8 @@ async function castFrom(
   film?: Parameters<typeof castTv>[0]['film'],
 ) {
   const refused = new Set<string>()
-  const dead = new Set<string>()
+  /** After how long each one fails; without it, at the end of its time. */
+  const dead = new Map<string, { after?: number; why: string }>()
   const listing = rows.map(({ audio = 'en', ...row }, index) => ({
     ...files[0],
     ...row,
@@ -880,10 +881,11 @@ async function castFrom(
   const { open } = player
   player.open = async (url, at, film, limit = 0) => {
     const reason = await open(url, at, film)
-    if (!dead.has(url.at(-1)!)) return reason
-    // Its first picture is waited for until the end of its time.
-    await new Promise((resolve) => setTimeout(resolve, limit))
-    return 'media_stalled'
+    const fails = dead.get(url.at(-1)!)
+    if (!fails) return reason
+    const { after = limit, why } = fails
+    if (after) await new Promise((resolve) => setTimeout(resolve, after))
+    return why
   }
   on.hears(title)
   await settle()
@@ -938,6 +940,8 @@ async function castFrom(
     ],
   }
 }
+const IN_TIME = { why: 'media_stalled' }
+const AT_ONCE = { after: 0, why: 'media_decoding' }
 const FULL = { fileId: 'a', resolution: 1080 }
 const [B, C, D] = ['b', 'c', 'd'].map((fileId) => ({ fileId, resolution: 720 }))
 const LOW = { fileId: 'z', resolution: 480 }
@@ -1017,7 +1021,7 @@ test('a copy that fails in the receiver takes the film away, for 20 s each and 6
     { fileId: 'e', resolution: 720 },
   ])
   const { says, state, dead, video, plays, notices } = cast
-  for (const each of 'bcde') dead.add(each)
+  for (const each of 'bcde') dead.set(each, IN_TIME)
   await says('quality', 720)
   for (const each of ['b', 'c', 'd']) {
     expect(plays()).toBe(each)
@@ -1039,58 +1043,242 @@ test('a copy that fails in the receiver takes the film away, for 20 s each and 6
   ])
 })
 
-test.each([
-  ['playing', 1],
-  ['playing', 0],
-  ['paused', 1],
-  ['paused', 0],
-])(
-  'the film comes back %s at its place, with its voice and subtitle %i, after a copy that failed in the receiver',
-  async (how, subtitle) => {
-    let voice = 0
-    const cast = await castFrom(
-      [
-        { ...FULL, codec: 'HEVC' },
-        { ...B!, audio: 'de' },
-      ],
-      async () => () => ({
-        start: () => undefined,
-        stop: () => undefined,
-        voices: {
-          names: ['Inglês', 'Alemão'],
-          languages: ['en', 'de'],
-          language: () => ['en', 'de'][voice]!,
-          on: () => voice,
-          hear: (at, applied) => {
-            voice = at
-            applied?.(true)
-          },
-        },
-      }),
-    )
-    const { says, state, dead, video, plays } = cast
-    dead.add('b')
+/** The film converted, in its second voice: German. */
+const twoVoices = () => {
+  let voice = 0
+  return async () => () => ({
+    start: () => undefined,
+    stop: () => undefined,
+    voices: {
+      names: ['Inglês', 'Alemão'],
+      languages: ['en', 'de'],
+      language: () => ['en', 'de'][voice]!,
+      on: () => voice,
+      hear: (at: number, applied?: (ok: boolean) => void) => {
+        voice = at
+        applied?.(true)
+      },
+    },
+  })
+}
+const german = (row: Row) => ({ ...row, audio: 'de' })
+const CONVERTED = { ...FULL, codec: 'HEVC' }
+
+// The condition of #4839: the picture leaves, and all of it comes back.
+test.each(
+  ['playing', 'paused'].flatMap((how) =>
+    [1, 0].flatMap((subtitle) => [
+      { how, subtitle, when: 'at once', copies: 1, fails: AT_ONCE, ms: 0 },
+      {
+        how,
+        subtitle,
+        when: 'after 20 s',
+        copies: 1,
+        fails: IN_TIME,
+        ms: 20_000,
+      },
+      {
+        how,
+        subtitle,
+        when: 'after 60 s',
+        copies: 4,
+        fails: IN_TIME,
+        ms: 60_000,
+      },
+    ]),
+  ),
+)(
+  'the film comes back $how at its place, with its voice and subtitle $subtitle, once the picked quality ($copies) failed in the receiver $when',
+  async ({ how, subtitle, copies, fails, ms }) => {
+    const picked = [B!, C!, D!, { fileId: 'e', resolution: 720 }]
+      .slice(0, copies)
+      .map(german)
+    const cast = await castFrom([CONVERTED, ...picked], twoVoices())
+    const { says, state, dead, video, player, plays, notices } = cast
+    for (const { fileId } of picked) dead.set(fileId, fails)
     await says('audio', 2)
     await says('subtitles', subtitle)
     if (how === 'paused') await says('pause')
+    const before = state()
+    const starts = vi.spyOn(player, 'play')
     await says('quality', 720)
-    expect(plays()).toBe('b')
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(Math.max(0, ms - 1))
+    expect(plays() === 'a').toBe(ms === 0)
+    await vi.advanceTimersByTimeAsync(1)
     expect(plays()).toBe('a')
+    // A paused film does not play for a moment on its way back.
+    expect(starts).toHaveBeenCalledTimes(how === 'playing' ? 1 : 0)
     const kept = { position: 147_000, playing: how === 'playing' }
     expect(video).toMatchObject({
       ...kept,
       subtitles: subtitle ? '/api/legendas/a.vtt' : '',
     })
-    expect(state()).toMatchObject({
+    // All that it says is as before, but for the notice, and for a quality
+    // whose last copy does not play here.
+    const { sample: _, pick, ...after } = state()
+    const { sample: _before, pick: _none, ...was } = before
+    const gone = fails === AT_ONCE
+    expect(after).toEqual({
+      ...was,
       ...kept,
-      quality: 1080,
       selectedAudio: 2,
       selectedSubtitles: subtitle,
-      pick: 'A qualidade 720p não abriu. Continua na Fonte 1.',
+      quality: 1080,
+      qualities: gone ? [1080] : [1080, 720],
+      qualityProofs: gone ? ['played'] : ['played', 'announced'],
     })
+    expect(pick).toBe('A qualidade 720p não abriu. Continua na Fonte 1.')
+    expect(notices().slice(-2)).toEqual([
+      'Mudando para a qualidade 720p…',
+      pick,
+    ])
   },
 )
+
+test.each([
+  { does: [['pause']], position: 147_000, playing: false },
+  { does: [['pause'], ['play']], position: 147_000, playing: true },
+  { does: [['seek', 300_000]], position: 300_000, playing: true },
+  {
+    does: [['seek', 300_000], ['pause'], ['seek', 200_000]],
+    position: 200_000,
+    playing: false,
+  },
+] as { does: [string, number?][]; position: number; playing: boolean }[])(
+  'the film comes back as the sender left it while the picked file was tried: $does',
+  async ({ does, position, playing }) => {
+    const { on, says, state, dead, video, plays } = await castFrom([FULL, B!])
+    dead.set('b', IN_TIME)
+    await says('quality', 720)
+    for (const [type, to] of does) {
+      await vi.advanceTimersByTimeAsync(2500)
+      on.hears({ ...state(), type, ...(to && { position: to }) })
+      await settle()
+    }
+    expect(plays()).toBe('b')
+    expect(state()).toMatchObject({ position, playing })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(plays()).toBe('a')
+    expect(video).toMatchObject({ position, playing })
+    expect(state()).toMatchObject({ position, playing, quality: 1080 })
+  },
+)
+
+// A file may only start from a whole picture near the place.
+test('the film that comes back may be up to a second from where it was, and further off it is not taken for it', async () => {
+  const back = async (off: number) => {
+    const cast = await castFrom([FULL, B!])
+    cast.dead.set('b', AT_ONCE)
+    const { open } = cast.player
+    cast.player.open = async (url, at, ...rest) =>
+      open(url, url.endsWith('/a') ? at - off : at, ...rest)
+    await cast.says('quality', 720)
+    return cast
+  }
+  const near = await back(1000)
+  expect(near.plays()).toBe('a')
+  expect(near.state()).toMatchObject({ position: 146_000, quality: 1080 })
+  const far = await back(1001)
+  expect(far.last('idle')).toMatchObject({
+    failed: { why: expect.stringMatching(/^Tentamos 2 fontes/) as string },
+  })
+})
+
+test('a film that does not come back gives way to the quality below, from its place', async () => {
+  const cast = await castFrom([FULL, B!, C!, D!, LOW])
+  const { says, state, dead, video, plays, asks } = cast
+  // The time of the pick ends with them.
+  for (const each of 'bcd') dead.set(each, IN_TIME)
+  dead.set('a', AT_ONCE)
+  await says('quality', 720)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(plays()).toBe('z')
+  expect(asks().at(-1)).toEqual({
+    exactQuality: 720,
+    anyAudio: true,
+    requestedAudio: 'en',
+    from: 0,
+    failedFiles: ['b', 'c', 'd', 'a'],
+  })
+  expect(video).toMatchObject({ position: 147_000, playing: true })
+  expect(state()).toMatchObject({
+    quality: 480,
+    pick: 'Nenhuma fonte em 720p abriu. Tocando em 480p.',
+  })
+})
+
+test('a film that does not come back, with nothing else to play, ends in a failure that is said, and its place is kept', async () => {
+  const cast = await castFrom([FULL, B!])
+  const { says, dead, of, last, shows, video } = cast
+  for (const each of 'ab') dead.set(each, AT_ONCE)
+  await says('quality', 720)
+  const why = expect.stringMatching(
+    /^Tentamos 2 fontes .* nenhuma abriu nesta TV/,
+  ) as string
+  expect(last('idle')).toMatchObject({ failed: { film: title.film, why } })
+  expect(shows.at(-1)).toMatchObject({ failure: why })
+  expect(video.url).toBe('')
+  expect(of('posicao').at(-1)).toMatchObject({ position: 147_000 })
+})
+
+test('the sender hears the pick, and then the film as it was', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const at = await castFrom([FULL, B!])
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    at.cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  await at.says('pause')
+  at.dead.set('b', IN_TIME)
+  const remote = liveController(link.send)
+  const now = () => {
+    const { frame } = link.state()
+    if (frame?.type !== 'state') throw new Error('nothing plays')
+    remote.receive(frame)
+    const lists = playbackLists(frame, remote)
+    const on = (icon: string) =>
+      lists
+        .find((list) => list.icon === icon)
+        ?.options.find(({ selected }) => selected)?.label
+    const { pick, position, playing, buffering, waiting } = frame
+    return {
+      quality: on('quality'),
+      subtitle: on('subtitles'),
+      pick,
+      position,
+      playing,
+      buffering,
+      waiting,
+    }
+  }
+  const film = {
+    quality: '1080p',
+    subtitle: 'Português (Brasil)',
+    position: 147_000,
+    playing: false,
+    buffering: false,
+    waiting: undefined,
+  }
+  await vi.advanceTimersByTimeAsync(2500)
+  now()
+  remote.command(
+    at.state() as Parameters<typeof remote.command>[0],
+    'quality',
+    720,
+  )
+  await settle()
+  expect(now()).toEqual({ ...film, pick: 'Mudando para a qualidade 720p…' })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(now()).toEqual({
+    ...film,
+    pick: 'A qualidade 720p não abriu. Continua na Fonte 1.',
+  })
+})
 
 test('a picked quality that breaks on Cast goes to its other copy, then down, and up only once nothing below is left', async () => {
   const cast = await castFrom([

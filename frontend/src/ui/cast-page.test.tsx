@@ -193,6 +193,96 @@ it.each(['Inglês', 'Cancelar'])(
   },
 )
 
+// The frames are the ones of `tv-page/cast.test.ts`, "the sender hears the
+// pick, and then the film as it was".
+it.each([
+  ['playing', true],
+  ['paused', false],
+])(
+  'holds the film, %s, while a picked quality is tried, and once it is back after it failed',
+  async (_, playing) => {
+    await opened()
+    await press()
+    await accepts()
+    const film = {
+      ...FILM,
+      type: 'state',
+      playing,
+      buffering: false,
+      position: 147_000,
+      duration: 900_000,
+      generation: 1,
+      quality: 1080,
+      qualities: [1080, 720],
+      qualityProofs: ['played', 'announced'],
+      source: 1,
+      sources: [1, 2],
+      audio: [1, 2],
+      audioNames: ['Inglês', 'Alemão'],
+      selectedAudio: 2,
+      subtitles: [1],
+      subtitleNames: ['Português (Brasil)'],
+      selectedSubtitles: 0,
+    }
+    let sample = 1
+    const says = (more: object) =>
+      act(async () => cast.says({ ...film, sample: sample++, ...more }))
+    /** What the list of `button` marks. */
+    async function marked(button: string) {
+      fireEvent.click(screen.getByRole('button', { name: button }))
+      const list = within(await screen.findByRole('dialog'))
+      const on = list
+        .getAllByRole('button')
+        .filter((each) =>
+          ['aria-selected', 'aria-pressed'].some(
+            (name) => each.getAttribute(name) === 'true',
+          ),
+        )
+        .map((each) => each.textContent)
+      fireEvent.click(list.getByRole('button', { name: 'Fechar' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      return on
+    }
+    /** All that it says of the film, and what is still loading. */
+    const said = async () => ({
+      quality: await marked('Qualidade'),
+      voice: await marked('Voz'),
+      subtitle: await marked('Legenda'),
+      place: screen.queryAllByText(/2:27/).length > 0,
+      plays: screen.queryByRole('button', { name: 'Pausar' }) !== null,
+      stopped: screen.queryByRole('button', { name: 'Reproduzir' }) !== null,
+      loading: [
+        ...document.querySelectorAll(
+          '[aria-busy=true],[role=progressbar],button[disabled],button[aria-disabled=true]',
+        ),
+      ].map((each) => each.outerHTML),
+    })
+    const whole = {
+      quality: [expect.stringMatching(/^1080p/)],
+      voice: ['Alemão'],
+      subtitle: ['Desligada'],
+      place: true,
+      plays: playing,
+      stopped: !playing,
+      loading: [],
+    }
+    await says({})
+    await screen.findByRole('button', { name: 'Qualidade' })
+    expect(await said()).toEqual(whole)
+
+    const changing = 'Mudando para a qualidade 720p…'
+    await says({ pick: changing })
+    screen.getByText(changing)
+    expect(await said()).toEqual(whole)
+
+    const failed = 'A qualidade 720p não abriu. Continua na Fonte 1.'
+    await says({ pick: failed })
+    screen.getByText(failed)
+    expect(screen.queryByText(changing)).toBeNull()
+    expect(await said()).toEqual(whole)
+  },
+)
+
 it('an episode goes with its series and its code', async () => {
   const page = playable(SHOW_PAGE)
   const episode = page.seasons[0]!.episodes[1]!

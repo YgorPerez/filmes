@@ -181,6 +181,8 @@ export class Viewing {
   private _chosen: Found | undefined
   /** The quality she picked in this title, and the voice it plays in. */
   private _held: Omit<HeldQuality, 'failed'> | undefined
+  /** The files after this one are to be listed by it. */
+  private _relists = false
   /** The quality told of last, in its place. */
   private _told: number | undefined
   /** The files that broke, or that the player did not open. */
@@ -457,7 +459,9 @@ export class Viewing {
     const { ask, sources = titleSources } = this._given
     const request = this._request(this._opens)
     if (!this._held) return sources(ask, request)
-    const failed = [...new Set([...this._broken, ...this._tried.known().spent])]
+    const failed = [
+      ...new Set([...this._broken, ...this._tried.known().spent]),
+    ].filter(Boolean)
     const voice = this._accepted ? this._accepted.code : this._held.voice
     const held = { ...this._held, voice, failed }
     const audio = voice || request.audio
@@ -705,9 +709,8 @@ export class Viewing {
   }
   private _recover(reason: string) {
     this._failedFile(this._found!, reason)
-    // The files after one she picked are the ones of its quality.
-    if (this._held && this._chosen === this._found)
-      this._files = this._listing()
+    if (this._held && this._relists) this._files = this._listing()
+    this._relists = false
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
@@ -920,8 +923,12 @@ export class Viewing {
       this._life.intend(this._opening.playing)
       this._turn++
     }
-    if (await this._replace(file, this._turn, quality))
-      return (this._chosen = file)
+    // Until it opens: the time of the pick may end with this one.
+    const id = file.detail.fileId ?? ''
+    this._broken.add(id)
+    if (!(await this._replace(file, this._turn, quality))) return
+    this._broken.delete(id)
+    return (this._chosen = file)
   }
 
   private async _resolvePick(
@@ -934,7 +941,7 @@ export class Viewing {
       const { result, over } = await this._resolveQueue(current, queue, pick)
       // Why none of what she asked for opened.
       if (at === 0) asked = result
-      if (over || typeof result === 'object') return result
+      if (over || typeof result === 'object' || !current()) return result
     }
     return asked
   }
@@ -1032,6 +1039,7 @@ export class Viewing {
     const spoken = this._switchLanguage(quality, voice).wanted
     this._held = { ...this._held, voice: spoken ?? this._held.voice }
     this._told = this._held.quality
+    this._relists = true
   }
 
   private _refused(
@@ -1095,7 +1103,7 @@ export class Viewing {
     const restored = next || (await this._replace(file, turn))
     if (turn !== this._turn) return
     this._pending = undefined
-    if (!restored) return this._stopped(this._failure)
+    if (!restored) return this._lost(quality)
     this._opening = undefined
     this._useFile(file, turn)
     this._pictured()
@@ -1106,6 +1114,17 @@ export class Viewing {
           'Tocando em ' + resolutionLabel(quality) + '.')
         : 'Tocando na Fonte ' + file.detail.next + '.'
     this._show({ at: 'playing', camera: file.detail.camera })
+  }
+
+  /** The film did not come back after the pick failed: from its place, what is
+   * left of the quality she asked for, and then the ones below. */
+  private _lost(quality?: number) {
+    if (quality) {
+      this._held = { quality, voice: this._switchLanguage(quality).wanted }
+      this._told = undefined
+      this._relists = true
+    }
+    return this._stopped(this._failure)
   }
 
   private _useFile(file: Found, turn: number) {

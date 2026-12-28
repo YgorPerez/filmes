@@ -234,6 +234,8 @@ export function fileSources(
   let voice = held?.voice
   let from = 0
   let tried = 0
+  /** With the ones that failed before this list. */
+  const all = () => (held?.failed.length ?? 0) + tried
   const resolve = (more?: object, cancel?: AbortController) =>
     ask(
       'resolver',
@@ -265,7 +267,7 @@ export function fileSources(
     const { asks } = only
       ? refusalOf(await resolve({ askOnly: true }, cancel))
       : {}
-    return { error: 'no_source', tried, asks }
+    return { error: 'no_source', tried: all(), asks }
   }
   return {
     end,
@@ -293,10 +295,10 @@ export function fileSources(
     async next(cancel, speculative) {
       if (tried >= MOST) return end(cancel)
       const answer = await following(cancel)
-      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
+      if (cancel?.signal.aborted) return { error: 'cancelled', tried: all() }
       if (!isRead(answer)) {
         if (speculative) trouble('source', requestFailure(answer))
-        return { ...refusalOf(answer), tried }
+        return { ...refusalOf(answer), tried: all() }
       }
       const said = answer.body as Resolved
       opened = opened.concat(
