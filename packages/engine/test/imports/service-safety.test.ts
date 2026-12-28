@@ -516,6 +516,8 @@ test.each(Array.from({ length: 21 }, (_, seed) => seed))(
         log.push(`(meanwhile) ${during}`)
         meanwhile.does = () => {
           const had = there()
+          // By its date alone it can be told from what the Finder sends.
+          later(0.1)
           void steps[during]!()
           for (const fact of there()) {
             if (had.has(fact)) continue
