@@ -212,6 +212,20 @@ class FailureReportTest {
         assertEquals(404, reports().single().getInt("status"))
     }
 
+    @Test fun theDayOfAWithheldEpisodeThatNobodyAnswersIsReported() {
+        viewing = JSONObject(viewing).put("episode",
+            JSONObject("""{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}""")).toString()
+        screen.answer(JSONObject("""{"url":"https://fixture.test/1","next":1,"sources":[1],"stillToAir":"tt9050714"}"""))
+        become(Player.STATE_READY)
+        become(Player.STATE_ENDED)
+        screen.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+        val report = reports().single()
+        assertEquals(503, report.getInt("status"))
+        val steps = report.getJSONArray("steps")
+        assertTrue((0 until steps.length()).any { steps.getJSONObject(it).getString("step") == "next_day" })
+    }
+
     @Test fun aDownloadThatDoesNotPlayIsReported() {
         val store = FinderStore(RuntimeEnvironment.getApplication()) { Screen.key }.also { it.pair("fixture") }
         store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
