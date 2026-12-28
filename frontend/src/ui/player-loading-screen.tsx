@@ -1,5 +1,6 @@
 import type { Source, usePlayer } from '@filmes/finder/web-player'
 import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
+import { PREPARATION_CHOICES } from '@filmes/finder/preparation-words'
 import { LoadingScreen } from './finder-player-panel'
 import { frameClass, reveal, tap } from './player-frame'
 import { episodeLine, type Wait } from './player-loading'
@@ -19,6 +20,7 @@ function RecoveryActions({
   player: ReturnType<typeof usePlayer>
   small: boolean
 }) {
+  const { preparation } = player
   const way =
     tap + ' min-h-11 ' + (small ? 'px-2 text-caption text-balance' : 'px-4')
   return (
@@ -30,6 +32,17 @@ function RecoveryActions({
           : 'flex flex-wrap items-center justify-center gap-2'
       }
     >
+      {preparation &&
+        (['again', 'next'] as const).map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            className={way}
+            onClick={() => preparation.choose(choice)}
+          >
+            {PREPARATION_CHOICES[choice]}
+          </button>
+        ))}
       <button
         className={way}
         type="button"
@@ -37,7 +50,7 @@ function RecoveryActions({
       >
         Cancelar
       </button>
-      {player.watchAnotherLanguage && (
+      {!preparation && player.watchAnotherLanguage && (
         <button
           type="button"
           className={way}
@@ -46,15 +59,17 @@ function RecoveryActions({
           {OTHER_LANGUAGE}
         </button>
       )}
-      {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
-        <button
-          type="button"
-          className={way}
-          onClick={() => player.stopRecovery(true)}
-        >
-          Escolher fonte
-        </button>
-      )}
+      {!preparation &&
+        !player.selectedSource &&
+        (player.source?.sources.length ?? 0) > 1 && (
+          <button
+            type="button"
+            className={way}
+            onClick={() => player.stopRecovery(true)}
+          >
+            Escolher fonte
+          </button>
+        )}
     </div>
   )
 }
