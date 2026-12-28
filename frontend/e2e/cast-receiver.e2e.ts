@@ -565,7 +565,8 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await expect(tv.getByText('Pausado')).toBeVisible()
 
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
-    // With what the receiver knows of the quality after its name (#4672).
+    // With what the receiver knows of the quality after its name (#4672), and
+    // that the film has none in the language it was made in (#4669).
     const choice = (name: string) =>
       page.getByRole('button', { name: new RegExp('^' + name) })
     const plays = async (source: number, height: number, at: number) => {
@@ -582,8 +583,8 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
     // The lines of the picture are no quality of their own.
     await expect(choice('800p')).toHaveCount(0)
-    await expect(choice('1080p já tocou')).toBeVisible()
-    await expect(choice('720p a confirmar')).toBeVisible()
+    await expect(choice('1080p só em inglês · já tocou')).toBeVisible()
+    await expect(choice('720p só em inglês · a confirmar')).toBeVisible()
     await snap(page, info, 'cast-quality-widescreen')
     await choice('720p').press('Enter')
     await expect(page.getByText('Tocando em 720p.')).toBeVisible()
@@ -607,7 +608,7 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await plays(1, 800, at + 10)
     await quality.press('Enter')
     await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
-    await expect(choice('720p já tocou')).toBeVisible()
+    await expect(choice('720p só em inglês · já tocou')).toBeVisible()
     // Its only file was of another quality.
     await expect(choice('480p')).toHaveCount(0)
     await snap(page, info, 'cast-quality-retired')

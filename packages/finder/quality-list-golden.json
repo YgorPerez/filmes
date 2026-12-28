@@ -834,6 +834,19 @@
       "tiers": [[3], [1, 2]]
     },
     {
+      "name": "kept from another play, with only higher ones: the usual order in her language, then in another",
+      "details": [
+        { "next": 1, "resolution": 2160, "audio": ["de"] },
+        { "next": 2, "resolution": 1440, "audio": ["de"] },
+        { "next": 3, "resolution": 1080, "audio": ["de"] },
+        { "next": 4, "resolution": 1080, "audio": ["en"] },
+        { "next": 5, "resolution": 720, "audio": ["en"] }
+      ],
+      "picked": 720,
+      "languages": ["de"],
+      "tiers": [[1, 2, 3], [5], [4]]
+    },
+    {
       "name": "kept from another play: down in her language before leaving it",
       "details": [
         {

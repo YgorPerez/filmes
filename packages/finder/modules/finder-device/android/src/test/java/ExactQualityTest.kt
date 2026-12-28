@@ -260,6 +260,10 @@ class ExactQualityTest {
     private fun onlyHerVoice(tv: Boolean) = listOf(false, true).forEach { only ->
         val listed = listOf(File(1, 720, "fr"), File(2, 720), File(3, 480, "fr"), File(4, 480, "fr"), File(5, 1080, "fr"), File(6, 1080, "fr"))
         val viewing = open(tv, only = only, hers = listOf("de", "fr"))
+        // The title's first request, before she picks: the second time, on purpose, with the 720p the first one kept, in
+        // German.
+        val before = viewing.asked.map { it.optString("requestedAudio") to it.has("exactQuality") }
+        assertEquals("only=$only: before she picks", listOf("de" to only), before)
         viewing.pickVoice("Francês")
         viewing.pick("720p")
         val asked = viewing.asked.last()
@@ -278,13 +282,15 @@ class ExactQualityTest {
         val requests = viewing.asked.size
         fails()
         // The German one is never asked for, by the app or by the server's own step.
-        assertTrue((viewing.asked + viewing.beside.map { it.first }).none { it.optString("expectedFile") == listed[1].id })
+        assertEquals("only=$only", listed.drop(2).map { it.id }, viewing.beside.map { it.first.getString("expectedFile") })
+        assertEquals("only=$only", emptyList<String>(), viewing.asked.map { it.optString("expectedFile") }.filter { it.isNotEmpty() })
         if (viewing.asked.size > requests) {
             viewing.answer(JSONObject().put("error", "no_source"))
             idle()
         }
-        assertTrue(viewing.asked.size <= requests + 1)
-        assertTrue(viewing.asked.filter { it.has("exactQuality") }.all { it.getString("requestedAudio") == "fr" })
+        assertTrue("only=$only: ${viewing.asked.size} requests after $requests", viewing.asked.size <= requests + 1)
+        // Every request after she picked the voice, whatever it asks for.
+        assertEquals("only=$only", emptyList<String>(), viewing.asked.drop(before.size).filter { it.optString("requestedAudio") != "fr" }.map { it.toString() })
         screens.close(viewing)
     }
 
@@ -369,6 +375,38 @@ class ExactQualityTest {
         assertEquals("Sem fonte em 720p aqui. Tocando em 1080p.", notice())
         assertEquals("1080p", viewing.marked())
         assertEquals(720, kept)
+    }
+
+    /** Still this playback, and her pick: only the next one starts from what is stored. */
+    @Test fun aLowerQualityThatTookOverGoesUpToTheNearestOnceItBreaks() {
+        val listed = listOf(File(1, 360), File(2, 720), File(3, 480), File(4, 2160), File(5, 2160), File(6, 1080), File(7, 1080))
+        val viewing = open()
+        viewing.plays(listed[0], listed)
+        viewing.pick("720p")
+        viewing.answer(source(listed[1], listed))
+        idle()
+        fails()
+        viewing.plays(listed[2], listed)
+        assertEquals(listed[2].url, viewing.player().url)
+        assertEquals(480, kept)
+        fails()
+        // What is below it still comes first.
+        assertEquals(480, viewing.asked.last().getInt("exactQuality"))
+        assertTrue(viewing.asked.last().getBoolean("anyAudio"))
+        viewing.plays(listed[0], listed)
+        fails()
+        assertEquals(listOf(listed[5].id, listed[6].id), viewing.named)
+        assertEquals(480, kept)
+    }
+
+    @Test fun aboveAQualityKeptTheUsualOrderHolds() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 720)
+        val listed = listOf(File(1, 720), File(2, 2160), File(3, 1440), File(4, 1080), File(5, 720, "en"))
+        val viewing = open()
+        viewing.plays(listed[0], listed)
+        fails()
+        // As the server numbers them, and not from the nearest up.
+        assertEquals(listOf(listed[1].id, listed[2].id, listed[3].id), viewing.named)
     }
 
     @Test fun theNextEpisodesAskForItUntilAutomaticaErasesIt() {

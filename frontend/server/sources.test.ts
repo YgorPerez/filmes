@@ -1672,6 +1672,30 @@ test('An app that knows only the ceiling gets the order it always got', async ()
   ).toEqual(['de-2160.mkv', ...underFullHd])
 })
 
+test('A quality kept from another play has only the usual order among higher ones, in her language before another', async () => {
+  const above = [
+    { name: '720p', title: 'Film 🇩🇪 👤 9', file: 'de-720.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
+    { name: '4k', title: 'Film 2160p 🇩🇪 👤 9', file: 'de-2160.mkv' },
+    { name: '480p', title: 'Film 🇬🇧 👤 9', file: 'en-480.mkv' },
+  ]
+  const kept = { ...app, exactQuality: 480 }
+  expect(await ranking(above, kept)).toEqual([
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'de-720.mkv',
+    'en-480.mkv',
+  ])
+  // Picked in this play, the nearest goes first.
+  const picked = { ...kept, anyAudio: true, marksAudio: true }
+  expect(await ranking(above, picked)).toEqual([
+    'de-720.mkv',
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'en-480.mkv',
+  ])
+})
+
 test('A quality kept from another play gives way to her language: it goes down before it plays another one', async () => {
   const kept = { ...app, exactQuality: 1080 }
   expect(await ranking(everyHeight, kept)).toEqual([

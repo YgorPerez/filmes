@@ -3157,6 +3157,7 @@ function useSource(
         : {
             exact: {
               height: opened,
+              anyAudio: true,
               marked: asked.exact?.marked,
               voice: asked.exact?.voice,
             },
