@@ -350,6 +350,94 @@ test('a play she adds after taking the watch out here comes', async () => {
   expect(here()).toContain(FILM)
 })
 
+test.each(['by itself', 'after a snapshot', 'as she connects again'])(
+  'a watch the site sent before it kept any record goes once, %s',
+  async (how) => {
+    // A connection of the release before: it sent her watches as she made them,
+    // and kept nothing of it.
+    const scene = useTrakt(null)
+    const { site, sync, marks, later } = scene
+    site.caches()
+    site.watch('episodes', FIRST, NOON)
+    await marks([FIRST])
+    if (how === 'after a snapshot') await scene.snapshot()
+    if (how === 'as she connects again') {
+      await scene.disconnects()
+      scene.connects()
+    }
+    await sync()
+    later(20)
+    await sync()
+    expect(site.of(FIRST)).toHaveLength(1)
+    site.clears()
+    later(41)
+    for (let i = 0; i < 3; i++) {
+      await sync()
+      later(61)
+    }
+    expect(site.of(FIRST)).toHaveLength(1)
+  },
+)
+
+test('what a connection with no record yet has not got goes after the hour', async () => {
+  const { site, sync, sees, later } = useTrakt(null)
+  await sees(FILM)
+  await sync()
+  expect(site.of(FILM)).toEqual([])
+  later(61)
+  await sync()
+  expect(site.of(FILM)).toHaveLength(1)
+})
+
+test.each(['2026-10-02', null])(
+  'a film she marked here (%s) comes out on its page after she connects the same account again',
+  async (on) => {
+    const scene = useTrakt()
+    const { site, sync, sees, unsees, here, later } = scene
+    await sees(FILM, on)
+    await sync()
+    later(61)
+    await sync()
+    await scene.disconnects()
+    scene.connects()
+    await sync()
+    later(61)
+    await sync()
+    await unsees(FILM)
+    expect(here()).not.toContain(FILM)
+    await sync()
+    expect(site.of(FILM)).toEqual([])
+    later(61)
+    await sync()
+    expect(here()).not.toContain(FILM)
+  },
+)
+
+test('a film an account brought stays without it, and taking out a later watch leaves it here', async () => {
+  const scene = useTrakt()
+  const { site, sync, sees, unsees, here, later } = scene
+  site.watch('movies', FILM, EARLIER)
+  await sync()
+  await scene.disconnects()
+  expect(here()).toContain(FILM)
+  await expect(unsees(FILM)).rejects.toThrow('seen_elsewhere')
+  // The one she marks goes there, and is the one she can take out.
+  site.plays = []
+  await sees(FILM)
+  scene.connects()
+  await sync()
+  later(61)
+  await sync()
+  expect(site.of(FILM)).toHaveLength(1)
+  await unsees(FILM)
+  for (let i = 0; i < 3; i++) {
+    await sync()
+    later(61)
+  }
+  expect(site.of(FILM)).toEqual([])
+  expect(here()).toContain(FILM)
+})
+
 test('a film taken out just before another account connects stays out', async () => {
   const scene = useTrakt()
   const { site, sync, sees, unsees, marks, here, later, run } = scene

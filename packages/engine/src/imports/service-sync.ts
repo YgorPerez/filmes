@@ -57,6 +57,7 @@ import {
   giveBack,
   limitsOf,
   readLimits,
+  unrecorded,
   weigh,
   writeLimits,
 } from './service-limits.ts'
@@ -764,6 +765,7 @@ export const readAndBring = Effect.fnUntraced(function* (
       ...(who !== null && { account: who }),
       // She may come back to that one within its hour.
       ...(kept?.lastPlay !== undefined && { lastPlay: kept.lastPlay }),
+      ...(service.plays && unrecorded(saved, triedAt)),
     },
     sent,
   )

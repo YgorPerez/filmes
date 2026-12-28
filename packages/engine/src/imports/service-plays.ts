@@ -20,7 +20,7 @@ import {
 } from './service-agreement.ts'
 import type { Going } from './service-entry.ts'
 import { promised } from './service-lease.ts'
-import { readLimits } from './service-limits.ts'
+import { readLimits, unrecorded } from './service-limits.ts'
 import type { PlacedEntry } from './service-list.ts'
 import { keyOf, sameWatch } from './service-titles.ts'
 
@@ -277,7 +277,9 @@ export const forgetPlays = Effect.fnUntraced(function* (
   const { open, sent } = yield* readPlays(slug, service)
   yield* (yield* DataStore).remove(pathOf(slug, service))
   // With none since, the one of an earlier connection still counts.
-  const before = (yield* readLimits(slug, service))?.lastPlay ?? 0
+  const kept = yield* readLimits(slug, service)
+  const now = yield* Clock.currentTimeMillis
+  const before = { ...kept, ...unrecorded(kept, now) }.lastPlay ?? 0
   const last = Math.max(before, open ?? 0, ...Object.values(sent))
   return last > 0 ? last : null
 })

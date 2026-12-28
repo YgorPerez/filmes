@@ -9,6 +9,7 @@ import {
   serviceSummary,
   setShowState,
   syncServices,
+  syncTrakt,
   undoServiceSends,
   unseeFilm,
   Fetch,
@@ -28,8 +29,15 @@ export const OTHER = FILMS[1]!
 export const NOON = '2026-10-02T12:00:00.000Z'
 export const MINUTE = 60_000
 
-export const useTrakt = () => {
+/** `limits`: what the Finder keeps of her connection as it starts, one that
+ * has been here for a while; null for one that no sync has read. */
+export const useTrakt = (limits: { since: number } | null = { since: 0 }) => {
   const fixture = useFixture()
+  if (limits)
+    fixture.docs.write(
+      `connected-services/${person}/trakt-limits.json`,
+      JSON.stringify(limits) + '\n',
+    )
   const site = new TraktSite()
   for (const id of [FIRST, SECOND]) site.showOf.set(id, HARBOR)
   const app = traktConnectionOf([person])
@@ -86,6 +94,9 @@ export const useTrakt = () => {
         ? (JSON.parse(fixture.docs.read(file)) as unknown[])
         : []
     },
+    /** The snapshot of her own account that a new Sessão takes. */
+    snapshot: () =>
+      run(syncTrakt({ person, author: { name: 'filmes', email: '' } })),
     undo: () => run(undoServiceSends({ person, service: 'trakt' })),
     leaves: () => run(forgetService({ person, service: 'trakt' })),
     /** She disconnects on the site, with the access gone first. */

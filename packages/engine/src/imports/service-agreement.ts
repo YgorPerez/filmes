@@ -104,6 +104,9 @@ const Row = Schema.Struct({
   dates: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   ),
+  /** The date an account she left gave to a watch of hers here with no day: the
+   * same account has it again as she comes back. */
+  given: Schema.optionalKey(Schema.String),
   /** The viewing each account has for this watch. */
   plays: Schema.optionalKey(Schema.Record(Schema.String, KnownPlay)),
   /** The other plays each account had of it while the watch was here, or may
@@ -672,9 +675,20 @@ export function compare(
       old.value !== null &&
       old.kind !== 'episode' &&
       places?.[old.kind].some((one) => one === old.value) === false
+    // A day alone is all of that day: the noon it went out with, or the hour
+    // she gave it there, is no later watch. Nor is the date a service gave it.
+    const sameWatch =
+      old != null &&
+      change.field === 'watched' &&
+      change.value === old.value &&
+      change.at !== null &&
+      (old.at === null
+        ? change.at === old.given
+        : old.at.length === 10 && change.at.startsWith(old.at))
     const wins =
       !old ||
       (!elsewhere &&
+        !sameWatch &&
         (instant > old.instant ||
           (instant === old.instant &&
             (origin === 'finder' || old.origin === origin))))
@@ -737,7 +751,7 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     const awaiting = { ...row.awaiting }
     delete awaiting[id]
     const { sent } = settled(row, id)
-    const { [id]: _date, ...dates } = row.dates ?? {}
+    const { [id]: date, ...dates } = row.dates ?? {}
     const { [id]: _play, ...plays } = row.plays ?? {}
     const { [id]: _others, ...others } = row.others ?? {}
     const { [id]: _undone, ...held } = row.held ?? {}
@@ -747,10 +761,15 @@ export const forgetAgreement = Effect.fnUntraced(function* (
             (other) => other !== 'myanimelist' && observed[other] === row.value,
           )
         : row.origin
+    const given =
+      origin === 'finder' && row.value === 'watched' && row.at === null
+        ? date
+        : null
     if (!origin) ledger.delete(place)
     else
       ledger.set(place, {
         ...row,
+        ...(given && { given }),
         origin,
         awaiting,
         ...(sent && { sent }),
