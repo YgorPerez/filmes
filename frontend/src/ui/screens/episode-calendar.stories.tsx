@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, spyOn, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { Calendar, ReleaseViews } from '../episode-calendar'
 import { onScreen } from './screen.fixture'
 
@@ -62,10 +62,13 @@ type Story = StoryObj<typeof Calendar>
 
 export const Week: Story = {
   beforeEach: () => {
-    const clock = spyOn(Date, 'now').mockReturnValue(
-      Date.parse('2026-11-19T15:00:00Z'),
-    )
-    return () => clock.mockRestore()
+    // Storybook reads the clock to log each call of its spies: a spy on it
+    // would call itself.
+    const { now } = Date
+    Date.now = () => Date.parse('2026-11-19T15:00:00Z')
+    return () => {
+      Date.now = now
+    }
   },
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement)
