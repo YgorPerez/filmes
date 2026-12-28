@@ -80,6 +80,9 @@ export interface ServiceConnection {
     record: SyncRecord,
   ) => Promise<((commit: boolean) => void) | null>
   readonly endSync?: (person: string, lease: string) => Promise<void>
+  /** An account's own number under a secret of the app's, to know it again
+   * without keeping it. Absent: it is not known again. */
+  readonly signed?: (account: string) => string
 }
 
 /** The bases whose numbers a service names a title by. */

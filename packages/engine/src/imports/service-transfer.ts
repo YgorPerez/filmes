@@ -25,6 +25,7 @@ import {
   LiveServices,
   type LiveService,
   type ServiceChange,
+  type ServiceRead,
   type ServiceTitle,
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
@@ -42,6 +43,7 @@ import {
   observing,
   sending,
   settled,
+  stillThere,
   type Ledger,
   type Observation,
   type Snapshot,
@@ -76,7 +78,15 @@ import {
   snapshot,
   type PriorScore,
 } from './service-snapshot.ts'
-import { asIs, fitted, type Due, type Going } from './service-entry.ts'
+import {
+  asIs,
+  fitted,
+  isWide,
+  leftThere,
+  toldAll,
+  type Due,
+  type Going,
+} from './service-entry.ts'
 import { readAndBring, reloadFacts } from './service-sync.ts'
 import {
   closeSends,
@@ -405,6 +415,111 @@ const knownOf = Effect.fnUntraced(function* (
   } satisfies Known
 })
 
+/** What goes to a service where a title is one entry: each one whole, and
+ * nothing that takes more than is meant to leave, by what the service told in
+ * this run (`service-entry.ts`). */
+const entriesGoing = Effect.fnUntraced(function* (
+  slug: string,
+  { service, lease }: Account,
+  due: readonly Due[],
+  is: Known,
+  read: ServiceRead | null,
+  {
+    ledger,
+    places,
+    mapped,
+    anime,
+  }: {
+    ledger: Ledger
+    places: Map<string, ServiceTitle>
+    mapped: Map<string, readonly OutsideEntry[]>
+    anime: Set<string>
+  },
+) {
+  const { id } = service
+  const holderOf = (row: Observation) => places.get(row.id)?.ids.imdb ?? row.id
+  const entryOf = ({ row, title }: Due) =>
+    JSON.stringify([holderOf(row), title.ids])
+  const holders = new Set(due.map(({ row }) => holderOf(row)))
+  const rows: Due[] = []
+  // What the Finder has and no place there answers to.
+  const loose = new Set<string>()
+  for (const [place, row] of ledger) {
+    const holder = holderOf(row)
+    if (!holders.has(holder)) continue
+    const title = yield* target(service, row, places, mapped, anime)
+    if (title) rows.push({ place, row, title })
+    else if (row.value !== null) loose.add(`${row.field} ${holder}`)
+  }
+  const known = Map.groupBy(rows, entryOf)
+  const taken = due.flatMap(({ row: { field, value }, title }) =>
+    value === null || field === 'state' ? [{ field, title }] : [],
+  )
+  // A list of changes says nothing of most titles, and what goes for good goes
+  // only by what is there now. Her whole list is asked once.
+  let now = read
+  let asked = read?.whole ?? service.read === null
+  const nowOf = Effect.fnUntraced(function* (title: ServiceTitle) {
+    if (asked || (now && toldAll(now, title))) return now
+    asked = true
+    const whole = yield* service.read!(slug, null, lease).pipe(
+      Effect.catch((failure) =>
+        Effect.as(logServiceFailure(id, 'read', failure), null),
+      ),
+    )
+    now = whole === ACCESS_REVOKED ? null : whole
+    return now
+  })
+  const going: Going[] = []
+  for (const [entry, own] of Map.groupBy(due, entryOf)) {
+    const [{ row, title }] = own as [Due]
+    const holder = holderOf(row)
+    const all = known.get(entry)!
+    const listed = is.has(title, holder)
+    // What she undid there, and does not have here.
+    const stays = (field: Observation['field']) =>
+      loose.has(`${field} ${holder}`) ||
+      all.some(
+        (one) =>
+          one.row.field === field &&
+          one.row.value === null &&
+          one.row.observed[id] != null &&
+          !own.some(({ place }) => place === one.place),
+      )
+    const plan = (has?: { watched: boolean; rated: boolean }) =>
+      fitted(id, {
+        due: own,
+        rows: all,
+        more: has?.watched || is.more(title, holder) || stays('watched'),
+        noted: has?.rated || stays('rated'),
+        listed,
+        // The parts of a split show have a state each.
+        unstated:
+          (mapped.get(holder)?.length ?? 0) > 1
+            ? undefined
+            : { id: holder, kind: title.kind === 'film' ? 'film' : 'show' },
+      })
+    // A film the service never had has no watch to lose.
+    const there =
+      listed || all.some((one) => one.row.observed[id] ?? one.row.sent?.[id])
+    const wide = ({ change }: Going) =>
+      isWide(change) && (there || change.change !== 'state')
+    const goes = plan()
+    if (!goes.some(wide)) {
+      going.push(...goes)
+      continue
+    }
+    const left = leftThere(yield* nowOf(title), title, taken)
+    const clear = left && !Object.values(left).some((is) => is)
+    going.push(
+      ...(clear
+        ? goes
+        : (left ? plan(left) : goes).filter((one) => !wide(one))),
+    )
+  }
+  return going
+})
+
 const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   yield* ownSignIn
   const nothing = { busy: false }
@@ -496,7 +611,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   }
   const prior: [ServiceId, PlacedEntry][] = []
   const ready: Account[] = []
-  const covered = new Map<ServiceId, ReturnType<typeof coverage>>()
+  /** What each service told in this run. */
+  const told = new Map<ServiceId, ServiceRead>()
   for (const account of accounts) {
     const { service, lease, previous } = account
     const { read } = service
@@ -512,7 +628,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             Effect.tap((result) =>
               Effect.sync(() => {
                 if (result && result !== ACCESS_REVOKED)
-                  covered.set(service.id, coverage(service, result))
+                  told.set(service.id, result)
               }),
             ),
           ),
@@ -670,8 +786,15 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       compare(ledger, 'finder', latest, yield* Clock.currentTimeMillis, {
         duringRead: true,
       })
-      for (const [id, entries] of snapshots)
-        compare(ledger, id, entries, now, { covered: covered.get(id) })
+      for (const { service } of ready) {
+        const entries = snapshots.get(service.id)
+        const read = told.get(service.id)
+        if (entries)
+          compare(ledger, service.id, entries, now, {
+            covered: read && coverage(service, read),
+            still: read && stillThere(service, read),
+          })
+      }
       const updated = yield* applyLocal(db, current, ledger, removed)
       yield* applyStates(slug, ledger)
       const after = yield* local(db, updated)
@@ -702,7 +825,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const { id } = service
     const first = !service.read && previous.syncedAt === null
     const is = planned.known.get(id)!
-    const all = service.connection.sendsAll ?? true
+    const sendsAll = service.connection.sendsAll ?? true
     const holderOf = (row: Observation) =>
       places.get(row.id)?.ids.imdb ?? row.id
     const due: Due[] = []
@@ -712,39 +835,26 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       if (!row.sent?.[id] && (row.observed[id] ?? null) === row.value) continue
       // She undid it there, or never said yes to it. What she asked to have
       // back there goes anyway.
-      if (isHeld(row, id) || !(all || is.lacking.has(place))) continue
+      if (isHeld(row, id) || !(sendsAll || is.lacking.has(place))) continue
       if (row.byItself) continue
       const title = yield* target(service, row, places, mapped, anime)
       if (title) due.push({ place, row, title })
     }
     let going: readonly Going[] = due.map(asIs)
-    if (service.oneEntry) {
-      const entryOf = ({ row, title }: Due) =>
-        JSON.stringify([holderOf(row), title.ids])
-      const holders = new Set(due.map(({ row }) => holderOf(row)))
-      const rows: Due[] = []
-      for (const [place, row] of ledger) {
-        if (!holders.has(holderOf(row))) continue
-        const title = yield* target(service, row, places, mapped, anime)
-        if (title) rows.push({ place, row, title })
-      }
-      const known = Map.groupBy(rows, entryOf)
-      going = [...Map.groupBy(due, entryOf)].flatMap(([entry, own]) => {
-        const [{ row, title }] = own as [Due]
-        const holder = holderOf(row)
-        return fitted(id, {
-          due: own,
-          rows: known.get(entry)!,
-          more: is.more(title, holder),
-          listed: is.has(title, holder),
-          // The parts of a split show have a state each.
-          unstated:
-            (mapped.get(holder)?.length ?? 0) > 1
-              ? undefined
-              : { id: holder, kind: title.kind === 'film' ? 'film' : 'show' },
-        })
-      })
-    }
+    if (service.oneEntry)
+      going = yield* entriesGoing(
+        slug,
+        account,
+        due,
+        is,
+        told.get(id) ?? null,
+        {
+          ledger,
+          places,
+          mapped,
+          anime,
+        },
+      )
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
     const numbers = new Map(

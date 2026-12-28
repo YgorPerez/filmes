@@ -47,7 +47,8 @@ const Facts = Schema.Array(Schema.String)
 const Limits = Schema.Struct({
   /** When this connection was first read, or first sent to. */
   since: Schema.Finite,
-  /** Which account it is, as a hash; absent when the service does not say. */
+  /** Which account it is, signed by the app; absent when nobody can tell. It
+   * says nothing to her, and stays out of her export. */
   account: Schema.optionalKey(Schema.String),
   /** She disconnected, and what had come stays hers: the next account may be
    * another one, and has lost nothing. */
@@ -91,6 +92,19 @@ export const readLimits = Effect.fnUntraced(function* (
   return yield* Effect.mapError(decode(body), () =>
     engineError('invalid_data', 'limites da sincronização inválidos'),
   )
+})
+
+/** A document of her services as she exports it. */
+export const withoutAccount = Effect.fnUntraced(function* (
+  path: string,
+  content: Uint8Array,
+) {
+  if (!path.endsWith('-limits.json')) return content
+  const { account: _account, ...limits } = yield* Effect.mapError(
+    decode(new TextDecoder().decode(content)),
+    () => engineError('invalid_data', 'limites da sincronização inválidos'),
+  )
+  return new TextEncoder().encode(JSON.stringify(limits) + '\n')
 })
 
 export const writeLimits = Effect.fnUntraced(function* (

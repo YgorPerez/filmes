@@ -272,6 +272,50 @@ test('what the Finder sent is no loss when Simkl names it by its own number', as
   expect((await summary()).stopped).toMatchObject({ titles: 4, of: 4 })
 })
 
+test.each(['an episode', 'a Nota'])(
+  'what she does on Simkl after the read is not taken out with the rest (%s)',
+  async (what) => {
+    const meanwhile = { does: () => {} }
+    const kitsu = liveOf(
+      new FakeService({ id: 'kitsu', sinceCursor: false }).connect(person),
+    )
+    const { site, sync, run, there } = useSimkl({
+      ...kitsu,
+      // It is read after Simkl, and before anything is sent.
+      read: (...args) => {
+        meanwhile.does()
+        return kitsu.read!(...args)
+      },
+    })
+    await run(watchlistAdd({ person, film: HARBOR }))
+    await sync(2)
+    await run(watchlistRemove({ person, film: HARBOR }))
+    const item = there()!
+    meanwhile.does = () => {
+      meanwhile.does = () => {}
+      if (what === 'a Nota') site.rate(item.simkl, 9)
+      else site.put({ ...harbor, simkl: item.simkl })
+    }
+    await sync(3)
+    expect(there()).toMatchObject(
+      what === 'a Nota' ? { rating: 9 } : { episodes: harbor.episodes },
+    )
+  },
+)
+
+test('nothing goes for good when Simkl does not say what it has', async () => {
+  const { site, sync, run, there } = useSimkl()
+  await run(watchlistAdd({ person, film: HARBOR }))
+  await sync(2)
+  await run(watchlistRemove({ person, film: HARBOR }))
+  site.silent = true
+  await sync()
+  expect(there()).toBeDefined()
+  site.silent = false
+  await sync()
+  expect(there()).toBeUndefined()
+})
+
 // What an undo takes back
 
 test('undoing the watch of a film she rated there since leaves both', async () => {
@@ -361,6 +405,148 @@ test('an undo ends when Simkl does not say all of a title, and the sync goes on'
   ).toHaveProperty(FILMS[5]!)
 })
 
+test.each(['paused', 'listed'] as const)(
+  'what an undo gave back stays when a state that came later goes (%s)',
+  async (how) => {
+    const { site, sync, run, pause, undo, there } = useSimkl()
+    site.put(harbor)
+    await sync()
+    await run(unmarkEpisodes({ person, episodes: EPISODES.slice(0, 2) }))
+    await sync()
+    expect(there()?.episodes).toEqual([])
+    await undo()
+    expect(there()?.episodes).toEqual(harbor.episodes)
+    const list = { person, film: HARBOR }
+    await (how === 'paused' ? pause('paused') : run(watchlistAdd(list)))
+    await sync()
+    await (how === 'paused' ? pause(null) : run(watchlistRemove(list)))
+    await sync(2)
+    expect(there()).toMatchObject({
+      status: 'watching',
+      episodes: harbor.episodes,
+    })
+  },
+)
+
+test('so does the Nota of a film that is then unwatched on another service', async () => {
+  const { kitsu, site, sync, undo, there } = useKitsu()
+  site.put({ ...seenOnSimkl, rating: 8, ratedAt: '2026-10-02T21:00:00Z' })
+  await sync(2)
+  kitsu.does(person, { change: 'unrated', title })
+  await sync()
+  expect(there(film)?.rating).toBeNull()
+  await undo()
+  expect(there(film)?.rating).toBe(8)
+  kitsu.does(person, { change: 'unwatched', title })
+  await sync(3)
+  expect(there(film)).toMatchObject({ status: 'completed', rating: 8 })
+})
+
+test('an episode watched again after an undone removal comes in, whatever its day', async () => {
+  const { site, sync, run, undo, there, history } = useSimkl()
+  site.put(harbor)
+  await sync()
+  await run(unmarkEpisodes({ person, episodes: EPISODES.slice(0, 2) }))
+  await sync()
+  await undo()
+  await sync(2)
+  // What it gave back is no news.
+  expect(await history()).toEqual([])
+  const [, second] = harbor.episodes!
+  site.put({ ...there()!, episodes: [[1, 1, '2026-10-09T21:00:00Z'], second!] })
+  await sync(2)
+  expect(await history()).toEqual([EPISODES[0]])
+  expect(there()?.episodes).toHaveLength(2)
+})
+
+test('an undo right after a send that failed halfway waits for it, and takes all of it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { site, sync, run, undo, summary, there } = useSimkl()
+  await sync()
+  const films = FILMS.slice(0, 5)
+  await run(
+    personRate({ person, ratings: films.map((film) => ({ film, rating: 4 })) }),
+  )
+  // The history lands, and then the ratings are refused.
+  site.refuses.add('/sync/ratings')
+  await sync()
+  site.refuses.clear()
+  expect(films.map((id) => there(id)?.rating ?? null)).toEqual(
+    films.map(() => null),
+  )
+  expect(await undo()).toEqual({ status: 'running' })
+  // Not even many syncs meanwhile wear it out.
+  await sync(4)
+  expect((await summary()).undo).toMatchObject({ changes: 10, running: true })
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  await sync(2)
+  expect((await summary()).undo).toBeNull()
+  expect(films.map((id) => there(id))).toEqual(films.map(() => undefined))
+})
+
+test('a film sent before, whose second send is refused, is undone whole', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { site, sync, run, undo, there } = useSimkl()
+  await sync()
+  await run(personSeen({ person, film, watched: '2026-10-02' }))
+  await sync()
+  await run(personRate({ person, ratings: [{ film, rating: 4 }] }))
+  site.refuses.add('/sync/ratings')
+  await sync()
+  site.refuses.clear()
+  expect(await undo()).toEqual({ status: 'running' })
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  expect(await undo()).toEqual({ status: 'undone', undone: 2, left: 0 })
+  expect(there(film)).toBeUndefined()
+})
+
+test('a film rated again after an undo comes with its watch, and the next undo takes both', async () => {
+  const { sync, run, undo, there } = useSimkl()
+  await sync()
+  const rate = (rating: number) =>
+    run(personRate({ person, ratings: [{ film, rating }] }))
+  await rate(4)
+  await sync()
+  expect(await undo()).toEqual({ status: 'undone', undone: 2, left: 0 })
+  await rate(3)
+  await sync(2)
+  expect(there(film)).toMatchObject({ status: 'completed', rating: 3 })
+  expect(await undo()).toEqual({ status: 'undone', undone: 2, left: 0 })
+  expect(there(film)).toBeUndefined()
+})
+
+test('a film Simkl says is not out yet keeps the watch it was rated with', async () => {
+  const { site, sync, run, there } = useSimkl()
+  site.unreleased.add(film)
+  await run(personRate({ person, ratings: [{ film, rating: 4 }] }))
+  await sync(3)
+  expect(there(film)).toMatchObject({ status: 'completed', rating: 4 })
+  expect(await run(personSeenOf({ person, films: [film] }))).toHaveProperty(
+    film,
+  )
+})
+
+test('a show Simkl files as finished for its Nota says so to no other service', async () => {
+  const { kitsu, site, sync, run, there } = useKitsu()
+  site.oneEpisode.add(HARBOR)
+  await run(personRate({ person, ratings: [{ film: HARBOR, rating: 4 }] }))
+  await sync(3)
+  expect(there()).toMatchObject({ status: 'completed', rating: 4 })
+  expect(kitsu.list(person).map(({ change }) => change)).toEqual(['rated'])
+})
+
+test('what she did just before the undo, not sent yet, goes after it', async () => {
+  const { sync, mark, undo, history, there } = useSimkl()
+  await sync()
+  await mark([EPISODES[0]])
+  await sync(2)
+  await mark([EPISODES[1]], '2026-11-20')
+  expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
+  await sync(3)
+  expect(there()?.episodes?.map(([, number]) => number)).toEqual([2])
+  expect(await history()).toEqual(EPISODES.slice(0, 2))
+})
+
 // Whose account it is
 
 test('after her grant ends, the same account keeps what may be undone, and another one does not', async () => {
@@ -379,10 +565,20 @@ test('after her grant ends, the same account keeps what may be undone, and anoth
   await run(personSeen({ person, film: FILMS[2]!, watched: '2026-10-02' }))
   await sync()
   expect((await summary()).undo).toMatchObject({ until, changes: 1 })
+  // Another one has none of it, and has lost nothing. All of hers goes there,
+  // what she undid on the first one too.
   logins.records.clear()
-  site.account = 1
-  await sync()
-  expect((await summary()).undo).toBeNull()
+  site.switchTo(1).put({ ...seenOnSimkl, ids: { imdb: FILMS[5]! } })
+  await sync(3)
+  const next = await summary()
+  expect(next.stopped).toBeNull()
+  expect(next.undo).toMatchObject({ changes: 2 })
+  expect(next.undo!.until).toBeGreaterThan(until)
+  expect([there(film), there(FILMS[2])]).not.toContain(undefined)
+  const films = [film, FILMS[2]!, FILMS[5]!]
+  expect(Object.keys(await run(personSeenOf({ person, films })))).toHaveLength(
+    3,
+  )
 })
 
 test('an account nobody can name keeps no undo of the one before', async () => {

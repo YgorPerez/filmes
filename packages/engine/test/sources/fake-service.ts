@@ -223,6 +223,7 @@ export class FakeService implements LiveService {
         if (running.get(person) === lease) running.delete(person)
       },
       clientId: 'fake',
+      signed: (account) => `signed ${account.length} ${account.at(-1)}`,
       accessToken: async (person) => this.access(person),
       connected: async (person) => this.accounts.has(person),
       lastSync: async (person, lease) =>

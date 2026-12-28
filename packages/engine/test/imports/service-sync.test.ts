@@ -386,7 +386,7 @@ test('an adult title is not kept, not even its number', async () => {
   expect(await sync()).toMatchObject({ titles: 1, unmatched: 0 })
   expect((await summary()).waiting).toEqual([])
   for (const path of fixture.docs.list(''))
-    expect(fixture.docs.read(path)).not.toMatch(/shameful|666|tt9000301/i)
+    expect(fixture.docs.read(path)).not.toMatch(/shameful|\b666\b|tt9000301/i)
 })
 
 test('TMDB says of a title with no match whether its name may be kept', async () => {

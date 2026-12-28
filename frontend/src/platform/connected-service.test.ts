@@ -653,3 +653,17 @@ test('an automatic lease checks the previous attempt before stamping its own', a
   expect(service.lastSync(VERA, next)).not.toBeNull()
   service.endSync(VERA, next)
 })
+
+test("an account's number leaves the login only signed", () => {
+  const { service } = serviceOf(BARE, authDatabase())
+  const other = serviceOf(BARE, authDatabase(), {
+    tokenKey: Buffer.alloc(32, 43),
+  })
+  const signed = service.signed('8021')
+  expect(signed).toBe(service.signed('8021'))
+  expect(signed).not.toBe(service.signed('8022'))
+  // Without the key, trying every number tells nothing.
+  expect(signed).not.toBe(other.service.signed('8021'))
+  const plain = createHash('sha256').update('8021').digest('base64url')
+  expect(plain).not.toContain(signed)
+})

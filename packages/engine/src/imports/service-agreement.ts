@@ -188,7 +188,10 @@ export const watchedAgain = (
   row?.value === null &&
   at !== null &&
   redated(before, at) &&
-  (row.observed[service] === null || Date.parse(at) > row.instant)
+  (row.observed[service] === null ||
+    Date.parse(at) > row.instant ||
+    // What an undo put back there has the date it had.
+    (before !== null && row.held !== undefined && service in row.held))
 
 type Told = Pick<Observation, 'value' | 'at'>
 
@@ -264,6 +267,27 @@ export function awaitingRead(
 
 const removal = { rated: 'unrated', state: 'unlisted', watched: 'unwatched' }
 
+/** Whether the read has what went out by the numbers it went with: the last it
+ * says of them. The answer may call the title something the Finder cannot
+ * place, and that is no removal. */
+export function stillThere({ id, numbers }: LiveService, read: ServiceRead) {
+  return (row: Agreement) => {
+    const pending = row.awaiting?.[id] ?? row.sent?.[id]
+    if (!pending || typeof pending !== 'object') return false
+    const last = read.changes.findLast(
+      ({ change, title }) =>
+        (change === row.field || change === removal[row.field]) &&
+        title.number === pending.number &&
+        (title.season ?? 1) === (pending.season ?? 1) &&
+        numbers.some(
+          (n) =>
+            pending.ids[n] !== undefined && pending.ids[n] === title.ids[n],
+        ),
+    )
+    return last?.change === row.field
+  }
+}
+
 // A complete title covers all its episodes. A list of IDs only proves
 // absence when we know its native ID, or the list itself is empty.
 export function coverage({ id, numbers }: LiveService, read: ServiceRead) {
@@ -305,9 +329,11 @@ export function compare(
   now: number,
   {
     covered,
+    still,
     duringRead,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
+    still?: ((row: Agreement) => boolean) | undefined
     duringRead?: boolean
   } = {},
 ) {
@@ -316,7 +342,8 @@ export function compare(
       (row.observed[origin] != null ||
         row.awaiting?.[origin] !== undefined ||
         row.sent?.[origin] !== undefined) &&
-      !snapshot.has(place)
+      !snapshot.has(place) &&
+      !still?.(row)
     )
       snapshot.set(place, {
         id: row.id,
@@ -355,7 +382,17 @@ export function compare(
       continue
     const awaiting = { ...old?.awaiting }
     delete awaiting[origin]
-    let again = false
+    // The Finder took it out, she put it back there, and has now watched or
+    // rated it again: the date says so.
+    const anew =
+      origin !== 'finder' &&
+      old?.held !== undefined &&
+      origin in old.held &&
+      change.field !== 'state' &&
+      old.observed[origin] === change.value &&
+      old.dates?.[origin] != null &&
+      redated(old.dates[origin], change.at)
+    let again = anew
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
       const same = change.value === (old.observed[origin] ?? null)
@@ -412,7 +449,8 @@ export function compare(
     const restored =
       change.field === 'watched' &&
       change.value === 'watched' &&
-      (old?.observed[origin] === null ||
+      (anew ||
+        old?.observed[origin] === null ||
         (attempt !== undefined && old?.observed[origin] === undefined)) &&
       pending === undefined
     // A viewing day doesn't date the edit. A day-only rating is at least
@@ -453,12 +491,32 @@ export function compare(
             ...(old?.sent && { sent: old.sent }),
             // What she undid is held only until its value changes.
             ...(old?.held && old.value === change.value && { held: old.held }),
+            // Simkl may choose another one than we took it for.
+            ...(old?.byItself &&
+              old.origin === origin &&
+              (change.value === 'watching' || change.value === 'completed') && {
+                byItself: old.byItself,
+              }),
             pending: old?.value !== change.value || !!old?.pending,
           }
         : { ...old, ...seen, awaiting },
     )
   }
 }
+
+/** What she undid on an account says nothing of the next one. */
+export const dropHeld = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const ledger = yield* agreements(slug)
+  for (const [place, row] of ledger) {
+    if (row.held === undefined || !(service in row.held)) continue
+    const { [service]: _undone, ...held } = row.held
+    ledger.set(place, { ...row, held })
+  }
+  yield* keep(slug, ledger)
+})
 
 // A disconnect is not a deletion to pass on. Only another account that
 // already has this value can own it now. A local line that remains will be

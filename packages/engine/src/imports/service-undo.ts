@@ -30,6 +30,14 @@ import {
   type Observation,
 } from './service-agreement.ts'
 import { claim, failed, saveResult, type Account } from './service-lease.ts'
+import {
+  byItself,
+  FIELD,
+  isSame,
+  leftThere,
+  shares,
+  toldAll,
+} from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { changeOf, numbered } from './service-titles.ts'
@@ -240,15 +248,6 @@ export const closeSends = Effect.fnUntraced(function* (
 
 // Undoing
 
-const FIELD = {
-  watched: 'watched',
-  unwatched: 'watched',
-  rated: 'rated',
-  unrated: 'rated',
-  state: 'state',
-  unlisted: 'state',
-} as const
-
 const toldBy = (change: ServiceChange) => ({
   value:
     change.change === 'rated'
@@ -260,35 +259,6 @@ const toldBy = (change: ServiceChange) => ({
           : null,
   at: 'at' in change ? change.at : null,
 })
-
-const shares = (a: Pick<ServiceTitle, 'ids'>, b: Pick<ServiceTitle, 'ids'>) => {
-  const bases = Object.keys(a.ids) as (keyof ServiceTitle['ids'])[]
-  const shared = bases.find((base) => b.ids[base] !== undefined)
-  return shared !== undefined && a.ids[shared] === b.ids[shared]
-}
-
-/** The season of an Episódio: an entry of an anime site may leave out its
- * only one. */
-const seasonOf = ({ season, number }: ServiceTitle) =>
-  number === undefined ? undefined : (season ?? 1)
-
-/** A service with no number for an episode tells it as its show's. */
-const kindOf = ({ kind, number }: ServiceTitle) =>
-  number === undefined ? kind : 'episode'
-
-/** Whether both are the same film, show or episode. */
-const isSame = (a: ServiceTitle, b: ServiceTitle) =>
-  kindOf(a) === kindOf(b) &&
-  a.number === b.number &&
-  seasonOf(a) === seasonOf(b) &&
-  shares(a, b)
-
-/** Whether the read says all there is of the title, or that it is not there. */
-const toldAll = (read: ServiceRead, title: ServiceTitle) =>
-  read.complete
-    ? read.complete.some((other) => shares(other, title)) ||
-      (read.whole && !read.changes.some((other) => shares(other.title, title)))
-    : read.whole
 
 /** What to do with each send: put back what was there, count it as undone,
  * leave what is there now, or ask again in a moment. */
@@ -337,11 +307,6 @@ const othersOf = (sent: readonly Sent[], read: ServiceRead | null) =>
         (one) => one.field === FIELD[change] && isSame(title, one.title),
       ),
   )
-
-/** Some services put a title in a list by themselves when a watch comes. */
-const byItself = (change: ServiceChange) =>
-  change.change === 'state' &&
-  (change.state === 'watching' || change.state === 'completed')
 
 const takenOut = ({ kind, ids, anime }: ServiceTitle): ServiceChange => ({
   change: 'unlisted',
@@ -398,16 +363,18 @@ function entry(
   const [first] = sent
   if (first === undefined || reverts.length === 0) return done
   const others = othersOf(sent, read) ?? []
+  // A service that is never read has only her file to go by, and she is told so.
+  const left = leftThere(read, first.title, sent)
   const clean =
-    others.every(byItself) &&
+    (read === null ||
+      (left !== null && Object.values(left).every((is) => !is))) &&
     judged.every(([, is]) => is === 'revert' || is === 'done')
   const film = first.title.kind === 'film'
   // Only when all of it is known, and all of it came from the Finder.
   if (
     first.created &&
     clean &&
-    sent.every(({ before }) => before.value === null) &&
-    (read === null || toldAll(read, first.title))
+    sent.every(({ before }) => before.value === null)
   ) {
     // The episodes too: Simkl gives them back to a title that returns.
     for (const one of reverts) if (one.title.kind === 'episode') undo(one)
@@ -424,7 +391,7 @@ function entry(
       ([{ field, before, title }, is]) =>
         field === 'watched' &&
         title.kind === 'episode' &&
-        (is === 'leave' || (is !== 'wait' && before.value === 'watched')),
+        (is === 'leave' || before.value === 'watched'),
     )
   for (const one of reverts) {
     const { field, before } = one
@@ -463,26 +430,22 @@ function stepOf(
   now: number,
 ): { step: Step; waits: boolean } {
   const judged = sent.map((one) => [one, verdictOf(one, read, now)] as const)
+  // One of them may still land: the title is undone as a whole, once it is known.
+  if (judged.some(([, is]) => is === 'wait'))
+    return { waits: true, step: { changes: new Map(), sent: [] } }
   const { changes, back } = service.oneEntry
     ? entry(judged, read)
     : { changes: pieces(judged, read), back: null }
   return {
-    waits: judged.some(([, is]) => is === 'wait'),
+    waits: false,
     step: {
       changes,
-      sent: judged.flatMap(([one, is]) =>
-        is === 'wait'
-          ? []
-          : [
-              {
-                one,
-                undone:
-                  is === 'done' ||
-                  (is === 'revert' && (back?.has(one.place) ?? true)),
-                back: back?.get(one.place) ?? one.before,
-              },
-            ],
-      ),
+      sent: judged.map(([one, is]) => ({
+        one,
+        undone:
+          is === 'done' || (is === 'revert' && (back?.has(one.place) ?? true)),
+        back: back?.get(one.place) ?? one.before,
+      })),
     },
   }
 }
@@ -664,7 +627,25 @@ export const continueUndo = Effect.fnUntraced(function* (
     done += undone.length
     left += sent.length - undone.length
   }
-  return ended(!titles.some(({ waits }) => waits))
+  const waits = titles.some(({ waits }) => waits)
+  // Waiting for an answer is no failed try, and is over in minutes.
+  if (waits)
+    yield* saveResult(
+      slug,
+      account,
+      previous,
+      store.transaction(commit, () =>
+        Effect.gen(function* () {
+          const now = yield* readUndo(slug, id)
+          if (now?.tried)
+            yield* write(slug, id, {
+              ...now,
+              tried: { ...now.tried, times: now.tried.times - 1 },
+            })
+        }),
+      ),
+    )
+  return ended(!waits)
 })
 
 export type ServiceUndo =

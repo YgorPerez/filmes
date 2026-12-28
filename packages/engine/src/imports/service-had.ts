@@ -59,6 +59,8 @@ const snapshotEntries = Effect.fnUntraced(function* (person: Person) {
 export const hadOn = Effect.fnUntraced(function* (
   person: Person,
   service: LiveService['id'],
+  /** What the list has is not of the account that is connected. */
+  stayed?: boolean,
 ) {
   const { slug } = person
   const placed = new Map(
@@ -76,7 +78,7 @@ export const hadOn = Effect.fnUntraced(function* (
       .map((one) => [one.entry.key, one]),
   )
   const keys = new Set([...placed.keys(), ...left.keys()])
-  if ((yield* readLimits(slug, service))?.left)
+  if (stayed ?? (yield* readLimits(slug, service))?.left)
     return { placed, waiting, left, had: new Map<string, ServiceEntry>() }
   const had =
     keys.size === 0 && service === 'trakt'

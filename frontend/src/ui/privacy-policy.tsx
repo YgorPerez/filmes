@@ -65,9 +65,10 @@ function DataWeKeep() {
         descartados. Favoritos, atividades e mensagens do AniList ficam de fora.
         Se você conectar a sua conta do Simkl, guardamos a lista que ele nos dá:
         o que você viu e quando, as notas, os estados e a lista para ver, com o
-        nome e os números de cada título, e um resumo (hash) do número da sua
-        conta lá, para saber se ela é a mesma quando você conecta de novo.
-        Título adulto não entra, nem o nome.
+        nome e os números de cada título, e um código feito do número da sua
+        conta lá com uma chave nossa, que não deixa ler o número, para saber se
+        ela é a mesma quando você conecta de novo. Título adulto não entra, nem
+        o nome.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os

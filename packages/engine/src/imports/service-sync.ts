@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { Clock, Effect, Exit, Option } from 'effect'
 import type { AnimeMapStore } from '../catalog/anime-map.ts'
 import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
@@ -44,6 +43,7 @@ import {
   agreements,
   forgetAgreement,
   isOurs,
+  dropHeld,
   isPutBack,
   keep,
   LEASE_MS,
@@ -618,13 +618,14 @@ export type ServiceSync =
   /** The service takes no more requests of hers until then. */
   | { readonly status: 'waiting'; readonly until: number }
 
-/** Which account it is, as a hash; null when nobody can tell. */
+/** Which account it is, under a key of the app's; null when nobody can tell. */
 const accountOf = Effect.fnUntraced(function* (
-  { id, account }: LiveService,
+  { id, account, connection }: LiveService,
   slug: string,
   lease: string | undefined,
 ) {
-  if (account === undefined) return null
+  const { signed } = connection
+  if (account === undefined || signed === undefined) return null
   const who = yield* account(slug, lease).pipe(
     // Down for a moment, it is asked again with the next read.
     Effect.catchIf(
@@ -633,9 +634,7 @@ const accountOf = Effect.fnUntraced(function* (
     ),
   )
   if (who === ACCESS_REVOKED) return who
-  return who?.id
-    ? createHash('sha256').update(`${id} ${who.id}`).digest('hex').slice(0, 16)
-    : null
+  return who?.id ? signed(who.id) : null
 })
 
 /** Reads the account and brings what changed, unless too much of her list
@@ -666,17 +665,25 @@ export const readAndBring = Effect.fnUntraced(function* (
   const who = fresh ? yield* accountOf(service, slug, lease) : null
   if (who === ACCESS_REVOKED) return who
   const same = who !== null && kept?.account === who
-  const { placed, waiting, left, had } = yield* hadOn(person, id)
+  // Another account has lost nothing of what the one before had.
+  const other =
+    who !== null && kept?.account !== undefined && kept.account !== who
+  const stayed = kept?.left || other
+  const { placed, waiting, left, had } = yield* hadOn(person, id, stayed)
   const weighed = yield* weigh(
     service,
     person,
     service.episodeIds ? yield* numbered(read) : read,
     had,
     {
-      ...limitsOf(kept, same ? { syncedAt: triedAt } : previous, triedAt),
+      ...limitsOf(
+        other ? null : kept,
+        same ? { syncedAt: triedAt } : previous,
+        triedAt,
+      ),
       ...(who !== null && { account: who }),
     },
-    kept?.left ? undefined : yield* sentThere(person, service, read, had),
+    stayed ? undefined : yield* sentThere(person, service, read, had),
   )
   const store = yield* DataStore
   /** With the record of the sync, or not at all: she may have disconnected. */
@@ -764,9 +771,13 @@ export const readAndBring = Effect.fnUntraced(function* (
           Effect.gen(function* () {
             yield* writeLimits(slug, id, limits)
             // A new connection: what went out by another is not its own.
-            if (fresh && !same) yield* dropUndo(slug, id)
-            // What stayed when she disconnected is of no account by now.
-            if (kept?.left)
+            if (fresh && !same) {
+              yield* dropUndo(slug, id)
+              yield* dropHeld(slug, id)
+            }
+            if (other) yield* forgetAgreement(slug, id)
+            // What stayed of the account before is of none by now.
+            if (stayed)
               yield* writeServiceList(
                 slug,
                 id,

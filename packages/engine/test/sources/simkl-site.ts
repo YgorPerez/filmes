@@ -62,6 +62,9 @@ export const refusal = (
   headers: Record<string, string> = {},
 ) => Response.json({ error: word, code: status }, { status, headers })
 
+const named = (item: SimklItem | undefined) =>
+  item && { kind: item.kind, ids: item.ids ?? {}, title: item.title }
+
 /** The engine keeps the first `fetch` it finds, so it is one for the file. */
 let installed: typeof fetch | undefined
 const network: typeof fetch = (address, init) => installed!(address, init)
@@ -90,6 +93,16 @@ export class SimklSite {
     movies: {},
     anime: {},
   }
+  private lastId = 9000
+  /** The writes it answers with a failure, by their path. */
+  readonly refuses = new Set<string>()
+  /** It answers her whole list with a failure, and what changed as ever. */
+  silent = false
+  /** What it calls a title it is sent by its own number. */
+  readonly known = new Map<number, SimklItem>()
+  /** By IMDb number: a film that is not out, and a show of one episode. */
+  readonly unreleased = new Set<string>()
+  readonly oneEpisode = new Set<string>()
   private clock = Date.parse('2026-11-01T10:00:00Z')
 
   private tick(kind: Kind, bucket: string) {
@@ -120,6 +133,13 @@ export class SimklSite {
     item.ratedAt = item.ratingChanged
   }
 
+  /** She has another account there, with a list of its own. */
+  switchTo(account: number) {
+    this.account = account
+    this.items.clear()
+    return this
+  }
+
   remove(simkl: number) {
     this.tick(this.items.get(simkl)!.kind, 'removed_from_list')
     this.items.delete(simkl)
@@ -128,7 +148,9 @@ export class SimklSite {
   /** Her item with one of these numbers. */
   find(ids: Readonly<Record<string, string | number>>) {
     return [...this.items.values()].find(
-      (item) => item.simkl === ids.simkl || item.ids?.imdb === ids.imdb,
+      (item) =>
+        item.simkl === Number(ids.simkl) ||
+        (ids.imdb !== undefined && item.ids?.imdb === ids.imdb),
     )
   }
 
@@ -140,11 +162,12 @@ export class SimklSite {
     const film = kind === 'movies'
     const base: SimklItem = found ?? {
       kind,
-      simkl: Number(ids.simkl ?? 9000 + this.items.size),
+      simkl: Number(ids.simkl ?? ++this.lastId),
       ids: ids.imdb === undefined ? {} : { imdb: String(ids.imdb) },
       title: 'Sent',
       status: film ? 'completed' : 'watching',
       episodes: [],
+      ...named(this.known.get(Number(ids.simkl))),
     }
     const watched = (seasons ?? []).flatMap(({ number, episodes }) =>
       episodes.map((one): [number, number, string] => [
@@ -179,7 +202,15 @@ export class SimklSite {
         })
         return
       case '/sync/ratings':
-        if (!found) this.put(base)
+        if (!found) {
+          const imdb = String(ids.imdb)
+          const status = this.unreleased.has(imdb)
+            ? 'plantowatch'
+            : this.oneEpisode.has(imdb)
+              ? 'completed'
+              : base.status
+          this.put({ ...base, status })
+        }
         this.rate(base.simkl, sent.rating!)
         return
       case '/sync/ratings/remove':
@@ -303,6 +334,7 @@ export class SimklSite {
     if (authorization !== `Bearer ${this.token}`)
       return refusal(401, 'invalid_token')
     if (init?.method === 'POST') {
+      if (this.refuses.has(pathname)) return refusal(400, 'refused')
       const body: unknown = await new Request(url, init).json()
       this.sent.push({ path: pathname, body })
       if (this.applies)
@@ -322,6 +354,8 @@ export class SimklSite {
       this.tooLong.has(status ?? kind ?? 'all')
     )
       return refusal(400, 'max_items')
+    if (list === 'all-items' && this.silent && !query.has('date_from'))
+      return refusal(400, 'refused')
     if (list === 'all-items')
       return Response.json(this.lists(query, 'changed', kind, status))
     if (list === 'ratings')
@@ -356,6 +390,7 @@ export class SimklLogins {
 
   readonly connection: ServiceConnection = {
     clientId: 'app',
+    signed: (account) => `signed ${Number(account) * 7}`,
     accessToken: async (person, _signal, refused) => {
       if (this.revoked) {
         this.people.delete(person)
