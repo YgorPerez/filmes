@@ -14,6 +14,7 @@ import { errorCode } from '@filmes/finder/failure-report'
 import { type Answer, type Asking, isRead } from './site'
 import {
   fileSources,
+  isPassing,
   type Found,
   type HeldQuality,
   type NoSource,
@@ -224,9 +225,10 @@ export function titleSources(
     detail: SourceDetail,
     language: string | undefined,
     cancel: AbortController,
+    pressed?: boolean,
   ) {
     if (conversions.denied(detail.fileId)) return 'file_restricted'
-    const file = await files.pick(detail, language, cancel)
+    const file = await files.pick(detail, language, cancel, pressed)
     if (typeof file !== 'object') return file
     if (refused(file)) return 'file_restricted'
     if (file.detail.unplayable) return unsupported()
@@ -327,8 +329,9 @@ export function titleSources(
   }
 
   function restart() {
-    // The debrid was preparing what was left: the list is asked again.
-    if (end && end.error === 'preparing') {
+    // The debrid was preparing what was left, or a look at it got no answer: the
+    // list is asked again.
+    if (end && (end.error === 'preparing' || isPassing(end.error))) {
       end = undefined
       converting = false
     }
@@ -369,5 +372,14 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, atTheEnd: files.atTheEnd, next, pick, beside, take }
+  return {
+    trouble,
+    atTheEnd: files.atTheEnd,
+    next,
+    pick,
+    beside,
+    take,
+    look: files.look,
+    again: files.again,
+  }
 }

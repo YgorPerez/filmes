@@ -1240,34 +1240,99 @@ test.each([
     expect(tvKey({ key: 'Unidentified', keyCode })).toBe(meant)
 })
 
-/** A debrid that has nothing ready until it was asked `times` times. */
-const preparing = (times: number) => {
+/** A debrid that downloads the file until it was asked `times` times; `look` is
+ * what it says meanwhile. */
+const preparing = (times: number, look: object = {}) => {
   let asked = 0
   return () =>
     (asked += 1) > times
       ? ok({ url: 'file', next: 1 })
-      : { status: 409, body: { error: 'preparing' } }
+      : { status: 409, body: { error: 'preparing', fileId: 'de', ...look } }
 }
+const WAITS = { at: 'loading', preparing: 'film' }
 
-test('a file the debrid is preparing is waited for, and then plays (#4174)', async () => {
-  const { on, video, of } = await playing({ site: { resolver: preparing(3) } })
-  expect(on.shown().view).toMatchObject({ at: 'loading', preparing: true })
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(of('resolver').map(({ from }) => from)).toEqual([0, 0, 0, 0])
+test('a file the debrid downloads is waited for as long as it takes, and then plays by itself (#4174, #4669)', async () => {
+  const { on, video, of } = await playing({ site: { resolver: preparing(90) } })
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(890_000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(10_000)
   expect(video).toMatchObject({ url: 'file', playing: true })
+  const asked = of('resolver')
+  expect(asked).toHaveLength(91)
+  // Her press covers that one file, by its id once it is known, and no wait leaves
+  // it out.
+  expect(asked[0]).toMatchObject({ pressed: true, waits: true })
+  for (const body of asked.slice(1))
+    expect(body).toMatchObject({ from: 0, failedFiles: [], pressed: 'de' })
 })
 
-test('one never ready is given up on after two minutes, and Back stops the wait (#4174)', async () => {
+test('Back stops the wait', async () => {
   const { on, of } = await playing({ site: { resolver: preparing(Infinity) } })
-  await vi.advanceTimersByTimeAsync(119_000)
-  expect(on.shown().failure).toBeUndefined()
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(on.shown().failure).toMatch(/preparando o arquivo/)
-
-  const left = await playing({ site: { resolver: preparing(Infinity) } })
-  left.on.key('back')
+  on.key('back')
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(left.of('resolver')).toHaveLength(1)
+  expect(of('resolver')).toHaveLength(1)
+})
+
+/** The buttons of the TV, which are the choices on a phone and in the Cast sender. */
+const labels = (on: { shown: () => { buttons: { label: string }[] } }) =>
+  on.shown().buttons.map(({ label }) => label)
+
+test.each([
+  ['Tentar novamente', { failedFiles: [], pressed: true }],
+  ['Próxima fonte', { failedFiles: ['de'], pressed: true }],
+])(
+  'when nobody can tell how the download goes she chooses, and "%s" does what it says',
+  async (label, asks) => {
+    let unknown = true
+    const { on, video, of } = await playing({
+      site: {
+        resolver: () =>
+          unknown
+            ? {
+                status: 409,
+                body: { error: 'preparing', fileId: 'de', unknown: true },
+              }
+            : ok({ url: 'file', next: 1 }),
+      },
+    })
+    expect(on.shown().view).toMatchObject({
+      at: 'ask',
+      asks: { message: 'O serviço de debrid não diz como está o arquivo.' },
+    })
+    expect(labels(on)).toEqual([
+      'Tentar novamente',
+      'Próxima fonte',
+      'Cancelar',
+    ])
+    // Nothing goes on until she says so.
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(of('resolver')).toHaveLength(1)
+    unknown = false
+    on.shown()
+      .buttons.find((button) => button.label === label)!
+      .press()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(of('resolver')).toHaveLength(2)
+    expect(of('resolver')[1]).toMatchObject(asks)
+    expect(video).toMatchObject({ url: 'file', playing: true })
+  },
+)
+
+test('looks that get no answer are a wait too, for 2 minutes, and then she chooses', async () => {
+  let asked = 0
+  const { on, of } = await playing({
+    site: {
+      resolver: () =>
+        asked++
+          ? null
+          : { status: 409, body: { error: 'preparing', fileId: 'de' } },
+    },
+  })
+  await vi.advanceTimersByTimeAsync(110_000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(on.shown().view).toMatchObject({ at: 'ask' })
   expect(of('resolver')).toHaveLength(13)
 })
 

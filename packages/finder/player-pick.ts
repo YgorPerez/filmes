@@ -246,8 +246,34 @@ export function matchesPick(
 /** Why one file did not open, when another one may. */
 const NOT_THIS_FILE = ['no_source', 'file_stalled', 'voice_unavailable']
 
+/** The time a pick has over a film (#3916), which stands still while the debrid says
+ * that it downloads the file (#4669). A look that tells nothing counts. */
+export function pickClock(ms: number, over: () => void) {
+  let left = ms
+  let began = Date.now()
+  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(over, left)
+  return {
+    hold() {
+      if (timer === undefined) return
+      clearTimeout(timer)
+      timer = undefined
+      left -= Date.now() - began
+    },
+    go() {
+      if (timer !== undefined || left <= 0) return
+      began = Date.now()
+      timer = setTimeout(over, left)
+    },
+    end() {
+      clearTimeout(timer)
+      timer = undefined
+      left = 0
+    },
+  }
+}
+
 /** Keep the first preparing copy in reserve until the others have had
- * their turn. The enclosing pick owns the one-minute deadline. */
+ * their turn. The enclosing pick owns the time (`pickClock`). */
 export class PickRecovery {
   private preparing?: SourceDetail
 
@@ -257,6 +283,12 @@ export class PickRecovery {
   constructor(signal: AbortSignal, blocked: RestrictedFiles) {
     this.signal = signal
     this.blocked = blocked
+  }
+
+  /** Whether the file is waited for before any other copy: the debrid downloads one
+   * at a time (#4669). */
+  holds(file: SourceDetail, reason?: string) {
+    return reason === 'preparing' && file.toFetch === true
   }
 
   /** Only a file failure allows another copy. */

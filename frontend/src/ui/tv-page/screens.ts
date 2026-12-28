@@ -1,3 +1,4 @@
+import { preparingNote } from '@filmes/finder/preparation-words'
 import type { ReceiverState } from '@filmes/finder/receiver'
 import { barClock } from '@filmes/finder/seek-drag'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
@@ -125,8 +126,7 @@ function barOf({ name, playing }: OnView, camera?: true) {
 }
 type Loading = Extract<OnView, { at: 'loading' }>
 function loadingWords({ tried, camera, preparing }: Loading) {
-  if (preparing)
-    return 'O serviço de debrid está preparando o arquivo. Isso pode levar até 2 minutos.'
+  if (preparing) return preparingNote('starts', preparing === 'episode')
   if (camera) return CAMERA
   return tried === 0
     ? 'Procurando um arquivo que esta TV abra…'

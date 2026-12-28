@@ -116,7 +116,11 @@ function castRequests(more: Answers) {
       503: 'provider_unavailable',
     }
     return Response.json(
-      { error: refusal[answer] ?? 'unauthorized' },
+      {
+        error: refusal[answer] ?? 'unauthorized',
+        // It told nothing of the download, which counts in the minute of a pick.
+        ...(answer === 409 && { unsure: true }),
+      },
       { status: answer },
     )
   }
@@ -3332,6 +3336,58 @@ test.each(['ready', 'cancel', 'timeout'])(
   },
 )
 
+test.each([true, false])(
+  'a file that the debrid says it downloads is waited for past the minute, over a film that plays (%s), and takes over by itself',
+  async (playing) => {
+    let ready = false
+    const { on, last, video, of } = chromecast({
+      resolver: (body) => {
+        if (!body.manual || ready) return listed(body)
+        const look = { error: 'preparing', fileId: 'b' }
+        return Response.json(look, { status: 409 })
+      },
+    })
+    on.hears(title)
+    await settle()
+    video.playing = playing
+    on.hears({ ...last('state'), type: 'source', value: 2 })
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    expect(last('state')).toMatchObject({ source: 1, waiting: true, playing })
+    expect(video.url).toBe('https://private.example/0')
+    // Her press covers it at every look, and no other file is asked for.
+    const looks = of('resolver').filter(({ manual }) => manual)
+    expect(new Set(looks.map(({ from }) => from))).toEqual(new Set([1]))
+    expect(looks.every(({ pressed }) => pressed === true)).toBe(true)
+    ready = true
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(last('state')).toMatchObject({ source: 2, playing })
+    expect(last('state')).not.toHaveProperty('waiting')
+  },
+)
+
+test('when nobody can tell how the picked file goes, the film stays and she picks again', async () => {
+  const { on, last, video, of } = chromecast({
+    resolver: (body) =>
+      body.manual
+        ? Response.json(
+            { error: 'preparing', fileId: 'b', unknown: true },
+            { status: 409 },
+          )
+        : listed(body),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(last('state')).toMatchObject({
+    source: 1,
+    sources: [1, 2],
+    pick: 'O serviço de debrid não diz como está o arquivo. A Fonte 2 não abriu. Continua na Fonte 1.',
+  })
+  expect(video.url).toBe('https://private.example/0')
+  expect(of('resolver').filter(({ manual }) => manual)).toHaveLength(1)
+})
+
 test('a missing file keeps the picture without waiting or excluding a later pick', async () => {
   const { on, last, of } = chromecast({
     resolver: (body) => (body.manual ? 404 : listed(body)),
@@ -3361,7 +3417,7 @@ test('the receiver waits for the selected file, then keeps the pause and place',
   expect(last('state')).toMatchObject({
     source: 1,
     waiting: true,
-    pick: expect.stringContaining('Preparando'),
+    pick: 'O serviço de debrid está preparando o arquivo. O filme fica em pausa, e a troca acontece quando ele estiver pronto.',
   })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(last('state')).toMatchObject({ source: 2, playing: false })

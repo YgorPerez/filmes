@@ -114,8 +114,12 @@ test('each view says what is going on', () => {
     drawn({ view: { at: 'loading', tried: 1, camera: true, playing } })[1],
   ).toMatch(/gravação feita no cinema/)
   expect(
-    drawn({ view: { at: 'loading', tried: 0, preparing: true, playing } })[1],
-  ).toMatch(/está preparando o arquivo/)
+    drawn({
+      view: { at: 'loading', tried: 0, preparing: 'episode', playing },
+    })[1],
+  ).toBe(
+    'O serviço de debrid está preparando o arquivo. O episódio começa sozinho quando ele estiver pronto.',
+  )
   expect(drawn({ view: { at: 'sound', playing } })[0]).toBe(
     'Aperte OK para começar',
   )

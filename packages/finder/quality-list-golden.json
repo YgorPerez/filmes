@@ -1035,6 +1035,22 @@
       "languages": ["original"],
       "original": ["de"],
       "tiers": [[5], [2], [1], [4], [6], [3]]
+    },
+    {
+      "name": "720p picked: in each language what is ready comes before what the debrid has to download",
+      "details": [
+        { "next": 1, "resolution": 720, "audio": ["en"] },
+        { "next": 2, "resolution": 720, "audio": ["de"], "toFetch": true },
+        { "next": 3, "resolution": 480, "audio": ["de"] },
+        { "next": 4, "resolution": 1080, "audio": ["de"], "toFetch": true },
+        { "next": 5, "resolution": 2160, "audio": ["de"] },
+        { "next": 6, "resolution": 720, "audio": ["en"], "toFetch": true },
+        { "next": 7, "resolution": 480, "audio": ["de"], "toFetch": true }
+      ],
+      "picked": 720,
+      "anyAudio": true,
+      "languages": ["de"],
+      "tiers": [[3], [5], [2], [7], [4], [1], [6]]
     }
   ]
 }

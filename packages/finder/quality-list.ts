@@ -204,7 +204,7 @@ export const qualityShown = (picked?: number, playing = 0) =>
   picked !== undefined && playing > picked ? playing : picked
 
 /** Where a file is in the order of a play with a quality picked, part by part:
- * her language, the height from the picked one down, then up. None in
+ * her language, whether it is ready, the height from the picked one down, then up. None in
  * Automática. */
 function placeIn(asked: Asked) {
   const { picked, anyAudio } = asked
@@ -215,10 +215,21 @@ function placeIn(asked: Asked) {
     const away = distanceOf(detail)
     const above = resolution > picked
     const down = above ? Infinity : picked - resolution
-    return [Number(away === 2), down, anyAudio && above ? resolution : 0, away]
+    return [
+      Number(away === 2),
+      // What the debrid has to download comes after what is ready in its
+      // language, and before any other language (#4669).
+      Number(detail.toFetch === true),
+      down,
+      anyAudio && above ? resolution : 0,
+      away,
+    ]
   }
 }
-type PlacedFile = Pick<SourceDetail, 'resolution' | 'audio' | 'unplayable'>
+type PlacedFile = Pick<
+  SourceDetail,
+  'resolution' | 'audio' | 'unplayable' | 'toFetch'
+>
 
 /** Below 0 when `a` has its turn before `b`. */
 function before(a: readonly number[], b: readonly number[]) {
