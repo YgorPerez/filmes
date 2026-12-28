@@ -101,11 +101,24 @@ void test('the profiles are the newest the server gave, whatever asked for them 
 /** Ana's Você, with Teo behind a PIN or not, and her page of Editar perfil
  * as the server answers it. */
 function editing({ pin = false, teo = true } = {}) {
-  const PLAYS = {
-    audioLanguages: ['pt-BR', 'en'],
+  const PLAYS: ProfilesHome['profiles'][number]['playbackProfile'] = {
+    audioLanguages: ['original', 'en'],
+    preferredAudioLanguage: 'original',
+    fallbackAudioLanguage: 'en',
     subtitleLanguage: 'pt-BR',
     subtitleFallbacks: [],
-  } as ProfilesHome['profiles'][number]['playbackProfile']
+    autoplay: true,
+    autoSkip: false,
+    maxResolution: 0,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleAutosync: true,
+    subtitleSize: 'small',
+    subtitleStyle: 'yellow',
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  }
   const home: ProfilesHome = {
     kind: 'profiles',
     household: 'casa',
@@ -256,7 +269,12 @@ void test('a warm TV launch from Search uses the subtitle languages just saved i
       viewers: [ana, teo],
       shelf: { title: 'Home', films: [] },
     }
-    const playback = { ...page.playback, subtitleFallbacks: ['en'] }
+    const playback = {
+      ...page.playback,
+      audioLanguages: ['pt-BR', 'en'],
+      preferredAudioLanguage: 'pt-BR',
+      subtitleFallbacks: ['en'],
+    }
     visit.answered({ ...page, playback })
     const menu = { kind: 'menu' as const, home, back }
     const shelf = profileReturn(menu, 'playback', visit).back
