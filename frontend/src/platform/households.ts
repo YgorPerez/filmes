@@ -256,6 +256,7 @@ import {
   recommend,
   searchFilterItems,
   searchCatalog,
+  titlesOverLimit,
   searchKey,
   tvSearch,
   tvEpisodes,
@@ -7672,6 +7673,37 @@ type OptionsAsked = {
   watching?: Watching
 }
 
+async function suggestedNames(
+  engine: Engine,
+  watching: Watching,
+  query: string,
+) {
+  const found = valueOrCode(
+    'TV names',
+    await engine.run(searchCatalog({ query, kinds: ['person'] })),
+  )
+  if (!found) return []
+  // A name needs a visible credit. Disambiguate names only after removing
+  // titles the youngest viewer cannot see.
+  const people = found.people
+  const hidden = valueOrCode(
+    'TV credits',
+    await engine.run(
+      titlesOverLimit(
+        watching,
+        people.flatMap(({ knownFor }) => knownFor.map(({ id }) => id)),
+      ),
+    ),
+  )
+  if (!hidden) return []
+  return namedOptions(
+    people.flatMap(({ id, label, knownFor }) => {
+      const visible = knownFor.filter((film) => !hidden.includes(film.id))
+      return visible.length ? [{ id, label, knownFor: visible }] : []
+    }),
+  )
+}
+
 async function discoveryOptions(
   engine: Engine,
   { person, field, query, filters, within, watching }: OptionsAsked,
@@ -7692,6 +7724,8 @@ async function discoveryOptions(
   // A label may say a title: none over a child's limit.
   const inLimit = <A>(read: () => Promise<A>) =>
     withinChild(engine, { person, borrowed: true }, null, read)
+  if (field === 'sugestoes')
+    return suggestedNames(engine, watching ?? [person], query)
   if (field === 'com') {
     const names = await inLimit(() =>
       engine.run(searchCatalog({ query, kinds: ['person'] })),
