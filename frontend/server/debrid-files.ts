@@ -13,6 +13,7 @@ import {
   takeEntry,
   takeTurn,
   type Entry,
+  stillOurs,
 } from './check-entries'
 import {
   DebridFailure,
@@ -32,6 +33,7 @@ import {
 import type { FileTracks } from './file-tracks'
 import { isFollowed } from './preparation'
 import { playbackFile } from './playback-file'
+import { inLook, joinLook } from './shared-look'
 
 type Job = {
   expires: number
@@ -414,6 +416,8 @@ export async function removeAdded(
   signal: AbortSignal,
   who: string,
 ) {
+  // The last look that uses it removes it.
+  if (inLook(entry)) return
   try {
     await deleteEntry(entry, () =>
       patiently(signal, () => client.remove(entry, signal)),
@@ -454,7 +458,10 @@ export async function isNewEntry(
 
 /** The list without what a check of ours is taking out of the account: it may show
  * that still, and nobody else has it. */
-function withoutDeleted({ ids, entries }: AccountContents): AccountContents {
+export function withoutDeleted({
+  ids,
+  entries,
+}: AccountContents): AccountContents {
   const gone = (id: unknown) => isDeleted({ kind: 'torrents', id: String(id) })
   return {
     ids: new Set([...ids].filter((id) => !gone(id))),
@@ -497,14 +504,19 @@ export async function addProven(
   source: DebridSource,
   signal: AbortSignal,
   list = () => torrentsNow(client, signal),
-): Promise<{ entry: Entry; ours: boolean } | undefined> {
+): Promise<{ entry: Entry; ours: boolean; shared?: true } | undefined> {
   // The others say in the answer that the account had it.
   const listing = client.torrents !== undefined
   const before = listing ? await list() : undefined
   if (listing && !before) return undefined
   const had = before?.entries.get(source.hash.toLowerCase())
-  if (had !== undefined)
-    return { entry: { kind: 'torrents', id: had }, ours: false }
+  if (had !== undefined) {
+    const entry: Entry = { kind: 'torrents', id: had }
+    // A look that ended left it: this one goes on with it, and adds no other.
+    return stillOurs(entry)
+      ? { entry, ours: true, shared: true }
+      : { entry, ours: false }
+  }
   const sent = moment()
   const { id, existed } = await addToCheck(client, source, signal)
   const entry: Entry = { kind: 'torrents', id }
@@ -524,7 +536,7 @@ export async function addedEntry(
   const added = await addProven(client, source, signal)
   if (!added) throw noList()
   const { entry, ours } = added
-  if (!ours) return added
+  if (!ours || added.shared) return added
   // In doubt it stays, and nothing was selected in it (`isNewEntry`).
   return { entry, ours: await isNewEntry(client, entry, patiently) }
 }
@@ -721,29 +733,37 @@ export async function openToLook(
   },
   signal: AbortSignal,
 ): Promise<Opened> {
-  const added: Entry[] = []
+  /** The link it asked for, and the entry that it goes on with. */
+  const links: Entry[] = []
+  let used: Entry | undefined
+  const look = joinLook(torrentOf(client, source))
   /** The turn to look at the torrent, while it is this one's. */
-  let end: (() => void) | undefined
-  /** The next look at the torrent begins once what this added is gone: it would
-   * take the entry for the Casa's, and find no file chosen in it. */
+  let turn: (() => void) | undefined
+  const giveTurn = () => {
+    turn?.()
+    turn = undefined
+  }
+  /** The next look at the torrent begins once what this added is gone. */
   async function remove(entries: Entry[]) {
     const time = AbortSignal.timeout(CLEANUP_MS)
     // Past that time it is removed all the same, and `deleteEntry` spares a play.
-    end ??= await turnToCheck(client, source, time).catch(() => undefined)
+    turn ??= await turnToCheck(client, source, time).catch(() => undefined)
     await Promise.all(
       entries.map((entry) => removeAdded(client, entry, time, 'search beside')),
     )
-    end?.()
-    end = undefined
+    giveTurn()
   }
   const drop = () => {
-    const entries = added.splice(0)
-    if (entries.length) return void remove(entries)
-    end?.()
-    end = undefined
+    const torrent = look.leave()
+    const entries = links.splice(0)
+    if (torrent) entries.push(torrent)
+    if (entries.length) void remove(entries)
+    else giveTurn()
   }
   const keep = () => {
-    for (const entry of added.splice(0)) leaveEntry(entry)
+    for (const entry of links.splice(0)) leaveEntry(entry)
+    if (used) leaveEntry(used)
+    look.leave()
   }
   const readIn = async (entry: string) => {
     const file = await inspectHeld(client, source, entry, signal)
@@ -762,10 +782,11 @@ export async function openToLook(
     // that it is new, it is not ours to remove.
     if (
       !made.ours ||
-      (!client.checksCache && !(await isNewEntry(client, entry)))
+      !(made.shared || client.checksCache || (await isNewEntry(client, entry)))
     )
       return readIn(entry.id)
-    added.push(entry)
+    used = entry
+    look.uses(entry)
     signal.throwIfAborted()
     return client.ready(entry.id, source, signal, {
       mayPrepare: () => isCheckEntry(entry),
@@ -773,9 +794,9 @@ export async function openToLook(
     })
   }
   async function addedInTurn() {
-    end = await turnToCheck(client, source, signal)
+    turn = await turnToCheck(client, source, signal)
     // Another process looks at it.
-    if (!end) throw notListed()
+    if (!turn) throw notListed()
     return add()
   }
 
@@ -794,13 +815,12 @@ export async function openToLook(
     if (download) {
       const entry: Entry = { kind: 'downloads', id: download }
       if (!before.ids.has(download) && recordEntry(client.account, entry, sent))
-        added.push(entry)
+        links.push(entry)
     }
     signal.throwIfAborted()
     const linkId = playbackFile({ url: file.link })
-    // From here on the entry has its file: another look at it reads that.
-    end?.()
-    end = undefined
+    // From here on the entry has its file: another look goes on with it.
+    giveTurn()
     return { opened: { ...opened, linkId }, keep, drop }
   } catch (error) {
     drop()

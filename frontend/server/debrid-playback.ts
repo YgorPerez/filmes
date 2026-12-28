@@ -54,6 +54,7 @@ import {
   unlessRefused,
   openToLook,
   torrentsNow,
+  withoutDeleted,
   type LookedAt,
 } from './debrid-files'
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
@@ -394,12 +395,15 @@ const LOOK_READ_MS = 2500
 
 /** How long what an account had is known by its list: the time of a search. */
 const CONTENTS_MS = 10_000
+/** How long after it came the same list still serves the adds that waited for it: one
+ * that starts later reads it again, and sees what the Casa added meanwhile. */
+const JUST_READ_MS = 250
 
 type Contents = ReturnType<DebridClient['contents']>
 type Accounts = {
   /** The keys that failed as a whole: the search asks them nothing more. */
   failed: Set<string>
-  contents: Map<string, { at: number; list: Contents }>
+  contents: Map<string, { at: number; list: Contents; came?: number }>
   /** The lists being read now, each for all the looks that wait for it. */
   lists: Map<string, Contents>
 }
@@ -477,13 +481,23 @@ function lookThrough(
     const list = time.read(account, signal, (until) =>
       client.contents(until, kinds),
     )
-    contents.set(account, { at: Date.now(), list })
+    const kept = { at: Date.now(), list, came: undefined as number | undefined }
+    contents.set(account, kept)
     // One that did not come serves no other look.
     const forget = () => {
-      if (contents.get(account)?.list === list) contents.delete(account)
+      if (contents.get(account) === kept) contents.delete(account)
     }
-    list.then((all) => all || forget(), forget)
+    list.then((all) => (all ? (kept.came = Date.now()) : forget()), forget)
     return list
+  }
+  /** Every torrent of the account, read just before an add. */
+  const listOf = async (client: DebridClient, signal: AbortSignal) => {
+    const known = contents.get(client.account)
+    if (known?.came !== undefined && Date.now() - known.came < JUST_READ_MS) {
+      const all = await known.list
+      return all && withoutDeleted(all)
+    }
+    return shared(client, signal, (until) => torrentsNow(client, until))
   }
   const usable = ({ client, fetches }: Way) =>
     !fetches && !failed.has(client.account)
@@ -505,10 +519,7 @@ function lookThrough(
                 entry,
                 {
                   contents: contentsOf(client, signal),
-                  list: () =>
-                    shared(client, signal, (until) =>
-                      torrentsNow(client, until),
-                    ),
+                  list: () => listOf(client, signal),
                 },
                 signal,
               ),

@@ -290,6 +290,8 @@ class KeyCheck {
   readonly #turns: (() => void)[] = []
   #before: AccountContents | undefined
   #looked = false
+  /** The file that each torrent was added for. */
+  readonly #sources = new Map<string, Stream>()
 
   constructor(
     private readonly client: DebridClient,
@@ -307,8 +309,10 @@ class KeyCheck {
       this.#fail(error)
     }
     await Promise.all(Array.from({ length: AT_ONCE }, () => this.#look()))
-    await this.#cleanUp(this.#entries)
+    // The clean up waits for the plays, and one of them may wait for these: it goes
+    // on with the entry that this added.
     for (const end of this.#turns) end()
+    await this.#cleanUp(this.#entries)
   }
 
   /** Whether files may be added: what an earlier check left is gone, and what
@@ -415,13 +419,14 @@ class KeyCheck {
       throw error
     })
     if (!added?.ours) return undefined
-    const { entry } = added
+    const { entry, shared } = added
     const { id } = entry
+    this.#sources.set(id, source)
     // One that is not new was there, whatever the list said. What a service
     // has cached is ready as soon as it is added, and tells nothing: that one
     // says when the account had it (`existed`).
-    if (!this.client.checksCache && !(await isNewEntry(this.client, entry)))
-      return undefined
+    const fresh = shared ?? this.client.checksCache
+    if (!fresh && !(await isNewEntry(this.client, entry))) return undefined
     this.#entries.push(entry)
     return this.client.ready(id, source, this.#signal, {
       mayPrepare: () => isCheckEntry(entry),
@@ -454,9 +459,17 @@ class KeyCheck {
     await afterPlays(this.client.account, AbortSignal.timeout(CLEANUP_MS))
     const signal = AbortSignal.timeout(CLEANUP_MS)
     await Promise.all(
-      entries.map((entry) =>
-        removeAdded(this.client, entry, signal, 'track check'),
-      ),
+      entries.map(async (entry) => {
+        const source = this.#sources.get(entry.id)
+        // The next look at the torrent begins once it is gone.
+        const end =
+          source &&
+          (await turnToCheck(this.client, source, signal).catch(
+            () => undefined,
+          ))
+        await removeAdded(this.client, entry, signal, 'track check')
+        end?.()
+      }),
     )
   }
 }
