@@ -3,10 +3,8 @@ import type { TitlePage } from '@filmes/finder/title-page'
 import type { ShowDone } from '#/content/person-action'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 import { useShowControls } from './show-controls'
-import { FilmHeaderSkeleton } from './ds/film-header'
 import { FilmHead, FilmWatch } from './film-head'
 import { OwnActions, OwnPart, type OwnPartProps } from './film-own-part'
-import { FILM_PAGE } from './film-declared'
 import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
 import { playerOf } from './episode-player'
@@ -17,8 +15,8 @@ import { useSimilarTitles } from './similar-titles'
 import { FilmTabPanel, FilmTabs } from './film-tabs'
 import type { TitleTab } from './film-sections'
 import { useTitleTabs } from './title-tabs'
-import { SkeletonText } from './ds/skeleton'
 import { cx } from './ds/cx'
+import { PAGE } from './film-view-skeleton'
 import { FilmMore, TitleTop } from './film-more'
 import { SendToTv, SendsToTv } from './send-to-tv'
 import { ShowOnTv } from './show-on-tv'
@@ -64,9 +62,6 @@ export type FilmViewProps = OwnPartProps & {
    * (`people`), after "Por que". */
   session?: { top?: ReactNode; people?: ReactNode }
 }
-
-/** The page's column; the art alone runs past it, as wide as the window. */
-const PAGE = 'mx-auto w-full max-w-page px-gutter min-[900px]:max-w-wide'
 
 /** The room the tabs take over the Episódios, their line with it; in a sheet
  * they cover its body's margin, and what stays under them has its ground. */
@@ -228,32 +223,5 @@ export function FilmView({
         </div>
       </article>
     </SendsToTv>
-  )
-}
-
-/** The page while it loads (#990): its first screen and a section, in their
- * sizes, so nothing jumps when the film lands. */
-export function FilmViewSkeleton({
-  back,
-  paged = false,
-}: {
-  back?: ReactNode
-  paged?: boolean
-}) {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-section font-ui">
-      <p className="sr-only" role="status">
-        {FILM_PAGE.loading}
-      </p>
-      <FilmHeaderSkeleton
-        column={paged ? PAGE : undefined}
-        top={back && <TitleTop back={back} />}
-      />
-      <div aria-hidden="true" className={paged ? PAGE : undefined}>
-        <SkeletonText width="40%" className="text-title-m" />
-        <SkeletonText width="100%" className="mt-3 text-body-m" />
-        <SkeletonText width="85%" className="text-body-m" />
-      </div>
-    </div>
   )
 }
