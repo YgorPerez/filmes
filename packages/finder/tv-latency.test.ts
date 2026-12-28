@@ -11,7 +11,10 @@ import {
   matchPresents,
   readOverlay,
   readRun,
+  posterBeside,
   regionDistances,
+  ringedInSpot,
+  ROW,
   SAME,
   settledAt,
   stoppedAt,
@@ -382,4 +385,32 @@ void test('a plan looks at the picker before its first key, and at the open prof
 void test('a run that stopped at the wrong screen says which', () => {
   assert.equal(stoppedAt('clock 1 2 3\nstopped picker\n'), 'picker')
   assert.equal(stoppedAt('key down 23 0 5\n'), undefined)
+})
+
+void test('the poster beside the open card counts in the spot only in the ring', () => {
+  const row = (paint: [x: number, w: number, gray: number][]) => {
+    const pixels = new Uint8Array(ROW.width * ROW.height)
+    for (const [x, w, gray] of paint)
+      for (let y = 0; y < ROW.height; y++)
+        pixels.fill(gray, y * ROW.width + x, y * ROW.width + x + w)
+    return pixels
+  }
+  const ring: [number, number, number][] = [
+    [5, 3, 240],
+    [174, 3, 240],
+  ]
+  // The open card in its ring, then the next poster, 160 wide, gray 90.
+  const poster = posterBeside(
+    row([
+      [11, 430, 40],
+      [456, 160, 90],
+    ]),
+  )
+  assert.equal(ringedInSpot(row([...ring, [11, 160, 90]]), poster), true)
+  assert.equal(ringedInSpot(row([[11, 160, 90]]), poster), false, 'no ring')
+  assert.equal(
+    ringedInSpot(row([...ring, [11, 160, 130]]), poster),
+    false,
+    'another title',
+  )
 })

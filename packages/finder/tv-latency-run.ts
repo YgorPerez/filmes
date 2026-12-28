@@ -53,9 +53,12 @@ import {
   matchPresents,
   OVERLAY,
   PROFILE_STRIP,
+  posterBeside,
   readOverlay,
   readRun,
   regionDistances,
+  ringedInSpot,
+  ROW,
   SAME,
   settledAt,
   stoppedAt,
@@ -529,6 +532,10 @@ type Judged = Trial & {
   /** The screen at the end of the trial looked as it did before the key. */
   unchanged?: boolean
   settled?: Moment
+  /** The ring is on the right title in the fixed spot, its card open or not
+   * yet (#5023). None where no frame showed that title's poster before. */
+  ringed?: Moment
+  knownPoster?: boolean
   /** The ring, the words and the picture of the burst's last title match
    * the title a single tap left there. */
   countedOnce?: boolean
@@ -599,6 +606,8 @@ function analyze(folder: string) {
       `${CARD.width}:${CARD.height}:${CARD.left}:${CARD.top}`,
       cardFile,
     )
+    const rowFile = join(folder, 'row.gray')
+    crops(video, `${ROW.width}:${ROW.height}:${ROW.left}:${ROW.top}`, rowFile)
     const overlays = readFileSync(overlayFile)
     const strip = OVERLAY.width * OVERLAY.height
     if (overlays.length !== pts.length * strip)
@@ -633,6 +642,14 @@ function analyze(folder: string) {
       readSync(cards, bytes, 0, size, frame * size)
       return bytes
     }
+    const rowSize = ROW.width * ROW.height
+    const rows = openSync(rowFile, 'r')
+    const rowOf = (frame: number) => {
+      const bytes = new Uint8Array(rowSize)
+      readSync(rows, bytes, 0, rowSize, frame * rowSize)
+      return bytes
+    }
+    const posters = new Map<string, Uint8Array>()
     const lastBefore = (time: number) => {
       let found = -1
       times.forEach((each, at) => {
@@ -699,6 +716,32 @@ function analyze(folder: string) {
         startFrame,
         endFrame,
       }
+      if (
+        (trial.kind === 'tap' || trial.kind === 'first') &&
+        trial.key === 'right'
+      )
+        posters.set(
+          trial.target === '-' ? 'first' : trial.target,
+          posterBeside(rowOf(startFrame)),
+        )
+      const poster =
+        trial.key === 'left' || trial.key === 'right'
+          ? posters.get(trial.kind === 'first' ? 'first' : trial.target)
+          : undefined
+      if (poster) {
+        result.knownPoster = true
+        const closed = looks.findIndex(
+          (each, step) =>
+            each.at >= trial.down &&
+            ringedInSpot(rowOf(Math.max(startFrame, 0) + step), poster),
+        )
+        const look = looks[closed]
+        const open = result.verdict === 'answered' ? result.focus : undefined
+        result.ringed =
+          look && !(open && open.composed <= look.at)
+            ? { composed: look.at, presented: look.present }
+            : open
+      }
       // Every arrow on the route moves the focus: a screen that looks as it
       // did is a response that never came.
       if (result.verdict === 'unclassifiable' && trial.kind !== 'ok') {
@@ -738,6 +781,8 @@ function analyze(folder: string) {
     closeSync(cards)
     rmSync(overlayFile)
     rmSync(cardFile)
+    closeSync(rows)
+    rmSync(rowFile)
   }
   const results = {
     setup: JSON.parse(readFileSync(join(folder, 'setup.json'), 'utf8')),
@@ -807,6 +852,20 @@ function report(folders: string[]) {
     )
     lines.push(row(name, trials.map(focus)))
   }
+  for (const [name, kinds] of [
+    ['First tap', ['first']],
+    ['Single taps', ['tap']],
+    ['Rapid taps', ['rapid']],
+  ] as const)
+    lines.push(
+      row(
+        `${name}, key down → ring on the right title in the spot, open or closed`,
+        pick(
+          (t) =>
+            kinds.some((kind) => kind === t.kind) && t.knownPoster === true,
+        ).map((t) => after(t.ringed, t.down)),
+      ),
+    )
   const singles = pick(
     (t) => (t.kind === 'tap' || t.kind === 'first') && video(t),
   )

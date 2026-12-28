@@ -207,6 +207,28 @@ class RowSlideTest {
         assertEquals(250, shelf.at(3))
     }
 
+    @Test fun aStepToVerTodosLeavesTheLastTitleOpenInTheSpot() {
+        shelf.cards[2].getChildAt(0).tag = "poster/0/ver-todos"
+        start()
+        shelf.step(to = 1)
+        shelf.opens(at = 1)
+        pass(1000)
+        shelf.step(to = 2)
+        frame()
+        assertEquals("the last title", 0, shelf.at(1))
+        assertEquals("Ver todos", 250, shelf.at(2))
+        shelf.step(to = 1)
+        frame()
+        assertEquals("back", 0, shelf.at(1))
+        // Held, the ring stays in the spot, and so does Ver todos.
+        shelf.step(to = 2, after = 100, repeat = 1)
+        frame()
+        assertEquals("held", 0, shelf.at(2))
+        shelf.step(to = 1)
+        frame()
+        assertEquals("back from there (#5024)", 0, shelf.at(1))
+    }
+
     @Test fun anotherKeyBeforeItOpensLeavesNoRoomBehind() {
         start()
         shelf.step(to = 1)

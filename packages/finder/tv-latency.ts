@@ -359,6 +359,46 @@ export function regionDistances(a: Uint8Array, b: Uint8Array) {
   }
 }
 
+/** The row on every shelf of Início in a 960x540 frame: the fixed spot, and the
+ * poster at the right of the open card (#5023). */
+export const ROW = { left: 100, top: 63, width: 630, height: 240 }
+/** From the poster in the spot to the one beside the open card. */
+const BESIDE = 445
+const POSTER = { x: 15, y: 7, w: 150, h: 225 }
+/** The ring of a closed card in the spot, left and right. */
+const NARROW = [5, 174]
+
+/** The closed poster beside the open card, which Right brings to the spot. */
+export function posterBeside(row: Uint8Array) {
+  const { x, y, w, h } = POSTER
+  const poster = new Uint8Array(w * h)
+  for (let line = 0; line < h; line++) {
+    const from = (y + line) * ROW.width + x + BESIDE
+    poster.set(row.subarray(from, from + w), line * w)
+  }
+  return poster
+}
+
+/** Whether that poster stands closed in the fixed spot, in the ring. */
+export function ringedInSpot(row: Uint8Array, poster: Uint8Array) {
+  const { x, y, w, h } = POSTER
+  for (const edge of NARROW) {
+    let light = 0
+    for (let line = y; line < y + h; line++)
+      for (let column = edge; column < edge + 3; column++)
+        light += row[line * ROW.width + column] ?? 0
+    if (light / (h * 3) < 170) return false
+  }
+  let apart = 0
+  for (let line = 0; line < h; line++)
+    for (let column = 0; column < w; column++)
+      apart += Math.abs(
+        (row[(y + line) * ROW.width + x + column] ?? 0) -
+          (poster[line * w + column] ?? 0),
+      )
+  return apart / (w * h) <= 2 * SAME
+}
+
 const KEYS = {
   up: 19,
   down: 20,

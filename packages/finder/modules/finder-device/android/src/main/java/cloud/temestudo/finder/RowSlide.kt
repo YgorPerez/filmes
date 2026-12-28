@@ -35,6 +35,9 @@ internal class RowSlide(private val root: View) {
      * held none opens (#3963). */
     private var opening = false
 
+    /** She stepped to Ver todos, which has nothing to open: it stays beside the last title, open in the spot. */
+    private var beside = false
+
     /** How wide the open card is. */
     private var wide = 0
 
@@ -60,6 +63,7 @@ internal class RowSlide(private val root: View) {
         open = generateSequence(piece) { it.parent as? View }.firstOrNull { it.parent === next }
         stepped = next != null && !held
         opening = along && !repeats
+        beside = opening && (piece?.tag as? String)?.endsWith(SEE_ALL) == true
         keepInSpot()
     }
 
@@ -71,7 +75,7 @@ internal class RowSlide(private val root: View) {
         val scroll = row?.parent as? View ?: return
         val card = open?.takeIf { it.parent === row } ?: return
         val was = scroll.scrollX
-        if (was == card.left) return
+        if (beside || was == card.left) return
         scroll.scrollTo(card.left, 0)
         if (scroll.scrollX != was) scroll.invalidate()
     }
@@ -161,6 +165,9 @@ internal class RowSlide(private val root: View) {
     companion object {
         /** `ShelfScroll` in cinema.tsx. */
         const val ROW = "shelf-row"
+
+        /** The tag of a row's Ver todos ends so (`SeeAllCard`). */
+        const val SEE_ALL = "/ver-todos"
         const val SLIDE_MS = 250L
     }
 }
