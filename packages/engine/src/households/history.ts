@@ -1151,6 +1151,7 @@ const unfinished = Effect.fnUntraced(function* (
   households: ReadonlySet<string>,
   available?: Availability,
   finderHousehold?: string,
+  attendees: readonly string[] = [person.slug],
 ) {
   const { shown, same } = yield* otherReleases
   // A show she paused or left keeps its place, and is not one to continue (#4190).
@@ -1181,9 +1182,7 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
-      const visible = yield* episodeVisibility(db, shows, {
-        person: person.slug,
-      })
+      const visible = yield* episodeVisibility(db, shows, { attendees })
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const named = titles.get(id)
@@ -1234,7 +1233,13 @@ const startedIn = Effect.fnUntraced(function* (
 ) {
   return yield* forChildren(
     attendees,
-    yield* unfinished(viewer, new Set([household]), available, household),
+    yield* unfinished(
+      viewer,
+      new Set([household]),
+      available,
+      household,
+      attendees,
+    ),
   )
 })
 
@@ -1428,15 +1433,16 @@ const withBadges = Effect.fnUntraced(function* (
 })
 
 /** Each series with the picture of the episode its card names (#3962), the
- * one OK plays, when a page or the player had its season read. */
+ * one OK plays, when a page or the player had its season read. One hidden
+ * for spoilers keeps the title's picture (#4224). */
 const withScenes = <
   T extends { id: string; dismissed?: boolean; episode?: EpisodeJson },
 >(
   titles: readonly T[],
 ) =>
   Effect.forEach(titles, (title) => {
-    const { season, number } = title.episode ?? {}
-    if (title.dismissed || season == null || number == null)
+    const { season, number, hidden } = title.episode ?? {}
+    if (title.dismissed || hidden || season == null || number == null)
       return Effect.succeed(title)
     return Effect.map(keptStill(title.id, { season, number }), (scene) =>
       scene === null ? title : { ...title, scene },

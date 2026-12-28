@@ -444,6 +444,32 @@ test('Finder TV: a series in Continuar has the picture of her Episódio once its
     scene: 'https://image.tmdb.org/t/p/w780/winter.jpg',
     episode: { code: 'T2E1' },
   })
+  // Nobody sees an episode's picture or name while one of them hides
+  // spoilers and has not seen it (#4224).
+  const hide = (person: string, hideSpoilers: boolean) =>
+    f.ok(
+      audioProfileSet({
+        person,
+        profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers },
+      }),
+    )
+  const together = async () =>
+    (
+      await f.ok(tvShelves(token, 'iara', undefined, ['iara', 'bruno']), tmdb)
+    ).unfinished.find((title) => title.id === VILA)
+  for (const [person, card] of [
+    ['iara', resumed],
+    ['bruno', together],
+  ] as const) {
+    await hide(person, true)
+    expect(await card()).toMatchObject({
+      backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+      episode: { code: 'T2E1', title: '', hidden: true },
+    })
+    expect(await card()).not.toHaveProperty('scene')
+    await hide(person, false)
+    expect(await card()).toHaveProperty('scene')
+  }
   // The second has no picture: the title's stays, not the first one's.
   await stopAt('tt9050714', 2, 1)
   const second = await resumed()
