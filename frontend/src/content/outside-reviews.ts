@@ -1,8 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { pathSlug, profileMiddleware } from './owner'
 
-/** The reviews from Trakt on a title's page (#3833), read when the section
- * opens, for whoever reads the page, logged in or not; none in a child's
+/** The reviews from Trakt on a title's page (#3833), read when their
+ * section comes near the screen, for whoever reads the page, logged in or not; none in a child's
  * profile, null when they did not come. */
 export const readOutsideReviews = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])

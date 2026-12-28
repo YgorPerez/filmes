@@ -12,7 +12,7 @@ import {
   Transport,
 } from '../sources/Source.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import type { FilmPage } from './film-page.ts'
+import type { FilmPage, FilmPageViewer } from './film-page.ts'
 import { outsideEntriesOf, type OutsideSite } from './anime-entries.ts'
 
 export interface AnimeTheme {
@@ -99,7 +99,7 @@ function songLink(song: unknown) {
 function alreadySeen(
   episodes: string,
   site: OutsideSite,
-  page: Pick<FilmPage, 'viewer' | 'kind' | 'seasons'>,
+  page: Pick<FilmPage, 'kind' | 'seasons'>,
 ) {
   const first = Number(/^\d+/.exec(episodes)?.[0])
   const range = site.ranges.find((r) => r.first <= first && first <= r.last)
@@ -175,7 +175,9 @@ function themesOf(
 }
 
 export const animeThemesOf = Effect.fnUntraced(function* (
-  page: Pick<FilmPage, 'id' | 'viewer' | 'kind' | 'seasons'>,
+  page: Pick<FilmPage, 'id' | 'kind' | 'seasons'> & {
+    readonly viewer: Pick<FilmPageViewer, 'person' | 'seen'> | null
+  },
   attendees: readonly string[] = page.viewer ? [page.viewer.person] : [],
 ) {
   const entries = yield* outsideEntriesOf(page.id)

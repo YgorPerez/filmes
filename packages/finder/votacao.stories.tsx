@@ -6,9 +6,10 @@ import type { SessionCard, SessionView, SharedTurn } from './session-view'
 import { FILMS } from './story-films'
 import { fingerOn, type Finger } from './story-finger'
 import { FontScale } from './story-react-native'
-import { framed, framedOnStage, phone, tv } from './story-rooms'
+import { framed, framedLight, framedOnStage, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { MEMBERS, storySessions } from './story-sessions'
+import { titleLine } from './title-card'
 
 // The shared vote on the phone and the TV (#3313): each Presente's turn over
 // the same titles, the card between the header and the four answers. On the
@@ -240,6 +241,26 @@ export const PhoneNoPoster = {
   play: answers,
 }
 
+export const PhoneNoPosterLight = {
+  ...PhoneNoPoster,
+  decorators: [framedLight],
+  play: async ({
+    canvas,
+  }: {
+    canvas: { findByText: (text: string | RegExp) => Promise<HTMLElement> }
+  }) => {
+    await answers()
+    for (const text of ['Cais', /^2008/]) {
+      const words = await canvas.findByText(text)
+      const { color } = getComputedStyle(words)
+      check(
+        color === 'rgb(246, 239, 242)',
+        `Unreadable poster text: ${words.textContent} (${color})`,
+      )
+    }
+  },
+}
+
 const larger = (fontScale: number) => ({
   ...phone,
   render: () => (
@@ -308,7 +329,7 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1
 const stamped = (words: string) =>
   document.querySelector('[data-testid=stamp]')?.textContent === words
 
-const FIRST_TITLE = DECK[0]!.title
+const FIRST_TITLE = titleLine(DECK[0]!)
 
 /** The card goes with the finger, says what letting go answers from 48
  * points, and Topo goes with it. */

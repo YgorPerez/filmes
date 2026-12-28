@@ -403,6 +403,29 @@ test('a title that has no file as she asked starts no agent', async () => {
   expect(await p.stateOf(id)).toEqual(['not_repeated', null, ['file']])
 })
 
+test('slow playback starts and low UI FPS start no agent and stay not_repeated', async () => {
+  const p = await pc(useFixture())
+  const { failure: slowStart } = await p.keep({
+    code: 'slow_start',
+    took: 9500,
+  })
+  const { failure: lowFps } = await p.keep({
+    operation: 'page',
+    code: 'low_fps',
+    route: '/explorar',
+    fps: { low: 18, mean: 42, worst: 95, ms: 2400 },
+  })
+  deployed(p)
+  expect(await p.run()).toBe(0)
+  expect(p.agent).not.toHaveBeenCalled()
+  expect(await p.stateOf(slowStart)).toEqual([
+    'not_repeated',
+    null,
+    ['network'],
+  ])
+  expect(await p.stateOf(lowFps)).toEqual(['not_repeated', null, ['device']])
+})
+
 test('of a Falha that a stranger added to, the agent reads the report someone answers for', async () => {
   const p = await pc(useFixture())
   await p.keep({ position: 61 })

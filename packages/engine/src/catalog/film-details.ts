@@ -20,6 +20,7 @@ import {
   type TmdbMovie,
   type TmdbCollection,
   type TmdbKeyword,
+  type TmdbPictures,
   TMDB_ATTRIBUTION,
 } from '../sources/Tmdb.ts'
 import {
@@ -63,6 +64,7 @@ import {
   convertedRatings,
   type ChildRating,
 } from '../recommendation/constraints/filters.ts'
+import { countryOf, countryOfItem } from './country.ts'
 import { borrowedBackdrop } from './same-work.ts'
 import {
   type TmdbKind,
@@ -260,7 +262,12 @@ interface ExtrasLine {
   /** Absent, as the studios, in a dump from before #3813. */
   readonly crew?: Extras['crew']
   readonly studios?: Extras['studios']
+  /** Absent in a dump from before #4524. */
+  readonly photos?: TmdbPictures
+  readonly logos?: TmdbPictures
   readonly backdrop: string | null
+  /** Absent in a dump from before #3959. */
+  readonly logo?: string | null
   /** Absent in a dump from before #3812. */
   readonly releases?: ReadonlyArray<ReleaseLine>
   readonly alternative_titles_br: ReadonlyArray<string>
@@ -278,12 +285,16 @@ interface CollectionLine extends TmdbCollection {
 }
 
 /** What the Ficha técnica reads of the extras (#563); the crew and the
- * studios are absent in a line from before #3813. */
+ * studios are absent in a line from before #3813, and their pictures in one
+ * from before #4524. */
 type FilmDetailsExtras = Pick<
   Extras,
   'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'
 > &
-  Partial<Pick<Extras, 'crew' | 'studios'>>
+  Partial<Pick<Extras, 'crew' | 'studios' | 'photos' | 'logos'>> & {
+    /** Absent in a database from before #3959. */
+    readonly logo?: string | null
+  }
 
 /** What `tmdb_extras` keeps of a line. */
 type StoredExtras = FilmDetailsExtras & {
@@ -308,7 +319,10 @@ const lineOf = (
   })),
   crew: extras.crew,
   studios: extras.studios,
+  photos: extras.photos,
+  logos: extras.logos,
   backdrop: extras.backdrop,
+  logo: extras.logo,
   releases: extras.releases.map((release) => [
     release.country,
     release.type,
@@ -329,8 +343,11 @@ const extrasOf = (line: ExtrasLine): StoredExtras => ({
   })),
   ...(line.crew && { crew: line.crew }),
   ...(line.studios && { studios: line.studios }),
+  ...(line.photos && { photos: line.photos }),
+  ...(line.logos && { logos: line.logos }),
   certificationBr: line.certification_br,
   backdrop: line.backdrop,
+  logo: line.logo ?? null,
   ...(line.releases && { releases: line.releases }),
   alternativeTitlesBr: line.alternative_titles_br,
 })
@@ -662,6 +679,20 @@ export interface DetailEntity {
   readonly name: string
 }
 
+/** A country of the title. */
+export interface FilmCountry extends DetailEntity {
+  /** `countryOf`'s, which its flag is found by; absent for one no source
+   * has a code of (#4524). */
+  readonly code?: string
+}
+
+/** The URLs of the pictures TMDB has of whom the Ficha names, by the `id`
+ * she or the studio has there (#4524). The cast's are in `cast`. */
+export interface FilmPictures {
+  readonly people: Readonly<Record<string, string>>
+  readonly studios: Readonly<Record<string, string>>
+}
+
 /** A language the title was made in. */
 export interface OriginalLanguage extends DetailEntity {
   /** Its ISO 639-1 code, as `originalLanguages` gives it to the resolver;
@@ -694,11 +725,13 @@ export interface FilmDetails {
   readonly id: string
   /** "1h44", or null. */
   readonly runtime: string | null
-  readonly countries: ReadonlyArray<DetailEntity>
+  readonly countries: ReadonlyArray<FilmCountry>
   readonly originalLanguages: ReadonlyArray<OriginalLanguage>
   readonly studios: ReadonlyArray<DetailEntity>
   readonly distributors: ReadonlyArray<DetailEntity>
   readonly crew: FilmCrew
+  /** Absent when TMDB has none. */
+  readonly pictures?: FilmPictures
   /** TMDB's billing order; without it, the IMDb's top 3 in billing
    * order, then the other cast edges by name. At most `CAST_MAX`. */
   readonly cast: ReadonlyArray<CastMember>
@@ -715,6 +748,9 @@ export interface FilmDetails {
   readonly tags: ReadonlyArray<FilmTag>
   /** The backdrop's URL, from TMDB. */
   readonly backdrop: string | null
+  /** The URL of its title as the film draws it, in Portuguese or in English,
+   * from TMDB (#3959). */
+  readonly logo: string | null
   /** TMDB's notice, when anything came from it. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
 }
@@ -754,6 +790,11 @@ const entity = (row: Row): DetailEntity => ({
 const originalLanguage = (row: Row): OriginalLanguage => {
   const code = textOrNull(row, 'code')
   return code ? { ...entity(row), code } : entity(row)
+}
+
+const filmCountry = (country: DetailEntity): FilmCountry => {
+  const known = country.id === null ? undefined : countryOfItem(country.id)
+  return known ? { ...country, code: known.code } : country
 }
 
 const byFilm = (rows: readonly Row[]) =>
@@ -965,7 +1006,7 @@ const catalogDetails = (
         const details: CatalogDetails = {
           id: film,
           runtime: minutes ? sessionDuration(minutes) : null,
-          countries: role('countries'),
+          countries: role('countries').map(filmCountry),
           originalLanguages: (languages.get(film) ?? []).map(originalLanguage),
           studios: role('studios'),
           distributors: role('distributors'),
@@ -985,6 +1026,7 @@ const catalogDetails = (
           ...ratingFor(film),
           tags: tagsFor(film),
           backdrop: null,
+          logo: null,
           attributions: [],
         }
         const kind = text(row, 'kind')
@@ -1008,12 +1050,13 @@ const NO_MATCHES: CreditMatches = { people: new Map(), studios: new Map() }
 
 const creditMatches = (
   db: Connection,
-  { cast, crew, studios = [] }: FilmDetailsExtras,
+  { cast, crew, studios = [], photos = {} }: FilmDetailsExtras,
 ) =>
   Effect.all({
     people: tmdbMatches(db, 'person', [
       ...cast.map(({ tmdbId }) => tmdbId),
       ...CREW_ROLES.flatMap((role) => crew?.[role] ?? []).map(({ id }) => id),
+      ...Object.keys(photos).map(Number),
     ]),
     studios: tmdbMatches(
       db,
@@ -1083,6 +1126,45 @@ const filledCredits = (
   return { credits, filled }
 }
 
+/** The pictures of `named`, by the id each has in the Ficha: that of whom
+ * Wikidata says TMDB's number is, else TMDB's own. */
+const picturesOf = (
+  kind: TmdbKind,
+  pictures: TmdbPictures = {},
+  matches: TmdbMatches,
+  named: ReadonlyArray<DetailEntity>,
+) => {
+  const ids = new Set(named.map(({ id }) => id))
+  return Object.fromEntries(
+    Object.entries(pictures)
+      .map(
+        ([id, url]) =>
+          [
+            tmdbLink(kind, { id: Number(id), name: '' }, matches).id,
+            url,
+          ] as const,
+      )
+      .filter(([id]) => ids.has(id)),
+  )
+}
+
+const filmPictures = (
+  { crew, studios }: Pick<FilmDetails, 'crew' | 'studios'>,
+  extras: FilmDetailsExtras | null,
+  matches: CreditMatches,
+): FilmPictures | undefined => {
+  const people = picturesOf(
+    'person',
+    extras?.photos,
+    matches.people,
+    CREW_ROLES.flatMap((role) => crew[role]),
+  )
+  const logos = picturesOf('company', extras?.logos, matches.studios, studios)
+  return Object.keys({ ...people, ...logos }).length === 0
+    ? undefined
+    : { people, studios: logos }
+}
+
 /** The Catálogo's Ficha with TMDB's extras over it. */
 const withExtras = (
   details: CatalogDetails,
@@ -1097,27 +1179,32 @@ const withExtras = (
   const certification =
     details.ageRating === null ? (extras?.certificationBr ?? null) : null
   const backdrop = extras?.backdrop ?? borrowed
+  const logo = extras?.logo ?? null
   // TMDB's BR certification is ClassInd: no converted one beside it.
   const { convertedRating: _converted, ...withoutConverted } = details
   const { credits, filled } = filledCredits(details, extras, matches)
+  const pictures = filmPictures(credits, extras, matches)
   const fromTmdb =
     filled ||
+    pictures !== undefined ||
     cast.some((member) => member.photo !== null || member.character !== null) ||
     certification !== null ||
-    backdrop !== null
+    backdrop !== null ||
+    logo !== null
   return {
     ...(certification === null ? details : withoutConverted),
     ...credits,
+    ...(pictures && { pictures }),
     cast,
     ...(certification === null
       ? {}
       : { ageRating: certification, ageRatingSource: 'TMDB' as const }),
     backdrop,
+    logo,
     attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
   }
 }
 
-const regions = new Intl.DisplayNames('pt-BR', { type: 'region' })
 const languages = new Intl.DisplayNames('pt-BR', { type: 'language' })
 const unlinked = (name: string): DetailEntity => ({ id: null, name })
 
@@ -1135,7 +1222,12 @@ const fillDetails = (
       (movie.runtime ? sessionDuration(movie.runtime) : null),
     countries: countries.length
       ? countries
-      : movie.countries.map((code) => unlinked(regions.of(code) ?? code)),
+      : movie.countries.map((given) => {
+          const country = countryOf(given)
+          return country
+            ? { ...unlinked(country.name), code: country.code }
+            : unlinked(given)
+        }),
     originalLanguages:
       originalLanguages.length || !movie.language
         ? originalLanguages

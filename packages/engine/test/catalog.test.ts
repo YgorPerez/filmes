@@ -1722,6 +1722,21 @@ describe('film page', () => {
     })
   })
 
+  // #3959: Portuguese and then English, never Portugal's title nor a logo in
+  // no language, whatever TMDB's votes say; an SVG is asked as a PNG.
+  test.each([
+    ['in Portuguese', 'tt9055801', '/lOgObR.png'],
+    ['in English without one', 'tt9050701', '/vIlAlOgO.png'],
+  ])('the logo %s', async (_, id, file) => {
+    const page = await useFixture().ok(filmPage({ id }), TMDB)
+    expect(page.details.logo).toBe('https://image.tmdb.org/t/p/w500' + file)
+  })
+
+  test('no logo for a film TMDB has none of', async () => {
+    const page = await useFixture().ok(filmPage({ id: 'tt9055802' }), TMDB)
+    expect(page.details.logo).toBeNull()
+  })
+
   // #1536: the person's photo and short summary from TMDB.
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
@@ -2075,7 +2090,7 @@ describe('tmdb', () => {
   const catalogFile = (file: string) =>
     readFileSync(join(CATALOG, file), 'utf8')
 
-  test('the TMDB collection lists the other films in release order', async () => {
+  test("the TMDB collection lists its films in release order, the page's own marked (#4535)", async () => {
     const fixture = useFixture()
     const vars = await titledCatalog(fixture, {
       files: {
@@ -2097,8 +2112,14 @@ describe('tmdb', () => {
       tmdbCollection: {
         name: 'Fichas - Coleção',
         films: [
-          { id: 'tt9055803', title: 'Ficha Nova', year: 2020 },
-          { id: 'tt9055801', title: 'Ficha Completa', year: 2019 },
+          { id: 'tt9055802', title: 'Ficha Vazia', year: 2020, current: true },
+          { id: 'tt9055803', title: 'Ficha Nova', year: 2020, current: false },
+          {
+            id: 'tt9055801',
+            title: 'Ficha Completa',
+            year: 2019,
+            current: false,
+          },
         ],
       },
       attributions: [TMDB_ATTRIBUTION],

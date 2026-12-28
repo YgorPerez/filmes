@@ -122,6 +122,40 @@ async function besideChromecast(browser: Browser, page: Page, baseURL: string) {
   return { room, tv, refused, namespace }
 }
 
+async function offerSubtitles(tv: Page) {
+  await tv.route('**/api/tv/legendas', (route) =>
+    route.fulfill({
+      json: {
+        subtitles: [
+          {
+            id: 'a',
+            url: '/api/legendas/a.vtt',
+            language: 'pt-BR',
+            match: 'hash',
+          },
+          {
+            id: 'b',
+            url: '/api/legendas/b.vtt',
+            language: 'en',
+            match: 'imdb',
+          },
+        ],
+      },
+    }),
+  )
+  await tv.route('**/api/legendas/a.vtt', (route) =>
+    route.fulfill({
+      contentType: 'text/vtt',
+      body: 'WEBVTT\n\n00:10.000 --> 00:59.000\nO farol apagou.\n',
+    }),
+  )
+  await tv.route('**/api/legendas/b.vtt', (route) =>
+    route.fulfill({ status: 404 }),
+  )
+}
+
+test.use({ hasTouch: true })
+
 test("the site's player sends its film to Finder's receiver on a Chromecast, from the same point, and stays as its remote", async ({
   page,
   browser,
@@ -135,35 +169,26 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
   )
   try {
     await keepPositionsInPage(page)
-    await tv.route('**/api/tv/legendas', (route) =>
-      route.fulfill({
-        json: {
-          subtitles: [
-            {
-              id: 'a',
-              url: '/api/legendas/a.vtt',
-              language: 'pt-BR',
-              match: 'hash',
-            },
-          ],
-        },
-      }),
-    )
-    await tv.route('**/api/legendas/a.vtt', (route) =>
-      route.fulfill({
-        contentType: 'text/vtt',
-        body: 'WEBVTT\n\n00:00.000 --> 00:59.000\nO farol apagou.\n',
-      }),
-    )
+    await offerSubtitles(tv)
     const here = await startFilm(page, await filmPage(page))
     await here.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 20
     })
     const options = await openOptions(page)
-    const cast = options.getByRole('button', { name: 'Transmitir' })
-    await expect(cast).toHaveCount(1)
+    const choose = options.getByRole('button', { name: 'Ver na TV' })
+    await expect(choose).toBeVisible()
+    await expect(
+      options.getByRole('button', { name: 'Transmitir' }),
+    ).toHaveCount(0)
     await snap(page, info, 'cast-options')
-    await cast.click()
+    await choose.press('Enter')
+    const cast = page.getByRole('button', { name: 'Chromecast pelo Chrome' })
+    await expect(cast).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Finder na sua TV' }),
+    ).toBeVisible()
+    await snap(page, info, 'cast-choices')
+    await cast.tap()
     expect(await namespace).toBe('urn:x-cast:cloud.temestudo.finder')
 
     const video = tv.locator('video')
@@ -183,8 +208,61 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect.poll(async () => (await now()).paused).toBe(true)
     await expect(tv.getByText('Pausado')).toBeVisible()
-    await snap(page, info, 'cast-remote')
+    await snapSizes(page, info, 'cast-remote')
+    const paused = await now()
+    const captions = page.getByRole('button', { name: 'Legenda', exact: true })
+    const sheet = page.getByRole('dialog', { name: 'Legenda' })
+    const off = sheet.getByRole('button', { name: 'Desligada' })
+    const portuguese = sheet.getByRole('button', { name: /Português/ })
+    await captions.press('Enter')
+    await expect(portuguese).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-subtitles-1280', sheet)
+    const cue = tv.locator('.cues span')
+    const size = () =>
+      cue.evaluate((line) => parseFloat(getComputedStyle(line).fontSize))
+    const start = () =>
+      video.evaluate(
+        (v: HTMLVideoElement) => v.textTracks[0]!.cues![0]!.startTime,
+      )
+    const original = await size()
+    await sheet
+      .getByRole('button', { name: 'Aumentar a legenda' })
+      .press('Enter')
+    await expect.poll(size).toBeGreaterThan(original)
     await snap(tv, info, 'cast-receiver-paused')
+    await sheet
+      .getByRole('button', { name: /Atrasar a legenda/ })
+      .press('Enter')
+    await expect.poll(start).toBeCloseTo(10.1)
+    await expect(sheet.getByText('+0,1 s')).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const earlier = sheet.getByRole('button', { name: /Adiantar a legenda/ })
+    await earlier.tap()
+    await expect(sheet.getByText('0,0 s')).toBeVisible()
+    await earlier.tap()
+    await expect(sheet.getByText('−0,1 s')).toBeVisible()
+    await expect.poll(start).toBeCloseTo(9.9)
+    await snap(page, info, 'cast-adjustments-390', sheet)
+    await sheet.getByRole('button', { name: 'Restaurar padrão' }).tap()
+    await expect.poll(size).toBe(original)
+    await expect(sheet.getByText('0,0 s')).toBeVisible()
+    await expect.poll(start).toBe(10)
+    expect(await now()).toEqual(paused)
+    await off.press('Enter')
+    await expect(tv.locator('.cues span')).toBeEmpty()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await captions.tap()
+    await expect(off).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-subtitles-390', sheet)
+    await portuguese.tap()
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    await captions.tap()
+    await sheet.getByRole('button', { name: 'Inglês' }).tap()
+    await expect(
+      page.getByText('Não foi possível carregar a legenda.'),
+    ).toBeVisible()
+    await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    expect(await now()).toEqual(paused)
     await page.getByRole('button', { name: 'Reproduzir' }).click()
     await expect.poll(async () => (await now()).paused).toBe(false)
 
@@ -224,13 +302,63 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
   const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
   const address = '/transmitir?titulo=tt9000101&ponto=20'
   try {
+    await offerSubtitles(tv)
     // Signed out: the login comes back to the title, and to its point.
     await page.goto(address)
     await expect(page).toHaveURL(
       '/entrar?voltar=' + encodeURIComponent(address),
     )
     await googleLogin(page, 'bruno@example.org')
+    await tv.clock.install()
+    let preparing = 0
+    // The first 48p file changes the voice. Only the third keeps English.
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const request = route.request().postDataJSON() as { from: number }
+      const { from } = request
+      if (from === 1 && preparing++ < 2)
+        return route.fulfill({ status: 409, json: { error: 'preparing' } })
+      if (from === 4)
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      if (from === 3)
+        return route.fulfill({
+          status: 451,
+          json: { error: 'file_restricted' },
+        })
+      const response = await route.fetch({
+        postData: {
+          ...request,
+          from: 0,
+          manual: false,
+        },
+      })
+      const file = (await response.json()) as { url: string }
+      await route.fulfill({
+        json: {
+          ...file,
+          audio: [from === 1 ? 'de' : 'en'],
+          selfSufficient: false,
+          fileId: String(from + 1).repeat(64),
+          url:
+            new URL(from === 0 ? '/fixture-96.webm' : '/fixture.webm', file.url)
+              .href +
+            '#source-' +
+            (from + 1),
+          next: from + 1,
+          sources: [1, 2, 3, 4, 5],
+          sourceDetails: [96, 48, 48, 48, 48].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+            fileId: String(index + 1).repeat(64),
+            audio: [index === 1 ? 'de' : 'en'],
+            codec: 'H.264',
+            release: 'Film.AAC',
+          })),
+        },
+      })
+    })
     await expect(page).toHaveURL(address)
+    // On first login googleLogin records playback consent after the redirect.
+    await page.reload()
 
     const cast = page.getByRole('button', { name: 'Transmitir' })
     await expect(cast).toBeEnabled()
@@ -242,7 +370,131 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       .toBeGreaterThan(19)
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(tv.getByText('Pausado')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Legenda', exact: true }),
+    ).toBeVisible()
     await snapSizes(page, info, 'cast-page-remote')
+    const sheet = page.getByRole('dialog', { name: 'Legenda' })
+    await page
+      .getByRole('button', { name: 'Legenda', exact: true })
+      .press('Enter')
+    await sheet
+      .getByRole('button', { name: 'Aumentar a legenda' })
+      .press('Enter')
+    await expect(sheet.getByText('102,5%')).toBeVisible()
+    await sheet
+      .getByRole('button', { name: /Atrasar a legenda/ })
+      .press('Enter')
+    await expect(sheet.getByText('+0,1 s')).toBeVisible()
+    await page.keyboard.press('Escape')
+    const preview = async () => {
+      const cue = tv.locator('.cues span')
+      await expect(cue).toHaveText('O farol apagou.')
+      expect(await cue.evaluate((line) => line.style.fontSize)).toBe('1.025em')
+      await expect
+        .poll(() =>
+          video.evaluate(
+            (v: HTMLVideoElement) => v.textTracks[0]?.cues?.[0]?.startTime,
+          ),
+        )
+        .toBeCloseTo(10.1)
+    }
+    const source = page.getByRole('button', { name: 'Fonte', exact: true })
+    const second = page.getByRole('button', { name: 'Fonte 2 · 48p' })
+    await source.press('Enter')
+    await expect(second).toHaveAttribute('aria-pressed', 'false')
+    await snapSizes(page, info, 'cast-sources')
+    const restricted = page.getByRole('button', { name: 'Fonte 4 · 48p' })
+    await restricted.press('Enter')
+    for (const screen of [page, tv])
+      await expect(screen.getByText(/bloqueou o arquivo/)).toBeVisible()
+    await snap(page, info, 'cast-blocked')
+    await snap(tv, info, 'cast-receiver-blocked')
+    await source.press('Enter')
+    await expect(restricted).toHaveCount(0)
+    await page.getByRole('button', { name: 'Fonte 5 · 48p' }).press('Enter')
+    for (const screen of [page, tv])
+      await expect(
+        screen.getByText(/Esta fonte não está disponível/),
+      ).toBeVisible()
+    await source.press('Enter')
+    await second.press('Enter')
+    await expect(tv.getByText('Preparando a Fonte 2…')).toBeVisible()
+    const cancel = page.getByRole('button', { name: 'Cancelar troca' })
+    await snap(page, info, 'cast-preparing')
+    await snap(tv, info, 'cast-receiver-preparing')
+    await cancel.press('Enter')
+    await expect(page.getByText('Troca cancelada.')).toBeVisible()
+    await tv.clock.runFor(10_000)
+    expect(preparing).toBe(1)
+    await expect(video).toHaveAttribute('src', /#source-1$/)
+    await source.press('Enter')
+    const at = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    const stillPaused = async () => {
+      await expect(video).toHaveJSProperty('paused', true)
+      expect(
+        await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+      ).toBeCloseTo(at, 1)
+    }
+    await second.press('Enter')
+    await expect(cancel).toBeVisible()
+    await tv.clock.runFor(10_000)
+    await expect(cancel).toHaveCount(0)
+    await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
+    await expect(video).toHaveAttribute('src', /#source-2$/)
+    await preview()
+    await stillPaused()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await source.tap()
+    await expect(second).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Fonte 1 · 96p' }).tap()
+    await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
+    await preview()
+    const voice = page.getByRole('button', { name: 'Voz', exact: true })
+    const voices = page.getByRole('dialog', { name: 'Voz' })
+    const german = voices.getByRole('button', { name: 'Alemão' })
+    await voice.tap()
+    await expect(
+      voices.getByRole('button', { name: 'Inglês' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-voice-390', voices)
+    await german.tap()
+    await expect(video).toHaveAttribute('src', /#source-2$/)
+    await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
+    await preview()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await voice.press('Enter')
+    await expect(german).toHaveAttribute('aria-pressed', 'true')
+    await snap(page, info, 'cast-voice-1280', voices)
+    await voices.getByRole('button', { name: 'Inglês' }).press('Enter')
+    await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
+    await expect(video).toHaveAttribute('src', /#source-1$/)
+    await preview()
+    await stillPaused()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
+    await quality.tap()
+    await expect(
+      page.getByRole('button', { name: '48p', exact: true }),
+    ).toBeVisible()
+    await snapSizes(page, info, 'cast-quality')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: '48p', exact: true }).tap()
+    await expect(video).toHaveAttribute('src', /#source-3$/)
+    await expect(video).toHaveJSProperty('videoHeight', 48)
+    await expect(page.getByText('Tocando em 48p.')).toBeVisible()
+    await stillPaused()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await quality.press('Enter')
+    await expect(
+      page.getByRole('button', { name: '48p', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: '96p', exact: true }).press('Enter')
+    await expect(video).toHaveAttribute('src', /#source-1$/)
+    await expect(tv.getByText('Pausado')).toBeVisible()
+    await expect(video).toHaveJSProperty('videoHeight', 96)
+    await expect(page.getByText('Tocando em 96p.')).toBeVisible()
+    await stillPaused()
     // From now on the server knows the point.
     await expect(page).toHaveURL('/transmitir?titulo=tt9000101')
 
@@ -251,6 +503,115 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(page.getByText('A transmissão terminou.')).toBeVisible()
     await expect(cast).toBeEnabled()
     await snapSizes(page, info, 'cast-page-ended')
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+/** What the receiver finds for the title: the clip behind each file's name. */
+const WIDESCREEN = [
+  { resolution: 1080, clip: 'fixture-wide-1080.webm', audio: 'en' },
+  // Another voice, listed before the 720p that keeps hers.
+  { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'de' },
+  { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'en' },
+  // Named 480p, and 48 lines tall.
+  { resolution: 480, clip: 'fixture.webm', audio: 'en' },
+]
+
+test('a quality pick on the Chromecast plays a widescreen file, and gives back the film for one that is not of that quality (#4605)', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    await offerSubtitles(tv)
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const request = route.request().postDataJSON() as { from: number }
+      const { from } = request
+      const response = await route.fetch({
+        postData: { ...request, from: 0, manual: false },
+      })
+      const file = (await response.json()) as { url: string }
+      const { clip, audio } = WIDESCREEN[from]!
+      const fileId = (index: number) => String(index + 1).repeat(64)
+      await route.fulfill({
+        json: {
+          ...file,
+          audio: [audio],
+          selfSufficient: false,
+          fileId: fileId(from),
+          url: new URL('/' + clip, file.url).href + '#source-' + (from + 1),
+          next: from + 1,
+          sources: [1, 2, 3, 4],
+          sourceDetails: WIDESCREEN.map((each, index) => ({
+            next: index + 1,
+            resolution: each.resolution,
+            fileId: fileId(index),
+            audio: [each.audio],
+            codec: 'H.264',
+            release: 'Film.AAC',
+          })),
+        },
+      })
+    })
+    await page.goto('/transmitir?titulo=tt9000101&ponto=20')
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    const video = tv.locator('video')
+    const now = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(now).toBeGreaterThan(19)
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect(tv.getByText('Pausado')).toBeVisible()
+
+    const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
+    const choice = (name: string) =>
+      page.getByRole('button', { name, exact: true })
+    const plays = async (source: number, height: number, at: number) => {
+      await expect(video).toHaveAttribute(
+        'src',
+        new RegExp('#source-' + source + '$'),
+      )
+      await expect(video).toHaveJSProperty('videoHeight', height)
+      await expect(video).toHaveJSProperty('paused', true)
+      expect(await now()).toBeCloseTo(at, 1)
+    }
+    const at = await now()
+    await quality.press('Enter')
+    await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
+    // The lines of the picture are no quality of their own.
+    await expect(choice('800p')).toHaveCount(0)
+    await snap(page, info, 'cast-quality-widescreen')
+    await choice('720p').press('Enter')
+    await expect(page.getByText('Tocando em 720p.')).toBeVisible()
+    await plays(3, 534, at)
+    await snap(page, info, 'cast-quality-widescreen-picked')
+
+    // The file that took over still seeks, and the next pick keeps that point.
+    await page.getByRole('button', { name: 'Avançar 10 s' }).click()
+    await expect.poll(now).toBeCloseTo(at + 10, 1)
+    await quality.press('Enter')
+    await expect(choice('720p')).toHaveAttribute('aria-pressed', 'true')
+    await choice('1080p').press('Enter')
+    await expect(page.getByText('Tocando em 1080p.')).toBeVisible()
+    await plays(1, 800, at + 10)
+
+    await quality.press('Enter')
+    await choice('480p').press('Enter')
+    await expect(
+      page.getByText('A qualidade 480p não abriu. Continua na Fonte 1.'),
+    ).toBeVisible()
+    await plays(1, 800, at + 10)
+    await quality.press('Enter')
+    await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Voz', exact: true }).press('Enter')
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Voz' })
+        .getByRole('button', { name: 'Inglês' }),
+    ).toHaveAttribute('aria-pressed', 'true')
     expect(refused).toEqual([])
   } finally {
     await room.close()

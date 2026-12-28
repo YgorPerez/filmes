@@ -1,6 +1,6 @@
 import type { SecondTitle } from '../catalog/title.ts'
 import type { LinkDetail } from '../evidence/link-group.ts'
-import type { ReasonDetail } from '../evidence/reasons.ts'
+import type { ReasonDetail, ReasonPicture } from '../evidence/reasons.ts'
 import type { Strength } from '../evidence/ruler.ts'
 import type { ChildRating } from '../recommendation/constraints/filters.ts'
 import type { Panel, PanelSlider } from '../recommendation/programs.ts'
@@ -137,6 +137,8 @@ export interface BillboardReason {
   /** Null when it joins several Evidências: each has its own. */
   readonly source: string | null
   readonly details: ReadonlyArray<ReasonDetail>
+  /** Null with none, and in a Session from before the pictures (#4527). */
+  readonly picture: ReasonPicture | null
 }
 
 /** A Presente's reasons on a film, with nobody else's numbers. */

@@ -8,9 +8,10 @@ import { extensionVersion } from './extension'
 
 /** One black frame in H.264 and 0.2 s of silence in AAC, by ffmpeg:
  * `-f lavfi -i color=black:s=16x16:r=5:d=0.2 -f lavfi -i anullsrc=cl=mono
- * -frames:v 1 -shortest -c:v libx264 -profile:v baseline -c:a aac -b:a 8k`. */
-const MKV =
-  'GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAADCxFNm3TAv4TRc77rTbuLU6uEFUmpZlOsgaFNu4tTq4QWVK5rU6yBzE27jFOrhBJUw2dTrIIBvk27jFOrhBxTu2tTrIIC7+wBAAAAAAAAUwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hGgYuHIq17GDD0JATYCETGF2ZldBhExhdmZEiYhAaqAAAAAAABZUrmtA7L+EuO36eq4BAAAAAAAAgdeBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaPVl9NUEVHNC9JU08vQVZDg4EBI+ODhAvrwgDgkLCBELqBEJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAABjoqYBQsAK/+EAFmdCwArZHsBEAAADAAQAAAMAKDxImSABAAVoy4PLIK4BAAAAAAAAU9eBAnPFiAAAAAAAAAACnIEAIrWcg3VuZIiBAIaFQV9BQUNWqoQBRYVVg4ECI+ODhAFFhVXhkZ+BAbWIQOdwAAAAAABiZIEgVe6BAGOihRGIVuUAElTDZ0Ckv4T2DTvEc3POY8CLY8WIAAAAAAAAAAFnyJlFo4dFTkNPREVSRIeMTGF2YyBsaWJ4MjY0Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC4yMDAwMDAwMDAAc3PKY8CLY8WIAAAAAAAAAAJnyJVFo4dFTkNPREVSRIeITGF2YyBhYWNnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjIxMzAwMDAwMAAfQ7Z1QIG/hFZ1u+PngQCjiIIAAIABGCAHo5KBAACAAAAACmWIhA/yYoAAw+6jiIIAFYABGCAHo4iCACqAARggB6OIggBAgAEYIAejiIIAVYABGCAHo4iCAGqAARggB6OIggCAgAEYIAejiIIAlYABGCAHo4iCAKqAARggB6OIggDAgAEYIAccU7trl7+EtffAfLuPs4EAt4r3gQHxggJo8IET'
+ * -frames:v 1 -shortest -c:v libx264 -profile:v baseline -c:a aac -b:a 8k`. The probe never seeks, so only the Info,
+ * Tracks and Cluster are kept in the segment, without tags or indexes. */
+export const MKV_PROBE =
+  'GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAABpBVJqWamv4RoGLhyKtexgw9CQE2AhExhdmZXQYRMYXZmRImIQGqgAAAAAAAWVK5rQOy/hLjt+nquAQAAAAAAAIHXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGj1ZfTVBFRzQvSVNPL0FWQ4OBASPjg4QL68IA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAY6KmAULACv/hABZnQsAK2R7ARAAAAwAEAAADACg8SJkgAQAFaMuDyyCuAQAAAAAAAFPXgQJzxYgAAAAAAAAAApyBACK1nIN1bmSIgQCGhUFfQUFDVqqEAUWFVYOBAiPjg4QBRYVV4ZGfgQG1iEDncAAAAAAAYmSBIFXugQBjooURiFblAB9DtnVAgb+EVnW74+eBAKOIggAAgAEYIAejkoEAAIAAAAAKZYiED/JigADD7qOIggAVgAEYIAejiIIAKoABGCAHo4iCAECAARggB6OIggBVgAEYIAejiIIAaoABGCAHo4iCAICAARggB6OIggCVgAEYIAejiIIAqoABGCAHo4iCAMCAARggBw=='
 
 /** How long a play waits to know: the browser opens it in milliseconds. */
 const PROBE_MS = 1000
@@ -23,8 +24,8 @@ const isChromium = () =>
   ).userAgentData?.brands?.some(({ brand }) => brand === 'Chromium') === true
 
 /** Whether the clip opens, by the browser that is asked. */
-export function opensMkv() {
-  const bytes = Uint8Array.from(atob(MKV), (c) => c.charCodeAt(0))
+export function opensMkv(clip: string) {
+  const bytes = Uint8Array.from(atob(clip), (c) => c.charCodeAt(0))
   const url = URL.createObjectURL(
     new Blob([bytes], { type: 'application/octet-stream' }),
   )
@@ -53,7 +54,7 @@ const late = () =>
  * first to ask, and its answer still counts once it comes. */
 function probedMkv() {
   if (!mkv) {
-    const opening = opensMkv()
+    const opening = opensMkv(MKV_PROBE)
     mkv = Promise.race([opening, late()])
     void opening.then(() => (mkv = opening))
   }

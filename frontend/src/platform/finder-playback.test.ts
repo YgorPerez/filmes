@@ -1,8 +1,9 @@
 import { outsideLog } from '../../test/outside-log'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
+import { forgetKeptLists } from '../../server/kept-list'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, vi, test, onTestFinished } from 'vite-plus/test'
+import { beforeEach, expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
   audioProfile,
@@ -75,6 +76,8 @@ import { fingerprints, uploaded } from '../../test/fingerprints'
 import { join } from 'node:path'
 import { loveHelena } from '../../../packages/engine/test/recommendation/support.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+
+beforeEach(forgetKeptLists)
 
 const downloadItems = async (response: Response) =>
   (
@@ -1503,6 +1506,10 @@ test('what goes wrong on the page of a TV reaches the log by its kind alone (spe
   for (const [body, line] of [
     [{ trouble: 'converter', status: 503 }, 'TV page: converter 503'],
     [
+      { trouble: 'subtitle', reason: 'media_error' },
+      'TV page: subtitle media_error',
+    ],
+    [
       { trouble: 'file_stopped', reason: 'media_stalled' },
       'TV page: file_stopped media_stalled',
     ],
@@ -1949,6 +1956,8 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
     url: 'https://cdn.example/movie.mp4',
     next: 1,
   })
+  // The Casa took the file out of the account.
+  forgetKeptLists()
   // One that says nothing of its device has no history to compare: neither
   // route wins the tie by itself, and a file Real-Debrid does not hold yet
   // goes by the device's own peers (#2567).

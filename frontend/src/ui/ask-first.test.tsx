@@ -603,7 +603,10 @@ it('a film that stopped before the next source took over from its proxy is told 
     currentTime: { writable: true, value: 700 },
     buffered: { value: { length: 0 } },
   })
-  await act(async () => page.player().attach(video))
+  await act(async () => {
+    page.player().attach(video)
+    page.player().recovered()
+  })
   for (let i = 0; i < 10; i++) {
     video.currentTime += 0.5
     await pass(500)

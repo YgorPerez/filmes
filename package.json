@@ -17,6 +17,7 @@
     "db:publish": "node frontend/scripts/db-publish.ts",
     "db:pull": "node frontend/scripts/db-pull.ts",
     "anon:copy": "node frontend/scripts/anon-copy.ts",
+    "opening:times": "node frontend/scripts/opening-times.ts",
     "failures": "node frontend/scripts/failures.ts",
     "failures:routine": "node frontend/scripts/routine/main.ts",
     "finder:release": "node frontend/scripts/finder-release.ts",

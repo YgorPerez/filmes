@@ -107,9 +107,12 @@ export function PartNotOpened({
 export function TitlesNotOpened({
   again,
   clear,
+  preferred = false,
 }: {
   again: () => void
   clear?: () => void
+  /** The TV's focus lands here: what she pressed went away. */
+  preferred?: boolean
 }) {
   return (
     <View className="gap-3">
@@ -117,7 +120,7 @@ export function TitlesNotOpened({
         Não deu para abrir os títulos agora.
       </PartNotOpened>
       <View className="flex-row flex-wrap gap-2">
-        <Choice onPress={again}>
+        <Choice preferred={preferred} onPress={again}>
           <Text className={label}>Tentar de novo</Text>
         </Choice>
         {clear && (

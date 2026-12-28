@@ -433,7 +433,7 @@ test('one service alone reads on while an undo cannot end', async () => {
   await sync(2)
   expect(
     besidesState(kitsu.list(person))
-      .map((one) => one.title.ids.imdb)
+      .map((one) => String(one.title.ids.imdb))
       .toSorted(),
   ).toEqual([FILMS[5]!, FILMS[6]!].toSorted())
   expect(Object.keys(await seen())).toHaveLength(2)

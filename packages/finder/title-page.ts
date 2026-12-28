@@ -7,6 +7,7 @@
 // way.
 
 import type { ShowState } from './show-state.ts'
+import type { TitlePrize, TitleScore } from './prizes.ts'
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
 import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
@@ -21,7 +22,7 @@ import {
   starsAmount,
   starsText,
 } from './stars.ts'
-import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
+import type { TitleSaga } from './sagas.ts'
 import type { TitleCard } from './title-card.ts'
 import { reasonSections, type ReasonSection } from './title-reasons.ts'
 import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
@@ -53,7 +54,8 @@ export type TitleWriteupView = {
   /** The watch's id and target: what its page and a Curtida name. */
   readonly id: string
   readonly target: string
-  readonly person: TitlePerson
+  /** Her Avatar comes only to herself: to anyone else, her initial (#1951). */
+  readonly person: TitlePerson & { readonly avatar?: string }
   /** The day she watched it; `null` for "não lembro". */
   readonly watched: string | null
   /** From 1 to 10. */
@@ -145,10 +147,153 @@ export type WhyLine = {
 export type FichaRow = {
   readonly label: string
   readonly value: string
+  /** People with a filmography, in display order together with unlinked names. */
+  readonly credits?: readonly CastEntry[]
   /** The names of `value`, when there are more of them than the row shows. */
   readonly names?: readonly string[]
-  /** Each country, language or studio, with its page (#3818). */
-  readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
+  /** Each country, language or studio, with its page (#3818), the code of a
+   * country's flag and a studio's logo. */
+  readonly links?: readonly {
+    readonly name: string
+    readonly facet?: Facet
+    readonly code?: string
+    readonly logo?: string
+  }[]
+  /** What it is drawn as (#4524), portraits of `credits` or tiles of `links`;
+   * absent for a row in words. An app from before it reads the words. */
+  readonly look?: 'faces' | 'studios' | 'countries'
+}
+
+/** A name of the title she opens the page of (#4518), and where on the title
+ * it is. */
+export type CreditVisit = {
+  id: string
+  name: string
+  photo?: string
+  /** The row of the Ficha técnica she was on. */
+  role?: string
+}
+
+export const creditTab = (visit: CreditVisit): TitleTab =>
+  visit.role ? 'about' : 'cast'
+
+export const nameStatement = (text: string) => `Você disse: “${text}”`
+
+type NameRole =
+  | 'director'
+  | 'writer'
+  | 'cast'
+  | 'cinematography'
+  | 'producer'
+  | 'originalAuthor'
+  | 'editor'
+  | 'casting'
+  | 'productionDesigner'
+  | 'costumeDesigner'
+  | 'crew'
+  | 'music'
+
+type NameFilm = {
+  readonly id: string
+  readonly kind: 'film' | 'show'
+  readonly anime?: true
+  readonly title: string
+  readonly originalTitle: string | null
+  readonly year: number | null
+  readonly imdbRating: number | null
+  readonly imdbRatingText: string | null
+  readonly votes: number
+  readonly votesText: string
+  readonly billing: number | null
+  readonly viewer: {
+    readonly rating: number | null
+    readonly seen: boolean
+  } | null
+}
+
+type NamePage = {
+  readonly id: string
+  readonly name: string
+  readonly roles: readonly {
+    readonly role: NameRole
+    readonly films: readonly NameFilm[]
+  }[]
+  readonly withPeople: boolean
+  readonly viewer: {
+    readonly person: string
+    readonly links: readonly {
+      readonly role: NameRole
+      readonly factor: number
+    }[]
+    readonly statements: readonly {
+      readonly text: string
+      readonly date: string
+      readonly source: string
+    }[]
+  } | null
+  readonly person: {
+    readonly photo: string | null
+    readonly birthday: string | null
+    readonly placeOfBirth: string | null
+    readonly biography: {
+      readonly text: string
+      readonly language: 'pt' | 'en'
+      readonly more: boolean
+    } | null
+  } | null
+  readonly attributions: readonly {
+    readonly source: string
+    readonly text: string
+  }[]
+}
+
+/** What the name's card draws. */
+interface NameCardShows {
+  readonly revision: 1
+  readonly name: string
+  /** The TMDB photo, or null for the initials. */
+  readonly photo: string | null
+  /** "Direção · 12 filmes"; null when the name has no film. */
+  readonly role: string | null
+  readonly films: ReadonlyArray<{
+    readonly id: string
+    readonly title: string
+    readonly poster: string | null
+  }>
+}
+
+/** The name page's preview: what `linkPreview` takes. */
+export interface NamePreview {
+  readonly path: string
+  readonly title: string
+  readonly description: string
+  readonly card: { readonly path: string; readonly shows: NameCardShows }
+}
+
+/** The web grid keeps all roles. A native page carries the same fields
+ * for its window of titles, with the preview of the whole permitted grid. */
+export type NameRead<Page extends NamePage = NamePage> = {
+  readonly page: Page
+  readonly filters: readonly {
+    readonly label: string
+    readonly selected: boolean
+    readonly next?: string
+  }[]
+  readonly weights: readonly string[]
+  readonly covers: Readonly<Record<string, string | null>>
+  readonly preview: NamePreview
+  readonly total: number
+  readonly size: number
+}
+
+/** What the apps from before the page of a person (#4518) show in a sheet. */
+export type Filmography = Partial<NameRead> & {
+  name: string
+  photo?: string
+  biography?: string
+  titles: readonly TitleCard[]
+  total: number
+  size: number
 }
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
@@ -186,12 +331,14 @@ export type TitleAbout = {
   /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
   readonly ageRating?: string
   readonly backdrop?: string
+  /** Its title as the film draws it (#3959): `film-logo.tsx`. */
+  readonly logo?: string
   /** "81 mil votos" on the IMDb. */
   readonly votes?: string
   readonly imdbUrl: string
   readonly trailer?: string
-  /** It has videos besides the trailer (#3838), which the page reads when she
-   * opens their section. */
+  /** It has videos besides the trailer (#3838), which the page reads when
+   * their section comes near. */
   readonly otherVideos?: true
   readonly animeScores?: AnimeScores
   readonly watchOrder?: readonly {
@@ -203,11 +350,11 @@ export type TitleAbout = {
   readonly animeThemes?: readonly AnimeTheme[]
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
-  /** TMDB has its dates in other countries, which the page reads when she
-   * opens their section. */
+  /** TMDB has its dates in other countries, which the page reads when
+   * their section comes near. */
   readonly foreignReleases?: true
   /** It has other names in other countries (#3815), which the page reads
-   * when she opens their section. */
+   * when their section comes near. */
   readonly otherTitles?: true
   readonly sourceWorks?: readonly string[]
   readonly voices?: readonly { id: string; name: string; character: string }[]
@@ -222,16 +369,23 @@ export type TitleAbout = {
   /** The languages it was made in, `code` as the player asks for one. */
   readonly originalLanguages?: readonly { readonly code?: string }[]
   readonly cast?: readonly CastEntry[]
-  /** A film series or TMDB collection: "Série: …", "Da coleção …". */
+  /** The film series and the TMDB collection it is in, the shortest first
+   * (#4535). */
+  readonly sagas?: readonly TitleSaga[]
+  /** The same without the page's own film, for an app from before #4535:
+   * "Série: …", "Da coleção …". */
   readonly related?: readonly {
     readonly heading: string
     readonly films: readonly TitleCard[]
   }[]
   /** The same work under its other IMDb id (#3377). */
   readonly otherRelease?: { readonly words: string; readonly card: TitleCard }
-  /** "venceu o Oscar de Melhor Filme", "na Criterion Collection". */
+  /** Its prizes and then its lists, and the critics' scores (#4526). */
+  readonly prizes?: readonly TitlePrize[]
+  readonly scores?: readonly TitleScore[]
+  /** The same two in sentences, for an app from before #4526: "indicado à
+   * Palma de Ouro", "93% no Rotten Tomatoes". */
   readonly distinctions?: readonly string[]
-  /** "93% no Rotten Tomatoes". */
   readonly critics?: readonly string[]
 }
 
@@ -323,9 +477,9 @@ export type TitlePage = {
   readonly friends?: FriendsWatchedView
   /** The first few of the Finder's Resenhas; absent with none. */
   readonly writeups?: TitleWriteupsView
-  /** The page has the reviews from Trakt, closed (#3833). */
+  /** The page has the reviews from Trakt (#3833), read as she comes near them. */
   readonly outside?: boolean
-  /** The page has Notícias (#3850), read once she opens it. */
+  /** The page has Notícias (#3850), read as she comes near them. */
   readonly news?: true
   readonly you?: TitleYou
 }
@@ -447,16 +601,13 @@ export const TITLE_PAGE = {
   fewerScores: 'Menos notas',
   watchOrder: 'Ordem para assistir',
   animeThemes: 'Aberturas e encerramentos',
-  rating: (rating: string) => `Classificação: ${rating}`,
   predicted: 'Nota prevista',
-  friends: 'Amigos que viram',
-  friendsAverage: (average: number) =>
-    `Média dos amigos: ${meanStarsLabel(average)}`,
-  friendSaw: FEED_ITEM.watched,
   /** What was written of the title in the Finder (#3832). */
   writeups: {
-    title: 'Resenhas',
+    title: 'Resenhas do Finder',
     all: (total: number) => `Ver todas as ${total.toLocaleString('pt-BR')}`,
+    more: 'Carregar mais',
+    failed: 'Não deu para trazer mais.',
     /** After the author's name: when she watched it. */
     when: ({
       watched,
@@ -470,54 +621,36 @@ export const TITLE_PAGE = {
     /** What a screen reader hears of `open` and `whole`. */
     of: (words: string, name: string) => `${words} de ${name}`,
     open: 'Abrir a Resenha',
-    /** On one longer than its start. */
-    whole: 'Ler a Resenha inteira',
-    /** What the app's page of its comments is about. */
+    /** The name of the sheet with one, and of the app's page of its comments. */
     by: (name: string) => `Resenha de ${name}`,
-    profile: (name: string) => `Ver o Perfil de ${name}`,
   },
   /** The reviews from Trakt (#3833), which it calls comments. */
   outside: {
     title: 'Resenhas do Trakt',
-    /** After the author's name: her rating, if she gave one, and the day. */
-    when: ({ rating, day }: Pick<OutsideReviewView, 'rating' | 'day'>) =>
-      [rating !== null && starsAmount(rating), shortDate(day)]
-        .filter(Boolean)
-        .join(' · '),
-    step: {
-      spoiler: 'Mostrar spoiler',
-      more: 'Ler mais',
-      inline: 'Mostrar spoilers do texto',
-    } satisfies Record<ReviewStep, string>,
+    /** On one with spoilers in its text. */
+    spoilers: 'Mostrar spoilers do texto',
     open: 'Abrir no Trakt',
     translation: {
       make: 'Traduzir',
+      download:
+        'Ao traduzir, o navegador pode baixar o idioma e usar dados móveis.',
       making: 'Preparando a tradução…',
       made: 'Tradução automática',
       original: 'Mostrar original',
       again: 'Mostrar tradução',
       failed: 'A tradução não funcionou.',
-      /** On the phone, where the text goes to that app. */
-      elsewhere: 'Traduzir no Google Tradutor',
-      notOpened: 'Não foi possível abrir o Google Tradutor.',
     },
     /** What a screen reader hears of a button of one review. */
     of: (words: string, author: string) => `${words}: ${author}`,
-    loading: 'Carregando…',
-    none: 'Ninguém escreveu sobre este título no Trakt.',
-    failed: 'As resenhas do Trakt não abriram.',
   },
   spoiler: 'Tem spoiler',
+  showSpoiler: 'Mostrar spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',
   demographic: 'Público',
   voices: 'Vozes',
   animeTags: 'Tags do AniList',
   spoilerTags: 'Tags com spoilers',
-  distinctions: 'Prêmios e listas',
-  critics: 'Crítica',
-  trailer: 'Ver o trailer',
-  imdb: 'Abrir no IMDb',
   /** From the entry shown to the other release, or back to the original (#3377). */
   otherRelease: (other: {
     readonly title: string
@@ -525,29 +658,45 @@ export const TITLE_PAGE = {
     readonly shown: boolean
   }) =>
     `${other.shown ? 'Lançamento original' : 'Outro lançamento'}: ${other.title}${other.year === null ? '' : ` (${other.year})`}`,
+  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
+  similar: EXPLORE_WORDS.similar,
+  /** The ⋯ with the title's rare actions. */
+  more: 'Mais opções',
+  failed: 'Não foi possível salvar. Tente novamente.',
+} as const
+
+/** How long Não vi's Desfazer lasts, as the server holds it. */
+/** What only the app says on the page: apart, so that the site does not load
+ * it. */
+export const APP_TITLE_PAGE = {
+  rating: (rating: string) => `Classificação: ${rating}`,
+  friends: 'Amigos que viram',
+  imdb: 'Abrir no IMDb',
   lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
   listOf: (name: string, films: number) =>
     `de ${name} · ${plural(films, 'título', 'títulos')}`,
   favorites: (total: number) =>
     `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
-  actions: {
-    skipFiller: 'Pular fillers',
-    includeFiller: 'Incluir fillers',
-    want: 'Quero ver',
-    unwant: 'Tirar da minha lista',
-    veto: 'Nunca mais',
-    unveto: (text: string) => `Tirar o Veto “${text}”`,
-  },
-  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
-  similar: EXPLORE_WORDS.similar,
-  /** The ⋯ with the title's rare actions. */
-  more: 'Mais opções',
   /** This phone sends it once there is a connection. */
   pending: 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
-  failed: 'Não foi possível salvar. Tente novamente.',
+  writeups: {
+    profile: (name: string) => `Ver o Perfil de ${name}`,
+  },
+  /** On the phone, where the text goes to that app. */
+  translateElsewhere: 'Traduzir no Google Tradutor',
+  /** On the phone, where the site's page of the title opens over the app. */
+  translateInChrome: 'Tentar traduzir no Chrome',
+  friendsAverage: (average: number) =>
+    `Média dos amigos: ${meanStarsLabel(average)}`,
+  notOpened: {
+    imdb: 'Não foi possível abrir o IMDb.',
+    /** The page of a review from Trakt, or a link of its text. */
+    link: 'Não foi possível abrir o link.',
+    translator: 'Não foi possível abrir o Google Tradutor.',
+    chrome: 'Não foi possível abrir o Chrome.',
+  },
 } as const
 
-/** How long Não vi's Desfazer lasts, as the server holds it. */
 export const UNDO_MS = 10_000
 
 /** A menu exists only for three actions or more (map #2937, D37); fewer are
@@ -618,10 +767,17 @@ export const firstNames = <T>(names: readonly T[]) => ({
 
 export const moreNames = (count: number) => `mais ${count}`
 
+const ACTIONS = {
+  skipFiller: 'Pular fillers',
+  includeFiller: 'Incluir fillers',
+  want: 'Quero ver',
+  unwant: 'Tirar da minha lista',
+  veto: 'Nunca mais',
+  unveto: (text: string) => `Tirar o Veto “${text}”`,
+} as const
+
 export const actionLabel = (action: TitleAction) =>
-  action.kind === 'unveto'
-    ? TITLE_PAGE.actions.unveto(action.text)
-    : TITLE_PAGE.actions[action.kind]
+  action.kind === 'unveto' ? ACTIONS.unveto(action.text) : ACTIONS[action.kind]
 
 /** One key for an action and its undo: pressed, it changes its words and
  * keeps its place and the TV's focus (#2884). */

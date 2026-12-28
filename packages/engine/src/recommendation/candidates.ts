@@ -26,6 +26,7 @@ import {
   ratingPercentile,
 } from '../evidence/ruler.ts'
 import { AccountAccess, ownerOf, Run, cachedRead } from '../runtime/Run.ts'
+import { giveTurn } from '../runtime/RankingTurns.ts'
 import { RestartStore } from '../runtime/RestartStore.ts'
 import { createHash } from 'node:crypto'
 import type { BetRecord } from '../sessions/votes.ts'
@@ -165,7 +166,7 @@ const withEpisodeRuntimes = (
     if (without.length === 0) return rows
     const byShow = new Map<string, number>()
     for (const shows of Arr.chunksOf(without, SHOWS_PER_TURN)) {
-      yield* Effect.yieldNow
+      yield* giveTurn
       const episodes = yield* db.allAlone(
         `SELECT serie_id, duracao_min FROM episodios
          WHERE duracao_min IS NOT NULL

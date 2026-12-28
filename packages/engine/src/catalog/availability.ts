@@ -1654,6 +1654,18 @@ export const watchProviders = (
     }
   })
 
+/** The official trailer of a title on YouTube, alone (#4004): the link its
+ * page shows (`FilmPage.trailer`), or null. Fails `unknown_target` on an id
+ * out of the Catalog. */
+export const filmTrailer = Effect.fnUntraced(function* (film: string) {
+  const known = yield* (yield* Sqlite).read((db) =>
+    db.get('SELECT 1 FROM filmes WHERE id = ?', film),
+  )
+  if (known === undefined)
+    return yield* engineError('unknown_target', `${film} não está no Catálogo`)
+  return { trailer: yield* (yield* Tmdb).trailer(film) }
+})
+
 type WithProviders<F> = F & { readonly watchProviders?: WatchProviders }
 
 /** A Recomendação's films each with where to watch it, when TMDB knows the

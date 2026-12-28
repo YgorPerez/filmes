@@ -11,6 +11,7 @@ const many = (title: string, jobs: string, count: number, from: number) => ({
   title,
   people: Array.from({ length: count }, (_, n) => ({
     key: from + n,
+    id: `tmdb-person-${from + n}`,
     name: `${FIRST[n % 8]} ${LAST[Math.floor(n / 8) % 8]}`,
     ...(n % 3 === 0 && { photo: face }),
     jobs,

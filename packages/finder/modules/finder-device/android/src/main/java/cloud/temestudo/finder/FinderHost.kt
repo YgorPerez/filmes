@@ -12,9 +12,12 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import androidx.core.view.WindowCompat
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.style.BorderRadiusProp
+import com.facebook.react.views.scroll.ReactScrollViewHelper
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.ReactContext
@@ -99,7 +102,7 @@ internal class FinderActivity : ReactActivityLifecycleListener {
             return
         }
         FocusOutline(activity).follow(root)
-        val rail = RailFocus(root)
+        val rail = RailFocus(root, { FinderHost.reactContext(activity)?.emitDeviceEvent("FinderArrow", null) })
         // The rails see a key before the activity, as MainActivity.dispatchKeyEvent did.
         val window = activity.window
         val callback = window.callback
@@ -124,7 +127,12 @@ private fun tellFocus(on: View, key: String) {
     (on.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
 }
 
-internal class RailFocus(private val root: View, private val tell: (View, String) -> Unit = ::tellFocus) {
+internal class RailFocus(
+    private val root: View,
+    /** An arrow went down: what still moves on the page ends (#3958). */
+    private val pressed: () -> Unit,
+    private val tell: (View, String) -> Unit = ::tellFocus,
+) {
     // Keep the row and film across untagged focus guides. React can remount the card
     // while the rail is open, so look it up in the current screen when she returns.
     private var posterKey: String? = null
@@ -134,6 +142,7 @@ internal class RailFocus(private val root: View, private val tell: (View, String
     private var left = WeakReference<View>(null)
     private var keyboardKey = "keyboard/A"
     private var last: View? = null
+    private val slide = RowSlide(root)
 
     init {
         root.viewTreeObserver.addOnGlobalFocusChangeListener(::moved)
@@ -146,7 +155,23 @@ internal class RailFocus(private val root: View, private val tell: (View, String
         }
     }
 
+    /** The last arrow came down again so soon that she is on her way past what is between: `CARD_REST_MS`. */
+    private var held = false
+
+    /** The key itself repeats: quick presses are steps, and each card opens in the spot (#3963). */
+    private var repeats = false
+    private var arrowAt = 0L
+
+    /** The pages around `piece` are where they scroll to, in this frame (#3957). */
+    private fun settle(piece: View?) {
+        generateSequence(piece?.parent) { it.parent }.filterIsInstance<ReactScrollViewHelper.HasFlingAnimator>()
+            .map { it.getFlingAnimator() }.filter { it.isRunning }.forEach { it.end() }
+    }
+
     private fun moved(previous: View?, current: View?) {
+        // Android scrolls to a new focus before it tells of it.
+        if (held) settle(current)
+        slide.stepTo(current, held, repeats)
         // The first poster may have received focus before React set its tag.
         val from = previous?.tag as? String
         if (from?.startsWith("poster/") == true) posterKey = from
@@ -158,6 +183,15 @@ internal class RailFocus(private val root: View, private val tell: (View, String
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.keyCode in ARROWS) {
+            repeats = event.repeatCount > 0
+            held = repeats || event.eventTime - arrowAt < REST_MS
+            arrowAt = event.eventTime
+            settle(root.findFocus())
+            slide.end()
+            if (event.repeatCount == 0) pressed()
+        }
+        if (pastTheCards(event.keyCode)) return true
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
@@ -173,6 +207,25 @@ internal class RailFocus(private val root: View, private val tell: (View, String
             ?: posterKey?.let { root.findViewWithTag<View>(it) }
         if (back?.requestFocus() == true) return true
         return event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && intoThePage()
+    }
+
+    /** An arrow from a card towards one that is not there yet, as a held arrow gets to it before React drew it
+     * (#4180). Android would go to the menu, which only Left from a row's first card opens: the focus waits. */
+    private fun pastTheCards(key: Int): Boolean {
+        val direction = when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            else -> return false
+        }
+        val card = root.findFocus()?.takeIf { (it.tag as? String)?.startsWith("poster/") == true } ?: return false
+        if (direction == View.FOCUS_LEFT && !slide.hasBefore()) return false
+        // The row or the page takes the arrow to its own card first, even one scrolled out of sight.
+        val scroll = generateSequence(card.parent) { it.parent }
+            .firstOrNull { if (direction == View.FOCUS_LEFT) it is HorizontalScrollView else it is ScrollView } as? ViewGroup
+        if (scroll != null && FocusFinder.getInstance().findNextFocus(scroll, card, direction) != null) return false
+        // The menu's focus guide has no tag, and passes the focus on to an item.
+        return generateSequence(card.focusSearch(direction)) { it.parent as? View }.any { it.tag == "menu" || it.inMenu() }
     }
 
     /** To what is nearest to the closed menu: Android looks from the open one's edge, past what it covers (#3552). */
@@ -192,5 +245,7 @@ internal class RailFocus(private val root: View, private val tell: (View, String
     private companion object {
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
+        const val REST_MS = 250
+        val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }

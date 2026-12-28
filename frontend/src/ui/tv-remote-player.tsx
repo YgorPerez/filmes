@@ -44,7 +44,8 @@ import { Icon, InlineIcon } from './ds/icons'
 import Sheet from './ds/sheet-dialog'
 import { TmdbImage } from './ds/tmdb-image'
 import { useSeekDrag } from './seek-drag'
-import { RemotePanel } from './tv-remote-panel'
+import { delayLabel } from '@filmes/finder/subtitle-delay'
+import { RemotePanel, RemoteStepper } from './tv-remote-panel'
 
 export type RemotePlayerProps = {
   tv: string
@@ -324,6 +325,47 @@ const PanelButton = ({
   </button>
 )
 
+function SubtitleSettings({
+  playing,
+  playback,
+}: Pick<RemotePlayerProps, 'playing' | 'playback'>) {
+  const settings = playing.subtitleSettings
+  if (!settings) return null
+  return (
+    <div className="mt-2 flex flex-col items-center gap-2 border-t border-fg/10 pt-4">
+      <p className="text-body-m">Tamanho</p>
+      <RemoteStepper
+        stepper={{
+          value: settings.scale.toLocaleString('pt-BR') + '%',
+          less: '−',
+          more: '+',
+          lessSpoken: 'Diminuir a legenda',
+          moreSpoken: 'Aumentar a legenda',
+        }}
+        step={(by) => playback.command(playing, 'subtitleScale', by)}
+      />
+      <p className="text-body-m">Sincronização</p>
+      <RemoteStepper
+        stepper={{
+          value: delayLabel(settings.delay),
+          less: 'Adiantar',
+          more: 'Atrasar',
+          lessSpoken: 'Adiantar a legenda 0,1 segundo',
+          moreSpoken: 'Atrasar a legenda 0,1 segundo',
+        }}
+        step={(by) => playback.command(playing, 'subtitleDelay', by)}
+      />
+      <Button
+        variant="secondary"
+        onClick={() => playback.command(playing, 'subtitleReset')}
+      >
+        Restaurar padrão
+      </Button>
+      <p className="text-caption text-fg-2">Só nesta reprodução.</p>
+    </div>
+  )
+}
+
 /** The buttons of the panels, and the one that is open: the TV's own or, on
  * an older one, a list of what it plays. */
 function Panels({
@@ -392,6 +434,9 @@ function Panels({
               {label}
             </Button>
           ))}
+          {list?.icon === 'subtitles' && (
+            <SubtitleSettings playing={playing} playback={playback} />
+          )}
         </div>
       </Sheet>
     </>
@@ -495,6 +540,14 @@ function Controls({
     )
   return (
     <>
+      {playing.waiting && (
+        <Button
+          variant="secondary"
+          onClick={() => playback.command(playing, 'cancel')}
+        >
+          Cancelar troca
+        </Button>
+      )}
       {duration > 0 && (
         <Bar
           // Another film ends the drag on the one before.

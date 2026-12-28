@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { posterKey, STATS_PAGE, STATS_ROW } from '@filmes/finder/stats-page'
 import { Button } from './ds/button'
-import { FinderCardSkeleton } from './ds/finder-card'
+import { FinderCardSkeleton } from './ds/finder-card-skeleton'
 import { onDemand, useOnceOpen } from './ds/on-demand'
 import type { AllEntriesProps, AllTitlesProps } from './stats-all-titles'
 import { TitlePoster, useTitles, type StatsSource } from './stats-titles'

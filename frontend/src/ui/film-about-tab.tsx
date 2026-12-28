@@ -11,8 +11,8 @@ import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { useState, type ReactNode } from 'react'
 import {
-  FilmCollectionsAndReviews,
   FilmLinks,
+  FilmPrizes,
   FilmSynopsis,
   FilmViewWatch,
   OtherRelease,
@@ -24,17 +24,20 @@ import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
 import { FilmReleases } from './film-releases'
 import { FilmOtherTitles } from './film-other-titles'
+import { FilmSagas } from './film-sagas'
 import { FilmVideos } from './film-videos'
 import { FilmSocial, FriendsWatched } from './film-social'
 import { OutsideReviews } from './outside-reviews'
 import { TitleNews } from './title-news'
 import { TitleWriteups } from './title-writeups'
 
-// Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
-// `people`), Onde assistir, the friends who watched it, the Finder's Resenhas (#3832), the ones from Trakt (#3833), the Notícias (#3850), the prizes and the critics, the films and the Listas it goes
-// with, the Ficha and the title elsewhere. A phone reads it in this order. From a 56rem column (the page from 900px,
-// never a sheet, #1360) it is two: what she reads at the left, the facts at the right. A visitor has no reasons, so the
-// left goes on until the Ficha.
+// Sobre, on a title's page (#2975), in the order of the spec #4515: the synopsis, why it suits each person (hers, and in
+// a Session each Presente's, `people`), Onde assistir, the videos, the prizes and the critics, the friends who watched
+// it, the Finder's Resenhas (#3832), the ones from Trakt (#3833), the Notícias (#3850), the films and the Listas it goes
+// with, the Ficha, its dates and its names in other countries, and the title elsewhere. A phone reads it in this order.
+// From a 56rem column (the page from 900px, never a sheet, #1360) it is two, which the same order fills one after the
+// other: whether to watch it at the left, who saw it and the facts at the right. A visitor has no reasons, so the left
+// goes on until the Ficha.
 
 const COLUMNS =
   'flex flex-col gap-section @min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-12'
@@ -48,78 +51,106 @@ const namesOf = ({ title, originalTitle, directors, cast }: FilmPage) => [
   ...[...directors, ...cast].map(({ name }) => name),
 ]
 
-export function FilmAboutTab({
-  page,
-  view,
-  people,
+type Views = { page: FilmPage; view: TitlePage | null }
+
+/** The anime it goes with, in the order to watch them (#4218). */
+const WatchOrder = ({
+  film,
+  steps,
 }: {
-  page: FilmPage
-  view: TitlePage | null
-  people?: ReactNode
-}) {
-  const why = hasWhy(page.viewer)
-  const around = (
+  film: string
+  steps: NonNullable<TitlePage['about']['watchOrder']>
+}) => (
+  <section aria-label={TITLE_PAGE.watchOrder} className="flex flex-col gap-2">
+    <h2 className="text-title-m">{TITLE_PAGE.watchOrder}</h2>
+    <ol className="divide-y divide-line">
+      {steps.map(({ card, label, next, simkl }) => (
+        <li key={card.id} className="flex flex-wrap items-center gap-3 py-3">
+          <AppLink
+            href={titlePath(card.id, card.kind ?? 'film')}
+            aria-current={card.id === film ? 'page' : undefined}
+            className={
+              next
+                ? 'text-body-l font-bold text-brand-ink underline'
+                : 'text-body-m underline'
+            }
+          >
+            {label}
+          </AppLink>
+          {simkl && (
+            <AppLink
+              href={simkl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-caption underline"
+            >
+              Simkl
+              <span className="sr-only">
+                {' '}
+                · {card.title} (abre em outra aba)
+              </span>
+            </AppLink>
+          )}
+        </li>
+      ))}
+    </ol>
+  </section>
+)
+
+/** What others say of it, and what it goes with. */
+const Others = ({ page, view }: Views) =>
+  view && (
     <>
-      <FilmViewWatch providers={view?.watch ?? null} />
-      {view?.friends && <FriendsWatched friends={view.friends} />}
-      {view?.about.watchOrder && (
-        <section
-          aria-label={TITLE_PAGE.watchOrder}
-          className="flex flex-col gap-2"
-        >
-          <h2 className="text-title-m">{TITLE_PAGE.watchOrder}</h2>
-          <ol className="divide-y divide-line">
-            {view.about.watchOrder.map(({ card, label, next, simkl }) => (
-              <li
-                key={card.id}
-                className="flex flex-wrap items-center gap-3 py-3"
-              >
-                <AppLink
-                  href={titlePath(card.id, card.kind ?? 'film')}
-                  aria-current={card.id === page.id ? 'page' : undefined}
-                  className={
-                    next
-                      ? 'text-body-l font-bold text-brand-ink underline'
-                      : 'text-body-m underline'
-                  }
-                >
-                  {label}
-                </AppLink>
-                {simkl && (
-                  <AppLink
-                    href={simkl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-caption underline"
-                  >
-                    Simkl
-                    <span className="sr-only">
-                      {' '}
-                      · {card.title} (abre em outra aba)
-                    </span>
-                  </AppLink>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {view?.writeups && (
+      {view.friends && <FriendsWatched friends={view.friends} />}
+      {view.writeups && (
         <TitleWriteups key={view.id} id={view.id} writeups={view.writeups} />
       )}
-      {view?.outside && (
+      {view.outside && (
         <OutsideReviews
           key={`fora-${view.id}`}
           id={view.id}
           names={namesOf(page)}
         />
       )}
-      {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
-      <FilmCollectionsAndReviews page={page} related={view?.about.related} />
-      {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
+      {view.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
+      {view.about.watchOrder && (
+        <WatchOrder film={page.id} steps={view.about.watchOrder} />
+      )}
+      <FilmSagas
+        key={`sagas-${page.id}`}
+        film={page.id}
+        sagas={view.about.sagas}
+      />
+      {view.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>
   )
+
+/** The Ficha, and the title in other countries and elsewhere. */
+const Facts = ({ page, view }: Views) => (
+  <>
+    <FilmViewDetails about={view?.about} details={fichaOf(page)}>
+      {hasCrew(page.details) && <FullCrew film={page.id} />}
+    </FilmViewDetails>
+    {view?.about.foreignReleases && <FilmReleases film={page.id} />}
+    {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
+    {view?.about.animeThemes && <AnimeThemes themes={view.about.animeThemes} />}
+    <FilmLinks
+      film={page.id}
+      kind={page.kind}
+      services={page.viewer?.services}
+    />
+    <OtherRelease page={page} />
+  </>
+)
+
+export function FilmAboutTab({
+  page,
+  view,
+  people,
+}: Views & { people?: ReactNode }) {
+  const why = hasWhy(page.viewer)
   const full = why || !!people
+  const others = <Others page={page} view={view} />
   return (
     <div className="@container">
       <div className={COLUMNS}>
@@ -132,26 +163,16 @@ export function FilmAboutTab({
             <WhyLines viewer={page.viewer!} breakdown={view?.you?.breakdown} />
           )}
           {people}
-          {!full && around}
+          <FilmViewWatch providers={view?.watch ?? null} />
+          {(page.trailer || page.otherVideos) && (
+            <FilmVideos key={page.id} page={page} />
+          )}
+          <FilmPrizes page={page} />
+          {!full && others}
         </div>
         <div className={COLUMN}>
-          {full && around}
-          <FilmViewDetails about={view?.about} details={fichaOf(page)}>
-            {hasCrew(page.details) && <FullCrew film={page.id} />}
-          </FilmViewDetails>
-          {view?.about.foreignReleases && <FilmReleases film={page.id} />}
-          {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
-          {page.otherVideos && <FilmVideos film={page.id} />}
-          {view?.about.animeThemes && (
-            <AnimeThemes themes={view.about.animeThemes} />
-          )}
-          <FilmLinks
-            film={page.id}
-            kind={page.kind}
-            trailer={page.trailer}
-            services={page.viewer?.services}
-          />
-          <OtherRelease page={page} />
+          {full && others}
+          <Facts page={page} view={view} />
         </div>
       </div>
     </div>

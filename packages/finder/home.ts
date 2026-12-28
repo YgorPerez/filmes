@@ -311,7 +311,7 @@ export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
 
 /** The row the hero opened, under a hero that stands still (the site, the
  * phone): its film goes to the row's end, so one poster does not show twice
- * on the first screen (#2947). The TV's hero is the card in focus. */
+ * on the first screen (#2947). The TV has no hero (#3955). */
 export const behindHero = <F>(films: readonly F[]): readonly F[] =>
   films.length > 1 ? [...films.slice(1), films[0]!] : films
 
@@ -356,13 +356,17 @@ export function trailerStart(
   device: TrailerDevice,
 ): 'itself' | 'asked' | 'never' {
   if (!youtubeId(trailer)) return 'never'
-  const held =
+  return trailerAffordable(device) ? 'itself' : 'asked'
+}
+
+/** Whether a trailer may start by itself on this device. */
+export const trailerAffordable = (device: TrailerDevice) =>
+  !(
     device.lowMemory ||
     device.saveData ||
     device.reducedMotion ||
     (device.memory !== undefined && device.memory < TRAILER_MIN_MEMORY_GB)
-  return held ? 'asked' : 'itself'
-}
+  )
 
 /** A refreshed shelf can lose the title or shrink past the old column. */
 export function restoreCard<T extends { id: string }>(
@@ -410,6 +414,35 @@ export function openingTitle<F extends { id: string }>(
   const id = row?.key === at?.row ? at?.id : undefined
   const film = row && restoreCard(row.films, id, at?.index)
   return row && film && { film, row: row.key }
+}
+
+/** Which card of the TV's rows is open (#3955): the one she is on, or what the
+ * page opens on, or none while tonight's Sessão has the focus. */
+export function openTitle<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  on?: { id: string; row: string },
+  opens?: { film: F; row: string },
+) {
+  return shownCard(rows, on) ?? opens
+}
+
+/** Whether a card is the open one. The rows are gone through once for each place
+ * she gets to: every card on the page asks at each step (#4277). */
+export function openCheck<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  last: () => HomeCard | undefined,
+  opens?: { film: F; row: string },
+) {
+  let at: HomeCard | undefined
+  let open = openTitle(rows, at, opens)
+  return (row: string, id: string) => {
+    const now = last()
+    if (now !== at) {
+      at = now
+      open = openTitle(rows, at, opens)
+    }
+    return open?.row === row && open.film.id === id
+  }
 }
 
 /** Whether new rows put the card she is on somewhere else, or took it out. */

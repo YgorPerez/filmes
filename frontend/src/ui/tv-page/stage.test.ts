@@ -82,6 +82,8 @@ function tv(
   }
   const player: Player = {
     heard: () => undefined,
+    height: () => 0,
+    delaySubtitles: () => undefined,
     async open(url, at, film) {
       const reason = film ? undefined : given.opens?.(url)
       Object.assign(video, {
@@ -532,6 +534,30 @@ test('an episode proves it too, after one that was resumed', async () => {
   expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
 })
 
+test('a file with no sound gives way at its place, and the last one plays on', async () => {
+  const { player, video, of, settle, on } = await playing()
+  video.position = 300_000
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-2', position: 300_000 })
+  expect(of('desfecho')).toContainEqual({
+    trouble: 'file_stopped',
+    reason: 'media_silent',
+  })
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(video.url).toBe('file-3')
+  video.position = 400_000
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(video).toMatchObject({
+    url: 'file-3',
+    position: 400_000,
+    playing: true,
+  })
+  expect(on.shown().failure).toBeUndefined()
+})
+
 test('what was resumed, jumped over or broke on the way proves nothing', async () => {
   const resumed = await playing(samsung)
   await reaches(resumed, 950_000)
@@ -916,6 +942,26 @@ test('with "Só estes" it asks once the converter gives nothing (#3940)', async 
 test('without "Só estes" the server is told of no limit', async () => {
   const { of } = await playing()
   expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()
+})
+
+test('a paired TV reports a subtitle load failure without the track address', async () => {
+  const { player, opened, hears, title, of } = tv({
+    site: {
+      legendas: () =>
+        ok({
+          subtitles: [
+            { id: 'a', language: 'pt-BR', url: 'a.vtt', match: 'hash' },
+          ],
+        }),
+    },
+  })
+  player.subtitles = (url, applied) => applied?.(!url)
+  await opened()
+  await hears(title)
+  expect(of('desfecho')).toContainEqual({
+    trouble: 'subtitle',
+    reason: 'media_error',
+  })
 })
 
 test('the subtitle follows the profile: none for a film heard in its language', async () => {

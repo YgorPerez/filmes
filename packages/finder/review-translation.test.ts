@@ -83,9 +83,8 @@ void test('a spoiler is translated apart and stays closed where it was', async (
     async (text) => (text === 'He' ? 'Ele' : translate(text)),
   )
   assert.deepEqual([...asked].sort(), ['He dies.', 'I cried.', 'It ends well.'])
-  assert.equal(made.start, 'Acaba bem. [spoiler] Eu chorei.')
-  const closed = reading(made, 1)
-  assert.equal(closed.next, 'inline')
+  const closed = reading(made, false)
+  assert.equal(closed.locked, true)
   assert.deepEqual(
     closed.blocks[0]?.runs.map(({ text }) => text),
     ['Acaba bem. ', '[spoiler]', ' Eu chorei.'],
@@ -186,13 +185,11 @@ const SENT = review([], {
 })
 
 void test('another app gets the text of the review alone, without what is still closed', () => {
-  const sent = [0, 1, 2].map((taken) => textToSend(SENT, taken))
+  const sent = [false, true].map((opened) => textToSend(SENT, opened))
   assert.deepEqual(sent, [
-    'It ends. [spoiler]\n\nGo home.',
     'It ends. [spoiler]\n\nGo home.',
     'It ends. Badly.\n\nGo home.',
   ])
-  assert.equal(textToSend({ ...SENT, spoiler: true }, 0), '')
 })
 
 void test('a text too long to translate at once is cut at a paragraph, and says so', () => {
@@ -204,8 +201,8 @@ void test('a text too long to translate at once is cut at a paragraph, and says 
         runs: [{ text: line }],
       })),
     })
-  assert.equal(textToSend(long(2), 0), `${line}\n\n${line}`)
-  assert.equal(textToSend(long(3), 0), `${line}\n\n${line}\n\n[…]`)
-  const one = textToSend(review([{ text: 'word '.repeat(2000) }]), 0)
+  assert.equal(textToSend(long(2), false), `${line}\n\n${line}`)
+  assert.equal(textToSend(long(3), false), `${line}\n\n${line}\n\n[…]`)
+  const one = textToSend(review([{ text: 'word '.repeat(2000) }]), false)
   assert.ok(one.length <= 5000 && one.endsWith('word…'))
 })

@@ -54,6 +54,7 @@ import {
   TRAKT_ATTRIBUTION,
   type Attribution,
 } from '../recommendation/attributions.ts'
+import { awaitingToken } from '../runtime/OpeningClock.ts'
 import type { Run } from '../runtime/Run.ts'
 import {
   isMapping,
@@ -1192,10 +1193,12 @@ type Token = string | null | typeof TRAKT_REVOKED
  * `TRAKT_REVOKED` when Trakt refused to refresh it. The app drops a refused
  * grant, so the next ask finds her not connected: ask once per read. */
 const tokenOf = (connection: TraktConnection, person: string) =>
-  Effect.tryPromise({
-    try: (signal): Promise<Token> => connection.accessToken(person, signal),
-    catch: () => null,
-  }).pipe(Effect.orElseSucceed((): Token => null))
+  awaitingToken(
+    Effect.tryPromise({
+      try: (signal): Promise<Token> => connection.accessToken(person, signal),
+      catch: () => null,
+    }),
+  ).pipe(Effect.orElseSucceed((): Token => null))
 
 /** The snapshot with the day of her first one (`since`), which goes with the older files: the Feed tells what the first
  * read brought from what came later (#2960). */
@@ -1282,7 +1285,13 @@ const readTrakt = (
     const joining = input.join ? yield* joiningSnapshot(content) : []
     const writer = yield* DataStore
     return yield* writer.transaction(
-      { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
+      {
+        author: input.author,
+        message: `sync trakt ${person.slug}: ${user}`,
+        // Most reads bring nothing new, and load the same Fatos again. A
+        // title that joins the Catálogo is a change.
+        mayChangeNothing: joining.length === 0,
+      },
       (db) =>
         Effect.andThen(joinTitles(db, joining), () =>
           storeTraktSnapshot(db, person, user, content, showsFailed),

@@ -1582,6 +1582,18 @@ describe('taste', () => {
     })
   })
 
+  test('hiding spoilers can be turned off as well as on', async () => {
+    const fixture = useFixture()
+    const person = 'iara'
+    for (const hideSpoilers of [true, false]) {
+      const profile = { ...DEFAULT_AUDIO_PROFILE, hideSpoilers }
+      const saved = await fixture.ok(audioProfileSet({ person, profile }))
+      expect(saved.new).toBe(true)
+      const read = await fixture.ok(audioProfile({ person }))
+      expect(!!read.profile.hideSpoilers).toBe(hideSpoilers)
+    }
+  })
+
   test('subtitle fallbacks keep their order across older clients and reject duplicate languages', async () => {
     const fixture = useFixture()
     const person = 'iara'

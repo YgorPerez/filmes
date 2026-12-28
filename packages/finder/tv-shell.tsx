@@ -2,27 +2,29 @@
 // app draws them here, not in the router's routes: a route takes some frames
 // to follow the page she is on, and meanwhile showed again the one she left.
 // The menu stays while the pages change, so the remote on it stays too.
+// A page dissolves into the next one (#3958): `page-dissolve.tsx`.
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { AppState, Text, useWindowDimensions, View } from 'react-native'
 import type { ViewNode } from './native-refs'
+import { Dissolve, OnItsWay } from './page-dissolve'
 import { pageFrame, showFrame, type PageFrame } from './page-frame'
+import {
+  gone,
+  nextVisits,
+  NO_VISITS,
+  type Shown,
+  type Visit,
+  type Visits,
+} from './page-visits'
+import { useStill } from './use-still'
 import { RAIL_WIDTH } from './viewport'
-
-type Shown<S> = {
-  /** None for a page on its way, or one that failed: it covers the page she
-   * is on. */
-  path: string | undefined
-  screen: S
-  /** The page starts beside the closed menu; Início runs under it. The open
-   * menu lies over both (#3552). */
-  beside: boolean
-}
 
 type Draw<S> = (screen: S, frame: PageFrame) => ReactNode
 
@@ -63,6 +65,40 @@ function WaitingSpot() {
 
 const room = (beside: boolean) => ({ paddingLeft: beside ? RAIL_WIDTH : 0 })
 
+type Drawn<S> = {
+  visit: Visit<S>
+  draw: Draw<S>
+  nobody: boolean
+  leaving: boolean
+}
+
+/** One visit: her page, and over it what is on its way. */
+function Pages<S>({
+  visit: { page, onItsWay, waits },
+  draw,
+  nobody,
+}: Drawn<S>) {
+  return (
+    <>
+      {page && (
+        <View className="flex-1" style={room(page.beside)}>
+          <Page screen={page.screen} draw={draw} seen={!onItsWay} />
+        </View>
+      )}
+      {onItsWay && (
+        <OnItsWay style={room(onItsWay.beside)} waits={!!waits}>
+          <Page screen={onItsWay.screen} draw={draw} seen={false} />
+          {nobody && <WaitingSpot />}
+        </OnItsWay>
+      )}
+    </>
+  )
+}
+
+/** The page she left is a picture: whatever the app draws, it stays as she
+ * left it. */
+const Kept = memo(Pages, (_, next) => next.leaving) as typeof Pages
+
 export function TvShell<S extends object>({
   path,
   screen,
@@ -84,41 +120,40 @@ export function TvShell<S extends object>({
   hint?: string
 }) {
   const { fontScale } = useWindowDimensions()
-  const now = path === undefined ? undefined : { path, screen, beside }
-  const [kept, keep] = useState(now)
-  if (
-    now &&
-    (now.path !== kept?.path ||
-      now.screen !== kept.screen ||
-      now.beside !== kept.beside)
+  const still = useStill()
+  const [kept, keep] = useState<Visits<S>>(NO_VISITS)
+  const visits = nextVisits(
+    kept,
+    { path, screen, beside },
+    // Under the player nothing moves: she would come back to the page she left.
+    { cut: still || AppState.currentState === 'background', nobody },
   )
-    keep(now)
-  if (nobody && kept) keep(undefined)
-  const page = now ?? kept
+  if (visits !== kept) keep(visits)
+  const { current, leaving } = visits
   return (
     <View className="flex-1">
-      {page && (
-        <View className="flex-1" style={room(page.beside)}>
-          {/* A new font size draws it again: React Native measures again only
-           * the text that changed (#2918). */}
-          <Page
-            key={page.path + ' ' + fontScale}
-            screen={page.screen}
-            draw={draw}
-            seen={!!now}
-          />
-        </View>
-      )}
-      {!now && (
-        <View
-          testID="on-its-way"
-          style={[StyleSheet.absoluteFill, room(beside)]}
-          className="z-10 bg-canvas"
-        >
-          <Page screen={screen} draw={draw} seen={false} />
-          {nobody && <WaitingSpot />}
-        </View>
-      )}
+      <View className="flex-1">
+        {[current, leaving].map(
+          (visit) =>
+            visit && (
+              // A new font size draws it again: React Native measures again
+              // only the text that changed (#2918).
+              <Dissolve
+                key={visit.id + ' ' + fontScale}
+                leaving={visit === leaving}
+                over={!!leaving?.page}
+                gone={() => keep((now) => gone(now, visit.id))}
+              >
+                <Kept
+                  visit={visit}
+                  draw={draw}
+                  nobody={nobody}
+                  leaving={visit === leaving}
+                />
+              </Dissolve>
+            ),
+        )}
+      </View>
       {menu}
       {offline && (
         // The pages keep that much free at their top: over it, the line takes

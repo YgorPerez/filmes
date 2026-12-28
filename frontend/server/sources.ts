@@ -50,13 +50,21 @@ const answers = new Map<string, { expires: number; streams: Stream[] }>()
 type Search = { listing: Promise<Stream[]>; began: number }
 const pending = new Map<string, Search>()
 const resting = new Map<string, number>()
+/** How long a title goes on without an addon that took long to fail for it,
+ * while another one answered (#4616): asked again at once, it takes as long. */
+const FAILED_MS = 2 * 60_000
+const failedLate = new Map<string, { until: number; error: unknown }>()
 
 /** Forgets every cached answer and throttle: for tests. */
 export function forgetAddonAnswers() {
   answers.clear()
   pending.clear()
   resting.clear()
+  failedLate.clear()
 }
+
+const isKept = (addon: Addon, media: Media) =>
+  (answers.get(addon.name + ' ' + resource(media))?.expires ?? 0) > Date.now()
 
 /** Whether the addon asked for a pause. */
 const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
@@ -77,6 +85,8 @@ async function ask(
   media: Media,
   signal: AbortSignal,
   refresh: boolean,
+  /** Another addon's answer is here. */
+  others: boolean,
 ) {
   const now = Date.now()
   if (rests(addon)) throw new AddonFailure('addon_throttled')
@@ -90,7 +100,10 @@ async function ask(
   const search = (until: AbortSignal) =>
     timed('addon-' + addon.name, () => listStreams(addon, media, until, ref))
   const running = pending.get(ref)
-  if (!running) return search(signal)
+  if (!running) {
+    if (others && !refresh) throwLateFailure(ref)
+    return search(signal)
+  }
   const ahead = now - running.began
   return running.listing.catch((error: unknown) => {
     if (ahead < WORTH_ASKING_MS || rests(addon)) throw error
@@ -122,13 +135,29 @@ async function listStreams(
   try {
     const streams = await listing
     keepAnswer(ref, streams, began + kept)
+    failedLate.delete(ref)
     return streams
   } catch (error) {
     restIfThrottled(addon, error, began)
+    if (error instanceof AddonFailure) keepFailure(ref, error, began)
     throw error
   } finally {
     if (pending.get(ref)?.listing === listing) pending.delete(ref)
   }
+}
+
+function throwLateFailure(ref: string) {
+  const failed = failedLate.get(ref)
+  if (failed && failed.until > Date.now()) throw failed.error
+}
+
+function keepFailure(ref: string, error: AddonFailure, began: number) {
+  const now = Date.now()
+  if (now - began < WORTH_ASKING_MS) return
+  for (const [one, { until }] of failedLate)
+    if (until <= now) failedLate.delete(one)
+  if (failedLate.size < 500)
+    failedLate.set(ref, { until: now + FAILED_MS, error })
 }
 
 function keepAnswer(ref: string, streams: Stream[], expires: number) {
@@ -214,6 +243,11 @@ function listing(replies: Replies) {
   )
 }
 
+/** How long a search waits for a file as good as can be. After it, one that
+ * plays what she asked for ends the wait for the addons still to answer
+ * (#4616): they took over ten seconds of some plays. */
+export const PATIENCE_MS = 3000
+
 /** The addons' streams once they are `enough`, else once every addon
  * answered (#3239), with how many are still `waiting`. Those go on by
  * themselves, and a later request finds their answers. Only every addon
@@ -223,25 +257,30 @@ export async function discoverUntil(
   signal: AbortSignal,
   from: readonly Addon[] = listed,
   refresh = false,
-  enough?: (streams: Stream[]) => boolean,
+  enough?: (streams: Stream[], late: boolean) => boolean,
 ) {
   const replies: Replies = from.map(() => undefined)
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   let over = false
+  let late = false
+  const look = () => {
+    if (!enough || over || !waiting()) return
+    const streams = listing(replies)
+    if (!enough(streams, late)) return
+    over = true
+    early.resolve({ streams, waiting: waiting() })
+  }
+  const others = from.some((addon) => isKept(addon, media))
   const answered = Promise.all(
     from.map(async (addon, i) => {
-      const work = ask(addon, media, signal, refresh)
+      const work = ask(addon, media, signal, refresh, others)
       const [reply] = await Promise.allSettled([work])
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
       // Answers already here come in together.
       await turn()
-      if (over || !waiting()) return
-      const streams = listing(replies)
-      if (!enough(streams)) return
-      over = true
-      early.resolve({ streams, waiting: waiting() })
+      look()
     }),
   ).then(() => {
     const streams = listing(replies)
@@ -251,7 +290,17 @@ export async function discoverUntil(
   })
   // No title is warmed until the last addon answers (#3605).
   const every = asSearch(() => answered)
-  const found = await Promise.race([early.promise, every])
+  const patience = setTimeout(() => {
+    late = true
+    try {
+      look()
+    } catch {
+      // An addon failed as none should: `every` fails with it.
+    }
+  }, PATIENCE_MS)
+  const found = await Promise.race([early.promise, every]).finally(() =>
+    clearTimeout(patience),
+  )
   over = true
   rememberListing(media.film, found.streams)
   return found
@@ -844,11 +893,29 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
       !s.heard &&
       askedLanguages(ranking) !== undefined
     ) &&
-    // A debrid may have ready what another addon still lists.
-    (isDirect(s)
-      ? !ranking.debrid
-      : s.selfSufficient === true || playsHere(s, ranking))
+    playsWithout(s, ranking)
   )
+}
+
+/** Whether it plays on the device with nothing from the addons still to
+ * answer: a debrid may have ready what another one still lists. */
+const playsWithout = (s: Ranked, ranking: Ranking) =>
+  isDirect(s)
+    ? !ranking.debrid
+    : s.selfSufficient === true || playsHere(s, ranking)
+
+/** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
+ * at the exact quality she picked for this play it may be in another language,
+ * and with no quality picked 720p will do. Better ones that come later join the
+ * list. */
+export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
+  const { exactQuality, pickedQuality, anyAudio } = ranking
+  if (exactQuality !== undefined && anyAudio)
+    return (
+      !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
+    )
+  const least = pickedQuality ? limit : Math.min(720, limit)
+  return goodEnough(s, ranking, least)
 }
 
 /** The height that is all she asked for. */

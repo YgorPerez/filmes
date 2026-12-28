@@ -23,6 +23,8 @@ export const FILM_DETAILS = {
     productionDesigner: 'Direção de arte',
     costumeDesigner: 'Figurino',
   } satisfies Record<keyof FilmCrew, string>,
+  /** The portraits over the list, for a screen reader. */
+  faces: 'Equipe principal',
   cast: 'Elenco',
   tags: 'Tags',
   ageRating: 'Classificação',
@@ -44,6 +46,17 @@ export const foreignRatingPrefix = 'Classificação de outro país: '
 export const CREW_ROLES = Object.keys(FILM_DETAILS.crew) as ReadonlyArray<
   keyof FilmCrew
 >
+
+/** The roles the title page shows as portraits (#4524); the others stay in
+ * its list. */
+export const FACE_ROLES = [
+  'director',
+  'writer',
+  'music',
+] as const satisfies ReadonlyArray<keyof FilmCrew>
+
+export const isFaceRole = (role: keyof FilmCrew) =>
+  FACE_ROLES.some((face) => face === role)
 
 /** Whether the Ficha names anyone of the crew: then "Ver toda a equipe" is
  * under it (#3814). */

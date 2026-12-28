@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { backStep, leavesWithCasa } from './back.ts'
+import { backStep, dismissCredit, leavesWithCasa } from './back.ts'
 
 const home = { kind: 'shelf' }
 
@@ -403,4 +403,17 @@ void test('Back from a show keeps the exact broadcast and selected calendar peri
     step: 'show',
     to: { ...home, search, film: undefined },
   })
+})
+
+void test('the page of a person goes back to the title that opened it, and a title of hers to it (#4518)', () => {
+  const credit = { id: 'Q1', name: 'Helena' }
+  const title = { ...home, film: { id: 'tt1', credit }, from: home }
+  const person = { kind: 'name', id: 'Q1', back: title }
+  assert.deepEqual(backStep(person, true), { step: 'show', to: title })
+  const opened = { ...home, film: { id: 'tt2' }, from: person }
+  assert.deepEqual(backStep(opened, true), { step: 'show', to: person })
+  // The place among her names is only for that return.
+  const back = dismissCredit(title)
+  assert.equal(back.film.credit, undefined)
+  assert.equal(dismissCredit(back), back)
 })

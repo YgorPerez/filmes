@@ -5,7 +5,7 @@ import {
   NameReader,
 } from '../catalog/title-names.ts'
 import type { Recommendation, VotingRetry } from '../recommendation/ranking.ts'
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import { readCollection } from '../households/collection-file.ts'
 import { requestedHousehold } from '../households/households.ts'
 import { groupLimit, stricterRating } from '../households/child-limit.ts'
@@ -31,6 +31,7 @@ import {
   OpeningTv,
   recommendationFields,
   requestOwners,
+  keptConstraints,
   sessionContext,
   type SessionRecommendation,
   type SessionRef,
@@ -108,7 +109,18 @@ import {
   requestCount,
 } from '../recommendation/recommend.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { AccountAccess, Owner, sharedRead, Run } from '../runtime/Run.ts'
+import {
+  listCame,
+  openingStage,
+  timedOpening,
+} from '../runtime/OpeningClock.ts'
+import {
+  AccountAccess,
+  Owner,
+  ResultCache,
+  Run,
+  sharedRead,
+} from '../runtime/Run.ts'
 import { recordBetMarks, yesFromEveryVoter } from './votes.ts'
 import { syncSession } from './facts.ts'
 import { sessionOwner } from './feedback.ts'
@@ -994,7 +1006,13 @@ const rankingOf = (
         reused = found
       }),
     )
-    return { ranked, reused: reused as ReusedSession | undefined }
+    return {
+      ranked,
+      reused: reused as ReusedSession | undefined,
+      // With the names they learnt from the list: a request that takes this
+      // one, prepared, never evaluates its own (#4544).
+      kept: keptConstraints(asked),
+    }
   })
 
 /** The Recomendação of `given` before anything is written: the request as
@@ -1009,9 +1027,15 @@ const rankInSession = (
   retry?: VotingRetry,
 ) =>
   Effect.gen(function* () {
-    const { household, request } = yield* householdRequest(given)
+    const { household, request } = yield* openingStage(
+      'request',
+      householdRequest(given),
+    )
     const requested = yield* requestCount(request)
-    const { keep, session } = yield* checkSessionRequest(request)
+    const { keep, session } = yield* openingStage(
+      'request',
+      checkSessionRequest(request),
+    )
     if (dry && session !== undefined)
       return yield* engineError(
         'invalid_usage',
@@ -1020,19 +1044,22 @@ const rankInSession = (
     const { today } = yield* Run
     const synced =
       session === undefined && !dry
-        ? yield* syncedTrakt(request.attendees ?? [])
+        ? yield* openingStage('trakt', syncedTrakt(request.attendees ?? []))
         : []
-    const ask = yield* sessionRequest(
-      request,
-      session,
-      keep,
-      expectedVersion,
-      today,
+    const ask = yield* openingStage(
+      'request',
+      sessionRequest(request, session, keep, expectedVersion, today),
     )
     const count = ask.asking.count ?? requested
-    const ranking = rankingOf(ask, household?.slug, count, session, retry)
+    const ranking = Effect.andThen(
+      listCame('computed'),
+      openingStage(
+        'candidates',
+        rankingOf(ask, household?.slug, count, session, retry),
+      ),
+    )
     // The Session's file is of everyone in it, so it has the default names.
-    const { ranked, reused } = yield* rankOnce(session, request, ranking).pipe(
+    const made = yield* rankOnce(session, request, ranking, dry).pipe(
       Effect.provideService(NameReader, DEFAULT_TITLE_NAMES),
     )
     return {
@@ -1042,8 +1069,7 @@ const rankInSession = (
       session,
       synced,
       count,
-      ranked,
-      reused,
+      ...made,
     }
   })
 
@@ -1064,18 +1090,45 @@ export const retryDeck = Effect.fnUntraced(function* (
   return ranked.votingDeck ?? []
 })
 
-/** A new Session shares its read with an identical one in flight; a redo
- * does not, nor an open from a paired TV, whose device id goes in the new
+/** `ranking` in the one place there is for a preparation (#4542), or refused
+ * while another computes: a queue would hold the thread for longer. */
+const inPreparingPlace = <A, E, R>(ranking: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const { preparing } = yield* ResultCache
+    const ranked = yield* preparing.withPermitsIfAvailable(1)(ranking)
+    return Option.isSome(ranked)
+      ? ranked.value
+      : yield* engineError(
+          'rate_limited',
+          'outra Recomendação já está sendo preparada',
+        )
+  })
+
+/** `ranking`, a preparation when it is `dry` and one somebody waits for when
+ * it is not. A new Session shares its read with an identical one in flight; a
+ * redo does not, nor an open from a paired TV, whose device id goes in the new
  * file (#1810). */
 const rankOnce = <A, E, R>(
   session: string | undefined,
   request: RecommendSessionRequest,
   ranking: Effect.Effect<A, E, R>,
+  dry: boolean,
 ) =>
   Effect.gen(function* () {
+    const { turns } = yield* ResultCache
+    const preparation = dry ? turns.preparation() : undefined
+    const inTurn = preparation
+      ? inPreparingPlace(preparation.run(ranking))
+      : turns.awaited(ranking)
     return session === undefined && !(yield* OpeningTv)
-      ? yield* sharedRead('openSession', request, ranking)
-      : yield* ranking
+      ? yield* openingStage(
+          'sharing',
+          sharedRead('openSession', request, inTurn, {
+            taken: listCame,
+            joined: preparation?.hurry,
+          }),
+        )
+      : yield* inTurn
   })
 
 /** The warnings of reading the Presentes' Trakt, and their other connected
@@ -1133,13 +1186,13 @@ const recommendInSession = (
       session,
       synced,
       asking,
-      asked,
       regenerate,
       warnings,
       nominations,
       count,
       ranked: rankedWithRelaxed,
       reused,
+      kept,
     } = yield* rankInSession(given, expectedVersion, false)
     const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
@@ -1152,7 +1205,7 @@ const recommendInSession = (
     const context = sessionContext(
       asking.request || null,
       recommendation.moods,
-      asked,
+      kept,
       asking.kind,
       recommendation.panel,
       recommendation.settings,
@@ -1183,20 +1236,30 @@ const recommendInSession = (
     }
   })
 
-export const recommendSession = (request: RecommendSessionRequest) =>
-  Effect.andThen(seeAttendeeOptions, recommendInSession(request))
+export const recommendSession = (request: RecommendSessionRequest) => {
+  const recommended = Effect.andThen(
+    seeAttendeeOptions,
+    recommendInSession(request),
+  )
+  return request.session ? recommended : timedOpening('open', recommended)
+}
 
 /** The Recomendação `recommendSession` would open for `request`, computed
  * now and written nowhere (#1583): no Session file, no Convite, no Trakt
  * read. The open that follows with the same request on the same data takes
  * this list (or waits for it, if it is still being computed) instead of
- * computing another. Only a new Session is prepared. */
+ * computing another. Only a new Session is prepared, and only one is
+ * computed at a time: another is `rate_limited` (#4542). One that joins an
+ * equal request, or finds its list kept, computes nothing and passes. */
 export const prepareSession = (request: RecommendSessionRequest) =>
-  Effect.andThen(
-    seeAttendeeOptions,
-    Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
-      films: ranked.films.length,
-    })),
+  timedOpening(
+    'prepare',
+    Effect.andThen(
+      seeAttendeeOptions,
+      Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
+        films: ranked.films.length,
+      })),
+    ),
   )
 
 /** The number of the Session's current version. */

@@ -14,6 +14,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.imagepipeline.cache.MemoryCacheParams
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.modules.fresco.FrescoModule
 import com.facebook.react.shell.MainPackageConfig
@@ -57,6 +58,11 @@ internal object VideoCache {
     private fun artworkBudget(context: Context) =
         minOf(64 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 5)
 
+    /** The TV's pictures in memory. By default Fresco has room for 32 MB there and keeps no new one once those on
+     * the page fill it, as Início's posters do: the wide picture on screen was decoded again on the next step, and
+     * the open card blinked dark (#4180). All of the page fits in this, and three wide pictures (1280x720) she left. */
+    internal val tvPictures = MemoryCacheParams((96 * MB).toInt(), 256, (12 * MB).toInt(), Int.MAX_VALUE, Int.MAX_VALUE)
+
     fun images(context: Context): MainPackageConfig {
         val bytes = artworkBudget(context)
         val disk = DiskCacheConfig.newBuilder(context)
@@ -65,8 +71,9 @@ internal object VideoCache {
             .setMaxCacheSizeOnVeryLowDiskSpace(bytes / 4)
             .build()
         val config = FrescoModule.getDefaultConfigBuilder(BridgeReactContext(context))
-            .setMainDiskCacheConfig(disk).setDiskCacheEnabled(bytes > 0).build()
-        return MainPackageConfig(config)
+            .setMainDiskCacheConfig(disk).setDiskCacheEnabled(bytes > 0)
+        if (context.isTelevision()) config.setBitmapMemoryCacheParamsSupplier { tvPictures }
+        return MainPackageConfig(config.build())
     }
 
     @Synchronized fun clear(context: Context) {

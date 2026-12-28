@@ -4,6 +4,7 @@ import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { readSimilarThemes, readSimilarTitles } from '#/content/film-page'
+import { isCrawler } from '#/content/crawler'
 import { homeSends } from './last-shelves'
 import { usePageClient } from './page-client'
 
@@ -26,13 +27,9 @@ export const similarThemesQuery = (id: string, person: string | undefined) =>
     queryFn: (): Promise<SimilarThemeRow[]> => readSimilarThemes({ data: id }),
   })
 
-/** A search engine that runs the page's code, by its user agent; the others
- * never get to the read. */
-const CRAWLER = /bot[/-]|crawler|spider|slurp|Google-InspectionTool/i
-
 /** Whether who opened the page may have use for the tab. */
 export const wantsSimilar = (loggedIn: boolean, userAgent: string): boolean =>
-  loggedIn || !CRAWLER.test(userAgent)
+  loggedIn || !isCrawler(userAgent)
 
 /** How long a page that never rests makes her wait for the tab. */
 const LONGEST_WAIT_MS = 2000

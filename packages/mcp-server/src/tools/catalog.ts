@@ -353,7 +353,7 @@ export const filmDetailsTool = defineTool({
     '`title`, `year`, `runtime` ("1h44"), `countries`, `originalLanguages`, `studios`, `distributors`, ' +
     '`crew` (director, writer, originalAuthor, cinematography, editor, music, producer, casting, productionDesigner, costumeDesigner), ' +
     '`cast` (até 10, na ordem dos créditos), ' +
-    '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags` e `backdrop`; ' +
+    '`ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `tags`, `backdrop` e `logo` (o título desenhado do filme, em português ou inglês; null sem ele); ' +
     'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
     'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +

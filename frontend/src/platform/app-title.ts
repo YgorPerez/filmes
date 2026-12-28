@@ -1,5 +1,6 @@
 import {
   filmPage,
+  filmTrailer,
   personRate,
   personSeenOf,
   ratePart,
@@ -20,6 +21,7 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { noticeOf, runFilmAction } from './film-action'
+import { filmographyFor } from './name-page'
 import { fullCrewView } from './full-crew'
 import { strings } from './is-object'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
@@ -29,7 +31,7 @@ import { outsideReviewViews } from './outside-reviews'
 import { similarCards, similarThemeCards } from './similar-titles'
 import { newsOf } from './title-news'
 import {
-  foreignReleases,
+  releasesEverywhere,
   personalShowProgress,
   readShowPartsView,
   titlePage,
@@ -47,16 +49,19 @@ import { makeUnseenSends } from './unsee'
 
 /** A request of the app for one profile and one title. */
 type Asked = {
-  readonly attendees?: readonly string[]
   readonly person: string
   readonly film: string
+  readonly attendees?: readonly string[]
+  roleFilter?: string
+  credit?: string
+  offset?: number
 }
 
 const FILM = /^tt\d+$/
 
 /** The profile and the title of `body`, or null when it holds neither. */
 export function askedOf(body: Record<string, unknown>): Asked | null {
-  const { person, film, attendees } = body
+  const { person, film, attendees, credit, offset } = body
   if (
     typeof person !== 'string' ||
     typeof film !== 'string' ||
@@ -68,20 +73,34 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
     (!strings(attendees) || !attendees.includes(person))
   )
     return null
-  return { person, film, attendees }
+  const asked = { person, film, attendees }
+  if (body.part !== 'filmography') return asked
+  if (typeof credit !== 'string' || !/^(Q|tmdb-person-)\d{1,12}$/.test(credit))
+    return asked
+  return {
+    ...asked,
+    roleFilter:
+      typeof body.roleFilter === 'string' ? body.roleFilter : undefined,
+    credit,
+    offset:
+      typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0
+        ? offset
+        : 0,
+  }
 }
 
 /** What `read` gives of the title through the TV's grant, or why the grant
  * failed. */
-async function granted<T>(
+export async function granted<T>(
   engine: Engine,
   token: string,
-  person: string | readonly string[],
+  person: string,
   read: (allowed: Allowed) => Promise<T>,
+  attendees?: readonly string[],
 ): Promise<T | Outcome<never>> {
   let refused: Outcome<never> | null = null
   const page = await read(async (ids) => {
-    const kept = await engine.run(tvTitles(token, person, ids))
+    const kept = await engine.run(tvTitles(token, person, ids, attendees))
     if (kept.exitCode === 0) return kept.output
     refused ??= kept
     return []
@@ -96,13 +115,17 @@ const pageFor = (
   { person, film, attendees }: Asked,
   log: Log,
 ) =>
-  granted(engine, token, attendees ?? person, (allowed) =>
-    titlePage(engine, film, person, { log, allowed, attendees }),
+  granted(
+    engine,
+    token,
+    person,
+    (allowed) => titlePage(engine, film, person, { log, allowed, attendees }),
+    attendees,
   )
 
 /** What `granted` read as the app hears it; `refused` says why the grant
  * failed, as the other TV reads do. */
-function pageReply<T extends object>(
+export function pageReply<T extends object>(
   page: T | 'unknown' | null | Outcome<never>,
   refused: (outcome: Outcome<never>) => Response,
   done?: (page: T) => unknown,
@@ -129,8 +152,28 @@ async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'trailer'` (#4004): the title's trailer alone, or
+ * null, for the card of the TV's Início she rests on. */
+async function appTrailer(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) => {
+    if (!(await allowed([film])).includes(film)) return 'unknown'
+    const outcome = await engine.run(filmTrailer(film))
+    if (outcome.exitCode === 0) return outcome.output
+    if (outcome.output.error.code === 'unknown_target') return 'unknown'
+    log(outcome)
+    return null
+  })
+  return pageReply(found, refused)
+}
+
 /** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
- * the app asks for when the section opens. */
+ * the app asks for when their section comes near. */
 async function appOutsideReviews(
   engine: Engine,
   token: string,
@@ -145,7 +188,7 @@ async function appOutsideReviews(
 }
 
 /** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
- * phone asks for once the section opens. */
+ * app asks for as she comes near the section. */
 async function appNews(
   engine: Engine,
   token: string,
@@ -157,6 +200,36 @@ async function appNews(
     newsOf(engine, film, person, { log, allowed }),
   )
   return pageReply(found, refused, (news) => ({ news }))
+}
+
+/** Filter before counting or requesting posters. */
+async function appFilmography(
+  engine: Engine,
+  token: string,
+  { person, film, credit, attendees, roleFilter, offset = 0 }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  if (!credit) return missing()
+  const result = await granted(
+    engine,
+    token,
+    person,
+    async (allowed) => {
+      if (!(await allowed([film])).includes(film)) return 'unknown'
+      return filmographyFor(
+        engine,
+        credit,
+        person,
+        offset,
+        allowed,
+        log,
+        roleFilter,
+      )
+    },
+    attendees,
+  )
+  return pageReply(result, refused, (filmography) => ({ filmography }))
 }
 
 /** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
@@ -191,7 +264,7 @@ async function appSimilarThemes(
 }
 
 /** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
- * which the app asks for when she opens the section. */
+ * which the app asks for when their section comes near. */
 async function appOtherVideos(
   engine: Engine,
   token: string,
@@ -207,25 +280,30 @@ async function appOtherVideos(
   return pageReply(found, refused, (videos) => ({ videos }))
 }
 
-/** `titulo` with `part: 'releases'` (#3812): when the film opens out of
- * Brazil, which the app asks for when she opens the section. */
-async function appForeignReleases(
+/** `titulo` with `part: 'dates'` (#4516): when the film opens in every
+ * country, which the app asks for when their section comes near. With `abroad`,
+ * `part: 'releases'` (#3812): an app from before then lists all it gets as
+ * other countries, so Brazil's stay out. */
+async function appReleases(
   engine: Engine,
   token: string,
   { person, film }: Asked,
   log: Log,
   refused: (outcome: Outcome<never>) => Response,
+  abroad = false,
 ) {
   const found = await granted(engine, token, person, async (allowed) =>
     (await allowed([film])).includes(film)
-      ? foreignReleases(engine, film, log)
+      ? releasesEverywhere(engine, film, log)
       : 'unknown',
   )
-  return pageReply(found, refused, (releases) => ({ releases }))
+  return pageReply(found, refused, (releases) => ({
+    releases: abroad ? releases.filter(({ code }) => code !== 'BR') : releases,
+  }))
 }
 
 /** `titulo` with `part: 'titles'` (#3815): its names in other countries,
- * which the app asks for when she opens the section. */
+ * which the app asks for when their section comes near. */
 async function appOtherTitles(
   engine: Engine,
   token: string,
@@ -273,14 +351,21 @@ export function titleRead(part: unknown) {
   switch (part) {
     case 'parts':
       return appTitleParts
+    case 'trailer':
+      return appTrailer
     case 'similar':
       return appSimilarTitles
     case 'themes':
       return appSimilarThemes
+    case 'filmography':
+      return appFilmography
     case 'crew':
       return appTitleCrew
+    case 'dates':
+      return appReleases
     case 'releases':
-      return appForeignReleases
+      return (...asked: Parameters<typeof appSimilarTitles>) =>
+        appReleases(...asked, true)
     case 'titles':
       return appOtherTitles
     case 'videos':

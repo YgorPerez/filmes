@@ -1116,7 +1116,7 @@ test.each([
       expect(
         besidesState(service.list(person))
           .map((item) => (item.change === 'rated' ? item.rating : item.change))
-          .toSorted(),
+          .toSorted((a, b) => String(a).localeCompare(String(b))),
       ).toEqual(
         sent === 'unrated'
           ? // A Nota given in the Finder also makes the film seen.

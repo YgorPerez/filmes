@@ -183,6 +183,7 @@ void test('Explore is kept while writes and a next history page go through', asy
     reveal: 'tt4',
   })
   await pages.request('titulo', { person: 'ana', film: 'tt3' })
+  await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'trailer' })
   // Not the Guardian's headlines (#3850): nobody may keep them for a day.
   await pages.request('titulo', { person: 'ana', film: 'tt3', part: 'news' })
   // Nor the reviews from Trakt (#3833).
@@ -1000,4 +1001,30 @@ await test('shared title pages always recheck current spoiler preferences', () =
     }),
     undefined,
   )
+})
+
+void test('a child joining the chooser cannot reuse the titles of a person read alone (#4518)', async () => {
+  const store = memoryStore()
+  let left = 0
+  const pages = savedPages(
+    async (_, body) => ({
+      page: null,
+      films: body?.attendees ? [] : [{ id: 'tt18', title: 'Tarde' }],
+      total: body?.attendees ? left : 1,
+      next: null,
+    }),
+    store,
+  )
+  const client = finderClient(pages.request)
+  const alone = { person: 'bruno', name: 'Q1' }
+  const group = { ...alone, attendees: ['bruno', 'teo'] }
+  assert.equal((await client.namePage(alone)).total, 1)
+  assert.equal((await client.namePage(group)).total, 0)
+  assert.equal(
+    [...store.pages.keys()].filter((key) => pageOf(key, 'teo')).length,
+    1,
+  )
+  // A new limit of the group applies to a page she has just opened.
+  left = 2
+  assert.equal((await client.namePage(group)).total, 2)
 })

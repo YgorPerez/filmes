@@ -1,3 +1,6 @@
+import { reportFailure } from '@filmes/finder/failure-report'
+import { directionOf } from '@filmes/finder/outside-reviews'
+import { withHeart, writeupCard } from '@filmes/finder/review-card'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
 import type {
   TitleWriteupsPage,
@@ -9,20 +12,22 @@ import {
   withPage,
   type WriteupsRead,
 } from '@filmes/finder/writeup-pages'
-import { excerpt } from '@filmes/finder/excerpt'
-import { reportFailure } from '@filmes/finder/failure-report'
-import { useEffect, useRef, useState } from 'react'
+import { personColors } from '@filmes/engine/person-colors'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { readTitleWriteups } from '#/content/title-writeups'
 import { watchPagePath } from '#/content/person-action'
-import { shortDate } from './dates'
+import { Avatar } from './ds/avatar'
 import { AppLink } from './ds/button'
-import { Answers, LoadMoreFoot, Said } from './feed'
-import { FEED, REACTIONS } from './social-labels'
+import { StarRow } from './ds/star-row'
+import { Answers, LoadMoreFoot, type OnHeart } from './feed'
+import { SECTION_IDS } from './film-sections'
+import { ReviewSection } from './review-section'
+import { FEED } from './social-labels'
 
-// Resenhas (#3832, spec #3810), on the page of a film and of a series, for whoever opens it: what was written of it in
-// the Finder, under the rule of the Resenhas tab (`titleWriteups`). The first few come with the page; the rest, a page
-// at a time, when asked. Each has its author, the day, her Nota, the start of the text (folded with a Spoiler), the
-// Curtida and the way to its own page. With none, no section.
+// Resenhas do Finder (#3832, spec #3810), on the page of a film and of a series, for whoever opens it: what was written
+// of it in the Finder, under the rule of the Resenhas tab (`titleWriteups`). The first few come with the page, as a rail
+// of cards (#4536), and each opens whole in a sheet, with the Curtida and the way to its own page. "Ver tudo" has all of
+// them, a page at a time. With none, no section.
 
 /** A page of the title's Resenhas after `cursor`; null when it failed. */
 export type LoadWriteups = (
@@ -35,6 +40,8 @@ const readPage: LoadWriteups = (id, cursor) =>
 
 const LINK =
   'inline-flex min-h-11 items-center text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+
+const WORDS = TITLE_PAGE.writeups
 
 /** The Resenhas in sight, and the way to the ones after them. */
 function useWriteups(id: string, first: TitleWriteupsView, load: LoadWriteups) {
@@ -53,8 +60,12 @@ function useWriteups(id: string, first: TitleWriteupsView, load: LoadWriteups) {
       setStatus('failed')
     }
   }
-  return { ...shown, status, more }
+  return { ...shown, total: first.total, status, more }
 }
+
+/** The hearts she gave or took here, by target: the page read again brings
+ * them counted. */
+type Hearts = Readonly<Record<string, boolean>>
 
 export function TitleWriteups({
   id,
@@ -66,13 +77,42 @@ export function TitleWriteups({
   writeups: TitleWriteupsView
   load?: LoadWriteups
 }) {
-  const { items, hasMore, opened, status, more } = useWriteups(
-    id,
-    writeups,
-    load,
+  const read = useWriteups(id, writeups, load)
+  const [hearts, setHearts] = useState<Hearts>({})
+  const onHeart: OnHeart = (target, hearted) =>
+    setHearts((now) => ({ ...now, [target]: hearted }))
+  const { items, total } = writeups
+  const hers = { hearts, onHeart }
+  return (
+    <ReviewSection
+      id={SECTION_IDS.writeups}
+      words={WORDS}
+      query={{ queryKey: ['resenhas', id], initialData: items }}
+      // The page is read again after a heart.
+      items={items}
+      sheet={
+        total > items.length
+          ? () => <AllWriteups read={read} {...hers} />
+          : undefined
+      }
+      view={(item) => ({
+        id: item.target,
+        review: writeupCard(item),
+        face: <Face person={item.person} />,
+      })}
+    >
+      {(item) => (
+        <div className="pb-4">
+          <Writeup item={item} {...hers} />
+        </div>
+      )}
+    </ReviewSection>
   )
-  // The button leaves with the last page: the focus goes on to the first
-  // Resenha it brought.
+}
+
+/** The way to focus the first Resenha that a press brings, once it is there:
+ * the button leaves with the last page. */
+function useBroughtFocus(items: readonly TitleWriteupView[]) {
   const list = useRef<HTMLUListElement>(null)
   const [focusOn, setFocusOn] = useState<number>()
   const focused = useRef<number>(undefined)
@@ -84,13 +124,40 @@ export function TitleWriteups({
       ?.querySelector<HTMLElement>('a[href]')
       ?.focus()
   }, [items, focusOn])
-  const { title, all } = TITLE_PAGE.writeups
+  return { list, focusNext: () => setFocusOn(items.length) }
+}
+
+/** All of them, in the sheet of "Ver tudo", which asks for the ones the page
+ * did not bring. A Spoiler has a lock of its own here. */
+function AllWriteups({
+  read: { items, hasMore, opened, total, status, more },
+  hearts,
+  onHeart,
+}: {
+  read: ReturnType<typeof useWriteups>
+  hearts: Hearts
+  onHeart: OnHeart
+}) {
+  const start = useEffectEvent(() => {
+    if (!opened && status !== 'loading') void more()
+  })
+  useEffect(() => start(), [])
+  const { list, focusNext } = useBroughtFocus(items)
   return (
-    <section id="resenhas" aria-label={title} className="flex flex-col gap-2">
-      <h2 className="text-title-m">{title}</h2>
+    <div className="flex flex-col gap-3 pb-4">
       <ul ref={list} className="flex flex-col">
         {items.map((item) => (
-          <Writeup key={item.target} item={item} />
+          <li
+            key={item.target}
+            className="border-t border-line py-4 first:border-t-0 first:pt-0"
+          >
+            <Writeup
+              item={item}
+              hearts={hearts}
+              onHeart={onHeart}
+              covered={item.spoiler}
+            />
+          </li>
         ))}
       </ul>
       {hasMore && (
@@ -101,68 +168,119 @@ export function TitleWriteups({
             failed: status === 'failed',
           }}
           words={{
-            more: opened ? FEED.more : all(writeups.total),
+            more: opened ? WORDS.more : WORDS.all(total),
             loading: FEED.loading,
-            failed: FEED.failed,
+            failed: WORDS.failed,
           }}
           onMore={() => {
-            setFocusOn(items.length)
+            focusNext()
             void more()
           }}
         />
       )}
-    </section>
+    </div>
   )
 }
 
-function Writeup({ item }: { item: TitleWriteupView }) {
-  const { person, counts, hidden } = item
+const Face = ({ person }: { person: TitleWriteupView['person'] }) => (
+  <Avatar
+    bar
+    person={{
+      name: person.name,
+      initial: person.name.slice(0, 1).toUpperCase(),
+      color: personColors([person.handle]).get(person.handle) ?? 1,
+      ...(person.avatar && { id: person.avatar }),
+    }}
+  />
+)
+
+/** Who wrote it, the way to her Perfil, and the day. */
+const Author = ({
+  person,
+  day,
+}: Pick<TitleWriteupView, 'person'> & { day: string }) => (
+  <div className="flex items-center gap-2.5">
+    <span aria-hidden="true" className="flex shrink-0">
+      <Face person={person} />
+    </span>
+    <p className="min-w-0 text-caption text-fg-2">
+      <AppLink
+        href={`/u/${encodeURIComponent(person.handle)}`}
+        className={`${LINK} min-w-11 text-control-m`}
+      >
+        {person.name}
+      </AppLink>{' '}
+      <span className="tabular-nums">{day}</span>
+    </p>
+  </div>
+)
+
+/** What she wrote, or the button that opens it when it is a covered
+ * Spoiler. */
+function Words({ text, covered }: { text: string; covered: boolean }) {
+  const [uncovered, uncover] = useState(false)
+  // The button goes with its press: the focus goes on to what it opened.
+  const place = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (uncovered) place.current?.focus()
+  }, [uncovered])
+  return covered && !uncovered ? (
+    <button
+      type="button"
+      className={`${LINK} cursor-pointer self-start text-body-m underline`}
+      onClick={() => uncover(true)}
+    >
+      {TITLE_PAGE.showSpoiler}
+    </button>
+  ) : (
+    <p
+      ref={place}
+      tabIndex={-1}
+      dir={directionOf(text)}
+      className="max-w-[65ch] text-body-m text-pretty break-words whitespace-pre-line outline-none"
+    >
+      {text}
+    </p>
+  )
+}
+
+/** A whole one, in a sheet. */
+function Writeup({
+  item,
+  hearts,
+  onHeart,
+  covered = false,
+}: {
+  item: TitleWriteupView
+  hearts: Hearts
+  onHeart: OnHeart
+  /** A Spoiler that no tap opened yet. */
+  covered?: boolean
+}) {
+  const { person, rating, target } = item
+  const { day, notice } = writeupCard(item)
   const href = watchPagePath(person.handle, item)
-  // Her heart, given here: the page read again brings it counted.
-  const [given, setGiven] = useState<boolean>()
-  const before = counts.hearted
-  const now =
-    before === undefined || given === undefined
-      ? counts
-      : {
-          ...counts,
-          hearted: given,
-          hearts: counts.hearts + Number(given) - Number(before),
-        }
-  const { of, whole, open, when } = TITLE_PAGE.writeups
-  const words = excerpt(item.text) === item.text ? open : whole
   return (
-    <li className="flex flex-col gap-1 border-t border-line py-3">
-      {hidden && (
-        <p className="text-caption text-fg-2">
-          {REACTIONS.hidden(shortDate(hidden.on), hidden.reason)}
-        </p>
-      )}
-      <p className="text-caption text-fg-2">
-        <AppLink
-          href={`/u/${encodeURIComponent(person.handle)}`}
-          className={`${LINK} text-control-m`}
-        >
-          {person.name}
-        </AppLink>{' '}
-        <span className="tabular-nums">{when(item)}</span>
-      </p>
-      <Said rating={item.rating} text={item.text} spoiler={item.spoiler} />
+    <article className="flex flex-col gap-2">
+      {notice && <p className="text-caption text-fg-2">{notice}</p>}
+      <Author person={person} day={day} />
+      {rating !== null && <StarRow rating={rating} />}
+      <Words text={item.text} covered={covered} />
       <div className="flex flex-wrap items-center gap-x-4">
         <Answers
-          item={{ counts: now, target: item.target }}
+          item={{ counts: withHeart(item.counts, hearts[target]), target }}
           href={href}
           back={href}
-          onHeart={(_, hearted) => setGiven(hearted)}
+          onHeart={onHeart}
         />
         <AppLink
           href={href}
-          aria-label={of(words, person.name)}
+          aria-label={WORDS.of(WORDS.open, person.name)}
           className={`${LINK} text-control-s`}
         >
-          {words}
+          {WORDS.open}
         </AppLink>
       </div>
-    </li>
+    </article>
   )
 }

@@ -4,6 +4,8 @@ import {
   outcomeAttempt,
   playbackContext,
   playTimer,
+  SLOW_START_MS,
+  slowStartMs,
 } from './playback-outcome.ts'
 
 void test('the device says only a coarse class and network type', () => {
@@ -143,4 +145,14 @@ void test('a play whose autoplay the browser refuses ends when the player is rea
   })
   now = 60_000
   assert.equal(timer.end('firstFrame'), undefined)
+})
+
+void test('slowStartMs reports only firstFrame or left past 8,000 ms, never fast starts or failures', () => {
+  assert.equal(SLOW_START_MS, 8_000)
+  assert.equal(slowStartMs('firstFrame', { firstFrame: 8_000 }), undefined)
+  assert.equal(slowStartMs('firstFrame', { firstFrame: 8_001 }), 8_001)
+  assert.equal(slowStartMs('left', { left: 8_000 }), undefined)
+  assert.equal(slowStartMs('left', { left: 12_500 }), 12_500)
+  assert.equal(slowStartMs('failed', { failed: 15_000 }), undefined)
+  assert.equal(slowStartMs('awaitingTap', { awaitingTap: 15_000 }), undefined)
 })

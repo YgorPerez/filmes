@@ -88,11 +88,11 @@ internal class PlayWatch(
     /** The tracks in play changed, by her hand or by the player's. */
     fun tracks(tracks: Tracks) {
         if (tracks.groups.isEmpty()) return
-        val audio = selected(tracks, C.TRACK_TYPE_AUDIO)
+        val audio = selected(tracks, C.TRACK_TYPE_AUDIO) ?: "off"
         val text = selected(tracks, C.TRACK_TYPE_TEXT) ?: "off"
-        if (spoken != null && audio != spoken) note("track", "audio", "language" to (audio ?: "off"))
+        if (spoken != null && audio != spoken) note("track", "audio", "language" to audio)
         if (written != null && text != written) note("track", "subtitle", "language" to text)
-        spoken = audio ?: "off"
+        spoken = audio
         written = text
     }
 
@@ -108,10 +108,23 @@ internal class PlayWatch(
         if (!player.isPlaying) return
         if (before != C.TIME_UNSET && at > before) playedMs += minOf(at - before, 1_000)
         if (playedMs <= ENOUGH_MS) return
-        if (!silenceTold && !playback.sounded) failed("media_silent", null)
+        if (!silenceTold && !playback.sounded) {
+            noteAudio(player.currentTracks)
+            failed("media_silent", null)
+        }
         silenceTold = true
         if (!tracksRead) readTracks(player.currentTracks)
         tracksRead = true
+    }
+
+    /** What a report of silence says of the file: the audio that is on, and each one it has. */
+    private fun noteAudio(tracks: Tracks) {
+        note("track", "audio", "language" to (selected(tracks, C.TRACK_TYPE_AUDIO) ?: "off"))
+        tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group -> (0 until group.length).map { group to it } }
+            .take(MOST_TRACKS).forEach { (group, at) ->
+                note("track", if (group.isTrackSupported(at)) "in_file" else "in_file_unsupported",
+                    "language" to (group.getTrackFormat(at).language ?: "und"))
+            }
     }
 
     private fun readTracks(tracks: Tracks) {
@@ -152,7 +165,7 @@ internal class PlayWatch(
         /** Between where a seek was to land and where it did. */
         const val FAR_MS = 5_000L
         const val ENOUGH_MS = 2_000L
-        /** Audio tracks of the file that a report of the wrong one names. */
+        /** Audio tracks of the file that a report of the wrong one, or of silence, names. */
         const val MOST_TRACKS = 8
     }
 }

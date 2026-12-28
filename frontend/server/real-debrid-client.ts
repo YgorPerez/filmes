@@ -19,6 +19,7 @@ import {
 } from './debrid-client'
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
+import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
 import { outsideFailed, successful } from './outside-failure'
 import { statedLanguage } from './matroska-tracks'
@@ -409,7 +410,7 @@ const UNREACHED = 'account/transport'
 
 /** The torrents the account already downloaded: Real-Debrid answers them at
  * once, and a play opens its file from them (#3390), so all of them count.
- * Nothing is known when the list does not come: the play goes on without it. */
+ * Undefined when the list does not come: the play goes on without it. */
 async function downloadedTorrents(key: string, signal: AbortSignal) {
   const began = Date.now()
   try {
@@ -425,7 +426,7 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
     if (error instanceof DebridFailure) throw error
     if (signal.aborted) listCutShort(began, signal)
     else listUnread(error)
-    return new Map<string, string>()
+    return undefined
   }
 }
 /** A play that was left or had no time for the list says nothing of the
@@ -510,31 +511,45 @@ async function remove(
   }
 }
 
+const accountOf = (key: string) =>
+  createHash('sha256').update(key).digest('hex')
+
+/** What the account holds, from the list kept of it (#4616). */
+async function heldTorrents(key: string, signal: AbortSignal, alone?: boolean) {
+  try {
+    return await keptList(accountOf(key), signal, (until) =>
+      downloadedTorrents(key, until),
+    )
+  } catch (error) {
+    // The add that comes next meets a service out of reach too.
+    const unreached =
+      error instanceof DebridFailure && error.diagnostic === UNREACHED
+    if (alone && unreached) return new Map<string, string>()
+    throw error
+  }
+}
+
 export const realDebrid = (key: string): DebridClient => ({
   service: 'real-debrid',
-  account: createHash('sha256').update(key).digest('hex'),
+  account: accountOf(key),
   kinds: ['torrent'],
   // The check it documents is not usable any more (ADR 0020).
   checksCache: false,
-  held: async (signal, _, alone) => {
-    try {
-      return await downloadedTorrents(key, signal)
-    } catch (error) {
-      // The add that comes next meets a service out of reach too.
-      const unreached =
-        error instanceof DebridFailure && error.diagnostic === UNREACHED
-      if (alone && unreached) return new Map()
-      throw error
-    }
-  },
+  held: (signal, _, alone) => heldTorrents(key, signal, alone),
   contents: (signal) => accountContents(key, signal),
   find: (hash, signal) => torrentOf(key, hash, signal),
   add: (source, signal) => addMagnet(key, source, signal),
   state: (id, signal) => torrentState(key, id, signal),
-  ready: (id, source, signal, options) =>
-    whenReady(key, id, source, signal, options),
+  ready: async (id, source, signal, options) => {
+    const file = await whenReady(key, id, source, signal, options)
+    entryReady(accountOf(key), source.hash, id)
+    return file
+  },
   open: (file, signal) => unrestrict(key, file, signal),
-  remove: (entry, signal) => remove(key, entry, signal),
+  remove: async (entry, signal) => {
+    await remove(key, entry, signal)
+    if (entry.kind === 'torrents') entryLeft(accountOf(key), entry.id)
+  },
   converted: (download, signal) => convertedFile(key, download, signal),
   tracks: (download, signal) => listedTracks(key, download, signal),
 })

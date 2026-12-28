@@ -177,7 +177,8 @@ data class CuePlacement(val bottomFraction: Float, val topLine: Float?, val larg
                     .setSize(Cue.DIMEN_UNSET).clearWindowColor().setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
                 if (topLine != null) text.setLine(topLine + row++ * .07f, Cue.LINE_TYPE_FRACTION)
                     .setLineAnchor(Cue.ANCHOR_TYPE_START)
-                else text.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).setLineAnchor(Cue.ANCHOR_TYPE_END)
+                // Media3 clamps an explicit anchor to the picture after wrapping. Bottom padding alone clips tall cues.
+                else text.setLine(1f - bottomFraction, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END)
                 text.build()
             }
         }

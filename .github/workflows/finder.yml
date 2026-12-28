@@ -4,6 +4,7 @@ name: Finder client
     paths:
       - 'packages/finder/**'
       # The site's files the app's tests compare it with.
+      - 'frontend/public/flags/**'
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
       - 'frontend/src/ui/ds/tokens.css'
@@ -17,6 +18,7 @@ name: Finder client
     paths:
       - 'packages/finder/**'
       # The site's files the app's tests compare it with.
+      - 'frontend/public/flags/**'
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
       - 'frontend/src/ui/ds/tokens.css'
@@ -244,6 +246,7 @@ jobs:
         if: steps.green.outputs.cache-hit != 'true'
         env:
           GRADLE_OPTS: *gradle-opts
+          KOTLIN_TIMING_FILE: kotlin-timing.json
         run: node .github/scripts/run-tests.ts kotlin --base "$TEST_BASE" --out settled/kotlin.json
       - uses: actions/cache/save@v4
         if: steps.green.outputs.cache-hit != 'true'
@@ -257,6 +260,17 @@ jobs:
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
+      # Keep timing out of settled-*, whose JSON files are lists of failures.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.green.outputs.cache-hit != 'true' }}
+        with:
+          name: kotlin-timing
+          path: |
+            kotlin-timing.json
+            packages/finder/android/build/reports/profile/
+          if-no-files-found: warn
+          retention-days: 7
+
   flaky-issues:
     needs: [client, android, kotlin]
     if: >-

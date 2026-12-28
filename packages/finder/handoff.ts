@@ -530,6 +530,7 @@ export function playbackDetails({
   runtimeMinutes,
   imdbRating,
   backdrop,
+  logo,
 }: Film) {
   return {
     ...(anime && { anime }),
@@ -541,5 +542,6 @@ export function playbackDetails({
     runtimeMinutes,
     imdbRating,
     backdrop,
+    logo,
   }
 }

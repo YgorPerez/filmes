@@ -29,7 +29,8 @@ export type BackScreen = {
   entering?: boolean
   film?: unknown
   fromSession?: unknown
-  /** What opened this title: a Histórico (#2885), or another title (#2978). */
+  /** What opened this title: a Histórico (#2885), or another title (#2978);
+   * and the person's page that opened O que assistir? (#4518). */
   from?: unknown
   /** The title whose theme opened this Explorar (#3842). */
   exploredFrom?: unknown
@@ -159,13 +160,16 @@ function nextStep<S extends BackScreen>(
       return screen.back ? show(screen.back) : { step: 'launch' }
     case 'session':
     case 'ask':
-      return show(screen.list ?? screen.back)
+      return show(screen.list ?? screen.from ?? screen.back)
     // The page of a studio, a country or a language (#3818), over the title
     // that opened it.
     case 'facet':
       return screen.search?.editing
         ? show({ ...screen, search: outOfFilters(screen.search) })
         : show(screen.back)
+    // And of a person (#4518).
+    case 'name':
+      return show(screen.back)
     case 'shelf':
       return shelfStep(screen)
     default:
@@ -233,4 +237,13 @@ export function filterLevel(search: Search): FilterNavigation {
   return search.facet === undefined
     ? { level: 'facets' }
     : { level: 'facet', facet: search.facet }
+}
+
+/** Which name of the title she left by (#4518) is only for the return from it. */
+export function dismissCredit<
+  S extends { film?: { id: string; credit?: unknown } },
+>(screen: S) {
+  return screen.film?.credit
+    ? { ...screen, film: { ...screen.film, credit: undefined } }
+    : screen
 }

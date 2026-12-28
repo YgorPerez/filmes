@@ -1,8 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { tvHeadlines } from './news-headlines.ts'
 import { finderClient } from './client.ts'
 import {
   actionKeys,
+  creditTab,
   titleTabs,
   showAction,
   seasonFor,
@@ -17,7 +19,12 @@ import {
   moreNames,
   themeFilters,
 } from './title-page.ts'
-import { splitReasons } from './title-reasons.ts'
+import {
+  drawnPicture,
+  reasonLabel,
+  splitReasons,
+  type ReasonPicture,
+} from './title-reasons.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
 import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
@@ -177,6 +184,36 @@ await test('Parecidos are read under titulo, and a server from before them has n
   assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
 })
 
+await test("a card's trailer is asked once per profile and title, whatever the answer (#4004)", async () => {
+  const asked: unknown[] = []
+  let answer = async (): Promise<unknown> => ({ trailer: 'https://youtu.be/a' })
+  const client = finderClient((path, body) => {
+    asked.push([path, body])
+    return answer()
+  })
+  const both = [
+    client.cardTrailer('ana', 'tt1'),
+    client.cardTrailer('ana', 'tt1'),
+  ]
+  assert.deepEqual(await Promise.all(both), [
+    'https://youtu.be/a',
+    'https://youtu.be/a',
+  ])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'ana', film: 'tt1', part: 'trailer' }],
+  ])
+  // Teo's limit is his own: Ana's answer is not his.
+  answer = () => Promise.reject(new Error('refused'))
+  assert.equal(await client.cardTrailer('teo', 'tt1'), undefined)
+  assert.equal(await client.cardTrailer('teo', 'tt1'), undefined)
+  answer = async () => ({ trailer: null })
+  assert.equal(await client.cardTrailer('ana', 'tt2'), undefined)
+  // A server from before it answers with the page.
+  answer = async () => ({ id: 'tt3', about: {} })
+  assert.equal(await client.cardTrailer('ana', 'tt3'), undefined)
+  assert.equal(asked.length, 4)
+})
+
 await test('the app asks for the whole crew under titulo, and a server from before it fails the read', async () => {
   const crew = [
     {
@@ -230,6 +267,20 @@ await test('Notícias are read under titulo, and a server from before them has n
     url: 'https://www.theguardian.com/film/2026/invented-1',
   }
   const asked: unknown[] = []
+  const unsupported = [
+    'https://www.theguardian.com.example.org/article',
+    'https://www.theguardian.com@elsewhere.org/article',
+    'http://www.theguardian.com/film',
+    'https://www.theguardian.com/../conta',
+    headline.url + '?src=x',
+    headline.url + '#comments',
+    headline.url + '%20',
+  ].map((url) => ({ ...headline, url }))
+  const valid = { ...headline, url: headline.url + '_A/' }
+  assert.deepEqual(tvHeadlines([headline, ...unsupported, valid]), [
+    headline,
+    valid,
+  ])
   let answer: unknown = { news: [headline] }
   const client = finderClient(async (path, body) => {
     asked.push([path, body])
@@ -371,6 +422,7 @@ await test('her reasons are in sections by side, and a page from before #3825 gi
     },
     {
       title: 'Por que você pode não gostar',
+      against: true,
       lines: [{ text: 'Você deu 3 a Névoa (2011)' }],
     },
   ])
@@ -382,6 +434,45 @@ await test('her reasons are in sections by side, and a page from before #3825 gi
   assert.deepEqual(reasonsOn({ ...old, reasons: [] }), [])
 })
 
+await test('a card draws a face, else the titles she rated, else the icon of where it comes from', () => {
+  const cais = { id: 'tt1', title: 'Cais (2010)' }
+  const nevoa = { id: 'tt2', title: 'Névoa (2011)' }
+  const person = {
+    kind: 'person' as const,
+    person: 'Q1',
+    titles: [cais, nevoa],
+  }
+  const drawn = (broken: readonly string[], picture?: ReasonPicture) => {
+    const { face, titles, icon } = drawnPicture(picture, broken)
+    return face ?? (titles.length > 0 ? titles.map(({ id }) => id) : icon)
+  }
+  assert.equal(drawn([], person), 'Q1')
+  assert.deepEqual(drawn(['Q1'], person), ['tt1', 'tt2'])
+  assert.deepEqual(drawn(['Q1', 'tt1'], person), ['tt2'])
+  assert.equal(drawn(['Q1', 'tt1', 'tt2'], person), 'you')
+  assert.equal(drawn([], { kind: 'people' }), 'people')
+  assert.equal(drawn(['tt1'], { kind: 'titles', titles: [cais] }), 'film')
+  assert.equal(drawn([]), 'film')
+})
+
+await test('a card says the titles of its posters that its sentence does not name', () => {
+  const titles = [
+    { id: 'tt1', title: 'Cais (2010)' },
+    { id: 'tt2', title: 'Névoa (2011)' },
+  ]
+  const text = 'Você deu nota a 6 filmes da série Faróis: média 8,9.'
+  assert.equal(
+    reasonLabel({ text }, { titles }),
+    `${text} Entre eles, Cais (2010) e Névoa (2011).`,
+  )
+  assert.equal(reasonLabel({ text }, { titles: [] }), text)
+  const named = 'Você deu 9 a Cais (2010), também com Rita Lobo.'
+  assert.equal(
+    reasonLabel({ text: named }, { titles: titles.slice(0, 1) }),
+    named,
+  )
+})
+
 await test('three reasons are in sight and the others wait', () => {
   const lines = ['a', 'b', 'c', 'd', 'e'].map((text) => ({ text }))
   assert.deepEqual(splitReasons(lines), {
@@ -389,4 +480,10 @@ await test('three reasons are in sight and the others wait', () => {
     rest: lines.slice(3),
   })
   assert.deepEqual(splitReasons(lines.slice(0, 3)).rest, [])
+})
+
+await test('back from a name, the title opens where the name is', () => {
+  const helena = { id: 'Q1', name: 'Helena' }
+  assert.equal(creditTab({ ...helena, role: 'Direção' }), 'about')
+  assert.equal(creditTab(helena), 'cast')
 })

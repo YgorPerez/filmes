@@ -5,7 +5,7 @@ import { publicAnime } from '../sources/public-anime.ts'
 import { Effect } from 'effect'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
-import type { FilmPage } from './film-page.ts'
+import type { FilmPage, FilmPageViewer } from './film-page.ts'
 import { titleKindOf, titleKindSql } from './title-kind.ts'
 import { type SecondTitle, secondOf, titlesSql } from './title.ts'
 
@@ -148,7 +148,9 @@ function followSequence(steps: WatchStep[], sequence: Sequence[]) {
 }
 
 export const watchOrderOf = Effect.fnUntraced(function* (
-  page: Pick<FilmPage, 'id' | 'series' | 'viewer'>,
+  page: Pick<FilmPage, 'id' | 'series'> & {
+    readonly viewer: Pick<FilmPageViewer, 'person'> | null
+  },
 ) {
   const override = orders.find((order) =>
     order.some(({ id }) => id === page.id),
