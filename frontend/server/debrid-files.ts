@@ -722,18 +722,25 @@ export async function openToLook(
   signal: AbortSignal,
 ): Promise<Opened> {
   const added: Entry[] = []
+  /** The turn to look at the torrent, while it is this one's. */
+  let end: (() => void) | undefined
+  /** The next look at the torrent begins once what this added is gone: it would
+   * take the entry for the Casa's, and find no file chosen in it. */
   async function remove(entries: Entry[]) {
     const time = AbortSignal.timeout(CLEANUP_MS)
-    // The next look at the torrent begins once this is over.
-    const end = await turnToCheck(client, source, time).catch(() => undefined)
+    // Past that time it is removed all the same, and `deleteEntry` spares a play.
+    end ??= await turnToCheck(client, source, time).catch(() => undefined)
     await Promise.all(
       entries.map((entry) => removeAdded(client, entry, time, 'search beside')),
     )
     end?.()
+    end = undefined
   }
   const drop = () => {
     const entries = added.splice(0)
-    if (entries.length) void remove(entries)
+    if (entries.length) return void remove(entries)
+    end?.()
+    end = undefined
   }
   const keep = () => {
     for (const entry of added.splice(0)) leaveEntry(entry)
@@ -766,14 +773,10 @@ export async function openToLook(
     })
   }
   async function addedInTurn() {
-    const end = await turnToCheck(client, source, signal)
+    end = await turnToCheck(client, source, signal)
     // Another process looks at it.
     if (!end) throw notListed()
-    try {
-      return await add()
-    } finally {
-      end()
-    }
+    return add()
   }
 
   try {
@@ -795,6 +798,9 @@ export async function openToLook(
     }
     signal.throwIfAborted()
     const linkId = playbackFile({ url: file.link })
+    // From here on the entry has its file: another look at it reads that.
+    end?.()
+    end = undefined
     return { opened: { ...opened, linkId }, keep, drop }
   } catch (error) {
     drop()

@@ -52,11 +52,29 @@ function spending(left: Map<string, number>) {
 
 /** The time of a play, by what is `left` of it, and as much again for the search
  * beside it (#5012), by what is left `beside`: once for each account in the whole
- * play too, and neither spends the other's. */
+ * play too, and neither spends the other's. But what the play waits for is its own
+ * time, whoever reads: the two never add up for one file. */
 export const listTime = (
   left = new Map<string, number>(),
   beside = new Map<string, number>(),
-) => ({ ...spending(left), beside: () => spending(beside) })
+) => ({
+  ...spending(left),
+  beside: () => spending(beside),
+  /** Runs what the play waits for of the search beside it. */
+  async waits(work: Promise<void>) {
+    const before = new Map(beside)
+    const began = Date.now()
+    try {
+      await work
+    } finally {
+      const waited = Date.now() - began
+      for (const [account, rest] of beside) {
+        const read = Math.min((before.get(account) ?? LIST_MS) - rest, waited)
+        left.set(account, Math.max(0, (left.get(account) ?? LIST_MS) - read))
+      }
+    }
+  },
+})
 export type ListTime = ReturnType<typeof listTime>
 
 const MOST_PLAYS = 500

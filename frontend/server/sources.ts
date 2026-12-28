@@ -1033,7 +1033,7 @@ const playsWithout = (s: Ranked, ranking: Ranking) =>
   !lacksDecoder(s, ranking.capabilities) &&
   (isDirect(s)
     ? !ranking.debrid
-    : !refusedNow(s, ranking) &&
+    : !refusedByAll(s, ranking) &&
       (s.selfSufficient === true || playsHere(s, ranking)))
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
@@ -1082,14 +1082,17 @@ function willingKeys(s: Stream, { keys = [] }: Ranking) {
   return { taking, willing: taking.filter((key) => !key.refuses?.(s)) }
 }
 
-/** Whether every key of the Casa that takes the file refused it lately (#5011):
- * it goes after all that may open, and is still tried when nothing else is
- * left. */
-export function refusedNow(s: Ranked, ranking: Ranking) {
-  if (s.route === 'torrent' || isDirect(s)) return false
+/** Whether every key of the Casa that takes the file already refused it. */
+function refusedByAll(s: Stream, ranking: Ranking) {
   const { taking, willing } = willingKeys(s, ranking)
   return taking.length > 0 && !willing.length
 }
+
+/** Whether the play would ask the debrid for a file that all of its keys refused
+ * (#5011): it goes after all that may open, and is still tried when nothing else
+ * is left. The device's own peers bring one all the same. */
+export const refusedNow = (s: Ranked, ranking: Ranking) =>
+  s.route !== 'torrent' && !isDirect(s) && refusedByAll(s, ranking)
 
 /** Whether a key refused the file, and of the others none says it holds it. One
  * of them may still download it, and nobody refused that: it has the turn of any
@@ -1132,6 +1135,7 @@ function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
 function fileArrival(s: Ranked, asked: Ranking) {
   if (!asked.debrid || !debridPlays(s, asked)) return 'later'
   if (refusedNow(s, asked)) return 'refused'
+  if (refusedByAll(s, asked)) return 'later'
   return leftToAnother(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
 }
 

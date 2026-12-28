@@ -650,9 +650,9 @@ function whyPassed(
  * that the play is to open by itself is undefined. Throws `ReconsiderFile` when
  * another one goes first now. */
 async function searched(selected: Candidate, opening: Opening) {
-  const { beside, languages, signal } = opening
+  const { beside, languages, lists, signal } = opening
   if (!beside?.covers(playbackFile(selected))) return undefined
-  await beside.over(signal)
+  await lists.waits(beside.over(signal))
   const found = takeFound(selected, beside, opening)
   if (found) return found
   if (languages.yields(selected))
@@ -676,19 +676,21 @@ function tellFailed(
 }
 
 /** The best file that the search found the service not to have ready, when
- * nothing else is left: the player may wait for that one, as for any it asked
- * for itself. */
+ * nothing else is left: the play asks for that one itself now, and only the
+ * service's word that it prepares it has the player wait (#4669). */
 function leftPreparing(
   { beside, options }: Opening,
   compatible: readonly Candidate[],
 ) {
-  if (!options.step || !beside) return undefined
+  if (!options.step || options.onlyReady || !beside) return undefined
   const isPreparing = (id: string) => {
     const outcome = beside.outcomeOf(id)
     return outcome?.kind === 'failed' && notReady(outcome.error)
   }
   if ([...(options.failedFiles ?? [])].some(isPreparing)) return undefined
-  return compatible.find((file) => isPreparing(playbackFile(file)))
+  const file = compatible.find((one) => isPreparing(playbackFile(one)))
+  if (file) beside.leaves(playbackFile(file))
+  return file
 }
 
 function advanceFile(
@@ -2015,20 +2017,6 @@ const passedOver = (
   }
 }
 
-/** What the play answers when no file is left to open. */
-function withNothingLeft(opening: Opening, compatible: readonly Candidate[]) {
-  const preparing = leftPreparing(opening, compatible)
-  if (preparing)
-    return advanceFile(
-      preparing,
-      'preparing',
-      new Set(opening.options.links),
-      0,
-    )
-  const came = compatible.filter((c) => !opening.languages.missed(c))
-  throw new Tried(came.length, false)
-}
-
 /** Opens the first of `compatible` that plays (`openRanked`). One that turns
  * out to lack her language goes behind, and the rest go on (#3660). */
 async function openInLanguage(
@@ -2048,7 +2036,15 @@ async function openInLanguage(
           !(opening.options.step && failedBeside(opening.beside, c)),
       ),
     )
-    if (!files.length) return withNothingLeft(opening, compatible)
+    if (!files.length) {
+      const preparing = leftPreparing(opening, compatible)
+      if (!preparing) {
+        const came = compatible.filter((c) => !opening.languages.missed(c))
+        throw new Tried(came.length, false)
+      }
+      failed.delete(preparing)
+      continue
+    }
     try {
       const opened = await openRanked(media, opening, files)
       if ('advance' in opened) return opened

@@ -324,6 +324,11 @@ export class SideSearch {
     return this.covers(id) || this.#outcomes.has(id)
   }
 
+  /** The play looks at the file itself from now on. */
+  leaves(id: string) {
+    this.#outcomes.set(id, { kind: 'left' })
+  }
+
   outcomeOf(id: string) {
     return this.#outcomes.get(id)
   }
