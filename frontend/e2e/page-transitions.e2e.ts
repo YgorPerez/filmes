@@ -4,7 +4,7 @@
 import { appendFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { readTrace } from '../scripts/command-timing'
 import {
   transitionAnswer,
@@ -34,6 +34,8 @@ const TABS = {
   you: 'Você',
 } as const
 type Tab = keyof typeof TABS
+/** What the ⋯ of a card opens, and her face on the wide bar. */
+type Menu = 'card' | 'face'
 /** The first heading of each tab's page. */
 const HEADINGS: Record<Tab, string> = {
   ...TABS,
@@ -316,7 +318,7 @@ test(
     using site = await compressedSite(baseURL!)
     const origin = site.origin.replace('127.0.0.1', 'localhost')
 
-    async function launch(by: Input) {
+    async function launch(by: Input, only?: Menu) {
       const context = await browser.newContext({
         ...contextOptions(info.project.use),
         storageState,
@@ -407,6 +409,35 @@ test(
       const visit = (name: string, id: Tab) =>
         command(name, pageOf(id), () => pressTab(id))
 
+      // The menu of a card, or of her face on the wide bar.
+      const menus: Partial<Record<Menu, Locator>> = {
+        card: page.locator('main button[aria-label^="Opções"]').first(),
+        ...(!phone && { face: page.locator('nav button').first() }),
+      }
+      const openMenu = async (name: Menu, turn: string) => {
+        const button = menus[name]!
+        await button.scrollIntoViewIfNeeded()
+        await sleep(REST_MS)
+        const box = await placeOf(button)
+        if (by === 'keyboard') await button.focus()
+        await command(`${name} menu, ${turn}`, { kind: 'menu' }, () =>
+          by === 'keyboard'
+            ? pressKey(page, 'Enter')
+            : pressAt(page, cdp, box, by),
+        )
+      }
+      // On an Início just opened, before any other page brought its files (#4693).
+      if (only) {
+        await openMenu(only, 'new Início')
+        appendFileSync(
+          out,
+          lines
+            .map((line) => JSON.stringify({ ...line, first: false }) + '\n')
+            .join(''),
+        )
+        return context.close()
+      }
+
       // Each tab, new and then seen.
       for (const id of [
         'explore',
@@ -432,22 +463,9 @@ test(
       }
       await page.evaluate(() => scrollTo(0, 0))
 
-      // The menu of a card, or of her face on the wide bar.
-      const menus = {
-        card: page.locator('main button[aria-label^="Opções"]').first(),
-        ...(!phone && { face: page.locator('nav button').first() }),
-      }
-      for (const [name, button] of Object.entries(menus))
+      for (const name of Object.keys(menus) as Menu[])
         for (const turn of ['first', 'again', 'again']) {
-          await button.scrollIntoViewIfNeeded()
-          await sleep(REST_MS)
-          const box = await placeOf(button)
-          if (by === 'keyboard') await button.focus()
-          await command(`${name} menu, ${turn}`, { kind: 'menu' }, () =>
-            by === 'keyboard'
-              ? pressKey(page, 'Enter')
-              : pressAt(page, cdp, box, by),
-          )
+          await openMenu(name, turn)
           await command(`close the ${name} menu`, { kind: 'closed' }, () =>
             by === 'keyboard'
               ? page.keyboard.press('Escape')
@@ -495,7 +513,11 @@ test(
     for (let turn = 0; turn < launches; turn++)
       for (const by of phone
         ? (['touch'] as const)
-        : (['pointer', 'keyboard'] as const))
+        : (['pointer', 'keyboard'] as const)) {
         await launch(by)
+        if (traced) continue
+        await launch(by, 'card')
+        if (!phone) await launch(by, 'face')
+      }
   },
 )

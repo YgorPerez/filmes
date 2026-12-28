@@ -84,7 +84,7 @@ import {
 import { field as fieldOf } from '#/content/form-fields'
 import { ListCard } from './ds/list-card'
 import { NewListForm } from './ds/new-list-form'
-import { Sheet } from './ds/sheet'
+import { preloadSheet, Sheet } from './ds/sheet'
 import { NO_LISTS } from '@filmes/finder/list-card'
 import { NEW_LIST } from '@filmes/finder/new-list-words'
 import { YOU_BACK, weekdayDate, shortDate } from './dates'
@@ -1059,6 +1059,8 @@ function NewListSheet({
   close: () => void
 }) {
   const field = useRef<HTMLInputElement>(null)
+  // The page has its form already, so the sheet around it comes along.
+  useEffect(() => void preloadSheet(), [])
   const { send, busy, failed } = useMutationSubmit()
   const create = async (_: string, form: FormData) => {
     const made = await saveEdit({

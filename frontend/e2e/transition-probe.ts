@@ -99,11 +99,11 @@ export const addTransitionProbe = (page: Page) =>
     Object.assign(window, { transition: probe } satisfies ProbeWindow)
   })
 
-/** Forgets what was drawn and heard. */
+/** Forgets what was drawn and heard, but for the last frame: what a command changes is told against it. */
 export const forget = (page: Page) =>
   page.evaluate(() => {
     const probe = (window as unknown as ProbeWindow).transition
-    probe.samples.length = 0
+    probe.samples.splice(0, probe.samples.length - 1)
     probe.heard.length = 0
     probe.cost = 0
   })

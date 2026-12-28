@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import { cardActions } from '@filmes/finder/home'
 import { NEW_LIST } from '@filmes/finder/new-list-words'
@@ -8,11 +8,17 @@ import { buttonClass, CARD_ACTION } from './button-class'
 import type { CardMenuMarks, CardOptionsProps, MarkAnswer } from './card-menu'
 import type { HomeFilm } from './finder-home'
 import { Icon, PlayIcon } from './icons'
-import { NewListForm } from './new-list-form'
+import type { CardNewListProps } from './card-new-list'
+import { onDemand } from './on-demand'
 import { StarScale } from './star-scale'
 
 const settle = (answer: MarkAnswer, close: () => void) =>
   void answer.then((then) => then && close())
+
+/** The form of a new Lista: its fields are in the files of other screens, so the options never wait for them (#4693). */
+const newList = onDemand<CardNewListProps>(
+  async () => (await import('./card-new-list')).CardNewList,
+)
 
 /** What the sheet of a card holds (`card-menu.tsx`), loaded as it opens. */
 export function CardOptions({
@@ -26,14 +32,20 @@ export function CardOptions({
 }: CardOptionsProps) {
   const actions = cardActions(film, row)
   const [listing, setListing] = useState(false)
-  if (listing && marks?.onNewList)
-    return (
-      <NewList
-        film={film}
-        create={marks.onNewList}
-        back={() => setListing(false)}
-        close={close}
-      />
+  const create = marks?.onNewList
+  useEffect(() => {
+    if (create) void newList.preload()
+  }, [create])
+  // At once when the form is in, so its field takes the focus in the press itself: a phone opens the keyboard only then.
+  const startList = () => {
+    if (newList.isLoaded()) setListing(true)
+    else void newList.preload().then(() => setListing(true))
+  }
+  if (listing && create)
+    return newList.draw(
+      true,
+      { film, create, back: () => setListing(false), close },
+      null,
     )
   return (
     <div className="flex flex-col gap-3">
@@ -48,12 +60,7 @@ export function CardOptions({
         </a>
       )}
       {marks && (
-        <Marks
-          film={film}
-          marks={marks}
-          close={close}
-          newList={() => setListing(true)}
-        />
+        <Marks film={film} marks={marks} close={close} newList={startList} />
       )}
       <div className="flex flex-col gap-3">
         <a data-reload className={CARD_ACTION} href={href}>
@@ -127,45 +134,6 @@ function Marks({
       <p role="status" className="text-body-m text-fg empty:hidden">
         {marks.notice}
       </p>
-    </div>
-  )
-}
-
-/** The form of a new Lista, in the place of the options. */
-function NewList({
-  film,
-  create,
-  back,
-  close,
-}: {
-  film: HomeFilm
-  create: NonNullable<CardMenuMarks['onNewList']>
-  back: () => void
-  close: () => void
-}) {
-  const field = useRef<HTMLInputElement>(null)
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  useEffect(() => field.current?.focus(), [])
-  const send = async (title: string) => {
-    setState('busy')
-    const answer = await create(title)
-    if (answer === 'failed') return setState('failed')
-    back()
-    if (answer) close()
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      <h3 className="text-title-s text-fg">{NEW_LIST.title}</h3>
-      <NewListForm
-        field={field}
-        hint={NEW_LIST.starts(film.title)}
-        busy={state === 'busy'}
-        failed={state === 'failed'}
-        send={(_, title) => void send(title)}
-      />
-      <Button type="button" variant="quiet" onClick={back}>
-        {NEW_LIST.back}
-      </Button>
     </div>
   )
 }
