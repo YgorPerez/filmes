@@ -72,7 +72,9 @@ test('she connects MyAnimeList, brings her file, and says what else may go', asy
   await mal
     .getByRole('link', { name: 'Importar o arquivo do MyAnimeList' })
     .click()
-  await page.getByLabel('Lista de anime', { exact: true }).setInputFiles({
+  const list = page.getByLabel('Lista de anime', { exact: true })
+  await reactHydrated(list)
+  await list.setInputFiles({
     name: 'animelist.xml',
     mimeType: 'application/xml',
     buffer: Buffer.from(
