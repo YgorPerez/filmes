@@ -29,6 +29,7 @@ import {
   withFile,
 } from './mal-plan.ts'
 import {
+  fileOf,
   type MalEntry,
   type MalField,
   type MalFields,
@@ -74,7 +75,8 @@ interface Place {
 
 /** What the Finder shows of hers, by the agreement's places: her own, and the
  * Nota, the film seen and the one planned that came only by a file or by
- * another service. Nothing of what is "só eu". */
+ * another service. Nothing of what is "só eu", nor a Nota the Finder
+ * calculated from the ones of a show's episodes or parts: nobody gave it. */
 const shownOf = Effect.fnUntraced(function* (db: Connection, person: Person) {
   const { shown } = db.releases()
   const is = new Map<string, Observation['value']>()
@@ -89,7 +91,8 @@ const shownOf = Effect.fnUntraced(function* (db: Connection, person: Person) {
       WHERE pessoa = ?1 AND privada = 0
      UNION SELECT filme_id, 'state', NULL FROM watchlist WHERE pessoa = ?1
      UNION SELECT filme_id, 'rated', nota FROM ${ratingsInForce('public')}
-      WHERE pessoa = ?1 AND tipo = 'nota' AND par_a_par = 0`,
+      WHERE pessoa = ?1 AND tipo = 'nota' AND par_a_par = 0
+        AND fato_id NOT LIKE 'notas_de_episodios:%'`,
     slug,
   )) {
     const id = shown(text(row, 'filme_id'))
@@ -148,14 +151,24 @@ const lengthOf = (
 /** Each entry the map gives for the anime she has something of, with what the
  * Finder has of it. A show in more than one entry has a Nota and a state no
  * one can place: neither goes. */
-const placesOf = Effect.fnUntraced(function* (person: Person) {
+const placesOf = Effect.fnUntraced(function* (
+  person: Person,
+  sends: MalRecord['entries'],
+) {
   const ledger = yield* agreements(person.slug)
   const sqlite = yield* Sqlite
   const { is, episodes, facts } = yield* sqlite.read((db) =>
     Effect.gen(function* () {
       const { is, ids: here } = yield* shownOf(db, person)
       const ids = JSON.stringify([
-        ...new Set([...here, ...[...ledger.values()].map(({ id }) => id)]),
+        ...new Set([
+          ...here,
+          ...[...ledger.values()].map(({ id }) => id),
+          // What came by a file may have left with it.
+          ...[...sends.values()].flatMap(({ sent, title }) =>
+            sent?.length && title !== undefined ? [title] : [],
+          ),
+        ]),
       ])
       const episodes = new Map<string, string>()
       const shows = new Set<string>()
@@ -204,6 +217,10 @@ const placesOf = Effect.fnUntraced(function* (person: Person) {
     const entries = yield* outsideEntriesOf(title)
     const single = entries.length === 1
     const [score, state] = [now('rated ' + title), now('state ' + title)]
+    const absent: MalField[] = []
+    if (single && score === undefined) absent.push('score')
+    if (single && state === undefined) absent.push('status')
+    if (film && now('watched ' + title) === undefined) absent.push('progress')
     for (const entry of entries)
       for (const { site, id, ranges } of entry.sites) {
         if (site !== 'mal' || ranges.length === 0) continue
@@ -214,6 +231,7 @@ const placesOf = Effect.fnUntraced(function* (person: Person) {
         places.set(id, {
           title,
           here: {
+            absent,
             length: film ? 1 : lengthOf(entry, entries, ranges, ended),
             score:
               single && score !== 'watched' ? (score as number) : undefined,
@@ -441,10 +459,14 @@ export const sendEntries = Effect.fnUntraced(function* (
   const first = yield* readSends(slug)
   if (first === null) return { left: false }
   const started = yield* Clock.currentTimeMillis
-  const places =
-    first.file === null && !first.undoing
+  const placesNow = Effect.fnUntraced(function* (record: MalRecord) {
+    return record.file === null && !record.undoing
       ? new Map<number, Place>()
-      : yield* placesOf(yield* resolvePerson(slug))
+      : yield* placesOf(yield* resolvePerson(slug), record.entries)
+  })
+  // What she has in the Finder, as of this file of hers.
+  let { file } = first
+  let places = yield* placesNow(first)
   const went = new Set<number>()
   const kept = new Set<number>()
   for (;;) {
@@ -452,6 +474,13 @@ export const sendEntries = Effect.fnUntraced(function* (
     let ops: readonly Op[] = []
     let rest = false
     let isUndo = false
+    if ((yield* fileOf(slug)) !== file) {
+      const record = yield* readSends(slug)
+      if (record === null) return { left: false }
+      file = record.file
+      places = yield* placesNow(record)
+    }
+    let isNew = false
     const saved = yield* saveResult(
       slug,
       account,
@@ -461,6 +490,8 @@ export const sendEntries = Effect.fnUntraced(function* (
           // A file, an answer or an undo may have come since the last batch.
           const before = yield* readSends(slug)
           if (before === null) return
+          isNew = before.file !== file
+          if (isNew) return
           let record: MalRecord = before
           if (record.undoing === 'asked') record = holding(record, places)
           isUndo = record.undoing !== undefined
@@ -478,11 +509,14 @@ export const sendEntries = Effect.fnUntraced(function* (
     )
     // She disconnected, or connected again.
     if (!saved) return { left: false }
+    if (isNew) continue
     if (ops.length === 0) break
     const answers = new Map<Op, Answer>()
     let failure: SourceFailure | null = null
     let isRevoked = false
     for (const op of ops) {
+      // By a file that came just now, she may have changed this one there.
+      if ((yield* fileOf(slug)) !== file) break
       const answer = yield* (
         op.fields === null
           ? write.remove(slug, op.id, lease)
@@ -544,6 +578,45 @@ export const sendEntries = Effect.fnUntraced(function* (
   const record = yield* readSends(slug)
   return { left: (record?.left ?? 0) > 0 || record?.undoing !== undefined }
 })
+
+/** Runs `step`, by which a service she disconnects takes what it brought out
+ * of the Finder. She took none of it out: what the Finder wrote there of it
+ * stays, as if it were hers, and only an undo takes it back. */
+export const keepingSent = Effect.fnUntraced(function* <A, E, R>(
+  db: Connection,
+  person: Person,
+  step: Effect.Effect<A, E, R>,
+) {
+  const { slug } = person
+  const record = yield* readSends(slug)
+  if (record === null) return yield* step
+  const before = yield* shownOf(db, person)
+  const done = yield* step
+  const after = yield* shownOf(db, yield* resolvePerson(slug))
+  const { shown } = db.releases()
+  const isLost = (place: string) => before.is.has(place) && !after.is.has(place)
+  const entries = new Map(record.entries)
+  for (const [id, entry] of entries) {
+    const { sent, title } = entry
+    if (!sent?.length || title === undefined) continue
+    const lost = (['rated', 'state', 'watched'] as const).filter((field) =>
+      isLost(`${field} ${shown(title)}`),
+    )
+    if (lost.length === 0) continue
+    entries.set(id, {
+      ...entry,
+      sent: sent.filter((field) => !lost.includes(PLACE_OF[field])),
+    })
+  }
+  if (!isDeepStrictEqual(entries, record.entries))
+    yield* writeSends(slug, { ...record, entries })
+  return done
+})
+const PLACE_OF = {
+  score: 'rated',
+  status: 'state',
+  progress: 'watched',
+} as const
 
 // Her file
 

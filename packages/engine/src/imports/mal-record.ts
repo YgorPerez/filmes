@@ -114,6 +114,15 @@ export const readSends = Effect.fnUntraced(function* (slug: string) {
   return { ...head, entries } satisfies MalRecord
 })
 
+/** When she brought her last file: all of the record is not read for it. */
+export const fileOf = (slug: string) =>
+  Effect.flatMap(DataStore, (store) =>
+    Effect.map(store.read(pathOf(slug)), (body) => {
+      const at = /"file":(\d+)/.exec(body ?? '')
+      return at ? Number(at[1]) : null
+    }),
+  )
+
 export const writeSends = (slug: string, { entries, ...head }: MalRecord) =>
   Effect.flatMap(DataStore, (store) =>
     store.write(

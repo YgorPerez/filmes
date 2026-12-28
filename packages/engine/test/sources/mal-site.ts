@@ -29,6 +29,12 @@ export class MalSite {
   readonly sent: string[] = []
   /** The entries a write created. */
   readonly created: number[] = []
+  /** The ones it created with a score of 0, which may be there by then. */
+  readonly unscored: number[] = []
+  /** The counts that went up. */
+  readonly rose: { id: number; from: number; to: number }[] = []
+  /** The ones it told, beside a new count, the state they already had. */
+  readonly restated: number[] = []
   /** Any other request. */
   readonly forbidden: string[] = []
   readonly troubles: Trouble[] = []
@@ -91,6 +97,11 @@ export class MalSite {
       progress: progress === null ? (is?.progress ?? 0) : Number(progress),
     }
     if (!is) this.created.push(id)
+    if (!is && score === '0') this.unscored.push(id)
+    if (next.progress > (is?.progress ?? 0))
+      this.rose.push({ id, from: is?.progress ?? 0, to: next.progress })
+    if (is && status === is.status && next.progress !== is.progress)
+      this.restated.push(id)
     this.list.set(id, next)
     if (trouble === 'lost') throw cut()
     return this.entry(JSON.stringify({ ...next, comments: 'hers' }))

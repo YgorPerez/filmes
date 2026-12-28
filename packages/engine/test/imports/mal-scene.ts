@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
   answerSends,
+  ENGINE_AUTHOR,
   forgetService,
   importAnimeFile,
   makeEngine,
@@ -10,6 +11,7 @@ import {
   personEdit,
   personRate,
   personSeen,
+  removeImport,
   serviceSummary,
   setShowState,
   syncServices,
@@ -141,6 +143,24 @@ export const malScene = async (
       ),
     mark: (show: string, episodes: readonly string[], date = '2026-11-19') =>
       run(markEpisodes({ person, show, episodes: [...episodes], date })),
+    /** Notas she gives to episodes: from three on, the Finder calculates one of
+     * the show. */
+    rateEpisodes: async (
+      show: string,
+      episodes: readonly string[],
+      rating: number,
+    ) => {
+      for (const id of episodes)
+        await run(
+          markEpisodes({
+            person,
+            show,
+            episodes: [id],
+            date: '2026-11-19',
+            rating,
+          }),
+        )
+    },
     unmark: (...episodes: string[]) =>
       run(unmarkEpisodes({ person, episodes })),
     /** A Nota of hers in the Finder, from 1 to 10. */
@@ -149,6 +169,36 @@ export const malScene = async (
     /** Takes out only the Nota she gave in the Finder. */
     unrate: (id: string) =>
       run(personEdit({ person, kind: 'seen', id, rating: null })),
+    /** Takes the file of a site out of the Finder. */
+    dropFileOf: async (kind: string) => {
+      const { docs } = scene.fixture
+      const files = docs.list('imports').filter((path) => path.includes(kind))
+      expect(files).toHaveLength(1)
+      await run(
+        removeImport({ person, file: files[0]!, author: ENGINE_AUTHOR }),
+      )
+    },
+    /** The episodes she has seen, by the Finder. */
+    seen: () => {
+      using db = new DatabaseSync(scene.fixture.database, { readOnly: true })
+      return new Set(
+        db
+          .prepare('SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?')
+          .all(person)
+          .map((row) => row['episodio_id']),
+      )
+    },
+    /** The Notas somebody gave it, and none of a calculation. */
+    given: (id: string) => {
+      using db = new DatabaseSync(scene.fixture.database, { readOnly: true })
+      return db
+        .prepare(
+          `SELECT nota * 2 AS nota FROM notas WHERE pessoa = ? AND filme_id = ?
+           AND fato_id NOT LIKE 'notas_de_episodios:%'`,
+        )
+        .all(person, id)
+        .map(({ nota }) => Number(nota))
+    },
     see: (film: string) =>
       run(personSeen({ person, film, watched: '2026-11-19' })),
     list: (film: string) => run(watchlistAdd({ person, film })),

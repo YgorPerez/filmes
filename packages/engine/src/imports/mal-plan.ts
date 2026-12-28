@@ -6,7 +6,9 @@ import type { MalEntry, MalField, MalFields } from './mal-record.ts'
 //
 // - The progress goes up by the next episode only: a later one would count the ones between as seen.
 // - It goes down only over what the Finder itself wrote, by the last episodes she took out here, and never under her file's.
-// - What goes is the Nota and the state the Finder shows, whoever they came from; no Nota goes as 0 only when it shows none.
+// - What goes is the Nota and the state the Finder shows, whoever they came from, and never a Nota it only calculated from her
+//   episodes: it would come back in her next file as one she gave. With none given, 0 goes over the one there.
+// - What came by a file and left with it is taken out there too, where the Finder wrote it (`absent`).
 // - A Nota or a state of hers that was already another one in the Finder when the file came stays as it is there. A count that
 //   goes up beside a state of hers goes alone.
 // - An entry with a rewatch keeps its progress and its state: the count there is of this time around.
@@ -23,6 +25,8 @@ export interface Here {
   readonly length: number | null
   readonly score: number | null | undefined
   readonly state: 'planned' | 'paused' | 'left' | null | undefined
+  /** What the Finder has none of, and nobody is known to have taken out. */
+  readonly absent: readonly MalField[]
 }
 
 export type Plan =
@@ -117,12 +121,25 @@ const statusOf = (
   return own && there === 'watching' && progress > 0 ? begun : there
 }
 
+/** With what the Finder wrote there and has no more as taken out. */
+const withLeft = (here: Here, { sent }: MalEntry): Here => {
+  const left = here.absent.filter((field) => sent?.includes(field))
+  if (left.length === 0) return here
+  return {
+    ...here,
+    ...(left.includes('score') && { score: null }),
+    ...(left.includes('status') && { state: null }),
+    ...(left.includes('progress') && { seen: () => 'removed' as const }),
+  }
+}
+
 const isSame = (a: MalFields, b: MalFields) =>
   FIELDS.every((field) => a[field] === b[field])
 
 /** `isSure`: she said, not long ago, that it is not there. */
-export function planOf(here: Here, old: MalEntry, isSure: boolean): Plan {
+export function planOf(all: Here, old: MalEntry, isSure: boolean): Plan {
   const { known } = old
+  const here = withLeft(all, old)
   const up = reached(here, known?.progress ?? 0)
   // An undone episode that she takes out and marks again is a new one.
   const held =

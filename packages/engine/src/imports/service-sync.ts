@@ -26,7 +26,7 @@ import {
   type SyncRecord,
 } from '../sources/connected-service.ts'
 import { forgetSends } from './mal-record.ts'
-import { type EntrySends, sendsOf } from './mal-send.ts'
+import { type EntrySends, keepingSent, sendsOf } from './mal-send.ts'
 import {
   SERVICE_IDS,
   SERVICE_NAMES,
@@ -1288,9 +1288,11 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         )
         if (gone.size > 0) {
           const marks = yield* readShowStates(person.slug)
-          yield* bringEntries(db, person, service, 'account', [], gone, {
-            agreed,
-          })
+          yield* keepingSent(
+            db,
+            person,
+            bringEntries(db, person, service, 'account', [], gone, { agreed }),
+          )
           // A state that leaves with the service is no removal of hers: it
           // stays wherever else it is.
           const left = new Set(
