@@ -319,3 +319,17 @@ void test('an unrecorded presentation before the focus frame bounds it from belo
   // Nothing between: the focus frame is the first.
   assert.equal(earliestPresent(presents, 433, 450), 450)
 })
+
+void test('a line of another dump that has a tab is no frame', () => {
+  const run = readRun(
+    [
+      'exec-begin',
+      '8333333',
+      '1000000\t2000000\t3000000',
+      'Stats since:\tnot a time',
+      '4000000\t1500000\t3000000',
+      'exec-end',
+    ].join('\n'),
+  )
+  assert.deepEqual(run.presents, [1.5, 2])
+})

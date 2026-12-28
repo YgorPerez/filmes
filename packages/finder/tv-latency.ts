@@ -131,7 +131,8 @@ export function readRun(log: string): Run {
       run.period = ms(line)
       periodNext = false
     } else if (dumping) {
-      const actual = line.split('\t')[1]
+      // The other dumps have tabs of their own.
+      const actual = /^\d+\t(\d+)\t\d+$/.exec(line)?.[1]
       if (actual && actual !== '0' && actual !== PENDING)
         presents.add(ms(actual))
     }

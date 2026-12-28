@@ -1,0 +1,179 @@
+# Finder no celular · Os fluxos com login ([#4418](https://github.com/YgorPerez/filmes/issues/4418))
+
+Esta é a linha de base dos fluxos do Finder no Redmi Note 11 Pro, sem nenhuma mudança no app. O relógio, a gravação e o custo dela são os do [#4425](2026-12-27-phone-launch-first-command.md). Aqui estão a rota e a resposta certa de cada fluxo, definidas antes de medir.
+
+## A resposta certa de cada fluxo
+
+O tempo vai do dedo descer, ou da tecla, até o primeiro quadro em que a região da resposta está como no fim da tentativa. Numa sequência rápida, conta a partir do último toque e só vale o quadro em que ela para. Num arrasto, e onde o filme continua andando, vale a primeira mudança da região. Uma região que termina como começou conta como falha.
+
+| Fluxo                  | Rota                         | Resposta certa                                                            | Prontidão, à parte          |
+| ---------------------- | ---------------------------- | ------------------------------------------------------------------------- | --------------------------- |
+| Abertura (#4425)       | `record`, com login          | A aba tocada acesa na barra                                               | A tela inteira parada       |
+| Início (#4427)         | `shelves`                    | A fileira ou a página segue o dedo; o título tocado abre; Voltar o mostra | Página e pôsteres parados   |
+| Menu (#4430)           | `menu`                       | A aba tocada acesa; numa troca no meio do caminho, a última               | A página da aba parada      |
+| Busca (#4433)          | `search`                     | O campo mostra o texto digitado                                           | Os resultados parados       |
+| Título (#4436)         | `title-film`, `title-series` | O alto da página do título; a parte da aba tocada                         | A página parada             |
+| Listas (#4439)         | `lists`                      | A lista segue o dedo; Voltar chega ao mesmo lugar                         | A lista parada              |
+| Ajustes (#4442)        | `settings`                   | O interruptor no valor novo                                               | O valor ao reabrir a página |
+| Player (#4445)         | `player`                     | O ícone de pausar ou reproduzir, os controles, a barra na posição nova    | O quadro do filme parado    |
+| Perfil e Conta (#4448) | `account`                    | O alto da página aberta                                                   | A página parada             |
+| Sessões (#4451)        | `sessions`                   | A aba acesa; a Sessão tocada aberta                                       | A página parada             |
+
+A Conta usada é de verdade. Por isso nenhuma rota vota, cria ou apaga uma Sessão, nem entra no perfil de outra pessoa. O interruptor de Ajustes muda um número par de vezes e termina como estava.
+
+## Como reproduzir
+
+O login, a build e a preparação do aparelho são os do #4425. Os vídeos mostram títulos de uma Conta real e ficam só na máquina, fora do repositório.
+
+1. `node packages/finder/phone-latency-run.ts screen-rehearse <fluxo> <ensaio> --package <pacote>` anda a rota uma vez, devagar, e guarda só o lugar de cada alvo, achado pelo `uiautomator`.
+2. `screen-record <fluxo> <pasta> <ensaio> --package <pacote>` repete a rota nesses lugares, grava a tela e lê os quadros, o `gfxinfo` e a CPU de cada thread. `--no-video` mede sem gravar, e `--reduced-motion` desliga a animação durante a rota e devolve o valor depois.
+3. `screen-analyze <pasta>` julga cada tentativa e monta `stills-*.png`: antes, na resposta e no fim. Confira nelas se o alvo era o certo.
+4. `screen-report <pasta>...` junta as repetições.
+
+As letras entram como teclas pelo despacho de entrada do Android. A medida não inclui o teclado da tela nem o atraso da tela sensível ao toque.
+
+## Aparelho e condições
+
+Valem para todos os fluxos deste documento.
+
+- **Aparelho:** Redmi Note 11 Pro, LineageOS 16 (`lineage_viva-userdebug 16 BP2A.250605.031.A2`), 1080 × 2400 a 440 dpi, tela a 120 Hz, navegação por gestos, escala de animação padrão.
+- **Build:** `cloud.temestudo.finder.debug` 1144 (`1.2.0-beta.61`), compilada em release do `80da217ad`, com a chave de debug e sem o motor de torrent. O código do app é o da ponta do spec em 28/12/2026. SHA-256 do APK: `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`.
+- **Cache:** cada rodada começa com o app parado e com o cache de imagens e de dados que as rodadas anteriores deixaram.
+- **Rede:** Wi-Fi a 433 Mbps (RSSI perto de −43 dBm), com o Tailscale ligado do começo ao fim. O servidor é o de produção.
+- **Energia e calor:** carregando pelo USB, bateria a 34 °C, sem limite térmico (estado 0).
+
+O espelhamento de tela do T3 ficou desligado em todas as rodadas. Cada fluxo tem rodadas com vídeo, que dão os tempos, e uma sem vídeo, que mostra se gravar atrasa o app.
+
+**O custo dos quadros é uma aproximação.** Ele vem do `gfxinfo` e vai do começo do quadro na thread de interface até o fim no RenderThread. Inclui esperas e deixa de fora o JavaScript antes do quadro e o tempo próprio da GPU. As metas são 6,06 ms de média (165 FPS) e 16,67 ms na média do 1% mais lento (60 FPS). "Dentro" ou "fora" diz só o que essa aproximação mostra.
+
+## Menu e transições (#4430)
+
+**Nenhuma troca de aba respondeu em até 100 ms.** Tocar numa aba a acende em 269 ms na mediana. Voltar ao Início leva 150 ms. O último destino venceu nas 15 trocas pedidas no meio do caminho, e nenhum comando se perdeu.
+
+| Ação                             | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| -------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada  |        3 | 666 | 685 |  685 |       0,0% |      0 |                        — |                        — |
+| Tocar uma aba                    |       60 | 269 | 407 |  685 |       0,0% |      0 |                289 / 996 |                200 / 466 |
+| Trocar de aba no meio do caminho |       15 | 233 | 308 |  308 |       0,0% |      0 |                213 / 292 |                112 / 167 |
+| Voltar ao Início                 |        9 | 150 | 185 |  185 |       0,0% |      0 |                150 / 185 |                150 / 185 |
+
+| Quadros (aproximação)            | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| -------------------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Tocar uma aba                    |    2783 |  18,2 |                  160,3 | fora            | fora             |
+| Trocar de aba no meio do caminho |     749 |  16,6 |                  106,6 | fora            | fora             |
+| Voltar ao Início                 |     372 |  18,9 |                   96,6 | fora            | fora             |
+| Todas                            |    3904 |  17,9 |                  146,7 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 46 ms (p50) e 150 ms (p95) gravando, 45 e 143 ms sem gravar.
+CPU do JS por ação, p50: Tocar uma aba 159 ms, Trocar de aba no meio do caminho 279 ms, Voltar ao Início 249 ms.
+
+Foram três rodadas com vídeo, uma sem e uma com a animação reduzida.
+
+- **O primeiro toque em Explorar é o pior:** de 583 a 685 ms, contra 260 a 326 ms nas visitas seguintes.
+- **A primeira visita a Amigos demora a ficar pronta:** a aba acende em cerca de 200 ms, mas os dados só chegam entre 1,8 e 2,0 s. Em Sessões, entre 0,8 e 1,0 s. Nas visitas seguintes, a página fica pronta quase junto com a aba.
+- **Animação reduzida não muda a resposta:** 269 ms na mediana de 20 toques e 153 ms em Voltar.
+- **O JavaScript ocupa boa parte da espera:** cerca de 160 ms de CPU por toque na mediana e 750 a 825 ms na primeira visita a Amigos.
+
+Explorar estava com os filtros Séries e Anime ligados nessas rodadas.
+
+## Busca (#4433)
+
+**Uma letra aparece no campo em 42 ms na mediana, mas a primeira, com o campo vazio, demora de 196 a 404 ms.** As outras 24 letras apareceram todas em até 51 ms. Nenhum resultado antigo substituiu o mais novo: a lista final foi sempre a do último texto, também ao digitar e apagar a 120 ms por letra. Todo resultado tocado abriu o título certo.
+
+| Ação                                | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ----------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada     |        3 | 407 | 411 |  411 |       0,0% |      0 |                        — |                        — |
+| Tocar o campo, até o teclado aberto |        3 | 407 | 411 |  411 |       0,0% |      0 |                407 / 411 |                275 / 295 |
+| Digitar uma letra                   |       30 |  44 | 383 |  404 |      80,0% |      0 |                383 / 525 |                 44 / 250 |
+| Apagar uma letra                    |        9 |  40 |  51 |   51 |     100,0% |      0 |                268 / 328 |                  40 / 51 |
+| Digitar “matrix” a 120 ms por letra |        3 | 313 | 320 |  320 |       0,0% |      0 |                280 / 428 |                117 / 142 |
+| Abrir um resultado                  |        9 | 257 | 315 |  315 |       0,0% |      0 |                454 / 565 |                208 / 267 |
+| Voltar aos resultados               |        9 | 222 | 258 |  258 |       0,0% |      0 |                222 / 258 |                222 / 258 |
+| Digitar um nome que não existe      |        3 | 149 | 150 |  150 |       0,0% |      0 |                124 / 142 |                  33 / 42 |
+| Apagar tudo a 120 ms por letra      |        3 |  48 |  58 |   58 |     100,0% |      0 |                240 / 274 |                  48 / 48 |
+
+| Quadros (aproximação)               | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ----------------------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Tocar o campo, até o teclado aberto |      20 |  19,2 |                   26,8 | fora            | fora             |
+| Digitar uma letra                   |     523 |  27,7 |                  198,4 | fora            | fora             |
+| Apagar uma letra                    |      73 |  31,6 |                  151,7 | fora            | fora             |
+| Digitar “matrix” a 120 ms por letra |     101 |  35,0 |                  147,8 | fora            | fora             |
+| Abrir um resultado                  |     691 |  14,7 |                  117,2 | fora            | fora             |
+| Voltar aos resultados               |     382 |  17,4 |                  117,5 | fora            | fora             |
+| Digitar um nome que não existe      |     158 |  16,9 |                   48,0 | fora            | fora             |
+| Apagar tudo a 120 ms por letra      |      84 |  21,8 |                  108,5 | fora            | fora             |
+| Todas                               |    2032 |  20,6 |                  169,1 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 45 ms (p50) e 226 ms (p95) gravando, 47 e 229 ms sem gravar.
+CPU do JS por ação, p50: Tocar o campo, até o teclado aberto — ms, Digitar uma letra 269 ms, Apagar uma letra 131 ms, Digitar “matrix” a 120 ms por letra 1068 ms, Abrir um resultado 344 ms, Voltar aos resultados 115 ms, Digitar um nome que não existe 1334 ms, Apagar tudo a 120 ms por letra 442 ms.
+
+- **Resposta e resultados são medidas separadas.** A resposta é o texto no campo. "Página pronta" são os resultados parados, já com a espera da rede, que esta medida não separa do trabalho do app.
+- **Digitar rápido atrasa o texto:** com "matrix" a 120 ms por letra, a palavra completa só aparece de 286 a 320 ms depois da última tecla, e o JavaScript usa cerca de 1,07 s de CPU na sequência.
+- **O cursor do campo fica de fora.** Ele pisca a cada meio segundo, e a análise o acha e ignora em cada tentativa.
+- **Cada sequência rápida tem só três amostras,** uma por rodada. Nelas, o p95 é o pior caso.
+
+Foram três rodadas com vídeo e uma sem.
+
+## Fileiras do Início (#4427)
+
+**O movimento começa em até 72 ms, mas abrir um título leva 246 ms e voltar, 169 ms (medianas).** Os 66 arrastos e lançamentos responderam em até 100 ms. As 30 aberturas e voltas, não. O título tocado abriu nas 15 vezes, e Voltar mostrou o Início na mesma altura, com a fileira no mesmo lugar.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 |  45 |  45 |   45 |     100,0% |      0 |                        — |                        — |
+| Arrastar uma fileira            |       30 |  60 |  72 |   72 |     100,0% |      0 |                304 / 560 |                  60 / 72 |
+| Abrir um título                 |       15 | 246 | 316 |  316 |       0,0% |      0 |               420 / 1120 |                200 / 267 |
+| Voltar ao Início                |       15 | 169 | 306 |  306 |       0,0% |      0 |                169 / 306 |                169 / 306 |
+| Lançar a página                 |       18 |  59 |  72 |   72 |     100,0% |      0 |              1477 / 1512 |                  59 / 72 |
+| Lançar a página de volta        |        6 |  55 |  71 |   71 |     100,0% |      0 |              1477 / 1484 |                  55 / 71 |
+| Lançar uma fileira              |       12 |  62 |  69 |   69 |     100,0% |      0 |                515 / 519 |                  62 / 69 |
+
+| Quadros (aproximação)    | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ------------------------ | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Arrastar uma fileira     |    1259 |  16,2 |                   39,4 | fora            | fora             |
+| Abrir um título          |     731 |  19,6 |                  143,7 | fora            | fora             |
+| Voltar ao Início         |     635 |  19,1 |                  148,2 | fora            | fora             |
+| Lançar a página          |    4096 |  11,6 |                   51,9 | fora            | fora             |
+| Lançar a página de volta |    1386 |  11,1 |                   25,6 | fora            | fora             |
+| Lançar uma fileira       |     854 |  13,6 |                   40,8 | fora            | fora             |
+| Todas                    |    8961 |  13,6 |                   88,1 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 61 ms (p50) e 193 ms (p95) gravando, 61 e 220 ms sem gravar.
+CPU do JS por ação, p50: Arrastar uma fileira 86 ms, Abrir um título 282 ms, Voltar ao Início 130 ms, Lançar a página 273 ms, Lançar a página de volta 204 ms, Lançar uma fileira 70 ms.
+
+- **O primeiro título de cada rodada é o mais lento:** de 299 a 316 ms, contra 208 a 271 ms nos seguintes.
+- **Num arrasto, a resposta é o primeiro movimento.** "Página pronta" inclui o dedo na tela e a página parando depois dele.
+- **O que faltou:** as fileiras foram até a segunda tela de pôsteres, não até o fim, e a página não chegou ao fundo. Pôster em branco durante um lançamento também não foi medido.
+
+Foram três rodadas com vídeo e uma sem.
+
+## Listas (#4439)
+
+**A lista começa a se mover em até 77 ms, mas abrir um título leva 236 ms e voltar, 238 ms (medianas).** Os 44 arrastos e lançamentos que moveram a lista responderam em até 100 ms. As 24 aberturas e voltas, não. O mesmo título abriu nas 12 vezes, e Voltar chegou à mesma altura da lista.
+
+| Ação                                 | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------------ | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada      |        3 |  58 |  64 |   64 |     100,0% |      0 |                        — |                        — |
+| Arrastar a lista                     |       20 |  53 |  75 |   77 |     100,0% |      0 |              1062 / 1082 |                  53 / 77 |
+| Puxar a lista já no fim ou no começo |       52 |  66 |  81 |   83 |     100,0% |      0 |                    — / — |                  66 / 83 |
+| Abrir um título                      |       12 | 236 | 377 |  377 |       0,0% |      0 |                526 / 761 |                192 / 325 |
+| Voltar à lista                       |       12 | 238 | 346 |  346 |       0,0% |      0 |                238 / 346 |                238 / 346 |
+| Lançar a lista                       |       24 |  59 |  67 |   70 |     100,0% |      0 |                909 / 918 |                  59 / 70 |
+
+| Quadros (aproximação)                | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ------------------------------------ | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Arrastar a lista                     |    3179 |  10,3 |                   34,5 | fora            | fora             |
+| Puxar a lista já no fim ou no começo |    5873 |  13,0 |                   52,0 | fora            | fora             |
+| Abrir um título                      |     978 |  15,7 |                  166,9 | fora            | fora             |
+| Voltar à lista                       |     534 |  15,6 |                  112,8 | fora            | fora             |
+| Lançar a lista                       |    3609 |  11,1 |                   33,7 | fora            | fora             |
+| Todas                                |   14173 |  12,2 |                   66,9 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 65 ms (p50) e 238 ms (p95) gravando, 63 e 279 ms sem gravar.
+CPU do JS por ação, p50: Arrastar a lista 129 ms, Puxar a lista já no fim ou no começo 22 ms, Abrir um título 350 ms, Voltar à lista 148 ms, Lançar a lista 120 ms.
+
+- **Puxar a lista no limite fica à parte.** Em 52 tentativas ela já estava no fim ou no começo, e a resposta é só o efeito da borda. Essas tentativas não contam como movimento, mas estão na linha "Todas".
+- **A memória sobe e não volta.** O total do app (PSS) começa entre 321 e 334 MB em Explorar. Depois dos arrastos, de abrir quatro títulos e de descer a lista, fica entre 391 e 398 MB. No fim, de volta ao começo da lista, entre 383 e 390 MB. São quatro rodadas, com três leituras em cada. Elas não dizem se a memória continuaria subindo.
+- **O que faltou:** a lista tinha 24 títulos, cerca de três telas, porque a rota não toca em "Mais resultados". Uma lista de muitas telas não foi medida.
+
+Foram três rodadas com vídeo e uma sem.
