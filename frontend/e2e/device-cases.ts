@@ -29,15 +29,22 @@ const SLOW_MS = 10_000
 
 type File = {
   height: 1080 | 720 | 480
+  /** What its listing names; both voices without it. English alone is a clip of
+   * 480p. */
+  voice?: 'pt' | 'en'
   /** How TorBox answers when its link is asked for. */
   link?: 'slow' | 'restricted' | 'missing'
   /** TorBox says that it has it, and then takes its time to bring it. One it
    * says it lacks would come after every other, and never be tried. */
   preparing?: true
-  /** Its clip comes little by little. */
+}
+type Case = {
+  title: string
+  says: string
+  files: File[]
+  /** Its 1080p comes little by little. */
   paced?: true
 }
-type Case = { title: string; says: string; files: File[] }
 
 const good: File[] = [{ height: 1080 }, { height: 720 }]
 const CASES: Record<string, Case> = {
@@ -75,50 +82,74 @@ const CASES: Record<string, Case> = {
       { height: 480 },
     ],
   },
+  tt9000203: {
+    title: 'Noite de Estreia',
+    says: '1080p plays and the 720p is refused, both in Portuguese alone; 480p is only in English',
+    files: [
+      { height: 1080, voice: 'pt' },
+      { height: 720, voice: 'pt', link: 'restricted' },
+      { height: 480, voice: 'en' },
+    ],
+  },
   tt9000105: {
     title: 'Sal e Ferrugem',
     says: '1080p comes little by little, for a connection lost while it plays',
-    files: [{ height: 1080, paced: true }, { height: 720 }],
+    files: good,
+    paced: true,
   },
 }
 
 /** The addresses `direct-link.ts` takes of a fixture's file. It takes four, and
- * none is named after a 1080p or a 480p: only the 720p has its own name. */
+ * only the 720p is at one with its own name. Each has the same clip for every
+ * title, so an address that the app kept is never another clip. */
 const CLIPS = {
   1080: '/fixture-96.webm',
   720: '/fixture-wide-720.webm',
   480: '/fixture-wide-2160.webm',
-  paced: '/fixture.webm',
+  english: '/fixture.webm',
 }
-/** What of the paced clip comes at once, some 20 s, and then in each second:
- * a little more than it plays. */
-const [PACED_AT_ONCE, PACED_BYTES] = [7000, 500]
+/** What of a paced clip comes at once, some 20 s, and then in each second: a
+ * little more than it plays. */
+const [PACED_AT_ONCE, PACED_BYTES] = [32_000, 2000]
 
 const fileOf = (name: string) =>
   readFileSync(new URL(`./fixture-${name}.webm`, import.meta.url))
-const tall = { quality: '1080p', picture: '1920x800' }
-/** The clip at each address: what it is listed as, its picture and its file. The
- * voices are two quiet tones, Portuguese at 220 Hz and English at 440 Hz. The
- * paced one has none: its bytes are counted out for the picture alone. */
+/** The clip at each address: what it is listed as, its picture, its voices and
+ * its file. The voices are two quiet tones, Portuguese at 220 Hz and English at
+ * 440 Hz. */
 const SERVED: Record<
   string,
-  { quality: string; picture: string; bytes: Buffer }
+  { quality: string; picture: string; voices: string; bytes: Buffer }
 > = {
-  [CLIPS[1080]]: { ...tall, bytes: fileOf('voices-1080') },
-  [CLIPS.paced]: { ...tall, bytes: fileOf('wide-1080') },
+  [CLIPS[1080]]: {
+    quality: '1080p',
+    picture: '1920x800',
+    voices: 'pt+en',
+    bytes: fileOf('voices-1080'),
+  },
   [CLIPS[720]]: {
     quality: '720p',
     picture: '1280x534',
+    voices: 'pt+en',
     bytes: fileOf('voices-720'),
   },
   [CLIPS[480]]: {
     quality: '480p',
     picture: '854x356',
+    voices: 'pt+en',
     bytes: fileOf('voices-480'),
   },
+  [CLIPS.english]: {
+    quality: '480p',
+    picture: '854x356',
+    voices: 'en',
+    bytes: fileOf('english-480'),
+  },
 }
-/** The title each address was last given for: several have the same clip, so
- * it is the one that asks only while one device plays one title. */
+const clipOf = ({ height, voice }: File) =>
+  CLIPS[voice === 'en' ? 'english' : height]
+/** The title each address was last given for, by its id. Several have the same
+ * clip, so it is the one that asks only while one device plays one title. */
 const givenFor = new Map<string, string>()
 const titleOf = (film: string) => CASES[film]?.title ?? film
 
@@ -128,12 +159,13 @@ const requests: object[] = []
 /** Keeps what was asked, and nothing else of the request. */
 function record(pathname: string, range = '') {
   const [bytes = 'whole'] = /^bytes=\d*-\d*$/.exec(range) ?? []
-  const { quality, picture } = SERVED[pathname]!
+  const { quality, picture, voices } = SERVED[pathname]!
   const one = {
     time: new Date().toISOString(),
-    title: givenFor.get(pathname) ?? 'none yet',
+    title: titleOf(givenFor.get(pathname) ?? 'none yet'),
     quality,
     picture,
+    voices,
     bytes: bytes.replace('bytes=', ''),
     answer: offline ? 'refused' : 'sent',
   }
@@ -153,13 +185,19 @@ const hashOf = (link: string) => createHash('md5').update(link).digest('hex')
  * its number there. */
 const known = new Map<string, { film: string; file: File }>()
 
+/** The voices as the name of a release tells them. */
+const LISTED = {
+  pt: 'Dublado',
+  en: 'English',
+  both: 'Portugues.English',
+}
 const filesOf = (film: string) => CASES[film]?.files ?? good
 
 function streams(film: string) {
   return filesOf(film).map((file, i) => {
     const nzbUrl = `${indexer}${film}/${i}`
     known.set(hashOf(nzbUrl), { film, file })
-    const release = `${film}.${file.height}p.WEB-DL.Dublado.${i}`
+    const release = `${film}.${file.height}p.WEB-DL.${LISTED[file.voice ?? 'both']}.${i}`
     return {
       name: `Fixture ${file.height}p`,
       title: release,
@@ -189,13 +227,13 @@ const REFUSALS = {
 
 async function linkOf(id: string | null, signal?: AbortSignal | null) {
   const { film, file } = numbered(id)![1]
-  const { height, link = 'given', paced } = file
+  const { height, link = 'given' } = file
   console.log(`fixture: ${film} ${height}p, link ${link}`)
   if (link === 'restricted' || link === 'missing') return REFUSALS[link]()
   if (link === 'slow' || slowly)
     await sleep(SLOW_MS, undefined, { signal: signal ?? undefined })
-  const clip = CLIPS[paced ? 'paced' : height]
-  givenFor.set(clip, titleOf(film))
+  const clip = clipOf(file)
+  givenFor.set(clip, film)
   return answer(process.env.GOOGLE_STUB_ORIGIN + clip)
 }
 
@@ -403,15 +441,17 @@ function sendClip(
   playing.add(response)
   response.once('close', () => playing.delete(response))
   const { bytes } = SERVED[pathname]!
-  sendPart(bytes, range, response, pathname === CLIPS.paced)
+  // Only how fast it comes depends on the title.
+  const paced = CASES[givenFor.get(pathname) ?? '']?.paced === true
+  sendPart(bytes, range, response, paced && pathname === CLIPS[1080])
 }
 
 /** Which clip each address has, without its bytes. */
 const pictures = () =>
   Object.fromEntries(
-    Object.entries(SERVED).map(([path, { quality, picture }]) => [
+    Object.entries(SERVED).map(([path, { quality, picture, voices }]) => [
       path,
-      { quality, picture },
+      { quality, picture, voices },
     ]),
   )
 
