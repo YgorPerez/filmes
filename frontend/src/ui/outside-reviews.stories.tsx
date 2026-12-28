@@ -285,3 +285,17 @@ export const TranslationFailed: Story = {
     await expect(createFails).toHaveBeenCalledTimes(2)
   },
 }
+
+export const FromPhone: Story = {
+  args: { load: async () => [LONG_REVIEW], translator: translating() },
+  beforeEach: () => {
+    const url = location.href
+    history.replaceState(history.state, '', '#resenhas-trakt')
+    return () => history.replaceState(history.state, '', url)
+  },
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: 'Traduzir: Sample Long' })
+    await expect(canvas.getByText(/pode baixar o idioma/)).toBeVisible()
+    await expect(canvas.queryByText('Tradução automática')).toBeNull()
+  },
+}

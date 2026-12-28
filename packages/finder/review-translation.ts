@@ -7,8 +7,8 @@ import {
 } from './outside-reviews.ts'
 
 // A review from outside in Portuguese (#3847), made on her device by what she already has there: the browser's own
-// translator on the site. It knows plain text alone, so what the review marks is put back here. A spoiler goes to it
-// apart from the text around it, and comes back under the same lock. The phone hands the text to Google Tradutor
+// translator on the site or Android's system provider in the app. It knows plain text alone, so what the review marks is put back here. A spoiler goes to it
+// apart from the text around it, and comes back under the same lock. As a fallback the phone can open Google Tradutor
 // instead (`textToSend`), which shows the translation itself.
 
 /** A text of the review in Portuguese; rejects when there is none. */
