@@ -718,6 +718,7 @@ function browserStage(delay: number) {
   )
   const tv = receiver('home')
   const stage = new Stage({
+    readMessages,
     receiver: tv,
     say: () => {},
     site: tvSite(timing.request),
