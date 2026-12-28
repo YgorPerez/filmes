@@ -58,6 +58,9 @@ export interface ServiceProvider {
   /** Whether it gives a refresh token. Without one, the end of the token is
    * the end of the connection. */
   readonly refreshes: boolean
+  /** When a token given at `now` ends, for a service whose answer may not say
+   * it. */
+  readonly endOf?: (access: string, now: number) => number
   /** The request that trades `grant` for tokens. */
   readonly token: (
     grant: OAuthGrant,
@@ -1313,12 +1316,18 @@ export class ConnectedService {
       unknown
     >
     const access = given(access_token)
+    const now = this.now()
+    const expiresAt =
+      Number.isSafeInteger(expires_in) && Number(expires_in) > 0
+        ? now + Number(expires_in) * 1000
+        : expires_in === undefined && access !== null
+          ? this.provider.endOf?.(access, now)
+          : undefined
     const refresh = refreshes ? given(refresh_token) : null
     if (
       access === null ||
       (refreshes && refresh === null) ||
-      !Number.isSafeInteger(expires_in) ||
-      Number(expires_in) <= 0
+      expiresAt === undefined
     ) {
       // The field names only, never their values.
       console.warn(
@@ -1331,7 +1340,7 @@ export class ConnectedService {
       refresh,
       ...(typeof scope === 'string' &&
         scope.split(/\s+/).includes('media:write') && { mediaWrite: true }),
-      expiresAt: this.now() + Number(expires_in) * 1000,
+      expiresAt,
     }
   }
 }

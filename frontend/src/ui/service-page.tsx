@@ -6,6 +6,7 @@ import {
   SERVICES_WORDS as COPY,
   waitingWords,
   type ConnectableService,
+  type Consent as ServiceConsent,
   type ServiceError,
   type ServiceNotice,
   type ServiceView,
@@ -160,6 +161,10 @@ function ServicePanel({
 }) {
   const { service, way, connected, remains, waiting, undo } = view
   const name = SERVICE_NAMES[service]
+  const consent: ServiceConsent | null = isConnectable(service)
+    ? CONSENTS[service]
+    : null
+  const differs = consent?.differs
   return (
     <Panel
       id={service}
@@ -172,7 +177,7 @@ function ServicePanel({
         {children}
         {/* A child's syncs nothing: only the way out is left. */}
         {connected && !child && way !== 'file' && (
-          <Connected view={view} way={way} />
+          <Connected view={view} way={way} wrong={wrong} />
         )}
         {remains && (
           <>
@@ -183,7 +188,12 @@ function ServicePanel({
         {!connected && !child && isConnectable(service) && way !== 'file' && (
           <>
             <p>{COPY.offer(service)}</p>
-            <Consent service={service} open={open} wrong={wrong} />
+            <Consent
+              service={service}
+              label={COPY.connect(name)}
+              open={open}
+              wrong={wrong}
+            />
           </>
         )}
         {way !== 'both' && !child && <FileWay view={view} />}
@@ -191,6 +201,9 @@ function ServicePanel({
         {connected && isConnectable(service) && (
           <div className="flex flex-col items-start gap-2">
             {undo && undo.changes > 0 && <p>{COPY.undoEnds(name)}</p>}
+            {differs && !child && (
+              <p className="text-caption text-fg-2">{differs}</p>
+            )}
             <Post
               action={disconnectPath(service)}
               label={COPY.disconnect(name)}
@@ -228,12 +241,14 @@ function Post({
 function Connected({
   view,
   way,
+  wrong,
 }: {
   view: ServiceView
   way: 'both' | 'write'
+  wrong: FormError | undefined
 }) {
   const { service, titles, own, counted, syncing, syncedAt, failed } = view
-  const { waitUntil, slow, endsAt, stopped, undo } = view
+  const { waitUntil, slow, endsAt, endsSoon, stopped, undo } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
@@ -254,8 +269,19 @@ function Connected({
         )}
       </div>
       {stopped && <Stopped service={service} stopped={stopped} />}
-      {endsAt !== null && (
+      {endsAt !== null && !endsSoon && (
         <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
+      )}
+      {endsAt !== null && endsSoon && isConnectable(service) && (
+        <>
+          <Notice tone="alert">{COPY.endsSoon(name, at(endsAt))}</Notice>
+          <Consent
+            service={service}
+            label={COPY.again(name)}
+            open={wrong !== undefined}
+            wrong={wrong}
+          />
+        </>
       )}
       {waitUntil !== null && (
         <PlainNotice>
@@ -422,10 +448,12 @@ function Asked({
  * the service. */
 function Consent({
   service,
+  label,
   open,
   wrong,
 }: {
   service: ConnectableService
+  label: string
   open: boolean
   wrong: FormError | undefined
 }) {
@@ -438,11 +466,11 @@ function Consent({
     if (unticked) box.current?.focus()
   }, [unticked])
   return (
-    <FoldRow summary={COPY.connect(name)} open={open} className="w-full">
+    <FoldRow summary={label} open={open} className="w-full">
       <form
         action={connectPath(service)}
         method="post"
-        aria-label={COPY.connect(name)}
+        aria-label={label}
         className="flex w-full flex-col items-start gap-3"
       >
         {CONSENTS[service].does.map(({ title, items }) => (
@@ -472,7 +500,7 @@ function Consent({
             <Alert>{COPY.errors.consentimento(name)}</Alert>
           </div>
         )}
-        <FormButton type="submit">{COPY.connect(name)}</FormButton>
+        <FormButton type="submit">{label}</FormButton>
         <p className="text-caption text-fg-2">
           {password ? COPY.password.after : COPY.after(name)}
         </p>
@@ -652,12 +680,20 @@ const ENTRY = {
 export function ServiceEntry({
   service,
   connected,
+  endsAt = null,
 }: {
   service: ServiceId
   connected: boolean
+  /** When she has to connect again, if that is soon. */
+  endsAt?: number | null | undefined
 }) {
   return (
     <div className="flex flex-col gap-2.5">
+      {endsAt !== null && (
+        <Notice tone="alert">
+          {COPY.endsSoon(SERVICE_NAMES[service], at(endsAt))}
+        </Notice>
+      )}
       <p className="text-body-m text-fg-2">
         {connected ? ENTRY.connected : COPY.offer(service)}
       </p>

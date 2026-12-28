@@ -45,6 +45,7 @@ const NONE: Omit<AppServiceView, 'service'> = {
   waitUntil: null,
   slow: false,
   endsAt: null,
+  endsSoon: false,
   stopped: null,
   undo: null,
 }

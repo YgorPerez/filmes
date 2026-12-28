@@ -136,6 +136,7 @@ import {
   noteSends,
   playsThere,
   readUndo,
+  settleStep,
   undoIsDue,
   type Sending,
 } from './service-undo.ts'
@@ -568,7 +569,7 @@ const entriesGoing = Effect.fnUntraced(function* (
       lease,
       yield* knownThere(slug, service),
     ).pipe(
-      Effect.catch((failure) =>
+      Effect.catchTag('SourceFailure', (failure) =>
         Effect.as(logServiceFailure(id, 'read', failure), null),
       ),
     )
@@ -853,8 +854,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       held.previous.syncedAt !== null &&
       undoIsDue(yield* readUndo(slug, service.id), now)
     if (
-      !undoing ||
-      (yield* continueUndo(person, held).pipe(
+      undoing &&
+      !(yield* continueUndo(person, held).pipe(
         Effect.catchTag('SourceFailure', (failure) =>
           Effect.as(logServiceFailure(service.id, 'send', failure), {
             over: false,
@@ -862,7 +863,18 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         ),
       )).over
     )
-      accounts.push(held)
+      continue
+    // While an undo waits for its next try, the rest goes on. What the last try
+    // did there all the same is no edit of hers. Of a new connection, the read
+    // sees to it (`readAndBring`).
+    const isTold =
+      held.previous.syncedAt === null ||
+      (yield* settleStep(slug, held).pipe(
+        Effect.catchTag('SourceFailure', (failure) =>
+          failed(slug, held, 'read', failure),
+        ),
+      ))
+    if (isTold) accounts.push(held)
   }
   if (accounts.length === 0) return nothing
   const overrides = new Map<string, PriorScore>()
@@ -1147,6 +1159,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           covered: read && coverage(service, read),
           staleMs: service.staleMs,
           places: service.states,
+          kept: read?.kept,
           entryDates: service.entryDates,
           listed: (row) => listedBefore.has(row.id),
           known: (row) =>
@@ -1229,11 +1242,25 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const sendsAll = service.connection.sendsAll ?? true
     const holderOf = (row: Observation) =>
       places.get(row.id)?.ids.imdb ?? row.id
+    const kept = told.get(id)?.kept
+    /** What the account has once the Finder's value is there. */
+    const asKept = ({
+      field,
+      value,
+      at,
+    }: Pick<Observation, 'field' | 'value' | 'at'>) => ({
+      value:
+        kept && field === 'rated' && typeof value === 'number'
+          ? kept(value)
+          : value,
+      at,
+    })
     const due: Due[] = []
     for (const [place, row] of ledger) {
       if (!service.read && (first || !row.pending)) continue
       // An unsettled attempt may have replaced the last value read.
-      if (!row.sent?.[id] && (row.observed[id] ?? null) === row.value) continue
+      if (!row.sent?.[id] && (row.observed[id] ?? null) === asKept(row).value)
+        continue
       // Part of her lists did not come, and what she has there of this may be in
       // it: nothing goes over it.
       if (service.plays && !told.get(id)?.whole && !(id in row.observed))
@@ -1323,6 +1350,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         yield* playedLately(slug, id),
       )
     if (service.states) going = going.map((one) => moved(one, id))
+    if (kept)
+      going = going.map((one) => ({
+        ...one,
+        told: asKept({ ...one.told, field: one.row.field }),
+      }))
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
     const listed = (
