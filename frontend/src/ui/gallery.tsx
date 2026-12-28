@@ -1,3 +1,4 @@
+import { QueryClientContext } from '@tanstack/react-query'
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
 import { cinemaTabPath, seasonPath } from '#/content/paths'
@@ -37,8 +38,6 @@ import { AppLink, IconButton } from './ds/button'
 import {
   createContext,
   useContext,
-  lazy,
-  Suspense,
   useRef,
   type ReactNode,
   useEffect,
@@ -69,6 +68,12 @@ import { takeSheet } from './kept-sheet'
 import { LINK_WORDS } from './link-words'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
+import {
+  preloadTitlePage,
+  preloadTitleSheet,
+  TitleSheetAhead,
+  titleIntent,
+} from './title-ahead'
 import { usePosterGrid, usePosterImage } from './poster-grid'
 import type { MorePages } from './feed'
 
@@ -230,12 +235,15 @@ function GalleryPosterLink({
     film,
     cinema ? undefined : () => openFilm(film.id),
   )
+  const client = useContext(QueryClientContext)
   const card = mark === undefined ? film : { ...film, seen: mark }
   const sizes = usePosterImage()
   return (
     <AppLink
       href={cinema ? cinemaTabPath(film.id) : pathOf(film, season)}
       {...link}
+      // On a cinema card the tap opens the page, which the router reads ahead.
+      {...(cinema ? undefined : titleIntent(client, film.id))}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date, place]
         .filter(Boolean)
@@ -280,6 +288,10 @@ type LeadShelf = {
 /** How long the grid waits after the last key. */
 const TYPE_DELAY = 300
 
+/** How long what a search found stands before the title page's files come: its
+ * posters, and the next letters' search, go first. */
+const FOUND_REST = 500
+
 /** The text in the box: hers while she types; the address's when it
  * changes from elsewhere (the kind's switch, "buscar sem os filtros"). */
 function useBoxText(q: string) {
@@ -319,6 +331,7 @@ export function GalleryTitleSearch({
               placeholder={field.placeholder}
               autoComplete="off"
               enterKeyHint="search"
+              onFocus={() => void afterPaint(preloadTitleSheet)}
               value={field.value}
               onChange={(event) => field.change(event.target.value)}
               onKeyDown={(event) => {
@@ -342,12 +355,27 @@ export function GalleryTitleSearch({
   )
 }
 
+/** Runs once what changed is on the screen, as the frame after it begins; the
+ * answer calls it off. */
+function afterPaint(run: () => void) {
+  let timer: ReturnType<typeof setTimeout>
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      timer = setTimeout(run)
+    })
+  })
+  return () => {
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+  }
+}
+
 export function useTitleSearch(
   search: GallerySearch,
   go: (next: GallerySearch) => void,
 ) {
   const [text, setText] = useBoxText(search.q ?? '')
-  const [waiting, setWaiting] = useState<string>()
+  const [waiting, setWaiting] = useState<{ value: string; clear?: true }>()
   const send = (value: string) => {
     setWaiting(undefined)
     const { q: _q, ...rest } = search
@@ -358,16 +386,19 @@ export function useTitleSearch(
   const sendLate = useEffectEvent(send)
   useEffect(() => {
     if (waiting === undefined) return
-    const timer = setTimeout(() => sendLate(waiting), TYPE_DELAY)
+    const run = () => sendLate(waiting.value)
+    if (waiting.clear) return afterPaint(run)
+    const timer = setTimeout(run, TYPE_DELAY)
     return () => clearTimeout(timer)
   }, [waiting])
   const type = (value: string) => {
     setText(value)
-    setWaiting(value)
+    setWaiting({ value })
   }
+  // The empty box shows first: the whole list takes longer to draw.
   const clear = () => {
     setText('')
-    send('')
+    setWaiting({ value: '', clear: true })
   }
   return { text, type, send, clear }
 }
@@ -667,6 +698,12 @@ export function Results({ gallery, search, go, more, page }: ResultsProps) {
   // stopped at the reach (each looks up 200 films), nor again after one
   // that failed: those wait for the button.
   const auto = more && !stopped && !more.failed ? more.more : undefined
+  const found = gallery.films.length > 0 ? search.q : undefined
+  useEffect(() => {
+    if (found === undefined) return
+    const timer = setTimeout(preloadTitlePage, FOUND_REST)
+    return () => clearTimeout(timer)
+  }, [found])
   return (
     <section
       aria-label={words.list}
@@ -929,9 +966,9 @@ export function GalleryScreen({
 }: GalleryScreenProps) {
   if (gallery === null) return <Unavailable />
   // The sheet's kind is the title's own: a page may hold both (#2713).
+  const cardOf = (id: string) => gallery.films.find((item) => item.id === id)
   const kindOf = (id: string) =>
-    gallery.films.find((item) => item.id === id)?.kind ??
-    (singleKind(search) === 'serie' ? 'show' : 'film')
+    cardOf(id)?.kind ?? (singleKind(search) === 'serie' ? 'show' : 'film')
   return (
     <FilmSheetHost
       sheet={sheet}
@@ -939,6 +976,7 @@ export function GalleryScreen({
       sendNominate={sendNominate}
       sessions={sessions}
       kind={kindOf}
+      name={(id) => cardOf(id)?.title}
     >
       <CatalogFilters
         cinemas={cinemas}
@@ -965,10 +1003,6 @@ export function GalleryScreen({
   )
 }
 
-const GalleryFilmSheet = lazy(async () => ({
-  default: (await import('./film-sheet')).GalleryFilmSheet,
-}))
-
 /** The film sheet for the posters under it (#990), of the
  * `kind` the screen lists, or of each title's own when the screen mixes
  * them (#2713). */
@@ -978,10 +1012,14 @@ export function FilmSheetHost({
   sessions,
   sheet,
   kind,
+  name,
   season,
   children,
 }: Pick<GalleryScreenProps, 'sends' | 'sendNominate' | 'sessions' | 'sheet'> & {
   kind?: 'film' | 'show' | ((id: string) => 'film' | 'show')
+  /** What the card says each title is called, for the sheet to say it
+   * while it reads. */
+  name?: (id: string) => string | undefined
   /** The season each show opens at (#4085); none, hers. */
   season?: (id: string) => number | undefined
   children: ReactNode
@@ -1012,15 +1050,14 @@ export function FilmSheetHost({
         {useContext(GridRate)?.foot}
       </Page>
       {film !== null && (
-        <Suspense fallback={null}>
-          <GalleryFilmSheet
-            key={film}
-            id={film}
-            kind={typeof kind === 'function' ? kind(film) : kind}
-            season={season?.(film)}
-            onClose={sheet?.onClose ?? (() => setFilm(null))}
-          />
-        </Suspense>
+        <TitleSheetAhead
+          key={film}
+          id={film}
+          name={name?.(film)}
+          kind={typeof kind === 'function' ? kind(film) : kind}
+          season={season?.(film)}
+          onClose={sheet?.onClose ?? (() => setFilm(null))}
+        />
       )}
     </PosterActions.Provider>
   )

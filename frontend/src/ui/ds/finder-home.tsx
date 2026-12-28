@@ -105,7 +105,7 @@ function RowCard({
         data-home-row={index}
         aria-label={cardLabel(film) + (play ? ', continuar assistindo' : '')}
         className={cx(
-          'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+          'group block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
           HERO_FOCUS,
         )}
       >
