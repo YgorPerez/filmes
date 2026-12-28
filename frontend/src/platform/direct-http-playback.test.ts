@@ -77,6 +77,7 @@ type Answer = {
   torrent?: { infoHash: string }
   rejectedFiles?: string[]
   advance?: { fileId: string }
+  failures?: Record<string, string>
   sourceDetails: {
     fileId: string
     next: number
@@ -1968,6 +1969,224 @@ test('the six unstated files are those of the whole play, however many requests 
     9,
   )
 })
+
+/** Real-Debrid refuses each unstated file, and an English one is ready. */
+const refusing = (letters: string): [string, Listed][] => [
+  ...Array.from(letters, (letter): [string, Listed] => [
+    letter,
+    { ...unstated(), refused: true },
+  ]),
+  ['f', { name: 'Film English', quality: '1080p' }],
+]
+type Casa = Awaited<ReturnType<typeof casa>>
+const adds = ({ rd }: Casa) =>
+  rd!.log.filter((path) => path === 'torrents/addMagnet').length
+
+/** Goes on from each file that did not open, as every player does. */
+async function untilAnswered(
+  ask: Casa['device'],
+  body: { failedFiles: string[] } & Record<string, unknown>,
+) {
+  for (let asked = 1; ; asked++) {
+    const answer = await ask(body)
+    body.failedFiles.push(...Object.keys(answer.failures ?? {}))
+    if (!answer.advance) return { ...answer, asked }
+    body.failedFiles.push(answer.advance.fileId)
+  }
+}
+
+/** Time that only passes when told: the limits end with it. */
+function clock() {
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const limits: { until: number; end: AbortController }[] = []
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    if (ms > 9000 || ms === 2500) return timeout(ms)
+    const end = new AbortController()
+    limits.push({ until: Date.now() + ms, end })
+    return end.signal
+  })
+  return (ms: number) => {
+    later(ms)
+    for (const { until, end } of limits)
+      if (until <= Date.now()) end.abort(new DOMException('', 'TimeoutError'))
+  }
+}
+
+test.each([
+  ['no file set aside', false],
+  ['the only file said to have it set aside', true],
+])(
+  'the app stops looking for her language after six unstated files that Real-Debrid refuses, with %s, and the next language plays (#4864)',
+  async (_, remembers) => {
+    const letters = '0123456789ab'
+    const watched = await casa(useFixture(), [], {
+      key: 'fake-key-bound-' + String(remembers),
+      held: [
+        ...(remembers ? [['e', dubbed] as [string, Listed]] : []),
+        ...refusing(letters),
+      ],
+    })
+    holds(watched.rd!, 'ef')
+    const failedFiles: string[] = []
+    if (remembers) {
+      const { sourceDetails } = await watched.device({ list: true })
+      failedFiles.push(
+        sourceDetails.find(({ audio }) => audio.includes('pt-BR'))!.fileId,
+      )
+    }
+    const play = { play: 'bound-' + String(remembers), failedFiles }
+    const over = await untilAnswered(watched.device, {
+      ...play,
+      requestedAudio: 'pt-BR',
+    })
+    expect(over).toMatchObject({ status: 404, error: 'no_source' })
+    expect(adds(watched)).toBe(6)
+    // What the app asks once her language ran out.
+    const next = await untilAnswered(watched.device, play)
+    expect(next).toMatchObject({ url: cdn('f'), asked: 1 })
+    expect(adds(watched)).toBe(6)
+  },
+)
+
+test('the website stops at six unstated files too, with "Só estes" and without, and the next language plays (#4864)', async () => {
+  for (const [i, more] of [{}, { acceptedAudio: ['pt-BR', 'en'] }].entries()) {
+    const watched = await casa(useFixture(), [], {
+      key: 'fake-key-bound-site' + i,
+      held: refusing('0123456789ab'),
+    })
+    holds(watched.rd!, 'f')
+    const played = await untilAnswered(watched.site, {
+      play: 'bound-site-' + i,
+      capabilities: reader,
+      failedFiles: [],
+      ...more,
+    })
+    expect(played).toMatchObject({ url: cdn('f') })
+    expect(adds(watched)).toBe(6)
+  }
+})
+
+test('with nothing else in the title, the unstated files left are still tried once her language ran out (#4864)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-only',
+    held: [...refusing('0123456').slice(0, -1), ['8', unstated('por')]],
+  })
+  const play = { play: 'bound-only', failedFiles: [] }
+  expect(
+    await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
+  ).toMatchObject({ status: 404 })
+  expect(await untilAnswered(watched.device, play)).toMatchObject({
+    url: cdn('8'),
+  })
+})
+
+test('an unstated file with her language still plays as the sixth, and one she picks by hand after the end (#4864)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-sixth',
+    held: [
+      ...refusing('01234').slice(0, -1),
+      ['5', unstated('por')],
+      ['6', unstated('por')],
+    ],
+  })
+  const play = {
+    play: 'bound-sixth',
+    requestedAudio: 'pt-BR',
+    failedFiles: [] as string[],
+  }
+  const sixth = await untilAnswered(watched.device, play)
+  expect(sixth).toMatchObject({ url: cdn('5'), audio: ['pt'] })
+  play.failedFiles.push(sixth.fileId)
+  const { fileId, next } = sixth.sourceDetails.find(
+    (file) => !play.failedFiles.includes(file.fileId),
+  )!
+  expect(await watched.device(play)).toMatchObject({ status: 404 })
+  expect(
+    await watched.device({
+      ...play,
+      manual: true,
+      from: next - 1,
+      expectedFile: fileId,
+      failedFiles: undefined,
+      requestedAudio: undefined,
+    }),
+  ).toMatchObject({ url: cdn('6') })
+})
+
+test('the entries of an account that cannot be read count too, after a failure (#4864)', async () => {
+  const letters = '0123456789'
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-held',
+    held: refusing(letters),
+  })
+  holds(watched.rd!, letters + 'f')
+  for (const letter of letters)
+    watched.rd!.hooks.set('torrents/info/H' + letter, () =>
+      Response.json({ status: 'dead' }),
+    )
+  const play = { play: 'bound-held', failedFiles: ['e'.repeat(64)] }
+  expect(
+    await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
+  ).toMatchObject({ status: 404 })
+  const looked = watched.rd!.log.filter((path) => path.startsWith('torrents/i'))
+  // Two are looked at side by side.
+  expect(new Set(looked).size).toBeGreaterThanOrEqual(6)
+  expect(new Set(looked).size).toBeLessThanOrEqual(7)
+  expect(await watched.device(play)).toMatchObject({ url: cdn('f') })
+})
+
+test('the 9 seconds for unstated files are those of the whole play (#4864)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-time',
+    held: refusing('0123456789ab'),
+  })
+  holds(watched.rd!, 'f')
+  const pass = clock()
+  watched.rd!.hooks.set('torrents/addMagnet', () => pass(5000))
+  const play = { play: 'bound-time', failedFiles: [] }
+  expect(
+    await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
+  ).toMatchObject({ status: 404, error: 'no_source', asked: 2 })
+  expect(adds(watched)).toBe(2)
+  expect(await untilAnswered(watched.device, play)).toMatchObject({
+    url: cdn('f'),
+  })
+  expect(adds(watched)).toBe(2)
+})
+
+test.each([
+  ['an add', 'torrents/addMagnet', { status: 404, error: 'no_source' }],
+  [
+    'an entry it has',
+    'torrents/info/H1',
+    { status: 202, advance: { remaining: 0 } },
+  ],
+])(
+  'an answer does not wait past the 9 seconds for a debrid that says nothing on %s (#4864)',
+  async (name, path, ends) => {
+    const watched = await casa(useFixture(), [], {
+      key: 'fake-key-bound-silent ' + name,
+      held: [['1', unstated('por')], ...refusing('')],
+    })
+    if (path.endsWith('H1')) holds(watched.rd!, '1')
+    const pass = clock()
+    const silent = watched.rd!.gate()
+    watched.rd!.hooks.set(path, () => {
+      setTimeout(() => pass(9000), 5)
+      return silent.promise
+    })
+    const answer = await watched.device({
+      play: 'bound-silent-' + path.length,
+      requestedAudio: 'pt-BR',
+      // After a failure, the entries it has are looked at first.
+      failedFiles: ['f'.repeat(64)],
+      torrents: undefined,
+    })
+    silent.release()
+    expect(answer).toMatchObject(ends)
+    expect(logged).toContain('Finder resolver debrid tracks time over')
+  },
+)
 
 test('an unstated file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
   const { device } = await casa(useFixture(), [], {

@@ -154,6 +154,49 @@ class RememberedLanguageTest {
         assertEquals("https://fixture.test/1", again.url())
     }
 
+    /**
+     * Real-Debrid refuses the files that name no language, and the server ends that search after six of them (#4864).
+     * The play goes on as when the language runs out: one refresh, then the next language, and no error.
+     */
+    private fun goesOnAfterTheSearchEnds(viewing: LanguageOrderTest.Viewing) {
+        val unstated = List(12) { "%02d".format(it).repeat(32) }
+        val files = JSONArray().put(listed(1, mislabeled, "de"))
+        unstated.forEachIndexed { i, file -> files.put(listed(i + 2, file)) }
+        files.put(listed(14, english, "en"))
+        unstated.take(6).forEachIndexed { i, file ->
+            assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+            viewing.reply(JSONObject().put("sourceDetails", files).put("sources", JSONArray(List(14) { it + 1 }))
+                .put("advance", JSONObject().put("fileId", file).put("next", i + 2).put("reason", "file_restricted").put("remaining", 11 - i)))
+        }
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        viewing.reply(nothing)
+        assertTrue(viewing.asked.last().getBoolean("refresh"))
+        assertTrue(viewing.shown("Atualizando fontes para áudio em Alemão"))
+        viewing.reply(JSONObject().put("sourceDetails", files))
+        val other = viewing.asked.last()
+        assertFalse(other.has("requestedAudio") || other.has("refresh"))
+        viewing.reply(source(14, english, "en", files))
+        tracks("en")
+        ready()
+        assertEquals("https://fixture.test/14", viewing.url())
+    }
+
+    @Test fun theNextLanguagePlaysWhenTheServerEndsTheSearch() {
+        gaveUp()
+        val again = play()
+        assertEquals(listOf(mislabeled), again.excluded())
+        goesOnAfterTheSearchEnds(again)
+    }
+
+    @Test fun theNextLanguagePlaysThenWithNothingRememberedToo() {
+        val viewing = play("tt9000806")
+        assertEquals(emptyList<String>(), viewing.excluded())
+        // The one said to have it is refused too.
+        viewing.reply(JSONObject().put("advance", JSONObject().put("fileId", mislabeled).put("next", 1)
+            .put("reason", "file_restricted").put("remaining", 13)))
+        goesOnAfterTheSearchEnds(viewing)
+    }
+
     /** No other was said to have it, so it played: her last file is no worse than the others without the language. */
     @Test fun oneThatPlayedAnywayComesBackOnceTheLanguageRanOut() {
         val only = JSONArray().put(listed(1, mislabeled, "de")).put(listed(3, english, "en"))
