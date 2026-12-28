@@ -1,3 +1,4 @@
+import { reportFailure } from './failure-report.ts'
 import { MOTOR_PORT } from './local-service.ts'
 import type { NearTrouble, WholeTvFrame } from './whole-tv.ts'
 
@@ -13,7 +14,7 @@ const ENDS = new Set(['cancel'])
 
 export function motorTvs(
   /** For the marks of where the TVs are (`near` of `RemoteTv`). */
-  casa: string,
+  household: string,
   receive: (frame: WholeTvFrame) => void,
   {
     met,
@@ -45,15 +46,26 @@ export function motorTvs(
     trouble(why)
   }
 
+  /** It answered, and not as the Motor does: the list says it stopped. */
+  function refused(mine: Line, step: string, status: number) {
+    if (line !== mine) return
+    reportFailure({
+      operation: 'action',
+      code: `refused_${status}`,
+      steps: [{ step, ago: 0, status }],
+    })
+    end(mine, 'no-motor')
+  }
+
   async function post(mine: Line, body: object) {
     try {
-      const { ok } = await fetcher(TVS + '/tvs', {
+      const { ok, status } = await fetcher(TVS + '/tvs', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...body, session: mine.session }),
         signal: mine.stop.signal,
       })
-      if (!ok) end(mine, 'no-motor')
+      if (!ok) refused(mine, 'motor_ask', status)
     } catch {
       // It closed between two asks, which is what the list then says.
       end(mine, 'no-motor')
@@ -79,11 +91,9 @@ export function motorTvs(
       const status = await fetcher(TVS, { signal, cache: 'no-store' })
       const { tvs } = (await status.json()) as { tvs?: unknown }
       if (tvs !== true) return end(mine, 'old-motor')
-      const { ok, body } = await fetcher(TVS + '/tvs', {
-        signal,
-        cache: 'no-store',
-      })
-      if (!ok || !body) return end(mine, 'no-motor')
+      const stream = await fetcher(TVS + '/tvs', { signal, cache: 'no-store' })
+      const { ok, body } = stream
+      if (!ok || !body) return refused(mine, 'motor_tvs', stream.status)
       const lines = body.pipeThrough(new TextDecoderStream()).getReader()
       let rest = ''
       for (;;) {
@@ -116,7 +126,11 @@ export function motorTvs(
       }
       // The connection says the setups by itself.
       if (action === 'setups') return
-      const ask = { ...body, ...(action === 'search' && { casa }), do: action }
+      const ask = {
+        ...body,
+        ...(action === 'search' && { household }),
+        do: action,
+      }
       if (line.session === undefined) line.waiting.push(ask)
       else queue(line, ask)
     },

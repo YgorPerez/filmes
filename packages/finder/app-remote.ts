@@ -109,6 +109,7 @@ let openRemote = () => {}
 export const sender = titleSender(tvLink, playOnTv, opener, {
   list: () => device.wholeTv('list', '{}'),
   accepted: (direct) => (direct ? openRemote() : toast('Abrindo na TV.')),
+  chrome: openChrome,
   after: (run, ms) => {
     const timer = setTimeout(run, ms)
     return () => clearTimeout(timer)

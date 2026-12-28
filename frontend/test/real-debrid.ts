@@ -123,6 +123,8 @@ export function realDebrid(listed: [string, Listed][]) {
     converter: undefined as
       | ((download: string) => Promise<Response> | Response)
       | undefined,
+    /** What a play opened is a film of the account's list too. */
+    listsOpened: false,
     /** It says how it converts the files a play opened too. */
     converts: false,
     /** The downloads the converter was asked for a piece of. */
@@ -184,7 +186,11 @@ export function realDebrid(listed: [string, Listed][]) {
     downloads: () =>
       downloads.size || rd.films.length
         ? Response.json([
-            ...[...downloads].map((id) => ({ id })),
+            ...[...downloads].map((id) =>
+              rd.listsOpened
+                ? { id, filename: `Aberto.${id}.mkv`, mimeType: 'video/mkv' }
+                : { id },
+            ),
             ...rd.films.map((filename, at) => ({
               id: `OLDFILM${at}`,
               filename,

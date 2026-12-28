@@ -10,15 +10,17 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { useEffect, useState } from 'react'
+import { use, useEffect, useState } from 'react'
 import {
   afterEach,
   beforeAll,
   beforeEach,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vite-plus/test'
+import { fakeCast } from '../../test/fake-cast'
 import { fakeMotor } from './motor-tvs.fixture'
 import { storyPlayer } from './player.fixture'
 import { SendsAs, SendToTv } from './send-to-tv'
@@ -259,7 +261,9 @@ it("a title's page opens the list too, and searches only while it is open", asyn
   expect(motor.heard()).toEqual([])
   await press('Assistir na TV')
   await waitFor(() =>
-    expect(motor.heard()).toEqual([{ do: 'search', casa: 'casa-do-bruno' }]),
+    expect(motor.heard()).toEqual([
+      { do: 'search', household: 'casa-do-bruno' },
+    ]),
   )
   await motor.says(near({ tv: sala.id, name: sala.name }))
   await press('TV da sala · abrir o Finder')
@@ -292,8 +296,75 @@ it('a browser that never met a Motor does not touch the loopback', async () => {
   expect(motor.heard()).toEqual([])
 })
 
+it("a title's page offers the Chromecast when a TV does not open, and casts by the way it already has", async () => {
+  vi.resetModules()
+  document.documentElement.dataset.cast = '0A1B2C3D'
+  const { context, device, says, end } = fakeCast()
+  vi.stubGlobal('chrome', {})
+  vi.stubGlobal('cast', {
+    framework: { CastContext: { getInstance: () => context } },
+  })
+  vi.spyOn(document.head, 'append').mockImplementation(() => {
+    queueMicrotask(() =>
+      (
+        Reflect.get(globalThis, '__onGCastApiAvailable') as (
+          there: boolean,
+        ) => void
+      )(true),
+    )
+  })
+  motor = fakeMotor(async (url) =>
+    Response.json(
+      (url as string).endsWith('/transmissao') ? { code: 'uma' } : {},
+    ),
+  )
+  vi.stubGlobal('fetch', motor.fetcher)
+  onTestFinished(() => void delete document.documentElement.dataset.cast)
+  const { SendsAs, SendToTv } = await import('./send-to-tv')
+  const { TvSends } = await import('./tv-sends')
+  const Remote = () => use(TvSends)?.remote && <p>Controle</p>
+  render(
+    <SendsAs household="casa-do-bruno" person="bruno">
+      <SendToTv
+        title={{
+          film: 'tt9000101',
+          household: 'casa-do-bruno',
+          details: { title: 'Maré Baixa' } as never,
+        }}
+      />
+      <Remote />
+    </SendsAs>,
+  )
+  await press('Assistir na TV')
+  await server.says({ type: 'tvs', tvs: [] })
+  await motor.says(near({ tv: sala.id, name: sala.name }))
+  await press('TV da sala · abrir o Finder')
+  await server.says({ type: 'call', code: CODE })
+  await motor.says({ type: 'launch', step: 'away' })
+  await dialog('O filme não foi para a TV')
+  await press('Chromecast pelo Chrome')
+  await waitFor(() => expect(device.messages).toEqual([{ type: 'hello' }]))
+  await act(async () => says({ type: 'idle' }))
+  await waitFor(() =>
+    expect(device.messages).toContainEqual(
+      expect.objectContaining({
+        type: 'title',
+        film: 'tt9000101',
+        code: 'uma',
+        named: { title: 'Maré Baixa' },
+      }),
+    ),
+  )
+  await act(async () => says({ type: 'title', answer: 'opening' }))
+  await screen.findByText('Controle')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // The session ends for good, and its remote with it.
+  await act(async () => end())
+  expect(screen.queryByText('Controle')).toBeNull()
+})
+
 /** Chrome on an Android phone, where no Motor runs. */
-function onPhone(answer: object = { handoff: 'h'.repeat(32) }) {
+function onPhone(answer: object = { handoff: 'h'.repeat(32) }, status = 200) {
   localStorage.clear()
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
     'Mozilla/5.0 (Linux; Android 16; K) Chrome/148 Mobile Safari',
@@ -302,7 +373,7 @@ function onPhone(answer: object = { handoff: 'h'.repeat(32) }) {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/continuar')) {
       asked.push(JSON.parse(init!.body as string) as Frame)
-      return Response.json(answer)
+      return Response.json(answer, { status })
     }
     return Response.json({})
   })
@@ -367,15 +438,34 @@ it("a title's page goes by the app too, and says when it is not there", async ()
   await screen.findByRole('dialog', { name: /^O app do Finder não está/ })
 })
 
-it('a place the server did not hold opens nothing', async () => {
-  const { went } = onPhone({})
-  film.went = []
-  render(<Player />)
-  await press('Ver na TV')
-  await press(BY_APP)
-  await waitFor(() => expect(film.went).toEqual(['here']))
-  expect(went).not.toHaveBeenCalled()
-})
+it.each([
+  ['no place in its answer', {}, 200, 'error', 'no_handoff'],
+  ['its refusal', { error: 'x' }, 503, 'refused_503', 'http_503'],
+])(
+  'a place the server did not hold opens nothing, and leaves %s as the reason',
+  async (_, answer, status, code, reason) => {
+    const { went } = onPhone(answer, status)
+    const send = vi.fn<(failure: object, watchers: readonly string[]) => void>()
+    const { receiveFailures } = await import('@filmes/finder/failure-report')
+    onTestFinished(receiveFailures({ send, leaves: async () => true }))
+    film.went = []
+    render(<Player />)
+    await press('Ver na TV')
+    await press(BY_APP)
+    await waitFor(() => expect(film.went).toEqual(['here']))
+    expect(went).not.toHaveBeenCalled()
+    expect(send.mock.calls).toEqual([
+      [
+        {
+          operation: 'action',
+          code,
+          steps: [{ step: 'to_app', ago: 0, reason }],
+        },
+        ['bruno'],
+      ],
+    ])
+  },
+)
 
 it('Controlar TV undoes a TV of this computer', async () => {
   withMotor(undefined, [sala])

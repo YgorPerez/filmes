@@ -1067,6 +1067,7 @@ class FinderRequestsTest {
         var more = JSONObject()
         var completionFailures = 0
         var pinRequired = true
+        var placesFail = false
         var offlineHistory = false
         val positions = mutableMapOf<String, Pair<String, Int>>()
         val acceptedHistory = mutableListOf<JSONObject>()
@@ -1114,7 +1115,7 @@ class FinderRequestsTest {
                 }
                     else """{"position":${input.optInt("position")},"revisions":$revisions}"""
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(if (stale) 400 else if (paths.last().endsWith("desbloquear") && input.optString("pin") != "0042") 403 else 200).message("OK").body(body.toResponseBody()).build()
+                    .code(if (stale) 400 else if (placesFail && paths.last().endsWith("posicao") && input.has("revisions")) 503 else if (paths.last().endsWith("desbloquear") && input.optString("pin") != "0042") 403 else 200).message("OK").body(body.toResponseBody()).build()
             }.build(), store)
         }
     }
@@ -1509,6 +1510,20 @@ class FinderRequestsTest {
         assertEquals(listOf("tt9000101", "tt9000102"), resolutions().map { it.getString("film") })
         assertTrue(13_000 in kept())
         assertEquals(listOf("other" to "tt9000103", "phone" to "tt9000101"), replaced())
+        assertEquals(listOf("opening"), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aConfirmedTitleOpensThoughThePlaceOfTheOneThatPlaysCannotBeSaved() = sentTitle("iara") {
+        repeat(3) { drain() }
+        settledMedia().seekTo(13_000)
+        placesFail = true
+        said.clear()
+        receive(confirmed("tt9000102"))
+        repeat(4) { drain() }
+        assertTrue("It is tried first", 13_000 in kept())
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
         assertEquals(listOf("opening"), answers())
     }
 

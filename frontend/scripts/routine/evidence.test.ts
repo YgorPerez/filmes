@@ -155,7 +155,15 @@ test('the steps that the players write are all known', async () => {
   const steps = [...new Set(players.matchAll(/['"]([a-z_]+)['"]/g))]
   expect(steps.length).toBeGreaterThan(8)
   const { report } = await evidenceOf(
-    { ...REAL, steps: steps.map(([, step]) => ({ step: step! })) },
+    {
+      ...REAL,
+      steps: [
+        ...steps.map(([, step]) => ({ step: step! })),
+        // The site's line to the Motor (motor-tvs.ts).
+        { step: 'motor_tvs' },
+        { step: 'motor_ask' },
+      ],
+    },
     git,
     'HEAD',
   )
@@ -178,6 +186,7 @@ test('why a title did not go to the TV, or come from it, is known', async () => 
     'timeout_error',
     'http_503',
     'refusal',
+    'no_handoff',
   ]
   const { report } = await evidenceOf(
     { ...REAL, steps: reasons.map((reason) => ({ step: 'to_tv', reason })) },

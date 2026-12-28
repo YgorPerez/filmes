@@ -1992,15 +1992,27 @@ export async function tvInApp(
   >,
   position = 0,
 ) {
+  let reason = 'no_handoff'
   try {
     const place = continuationPlace({ position })
     const answer = await post(props as FilmPlayerProps, 'continuar', place)
     const { handoff } = (await answer.json()) as { handoff?: unknown }
     if (typeof handoff === 'string')
       return tvLinkInApp(playbackTarget(props), handoff)
-  } catch {
-    // `send` already reported why; who asked says that it did not go.
+  } catch (error) {
+    // Who asked tells her that it did not go.
+    reason = kindOf(error)
   }
+  reportFailure(
+    {
+      operation: 'action',
+      // `error` for an answer without the place.
+      code:
+        reason === 'no_handoff' ? 'error' : reason.replace('http_', 'refused_'),
+      steps: [{ step: 'to_app', ago: 0, reason }],
+    },
+    props.shared?.viewers.map((v) => v.person) ?? [props.person],
+  )
 }
 
 /** What the browser kept for a card that is gone (#3186). */

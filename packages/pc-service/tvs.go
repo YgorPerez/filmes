@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"mime"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -26,7 +28,7 @@ import (
 //	GET  /filmes/tvs   one page's frames, a JSON a line, for as long as it is
 //	                   open; the first is {"type":"session","session"}
 //	POST /filmes/tvs   {"session", "do", ...}:
-//	                   search {casa}; pair {tv, name, service}; code {code};
+//	                   search {household}; pair {tv, name, service}; code {code};
 //	                   launch {tv, code}; tie {from, tv, name}; forget {tv};
 //	                   cancel
 //
@@ -117,7 +119,7 @@ func (t *TVs) change(with func(map[string]tvSetup)) error {
 	with(setups)
 	err := t.write(setups)
 	if err != nil {
-		logf("tvs: setups not kept: %v", err)
+		logf("tvs: setups not kept: %s", tvErrorKind(err))
 	}
 	return err
 }
@@ -132,11 +134,11 @@ type tvPage struct {
 
 	mu sync.Mutex
 	// near are the TVs its search found, by name.
-	near   map[string]NearTV
-	casa   string
-	search context.CancelFunc
-	setup  *tvPageSetup
-	launch context.CancelFunc
+	near      map[string]NearTV
+	household string
+	search    context.CancelFunc
+	setup     *tvPageSetup
+	launch    context.CancelFunc
 }
 
 type tvPageSetup struct {
@@ -203,14 +205,14 @@ func (t *TVs) stream(w http.ResponseWriter, r *http.Request) {
 }
 
 type tvAsk struct {
-	Session string `json:"session"`
-	Do      string `json:"do"`
-	Casa    string `json:"casa"`
-	TV      string `json:"tv"`
-	Name    string `json:"name"`
-	Service string `json:"service"`
-	Code    string `json:"code"`
-	From    string `json:"from"`
+	Session   string `json:"session"`
+	Do        string `json:"do"`
+	Household string `json:"household"`
+	TV        string `json:"tv"`
+	Name      string `json:"name"`
+	Service   string `json:"service"`
+	Code      string `json:"code"`
+	From      string `json:"from"`
 }
 
 func (t *TVs) act(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +248,7 @@ func named(names ...string) bool {
 func (t *TVs) do(page *tvPage, ask tvAsk) bool {
 	switch ask.Do {
 	case "search":
-		t.search(page, ask.Casa)
+		t.search(page, ask.Household)
 	case "pair":
 		if !named(ask.TV, ask.Name, ask.Service) {
 			return false
@@ -301,18 +303,18 @@ func (p *tvPage) cancel() {
 
 // placeMark is where a TV is on the house's network, said without its address:
 // the TV's Finder says its own and the page compares (WholeTvSearch.kt).
-func placeMark(casa, address string) string {
-	sum := sha256.Sum256([]byte(casa + "|" + address))
+func placeMark(household, address string) string {
+	sum := sha256.Sum256([]byte(household + "|" + address))
 	return hex.EncodeToString(sum[:8])
 }
 
-func (t *TVs) search(page *tvPage, casa string) {
+func (t *TVs) search(page *tvPage, household string) {
 	ctx, cancel := context.WithCancel(page.ctx)
 	page.mu.Lock()
 	if page.search != nil {
 		page.search()
 	}
-	page.search, page.casa = cancel, casa
+	page.search, page.household = cancel, household
 	clear(page.near)
 	page.mu.Unlock()
 	page.say(t.nearby(page, ""))
@@ -329,8 +331,14 @@ func (t *TVs) search(page *tvPage, casa string) {
 				page.say(t.nearby(page, ""))
 			}
 		})
-		if err != nil && ctx.Err() == nil {
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		logf("tvs: search ended: %s", tvErrorKind(err))
+		if errors.Is(err, errNoNetwork) {
 			page.say(t.nearby(page, "no-wifi"))
+		} else {
+			page.say(t.nearby(page, "failed"))
 		}
 	}()
 }
@@ -345,7 +353,7 @@ func (t *TVs) nearby(page *tvPage, trouble string) tvFrame {
 	near := []tvFrame{}
 	for _, name := range names {
 		tv := page.near[name]
-		each := tvFrame{"service": name, "near": placeMark(page.casa, tv.Host)}
+		each := tvFrame{"service": name, "near": placeMark(page.household, tv.Host)}
 		for _, id := range slices.Sorted(maps.Keys(setups)) {
 			if setups[id].Service == name || setups[id].Host == tv.Host {
 				each["tv"], each["name"] = id, setups[id].Name
@@ -387,6 +395,7 @@ func (t *TVs) pair(page *tvPage, ask tvAsk) {
 			return
 		}
 		if err != nil {
+			logf("tvs: setup not started: %s", tvErrorKind(err))
 			page.say(tvFrame{"type": "setup", "step": "away"})
 			return
 		}
@@ -432,6 +441,7 @@ func (t *TVs) code(page *tvPage, code string) {
 		})
 	}
 	if err != nil {
+		logf("tvs: code not taken: %s", tvErrorKind(err))
 		step("expired")
 		return
 	}
@@ -486,6 +496,23 @@ func (t *TVs) launch(page *tvPage, tv, link string) {
 }
 
 var errNoSetup = errors.New("not set up")
+
+// tvErrorKind is what the log says of err: its text may have the TV's address,
+// its code or a path.
+func tvErrorKind(err error) string {
+	for _, own := range []error{errOtherTV, errRefused, errNoLinks, errSetup, errNoNetwork, errNoSetup} {
+		if errors.Is(err, own) {
+			return own.Error()
+		}
+	}
+	if late, ok := errors.AsType[net.Error](err); ok && late.Timeout() {
+		return "timeout"
+	}
+	if code, ok := errors.AsType[syscall.Errno](err); ok {
+		return fmt.Sprintf("system error %d", code)
+	}
+	return fmt.Sprintf("%T", err)
+}
 
 func launchStep(err error) string {
 	switch {

@@ -41,6 +41,7 @@ export function chooseTv(
     tell,
     changed,
     casts,
+    listsCast = true,
     cast,
   }: {
     tell: (step: SendStep) => void
@@ -48,6 +49,8 @@ export function chooseTv(
     changed: () => void
     /** Whether there is a Chromecast to offer. */
     casts: () => boolean
+    /** A title's page offers it only once a TV did not open. */
+    listsCast?: boolean
     /** The way left when a TV did not open. */
     cast: (title: TvTitle) => void
   },
@@ -83,7 +86,7 @@ export function chooseTv(
         searching && opener ? closedTvs(open ?? [], opener.near()) : []
       const note = searching ? opener?.note() : undefined
       return {
-        choices: tvChoices(open, casts(), closed),
+        choices: tvChoices(open, listsCast && casts(), closed),
         ...(note !== undefined && { note }),
       }
     },

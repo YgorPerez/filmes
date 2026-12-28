@@ -3,8 +3,17 @@
 // title, and the main way out of one that only plays with it.
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import {
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { browserLink, type BrowserLink } from './browser-link'
 import { film } from './film-props.fixture'
 import { FilmPlayer } from './film-watch'
+import { TvSends } from './tv-sends'
 
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0'
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/142.0 Mobile'
@@ -198,6 +207,63 @@ it('starts the title from its point once the Motor answers, with no other press'
   await act(async () => element.dispatchEvent(new Event('loadedmetadata')))
   expect(element.currentTime).toBe(620)
 })
+
+/** The page around the player, whose TV takes what it is sent at once. */
+function WithTv({ children }: { children: ReactNode }) {
+  const [remote, setRemote] = useState<BrowserLink>()
+  const viewer = { household: film.household, person: film.person }
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterContextProvider
+        router={createRouter({ routeTree: createRootRoute() })}
+      >
+        <TvSends
+          value={{
+            offered: film.household,
+            send: (_, accepted = setRemote) => accepted(browserLink(viewer)),
+            remote,
+            setRemote,
+          }}
+        >
+          {children}
+          <button
+            onClick={() => setRemote(remote ? undefined : browserLink(viewer))}
+          >
+            Do cartão
+          </button>
+        </TvSends>
+      </RouterContextProvider>
+    </QueryClientProvider>
+  )
+}
+
+it.each([
+  ['before it failed here', 'Assistir na TV', true],
+  ['while the page waits for the Motor', 'Do cartão', false],
+])(
+  'a title the TV took %s does not start here once the Motor answers',
+  async (_, sends, first) => {
+    const toTv = () => click(screen.getByRole('button', { name: sends }))
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        close() {}
+      },
+    )
+    render(<FilmPlayer {...film} />, { wrapper: WithTv })
+    if (first) await toTv()
+    await click(screen.getByRole('button', { name: 'Assistir filme' }))
+    await click(install())
+    if (!first) await toTv()
+    const status = within(offer()!).getByRole('status')
+    expect(status.textContent).not.toContain('começa sozinho')
+    motor = { remux: true }
+    await pass(4000)
+    expect(status.textContent).toMatch(/pronto/u)
+    expect(asked.some((body) => body.motor)).toBe(false)
+    expect(video()).toBeNull()
+  },
+)
 
 it('says what to check when it does not appear, and still finds it later', async () => {
   await play()

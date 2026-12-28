@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Looper
+import java.io.File
 import javax.crypto.KeyGenerator
 import okhttp3.Request
 import okhttp3.WebSocket
@@ -59,6 +60,20 @@ class TvCallActivityTest {
     @Test fun theOfficialAppIsOpenedByTheVerifiedAddressAndAnyOtherByItsOwn() {
         assertEquals("https://finder.temestudo.cloud/abrir-na-tv#$code", callLink(code, "cloud.temestudo.finder"))
         assertEquals("cloud.temestudo.finder.debug://abrir-na-tv#$code", callLink(code, "cloud.temestudo.finder.debug"))
+    }
+
+    /** open-tv-golden.json, which the site and the Motor do filmes follow too. */
+    @Test fun theLinkItsCodeAndTheMarkAreTheOnesTheSiteAndTheMotorKnow() {
+        val golden = JSONObject(listOf("../../../open-tv-golden.json", "packages/finder/open-tv-golden.json").map(::File)
+            .first { it.exists() }.readText())
+        fun objects(name: String) = golden.getJSONArray(name).let { all -> List(all.length(), all::getJSONObject) }
+        fun codes(name: String) = golden.getJSONObject("code").getJSONArray(name).let { all -> List(all.length(), all::getString) }
+        for (each in objects("links")) assertEquals(each.getString("link"), callLink(each.getString("code"), each.getString("app")))
+        for (each in objects("marks")) assertEquals(each.getString("mark"), placeMark(each.getString("household"), each.getString("address")))
+        host.onScreen(true)
+        listens()
+        for (code in codes("taken") + codes("refused")) take(callLink(code, "cloud.temestudo.finder"))
+        assertEquals(codes("taken"), calls())
     }
 
     @Test fun theLinkOpensFinderWhichGivesTheCodeBack() {

@@ -31,17 +31,23 @@ export const onlyMotor = ({ code, installers = [] }: Failure) =>
 /** `late` is still looking. */
 type Stage = 'idle' | 'waiting' | 'late' | 'here'
 
-export type MotorInstall = { stage: Stage; begin: () => void }
+export type MotorInstall = {
+  stage: Stage
+  begin: () => void
+  /** A TV has the title: the Motor starts nothing here. */
+  onTv?: boolean
+}
 
 /** Looks for the Motor from the download on. Once it answers, a title that
- * `ended` for want of it starts, from where it was. */
+ * `ended` for want of it starts, from where it was, unless it is `onTv`. */
 export function useMotorInstall(
   { play }: Pick<Player, 'play'>,
   ended: Failure | undefined,
+  onTv = false,
 ): MotorInstall {
   const [stage, setStage] = useState<Stage>('idle')
   const [downloads, setDownloads] = useState(0)
-  const waits = ended?.installers?.length ? ended : undefined
+  const waits = !onTv && ended?.installers?.length ? ended : undefined
   // A file the browser did not open needs its ffmpeg, which an old one lacks.
   const takes = useEffectEvent(
     ({ remux }: { remux: boolean }) => remux || !waits || onlyMotor(waits),
@@ -63,6 +69,7 @@ export function useMotorInstall(
   }, [downloads])
   return {
     stage,
+    onTv,
     begin: () => {
       setStage('waiting')
       setDownloads((n) => n + 1)

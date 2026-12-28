@@ -49,7 +49,9 @@ type PlayerHears =
   | SendStep
   | { step: 'refused'; words: string; reason: 'no_chrome' }
 
-const NO_CHROME = 'Para transmitir, instale ou ative o Chrome neste celular.'
+/** Transmitir opens a page of the site in Chrome, which is not there. */
+export const NO_CHROME =
+  'Para transmitir, instale ou ative o Chrome neste celular.'
 
 export function playerToTv(
   link: ReturnType<typeof remoteLink>,

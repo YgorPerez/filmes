@@ -155,6 +155,26 @@ export const Refused: Story = {
   },
 }
 
+/** A TV that did not open, over the film or on a title's page, where Chrome
+ * can cast. */
+export const NotOpened: Story = {
+  args: {
+    shown: {
+      step: 'ask',
+      title: 'O filme não foi para a TV',
+      text: 'TV da sala não respondeu. Veja se ela está ligada e na mesma rede do computador.',
+      answers: [{ id: 0, text: 'Chromecast pelo Chrome' }],
+    },
+  },
+  play: async ({ args }) => {
+    const refused = await dialog('O filme não foi para a TV')
+    await userEvent.click(
+      refused.getByRole('button', { name: 'Chromecast pelo Chrome' }),
+    )
+    await expect(args.answer).toHaveBeenLastCalledWith(0)
+  },
+}
+
 export const Replaces: Story = {
   args: {
     shown: {

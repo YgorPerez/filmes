@@ -405,15 +405,39 @@ test('of two titles sent in a row the last one plays, whatever was asked for the
   expect(answered()).toEqual(['opening'])
 })
 
-test('a title whose place cannot be saved stays on', async () => {
+/** One that plays, whose place the site takes no more, with `status`. */
+async function unsaved(status?: number) {
   let up = true
-  const { hears, last, video, answered } = await playing({
+  const set = await playing({
     site: {
-      posicao: () => (up ? ok({ position: 0, revisions: [1] }) : null),
+      posicao: ({ position }) => {
+        if (up || position === undefined)
+          return ok({ position: 0, revisions: [1] })
+        return status === undefined ? null : { status, body: null }
+      },
     },
   })
   up = false
-  video.position = 300_000
+  set.video.position = 300_000
+  return set
+}
+
+test('a title its sender confirmed comes in though the place of the first cannot be saved', async () => {
+  for (const status of [undefined, 403, 503]) {
+    const { hears, title, video, answered } = await unsaved(status)
+    await hears({ ...title, film: 'tt3', controller: 'cc', replace: true })
+    expect(answered()).toEqual(['opening', 'opening'])
+    expect(video).toMatchObject({ playing: true, position: 0 })
+    // It was tried first, and the log says why it was not kept.
+    expect(console.warn).toHaveBeenCalledWith(
+      'TV page: place not saved',
+      status ?? 'no answer',
+    )
+  }
+})
+
+test('one a remote from before sent, over a place that cannot be saved, does not', async () => {
+  const { hears, last, video, answered } = await unsaved()
   const { generation, sample } = last('state')!
   await hears({
     type: 'replace',

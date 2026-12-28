@@ -194,7 +194,9 @@ class WholeTvTest {
     private lateinit var tv: FakeTv
     private lateinit var whole: WholeTv
     private var wifi = true
-    private var denied = false
+    /** What the search says instead of the TVs it finds. */
+    private var trouble: String? = null
+    private var breaks: Exception? = null
 
     @Before fun pairedPhone() {
         store = FinderStore(RuntimeEnvironment.getApplication(), tvKeys = keys) { sealing }
@@ -205,8 +207,9 @@ class WholeTvTest {
     }
 
     private fun remote(silence: Int = 16_000) =
-        WholeTv(store.wholeTvs, keys, { found, refused ->
-            if (denied) refused() else nearby.forEach(found)
+        WholeTv(store.wholeTvs, keys, { found, failed ->
+            breaks?.let { throw it }
+            trouble?.let(failed) ?: nearby.forEach(found)
             Closeable {}
         }, { wifi },
             WholeTv.Times(retry = 20, slowest = 20, search = 20, silence = silence, linger = 50), tv.ports,
@@ -552,12 +555,52 @@ class WholeTvTest {
     }
 
     @Test fun saysWhenThePhoneCannotLook() {
-        denied = true
+        for (word in listOf("denied", "failed")) {
+            trouble = word
+            act("search")
+            hear("nearby", "trouble", word)
+        }
+        trouble = null
+        // Android refuses it by this too, without the permission of the local network.
+        breaks = SecurityException("of 192.0.2.7")
         act("search")
         hear("nearby", "trouble", "denied")
+        breaks = IllegalArgumentException("of 192.0.2.7")
+        act("search")
+        hear("nearby", "trouble", "failed")
+        assertTrue("search: IllegalArgumentException" in logged())
+        breaks = null
         wifi = false
-        denied = false
         act("search")
         hear("nearby", "trouble", "no-wifi")
+    }
+
+    @Test fun onlyAndroidsRefusalOfThePermissionSaysSo() {
+        // NsdManager's own numbers: FAILURE_PERMISSION_DENIED came with Android 17.
+        assertEquals("denied", searchTrouble(7))
+        for (error in listOf(0, 3, 4)) assertEquals("failed", searchTrouble(error))
+    }
+
+    /** What the log of the whole TV has, which never says where a TV is or its code. */
+    private fun logged() = org.robolectric.shadows.ShadowLog.getLogsForTag("FinderWholeTv").map { it.msg }
+        .onEach { assertFalse(it, "192.0.2.7" in it || "127.0.0.1" in it || "uma-vez" in it) }
+
+    @Test fun aLaunchThatBreaksLeavesItsKindInTheLog() {
+        setUp()
+        breaks = IllegalStateException("of 192.0.2.7")
+        tv.close()
+        launch()
+        hear("launch", "step", "away")
+        assertTrue(logged().toString(), "search: IllegalStateException" in logged())
+        assertTrue(logged().toString(), logged().any { it.startsWith("connection: ") })
+    }
+
+    @Test fun aSetupThatDoesNotStartLeavesItsKindInTheLog() {
+        act("search")
+        while (hear("nearby").getJSONArray("tvs").length() == 0) Unit
+        tv.close()
+        act("pair", "tv" to "tv-1", "name" to "TV da sala", "service" to "Sala")
+        hear("setup", "step", "away")
+        assertTrue(logged().toString(), logged().any { it.startsWith("setup: ") })
     }
 }

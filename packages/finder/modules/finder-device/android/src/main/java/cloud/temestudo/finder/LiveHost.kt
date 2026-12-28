@@ -115,9 +115,9 @@ internal class LiveHost(
         val token = store.deviceToken() ?: return
         open = false
         // A grant starts with its Casa.
-        val casa = token.substringBefore('.')
-        val hello = JSONObject().put("type", "open").put("household", casa).put("accepts", JSONArray(ACCEPTS))
-        addresses().ifEmpty { null }?.let { all -> hello.put("near", JSONArray(all.map { placeMark(casa, it) })) }
+        val household = token.substringBefore('.')
+        val hello = JSONObject().put("type", "open").put("household", household).put("accepts", JSONArray(ACCEPTS))
+        addresses().ifEmpty { null }?.let { all -> hello.put("near", JSONArray(all.map { placeMark(household, it) })) }
         socket.connect(token, hello.toString())
     }
 
@@ -258,12 +258,14 @@ internal class LiveHost(
                 remote.receive(frame)
             }
             // The page knows who is chosen here, and opens the player. One already open takes another title only once
-            // its sender said yes to replacing what is on (#4921).
+            // its sender said yes to replacing what is on, and so does the place of one that waits (#4921).
             "title" -> {
                 commanded = clock()
                 val player = viewing?.takeUnless { it.closing }
                 val waits = frame.remove("wait") == true
-                dropWaiting()?.let { if (it.getString("controller") != frame.getString("controller")) replaced(it) }
+                val again = waiting?.let { sameSent(it, frame) } == true
+                if (waiting != null && !again && !frame.optBoolean("replace")) return answer(frame.getString("controller"), "busy")
+                dropWaiting()?.let { if (!again) replaced(it) }
                 if (player == null && waits && !chosen) {
                     waiting = frame
                     main.postDelayed(tooLate, WAIT_MS)
@@ -284,6 +286,10 @@ internal class LiveHost(
             }
         }
     }
+
+    /** The same title from the same phone. */
+    private fun sameSent(a: JSONObject, b: JSONObject) =
+        listOf("controller", "film", "episodeId").all { a.optString(it) == b.optString(it) }
 
     companion object {
         /**

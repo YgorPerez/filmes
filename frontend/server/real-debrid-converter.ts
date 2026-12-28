@@ -30,6 +30,8 @@ type Asks = {
     download: string,
     signal: AbortSignal,
   ) => Promise<ConvertedFile | undefined>
+  /** The converter is known to fail this one (`converter-files.ts`). */
+  failed: (download: string) => boolean
 }
 
 const isFilm = ({ id, mimeType }: DownloadRow) =>
@@ -41,11 +43,17 @@ const isFilm = ({ id, mimeType }: DownloadRow) =>
 const isHeavy = ({ filename }: DownloadRow) =>
   /\b(?:hevc|[xh]\.?265|av1|2160p|4k|dv)\b/i.test(String(filename))
 
-/** The films to ask for, each once, the ones that convert best first. */
-function films(rows: readonly DownloadRow[]) {
+/** The films to ask for, each once, the ones that convert best first. One that
+ * is known to fail would only make a working service look like it is down. */
+function films(rows: readonly DownloadRow[], failed: Asks['failed']) {
+  const all = rows.filter(isFilm)
+  const failing = new Set(
+    all.filter(({ id }) => failed(String(id))).map(({ filename }) => filename),
+  )
   const byName = new Map<unknown, DownloadRow>()
-  for (const row of rows)
-    if (isFilm(row) && !byName.has(row.filename)) byName.set(row.filename, row)
+  for (const row of all)
+    if (!failing.has(row.filename) && !byName.has(row.filename))
+      byName.set(row.filename, row)
   return [...byName.values()]
     .sort((a, b) => Number(isHeavy(a)) - Number(isHeavy(b)))
     .slice(0, FILES)
@@ -127,7 +135,8 @@ async function askFor(
 }
 
 async function verdictOf(asks: Asks): Promise<ConverterVerdict> {
-  const rows = films(await asks.downloads(AbortSignal.timeout(ASK_MS)))
+  const downloads = await asks.downloads(AbortSignal.timeout(ASK_MS))
+  const rows = films(downloads, asks.failed)
   let failed = 0
   for (const row of rows) {
     const outcome = await askFor(String(row.id), asks.about)

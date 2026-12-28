@@ -22,6 +22,7 @@ import { directLink } from './direct-link'
 import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
 import { outsideFailed, successful } from './outside-failure'
+import { failedDownload } from './converter-files'
 import {
   checkConverted,
   checkConverter,
@@ -569,6 +570,7 @@ export const realDebrid = (key: string): DebridClient => ({
     checkConverter({
       downloads: (signal) => newestDownloads(key, signal),
       about: (download, signal) => convertedFile(key, download, signal),
+      failed: failedDownload,
     }),
   checkConverted: (download) =>
     checkConverted(download, (id, signal) => convertedFile(key, id, signal)),

@@ -35,7 +35,11 @@ export function FailureOptions({
   const { installers = [], blocked } = failure
   const app = appOf(failure) !== undefined
   const motor = install && (!app || torrents) && (
-    <MotorCard installers={installers} install={install} starts />
+    <MotorCard
+      installers={installers}
+      install={install}
+      starts={!install.onTv}
+    />
   )
   const leads = onlyMotor(failure)
   const files = torrents ? [] : filesOf(player)

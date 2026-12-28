@@ -1,0 +1,38 @@
+{
+  "code": {
+    "pattern": "^[A-Za-z0-9_-]{22}$",
+    "taken": ["abcdefghijklmnopqrstuv", "AZ09_-AZ09_-AZ09_-AZ09"],
+    "refused": [
+      "",
+      "abcdefghijklmnopqrstu",
+      "abcdefghijklmnopqrstuvw",
+      "abcdefghijklmnopqrstu/",
+      "abcdefghijklmnopqrstu=",
+      "abcdefghijklmnopqrstu v"
+    ]
+  },
+  "links": [
+    {
+      "app": "cloud.temestudo.finder",
+      "code": "abcdefghijklmnopqrstuv",
+      "link": "https://finder.temestudo.cloud/abrir-na-tv#abcdefghijklmnopqrstuv"
+    },
+    {
+      "app": "cloud.temestudo.finder.debug",
+      "code": "abcdefghijklmnopqrstuv",
+      "link": "cloud.temestudo.finder.debug://abrir-na-tv#abcdefghijklmnopqrstuv"
+    }
+  ],
+  "marks": [
+    {
+      "household": "home",
+      "address": "192.0.2.7",
+      "mark": "c1f9f739a8f57cb4"
+    },
+    {
+      "household": "casa-1",
+      "address": "192.0.2.8",
+      "mark": "584f9d35993891a1"
+    }
+  ]
+}

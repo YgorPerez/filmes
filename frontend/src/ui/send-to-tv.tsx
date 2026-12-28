@@ -127,6 +127,8 @@ export function SendsAs({
   /** What waits for her to accept the Termos de reprodução. */
   const [waiting, setWaiting] = useState<() => void>()
   const [remote, setRemote] = useState<BrowserLink>()
+  // A Chromecast's session ends for good; a TV of the Casa comes back.
+  useEffect(() => remote?.ends?.(() => setRemote(undefined)), [remote])
   const send = useCallback(
     (title: Sent, then: Accepted = setRemote) => {
       const go = () => void current.current?.send(title, then)

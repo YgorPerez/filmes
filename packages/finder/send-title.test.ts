@@ -10,7 +10,9 @@ const sala = { id: 'aabbccdd', name: 'TV da sala' }
 const near = { service: 'TV da sala', near: '0011223344556677' }
 const title = { film: 'tt9000101', position: 754_000 }
 
-function app() {
+/** `chrome`: whether Chrome is on the phone. */
+function app(chrome = true) {
+  const pages: string[] = []
   const sent: object[] = []
   const native: object[] = []
   const accepted: boolean[] = []
@@ -27,6 +29,10 @@ function app() {
   const sender = titleSender(link, play, opener, {
     list: () => void native.push({ action: 'list' }),
     accepted: (direct) => void accepted.push(direct),
+    chrome: async (path) => {
+      pages.push(path)
+      return chrome
+    },
     after(run) {
       timers.push(run)
       return () => void timers.splice(timers.indexOf(run), 1)
@@ -35,6 +41,7 @@ function app() {
   link.follow({ household: 'casa-do-bruno', person: 'iara' })
   return {
     link,
+    pages,
     sender,
     accepted,
     timers,
@@ -115,6 +122,31 @@ void test('a TV that never opens says so once its time is over', () => {
   assert.ok(step?.step === 'refused')
   assert.match(step.words, /O Finder não abriu em TV da sala/)
   assert.deepEqual(timers, [])
+})
+
+void test('when a TV does not open, Chrome casts the title from its place, as from the player', async () => {
+  for (const there of [true, false]) {
+    const { link, sender, nearby, timers, pages, accepted } = app(there)
+    link.receive({ type: 'tvs', tvs: [], cast: true })
+    sender.open(title, 'Maré Baixa')
+    nearby({ ...near, tv: sala.id, name: sala.name })
+    sender.pick({ service: near.service })
+    timers.at(-1)?.()
+    const step = sender.shown()
+    assert.ok(step?.step === 'ask')
+    assert.match(step.text ?? '', /O Finder não abriu em TV da sala/)
+    assert.deepEqual(step.answers, ['Chromecast pelo Chrome'])
+    sender.answer(0)
+    await new Promise(setImmediate)
+    assert.deepEqual(pages, ['/transmitir?titulo=tt9000101&ponto=754'])
+    assert.deepEqual(accepted, [])
+    const after = sender.shown()
+    if (there) assert.equal(after, undefined)
+    else {
+      assert.ok(after?.step === 'refused')
+      assert.match(after.words, /Chrome/)
+    }
+  }
 })
 
 const held = 'h'.repeat(32)

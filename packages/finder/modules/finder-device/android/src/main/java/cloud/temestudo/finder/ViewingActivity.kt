@@ -3338,7 +3338,8 @@ open class ViewingActivity : Activity() {
             if (request != resolution || controls.player !== current) return@checkpointPosition
             replacing = false
             pausedToSwap = false
-            if (saved && (offer == null || incoming === offer)) start()
+            // She already said yes: a place that did not save keeps its reason, and holds nothing.
+            if ((saved || confirmed) && (offer == null || incoming === offer)) start()
             else {
                 if (offer != null) incoming = null
                 if (resume) current.start()

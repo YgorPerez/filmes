@@ -468,4 +468,12 @@ await test('the link of Ver na TV is verified, and only its own activity takes i
   assert.ok(kotlin.includes(`"https://${LINK_HOST}$CALL_PATH#$code"`))
   assert.ok(kotlin.includes(`OFFICIAL = "${APP_PACKAGE}"`))
   assert.ok(!JSON.stringify(config).includes(TV_CALL_PATH))
+  // The app and the Motor do filmes follow these examples too.
+  const { links } = JSON.parse(
+    readFileSync(new URL('open-tv-golden.json', import.meta.url), 'utf8'),
+  ) as { links: { app: string; code: string; link: string }[] }
+  assert.deepEqual(
+    links.filter(({ app }) => app === APP_PACKAGE).map(({ link }) => link),
+    [`https://${LINK_HOST}${TV_CALL_PATH}#abcdefghijklmnopqrstuv`],
+  )
 })

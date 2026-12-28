@@ -6,6 +6,8 @@ name: PC service
   pull_request:
     paths:
       - 'packages/pc-service/**'
+      # The examples its tests share with the app.
+      - 'packages/finder/*-golden.json'
       - 'packages/finder/modules/finder-device/android/engine/**'
       - '.github/workflows/pc-service.yml'
   push:
