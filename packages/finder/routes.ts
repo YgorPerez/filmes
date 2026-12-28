@@ -63,6 +63,7 @@ const PATHS: Readonly<Record<string, string>> = {
   accounts: '/voce/contas',
   device: '/voce/aparelho',
   reports: '/voce/relatorios',
+  services: '/voce/servicos',
   about: '/voce/sobre',
   import: '/voce/importar',
   site: '/voce/no-site',
@@ -185,6 +186,8 @@ export type Place =
         | 'friends'
         | 'toWatch'
         | 'downloads'
+        /** Back from the browser, where she connected one (#4231). */
+        | 'services'
     }
   /** Explorar, with the filters of the link (#2868). */
   | { page: 'explore'; filters?: Record<string, string> }
@@ -296,6 +299,8 @@ export function linkPlace(link: string): Place | null {
       ? catalogPlace(place.page, parts.query)
       : place
   }
+  if (first === 'voce' && second === 'servicos' && sub === undefined)
+    return { page: 'services' }
   // The filters have no link of their own: Explorar, where they open.
   if (first === 'explorar' && second === 'filtros') return { page: 'explore' }
   if (first === 'filme' || first === 'serie') {
@@ -351,7 +356,8 @@ export function placePath(place: Place) {
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
     case 'ask':
-      return PATHS.ask
+    case 'services':
+      return PATHS[place.page]
     default:
       return PAGE_PATHS[place.page]
   }

@@ -19,7 +19,7 @@ internal fun trackSections(
     media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
     voice: (() -> List<Track>, (Track, String) -> Unit) -> PanelSection = { audio, take ->
         audioSection(audio, playback?.plan?.lists, playback?.originalAudio.orEmpty(), take)
-    }, look: () -> MenuRow? = { null }, picked: () -> Unit
+    }, look: () -> MenuRow? = { null }, heard: (String) -> Unit = {}, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
@@ -36,6 +36,7 @@ internal fun trackSections(
     sections += voice({ media.currentTracks.available(C.TRACK_TYPE_AUDIO) }) { track, name ->
         val already = track.group.isTrackSelected(track.index)
         choose(C.TRACK_TYPE_AUDIO, track)
+        heard(track.language)
         if (!already) told(switchNotice(Switch.Audio(name)))
     }
     val text = tracks.available(C.TRACK_TYPE_TEXT)

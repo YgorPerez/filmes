@@ -1,5 +1,11 @@
+import {
+  addThemes,
+  addWatchOrder,
+} from '../../../packages/engine/test/make-anime.ts'
+import { animeOn, NARUTO } from '../../../packages/engine/test/anime-shows.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { finderClient } from '@filmes/finder/client'
+import { shortDate } from '@filmes/finder/dates'
 import * as engines from './engine'
 import { appNamePage, appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
@@ -7,14 +13,19 @@ import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
+  updateAnimeMap,
   filmPage,
   markEpisodes,
   personState,
   personView,
+  type ShowState,
   releases,
 } from '@filmes/engine'
 import {
   breakdownLines,
+  titleActions,
   type TitleActionDone,
   type TitlePage,
 } from '@filmes/finder/title-page'
@@ -451,6 +462,45 @@ test('Quero ver and Nunca mais from the app, and back, answer with the page agai
   expect(refused.status).toBe(400)
 })
 
+test('Pausado and Larguei from the app, and back; a film has neither', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const act = (acao: string, film = 'tt9050701') =>
+    api('acao', deviceToken, { person: 'bruno', film, acao })
+  const done = async (acao: string) => {
+    const { notice, page } = (await (await act(acao)).json()) as TitleActionDone
+    return [notice.split(':')[0], page.you?.showState, page.you?.facts]
+  }
+  const today = shortDate('2026-11-20')
+  expect(await done('pausar')).toEqual([
+    'Pausada',
+    'paused',
+    [`Você pausou esta série · ${today}`],
+  ])
+  expect(await done('largar')).toEqual([
+    'Anotado',
+    'left',
+    [`Você largou esta série · ${today}`],
+  ])
+  expect(await done('retomar')).toEqual(['Desfeito', null, undefined])
+  expect((await act('pausar', FICHA_COMPLETA)).status).toBe(409)
+  // A card's sheet says it with nothing read (#4230).
+  const card = async (state: ShowState | null) => {
+    const client = finderClient(async (action, body) =>
+      (await api(action, deviceToken, body)).json(),
+    )
+    await client.showState('bruno', 'tt9050701', state)
+    const films = await client.search('bruno', 'tt9050701')
+    return films.find(({ id }) => id === 'tt9050701')
+  }
+  expect(await card('left')).toHaveProperty('state', 'left')
+  expect(await card(null)).not.toHaveProperty('state')
+  const page = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: FICHA_COMPLETA,
+  })
+  expect(((await page.json()) as TitlePage).you).not.toHaveProperty('showState')
+})
+
 test('Dar notas reopens consecutive titles for the active profile only', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const client = finderClient(async (action, body) => {
@@ -598,6 +648,10 @@ test('Bruno sees the same Estação Norte title and actions on Casa web, persona
     expect(rated?.you?.rating).toBe(rating)
     expect(rated).toEqual(await paired())
   }
+  const paused = await householdTitle(selection, film, 'pausar')
+  expect(paused?.you?.showState).toBe('paused')
+  const back = await householdTitle(selection, film, 'retomar')
+  expect(back?.you?.showState).toBeNull()
   const changed = await householdTitle(selection, film, 'veto')
   expect(changed?.you?.actions).toContainEqual(
     expect.objectContaining({ kind: 'unveto' }),
@@ -1456,6 +1510,316 @@ test('Parecidos keeps to what the age of a child allows', async () => {
     'Maré Baixa',
   ])
   expect(titles).toEqual(all.slice(1))
+})
+
+test('paired phone and TV can toggle filler on their profile and only on a classified show', async () => {
+  const f = useFixture()
+  animeOn(f).add(NARUTO, [27])
+  const { api, deviceToken } = await pairedDevice(f)
+  const act = (acao: string, film = NARUTO) =>
+    api('acao', deviceToken, { person: 'bruno', film, acao })
+  const season = async () =>
+    (
+      (await (
+        await api('episodios', deviceToken, { person: 'bruno', show: NARUTO })
+      ).json()) as { episodes: { skipFiller?: boolean }[] }
+    ).episodes.slice(-2)
+  expect((await season())[0]?.skipFiller).toBeUndefined()
+  const on = await act('pular-fillers')
+  expect(await season()).toMatchObject([
+    { episodeKind: 'filler', skipFiller: true },
+    { episodeKind: 'mixed' },
+  ])
+  expect(on.status).toBe(200)
+  const youOf = async (answer: Response) =>
+    ((await answer.json()) as TitleActionDone).page.you!
+  expect(titleActions(await youOf(on))).toContainEqual({
+    kind: 'includeFiller',
+  })
+  const off = await youOf(await act('incluir-fillers'))
+  expect(titleActions(off)).toContainEqual({ kind: 'skipFiller' })
+  expect((await act('pular-fillers', 'tt9050701')).status).toBe(409)
+})
+
+test('the Finder title offers external music only for songs with a service link', async () => {
+  const fixture = useFixture()
+  addThemes(fixture)
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...RECORDED },
+  })
+  await engine.run(updateAnimeMap)
+  const response = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: 'tt9050701',
+  })
+  const page = (await response.json()) as TitlePage
+  expect(page.about.animeThemes?.[0]).toMatchObject({
+    label: 'Abertura · Ep. 1-12',
+    name: 'DREAM SOLISTER',
+    artist: 'TRUE',
+    song: 'https://open.spotify.com/track/59Swm876fBPn9qGsRByJNV',
+  })
+  expect(page.about.animeThemes?.[1]?.song).toBeNull()
+  expect(page.about.animeThemes?.[2]?.name).toBe('Ai wo Mitsuketa Basho')
+  const group = async () =>
+    (
+      (await (
+        await api('titulo', deviceToken, {
+          person: 'bruno',
+          film: 'tt9050701',
+          attendees: ['bruno', 'iara'],
+        })
+      ).json()) as TitlePage
+    ).about.animeThemes
+  expect((await group())?.[2]?.name).toBe('Ai wo Mitsuketa Basho')
+  await engine.run(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const protectedSongs = await group()
+  expect(protectedSongs?.[0]?.name).toBe('DREAM SOLISTER')
+  expect(protectedSongs?.[2]).toMatchObject({
+    name: 'Música oculta para evitar spoilers',
+    artist: '',
+    video: null,
+    song: null,
+  })
+})
+
+test('Sobre names a partial score beside the series IMDb score on every client', async () => {
+  const fixture = useFixture()
+  addThemes(fixture)
+  const { engine } = await pairedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      ...RECORDED,
+      FILMES_MAL_CLIENT_ID: 'fixture',
+      FILMES_CONNECTIONS_OFF: undefined,
+    },
+  })
+  await engine.run(updateAnimeMap)
+  const page = await titlePage(engine, 'tt9050701', 'bruno', { log: () => {} })
+  expect(page && page !== 'unknown' && page.about.animeScores).toEqual({
+    visible: [
+      {
+        label: expect.stringMatching(/^IMDb · .+\/10$/),
+        url: expect.stringContaining('tt9050701'),
+      },
+      {
+        label: 'MyAnimeList · 8,12/10 · T2 E1, T3 E1',
+        url: 'https://myanimelist.net/anime/27989',
+      },
+    ],
+    more: [],
+  })
+})
+
+test('a title a connected service brought has its page there, for her alone (#4231)', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(
+    filmPage({ id: FICHA_COMPLETA, viewer: 'bruno' }),
+  )
+  if (page.exitCode !== 0) throw new Error('no page')
+  const { viewer } = page.output
+  const services = [
+    { name: 'Simkl', page: 'https://simkl.com/movies/702/cidade-de-papel' },
+  ]
+  const read = async (more: object) =>
+    (
+      await titlePageOf(
+        engine,
+        { ...page.output, ...more },
+        { friends: false, log: () => {} },
+      )
+    ).about.services
+  expect(await read({ viewer: { ...viewer, services } })).toEqual(services)
+  expect(await read({ viewer: undefined })).toBeUndefined()
+})
+
+test('the first three title links give Simkl the empty place when a preferred service is missing', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(filmPage({ id: FICHA_COMPLETA }))
+  if (page.exitCode !== 0) throw new Error('no page')
+  const mal = {
+    source: 'MyAnimeList',
+    value: 8.77,
+    scale: 10,
+    url: 'https://myanimelist.net/anime/199',
+  } as const
+  const ani = {
+    source: 'AniList',
+    value: 86,
+    scale: 100,
+    url: 'https://anilist.co/anime/199',
+  } as const
+  const simkl = {
+    source: 'Simkl',
+    value: 8.8,
+    scale: 10,
+    url: 'https://simkl.com/anime/39079/spirited-away',
+  } as const
+  const read = async (
+    animeScores: readonly (typeof mal | typeof ani | typeof simkl)[],
+  ) =>
+    (
+      await titlePageOf(
+        engine,
+        {
+          ...page.output,
+          imdbRating: 8.6,
+          imdbRatingText: '8,6',
+          anime: true,
+          animeScores,
+        },
+        { friends: false, log: () => {} },
+      )
+    ).about.animeScores
+  const all = await read([mal, ani, simkl])
+  expect(all?.visible.map((score) => score.url)).toEqual([
+    page.output.imdbUrl,
+    mal.url,
+    ani.url,
+  ])
+  expect(all?.more).toEqual([{ label: 'Simkl · 8,8/10', url: simkl.url }])
+  expect((await read([ani, simkl]))?.visible.map((score) => score.url)).toEqual(
+    [page.output.imdbUrl, ani.url, simkl.url],
+  )
+  expect(await read([])).toBeUndefined()
+})
+
+test('the app keeps anime credits and hides a tag marked as a spoiler in any part', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(filmPage({ id: 'tt9271301' }))
+  if (page.exitCode !== 0) throw new Error('no page')
+  const credit = {
+    id: 'Q701',
+    name: 'Yuki Mar',
+    source: 'Wikidata',
+    date: '2026-11-20',
+    factId: 'voice',
+  }
+  const tag = { tag: 'shapeshifting', label: 'metamorfose', rank: 78 }
+  const { about } = await titlePageOf(
+    engine,
+    {
+      ...page.output,
+      animeFacts: {
+        sourceWorks: [
+          {
+            ...credit,
+            id: 'Q204',
+            name: 'Luz',
+            kind: 'manga',
+            authors: ['Aya Mori'],
+          },
+        ],
+        studios: [{ ...credit, id: 'Q99', name: 'Lantern' }],
+        demographics: [{ ...credit, id: 'seinen', name: 'Seinen' }],
+        voices: [{ ...credit, characters: ['Ki', 'Lua'], credits: [] }],
+      },
+      aniList: [true, false].map((spoiler, id) => ({
+        id,
+        fetchedOn: '2026-11-20',
+        score: 86,
+        tags: [{ ...tag, spoiler }],
+      })),
+    },
+    { friends: false, log: () => {} },
+  )
+  expect(about.sourceWorks).toEqual(['Do mangá Luz, de Aya Mori'])
+  expect(about.ficha).toContainEqual(
+    expect.objectContaining({ value: 'Lantern' }),
+  )
+  expect(about.ficha?.at(-1)).toEqual({ label: 'Público', value: 'Seinen' })
+  expect(about.voices).toEqual([
+    { id: 'Q701', name: 'Yuki Mar', character: 'Ki, Lua' },
+  ])
+  expect(about.animeTags).toEqual([
+    { tag: 'shapeshifting', label: 'metamorfose', spoiler: true },
+  ])
+})
+
+test('the Finder title lists the next anime for phone and TV', async () => {
+  const fixture = useFixture()
+  addWatchOrder(fixture)
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const response = await api('titulo', deviceToken, {
+    person: 'bruno',
+    film: 'tt9016502',
+  })
+  const page = (await response.json()) as TitlePage
+  expect(page.about.watchOrder?.[0]).toMatchObject({
+    card: { id: 'tt9016501' },
+    label: '1. Cais · Próximo',
+    next: true,
+  })
+})
+
+test('a TV group covers unseen episodes for every viewer, including details after a one-card reveal', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...RECORDED },
+  })
+  await fixture.ok(
+    audioProfileSet({
+      person: 'iara',
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const show = 'tt9050701'
+  const read = async (season?: number, reveal?: string) =>
+    (
+      await api('episodios', deviceToken, {
+        person: 'bruno',
+        show,
+        attendees: ['bruno', 'iara'],
+        season,
+        reveal,
+      })
+    ).json()
+  const hidden = { episode: 'tt9050713', hidden: true, title: '' }
+  // The whole list names it for the installed app's downloads (#4225).
+  expect(await read()).toMatchObject({
+    episodes: expect.arrayContaining([
+      expect.objectContaining({ ...hidden, title: 'Episódio 1' }),
+    ]),
+  })
+  expect(await read(2, 'tt9050713')).toMatchObject({
+    episodes: [
+      { episode: 'tt9050713', title: expect.stringMatching(/.+/) },
+      { hidden: true },
+    ],
+  })
+  expect(await read(2)).toMatchObject({ episodes: [hidden, { hidden: true }] })
+  expect(
+    (
+      await api('episodios', deviceToken, {
+        person: 'bruno',
+        show,
+        attendees: ['bruno', 'outsider'],
+      })
+    ).ok,
+  ).toBe(false)
+})
+
+test('every TV viewer needs a valid PIN for the list, details and reveal', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const unlocked = await complete('0456')
+  for (const extra of [{}, { season: 2 }, { season: 2, reveal: 'tt9050713' }]) {
+    const input = {
+      person: 'bruno',
+      attendees: ['bruno', 'iara'],
+      show: 'tt9050701',
+      ...extra,
+    }
+    expect((await api('episodios', partial, input)).ok).toBe(false)
+    expect((await api('episodios', unlocked, input)).ok).toBe(true)
+  }
 })
 
 test("a card's trailer: only the link, for a profile that may open the title (#4004)", async () => {

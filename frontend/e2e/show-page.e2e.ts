@@ -548,3 +548,52 @@ test('a visitor browses the Temporadas and no read of one leaves the page', asyn
   ).toBeVisible()
   expect(reads).toHaveLength(0)
 })
+
+test('Pausado and Larguei from the ⋯: out of Continuar assistindo, in Para ver and on her Perfil, until undone', async ({
+  page,
+}, info) => {
+  const slug = `estado-serie-${info.project.name}`
+  const email = `${slug}@example.org`
+  await addOwner(`Estado Serie ${info.project.name}`, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: ESTACAO, upTo: 'tt9050731' }),
+    ),
+  )
+  await loginAs(page, email)
+  await page.goto(`/serie/${ESTACAO}`)
+  const more = page.getByRole('button', { name: 'Mais opções' })
+  await reactHydrated(more)
+  await more.click()
+  const paused = page.getByRole('button', { name: 'Pausado' })
+  await expect(paused).toHaveAttribute('aria-pressed', 'false')
+  await snap(page, info, 'serie-estado')
+  await paused.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Pausada:' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Você pausou esta série/)).toBeVisible()
+  await snap(page, info, 'serie-pausada')
+
+  await page.goto('/para-ver')
+  const show = page.getByRole('link', { name: /^Estação Norte/ })
+  await expect(show).toHaveCount(0)
+  await page.getByRole('link', { name: 'Pausadas', exact: true }).click()
+  await expect(show).toBeVisible()
+  await snap(page, info, 'para-ver-pausadas')
+  await page.goto(`/u/${slug}`)
+  await expect(
+    page.getByRole('region', { name: 'Séries pausadas' }).getByRole('link'),
+  ).toHaveCount(1)
+  await snap(page, info, 'perfil-pausadas')
+
+  await page.goto(`/serie/${ESTACAO}`)
+  await reactHydrated(more)
+  await more.click()
+  await expect(paused).toHaveAttribute('aria-pressed', 'true')
+  await paused.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Desfeito:' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Você pausou esta série/)).toHaveCount(0)
+})

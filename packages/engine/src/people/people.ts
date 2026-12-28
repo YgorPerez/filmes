@@ -103,7 +103,12 @@ import {
   type PlaybackProfile,
 } from './audio-profile.ts'
 import type { WrittenBy } from './actions.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { secondOf, type SecondTitle, titlesSql } from '../catalog/title.ts'
+import {
+  checkTitleNames,
+  isDefaultNames,
+  type TitleNames,
+} from '../catalog/title-names.ts'
 
 // What a Conta sees (#516, map #458, ADR 0010): the Pessoas it has Acesso to (`self` or `keeper`), and a Session
 // whose Dono it has Acesso to, or one of whose Presentes it is. Anything else answers as if it were not there
@@ -273,6 +278,9 @@ export const WATCHLIST_SERVICES: Readonly<Record<string, string>> = {
   letterboxd: 'Letterboxd',
   trakt: 'Trakt',
   simkl: 'Simkl',
+  myanimelist: 'MyAnimeList',
+  kitsu: 'Kitsu',
+  anilist: 'AniList',
   tvtime: 'TV Time',
   imdb: 'IMDb',
 }
@@ -583,6 +591,9 @@ const decodeSettings = (
 /** Each `audio_profile:` key and its field in the profile. */
 const AUDIO_PROFILE_KEYS = [
   ['theme', 'theme'],
+  ['anime_audio', 'animeAudio'],
+  ['anime_voices', 'animeVoices'],
+  ['skip_filler', 'skipFiller'],
   ['audio_languages', 'audioLanguages'],
   ['only_audio_languages', 'onlyAudioLanguages'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
@@ -592,6 +603,7 @@ const AUDIO_PROFILE_KEYS = [
   ['only_subtitle_languages', 'onlySubtitleLanguages'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
+  ['hide_spoilers', 'hideSpoilers'],
   ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
   ['subtitle_scale', 'subtitleScale'],
@@ -613,7 +625,8 @@ const profileOverrides = (profile: PlaybackProfile) =>
     key === 'audioLanguages'
       ? !pairSaysAll(profile)
       : !sameValue(profile[key], DEFAULT_AUDIO_PROFILE[key]) &&
-        !(key === 'theme' && profile.theme === 'system'),
+        !(key === 'theme' && profile.theme === 'system') &&
+        !(key === 'animeAudio' && profile.animeAudio === 'default'),
   )
 
 const decodeAudioProfile = (
@@ -648,11 +661,32 @@ const encodeAudioProfile = (
 ) => {
   const values = new Map<string, YamlValue>(unknown)
   for (const [key, field] of profileOverrides(profile)) {
+    if (field === 'skipFiller') {
+      if (profile.skipFiller?.length) values.set(key, [...profile.skipFiller])
+      continue
+    }
+    if (field === 'animeVoices') {
+      if (profile.animeVoices)
+        values.set(key, new Map(Object.entries(profile.animeVoices)))
+      continue
+    }
     const value = profile[field]
     if (value === undefined) continue
     values.set(key, typeof value === 'number' ? yamlNumber(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
+}
+
+/** Her `title_names:` (#4187); nothing without a choice. */
+const decodeTitleNames = (
+  file: string,
+  value: YamlValue | undefined,
+): Effect.Effect<{ titleNames?: TitleNames }, EngineError> => {
+  if (value === undefined || value === null) return Effect.succeed({})
+  const names = checkTitleNames(yamlToJson(value))
+  if (typeof names === 'string')
+    return Effect.fail(invalid(`${file}: title_names: ${names}`))
+  return Effect.succeed(isDefaultNames(names) ? {} : { titleNames: names })
 }
 
 /** Every key `decodeParts` reads. A new one goes here too: without it, the
@@ -672,6 +706,7 @@ const PERSON_KEYS: ReadonlySet<string> = new Set([
   'profile',
   'settings',
   'audio_profile',
+  'title_names',
   'playback_ratings',
   'playback_events',
   'playback_positions',
@@ -808,6 +843,7 @@ const decodeParts = (
       profile: decodeProfile(frontmatter.get('profile')),
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
       ...(yield* decodeAudioProfile(file, frontmatter.get('audio_profile'))),
+      ...(yield* decodeTitleNames(file, frontmatter.get('title_names'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(typeof swipeTutorialVersion === 'string' && { swipeTutorialVersion }),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
@@ -1019,6 +1055,8 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (person.settings !== undefined && !isEmpty(person.settings))
     front.set('settings', encodeSettings(person.settings))
   encodeAudioProfile(front, person.audioProfile, person.unknown?.audioProfile)
+  if (person.titleNames !== undefined)
+    front.set('title_names', fields({ ...person.titleNames }))
   encodePlayback(front, person)
   if (person.birthYear !== undefined)
     front.set('birth_year', pyInt(person.birthYear))
@@ -1403,7 +1441,7 @@ const FAVORITES_FOLDER = 'favorites'
 const Stored = Schema.Array(Schema.String)
 
 /** A Favorito as her page shows it. */
-export interface FavoriteJson extends TitleKindMark {
+export interface FavoriteJson extends TitleKindMark, SecondTitle {
   readonly film: string
   readonly title: string
   readonly year: number | null
@@ -1413,6 +1451,7 @@ export interface FavoriteJson extends TitleKindMark {
 export const favoriteJson = (row: Row): FavoriteJson => ({
   film: String(row.id),
   title: String(row.titulo),
+  ...secondOf(row),
   year: row.ano === null ? null : Number(row.ano),
   ...titleKindOf(row),
 })
@@ -1521,7 +1560,7 @@ export const mergedFavorites = (
   })
 
 /** The columns `favoriteJson` reads. */
-export const FAVORITE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, ${titleKindSql('f')}`
+export const FAVORITE_COLUMNS = `f.id, ${titlesSql('f')}, f.ano, ${titleKindSql('f')}`
 
 const favoriteOf = (db: Connection, film: string) =>
   Effect.map(

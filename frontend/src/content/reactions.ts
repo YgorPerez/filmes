@@ -10,6 +10,7 @@ export const reactionsInput = input({
   target: 'alvo',
   id: 'id',
   text: 'texto',
+  spoiler: 'spoiler',
   back: 'voltar',
 })
 export type ReactionsInput = ReturnType<typeof reactionsInput.read>

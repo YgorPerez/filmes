@@ -2,6 +2,7 @@
 // bytes of it. Mediabunny reads them too, but calls a track without a language
 // English, as the format says; here it is a track whose language the file does
 // not state (#3110).
+import { elements, child, text, uint } from '@filmes/finder/matroska'
 import { audioRole } from '@filmes/finder/embedded-audio'
 import type { FileTracks } from './file-tracks'
 
@@ -45,61 +46,6 @@ const CODECS: [prefix: string, codec: string][] = [
   ['V_VP9', 'vp9'],
   ['V_VP8', 'vp8'],
 ]
-
-type Element = { id: number; body: Uint8Array; whole: boolean }
-
-/** A variable-length number at `at`: its first byte says how many follow. */
-function variable(bytes: Uint8Array, at: number, longest: number) {
-  const first = bytes[at]
-  if (!first) return undefined
-  const length = Math.clz32(first) - 23
-  if (length > longest || at + length > bytes.length) return undefined
-  return { length, bytes: bytes.subarray(at, at + length) }
-}
-const number = (bytes: Uint8Array) =>
-  bytes.reduce((value, byte) => value * 256 + byte, 0)
-
-/** How many bytes an element's content takes; all that is left when the
- * element does not say, which only a Segment or a Cluster may do. */
-function contentSize(size: { length: number; bytes: Uint8Array }) {
-  const [first = 0, ...rest] = size.bytes
-  const mask = 0xff >> size.length
-  const unknown = (first & mask) === mask && rest.every((byte) => byte === 0xff)
-  return unknown ? Infinity : number(new Uint8Array([first & mask, ...rest]))
-}
-
-/** The elements in `bytes`, in order; the last may be cut short. */
-function* elements(bytes: Uint8Array): Generator<Element> {
-  let at = 0
-  while (at < bytes.length) {
-    const id = variable(bytes, at, 4)
-    const size = id && variable(bytes, at + id.length, 8)
-    if (!size) return
-    const start = at + id.length + size.length
-    const end = start + contentSize(size)
-    yield {
-      id: number(id.bytes),
-      body: bytes.subarray(start, end),
-      whole: end <= bytes.length,
-    }
-    at = end
-  }
-}
-
-function child(bytes: Uint8Array, id: number) {
-  for (const element of elements(bytes))
-    if (element.id === id) return element.body
-  return undefined
-}
-function text(bytes: Uint8Array, id: number) {
-  const body = child(bytes, id)
-  // A string may be padded with zeros.
-  return body && Buffer.from(body).toString('utf8').replace(/\0.*$/s, '')
-}
-function uint(bytes: Uint8Array, id: number) {
-  const body = child(bytes, id)
-  return body && number(body)
-}
 
 const codecOf = (entry: Uint8Array) => {
   const id = text(entry, CODEC_ID) ?? ''

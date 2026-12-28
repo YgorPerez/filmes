@@ -102,6 +102,7 @@ import {
 } from './server-env'
 import { CHOOSE_PROFILE } from '#/content/profile-reasons'
 import { withinChild } from './child-profile'
+import { forgetServices } from './connected-service'
 import {
   casaAccess,
   casaFaces,
@@ -3000,7 +3001,7 @@ export class Auth {
   }
 
   /** A deleted Conta (#606): every login of it, its MCP grants and their
-   * tokens, and the Trakt attempts of the Pessoas that went leave
+   * tokens, and the connected services of the Pessoas that went leave
    * auth.sqlite, whose WAL is then emptied. The cookie that clears this
    * browser's. */
   eraseAccount(gone: {
@@ -3021,10 +3022,7 @@ export class Auth {
         db.prepare(
           `DELETE FROM ${table} WHERE account = ? OR (account IS NULL AND email = ?)`,
         ).run(gone.account, gone.email)
-      for (const person of gone.people) {
-        db.prepare('DELETE FROM trakt_attempts WHERE person = ?').run(person)
-        db.prepare('DELETE FROM trakt_grants WHERE person = ?').run(person)
-      }
+      for (const person of gone.people) forgetServices(db, person)
       db.exec('COMMIT')
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     } finally {

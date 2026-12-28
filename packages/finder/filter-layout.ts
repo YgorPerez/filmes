@@ -90,6 +90,16 @@ export const EXPLORE_FILTERS: FilterLayout = {
       search: 'Buscar pessoa, saga ou estúdio',
     },
     {
+      key: field('animeSources'),
+      title: 'Origem e tags de anime',
+      filters: [
+        field('animeSources'),
+        field('demographics'),
+        field('animeTags'),
+      ],
+      search: 'Buscar obra, público ou tag',
+    },
+    {
       key: field('tags'),
       title: 'Tags',
       filters: [ALL_TAGS_PARAM, field('tags')],

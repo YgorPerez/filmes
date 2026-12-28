@@ -99,6 +99,44 @@ test('Comet slower than its time is left out, and the others answer', async () =
   expect(found).toHaveLength(alone)
 })
 
+test("Comet's notice that it is still searching is no source, and it is asked again", async () => {
+  // As Comet answers while it has no room for one more search.
+  const notice = {
+    name: '[🔄] Comet',
+    description: 'Scraping in progress, please try again in a few seconds...',
+    url: 'https://comet.feels.legal',
+  }
+  let busy = true
+  const asked = stub(async () =>
+    busy
+      ? Response.json({ streams: [notice] })
+      : new Response(recorded('comet-movie-tt0063350.json')),
+  )
+  const alone = await torrentioCount()
+  const search = () =>
+    // Any file is enough: a notice taken for one would end the wait.
+    discoverUntil(
+      film,
+      signal(),
+      [comet, torrentio],
+      false,
+      (streams) => streams.length > 0,
+    )
+
+  const { streams: found } = await search()
+
+  expect(found).toHaveLength(alone)
+  expect(found.flatMap((s) => s.addons)).not.toContain('comet')
+
+  busy = false
+  const { streams: next } = await discoverUntil(film, signal(), [
+    comet,
+    torrentio,
+  ])
+  expect(next).toHaveLength(alone + 4)
+  expect(asked.filter((a) => a.startsWith('filmes-comet'))).toHaveLength(2)
+})
+
 test('Comet is listed only at an http address ending in a slash', () => {
   expect(cometAt(undefined)).toBeUndefined()
   expect(cometAt('')).toBeUndefined()

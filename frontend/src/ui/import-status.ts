@@ -16,6 +16,9 @@ import { starsAmount, starsLabel } from '@filmes/finder/stars'
  * Nota, the ones seen for the first time, the Notas it replaced (the
  * first few by name) and the films that kept theirs. */
 type Gave = {
+  adult?: number
+  unresolvedShows?: number
+  unresolvedEpisodes?: number
   /** Fatos in or out: only a removal's notice reads it. */
   facts: number
   ratings: number
@@ -117,6 +120,21 @@ const tv = ({ shows = 0, episodes = 0 }: Gave) => {
   return parts.length === 0 ? '' : ` Séries de TV: entraram ${listed(parts)}.`
 }
 
+function simklNotice(done: Gave) {
+  const { adult = 0, unresolvedShows = 0, unresolvedEpisodes = 0 } = done
+  const head = 'O backup do Simkl entrou'
+  const films = news(done) || done.repeated ? entered(head, done) : head
+  return [
+    films + '.' + left(done.outside) + tv(done),
+    unresolvedShows && 'Séries sem correspondência: ' + unresolvedShows + '.',
+    unresolvedEpisodes &&
+      'Episódios sem correspondência: ' + unresolvedEpisodes + '.',
+    adult && 'Títulos adultos ignorados: ' + adult + '.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 const tvCame = ({ shows = 0, episodes = 0 }: Gave) => shows + episodes > 0
 
 /** The head of a Trakt read: what came of the films. */
@@ -188,6 +206,9 @@ const KINDS: Record<string, string> = {
   trakt: 'ZIP do Trakt',
   imdb: 'CSV do IMDb',
   simkl: 'Backup do Simkl',
+  myanimelist: 'Lista do MyAnimeList',
+  kitsu: 'Lista do Kitsu',
+  anilist: 'Lista do AniList',
   tvtime: 'Backup do TV Time',
   csv: 'Outro CSV',
   netflix: 'Histórico da Netflix',
@@ -214,6 +235,7 @@ export const PERSON_IMPORTS = {
       own ? 'De onde vêm as suas notas?' : `De onde vêm as notas de ${name}?`,
     letterboxd: 'Letterboxd',
     trakt: 'Trakt',
+    simkl: 'Simkl',
     other: 'Outro site ou planilha',
     /** Right after an import, the sources folded under it. */
     more: 'Importar mais',
@@ -232,8 +254,7 @@ export const PERSON_IMPORTS = {
       `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}${tv(done)}`,
     imdb: (done: Gave) =>
       `${entered('O CSV do IMDb entrou', done)}.${left(done.outside)}`,
-    simkl: (done: Gave) =>
-      `${entered('O backup do Simkl entrou', done)}.${left(done.outside)}`,
+    simkl: simklNotice,
     tvtime: (done: Gave) =>
       `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
     netflix: (done: Gave) =>
@@ -288,6 +309,8 @@ export const PERSON_IMPORTS = {
     'trakt-off':
       'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
+    'trakt-parado':
+      'Muitos títulos sumiram do seu Trakt de uma vez. O Finder não apagou nada aqui e parou até você responder, em Gerenciar a conexão.',
     'trakt-recusou':
       'O Trakt recusou a conexão. Conecte o Trakt de novo para enviar.',
     'trakt-envio':
@@ -365,6 +388,8 @@ export const PERSON_IMPORTS = {
      * profile row reads it again with the same verb, "Ler agora". */
     sync: {
       trakt: 'lido a cada Sessão nova',
+      /** Her own account (#4232), and not a public profile. */
+      traktAccount: 'lido quando você abre o Finder ou uma Sessão',
       rss: 'lido quando você pede',
       last: (date: string) => `última leitura em ${shortDate(date)}`,
       now: 'Ler agora',
@@ -853,6 +878,7 @@ export const SHOW_PROGRESS = {
   undo: 'Desfazer',
   undoLabel: (show: string) => `Desfazer o que marquei em ${show}`,
   undone: (show: string) => `${show}: desfeito.`,
+  rated: (show: string) => `${show}: Nota da parte atualizada.`,
   refused: (show: string) =>
     `${show}: não deu para marcar. Tente de novo daqui a pouco.`,
   /** A show the notice names that left the list. */

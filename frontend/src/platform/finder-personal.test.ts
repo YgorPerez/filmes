@@ -1,3 +1,8 @@
+import {
+  makeAdmin,
+  signUp,
+} from '../../../packages/engine/test/data/accounts.ts'
+import { comment } from '@filmes/engine'
 import { listVersion, newList, type Answer } from '@filmes/finder/edits'
 import { listSaveBody, personalClient } from '@filmes/finder/personal'
 import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
@@ -2494,4 +2499,40 @@ test('private phone history reopens after correction without sharing a mark', as
   })
   expect(await other()).not.toHaveProperty('series')
   expect(await read('feed')).toEqual(before)
+})
+
+test('only an admin can hide another profile’s episode comment from the phone', async () => {
+  const fixture = useFixture()
+  const { ask, bearer, account, readers } = await signedIn(fixture)
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const target = 'episode:tt9050701.1.1'
+  const { id } = await fixture.ok(
+    comment({ target, text: 'Final!' }),
+    {},
+    ana.as,
+  )
+  const hide = () =>
+    ask('comentario-ocultar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify({ id, reason: 'spam' }),
+    })
+  const page = async () =>
+    (
+      await ask('conversa?alvo=' + target + '&mostrar=sim', bearer('phone'))
+    ).json()
+  expect(await page()).toMatchObject({
+    admin: false,
+    target,
+    page: 1,
+    total: 1,
+  })
+  expect((await hide()).ok).toBe(false)
+  makeAdmin(fixture, 'bruno')
+  readers.set('phone', { account, owner: { ...tvOwner, admin: true } })
+  expect(await page()).toMatchObject({ admin: true, total: 1 })
+  expect((await hide()).ok).toBe(true)
+  expect(await page()).toMatchObject({
+    comments: [{ id, hidden: { reason: 'Spam' } }],
+  })
 })

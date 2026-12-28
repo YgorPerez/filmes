@@ -40,6 +40,7 @@ import {
   type SessionLinkSearch,
 } from '#/content/paths'
 import type { CardImage } from '#/ui/link-preview'
+import { serviceOff } from './connected-service'
 import { serverEnv } from './server-env'
 import { signingKey } from './signing-key'
 
@@ -122,6 +123,8 @@ export type SessionLinkView = {
   /** The night's request line, the Cartaz's words (#939): the duration,
    * the Climas and the Restrições the Dono asked for. */
   shelf: string[]
+  /** Trakt is turned off (#4193): a guest is not offered it. */
+  traktOff?: true
   /** The current screen, only once a Presente is chosen. */
   films: LinkFilm[]
   /** The films her não (`no`) and her "vi" (`seen`) took out of the
@@ -147,6 +150,7 @@ export type SessionLinkView = {
 
 /** Tonight's film on the link. */
 export type LinkTonight = {
+  secondTitle?: string
   film: string
   title: string
   reason: string | null
@@ -465,8 +469,12 @@ export async function closedSessionLink(
 export async function cardsById(
   engine: Engine,
   ids: readonly string[],
+  reader?: string,
 ): Promise<ReadonlyMap<string, PublicFilmCard>> {
-  const cards = await engine.run(filmCards(ids))
+  const cards = await engine.run(
+    filmCards(ids),
+    reader ? { reader } : undefined,
+  )
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
@@ -635,6 +643,7 @@ async function tonightFor(
     tonight: {
       film: tonight.film,
       title: model?.title ?? tonight.title,
+      secondTitle: model?.secondTitle,
       reason: model?.reason ?? null,
       confirmed: tonight.confirmed,
       ...(tonight.match && { match: true as const }),
@@ -731,6 +740,7 @@ export async function resolveSessionLink(
     shelf: shelfOf(front).filter(
       (part) => !(selected?.child && CHILD_PART.test(part)),
     ),
+    ...(serviceOff('trakt') && { traktOff: true as const }),
     ...(selected
       ? {
           ...(await screenOf(

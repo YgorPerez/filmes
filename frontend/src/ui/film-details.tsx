@@ -1,7 +1,12 @@
 import { initialsOf } from '@filmes/finder/words'
 import { facetHref, type FacetKind } from '@filmes/finder/facet-page'
 import { personHref } from './ficha-words'
-import { firstNames, moreNames } from '@filmes/finder/title-page'
+import {
+  firstNames,
+  moreNames,
+  TITLE_PAGE,
+  type TitleAbout,
+} from '@filmes/finder/title-page'
 import { hasFicha } from './ficha-words'
 import { SECTION_IDS } from './film-sections'
 import type {
@@ -622,16 +627,69 @@ function FewPeople({
 
 /** The Ficha técnica of the title page. */
 export function FilmViewDetails({
+  about,
   details,
   children,
 }: {
   details: Details
+  about?: Pick<TitleAbout, 'sourceWorks' | 'voices' | 'animeTags' | 'ficha'>
   /** Under its rows: the way to the whole crew. */
   children?: ReactNode
 }) {
   const heading = useId()
-  if (!hasFicha(details)) return null
-  const rows = rowsOf(details, 'page')
+  const { sourceWorks, voices, animeTags = [], ficha } = about ?? {}
+  const hidden = new Set(
+    animeTags.filter((tag) => tag.spoiler).map((tag) => tag.tag),
+  )
+  const studioLinks = ficha?.find((row) =>
+    row.links?.some(({ facet }) => facet?.kind === 'studio'),
+  )?.links
+  const studios =
+    studioLinks?.map(({ name, facet }) => ({ name, id: facet?.id ?? null })) ??
+    details.studios
+  const withStudios = { ...details, studios }
+  const rows = rowsOf(withStudios, 'page')
+  const demographic = ficha?.find((row) => row.label === TITLE_PAGE.demographic)
+  if (demographic)
+    rows.push({ label: demographic.label, content: demographic.value })
+  if (voices?.length)
+    rows.push({
+      label: TITLE_PAGE.voices,
+      content: (
+        <ul className="space-y-1">
+          {voices.map((voice) => (
+            <li key={voice.id}>
+              <AppLink href={personHref(voice.id)} className={PAGE_LINK}>
+                {voice.name}
+              </AppLink>
+              {voice.character.length > 0 && (
+                <span className="text-fg-2"> · {voice.character}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ),
+    })
+  if (
+    !hasFicha(withStudios) &&
+    !rows.length &&
+    !sourceWorks?.length &&
+    !animeTags.length
+  )
+    return null
+  const visibleTags = details.tags.filter((t) => !hidden.has(t.tag))
+  const links = (spoiler: boolean) =>
+    animeTags
+      .filter((tag) => hidden.has(tag.tag) === spoiler)
+      .map(({ tag, label }) => (
+        <AppLink
+          key={tag}
+          className={PAGE_LINK}
+          href={'/explorar?tag-anime=' + encodeURIComponent(tag)}
+        >
+          {label}
+        </AppLink>
+      ))
   return (
     <section
       id={SECTION_IDS.details}
@@ -641,7 +699,12 @@ export function FilmViewDetails({
       <h2 id={heading} className="text-title-m">
         {FILM_DETAILS.heading}
       </h2>
-      <FichaPictures details={details} />
+      {sourceWorks?.map((work) => (
+        <p key={work} className="text-body-m">
+          {work}
+        </p>
+      ))}
+      <FichaPictures details={withStudios} />
       {rows.length > 0 && (
         <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] items-baseline gap-x-4 text-body-m">
           {rows.map(({ label, content }) => (
@@ -656,9 +719,20 @@ export function FilmViewDetails({
         </dl>
       )}
       {children}
-      {details.tags.length > 0 && (
+      {animeTags.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-caption text-fg-2">{TITLE_PAGE.animeTags}</h3>
+          <div className="flex flex-wrap gap-3">{links(false)}</div>
+          {hidden.size > 0 && (
+            <FoldRow summary={TITLE_PAGE.spoilerTags}>
+              <div className="flex flex-wrap gap-3">{links(true)}</div>
+            </FoldRow>
+          )}
+        </div>
+      )}
+      {visibleTags.length > 0 && (
         <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-1.5">
-          {details.tags.map(({ label }) => (
+          {visibleTags.map(({ label }) => (
             <li
               key={label}
               className="rounded-sm border border-line px-2.5 py-1 text-caption text-fg-2"

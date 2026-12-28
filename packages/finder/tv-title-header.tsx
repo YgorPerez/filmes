@@ -157,9 +157,7 @@ export function TvTitleHeader({
             </Words>
           </FilmLogo>
         </View>
-        {film.originalTitle && film.originalTitle !== film.title && (
-          <Original>{film.originalTitle}</Original>
-        )}
+        {film.secondTitle && <Original>{film.secondTitle}</Original>}
         <Facts badge={null}>{headerFacts(film, page)}</Facts>
         <View className="flex-row flex-wrap items-end gap-x-8 gap-y-1">
           <Scores

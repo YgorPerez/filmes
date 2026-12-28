@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { syncsAll } from '../imports/service-plays.ts'
 import { unknownToTrakt } from '../sessions/history.ts'
 import {
   guardTraktSend,
@@ -7,9 +8,9 @@ import {
   TraktAccess,
   type TraktConnection,
   traktRevokedWarning,
-  traktTimestamp,
-  writeTrakt,
 } from '../sources/Source.ts'
+import type { NotePlays, ServiceChange } from '../sources/connected-service.ts'
+import { traktService } from '../sources/trakt-service.ts'
 import { isProvisional } from './added.ts'
 import type { WatchedEpisode } from './facts.ts'
 
@@ -30,20 +31,33 @@ export interface EpisodesDue {
 
 // An episode marked "sem data" was not watched on the day it was marked: Trakt places it on the episode's release
 // instead.
-const watchedAt = (e: WatchedEpisode) =>
-  e.undated ? 'released' : traktTimestamp(e.date)
+const dayOf = (e: WatchedEpisode) => (e.undated ? null : e.date)
 
-const historyItem = (e: WatchedEpisode) => ({
+const titleOf = (e: WatchedEpisode) => ({
+  kind: 'episode' as const,
   ids: { imdb: e.episode },
-  watched_at: watchedAt(e),
 })
 
-// Her episode rating is already on Trakt's scale of 1 to 10. Undated, Trakt dates it on arrival.
-const ratingItem = (e: WatchedEpisode) => ({
-  ids: { imdb: e.episode },
-  rating: e.rating,
-  ...(!e.undated && { rated_at: traktTimestamp(e.date) }),
-})
+/** The due episodes as a connected service takes them (#4193). */
+const changesOf = ({ history, ratings }: EpisodesDue): ServiceChange[] => [
+  ...history.map((e) => ({
+    change: 'watched' as const,
+    title: titleOf(e),
+    at: dayOf(e),
+  })),
+  ...ratings.flatMap((e) =>
+    e.rating === null
+      ? []
+      : [
+          {
+            change: 'rated' as const,
+            title: titleOf(e),
+            rating: e.rating,
+            at: dayOf(e),
+          },
+        ],
+  ),
+]
 
 const label = (e: WatchedEpisode) => `${e.showLabel} ${e.episodeLabel}`
 
@@ -70,38 +84,33 @@ const unknownIn = (missing: ReadonlySet<string>, due: EpisodesDue) => {
   })
 }
 
-/** Posts the marks, then the ratings of the ones Trakt knows. `onMarks` runs
- * once Trakt has the marks, whatever becomes of the ratings. */
+/** Posts the marks, then the ratings of the ones Trakt knows. `onMarks` has
+ * each request of the marks, whatever becomes of the ratings. */
 const post = (
   person: Sender,
   due: EpisodesDue,
   connection: TraktConnection,
-  onMarks: () => void,
+  onMarks: NotePlays,
 ) =>
   Effect.gen(function* () {
-    const revoked = [traktRevokedWarning(person.name)]
-    const missing = new Set<string>()
-    const write = (kind: 'history' | 'ratings', episodes: unknown[]) =>
-      episodes.length === 0
-        ? Effect.succeed([])
-        : writeTrakt(kind, { episodes }, connection, person.slug)
-    const marks = yield* write('history', due.history.map(historyItem))
-    if (marks === null) return []
-    if (marks === TRAKT_REVOKED) return revoked
-    onMarks()
-    for (const episode of marks) missing.add(episode)
-    const known = due.ratings.filter((e) => !missing.has(e.episode))
-    const ratings = yield* write('ratings', known.map(ratingItem))
-    if (ratings === TRAKT_REVOKED)
-      return [...revoked, ...unknownIn(missing, due)]
-    for (const episode of ratings ?? []) missing.add(episode)
+    const out = yield* traktService(connection).write(
+      person.slug,
+      changesOf(due),
+      undefined,
+      onMarks,
+    )
+    if (out === null) return []
+    if (out === TRAKT_REVOKED) return [traktRevokedWarning(person.name)]
+    const missing = new Set(
+      out.leftOut.map(({ title }) => title.ids.imdb ?? ''),
+    )
     return unknownIn(missing, due)
   })
 
 /** The same send, with whether it is over: Trakt took it, or she has no Trakt
- * to send to. False when a later try may do better. `marked` when Trakt has
- * the marks, or may have them: those never go again by themselves, even when
- * the ratings do. */
+ * to send to. False when a later try may do better. `marked` are the ones Trakt
+ * has, or may have: those never go again by themselves, even when the ratings
+ * do. */
 export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
   Effect.gen(function* () {
     const due = {
@@ -109,14 +118,28 @@ export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
       ratings: known(marked.ratings),
     }
     const none: ReadonlyArray<string> = []
+    const noMarks: ReadonlySet<string> = new Set()
     if (due.history.length + due.ratings.length === 0)
-      return { warnings: none, taken: true, marked: true }
+      return { warnings: none, taken: true, marked: noMarks }
     const connection = yield* TraktAccess
-    if (!connection) return { warnings: none, taken: false, marked: false }
-    let marksIn = false
-    const onMarks = () => {
-      marksIn = true
-    }
+    if (!connection) return { warnings: none, taken: false, marked: noMarks }
+    // The sync of the services has these too, and sends each one once.
+    if (syncsAll(connection))
+      return { warnings: none, taken: true, marked: noMarks }
+    // Each request of the marks by itself: a later one may be refused.
+    const marks = new Set<string>()
+    let going: readonly string[] = []
+    const onMarks: NotePlays = (titles, request) =>
+      Effect.suspend(() => {
+        going = titles
+        return Effect.tap(request, (out) =>
+          Effect.sync(() => {
+            going = []
+            if (out === null || out === TRAKT_REVOKED) return
+            for (const title of titles) marks.add(title)
+          }),
+        )
+      })
     const warnings = yield* guardTraktSend(
       FAILED,
       () => post(person, due, connection, onMarks),
@@ -126,6 +149,6 @@ export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
     return {
       warnings,
       taken: !warnings.some((said) => untaken.includes(said)),
-      marked: marksIn || warnings.includes(UNSURE),
+      marked: new Set([...marks, ...(warnings.includes(UNSURE) ? going : [])]),
     }
   })

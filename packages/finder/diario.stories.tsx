@@ -109,13 +109,17 @@ export const TVNoAnime = { ...TV, play: cutByAnime }
 /** An entry in its sheet, with Editar and Apagar. */
 export const PhoneEntry = {
   ...Phone,
-  play: pressed('O Farol de Areia (2012), 19 nov', 'Apagar'),
+  play: pressed('O Farol de Areia (2012), Suna no Tōdai, 19 nov', 'Apagar'),
 }
 
 /** Its form, already filled. */
 export const PhoneEditing = {
   ...Phone,
-  play: pressed('O Farol de Areia (2012), 19 nov', 'Editar', 'Salvar'),
+  play: pressed(
+    'O Farol de Areia (2012), Suna no Tōdai, 19 nov',
+    'Editar',
+    'Salvar',
+  ),
 }
 
 /** An import's entry says where to change it, and offers nothing else. */
@@ -124,7 +128,13 @@ export const TVEntry = {
   play: pressed('Cais (2008), 13 nov', 'Veio do Letterboxd: mude lá.'),
 }
 
+export const TVPairEntry = { ...TV, play: PhoneEntry.play }
+
 export const TVEditing = {
   ...TV,
-  play: pressed('O Farol de Areia (2012), 19 nov', 'Editar', 'Salvar'),
+  play: pressed(
+    'O Farol de Areia (2012), Suna no Tōdai, 19 nov',
+    'Editar',
+    'Salvar',
+  ),
 }

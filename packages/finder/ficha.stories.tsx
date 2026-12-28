@@ -42,6 +42,8 @@ const PAGE: TitlePage = {
   ...FILM_PAGE,
   about: {
     imdbUrl: FILM_PAGE.about.imdbUrl,
+    // The service that brought it to her (#4231).
+    services: [{ name: 'Simkl', page: 'https://simkl.com/movies/101' }],
     ficha: [
       { label: 'Duração', value: '1h44' },
       {
@@ -110,6 +112,20 @@ const PAGE: TitlePage = {
   },
 }
 
+const animeClient = titleClient({
+  ...PAGE,
+  anime: true,
+  about: {
+    ...PAGE.about,
+    sourceWorks: ['Do mangá Luz, de Aya Mori'],
+    ficha: [...(PAGE.about.ficha ?? []), { label: 'Público', value: 'Seinen' }],
+    voices: [{ id: 'Q701', name: 'Yuki Mar', character: 'Ki, Lua' }],
+    animeTags: [
+      { tag: 'coming of age', label: 'amadurecimento', spoiler: false },
+      { tag: 'shapeshifting', label: 'metamorfose', spoiler: true },
+    ],
+  },
+})
 const client = titleClient(PAGE)
 const press = () => undefined
 
@@ -119,11 +135,13 @@ const opensName = (visit: CreditVisit) => void (opened = [visit])
 
 function Ficha({
   television,
+  anime,
   returned,
   openFacet = opens,
   openName = opensName,
 }: {
   television: boolean
+  anime?: boolean
   returned?: CreditVisit
   openName?: (visit: CreditVisit) => void
   openFacet?: (facet: Facet, name: string, role: string) => void
@@ -141,11 +159,11 @@ function Ficha({
         listen={listen}
         person={ANA.person}
         film={FILM.id}
-        client={client}
+        client={anime ? animeClient : client}
         television={television}
         open={press}
         openName={openName}
-        explore={press}
+        explore={(filters) => void (opened = [filters])}
         openFacet={openFacet}
         returned={returned}
         askSimilar={press}
@@ -163,6 +181,7 @@ type Play = {
   canvas: {
     findByText: (text: string) => Promise<HTMLElement>
     findByLabelText: (text: string) => Promise<HTMLElement>
+    queryByText: (text: string) => HTMLElement | null
     queryByLabelText: (text: string) => HTMLElement | null
     queryByRole: (role: string, named: { name: string }) => HTMLElement | null
     getAllByTestId: (id: string) => HTMLElement[]
@@ -275,4 +294,46 @@ export const TV = {
       if (canvas.queryByRole('button', { name: 'Estúdios: Estúdio Azul' }))
         throw new Error('A studio with no page opens one')
     }),
+}
+
+async function animeDiscovery(
+  { canvas, userEvent }: Play,
+  television: boolean,
+) {
+  if (television) {
+    await settles(() => void line('Sobre'))
+    await userEvent.click(line('Sobre'))
+  }
+  await canvas.findByText('Do mangá Luz, de Aya Mori')
+  await canvas.findByText('Seinen')
+  const voice = await canvas.findByLabelText('Yuki Mar · Ki, Lua')
+  if (television) {
+    voice.focus()
+    await userEvent.keyboard('{Enter}')
+  } else await userEvent.click(voice)
+  if (
+    JSON.stringify(opened) !==
+    '[{"id":"Q701","name":"Yuki Mar","role":"Vozes"}]'
+  )
+    throw new Error('Did not open the voice actor’s page')
+  await canvas.findByText('amadurecimento')
+  if (canvas.queryByText('metamorfose')) throw new Error('A spoiler is visible')
+  const fold = await canvas.findByText('Tags com spoilers')
+  await userEvent.click(fold)
+  await userEvent.click(await canvas.findByText('metamorfose'))
+  if (JSON.stringify(opened) !== '[{"tag-anime":"shapeshifting"}]')
+    throw new Error('Did not open the anime tag')
+  await userEvent.click(fold)
+  fold.parentElement?.scrollIntoView({ block: 'end' })
+}
+
+export const AnimePhone = {
+  ...phone,
+  render: () => <Ficha television={false} anime />,
+  play: (play: Play) => animeDiscovery(play, false),
+}
+export const AnimeTV = {
+  ...tv,
+  render: () => <Ficha television anime />,
+  play: (play: Play) => animeDiscovery(play, true),
 }

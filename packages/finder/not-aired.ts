@@ -3,8 +3,7 @@
 // Hoje, and writes it into the answer of the resolver, so every client shows
 // the same words and none keeps the rule.
 
-import { type AirDate, futureAirDate } from './dates.ts'
-import { episodeAirDate } from './play-labels.ts'
+import { type AirDate, episodeAirDate, futureAirDate } from './dates.ts'
 
 type Episode = AirDate & {
   episode: string

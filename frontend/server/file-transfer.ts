@@ -1,3 +1,4 @@
+import { cleanAnimeXml } from '@filmes/engine/anime-xml'
 import {
   transferKinds,
   type TransferKind,
@@ -6,7 +7,13 @@ import {
 import { randomUUID } from 'node:crypto'
 import type { Engine, Author } from '@filmes/engine'
 import { finderImport } from '#/platform/finder-import'
-import { MAX_UPLOAD_BYTES } from '#/content/import-form'
+import {
+  animeNumbers,
+  genericUpload,
+  isGzip,
+  zipHeader,
+  MAX_UPLOAD_BYTES,
+} from '#/content/import-form'
 import { accountZip, personCsv } from './account-zip'
 
 type Grant = {
@@ -36,6 +43,8 @@ type Job = {
   phone: Endpoint
   stage: TransferStage
   original?: string
+  refusal?: string
+  scale?: string
   mapping?: unknown
   report?: unknown
   token?: string
@@ -98,7 +107,7 @@ function summary(endpoint: Endpoint, job: Job) {
     destination: phone.name,
     local: phone === tv,
     source: tv.name,
-    ...(endpoint === tv && { report, columns, original }),
+    ...(endpoint === tv && { report, columns, original, refusal: job.refusal }),
   }
 }
 
@@ -153,6 +162,7 @@ async function inspectFile(job: Job, grant: Grant, apply: boolean) {
         action: apply ? 'apply' : 'preview',
         content,
         original: job.original,
+        scale: job.scale,
         ...(job.mapping ? { mapping: job.mapping } : {}),
       })
 }
@@ -161,8 +171,20 @@ async function readFile(job: Job, grant: Grant, apply: boolean) {
   job.stage = apply ? 'applying' : 'reading'
   const restore = job.kind === 'restore'
   const response = await inspectFile(job, grant, apply)
-  if (!response?.ok || !job.active()) return finish(job, 'failed')
+  if (!response || !job.active()) return finish(job, 'failed')
+  if (!response.ok) {
+    if (!restore && response.status === 400) {
+      const { error } = (await response.json()) as Body
+      if (typeof error === 'string' && error.startsWith('anime_'))
+        job.refusal = error
+    }
+    return finish(job, 'failed')
+  }
   const result = (await response.json()) as Body
+  if (result.needsScale) {
+    job.stage = 'scale'
+    return
+  }
   if (result.columns) {
     job.columns = result.columns
     job.stage = 'map'
@@ -205,16 +227,48 @@ async function uploadFile(job: Job, grant: Grant, body: Body) {
     typeof body.original !== 'string'
   )
     return false
+  if (isGzip(body.content)) {
+    job.refusal = 'anime_gzip'
+    finish(job, 'failed')
+    return {}
+  }
   while (uploads.size >= 10) {
     const oldest = uploads.keys().next().value
-    if (!oldest || (oldest.stage !== 'map' && oldest.stage !== 'preview'))
+    if (!oldest || !['map', 'scale', 'preview'].includes(oldest.stage))
       return false
     finish(oldest, 'failed')
   }
-  uploads.set(job, body.content)
+  const zip = zipHeader(body.content)
+  const text = zip ? '' : body.content.toString('utf8').trimStart()
+  const xml = text.startsWith('<')
+  const clean = xml
+    ? cleanAnimeXml(body.content)
+    : text.startsWith('{')
+      ? animeNumbers(text)
+      : null
+  if (typeof clean === 'object' && clean !== null) {
+    console.warn('File transfer refused:', clean.reason)
+    job.refusal = clean.reason
+    finish(job, 'failed')
+    return {}
+  }
+  if (
+    clean === false ||
+    (job.kind !== 'import' && !zip) ||
+    (clean === null && !genericUpload(body.content))
+  ) {
+    job.refusal = 'anime_json'
+    finish(job, 'failed')
+    return {}
+  }
+  uploads.set(job, clean === null ? body.content : Buffer.from(clean))
   // An abandoned selection must not retain a private upload indefinitely.
   setTimeout(() => uploads.delete(job), 300_000).unref()
-  job.original = body.original
+  job.original = xml
+    ? 'lista.xml'
+    : clean !== null
+      ? 'lista.json'
+      : body.original
   await readFile(job, grant, false)
 
   return {}
@@ -236,7 +290,15 @@ async function onPhone(job: Job, grant: Grant, body: Body) {
   }
 }
 async function onTv(job: Job, grant: Grant, body: Body) {
-  if (job.stage === 'map' && body.step === 'map') {
+  if (
+    job.stage === 'scale' &&
+    body.step === 'scale' &&
+    typeof body.scale === 'string' &&
+    ['3', '5', '10', '100'].includes(body.scale)
+  ) {
+    job.scale = body.scale
+    await readFile(job, grant, false)
+  } else if (job.stage === 'map' && body.step === 'map') {
     job.mapping = body.mapping
     await readFile(job, grant, false)
   } else if (body.step === 'confirm' && job.stage === 'preview') {
@@ -249,7 +311,7 @@ async function onTv(job: Job, grant: Grant, body: Body) {
 async function advance(job: Job, endpoint: Endpoint, grant: Grant, body: Body) {
   if (
     body.step === 'cancel' &&
-    ['select', 'map', 'preview', 'confirm', 'save'].includes(job.stage)
+    ['select', 'scale', 'map', 'preview', 'confirm', 'save'].includes(job.stage)
   ) {
     finish(job, 'cancelled')
     return {}

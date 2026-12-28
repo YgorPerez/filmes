@@ -59,7 +59,7 @@ import { durationText } from '../../evidence/wording.ts'
 import { listFiltersLabel } from '../../catalog/list-filters.ts'
 import { Sqlite, type SqliteError } from '../../sqlite/Sqlite.ts'
 import {
-  searchCatalog,
+  searchStored,
   SEARCH_MIN_LENGTH,
   type FilmMatch,
 } from '../../catalog/search.ts'
@@ -1267,7 +1267,7 @@ const search = (words: Words, start: number, end: number) =>
     const found =
       searchKey(query).length < SEARCH_MIN_LENGTH
         ? []
-        : (yield* searchCatalog({ query, kinds: ['film'] })).films
+        : (yield* searchStored({ query, kinds: ['film'] })).films
     // A title of another country (#3816) makes no name ambiguous.
     const own = found.filter((f) => !f.otherCountry)
     const films = own.length > 0 ? own : found

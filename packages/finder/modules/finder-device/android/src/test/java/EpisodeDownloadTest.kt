@@ -54,6 +54,53 @@ class EpisodeDownloadTest {
     private val requests = mutableListOf<JSONObject>()
     private val events = mutableListOf<JSONObject>()
     private val tasks = ArrayDeque<Runnable>()
+    @Test fun aDownloadedFillerIsPassedAndTheNextOneAfterItIsOffered() {
+        fun saved(season: Int, number: Int, successor: String = "") =
+            Download("bruno", "Bruno", "tt$season$number", "", 720, "tt9050701", season, number, successor)
+        val first = saved(1, 1, successor = "T2E1")
+        val filler = saved(1, 2, successor = "T2E1")
+        val following = saved(2, 1)
+        assertEquals(following, first.next(listOf(first, filler, following)))
+        assertNull(first.next(listOf(first, filler)))
+        assertEquals(saved(2, 2), first.next(listOf(first, filler, saved(2, 2))))
+        // Without a successor in what was saved, the next one here.
+        assertEquals(filler, saved(1, 1).next(listOf(first, filler, following)))
+    }
+
+    @Test fun theLastProfileChoiceCoversQueuedAndSavedEpisodesOffline() {
+        pair(token)
+        val queue = phone()
+        val body = """{"person":"bruno"}"""
+        queue.enqueue(season, token)
+        assertTrue(queue.list(body).contains("Inverno"))
+        events.clear()
+        device.rememberLocks(token, token, JSONObject(
+            """{"profiles":[{"person":"bruno","playbackProfile":{"hideSpoilers":true}}]}"""))
+        assertFalse(queue.list(body).contains("Inverno"))
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertFalse(events.toString().contains("Inverno"))
+        assertEquals("Vila Serena · T2E1", device.library("bruno").first { it.number == 1 }.title)
+        assertFalse(queue.list(body).contains("O Farol"))
+        device.keepPlace(device.library("bruno").first { it.number == 1 }, 0)
+        assertTrue(queue.list(body).contains("Inverno"))
+        assertFalse(queue.list(body).contains("O Farol"))
+    }
+
+    @Test fun protectionSavedJustBeforeGoingOfflineCoversOldFiles() {
+        pair(token)
+        val queue = phone()
+        queue.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        val answer = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body("""{"person":"bruno","saved":true,"playback":{"hideSpoilers":true}}""".toResponseBody()).build()
+        }.build()
+        FinderRequests(answer, device).request("meu-perfil", token, """{"action":"playback","person":"bruno"}""")
+        val restarted = FinderStore(app) { key }
+        assertEquals("Vila Serena · T2E1", restarted.library("bruno").first { it.number == 1 }.title)
+    }
+
     @Test fun unsupportedVideoCannotBecomePlayable() {
         pair(token)
         val queue = PhoneDownloads(app, device, ::locallyPlayable, {}, { client }, { it.run() })

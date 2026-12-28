@@ -110,6 +110,7 @@ async function pc() {
       '-c',
       'user.email=a@example.org',
       'commit',
+      '--allow-empty',
       '-qm',
       name,
     )
@@ -151,6 +152,7 @@ async function pc() {
   const codeAt = (channel: string) =>
     Number(readlinkSync(join(server, channel)))
   const trouble = {
+    beforeTeste: false,
     afterTeste: false,
     build: false,
     /** Runs just before the server's old releases are deleted. */
@@ -175,6 +177,8 @@ async function pc() {
     }),
     vps: () => ({
       run: (script) => {
+        if (trouble.beforeTeste && script.includes('.teste.next'))
+          throw new Error('the connection fell')
         if (trouble.afterTeste && script.includes('.estavel.next'))
           throw new Error('the connection fell')
         if (script.includes('.old')) trouble.cleaning()
@@ -294,6 +298,91 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   await p.release.take('failure 4')
   await p.release.publish(p.version(1108, '1.2.0-beta.29'), 'failure 4')
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1108, 1108])
+})
+
+/** A release whose build is ready and never got to `teste`, and the fix
+ * merged after it under the same version. */
+async function stoppedBeforeTeste() {
+  const p = await pc()
+  await p.release.take('a session')
+  const old = p.version(1107, '1.2.0-beta.28')
+  p.trouble.beforeTeste = true
+  await expect(p.release.publish(old, 'a session')).rejects.toThrow('fell')
+  p.trouble.beforeTeste = false
+  expect(p.codeAt('teste')).toBe(1106)
+  return { ...p, old, fixed: p.version(1107, '1.2.0-beta.28') }
+}
+
+const builds = (p: { calls: () => string }) =>
+  p
+    .calls()
+    .split('\n')
+    .filter((line) => line === 'build').length
+
+const commitOnline = (p: { at: (...names: string[]) => string }) =>
+  execFileSync(
+    'tar',
+    ['xzOf', p.at('server/1107/source.tar.gz'), './ANDROID-RELEASE.md'],
+    { encoding: 'utf8' },
+  )
+
+test('a ready build that never got to teste goes out only for its own commit', async () => {
+  const p = await stoppedBeforeTeste()
+  await p.release.publish(p.old, 'a session')
+  expect(builds(p)).toBe(1)
+  expect(commitOnline(p)).toContain(p.old)
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1107])
+})
+
+test('another commit is built again while teste does not have the version, also over what the last run left on the server', async () => {
+  const p = await stoppedBeforeTeste()
+  expect(commitOnline(p)).toContain(p.old)
+  await p.release.publish(p.fixed, 'a session')
+  expect(builds(p)).toBe(2)
+  expect(commitOnline(p)).toContain(p.fixed)
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1107])
+  expect(readdirSync(p.at('server')).sort()).toEqual([
+    '1106',
+    '1107',
+    'estavel',
+    'teste',
+  ])
+})
+
+test('another commit is refused once teste has the version, whatever this PC and the site say', async () => {
+  const p = await pc()
+  await p.release.take('a session')
+  const old = p.version(1107, '1.2.0-beta.28')
+  p.trouble.afterTeste = true
+  await expect(p.release.publish(old, 'a session')).rejects.toThrow('fell')
+  p.trouble.afterTeste = false
+  const fixed = p.version(1107, '1.2.0-beta.28')
+  const refused = (world: ReleaseWorld) =>
+    expect(makeRelease(world).publish(fixed, 'a session')).rejects.toThrow(
+      `teste already has 1107, and the build here is not of ${fixed}`,
+    )
+  await refused(p.world)
+  // An old answer of the site.
+  await refused({
+    ...p.world,
+    published: async () => ({
+      teste: { code: 1106, name: '1.2.0-beta.27' },
+      estavel: 1106,
+    }),
+  })
+  expect(builds(p)).toBe(1)
+  expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1106])
+
+  // The refusals left the build, and its own commit still ends the release.
+  const folder = p.at('releases', '1.2.0-beta.28-1107')
+  cpSync(folder, p.at('kept'), { recursive: true, verbatimSymlinks: true })
+  rmSync(folder, { recursive: true })
+  await refused(p.world)
+  cpSync(p.at('kept'), folder, { recursive: true, verbatimSymlinks: true })
+  await p.release.publish(old, 'a session')
+  expect(builds(p)).toBe(1)
+  expect(commitOnline(p)).toContain(old)
+  expect(p.codeAt('estavel')).toBe(1107)
 })
 
 test('one for teste only leaves estavel alone and holds the lock until the owner decides', async () => {

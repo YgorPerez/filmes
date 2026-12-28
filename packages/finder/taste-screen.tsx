@@ -16,6 +16,7 @@ import {
   SectionTitle,
 } from './page-parts'
 import { SearchField } from './search-field'
+import { DERIVED_RATING } from './show-parts'
 import { Busy, Failed } from './social-parts'
 import { StarScale } from './star-scale'
 import { TASTE_GROUPS, TASTE_WORDS } from './taste-words'
@@ -42,7 +43,7 @@ function details(item: TasteItem) {
   return [
     item.favorite && 'Favorito',
     item.veto && 'Veto · ' + item.veto,
-    item.derived && 'Nota calculada pelos episódios',
+    item.derived && DERIVED_RATING,
   ]
     .filter(Boolean)
     .join(' · ')

@@ -1,6 +1,15 @@
+import {
+  TITLE_PAGE,
+  themeLinks,
+  type AnimeTheme,
+  type AnimeScores,
+} from '@filmes/finder/title-page'
+import { AppLink, Button } from './ds/button'
+import { titlePath } from '#/content/paths'
+import { buttonClass } from './ds/button-class'
 import type { FilmPage } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   FilmLinks,
   FilmPrizes,
@@ -44,6 +53,50 @@ const namesOf = ({ title, originalTitle, directors, cast }: FilmPage) => [
 
 type Views = { page: FilmPage; view: TitlePage | null }
 
+/** The anime it goes with, in the order to watch them (#4218). */
+const WatchOrder = ({
+  film,
+  steps,
+}: {
+  film: string
+  steps: NonNullable<TitlePage['about']['watchOrder']>
+}) => (
+  <section aria-label={TITLE_PAGE.watchOrder} className="flex flex-col gap-2">
+    <h2 className="text-title-m">{TITLE_PAGE.watchOrder}</h2>
+    <ol className="divide-y divide-line">
+      {steps.map(({ card, label, next, simkl }) => (
+        <li key={card.id} className="flex flex-wrap items-center gap-3 py-3">
+          <AppLink
+            href={titlePath(card.id, card.kind ?? 'film')}
+            aria-current={card.id === film ? 'page' : undefined}
+            className={
+              next
+                ? 'text-body-l font-bold text-brand-ink underline'
+                : 'text-body-m underline'
+            }
+          >
+            {label}
+          </AppLink>
+          {simkl && (
+            <AppLink
+              href={simkl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-caption underline"
+            >
+              Simkl
+              <span className="sr-only">
+                {' '}
+                · {card.title} (abre em outra aba)
+              </span>
+            </AppLink>
+          )}
+        </li>
+      ))}
+    </ol>
+  </section>
+)
+
 /** What others say of it, and what it goes with. */
 const Others = ({ page, view }: Views) =>
   view && (
@@ -60,6 +113,9 @@ const Others = ({ page, view }: Views) =>
         />
       )}
       {view.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
+      {view.about.watchOrder && (
+        <WatchOrder film={page.id} steps={view.about.watchOrder} />
+      )}
       <FilmSagas
         key={`sagas-${page.id}`}
         film={page.id}
@@ -72,12 +128,17 @@ const Others = ({ page, view }: Views) =>
 /** The Ficha, and the title in other countries and elsewhere. */
 const Facts = ({ page, view }: Views) => (
   <>
-    <FilmViewDetails details={fichaOf(page)}>
+    <FilmViewDetails about={view?.about} details={fichaOf(page)}>
       {hasCrew(page.details) && <FullCrew film={page.id} />}
     </FilmViewDetails>
     {view?.about.foreignReleases && <FilmReleases film={page.id} />}
     {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
-    <FilmLinks film={page.id} kind={page.kind} />
+    {view?.about.animeThemes && <AnimeThemes themes={view.about.animeThemes} />}
+    <FilmLinks
+      film={page.id}
+      kind={page.kind}
+      services={page.viewer?.services}
+    />
     <OtherRelease page={page} />
   </>
 )
@@ -95,6 +156,9 @@ export function FilmAboutTab({
       <div className={COLUMNS}>
         <div className={COLUMN}>
           <FilmSynopsis page={page} />
+          {view?.about.animeScores && (
+            <PublicScores scores={view.about.animeScores} />
+          )}
           {why && (
             <WhyLines viewer={page.viewer!} breakdown={view?.you?.breakdown} />
           )}
@@ -112,5 +176,82 @@ export function FilmAboutTab({
         </div>
       </div>
     </div>
+  )
+}
+
+function AnimeThemes({ themes }: { themes: readonly AnimeTheme[] }) {
+  return (
+    <section
+      aria-label={TITLE_PAGE.animeThemes}
+      className="flex flex-col gap-2"
+    >
+      <h2 className="text-title-m">{TITLE_PAGE.animeThemes}</h2>
+      <ul className="divide-y divide-line">
+        {themes.map((theme) => (
+          <li
+            key={theme.video ?? theme.label}
+            className="flex flex-col gap-1 py-3"
+          >
+            <span className="text-caption text-fg-2">{theme.label}</span>
+            <span className="text-body-l break-words">{theme.name}</span>
+            {theme.artist && (
+              <span className="text-body-m text-fg-2">{theme.artist}</span>
+            )}
+            <div className="-mx-2 flex flex-wrap gap-2">
+              {themeLinks(theme).map(({ label, url }) => (
+                <AppLink
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonClass({ variant: 'quiet' })}
+                >
+                  {label}
+                  <span className="sr-only">
+                    {' '}
+                    · {theme.name} (abre em outra aba)
+                  </span>
+                </AppLink>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function PublicScores({ scores }: { scores: AnimeScores }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? [...scores.visible, ...scores.more] : scores.visible
+  return (
+    <section
+      aria-label={TITLE_PAGE.animeScores}
+      className="flex flex-col gap-2"
+    >
+      <h2 className="text-title-m">{TITLE_PAGE.animeScores}</h2>
+      <div className="-mx-2 flex flex-wrap gap-2">
+        {shown.map(({ label, url }) => (
+          <AppLink
+            key={url}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClass({ variant: 'quiet' })}
+          >
+            {label}
+          </AppLink>
+        ))}
+        {scores.more.length > 0 && (
+          <Button
+            variant="secondary"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? TITLE_PAGE.fewerScores : TITLE_PAGE.moreScores}
+          </Button>
+        )}
+      </div>
+    </section>
   )
 }

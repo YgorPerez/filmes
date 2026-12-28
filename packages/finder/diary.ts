@@ -173,6 +173,7 @@ export function dayMark(day: string) {
 
 /** What a poster of the Diário says to a screen reader. */
 export function entryLabel(entry: {
+  readonly secondTitle?: string
   readonly title: string
   readonly year: number | null
   readonly day: string | null
@@ -182,6 +183,7 @@ export function entryLabel(entry: {
 }) {
   return [
     entry.year === null ? entry.title : `${entry.title} (${entry.year})`,
+    entry.secondTitle,
     entry.day === null ? 'sem data' : shortDate(entry.day),
     entry.rating !== null && starsLabel(entry.rating),
     entry.rewatch && DIARY.rewatch,

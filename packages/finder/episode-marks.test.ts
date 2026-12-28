@@ -12,6 +12,20 @@ import {
   episodeOffer,
 } from './episode-marks.ts'
 
+void test('a passed filler counts only if explicitly marked', () => {
+  const counts = episodeCounts(
+    [{ episodes: [{ episode: 'a', skipFiller: true }, { episode: 'b' }] }],
+    new Set(),
+  )
+  assert.deepEqual(
+    [...counts],
+    [
+      ['a', 1],
+      ['b', 1],
+    ],
+  )
+})
+
 void test('a card omits what nobody knows of its Episódio', () => {
   assert.deepEqual(episodeCredits({ guests: ['Ana', 'Eva'] }), [
     'Participações · Ana, Eva',

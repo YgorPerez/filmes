@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -6,6 +7,7 @@ import {
   personRate,
   recommendSession,
   sessionRequestEditDraft,
+  titleNamesSet,
   watchlistAdd,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
@@ -891,6 +893,55 @@ test('a profile the device has not unlocked brings no tiles (#3192)', async () =
   expect((await api('sessao', partial, body)).status).toBe(400)
   const open = await api('sessao', await complete('0456'), body)
   expect(open.status).toBe(200)
+})
+
+test("a fresh group uses the chooser's title names only for an attendee (#4229)", async () => {
+  const fixture = useFixture()
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`UPDATE filmes SET titulo_br = 'Brasil ' || id,
+    titulo_en = 'English ' || id, titulo_original = 'Original ' || id`)
+  const { engine, call } = await casaSessions(fixture)
+  for (const [person, titleNames] of [
+    ['bruno', { main: 'brazilian', second: 'original' }],
+    ['iara', { main: 'english', second: 'none' }],
+    ['teo', { main: 'original', second: 'none' }],
+  ] as const) {
+    const saved = await engine.run(titleNamesSet({ person, titleNames }), {
+      owner: person,
+    })
+    expect(saved.exitCode).toBe(0)
+  }
+  const row = async (extra: object) => {
+    const result = await call('sessao', {
+      attendees: ['bruno', 'iara'],
+      ...extra,
+    })
+    expect(result.status).toBe(200)
+    const { films } = (await result.json()) as {
+      films: { id: string; title: string; secondTitle?: string }[]
+    }
+    expect(films.length).toBeGreaterThan(0)
+    return films
+  }
+  for (const extra of [
+    { chooser: 'iara' },
+    { chooser: 'iara', person: 'bruno' },
+  ]) {
+    for (const film of await row(extra)) {
+      expect(film.title).toBe('English ' + film.id)
+      expect(film).not.toHaveProperty('secondTitle')
+    }
+  }
+  for (const extra of [
+    {},
+    { chooser: 'teo' },
+    { chooser: 3, person: 'iara' },
+  ]) {
+    for (const film of await row(extra)) {
+      expect(film.title).toBe('Brasil ' + film.id)
+      expect(film.secondTitle).toBe('Original ' + film.id)
+    }
+  }
 })
 
 test("a group's row says the chooser's list, and only for one of the group (#2841)", async () => {

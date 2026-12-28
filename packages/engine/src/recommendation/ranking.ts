@@ -1,4 +1,11 @@
-import { genreLabels, keywordLabels } from '../catalog/title.ts'
+import {
+  type Named,
+  namesOf,
+  namesFor,
+  type SecondTitle,
+  genreLabels,
+  keywordLabels,
+} from '../catalog/title.ts'
 import { Effect } from 'effect'
 import {
   compareTuple,
@@ -214,7 +221,7 @@ export interface RecommendedFilm extends FilmHeader {
 }
 
 /** A nominated film that did not enter (#506), and why. */
-export interface RefusedNomination {
+export interface RefusedNomination extends SecondTitle {
   readonly id: string
   readonly title: string
   /** Who nominated it, by slug. */
@@ -1544,20 +1551,25 @@ const refusedIn = (
     for (const [id, people] of nominated) {
       const cause = removed.get(id)
       if (cause === undefined) continue
-      const title = yield* filmTitle(r, id)
+      const named = yield* filmTitle(r, id)
       const why = yield* refusalWhy(context, id, cause)
-      refused.push({ id, title, people, why, reason: refusalText(title, why) })
+      refused.push({
+        id,
+        ...named,
+        people,
+        why,
+        reason: refusalText(named.title, why),
+      })
     }
     return refused.length > 0 ? { refusedNominations: refused } : {}
   })
 
-/** A film's title in the Catálogo, or its id outside it. */
-const filmTitle = (r: Ranking, id: string): RankEffect<string> =>
+/** A film's names in the Catálogo, or its id outside it. */
+const filmTitle = (r: Ranking, id: string): RankEffect<Named> =>
   Effect.gen(function* () {
     const film = r.eligible.get(id)
-    if (film !== undefined) return film.title
-    const row = yield* r.db.get('SELECT titulo FROM filmes WHERE id = ?', id)
-    return row === undefined ? id : text(row, 'titulo')
+    if (film !== undefined) return namesFor(film, yield* r.db.titleNames)
+    return (yield* namesOf(r.db, [id])).get(id) ?? { title: id }
   })
 
 /** The Restrições relaxed to let the placed films in, each with the films whose last relaxed Restrição it is (#358). */
@@ -1934,9 +1946,10 @@ const votingDeckOf = Effect.fnUntraced(function* (
     size - first.length,
     first,
   )
+  const names = yield* r.db.titleNames
   return [...first, ...extras].map(({ film }, i) => ({
     id: film.id,
-    title: film.title,
+    title: namesFor(film, names).title,
     position: i + 1,
   }))
 })

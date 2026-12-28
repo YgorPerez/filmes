@@ -27,6 +27,7 @@ type Play = {
   }
   userEvent: {
     click: (element: HTMLElement) => Promise<void>
+    keyboard: (keys: string) => Promise<void>
     type: (element: HTMLElement, text: string) => Promise<void>
   }
 }
@@ -161,3 +162,29 @@ export const TVShowAll = {
     canvas.getByLabelText('Esporte')
   },
 }
+
+const animeFilters = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => <Filtros television={television} start={FIRST} anime />,
+  play: async ({ canvas, userEvent }: Play) => {
+    const press = async (label: string) => {
+      const chip = canvas.getByLabelText(label)
+      if (!television) return userEvent.click(chip)
+      chip.focus()
+      await userEvent.keyboard('{Enter}')
+    }
+    await press('Origem e tags de anime')
+    canvas.getByLabelText('Buscar obra, público ou tag')
+    for (const label of ['Mangá', 'Seinen', 'amadurecimento']) {
+      await press(label)
+      await press(label + ', incluído')
+      await press(label + ', excluído')
+      await press(label)
+    }
+    await press('amadurecimento, incluído')
+    canvas.getByLabelText('amadurecimento, excluído')
+  },
+})
+
+export const AnimePhone = animeFilters(false)
+export const AnimeTV = animeFilters(true)

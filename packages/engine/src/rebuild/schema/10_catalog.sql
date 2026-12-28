@@ -166,6 +166,11 @@ ALTER TABLE filmes ADD COLUMN titulo_original TEXT;  -- originalTitle do IMDb
 ALTER TABLE filmes ADD COLUMN titulo_br TEXT;        -- pela prioridade de `steps/titles.ts`
 ALTER TABLE rotulos_wikidata ADD COLUMN pt_br TEXT;  -- rótulo pt-br do Wikidata (#467)
 
+-- O nome em inglês e o romaji (#4187), da etapa 25_nomes: nulos quando o título
+-- não tem um próprio, e aí vale o original.
+ALTER TABLE filmes ADD COLUMN titulo_en TEXT;
+ALTER TABLE filmes ADD COLUMN titulo_romaji TEXT;
+
 -- A ordem das linhas de uma Fonte é a preferência entre os títulos dela.
 CREATE TABLE titulos (
     filme_id TEXT NOT NULL REFERENCES filmes(id),
@@ -214,6 +219,14 @@ CREATE INDEX titulos_de_paises_por_chave ON titulos_de_paises(chave) WHERE chave
 CREATE VIRTUAL TABLE titulos_de_paises_fts USING fts5(
     chave, content = 'titulos_de_paises', content_rowid = 'rowid', tokenize = 'trigram'
 );
+
+-- As siglas de um anime (#4187), as iniciais do romaji e do nome em inglês
+-- ("snk"): a busca só as acha inteiras.
+CREATE TABLE siglas_de_titulos (
+    sigla    TEXT NOT NULL,
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    PRIMARY KEY (sigla, filme_id)
+) WITHOUT ROWID;
 
 -- Uma linha por tipo da busca (person, genre, series) em que a entidade
 -- tem filmes, com quantos.

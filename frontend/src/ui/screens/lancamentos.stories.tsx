@@ -35,6 +35,7 @@ const release = (i: number, item: Partial<Item>): Item => {
     film: {
       id: card.id,
       title: card.title,
+      secondTitle: item.secondTitle,
       poster: card.poster,
       predicted: card.predicted,
       ...(kind !== 'film' && { kind: 'show' }),
@@ -44,7 +45,10 @@ const release = (i: number, item: Partial<Item>): Item => {
 }
 
 const FILMS = [
-  release(0, { originalTitle: 'The Sand Lighthouse' }),
+  release(0, {
+    originalTitle: 'The Sand Lighthouse',
+    secondTitle: 'The Sand Lighthouse',
+  }),
   release(2, {}),
   release(3, { date: '2026-12-24' }),
 ]
