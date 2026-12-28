@@ -350,3 +350,148 @@ O medidor custou no máximo 0,43 ms por quadro no computador e 1,92 no celular.
 - **Fechar o menu** leva 229 ms com o mouse e 163 pelo teclado em toda rodada. Um número tão firme parece a duração de uma transição.
 - **Primeira abertura do menu:** 244 ms com o mouse, contra 130 nas seguintes.
 - **Escolher um perfil** carrega um documento inteiro. Até ele aparecer, houve até 215 ms sem quadro no computador e 515 no celular, e até 2,0 s nas primeiras trocas da rodada.
+
+## Sessões e votação ([#4452](https://github.com/YgorPerez/filmes/issues/4452))
+
+**Votar cumpre a meta pelo teclado (27 ms) e fica perto dela com o mouse (95 ms na mediana, 112 no pior). Cada um dos 180 votos caiu uma vez, no título certo. Mas recarregar a página perde votos ainda não enviados: aconteceu em 30 de 30 aberturas.** O defeito e o que falta das metas estão em [#4846](https://github.com/YgorPerez/filmes/issues/4846).
+
+Uma Sessão de teste com dez títulos, aberta pelo link de um Presente, com um participante novo a cada abertura. Cada uma:
+
+1. Vota "Topo" e "Quero", recarrega a página e confere que está no mesmo título.
+2. Vota "Não", que vai na hora para o servidor.
+3. Dá dois votos com 120 ms entre eles e desfaz o último.
+4. Abre "Já vi" e volta à votação sem responder.
+5. Vota mais uma vez. No celular, arrasta o cartão e solta.
+6. Recarrega e conta os votos que o rascunho guarda.
+
+No teclado são as setas. O tempo de arrastar começa no primeiro `touchmove`, e o de soltar, no `pointerup`.
+
+**Resposta certa:**
+
+- votar e soltar: o contador avança um, e o cartão da frente é o que estava atrás;
+- dois votos seguidos: o contador avança dois, sem passar disso;
+- desfazer: o contador volta um;
+- "Já vi" e voltar: a pergunta aparece, e o mesmo título volta;
+- arrastar: o cartão sai do lugar;
+- resultado completo: tudo isso, com a imagem do cartão da frente no lugar.
+
+| Perfil e entrada    | Comando             | Amostras | Até 100   | Ambíguas | p50 / p95 / pior | Sem resposta | Maior tempo sem quadro | Meta     |
+| ------------------- | ------------------- | -------: | --------- | -------: | ---------------- | -----------: | ---------------------: | -------- |
+| Computador, mouse   | votar               |       30 | 25 (83%)  |        5 | 95 / 112 / 112   |            0 |                     42 | parcial  |
+| Computador, mouse   | votar Não           |       10 | 8 (80%)   |        2 | 96 / 105 / 105   |            0 |                     29 | parcial  |
+| Computador, mouse   | dois votos seguidos |       20 | 19 (95%)  |        0 | 95 / 97 / 113    |            0 |                     34 | cumprida |
+| Computador, mouse   | desfazer            |       10 | 10 (100%) |        0 | 95 / 96 / 96     |            0 |                     29 | cumprida |
+| Computador, mouse   | Já vi               |       10 | 10 (100%) |        0 | 92 / 96 / 96     |            0 |                     36 | cumprida |
+| Computador, mouse   | voltar à votação    |       10 | 10 (100%) |        0 | 80 / 96 / 96     |            0 |                     26 | cumprida |
+| Computador, teclado | votar               |       30 | 30 (100%) |        0 | 27 / 33 / 34     |            0 |                     33 | cumprida |
+| Computador, teclado | votar Não           |       10 | 10 (100%) |        0 | 24 / 31 / 31     |            0 |                     17 | cumprida |
+| Computador, teclado | dois votos seguidos |       20 | 20 (100%) |        0 | 23 / 29 / 33     |            0 |                     26 | cumprida |
+| Computador, teclado | desfazer            |       10 | 10 (100%) |        0 | 23 / 28 / 28     |            0 |                     17 | cumprida |
+| Computador, teclado | Já vi               |       10 | 10 (100%) |        0 | 28 / 33 / 33     |            0 |                     22 | cumprida |
+| Computador, teclado | voltar à votação    |       10 | 10 (100%) |        0 | 29 / 33 / 33     |            0 |                     33 | cumprida |
+| Celular, toque      | votar               |       20 | 0 (0%)    |        1 | 187 / 245 / 261  |            0 |                    127 | aberta   |
+| Celular, toque      | votar Não           |       10 | 0 (0%)    |        0 | 184 / 208 / 208  |            0 |                     94 | aberta   |
+| Celular, toque      | dois votos seguidos |       20 | 0 (0%)    |        1 | 167 / 199 / 205  |            0 |                    100 | aberta   |
+| Celular, toque      | desfazer            |       10 | 0 (0%)    |        0 | 182 / 211 / 211  |            0 |                     89 | aberta   |
+| Celular, toque      | Já vi               |       10 | 0 (0%)    |        2 | 215 / 228 / 228  |            0 |                    127 | aberta   |
+| Celular, toque      | voltar à votação    |       10 | 0 (0%)    |        1 | 173 / 198 / 198  |            0 |                     85 | aberta   |
+| Celular, toque      | arrastar o cartão   |       10 | 10 (100%) |        0 | 41 / 62 / 62     |            0 |                     28 | cumprida |
+| Celular, toque      | soltar o cartão     |       10 | 9 (90%)   |        1 | 87 / 102 / 102   |            0 |                     68 | parcial  |
+
+O primeiro comando de cada abertura é votar: 95 / 112 / 112 ms com o mouse (6 de 10 na meta), 28 / 32 / 32 pelo teclado (10 de 10) e 232 / 261 / 261 no celular (0 de 10). Não houve resposta errada.
+
+### Votos perdidos ao recarregar
+
+"Topo" e "Quero" ficam num rascunho do navegador até o fim. No fim de cada abertura, o rascunho tinha quatro votos. Depois de recarregar, tinha dois, nas 30 aberturas.
+
+Nos ensaios, o servidor pôs um título novo na frente da lista depois do "Não". O `readDraft` de `frontend/src/ui/vote-sides.ts` só aproveita os votos seguidos a partir do primeiro título, e o rascunho menor é gravado por cima. No passo 1, ainda sem "Não", recarregar guardou todos os votos.
+
+### Próximo cartão e servidor
+
+| Perfil e entrada    | Comando             | Resultado completo    | Nunca |
+| ------------------- | ------------------- | --------------------- | ----: |
+| Computador, mouse   | votar               | 95 / 112 / 112        |     0 |
+| Computador, mouse   | recarregar a página | 577 / 644 / 644       |     0 |
+| Computador, mouse   | votar Não           | 96 / 105 / 105        |     0 |
+| Computador, mouse   | dois votos seguidos | 96 / 410 / 662        |     0 |
+| Computador, mouse   | desfazer            | 95 / 96 / 96          |     0 |
+| Computador, mouse   | Já vi               | 92 / 96 / 96          |     0 |
+| Computador, mouse   | voltar à votação    | 80 / 96 / 96          |     0 |
+| Computador, teclado | votar               | 27 / 33 / 34          |     0 |
+| Computador, teclado | recarregar a página | 597 / 654 / 654       |     0 |
+| Computador, teclado | votar Não           | 24 / 31 / 31          |     0 |
+| Computador, teclado | dois votos seguidos | 28 / 246 / 268        |     0 |
+| Computador, teclado | desfazer            | 23 / 28 / 28          |     0 |
+| Computador, teclado | Já vi               | 28 / 33 / 33          |     0 |
+| Computador, teclado | voltar à votação    | 29 / 33 / 33          |     0 |
+| Celular, toque      | votar               | 187 / 245 / 261       |     0 |
+| Celular, toque      | recarregar a página | 1.659 / 1.741 / 1.741 |     0 |
+| Celular, toque      | votar Não           | 184 / 208 / 208       |     0 |
+| Celular, toque      | dois votos seguidos | 311 / 646 / 652       |     0 |
+| Celular, toque      | desfazer            | 182 / 211 / 211       |     0 |
+| Celular, toque      | Já vi               | 215 / 228 / 228       |     0 |
+| Celular, toque      | voltar à votação    | 173 / 198 / 198       |     0 |
+| Celular, toque      | arrastar o cartão   | 41 / 62 / 62          |     0 |
+| Celular, toque      | soltar o cartão     | 87 / 102 / 102        |     0 |
+
+"Recarregar a página" conta do começo da carga até o título em que ela estava, com a imagem.
+
+O "Não" sai para o servidor em 81 ms com o mouse, 14 pelo teclado e 156 no celular, e a resposta chega em 332, 266 e 420 (medianas). O cartão seguinte não espera por ela.
+
+O teste "hurried votes go one to each title, once, while the server is late" segura a resposta do servidor e vota três vezes: os dois "Não" vão um para cada título, e a resposta atrasada não troca o cartão da frente.
+
+### Página pronta
+
+Página da votação, p50 / p95 / pior em ms. Primeira pintura e página utilizável: mouse 648 / 880 / 880 e 1.678 / 1.933 / 1.933, teclado 624 / 776 / 776 e 1.662 / 1.845 / 1.845, celular 1.416 / 1.720 / 1.720 e 7.310 / 7.830 / 7.830. O pôster já estava no lugar.
+
+### Quadros
+
+| Perfil e entrada    | Trecho                  | Quadros | Média (meta 6,06) | Pior 1% (meta 16,67) |
+| ------------------- | ----------------------- | ------: | ----------------: | -------------------: |
+| Computador, mouse   | algo se move            |     516 |              3,32 |       52 (6 quadros) |
+| Computador, mouse   | do comando ao resultado |     218 |              8,71 |      115 (3 quadros) |
+| Computador, teclado | algo se move            |     509 |              3,25 |       52 (6 quadros) |
+| Computador, teclado | do comando ao resultado |     120 |             14,03 |      106 (2 quadros) |
+| Celular, toque      | algo se move            |     591 |              9,66 |      182 (6 quadros) |
+| Celular, toque      | do comando ao resultado |     349 |             18,37 |      340 (4 quadros) |
+
+O que se move é o cartão. No computador, a média fica dentro do número da meta, mas é só da thread principal e não prova a cadência.
+
+### Carga
+
+| Rodada | Perfil     | Aberturas | Índice de velocidade | CPU antes / depois, na mediana |
+| ------ | ---------- | --------: | -------------------: | ------------------------------ |
+| 1      | computador |         8 |                  728 | 27% / 49%                      |
+| 1      | celular    |         4 |                  731 | 20% / 100%                     |
+| 2      | computador |         6 |                  730 | 37% / 57%                      |
+| 2      | celular    |         3 |                  730 | 31% / 55%                      |
+| 3      | computador |         6 |                  741 | 28% / 32%                      |
+| 3      | celular    |         3 |                  744 | 31% / 23%                      |
+
+O medidor custou no máximo 0,15 ms por quadro no computador e 0,60 no celular.
+
+### Pistas, sem teste
+
+- **Mouse contra teclado:** votar leva 95 ms com o mouse e 27 pelo teclado. O botão age ao soltar, e só isso são 50 ms.
+- **Celular:** arrastar responde em 41 ms e soltar em 87, contra 187 de um toque no botão.
+- **Dois votos seguidos:** a imagem do segundo cartão ficou pronta em até 662 ms com o mouse e 652 no celular. Parece que só a do cartão seguinte é adiantada.
+
+## O que falta
+
+- As linhas abertas e parciais de cada seção, nos tickets dela.
+- O perfil do celular numa máquina com índice de velocidade de 1.000 ou mais.
+- Aparelho físico, GPU e cadência exibida. Nada aqui os mede.
+- Os testes de resposta atrasada, que só rodam no computador.
+
+## Como repetir
+
+Em `frontend/`, com a máquina sem outro trabalho. O nome depois de `on the` é `settings`, `player`, `profiles` ou `votes`:
+
+```sh
+export E2E_SPECS=flow-baselines.e2e.ts E2E_FLOW_OUT=/tmp/settings.jsonl
+E2E_FLOW_LAUNCHES=4 E2E_FLOW_ROUND=1 pnpm exec playwright test --project desktop --workers=1 -g "on the settings"
+E2E_FLOW_LAUNCHES=3 E2E_FLOW_TRACE=1 pnpm exec playwright test --project desktop --workers=1 -g "on the settings"
+node scripts/flow-report.ts /tmp/settings.jsonl
+```
+
+Repita com `--project mobile`, alternando os perfis a cada rodada. A primeira linha de medida faz o build; com `E2E_BUILT=1`, as outras usam o que já existe.
