@@ -294,6 +294,25 @@ const film = {
   },
 } as const
 
+it('offers restart only for a saved film and keeps its place on failure', async () => {
+  const resolve = vi.fn<typeof fetch>(async () =>
+    Response.json({ error: 'provider_denied' }, { status: 502 }),
+  )
+  vi.stubGlobal('fetch', resolve)
+  const page = render(<FilmPlayer {...film} />)
+  const restart = () =>
+    screen.queryByRole('button', { name: 'Começar do início' })
+  expect(restart()).toBeNull()
+  page.rerender(<FilmPlayer key="saved" {...film} position={620000} />)
+  await userEvent.setup().click(restart()!)
+  await screen.findByRole('alert')
+  expect(resolutions(resolve)).toBe(1)
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Fechar o player' }))
+  expect(screen.getByText('Continuar de 10:20')).toBeTruthy()
+})
+
 it('offers a fresh search after episode restrictions without retrying refused files', async () => {
   const calls: { blocked: string[]; refresh?: boolean }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {

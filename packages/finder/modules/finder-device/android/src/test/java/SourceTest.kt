@@ -558,6 +558,46 @@ class SourceTest {
         assertEquals("tt9050714", phone.request.getString("episodeId"))
     }
 
+    private fun startAfterNoSource(viewing: String, command: JSONObject) {
+        television()
+        intent.putExtra("viewing", viewing)
+        phone.answer(null)
+        phone.intent.putExtra("post", true)
+        phone.savedPosition = 42000
+        phone.receive(phone.state().put("type", "start").apply {
+            command.keys().forEach { put(it, command.get(it)) }
+        })
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anotherFilmKeepsItsOwnStartingPlaceAfterNoSource() {
+        startAfterNoSource("""{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "resume":{"position":31000,"paused":true}}""", JSONObject().put("film", "tt9000102"))
+        assertEquals(42000L, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
+        phone.finish()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun retryingTheSameFilmKeepsItsStartingPlaceAfterNoSource() {
+        startAfterNoSource("""{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "resume":{"position":0}}""", JSONObject().put("film", "tt9000101"))
+        assertEquals(0L, player.currentPosition)
+        phone.finish()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anotherEpisodeOfTheSameShowKeepsItsOwnStartingPlaceAfterNoSource() {
+        startAfterNoSource("""{"film":"tt9050701","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "resume":{"position":0}}""", JSONObject().put("film", "tt9050701")
+            .put("episodeId", "tt9050714").put("season", 2).put("episode", 2))
+        assertEquals(42000L, player.currentPosition)
+        phone.finish()
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun continuarNoAppRestoresTheBrowsersPlacePauseAudioAndSubtitlesOff() {
         intent.putExtra("post", true)
@@ -581,6 +621,51 @@ class SourceTest {
         assertEquals(listOf(1), chosen.overrides[audio.mediaTrackGroup]?.trackIndices)
         assertTrue(C.TRACK_TYPE_TEXT in chosen.disabledTrackTypes)
         phone.finish()
+    }
+
+    private val saved get() = phone.posts.filter { it.first == "posicao" && it.second.has("revisions") }.map { it.second }
+
+    /** Começar do início on the TV (#3965): a group at 0, over the place it stopped at. */
+    private fun startOver() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("post", true)
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"bruno",
+            "resume":{"position":0,"paused":false}}""")
+        phone.savedPosition = 42000
+        settle()
+        assertEquals(0L, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
+    }
+    private fun settle() {
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun startingOverKeepsThePlaceUntilTheFilmPlaysThenSavesItForWhoWatches() {
+        startOver()
+        controller.pause()
+        settle()
+        assertEquals("Still opening", emptyList<JSONObject>(), saved)
+        controller.resume()
+        ready()
+        player.seekTo(5000)
+        controller.pause()
+        settle()
+        assertEquals(5000, saved.last().getInt("position"))
+        assertEquals("[\"bruno\",\"iara\"]", saved.last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun startingOverAFilmThatDoesNotOpenLeavesThePlaceAsItWas() {
+        startOver()
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("unplayable", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        settle()
+        phone.finish()
+        settle()
+        assertEquals(emptyList<JSONObject>(), saved)
+        assertNull("The page keeps the place it shows", shadowOf(phone).resultIntent?.getStringExtra("playback"))
     }
 
     @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)

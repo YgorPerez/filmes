@@ -3,6 +3,7 @@ import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
+import { ratingAtStart } from './opening-rating'
 import { fadeControls } from './player-fade'
 import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
@@ -123,6 +124,7 @@ import { barClock } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
+  OpeningRating,
   PlayerPanel,
   type PanelChoice,
   type PanelGroup,
@@ -186,6 +188,7 @@ import {
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
+  subtitleHeight,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 
@@ -241,7 +244,10 @@ export type FinderPlayerProps = {
   /** What a change of source that failed says while the film goes on. */
   refused?: ReactNode
 }
-type Props = FinderPlayerProps & { source: Source }
+type Props = FinderPlayerProps & {
+  source: Source
+  ratingStart: ReturnType<typeof ratingAtStart>
+}
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
 async function loadScript(url: string, signal: AbortSignal) {
@@ -362,7 +368,7 @@ function StyledSubtitles({
         translate: lift(appearance, room),
         visibility: room.covered ? 'hidden' : undefined,
       }}
-      className="pointer-events-none absolute inset-0 size-full object-contain transition-[translate] duration-200"
+      className="pointer-events-none absolute inset-0 z-[1] size-full object-contain transition-[translate] duration-200"
     />
   )
 }
@@ -1833,7 +1839,7 @@ function withDpad(element: HTMLElement | null) {
 type ChromeProps = Pick<Props, 'details' | 'episode'> &
   BarActionsProps &
   Pick<Parameters<typeof TopBar>[0], 'leave'> & {
-    frame: HTMLElement | null
+    idle: boolean
     /** A panel is open: it keeps the controls up and hides the pause screen. */
     panel: boolean
     /** A panel covers the picture itself: hide the centre play/pause controls. */
@@ -1847,7 +1853,7 @@ type ChromeProps = Pick<Props, 'details' | 'episode'> &
 /** The controls over the picture: back and title on top, play in the middle,
  * the progress and a row of named buttons at the bottom. */
 function Chrome({
-  frame,
+  idle,
   details,
   episode,
   panel,
@@ -1857,7 +1863,6 @@ function Chrome({
   leave,
   ...row
 }: ChromeProps) {
-  const idle = useFade(frame, panel)
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   return (
@@ -2412,12 +2417,7 @@ function TimedOffers({
   )
 }
 
-function PlaybackControls({
-  frame,
-  opening,
-  wait,
-  ...props
-}: Props &
+type PlaybackControlsProps = Props &
   Pick<
     PanelProps,
     | 'picture'
@@ -2434,18 +2434,66 @@ function PlaybackControls({
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
-  }) {
+  }
+
+function FilmOpeningRating({
+  details,
+  episode,
+  ratingStart,
+  look,
+  opening,
+  clear,
+}: Pick<
+  PlaybackControlsProps,
+  'details' | 'episode' | 'ratingStart' | 'look' | 'opening'
+> & {
+  clear: boolean
+}) {
+  const playing = useMediaStore(
+    (s) =>
+      s.started &&
+      !s.paused &&
+      !s.ended &&
+      !s.seeking &&
+      !s.waiting &&
+      !s.isPictureInPicture &&
+      s.remotePlaybackState !== 'connected',
+  )
+  if (episode || !details?.brazilianRating) return null
+  return (
+    <OpeningRating
+      start={ratingStart}
+      rating={details.brazilianRating}
+      playing={playing && !opening}
+      clear={clear}
+      high={subtitleHeight(look.appearance.subtitlePosition) > 50}
+    />
+  )
+}
+
+function PlaybackControls(input: PlaybackControlsProps) {
+  const { frame, opening, wait, ...props } = input
   const { source, video, details, episode, overlay, advance } = props
   const { gapRequest, requestNext } = useEpisodeActions(source, advance)
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
   const sheet = useSmallPlayer()
+  const held = Boolean(wait.panel ?? keyList)
+  const idle = useFade(frame, held)
   return (
     <>
+      <FilmOpeningRating
+        details={details}
+        episode={episode}
+        ratingStart={props.ratingStart}
+        look={props.look}
+        opening={opening}
+        clear={idle && !report}
+      />
       <Chrome
-        frame={frame}
-        panel={Boolean(wait.panel ?? keyList)}
+        idle={idle}
+        panel={held}
         covered={Boolean(keyList) || (Boolean(wait.panel) && !sheet)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
@@ -2704,6 +2752,7 @@ function SwitchNotice({ text }: { text: string | null }) {
   }, [])
   return (
     <div
+      data-switch-notice
       role="status"
       data-notice
       style={style}
@@ -2887,6 +2936,7 @@ function Subtitles({
 /** Before a source, the server is still looking for one: the frame already
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
+  const [ratingStart] = useState(ratingAtStart)
   const { source } = props
   const kept = useKeptThumbnails(props.player.cacheScope)
   const [track, select] = useState<StyledSubtitle | null>()
@@ -2898,6 +2948,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
     return (replacement ? [source, replacement.source] : [source]).map(
       (item) => (
         <Skin
+          ratingStart={ratingStart}
           manual={manual}
           select={select}
           kept={kept}

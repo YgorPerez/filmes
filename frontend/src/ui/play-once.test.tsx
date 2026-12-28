@@ -32,14 +32,17 @@ type CasaItem = ComponentProps<typeof CasaPlayer>['item']
 let plays: string[]
 /** What each of them said of her press. */
 let presses: unknown[]
+let viewers: string[][]
 
 beforeEach(() => {
   plays = []
   presses = []
+  viewers = []
   localStorage.clear()
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const body = JSON.parse((init?.body as string | undefined) ?? '{}') as {
       film: string
+      attendees: string[]
       list?: boolean
       pressed?: true
     }
@@ -47,6 +50,7 @@ beforeEach(() => {
     if (url.endsWith('resolver') && !body.list) {
       plays.push(body.film)
       presses.push(body.pressed)
+      viewers.push(body.attendees)
     }
     return url.endsWith('resolver')
       ? new Promise<Response>(() => {})
@@ -197,6 +201,25 @@ const casaShow = {
   position: 600_000,
   episode: casaEpisode,
 } as CasaItem
+
+test.each([
+  ['a film', FILM, casaFilm],
+  ['an episode', SHOW_OPEN, casaShow],
+])(
+  'in a Casa, restart opens %s for the selected viewers',
+  async (_, view, item) => {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockReturnValue()
+    open(`/perfis?pessoa=bruno&sessao=&filme=${item.id}`)
+    await visit(<Casa view={view} item={item} />)
+    await act(async () =>
+      screen.getByRole('button', { name: 'Começar do início' }).click(),
+    )
+    await waitFor(() => expect(plays).toEqual([item.id]))
+    expect(viewers).toEqual([
+      view.selected!.viewers.map((viewer) => viewer.person),
+    ])
+  },
+)
 
 test.each([
   ['a film', FILM, casaFilm],

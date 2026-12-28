@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
 import java.util.concurrent.CountDownLatch
@@ -30,6 +31,7 @@ class OpeningBytesTest {
     private var tag: String? = "\"film\""
     /** Asked for ahead of an answer: the next one only comes once these did. */
     private var together = CountDownLatch(0)
+    private var answer: (Int) -> MockResponse? = { null }
     private var refuses: (String) -> Boolean = { false }
     /** As Real-Debrid answers (#3626): from where the range starts to the end of the file, and the end of a range is not read. */
     private var goesOn = false
@@ -54,7 +56,8 @@ class OpeningBytesTest {
                 if (refuses(range)) return MockResponse().setResponseCode(503)
                 val (a, b) = Regex("bytes=(\\d*)-(\\d*)").matchEntire(range)!!.destructured
                 val from = if (a.isEmpty()) (if (goesOn) 0 else film.size - b.toInt()) else a.toInt()
-                if (from >= film.size) return MockResponse().setResponseCode(416)
+                answer(from)?.let { return it }
+                if (from >= film.size) return MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */${film.size}")
                 val to = if (goesOn || a.isEmpty() || b.isEmpty()) film.size - 1 else minOf(b.toInt(), film.size - 1)
                 return head.setResponseCode(206).setHeader("Content-Range", "bytes $from-$to/${film.size}")
                     .setBody(okio.Buffer().write(film, from, to - from + 1))
@@ -77,12 +80,91 @@ class OpeningBytesTest {
 
     private fun part(video: VideoCache.Phone, from: Int, size: Int): ByteArray {
         val source = video.createDataSource()
-        source.open(DataSpec(Uri.parse(link), from.toLong(), size.toLong()))
-        return try { DataSourceUtil.readToEnd(source) } finally { source.close() }
+        return try {
+            source.open(DataSpec(Uri.parse(link), from.toLong(), size.toLong()))
+            DataSourceUtil.readToEnd(source)
+        } finally { source.close() }
     }
 
     private fun assertBytes(from: Int, size: Int, read: ByteArray) =
         assertArrayEquals(film.copyOfRange(from, from + size), read)
+
+    @Test fun aFailedLengthWriteReportsOnceAndLeavesTheLinkReadable() {
+        VideoCache.keeps(app, "missing")
+        androidx.media3.database.StandaloneDatabaseProvider(app).use { provider ->
+            val db = provider.writableDatabase
+            val table = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%CacheIndex%'", null).use {
+                assertTrue(it.moveToFirst())
+                it.getString(0)
+            }
+            db.execSQL("CREATE TRIGGER reject_length BEFORE INSERT ON $table BEGIN SELECT RAISE(ABORT, 'private link'); END")
+            val trace = PlaybackTrace()
+            val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
+                opening = OpeningBytes(OkHttpClient(), link), trace = trace)
+            assertEquals(film.size.toLong(), video.length())
+            assertBytes(0, 1000, part(video, 0, 1000))
+            assertBytes(3 * MB, 1000, part(video, 3 * MB, 1000))
+            assertEquals("none", video.did)
+            val steps = trace.steps()
+            assertEquals(1, steps.length())
+            val step = steps.getJSONObject(0)
+            assertEquals("cache_metadata", step.getString("step"))
+            assertEquals("cache_exception", step.getString("reason"))
+            assertEquals(setOf("step", "reason", "ago"), step.keys().asSequence().toSet())
+        }
+    }
+
+    @Test fun aDisabledCacheLeavesNoFailureStep() {
+        val trace = PlaybackTrace()
+        val video = VideoCache.phone(app, link, "viewer/film", 0, fileId = "file",
+            opening = OpeningBytes(OkHttpClient(), link), trace = trace)
+        assertBytes(0, 1000, part(video, 0, 1000))
+        assertEquals("none", video.did)
+        assertEquals(0, trace.steps().length())
+    }
+
+    @Test fun aReadThroughTheCachedTailEndsWithoutReopeningTheLink() {
+        tag = null
+        val trace = PlaybackTrace()
+        val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
+            opening = OpeningBytes(OkHttpClient(), link), trace = trace)
+        val source = video.createDataSource()
+        try {
+            val last = film.size - 1000
+            assertBytes(last, 1000, part(video, last, 1000))
+            assertEquals(1000L, source.open(DataSpec(Uri.parse(link), last.toLong(), C.LENGTH_UNSET.toLong())))
+            assertBytes(last, 1000, DataSourceUtil.readToEnd(source))
+            assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(1), 0, 1))
+        } finally { source.close() }
+        assertEquals(0, trace.steps().length())
+        assertFalse("GET bytes=${film.size}-" in asked)
+    }
+
+    @Test fun onlyTheKnownEndOfANamedFileIsEndOfInput() {
+        val middle = 3 * MB
+        answer = { from ->
+            when (from) {
+                middle -> MockResponse().setResponseCode(416)
+                middle + 1 -> MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */bad")
+                middle + 2 -> MockResponse().setResponseCode(200)
+                else -> null
+            }
+        }
+        val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
+            opening = OpeningBytes(OkHttpClient(), link))
+        val source = video.createDataSource()
+        try {
+            assertEquals(0L, source.open(DataSpec(Uri.parse(link), film.size.toLong(), C.LENGTH_UNSET.toLong())))
+            assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(1), 0, 1))
+        } finally { source.close() }
+        assertThrows(java.io.IOException::class.java) { part(video, film.size + 1, 1) }
+        for (from in middle..middle + 2) {
+            val error = assertThrows(androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException::class.java) {
+                part(video, from, 1)
+            }
+            assertEquals(416, error.responseCode)
+        }
+    }
 
     @Test fun bothEndsAreAskedForOnceAndTheHashAndThePlayerReadThemFromMemory() {
         for (video in listOf(::phone, ::tv)) {
