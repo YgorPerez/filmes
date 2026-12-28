@@ -398,58 +398,6 @@ describe('imports', () => {
       expect(profile.to).toBe('/pessoas/teo/importar?erro=usuario&de=perfil')
     })
 
-    /** What the engine answers to an import, as the site takes it. */
-    const taken = (kind: 'trakt-sync' | 'trakt-send', output: object) =>
-      finderFile(
-        { run: async () => ({ exitCode: 0, output }) } as unknown as Engine,
-        'bruno',
-        kind === 'trakt-sync' ? { kind, user: null } : { kind },
-        BRUNO,
-        false,
-      )
-
-    it('says that a Trakt read brought only part of a list (#4779)', async () => {
-      const nothing = { ratings: 0, seen: 0, watchlist: 0 }
-      const { imports } = fakeImports(
-        await taken('trakt-sync', {
-          partial: true,
-          newFacts: nothing,
-          newShowFacts: nothing,
-          changes: {
-            newRatings: 0,
-            newSeen: 0,
-            changedRatings: [],
-            repeatedRatings: 0,
-          },
-          unresolved: [],
-          episodes: { new: 0 },
-        }),
-      )
-      const { to } = await importAction(
-        post('/importar/bruno/acao', { acao: 'trakt' }),
-        'bruno',
-        BRUNO,
-        imports,
-        ORIGIN,
-      )
-      const search = Object.fromEntries(new URL(to!, ORIGIN).searchParams)
-      const done = doneOf(importsSearch(search))
-      expect(done && PERSON_IMPORTS.notices[done.notice](done)).toContain(
-        'pode faltar algo',
-      )
-    })
-
-    it('says that a send may have arrived, not that it failed (#4779)', async () => {
-      expect(
-        await taken('trakt-send', {
-          history: 0,
-          ratings: 0,
-          unknown: 0,
-          unsure: true,
-        }),
-      ).toMatchObject({ output: { refusal: 'trakt-duvida' } })
-    })
-
     it('brings “Enviar tudo ao Trakt” back to Levar daqui (#1421)', async () => {
       const { imports, calls } = fakeImports()
       const response = await importAction(
@@ -525,6 +473,60 @@ describe('imports', () => {
       )
       expect(big.to).toBe('/pessoas/teo/importar?erro=grande')
       expect(calls).toEqual([])
+    })
+  })
+
+  describe('what a Trakt read or send lacked', () => {
+    /** What the engine answers to an import, as the site takes it. */
+    const taken = (kind: 'trakt-sync' | 'trakt-send', output: object) =>
+      finderFile(
+        { run: async () => ({ exitCode: 0, output }) } as unknown as Engine,
+        'bruno',
+        kind === 'trakt-sync' ? { kind, user: null } : { kind },
+        BRUNO,
+        false,
+      )
+
+    it('says that a Trakt read brought only part of a list (#4779)', async () => {
+      const nothing = { ratings: 0, seen: 0, watchlist: 0 }
+      const { imports } = fakeImports(
+        await taken('trakt-sync', {
+          partial: true,
+          newFacts: nothing,
+          newShowFacts: nothing,
+          changes: {
+            newRatings: 0,
+            newSeen: 0,
+            changedRatings: [],
+            repeatedRatings: 0,
+          },
+          unresolved: [],
+          episodes: { new: 0 },
+        }),
+      )
+      const { to } = await importAction(
+        post('/importar/bruno/acao', { acao: 'trakt' }),
+        'bruno',
+        BRUNO,
+        imports,
+        ORIGIN,
+      )
+      const search = Object.fromEntries(new URL(to!, ORIGIN).searchParams)
+      const done = doneOf(importsSearch(search))
+      expect(done && PERSON_IMPORTS.notices[done.notice](done)).toContain(
+        'pode faltar algo',
+      )
+    })
+
+    it('says that a send may have arrived, not that it failed (#4779)', async () => {
+      expect(
+        await taken('trakt-send', {
+          history: 0,
+          ratings: 0,
+          unknown: 0,
+          unsure: true,
+        }),
+      ).toMatchObject({ output: { refusal: 'trakt-duvida' } })
     })
   })
 
