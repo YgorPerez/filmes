@@ -312,7 +312,7 @@
     {
       "error": "gateway_error",
       "kind": "server",
-      "message": "Não foi possível obter a fonte agora. Tente novamente.",
+      "message": "O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.",
       "actions": ["retry"]
     },
     {

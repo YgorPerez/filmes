@@ -236,6 +236,20 @@ const STATUS_CODES: Record<number, string> = {
 export const httpFailure = (status: number) =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
+/** The reasons the server also says in `X-Finder-Error`: a gateway may replace
+ * the body of a 502, and leaves the header. */
+const NAMED = [
+  'provider_unavailable',
+  'addon_unavailable',
+  'addon_throttled',
+  'provider_denied',
+  'invalid_key',
+]
+/** The code of an answer whose body gives no reason: the one `named` in its
+ * header, or else its status, which never tells whose failure it was. */
+export const unnamedFailure = (status: number, named?: string | null) =>
+  status === 502 && named && NAMED.includes(named) ? named : httpFailure(status)
+
 /** One cause, one sentence (#2147). */
 export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   provider_unavailable:
@@ -260,7 +274,8 @@ export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   busy: 'Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente.',
   unavailable:
     'O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos.',
-  gateway_error: 'Não foi possível obter a fonte agora. Tente novamente.',
+  gateway_error:
+    'O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.',
   invalid_request:
     'O Finder recusou o pedido. Atualize o app ou a página e tente novamente.',
   forbidden:

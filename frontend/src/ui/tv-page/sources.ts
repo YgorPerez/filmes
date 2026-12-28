@@ -1,12 +1,11 @@
 import { matchesPick } from '@filmes/finder/player-pick'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
-import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
 import type { Film } from './player'
-import type { Answer, Asking } from './site'
+import { type Answer, type Asking, failureOf, isRead } from './site'
 
 // The files a title plays from, one after another (#4025). The player asks
 // for the next when one does not open, and knows nothing of where they come
@@ -117,7 +116,7 @@ type Resolved = {
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
 }
-type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
+type Refused = { error?: unknown; debrid?: string; asks?: AskedLanguage }
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
@@ -158,11 +157,15 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     nextEpisode,
   }
 }
+/** Whether the server wrote it: a gateway answers in words, or in a shape of its
+ * own. */
+const isReason = (error: unknown): error is string =>
+  typeof error === 'string' && /^[a-z_]+$/.test(error)
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
-  if (!answer) return { error: 'network_error' }
-  const { debrid, error, asks } = (answer.body ?? {}) as Refused
+  const { debrid, error, asks } = (answer?.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
-  return { error: debrid ?? error ?? httpFailure(answer.status), asks }
+  const said = debrid ?? (isReason(error) ? error : failureOf(answer))
+  return { error: said, asks }
 }
 
 function picked(
@@ -171,17 +174,12 @@ function picked(
   next: number,
   fileId?: string,
 ) {
-  if (!answer || answer.status !== 200) {
+  if (!isRead(answer)) {
     trouble('source', requestFailure(answer))
     return refusalOf(answer).error
   }
   const said = answer.body as Resolved
-  if (
-    !said ||
-    !said.url ||
-    said.next !== next ||
-    !matchesPick({ next, fileId }, said)
-  ) {
+  if (!said.url || said.next !== next || !matchesPick({ next, fileId }, said)) {
     trouble('source', { reason: 'source_changed' })
     return
   }
@@ -239,7 +237,7 @@ export function fileSources(
       if (tried >= MOST) return end(cancel)
       const answer = await resolve(undefined, cancel)
       if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-      if (answer?.status !== 200) {
+      if (!isRead(answer)) {
         if (speculative) trouble('source', requestFailure(answer))
         return { ...refusalOf(answer), tried }
       }

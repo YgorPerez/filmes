@@ -132,6 +132,8 @@ const browserPanels = (origin: string) =>
   `<template id="invite"><h2>Conectar celular</h2><p>Leia o QR com um celular da Casa, ou digite o código em Controlar TV, na página da Casa.</p></template>` +
   `<template id="busy"><h1>Muitos códigos pedidos</h1><p>Esta rede pediu muitos códigos. Um novo aparece aqui em alguns minutos.</p></template>` +
   `<template id="offline"><h1>Sem conexão com o Finder</h1><p>Confira a internet da TV. A tela volta sozinha.</p></template>` +
+  `<template id="late"><h1>O Finder demorou demais para responder</h1><p>Confira a internet da TV. A tela tenta de novo sozinha.</p></template>` +
+  `<template id="service"><h1>O serviço do Finder falhou</h1><p>O Finder respondeu com um erro. A tela tenta de novo sozinha.</p></template>` +
   `<template id="forgetful"><h1>Este navegador não guarda a conexão</h1><p>Permita cookies nas configurações do navegador da TV, saia da navegação privada e abra esta página de novo.</p></template>` +
   `<template id="taken"><h1>O Finder está aberto em outra aba</h1><p>Só uma delas recebe os títulos desta TV.</p></template>`
 const castPanels =
