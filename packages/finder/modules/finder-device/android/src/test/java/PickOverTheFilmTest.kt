@@ -693,11 +693,12 @@ class PickOverTheFilmTest {
         assertEquals(listOf(17_000L), sought())
     }
 
-    /** Time goes by, and a playing film with it: one that stood still would be a film that stopped. */
+    /** Time goes by, and a playing film with it, slowly: the app takes one that stands still for 40 s for one that stopped,
+     * and the film of the fixture has a minute. */
     private fun goesBy(ms: Long, plays: Boolean) {
         if (!plays) return idle(ms)
         repeat((ms / 1_000).toInt()) {
-            PlayerEvents.at = PlayerEvents.at!! + 500
+            PlayerEvents.at = PlayerEvents.at!! + 200
             idle(1_000)
         }
     }
@@ -714,7 +715,9 @@ class PickOverTheFilmTest {
         goesOnAsItWas(before, plays, sought)
         assertEquals("1080p não abriu. Continua em 720p.", notice())
         late(source(better))
-        goesBy(10_000, plays)
+        assertEquals("what came late", playing.url, player().url)
+        goesBy(PICK_LIMIT_MS, plays)
+        assertEquals("after the time of the pick", playing.url, player().url)
         assertEquals(requests, asked.size)
         assertEquals("Qualidade: 720p", says("Qualidade"))
         goesOnAsItWas(before, plays, sought)
