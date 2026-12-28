@@ -1,8 +1,11 @@
 package cloud.temestudo.finder
 
+import android.media.MediaCodecInfo.CodecProfileLevel
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -11,16 +14,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class ResolverDeviceTest {
+    @get:Rule val decoders = Decoders()
+
     @Test fun capabilitiesNameTheCodecsAsTheReleasesDo() {
-        val decoders = setOf("video/avc", "video/hevc", "audio/ac3", "audio/vnd.dts")
+        val read = setOf("video/avc", "video/hevc", "audio/ac3", "audio/vnd.dts")
         assertEquals(
-            """{"video":["H.264","HEVC"],"audio":["AC-3","DTS"]}""",
-            deviceCapabilities { it in decoders }.toString(),
+            """{"video":["H.264","HEVC"],"tenBits":["HEVC"],"audio":["AC-3","DTS"]}""",
+            deviceCapabilities({ it in read }) { it == "video/hevc" }.toString(),
         )
     }
 
+    /** #5014: the server leaves for last what it is told here that [decodes] would refuse. */
+    @Test fun theDeviceSaysWhichCodecsItReadsInTenBits() {
+        fun said() = mediaCapabilities().getJSONArray("tenBits")
+        decoders.only("video/avc" to CodecProfileLevel.AVCProfileHigh, "video/hevc" to CodecProfileLevel.HEVCProfileMain,
+            "video/av01" to CodecProfileLevel.AV1ProfileMain8)
+        assertEquals(JSONArray("[\"H.264\",\"HEVC\",\"AV1\"]"), mediaCapabilities().getJSONArray("video"))
+        assertEquals(JSONArray(), said())
+        decoders.only("video/avc" to CodecProfileLevel.AVCProfileHigh, "video/hevc" to CodecProfileLevel.HEVCProfileMain10)
+        assertEquals(JSONArray("[\"HEVC\"]"), said())
+        decoders.only("video/hevc" to CodecProfileLevel.HEVCProfileMain10HDR10, "video/av01" to CodecProfileLevel.AV1ProfileMain10)
+        assertEquals(JSONArray("[\"HEVC\",\"AV1\"]"), said())
+        decoders.only("video/avc" to CodecProfileLevel.AVCProfileHigh10)
+        assertEquals(JSONArray("[\"H.264\"]"), said())
+    }
+
     @Test fun noVideoDecoderFoundSaysNothingOfVideo() {
-        assertEquals("""{"audio":[]}""", deviceCapabilities { false }.toString())
+        assertEquals("""{"audio":[]}""", deviceCapabilities({ false }) { false }.toString())
     }
 
     @Test fun observationsKeepTheLatestOfEachFileAndAtMostFifty() {

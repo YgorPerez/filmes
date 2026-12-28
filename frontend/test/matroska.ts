@@ -45,13 +45,33 @@ export const audioTrack = (track: AudioTrack) =>
     element('e1', track.channels ? uint('9f', track.channels) : []),
   )
 
-export const videoTrack = (codec: string, width: number, height: number) =>
+/** `setup`: the decoder's configuration (`CodecPrivate`), none without it. */
+export const videoTrack = (
+  codec: string,
+  width: number,
+  height: number,
+  setup?: number[],
+) =>
   element(
     'ae',
     uint('83', 1),
     element('86', codec),
+    setup ? element('63a2', setup) : [],
     element('e0', uint('b0', width), uint('ba', height)),
   )
+
+/** The configuration of HEVC as a real file has it: Main in 8 bits, Main 10 in
+ * 10 (`hvcC`, ISO/IEC 14496-15). */
+export function hevcSetup(bits: 8 | 10) {
+  const setup = Buffer.from(
+    '010160000000900000000078f000fcfdf8f800000f00',
+    'hex',
+  )
+  setup[1] = bits === 10 ? 2 : 1
+  // The depth of the luma and of the chroma, less 8.
+  setup[17] = setup[18] = 0xf8 + bits - 8
+  return [...setup]
+}
 
 const VOID = 'ec'
 

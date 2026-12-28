@@ -1,7 +1,7 @@
 import { onTestFinished, vi } from 'vite-plus/test'
 import { forgetKeptLists } from '../server/kept-list'
 import { forgetAddonAnswers } from '../server/sources'
-import { audioTrack, matroska, videoTrack } from './matroska'
+import { audioTrack, hevcSetup, matroska, videoTrack } from './matroska'
 
 type Torrent = {
   hash: string
@@ -13,6 +13,8 @@ export type Listed = {
   /** The first track's language; none stated without it. */
   language?: string
   videoCodec?: 'V_MPEG4/ISO/AVC' | 'V_MPEGH/ISO/HEVC'
+  /** HEVC whose header says so many bits a colour. */
+  bits?: 8 | 10
   /** Of a second track, when it has one. */
   second?: string
   name?: string
@@ -25,9 +27,14 @@ export type Listed = {
 
 export const hashOf = (letter: string) => letter.repeat(40)
 /** The start of a file; `over` is called once it was read. */
-function header({ language, second, videoCodec }: Listed, over: () => void) {
+function header(
+  { language, second, videoCodec, bits }: Listed,
+  over: () => void,
+) {
   const bytes = matroska([
-    videoTrack(videoCodec ?? 'V_MPEG4/ISO/AVC', 1920, 800),
+    bits
+      ? videoTrack('V_MPEGH/ISO/HEVC', 1920, 800, hevcSetup(bits))
+      : videoTrack(videoCodec ?? 'V_MPEG4/ISO/AVC', 1920, 800),
     audioTrack({ codec: 'A_AAC', language, channels: 2 }),
     ...(second
       ? [audioTrack({ codec: 'A_AAC', language: second, channels: 2 })]

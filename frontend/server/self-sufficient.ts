@@ -11,7 +11,7 @@ import type { Capabilities, RankedKey } from './sources'
 export type StatedRelease = Pick<
   Release,
   'release' | 'codec' | 'hdr' | 'audioCodec'
-> & { filename?: string; resolution?: number }
+> & { filename?: string; resolution?: number; deep?: boolean }
 
 /** The names of `file-tracks.ts`, in the words of `Capabilities`. */
 const AUDIO: Record<string, string> = {
@@ -46,8 +46,10 @@ export function withTrackCodecs<S extends StatedRelease>(
     first && tracks.audio.every((track) => track.codec === first)
       ? AUDIO[first]
       : undefined
+  const deep = tracks.video?.deep
   return {
     ...stream,
+    ...(deep !== undefined && { deep }),
     ...((codec === 'HEVC' || codec === 'H.264' || codec === 'AV1') && {
       codec,
     }),
@@ -77,18 +79,36 @@ const containerOf = (filename?: string) => {
   return extension === 'm4v' ? 'mp4' : extension
 }
 
+const saysTenBits = ({ release, filename }: StatedRelease) =>
+  /\b(?:10[ .-]?bits?|hi10p?)\b/i.test(`${release ?? ''} ${filename ?? ''}`)
+
+/** Whether the picture is known to need more than a decoder of 8 bits: by its
+ * tracks, else by what the listing says plainly. HDR and Dolby Vision always do,
+ * but a name that puts them beside H.264 is wrong in one of the two. */
+const isDeep = (file: StatedRelease) =>
+  file.deep ??
+  ((file.codec !== 'H.264' && Boolean(file.hdr?.length)) || saysTenBits(file))
+
+/** Whether the device is known to have no decoder for the picture (#5014). Only
+ * one that says what it decodes in 10 bits is known to lack any. */
+export function lacksDecoder(
+  file: StatedRelease,
+  { tenBits }: Pick<Capabilities, 'tenBits'> = {},
+) {
+  if (!tenBits || !isDeep(file)) return false
+  if (file.hdr?.includes('DV') && tenBits.includes('DV')) return false
+  return file.codec ? !tenBits.includes(file.codec) : !tenBits.length
+}
+
 /** Whether the colours come out right: a file that names Dolby Vision needs a
  * decoder for it, and no browser decodes H.264 in 10 bits. */
 const showsColours = (
-  { hdr, release, filename }: StatedRelease,
+  stated: StatedRelease,
   codec: string | undefined,
   { video }: Capabilities,
 ) =>
-  (!hdr?.includes('DV') || video?.includes('DV') === true) &&
-  !(
-    codec === 'H.264' &&
-    /\b(?:10[ .-]?bits?|hi10p?)\b/i.test(`${release ?? ''} ${filename ?? ''}`)
-  )
+  (!stated.hdr?.includes('DV') || video?.includes('DV') === true) &&
+  !(codec === 'H.264' && saysTenBits(stated))
 
 /** Whether the page reads the debrid's links with the Extension: those of
  * Real-Debrid alone, the one that converts too. */

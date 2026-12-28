@@ -226,6 +226,30 @@ test('a file proved to have the language plays before one that only says so, onc
   expect(it.rd.reads).toEqual(['a', '1'])
 })
 
+test('the search passes over a file that the device cannot show, and takes the next one (#5014)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3900 })],
+    ['1', unstated('por', { bits: 10, adds: 500 })],
+    ['2', unstated('por', { bits: 8, adds: 1500 })],
+  ])
+  const capabilities = {
+    video: ['H.264', 'HEVC'],
+    tenBits: [],
+    skipUnplayable: true,
+  }
+  const first = await timed(it.ask({ failedFiles: [], capabilities }))
+  expect(first.answer).toMatchObject({ advance: { fileId: idOf('a') } })
+  const { answer } = await timed(
+    it.ask({ failedFiles: [idOf('a')], capabilities }),
+  )
+  expect(answer).toMatchObject({ url: linkOf('2') })
+  // It is the last one left, and is tried.
+  const last = await timed(
+    it.ask({ failedFiles: ['a', '2'].map(idOf), capabilities }),
+  )
+  expect(last.answer).toMatchObject({ url: linkOf('1') })
+})
+
 test.each([
   ['more than the search may try', '12345678'],
   ['fewer', '123'],

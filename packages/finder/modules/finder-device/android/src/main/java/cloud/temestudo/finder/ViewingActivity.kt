@@ -3160,7 +3160,7 @@ open class ViewingActivity : Activity() {
     private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
         failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId") +
             wanted?.let { store.setAside.of(playedTitle(titleId), it) }.orEmpty(), ceiling, wanted)
-        .filter { !onlyHers || language.accepts(it) }
+        .filter { !isUnshown(it) && (!onlyHers || language.accepts(it)) }
 
     /**
      * [source] plays with no sound, and another file takes its place, as on the site. One she chose stays, and so does
@@ -4501,7 +4501,7 @@ open class ViewingActivity : Activity() {
             store.setAside.listed(playedTitle(id), response)
             val excluded = failedFiles - laterFiles + blockedFiles + source.data.optString("fileId") +
                 store.setAside.of(playedTitle(id), wanted)
-            raceBeside(id, raceCandidates(response, null, excluded, ceiling, wanted), cancel, done = done)
+            raceBeside(id, raceCandidates(response, null, excluded, ceiling, wanted).filterNot(::isUnshown), cancel, done = done)
         }
     }
 

@@ -461,7 +461,8 @@ internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
  * number; none before the first was tried, #2699), those already [excluded] and those above the [cap]. In a language the play [wanted]
  * (hers or the profile's, before it ran out) only files in it take part. Her last file, [first], leads.
  * With [unread] those that name no language are listed too (#3778), for [beforeUnread]: the ones that people share
- * only as her last file, since nobody can read them first.
+ * only as her last file, since nobody can read them first. One this device has no decoder for ([isUnshown]) takes part
+ * only once no other is left (#5014).
  */
 internal fun raceCandidates(
     data: JSONObject, failed: Int?, excluded: Set<String>, cap: Int, wanted: String?, first: String? = null,
@@ -481,7 +482,11 @@ internal fun raceCandidates(
             (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted) ||
                 unread && namesNone(d) && (file == first || !d.has("torrent"))) && seen.add(file)
     }.sortedWith(compareBy({ it.optString("fileId") != first }, { it.optInt("next") }))
+        .let { left -> left.filterNot(::isUnshown).ifEmpty { left } }
 }
+
+/** Whether the server knows that this device has no decoder for the picture of [file], by what [mediaCapabilities] said. */
+internal fun isUnshown(file: JSONObject) = file.optBoolean("unshown")
 
 /** Whether nothing says which language [file] has. */
 internal fun namesNone(file: JSONObject) =

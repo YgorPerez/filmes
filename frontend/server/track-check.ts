@@ -564,7 +564,7 @@ function aheadGoal(
 ): GoalOf {
   const files = filesAhead(candidates, options)
   return (clients) => {
-    const good = ({ fileId }: Judged) => serves(fileId, clients, options)
+    const good = (file: Judged) => serves(file, clients, options)
     return {
       known: () => files.slice(0, 1).find(good)?.fileId,
       toLook: () => {
