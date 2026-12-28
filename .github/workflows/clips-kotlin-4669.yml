@@ -1,0 +1,53 @@
+name: Kotlin on the device clips for 4669
+on:
+  push:
+    branches: [captures/4669-clips-kotlin]
+permissions:
+  contents: read
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        clips: [new, old]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The clips of 5aedc991f, one frame a second.
+      - if: matrix.clips == 'old'
+        run: |
+          for f in voices-1080 voices-720 voices-480 english-480; do git show 302b87c288eec15adaa04778993c057c70296ed5:frontend/e2e/fixture-$f.webm > frontend/e2e/fixture-$f.webm; done
+      - run: sha256sum frontend/e2e/fixture-voices-*.webm frontend/e2e/fixture-english-480.webm
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: pnpm run prebuild
+        working-directory: packages/finder
+      - working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*DeviceClipsTest*'
+      - if: always()
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('packages/finder/**/TEST-*DeviceClips*.xml',recursive=True):
+              r=E.parse(f).getroot(); print('SUITE',r.attrib)
+              for c in r.iter('testcase'):
+                  x=c.find('failure'); print('CASE','GREEN' if x is None else 'RED',c.get('name'),c.get('time'),'' if x is None else (x.get('message','')[:300]+' '+' '.join(l.strip() for l in (x.text or '').splitlines() if 'DeviceClipsTest.kt' in l)[:200]))
+          P
