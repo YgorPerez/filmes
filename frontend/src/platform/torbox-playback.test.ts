@@ -196,7 +196,7 @@ test('on the website a file only a converter could open goes behind the ones tha
   })
 })
 
-test('a file known to play by itself leads only while TorBox has it cached', async () => {
+test('a file known to play by itself leads while TorBox has it cached, and is downloaded when no other speaks her language', async () => {
   const files = (cached: boolean): [string, TorBoxFile][] => [
     ['a', { cached, name: 'Filme Dublado 720p', filename: 'a.720p.mkv' }],
     [
@@ -227,8 +227,12 @@ test('a file known to play by itself leads only while TorBox has it cached', asy
     selfSufficient: true,
     converts: false,
   })
+  // The other one is in Portuguese, and she asks for English (#4669).
   fakeTorBox(files(false))
-  expect(await site(asked)).toMatchObject({ fileId: idOf('b') })
+  expect(await site(asked)).toMatchObject(preparing('a'))
+  expect(await site({ ...stepped, ...opensMkv })).toMatchObject({
+    fileId: idOf('b'),
+  })
 })
 
 test('the page is offered no conversion of a TorBox file, and gets none if it asks', async () => {

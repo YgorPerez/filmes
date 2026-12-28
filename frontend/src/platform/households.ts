@@ -3134,6 +3134,10 @@ function sourceOptions(body: Record<string, unknown>) {
     blocked: strings(body.blocked) ? new Set(body.blocked) : undefined,
     manual: body.manual === true,
     othersLeft: body.othersLeft === true,
+    onlyReady: body.onlyReady === true,
+    anyReadyFirst: ![audio, body.requestedAudio].some(
+      (said) => typeof said === 'string',
+    ),
     failedFiles: strings(body.failedFiles)
       ? new Set(body.failedFiles)
       : undefined,
@@ -4269,6 +4273,7 @@ type Choice = {
   resolution?: unknown
   route?: 'torrent'
   selfSufficient?: true
+  toFetch?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** A listing names audio it advertises; only the device confirms a track, or
@@ -4314,6 +4319,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    toFetch: stream.toFetch,
     converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail

@@ -28,7 +28,7 @@ export function acceptedAudio(body: Body) {
 }
 
 /** The answers that say only that this language has nothing to play now. */
-const NOTHING = ['no_source', 'preparing', 'file_restricted', 'torrent_only']
+const NOTHING = ['no_source', 'file_restricted', 'torrent_only']
 
 /** Files the lists name no language for, that an answer may bring unproven
  * before the next language has its turn. */
@@ -39,7 +39,7 @@ type Answer = {
   audio?: unknown
   fileId?: unknown
   remaining?: unknown
-  advance?: { remaining?: unknown }
+  advance?: { remaining?: unknown; reason?: unknown }
 }
 
 const speaks = (audio: unknown, code: string) =>
@@ -77,6 +77,8 @@ async function inLanguage(
 function goingOn(answer: Response, said: Answer, languages: number) {
   const more = toCome(languages)
   const { advance, remaining } = said
+  // It waits for the file that the debrid downloads in this one (#4669).
+  if (advance?.reason === 'preparing' && advance.remaining === 0) return answer
   if (!more || (!advance && typeof remaining !== 'number')) return answer
   const left = (count: unknown) =>
     (typeof count === 'number' ? count : 0) + more
@@ -94,7 +96,8 @@ function asksOf(body: Body, codes: readonly string[]) {
   const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
   return [
     ...(pickedFile === true && preferredFile && !expectedFile
-      ? inEach({ expectedFile: preferredFile })
+      ? // It is downloaded only once nothing else of hers is ready.
+        inEach({ expectedFile: preferredFile, onlyReady: true })
       : []),
     ...inEach({}),
   ]

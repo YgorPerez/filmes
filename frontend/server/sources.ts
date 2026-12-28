@@ -338,6 +338,9 @@ export type Ranking = {
   /** The client asks in `audio` for the language of a row marked "só em" (#4669).
    * An older one only picks the height. */
   marksAudio?: boolean
+  /** The client says no language, as a Download does: what is ready goes before
+   * what has to be downloaded in any of them. */
+  anyReadyFirst?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -1110,11 +1113,29 @@ type Ranked = Stream & {
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
   selfSufficient?: true
+  /** The debrid has to download it before it plays (`mustWait`). */
+  toFetch?: true
 }
 
-/** The order source choice follows (#2575): plays on this device > not one a
- * debrid that tells its cache would have to fetch first (#3454) > audio in
- * the requested language, else the profile's > no camera recording
+/** Which of these comes first (#4669): what is ready in her language, what the
+ * debrid has to download in it, what is ready in another one, and the rest. One
+ * whose listing names no language is hers only once it was read, and nothing
+ * is downloaded to be read. */
+function turnOf(
+  { hers, unstated, waits }: Record<'hers' | 'unstated' | 'waits', boolean>,
+  { anyReadyFirst }: Pick<Ranking, 'anyReadyFirst'>,
+) {
+  const other = last(!hers && !unstated)
+  if (anyReadyFirst) return 2 * last(waits) + other
+  if (!waits) return 2 * other
+  if (hers) return 1
+  return 3 + other
+}
+
+/** The order source choice follows (#2575): plays on this device > audio in
+ * the requested language, else the profile's, and in it what is ready before
+ * what a debrid that tells its cache would have to download (`turnOf`, #3454,
+ * #4669) > no camera recording
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
@@ -1157,8 +1178,14 @@ function rankFiles(
       (unstated && (s.resolution ?? 0) > inLanguage)
     return [
       last(way === undefined),
-      last(mustWait(s, ranking, route)),
-      last(!wanted(s, language, ranking) && !unstated),
+      turnOf(
+        {
+          hers: wanted(s, language, ranking),
+          unstated,
+          waits: mustWait(s, ranking, route),
+        },
+        ranking,
+      ),
       last(s.camera === true),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
@@ -1209,11 +1236,13 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
-      return { stream, route, converts, key: key(stream, route, ranking) }
+      const toFetch = mustWait(stream, ranking, route)
+      const place = key(stream, route, ranking)
+      return { stream, route, converts, toFetch, key: place }
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return keyed.map(
-    ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
+    ({ stream: { assumedEnglish, ...listed }, route, converts, toFetch }) => {
       // Known only of a device that says what it plays.
       const unplayable =
         asked.capabilities !== undefined &&
@@ -1223,6 +1252,7 @@ function rankFiles(
         ...listed,
         saysMulti: listed.ambiguousAudio,
         ...(unplayable && { unplayable }),
+        ...(toFetch && { toFetch }),
         ...(asked.capabilities?.skipUnplayable && {
           converts: route === 'debrid' && converts,
         }),
@@ -1315,8 +1345,9 @@ function onlyInAnother(streams: readonly Stream[], asked: Ranking) {
 
 /** The files at the exact quality she picked, then the next ones down, then
  * the ones above (#3652), in her language and then in the others, each group in
- * the usual order. As in any play, what the
- * debrid has to fetch first and what does not play here go to the end. */
+ * the usual order. As in any play, what the debrid has to download comes after
+ * what is ready in its language (`turnOf`), and what does not play here is
+ * last. */
 function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { exactQuality: exact = 0, ...asked } = picked
   const groups = new Map<string, { place: number[]; streams: Stream[] }>()
@@ -1343,11 +1374,23 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
     .flatMap(({ height = asked.cap, streams: group }) =>
       rankEvery(group, { ...asked, cap: height }, streams.length === 1),
     )
-  const late = (s: Ranked) => {
-    if (arrivalOf(s, asked) === 'never') return 2
-    return last(!isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid'))
+  const { requestedAudio, language } = asked
+  const NEVER = 5
+  const turn = (s: Ranked) => {
+    if (arrivalOf(s, asked) === 'never') return NEVER
+    const marked = heightFirst && s.resolution === exact
+    const waits = !isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid')
+    return turnOf(
+      {
+        hers: marked || wanted(s, requestedAudio ?? language, asked),
+        unstated: isUnstated(s),
+        waits,
+      },
+      asked,
+    )
   }
-  return [0, 1, 2].flatMap((n) => ranked.filter((s) => late(s) === n))
+  const turns = new Map(ranked.map((s) => [s, turn(s)]))
+  return ranked.toSorted((a, b) => turns.get(a)! - turns.get(b)!)
 }
 
 export function rank(streams: readonly Stream[], asked: Ranking) {

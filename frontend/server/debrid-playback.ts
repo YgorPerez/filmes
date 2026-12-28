@@ -99,6 +99,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   manual?: boolean
   requestedAudio?: string
   expectedFile?: string
+  /** `expectedFile` plays only if nothing has to be downloaded for it. */
+  onlyReady?: boolean
   preferredFile?: string
   /** She picked `preferredFile` by hand in an earlier play. */
   pickedFile?: boolean
@@ -884,16 +886,11 @@ async function lastTurn(
   const all = until(SEARCH_MS)
   for (const file of debrid) {
     if (all.aborted) break
-    if (mustFetch(waysOf(file))) continue
+    // One is on its way already.
+    if (failure === 'preparing' && mustFetch(waysOf(file))) continue
     const opened = await open(file)
     if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
   }
-  const fetched = debrid.find((file) => mustFetch(waysOf(file)))
-  if (failure === 'preparing' || !fetched)
-    return noneOpened(failure, stalled.size)
-  const opened = await open(fetched)
-  // It was there already.
-  if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
   return noneOpened(failure, stalled.size)
 }
 
@@ -1320,8 +1317,12 @@ function openFiles(
   const before = lead < 0 ? files : files.slice(0, lead)
   if (!heldRecovery(options, before, waysOf))
     return firstOpening(firstBatch(media, opening, files), opening, all)
-  // It fetches nothing: that is for when none of these opens.
-  const candidates = before.filter((c) => !mustFetch(waysOf(c)))
+  // It fetches nothing: that is for when none of these opens, and before any
+  // that comes after it, which is in another language (#4669).
+  const fetched = before.findIndex((c) => mustFetch(waysOf(c)))
+  const candidates = fetched < 0 ? before : before.slice(0, fetched)
+  if (!candidates.length)
+    return firstOpening(firstBatch(media, opening, files), opening, all)
   return recoveryOpening(media, opening, { candidates, files, all })
 }
 
@@ -1363,12 +1364,19 @@ const heldRecovery = (
 /** A stepped play tries every candidate; an older client, a few. */
 function firstBatch(
   media: Media,
-  { options, cachedOnly }: Opening,
+  { options, cachedOnly, waysOf }: Opening,
   compatible: Candidate[],
 ) {
   if (options.step) return compatible
   if (cachedOnly) return compatible.slice(0, CACHED_BATCH)
-  return compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH)
+  const most = media.from > 0 ? 1 : LEGACY_BATCH
+  const isReady = (file: Candidate) =>
+    !viaDebrid(file) || !mustFetch(waysOf(file))
+  // The ones to download end the search once one is on its way, and take no
+  // time when the service refuses them: they leave the ready ones their turn.
+  const last = compatible.filter(isReady).slice(0, most).at(-1)
+  const end = last ? compatible.indexOf(last) + 1 : 0
+  return compatible.slice(0, Math.min(Math.max(end, most), most + CACHED_BATCH))
 }
 
 const advancing = <A extends { remaining: number }>(
@@ -1607,10 +1615,15 @@ async function resolveThrough(
     ends,
     waysOf,
     waiting,
+    playsNow,
   } = await rankedCandidates(media, clients, options, from)
   const [first] = compatible
   // Only a file the debrid opens is asked of it beside the device's peers.
-  if (!first || (options.readyDebrid && isDirect(first)))
+  if (
+    !first ||
+    (options.readyDebrid && isDirect(first)) ||
+    (options.onlyReady && !playsNow(first))
+  )
     return fail('no_source')
   const denied = await authorize()
   if (denied) return denied
