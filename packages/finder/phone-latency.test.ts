@@ -370,6 +370,10 @@ void test('a signed-in launch reads the screen before its first touch', () => {
   const guard = lines.findIndex((line) => line.startsWith('guard '))
   assert.ok(guard > lines.findIndex((line) => line.includes('am start')))
   assert.ok(guard < lines.findIndex((line) => line.startsWith('down ')))
+  // From then on every input asks first which app is in front.
+  const front = lines.indexOf('front app.id')
+  assert.ok(front > guard)
+  assert.ok(front < lines.findIndex((line) => line.startsWith('down ')))
   assert.throws(() => phonePlan('app.id', 'cold', 'signed-in'))
 })
 

@@ -351,6 +351,12 @@ export function profileGuard(app: string, name: string | undefined) {
   return { pattern, command: untilSeen(`grep -qE '${pattern}' ${SEEN}`) }
 }
 
+/** Fails when another window is in front: another app, or the system's, like
+ * the notifications. It runs between two trials; the toucher itself asks for
+ * the app right before each input, after a `front` line. */
+export const frontGuard = (app: string) =>
+  `guard dumpsys window | grep -q 'mCurrentFocus=.* ${app.replaceAll('.', '[.]')}/'`
+
 const SEEN = '/data/local/tmp/phoneguard.xml'
 /** Reads the screen up to three times, until `test` passes on it. */
 const untilSeen = (test: string) =>
@@ -401,7 +407,7 @@ export function phonePlan(
     lines.push(`down ${x} ${y}`, `wait ${PRESS_MS}`, `up ${x} ${y}`)
     lines.push(`wait ${TRIAL_MS - PRESS_MS}`)
     read()
-    lines.push('clock')
+    lines.push(frontGuard(app), 'clock')
   }
   if (launch === 'cold')
     lines.push('key 3', 'wait 1000', `exec am force-stop ${app}`, 'wait 1500')
@@ -418,6 +424,7 @@ export function phonePlan(
     read()
   }
   if (profile === 'signed-out') {
+    lines.push(`front ${app}`)
     const settle = () => {
       lines.push(`wait ${TRIAL_MS}`)
       read()
@@ -439,7 +446,11 @@ export function phonePlan(
     }
     return lines.join('\n') + '\n'
   }
-  lines.push(`guard ${profileGuard(app, name).command}`, 'wait 1000')
+  lines.push(
+    `guard ${profileGuard(app, name).command}`,
+    `front ${app}`,
+    'wait 1000',
+  )
   tap('first', 'explore')
   for (let round = 0; round < 3; round++)
     for (const tab of [
@@ -467,7 +478,7 @@ export function phonePlan(
       )
     lines.push(`up 540 ${to}`, `wait ${TRIAL_MS}`)
     read()
-    lines.push('clock')
+    lines.push(frontGuard(app), 'clock')
   }
   return lines.join('\n') + '\n'
 }

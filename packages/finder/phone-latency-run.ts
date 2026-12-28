@@ -37,6 +37,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  frontGuard,
   profileGuard,
   frameTargets,
   judgeTap,
@@ -127,6 +128,29 @@ public class PhoneTouch {
   static Object manager;
   static Method inject;
   static long downAt;
+  /** The app every input is for, once a "front" line names it. */
+  static String front;
+  static Object tasks;
+  static Method focused;
+  static long slowest;
+
+  /** Asks Android which app is in front, in this process: under a
+   * millisecond, so it runs right before each input without delaying it. */
+  static boolean elsewhere() throws Exception {
+    if (front == null) return false;
+    long from = System.nanoTime();
+    if (tasks == null) tasks = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+    if (focused == null) {
+      focused = tasks.getClass().getMethod("getFocusedRootTaskInfo");
+      focused.setAccessible(true);
+    }
+    Object task = focused.invoke(tasks);
+    Object top = task == null ? null : task.getClass().getField("topActivity").get(task);
+    slowest = Math.max(slowest, System.nanoTime() - from);
+    if (top != null && front.equals(((android.content.ComponentName) top).getPackageName())) return false;
+    System.out.println("guard 4 " + System.nanoTime());
+    return true;
+  }
 
   static void motion(int action, float x, float y, String name) throws Exception {
     long now = SystemClock.uptimeMillis();
@@ -171,6 +195,8 @@ public class PhoneTouch {
       if (p[0].isEmpty()) continue;
       String rest = p.length > 1 ? p[1] : "";
       String[] q = rest.split(" ");
+      // The phone is shared: no input goes to an app that came to the front.
+      if ((p[0].equals("down") || p[0].equals("key") || p[0].equals("exec")) && elsewhere()) return;
       if (p[0].equals("wait")) {
         due += Long.parseLong(rest) * 1000000L;
         until(due);
@@ -187,6 +213,12 @@ public class PhoneTouch {
         System.out.println("guard " + seen + " " + due);
         // Not the screen the script is for: it touches nothing more.
         if (seen != 0) return;
+      } else if (p[0].equals("front")) {
+        front = rest;
+        // The first answer takes longer; the inputs do not pay for it.
+        if (elsewhere()) return;
+        slowest = 0;
+        due = System.nanoTime();
       } else if (p[0].equals("mark")) System.out.println("mark " + rest + " " + System.nanoTime());
       else if (p[0].equals("exec")) {
         System.out.println("exec-begin " + System.nanoTime());
@@ -201,6 +233,7 @@ public class PhoneTouch {
       } else throw new IllegalArgumentException(line);
       System.out.flush();
     }
+    if (front != null) System.out.println("front-slowest-us " + slowest / 1000);
   }
 }
 `
@@ -339,7 +372,7 @@ async function record(
     throw new Error(
       guards.length === 1
         ? 'the named profile is not the one open: stopped before any touch'
-        : `guard ${guards.length} did not find its words where the rehearsal did: nothing touched after it`,
+        : `guard ${guards.length} found another app or page in front: nothing touched after it`,
     )
 }
 
@@ -420,7 +453,9 @@ async function rehearse(flow: string, folder: string) {
           // At rest the toucher holds the finger; a slow swipe ends alike.
           input = `swipe ${x} ${y} ${x + dx} ${y + dy} ${act.rest ? 1500 : act.ms}`
         }
-        const run = () => void adb('shell', `input ${input}`)
+        // Fails, and ends the rehearsal, when another app is in front.
+        const inFront = frontGuard(app).slice('guard '.length)
+        const run = () => void adb('shell', `${inFront} && input ${input}`)
         if (burst) acts.push(run)
         else run()
       }

@@ -141,3 +141,28 @@ void test('no switch is touched before the screen shows it, and nothing plays bu
     [{ words: 'The Matrix' }, { words: 'Assistir neste celular' }],
   )
 })
+
+void test('a route looks whether another app came to the front after every step that touches', () => {
+  for (const [name, { steps, activity }] of routes) {
+    const lines = phoneScreenPlan(
+      steps(APP),
+      everywhere,
+      APP,
+      activity,
+      'Ana',
+    ).split('\n')
+    // The toucher asks again right before each input, from here on.
+    const front = lines.indexOf(`front ${APP}`)
+    const input = /^(down|key) |input mouse/
+    assert.ok(front >= 0, name)
+    assert.ok(front < lines.findIndex((line) => input.test(line)), name)
+    let looked = true
+    for (const line of lines) {
+      if (line.startsWith('guard ')) looked = true
+      else if (line.startsWith('mark trial')) {
+        assert.ok(looked, `${name}: ${line}`)
+      } else if (/^(down|key) /.test(line)) looked = false
+    }
+    assert.ok(looked, name)
+  }
+})

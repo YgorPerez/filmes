@@ -3,7 +3,12 @@
 // phone's side of tv-screen.ts, whose judge and distances it uses; the device
 // side is phone-latency-run.ts.
 
-import { profileGuard, readings, wordsGuard } from './phone-latency.ts'
+import {
+  frontGuard,
+  profileGuard,
+  readings,
+  wordsGuard,
+} from './phone-latency.ts'
 import {
   judgeScreen,
   tileDistance,
@@ -309,12 +314,14 @@ export function phoneScreenPlan(
             ? profileGuard(app, profile)
             : wordsGuard(app, guard.words, at(guard))
         lines.push(`guard ${command}`)
+        if (guard === 'profile') lines.push(`front ${app}`)
       }
       for (const each of 'do' in step ? step.do : []) {
         act(each)
         lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)
       }
-      if (!('do' in step)) lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)
+      if ('do' in step) lines.push(frontGuard(app))
+      else lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)
       return
     }
     const name = Object.keys(step.do[0] ?? {})[0] ?? '-'
@@ -335,7 +342,7 @@ export function phoneScreenPlan(
         lines.push(`wait ${READ_EVERY_MS}`, ...reads)
       lines.push(`wait ${left}`)
     })
-    lines.push(...reads, `wait ${AFTER_READS_MS}`, 'clock')
+    lines.push(...reads, frontGuard(app), `wait ${AFTER_READS_MS}`, 'clock')
   })
   return lines.join('\n') + '\n'
 }
@@ -344,6 +351,7 @@ export function phoneScreenPlan(
 export const planSeconds = (script: string) =>
   script.split('\n').reduce((sum, line) => {
     if (line.startsWith('wait ')) return sum + Number(line.slice(5))
-    if (line.startsWith('guard ')) return sum + GUARD_MS
+    if (line.startsWith('guard '))
+      return sum + (line.includes('uiautomator') ? GUARD_MS : EXEC_MS)
     return line.startsWith('exec ') ? sum + EXEC_MS : sum
   }, 0) / 1000
