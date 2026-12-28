@@ -102,6 +102,8 @@ const base = {
   blocked: [],
   links: [],
   chooser: 'bruno',
+  // The language this Casa asks for.
+  audio: 'pt-BR',
   sources: true,
   maxResolution: 2160,
   pickedQuality: false,
@@ -158,15 +160,21 @@ const sizeOf = (bytes) => {
   }
   return `${number(0xb0)}x${number(0xba)}`
 }
+/** The languages a WebM says of its sounds. */
+const voicesOf = (bytes) =>
+  [...bytes.toString('latin1').matchAll(/\x22\xb5\x9c\x83(por|eng)/g)]
+    .map(([, code]) => ({ por: 'pt', eng: 'en' })[code])
+    .join('+')
 const PICTURE = { 1080: '1920x800', 720: '1280x534', 480: '854x356' }
 const record = async () =>
   (await ask('http://localhost:5181/casos/pedidos')).json()
 /** What she asked for last. Every clip asked for until the next thing she asks
- * for is of its quality: another one there is a quality that plays unsaid. */
+ * for is of its quality and has its `voice`: another one there is one that plays
+ * unsaid. */
 let open
 async function closePick() {
   if (!open) return
-  const { what, height, plays, from } = open
+  const { what, height, plays, voice, from } = open
   open = undefined
   const told = (await record()).requests.slice(from)
   console.log(
@@ -177,6 +185,15 @@ async function closePick() {
     (one) => one.picture !== PICTURE[height] || one.quality !== `${height}p`,
   )
   check(`${what}: no clip of another size`, !others.length)
+  check(
+    `${what}: no clip without its voice, ${voice}`,
+    told.every((one) => one.voices.split('+').includes(voice)),
+  )
+  if (voice === 'pt')
+    check(
+      `${what}: no clip in English alone`,
+      told.every((one) => one.voices !== 'en'),
+    )
   if (plays)
     check(
       `${what}: a clip of ${PICTURE[height]} was sent`,
@@ -190,9 +207,9 @@ async function closePick() {
       !told.some((one) => one.answer === 'sent'),
     )
 }
-async function begin(what, height, plays) {
+async function begin(what, height, plays, voice = 'pt') {
   await closePick()
-  open = { what, height, plays, from: (await record()).requests.length }
+  open = { what, height, plays, voice, from: (await record()).requests.length }
 }
 /** Asks for the whole clip, as the player does. */
 const follow = (url) =>
@@ -222,9 +239,9 @@ const KEPT = (height) => ({ exactQuality: height })
 /** What a player does with a clip it is offered. Over a film that plays, the
  * product's rule says whether it may take its place: if not, the film stays.
  * Any other is asked for, whatever it is, and `closePick` finds in the record
- * one that may not play. A higher one than her pick may only come once nothing
- * at the pick or below it is left. */
-async function offered(r, asked, playing, failedFiles) {
+ * one that may not play. The language `wanted` comes first, and inside it a
+ * higher one than her pick only once nothing at the pick or below it is left. */
+async function offered(r, asked, playing, failedFiles, wanted = 'pt-BR') {
   const opened = heightOf(r, r.fileId)
   const told = (stage) =>
     pickTold(
@@ -243,9 +260,17 @@ async function offered(r, asked, playing, failedFiles) {
     )
     return { opened, kept: true, notice }
   }
-  const left = r.sourceDetails?.some(
-    (d) => d.resolution <= asked && !failedFiles.includes(d.fileId),
+  const has = (d) => d?.audio?.includes(wanted)
+  const rest = (r.sourceDetails ?? []).filter(
+    (d) => !failedFiles.includes(d.fileId),
   )
+  const mine = has(rest.find((d) => d.fileId === r.fileId))
+  if (wanted)
+    check(
+      `the ${opened}p is in ${wanted}, or nothing in it is left`,
+      mine || !rest.some(has),
+    )
+  const left = rest.some((d) => d.resolution <= asked && (!mine || has(d)))
   if (asked && opened > asked)
     check(
       `the ${opened}p comes only once nothing at ${asked}p or below is left`,
@@ -267,7 +292,7 @@ async function offered(r, asked, playing, failedFiles) {
 async function askOn(
   film,
   said,
-  { asked, playing, failed = [], from = 0, blocked = [] } = {},
+  { asked, playing, wanted, failed = [], from = 0, blocked = [] } = {},
 ) {
   const failedFiles = [...failed],
     out = [...blocked],
@@ -296,7 +321,10 @@ async function askOn(
     })
     const ms = Date.now() - began
     if (last.url)
-      return { ...state(await offered(last, asked, playing, failedFiles)), ms }
+      return {
+        ...state(await offered(last, asked, playing, failedFiles, wanted)),
+        ms,
+      }
     const reason = last.advance?.reason ?? last.error
     check(
       'an answer with no address says why',
@@ -322,6 +350,7 @@ async function further(
   playing,
   { failedFiles, blocked, from },
   more = {},
+  wanted = 'pt-BR',
 ) {
   for (const again of [{}, { from: 0 }]) {
     const r = await through(film, {
@@ -332,26 +361,31 @@ async function further(
       from,
       ...again,
     })
-    if (r.url) await offered(r, asked, playing, failedFiles)
+    if (r.url) await offered(r, asked, playing, failedFiles, wanted)
   }
 }
 /** A pick of `asked` in this play, over the film in `playing` or, with none,
  * while the title opens. Only clips of `opens` may be asked for after it, and
- * with none it opens nothing. */
+ * with none it opens nothing. `voice` is one picked by hand, a hard limit, and
+ * `row` the language of a row marked as only in it. */
 async function pick(
   film,
   asked,
   opens,
-  { playing, ceiling, what = `${film}, ${asked}p picked` } = {},
+  { playing, ceiling, voice, row, what = `${film}, ${asked}p picked` } = {},
 ) {
-  await begin(what, opens ?? asked, opens !== undefined)
-  const more = ceiling ? { maxResolution: ceiling } : {}
+  const wanted = row ?? voice ?? 'pt-BR'
+  await begin(what, opens ?? asked, opens !== undefined, wanted.slice(0, 2))
+  const more = {
+    ...(ceiling && { maxResolution: ceiling }),
+    ...(voice && { requestedAudio: voice }),
+  }
   const done = await askOn(
     film,
     { ...PICKED(asked), ...more },
-    { asked, playing },
+    { asked, playing, wanted },
   )
-  if (!done.got) await further(film, asked, playing, done, more)
+  if (!done.got) await further(film, asked, playing, done, more, wanted)
   return done
 }
 /** The same on Cast: each copy of the list by its id, and nothing more. */
@@ -592,6 +626,78 @@ check(
     720,
   ),
 )
+console.log('case 9: two languages in the list')
+const NIGHT = 'tt9000203'
+const night = await start(NIGHT, 1080)
+const listed = night.sourceDetails?.map(
+  (d) => `${d.resolution} ${d.audio?.join('+')}`,
+)
+check(
+  'the 480p is only in English, and the others only in Portuguese',
+  listed?.sort().join() === '1080 pt-BR,480 en,720 pt-BR',
+  listed?.join(),
+)
+const ptFirst = await pick(NIGHT, 720, 1080, {
+  what: `${NIGHT}, 720p picked while the title opens`,
+})
+check(
+  'after the 720p, the 1080p in Portuguese goes before the 480p in English',
+  plays(ptFirst, 1080),
+  `${ptFirst.opened}p`,
+)
+const kept = await pick(NIGHT, 720, undefined, {
+  ...over,
+  what: `${NIGHT}, 720p picked over the film`,
+})
+check('over the film, it stays', kept.kept === true, `${kept.opened}p`)
+await filmGoesOn(NIGHT, 1080, night.url)
+await begin(`${NIGHT}, with nothing in Portuguese left`, 480, true, 'en')
+const portuguese = night.sourceDetails
+  .filter((d) => d.audio?.includes('pt-BR'))
+  .map((d) => d.fileId)
+const english = await askOn(NIGHT, PICKED(720), {
+  asked: 720,
+  failed: portuguese,
+})
+check(
+  'then the 480p in English plays',
+  plays(english, 480),
+  `${english.opened}p`,
+)
+const row = await pick(NIGHT, 480, 480, {
+  row: 'en',
+  what: `${NIGHT}, the row of 480p, marked as only in English`,
+})
+check('the marked row plays English', plays(row, 480), `${row.opened}p`)
+await start(NIGHT, 1080)
+console.log('case 10: a voice picked by hand, and then 720p')
+const en = { voice: 'en' }
+const same = await pick('tt9000201', 720, 720, {
+  ...en,
+  what: 'tt9000201, 720p picked with the English voice',
+})
+check('it opens, with that voice', plays(same, 720), `${same.opened}p`)
+const lower = await pick('tt9000106', 720, 480, {
+  ...en,
+  what: 'tt9000106, 720p picked with the English voice',
+})
+check('it goes down, with that voice', plays(lower, 480), `${lower.opened}p`)
+const higher = await pick('tt9000104', 720, 1080, {
+  ...en,
+  what: 'tt9000104, 720p picked with the English voice',
+})
+check('it goes up, with that voice', plays(higher, 1080), `${higher.opened}p`)
+await begin(`${NIGHT}, nothing left with the English voice`, 480, false, 'en')
+const spent = await askOn(
+  NIGHT,
+  { ...PICKED(720), requestedAudio: 'en' },
+  { asked: 720, wanted: 'en', failed: [row.last.fileId] },
+)
+check(
+  'no other voice plays, and it says why',
+  !spent.got && spent.reasons.length > 0,
+  `${spent.opened ?? 'nothing'} ${spent.reasons}`,
+)
 await closePick()
 console.log('the record of the clips')
 const { requests, clips } = await record()
@@ -616,12 +722,12 @@ check(
     'origin',
   ].some((one) => all.includes(one)),
 )
-for (const [path, { picture }] of Object.entries(clips)) {
+for (const [path, { picture, voices }] of Object.entries(clips)) {
   const { bytes } = await ask('http://localhost:5181' + path)
   check(
-    `${path} has the picture it says`,
-    sizeOf(bytes) === picture,
-    `${sizeOf(bytes)}`,
+    `${path} has the picture and the voices it says`,
+    sizeOf(bytes) === picture && voicesOf(bytes) === voices,
+    `${sizeOf(bytes)} ${voicesOf(bytes)}`,
   )
 }
 check(
