@@ -1,7 +1,7 @@
 import { pyIsoInstantUtc, factId, pyFloat } from '../compat/text.ts'
 import {
   engineError,
-  type EngineError,
+  EngineError,
   Environment,
 } from '../runtime/EngineError.ts'
 import {
@@ -26,7 +26,7 @@ import {
   type TasteChange,
 } from './stored.ts'
 import { Zip, ZipError } from './zip.ts'
-import { Effect, Option, Result } from 'effect'
+import { Context, type Duration, Effect, Exit, Option } from 'effect'
 import {
   type ImportedEpisode,
   mergeImportedEpisodes,
@@ -49,7 +49,16 @@ import {
   TRAKT_ATTRIBUTION,
   type Attribution,
 } from '../recommendation/attributions.ts'
-import { awaitingToken } from '../runtime/OpeningClock.ts'
+import {
+  BackgroundReads,
+  oneAtOnce,
+  withEnd,
+} from '../runtime/BackgroundReads.ts'
+import {
+  apartFromOpening,
+  askingSource,
+  awaitingToken,
+} from '../runtime/OpeningClock.ts'
 import type { Run } from '../runtime/Run.ts'
 import {
   isMapping,
@@ -57,10 +66,12 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { field } from '../sources/json.ts'
+import { field, list } from '../sources/json.ts'
 import {
+  failureKind,
   readTraktLists,
   type TraktList,
+  type TraktLists,
   TRAKT_REVOKED,
   TRAKT_SHOW_LISTS,
   TraktAccess,
@@ -528,17 +539,45 @@ const placeKey = (row: TraktEpisodeRow) =>
     row.episode.imdb,
   ])
 
+/** The episode ratings Trakt gave before a read, and the day of the last one. */
+interface EarlierRatings {
+  readonly rows: readonly TraktEpisodeRow[]
+  readonly day: string
+}
+
+/** Whether the rating of `row` takes the place of the one she has: that one
+ * came from Trakt too, or `row` is newer than the last read. Any other is what
+ * she gave here, and an old rating of Trakt does not undo it (#4779). */
+const replacing =
+  (row: TraktEpisodeRow, { rows, day }: EarlierRatings) =>
+  (had: number) => {
+    const before = rows.filter((r) => placeKey(r) === placeKey(row))
+    return (
+      before.some(({ rating }) => rating === had) ||
+      (row.instant.slice(0, 10) >= day &&
+        !before.some(
+          ({ rating, instant }) =>
+            rating === row.rating && instant === row.instant,
+        ))
+    )
+  }
+
 /** One episode from its rows: the earliest instant, the latest rating. */
-const merged = (found: Row, rows: readonly TraktEpisodeRow[]) => {
+const merged = (
+  found: Row,
+  rows: readonly TraktEpisodeRow[],
+  earlier?: EarlierRatings,
+) => {
   const byTime = [...rows].sort((a, b) => a.instant.localeCompare(b.instant))
-  const rating = byTime.findLast((r) => r.rating !== null)?.rating ?? null
+  const rated = byTime.findLast((r) => r.rating !== null)
   return {
     show: text(found, 'serie_id'),
     showLabel: text(found, 'serie'),
     episode: text(found, 'id'),
     episodeLabel: labelOf(found),
     date: byTime[0]!.instant.slice(0, 10),
-    rating,
+    rating: rated?.rating ?? null,
+    ...(rated && earlier && { replaces: replacing(rated, earlier) }),
   } satisfies ImportedEpisode
 }
 
@@ -547,6 +586,7 @@ const merged = (found: Row, rows: readonly TraktEpisodeRow[]) => {
 const resolveTraktEpisodes = (
   db: Connection,
   rows: readonly TraktEpisodeRow[],
+  earlier?: EarlierRatings,
 ): Effect.Effect<TraktEpisodes, SqliteError> =>
   Effect.gen(function* () {
     const found = new Map<string, { row: Row; rows: TraktEpisodeRow[] }>()
@@ -563,7 +603,7 @@ const resolveTraktEpisodes = (
       found.set(id, entry)
     }
     return {
-      episodes: [...found.values()].map((e) => merged(e.row, e.rows)),
+      episodes: [...found.values()].map((e) => merged(e.row, e.rows, earlier)),
       unresolved: [...unresolved.values()],
     }
   })
@@ -1026,9 +1066,14 @@ const mergeTraktEpisodes = (
   db: Connection,
   person: Person,
   rows: readonly TraktEpisodeRow[],
+  earlier?: EarlierRatings,
 ): Effect.Effect<TraktEpisodesImported, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
-    const { episodes, unresolved } = yield* resolveTraktEpisodes(db, rows)
+    const { episodes, unresolved } = yield* resolveTraktEpisodes(
+      db,
+      rows,
+      earlier,
+    )
     const merged = yield* mergeImportedEpisodes(
       db,
       person.slug,
@@ -1163,6 +1208,8 @@ export interface TraktSync extends TraktReport {
   readonly revoked?: true
   /** A list of her shows did not answer: they stay as they were. */
   readonly showsMissing?: true
+  /** A list did not come whole: something of it may lack here (#4779). */
+  readonly partial?: true
   /** Her reconnection, or the shows or the rest of a list that did not come. */
   readonly warnings?: readonly string[]
 }
@@ -1218,7 +1265,7 @@ const showsFailedWarning = (name: string, reason: string) =>
 
 /** What she is told when a list did not come whole (#4779). */
 const cutWarning = (name: string) =>
-  `O Trakt não deu a lista inteira de ${name}; entrou o que veio, e ficou o que já estava.`
+  `O Trakt não deu a lista inteira de ${name}: entrou o que veio, e pode faltar algo.`
 
 /** What an item of a list is about: a new Nota of a film takes the place of
  * the old one, and each play is one by itself. */
@@ -1262,19 +1309,17 @@ type TraktRead = {
   readonly unlinked?: string
 }
 
+type SyncError = EngineError | SqliteError | GitError
+
 /** Reads her Trakt by `user`, or with `token`, or by the username she was
- * linked to, and keeps it. */
+ * linked to, and keeps it. What the log says of a failure is its kind. */
 const readTrakt = (
   connection: TraktConnection,
   person: Person,
   input: TraktRead,
 ) =>
   Effect.gen(function* () {
-    const { user, content, ...told } = yield* fetchTraktSnapshot(
-      connection,
-      person,
-      input,
-    )
+    const { user, lists } = yield* fetchTraktLists(connection, person, input)
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1283,21 +1328,112 @@ const readTrakt = (
         // Most reads bring nothing new, and load the same Fatos again.
         mayChangeNothing: true,
       },
-      (db) => storeTraktSnapshot(db, person, user, content, told),
+      // She may have saved something while the pages came: her file is read
+      // again here, never the one from before them (#4779).
+      (db) => storeTraktLists(db, person.slug, user, lists),
     )
-  })
+  }).pipe(
+    Effect.tapError((error: SyncError) =>
+      Effect.logWarning(
+        'Trakt read not kept',
+        error instanceof EngineError
+          ? { code: error.code, reason: error.reason }
+          : error._tag,
+      ),
+    ),
+  )
 
-const storeTraktSnapshot = Effect.fnUntraced(function* (
+/** One read of her account, or of a username, goes at a time (#4779). */
+const readKey = (person: Person, { user, token }: TraktRead) =>
+  `trakt:${person.slug}:${user ?? (token === null ? 'linked' : 'me')}`
+
+/** Her read, or the one of it going on. */
+const oneRead = (
+  connection: TraktConnection,
+  person: Person,
+  input: TraktRead,
+) => oneAtOnce(readKey(person, input), readTrakt(connection, person, input))
+
+/** Whether the lists are of the account `earlier` was read from. Every
+ * connected account is `me`, so there it takes a play in both: Trakt numbers
+ * each play once, over all accounts. */
+const isSameAccount = (
+  user: string,
+  { history, shows }: TraktLists,
+  earlier: Record<string, unknown>,
+) => {
+  if (earlier['user'] !== user) return false
+  if (user !== 'me') return true
+  const had = new Set<unknown>(
+    [...list(earlier['history']), ...list(earlier['episodeHistory'])]
+      .map((item) => field(item, 'id'))
+      .filter((id) => id !== undefined),
+  )
+  return [...history, ...(shows.episodeHistory ?? [])].some((item) =>
+    had.has(field(item, 'id')),
+  )
+}
+
+/** The snapshot of a read, with what `earlier` had of a list that did not
+ * come, or that came in part from the same account. */
+const snapshotOf = (
+  user: string,
+  lists: TraktLists,
+  earlier: Record<string, unknown>,
+) => {
+  const { shows, cut, history, ratings, watchlist } = lists
+  const same = cut.length > 0 && isSameAccount(user, lists, earlier)
+  const whole = (key: TraktList, items: ReadonlyArray<unknown>) =>
+    same && cut.includes(key) ? withEarlier(key, items, earlier[key]) : items
+  const kept = Object.fromEntries(
+    TRAKT_SHOW_LISTS.flatMap((key) => {
+      const came = shows[key]
+      const list = came === undefined ? earlier[key] : whole(key, came)
+      return Array.isArray(list) ? [[key, list]] : []
+    }),
+  )
+  return Buffer.from(
+    `${JSON.stringify({
+      user,
+      history: whole('history', history),
+      ratings: whole('ratings', ratings),
+      watchlist: whole('watchlist', watchlist),
+      ...kept,
+    })}\n`,
+  )
+}
+
+/** The episode ratings her ZIPs and her last read gave. */
+const earlierRatings = Effect.fnUntraced(function* (person: Person) {
+  const zips = yield* storedImports(person, TRAKT_KIND, (_path, content) =>
+    attempt(() => readTraktTv(content).episodes),
+  )
+  const read = yield* storedImports(person, TRAKT_API_KIND, (path, content) =>
+    attempt(() => readTraktSnapshotTv(path, content).episodes),
+  )
+  const days = person.imports
+    .filter(isMapping)
+    .filter((record) =>
+      [TRAKT_KIND, TRAKT_API_KIND].includes(
+        pyStrValue(record.get('kind') ?? null),
+      ),
+    )
+    .map((record) => pyStrValue(record.get('date') ?? null))
+  return {
+    rows: [...zips, ...read].flat().filter(({ rating }) => rating !== null),
+    day: days.sort().at(-1) ?? '',
+  } satisfies EarlierRatings
+})
+
+/** Keeps the lists as her snapshot and loads the Fatos of her file. */
+const loadTraktLists = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,
   user: string,
-  content: Buffer,
-  told: { showsMissing: boolean; warnings: readonly string[] },
+  lists: TraktLists,
 ) {
-  yield* requireImportTables(db)
-  const before = yield* traktFactCounts(db, person.slug)
-  const showsBefore = yield* traktShowCounts(db, person.slug)
-  const taste = yield* tasteSnapshot(db, person.slug)
+  const content = snapshotOf(user, lists, yield* latestSnapshot(person))
+  const earlier = yield* earlierRatings(person)
   const kept = yield* storeImport(
     person,
     TRAKT_API_KIND,
@@ -1315,28 +1451,49 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
     db,
     current,
     yield* attempt(() => readTraktSnapshotTv(kept.file, content).episodes),
+    earlier,
   )
-  const after = yield* traktFactCounts(db, person.slug)
-  const showsAfter = yield* traktShowCounts(db, person.slug)
+  return { ...report, file: kept.file, newFile: kept.new, episodes }
+})
+
+const storeTraktLists = Effect.fnUntraced(function* (
+  db: Connection,
+  slug: string,
+  user: string,
+  lists: TraktLists,
+) {
+  yield* requireImportTables(db)
+  const person = yield* resolvePerson(slug)
+  const before = yield* traktFactCounts(db, slug)
+  const showsBefore = yield* traktShowCounts(db, slug)
+  const taste = yield* tasteSnapshot(db, slug)
+  const loaded = yield* loadTraktLists(db, person, user, lists)
+  const after = yield* traktFactCounts(db, slug)
+  const showsAfter = yield* traktShowCounts(db, slug)
+  const { showsFailed, cut } = lists
+  const warnings = [
+    ...(showsFailed === null
+      ? []
+      : [showsFailedWarning(person.name, showsFailed)]),
+    ...(cut.length === 0 ? [] : [cutWarning(person.name)]),
+  ]
   const done: TraktSync = {
-    ...report,
-    person: person.slug,
+    ...loaded,
+    person: slug,
     user,
-    file: kept.file,
-    newFile: kept.new,
     facts: after,
-    changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
+    changes: yield* tasteChange(db, slug, TRAKT_KIND, taste),
     newFacts: filmFactDifference(after, before),
     ...showFactChanges(showsAfter, showsBefore),
-    episodes,
     attributions: [TRAKT_ATTRIBUTION],
-    ...(told.showsMissing && { showsMissing: true as const }),
-    ...(told.warnings.length > 0 && { warnings: told.warnings }),
+    ...(showsFailed !== null && { showsMissing: true as const }),
+    ...(cut.length > 0 && { partial: true as const }),
+    ...(warnings.length > 0 && { warnings }),
   }
   return done
 })
 
-const fetchTraktSnapshot = Effect.fnUntraced(function* (
+const fetchTraktLists = Effect.fnUntraced(function* (
   connection: TraktConnection,
   person: Person,
   input: TraktRead,
@@ -1357,6 +1514,9 @@ const fetchTraktSnapshot = Effect.fnUntraced(function* (
       'trakt_user_missing',
     )
   const lists = yield* readTraktLists(user, connection.clientId, token).pipe(
+    Effect.tapError((failure) =>
+      Effect.logWarning('Trakt did not answer a read', failureKind(failure)),
+    ),
     Effect.catchTag('SourceFailure', (failure) =>
       Effect.fail(
         engineError(
@@ -1378,39 +1538,7 @@ const fetchTraktSnapshot = Effect.fnUntraced(function* (
       `o perfil ${user} do Trakt é privado`,
       'trakt_private',
     )
-  const { shows, showsFailed, cut, history, ratings, watchlist } = lists
-  // A list of the shows that did not answer: the one before, if any.
-  const before =
-    showsFailed === null && cut.length === 0
-      ? {}
-      : yield* latestSnapshot(person)
-  const whole = (key: TraktList, items: ReadonlyArray<unknown>) =>
-    cut.includes(key) && before['user'] === user
-      ? withEarlier(key, items, before[key])
-      : items
-  const kept = Object.fromEntries(
-    TRAKT_SHOW_LISTS.flatMap((key) => {
-      const came = shows[key]
-      const list = came === undefined ? before[key] : whole(key, came)
-      return Array.isArray(list) ? [[key, list]] : []
-    }),
-  )
-  const content = Buffer.from(
-    `${JSON.stringify({
-      user,
-      history: whole('history', history),
-      ratings: whole('ratings', ratings),
-      watchlist: whole('watchlist', watchlist),
-      ...kept,
-    })}\n`,
-  )
-  const warnings = [
-    ...(showsFailed === null
-      ? []
-      : [showsFailedWarning(person.name, showsFailed)]),
-    ...(cut.length === 0 ? [] : [cutWarning(person.name)]),
-  ]
-  return { user, content, showsMissing: showsFailed !== null, warnings }
+  return { user, lists }
 })
 
 /** Reads the Pessoa's Trakt and keeps it (`sincronizar agora`). */
@@ -1419,7 +1547,7 @@ export const syncTrakt = (
 ): Effect.Effect<
   TraktSync,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataStore | Transport
+  Environment | Sqlite | Run | DataStore | Transport | BackgroundReads
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
@@ -1434,7 +1562,7 @@ export const syncTrakt = (
     const token =
       typed === undefined ? yield* tokenOf(connection, person.slug) : null
     if (token !== TRAKT_REVOKED)
-      return yield* readTrakt(connection, person, {
+      return yield* oneRead(connection, person, {
         user: typed,
         token,
         author: input.author,
@@ -1442,7 +1570,7 @@ export const syncTrakt = (
     // Refused: her username, if she has one, and a warning; without one,
     // the refusal says it.
     const warning = traktRevokedWarning(person.name)
-    const read = yield* readTrakt(connection, person, {
+    const read = yield* oneRead(connection, person, {
       user: undefined,
       token: null,
       author: input.author,
@@ -1458,6 +1586,16 @@ export const syncTrakt = (
 const SESSION_WARNING = (name: string) =>
   `Não deu para atualizar o Trakt de ${name}; a Sessão usa o que já estava.`
 
+const LATE_WARNING = (name: string) =>
+  `O Trakt de ${name} ainda está sendo lido; esta Sessão usa o que já estava.`
+
+/** How long a new Session waits for each Presente's Trakt. A longer read goes
+ * on by itself, and what it brings is there for the next one (#4779). */
+export const TraktWait = Context.Reference<Duration.Input>(
+  '@filmes/engine/imports/TraktWait',
+  { defaultValue: () => '20 seconds' },
+)
+
 /** Before a new Session (#269): reads the Trakt of each Presente who
  * connected hers or has a username, so what she watched yesterday is a
  * Já visto today. A failure is a warning, never a failed Session; a server
@@ -1468,11 +1606,12 @@ export const syncAttendeesTrakt = (
 ): Effect.Effect<
   string[],
   never,
-  Environment | Sqlite | Run | DataStore | Transport
+  Environment | Sqlite | Run | DataStore | Transport | BackgroundReads
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
     if (connection === null) return []
+    const wait = yield* TraktWait
     const warnings: string[] = []
     for (const name of attendees) {
       const person = yield* Effect.option(resolvePerson(name))
@@ -1482,22 +1621,18 @@ export const syncAttendeesTrakt = (
         warnings.push(traktRevokedWarning(person.value.name))
       const bearer = token === TRAKT_REVOKED ? null : token
       if (bearer === null && linkedTraktUser(person.value) === null) continue
-      const synced = yield* Effect.result(
-        readTrakt(connection, person.value, {
-          user: undefined,
-          token: bearer,
-          author,
-        }).pipe(
-          Effect.timeoutOrElse({
-            duration: '20 seconds',
-            orElse: () =>
-              Effect.fail(engineError('source_unavailable', 'timeout')),
-          }),
+      const read = { user: undefined, token: bearer, author }
+      const synced = yield* askingSource(
+        (yield* BackgroundReads).waitUpTo(
+          readKey(person.value, read),
+          wait,
+          withEnd(apartFromOpening(readTrakt(connection, person.value, read))),
         ),
       )
-      if (Result.isFailure(synced))
+      if (synced === 'late') warnings.push(LATE_WARNING(person.value.name))
+      else if (synced === undefined || Exit.isFailure(synced.value))
         warnings.push(SESSION_WARNING(person.value.name))
-      else warnings.push(...(synced.success.warnings ?? []))
+      else warnings.push(...(synced.value.value.warnings ?? []))
     }
     return warnings
   })

@@ -1,103 +1,15 @@
 // Every page of her Trakt lists (#4779). What did not come is never read as gone, nor sent again.
-import { onTestFinished, expect, test } from 'vite-plus/test'
-import { Effect } from 'effect'
-import {
-  Fetch,
-  makeEngine,
-  personSeen,
-  sendAllToTrakt,
-  syncTrakt,
-} from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
+import { expect, test } from 'vite-plus/test'
 import { traktPage } from '../sources/trakt-paging.ts'
-
-const FILM = 'tt9000101'
-
-type Lists = Record<string, unknown[]>
-
-const film = (n: number, imdb = `tt8${String(n).padStart(6, '0')}`) => ({
-  ids: { trakt: n, imdb },
-  title: `Filme ${n}`,
-  year: 2001,
-})
-const play = (n: number, imdb?: string) => ({
-  id: n,
-  watched_at: '2026-01-02T20:00:00.000Z',
-  type: 'movie',
-  movie: film(n, imdb),
-})
-/** `size` plays, the newest first, down to number 1. */
-const plays = (size: number) =>
-  Array.from({ length: size }, (_, i) => play(size - i))
-const numbered = (items: unknown) =>
-  (items as { id: number }[]).map(({ id }) => id).sort((a, b) => a - b)
-const upTo = (size: number) => Array.from({ length: size }, (_, i) => i + 1)
-
-const useTrakt = (start: Lists) => {
-  const fixture = useFixture()
-  const lists: Lists = { ...start }
-  const asked: string[] = []
-  const sent: { path: string; movies: { ids: { imdb: string } }[] }[] = []
-  /** Answers some requests in its own way, or changes the lists first. */
-  const site: {
-    answers: (list: string, page: number, url: URL) => Response | undefined
-  } = { answers: () => undefined }
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input))
-    if (init?.method === 'POST') {
-      sent.push({
-        path: url.pathname,
-        ...(JSON.parse(init.body as string) as { movies: never }),
-      })
-      return Response.json({ not_found: { movies: [] } })
-    }
-    const list = url.pathname.replace(/^\/users\/[^/]+\//, '')
-    const page = Number(url.searchParams.get('page') ?? 1)
-    asked.push(`${list} ${page}`)
-    return site.answers(list, page, url) ?? traktPage(url, lists[list] ?? [])
-  }
-  const engine = makeEngine(
-    { ...fixture.vars, FILMES_GRAVACOES: undefined },
-    {
-      trakt: {
-        clientId: 'fixture',
-        accessToken: async () => 'token',
-      },
-    },
-  )
-  onTestFinished(() => engine.dispose())
-  const run = <A, F>(effect: Parameters<typeof engine.run<A, F>>[0]) =>
-    engine.run(Effect.provideService(effect, Fetch, fetch))
-  const read = async (user?: string) => {
-    const done = await run(
-      syncTrakt({
-        person: 'teo',
-        ...(user && { user }),
-        author: { name: 'filmes', email: '' },
-      }),
-    )
-    if (done.exitCode !== 0) return { done, kept: null, warnings: null }
-    const { file, warnings } = done.output as {
-      file: string
-      warnings?: string[]
-    }
-    return {
-      done,
-      warnings,
-      kept: JSON.parse(fixture.docs.read(file)!) as Lists,
-    }
-  }
-  return {
-    lists,
-    asked,
-    sent,
-    site,
-    read,
-    sends: () => run(sendAllToTrakt({ person: 'teo' })),
-    sees: () =>
-      run(personSeen({ person: 'teo', film: FILM, watched: '2026-10-02' })),
-  }
-}
+import {
+  film,
+  FILM,
+  numbered,
+  play,
+  plays,
+  upTo,
+  useTrakt,
+} from './trakt-support.ts'
 
 test('every page of every list comes', async () => {
   const about = (size: number, kind: string, more: object) =>
@@ -226,7 +138,10 @@ test('a refused watchlist of her own account is not an empty one', async () => {
       movie: film(1),
     },
   ]
-  const { read, site } = useTrakt({ 'watchlist/movies': listed })
+  const { read, site } = useTrakt({
+    'watchlist/movies': listed,
+    'history/movies': plays(1),
+  })
   await read()
   site.answers = (list) =>
     list === 'watchlist/movies'
@@ -254,6 +169,21 @@ test('a list with no counts ends at an empty page, or was all in the first', asy
   const { kept, warnings } = await read()
   expect(numbered(kept!['history'])).toEqual(upTo(310))
   expect(warnings).toBeUndefined()
+})
+
+test('a list with no counts loses nothing taken out between its only two pages', async () => {
+  const { read, lists, site } = useTrakt({ 'history/movies': plays(101) })
+  let taken = false
+  site.answers = (list, page) => {
+    if (list !== 'history/movies') return undefined
+    const items = lists[list]!.slice((page - 1) * 100, page * 100)
+    // Play 1 moves up to the first page, which was read already.
+    if (!taken) lists[list] = lists[list]!.slice(1)
+    taken = true
+    return Response.json(items)
+  }
+  const { kept } = await read()
+  expect(numbered(kept!['history'])).toEqual(upTo(100))
 })
 
 test('sending all does not send again a film of an older page', async () => {

@@ -3,11 +3,14 @@ import {
   Clock,
   Context,
   Deferred,
+  Duration,
   Effect,
   Exit,
   Layer,
+  Option,
   Semaphore,
 } from 'effect'
+import { engineError } from './EngineError.ts'
 
 // The reads of a source that nobody should wait for (spec #4076): a page answers with what it has, and one read for
 // everyone goes on in the background. It outlives the request that started it, and ends with the engine. Those that
@@ -91,6 +94,39 @@ const sharedReads = Effect.gen(function* () {
   return { share, failedLately }
 })
 
+type Share = <A, R>(
+  key: string,
+  read: Effect.Effect<BackgroundRead<A>, never, R>,
+  inTurn: boolean,
+) => Effect.Effect<Done, never, R>
+
+/** The wait with a limit; it knows the keys whose last read was late. */
+const limitedWait = (share: Share) => {
+  const slow = new Set<string>()
+  return <A, R>(
+    key: string,
+    longest: Duration.Input,
+    read: Effect.Effect<BackgroundRead<A>, never, R>,
+  ) =>
+    Effect.gen(function* () {
+      const timed = Effect.map(Effect.timed(read), ([took, value]) => {
+        if (
+          Duration.isLessThanOrEqualTo(took, Duration.fromInputUnsafe(longest))
+        )
+          slow.delete(key)
+        return value
+      })
+      const done = yield* share(key, timed, false)
+      const came = slow.has(key)
+        ? Option.none()
+        : yield* Effect.timeoutOption(Deferred.await(done), longest)
+      if (Option.isSome(came))
+        return came.value as BackgroundRead<A> | undefined
+      slow.add(key)
+      return 'late' as const
+    })
+}
+
 export class BackgroundReads extends Context.Service<
   BackgroundReads,
   {
@@ -100,6 +136,14 @@ export class BackgroundReads extends Context.Service<
       key: string,
       read: Effect.Effect<BackgroundRead<A>, never, R>,
     ) => Effect.Effect<BackgroundRead<A> | undefined, never, R>
+    /** As `wait`, but for `longest` at most: then it is `late`, and the read
+     * goes on. One whose last read was late is not waited for at all, until a
+     * read of it is quick again. */
+    readonly waitUpTo: <A, R>(
+      key: string,
+      longest: Duration.Input,
+      read: Effect.Effect<BackgroundRead<A>, never, R>,
+    ) => Effect.Effect<BackgroundRead<A> | 'late' | undefined, never, R>
     /** Starts `read` and does not wait; nothing while one of `key` runs, or for
      * `RETRY_MS` after one that did not get everything. */
     readonly start: <A, R>(
@@ -119,6 +163,7 @@ export class BackgroundReads extends Context.Service<
           share(key, read, false),
           Deferred.await,
         ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
+      waitUpTo: limitedWait(share),
       start: (key, read) =>
         Effect.flatMap(failedLately(key), (lately) =>
           lately ? Effect.void : Effect.asVoid(share(key, read, true)),
@@ -126,3 +171,23 @@ export class BackgroundReads extends Context.Service<
     })),
   )
 }
+
+/** Runs `effect`, or takes the end of the one of `key` already running: two who
+ * ask at once start one. It goes on when who asked goes away. */
+export const oneAtOnce = <A, E, R>(
+  key: string,
+  effect: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const read = yield* (yield* BackgroundReads).wait(key, withEnd(effect))
+    return read === undefined
+      ? yield* engineError('source_unavailable', 'o pedido não terminou')
+      : yield* read.value
+  })
+
+/** `effect` as a read whose value is how it ended. */
+export const withEnd = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.map(Effect.exit(effect), (value) => ({
+    value,
+    complete: Exit.isSuccess(value),
+  }))

@@ -8,8 +8,8 @@ import { sendEpisodes } from './trakt.ts'
 
 // What her Trakt is owed once an Episódio has its IMDb id (#4083): `trakt-due/<slug>.json`, the ids of the marks and
 // of the ratings that could not go before. It is written with the move that gives the ids, and goes only when Trakt
-// took them, so neither Trakt being out nor a restart loses one. What is sent is her line of today: one she took out
-// since goes nowhere.
+// took them, so neither Trakt being out nor a restart loses one. A mark that Trakt may have taken is not sent again
+// (#4779). What is sent is her line of today: one she took out since goes nowhere.
 
 const FOLDER = 'trakt-due'
 const traktDueFile = (slug: string) => `${FOLDER}/${slug}.json`
@@ -56,7 +56,7 @@ const sendOwed = (path: string, nameOf: ReadonlyMap<string, string>) =>
     )
     const linesOf = (ids: ReadonlyArray<string>) =>
       ids.flatMap((id) => lines.get(id) ?? [])
-    const { warnings, taken } = yield* sendEpisodes(
+    const { warnings, taken, unsure } = yield* sendEpisodes(
       { slug, name: nameOf.get(slug) ?? slug },
       {
         history: linesOf(due.history),
@@ -66,10 +66,13 @@ const sendOwed = (path: string, nameOf: ReadonlyMap<string, string>) =>
     // Only how many: never whose.
     if (warnings.length > 0)
       yield* Effect.logWarning(
-        `Trakt: ${warnings.length} warnings about episodes that got their IMDb id${taken ? '' : '; they are sent again later'}`,
+        `Trakt: ${warnings.length} warnings about episodes that got their IMDb id${taken ? '' : unsure ? '; Trakt may have the marks, so only the ratings are sent again' : '; they are sent again later'}`,
       )
-    if (!taken) return
-    const sent = [new Set(due.history), new Set(due.ratings)] as const
+    if (!taken && !unsure) return
+    const sent = [
+      new Set(due.history),
+      new Set(unsure ? [] : due.ratings),
+    ] as const
     yield* (yield* DataStore)
       .transactionFiles(
         { author: ENGINE_AUTHOR, message: 'trakt sent episodes' },
