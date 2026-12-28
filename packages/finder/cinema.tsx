@@ -1109,7 +1109,13 @@ function ShelfTrack({
     slowly
       ? { from: inSpot(), to: inSpot() + 1 }
       : cardsNear(
-          { ...size, offset: along, held: focusIndex },
+          {
+            ...size,
+            offset: along,
+            held: focusIndex,
+            restoring:
+              tv && !aim && focusIndex >= 0 && place.last()?.row === row.key,
+          },
           undefined,
           tv && open() < 0 ? SEEN : undefined,
         ),
