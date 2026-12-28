@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
+  browseOptions,
   childBirthYearSet,
   consult,
   filmPage,
@@ -11,12 +12,16 @@ import {
   importLetterboxd,
   importTrakt,
   joinImported,
+  makeEngine,
   pairTv,
   personImports,
+  popularTags,
   previewImport,
   rebuild,
   recommend,
   searchCatalog,
+  seedGrid,
+  similarTitles,
   tvTitles,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
@@ -279,6 +284,104 @@ describe('an imported title joins the Catálogo', () => {
     ).toEqual([])
     const found = await fixture.ok(browseCatalog({ q: 'farol de papel' }))
     expect(found.films).toEqual([])
+  })
+})
+
+// Making again what the app keeps of the Catálogo stopped the site for minutes
+// when 109 titles joined (#5179).
+describe('what the app keeps of the Catálogo, when a title joins', () => {
+  const LIKED = 'tt9000101'
+  /** What it keeps of each kind, as a page reads it. */
+  const readKept = async (engine: ReturnType<typeof makeEngine>) => {
+    const outcomes = {
+      tags: await engine.run(popularTags()),
+      options: await engine.run(browseOptions),
+      grid: await engine.run(seedGrid({ attendees: ['bruno', 'iara'] })),
+      similar: await engine.run(similarTitles({ film: LIKED })),
+    }
+    for (const outcome of Object.values(outcomes))
+      expect(outcome).toMatchObject({ exitCode: 0 })
+    return outcomes
+  }
+
+  /** One engine for as long as `task` runs, as the app has. */
+  const serving = async <A>(
+    vars: Fixture['vars'],
+    task: (
+      engine: ReturnType<typeof makeEngine>,
+      read: () => ReturnType<typeof readKept>,
+    ) => Promise<A>,
+  ) => {
+    const engine = makeEngine(vars)
+    try {
+      return await task(engine, () => readKept(engine))
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+  const change = (fixture: Fixture, sql: string) => {
+    const db = new DatabaseSync(fixture.database)
+    db.exec(sql)
+    db.close()
+  }
+
+  test('it is not made again, and is what a new start makes', async () => {
+    const { fixture, vars: recorded } = useRecorded()
+    const vars = { ...fixture.vars, ...recorded }
+    await serving(vars, async (engine, read) => {
+      const before = await read()
+      expect(await engine.run(ratings(OVA, SHOW))).toMatchObject({
+        exitCode: 0,
+      })
+      expect(await shown(fixture, OVA, 'farol de papel')).toMatchObject({
+        search: [OVA],
+      })
+      expect(await serving(vars, (_, started) => started())).toEqual(before)
+
+      // The same file without what they are made from: they are still there.
+      change(
+        fixture,
+        `DELETE FROM posicoes_das_tags; DELETE FROM genoma_relevancias;
+         DELETE FROM tags_do_modelo; DELETE FROM tags_movielens;
+         DELETE FROM vizinhos; DELETE FROM idiomas_originais`,
+      )
+      expect(await engine.run(ratings(OVA, SHOW, RATED))).toMatchObject({
+        exitCode: 0,
+      })
+      expect(await read()).toEqual(before)
+      const remade = await serving(vars, (_, started) => started())
+      expect(remade.tags).not.toEqual(before.tags)
+      expect(remade.options).not.toEqual(before.options)
+      expect(remade.grid).not.toEqual(before.grid)
+      expect(remade.similar).not.toEqual(before.similar)
+    })
+  })
+
+  test('a third title of a name ends its pair, and all of it is made again', async () => {
+    const { fixture, vars: recorded } = useRecorded()
+    const vars = { ...fixture.vars, ...recorded }
+    // Two shows of the name, of the same source, studio and language, in years
+    // that meet: the second is the first's other release.
+    change(
+      fixture,
+      `INSERT INTO filmes (id, titulo, ano, ano_fim, votos, nota_imdb, kind, chave_titulo)
+       VALUES ('tt9517901', 'Glass Streets', 2010, 2014, 90000, 8.6, 'show', 'glass streets'),
+              ('tt9517902', 'Glass Streets', 2012, 2014, 90000, 8.6, 'show', 'glass streets');
+       INSERT INTO generos_imdb (filme_id, ordem, genero)
+       VALUES ('tt9517901', 1, 'Drama'), ('tt9517902', 1, 'Drama');
+       INSERT INTO arestas (filme_id, predicado, entidade_id, fonte, data, fato_id)
+       SELECT f.id, p.value, (SELECT min(id) FROM entidades), 'Wikidata', '2026-11-01', f.id || p.value
+       FROM filmes f, json_each('["baseado_em","estudio","idioma"]') p
+       WHERE f.chave_titulo = 'glass streets'`,
+    )
+    await serving(vars, async (engine, read) => {
+      const before = await read()
+      expect(await engine.run(ratings(SHOW))).toMatchObject({ exitCode: 0 })
+      const after = await read()
+      expect(after.options).not.toEqual(before.options)
+      expect(after).toEqual(await serving(vars, (_, started) => started()))
+    })
   })
 })
 
