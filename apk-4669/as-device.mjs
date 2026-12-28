@@ -141,47 +141,152 @@ async function through(film, body = {}) {
   )
   return r
 }
-async function clip(address, range = 'bytes=100-1099') {
-  const r = await ask(address, { headers: { range } })
-  return {
-    ...r,
-    ok:
-      r.status === 206 &&
-      r.bytes.length === 1000 &&
-      r.headers['content-range'].startsWith('bytes 100-1099/'),
+/** The size a WebM says of its picture: PixelWidth and PixelHeight. */
+const sizeOf = (bytes) => {
+  const number = (id) => {
+    const at = bytes.indexOf(Buffer.from([id, 0x82]))
+    return at < 0 ? 0 : bytes.readUInt16BE(at + 2)
+  }
+  return `${number(0xb0)}x${number(0xba)}`
+}
+const PICTURE = { 1080: '1920x800', 720: '1280x534' }
+const record = async () =>
+  (await ask('http://localhost:5181/casos/pedidos')).json()
+/** What she asked for last. Every clip asked for until the next thing she asks
+ * for is of its quality: another one there is a quality that plays unsaid. */
+let open
+async function closePick() {
+  if (!open) return
+  const { what, height, plays, from } = open
+  open = undefined
+  const told = (await record()).requests.slice(from)
+  console.log(
+    `  the record of "${what}": ${told.length ? '' : 'no request of a clip'}`,
+  )
+  for (const one of told) console.log('    ' + Object.values(one).join(' '))
+  const others = told.filter(
+    (one) => one.picture !== PICTURE[height] || one.quality !== `${height}p`,
+  )
+  check(`${what}: no clip of another size`, !others.length)
+  if (plays)
+    check(
+      `${what}: a clip of ${PICTURE[height]} was sent`,
+      told.some(
+        (one) => one.picture === PICTURE[height] && one.answer === 'sent',
+      ),
+    )
+  else
+    check(
+      `${what}: nothing was sent`,
+      !told.some((one) => one.answer === 'sent'),
+    )
+}
+async function begin(what, height, plays) {
+  await closePick()
+  open = { what, height, plays, from: (await record()).requests.length }
+}
+/** Asks for the whole clip, as the player does. */
+const follow = (url) =>
+  ask(url, { headers: { range: 'bytes=0-' } }).then(
+    (r) => ({ sent: r.status === 206, size: sizeOf(r.bytes) }),
+    (error) => ({ sent: false, error: error.code }),
+  )
+
+/** A play in Automática, which opens in `height`. */
+async function start(film, height) {
+  await begin(`${film} in Automática`, height, true)
+  const r = await through(film)
+  const got = r.url ? await follow(r.url) : {}
+  check(
+    `it opens in ${height}p`,
+    heightOf(r, r.fileId) === height && got.size === PICTURE[height],
+    got.size,
+  )
+  return r
+}
+/** A pick of `height`: each copy of it is asked for in turn, as a player does,
+ * until one opens or none is left. An answer of another height is a failure of
+ * this check, whatever it is: nothing takes the place of a pick unsaid. */
+async function pick(film, height, plays, what = `${film}, ${height}p picked`) {
+  await begin(what, height, plays)
+  const failedFiles = [],
+    reasons = []
+  const began = Date.now()
+  let from = 0
+  for (;;) {
+    const r = await through(film, {
+      exactQuality: height,
+      anyAudio: true,
+      failedFiles,
+      from,
+    })
+    const ms = Date.now() - began
+    if (r.url) {
+      const opened = heightOf(r, r.fileId)
+      check(
+        `${what}: the answer opens ${height}p, and no other`,
+        opened === height,
+        `${opened}p`,
+      )
+      return { r, ms, reasons, got: await follow(r.url) }
+    }
+    const reason = r.advance?.reason ?? r.error
+    check(
+      `${what}: it says why a copy does not open, and gives no address`,
+      Boolean(reason) && !r.torrent,
+      `${r.status} ${reason}`,
+    )
+    reasons.push(reason)
+    if (r.advance?.fileId) failedFiles.push(r.advance.fileId)
+    from = r.advance?.next ?? from
+    const left = r.sourceDetails?.some(
+      (d) => d.resolution === height && !failedFiles.includes(d.fileId),
+    )
+    if (!r.advance || !left) return { r, ms, reasons, failedFiles, from }
   }
 }
-const p101 = await through('tt9000101')
-check('a play opens the 1080p', heightOf(p101, p101.fileId) === 1080)
-check('the clip streams by range', (await clip(p101.url)).ok, p101.url)
+
+const p101 = await start('tt9000101', 1080)
+const part = await ask(p101.url, { headers: { range: 'bytes=100-1099' } })
+check(
+  'the clip streams by range',
+  part.status === 206 &&
+    part.bytes.length === 1000 &&
+    part.headers['content-range'].startsWith('bytes 100-1099/'),
+  p101.url,
+)
 console.log('case 1: an exact quality whose only copy is slow')
-const slow = await through('tt9000101', { exactQuality: 720, anyAudio: true })
+const slow = await pick('tt9000101', 720, true)
 check(
   'it is waited for',
-  heightOf(slow, slow.fileId) === 720 && slow.ms >= 9500 && slow.ms < 15000,
-  `${slow.ms} ms`,
+  slow.ms >= 9500 && slow.ms < 15000 && slow.got?.size === PICTURE[720],
+  `${slow.ms} ms ${slow.got?.size}`,
 )
-check('its clip streams', (await clip(slow.url)).ok)
 console.log('case 2: a slow copy with a good alternative')
-const other = await through('tt9000102')
+const other = await start('tt9000102', 720)
 check(
   'the alternative plays after half of the time',
-  heightOf(other, other.fileId) === 720 && other.ms >= 7000 && other.ms < 10000,
+  other.ms >= 7000 && other.ms < 10000,
   `${other.ms} ms`,
 )
-console.log(
-  '  failures',
-  JSON.stringify(other.failures),
-  'rejected',
-  other.rejectedFiles?.length,
-  'list',
-  other.sourceDetails?.map((d) => d.resolution),
+check(
+  'the slow one stays in the list',
+  other.sourceDetails?.some((d) => d.resolution === 1080),
+  JSON.stringify(Object.values(other.failures ?? {})),
+)
+const waited = await pick('tt9000102', 1080, true)
+check(
+  'picked, the slow one is waited for',
+  waited.ms >= 9500 && waited.got?.size === PICTURE[1080],
+  `${waited.ms} ms`,
 )
 console.log('case 3: a file being prepared')
-const prep = await through('tt9000103', { exactQuality: 720, anyAudio: true })
+await start('tt9000103', 1080)
+const prep = await pick('tt9000103', 720, false)
 check(
   'it says preparing',
-  prep.status === 202 && prep.advance.reason === 'preparing',
+  prep.reasons.join() === 'preparing',
+  prep.reasons.join(),
 )
 const legacy = await through('tt9000103', {
   exactQuality: 720,
@@ -189,27 +294,39 @@ const legacy = await through('tt9000103', {
   step: undefined,
   quality: 720,
 })
-check('without steps it is a 409', legacy.status === 409)
+check(
+  'without steps it is a 409, with no address',
+  legacy.status === 409 && !legacy.url,
+)
 await ask('http://localhost:5181/casos/preparado')
-const done = await through('tt9000103', { exactQuality: 720, anyAudio: true })
-check('once prepared it plays', heightOf(done, done.fileId) === 720)
+const done = await pick(
+  'tt9000103',
+  720,
+  true,
+  'tt9000103, 720p picked once prepared',
+)
+check('once prepared it plays', done.got?.size === PICTURE[720])
 console.log('case 4: refused copies')
-const one = await through('tt9000104', { exactQuality: 720, anyAudio: true })
-check('the refusal is said', one.advance?.reason === 'file_restricted')
-const two = await through('tt9000104', {
+await start('tt9000104', 1080)
+const refused = await pick('tt9000104', 720, false)
+check(
+  'each copy says why, and none opens',
+  refused.reasons.join() === 'file_restricted,no_source',
+  refused.reasons.join(),
+)
+// Not followed: what the app does with it is only seen on a device.
+const after = await through('tt9000104', {
   exactQuality: 720,
   anyAudio: true,
-  failedFiles: [one.advance.fileId],
-  from: one.advance.next,
+  failedFiles: refused.failedFiles,
+  from: refused.from,
 })
-check(
-  'the copy that is gone too',
-  two.advance?.reason === 'no_source' || heightOf(two, two.fileId) === 1080,
+console.log(
+  `  once no 720p is left, one more request is answered with ${after.url ? `the ${heightOf(after, after.fileId)}p, named so in its list` : (after.advance?.reason ?? after.error)}`,
 )
 console.log('case 5: a lost connection')
-const lost = await through('tt9000105')
-check('the paced 1080p opens', heightOf(lost, lost.fileId) === 1080)
-const cut = ask(lost.url).then(
+const paced = await start('tt9000105', 1080)
+const cut = ask(paced.url).then(
   (r) =>
     r.bytes.length < Number(r.headers['content-length']) ? 'cut' : 'whole',
   (e) => `cut: ${e.code}`,
@@ -217,52 +334,42 @@ const cut = ask(lost.url).then(
 await new Promise((r) => setTimeout(r, 2500))
 await ask('http://localhost:5181/casos/cair')
 check('the clip in play is cut', (await cut).startsWith('cut'), await cut)
-check(
-  'a new request is refused',
-  await ask(lost.url).then(
-    () => false,
-    () => true,
-  ),
+const lost = await pick(
+  'tt9000105',
+  720,
+  false,
+  'tt9000105, 720p picked with the connection lost',
 )
-const still = await through('tt9000105')
-check('the site still answers', still.status === 200)
+check(
+  'the site answers, and the clip does not come',
+  lost.got?.sent === false,
+  lost.got?.error,
+)
 await ask('http://localhost:5181/casos/voltar')
-check('and the clip is back', (await clip(lost.url)).ok)
+const back = await pick(
+  'tt9000105',
+  720,
+  true,
+  'tt9000105, 720p picked once it is back',
+)
+check('and then it plays', back.got?.size === PICTURE[720])
 console.log('case 6: another quality at once, for the second player')
-const second = await through('tt9000201')
-const next = await through('tt9000201', { exactQuality: 720, anyAudio: true })
+await start('tt9000201', 1080)
+const next = await pick('tt9000201', 720, true)
 check(
-  '1080p, then 720p with no wait',
-  heightOf(second, second.fileId) === 1080 &&
-    heightOf(next, next.fileId) === 720 &&
-    next.ms < 3000,
+  '720p with no wait',
+  next.ms < 3000 && next.got?.size === PICTURE[720],
+  `${next.ms} ms`,
 )
+await closePick()
 console.log('the record of the clips')
-const record = async () =>
-  (await ask('http://localhost:5181/casos/pedidos')).json()
-const before = (await record()).requests.length
-const playing = await through('tt9000101')
-await clip(playing.url, 'bytes=0-')
-const picked = await through('tt9000101', { exactQuality: 720, anyAudio: true })
-await clip(picked.url, 'bytes=0-')
 const { requests, clips } = await record()
-const told = requests.slice(before)
-console.log(told.map((one) => '  ' + Object.values(one).join(' ')).join('\n'))
 check(
-  'it has the title, the quality, the picture and the bytes of both',
-  told.length === 2 &&
-    told.every(
-      (one) =>
-        one.title === 'O Farol de Areia' &&
-        one.bytes === '0-' &&
-        !Number.isNaN(Date.parse(one.time)),
-    ) &&
-    told[0].quality === '1080p' &&
-    told[0].picture === '1920x800',
-)
-check(
-  'after the pick, the other quality',
-  told[1]?.quality === '720p' && told[1]?.picture === '1280x534',
+  'it has the title of a case',
+  requests.some(
+    (one) =>
+      one.title === 'O Farol de Areia' && !Number.isNaN(Date.parse(one.time)),
+  ),
 )
 const all = JSON.stringify(requests)
 check(
@@ -278,14 +385,6 @@ check(
     'origin',
   ].some((one) => all.includes(one)),
 )
-/** The size a WebM says of its picture: PixelWidth and PixelHeight. */
-const sizeOf = (bytes) => {
-  const number = (id) => {
-    const at = bytes.indexOf(Buffer.from([id, 0x82]))
-    return at < 0 ? 0 : bytes.readUInt16BE(at + 2)
-  }
-  return `${number(0xb0)}x${number(0xba)}`
-}
 for (const [path, { picture }] of Object.entries(clips)) {
   const { bytes } = await ask('http://localhost:5181' + path)
   check(
