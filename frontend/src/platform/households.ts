@@ -3915,10 +3915,12 @@ async function authorizedPlay(
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
- * itself in the wanted language, and files nobody knows yet are looked at. */
+ * itself in the wanted language, and files nobody knows yet are looked at. A
+ * device asks which one its next play may begin with (#5015), and closes the
+ * request when the page is left. */
 async function checkPlayback(
   engine: Engine,
-  token: BrowserAccess | null,
+  token: string | BrowserAccess | null,
   asked: Record<string, unknown>,
   owner: Owner | undefined,
   { signal }: Request,
@@ -3941,7 +3943,13 @@ async function checkPlayback(
     const found = await checkTracks(
       request,
       keys.map(({ client }) => client),
-      { ...sourceOptions(body), signal, limits, looks: counter.looks },
+      {
+        ...sourceOptions(body),
+        signal,
+        limits,
+        ahead: typeof token === 'string',
+        looks: counter.looks,
+      },
       addonAuthorization(authorizePlayback, keys),
     )
     if (found instanceof Response) return { answer: found }
@@ -4805,6 +4813,7 @@ async function deviceReports(
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
+  conferir: checkPlayback,
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
