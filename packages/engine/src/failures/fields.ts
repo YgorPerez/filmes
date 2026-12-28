@@ -219,7 +219,7 @@ const CRASHES =
  * PlaybackRecovery.kt): what the resolver or the network answered, and what
  * the player saw. */
 const PLAYBACK =
-  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused|too_far)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
 
 /** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
 const MEDIA3 =

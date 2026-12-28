@@ -69,9 +69,6 @@ internal class FileTrial(
     /** It opened no further in its time. */
     open class Stuck : Exception()
 
-    /** All it may hold beside the film came before the first picture it can begin from: it would wait for nothing. */
-    class TooFar : Exception()
-
     /** The file opens, but cannot take over at the current position. */
     class CannotResume : Exception()
 

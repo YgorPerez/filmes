@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
+import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -145,7 +146,8 @@ class FileBesideTest {
         film = FilmPlace(5_000, moving = false)
         val view = titleView(activity, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        beside = FileBeside(playback, view, "https://fixture.test/far.mkv", farPicture(megabytes), emptyList(), null, { film }, 60_000) { said = it }
+        val far = farPicture(megabytes)
+        beside = FileBeside(playback, view, "https://fixture.test/far.mkv", { ByteArrayDataSource(far) }, emptyList(), null, { film }, 60_000) { said = it }
         view.player?.setVideoSurface(surface)
     }
 
@@ -160,7 +162,7 @@ class FileBesideTest {
     @Test fun aFileWhoseFirstPictureIsTooFarEndsAtOnceAndSaysSo() {
         openFar(megabytes = 40)
         pass(8_000)
-        assertTrue("$said", said?.exceptionOrNull() is FileTrial.TooFar)
+        assertTrue("$said", said?.exceptionOrNull() is FileBeside.TooFar)
     }
 
     @Test fun aLinkThatDoesNotOpenIsTheFilesFault() {

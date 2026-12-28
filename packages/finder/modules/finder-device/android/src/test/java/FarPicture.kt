@@ -1,7 +1,5 @@
 package cloud.temestudo.finder
 
-import androidx.media3.datasource.ByteArrayDataSource
-import androidx.media3.datasource.DataSource
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
@@ -9,7 +7,7 @@ import java.nio.ByteBuffer
  * A Matroska film of 20 s with a place to jump to at 4 s, as a subtitle's cue makes, where no whole picture begins: the
  * next one is at 6 s, after [megabytes] of pictures that need the one before.
  */
-internal fun farPicture(megabytes: Int): DataSource.Factory {
+internal fun farPicture(megabytes: Int): ByteArray {
     val opening = cluster(0) { block(0, key = true) }
     val far = cluster(4_000) {
         repeat(megabytes) { block(it * 2_000 / megabytes, key = false, size = 1024 * 1024) }
@@ -21,9 +19,8 @@ internal fun farPicture(megabytes: Int): DataSource.Factory {
             element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))))
     fun cues(after: Int) = element(0x1C53BB6B, cue(0, after), cue(4_000, after + opening.size))
     val before = head + cues(head.size + cues(0).size)
-    val film = element(0x1A45DFA3, element(0x4282, "matroska".toByteArray()), element(0x4287, number(4)), element(0x4285, number(2))) +
+    return element(0x1A45DFA3, element(0x4282, "matroska".toByteArray()), element(0x4287, number(4)), element(0x4285, number(2))) +
         element(0x18538067, before, opening, far)
-    return DataSource.Factory { ByteArrayDataSource(film) }
 }
 
 private fun number(value: Int) = ByteBuffer.allocate(4).putInt(value).array()

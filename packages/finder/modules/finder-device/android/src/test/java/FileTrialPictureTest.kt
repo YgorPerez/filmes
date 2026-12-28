@@ -1,6 +1,5 @@
 package cloud.temestudo.finder
 
-import android.app.ActivityManager
 import android.app.Application
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.net.Uri
@@ -80,21 +79,6 @@ class FileTrialPictureTest {
     @Test fun aFileThatIsOnlySoundIsReady() {
         trial(file("sound.mkv"))
         assertTrue("${answer().exceptionOrNull()}", answer().isSuccess)
-    }
-
-    @Test fun aFileReadsOnUntilThePictureItCanBeginFrom() {
-        shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryClass(192)
-        film = FilmPlace(5_000, moving = false)
-        trial("https://fixture.test/far.mkv", farPicture(megabytes = 20))
-        assertTrue("${answer().exceptionOrNull()}", answer().isSuccess)
-    }
-
-    @Test fun aFileWhoseFirstPictureIsTooFarEndsAtOnceAndSaysSo() {
-        shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryClass(192)
-        film = FilmPlace(5_000, moving = false)
-        trial("https://fixture.test/far.mkv", farPicture(megabytes = 40))
-        // Before its twenty seconds.
-        assertTrue("$said", answer(within = 8_000).exceptionOrNull() is FileTrial.TooFar)
     }
 
     /** A host that answers [status], and how many times it was asked. */
