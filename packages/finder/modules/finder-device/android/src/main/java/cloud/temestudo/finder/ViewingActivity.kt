@@ -756,7 +756,8 @@ open class ViewingActivity : Activity() {
 
     private fun picture() = Picture(this, download?.show ?: download?.id ?: titleId)
 
-    private fun attach(view: PlayerView) {
+    /** [placed] is already on the stage. */
+    private fun attach(view: PlayerView, placed: Boolean = false) {
         // The tracks on a second page of Legenda were the last file's; Aparência da legenda is about any.
         if (overlay.panel.page != APPEARANCE) overlay.panel.first()
         remotePanels.first()
@@ -766,7 +767,11 @@ open class ViewingActivity : Activity() {
         // The picture takes its shape once the video says it, under controls that stay where they are.
         view.subtitleView?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (titleView === view) placeCues(view) }
         val phone = phone
-        if (phone != null) phone.show(view) else stage.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        if (placed) {
+            // Taken off the stage, it would lose its picture.
+            view.layoutParams = FrameLayout.LayoutParams(-1, -1)
+            phone?.turnTo(view)
+        } else if (phone != null) phone.show(view) else stage.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1498,7 +1503,7 @@ open class ViewingActivity : Activity() {
         /** The server's answer whose file the pick waits for; none while it is the server that is waited for. */
         var file: JSONObject? = null
         /** The file got ready beside the film. */
-        @Volatile var trial: FileTrial? = null
+        @Volatile var trial: Trial? = null
         /** The files that get ready by their ids, after one the server did not open. */
         var beside: RaceCancel? = null
         /** What the engine holds for it. */
@@ -1697,24 +1702,35 @@ open class ViewingActivity : Activity() {
         }
         if (same || quality && !takesOver(asked, playingResolution(source.data, source.next), now.pick.playing.quality))
             return failPick("no_source")
-        now.trial = FileTrial(this, source.url, source.video, {
+        val place = {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
-        },
-            uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) },
-            // With no other to try, it has all that is left of the pick.
-            limitMs = if (source.manual && source.plain() == null) PICK_LIMIT_MS else PICK_FILE_LIMIT_MS) { opened ->
-            if (ended || replacing || picking !== now) return@FileTrial
+        }
+        // With no other to try, it has all that is left of the pick.
+        val limit = if (source.manual && source.plain() == null) PICK_LIMIT_MS else PICK_FILE_LIMIT_MS
+        fun opened(opened: Result<FileTrial.Ready>) {
+            val shown = opened.getOrNull()?.player
+            if (ended || replacing || picking !== now) return leave(shown)
             now.trial = null
+            // It opens as it would with one decoder, and is not blamed.
+            (opened.exceptionOrNull() as? FileBeside.NoRoom)?.let { full ->
+                trace.note("pick", "no_room", "media" to (full.cause as? PlaybackException)?.let(::mediaCode))
+                now.trial = trial(source, place, limit, ::opened)
+                return
+            }
             val voice = now.pick.asked.language.takeIf { now.pick.kind == PickKind.VOICE }
             val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
             if (opened.isSuccess && !missing) {
                 // The place she sent is the last this player saves, unless the film stays.
-                if (toTv?.going == true) now.held = { take(id, source, now, null) } else take(id, source, now, opened.getOrThrow().at)
-                return@FileTrial
+                if (toTv?.going == true) {
+                    leave(shown)
+                    now.held = { take(id, source, now, null) }
+                } else take(id, source, now, opened.getOrThrow().at, shown)
+                return
             }
+            leave(shown)
             val error = opened.exceptionOrNull()
             // The engine could not relay the link: it is read directly.
-            if (!missing && readsDirectly(error)) source.plain()?.let { return@FileTrial tryBeside(id, it) }
+            if (!missing && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
                 error is FileTrial.CannotResume -> "media_cannot_resume" to null
@@ -1726,6 +1742,34 @@ open class ViewingActivity : Activity() {
             endTrial(now)
             nextForPick(id, source)
         }
+        now.trial = beside(source, place, limit, ::opened) ?: trial(source, place, limit, ::opened)
+    }
+
+    private fun trial(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit) =
+        FileTrial(this, source.url, source.video, place,
+            uncached = { trace.note("read_ahead", it.kind(), "status" to it.status()) }, limitMs = limitMs, done = done)
+
+    /** [source] shows its picture beside the film, on a device with room for both (#4616). */
+    private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
+        val playback = media ?: return null
+        val film = titleView?.player?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+        if (paused || toTv?.going == true || (playingResolution(source.data, source.next) ?: 0) > 1080 ||
+            !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
+        val view = titleView(this, playback)
+        stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
+        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, done)
+    }
+
+    /** The picture of [player] is not shown any more. */
+    private fun leave(player: FileBeside.Shown?) {
+        if (player != null) leave(player.view)
+    }
+
+    private fun leave(view: PlayerView) {
+        val player = view.player
+        view.player = null
+        player?.release()
+        stage.removeView(view)
     }
 
     /** [source] did not play: the pick goes on to the next file it may have, or fails. */
@@ -1824,7 +1868,8 @@ open class ViewingActivity : Activity() {
     }
 
     /** [source] is ready: it goes on from where the film is, or from [at], a moment away, playing or paused as it is. */
-    private fun take(id: String, source: Source, now: Picking, at: Long?) {
+    private fun take(id: String, source: Source, now: Picking, at: Long?, shown: FileBeside.Shown? = null) {
+        besideReady = shown
         stalls = 0
         recovering = false
         // The engine keeps it for the player now.
@@ -4981,7 +5026,14 @@ open class ViewingActivity : Activity() {
         return full || player.totalBufferedDuration + (disk?.heldMs(player.duration) ?: 0) >= THUMBNAILS_AHEAD_MS
     }
 
+    /** The player that shows the next file already, on its way to be the title's (#4616). */
+    private var besideReady: FileBeside.Shown? = null
+    /** The view of the file it took over from, until the new picture is in its place. */
+    private var leaving: PlayerView? = null
+
     private fun releaseTitle() {
+        leaving?.let(::leave)
+        leaving = null
         pictureHeight = null
         thumbnails.stop()
         replayAddress?.close()
@@ -4993,11 +5045,32 @@ open class ViewingActivity : Activity() {
         stutterWatch = null
         titleView = null
         offlineTracks = null
+        if (besideReady != null) {
+            leaving = view
+            return
+        }
         val player = view.player
         view.player = null
         player?.release()
         val phone = phone
         if (phone != null) phone.clear() else stage.removeView(view)
+    }
+
+    /** [shown] has the title from here on, and the file before it goes once the new picture is in its place. */
+    private fun enter(shown: FileBeside.Shown, playback: TitlePlayback) {
+        val old = leaving
+        // One sound passed on undecoded goes out at a time.
+        if (playback.volume.undecoded) old?.player?.release()
+        shown.backstage.enter()
+        shown.player.setPlaybackSpeed(playback.speed)
+        shown.player.playWhenReady = playback.playWhenReady
+        (old?.player as? androidx.media3.exoplayer.ExoPlayer)?.volume = 0f
+        shown.view.postDelayed({
+            if (leaving === old) {
+                old?.let(::leave)
+                leaving = null
+            }
+        }, LEAVING_MS)
     }
 
     private fun playTitle(
@@ -5015,10 +5088,12 @@ open class ViewingActivity : Activity() {
             fellBack -> "replacement"
             else -> "automatic"
         }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
-        val view = titleView(this, playback)
+        val shown = besideReady
+        besideReady = null
+        val view = shown?.view ?: titleView(this, playback)
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
-        val media = view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
-        attach(view)
+        val media = shown?.player ?: view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
+        attach(view, placed = shown != null)
         val phone = phone
         val query = source.data.optJSONObject("speechQuery")
         val device = token
@@ -5063,7 +5138,7 @@ open class ViewingActivity : Activity() {
         val picture = PictureWatch()
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
         lookForPicture = { now -> if (!dark) (missingPicture(picture, media, promised, now) ?: picture.crawling(now, drawnBy(media)))?.let(::leaveDark) }
-        media.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (ended || titleView !== view || videoSize.height <= 0) return
                 pictureHeight = pictureQuality(videoSize.width, videoSize.height)
@@ -5172,8 +5247,19 @@ open class ViewingActivity : Activity() {
                     report()
                 }
             }
-        })
+        }
+        media.addListener(listener)
         keepSubtitleDelay(playback, source.subtitleFile)
+        if (shown != null) {
+            playback.adopt(source.url, source.subtitles)
+            enter(shown, playback)
+            // What it said before it was the title's.
+            listener.onVideoSizeChanged(media.videoSize)
+            listener.onTracksChanged(media.currentTracks)
+            listener.onPlaybackStateChanged(media.playbackState)
+            listener.onRenderedFirstFrame()
+            return
+        }
         playback.open(media, source.url, source.subtitles)
         media.setPlaybackSpeed(playback.speed)
         media.prepare()
@@ -5199,7 +5285,10 @@ open class ViewingActivity : Activity() {
         super.onStop()
         finish()
         // The page is over it: another film may need its decoder before Android ends this one.
-        if (isTelevision() && ::stage.isInitialized) releaseTitle()
+        if (isTelevision() && ::stage.isInitialized) {
+            picking?.trial?.cancel()
+            releaseTitle()
+        }
     }
 
     override fun onDestroy() {
@@ -5234,6 +5323,8 @@ private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
 private const val SWAP_MS = 1_000L
 /** The file ready beside the film has this long to show its picture before the film comes back. */
 private const val TAKE_MS = 10_000L
+/** The film stays this long under the picture that took its place, which takes a frame or two to grow. */
+private const val LEAVING_MS = 100L
 /** A file left for its missing picture gives back this much of the film at most. */
 private const val UNSEEN_MS = 20_000L
 /** Film held ahead for the seek-bar thumbnails to use the network. */
