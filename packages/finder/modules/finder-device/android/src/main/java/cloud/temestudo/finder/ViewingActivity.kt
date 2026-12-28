@@ -4678,6 +4678,7 @@ open class ViewingActivity : Activity() {
         choices = shown.choices
         if (playingSource === source) playingSource = shown
         show(id, shown)
+        refreshPresets()
     }
 
     /**
