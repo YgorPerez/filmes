@@ -25,7 +25,11 @@ class SourceWarmupTest {
     private var wifi = true
     /** What she does while the resolver looks. */
     private var meanwhile = {}
-    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ }) {
+    /** What the server was asked to look at files for, and what happens while it does. */
+    private val looks = mutableListOf<JSONObject>()
+    private var duringLook = {}
+    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ },
+        { looks += it; duringLook() }) {
         asked += it
         meanwhile()
         list
@@ -155,6 +159,74 @@ class SourceWarmupTest {
         run()
         assertTrue(created().isEmpty())
         assertEquals(0, fake.starts)
+    }
+
+    /** #5015: the server looks at the files, and this device asks for no byte of video before Assistir, on Wi-Fi or mobile data. */
+    @Test fun theServerLooksAtTheFilesAndTheDeviceAsksForNoVideo() {
+        list = answer(file('a', 1, "de", torrent = false), file('b', 2, "de"))
+        for (network in listOf(true, false)) {
+            wifi = network
+            warmup.prepare(viewing())
+            run()
+            val body = looks.single()
+            looks.clear()
+            assertEquals("de", body.getString("requestedAudio"))
+            assertEquals("tt9000102", body.getString("film"))
+            assertFalse(body.has("list"))
+            assertTrue(fake.paths().isEmpty())
+            assertEquals(0, fake.starts)
+        }
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun theLookGoesByHerLastFileAsThePlayDoes() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        val last = "a".repeat(64)
+        device.saveLastFile("bruno", "tt9000102", last, true)
+        list = answer(file('a', 1, "de", torrent = false))
+        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, look = { looks += it }) { list }.prepare(viewing())
+        run()
+        val body = looks.single()
+        assertEquals(last, body.getString("preferredFile"))
+        assertTrue(body.getBoolean("pickedFile"))
+        assertFalse(body.has("requestedAudio"))
+    }
+
+    @Test fun leavingThePageStopsTheLook() {
+        list = answer(file('a', 1, "de", torrent = false))
+        duringLook = { warmup.leave() }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(1, looks.size)
+        assertEquals(1, stops)
+    }
+
+    @Test fun leavingThePageBeforeTheLookAsksForNone() {
+        list = answer(file('a', 1, "de", torrent = false))
+        meanwhile = { warmup.leave() }
+        warmup.prepare(viewing())
+        run()
+        assertTrue(looks.isEmpty())
+    }
+
+    /** The play asks for its own file, and the server has nothing else to do for it. */
+    @Test fun theTapStopsTheLook() {
+        list = answer(file('a', 1, "de", torrent = false))
+        duringLook = { warmup.handOver() }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(1, looks.size)
+        assertEquals(1, stops)
+        // Once it is over there is nothing to stop.
+        duringLook = {}
+        warmup.prepare(viewing())
+        run()
+        warmup.handOver()
+        assertEquals(1, stops)
     }
 
     private fun change(toWifi: Boolean) {

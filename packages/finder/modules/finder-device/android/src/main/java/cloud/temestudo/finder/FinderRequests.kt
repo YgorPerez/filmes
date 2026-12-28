@@ -304,13 +304,13 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = within ?: when (action) {
-            "resolver" -> resolver
+            "resolver", "conferir" -> resolver
             "prateleiras", "sessao", "importar", "administrar" -> recommendations
             "legendas" -> brief
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client
         }
-        if (action == "resolver") builder.tag(this)
+        if (transport === resolver) builder.tag(this)
         return transport.newCall(builder.build()).execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
@@ -342,6 +342,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null) = post("resolver", token, body, trace)
+
+    /** Has the server look at the files a play of [body] would try (#5015), until it is done or [cancelResolution]. */
+    fun lookAhead(token: String, body: JSONObject) = save("conferir", token, body)
 
     fun position(token: String, body: JSONObject) = post("posicao", token, body)
 
