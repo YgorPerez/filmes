@@ -21,6 +21,14 @@ export async function wholePlayer(page: Page) {
     await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
 }
 
+/** Says no to the Motor do filmes, offered under the first title played on a
+ * computer without it (#4919). */
+export async function declineMotorOffer(page: Page) {
+  const offer = page.getByRole('region', { name: 'Motor do filmes' })
+  await offer.getByRole('button', { name: 'Agora não' }).click()
+  await expect(offer).toHaveCount(0)
+}
+
 /** Opens a panel of the player: by its own button, or, on the small player of
  * an upright phone, from the sheet of its one button. */
 export async function openPlayerPanel(
