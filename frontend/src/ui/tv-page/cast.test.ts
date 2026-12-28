@@ -1467,6 +1467,34 @@ test.each([false, true])(
   },
 )
 
+// Cast orders its own list, so a worse file never comes first (#4669).
+test.each(['playing', 'paused'])(
+  'over a film in 720p, %s, with a 480p in the list, only the 1080p is tried on Cast, and the film comes back',
+  async (how) => {
+    const rows = [B!, LOW, FULL].map(german)
+    const cast = await castFrom(rows, undefined, german1st)
+    const { says, dead, video, player, notices, asks } = cast
+    if (how === 'paused') await says('pause')
+    const opened = vi.spyOn(player, 'open')
+    const urls = () => opened.mock.calls.map(([url]) => url.at(-1))
+    const film = { position: 147_000, playing: how === 'playing' }
+    dead.set('a', AT_ONCE)
+    await says('quality', 1080)
+    expect(urls()).toEqual(['a', 'b'])
+    expect(video).toMatchObject({
+      ...film,
+      url: expect.stringMatching(/b$/) as string,
+    })
+    expect(notices()).toEqual([
+      'Mudando para a qualidade 1080p…',
+      'A qualidade 1080p não abriu. Continua na Fonte 1.',
+    ])
+    const requests = asks().length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asks()).toHaveLength(requests)
+  },
+)
+
 test('sent again after its only file stopped, a title plays it on Cast at the first tap', async () => {
   const cast = await castFrom([FULL])
   await cast.breaks()
