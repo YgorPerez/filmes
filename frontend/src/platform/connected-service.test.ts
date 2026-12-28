@@ -570,7 +570,8 @@ test('turned off, Trakt has no page, no address, no offer and no access, and she
 })
 
 test('a replacement grant owns both its record and its running sync', async () => {
-  const { service, connect } = serviceOf(BARE, authDatabase())
+  const path = authDatabase()
+  const { service, connect } = serviceOf(BARE, path)
   await connect(tokens('old'))
   const old = service.startSync(VERA, 1000)
   await service.disconnect(VERA)
@@ -591,6 +592,9 @@ test('a replacement grant owns both its record and its running sync', async () =
   expect(service.syncing(VERA)).toBe(true)
   expect(service.lastSync(VERA)?.cursor).toBe('replacement')
   const finish = service.stageSync(VERA, current, { ...record, cursor: 'new' })
+  // While that commit goes on, a page that needs one more handle does not wait.
+  const others = [openAuthDatabase(path), openAuthDatabase(path)]
+  for (const other of others) other.close()
   finish!(true)
   expect(service.lastSync(VERA)?.cursor).toBe('new')
 })

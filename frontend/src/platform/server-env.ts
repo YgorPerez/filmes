@@ -605,6 +605,23 @@ export const LOGIN_ENDS =
 export const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('base64url')
 
+/** Whether every change is already there, by a read alone. */
+function migrated(db: DatabaseSync, changes: readonly string[]) {
+  const table = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name = 'schema_migrations'")
+    .get()
+  if (!table) return false
+  const applied = new Map(
+    db
+      .prepare('SELECT version, checksum FROM schema_migrations')
+      .all()
+      .map(({ version, checksum }) => [version, checksum]),
+  )
+  return changes.every(
+    (sql, index) => applied.get(index + 1) === tokenHash(sql),
+  )
+}
+
 function migrateAuth(
   path: string,
   changes: readonly string[] = AUTH_MIGRATIONS,
@@ -617,6 +634,9 @@ function migrateAuth(
       // free page (#606).
       'PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;',
     )
+    // The write lock may be this very process's, held while a sync's data is
+    // committed: waiting for it here would hold the server, and that commit.
+    if (migrated(db, changes)) return db
     db.exec('BEGIN IMMEDIATE')
     try {
       db.exec(
