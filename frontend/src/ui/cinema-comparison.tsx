@@ -9,19 +9,32 @@ import {
   type SeatMap,
   type Showtime,
 } from '@filmes/finder/cinema-schedules'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import type { useShowtimeFilters } from './use-showtime-filters'
 import type { Inventory } from './cinema-checkout'
 import { Button } from './ds/button'
 
-type Check = { map: SeatMap | null; expires: number; retry: boolean }
+type Check = {
+  stale?: boolean
+  map: SeatMap | null
+  expires: number
+  retry: boolean
+}
 type CheckedMap = (SeatMap | { temporary: true }) & { remainingMs: number }
-export type Refresh = (request: SeatRequest) => Promise<(CheckedMap | null)[]>
+export type Refresh = (
+  request: SeatRequest,
+  signal?: AbortSignal,
+) => Promise<(CheckedMap | null)[]>
 
-async function readMaps(refresh: Refresh, request: SeatRequest) {
+async function readMaps(
+  refresh: Refresh,
+  request: SeatRequest,
+  signal?: AbortSignal,
+) {
   try {
-    return await refresh(request)
+    return await refresh(request, signal)
   } catch (error) {
+    if (signal?.aborted) return []
     reportFailure({
       operation: 'action',
       code:
@@ -33,39 +46,49 @@ async function readMaps(refresh: Refresh, request: SeatRequest) {
   }
 }
 
-function useChecks(refresh: Refresh) {
+export function useChecks(refresh: Refresh = async () => [], film = false) {
+  const active = useRef<AbortController | null>(null)
+  const [progress, setProgress] = useState<{
+    done: number
+    total: number
+    cancelled: boolean
+  } | null>(null)
+  useLayoutEffect(() => () => active.current?.abort(), [])
   const [checks, setChecks] = useState(() => new Map<string, Check>())
   const [pending, setPending] = useState<SeatRequest | null>(null)
   const buying = pending?.purchase ? pending.ids[0] : undefined
   // Don't remove the original suggestion while Comprar is comparing it
   // with a fresh map. Expiry never triggers a provider request.
   useEffect(() => {
-    const expiring = [...checks].filter(([id]) => id !== buying)
+    const expiring = [...checks].filter(
+      ([id, check]) =>
+        id !== buying && !check.stale && Number.isFinite(check.expires),
+    )
     if (!expiring.length) return
     const next = Math.min(...expiring.map(([, check]) => check.expires))
     const timer = setTimeout(
       () => {
         const now = Date.now()
-        setChecks(
-          (current) =>
-            new Map(
-              [...current].filter(
-                ([id, check]) => id === buying || check.expires > now,
-              ),
-            ),
-        )
+        setChecks((current) => {
+          const next = new Map(current)
+          for (const [id, check] of current) {
+            if (id === buying || check.expires > now) continue
+            if (film) next.set(id, { ...check, stale: true })
+            else next.delete(id)
+          }
+          return next
+        })
       },
       Math.max(0, next - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [checks, buying])
+  }, [checks, buying, film])
 
-  async function read(request: SeatRequest) {
+  async function apply(request: SeatRequest, signal: AbortSignal) {
     const { ids } = request
     const start = Date.now()
-    setPending(request)
-    const maps = await readMaps(refresh, request)
-    setPending(null)
+    const maps = await readMaps(refresh, request, signal)
+    if (signal.aborted) return
     const now = Date.now()
     setChecks((current) => {
       const next = new Map(current)
@@ -74,13 +97,51 @@ function useChecks(refresh: Refresh) {
         const map = result && 'rows' in result ? result : null
         // An unverified result only shows a message. It never blocks a retry.
         const expires = result ? start + result.remainingMs : now + 5000
-        if (expires > now) next.set(id, { map, expires, retry: !result })
+        if (film)
+          next.set(id, {
+            map,
+            expires: map ? expires : Infinity,
+            stale: !!map && now >= expires,
+            retry: !map,
+          })
+        else if (expires > now) next.set(id, { map, expires, retry: !result })
         else next.delete(id)
       })
       return next
     })
   }
-  return { checks, read, pending }
+  function cancel() {
+    active.current?.abort()
+    active.current = null
+    setPending(null)
+    setProgress((current) => current && { ...current, cancelled: true })
+  }
+
+  async function read(request: SeatRequest, compare = false) {
+    if (active.current) return
+    const controller = new AbortController()
+    active.current = controller
+    setPending(request)
+    if (compare) {
+      const queue = request.ids.values()
+      setProgress({ done: 0, total: request.ids.length, cancelled: false })
+      async function worker() {
+        for (const id of queue) {
+          await apply({ ids: [id], purchase: false }, controller.signal)
+          if (controller.signal.aborted) return
+          setProgress(
+            (current) => current && { ...current, done: current.done + 1 },
+          )
+        }
+      }
+      await Promise.all([worker(), worker()])
+    } else await apply(request, controller.signal)
+    if (!controller.signal.aborted) {
+      active.current = null
+      setPending(null)
+    }
+  }
+  return { checks, read, pending, progress, cancel }
 }
 
 export function useInventory(

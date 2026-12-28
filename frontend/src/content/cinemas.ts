@@ -39,5 +39,10 @@ const refreshSeats = createServerFn({ method: 'POST' })
     return freshSeatMaps(data)
   })
 
-export const requestCinemaSeats = (data: SeatRequest) =>
-  refreshSeats({ data, signal: AbortSignal.timeout(seatRequestTimeout) })
+export const requestCinemaSeats = (data: SeatRequest, cancel?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(seatRequestTimeout)
+  return refreshSeats({
+    data,
+    signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
+  })
+}
