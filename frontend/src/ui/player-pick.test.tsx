@@ -772,11 +772,18 @@ it('ten copies in English that may never take the place of the film cost one req
     ...file(at + 3, 'x', 720, ['en']),
     fileId: String(at).repeat(64),
   }))
-  files = [file(1, 'a', 1080), file(2, 'b', 720), ...ready, file(13, 'c', 480)]
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 720),
+    ...ready,
+    file(14, 'd', 2160),
+    file(13, 'c', 480),
+  ]
   const { open, plays, row } = watch()
   await open()
   refused = new Set([id('b')])
-  // What is to download comes last in the order of the server.
+  // What is to download comes last in the order of the server. The 4K is above
+  // her pick, and after the film: it is left out with the English ones.
   files.push(files.shift()!)
   lists = tells = true
   asked = []
@@ -784,7 +791,7 @@ it('ten copies in English that may never take the place of the film cost one req
   expect(plays()).toBe('pt-BR-480')
   expect(asked).toHaveLength(2)
   expect(new Set(asked[1]!.failedFiles)).toEqual(
-    new Set([id('b'), ...ready.map(({ fileId }) => fileId)]),
+    new Set([id('b'), id('d'), ...ready.map(({ fileId }) => fileId)]),
   )
 })
 
