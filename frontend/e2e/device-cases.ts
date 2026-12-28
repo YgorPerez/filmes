@@ -21,12 +21,16 @@
 // `/casos/parado` holds them where they are, `/casos/mudo` has TorBox say nothing
 // of them, and `/casos/anda` ends both.
 //
+// Bruno asks for Portuguese and then English, and every film is as long as its clip:
+// a minute.
+//
 // `/casos/calar` has every 720p answer and send no byte of its film, for a file
 // with no picture (#4808), until `/casos/voltar`. `/casos/cortar` drops the 1080p
 // alone: a film that loses its link while another quality gets ready beside it.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isMainThread } from 'node:worker_threads'
 import './finder-fixture.ts'
@@ -384,13 +388,39 @@ const LOGIN = {
     String(randomInt(100_000, 1_000_000)),
 }
 
-/** Bruno's Conta, and in his Casa the login and the debrid key, which only the
- * TorBox above gets. */
+/** The minutes of every film: every clip here lasts one, and the app leaves a file
+ * that is not as long as its film (`notAsLongAs`, #3607). The title's page, the
+ * shelves and a play's details all read them here. */
+const CLIP_MINUTES = 1
+
+function shortenFilms(database: string) {
+  using db = new DatabaseSync(database)
+  db.prepare("UPDATE filmes SET duracao_min = ? WHERE kind = 'film'").run(
+    CLIP_MINUTES,
+  )
+}
+
+/** Portuguese and then English, since the titles here are told by which of the
+ * two plays; without it, the title's own language comes first, and it is English. */
+const AUDIO = {
+  audioLanguages: ['pt-BR', 'en'],
+  onlyAudioLanguages: false,
+  maxResolution: 0,
+}
+
+/** Bruno's Conta and his audio languages, and in his Casa the login and the debrid
+ * key, which only the TorBox above gets. */
 async function prepareCasa() {
-  const { makeEngine, setHouseholdDebrid, setHouseholdLogin } =
-    await import('../../packages/engine/src/index.ts')
+  const {
+    audioProfileSet,
+    DEFAULT_AUDIO_PROFILE,
+    makeEngine,
+    setHouseholdDebrid,
+    setHouseholdLogin,
+  } = await import('../../packages/engine/src/index.ts')
   const { signedUp } = await import('../../packages/engine/test/consent.ts')
   const { DATA_REPO_PATH, FILMES_DATABASE } = process.env
+  shortenFilms(FILMES_DATABASE!)
   const engine = makeEngine(
     {
       ...process.env,
@@ -404,6 +434,7 @@ async function prepareCasa() {
   const { identifier, password } = LOGIN
   const debrid = { service: 'torbox', key: randomUUID() } as const
   const as = { owner: 'bruno' }
+  const profile = { ...DEFAULT_AUDIO_PROFILE, ...AUDIO }
   try {
     for (const { exitCode, output } of [
       await engine.run(signedUp({ sub: email, email, name: null })),
@@ -412,6 +443,7 @@ async function prepareCasa() {
         setHouseholdDebrid({ household: HOUSEHOLD, ...debrid }),
         as,
       ),
+      await engine.run(audioProfileSet({ person: 'bruno', profile }), as),
     ])
       if (exitCode !== 0)
         throw new Error(`the Casa is not ready: ${JSON.stringify(output)}`)
