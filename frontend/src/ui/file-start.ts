@@ -202,14 +202,17 @@ class Start {
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
-    const available = await reading
-    if (this.stopped || this.restricted()) return
-    const read =
-      available || (await this.unheardHere()) ? await this.read() : undefined
+    const read = await this.readForNative(reading)
     if (refused || this.stopped || this.restricted()) return
     if (!read?.needed) return this.waits(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
+  }
+
+  private async readForNative(reading: ReturnType<Conversion['ask']>) {
+    const available = await reading
+    if (this.stopped || this.restricted()) return
+    if (available || (await this.unheardHere())) return this.read()
   }
 
   /** The converter rests, and says that the browser cannot play the file as it
