@@ -1,14 +1,13 @@
 package cloud.temestudo.finder
 
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
 /**
  * A Matroska film of 20 s with a place to jump to at 4 s, as a subtitle's cue makes, where no whole picture begins: the
- * next one is at 6 s, after [megabytes] of pictures that need the one before.
+ * next one is at 6 s, after [megabytes] of pictures that need the one before. Nothing comes before 4 s: a whole picture
+ * there, already read when the tracks are chosen, would do to begin from, and the test would depend on who was faster.
  */
 internal fun farPicture(megabytes: Int): ByteArray {
-    val opening = cluster(0) { block(0, key = true) }
     val far = cluster(4_000) {
         repeat(megabytes) { block(it * 2_000 / megabytes, key = false, size = 1024 * 1024) }
         block(2_000, key = true)
@@ -17,10 +16,10 @@ internal fun farPicture(megabytes: Int): ByteArray {
     val head = element(0x1549A966, element(0x2AD7B1, number(1_000_000)), element(0x4489, ByteBuffer.allocate(4).putFloat(20_000f).array())) +
         element(0x1654AE6B, element(0xAE, element(0xD7, number(1)), element(0x73C5, number(1)), element(0x83, number(1)),
             element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))))
-    fun cues(after: Int) = element(0x1C53BB6B, cue(0, after), cue(4_000, after + opening.size))
+    fun cues(after: Int) = element(0x1C53BB6B, cue(4_000, after))
     val before = head + cues(head.size + cues(0).size)
     return element(0x1A45DFA3, element(0x4282, "matroska".toByteArray()), element(0x4287, number(4)), element(0x4285, number(2))) +
-        element(0x18538067, before, opening, far)
+        element(0x18538067, before, far)
 }
 
 private fun number(value: Int) = ByteBuffer.allocate(4).putInt(value).array()
@@ -28,11 +27,12 @@ private fun number(value: Int) = ByteBuffer.allocate(4).putInt(value).array()
 private fun element(id: Int, vararg parts: ByteArray): ByteArray {
     val name = number(id).dropWhile { it == 0.toByte() }.toByteArray()
     val size = ByteBuffer.allocate(8).putLong((1L shl 56) or parts.sumOf { it.size }.toLong()).array()
-    return ByteArrayOutputStream(name.size + 8 + parts.sumOf { it.size }).apply {
-        write(name)
-        write(size)
-        parts.forEach(::write)
-    }.toByteArray()
+    // Of its exact size: a copy of a far picture is 40 MB.
+    return ByteBuffer.allocate(name.size + size.size + parts.sumOf { it.size }).apply {
+        put(name)
+        put(size)
+        parts.forEach(::put)
+    }.array()
 }
 
 /**
