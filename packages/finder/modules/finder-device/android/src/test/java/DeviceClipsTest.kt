@@ -105,7 +105,7 @@ class DeviceClipsTest {
         )
         for ((name, voices) in clips) {
             val clip = read(name)
-            assertEquals(name, voices, clip.voices.map { language(it!!) })
+            assertEquals(name, voices.map(::language), clip.voices.map { language(it!!) })
             assertFalse(name, notAsLongAs(durationLabel(1), clip.lengthMs))
             assertEquals(name, false to emptyList<String>(), judged(clip.framesMs, 59))
             assertTrue(name, clip.framesMs.zipWithNext { a, b -> b - a }.max() < 100)
@@ -138,8 +138,8 @@ class DeviceClipsTest {
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         fun views() = viewing.findViewById<ViewGroup>(android.R.id.content).allViews
-        fun player() = views().filterIsInstance<PlayerView>().single().player!!
-        fun plays() = player().currentMediaItem?.localConfiguration?.let { it.tag?.toString() ?: it.uri.toString() }
+        fun player() = views().filterIsInstance<PlayerView>().singleOrNull()?.player
+        fun plays() = player()?.currentMediaItem?.localConfiguration?.let { it.tag?.toString() ?: it.uri.toString() }
         fun tap(what: (View) -> Boolean) { views().first { it.isShown && what(it) }.performClick(); idle() }
         fun answers(what: JSONObject) { viewing.answer(what); idle() }
         val opened = mutableListOf<String?>()
@@ -160,7 +160,7 @@ class DeviceClipsTest {
             ready()
             PlayerEvents.listener.onRenderedFirstFrame()
             openedPlayback!!.sounded = true
-            player().playWhenReady = true
+            player()!!.playWhenReady = true
             val before = read("fixture-voices-720")
             passes(before, 0, 4_000)
             views().filterIsInstance<PlayerControls>().single().show()
@@ -178,7 +178,7 @@ class DeviceClipsTest {
             PlayerEvents.drawn = 0
             PlayerEvents.listener.onRenderedFirstFrame()
             openedPlayback!!.sounded = true
-            player().playWhenReady = true
+            player()!!.playWhenReady = true
             passes(read("fixture-voices-1080"), 24_000, 44_000)
             assertEquals(listOf("https://fixture.test/2", "https://fixture.test/1"), opened)
         } finally {
