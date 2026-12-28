@@ -31,13 +31,15 @@ let focused: Tab | undefined
  * current needs the mark of its press no more (`early-press-script.ts`).
  *
  * A page brings its own bar or a new link for its tab, and the keyboard stays
- * on the tab it was at (#4431): the focus would go to the page's start. */
+ * on the tab it was at (#4431): the focus would go to the page's start. Not
+ * after a tap, which leaves the focus there too: giving it back lays the new
+ * page out one more time, 20 ms of a slow phone. */
 const tabRef = (id: Tab, here: boolean) => (link: HTMLAnchorElement | null) => {
   if (!link) return
   link.removeAttribute(here ? 'data-going' : 'aria-current')
   if (focused === id) link.focus({ preventScroll: true })
   return () => {
-    if (document.activeElement !== link) return
+    if (!link.matches(':focus-visible')) return
     focused = id
     queueMicrotask(() => (focused = undefined))
   }

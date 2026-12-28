@@ -105,6 +105,7 @@ export const forget = (page: Page) =>
     const probe = (window as unknown as ProbeWindow).transition
     probe.samples.length = 0
     probe.heard.length = 0
+    probe.cost = 0
   })
 
 /** What the page drew and heard since `forget`. */
