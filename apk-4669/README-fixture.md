@@ -63,22 +63,23 @@ A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1
 
 ## Cases
 
-`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/voltar` ends that, `/casos/preparado` makes the files being prepared ready. `fixture.log` says which file each play opened.
+`http://127.0.0.1:<Google port>/casos` lists the titles and the login. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/voltar` ends that, `/casos/preparado` makes the files being prepared ready. `/casos/devagar` makes every link take 10 s, so that there is time to pick a quality while a title opens, and `/casos/depressa` ends that. `fixture.log` says which file each play opened.
 
-| Title            | Files                                                                          |
-| ---------------- | ------------------------------------------------------------------------------ |
-| O Farol de Areia | 1080p plays; the only 720p takes 10 s to open                                  |
-| Maré Baixa       | 1080p takes 10 s to open; 720p opens at once                                   |
-| Cidade de Vidro  | 1080p plays; the 720p is being prepared                                        |
-| As Horas Lentas  | 1080p plays; of the two 720p, one is refused and one is gone                   |
-| Sal e Ferrugem   | 1080p comes little by little, for a connection lost while it plays; 720p plays |
-| any other        | 1080p and 720p that play                                                       |
+| Title              | Files                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| O Farol de Areia   | 1080p plays; the only 720p takes 10 s to open                                            |
+| Maré Baixa         | 1080p takes 10 s to open; 720p opens at once                                             |
+| Cidade de Vidro    | 1080p plays; the 720p is being prepared                                                  |
+| As Horas Lentas    | 1080p plays; of the two 720p, one is refused and one is gone, and only the 1080p is left |
+| Curta da Madrugada | the same, with a 480p left                                                               |
+| Sal e Ferrugem     | 1080p comes little by little, for a connection lost while it plays; 720p plays           |
+| any other          | 1080p and 720p that play                                                                 |
 
 ## Which clip plays
 
-720p and 1080p look the same, and `/fixture-96.webm` and `/fixture.webm` carry the 1080p picture here. `http://127.0.0.1:<Google port>/casos/pedidos` has each request of a clip: the time in UTC, the title, the quality, the size of the picture, the bytes asked for, and whether it was sent. `Select-String '^fixture: clip' fixture.log` has the same. The title is the last one that the address was given for, so it is right while one device plays one title. The quality and the size are always right.
+720p and 1080p are the same gray, and 480p is brown. `/fixture-96.webm` and `/fixture.webm` carry the 1080p picture here, and `/fixture-wide-2160.webm` the 480p. `http://127.0.0.1:<Google port>/casos/pedidos` has each request of a clip: the time in UTC, the title, the quality, the size of the picture, the bytes asked for, and whether it was sent. `Select-String '^fixture: clip' fixture.log` has the same. The title is the last one that the address was given for, so it is right while one device plays one title. The quality and the size are always right.
 
-`node\node.exe check\as-device.mjs 127.0.0.1 5182 5181` asks for all of them as the app does, when the ports are the default ones. It stands for the device only by asking the server, and by following each address it gets. After each quality it asks for, it checks the record above: no clip of another size. What the app itself does with an answer is only proven on the device.
+`node\node.exe check\as-device.mjs 127.0.0.1 5182 5181` asks for all of them as the app does, when the ports are the default ones. It stands for the device only by asking the server, and by following the addresses it gets. After each quality it asks for, the record may hold only clips that may play: the quality picked, then the next one down, and a higher one only once none of those is left, within the ceiling of Ajustes. Over a film that plays, it uses the product's own rule, `takesOver` in `packages/finder/player-pick.ts`, to say whether the film stays. What the app itself does with an answer is only proven on the device.
 
 ## Stop
 
