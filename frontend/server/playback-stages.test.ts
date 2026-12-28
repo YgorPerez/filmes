@@ -230,17 +230,31 @@ test('a file that cannot be opened does not fail the play', () => {
   expect(warned).toHaveBeenCalledOnce()
 })
 
-const conversion = { mode: 'cast', ended: 'answered', ms: 3000, waiting: false }
+const conversion = {
+  mode: 'cast',
+  ended: 'answered',
+  ms: 3000,
+  wait: 20,
+  waiting: false,
+}
 
 test('a conversion is counted by how it ended, in the band of its time (#4758)', () => {
   onTestFinished(closeServerStages)
   for (const ms of [0, 2000, 2001, 8000, 8001, 12_000, 16_000, 16_001, 25_000])
     expect(recordConversion({ conversion: { ...conversion, ms } })).toBe(true)
-  const silent = { mode: 'browser', ended: 'silent', ms: 20_004, waiting: true }
-  expect(recordConversion({ conversion: silent })).toBe(true)
-  const answered = { mode: 'cast', copy: 'none', ended: 'answered' }
+  const silent = { ...conversion, mode: 'browser', ended: 'silent' }
+  for (const [ms, wait] of [
+    [20_004, 20],
+    [8005, 8],
+  ])
+    expect(
+      recordConversion({ conversion: { ...silent, ms, wait, waiting: true } }),
+    ).toBe(true)
+  const answered = { mode: 'cast', copy: 'none', wait: 20, ended: 'answered' }
+  const gaveUp = { mode: 'browser', copy: 'waiting', ended: 'silent', count: 1 }
   expect(serverStages().report().conversions).toEqual([
-    { mode: 'browser', copy: 'waiting', ended: 'silent', upTo: 20, count: 1 },
+    { ...gaveUp, wait: 8, upTo: 8 },
+    { ...gaveUp, wait: 20, upTo: 20 },
     { ...answered, upTo: 2, count: 2 },
     { ...answered, upTo: 4, count: 1 },
     { ...answered, upTo: 8, count: 1 },
@@ -269,6 +283,7 @@ test('conversions are kept 90 days, and nothing but the fixed words and the band
     { ms: -1 },
     { ms: film },
     { waiting: release },
+    { wait: 9 },
   ])
     expect(recordConversion({ conversion: { ...conversion, ...wrong } })).toBe(
       false,

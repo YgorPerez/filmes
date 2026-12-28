@@ -16,6 +16,8 @@ export type TvConversion = {
   ended: (typeof CONVERSION_ENDS)[number]
   /** From the first request to its first film, or to its end. */
   ms: number
+  /** The seconds it was given: fewer after a file that gave nothing (#4173). */
+  wait: number
   /** Whether the converter could already give another copy, in the same voice. */
   waiting: boolean
 }

@@ -556,7 +556,7 @@ test('a silent conversion is counted once, and the next file plays all the same 
   const { link } = await baseline(true, 'stalled')
   await advance(27_000)
   expect(conversions).toEqual([
-    { mode: 'cast', ended: 'silent', ms: 20_000, waiting: false },
+    { mode: 'cast', ended: 'silent', ms: 20_000, wait: 20, waiting: false },
   ])
   expect(link.state().frame).toMatchObject({ playing: true })
 })

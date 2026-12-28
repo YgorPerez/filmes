@@ -68,10 +68,11 @@ const SCHEMA = `
     day TEXT NOT NULL,
     mode TEXT NOT NULL,
     copy TEXT NOT NULL,
+    wait INTEGER NOT NULL,
     ended TEXT NOT NULL,
     up_to INTEGER NOT NULL,
     count INTEGER NOT NULL,
-    PRIMARY KEY (day, mode, copy, ended, up_to)
+    PRIMARY KEY (day, mode, copy, wait, ended, up_to)
   ) STRICT, WITHOUT ROWID`
 
 /** One automatic resume on a TV, in the words of `resume-counts.ts`: how the
@@ -79,9 +80,15 @@ const SCHEMA = `
  * one that opened had. */
 type Resume = { mode: string; first: string; reason: string; opened: string }
 type Copies = { mode: string; status: string }
-/** One conversion on a TV, in the words of `conversion-counts.ts`: its time is
- * kept as a band, `upTo` so many seconds. */
-type Conversion = { mode: string; copy: string; ended: string; upTo: number }
+/** One conversion on a TV, in the words of `conversion-counts.ts`: `wait`, the
+ * seconds it was given, and its time as a band, `upTo` so many. */
+type Conversion = {
+  mode: string
+  copy: string
+  wait: number
+  ended: string
+  upTo: number
+}
 
 type Counted = Labels & {
   stage: string
@@ -204,15 +211,16 @@ export function playbackStages(
       for (const status of statuses) addCopy.run(day, mode, status)
     })
   }
-  function recordConversion({ mode, copy, ended, upTo }: Conversion) {
+  function recordConversion(said: Conversion) {
+    const { mode, copy, wait, ended, upTo } = said
     together(() => {
       db.prepare('DELETE FROM conversion_counts WHERE day <= ?').run(
         dayOf(now() - KEPT_DAYS * DAY),
       )
       db.prepare(
-        `INSERT INTO conversion_counts VALUES (?, ?, ?, ?, ?, 1)
+        `INSERT INTO conversion_counts VALUES (?, ?, ?, ?, ?, ?, 1)
          ON CONFLICT DO UPDATE SET count = count + 1`,
-      ).run(dayOf(now()), mode, copy, ended, upTo)
+      ).run(dayOf(now()), mode, copy, wait, ended, upTo)
     })
   }
   /** The plays and each stage's median between two UTC days, both included. */
@@ -241,9 +249,9 @@ export function playbackStages(
       .all(from, to) as (Copies & { count: number })[]
     const conversions = db
       .prepare(
-        `SELECT mode, copy, ended, up_to AS upTo, SUM(count) AS count
+        `SELECT mode, copy, wait, ended, up_to AS upTo, SUM(count) AS count
          FROM conversion_counts WHERE day BETWEEN ? AND ?
-         GROUP BY mode, copy, ended, up_to`,
+         GROUP BY mode, copy, wait, ended, up_to`,
       )
       .all(from, to) as (Conversion & { count: number })[]
     return { plays: playsOf(stages), stages, resumes, copies, conversions }

@@ -382,6 +382,7 @@ test('a Chromecast has its conversions counted, and only by the fixed words (#47
     mode: 'cast',
     ended: 'answered',
     ms: 9000,
+    wait: 20,
     waiting: true,
   }
   const says = async (more: object) =>
@@ -393,7 +394,14 @@ test('a Chromecast has its conversions counted, and only by the fixed words (#47
   expect(await says({})).toBe(204)
   expect(await says({ ended: 'Film.mkv' })).toBe(400)
   expect(serverStages().report().conversions).toEqual([
-    { mode: 'cast', copy: 'waiting', ended: 'answered', upTo: 12, count: 1 },
+    {
+      mode: 'cast',
+      copy: 'waiting',
+      wait: 20,
+      ended: 'answered',
+      upTo: 12,
+      count: 1,
+    },
   ])
 })
 

@@ -8,7 +8,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
-import { titleSources } from './converted-sources'
+import { type Judge, titleSources } from './converted-sources'
 import type { Troubles } from './trouble'
 
 beforeEach(() => {
@@ -264,7 +264,11 @@ test.each([451, 503])(
 )
 
 /** A film from the converter, and what the page counts of it (#4758). */
-async function converting(files: File[], cast = true) {
+async function converting(
+  files: File[],
+  cast = true,
+  judge: Judge = cast ? castPlays : () => 'convert',
+) {
   const counts: object[] = []
   let heard: Parameters<ReturnType<typeof filmOf>>[1] | undefined
   function filmOf() {
@@ -314,17 +318,25 @@ async function converting(files: File[], cast = true) {
       capabilities: cast ? CAST_CAPABILITIES : {},
     },
     async () => filmOf(),
-    cast ? castPlays : () => 'convert',
+    judge,
   )
-  const first = await sources.next()
-  if ('error' in first) throw new Error('Expected a film')
   const lost = vi.fn<() => void>()
   const video = { error: null } as HTMLVideoElement
-  first.film!.start(video, 0, lost)
+  /** Opens the next film, past the files that did not open as they are. */
+  async function opens() {
+    let found = await sources.next()
+    while (!('error' in found) && !found.film) found = await sources.next()
+    if ('error' in found) throw new Error('Expected a film')
+    found.film!.start(video, 0, lost)
+    return found
+  }
+  const first = await opens()
   return {
     counts,
     sources,
     first,
+    opens,
+    again: () => first.film!.start(video, 0, lost),
     lost,
     works: () => heard!.works!(),
     trouble: (...said: Parameters<Troubles>) => heard!.trouble(...said),
@@ -343,7 +355,7 @@ test('a conversion counts the time to its first film, once (#4758)', async () =>
   works()
   first.film!.stop()
   expect(counts).toEqual([
-    { mode: 'cast', ended: 'answered', ms: 9000, waiting: false },
+    { mode: 'cast', ended: 'answered', ms: 9000, wait: 20, waiting: false },
   ])
   const browser = await converting([hevc], false)
   browser.works()
@@ -389,6 +401,16 @@ test('a piece that was not asked for again counts nothing', async () => {
 
 test.each([
   ['the same voice', { ...hevc, download: 'b' }, true],
+  [
+    'one of two voices',
+    { ...hevc, download: 'b', audio: ['pt', 'en'], ambiguousAudio: true },
+    true,
+  ],
+  [
+    'an assumed voice',
+    { ...hevc, download: 'b', ambiguousAudio: true, assumedAudio: true },
+    false,
+  ],
   ['another voice', { ...hevc, download: 'b', audio: ['fr'] }, false],
   ['the same download', hevc, false],
   ['no converted version', { ...hevc, download: undefined }, false],
@@ -403,3 +425,48 @@ test.each([
     expect(counts).toMatchObject([{ waiting }])
   },
 )
+
+test('a file that did not open as it is waits for the converter too', async () => {
+  const file = { ...plain, audio: ['en'] }
+  const files = [
+    { ...file, download: 'a' },
+    { ...file, download: 'b' },
+  ]
+  const { counts, works } = await converting(files, false, () => 'plays')
+  works()
+  expect(counts).toMatchObject([{ waiting: true }])
+})
+
+test('the wait that a conversion had is counted with it', async () => {
+  const { counts, trouble, lose, opens } = await converting([
+    hevc,
+    { ...hevc, download: 'b' },
+  ])
+  trouble('first_byte', { reason: 'no_answer' })
+  lose()
+  await opens()
+  trouble('first_byte', { reason: 'no_answer' })
+  lose()
+  expect(counts).toMatchObject([{ wait: 20 }, { wait: 8 }])
+})
+
+test.each([
+  [19_000, 'left'],
+  [20_000, 'silent'],
+])('a film stopped after %i ms with nothing is %s', async (ms, ended) => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { counts, first } = await converting([hevc])
+  await vi.advanceTimersByTimeAsync(ms)
+  first.film!.stop()
+  expect(counts).toMatchObject([{ ended, ms }])
+})
+
+test('a film started again counts only what it asked for', async () => {
+  const { counts, trouble, lose, again } = await converting([hevc])
+  trouble('first_byte', { reason: 'no_answer' })
+  lose()
+  again()
+  lose()
+  expect(counts).toHaveLength(1)
+})
