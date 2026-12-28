@@ -135,6 +135,37 @@ O ticket [#4693](https://github.com/YgorPerez/filmes/issues/4693) acompanha os m
 - **Menu antes da hidratação,** pela seção acima.
 - **Aparelho físico, GPU e cadência exibida.** Nada aqui os mede.
 
+## #4693: os menus sem as outras telas
+
+Medido em 2026-12-28 num PC mais lento que o das tabelas acima: compare as versões entre si, não com elas. São dez aberturas por linha (as linhas "de novo" têm vinte), alternadas entre a base e a nova. O tempo é a mediana do toque até o menu começar a aparecer.
+
+| Comando                                   | Celular        | Computador, mouse | Computador, teclado | Estado                   |
+| ----------------------------------------- | -------------- | ----------------- | ------------------- | ------------------------ |
+| Menu do cartão, num Início novo           | 2.044 → 851 ms | 469 → 207         | 401 → 166           | parcial                  |
+| Menu do cartão, primeira, depois das abas | 753 → 642      | 153 → 177         | 132 → 154           | aberto                   |
+| Menu do cartão, de novo                   | 316 → 328      | 113 → 113         | 39 → 42             | aberto; teclado atingido |
+| Fechar o menu do cartão                   | 366 → 367      | 131 → 131         | 67 → 69             | aberto; teclado atingido |
+| Menu do perfil, num Início novo           | não há         | 420 → 291         | 417 → 280           | parcial                  |
+| Menu do perfil, primeira, depois das abas | não há         | 237 → 165         | 175 → 153           | parcial                  |
+| Menu do perfil, de novo                   | não há         | 146 → 146         | 78 → 79             | aberto; teclado atingido |
+| Voltar                                    | 383 → 354      | 114 → 109         | 111 → 111           | aberto (#4930)           |
+
+O primeiro menu do cartão depois das abas piorou 22 ms no computador. Na base, a página de Sessões trazia por acaso o arquivo do menu. Depois dessa medição, o ⋯ passou a carregá-lo quando o ponteiro ou o foco chega nele. O medidor aperta no mesmo instante em que chega, então não mostraria esse ganho, e a linha não foi medida de novo.
+
+O pior 1% dos quadros de um menu foi de 338 para 322 ms no celular, de 74 para 76 com o mouse e de 65 para 78 com o teclado, com duas aberturas de cada. É pouco para provar ganho ou perda, e segue longe de 1000/60 ms.
+
+### As causas
+
+- **O menu do cartão trazia telas inteiras.** As peças dele estavam nos mesmos arquivos que as outras telas usam. Agora são arquivos próprios, perto de 34 kB, e o formulário de Nova lista vem depois que o menu abre.
+- **O relatório de quadros lentos trazia 240 kB.** Quem envia um Relatório de falha dividia o arquivo com "Relatar problema". Um celular lento baixava e compilava essas telas, perto de 700 ms da linha principal, enquanto a Pessoa o usava.
+- **O primeiro `toLocaleString` custava 170 ms.** Era a leitura dos números de pt-BR, para escrever as estrelas. Agora a vírgula é posta à mão, com o mesmo texto.
+- **A espera do React.** Ele segura por até 300 ms o que toma o lugar de um `fallback`. Uma folha apertada antes de o arquivo chegar agora espera fora do `Suspense`.
+- **O convite do app impedia o Chrome de guardar o Início.** A consulta do APK respondia `no-store`. Num Chrome com o convite sem resposta, o Voltar não restaurava a página, e com `no-cache` restaura.
+
+### O que falta
+
+O [#4986](https://github.com/YgorPerez/filmes/issues/4986) acompanha as linhas abertas e o menu antes da hidratação, em que o #4693 não mexeu. A cada abertura, o `showModal()` faz o navegador recalcular o estilo da página inteira (932 elementos, 107 ms num trace do celular).
+
 ## Como repetir
 
 Em `frontend/`, com a máquina sem outro trabalho pesado:
