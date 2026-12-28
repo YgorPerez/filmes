@@ -708,11 +708,20 @@ export const bringEntries = Effect.fnUntraced(function* (
     // The account came without an episode that only a file had. The Finder
     // stops showing it, but she removed it nowhere: the agreement stands, and
     // the next combined run sends it to the account.
+    // A Nota alone, on a line or in a list, is no watch.
     const inFiles = episodesOf(list.filter((entry) => entry.via === 'file'))
-    const left = new Set((yield* readHistory(slug)).map((line) => line.episode))
+    const watchedIn = (entries: ReadonlyMap<string, ListedWatch>, id: string) =>
+      entries.has(id) && !entries.get(id)!.ratingOnly
+    const watchedOf = (lines: readonly WatchedEpisode[]) =>
+      lines.filter((line) => !line.ratingOnly).map((line) => line.episode)
+    const left = new Set(watchedOf(yield* readHistory(slug)))
     let dirty = false
-    for (const { episode } of watchedBefore) {
-      if (left.has(episode) || then.has(episode) || !inFiles.has(episode))
+    for (const episode of watchedOf(watchedBefore)) {
+      if (
+        left.has(episode) ||
+        watchedIn(then, episode) ||
+        !watchedIn(inFiles, episode)
+      )
         continue
       const place = 'watched ' + shownEpisode(episode)
       const row = ledger.get(place)

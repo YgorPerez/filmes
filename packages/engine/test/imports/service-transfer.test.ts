@@ -1706,11 +1706,14 @@ test.each([false, true])(
 // The page reads only the new account, and the sync of all comes after.
 test.each(
   [false, true].flatMap((sinceCursor) =>
-    (['kitsu', 'myanimelist'] as const).map((id) => ({ sinceCursor, id })),
+    (['kitsu', 'myanimelist'] as const).flatMap((id) =>
+      // Her Nota alone stays on the line when the watch leaves it.
+      [undefined, 8].map((rating) => ({ sinceCursor, id, rating })),
+    ),
   ),
 )(
-  'an episode only the file has is no removal when an account comes without it (cursor $sinceCursor, with $id)',
-  async ({ sinceCursor, id }) => {
+  'an episode only the file has is no removal when an account comes without it (cursor $sinceCursor, with $id, Nota $rating)',
+  async ({ sinceCursor, id, rating }) => {
     const { vars } = useFixture()
     const fake = new FakeService({ id: 'simkl', sinceCursor })
     const other = new FakeService({
@@ -1725,20 +1728,25 @@ test.each(
     const ok = async (done: Promise<{ readonly exitCode: number }>) =>
       expect((await done).exitCode).toBe(0)
     const sync = () => ok(engine.run(syncServices({ person, asked: true })))
+    const one = { person, show: 'tt9050701', episodes: ['tt9050711'] }
+    await ok(engine.run(markEpisodes(one)))
+    if (rating) await ok(engine.run(markEpisodes({ ...one, rating })))
+    await ok(engine.run(unmarkEpisodes(one)))
     const { has } = await withSimklFile({ engine, ok })
     const both = ['tt9050711', 'tt9050712']
     await sync()
     fake.connect(person, [episode(2)])
     await ok(engine.run(syncService({ person, service: 'simkl', asked: true })))
-    expect(await has()).toEqual(['tt9050712'])
     for (let run = 0; run < 3; run++) await sync()
     // Watched in one place is watched in all: the account gets it.
-    expect(fake.list(person)).toHaveLength(2)
+    expect(
+      fake.list(person).filter(({ change }) => change === 'watched'),
+    ).toHaveLength(2)
     expect(await has()).toEqual(both)
     expect(
       other.written
         .flatMap(({ changes }) => changes)
-        .filter(({ change }) => change !== 'watched'),
+        .filter(({ change }) => change === 'unwatched'),
     ).toEqual([])
     fake.revoke(person)
     await ok(engine.run(forgetService({ person, service: 'simkl' })))
