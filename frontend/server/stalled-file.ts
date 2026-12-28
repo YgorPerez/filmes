@@ -33,6 +33,7 @@ export async function unlessStalled<A>(
     file,
     givesWay,
     keeps,
+    stays,
   }: {
     ends: number
     client: DebridClient
@@ -40,6 +41,8 @@ export async function unlessStalled<A>(
     file: string
     givesWay: () => boolean
     keeps?: (late: { opens: Promise<A>; stop: () => void }) => void
+    /** It took its share, and nothing may play in its place. */
+    stays?: () => void
   },
   open: (signal: AbortSignal) => Promise<A>,
 ) {
@@ -49,7 +52,8 @@ export async function unlessStalled<A>(
   const over = Promise.withResolvers<never>()
   const opens = open(AbortSignal.any([work, stall.signal]))
   const timer = setTimeout(() => {
-    if (work.aborted || !givesWay()) return
+    if (work.aborted) return
+    if (!givesWay()) return stays?.()
     const error = stalledWith(client, file)
     over.reject(error)
     const stop = () => stall.abort(error)

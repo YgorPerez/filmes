@@ -341,10 +341,14 @@ type Opening = {
   turn: PlayTurn
   /** What the tracks reveal about language and compatibility. */
   languages: FileTrackChecks<Candidate, OpenedThrough>
+  /** The files that may play, best first. */
+  compatible: readonly Candidate[]
   /** The files that took their share of the time (#4673). */
   stalled: Set<Candidate>
   /** Those of them that still open, beside the next one. */
   late: LateFiles<Candidate, OpenedThrough>
+  /** One in another language, held back until those in hers had all their time. */
+  spare?: { file: Candidate; opens: Promise<OpenedThrough> }
   /** Whether it is the file she pressed Play on. */
   covers: (file: Candidate) => boolean
   lists: ListTime
@@ -581,6 +585,11 @@ const throughShares = <A>(
               !fetches &&
               (otherKey() || givesWay(selected, rest(), opening, answered)),
             keeps: keeps && ((late) => keeps(late, one)),
+            stays: () => {
+              // The list of the account has its own time.
+              if (keeps && !opening.lists.reading(client.account))
+                holdBack(selected, opening)
+            },
           },
           (signal) => unlessRefused(client, selected, () => open(one, signal)),
         ),
@@ -678,6 +687,41 @@ async function untilOver<A>(signal: AbortSignal, work: Promise<A>) {
   }
 }
 
+/** Opens the first file that is ready in another language, once the one in hers took
+ * its share and no other of hers may play: it is not begun when the time is over, and
+ * plays only then (#4669). Never one that the account does not have, in the place of
+ * what she picked, or before anybody asked. */
+function holdBack(slow: Candidate, opening: Opening) {
+  const { options, waysOf } = opening
+  const picks = options.manual || options.pickedFile || picksQuality(options)
+  if (opening.spare || picks || options.ahead) return
+  const file = opening.compatible
+    .slice(opening.compatible.indexOf(slow) + 1)
+    .find((other) => viaDebrid(other) && waysOf(other).now[0]?.id !== undefined)
+  if (!file) return
+  const attempted = new Set(options.links)
+  const ways = {
+    now: waysOf(file).now.filter(({ id }) => id !== undefined),
+    later: async () => [],
+  }
+  const opens = openThrough(
+    file,
+    { ways, rest: () => [] },
+    opening,
+    async ({ client, id }, until) => {
+      const held = await inspectHeld(client, file, id, until)
+      const ready = await heldForPlay(held, id)
+      return ready
+        ? openReady(client, until, ready, attempted)
+        : fail('no_source')
+    },
+  )
+  opens.catch((error: unknown) =>
+    console.warn('Finder resolver held back', whyUnopened(error)),
+  )
+  opening.spare = { file, opens }
+}
+
 /** What was opened of the file, once its tracks are what the play may have. */
 async function readied(
   selected: Candidate,
@@ -703,9 +747,10 @@ async function openThrough(
   opening: Opening,
   open: (way: Way, signal: AbortSignal) => ReturnType<typeof openReady>,
 ): Promise<OpenedThrough> {
-  const { signal, languages } = opening
+  const { signal, languages, spare } = opening
   const before = languages.opened(selected)
   if (before) return before
+  if (spare?.file === selected) return spare.opens
   const passed = languages.passes(selected)
   if (passed) throw languages.leave(selected, passed)
   const limit = languages.limitOf(selected)
@@ -2097,15 +2142,28 @@ const isAskedFor = (
 async function openedFirst(
   opening: Opening,
   work: Promise<OpenedRanked | Advanced>,
-  compatible: readonly Candidate[],
 ): Promise<OpenedRanked | Advanced> {
   const { late, stalled } = opening
-  const opened = await late.beside(work, (slow, it) =>
-    goesBefore(slow, it, opening, compatible),
-  )
+  const opened = await late
+    .beside(work, (slow, it) => goesBefore(slow, it, opening))
+    .catch((error: unknown) => inPlace(opening, error))
+  if ('advance' in opened && opened.advance.slow)
+    return inPlace(opening).catch(() => opened)
   if (!('client' in opened) || 'rejected' in opened) return opened
   // The slow one plays after all.
   stalled.delete(opened.selected)
+  return playedNow(opened, stalled)
+}
+
+/** The file held back, once the time of hers is over; else what the request ends with. */
+async function inPlace(
+  { spare, stalled }: Opening,
+  error?: unknown,
+): Promise<OpenedRanked> {
+  // The debrid downloads hers: it is waited for.
+  const waits = reason(error) === 'preparing'
+  const opened = waits ? undefined : await spare?.opens.catch(() => undefined)
+  if (!opened) throw error
   return playedNow(opened, stalled)
 }
 
@@ -2115,8 +2173,7 @@ async function openedFirst(
 function goesBefore(
   slow: Candidate,
   it: OpenedRanked | Advanced | undefined,
-  { languages, stalled, options }: Opening,
-  compatible: readonly Candidate[],
+  { languages, stalled, options, compatible }: Opening,
 ) {
   if (!it) return true
   if (!('advance' in it)) {
@@ -2177,6 +2234,7 @@ async function resolveThrough(
     end ? AbortSignal.any([end, late.over]) : late.over
   const opening: Opening = {
     late,
+    compatible,
     waysOf,
     signal: until(signal),
     ends,
@@ -2194,7 +2252,6 @@ async function resolveThrough(
     options.readyDebrid
       ? openBeside(opening, first)
       : openInLanguage(media, opening, compatible),
-    compatible,
   ).catch((error: unknown) => {
     if (fileFailed(error)) tellStalled(opening, options)
     throw error
