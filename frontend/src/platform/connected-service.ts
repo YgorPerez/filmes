@@ -247,7 +247,8 @@ class ServiceStore {
     return lease
   }
 
-  /** The end of her grant; only by `lease`, when there is one. */
+  /** The end of her grant; only by `lease`, when there is one, and it fails
+   * when that one is over with her still connected. */
   private drop(identity: ServiceIdentity, lease?: string) {
     const { person, email } = identity
     const { service } = this.provider
@@ -268,6 +269,18 @@ class ServiceStore {
         db.prepare(
           'DELETE FROM service_syncs WHERE service = ? AND person = ? AND lease = ?',
         ).run(service, person, lease)
+      // Another run took the connection, and she still has it. One that another
+      // press of hers ended is over all the same.
+      if (
+        !dropped &&
+        lease !== undefined &&
+        db
+          .prepare(
+            `SELECT 1 FROM ${this.grants} WHERE service = ? AND person = ? AND identity_hash = ?`,
+          )
+          .get(service, person, tokenHash(email))
+      )
+        throw new Error('another run took the connection')
       return dropped
     })
     return row?.tokens instanceof Uint8Array
@@ -819,13 +832,14 @@ export class ConnectedService {
     const page = servicePath(service)
     const url = new URL(request.url)
     if (!visitor) return seeOther(page)
+    const leaves = url.pathname === disconnectPath(service)
     try {
       if (url.pathname === callbackPath(service) && request.method === 'GET')
         return await this.complete(url, visitor)
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
-      if (url.pathname === disconnectPath(service)) {
+      if (leaves) {
         const forgotten = await this.disconnect(visitor, forget)
         return seeOther(
           forgotten ? page : servicePath(service, { erro: 'apagar' }),
@@ -836,8 +850,11 @@ export class ConnectedService {
         return seeOther(servicePath(service, { erro: 'consentimento' }))
       return seeOther(this.begin(visitor))
     } catch (error) {
-      console.warn(`${name} connection failed: ${failureOf(error)}`)
-      return this.failed()
+      const what = leaves ? 'disconnect' : 'connection'
+      console.warn(`${name} ${what} failed: ${failureOf(error)}`)
+      return leaves
+        ? seeOther(servicePath(service, { erro: 'falha' }))
+        : this.failed()
     }
   }
 

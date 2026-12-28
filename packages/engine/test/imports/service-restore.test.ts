@@ -67,6 +67,23 @@ test('Restaurar counts the service files it skips and makes the restored watches
   ])
 })
 
+test('her export leaves out only the mark of a sync, whatever her name ends in', async () => {
+  const f = useFixture()
+  const { account, person, as } = await signUp(f, 'ana', 'Ana Sync')
+  expect(person).toMatch(/-sync$/)
+  const hers = [
+    `connected-services/${person}/simkl.json`,
+    `unmatched/${person}.json`,
+    `show-states/${person}.json`,
+  ]
+  const mark = `connected-services/${person}/simkl-sync.json`
+  for (const file of [...hers, mark]) f.docs.write(file, '[]')
+  const { content } = await f.ok(exportMyData({ account }), {}, as)
+  const files = [...unzipStored(content).keys()]
+  expect(files).toEqual(expect.arrayContaining(hers))
+  expect(files).not.toContain(mark)
+})
+
 test.skipIf(!onSqlite)(
   'the record of what went to Trakt is in her export, no restore takes it, and it goes with her Conta',
   async () => {

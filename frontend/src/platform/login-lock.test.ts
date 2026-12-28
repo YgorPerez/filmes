@@ -193,6 +193,38 @@ test('a sync that saves stops nobody, and what a crash leaves is settled', async
   warned.mockRestore()
   expect(logins()).toBe(steps * 2 + 2)
 
+  // Another run gets the connection while her data goes: she is still connected,
+  // and is told so.
+  await connect()
+  const lost = vi
+    .spyOn(ConnectedService.prototype, 'disconnect')
+    .mockImplementationOnce(function (this: ConnectedService, who, forget) {
+      return disconnect.call(this, who, async () => {
+        const forgotten = await forget!()
+        takenOver()
+        return forgotten
+      })
+    })
+  const told = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(await post('/simkl/desconectar')).toBe(
+    '/servicos?servico=simkl&erro=falha',
+  )
+  expect(told.mock.calls).toEqual([
+    ['Simkl disconnect failed: another run took the connection'],
+  ])
+  expect(await view('simkl')).toMatchObject({ connected: true })
+  leaseEnds()
+  // Two presses at once end it, and neither says that it did not.
+  lost.mockImplementationOnce(function (this: ConnectedService, who, forget) {
+    return disconnect.call(this, who, async () => {
+      expect(await post('/simkl/desconectar')).toBe('/servicos?servico=simkl')
+      return forget!()
+    })
+  })
+  await leaves()
+  lost.mockRestore()
+  told.mockRestore()
+
   // It ended before her data was written: nothing of it is there, and the next
   // sync reads the whole list.
   spy = onStage(died)
@@ -299,8 +331,11 @@ test('a sync that saves stops nobody, and what a crash leaves is settled', async
       leaseEnds()
       // Past the hour in which nothing goes twice.
       vi.setSystemTime(Date.now() + 2 * 3_600_000)
-      for (let run = 0; run < 3; run++)
+      for (let run = 0; run < 3; run++) {
         await post('/servicos/sincronizar', { servico: 'trakt' })
+        // Nor in the hour from the first record the Finder keeps of it.
+        vi.setSystemTime(Date.now() + 2 * 3_600_000)
+      }
       expect([ends, at, trakt.of('tt9000103').length]).toEqual([ends, at, 1])
       expect(recordOf('trakt')).toMatchObject({ staged: null })
       expect(reached).toBeGreaterThanOrEqual(at)
