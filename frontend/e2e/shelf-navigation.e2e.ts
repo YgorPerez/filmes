@@ -5,12 +5,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { personRate } from '@filmes/engine'
-import {
-  chromium,
-  type CDPSession,
-  type Locator,
-  type Page,
-} from '@playwright/test'
+import { chromium, type Locator, type Page } from '@playwright/test'
 import { readTrace } from '../scripts/command-timing'
 import { shelfAnswer, type Wanted } from '../scripts/shelf-timing'
 import {
@@ -21,6 +16,7 @@ import {
   press,
   readiness,
   slowDown,
+  swipe,
   type Input,
 } from './command-launch'
 import { compressedSite } from './compressed-site'
@@ -113,24 +109,6 @@ const traced = process.env.E2E_SHELF_TRACE === '1'
 /** Between the presses of a burst. */
 const BURST_MS = 120
 const NEVER_MS = 4000
-
-/** One finger's drag, `by` px in 12 moves, let go still moving. */
-async function swipe(
-  cdp: CDPSession,
-  from: { x: number; y: number },
-  by: { x: number; y: number },
-) {
-  const touch = (type: string, touchPoints: object[]) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never)
-  await touch('touchStart', [from])
-  for (let step = 1; step <= 12; step++) {
-    await sleep(16)
-    await touch('touchMove', [
-      { x: from.x + (by.x * step) / 12, y: from.y + (by.y * step) / 12 },
-    ])
-  }
-  await touch('touchEnd', [])
-}
 
 test(
   'the time of a command on a shelf',

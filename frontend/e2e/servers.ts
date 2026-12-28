@@ -18,6 +18,7 @@ import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
+import { lengthenCatalog } from './long-catalog.ts'
 import { recordPosters } from './shelf-posters.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
@@ -93,7 +94,11 @@ export const FIXTURE_READ = '.fixture-read'
 const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
 /** The timings that ask whose picture each card shows (`shelf-posters.ts`). */
-const OWN_POSTERS = new Set(['shelf-navigation', 'search-results'])
+const OWN_POSTERS = new Set([
+  'shelf-navigation',
+  'search-results',
+  'long-lists',
+])
 
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
@@ -103,8 +108,10 @@ const PREPARE = new Map<string, (copy: Copy) => void>([
     (name) =>
       [
         name,
-        ({ database, config }: Copy) =>
-          recordPosters(database, join(config, '../recordings')),
+        ({ database, config }: Copy) => {
+          if (name === 'long-lists') lengthenCatalog(database)
+          recordPosters(database, join(config, '../recordings'))
+        },
       ] as const,
   ),
 ])

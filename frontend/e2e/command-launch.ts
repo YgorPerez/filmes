@@ -77,6 +77,25 @@ export async function press(
   return page.mouse.up()
 }
 
+/** One finger's drag, `by` px in `moves`, let go still moving. */
+export async function swipe(
+  cdp: CDPSession,
+  from: { x: number; y: number },
+  by: { x: number; y: number },
+  moves = 12,
+) {
+  const touch = (type: string, touchPoints: object[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never)
+  await touch('touchStart', [from])
+  for (let step = 1; step <= moves; step++) {
+    await sleep(16)
+    await touch('touchMove', [
+      { x: from.x + (by.x * step) / moves, y: from.y + (by.y * step) / moves },
+    ])
+  }
+  await touch('touchEnd', [])
+}
+
 /** When the page could be used and when everything in its window was there,
  * from the start of its load. */
 export const readiness = (page: Page) =>
