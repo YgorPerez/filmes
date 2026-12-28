@@ -2417,7 +2417,7 @@ const makingAhead = new Map<
  * would refuse the one she goes in with. `asker` is whose choice it is. */
 function prepareGroupHome(
   engine: Engine,
-  access: GroupAccess,
+  access: BrowserAccess | string,
   asker: string,
   { attendees, chooser }: NonNullable<ReturnType<typeof askedAhead>>,
 ) {
@@ -5886,7 +5886,8 @@ async function prepareProfiles(request: Request) {
   const { access, primary, hash } = entry
   entry.ahead = groupKey(attendees, chooser)
   // Another choice drops the PINs of this one: they are due again for it.
-  const proofs = primary === attendees.join(',') ? access.proofs : new Map()
+  const proofs =
+    primary === attendees.join(',') ? access.proofs : new Map<string, string>()
   return prepareGroupHome(appEngine(), { ...access, proofs }, hash, home)
 }
 
