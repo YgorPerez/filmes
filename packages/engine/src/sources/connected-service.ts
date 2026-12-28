@@ -254,6 +254,10 @@ export interface ServiceWritten {
   /** What else stayed there, in an undo, of changes that were made: a date the
    * service does not empty. */
   readonly stayed?: number
+  /** The Notas of an undo: what each title whose score it wrote has now, by the
+   * service's own number, null for none. The agreement takes them as they are,
+   * or the next read would take one for an edit of hers. */
+  readonly notas?: ReadonlyMap<string, number | null>
   /** She has one of them there that no read told of, as one that was adult by
    * then: the next read has to be of her whole list. */
   readonly untold?: true

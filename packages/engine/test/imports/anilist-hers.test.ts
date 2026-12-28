@@ -252,6 +252,27 @@ test('one she took out leaves, but not while AniList does not answer of it', asy
   expect(await history()).toHaveLength(3)
 })
 
+test('a title no question gets an answer about stops nothing else', async () => {
+  const { site, sync, history, seen, summary, mark, undo } =
+    await aniListScene(useAnime())
+  site.put(SECOND, { progress: 3 })
+  site.put(THIRD[1], { progress: 2 })
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1 })
+  await sync(2)
+  // One is hidden and breaks every question that names it; she took out the other.
+  site.hides.add(SPIRITED_THERE)
+  site.breaks.add(SPIRITED_THERE)
+  site.remove(THIRD[1])
+  await mark([titan(2, 4)])
+  await sync(2)
+  expect(await history()).toHaveLength(4)
+  expect(await seen(SPIRITED)).toBe(true)
+  expect(site.of(SECOND)?.progress).toBe(4)
+  expect(await summary()).toMatchObject({ stopped: null })
+  expect(await undo()).toMatchObject({ status: 'undone' })
+  expect(site.of(SECOND)?.progress).toBe(3)
+}, 20_000)
+
 // As they meet
 
 test('the Nota she has here stays as they meet, and hers there comes back with the undo', async () => {

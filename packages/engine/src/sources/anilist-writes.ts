@@ -47,6 +47,8 @@ interface Written {
   readonly leftOut: readonly ServiceChange[]
   /** What stays there of changes that are done all the same. */
   readonly stayed?: number
+  /** An undo that nobody answered had put her score back already. */
+  readonly isScored?: true
 }
 
 type FuzzyDay = {
@@ -506,11 +508,29 @@ export function mediaWrite(
  * Otherwise all of it stays, and is counted as left. Her score is apart from
  * the rest, both ways. */
 export function mediaTakeBack(
-  { media, entry }: Current,
+  current: Current,
   changes: readonly ServiceChange[],
   noted: Before | undefined,
   time: number,
 ): Written {
+  const { media, entry } = current
+  if (
+    noted?.asked &&
+    noted.raw &&
+    entry?.id === noted.id &&
+    entry?.score === noted.raw.from
+  ) {
+    const { raw: _raw, asked: _asked, ...rest } = noted
+    const others = changes.filter(
+      ({ change }) => change !== 'rated' && change !== 'unrated',
+    )
+    return {
+      ...(others.length > 0
+        ? mediaTakeBack(current, others, rest, time)
+        : { write: null, before: null, leftOut: [] }),
+      isScored: true,
+    }
+  }
   const known = ofEntry(noted, entry)
   const stays: Written = { write: null, before: null, leftOut: changes }
   const removal = changes.some(isRemoval)

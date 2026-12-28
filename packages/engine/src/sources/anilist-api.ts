@@ -32,6 +32,8 @@ export interface Answer {
 export type Ask = (
   query: string,
   variables?: Readonly<Record<string, unknown>>,
+  /** How many times it is asked while AniList answers with an error of its own. */
+  most?: number,
 ) => Effect.Effect<Answer, SourceFailure | AccessEnded>
 
 interface Answered extends Answer {
@@ -139,7 +141,7 @@ export const asker = (
   person: string,
   lease: string | undefined,
 ): Ask => {
-  return (query, variables = {}) =>
+  return (query, variables = {}, most = RETRIES) =>
     Effect.gen(function* () {
       const body = JSON.stringify({ query, variables })
       let refused: string | undefined
@@ -195,7 +197,7 @@ export const asker = (
             retryAfter: seconds,
           })
         }
-        if (status >= 500 && tries < RETRIES) {
+        if (status >= 500 && tries < most) {
           yield* Effect.sleep(Duration.times(DOWN, 2 ** (tries - 1)))
           continue
         }

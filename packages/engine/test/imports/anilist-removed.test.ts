@@ -322,6 +322,18 @@ test.each<[string, (site: AniListSite) => void]>([
   ['refuses the entry', (site) => (site.emptyDays = 'refused')],
   ['refuses the whole request', (site) => (site.emptyDays = 'bad')],
   ['leaves the day there', (site) => (site.emptyDays = 'ignored')],
+  [
+    'answers the entry with a 400 of no rule',
+    (site) => (site.emptyDays = { status: 400 }),
+  ],
+  [
+    'answers the entry with a 500',
+    (site) => (site.emptyDays = { status: 500 }),
+  ],
+  [
+    'answers the whole request with a 500',
+    (site) => (site.emptyDays = { status: 500, whole: true }),
+  ],
 ])('a day AniList does not empty holds nothing back: it %s', async (_, set) => {
   const { site, sync, run, mark, undo, summary, sent } =
     await aniListScene(useAnime())

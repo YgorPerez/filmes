@@ -64,6 +64,9 @@ const Before = Schema.Struct({
    * there again. One with notes, rewatches or lists of hers never goes
    * (`mediaWrite`). */
   removed: Schema.optionalKey(Removed),
+  /** An undo has asked for her score again, and nobody has answered: `raw.from`
+   * there is what that one put back. */
+  asked: Schema.optionalKey(Schema.Literal(true)),
   time: Schema.Finite,
 })
 export type Before = typeof Before.Type

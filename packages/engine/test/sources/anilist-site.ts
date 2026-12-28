@@ -46,6 +46,8 @@ export interface AniEntry {
   repeat: number
   notes: string | null
   customLists: string[]
+  /** By her own categories: 0 for one she gave none. */
+  advancedScores: Record<string, number>
   private: boolean
   hiddenFromStatusLists: boolean
   startedAt: AniDay
@@ -181,9 +183,17 @@ export class AniListSite {
   readonly hides = new Set<number>()
   /** The titles whose mutation it refuses. */
   readonly refuses = new Set<number>()
+  /** The titles no question can name without an error. */
+  readonly breaks = new Set<number>()
   /** What it does with a write that empties a date: empties it; refuses that
-   * entry, or the whole request; or takes the rest and leaves the day. */
-  emptyDays: 'emptied' | 'refused' | 'bad' | 'ignored' = 'emptied'
+   * entry, by its rules or with another error of its own, or the whole request;
+   * or takes the rest and leaves the day. */
+  emptyDays:
+    | 'emptied'
+    | 'refused'
+    | 'bad'
+    | 'ignored'
+    | { readonly status: number; readonly whole?: true } = 'emptied'
   private lastId = 70_000
   private clock = Date.parse('2026-11-01T10:00:00Z') / 1000
 
@@ -237,6 +247,7 @@ export class AniListSite {
       repeat: 0,
       notes: null,
       customLists: [],
+      advancedScores: { Story: 0 },
       private: false,
       hiddenFromStatusLists: false,
       startedAt: NO_DAY,
@@ -419,6 +430,21 @@ export class AniListSite {
     const empties = ({ args }: Field) => Object.entries(args).some(isNoDay)
     if (this.emptyDays === 'bad' && fields.some(empties))
       return aniError(400, 'invalid value')
+    const { emptyDays } = this
+    if (
+      typeof emptyDays === 'object' &&
+      emptyDays.whole &&
+      fields.some(empties)
+    )
+      return aniError(emptyDays.status, 'no', { path: ['m0'] })
+    if (
+      fields.some(({ fields: inner }) =>
+        inner.some(({ args }) =>
+          [args.id_in].flat().some((id) => this.breaks.has(Number(id))),
+        ),
+      )
+    )
+      return aniError(400, 'no')
     const errors: object[] = []
     const data = Object.fromEntries(
       fields.map((one): [string, unknown] => {
@@ -439,6 +465,8 @@ export class AniListSite {
               (this.emptyDays === 'refused' && empties(one)))
           )
             return fail(400, 'validation', { validation: { mediaId: ['no'] } })
+          if (typeof emptyDays === 'object' && empties(one))
+            return fail(emptyDays.status, 'no')
         }
         return [alias, pick(this.run(one), one.fields)]
       }),

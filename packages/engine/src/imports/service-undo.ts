@@ -888,13 +888,29 @@ function stepOf(
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: NO_STEP }
+  /** Hers by value may be another one by the service's own record, which has
+   * the last word on her score (`LiveService.takeBack`). */
+  const asked = judged.map(([one, is]) =>
+    service.takeBack && one.field === 'rated' && is === 'done'
+      ? ([one, 'revert'] as const)
+      : ([one, is] as const),
+  )
   const { changes, back } = service.oneEntry
-    ? entry(judged, read, service)
+    ? entry(asked, read, service)
     : { changes: pieces(judged, read, service), back: null }
+  const done = new Set(
+    judged.flatMap(([one, is]) => (is === 'done' ? [one.place] : [])),
+  )
   return {
     waits: false,
     step: {
-      changes,
+      // Refused, one that was there already is no less undone.
+      changes: new Map(
+        [...changes].map(([change, places]) => [
+          change,
+          places.filter((place) => !done.has(place)),
+        ]),
+      ),
       sent: judged.map(([one, is]) => ({
         one,
         undone:
@@ -1161,7 +1177,12 @@ export const continueUndo = Effect.fnUntraced(function* (
           )
         : { leftOut: [] }
     if (answer === null || answer === ACCESS_REVOKED) return ended(false)
-    const { stayed: also = 0 } = answer
+    const { stayed: also = 0, notas } = answer
+    /** The Nota that the title has there now, when the undo wrote one. */
+    const notaOf = ({ field, title }: Sent) =>
+      field === 'rated'
+        ? notas?.get(title.ids[service.numbers[0]!] ?? '')
+        : undefined
     const refused = new Set(
       answer.leftOut.flatMap((one) => changes.get(one) ?? []),
     )
@@ -1176,9 +1197,13 @@ export const continueUndo = Effect.fnUntraced(function* (
       oneWrite(commit, () =>
         Effect.gen(function* () {
           const ledger = yield* agreements(slug)
-          for (const { one, back } of undone) {
+          for (const step of sent) {
+            const { one } = step
+            const nota = notaOf(one)
             const row = ledger.get(one.place)
-            if (!row) continue
+            if (!row || (nota === undefined && !undone.includes(step))) continue
+            const back =
+              nota === undefined ? step.back : { ...step.back, value: nota }
             ledger.set(one.place, {
               ...settled(row, id),
               ...(read && {

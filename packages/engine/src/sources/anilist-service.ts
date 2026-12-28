@@ -62,6 +62,10 @@ const MOST_CHUNKS = 100
 const MOST_PASSES = 3
 /** Titles in a question of what became of them; a page has no more. */
 const FOUND = 50
+/** The questions that may fail in a read, to find the titles they fail for. */
+const MOST_FAILURES = 14
+/** A title that AniList has always had: whether it answers at all. */
+const KNOWN = '1'
 /** Entries in a write. Each write looks at its own right before it goes: a
  * long send lasts minutes, and she may be there meanwhile. */
 const AT_ONCE = 25
@@ -147,6 +151,7 @@ const Looked = Schema.Struct({
             repeat: Schema.NullOr(Count),
             notes: Schema.NullOr(Schema.String),
             customLists: Schema.Unknown,
+            advancedScores: Schema.Unknown,
             private: Schema.NullOr(Schema.Boolean),
             hiddenFromStatusLists: Schema.NullOr(Schema.Boolean),
             startedAt: Day,
@@ -188,7 +193,7 @@ const LOOK = `query ($ids: [Int]) {
   Page(perPage: ${AT_ONCE}) { media(id_in: $ids, type: ANIME) {
     id isAdult episodes
     mediaListEntry {
-      id status score(format: POINT_100) progress repeat notes customLists(asArray: true)
+      id status score(format: POINT_100) progress repeat notes customLists(asArray: true) advancedScores
       private hiddenFromStatusLists startedAt ${DAY} completedAt ${DAY}
     }
   } }
@@ -386,6 +391,12 @@ const readAll = Effect.fnUntraced(function* (
   })
 })
 
+/** Whether AniList answered with an error that may be of what was asked, and not
+ * of her access, of the pace or of the way there. */
+const isOfTheQuestion = (error: unknown): error is SourceFailure =>
+  error instanceof SourceFailure &&
+  /^HTTP (?!401|403|429|.*invalid_token)/.test(error.reason)
+
 /** Of the titles that her list no longer has, the ones that she did not take
  * out: a setting of her account may hide them, and AniList may have taken the
  * title away or joined it to another. She did where AniList has the title, says
@@ -395,12 +406,47 @@ const hiddenOf = Effect.fnUntraced(function* (
   missing: readonly string[],
 ) {
   const hidden: string[] = []
-  for (const ids of chunksOf(missing, FOUND)) {
+  const find = Effect.fnUntraced(function* (
+    ids: readonly string[],
+    tries?: number,
+  ) {
     const { Page } = yield* all(
       Found,
-      yield* ask(FIND, { ids: ids.map(Number) }),
+      yield* ask(FIND, { ids: ids.map(Number) }, tries),
     )
-    const there = new Map(Page.media.map((one) => [String(one.id), one]))
+    return new Map(Page.media.map((one) => [String(one.id), one]))
+  })
+  let isAnswering = false
+  let failures = 0
+  const waiting = chunksOf(missing, FOUND)
+  for (let ids = waiting.shift(); ids; ids = waiting.shift()) {
+    // Once one has failed, the next are to find which title it is for.
+    const there = yield* find(ids, failures > 0 ? 1 : undefined).pipe(
+      Effect.catchIf(isOfTheQuestion, (failure) =>
+        // With no answer to any question, it is AniList that is failing.
+        isAnswering
+          ? Effect.succeed(null)
+          : find([KNOWN]).pipe(
+              Effect.as(null),
+              Effect.catchIf(isOfTheQuestion, () => Effect.fail(failure)),
+            ),
+      ),
+    )
+    isAnswering = true
+    if (there === null) {
+      failures += 1
+      if (ids.length > 1 && failures < MOST_FAILURES) {
+        const half = Math.ceil(ids.length / 2)
+        waiting.unshift(ids.slice(0, half), ids.slice(half))
+        continue
+      }
+      // Nobody knows of these, and one title does not stop all the others.
+      yield* Effect.logWarning(
+        `connected service anilist: read withheld ${ids.length} that no question gets an answer about`,
+      )
+      hidden.push(...ids)
+      continue
+    }
     for (const id of ids) {
       const media = there.get(id)
       if (media?.isAdult !== false || media.mediaListEntry !== null)
@@ -418,6 +464,12 @@ const isOwnList = (lists: unknown) =>
     : typeof lists === 'object' &&
       lists !== null &&
       Object.values(lists).some((is) => is === true)
+
+/** Whether she gave it a score by her own categories. */
+const isByCategory = (scores: unknown) =>
+  typeof scores === 'object' &&
+  scores !== null &&
+  Object.values(scores).some((score) => Number(score) > 0)
 
 const TYPES: Readonly<Record<string, string>> = {
   id: 'Int',
@@ -475,7 +527,12 @@ const refusedOf = Effect.fnUntraced(function* (
     const status = field(error, 'status')
     // One that is no longer there needs no removal.
     if (status === 404 && one.remove !== undefined) continue
-    if (status === 404 || (status === 400 && field(error, 'validation')))
+    // Whatever it says of one with an empty date, it goes again without it.
+    if (
+      status === 404 ||
+      (status === 400 && field(error, 'validation')) ||
+      (error !== undefined && emptied(one).length > 0)
+    )
       refused.push(one)
     else return yield* badAnswer()
   }
@@ -499,9 +556,12 @@ const sendAll = Effect.fnUntraced(function* (
   ask: Ask,
   writes: readonly Write[],
 ) {
-  const again = Effect.fnUntraced(function* (ones: readonly Write[]) {
+  const again = Effect.fnUntraced(function* (
+    ones: readonly Write[],
+    reason: string,
+  ) {
     yield* Effect.logWarning(
-      `connected service anilist: HTTP 400 to ${ones.length} with an empty date, sent again without it`,
+      `connected service anilist: ${reason} to ${ones.length} with an empty date, sent again without it`,
     )
     const sent = yield* send(ask, ones.map(undated))
     return sent.map((is, i) => ({ ...is, one: ones[i]! }))
@@ -511,14 +571,17 @@ const sendAll = Effect.fnUntraced(function* (
     Effect.catchIf(
       (error): error is SourceFailure =>
         error instanceof SourceFailure &&
-        /^HTTP 400(?! invalid)/.test(error.reason) &&
+        /^HTTP (400(?! invalid)|5\d\d graphql)/.test(error.reason) &&
         writes.some(isBare),
-      () => again(writes),
+      ({ reason }) => again(writes, reason),
     ),
   )
   const bare = sent.filter(({ one, isRefused }) => isRefused && isBare(one))
   if (bare.length === 0) return sent
-  const second = yield* again(bare.map(({ one }) => one))
+  const second = yield* again(
+    bare.map(({ one }) => one),
+    'an error',
+  )
   return [...sent.filter((one) => !bare.includes(one)), ...second]
 })
 
@@ -601,21 +664,33 @@ export const aniListService = (
     })
     return record !== null
   })
-  /** An entry the Finder took out and she has added again is hers from then
-   * on: taken out once more, it is by her. */
-  const forgetOut = Effect.fnUntraced(function* (
+  /** What a read shows to be hers since: an entry the Finder took out and she
+   * has added again, which is by her once it is out again; and another score,
+   * so that the one the Finder gave is hers too if she gives it after. */
+  const noteHers = Effect.fnUntraced(function* (
     person: string,
     lease: string | undefined,
     entries: readonly Entry[],
   ) {
     const book = yield* readBefore(person)
-    const size = book.size
-    for (const { id, mediaId } of size > 0 ? entries : []) {
-      const known = book.get(String(mediaId))
-      if (known?.removed && known.id !== undefined && known.id !== id)
-        book.delete(String(mediaId))
+    let isNew = false
+    for (const { id, mediaId, score } of book.size > 0 ? entries : []) {
+      const media = String(mediaId)
+      const known = book.get(media)
+      if (known?.id === undefined) continue
+      const raw = Math.round(score)
+      if (known.removed && known.id !== id) book.delete(media)
+      else if (
+        known.id === id &&
+        known.raw &&
+        ![known.raw.to, known.raw.was].includes(raw) &&
+        !(known.asked && known.raw.from === raw)
+      )
+        book.set(media, { ...known, raw: { from: raw, to: raw } })
+      else continue
+      isNew = true
     }
-    if (book.size < size && (yield* isHeld(person, lease)))
+    if (isNew && (yield* isHeld(person, lease)))
       yield* writeBefore(person, book)
   })
   const writing =
@@ -625,6 +700,7 @@ export const aniListService = (
         Effect.gen(function* () {
           const leftOut: ServiceChange[] = []
           let stayed = 0
+          const notas = new Map<string, number | null>()
           const first = firsts.get(person)
           const run =
             lease !== undefined && first?.lease === lease
@@ -668,7 +744,8 @@ export const aniListService = (
                   hers:
                     !!entry.notes?.trim() ||
                     (entry.repeat ?? 0) > 0 ||
-                    isOwnList(entry.customLists),
+                    isOwnList(entry.customLists) ||
+                    isByCategory(entry.advancedScores),
                 },
               }
               const known = before.get(id!)
@@ -677,14 +754,22 @@ export const aniListService = (
                 : mediaWrite(current, own, known, scoreFormat, time)
               leftOut.push(...done.leftOut)
               stayed += done.stayed ?? 0
+              if (done.isScored)
+                notas.set(id!, ratingOf(current.entry!.score, scoreFormat))
               if (!done.write) continue
               writes.push(done.write)
               if (done.before) noted.set(id!, done.before)
               // Before the write: its answer may be lost. An undo that fails is
               // tried again, by what was known.
               if (done.before && !isUndo) book.set(id!, done.before)
+              if (
+                isUndo &&
+                known?.raw &&
+                done.write.save?.scoreRaw !== undefined
+              )
+                book.set(id!, { ...known, asked: true })
             }
-            if (noted.size > 0 && !isUndo) {
+            if (isUndo ? writes.length > 0 : noted.size > 0) {
               if (!(yield* isHeld(person, lease))) return null
               yield* writeBefore(person, book)
             }
@@ -714,11 +799,22 @@ export const aniListService = (
               if (isRefused) continue
               if (one.save) run?.set(one.media, savedIn(saved))
               else run?.delete(one.media)
+              const { score } = one.save ? savedIn(saved) : { score: 0 }
+              if (
+                !one.save ||
+                one.save.scoreRaw !== undefined ||
+                !there.get(one.media)?.mediaListEntry
+              )
+                notas.set(id, ratingOf(score, scoreFormat))
             }
             if (!(yield* isHeld(person, lease))) return null
             yield* writeBefore(person, book)
           }
-          return { leftOut, ...(stayed > 0 && { stayed }) }
+          return {
+            leftOut,
+            ...(stayed > 0 && { stayed }),
+            ...(isUndo && notas.size > 0 && { notas }),
+          }
         }),
       )
   return {
@@ -755,7 +851,7 @@ export const aniListService = (
         if (lease !== undefined && firsts.get(person)?.lease !== lease)
           firsts.set(person, { lease, entries: agreedIn(list.entries) })
         const entries = [...list.entries.values()]
-        yield* forgetOut(person, lease, entries)
+        yield* noteHers(person, lease, entries)
         const unread = entries.filter(({ media }) => media?.isAdult == null)
         if (unread.length > 0)
           yield* Effect.logWarning(

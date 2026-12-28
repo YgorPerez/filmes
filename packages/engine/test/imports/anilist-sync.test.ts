@@ -395,16 +395,20 @@ test('a film she sees goes as finished on its day', async () => {
 test('an entry leaves only when nothing of hers is in it', async () => {
   const { site, sync, run } = await aniListScene(useAnime())
   const film = SPIRITED
-  // Only what the Finder put there, and then with her notes in it.
-  for (const notes of [null, 'mine']) {
+  // Only what the Finder put there, and then with something of hers in it.
+  for (const hers of [
+    {},
+    { notes: 'mine' },
+    { notes: null, advancedScores: { Story: 90, Music: 0 } },
+  ]) {
     await run(watchlistAdd({ person, film }))
     await sync(2)
     expect(site.of(SPIRITED_THERE)?.status).toBe('PLANNING')
-    site.put(SPIRITED_THERE, { notes })
+    site.put(SPIRITED_THERE, hers)
     await sync()
     await run(watchlistRemove({ person, film }))
     await sync(2)
-    expect(site.of(SPIRITED_THERE)?.notes).toBe(notes ?? undefined)
+    expect(site.of(SPIRITED_THERE) !== undefined).toBe('notes' in hers)
   }
 })
 

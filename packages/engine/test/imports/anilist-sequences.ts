@@ -559,6 +559,13 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     swapped = null
     agreeAfter()
     await check()
+    // What the undo put back there is no new Nota of hers.
+    const own = await scene.nota(SPIRITED)
+    await sync()
+    const after = await scene.nota(SPIRITED)
+    if (after !== own) wrong.push(['the Nota here', own, after])
+    agreeAfter()
+    await check()
   }
 
   // From 10,000 on, the film is taken out, finished with a day over a list of
