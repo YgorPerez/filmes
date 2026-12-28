@@ -292,22 +292,46 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Use one bounded read for both language and delivery. A file alone
-   * keeps the existing asynchronous browser check. */
-  async check(file: F, opened: O, signal: AbortSignal) {
-    const fileId = definiteFile(file, opened)
-    const { url, download, client } = opened
-    const language = this.#reading(file)
-    const checkVideo =
+  #readingVideo(file: F, fileId: string | undefined) {
+    return (
       this.video &&
       fileId &&
       !file.codec &&
       this.#files.length > 1 &&
       this.#reads < MOST_READ &&
       !this.enough.aborted
-    if (!url || !(language || checkVideo)) return
-    opened.checkedTracks = true
-    this.#tried(file)
+    )
+  }
+
+  #checkCodecs(file: F, tracks: FileTracks) {
+    if (!this.video) return
+    Object.assign(file, withTrackCodecs(file, tracks))
+    if (this.video.plays(file)) return
+    console.info('Finder resolver debrid tracks unsupported')
+    this.#unsupported.add(file)
+    throw new ReconsiderFile<F>('unsupported')
+  }
+
+  #deferForKnownVideo(file: F, opened: O) {
+    if (this.asked.preferredFile) return
+    const next = this.#files[this.#files.indexOf(file) + 1]
+    if (
+      next &&
+      this.video?.held(next) &&
+      (!this.#languages || this.#mayHave(next)) &&
+      knownAlternative(file, next, this.#languages)
+    ) {
+      this.#deferred.set(file, { next, opened })
+      throw new ReconsiderFile<F>('unknown video')
+    }
+  }
+
+  async #readTracks(
+    fileId: string | undefined,
+    url: string,
+    { download, client }: O,
+    signal: AbortSignal,
+  ) {
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(
       { fileId, url, download },
@@ -317,27 +341,25 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     signal.throwIfAborted()
     if (!tracks && limit.aborted)
       console.warn('Finder resolver debrid tracks timeout')
-    if (fileId && this.video && tracks) {
-      Object.assign(file, withTrackCodecs(file, tracks))
-      if (!this.video.plays(file)) {
-        console.info('Finder resolver debrid tracks unsupported')
-        this.#unsupported.add(file)
-        throw new ReconsiderFile<F>('unsupported')
-      }
-    }
-    if (checkVideo && !this.asked.preferredFile && !language) {
-      const next = this.#files[this.#files.indexOf(file) + 1]
-      if (
-        next &&
-        this.video?.held(next) &&
-        (!this.#languages || this.#mayHave(next)) &&
-        knownAlternative(file, next, this.#languages)
-      ) {
-        this.#deferred.set(file, { next, opened })
-        throw new ReconsiderFile<F>('unknown video')
-      }
-    }
-    if (!language) return
+    return tracks
+  }
+
+  /** Use one bounded read for both language and delivery. A file alone
+   * keeps the existing asynchronous browser check. */
+  async check(file: F, opened: O, signal: AbortSignal) {
+    const fileId = definiteFile(file, opened)
+    const language = this.#reading(file)
+    const checkVideo = this.#readingVideo(file, fileId)
+    if (!opened.url || !(language || checkVideo)) return
+    opened.checkedTracks = true
+    this.#tried(file)
+    const tracks = await this.#readTracks(fileId, opened.url, opened, signal)
+    if (fileId && tracks) this.#checkCodecs(file, tracks)
+    if (language) this.#checkLanguage(file, opened, tracks)
+    else if (checkVideo) this.#deferForKnownVideo(file, opened)
+  }
+
+  #checkLanguage(file: F, opened: O, tracks: FileTracks | undefined) {
     if (lacksAudio(tracks, this.#languages)) {
       console.info('Finder resolver debrid tracks other language')
       this.#behind.set(file, opened)

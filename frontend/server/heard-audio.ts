@@ -102,16 +102,17 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
 ): S[] {
   const known = tracksByFile(streams)
   const silent = namesNothing(asked)
+  // Once she stopped waiting for a language, any other will do.
+  const waitsForAudio = (stream: S) =>
+    asked.avoidAudio === undefined && reads(stream)
+  const checkCodecs = asked.capabilities?.skipUnplayable
   return streams.map((listing) => {
     const tracks = known.get(listing)
-    const stream = asked.capabilities?.skipUnplayable
-      ? withTrackCodecs(listing, tracks)
-      : listing
+    const stream = checkCodecs ? withTrackCodecs(listing, tracks) : listing
     const heard = heardOf(stream, tracks)
     const unstated = silent && !stream.audio.length
     if (!heard && !unstated) return stream
-    // Once she stopped waiting for a language, any other will do.
-    const asks = unstated && asked.avoidAudio === undefined && reads(stream)
+    const asks = unstated && waitsForAudio(stream)
     return {
       ...stream,
       assumedEnglish: undefined,
