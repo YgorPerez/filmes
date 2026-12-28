@@ -19,6 +19,7 @@ import {
 } from './debrid-client'
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
+import { keyAnswered } from './key-rests'
 import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
 import { outsideFailed, successful } from './outside-failure'
@@ -148,6 +149,7 @@ export async function call(
       body: fields ? new URLSearchParams(fields) : undefined,
     })
     status = reply.status
+    answered(key)
     if (!reply.ok) throw rejection(reply, await rejectionCode(reply), operation)
     return { data: await replyData(reply), status }
   } catch (error) {
@@ -419,6 +421,7 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key },
     })
+    answered(key)
     if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
       throw rejection(reply, await rejectionCode(reply), 'account')
     return downloadedIds(await successful(reply).json())
@@ -513,6 +516,8 @@ async function remove(
 
 const accountOf = (key: string) =>
   createHash('sha256').update(key).digest('hex')
+const answered = (key: string) =>
+  keyAnswered({ service: 'real-debrid', account: accountOf(key) })
 
 /** What the account holds, from the list kept of it (#4616). */
 async function heldTorrents(key: string, signal: AbortSignal, alone?: boolean) {

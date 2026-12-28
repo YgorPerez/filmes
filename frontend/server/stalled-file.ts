@@ -1,10 +1,11 @@
 // A file that its debrid is slow to open, told from a service that is down
 // (#4673). While another file may play, or another key opens this one, it gets
 // half of the time that is left, so that what comes after it has the other
-// half. Then it says nothing of the key. What is asked after that has no half
+// half. One such file says nothing of the key (`keySilent`). What is asked after that has no half
 // long enough to divide again: a service that goes on silent takes the rest of
 // the time once, and is down as always.
 import { DebridFailure, SILENCE_MS, type DebridClient } from './debrid-client'
+import { keySilent } from './key-rests'
 
 export const isStalled = (error: unknown) =>
   error instanceof DebridFailure && error.kind === 'file_stalled'
@@ -18,8 +19,15 @@ export async function unlessStalled<A>(
   {
     ends,
     client,
+    file,
     givesWay,
-  }: { ends: number; client: DebridClient; givesWay: () => boolean },
+  }: {
+    ends: number
+    client: DebridClient
+    /** Its id, by which a second silent one is told from it. */
+    file: string
+    givesWay: () => boolean
+  },
   open: (signal: AbortSignal) => Promise<A>,
 ) {
   const share = (ends - Date.now()) / 2
@@ -30,6 +38,7 @@ export async function unlessStalled<A>(
     if (work.aborted || !givesWay()) return
     console.warn('Finder resolver file stalled', client.service)
     const error = new DebridFailure('file_stalled')
+    keySilent(client, file)
     over.reject(error)
     stall.abort(error)
   }, share)

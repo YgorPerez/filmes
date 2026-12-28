@@ -429,6 +429,7 @@ const throughShares = <A>(
         {
           ends: opening.ends,
           client,
+          file: playbackFile(selected),
           // What the service began to fetch is the one file it fetches (#3454).
           givesWay: () =>
             !fetches && (otherKey() || givesWay(selected, rest(), opening)),

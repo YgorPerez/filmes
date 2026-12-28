@@ -435,11 +435,11 @@ test.each<[string, Record<string, File>, object, string[]]>([
 })
 
 test.each([
-  ['one by one', stepped, ['info a', 'info b'], 1],
-  ['two together', recovering, ['info a', 'info b', 'info c', 'info d'], 0],
+  ['one by one', stepped, ['info a', 'info b']],
+  ['two together', recovering, ['info a', 'info b', 'info c', 'info d']],
 ])(
   'a service silent about every file, asked %s, fails when the time ends, and is not asked about each',
-  async (_, body, requests, downs) => {
+  async (_, body, requests) => {
     const { silent, device } = await casa(useFixture(), {
       ...abc,
       d: lower,
@@ -454,8 +454,7 @@ test.each([
       asked: ['torrents', ...requests],
     })
     expect(answer.failures).toBeUndefined()
-    // Reads side by side never told of the key.
-    expect(said('household key account_down')).toHaveLength(downs)
+    expect(said('household key account_down')).toHaveLength(1)
   },
 )
 
@@ -595,4 +594,82 @@ test('a play that waits for the add of another goes on when that one gives up', 
   expect(await second).toMatchObject({ url: urlOf('a') })
   expect(asked.filter((name) => name === 'add a')).toHaveLength(2)
   expect(said('account_down')).toEqual([])
+})
+
+/** Three files that both keys hold, and the requests Real-Debrid got. */
+async function twoKeys(fixture: Fixture) {
+  const both = { held: true, cached: true }
+  const made = await casa(
+    fixture,
+    { a: both, b: both, c: both },
+    { services: ['real-debrid', 'torbox'] },
+  )
+  return {
+    ...made,
+    play: async (letter: string) => {
+      const { asked, ms, url } = await made.device(byHand(letter))
+      const slow = asked.filter((name) => !name.startsWith('torbox'))
+      const all = asked.length
+      return { ms, url, asked: slow, all }
+    },
+  }
+}
+const files = (asked: string[]) => asked.filter((name) => name !== 'torrents')
+
+test('a key silent about two files in a row rests, and the plays after them skip it', async () => {
+  const { silent, play } = await twoKeys(useFixture())
+  silent.add('info').add('add')
+  const plays = [await play('a'), await play('b'), await play('c')]
+  expect(plays.map(({ ms, url }) => [ms, url])).toEqual([
+    [HALF, viaTorBox('a')],
+    [HALF, viaTorBox('b')],
+    [0, viaTorBox('c')],
+  ])
+  expect(plays.map(({ asked }) => files(asked))).toEqual([
+    ['info a'],
+    ['info b'],
+    [],
+  ])
+  expect(said('account_down: timeout')).toHaveLength(1)
+  // As long as after any other outage.
+  silent.clear()
+  vi.setSystemTime(Date.now() + 59_000)
+  expect((await play('c')).url).toBe(viaTorBox('c'))
+  vi.setSystemTime(Date.now() + 1000)
+  expect((await play('c')).url).toBe(urlOf('c'))
+})
+
+test('one slow file never rests a key, however many times it is played', async () => {
+  const { silent, play } = await twoKeys(useFixture())
+  silent.add('info a')
+  for (let i = 0; i < 3; i++)
+    expect(await play('a')).toMatchObject({ ms: HALF, url: viaTorBox('a') })
+  expect(await play('b')).toMatchObject({ ms: 0, url: urlOf('b') })
+  expect(said('account_down')).toEqual([])
+})
+
+test('two slow files do not rest a key that answered about another between them', async () => {
+  const { rd, silent, play } = await twoKeys(useFixture())
+  silent.add('info a').add('info c')
+  await play('a')
+  // It answers that it refuses the file: an answer all the same.
+  rd.hooks.set('unrestrict/link', () => rejected(451, 35))
+  expect(await play('b')).toMatchObject({ ms: 0, url: viaTorBox('b') })
+  rd.hooks.clear()
+  expect(await play('c')).toMatchObject({ ms: HALF, url: viaTorBox('c') })
+  silent.clear()
+  expect(await play('a')).toMatchObject({ ms: 0, url: urlOf('a') })
+  expect(said('account_down')).toEqual([])
+})
+
+test('two slow files read together do not rest a key that opens the third', async () => {
+  const { silent, device } = await casa(useFixture(), abc)
+  silent.add('info a').add('info b')
+  expect(await device(recovering)).toMatchObject({ url: urlOf('c') })
+  silent.clear()
+  expect(await device()).toMatchObject({ ms: 0, url: urlOf('a') })
+  // Then the silence before counts no more.
+  silent.add('info a')
+  expect(await device()).toMatchObject({ url: urlOf('b') })
+  expect(await device(byHand('c'))).toMatchObject({ ms: 0, url: urlOf('c') })
 })
