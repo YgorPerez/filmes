@@ -151,6 +151,7 @@
     "./playback-attempt": "./playback-attempt.ts",
     "./playback-recovery": "./playback-recovery.ts",
     "./playback-start": "./playback-start.ts",
+    "./playback-start-report": "./playback-start-report.ts",
     "./play-labels": "./play-labels.ts",
     "./play-watch": "./play-watch.ts",
     "./voice-labels": "./voice-labels.ts",

@@ -18,6 +18,8 @@ Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-report
 
 A velocidade das páginas (#3484) fica em `FILMES_SPEED_DB` (ou `<banco>-speed.sqlite`; na imagem, `/data/speed.sqlite`), também sem backup nem export, por 30 dias e só em contagens por dia. Ela chega por `POST /api/velocidade`, que nem o Nginx nem o log do app anotam; só uma recusa aparece no log do app, pelo status (400, 403, 429 ou 503).
 
+No mesmo arquivo ficam os Inícios da reprodução (#4329), por 30 dias: uma linha por início, na ordem em que acabaram, sem nada que diga de quem, de qual título ou a que horas. O player manda `{ start: … }` pelo `desfecho` que já usa, várias vezes por início, e o servidor recusa qualquer outro campo com 400. O que chegou espera 5 minutos sem novidade e então vira a linha, uma vez por minuto (`frontend/server/playback-starts.ts`). Um início que ninguém terminou de contar, ou um Chromecast de que só uma metade chegou, entra como inconclusivo, a menos que a perda já fosse certa. Reiniciar o servidor ou trocar o contêiner não perde o que já chegou, só o relatório que estava a caminho; o próximo do mesmo início traz tudo de novo.
+
 As linhas de código de um relatório (#2929) vêm dos source maps, que entram na imagem pública cifrados. O secret `FILMES_SOURCE_MAPS_KEY` do GitHub (32 ou mais letras, dígitos, `-` ou `_`, por exemplo `openssl rand -hex 32`) serve ao deploy, que o grava no `app.env`. O build roda código que ninguém leu (#2923) e não o recebe: ele fecha os maps com uma chave pública tirada do secret (`frontend/scripts/map-box.ts`), e o job `image`, que não roda nada do build, os abre e cifra. Sem o secret, os relatórios trazem as linhas do arquivo do build. Trocar a chave deixa ilegíveis os maps da semana guardados em `/data/source-maps`. Nunca publique um map aberto nem o anexe a uma execução do CI: o repositório é público. O artefato do build tem só os fechados, por um dia.
 
 O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/updates/maps`. O de cada atualização de JavaScript vai com ela, pelo `app-update.yml`, e fica 30 dias. O do JavaScript que vem dentro de um APK sai da máquina que o compilou, logo depois do `assembleRelease` e antes de outra compilação: `node frontend/scripts/app-map.ts apk`, com `FILMES_SOURCE_MAPS_KEY` e as `VPS_*` do deploy no ambiente. Sem ele, um erro das telas daquele APK traz só as linhas do bundle. O Kotlin não precisa de map.
@@ -118,6 +120,21 @@ Para saber quanto cada etapa demora até o primeiro quadro, rode na VPS, no cont
   - Para saber quantas respondem depois dos 8 s, leia só `wait=20`: compare os `answered` de `upTo` 12, 16 e 20 com os que não vieram, em `copy=waiting`. Com `wait=8`, a página desistiu antes de poder saber. Um arquivo cuja conversão o debrid nem descreveu não entra na contagem.
 
 A via `list` é um pedido só da lista. Nas etapas do servidor, `debrid` e `torrent` dizem se a Casa tem Real-Debrid; nas do player, por onde o arquivo chegou, `kept` é o que o aparelho guardou da última vez, e `none`, quando nada foi achado. As contagens ficam 90 dias em `FILMES_PLAYBACK_STAGES` (na imagem, `/data/playback-stages.sqlite`), sem backup. Para comparar uma mudança, use o dia do deploy como corte. Cada pedido também sai no log do contêiner, numa linha `resolver:`.
+
+## Últimos 100 inícios por modo (#4329)
+
+A meta da spec #4323 é que 95 dos últimos 100 inícios conclusivos de cada modo comecem em até 8 s e toquem 10 s sem parar. Para ler onde cada um está, rode na VPS, no contêiner no ar, `node ops/data-store.mjs starts`. Fora da imagem, `pnpm data:starts` com `FILMES_SPEED_DB`. A saída é um JSON só com contagens e medianas:
+
+- `real`: um item por modo (`cast`, `fire-tv`, `android-tv`, `tv-browser`, `phone`, `computer`). Nunca some nem tire a média de dois modos.
+  - `conclusive`, `passed` e `missed` contam os últimos 100 conclusivos. `partial` verdadeiro quer dizer que os 30 dias guardados têm menos de 100: `goalMet` fica nulo e ninguém pode dizer que a meta foi cumprida.
+  - `cancelled` são as perdas em que a pessoa desistiu de esperar, antes (`before8s`) ou depois (`after8s`) dos 8 s. `otherMisses` são as demais, por motivo. As duas somam `missed`.
+  - `inconclusive` são os inícios do mesmo período que não provam nada, por motivo, fora dos 100. `unmeasured` alto quer dizer que o player não consegue medir ou que os relatórios não chegam.
+  - `start` é a mediana até o filme começar, só dos que começaram, com quantos foram; `neverStarted` diz quantos ficaram de fora dela. No Chromecast, esse é o tempo mínimo, e `startAtMost`, o máximo. Os tempos vão em passos de 100 ms, para cima.
+  - `stages` é a mediana de cada etapa, com quantos a tiveram. Elas se sobrepõem: não some.
+- `withoutStarts`: os modos sem nenhum início real em 30 dias. Não é um zero nem um acerto: nada se sabe deles. Um app antigo não manda nada e cai aqui.
+- `ownCopy` e `controlled`: Downloads e arquivos da própria pessoa, e os testes controlados. Ficam fora da meta.
+
+Um início entra na conta uns 5 minutos depois do último relatório dele. O som em sincronia não sai daqui: prova-se em testes controlados.
 
 ## Faixas do arquivo (#3314)
 
