@@ -24,6 +24,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
 import { loadTitleNames } from './title-names.ts'
+import { markEveryAdultFlag } from '../catalog/adult-flags.ts'
 import {
   loadAkas,
   loadCast,
@@ -50,7 +51,7 @@ import {
   engineError,
   OWN_TAG_POSITIONS,
 } from '../runtime/EngineError.ts'
-import { timedPart } from '../runtime/Engine.ts'
+import { timedPart } from '../runtime/timing.ts'
 import { text, num, LINK_PREDICATE } from '../sqlite/row.ts'
 import { compareTuple, factId, pyReprStr } from '../compat/text.ts'
 import { CsvReader, loadImdbRatings } from '../imports/ratings.ts'
@@ -121,6 +122,7 @@ const applySchema = (db: Connection): Effect.Effect<void, SqliteError> =>
     { discard: true },
   ).pipe(
     Effect.andThen(() => db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)),
+    Effect.andThen(() => markEveryAdultFlag(db)),
   )
 
 /** Moves what the loading steps wrote into the compact tables and views of

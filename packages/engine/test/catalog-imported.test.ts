@@ -343,6 +343,25 @@ describe('the other imports', () => {
     })
   })
 
+  test('nothing joins a database from before every adult flag, until its rebuild', async () => {
+    const { fixture, vars } = useRecorded()
+    // As the migration leaves the database that is live (#4225).
+    {
+      using db = new DatabaseSync(fixture.database)
+      db.exec('PRAGMA application_id = 0')
+    }
+    await fixture.ok(ratings(OVA), vars)
+    expect(await fixture.ok(joinImported, vars)).toBe(0)
+    const joined = () =>
+      rows(fixture, `SELECT id FROM filmes WHERE id = '${OVA}'`)
+    expect(await joined()).toEqual([])
+
+    await fixture.ok(rebuild, vars)
+
+    expect(await fixture.ok(joinImported, vars)).toBe(1)
+    expect(await joined()).toEqual([[OVA]])
+  })
+
   test('the daily pass brings what an earlier import left out', async () => {
     const { fixture, vars } = useRecorded()
     await fixture.ok(ratings(OVA, SHOW, UNKNOWN), OFFLINE)

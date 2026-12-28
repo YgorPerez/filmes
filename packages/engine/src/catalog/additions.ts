@@ -32,6 +32,7 @@ import {
 } from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 import { indexEntryNames } from './tmdb-choices.ts'
+import { hasEveryAdultFlag } from './adult-flags.ts'
 import { writeTmdbCredits } from './tmdb-credits.ts'
 
 // The Títulos acrescentados (#2459, ADR 0018): a Lançamento, or a show premiere (#4082), with a tconst that the
@@ -553,7 +554,7 @@ export const joinTitles = (
 
 /** How many titles one import asks TMDB about; the daily pass
  * (`joinImported`) asks for the rest. */
-export const IMPORT_JOINS = 200
+const IMPORT_JOINS = 200
 
 /** What TMDB says of the tconst, as an entry of the list; null for an adult
  * title, one TMDB does not know, or with no answer. */
@@ -580,7 +581,8 @@ const askedTitle = (tconst: string, today: string) =>
   )
 
 /** The titles among the first `limit` of `tconsts` the Catálogo lacks that
- * may join it, as `joinTitles` takes them. */
+ * may join it, as `joinTitles` takes them. None before the rebuild that brings
+ * every adult flag of the IMDb's (`adult-flags.ts`): the daily pass asks again. */
 export const titlesToJoin = (
   tconsts: ReadonlyArray<string>,
   limit = IMPORT_JOINS,
@@ -591,12 +593,22 @@ export const titlesToJoin = (
 > =>
   Effect.gen(function* () {
     if (tconsts.length === 0) return []
-    const missing = yield* (yield* Sqlite).read((db) =>
-      missingFrom(
-        db,
-        [...new Set(tconsts)].map((tconst) => ({ tconst })),
-      ),
+    const { missing, mayJoin } = yield* (yield* Sqlite).read((db) =>
+      Effect.all({
+        missing: missingFrom(
+          db,
+          [...new Set(tconsts)].map((tconst) => ({ tconst })),
+        ),
+        mayJoin: hasEveryAdultFlag(db),
+      }),
     )
+    if (missing.length === 0) return []
+    if (!mayJoin) {
+      yield* Effect.logInfo(
+        `imports: ${missing.length} titles wait for a rebuild, which brings the IMDb's adult flags`,
+      )
+      return []
+    }
     const { today } = yield* Run
     const asked = yield* Effect.forEach(
       missing.slice(0, limit),
