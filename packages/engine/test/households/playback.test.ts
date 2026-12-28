@@ -786,6 +786,34 @@ test('a file far shorter than the title ends without marking the episode watched
   expect(await watched()).toBe(before + 1)
 })
 
+test.each([
+  ['its own length', 22, 60_000, 22 * 60_000],
+  ['90 s with no length of its own', null, 89_000, 91_000],
+])(
+  'an episode ends by %s, never by the length of its whole show (#5162)',
+  async (_, own, notice, whole) => {
+    const { f, token } = await viewingFixture(useFixture())
+    const db = new DatabaseSync(f.database)
+    db.prepare('UPDATE filmes SET duracao_min = 522 WHERE id = ?').run(VILA)
+    const episode = 'tt9050711'
+    db.prepare('UPDATE episodios SET duracao_min = ? WHERE id = ?').run(
+      own,
+      episode,
+    )
+    db.close()
+    const done = { episode, season: 1, number: 1, completed: true }
+    const end = async (length: number, revision: number) => {
+      await f.ok(
+        tvPosition(token, ['iara'], VILA, 0, [revision], done, 'iara', length),
+      )
+      const history = await f.ok(episodeHistory('iara'))
+      return JSON.stringify(history).split(`"${episode}"`).length - 1
+    }
+    const before = await end(notice, 0)
+    expect(await end(whole, 1)).toBe(before + 1)
+  },
+)
+
 const day = '2026-10-01'
 const at = Date.parse(day + 'T17:00Z')
 const viewer = { person: 'iara', day }

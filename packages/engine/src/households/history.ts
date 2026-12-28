@@ -2373,15 +2373,20 @@ function validReport(
 }
 
 /** Whether what ended is the title. A file far shorter is an addon's notice in
- * its place, a minute long, and no viewing of it (#5130). */
+ * its place, a minute long, and no viewing of it (#5130). An episode goes by
+ * its own length: a show's is often of all its episodes together. */
 const watchedWhole = Effect.fnUntraced(function* (
   db: Connection,
-  film: string,
+  { film, episode }: { film: string; episode?: string },
   ended: boolean | undefined,
   duration: number | undefined,
 ) {
   if (!ended || duration === undefined) return ended
-  const row = yield* db.get('SELECT duracao_min FROM filmes WHERE id=?', film)
+  const table = episode === undefined ? 'filmes' : 'episodios'
+  const row = yield* db.get(
+    `SELECT duracao_min FROM ${table} WHERE id=?`,
+    episode ?? film,
+  )
   const minutes = row && numOrNull(row, 'duracao_min')
   return duration >= (minutes ? minutes * 6000 : 90_000)
 })
@@ -2430,7 +2435,12 @@ export const tvPosition = Effect.fnUntraced(function* (
       return yield* invalid()
     const next = revisions.map((r) => r + 1)
     const at = yield* Clock.currentTimeMillis
-    const completed = yield* watchedWhole(db, film, ended, duration)
+    const completed = yield* watchedWhole(
+      db,
+      { film, episode },
+      ended,
+      duration,
+    )
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries()) {
