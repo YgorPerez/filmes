@@ -1,10 +1,19 @@
 import { seatCheckKey } from '../content/seat-checks'
-import { expect, test, vi } from 'vite-plus/test'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { site } from '../../test/profile-site'
 
 vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
+})
+
+beforeEach(async () => {
+  const { scope } = await site(useFixture())
+  // Each isolated site reloads server-env and registers a new pool.
+  onTestFinished(() => {
+    process.off('exit', scope.closeAuthDatabases)
+    scope.closeAuthDatabases()
+  })
 })
 
 function mockListings(count = 1) {
@@ -51,7 +60,6 @@ function mockListings(count = 1) {
 }
 
 test('keeps complete days and never offers an unrelated checkout', async () => {
-  await site(useFixture())
   const { cinemaSchedules } = await import('./cinema-schedules')
   mockListings()
   const [mooca, guarulhos] = await cinemaSchedules()
@@ -72,7 +80,6 @@ test('keeps complete days and never offers an unrelated checkout', async () => {
 })
 
 test('keeps the showtime without a suggestion when the chart is incomplete', async () => {
-  await site(useFixture())
   mockListings()
   vi.stubGlobal('offlineCinemaListing', fetch)
   vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
@@ -98,7 +105,6 @@ test('keeps the showtime without a suggestion when the chart is incomplete', asy
 })
 
 test('replay flags cannot supply seats for a public listing with the same id', async () => {
-  await site(useFixture())
   mockListings()
   const charts = JSON.stringify({
     'mooca:12': {
@@ -154,7 +160,6 @@ async function setupReader(count = 1) {
 }
 
 test('comparison and checkout reject a reused id after the listing changes', async () => {
-  await site(useFixture())
   const { maps, id, reader, current } = await setupReader()
   const stale = [
     { title: 'Outro' },
@@ -187,7 +192,6 @@ test('comparison and checkout reject a reused id after the listing changes', asy
 })
 
 test('comparisons share a verified map without extending its lifetime', async () => {
-  await site(useFixture())
   const { maps, id, reader, ids, cinemaSchedules } = await setupReader(2)
   const together = await Promise.all([maps([ids[1]]), maps([ids[1]])])
   expect(together).toMatchObject([[chart], [chart]])
@@ -205,7 +209,6 @@ test('comparisons share a verified map without extending its lifetime', async ()
 })
 
 test('purchase supersedes a running comparison even when the old read finishes last', async () => {
-  await site(useFixture())
   const { maps, id, reader } = await setupReader()
   const started = Promise.withResolvers<void>()
   const slow = Promise.withResolvers<typeof chart>()
@@ -228,7 +231,6 @@ test('purchase supersedes a running comparison even when the old read finishes l
 })
 
 test('a full cache retires the least recently compared showtime', async () => {
-  await site(useFixture())
   const { maps, id: first, reader, ids } = await setupReader(65)
   for (const id of ids.slice(0, 64)) await maps([id])
   await maps([first])
@@ -240,7 +242,6 @@ test('a full cache retires the least recently compared showtime', async () => {
 })
 
 test('a busy reader serves checkout before waiting comparisons after a failure', async () => {
-  await site(useFixture())
   const { maps, ids, reader } = await setupReader(4)
   const first = Promise.withResolvers<typeof chart>()
   const second = Promise.withResolvers<typeof chart>()
@@ -267,7 +268,6 @@ test('a busy reader serves checkout before waiting comparisons after a failure',
 })
 
 test('a later comparison can finish a shared read past the first deadline', async () => {
-  await site(useFixture())
   const { maps, ids, reader } = await setupReader(3)
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const shared = Promise.withResolvers<typeof chart>()
@@ -288,7 +288,6 @@ test('a later comparison can finish a shared read past the first deadline', asyn
 })
 
 test('the deadline keeps partial maps and retires unstarted comparisons', async () => {
-  await site(useFixture())
   const { maps, ids, reader } = await setupReader(5)
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const slow = Promise.withResolvers<typeof chart>()
@@ -314,7 +313,6 @@ test('the deadline keeps partial maps and retires unstarted comparisons', async 
 })
 
 test('a comparison backlog stays bounded and leaves room for checkout', async () => {
-  await site(useFixture())
   const { maps, ids, reader } = await setupReader(65)
   const slow = Promise.withResolvers<typeof chart>()
   reader.mockImplementation(() => slow.promise)
