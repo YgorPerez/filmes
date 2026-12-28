@@ -35,9 +35,8 @@ import type {
   ServiceState,
   ServiceTitle,
 } from './connected-service.ts'
-import { knownThere } from '../imports/service-known.ts'
 import { field } from './json.ts'
-import { logServiceFailure, SourceFailure } from './Source.ts'
+import { SourceFailure } from './Source.ts'
 
 // AniList as a connected service (#4198), by its GraphQL API (https://docs.anilist.co, 2026-12).
 //
@@ -729,6 +728,8 @@ export const aniListService = (
     scale: { max: 100, step: 1 },
     connection,
     oneEntry: true,
+    entryDates: true,
+    hides: true,
     account: (person, lease) =>
       asking(person, lease, (_ask, viewer) =>
         Effect.map(viewer, (id) => ({ id: String(id) })),
@@ -737,26 +738,17 @@ export const aniListService = (
       ids.anilist === undefined
         ? null
         : `https://anilist.co/anime/${ids.anilist}`,
-    read: (person, cursor, lease) =>
+    read: (person, cursor, lease, there = []) =>
       Effect.gen(function* () {
-        const known = yield* knownThere(person, 'anilist', 'anilist')
+        const known = new Set(there)
         const list = yield* asking(person, lease, (ask, viewer) =>
           Effect.gen(function* () {
             const now = yield* readAll(ask, yield* viewer, cursor)
             for (const { mediaId } of now.entries.values())
               known.delete(String(mediaId))
-            let isAsked = true
-            const hidden = yield* hiddenOf(ask, [...known]).pipe(
-              // Nobody knows what became of them, so none has left in this run.
-              Effect.catchTag('SourceFailure', (failure) => {
-                isAsked = false
-                return Effect.as(
-                  logServiceFailure('anilist', 'read', failure),
-                  [...known],
-                )
-              }),
-            )
-            return { ...now, hidden, isAsked }
+            // When this fails so does the read, and nothing is gone.
+            const hidden = yield* hiddenOf(ask, [...known])
+            return { ...now, hidden }
           }),
         )
         if (list === null || typeof list === 'symbol') return list
@@ -777,7 +769,6 @@ export const aniListService = (
             ),
             ...list.hidden,
           ].map((id) => `anilist:${id}`),
-          ...(!list.isAsked && { unanswered: true as const }),
           cursor: list.cursor,
           whole: true,
           kept: (rating) => keptScore(rating, list.format),

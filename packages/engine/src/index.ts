@@ -937,6 +937,7 @@ export {
   type LiveService,
   type NumberBase,
   type ServiceAccess,
+  type AgreedEntry,
   type ServiceChange,
   type ServiceConnection,
   type ServiceRead,
@@ -956,6 +957,7 @@ export {
 export type { WakeReason } from './runtime/ServiceWake.ts'
 export { aniListService } from './sources/anilist-service.ts'
 export { AniListGate } from './sources/anilist-gate.ts'
+export { kitsuService } from './sources/kitsu-service.ts'
 export { simklService } from './sources/simkl-service.ts'
 export {
   forgetService,

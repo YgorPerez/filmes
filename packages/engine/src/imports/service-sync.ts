@@ -41,6 +41,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   agreements,
+  isHeld,
   forgetAgreement,
   isOurs,
   dropHeld,
@@ -66,6 +67,7 @@ import {
   giveBack,
   limitsOf,
   readLimits,
+  unrecorded,
   weigh,
   writeLimits,
 } from './service-limits.ts'
@@ -89,8 +91,14 @@ import {
 } from './service-list.ts'
 import { matchEntries, type Match } from './service-match.ts'
 import { mappedOf } from './service-snapshot.ts'
-import { lastWatched, numbered, sameWatch } from './service-titles.ts'
-import { dropUndo, readUndo, undoIsDue, undoOf } from './service-undo.ts'
+import { keyOf, lastWatched, numbered, sameWatch } from './service-titles.ts'
+import {
+  dropUndo,
+  knownThere,
+  readUndo,
+  undoIsDue,
+  undoOf,
+} from './service-undo.ts'
 import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 // Bringing what a Pessoa has on a connected service [service sync] (#4197, spec #4191), and taking it out when she disconnects.
@@ -444,7 +452,7 @@ const waitingOf = (
       title,
       entry: {
         ...(match.placed !== null
-          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt')
+          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt', 'dates')
           : match.named
             ? entry
             : without(entry, 'name', 'slug')),
@@ -741,7 +749,12 @@ export const readAndBring = Effect.fnUntraced(function* (
   const saved = yield* readLimits(slug, id)
   // What was held back from the last one says nothing of this one.
   const kept = saved && fresh ? without(saved, 'withheld') : saved
-  const read = yield* service.read(slug, previous.cursor, lease)
+  const read = yield* service.read(
+    slug,
+    previous.cursor,
+    lease,
+    yield* knownThere(slug, service),
+  )
   if (read === null || read === ACCESS_REVOKED) return read
   const who = fresh ? yield* accountOf(service, slug, lease) : null
   if (who === ACCESS_REVOKED) return who
@@ -773,6 +786,10 @@ export const readAndBring = Effect.fnUntraced(function* (
       ...(who !== null && { account: who }),
       // She may come back to that one within its hour.
       ...(kept?.lastPlay !== undefined && { lastPlay: kept.lastPlay }),
+      ...(kept?.unrecordedAt !== undefined && {
+        unrecordedAt: kept.unrecordedAt,
+      }),
+      ...(service.plays && unrecorded(saved, triedAt)),
     },
     sent,
   )
@@ -820,8 +837,25 @@ export const readAndBring = Effect.fnUntraced(function* (
       reason: 'mapping changed',
       transient: false,
     })
+  // One placed before that turns out to be adult is told no more, and that is
+  // no removal of hers: what was known of it stays.
+  const hidden = new Set(
+    asked.flatMap(({ key }, i) =>
+      matches[i]!.kind === 'adult' && placed.has(key) ? [key] : [],
+    ),
+  )
+  const withheld = hidden.size
+    ? placedRead.changes.flatMap(({ title }, i) =>
+        hidden.has(keyOf(service, title) ?? '')
+          ? [title, read.changes[i]!.title].flatMap(({ ids }) =>
+              Object.entries(ids).map(([base, id]) => `${base}:${id}`),
+            )
+          : [],
+      )
+    : []
   const placing = asked.flatMap((entry, i): Placing[] => {
     const match = matches[i]!
+    if (hidden.has(entry.key)) return []
     // Still with no place, and nothing new of it.
     const same =
       match.kind === 'kept' &&
@@ -897,7 +931,7 @@ export const readAndBring = Effect.fnUntraced(function* (
         )
       : null
   const done = yield* saveWith(slug, { service, lease }, record, data)
-  return done && { brought: done.value ?? nothingNew, placed }
+  return done && { brought: done.value ?? nothingNew, placed, withheld }
 })
 
 const childNow = (person: Person) =>
@@ -1129,6 +1163,9 @@ export interface ServiceSummary {
     readonly titles: number
     readonly of: number
   } | null
+  /** Episódios she took out here that the service still counts, since it can
+   * only take out the last ones. */
+  readonly counted: number
   /** What the Finder wrote there and she may still take back
    * (`undoServiceSends`). */
   readonly undo: {
@@ -1158,6 +1195,19 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
     stopped: stop
       ? { id: stop.id, at: stop.at, titles: stop.titles, of: stop.of }
       : null,
+    counted: service?.counts
+      ? [...(yield* agreements(person.slug)).values()].filter(
+          (row) =>
+            row.kind === 'episode' &&
+            row.field === 'watched' &&
+            row.value === null &&
+            row.observed[service.id] === 'watched' &&
+            // One that waits to be sent may still leave.
+            row.counted?.[service.id] &&
+            // An undo put it back there, as she asked.
+            !isHeld(row, service.id),
+        ).length
+      : 0,
     undo: yield* undoOf(person.slug, input.service),
     child: yield* childNow(person),
     reads: service !== undefined && service.read !== null,
@@ -1261,10 +1311,13 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
           const lastPlay = yield* forgetPlays(person.slug, service)
+          const kept = yield* readLimits(person.slug, service)
+          const { unrecordedAt } = { ...kept, ...unrecorded(kept, since) }
           yield* writeLimits(person.slug, service, {
             since,
             left: true,
             ...(lastPlay !== null && { lastPlay }),
+            ...(unrecordedAt !== undefined && { unrecordedAt }),
           })
           return { titles: 0 }
         }

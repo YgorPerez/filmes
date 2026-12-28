@@ -40,6 +40,7 @@ import {
   syncServicesSoon,
 } from './engine'
 import { authFromEnvironment, type Owner } from './owners'
+import { Kitsu, kitsuOptions } from './kitsu'
 import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import { Simkl, simklOptions } from './simkl'
@@ -68,6 +69,10 @@ const CONNECTIONS: Readonly<
   anilist: (env) => {
     const options = aniListOptions(env)
     return options && new AniListLogin(options)
+  },
+  kitsu: (env) => {
+    const options = kitsuOptions(env)
+    return options && new Kitsu(options)
   },
 }
 
@@ -137,6 +142,7 @@ function viewOf(
       titles + waiting.filter(({ via }) => via === 'account').length > 0,
     titles,
     own: summary?.own ?? 0,
+    counted: summary?.counted ?? 0,
     waiting: waiting.filter(({ dismissed }) => !dismissed),
     syncing: connected && connection!.syncing(identity),
     syncedAt: last?.syncedAt ?? null,
@@ -370,8 +376,9 @@ export async function handleServiceRequest(
     // account, and there is nothing left to take out.
     return service === 'trakt' || outcome.exitCode === 0
   })
+  // A login with a password ends where it began.
   if (
-    pathname === callbackPath(service) &&
+    pathname !== disconnectPath(service) &&
     answer.headers.get('Location') === servicePath(service)
   )
     await withPatience(syncAsked(person))

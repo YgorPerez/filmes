@@ -106,6 +106,7 @@ test('she connects, is asked again before the end, and leaves', async () => {
   expect(await links()).toMatchObject([
     { service: 'simkl' },
     { service: 'anilist', connected: true, endsAt: null },
+    { service: 'kitsu', connected: false },
   ])
 
   const endsAt = Date.now() + 29 * DAY_MS
@@ -119,6 +120,7 @@ test('she connects, is asked again before the end, and leaves', async () => {
   expect(await links()).toMatchObject([
     { service: 'simkl' },
     { service: 'anilist', connected: true, endsAt },
+    { service: 'kitsu', connected: false },
   ])
   // Over the one that still works.
   aniList.token = 'anilist_at_2'

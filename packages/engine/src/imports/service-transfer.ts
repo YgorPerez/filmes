@@ -1,4 +1,3 @@
-import { isWithheld } from './service-near.ts'
 import {
   outsideEntriesOf,
   type OutsideEntry,
@@ -48,6 +47,7 @@ import {
   sending,
   settled,
   stillThere,
+  type Agreement,
   type Ledger,
   type Observation,
   type Snapshot,
@@ -69,6 +69,9 @@ import {
   saveResult,
   type Account,
 } from './service-lease.ts'
+import { pick } from './service-facts.ts'
+import { hadOn } from './service-had.ts'
+import { isWithheld } from './service-near.ts'
 import {
   digest,
   keepWithheld,
@@ -79,14 +82,15 @@ import {
   type Withheld,
 } from './service-limits.ts'
 import {
+  holdsPlays,
   isKnown,
+  isSent,
   reading,
   knowing,
   knownAs,
   playedLately,
   playing,
   playsOf,
-  playsOnTheWay,
   writeTo,
   type Plays,
 } from './service-plays.ts'
@@ -98,6 +102,7 @@ import {
   partKey,
   snapshot,
   type PriorScore,
+  outOfCatalog,
 } from './service-snapshot.ts'
 import {
   asIs,
@@ -126,6 +131,7 @@ import {
   closeSends,
   continueUndo,
   dropUndo,
+  knownThere,
   notePlays,
   noteSends,
   playsThere,
@@ -487,7 +493,7 @@ interface Again {
  * nothing that takes more than is meant to leave, by what the service told in
  * this run (`service-entry.ts`). */
 const entriesGoing = Effect.fnUntraced(function* (
-  slug: string,
+  person: Person,
   { service, lease }: Account,
   due: readonly Due[],
   is: Known,
@@ -506,6 +512,7 @@ const entriesGoing = Effect.fnUntraced(function* (
     anime: Set<string>
   },
 ) {
+  const { slug } = person
   const { id } = service
   const base = service.numbers[0]!
   const holderOf = (row: Observation) => places.get(row.id)?.ids.imdb ?? row.id
@@ -555,7 +562,12 @@ const entriesGoing = Effect.fnUntraced(function* (
   let again = new Map<string, Again>()
   const askAll = Effect.fnUntraced(function* () {
     asked = true
-    const whole = yield* service.read!(slug, null, lease).pipe(
+    const whole = yield* service.read!(
+      slug,
+      null,
+      lease,
+      yield* knownThere(slug, service),
+    ).pipe(
       Effect.catchTag('SourceFailure', (failure) =>
         Effect.as(logServiceFailure(id, 'read', failure), null),
       ),
@@ -638,6 +650,7 @@ const entriesGoing = Effect.fnUntraced(function* (
       const plan = (has?: Left) => {
         const sure = has?.watched || is.sure(title, holder) || stays('watched')
         return fitted(id, {
+          counts: service.counts,
           due: own,
           rows: all,
           more: sure || is.more(title, holder),
@@ -739,14 +752,50 @@ const entriesGoing = Effect.fnUntraced(function* (
   const stays = new Set(
     going.flatMap(({ place, change }) => (again.has(place) ? [change] : [])),
   )
+  const lacking = new Set(is.limits.lacking)
+  const entries = service.counts
+    ? (yield* hadOn(person, id)).had
+    : new Map<string, ServiceEntry>()
+  /** With the entry that the write goes by, where the service only counts. */
+  const based = (one: Going): Going => {
+    if (!service.counts) return one
+    const { row, title, change } = one
+    const has = entries.get(`${base}:${title.ids[base]}`)
+    // Without what the Finder keeps for her, which is not there.
+    const own = has && pick(has, (fact) => !lacking.has(fact))
+    const wrote = row.wrote?.[id]
+    return {
+      ...one,
+      change: {
+        ...change,
+        agreed: own
+          ? {
+              seen: Math.max(
+                0,
+                ...own.watched.flatMap(({ number, ratingOnly }) =>
+                  ratingOnly ? [] : [number ?? 1],
+                ),
+              ),
+              rating: own.rating ?? null,
+              exact: own.exact,
+              state: own.state ?? null,
+            }
+          : null,
+        ...(change.change === 'unwatched' && wrote !== undefined && { wrote }),
+      },
+    }
+  }
   return {
     again,
-    going: going.filter(
-      (one) =>
-        !stays.has(one.change) &&
-        (still || !whole.has(one)) &&
-        !(now && isWithheld(now, one.title)),
-    ),
+    going: going
+      .filter(
+        (one) =>
+          !stays.has(one.change) &&
+          (still || !whole.has(one)) &&
+          // What the first read withheld is not due.
+          !(now && now !== read && isWithheld(now, one.title)),
+      )
+      .map(based),
     withheld:
       at !== null && Object.keys(withheld).length > 0
         ? { at, left: withheld }
@@ -851,6 +900,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   const ready: Account[] = []
   /** What each service told in this run. */
   const told = new Map<ServiceId, ServiceRead>()
+  /** Of the withheld, the ones the service told and the Finder does not show:
+   * what she had taken out here still goes. */
+  const hiddenHere = new Map<ServiceId, Pick<ServiceRead, 'withheld'>>()
   const started = new Map<ServiceId, string | null>()
   for (const account of accounts) {
     const { service, lease, previous } = account
@@ -887,6 +939,14 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     // A stopped service takes no part in the run: what it lost reaches no
     // other one, and nothing goes there.
     if (done === null || done === ACCESS_REVOKED || 'stopped' in done) continue
+    const said = told.get(service.id)
+    if (said && done.withheld.length > 0) {
+      told.set(service.id, {
+        ...said,
+        withheld: [...(said.withheld ?? []), ...done.withheld],
+      })
+      hiddenHere.set(service.id, { withheld: done.withheld })
+    }
     const { lastSync } = service.connection
     const record = yield* promised(
       lastSync && (() => lastSync(slug, lease)),
@@ -1014,7 +1074,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       const removed = new Set<string>()
       for (const [place, row] of ledger)
         if (row.value === null) removed.add(place)
-      compare(ledger, 'finder', new Map(before), now)
+      // One that left the Catálogo, as one that IMDb has as adult by now, is
+      // not shown. She did not take it out.
+      const kept = yield* outOfCatalog(db, ledger)
+      const still = (row: Agreement) => kept.has(row.id)
+      compare(ledger, 'finder', new Map(before), now, { still })
       for (const [place, { service, rating }] of unsent) {
         const row = ledger.get(place)
         if (row)
@@ -1033,6 +1097,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       for (const place of unmarked) latest.delete(place)
       compare(ledger, 'finder', latest, yield* Clock.currentTimeMillis, {
         duringRead: true,
+        still,
       })
       const { shown } = db.releases()
       const watchedHere = new Set([
@@ -1050,6 +1115,13 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         if (!entries) continue
         yield* Effect.yieldNow
         const there = read && stillThere(service, read)
+        // By the agreement: her list there is kept in an earlier write, and a
+        // run may end between the two.
+        const listedBefore = new Set(
+          [...ledger.values()].flatMap((row) =>
+            row.observed[id] != null ? [row.id] : [],
+          ),
+        )
         const own = histories.get(id)
         const plays =
           own &&
@@ -1076,9 +1148,15 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           staleMs: service.staleMs,
           places: service.states,
           kept: read?.kept,
+          entryDates: service.entryDates,
+          listed: (row) => listedBefore.has(row.id),
           known: (row) =>
             plays !== undefined &&
             isKnown(row, id, plays.of(key(row), goneAt.get(row.id))),
+          sent: (row) =>
+            plays !== undefined &&
+            row.kind === 'film' &&
+            isSent(row, plays.of(key(row), undefined)),
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>
@@ -1089,6 +1167,22 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               row.observed.finder === 'planned' &&
               watchedHere.has(row.id)),
         })
+        // A count dates only its last episode. That one of the others was not
+        // there tells, once it is, that she put it there since.
+        if (service.counts)
+          for (const [place, row] of ledger)
+            if (
+              row.field === 'watched' &&
+              row.observed[id] === undefined &&
+              !row.sent?.[id] &&
+              row.awaiting?.[id] === undefined &&
+              !entries.has(place) &&
+              !there?.(row)
+            )
+              ledger.set(place, {
+                ...row,
+                observed: { ...row.observed, [id]: null },
+              })
       }
       yield* Effect.yieldNow
       const updated = yield* applyLocal(db, current, ledger, removed)
@@ -1172,13 +1266,16 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         continue
       const title = yield* target(service, row, places, mapped, anime)
       const read = told.get(id)
-      if (title && !(read && isWithheld(read, title)))
+      const leaves =
+        row.value === null &&
+        isWithheld(hiddenHere.get(id) ?? {}, title ?? { ids: {} })
+      if (title && (leaves || !(read && isWithheld(read, title))))
         due.push({ place, row, title })
     }
     let going: readonly Going[] = due.map(asIs)
     if (service.oneEntry) {
       const entries = yield* entriesGoing(
-        slug,
+        person,
         account,
         due,
         is,
@@ -1237,7 +1334,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         id,
         planned.plays.get(id) ?? null,
         (episode) => places.get(episode),
-        yield* playsOnTheWay(slug, id),
+        yield* holdsPlays(slug, id),
         yield* playedLately(slug, id),
       )
     if (service.states) going = going.map((one) => moved(one, id))
@@ -1248,11 +1345,23 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       }))
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
+    const listed = (
+      service.read && changes.length ? yield* readServiceList(slug, id) : []
+    ).filter((entry) => entry.via === 'account')
     const numbers = new Map(
-      (service.read && changes.length ? yield* readServiceList(slug, id) : [])
-        .filter((entry) => entry.via === 'account' && !entry.anime)
+      listed
+        .filter((entry) => !entry.anime)
         .map((entry) => [entry.title, entry.ids]),
     )
+    const base = service.numbers[0]!
+    const own = new Map(
+      listed.map((entry) => [entry.ids[base] ?? '', entry] as const),
+    )
+    /** Her own score there, when `value` is what the Finder read it as. */
+    const exactOf = (title: ServiceTitle, value: Observation['value']) => {
+      const entry = own.get(title.ids[base] ?? '')
+      return entry?.rating === value ? entry?.exact : undefined
+    }
     const idsOf = (title: ServiceTitle) =>
       numbers.get(title.ids.imdb ?? '') ?? {}
     // The answer can be lost after the service took the write. Keep what goes
@@ -1265,6 +1374,14 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         const seen = id in row.observed
         const was = is.file.get(place)
         const holder = holderOf(row)
+        const exact =
+          seen && row.field === 'rated' && title.kind !== 'episode'
+            ? exactOf(title, row.observed[id] ?? null)
+            : undefined
+        const dates =
+          row.field === 'rated'
+            ? undefined
+            : own.get(title.ids[base] ?? '')?.dates
         return [
           {
             place,
@@ -1273,12 +1390,16 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             title,
             ids: idsOf(title),
             ...(service.plays && { released: released.get(row.id) }),
-            before: seen
-              ? {
-                  value: row.observed[id] ?? null,
-                  at: row.dates?.[id] ?? null,
-                }
-              : { value: was?.value ?? null, at: was?.at ?? null },
+            before: {
+              ...(seen
+                ? {
+                    value: row.observed[id] ?? null,
+                    at: row.dates?.[id] ?? null,
+                    ...(exact !== undefined && { exact }),
+                  }
+                : { value: was?.value ?? null, at: was?.at ?? null }),
+              ...(dates && { dates }),
+            },
             created: !is.has(title, holder),
             unknown:
               service.read !== null &&
@@ -1324,13 +1445,22 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
     const skipped = new Set<ServiceChange>(done.leftOut)
     const confirmed = new Map<string, Going>()
     const refused = new Set<string>()
+    const uncounted = new Set<string>()
     for (const one of going)
-      if (skipped.has(one.change)) refused.add(one.place)
-      else confirmed.set(one.place, one)
+      if (skipped.has(one.change)) {
+        refused.add(one.place)
+        if (one.change.change === 'unwatched') uncounted.add(one.place)
+      } else confirmed.set(one.place, one)
     yield* saveResult(
       slug,
       account,
-      { ...previous, syncedAt: now, triedAt: now, failure: null },
+      {
+        ...previous,
+        ...(done.untold && { cursor: null }),
+        syncedAt: now,
+        triedAt: now,
+        failure: null,
+      },
       oneWrite(commit, () =>
         Effect.gen(function* () {
           const saved = yield* agreements(slug)
@@ -1338,8 +1468,12 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
             const found = saved.get(place)
             if (!found) continue
             const gone = confirmed.get(place)
-            const current =
-              gone || refused.has(place) ? settled(found, id) : found
+            // Only a count is there: the ones after it hold it in place.
+            const counted = service.counts && uncounted.has(place)
+            const current = {
+              ...(gone || refused.has(place) ? settled(found, id) : found),
+              ...(counted && { counted: { ...found.counted, [id]: true } }),
+            } satisfies Agreement
             const unchanged =
               current.instant === row.instant &&
               current.origin === row.origin &&

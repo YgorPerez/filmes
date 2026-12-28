@@ -19,7 +19,7 @@ export function pick(
   entry: ServiceEntry,
   keep: (fact: string) => boolean,
 ): ServiceEntry | undefined {
-  const { rating, ratedAt, state, stateAt, watched, ...title } = entry
+  const { rating, exact, ratedAt, state, stateAt, watched, ...title } = entry
   const { key } = entry
   const own = {
     ...title,
@@ -36,6 +36,7 @@ export function pick(
     ...(rating !== undefined &&
       keep(factOf(key, 'rated')) && {
         rating,
+        ...(exact !== undefined && { exact }),
         ...(ratedAt !== undefined && { ratedAt }),
       }),
     ...(state !== undefined &&
@@ -81,9 +82,11 @@ export function joined(
   return {
     ...has,
     ...(kept.rating !== undefined && { rating: kept.rating }),
+    ...(kept.exact !== undefined && { exact: kept.exact }),
     ...(kept.ratedAt !== undefined && { ratedAt: kept.ratedAt }),
     ...(kept.state !== undefined && { state: kept.state }),
     ...(kept.stateAt !== undefined && { stateAt: kept.stateAt }),
+    ...(kept.dates !== undefined && { dates: kept.dates }),
     watched: [
       ...watched,
       ...kept.watched.filter(

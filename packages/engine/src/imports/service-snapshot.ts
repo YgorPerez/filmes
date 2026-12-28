@@ -55,6 +55,24 @@ export function currentSeen(db: Connection, seen: readonly Seen[]) {
   return { watched, rated }
 }
 
+/** The titles of the agreement that the Catálogo has no more: `local` tells
+ * nothing of their Notas and states, and nobody took them out. */
+export const outOfCatalog = Effect.fnUntraced(function* (
+  db: Connection,
+  ledger: ReadonlyMap<string, Pick<Observation, 'id' | 'kind'>>,
+) {
+  const ids = new Set(
+    [...ledger.values()].flatMap(({ id, kind }) =>
+      kind === 'episode' ? [] : [id],
+    ),
+  )
+  const rows = yield* db.all(
+    'SELECT value AS id FROM json_each(?) WHERE value NOT IN (SELECT id FROM filmes)',
+    JSON.stringify([...ids]),
+  )
+  return new Set(rows.map((row) => text(row, 'id')))
+})
+
 export const local = Effect.fnUntraced(function* (
   db: Connection,
   person: Person,

@@ -13,9 +13,7 @@ import { TraktSite, type TraktPlay } from '../sources/trakt-site.ts'
 import { FILM, FIRST, HARBOR, MINUTE, OTHER, useTrakt } from './trakt-scene.ts'
 import { person, watched } from './two-services.ts'
 
-const [from, to] = (process.env['TRAKT_SEEDS'] ?? '1-24')
-  .split('-')
-  .map(Number) as [number, number]
+const only = process.env['TRAKT_SEEDS']?.split('-').map(Number)
 const STEPS = 40
 
 const { setTimeout: realTimeout } = globalThis
@@ -135,9 +133,7 @@ const live = async (seed: number, all: ReturnType<typeof useTrakt>) => {
       if (now.has(id)) continue
       log.push(`    Finder removes ${play.id} ${play.imdb} ${play.at}`)
       // A sync goes on with an undo, and then sends what she changed since.
-      // One it gave back goes again with what she took out here.
-      const again = back.has(id) && !here().has(play.imdb)
-      if (own && !again && ((undoing && !syncing) || !mayGo.has(id)))
+      if (own && ((undoing && !syncing) || !mayGo.has(id)))
         fault ??= `it took out her play ${id} of ${play.imdb}, of ${play.at}`
     }
     for (const play of site.plays) {
@@ -191,8 +187,9 @@ const live = async (seed: number, all: ReturnType<typeof useTrakt>) => {
    * says nothing of that. */
   const undone = async () => {
     const stayed = (await all.summary()).undo?.stayed ?? 0
-    const { site, owed } = account
-    const stays = site.plays.filter(({ id }) => owed.has(id))
+    const { site, owed, mayGo } = account
+    // One she took out here since is hers to take out, and a sync tries again.
+    const stays = site.plays.filter(({ id }) => owed.has(id) && !mayGo.has(id))
     if (stays.length > stayed)
       wrong(`the undo says ${stayed} stay, and ${stays.length} do`)
     owed.clear()
@@ -450,7 +447,12 @@ const live = async (seed: number, all: ReturnType<typeof useTrakt>) => {
   }
 }
 
-const seeds = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i)
+// 137 and 243 are of #4898, and 436 is one that needs `stayed`.
+const seeds = only
+  ? range(only[0]!, only[1]!)
+  : [...range(1, 24), 137, 243, 436]
 
 test.each(seeds)('her plays are safe, seed %i', async (seed) => {
   const life = await live(seed, useTrakt())
