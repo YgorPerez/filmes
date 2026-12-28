@@ -314,9 +314,28 @@ const LAUNCH_READ_MS = 700
 /** Sobre o Finder on Entrar, the screen of a phone that is not signed in. */
 const ABOUT = { x: 194, y: 1808 }
 const BACK_KEY = 4
+/** The class, which a build under another package keeps. */
+export const MAIN = 'cloud.temestudo.finder.MainActivity'
 
 /** Signed in, the app opens on Início with its tabs; signed out, on Entrar. */
 export type Profile = 'signed-in' | 'signed-out'
+
+/** What closes a trial, as the toucher's lines: the presentations of the
+ * layer of the app's `activity`, its frame stats and its threads' CPU. */
+export function readings(app: string, activity = 'MainActivity') {
+  const layer = `$(dumpsys SurfaceFlinger --list | sed -n "s/^RequestedLayerState{\\(${app.replaceAll('.', '\\.')}\\/[^ ]*${activity}#[0-9]*\\) parentId.*/\\1/p" | tail -1)`
+  // Shell builtins only: a process for each of the app's hundred threads
+  // took 1.6 s a reading.
+  const threads = `for t in /proc/$(pidof ${app})/task/*; do read run rest < $t/schedstat; read name < $t/comm; echo thread $run $name; done`
+  return {
+    threads,
+    reads: [
+      `exec dumpsys SurfaceFlinger --latency "${layer}"`,
+      `exec dumpsys gfxinfo ${app} framestats`,
+      `exec ${threads}`,
+    ],
+  }
+}
 
 /** The toucher's script for one launch of the app, cold or warm: what each
  * trial does, marked with its kind and what it aims at. Signed in, from
@@ -327,20 +346,12 @@ export function phonePlan(
   launch: 'cold' | 'warm',
   profile: Profile = 'signed-in',
 ) {
-  const layer = `$(dumpsys SurfaceFlinger --list | sed -n "s/^RequestedLayerState{\\(${app.replaceAll('.', '\\.')}\\/[^ ]*MainActivity#[0-9]*\\) parentId.*/\\1/p" | tail -1)`
-  // Shell builtins only: a process for each of the app's hundred threads
-  // took 1.6 s a reading.
-  const threads = `for t in /proc/$(pidof ${app})/task/*; do read run rest < $t/schedstat; read name < $t/comm; echo thread $run $name; done`
+  const { reads, threads } = readings(app)
   const lines = ['clock']
   let index = 0
   const mark = (kind: string, target: string) =>
     lines.push(`mark trial ${index++} ${kind} ${target}`)
-  const read = () =>
-    lines.push(
-      `exec dumpsys SurfaceFlinger --latency "${layer}"`,
-      `exec dumpsys gfxinfo ${app} framestats`,
-      `exec ${threads}`,
-    )
+  const read = () => lines.push(...reads)
   const tap = (kind: string, tab: Tab) => {
     const { x, y } = TABS[tab]
     mark(kind, tab)
@@ -354,7 +365,7 @@ export function phonePlan(
   else lines.push('key 3', 'wait 2500')
   lines.push(`exec ${threads}`, `exec dumpsys gfxinfo ${app} reset`)
   mark('launch', profile === 'signed-in' ? 'tabs' : 'entrar')
-  lines.push(`exec am start -W -n ${app}/.MainActivity`)
+  lines.push(`exec am start -W -n ${app}/${MAIN}`)
   for (
     let waited = 0;
     waited + LAUNCH_READ_MS <= FIRST_AFTER_MS;

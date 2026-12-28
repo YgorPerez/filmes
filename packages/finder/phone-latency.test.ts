@@ -270,7 +270,7 @@ void test('a cold launch stops the app first and a warm one leaves it for the ho
   for (const lines of [cold, warm])
     assert.equal(
       lines[launch(lines) + 1],
-      'exec am start -W -n app.id/.MainActivity',
+      'exec am start -W -n app.id/cloud.temestudo.finder.MainActivity',
     )
 })
 

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { PHONE_ROUTES } from './phone-routes.ts'
+import { phoneScreenPlan, planSeconds, regionBoxes } from './phone-screen.ts'
+
+const APP = 'app.id'
+const everywhere = Array.from({ length: 200 }, () => ({ x: 540, y: 1000 }))
+const routes = Object.entries(PHONE_ROUTES)
+
+void test('each route fits in one recording, with room for a slow start', () => {
+  for (const [name, { steps, activity }] of routes) {
+    const seconds = planSeconds(
+      phoneScreenPlan(steps(APP), everywhere, APP, activity),
+    )
+    assert.ok(seconds < 165, `${name} takes ${seconds} s`)
+  }
+})
+
+void test('each route starts from a stopped app, so a rehearsal and its runs see the same screens', () => {
+  for (const [name, { steps }] of routes) {
+    const [first] = steps(APP)
+    assert.ok(
+      first && 'shell' in first && first.shell.includes('force-stop'),
+      name,
+    )
+  }
+})
+
+void test('each trial looks at a region there is', () => {
+  for (const [, { steps }] of routes)
+    for (const step of steps(APP))
+      if ('kind' in step)
+        for (const region of [step.response, step.ready])
+          if (region) assert.equal(regionBoxes(region).length, 1)
+})
+
+void test('a route changes a setting an even number of times, so it ends as it began', () => {
+  const { steps } = PHONE_ROUTES.settings!
+  const toggles = steps(APP).filter(
+    (step) => 'kind' in step && step.kind === 'toggle',
+  )
+  assert.ok(toggles.length >= 10)
+  assert.equal(toggles.length % 2, 0)
+})
+
+void test('no route aims at what would vote, leave a profile or sign out', () => {
+  const aims = routes.flatMap(([, { steps }]) => JSON.stringify(steps(APP)))
+  for (const words of [
+    'Sair',
+    'Votar',
+    'Quero',
+    'Não quero',
+    'Remover',
+    'Excluir',
+  ])
+    assert.ok(!aims.some((each) => each.includes(`"words":"${words}`)), words)
+})
