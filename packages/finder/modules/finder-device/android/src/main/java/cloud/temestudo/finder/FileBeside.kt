@@ -89,13 +89,16 @@ internal object SecondPicture {
 
     fun refuse() { refused = true }
 
-    private fun small(format: Format) = format.width <= WIDTH && format.height <= HEIGHT
+    fun small(format: Format) = format.width <= WIDTH && format.height <= HEIGHT
+
+    fun shortOfMemory(context: Context) = context.getSystemService(ActivityManager::class.java).let { memory ->
+        memory.isLowRamDevice || ActivityManager.MemoryInfo().also(memory::getMemoryInfo).lowMemory
+    }
 
     /** The size of [film] is known, unlike what a file says of itself before it opens. */
     fun fits(context: Context, film: Format?): Boolean {
         if (refused || film == null || film.height <= 0 || !small(film)) return false
-        val memory = context.getSystemService(ActivityManager::class.java)
-        if (memory.isLowRamDevice || ActivityManager.MemoryInfo().also(memory::getMemoryInfo).lowMemory) return false
+        if (shortOfMemory(context)) return false
         return MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H264, false, false)
             .any { it.hardwareAccelerated && it.maxSupportedInstances >= 2 }
     }
@@ -136,8 +139,8 @@ internal class FileBeside(
     /** All it may hold came before the first picture it can begin from: more time would not help. */
     class TooFar : Exception()
 
-    /** The title is this [player]'s once its [backstage] is live. */
-    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage)
+    /** The title is this [player]'s once its [backstage] is live, or it stays the film's own, which goes on with what is in [memory] (#5003). */
+    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage? = null, val memory: FileInMemory? = null)
 
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context, slow)

@@ -263,12 +263,12 @@ internal fun readsDirectly(error: Throwable?): Boolean {
     return status == 401 || status == 403 || !isFinal(status) && status != TOO_MANY
 }
 
-/** Media3's tries, but one alone for a link its host refused for good, and what a busy host asks to wait. */
-private class OnceIfRefused : DefaultLoadErrorHandlingPolicy() {
+/** Media3's tries, but one alone for a link its host refused for good, and what a busy host asks to wait, while the file is on [trial]. */
+internal class OnceIfRefused(private val trial: () -> Boolean = { true }) : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val usual = super.getRetryDelayMsFor(info)
         val status = mediaStatus(info.exception)
-        if (status == null || usual == C.TIME_UNSET) return usual
+        if (!trial() || status == null || usual == C.TIME_UNSET) return usual
         if (isFinal(status)) return C.TIME_UNSET
         if (status != TOO_MANY) return usual
         val asked = generateSequence<Throwable>(info.exception) { it.cause }.take(8)

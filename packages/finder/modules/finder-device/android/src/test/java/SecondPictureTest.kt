@@ -394,4 +394,79 @@ class SecondPictureTest {
 
     @Test fun theTvTurnsToThePictureThatIsReady() = changes(tv = true)
     @Test fun thePhoneTurnsToThePictureThatIsReady() = changes(tv = false)
+
+    private val Player.reads get() = currentMediaItem?.localConfiguration?.uri.toString()
+
+    /** With one decoder the film's own player goes on with the file, which waited in memory (#5003). */
+    private fun changesAlone(tv: Boolean) {
+        val viewing = watching(tv, twoPictures = false)
+        val film = viewing.pictures().single()
+        val player = film.player!!
+        viewing.picks("480p")
+        viewing.answer(source(2))
+        idle()
+        assertEquals("No other picture on the stage", listOf(film), viewing.pictures())
+        viewing.until("the player turns to it") { player.reads == host.url("/2.mkv").toString() && player.playbackState == Player.STATE_READY }
+        assertSame(player, viewing.pictures().single().player)
+        assertEquals(5_000L, player.currentPosition)
+        viewing.until("it is said") { "mudando" !in viewing.quality().contentDescription }
+        assertFalse(player.playWhenReady)
+        surfaces.forEach(Surface::release)
+    }
+
+    @Test fun onTheTvOneDecoderGoesOnWithTheFileInMemory() = changesAlone(tv = true)
+    @Test fun onThePhoneOneDecoderGoesOnWithTheFileInMemory() = changesAlone(tv = false)
+
+    @Test fun aFileThatDoesNotOpenInMemoryLeavesTheFilmAndTheNextOneIsTried() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights, twoPictures = false)
+        val player = viewing.pictures().single().player!!
+        others["/2.mkv"] = ByteArray(2_000)
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        viewing.answer(source(2, heights))
+        viewing.until("the next is asked for") { viewing.asked.size > asked }
+        assertEquals(host.url("/1.mkv").toString(), player.reads)
+        assertEquals(5_000L, player.currentPosition)
+        viewing.answer(source(3, heights))
+        viewing.until("the player turns to it") { player.reads == host.url("/3.mkv").toString() && player.playbackState == Player.STATE_READY }
+        assertEquals(5_000L, player.currentPosition)
+    }
+
+    /** The one player goes from file to file, and what listened to the film before hears no more. */
+    @Test fun oneChangeAfterAnotherKeepsThePlayerAndThePlace() {
+        val viewing = watching(tv = true, twoPictures = false)
+        val player = viewing.pictures().single().player!!
+        for ((label, n) in listOf("480p" to 2, "1080p" to 1, "480p" to 2)) {
+            viewing.picks(label)
+            // One that played already has its link.
+            if (viewing.asked.size > 0 && n == 2 && player.reads != host.url("/2.mkv").toString()) runCatching { viewing.answer(source(n)) }
+            viewing.until("$label plays") { player.reads == host.url("/$n.mkv").toString() && player.playbackState == Player.STATE_READY }
+            viewing.until("$label is said") { "mudando" !in viewing.quality().contentDescription }
+            assertEquals(5_000L, player.currentPosition)
+        }
+        assertEquals(1, viewing.pictures().size)
+    }
+
+    @Test fun closingWhileAFileWaitsInMemoryLetsItGo() {
+        val viewing = watching(tv = true, twoPictures = false)
+        val player = viewing.pictures().single().player!!
+        silent += "/2.mkv"
+        viewing.picks("480p")
+        viewing.answer(source(2))
+        idle(200)
+        viewing.finish()
+        idle(1_000)
+        assertNotEquals(host.url("/2.mkv").toString(), player.reads)
+    }
+
+    @Test fun aDeviceShortOfMemoryKeepsNoFileInIt() {
+        val viewing = watching(tv = true, twoPictures = false)
+        shadowOf(viewing.getSystemService(ActivityManager::class.java)).setIsLowRamDevice(true)
+        val before = viewing.pictures().single().player!!
+        viewing.picks("480p")
+        viewing.answer(source(2))
+        viewing.until("another player opens it") { viewing.pictures().singleOrNull()?.player.let { it != null && it !== before && it.playbackState == Player.STATE_READY } }
+        assertEquals(5_000L, viewing.pictures().single().player!!.currentPosition)
+    }
 }
