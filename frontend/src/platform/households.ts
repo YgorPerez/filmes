@@ -3276,6 +3276,7 @@ function sourceOptions(body: Record<string, unknown>) {
         ? body.preferredFile
         : undefined,
     pickedFile: body.pickedFile === true,
+    handPicked: body.handPicked === true,
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
     onlyAudio: strings(body.acceptedAudio),

@@ -8,6 +8,7 @@ import {
 import native from '../../../packages/finder/playback-start-native.json'
 import {
   closeStarts,
+  keepStart,
   MOST_BYTES,
   MOST_OPEN_EACH,
   MOST_TOLD_A_MINUTE,
@@ -252,7 +253,9 @@ test('a report longer than any player writes is refused, and one that says so is
 
 test('many starts are closed without holding every request until the last of them', async () => {
   const it = telling(useFixture())
-  for (const id of ids(MOST_OPEN_EACH)) await it.tell(start(PASSED, { id }))
+  const many = ids(5 * MOST_OPEN_EACH)
+  for (const [i, id] of many.entries())
+    await keepStart(it.engine, start(PASSED, { id }), String(i % 5))
   const seen: number[] = []
   const closing = closeStarts(it.engine, Date.now() + QUIET_MS)
   let over = false
@@ -263,8 +266,8 @@ test('many starts are closed without holding every request until the last of the
     await new Promise((done) => setImmediate(done))
   }
   // Another request was answered between two parts of the work.
-  expect(seen.some((n) => n > 0 && n < MOST_OPEN_EACH)).toBe(true)
-  expect(await rows(it.engine)).toHaveLength(MOST_OPEN_EACH)
+  expect(seen.some((n) => n > 0 && n < many.length)).toBe(true)
+  expect(await rows(it.engine)).toHaveLength(many.length)
 })
 
 test('a start whose halves never agree on when it was is unmeasured, never undecided', async () => {

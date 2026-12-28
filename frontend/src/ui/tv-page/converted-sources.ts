@@ -398,7 +398,7 @@ export function titleSources(
     // The recording she picked before is the one the server may give (#4331).
     const { camera, ...detail } = file.detail
     const hers =
-      camera && body.pickedFile && detail.fileId === body.preferredFile
+      camera && body.handPicked && detail.fileId === body.preferredFile
     if (
       !eligibleChallenger(hers ? detail : file.detail, body.maxResolution) ||
       refused(file)

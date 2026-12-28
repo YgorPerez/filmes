@@ -114,7 +114,7 @@ internal class SourceWarmup(
             else JSONObject().put("film", viewing.getString("film")).put("household", viewing.getString("household"))
                 .put("attendees", viewing.getJSONArray("attendees")).put("from", 0)
         kept(viewing, chooser)?.let { body.put("exactQuality", it) }
-        last?.let { body.put("preferredFile", it.file).put("pickedFile", it.picked) }
+        last?.let { body.put("preferredFile", it.file).put("pickedFile", it.picked).put("handPicked", it.byHand) }
         return language.write(body, asking = last == null).put("chooser", chooser)
             .put("torrents", true).put("check", true).put("failedFiles", JSONArray())
             .put("maxResolution", store.quality().maxResolution).put("pickedQuality", false).put("capabilities", mediaCapabilities())
@@ -139,9 +139,11 @@ internal class SourceWarmup(
         // The play leaves these for last too (#4865), but for one she picked, or that played last when no other has her language.
         store.setAside.listed(episode ?: title, list)
         val setAside = store.setAside.ofAll(episode ?: title, language.needed)
-        val picked = store.lastFile(chooser, episode ?: title)?.takeIf { it.picked }?.file
+        val chosen = store.lastFile(chooser, episode ?: title)?.takeIf { it.picked }
+        val picked = chosen?.file
         fun candidates(wanted: String?, left: Set<String>) =
-            raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true, picked = picked)
+            raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true,
+                picked = picked.takeIf { chosen?.byHand == true })
         val ranked = candidates(language.requested, setAside - setOfNotNull(picked))
             .ifEmpty { language.nextOf(candidates(null, setAside - setOfNotNull(first))) }
             .ifEmpty { language.nextOf(candidates(null, emptySet())) }.filter(language::accepts)

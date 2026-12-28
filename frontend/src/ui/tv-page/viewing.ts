@@ -64,6 +64,7 @@ import {
   type Sources,
 } from './sources'
 import { whyFailed } from './starts'
+import type { StartFailure } from '@filmes/finder/playback-start'
 import { wait } from './wait'
 
 // One title sent to the page of a TV (#4025), from its place to its end: it
@@ -137,6 +138,22 @@ const AGAIN_MS = [0, 2000, 5000]
  * (#4174). */
 const PREPARING_MS = 10_000
 const PREPARING_TIMES = 12
+/** Of the Finder or of the way to it, and soon over. */
+const NO_ANSWER = [
+  'network_error',
+  'network_timeout',
+  'gateway_error',
+  'unavailable',
+  'busy',
+]
+/** Nothing of the file itself, which may still be picked: also a debrid that
+ * is down, which nobody asks again by itself. */
+const NOT_ITS_FAULT = NO_ANSWER.concat(
+  'preparing',
+  'provider_unavailable',
+  'addon_unavailable',
+  'addon_throttled',
+)
 /** The recordings offered at once: the best, on a screen with room for them. */
 const MOST_RECORDINGS = 8
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
@@ -569,6 +586,7 @@ export class Viewing {
   private _offerRecordings(
     { recordings = [], tried }: NoSource,
     position: number,
+    again?: { why: StartFailure; message: string },
   ) {
     const left = recordings
       .filter(
@@ -578,33 +596,70 @@ export class Viewing {
       .slice(0, MOST_RECORDINGS)
     if (!left.length) return false
     // Nothing plays by itself: what she picks here is another start.
-    this._starts?.fails('no-source')
+    this._starts?.fails(again?.why ?? 'no-source')
     this._title = { ...this._title, position }
-    const message = recoveryFallback('camera_only', {
-      episode: this._title.episodeId !== undefined,
-      tried: tried + this._unopened.size,
-    })
+    const message =
+      again?.message ??
+      recoveryFallback('camera_only', {
+        episode: this._title.episodeId !== undefined,
+        tried: tried + this._unopened.size,
+      })
     const languages = left.map((file) => ({ label: sourceSummary(file) }))
     this._show({ at: 'ask', asks: { message, languages }, recordings: left })
     return true
   }
   /** The recordings she picked that did not open. */
   private readonly _unopened = new Set<number>()
-  private async _playRecording(file: SourceDetail) {
+  private async _playRecording(file: SourceDetail, recordings: SourceDetail[]) {
     const mine = ++this._turn
     this._starts?.begin({ trigger: 'file-confirmed' })
     const prepared = this._starts?.stage('preparation')
     this._show({ at: 'loading', tried: 0 })
-    this._unopened.add(file.next)
     const stop = new AbortController()
     const cancel = () => stop.abort()
     this._cancelOpening = cancel
-    const found = await this._files!.pick(file, undefined, stop)
+    const gone = () => mine !== this._turn || stop.signal.aborted
+    const found = await this._recording(file, stop, gone)
     prepared?.()
     if (this._cancelOpening === cancel) this._cancelOpening = undefined
-    if (mine !== this._turn || stop.signal.aborted) return
+    if (gone()) return
+    const position = this._title.position ?? 0
+    if (typeof found === 'string' && NOT_ITS_FAULT.includes(found)) {
+      const said =
+        found === 'preparing' ? 'ainda está sendo preparada' : 'não respondeu'
+      const message = `A Fonte ${file.next} ${said}. Tente de novo ou escolha outra.`
+      const why = whyFailed({ error: found, tried: 0 })
+      this._offerRecordings({ error: found, recordings, tried: 0 }, position, {
+        why,
+        message,
+      })
+      return
+    }
+    this._unopened.add(file.next)
     if (typeof found === 'object') this._spare = found
-    return this._play(this._title.position ?? 0)
+    return this._play(position)
+  }
+  /** The recording she picked, waited for as the files that play by
+   * themselves are; or the last word on it. */
+  private async _recording(
+    file: SourceDetail,
+    stop: AbortController,
+    gone: () => boolean,
+  ) {
+    let prepares = 0
+    let asked = 0
+    for (;;) {
+      const found = await this._files!.pick(file, undefined, stop)
+      if (gone() || typeof found !== 'string') return found
+      const preparing = found === 'preparing'
+      let again: number | undefined
+      if (preparing && prepares++ < PREPARING_TIMES) again = PREPARING_MS
+      else if (NO_ANSWER.includes(found)) again = AGAIN_MS[++asked]
+      if (again === undefined) return found
+      this._show({ at: 'loading', tried: 0, preparing: preparing || undefined })
+      await wait(again)
+      if (gone()) return
+    }
   }
   private _cancelOpening?: () => void
 
@@ -693,7 +748,7 @@ export class Viewing {
     if (view.last) return void this._goOn(view.last, 'play')
     if (view.recordings) {
       const file = view.recordings.find((d) => sourceSummary(d) === label)
-      return void (file && this._playRecording(file))
+      return void (file && this._playRecording(file, view.recordings))
     }
     this._starts?.begin({ trigger: 'play' })
     this._accepted = view.asks.languages.find((each) => each.label === label)
@@ -1135,7 +1190,9 @@ export class Viewing {
     this._invalidateChoices()
     this._found = file
     const { camera, fileId } = file.detail
-    if (camera && fileId) this._given.openings.picked(this._scope(), fileId)
+    const { openings } = this._given
+    if (!camera) openings.unpicked(this._scope())
+    else if (fileId) openings.picked(this._scope(), fileId)
     this._listed = []
     this._selectedSubtitles = 0
     this._subtitleFailed = false

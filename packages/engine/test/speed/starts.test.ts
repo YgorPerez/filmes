@@ -108,7 +108,7 @@ test('only so many wait at once: one more is refused, and what is told of them i
   expect(await keep(f, { id: 'e', report: 'e' })).toBe(false)
   expect(await keep(f, { id: 'a', events: 2, report: 'more' })).toBe(true)
   await close(f, T + QUIET)
-  expect((await reasons(f)).sort()).toEqual(['b', 'c', 'd', 'more'])
+  expect(new Set(await reasons(f))).toEqual(new Set(['b', 'c', 'd', 'more']))
   expect(await keep(f, { id: 'e', report: 'e' })).toBe(true)
 })
 
@@ -122,6 +122,16 @@ test('they are closed a few at a time, the first to go quiet first', async () =>
   expect(await some()).toBe(1)
   expect(await some()).toBe(0)
   expect(await reasons(f)).toEqual(['c', 'a', 'd', 'b'])
+})
+
+test('one time closes less of the starts that told a lot', async () => {
+  const f = useFixture()
+  for (const id of ['a', 'b', 'c'])
+    await keep(f, { id, report: 'x'.repeat(300 * 1024) })
+  const some = () => f.ok(closePlaybackStarts(judge, T + QUIET))
+  expect(await some()).toBe(2)
+  expect(await some()).toBe(1)
+  expect(await some()).toBe(0)
 })
 
 test('the rows keep the order the starts ended in, and are gone after 30 days', async () => {

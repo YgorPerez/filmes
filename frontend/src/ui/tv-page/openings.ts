@@ -48,10 +48,16 @@ export class Openings {
   picked(scope: string, file: string) {
     this._recordings.set(scope, file)
   }
+  /** A clean copy plays: `scope` goes back to none. */
+  unpicked(scope: string) {
+    this._recordings.delete(scope)
+  }
   /** What the resolver is told of it. */
   pickOf(scope: string) {
     const preferredFile = this._recordings.get(scope)
-    return preferredFile && { preferredFile, pickedFile: true }
+    return (
+      preferredFile && { preferredFile, pickedFile: true, handPicked: true }
+    )
   }
 
   /** `scope`: whose play it was, and of what. One that did not open is not tried

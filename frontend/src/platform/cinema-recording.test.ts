@@ -167,11 +167,14 @@ for (const debrid of [false, true])
     // Her pick plays it, and so does the title opened again after it.
     const picked = { manual: true, from: 0, expectedFile: idOf(CAM) }
     expect((await play(picked)).fileId).toBe(idOf(CAM))
-    const again = { preferredFile: idOf(CAM), pickedFile: true }
+    const last = { preferredFile: idOf(CAM), pickedFile: true }
+    const again = { ...last, handPicked: true }
     expect((await play(again)).fileId).toBe(idOf(CAM))
     expect((await play({ ...again, acceptedAudio: ['pt-BR'] })).fileId).toBe(
       idOf(CAM),
     )
+    // `pickedFile` alone may be only the language she chose (#4323).
+    expect(await play(last)).toMatchObject({ status: 404, cameraOnly: true })
   })
 
 test('a clean copy that comes later plays, and nothing is said of the recording', async () => {

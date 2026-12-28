@@ -66,13 +66,17 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
   })
 })
 
-/** Turns into a row each of the first `most` starts nobody told more of by
- * `now`, with what `judge` makes of its reports, and says how many they were.
- * All of it holds the process, so the caller asks again for the rest. */
+/** How much of what was told one `closePlaybackStarts` reads, in characters. */
+const MOST_READ = 512 * 1024
+
+/** Turns into a row each of the first starts nobody told more of by `now`, with
+ * what `judge` makes of its reports, and says how many they were: `most`, or
+ * fewer that told a lot. All of it holds the process, so the caller asks again
+ * for the rest. Each time waits for the disk once, so it is not one by one. */
 export const closePlaybackStarts = Effect.fnUntraced(function* (
   judge: (reports: readonly string[]) => ClosedStart,
   now: number,
-  most = 10,
+  most = 100,
 ) {
   const { today } = yield* Run
   return yield* withSpeeds(today, (db) => {
@@ -90,8 +94,13 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
     )
     const close = db.prepare('INSERT INTO closed_starts VALUES (?, ?)')
     const forget = db.prepare('DELETE FROM open_starts WHERE id = ?')
+    let done = 0
+    let read = 0
     for (const { id } of quiet) {
-      const row = judge(told.all(id).map(({ report }) => String(report)))
+      if (read >= MOST_READ) break
+      const reports = told.all(id).map(({ report }) => String(report))
+      for (const { length } of reports) read += length
+      const row = judge(reports)
       add.run(
         today,
         row.mode,
@@ -106,8 +115,9 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
       )
       close.run(id, today)
       forget.run(id)
+      done++
     }
-    return quiet.length
+    return done
   })
 })
 

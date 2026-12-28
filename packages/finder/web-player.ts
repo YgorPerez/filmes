@@ -292,6 +292,8 @@ type Selection = {
   original?: string[]
   /** She chose this file, or its language, by hand (#2705). */
   picked?: boolean
+  /** She chose this very file (#4323). */
+  byHand?: boolean
 }
 
 /** What she picked while the title opened (#3466), ahead of the profile's and
@@ -393,9 +395,12 @@ function listsKey(profile: PlaybackProfile) {
     : [list, onlyAudioLanguages, onlySubtitleLanguages]
 }
 
-function previousPlay(
-  props: FilmPlayerProps,
-): Pick<Selection, 'audio' | 'subtitles' | 'picked'> & { fileId?: string } {
+function previousPlay(props: FilmPlayerProps): Pick<
+  Selection,
+  'audio' | 'subtitles' | 'picked' | 'byHand'
+> & {
+  fileId?: string
+} {
   try {
     const data = JSON.parse(
       browserStorage()?.getItem(playbackKey(props)) ?? '{}',
@@ -406,6 +411,7 @@ function previousPlay(
           ? data.fileId
           : undefined,
       picked: data.picked === true,
+      byHand: data.byHand === true,
       audio: typeof data.audio === 'string' ? data.audio : undefined,
       subtitles:
         data.subtitles === null || typeof data.subtitles === 'string'
@@ -424,13 +430,19 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { subtitles, hint, picked } = selection
+    const { subtitles, hint, picked, byHand } = selection
     const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
       .audioTracks
     const audio = spokenLanguage(tracks, hint) ?? undefined
     browserStorage()?.setItem(
       key,
-      JSON.stringify({ fileId, audio, subtitles, picked: picked || undefined }),
+      JSON.stringify({
+        fileId,
+        audio,
+        subtitles,
+        picked: picked || undefined,
+        byHand: byHand || undefined,
+      }),
     )
   } catch {
     /* Playback also works without browser storage. */
@@ -1095,8 +1107,10 @@ export type Source = {
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
-  /** The viewer picked this file. */
+  /** The viewer picked this file, or the language it was found by. */
   manual?: boolean
+  /** She picked this very file. */
+  byHand?: boolean
   remaining?: number
   /** Some addons had not answered yet: the list has more to come (#3239). */
   more?: boolean
@@ -3679,9 +3693,10 @@ function useSource(
     !avoided.current &&
     extensionVersion() === undefined &&
     !(await knownLocalService(browserStorage()))
-  const isPicked = (file?: string) => {
+  /** `itself`: the file, and not only its language. */
+  const isPicked = (file?: string, itself = false) => {
     const last = previousPlay(props)
-    return Boolean(last.picked && last.fileId === file)
+    return Boolean((itself ? last.byHand : last.picked) && last.fileId === file)
   }
   /** The converter gave nothing of `file`, which plays in another language
    * than `own`, or in one nobody could read. */
@@ -4147,7 +4162,7 @@ function useSource(
         : undefined
     const opens =
       kept?.fileId &&
-      (!detailOf(kept)?.camera || isPicked(kept.fileId)) &&
+      (!detailOf(kept)?.camera || isPicked(kept.fileId, true)) &&
       !blocked.current.has(kept.fileId) &&
       mayStart(props, detailOf(kept) ?? kept, kept.originalAudio) &&
       answersQuality(kept)
@@ -4863,7 +4878,7 @@ function useSource(
           ) && {
             missed: missedNote(preference, onlyLanguage(found.audio)),
           }),
-        ...(manual && { manual: true }),
+        ...(manual && { manual: true, byHand: !requestedAudio }),
         ...(pick && {
           told: pickTold(pick, 'changed', {
             quality: heightOf(found),
@@ -5872,6 +5887,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         anyAudio: exact?.anyAudio,
         preferredFile: lastFile,
         pickedFile: (lastFile && last.picked) || undefined,
+        handPicked: (lastFile && last.byHand) || undefined,
         manual,
         failedFiles,
         step: true,
@@ -6783,9 +6799,9 @@ export function usePlayer(
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     selection.current.original = shown?.originalAudio
-    selection.current.picked =
-      shown?.manual ||
-      (initialTracks.picked && shown?.fileId === initialTracks.fileId)
+    const again = shown?.fileId === initialTracks.fileId
+    selection.current.picked = shown?.manual || (initialTracks.picked && again)
+    selection.current.byHand = shown?.byHand || (initialTracks.byHand && again)
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)

@@ -78,6 +78,26 @@ class CinemaRecordingTest {
         assertEquals("https://fixture.test/2", viewing.player().url)
     }
 
+    /** `pickedFile` alone may be only the language she chose (#4323). */
+    @Test fun onlyTheRecordingShePickedItselfIsAskedForAgain() {
+        val first = open(false)
+        first.reply(onlyRecordings(recordings))
+        first.button("Fonte 2 · 720p · gravação de cinema")!!.performClick()
+        first.reply(source(2, otherCamera, recordings))
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        screens.close(first)
+        val again = open(false)
+        assertEquals(otherCamera, again.asked.last().getString("preferredFile"))
+        assertTrue(again.asked.last().getBoolean("handPicked"))
+        screens.close(again)
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }
+        // As the versions before this one kept it.
+        store.saveLastFile("bruno", "tt9000101", otherCamera, picked = true)
+        val old = open(false).asked.last()
+        assertTrue(old.getBoolean("pickedFile"))
+        assertFalse(old.has("handPicked"))
+    }
+
     @Test fun afterTheCopyFailsTheRecordingIsOfferedAndNeverPreparedByItself() {
         val viewing = open(false)
         viewing.reply(source(2, copy, mixed))
