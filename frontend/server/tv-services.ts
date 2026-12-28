@@ -12,49 +12,82 @@ import type { AppVisitor } from '#/platform/connected-service'
 // she confirms it on her own Conta, on the site, as for the Link da Casa, and that approval alone opens these steps. It says
 // what is connected and shows the code of a service that gives one. No password, no undo and no name of a title passes here.
 
+/** A code on the screen. She types it elsewhere, which may take longer than an approval lasts, so it has an end and a grant of
+ * its own. They open its questions and nothing else. */
+type CodeWait = {
+  code: TvCode
+  until: number
+  live?: Live | undefined
+}
+type Live = AppVisitor['live']
+
 /** What an approval keeps of them. */
-export type ServiceSteps = { serviceCode?: TvCode | undefined }
+export type ServiceSteps = { serviceCode?: CodeWait | undefined }
 
 const STEPS = ['servico-lista', 'servico-codigo', 'servico-espera'] as const
 export type ServiceStep = (typeof STEPS)[number]
 export const isServiceStep = (action: unknown): action is ServiceStep =>
   (STEPS as readonly unknown[]).includes(action)
 
-/** How long the approval lasts while a code waits for her. */
-const SPARE_MS = 30_000
+/** Whether `action` is of a code that still waits: its question, or her
+ * leaving, which ends it. */
+export const isOfCode = (
+  { serviceCode }: ServiceSteps,
+  action: unknown,
+  now: number,
+) =>
+  (action === 'servico-espera' || action === 'exit') &&
+  serviceCode !== undefined &&
+  serviceCode.until > now
 
 /** The answer to one step; null for what the approval does not open. The code
- * itself never leaves without her approval still standing (`live`). */
+ * itself never leaves without her approval still standing (`live`). `grant`:
+ * her approval once more, for as long as `active` says. */
 export async function serviceStep(
-  entry: ServiceSteps & { expires: number; fresh?: () => boolean },
+  entry: ServiceSteps & { fresh?: () => boolean },
   visitor: AppVisitor,
   body: Readonly<Record<string, unknown>>,
   now: () => number,
+  grant: (active: () => boolean) => Promise<Live | null>,
 ): Promise<object | null> {
-  if (body.action === 'servico-espera') {
-    const code = entry.serviceCode
-    if (!code) return null
-    const state = await askTvCode(visitor, code, now())
-    if (state !== 'waiting' && entry.serviceCode === code)
-      entry.serviceCode = undefined
-    return (await visitor.live()) ? { state, every: code.every } : null
-  }
-  if (!entry.fresh?.()) return null
+  if (body.action === 'servico-espera') return codeStep(entry, visitor, now)
+  if (!entry.fresh?.() || !(await visitor.live())) return null
   if (body.action === 'servico-lista') {
     const page = await tvServices(visitor)
     return (await visitor.live()) ? page : null
   }
   endCode(entry, visitor)
   const code = await startTvCode(visitor, body.service, now())
-  if (!(await visitor.live())) {
-    if (code) dropTvCode(visitor, code)
-    return null
-  }
-  if (!code) return { code: null }
-  entry.serviceCode = code
+  if (!code) return (await visitor.live()) ? { code: null } : null
   const shown = shownCode(code, code.every)
-  entry.expires = Math.max(entry.expires, now() + shown.left + SPARE_MS)
-  return { code: shown }
+  const wait: CodeWait = { code, until: now() + shown.left }
+  entry.serviceCode = wait
+  wait.live =
+    (await grant(() => entry.serviceCode === wait && wait.until > now())) ??
+    undefined
+  if (wait.live && (await visitor.live())) return { code: shown }
+  dropTvCode(visitor, code)
+  if (entry.serviceCode === wait) entry.serviceCode = undefined
+  return null
+}
+
+/** Whether she said yes to the code. The yes brings the list as it is then:
+ * by that time the approval may be too old to ask for it. */
+async function codeStep(
+  entry: ServiceSteps,
+  { person, email }: AppVisitor,
+  now: () => number,
+) {
+  const wait = entry.serviceCode
+  const live = wait?.live
+  if (!wait || !live || !(await live())) return null
+  const visitor = { person, email, live }
+  const state = await askTvCode(visitor, wait.code, now())
+  const page = state === 'connected' && (await tvServices(visitor))
+  const holds = await live()
+  if (state !== 'waiting' && entry.serviceCode === wait)
+    entry.serviceCode = undefined
+  return holds ? { state, every: wait.code.every, ...(page && { page }) } : null
 }
 
 /** She left: a yes that comes later connects nothing. */
@@ -62,6 +95,6 @@ export function endCode(
   entry: ServiceSteps,
   identity: Pick<AppVisitor, 'person' | 'email'>,
 ) {
-  if (entry.serviceCode) dropTvCode(identity, entry.serviceCode)
+  if (entry.serviceCode) dropTvCode(identity, entry.serviceCode.code)
   entry.serviceCode = undefined
 }

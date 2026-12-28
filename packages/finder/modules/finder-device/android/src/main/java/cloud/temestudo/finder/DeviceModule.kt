@@ -974,6 +974,9 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                         action == "amigos" && status == 404 -> "missing"
                         action == "amigos" && status in 400..499 -> "refused"
                         action == "importar" && status == 400 -> "file"
+                        // The approval of the TV is over, or never came: not a site that did not answer (#4231).
+                        action == "administrar" && status == 403 &&
+                            JSONObject(requireNotNull(body)).optString("action").startsWith("servico-") -> "refused"
                         status in setOf(403, 404) && (!reactApplicationContext.isTelevision() ||
                             action in setOf("buscar", "explorar", "titulo", "episodios")) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"

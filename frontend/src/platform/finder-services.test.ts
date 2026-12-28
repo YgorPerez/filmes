@@ -14,6 +14,8 @@ import type {
   TvServices,
 } from '@filmes/finder/service-connections'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   type Fixture,
   useFixture,
@@ -241,6 +243,21 @@ test('a child connects nothing from the phone, and may only leave', async () => 
   expect(left.page.services).toEqual([])
 })
 
+/** What the app sends with the proof of the PIN, as its source says. */
+const PROVEN = [
+  .../val transfer = action in setOf\(([^)]+)\)/
+    .exec(
+      readFileSync(
+        join(
+          import.meta.dirname,
+          '../../../packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/FinderRequests.kt',
+        ),
+        'utf8',
+      ),
+    )![1]!
+    .matchAll(/"([^"]+)"/g),
+].map(([, action]) => action!)
+
 /** The Casa's TV with Bruno's profile open and unlocked. */
 async function television(fixture: Fixture, child = false) {
   const {
@@ -255,6 +272,7 @@ async function television(fixture: Fixture, child = false) {
     pairSignedIn,
     withRequestScope,
     serverEnv,
+    revokeTv,
   } = await freshApp()
   const app = await appOver(fixture)
   const setup = tvPairingSetup(fixture)
@@ -278,8 +296,13 @@ async function television(fixture: Fixture, child = false) {
       fixture.docs.read(file).replace('---\n', '---\nbirth_year: 2016\n'),
     )
   }
-  const post = (body: object, token = `${deviceToken}.${unlock}`) =>
-    withRequestScope(() => api('administrar', token, body))
+  // The app sends the proof of her PIN with the actions its own list has.
+  const post = (
+    body: Readonly<Record<string, unknown>> & { action: string },
+    token = PROVEN.includes(body.action)
+      ? `${deviceToken}.${unlock}`
+      : deviceToken,
+  ) => withRequestScope(() => api('administrar', token, body))
   const start = async () =>
     (await (await post({ action: 'start', personal: 'bruno' })).json()) as {
       code: string
@@ -315,6 +338,7 @@ async function television(fixture: Fixture, child = false) {
     ...setup,
     id,
     leaveSimkl,
+    revoke: () => engine.run(revokeTv(tvCasa, id), as),
     deviceToken,
     start,
     confirmed,
@@ -379,7 +403,16 @@ test('the TV shows Simkl’s code after her approval, waits and connects her Con
   expect(await wait(proof)).toMatchObject({ state: 'waiting' })
   expect(said.mock.calls).toEqual([['Simkl connection failed: ECONNRESET']])
   advance(10_000)
-  expect(await wait(proof)).toMatchObject({ state: 'connected' })
+  // The yes brings the list, which this approval no longer opens.
+  expect(await wait(proof)).toMatchObject({
+    state: 'connected',
+    page: {
+      child: false,
+      services: expect.arrayContaining([
+        expect.objectContaining({ service: 'simkl', connected: true }),
+      ]),
+    },
+  })
   expect(posts.at(-1)).toEqual({
     url: '/oauth2/token',
     body: {
@@ -428,6 +461,58 @@ test('without her own fresh approval the TV learns and connects nothing', async 
   advance(300_001)
   await refused(proof)
   expect(tv.posts).toEqual([])
+})
+
+test('a code that waits lasts longer than the approval, and opens nothing but its own question', async () => {
+  const tv = await television(useFixture())
+  const { advance, codeAnswers, confirmed, code, wait, step, start, posts } = tv
+  codeAnswers.push('authorization_pending', 'authorization_pending')
+  const proof = await confirmed()
+  await code(proof)
+  advance(300_001)
+  const other = await tv.pair()
+  // Another device's request sweeps what is over, and not this one.
+  await tv.api('administrar', other.deviceToken, { action: 'start' })
+  expect(await wait(proof)).toMatchObject({ state: 'waiting' })
+  for (const [action, more] of [
+    ['servico-lista', {}],
+    ['servico-codigo', { service: 'simkl' }],
+    ['compartilhar', {}],
+    ['public', { value: true }],
+    ['pin', { pin: '4321' }],
+    ['exportar', {}],
+    ['open', {}],
+  ] as const)
+    expect([action, (await step(proof, action, more)).status]).toEqual([
+      action,
+      403,
+    ])
+  // None of them moved its end or took its place.
+  advance(5000)
+  expect(await wait(proof)).toMatchObject({ state: 'waiting' })
+  // She leaves after the 5 minutes: a yes that comes later connects nothing.
+  const asked = posts.length
+  expect((await step(proof, 'exit')).status).toBe(200)
+  advance(5000)
+  expect(await wait(proof)).toBe(403)
+  // And the code's own end is the end.
+  const second = await confirmed()
+  const shown = await code(second)
+  advance(shown.code!.left)
+  expect(await wait(second)).toBe(403)
+  expect(posts).toHaveLength(asked + 1)
+  expect((await start()).code).toMatch(/^EU-/)
+})
+
+test('a code that waits ends when the TV leaves the Casa', async () => {
+  const tv = await television(useFixture())
+  const { advance, confirmed, code, wait, revoke, posts } = tv
+  const proof = await confirmed()
+  await code(proof)
+  advance(300_001)
+  expect((await revoke()).exitCode).toBe(0)
+  expect(await wait(proof)).toBeTypeOf('number')
+  expect(posts).toHaveLength(1)
 })
 
 test('a code is over when Simkl ends it, when she leaves and when she connects elsewhere', async () => {

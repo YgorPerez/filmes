@@ -20,8 +20,10 @@ import {
   followCode,
   isConnectable,
   SERVICES_WORDS as COPY,
+  isRefused,
   shownServices,
-  type TvCodeState,
+  type TvCodeAnswer,
+  type TvCodeEnd,
   type TvServiceCode,
   type TvServices,
   type TvServiceView,
@@ -31,8 +33,8 @@ import { usePageBack } from './use-page-back'
 
 const WORDS = APP.tv
 
-/** The code with its QR, which the native side draws. */
-/** `qr`: none when the device draws none for that address. */
+/** The code with its QR, which the native side draws; none for an address it
+ * does not know. */
 type DrawnCode = TvServiceCode & { qr?: string }
 
 /** What the TV asks of the server, all but the first by her approval. */
@@ -40,18 +42,18 @@ export type TvSteps = {
   start: () => Promise<{ code: string; approval?: Approval | undefined }>
   services: () => Promise<TvServices>
   code: (service: ServiceId) => Promise<{ code: DrawnCode | null }>
-  ask: () => Promise<{ state: TvCodeState; every: number }>
+  ask: () => Promise<TvCodeAnswer>
   leave: () => void
 }
 
 type Asked = { code: string; approval?: Approval | undefined }
 type Stage =
   | { at: 'phone'; failed?: true }
-  | { at: 'approve'; asked: Asked; refused?: true }
+  | { at: 'approve'; asked: Asked; said?: 'refused' | 'offline' | 'ended' }
   | {
       at: 'list'
       page: TvServices
-      said?: { service: ServiceId; what: 'connected' | 'noCode' }
+      said?: { service: ServiceId; what: 'connected' | 'noCode' | 'offline' }
     }
   | { at: 'consent' | 'onPhone'; service: ServiceId; page: TvServices }
   | { at: 'code'; service: ServiceId; page: TvServices; code: DrawnCode }
@@ -102,14 +104,9 @@ export function ServicesTvScreen({
     }
   }, [])
   /** One question at a time; an answer after she left changes nothing. */
-  async function step<T>(
-    asks: Promise<T>,
-    done: (answer: T) => Stage,
-    failed: Stage,
-  ) {
+  async function step(asks: Promise<Stage>) {
     setBusy(true)
-    // The device keeps why it failed; the page says what to do about it.
-    const next = await asks.then(done, () => failed)
+    const next = await asks
     if (!here.current) return
     setBusy(false)
     setStage(next)
@@ -137,27 +134,37 @@ export function ServicesTvScreen({
 
   // Without a Casa no stage past the first one opens.
   const ask = steps?.ask
-  const showCode = (service: ServiceId, page: TvServices) => {
-    if (!steps) return
-    void step(
-      steps.code(service),
-      ({ code }): Stage =>
-        code
-          ? { at: 'code', service, page, code }
-          : { at: 'list', page, said: { service, what: 'noCode' } },
-      { at: 'list', page, said: { service, what: 'noCode' } },
+  // The device keeps why each of these failed; the page says what to do.
+  const approve = async (said?: 'ended'): Promise<Stage> => {
+    if (!steps) return { at: 'phone' }
+    return steps.start().then(
+      (asked): Stage => ({ at: 'approve', asked, ...(said && { said }) }),
+      (): Stage => ({ at: 'phone', failed: true }),
     )
   }
-  const list = (failed: Stage, service?: ServiceId) => {
+  const showCode = (service: ServiceId, page: TvServices) => {
+    if (!steps) return
+    const none = (what: 'noCode' | 'offline'): Stage => ({
+      at: 'list',
+      page,
+      said: { service, what },
+    })
+    void step(
+      steps.code(service).then(
+        ({ code }) =>
+          code ? { at: 'code', service, page, code } : none('noCode'),
+        (error: unknown) =>
+          isRefused(error) ? approve('ended') : none('offline'),
+      ),
+    )
+  }
+  const list = (failed: (refused: boolean) => Stage | Promise<Stage>) => {
     if (!steps) return
     void step(
-      steps.services(),
-      (page): Stage => ({
-        at: 'list',
-        page,
-        ...(service && { said: { service, what: 'connected' } }),
-      }),
-      failed,
+      steps.services().then(
+        (page): Stage => ({ at: 'list', page }),
+        (error: unknown) => failed(isRefused(error)),
+      ),
     )
   }
 
@@ -193,13 +200,7 @@ export function ServicesTvScreen({
               <Choice
                 preferred
                 disabled={busy}
-                onPress={() =>
-                  void step(
-                    steps.start(),
-                    (asked): Stage => ({ at: 'approve', asked }),
-                    { at: 'phone', failed: true },
-                  )
-                }
+                onPress={() => void step(approve())}
               >
                 <Text>{WORDS.here}</Text>
               </Choice>
@@ -213,10 +214,14 @@ export function ServicesTvScreen({
       {stage.at === 'approve' && (
         <>
           <Text
-            accessibilityRole={stage.refused && 'alert'}
+            accessibilityRole={stage.said && 'alert'}
             className="text-body-m text-fg-2"
           >
-            {stage.refused ? WORDS.refused : WORDS.approve(person)}
+            {stage.said === 'offline'
+              ? APP.errors.offline
+              : stage.said
+                ? WORDS[stage.said]
+                : WORDS.approve(person)}
           </Text>
           <ApprovalQr
             television
@@ -227,7 +232,11 @@ export function ServicesTvScreen({
             approval={stage.asked.approval}
             openPage={() => undefined}
             authorized={() => {
-              if (!busy) list({ ...stage, refused: true })
+              if (!busy)
+                list((refused) => ({
+                  ...stage,
+                  said: refused ? 'refused' : 'offline',
+                }))
             }}
           />
         </>
@@ -280,15 +289,16 @@ export function ServicesTvScreen({
           name={title}
           code={stage.code}
           ask={ask}
-          done={(end) => {
+          done={(over) => {
             const { service, page } = stage
-            if (end === 'connected')
-              // Connected all the same, with the list as it was.
-              list(
-                { at: 'list', page, said: { service, what: 'connected' } },
-                service,
-              )
-            else setStage({ at: end, service, page })
+            if (over.end === 'connected')
+              setStage({
+                at: 'list',
+                page: over.page,
+                said: { service, what: 'connected' },
+              })
+            else if (over.end === 'ended') void step(approve('ended'))
+            else setStage({ at: over.end, service, page })
           }}
         />
       )}
@@ -303,7 +313,9 @@ export function ServicesTvScreen({
             onPress={() =>
               stage.at === 'over'
                 ? showCode(stage.service, stage.page)
-                : list({ at: 'phone', failed: true })
+                : list((refused) =>
+                    refused ? approve('ended') : { at: 'phone', failed: true },
+                  )
             }
           >
             <Text>{stage.at === 'over' ? WORDS.again : COPY.title}</Text>
@@ -367,11 +379,13 @@ function List({
     <>
       {said && (
         <Text
-          accessibilityRole={said.what === 'noCode' ? 'alert' : undefined}
+          accessibilityRole={said.what === 'connected' ? undefined : 'alert'}
           accessibilityLiveRegion="polite"
           className="rounded-md bg-sunken p-3 text-body-m"
         >
-          {WORDS[said.what](SERVICE_NAMES[said.service])}
+          {said.what === 'offline'
+            ? APP.errors.offline
+            : WORDS[said.what](SERVICE_NAMES[said.service])}
         </Text>
       )}
       {page.child && <Text className="text-body-l">{COPY.child}</Text>}
@@ -416,7 +430,7 @@ function Code({
   name: string
   code: DrawnCode
   ask: TvSteps['ask']
-  done: (end: 'connected' | 'over' | 'lost') => void
+  done: (end: TvCodeEnd) => void
 }) {
   const finish = useEffectEvent(done)
   const question = useEffectEvent(ask)

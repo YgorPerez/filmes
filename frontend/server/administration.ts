@@ -9,6 +9,7 @@ import {
 } from './household-link'
 import {
   endCode,
+  isOfCode,
   isServiceStep,
   serviceStep,
   type ServiceSteps,
@@ -461,7 +462,8 @@ function start(
   personal?: string,
 ) {
   for (const [key, entry] of sessions)
-    if (entry.expires <= now()) sessions.delete(key)
+    if (entry.expires <= now() && !isOfCode(entry, 'servico-espera', now()))
+      sessions.delete(key)
   if (sessions.size >= 512 && !sessions.has(id)) return response({}, 429)
   const code =
     (personal ? 'EU-' : 'ADM-') + randomBytes(5).toString('hex').toUpperCase()
@@ -564,14 +566,14 @@ function current(
   { sessions, now }: State,
   id: string,
   household: string,
-  proof: unknown,
+  { proof, action }: Body,
 ) {
   const entry = sessions.get(id)
   if (
     !entry ||
     entry.household !== household ||
     entry.proof !== proof ||
-    entry.expires <= now()
+    (entry.expires <= now() && !isOfCode(entry, action, now()))
   )
     return null
   return entry
@@ -615,7 +617,7 @@ async function run(
   const includes = (person: string) => profiles.some((p) => p.person === person)
   if (body.action === 'start')
     return startForProfile(state, id, household, body.personal, includes)
-  const entry = current(state, id, household, body.proof)
+  const entry = current(state, id, household, body)
   if (!entry) return forbidden()
   if (body.action === 'exit') {
     if (entry.approved) endCode(entry, entry.approved.owner)
@@ -644,7 +646,7 @@ const TRANSFERS: readonly unknown[] = [
 /** What only her own approval, confirmed on the site minutes ago, gives:
  * the Link da Casa and her files; null for the settings themselves. */
 function confirmedAnswer(
-  { sessions, now }: State,
+  state: State,
   engine: Engine,
   entry: Administration,
   approved: Approved,
@@ -657,14 +659,14 @@ function confirmedAnswer(
   if (body.action === 'compartilhar')
     return tvLink(engine, entry, approved, body, device)
   if (isServiceStep(body.action))
-    return tvServiceStep(entry, approved, body, device, now)
+    return tvServiceStep(state, engine, entry, approved, body, device)
   if (!TRANSFERS.includes(body.action)) return null
   return personalTransfer(
     entry,
     approved,
     body,
     device.profiles,
-    sessions.values(),
+    state.sessions.values(),
     deviceLabel(device.deviceName) + ' · ' + device.id.slice(-4).toUpperCase(),
   )
 }
@@ -705,23 +707,42 @@ async function tvLink(
  * code waits, and a lost answer must not end the approval, so the proof stays
  * as it is. */
 async function tvServiceStep(
+  { sessions, now }: State,
+  engine: Engine,
   entry: Administration,
   approved: Approved,
   body: Body,
-  device: Parameters<typeof onHerTv>[3],
-  now: () => number,
+  device: Parameters<typeof onHerTv>[3] & { id: string },
 ) {
-  const { authorized, account, owner, active, verify } = approved
+  const { owner } = approved
   if (!onHerTv(entry, owner.person, body.person, device)) return forbidden()
-  const live = async () =>
+  const { person, email } = owner
+  const answer = await serviceStep(
+    entry,
+    { person, email, live: stillHers(approved) },
+    body,
+    now,
+    async (active) => {
+      const again = await authorize(
+        engine,
+        owner,
+        entry.household,
+        device.id,
+        () => sessions.get(device.id) === entry && active(),
+      )
+      return again && stillHers(again)
+    },
+  )
+  return answer ? response({ ...answer, proof: entry.proof }) : forbidden()
+}
+
+/** Whether her Conta, her place in the Casa and the TV are as she approved. */
+const stillHers =
+  ({ authorized, account, owner, active, verify }: Approved) =>
+  async () =>
     (await signedIn(authorized, account, owner)) &&
     (await authorized.run(verify, { owner: owner.person })).exitCode === 0 &&
     active()
-  if (!(await live())) return forbidden()
-  const { person, email } = owner
-  const answer = await serviceStep(entry, { person, email, live }, body, now)
-  return answer ? response({ ...answer, proof: entry.proof }) : forbidden()
-}
 
 function nextFileProof(body: Body, previous: string) {
   if (body.step === 'status') return previous

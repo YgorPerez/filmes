@@ -129,6 +129,24 @@ export interface TvServiceCode {
 
 export type TvCodeState = 'waiting' | 'connected' | 'over'
 
+/** What came of one question. The yes brings the list as it is then: the
+ * approval of the TV may be over by that time. */
+export type TvCodeAnswer = { readonly every: number } & (
+  | { readonly state: Exclude<TvCodeState, 'connected'> }
+  | { readonly state: 'connected'; readonly page: TvServices }
+)
+
+/** How the wait for a code ended. `ended`: the site takes no more questions
+ * by this approval; `lost`: the answers stopped coming. */
+export type TvCodeEnd =
+  | { readonly end: 'connected'; readonly page: TvServices }
+  | { readonly end: 'over' | 'lost' | 'ended' }
+
+/** The site answered, and said no: on the TV, her approval is over or never
+ * came. */
+export const isRefused = (error: unknown) =>
+  error instanceof Object && 'code' in error && error.code === 'refused'
+
 /** The services this version of the app can show. The site may offer one that
  * came after it: it has no name and no words here, or the way she connects it
  * is unknown, and the screen asks for an update instead. */
@@ -166,11 +184,11 @@ export function serviceErrorOf(error: unknown): AppServiceError {
   return isServiceError(message) ? message : 'falha'
 }
 
-/** Asks until she says yes to the code: `connected`, `over` when it ended, or
- * `lost` when the answers stopped coming; null once she left the page. A
- * question lost on the way is no answer, and the next one may bring it. */
+/** Asks until she says yes to the code, or it ends; null once she left the
+ * page. A question lost on the way is no answer, and the next one may bring
+ * it. */
 export async function followCode(
-  ask: () => Promise<{ state: TvCodeState; every: number }>,
+  ask: () => Promise<TvCodeAnswer>,
   { every, left }: Pick<TvServiceCode, 'every' | 'left'>,
   {
     wait,
@@ -181,23 +199,27 @@ export async function followCode(
     here: () => boolean
     now?: () => number
   },
-): Promise<'connected' | 'over' | 'lost' | null> {
+): Promise<TvCodeEnd | null> {
   const until = now() + left
   let pause = every
   let lost = 0
   for (;;) {
     await wait(pause)
     if (!here()) return null
-    if (now() >= until) return 'over'
+    if (now() >= until) return { end: 'over' }
     try {
       const answer = await ask()
       lost = 0
       pause = answer.every
-      if (answer.state !== 'waiting') return here() ? answer.state : null
-    } catch {
+      if (!here()) return null
+      if (answer.state === 'connected')
+        return { end: 'connected', page: answer.page }
+      if (answer.state === 'over') return { end: 'over' }
+    } catch (error) {
       // The device reports a request that failed; here it only counts.
       if (!here()) return null
-      if (++lost === LOST) return 'lost'
+      if (isRefused(error)) return { end: 'ended' }
+      if (++lost === LOST) return { end: 'lost' }
     }
   }
 }
@@ -587,6 +609,9 @@ export const APP_SERVICES_WORDS = {
       `Para ver e conectar os serviços aqui, confirme que é você: leia o QR com o seu celular e autorize na Conta de @${person}.`,
     refused:
       'A autorização não chegou, ou não veio da sua própria Conta. Autorize no celular e tente de novo.',
+    /** The approval lasts 5 minutes, and a code may take longer. */
+    ended:
+      'A autorização desta TV acabou. Autorize de novo no celular para ver os serviços e pedir um código.',
     noCode: (name: string) =>
       `O ${name} não deu um código agora. Tente de novo daqui a pouco, ou conecte pelo celular.`,
     connect: (name: string) => `Conectar o ${name} com um código`,

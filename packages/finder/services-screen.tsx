@@ -10,6 +10,7 @@ import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import type { PersonalClient } from './personal'
 import { ask } from './question'
+import { useSecretOnScreen } from './secret-on-screen'
 import {
   appServiceErrorWords,
   APP_SERVICES_WORDS as APP,
@@ -621,6 +622,8 @@ function Password({
   const [missing, setMissing] = useState<'dados' | 'consentimento'>()
   const name = SERVICE_NAMES[service]
   const words = COPY.password
+  // Android may show the last letter typed: no picture of it anywhere.
+  useSecretOnScreen('password')
   function send() {
     if (busy) return
     if (!username.trim() || !password) return setMissing('dados')

@@ -11,6 +11,7 @@ import {
   shownServices,
   waitingWords,
   type ServiceView,
+  type TvCodeAnswer,
 } from './service-connections.ts'
 
 const VIEW: ServiceView = {
@@ -154,16 +155,19 @@ void test('what the device says of a refusal has words, whatever the site sent',
 
 /** Follows a code over a clock that only `wait` moves. */
 const following = async (
-  answers: ({ state: string; every: number } | Error)[],
+  answers: (TvCodeAnswer | Error)[],
   { left = 60_000, leaves = Infinity } = {},
 ) => {
   let time = 0
   const waits: number[] = []
   const end = await followCode(
     async () => {
-      const answer = answers.shift() ?? { state: 'waiting', every: 5000 }
+      const answer = answers.shift() ?? {
+        state: 'waiting' as const,
+        every: 5000,
+      }
       if (answer instanceof Error) throw answer
-      return answer as { state: 'waiting'; every: number }
+      return answer
     },
     { every: 5000, left },
     {
@@ -179,20 +183,34 @@ const following = async (
 }
 
 void test('the TV asks at the pace the service gives until she says yes, or the code ends', async () => {
-  const waiting = { state: 'waiting', every: 5000 }
+  const waiting = { state: 'waiting', every: 5000 } as const
+  const page = { child: false, services: [] }
   assert.deepEqual(
     await following([
       waiting,
       { state: 'waiting', every: 10_000 },
       new Error('lost on the way'),
-      { state: 'connected', every: 10_000 },
+      { state: 'connected', every: 10_000, page },
     ]),
-    { end: 'connected', waits: [5000, 5000, 10_000, 10_000] },
+    {
+      end: { end: 'connected', page },
+      waits: [5000, 5000, 10_000, 10_000],
+    },
   )
-  assert.equal((await following([{ state: 'over', every: 5000 }])).end, 'over')
-  assert.equal((await following([], { left: 12_000 })).end, 'over')
+  const over = { end: 'over' }
+  assert.deepEqual(
+    (await following([{ state: 'over', every: 5000 }])).end,
+    over,
+  )
+  assert.deepEqual((await following([], { left: 12_000 })).end, over)
   const gone = Array.from({ length: 5 }, () => new Error('offline'))
-  assert.equal((await following(gone)).end, 'lost')
+  assert.deepEqual((await following(gone)).end, { end: 'lost' })
+  // The site said no: her approval is over, and asking again changes nothing.
+  const no = Object.assign(new Error('no'), { code: 'refused' })
+  assert.deepEqual(await following([waiting, no]), {
+    end: { end: 'ended' },
+    waits: [5000, 5000],
+  })
   // She left: nothing more is asked.
   assert.deepEqual(await following([], { leaves: 5000 }), {
     end: null,

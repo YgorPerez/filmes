@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react'
+import { secretShown } from './secret-on-screen'
 import { APP_SERVICES_WORDS, SERVICES_WORDS } from './service-connections'
 import type {
   AppServices,
@@ -102,6 +103,7 @@ type Play = {
     getByLabelText: (text: string) => HTMLElement
     findByText: (text: string | RegExp) => Promise<HTMLElement>
     findAllByText: (text: string) => Promise<HTMLElement[]>
+    queryByText: (text: string) => HTMLElement | null
     queryByDisplayValue: (text: string) => HTMLElement | null
   }
   userEvent: {
@@ -211,6 +213,7 @@ export const PhoneWrongPassword = {
       throw new Error('The refusal is far from the form')
     if (canvas.queryByDisplayValue('errada-42'))
       throw new Error('The password is still in the field')
+    if (!secretShown()) throw new Error('A screenshot may take the password')
   },
 }
 
@@ -358,13 +361,26 @@ export const TVApprove = {
 export const TVRefused = {
   ...onTv(undefined, {
     services: async () => {
-      throw refuse('offline')
+      throw refuse('refused')
     },
   }),
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(await canvas.findByText(TV_WORDS.here))
     await userEvent.click(await canvas.findByText('Já autorizei'))
     await canvas.findByText(TV_WORDS.refused)
+  },
+}
+/** Já autorizei, and no answer. */
+export const TVApproveOffline = {
+  ...onTv(undefined, {
+    services: async () => {
+      throw refuse('offline')
+    },
+  }),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(TV_WORDS.here))
+    await userEvent.click(await canvas.findByText('Já autorizei'))
+    await canvas.findByText(APP_SERVICES_WORDS.errors.offline)
   },
 }
 export const TVList = onTv({ at: 'list', page: ON_TV })
@@ -376,7 +392,14 @@ export const TVCode = {
     await canvas.findByText('BDWP-HQPK')
   },
 }
-/** She said yes on Simkl, and the list says so. */
+const SIMKL_ON: TvServices = {
+  ...ON_TV,
+  services: ON_TV.services.map((view) =>
+    view.service === 'simkl' ? { ...view, connected: true } : view,
+  ),
+}
+/** She said yes on Simkl after her approval was over: the list comes with it,
+ * and offers Simkl no more. */
 export const TVConnected = {
   ...onTv(
     {
@@ -385,10 +408,34 @@ export const TVConnected = {
       page: ON_TV,
       code: { ...CODE, every: 10 },
     },
-    { ask: async () => ({ state: 'connected', every: 10 }) },
+    {
+      ask: async () => ({ state: 'connected', every: 10, page: SIMKL_ON }),
+      services: async () => {
+        throw refuse('refused')
+      },
+    },
   ),
-  play: ({ canvas }: Play) =>
-    canvas.findByText(TV_WORDS.connected('Simkl')).then(() => undefined),
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText(TV_WORDS.connected('Simkl'))
+    if (canvas.queryByText(TV_WORDS.connect('Simkl')))
+      throw new Error('It still offers to connect Simkl')
+  },
+}
+/** Pedir outro código once her approval is over: she approves again. */
+export const TVEnded = {
+  ...onTv(
+    { at: 'over', service: 'simkl', page: ON_TV },
+    {
+      code: async () => {
+        throw refuse('refused')
+      },
+    },
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(TV_WORDS.again))
+    await canvas.findByText(TV_WORDS.ended)
+    await canvas.findByText('Já autorizei')
+  },
 }
 export const TVOver = onTv({ at: 'over', service: 'simkl', page: ON_TV })
 export const TVLost = onTv({ at: 'lost', service: 'simkl', page: ON_TV })

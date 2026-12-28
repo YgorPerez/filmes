@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What waits for what, by the calls the screens make (#3479). */
@@ -220,6 +221,18 @@ class DeviceCallsTest {
         assertFalse(signedIn(state))
         assertEquals("pair", after.await().refused)
         assertEquals(listOf(">historico", "<historico", ">revoke", "<revoke"), site.seen.toList())
+    }
+
+    /** The TV asks her to approve again only when that is what is wrong (#4231). */
+    @Test fun theTvTellsAnApprovalThatIsOverFromASiteThatDoesNotAnswer() {
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val tv = phone()
+        val step = { action: String -> tv.ask("administrar", """{"action":"$action","person":"ana"}""").await().refused }
+        site.answers["administrar"] = 403 to "{}"
+        for (action in listOf("servico-lista", "servico-codigo", "servico-espera")) assertEquals("refused", step(action))
+        assertEquals("offline", step("servicos"))
+        site.answers["administrar"] = 502 to ""
+        assertEquals("offline", step("servico-lista"))
     }
 
     @Test fun aPageOnItsWayWhenTheCasaRefusesThisPhoneShowsNothing() {
