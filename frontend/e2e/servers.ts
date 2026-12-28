@@ -22,6 +22,9 @@ import {
   addWatchOrder,
 } from '../../packages/engine/test/make-anime.ts'
 import { addReleases } from '../../packages/engine/test/releases.ts'
+import { lengthenCatalog } from './long-catalog.ts'
+import { recordPosters } from './shelf-posters.ts'
+import { fillTitles } from './title-fixture.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
  * its port. `E2E_SPECS` (space-separated names, as the PR's CI passes the
@@ -95,13 +98,42 @@ export const FIXTURE = '.fixture'
 export const FIXTURE_READ = '.fixture-read'
 const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
+/** The timings that ask whose picture each card shows (`shelf-posters.ts`). */
+const OWN_POSTERS = new Set([
+  'flow-baselines',
+  'shelf-navigation',
+  'search-results',
+  'title-pages',
+  'long-lists',
+])
+
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
-const PREPARE = new Map([
+const PREPARE = new Map<string, (copy: Copy) => void>([
   ['one-entry', addReleases],
   ['anime-themes', addThemes],
   ['watch-order', addWatchOrder],
+  ...[...OWN_POSTERS].map(
+    (name) =>
+      [
+        name,
+        ({ database, config }: Copy) => {
+          if (name === 'long-lists') lengthenCatalog(database)
+          recordPosters(database, join(config, '../recordings'))
+        },
+      ] as const,
+  ),
+  // Its own preparation, which records the posters too.
+  [
+    'title-pages',
+    ({ database, config }) =>
+      fillTitles(database, join(config, '../recordings')),
+  ],
 ])
+interface Copy {
+  readonly database: string
+  readonly config: string
+}
 
 /** The fixture's copy for one file in `folder`, once: the server or a
  * worker's `beforeAll` may be the first to need it, and the one that comes
@@ -158,6 +190,16 @@ const OPERATIONS_ADDONS = JSON.stringify(
   })),
 )
 
+function cinemaReplay(file: string): Record<string, string> {
+  if (file === 'film-comparison.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1', E2E_COMPARE: '1' }
+  if (file === 'film-cinemas-unavailable.e2e.ts')
+    return { E2E_FILM_CINEMAS: 'offline' }
+  if (file === 'film-cinemas.e2e.ts' || file === 'explore-cinema.e2e.ts')
+    return { E2E_FILM_CINEMAS: '1' }
+  return {}
+}
+
 /** The variables of a file's server. */
 export function appEnv(file: string): Record<string, string> {
   const { port, origin, engine, authDatabase } = serverOf(file)
@@ -166,6 +208,7 @@ export function appEnv(file: string): Record<string, string> {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: `${engine}/users.sqlite`,
     }),
+    ...cinemaReplay(file),
     APP_ORIGIN: origin,
     GOOGLE_CLIENT_ID: 'e2e',
     GOOGLE_CLIENT_SECRET: 'e2e',
@@ -190,7 +233,9 @@ export function appEnv(file: string): Record<string, string> {
     // `trakt.ts` and `anilist.ts` answer for the network there, and refuse the
     // rest of it.
     ...(!['services.e2e.ts', 'services-anilist.e2e.ts'].includes(file) && {
-      FILMES_GRAVACOES: '../tests/fixture/gravacoes',
+      FILMES_GRAVACOES: OWN_POSTERS.has(basename(file, '.e2e.ts'))
+        ? `${engine}/recordings`
+        : '../tests/fixture/gravacoes',
     }),
     ...(file === 'home-episodes.e2e.ts' && {
       FILMES_GRAVACOES: join(engine, 'broadcasts'),
@@ -246,6 +291,8 @@ export function preload(file: string): string[] {
 
 function additionalSources(file: string) {
   if (file === 'cinemark.e2e.ts') return ['--import', './e2e/cinemark.ts']
+  if (file === 'cinema-stalled.e2e.ts')
+    return ['--import', './e2e/cinema-stalled.ts']
   if (file === 'cinema-seats.e2e.ts')
     return ['--import', './e2e/cinema-seats.ts']
   if (file === 'services.e2e.ts') return ['--import', './e2e/trakt.ts']
@@ -255,6 +302,7 @@ function additionalSources(file: string) {
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [
+    'flow-baselines.e2e.ts',
     'live.e2e.ts',
     'remotes.e2e.ts',
     'tv-page.e2e.ts',
@@ -272,6 +320,7 @@ function additionalSources(file: string) {
     'subtitle-sync.e2e.ts',
     'subtitle-appearance.e2e.ts',
     'embedded-audio.e2e.ts',
+    'original-video.e2e.ts',
     'drawn-picture.e2e.ts',
     'styled-subtitles.e2e.ts',
     'extension.e2e.ts',

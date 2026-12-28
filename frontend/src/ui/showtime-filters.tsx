@@ -15,7 +15,9 @@ type Filters = ReturnType<typeof useShowtimeFilters>
 
 export function Exclusions({
   excluded,
+  compact,
 }: {
+  compact?: boolean
   excluded: ReturnType<typeof filterShowtimes>['excluded']
 }) {
   if (!excluded.length) return null
@@ -23,18 +25,28 @@ export function Exclusions({
     excluded.flatMap((match) => match.violations),
     (reason) => reason,
   )
-  return (
+  const summary =
+    excluded.length === 1
+      ? '1 horário ficou fora'
+      : excluded.length + ' horários ficaram fora'
+  const details = (
+    <p className="text-caption text-fg-2">
+      {[...reasons]
+        .map(([reason, hits]) => reason + ' (' + hits.length + ')')
+        .join(' · ')}
+    </p>
+  )
+  return compact ? (
+    <details>
+      <summary className="min-h-11 cursor-pointer py-3 text-control-s text-brand-ink">
+        {summary}
+      </summary>
+      {details}
+    </details>
+  ) : (
     <div role="status" className="text-body-m">
-      <p>
-        {excluded.length === 1
-          ? '1 horário ficou fora'
-          : excluded.length + ' horários ficaram fora'}
-      </p>
-      <p className="text-caption text-fg-2">
-        {[...reasons]
-          .map(([reason, hits]) => reason + ' (' + hits.length + ')')
-          .join(' · ')}
-      </p>
+      <p>{summary}</p>
+      {details}
     </div>
   )
 }
@@ -121,6 +133,14 @@ export function ShowtimeFilters({
   return (
     <div className="flex flex-col gap-3">
       <DayPicker days={days} filters={filters} />
+      <FilterFields filters={filters} />
+    </div>
+  )
+}
+
+export function FilterFields({ filters }: { filters: Filters }) {
+  return (
+    <div className="flex flex-col gap-3">
       <div className="grid max-w-md grid-cols-2 gap-3">
         <TextField
           type="time"

@@ -54,7 +54,6 @@ export function FinderCard({
 }: FinderCardProps) {
   const facts = cardInfo(film)
   const airing = film.airing && airingText(film.airing)
-  const code = airing?.code ?? film.episode?.code
   const { percent } = facts
   return (
     <div className="@container title-card flex min-w-0 flex-col gap-1.5">
@@ -69,7 +68,8 @@ export function FinderCard({
           priority={priority}
           fraction={percent > 0 ? percent / 100 : undefined}
           className={cx(
-            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+            // Until its page comes (`early-press-script.ts`). Not `:active`, which a drag leaves on the link.
+            'transition-[scale,opacity] duration-(--duration-state) ease-(--ease-house) group-data-going:opacity-60 motion-safe:group-data-going:scale-[0.98] motion-safe:group-data-pressed:scale-[0.98]',
             open && 'outline-2 outline-offset-2 outline-brand-ink',
           )}
         />
@@ -78,10 +78,10 @@ export function FinderCard({
             {seal}
           </span>
         )}
-        <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
-          {code && (
+        <span className="absolute right-1.5 bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+          {facts.episodeLabel && (
             <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-              {code}
+              {facts.episodeLabel}
             </span>
           )}
           {film.seen != null && <SeenSeal mark={film.seen} />}

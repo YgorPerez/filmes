@@ -19,8 +19,9 @@ import {
 } from 'vite-plus/test'
 import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
 import { holdsWithNetwork } from '@filmes/finder/playback-outcome'
-import type { Lost } from './embedded-file'
-import { openTracks } from './open-file'
+import type { EmbeddedFile, Lost } from './embedded-file'
+import { leaveStart, startFile, type FileStart } from './file-start'
+import { listTracks, openTracks } from './open-file'
 
 const FILE = 'https://vod.example/film.mkv'
 const FILM = 400
@@ -305,3 +306,24 @@ describe.each([
     stop()
   })
 })
+
+test.each([
+  ['as it starts', startFile],
+  [
+    'as Voz lists them',
+    (_video: HTMLVideoElement, url: string, from: FileStart) =>
+      void listTracks(url, { read: from().read }),
+  ],
+] as const)(
+  'says the tracks of a file and its length %s (#4891)',
+  async (_, open) => {
+    const read =
+      vi.fn<(file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void>()
+    open(element, FILE, () => ({ time: 0, languages: ['pt-BR'], read }))
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    const file = read.mock.calls[0]![0]
+    expect(file.tracks.map(({ language }) => language)).toEqual(['deu'])
+    expect(Math.round(file.duration!)).toBe(FILM)
+    leaveStart(element)
+  },
+)

@@ -334,12 +334,15 @@ export function playbackChooser(
   return attendees.includes(chooser.person) ? chooser : primary
 }
 
+/** Who watches, and what. `startOver` (#3965) opens it at 0: the player goes
+ * there over the saved place, which stays until the film plays. */
 export function viewingSelection(
   viewers: readonly Profile[],
   chooser: Profile,
   episode?: Episode,
   attendees = viewers.map((viewer) => viewer.person),
   profiles: readonly Profile[] = viewers,
+  startOver = false,
 ) {
   const selected = playbackChooser(attendees, chooser, viewers[0])
   return {
@@ -352,6 +355,7 @@ export function viewingSelection(
     }),
     playbackProfile: selected.playbackProfile,
     ...(episode && { episode }),
+    ...(startOver && { resume: { position: 0, paused: false } }),
   }
 }
 

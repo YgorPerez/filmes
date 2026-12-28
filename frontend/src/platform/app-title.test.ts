@@ -153,6 +153,7 @@ test('the title page says the Ficha, the cast and the rating', async () => {
   const ficha = await read(FICHA_COMPLETA)
   // ClassInd 14 (tests/fixture/LEIAME.md).
   expect(ficha.about.ageRating).toBe('14 anos')
+  expect(ficha.about.brazilianRating).toBe('14')
   expect(ficha.about.ficha).toContainEqual({
     label: 'Direção',
     value: 'Irene Faria',
@@ -187,7 +188,9 @@ test('the title page says the Ficha, the cast and the rating', async () => {
     { code: 'pt' },
   ])
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
-  expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
+  const abroad = (await read('tt9000103')).about
+  expect(abroad.ageRating).toBe('10 (Alemanha)')
+  expect(abroad.brazilianRating).toBeUndefined()
 })
 
 test('the title page has its sagas, and the related films for an app from before them (#4535)', async () => {

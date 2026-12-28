@@ -44,6 +44,8 @@ export type CinemaSchedule = {
   days: string[]
   failedDays: string[]
   unavailable: boolean
+  // The cinema has not answered yet, and today has no earlier listing.
+  loading?: boolean
   showtimes: Showtime[]
 }
 

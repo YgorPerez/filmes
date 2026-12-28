@@ -30,7 +30,8 @@ async function childFilters<S extends GallerySearch>(
     import('#/platform/child-profile'),
     import('#/platform/engine'),
   ])
-  return child.childFilters(appEngine(), owner, search)
+  const { cinema: _cinema, ...safe } = search
+  return child.childFilters(appEngine(), owner, safe)
 }
 
 /** The page of a studio, a country or a language a read is about (#3817), or

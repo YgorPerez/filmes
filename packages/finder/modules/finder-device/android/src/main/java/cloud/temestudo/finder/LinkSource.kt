@@ -122,5 +122,11 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
         fun say(what: String, position: Long, ms: Long) {
             Log.i("FinderOpening", "$what at ${position shr 20} MB in $ms ms")
         }
+
+        /** Why a file of a pick gave way ([reason], a code) after [ms], and its Via, there too: a pick that ends well sends
+         * no report (#4806). */
+        fun left(route: String, reason: String, ms: Long) {
+            Log.i("FinderOpening", "pick left $route, $reason, in $ms ms")
+        }
     }
 }

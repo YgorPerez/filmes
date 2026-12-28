@@ -4,6 +4,7 @@ import * as Updates from 'expo-updates'
 import { Linking } from 'react-native'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
+import { timedReads } from './app-openings'
 import { limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
@@ -30,6 +31,9 @@ export const device: {
   /** Whether an update may leave this page (#2945). */
   updateScreen(safe: boolean): void
   editingForm: (active: boolean) => void
+  /** Keeps the screen on while the pairing code shows (#4635); the player
+   * keeps its own. */
+  keepAwake: (on: boolean) => void
   view(body: string): void
   /** Looks for the sources [body] would play, ahead of the tap (#2803), on mobile data
    * the list alone (#3244); null when its page was left. */
@@ -70,11 +74,7 @@ export function finishPractice() {
   device.finishPractice()
 }
 
-export async function network(action: string, body?: Record<string, unknown>) {
-  return JSON.parse(
-    await device.call(action, body ? JSON.stringify(body) : null),
-  )
-}
+export const network = timedReads((action, body) => device.call(action, body))
 
 /** A page of the site the app has none for, in the browser. */
 export function openWeb(path: string) {

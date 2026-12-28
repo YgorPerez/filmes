@@ -1,7 +1,11 @@
 import type { Query, QueryClient } from '@tanstack/react-query'
 import type { AnyRouter } from '@tanstack/react-router'
 import { reportFailure } from '@filmes/finder/failure-report'
-import { watchOpenings, type OpeningPlace } from '@filmes/finder/openings'
+import {
+  watchOpenings,
+  type OpeningPlace,
+  type OpeningRead,
+} from '@filmes/finder/openings'
 
 // Which screens of the site are slow to open (#3167): a page the browser loads or the router opens, a list's first page
 // and its next ones, and the data a page draws after it. In the entry, so it only counts; what it finds leaves as any
@@ -23,26 +27,49 @@ export const wasHidden = () => hidden
 const DOCUMENT = 'document'
 
 /** How long the browser waited for this page's document and to paint it, with
- * the page seen; 0 in a browser that does not say when it was hidden (only
- * Chromium's do), since a page opened behind another would look slow. */
-function documentTime() {
+ * the page seen, and how much of it was the server's answer; 0 in a browser
+ * that does not say when it was hidden (only Chromium's do), since a page
+ * opened behind another would look slow. */
+function documentTime(): [took: number, read?: OpeningRead] {
   const [load] = performance.getEntriesByType(
     'navigation',
   ) as PerformanceNavigationTiming[]
   const states = performance.getEntriesByType('visibility-state')
-  if (!load || states.length === 0) return 0
+  if (!load || states.length === 0) return [0]
   const now = performance.now()
   const [paint] = performance.getEntriesByName('first-contentful-paint')
   const ready = Math.max(load.responseEnd || now, paint?.startTime ?? now)
   // A page drawn ahead of the tap began to be waited for with it.
   const { activationStart = 0 } = load as { activationStart?: number }
-  let seen = 0
-  states.forEach(({ name, startTime }, i) => {
-    const until = Math.min(states[i + 1]?.startTime ?? ready, ready)
-    const from = Math.max(startTime, activationStart)
-    if (name === 'visible' && until > from) seen += until - from
-  })
-  return seen
+  const seenUntil = (end: number) =>
+    states.reduce((seen, { name, startTime }, i) => {
+      const until = Math.min(states[i + 1]?.startTime ?? end, end)
+      const from = Math.max(startTime, activationStart)
+      return name === 'visible' && until > from ? seen + until - from : seen
+    }, 0)
+  const took = seenUntil(ready)
+  if (!load.responseStart) return [took]
+  const server = load.serverTiming?.find(({ name }) => name === 'server')
+  return [
+    took,
+    { answer: seenUntil(load.responseStart), server: server?.duration },
+  ]
+}
+
+/** `fetch` of what a page reads from the site, timed as part of what opens
+ * (#4867). */
+export async function timedRead(fetch: () => Promise<Response>) {
+  const read = openings.read()
+  try {
+    const response = await fetch()
+    const said = response.headers.get('server-timing') ?? ''
+    const [, server] = /(?:^|, )server;dur=([\d.]+)/.exec(said) ?? []
+    read.came()(server === undefined ? undefined : Number(server))
+    return response
+  } catch (error) {
+    read.gone()
+    throw error
+  }
 }
 
 /** The film or the show of a page is what it is about. */
@@ -69,7 +96,7 @@ export function watchOpeningsOf(router: AnyRouter, client: QueryClient) {
     return () => place
   }
   here = placeOf(router.latestLocation.pathname)
-  openings.page(DOCUMENT, here, documentTime())
+  openings.page(DOCUMENT, here, ...documentTime())
   const stops = [
     // Without a change of address the page is only read again, as after a
     // change she saved; the first load is the document's.

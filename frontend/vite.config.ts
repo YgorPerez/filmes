@@ -197,7 +197,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-comparison|cinema-radius|cinema-seats|trip-origin|cinema-features|use-showtime-filters|showtime-filters)\.tsx?$|\/finder\/(?:release-list|similar-list|cinema-schedules)\.ts$|\/content\/(?:facet-page|seat-checks)\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-comparison|cinema-radius|cinema-seats|trip-origin|cinema-features|use-showtime-filters|showtime-filters)\.tsx?$|\/finder\/(?:release-list|similar-list)\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -332,7 +332,7 @@ export default defineConfig({
                 // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|seat-checks|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|reason-card|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour)))|finder\/(?:reason-images|cinema-schedules))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).
@@ -351,6 +351,13 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The sheet a title opens in, off the title page and its player: it shows the name before they come (#4698).
+                {
+                  name: 'title-sheet',
+                  test: /\/ui\/(?:film-(?:sheet|view-skeleton)\.tsx|(?:keep-sheet|title-view)\.ts)$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Keep episode-marks with show-parts in shared. Its PART_MARK reads MARK_WORDS
                 // at load time. A shared -> viewing -> profiles -> shared cycle breaks sign-in.
                 // The title page, one file per part (#2974), and the player it
@@ -361,7 +368,7 @@ export default defineConfig({
                 // Reprodução, which reads the lists of languages and the paced save (#3937, #3944).
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|prizes|rating|reasons|releases|sagas|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|ficha-pictures|preview-section|review-(?:card|section)|country-grid|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|other-titles-query|other-videos-query|outside-reviews-query|title-news-query|take-focus|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:crawler|film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|(?:country|language)-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|title-page|prizes|preview-words|review-card|video-stills|crew-list|portrait|ficha|country-search|news-headlines|writeup-pages|outside-reviews|review-translation|use-translation|release-dates|sagas|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-(?:lists|search)|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/(?:language-flags|seals)\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/(?:(?:country|language)-flag|person-portrait|star-row|studio-logo))\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|prizes|rating|reasons|releases|sagas|screen|seasons|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|ficha-pictures|carousel-start|preview-section|review-(?:card|section)|country-grid|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|film-sections|film-releases-query|full-crew-query|other-titles-query|other-videos-query|outside-reviews-query|title-news-query|take-focus|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:crawler|film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-covers)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|(?:country|language)-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|prizes|preview-words|review-card|video-stills|crew-list|portrait|ficha|country-search|news-headlines|writeup-pages|outside-reviews|review-translation|use-(?:translation|episode-synopsis)|release-dates|sagas|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/(?:language-flags|seals)\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/(?:(?:country|language)-flag|person-portrait|star-row|studio-logo))\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   priority: 7,
                 },
                 // The connection to the Casa's TVs and to a Chromecast (#3768, #4023, #4029), which a title's page and
@@ -411,9 +418,11 @@ export default defineConfig({
                 // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
                 // and that loop breaks initialization. `watch-form`, the words that `watch-labels` spreads,
                 // comes along: among the profiles, a film opened first read them before they existed.
+                // So do the lists of languages, the grid of a name's titles, how a page counts them and what a title page's marks and tabs are:
+                // from the title page's file, they brought all of it to the sheet (#4698).
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff|name-page|watch-form))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders|marks)|(?:ficha|list|name)-words|watch-labels)|content\/name-grid|finder\/(?:settings|subtitle-appearance|kept-links|handoff|facet-page|name-page|watch-form|language-lists|title-page))\.ts$/,
                   priority: 7,
                 },
                 // The credits page, the libraries' notices it leads to and the frame they share, a few kilobytes in all.

@@ -8,6 +8,7 @@ import { allowedTitles, profileLimit } from '../households/child-limit.ts'
 import { resolvePerson } from '../people/people.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
+import { EPISODE_DATES, type EpisodeDate } from './episode-names.ts'
 import { followedShows } from './new-seasons.ts'
 import { namesOf } from './title.ts'
 import { animeSql } from './title-kind.ts'
@@ -66,10 +67,7 @@ interface Airing {
 const catalogDates = (entries: Iterable<readonly [string, unknown]>) => {
   const dates: Airing[] = []
   for (const [, body] of entries)
-    for (const row of body as Pick<
-      Airing,
-      'show' | 'episode' | 'season' | 'number' | 'date'
-    >[])
+    for (const row of body as readonly EpisodeDate[])
       dates.push({
         ...row,
         source: 'tmdb',
@@ -83,7 +81,7 @@ const catalogDates = (entries: Iterable<readonly [string, unknown]>) => {
 const showDates = Effect.fnUntraced(function* (from: string, to: string) {
   const entries = yield* (yield* DataStore).keptAdditions
   const catalog = yield* (yield* SourceCache).index(
-    'episode-dates',
+    EPISODE_DATES,
     (yield* Run).today,
     catalogDates,
   )

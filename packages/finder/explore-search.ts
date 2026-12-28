@@ -11,7 +11,8 @@ import { viewerFilters } from './filter-fields'
 import { groupShelf, returnToShelf } from './home'
 import { screenPath } from './routes'
 import { galleryVisit, type Search } from './title-search'
-import { tvTitleSearch, searchRequest } from './tv-title-search'
+import { reportFailure } from './failure-report'
+import { tvSuggestions, tvTitleSearch, searchRequest } from './tv-title-search'
 import { type useScreen } from './use-screen'
 
 function newer(shown: Discovery, next: Discovery) {
@@ -55,7 +56,11 @@ export function exploreSearch({
         .finally(() => opened())
     }
   }
-  function liveSearch(screen: ShelfScreen, query: string) {
+  function liveSearch(
+    screen: ShelfScreen,
+    query: string,
+    suggestion?: Filters,
+  ) {
     setSelected(undefined)
     const live =
       screen.search?.live ??
@@ -63,12 +68,22 @@ export function exploreSearch({
     const input = {
       query,
       live,
+      suggestion,
+      // Keep this read with its own edit, independent of the poster request.
+      suggestions: suggestion
+        ? undefined
+        : tvSuggestions(client, screen.viewers, query).catch(
+            (error: unknown) => {
+              reportFailure({ operation: 'page', error })
+              return []
+            },
+          ),
       back: screen.search?.filters
         ? { ...screen.search, back: undefined }
         : screen.search?.back,
     }
     const finish = beginSearch(screen, input)
-    finish(live(query).then((films) => ({ ...input, films })))
+    finish(live(query, suggestion).then((films) => ({ ...input, films })))
   }
   function openSearch(screen: ShelfScreen) {
     if (device.television) {

@@ -2491,7 +2491,9 @@ function householdShelfFromEngine(
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
     episodes: (show) =>
-      engine.run(showEpisodes({ show, viewer: { person: owner } })),
+      engine.run(
+        showEpisodes({ show, viewer: { person: owner }, airDates: true }),
+      ),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

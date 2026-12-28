@@ -40,6 +40,7 @@ class PlayerPickTest {
     @Test fun aPickHasAsLongAsOnTheWeb() {
         assertEquals(golden.getLong("limitMs"), PICK_LIMIT_MS)
         assertEquals(golden.getLong("fileLimitMs"), PICK_FILE_LIMIT_MS)
+        assertEquals(golden.getLong("silentLimitMs"), PICK_SILENT_LIMIT_MS)
     }
 
     @Test fun onlyABetterAnswerTakesThePlaceOfWhatPlays() {

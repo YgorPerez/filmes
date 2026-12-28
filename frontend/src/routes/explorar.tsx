@@ -128,35 +128,12 @@ export const Route = createFileRoute('/explorar')({
   validateSearch: exploreRouteSearch,
   loaderDeps: ({ search }) => exploreList(search),
   beforeLoad: ({ context: { owner }, location, search }) => {
-    if (owner) return ownRating(search, owner.person)
-    const destaque = highlightOf(search)
-    if (destaque === 'lancamentos' && !search.avaliar) {
-      const releases = releasesOf(search as ReleasesHighlight)
-      // A visitor's address says only what she reads.
-      if (releasesAskForAPessoa(releases))
-        throw redirect({
-          to: '/explorar',
-          search: { destaque, ...visitorReleasesSearch(releases) },
-          replace: true,
-        })
-      return
+    if (owner?.borrowed && 'cinema' in search && search.cinema) {
+      const { cinema: _, ...rest } = search
+      throw redirect({ to: '/explorar', search: rest, replace: true })
     }
-    if (destaque === 'chegou' || search.avaliar)
-      throw redirect({
-        to: '/entrar',
-        search: {
-          recusa: undefined,
-          conta: undefined,
-          voltar: loginBack(location.href),
-        },
-      })
-    // A visitor's address says only what she reads (`visitorSearch`).
-    if (!('destaque' in search) && asksForAPessoa(search))
-      throw redirect({
-        to: '/explorar',
-        search: visitorSearch(search),
-        replace: true,
-      })
+    if (owner) return ownRating(search, owner.person)
+    return visitorAccess(search, location.href)
   },
   loader: async ({ deps, context: { owner, queryClient }, cause }) => {
     const alert = adminPushAlert(owner, queryClient)
@@ -180,6 +157,41 @@ export const Route = createFileRoute('/explorar')({
   pendingComponent: OpenPagePending,
   errorComponent: OpenPageFailed,
 })
+
+function visitorReleasesAccess(search: ReleasesHighlight) {
+  const releases = releasesOf(search)
+  if (releasesAskForAPessoa(releases))
+    throw redirect({
+      to: '/explorar',
+      search: { destaque: search.destaque, ...visitorReleasesSearch(releases) },
+      replace: true,
+    })
+}
+
+function visitorAccess(search: ExploreRouteSearch, href: string) {
+  if (
+    'destaque' in search &&
+    search.destaque === 'lancamentos' &&
+    !search.avaliar
+  )
+    return visitorReleasesAccess(search)
+  if (highlightOf(search) === 'chegou' || search.avaliar)
+    throw redirect({
+      to: '/entrar',
+      search: {
+        recusa: undefined,
+        conta: undefined,
+        voltar: loginBack(href),
+      },
+    })
+  // A visitor's address says only what she reads (`visitorSearch`).
+  if (!('destaque' in search) && asksForAPessoa(search))
+    throw redirect({
+      to: '/explorar',
+      search: visitorSearch(search),
+      replace: true,
+    })
+}
 
 /** Old addresses of a Dono's own Dar notas: her slug as the `pessoa`, and
  * the Sagas shelf, which is in Importar (#3174). */
@@ -405,7 +417,7 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
     return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
   return (
     <GalleryScreen
-      cinemas={!!owner && !owner.borrowed}
+      cinemas={!owner?.borrowed}
       sheet={
         search.q
           ? {

@@ -10,7 +10,7 @@ import {
   type Change,
   type Receipt,
 } from '@filmes/finder/episode-marks'
-import { cardInfo, runtimeText } from '@filmes/finder/title-card'
+import { cardInfo } from '@filmes/finder/title-card'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
@@ -212,6 +212,7 @@ export function CasaPlayer(
         item.backdrop ??
         (item.kind === 'show' ? title?.about.backdrop : undefined),
       originalLanguages: title?.about.originalLanguages,
+      brazilianRating: title?.about.brazilianRating,
     },
     position: 0,
     profile: chooser.playbackProfile,
@@ -229,7 +230,11 @@ export function CasaPlayer(
           resume={asked && continuing ? item.episode?.episode : undefined}
         />
       ) : (
-        <CasaFilm {...playback} resumeNow={asked} />
+        <CasaFilm
+          {...playback}
+          position={item.position ?? 0}
+          resumeNow={asked}
+        />
       )}
       {item.kind !== 'show' && details}
       {personal}
@@ -422,7 +427,6 @@ function casaEpisode(
   episode: CasaEpisode,
   item: Film,
   progress: ComponentProps<typeof CasaEpisodes>['viewerProgress'],
-  runtime: number | null | undefined,
 ) {
   const interrupted = item.position && item.episode?.episode === episode.episode
   return {
@@ -433,7 +437,6 @@ function casaEpisode(
       : progress?.next === episode.code
         ? 'A seguir'
         : null,
-    facts: runtime ? runtimeText(runtime) : undefined,
     seen: progress?.watched.includes(episode.episode),
     fraction: interrupted ? cardInfo(item).percent / 100 : undefined,
   }
@@ -484,19 +487,20 @@ function CasaEpisodePicker({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance) => {
+        row={(episode, playing, select, advance, _household, restart) => {
           const preview = browse.preview(episode)
           return (
             <EpisodeCard
               key={episode.episode}
               item={preview}
               settled={browse.settled}
-              {...casaEpisode(episode, item, viewerProgress, preview.runtime)}
+              {...casaEpisode(episode, item, viewerProgress)}
               mark={history.mark(episode, browse.stay)}
               play={{
                 ...playback,
                 details: { ...item, episodeTitle: preview.title },
                 playing,
+                restart,
                 select,
                 episode: played(episode),
                 advance: (id) => advance(id, playback.household),

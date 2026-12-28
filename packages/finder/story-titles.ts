@@ -346,6 +346,14 @@ export const SEASONS: Season[] = [1, 2].map((number) => ({
   episodes: [1, 2, 3, 4, 5, 6].map((n) => episode(number, n)),
 }))
 
+/** Eight Temporadas, to pass over (#3967). */
+export const MANY_SEASONS: Season[] = [1, 2, 3, 4, 5, 6, 7, 8].map(
+  (number) => ({
+    number,
+    episodes: [1, 2, 3, 4, 5, 6].map((n) => episode(number, n)),
+  }),
+)
+
 /** A series with one Temporada of 291 Episódios (#3471), as Dragon Ball Z's
  * (#3463): the same one as in `tests/fixture`. */
 export const LONG_SHOW: Film = {
@@ -387,6 +395,9 @@ export const LONG_SEASONS = [leagues(1, 291)]
 
 /** More than three ranges, and a Temporada after it (#3475). */
 export const LONGER_SEASONS = [leagues(1, 350), leagues(2, 3)]
+
+/** The longest Temporada there is (#3967), over one of three Episódios. */
+export const LONGEST_SEASONS = [leagues(1, 3), leagues(2, 1180)]
 
 /** She is far into it. */
 export const LONG_PROGRESS = {
@@ -445,6 +456,15 @@ export const WHOLE_CREW_PAGE: TitlePage = {
       },
     ],
   },
+}
+
+export const LONGEST_PROGRESS = {
+  person: ANA.person,
+  name: ANA.name,
+  watched: LONGEST_SEASONS.flatMap(({ episodes }) => episodes)
+    .slice(0, 602)
+    .map((row) => row.episode),
+  next: 'T2:E600',
 }
 
 export const LONG_PAGE: TitlePage = {

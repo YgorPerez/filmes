@@ -493,14 +493,16 @@ export function roomForOpenSessions(open: number) {
 
 // Hydration attaches props before the first client commit releases the
 // form. Filling an inert number input can silently lose the first edit.
-export const reactHydrated = (target: Locator) =>
+export const reactHydrated = (target: Locator, timeout?: number) =>
   expect
-    .poll(() =>
-      target.evaluate(
-        (node) =>
-          !node.closest('form[inert]') &&
-          Object.keys(node).some((key) => key.startsWith('__reactProps$')),
-      ),
+    .poll(
+      () =>
+        target.evaluate(
+          (node) =>
+            !node.closest('form[inert]') &&
+            Object.keys(node).some((key) => key.startsWith('__reactProps$')),
+        ),
+      { timeout },
     )
     .toBe(true)
 

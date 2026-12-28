@@ -1,9 +1,11 @@
 import { useId, useState, type ReactNode } from 'react'
+import type { EpisodeSelection } from '@filmes/finder/screens'
 import { flushSync } from 'react-dom'
 import {
   caughtUpLabel,
   chooseEpisode,
   showAction,
+  startOverLabel,
   type ShowProgressView,
 } from '@filmes/finder/title-page'
 import {
@@ -44,7 +46,7 @@ export function useShowControls<
   tv?: (episode: T) => ReactNode,
 ) {
   const seasons = useId()
-  const selection = useState<{ id: string; household?: string }>()
+  const selection = useState<EpisodeSelection>()
   const { play, caughtUp } = showAction(available, viewerProgress)
   useOpeningCheck(play && player(play.item), Boolean(selection[0]))
   const [recalls, setRecalls] = useState(0)
@@ -53,9 +55,14 @@ export function useShowControls<
     goToEpisodes(seasons, episode)
   }
   /** Plays the episode in its card, and shows it. */
-  function playIn(id: string) {
+  function playIn(id: string, restart = false) {
     // Drawn first: its card may be of another season or range.
-    flushSync(() => selection[1]({ id }))
+    flushSync(() =>
+      selection[1]({
+        id,
+        restart: restart ? (selection[0]?.restart ?? 0) + 1 : undefined,
+      }),
+    )
     reveal(id)
   }
   return {
@@ -73,16 +80,26 @@ export function useShowControls<
         {play && (
           // The screen's one velvet until an episode is open: its row
           // then carries the play action (#2719, One Velvet Rule).
-          <Button
-            variant={selection[0] ? 'secondary' : 'primary'}
-            className="min-h-control-lg grow"
-            onClick={() => {
-              playIn(play.item.episode)
-            }}
-          >
-            <PlayIcon />
-            {play.label}
-          </Button>
+          <div className="flex grow flex-col gap-2">
+            <Button
+              variant={selection[0] ? 'secondary' : 'primary'}
+              className="min-h-control-lg grow"
+              onClick={() => {
+                playIn(play.item.episode)
+              }}
+            >
+              <PlayIcon />
+              {play.label}
+            </Button>
+            {play.stopped && (
+              <Button
+                variant="secondary"
+                onClick={() => playIn(play.item.episode, true)}
+              >
+                {startOverLabel}
+              </Button>
+            )}
+          </div>
         )}
         {play && tv?.(play.item)}
         {caughtUp && <p className="text-body-m">{caughtUpLabel}</p>}

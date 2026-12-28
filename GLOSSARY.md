@@ -195,7 +195,14 @@ _Evitar_: Casa ativa, reprodução habilitada
 O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Um erro numa página ou no servidor também é (#2929), e no app também um Download que não termina e o app que fecha sozinho (#2935). Uma tela que demora também (#3167). Relatórios com o mesmo cliente, operação, código, motor do navegador e lugar no código são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927). Guarda também se o próprio servidor ou uma Conta já a relatou [`vouched`], ou se só veio de quem não tem nome (#2923).
 
 **Tela lenta** [slow screen, `slow`]:
-O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, contados de quando a pessoa a pediu. A operação é `page`, e o relatório leva a rota, com o nome dos parâmetros, e quanto demorou [`took`]. Sai um por abertura [opening], quando a tela abre ou a pessoa desiste dela. O tempo com a página escondida ou sem conexão não conta. A mesma rota no mesmo cliente é uma Falha só. Reprodução, Download, import e gravar uma mudança nunca a geram (#3167).
+O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, contados de quando a pessoa a pediu. A operação é `page`, e o relatório leva a rota, com o nome dos parâmetros, e quanto demorou [`took`]. Da leitura mais demorada, ele diz também o tempo até a resposta [`answer`], quanto disso foi do servidor [`server`] e o que a tela levou depois dela [`after`], cada um só quando se sabe (#4867). Sai um por abertura [opening], quando a tela abre ou a pessoa desiste dela. O tempo com a página escondida ou sem conexão não conta. A mesma rota no mesmo cliente é uma Falha só. Reprodução, Download, import e gravar uma mudança nunca a geram (#3167).
+
+**Fim da troca** [pick ending, `PickEnding`, `ending`]:
+Como terminou uma troca em Qualidade, Voz ou Fonte que não achou fonte (`no_source`). Veio o próprio arquivo do filme [`same_file`], a qualidade achada não toma o lugar do filme [`not_better`], a fonte saiu da lista [`left_list`], as fontes no idioma acabaram [`no_language`] ou nada que abra foi achado [`nothing_found`]. Vai no Relatório de falha e não separa Falhas (#4866).
+
+**Arquivo deixado por último** [set-aside file, `SetAsideFiles`]:
+O arquivo que o app ou o navegador abriu e que não tinha o idioma pedido. O aparelho guarda o id dele e o idioma, e as próximas reproduções que pedem esse idioma só o tentam quando nenhum outro sobra (#4865, #4891). Não é o que faltou para repetir uma Falha [`lacking`].
+_Evitar_: arquivo lembrado, arquivo ruim, lista negra
 
 **Travada** [stutter, `Stutter`]:
 O filme que não corre liso, mesmo quando o player se recupera sozinho. São duas Falhas: a pausa para carregar [`media_paused`], em que o filme para e depois segue, e a imagem que trava [`picture_stutter`], em que ele segue e os quadros se perdem ou congelam. A abertura e um pulo não contam. O relatório diz quantas vezes, quanto tempo e quantos quadros (#4057). A parada em que o player age continua sendo `media_stalled`.
@@ -232,7 +239,7 @@ O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa l
 ## Sessão
 
 **Cinema** [cinema, `Cinema`]:
-O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo próprio shopping, inclusive os filmes fora do Catálogo (#4393).
+O local de exibição, com uma ou mais salas. Em Cinemas, a Programação [cinema schedule, `CinemaSchedule`] reúne os horários publicados pelo shopping, inclusive os filmes fora do Catálogo (#4393). Se a leitura do Mooca Plaza falhar, vale a programação pública do mesmo cinema na Ingresso.com (#4663).
 
 **Ponto de partida** [trip origin, `TripOrigin`]:
 A localização atual ou um endereço escolhido na busca de Cinemas. O Raio [`radius`] em quilômetros inclui o limite em linha reta. Um Cinema favorito [`favoriteCinema`] do Dono além desse limite aparece em separado (#4394).
@@ -407,6 +414,9 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
+
+**Contagem das retomadas** [resume count, `resumeCount`]:
+Por que uma retomada automática numa TV (navegador ou Chromecast) ficou no primeiro arquivo da lista ou foi para uma cópia equivalente, e o que faltava às outras. São só palavras de listas fixas e números por dia, ao lado das Etapas da reprodução e com as mesmas proibições; o operador as lê com `data:playback` (#4962).
 
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
@@ -675,6 +685,17 @@ Os Fatos que dizem de qual obra veio o Anime [source work, `sourceWorks`], a aut
 
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507). O de uma série que é Título acrescentado vem do TMDB enquanto o IMDb não o tem no Catálogo (#4083).
+
+**Data de estreia do Episódio** [original air date, `airDate`]:
+O dia da primeira exibição do Episódio, independente do serviço ou do país de quem assiste. O ano sozinho não confirma o dia (#4414).
+_Evitar_: premiere (no código), que é a Estreia de série
+
+**Episódio retido** [withheld, `stillToAir`]:
+O próximo Episódio que ficou fora da reprodução automática porque ainda ia estrear quando o atual abriu. No fim do atual, o player pergunta de novo se o dia chegou (#4691).
+_Evitar_: indisponível, que é o Episódio sem arquivo
+
+**Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
+O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).
 
 **ID provisório** [provisional id, `isProvisional`]:
 O ID de um Episódio do TMDB que ainda não tem o do IMDb: `tt0` e o número dele no TMDB com nove dígitos. Não muda num `rebuild`, e nenhum ID do IMDb é igual a ele. Quando o do IMDb chega, as marcas, as Notas e o lugar em que ela parou passam para ele, e o provisório ainda serve para quem o tinha aberto (ADR 0018, #4083). Nunca vai para o Trakt.

@@ -34,11 +34,19 @@ internal class Arrivals : TransferListener {
         countedAt = now
     }
 
-    /** [meter], which the player asks for its listener, also counting here. */
-    fun over(meter: BandwidthMeter): BandwidthMeter = object : BandwidthMeter by meter {
+    /** [meter], which the player asks for its listener, also counting here what the player reads once it is the film's. */
+    fun over(meter: BandwidthMeter, isFilm: () -> Boolean = { true }): BandwidthMeter = object : BandwidthMeter by meter {
         // Kotlin's delegation leaves out a Java interface's default methods.
         override fun getTimeToFirstByteEstimateUs() = meter.timeToFirstByteEstimateUs
-        override fun getTransferListener() = this@Arrivals.also { it.next = meter.transferListener }
+        override fun getTransferListener(): TransferListener {
+            next = meter.transferListener
+            return object : TransferListener by this@Arrivals {
+                override fun onBytesTransferred(source: DataSource, spec: DataSpec, network: Boolean, count: Int) {
+                    if (isFilm()) this@Arrivals.onBytesTransferred(source, spec, network, count)
+                    else next?.onBytesTransferred(source, spec, network, count)
+                }
+            }
+        }
     }
 
     @Volatile private var next: TransferListener? = null

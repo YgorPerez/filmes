@@ -1,5 +1,8 @@
 import type { savedPages } from './page-cache.ts'
 import type { PersonalClient } from './personal.ts'
+import { episodeAirDate, type EpisodeCalendar } from './play-labels.ts'
+import { imdbText, runtimeText } from './title-card.ts'
+import type { Translated } from './use-translation'
 
 const episodeKindLabel = (kind?: 'filler' | 'mixed' | 'canon') =>
   kind && { filler: 'Filler', mixed: 'Misto', canon: 'Canônico' }[kind]
@@ -12,6 +15,144 @@ export const episodeLabel = (episode: {
   [episode.code, episodeKindLabel(episode.episodeKind), episode.title]
     .filter(Boolean)
     .join(' · ')
+
+export type EpisodeDetails = {
+  synopsis?: string
+  synopsisLanguage?: 'pt' | 'en'
+  imdbRating?: number | null
+  directors?: readonly string[]
+  writers?: readonly string[]
+  guests?: readonly string[]
+}
+
+/** Who made it, as the web, the phone and the TV say it in the details. */
+export function episodeCredits(item: EpisodeDetails) {
+  const credits: string[] = []
+  const add = (label: string, names?: readonly string[]) => {
+    if (names?.length) credits.push(label + ' · ' + names.join(', '))
+  }
+  add('Direção', item.directors)
+  add('Roteiro', item.writers)
+  add('Participações', item.guests)
+  return credits
+}
+
+/** "Nº 26 na série · Estreou em 1 mai · 45min · IMDb 7,9": the line under its
+ * name. */
+export const episodeFacts = (
+  item: EpisodeCalendar &
+    EpisodeDetails & {
+      /** `absoluteText` of the Episódio. */
+      absolute?: string | null
+      runtime?: number | null
+    },
+  watched?: string | false,
+) =>
+  [
+    item.absolute,
+    episodeAirDate(item),
+    item.runtime && runtimeText(item.runtime),
+    item.imdbRating != null && imdbText(item.imdbRating),
+    watched,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+/** Its synopsis came in English, for want of the Brazilian one. */
+export const inEnglish = ({ synopsis, synopsisLanguage }: EpisodeDetails) =>
+  !!synopsis && synopsisLanguage === 'en'
+
+/** The synopsis as she reads it now, the same in the card and in the sheet
+ * (#4419): the official one in Portuguese, the translation of the one in
+ * English, or that one. `label` says which, before the text. */
+export function episodeSynopsis(
+  item: EpisodeDetails,
+  translation?: Translated<string>,
+) {
+  const { synopsis } = item
+  const foreign = inEnglish(item)
+  const made =
+    foreign &&
+    translation &&
+    translation.of === synopsis &&
+    !translation.original
+      ? translation.made
+      : undefined
+  const english = foreign && made === undefined
+  const text = made ?? synopsis
+  const label = english
+    ? 'Em inglês'
+    : made === undefined
+      ? undefined
+      : 'Tradução automática'
+  return {
+    text,
+    label,
+    english,
+    /** The two as one, for a client that measures the words. */
+    whole: text && [label, text].filter(Boolean).join(' · '),
+  }
+}
+
+/** A button under the card, in the order the clients draw them. */
+export type DetailsButton = {
+  /** The same as its words change, so the focus stays on it. */
+  id: 'details' | 'translation' | 'elsewhere'
+  words: string
+  /** Said with the Episódio's name. */
+  label: string
+  expanded?: boolean
+  busy?: boolean
+  press: () => void
+}
+
+/** Detalhes, where they say more than the card, and beside it what turns the
+ * synopsis to the other language. What makes the translation, here or in
+ * another app, waits for the details to open (#4419). */
+export function detailsButtons(
+  name: string,
+  {
+    more,
+    expanded,
+    turn,
+    action,
+    elsewhere,
+  }: {
+    more: boolean
+    expanded: boolean
+    turn: () => void
+    action?: { words: string; makes: boolean; busy: boolean; press: () => void }
+    /** Another app of the phone translates it. */
+    elsewhere?: { words: string; press: () => void }
+  },
+) {
+  const buttons: DetailsButton[] = []
+  if (more || action?.makes || elsewhere)
+    buttons.push({
+      id: 'details',
+      words: expanded ? 'Recolher detalhes' : 'Detalhes',
+      label: 'Detalhes de ' + name,
+      expanded,
+      press: turn,
+    })
+  if (action && (expanded || !action.makes)) {
+    const { words, busy, press } = action
+    buttons.push({
+      id: 'translation',
+      words,
+      label: words + ': ' + name,
+      busy,
+      press,
+    })
+  }
+  if (expanded && elsewhere)
+    buttons.push({
+      ...elsewhere,
+      id: 'elsewhere',
+      label: elsewhere.words + ': ' + name,
+    })
+  return buttons
+}
 
 /** A batch counts only new history, including holes before the next episode. */
 export function episodeCounts(

@@ -56,6 +56,8 @@ internal class StyledOverlay(
     fun attach() {
         media.addListener(this)
         media.addAnalyticsListener(this)
+        // A player that got ready beside the film already has its tracks.
+        onTracksChanged(media.currentTracks)
     }
 
     override fun onTracksChanged(tracks: Tracks) {

@@ -1339,8 +1339,11 @@ test('Continuar assistindo is the first row of title cards: a tap resumes and Re
   await expect(page).not.toHaveURL(/continuar=/)
   await expect(page).toHaveURL(new RegExp('filme=' + first!.id))
   await page.reload()
-  const again = page.getByRole('button', { name: 'Assistir filme' })
-  await reactHydrated(again)
+  const resume = page.getByRole('button', {
+    name: 'Continuar de 40:00',
+    exact: true,
+  })
+  await reactHydrated(resume)
   await expect(page.locator('[data-playing]')).toHaveCount(0)
   await page.goBack()
   await row.getByRole('button', { name: 'Opções: ' + second!.title }).click()

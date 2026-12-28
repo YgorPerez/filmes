@@ -27,7 +27,7 @@ import { cardInfo, withProgress } from './home'
 import { Brand } from './cinema'
 import { clockText } from './live'
 import { BackLink } from './page-parts'
-import { PlayLabel } from './play-action'
+import { PhonePlay, TvPlay } from './play-action'
 import { PlayRow } from './play-row'
 import { type Film } from './screens'
 import { phoneDestination } from './send-to-phone'
@@ -41,6 +41,8 @@ import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
 import { filledFilm, type CreditVisit } from './title-page'
 import { TitleSections } from './title-sections'
+import { TvTitleHeader } from './tv-title-header'
+import { type EpisodesLine, StartOver } from './tv-title-list'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
 import { ViewingChoices } from './viewing-choices'
@@ -142,13 +144,13 @@ function Title({
     close()
     void removeContinue(app, screen, film.id, true)
   }
+  /** On the TV, lines of the page's list. */
   const rare: RareActions = (menu, close) => [
     films && (
       <DownloadAction
         key="baixar"
         client={client}
         mode="single"
-        preferred={menu && device.television}
         title={device.television ? 'Baixar nesta TV' : EPISODE_MENU.toPhone}
         description={film.title + ' · ' + viewers[0].name}
         save={({ quality, cellular }) =>
@@ -271,6 +273,8 @@ function Title({
           draw,
           openTab,
           cutSynopsis,
+          list,
+          away,
           audience,
           setAudience,
         }) => {
@@ -280,26 +284,9 @@ function Title({
             backdrop: film.backdrop ?? page?.about.backdrop,
             logo: film.logo ?? page?.about.logo,
           }
-          const header = (play?: ReactNode) => (
+          /** What the page says over its actions. */
+          const said = (
             <>
-              {!phone && !rail && <Brand onHome={goHome} />}
-              {!device.television && (
-                <View className="flex-row items-center justify-between">
-                  {wayBack}
-                  {more}
-                </View>
-              )}
-              <TitleHeader
-                film={wide}
-                card={withProgress(wide, shelf.unfinished ?? [])}
-                page={page}
-                posterWidth={posterWidth}
-                television={device.television}
-                play={play}
-                more={more}
-                actions={actions}
-                cutSynopsis={cutSynopsis}
-              />
               {!plays && <Text className={label}>{PLAYBACK_OFF}</Text>}
               {afterFilm(playback, chooser.person, film.id) && (
                 <PlaybackResponse
@@ -317,6 +304,42 @@ function Title({
                   />
                   <Text className={label}>Quem escolhe · {chooser.name}</Text>
                 </View>
+              )}
+            </>
+          )
+          const header = (play?: ReactNode, episodes?: EpisodesLine) => (
+            <>
+              {!phone && !rail && <Brand onHome={goHome} />}
+              {device.television ? (
+                <TvTitleHeader
+                  film={wide}
+                  page={page}
+                  away={away}
+                  cutSynopsis={cutSynopsis}
+                >
+                  {(trailer) => (
+                    <>
+                      {said}
+                      {list({ play, episodes, trailer })}
+                    </>
+                  )}
+                </TvTitleHeader>
+              ) : (
+                <>
+                  <View className="flex-row items-center justify-between">
+                    {wayBack}
+                    {more}
+                  </View>
+                  <TitleHeader
+                    film={wide}
+                    card={withProgress(wide, shelf.unfinished ?? [])}
+                    page={page}
+                    posterWidth={posterWidth}
+                    play={play}
+                    actions={actions}
+                  />
+                  {said}
+                </>
               )}
             </>
           )
@@ -345,6 +368,7 @@ function Title({
                 page?.you?.actions.some((a) => a.kind === 'includeFiller'),
               ].join(':')}
               show={film.id}
+              title={film.title}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}
               // A Casa that does not play (#2610) offers no
@@ -409,10 +433,10 @@ function Title({
               viewerProgress={page?.viewerProgress}
               chooser={chooser}
               open={() => openTab('episodes')}
-              layout={({ play, under, episodes }) =>
+              layout={({ play, under, line, episodes }) =>
                 draw(
                   <>
-                    {header(play)}
+                    {header(play, line)}
                     {choices}
                     {under}
                   </>,
@@ -422,8 +446,8 @@ function Title({
               attendees={audience}
               setAttendees={setAudience}
               onTv={onTv}
-              play={(episode, attendees) =>
-                view(film.id, episode, attendees, wide)
+              play={(episode, attendees, startOver) =>
+                view(film.id, episode, attendees, wide, startOver)
               }
               getReady={(episode, attendees) =>
                 plays && (
@@ -438,27 +462,42 @@ function Title({
               <>
                 {plays && <GetReady body={playBody(film.id)} />}
                 {header(
-                  plays && (
-                    <PlayRow
-                      tv={onTv?.()}
-                      play={
-                        <Choice primary preferred onPress={() => view(film.id)}>
-                          <PlayLabel>
-                            {!device.television
-                              ? phoneAction(
-                                  playback,
-                                  chooser.person,
-                                  film.id,
-                                  shelf.unfinished,
-                                )
-                              : resume?.position
-                                ? 'Continuar de ' + clockText(resume.position)
-                                : 'Assistir nesta TV'}
-                          </PlayLabel>
-                        </Choice>
-                      }
-                    />
-                  ),
+                  plays &&
+                    (device.television ? (
+                      <>
+                        <TvPlay preferred press={() => view(film.id)}>
+                          {resume?.position
+                            ? 'Continuar de ' + clockText(resume.position)
+                            : 'Assistir nesta TV'}
+                        </TvPlay>
+                        {!!resume?.position && (
+                          <StartOver
+                            press={() =>
+                              view(film.id, undefined, attendees, film, true)
+                            }
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <PlayRow
+                        tv={onTv?.()}
+                        play={
+                          <PhonePlay
+                            preferred
+                            action={phoneAction(
+                              playback,
+                              chooser.person,
+                              film.id,
+                              shelf.unfinished,
+                            )}
+                            play={() => view(film.id)}
+                            restart={() =>
+                              view(film.id, undefined, attendees, film, true)
+                            }
+                          />
+                        }
+                      />
+                    )),
                 )}
                 {choices}
               </>,

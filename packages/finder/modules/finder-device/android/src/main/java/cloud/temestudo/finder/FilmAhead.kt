@@ -32,7 +32,7 @@ private const val MOBILE_US = DefaultLoadControl.DEFAULT_MAX_BUFFER_MS * 1000L
  * limit is the same on every device, and a heavy film took most of a small TV's: the next small thing the app
  * wrote closed it. The rest is for the screens behind the player, and for the last player's video as another opens.
  */
-private fun memoryAhead(context: Context): Int {
+internal fun memoryAhead(context: Context): Int {
     val third = context.getSystemService(ActivityManager::class.java).memoryClass * (1024 * 1024 / 3)
     return minOf(third, DefaultLoadControl.DEFAULT_MUXED_BUFFER_SIZE)
 }
@@ -45,7 +45,8 @@ internal const val SWITCH_BUFFER_MS = 4_000
 internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
                           private val memory: Int = memoryAhead(context),
                           private var switching: Boolean = false,
-                          private val yields: () -> Boolean = { false }) : DefaultLoadControl(
+                          private val yields: () -> Boolean = { false },
+                          private val backstage: Backstage? = null) : DefaultLoadControl(
     DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), (AHEAD_US / 1000).toInt(), (AHEAD_US / 1000).toInt(),
     DEFAULT_BUFFER_FOR_PLAYBACK_MS, DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS, memory,
     DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, DEFAULT_BACK_BUFFER_DURATION_MS, DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME) {
@@ -55,6 +56,8 @@ internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
     private fun room(wifi: Boolean) = memory - (if (wifi && disk != null) FilmAhead.MEMORY else 0)
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        if (backstage?.live == false) return parameters.bufferedDurationUs >= DEFAULT_BUFFER_FOR_PLAYBACK_MS * 1000L ||
+            allocator.totalBytesAllocated >= backstage.room
         if (!super.shouldStartPlayback(parameters)) return false
         if (!switching) return true
         // Never wait for more than shouldContinueLoading can hold. Later seeks use Media3's usual lead.
@@ -67,6 +70,7 @@ internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
         val wifi = connection.now()
         val held = parameters.bufferedDurationUs
+        if (backstage?.live == false) return backstage.reads(held, allocator.totalBytesAllocated)
         val ahead = if (yields()) YIELDING_US else AHEAD_US
         // What the disk's reader keeps in memory counts too.
         val more = super.shouldContinueLoading(parameters) && held < (if (wifi) ahead else minOf(ahead, MOBILE_US)) &&
