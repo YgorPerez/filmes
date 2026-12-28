@@ -135,6 +135,10 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
     expect(await view('simkl')).toMatchObject({ syncing: false }),
   )
   await vi.waitFor(() => expect(site.asked).toEqual(['/sync/activities']))
+  // It asked, and has the connection until its record is kept.
+  await vi.waitFor(async () =>
+    expect(await view('simkl')).toMatchObject({ syncing: false }),
+  )
   site.asked.length = 0
   expect(await post('/servicos/sincronizar', { servico: 'simkl' })).toBe(
     '/servicos?servico=simkl',

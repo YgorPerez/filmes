@@ -13,6 +13,7 @@ import {
   readHouseholds,
   withoutHouseholdLogin,
 } from '../../households/Household.ts'
+import { isMark } from '../../imports/service-lease.ts'
 import { withoutAccount } from '../../imports/service-limits.ts'
 import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, ownSignIn, Run } from '../../runtime/Run.ts'
@@ -279,7 +280,7 @@ const documentsOf = (mine: Mine) =>
     const documents: Document[] = []
     for (const { kind, prefix, owns } of MY_DATA_KINDS)
       for (const path of yield* store.list(prefix)) {
-        if (!owns(path, mine)) continue
+        if (!owns(path, mine) || isMark(path)) continue
         let content = yield* store.readBytes(path)
         if (content && kind === 'households')
           content = yield* withoutHouseholdLogin(path, content)

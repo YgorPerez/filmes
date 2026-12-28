@@ -8,6 +8,7 @@ import {
   ACCESS_REVOKED,
   type ServiceAccess,
   type ServiceConnection,
+  type StagedSync,
   type SyncRecord,
 } from '@filmes/engine'
 import { serviceNames, type ServiceId } from '@filmes/engine/service-ids'
@@ -146,6 +147,19 @@ const tablesOf = (service: ServiceId) =>
     ? { grants: 'trakt_grants', attempts: 'trakt_attempts' }
     : { grants: 'service_grants', attempts: 'service_attempts' }
 
+/** The lease of a disconnect, which no sync gets while her data goes. */
+const LEAVING = 'leaving '
+/** Longer than any write of her data waits. */
+const LEAVING_MS = 5 * 60_000
+
+/** A sync record on hold, as `service_syncs.staged` has it. */
+interface Staged {
+  readonly id: string
+  /** The run that left it. */
+  readonly lease: string
+  readonly record: SyncRecord
+}
+
 /** OAuth material stays in the VPS's auth database. The environment key is
  * separate from the database, and the ciphertext is bound to its Pessoa and,
  * but on Trakt's, which are from before, to its service. */
@@ -200,6 +214,8 @@ class ServiceStore {
        SELECT a.service, a.person, ?, ?, ? FROM ${this.attempts} a
        JOIN web_sessions ON web_sessions.token_hash = a.session_hash
        WHERE a.service = ? AND a.person = ? AND a.state_hash = ? AND a.claimed = 1 AND a.expires_at > ? AND ${LOGIN_ENDS} > ?
+         AND NOT EXISTS (SELECT 1 FROM service_syncs s WHERE s.service = a.service AND s.person = a.person
+           AND s.lease LIKE '${LEAVING}%' AND s.running_until > ?)
        ON CONFLICT DO UPDATE SET identity_hash = excluded.identity_hash,
          tokens = excluded.tokens, expires_at = excluded.expires_at, refresh_until = 0`,
       )
@@ -210,6 +226,7 @@ class ServiceStore {
         this.provider.service,
         identity.person,
         tokenHash(identity.state),
+        now,
         now,
         now,
       )
@@ -224,36 +241,90 @@ class ServiceStore {
   }
 
   /** Drops the Pessoa's attempts and grant; the tokens it held, for the app
-   * to revoke at the service, or `null` without a grant. */
-  async disconnect(identity: ServiceIdentity, forget?: () => Promise<boolean>) {
-    const { person, email } = identity
-    const { service } = this.provider
-    using db = openAuthDatabase(this.database)
-    db.exec('BEGIN IMMEDIATE')
-    let row: Record<string, unknown> | undefined
-    let forgotten = true
+   * to revoke at the service, or `null` without a grant. `forget` takes her
+   * data out first, while the connection is `leaving`: no sync has it, and no
+   * other one takes its place. No lock is kept meanwhile (#4884). */
+  async disconnect(
+    identity: ServiceIdentity,
+    now: number,
+    forget?: () => Promise<boolean>,
+  ) {
+    // With nothing to forget, all of it is done before the first wait: her
+    // Conta may be on its way out (`push.ts`).
+    if (!forget) return { tokens: this.drop(identity), forgotten: true }
+    const lease = this.leave(identity, now)
+    let forgotten: boolean
     try {
+      forgotten = await forget()
+    } catch (error) {
+      // Still connected, and the next sync reads her whole list.
+      this.endSync(identity, lease)
+      throw error
+    }
+    return { tokens: this.drop(identity, lease), forgotten }
+  }
+
+  /** Takes the connection from whatever sync has it. A process that ends here
+   * leaves her connected, for the next sync to read the whole list again once
+   * the lease is over, or for her to disconnect again. */
+  private leave({ person }: ServiceIdentity, now: number) {
+    const { service } = this.provider
+    const lease = LEAVING + randomBytes(16).toString('hex')
+    using db = openAuthDatabase(this.database)
+    this.atOnce(db, () => {
       db.prepare(
         `DELETE FROM ${this.attempts} WHERE service = ? AND person = ?`,
       ).run(service, person)
-      row = db
+      db.prepare(
+        'INSERT OR REPLACE INTO service_syncs (service, person, running_until, lease) VALUES (?, ?, ?, ?)',
+      ).run(service, person, now + LEAVING_MS, lease)
+    })
+    return lease
+  }
+
+  /** The end of her grant; only by `lease`, when there is one. */
+  private drop(identity: ServiceIdentity, lease?: string) {
+    const { person, email } = identity
+    const { service } = this.provider
+    using db = openAuthDatabase(this.database)
+    const row = this.atOnce(db, () => {
+      if (lease === undefined)
+        db.prepare(
+          `DELETE FROM ${this.attempts} WHERE service = ? AND person = ?`,
+        ).run(service, person)
+      const dropped = db
         .prepare(
-          `DELETE FROM ${this.grants} WHERE service = ? AND person = ? AND identity_hash = ? RETURNING tokens`,
+          `DELETE FROM ${this.grants} AS g WHERE service = ? AND person = ? AND identity_hash = ?
+            AND (? IS NULL OR EXISTS (SELECT 1 FROM service_syncs s WHERE s.service = g.service AND s.person = g.person AND s.lease = ?))
+          RETURNING tokens`,
         )
-        .get(service, person, tokenHash(email))
-      // Keep the grant lock until local cleanup finishes. A replacement
-      // connection may start as soon as we commit, even during revocation.
-      if (forget) forgotten = await forget()
+        .get(service, person, tokenHash(email), lease ?? null, lease ?? null)
+      if (lease !== undefined)
+        db.prepare(
+          'DELETE FROM service_syncs WHERE service = ? AND person = ? AND lease = ?',
+        ).run(service, person, lease)
+      return dropped
+    })
+    return row?.tokens instanceof Uint8Array
+      ? this.unseal(identity, Buffer.from(row.tokens))
+      : null
+  }
+
+  /** One write transaction that ends before anything else runs: `step` never
+   * waits. */
+  private atOnce<A>(
+    db: Pick<ReturnType<typeof openAuthDatabase>, 'exec'>,
+    step: () => A,
+  ) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const done = step()
       db.exec('COMMIT')
+      return done
     } catch (error) {
       db.exec('ROLLBACK')
       throw error
     }
-    const tokens =
-      row?.tokens instanceof Uint8Array
-        ? this.unseal(identity, Buffer.from(row.tokens))
-        : null
-    return { tokens, forgotten }
   }
 
   /** When her grant's token ends, or `null` without a grant. */
@@ -441,50 +512,102 @@ class ServiceStore {
     return result.changes === 1 ? lease : null
   }
 
-  // A grant replacement deletes the sync row. Stage its cursor under the
-  // same write lock that excludes replacement until the data commit ends.
+  /** Puts `record` on hold beside the last one, for the data it goes with; null
+   * without the lease, or while an earlier one is still to be settled. It goes
+   * with the grant: gone, or replaced. */
   stageSync(
-    { person, email }: ServiceIdentity,
+    identity: ServiceIdentity,
     lease: string,
     now: number,
     record: SyncRecord,
   ) {
-    const db = openAuthDatabase(this.database)
-    const finish = (commit: boolean) => {
-      try {
-        if (db.isTransaction) db.exec(commit ? 'COMMIT' : 'ROLLBACK')
-      } finally {
-        db.close()
-      }
-    }
-    try {
-      db.exec('BEGIN IMMEDIATE')
-      const saved = db
-        .prepare(
-          `UPDATE service_syncs SET cursor = ?, synced_at = ?, failure = ?, tried_at = ?, wait_until = ?
-          WHERE service = ? AND person = ? AND lease = ? AND running_until > ?
-          AND EXISTS (SELECT 1 FROM ${this.grants} g WHERE g.service = service_syncs.service
-            AND g.person = service_syncs.person AND g.identity_hash = ?)`,
-        )
-        .run(
+    const { person, email } = identity
+    const id = randomBytes(16).toString('hex')
+    using db = openAuthDatabase(this.database)
+    const { changes } = db
+      .prepare(
+        `UPDATE service_syncs SET staged = ?
+        WHERE service = ? AND person = ? AND lease = ? AND running_until > ? AND staged IS NULL
+        AND EXISTS (SELECT 1 FROM ${this.grants} g WHERE g.service = service_syncs.service
+          AND g.person = service_syncs.person AND g.identity_hash = ?)`,
+      )
+      .run(
+        JSON.stringify({ id, lease, record } satisfies Staged),
+        this.provider.service,
+        person,
+        lease,
+        now,
+        tokenHash(email),
+      )
+    return changes === 1 ? this.onHold(identity, lease, id) : null
+  }
+
+  /** The record on hold that a run before `lease` left. */
+  stagedSync(identity: ServiceIdentity, lease: string) {
+    using db = openAuthDatabase(this.database)
+    const staged = this.stagedUnder(db, identity, lease)
+    return staged && this.onHold(identity, lease, staged.id)
+  }
+
+  private stagedUnder(
+    db: Pick<ReturnType<typeof openAuthDatabase>, 'prepare'>,
+    { person }: ServiceIdentity,
+    lease: string,
+  ) {
+    const row = db
+      .prepare(
+        'SELECT staged FROM service_syncs WHERE service = ? AND person = ? AND lease = ?',
+      )
+      .get(this.provider.service, person, lease)
+    return typeof row?.staged === 'string'
+      ? (JSON.parse(row.staged) as Staged)
+      : null
+  }
+
+  private onHold(
+    identity: ServiceIdentity,
+    lease: string,
+    id: string,
+  ): StagedSync {
+    return Object.assign(
+      (commit: boolean) => this.settle(identity, lease, id, commit),
+      { id, held: () => this.lastSync(identity, lease) !== null },
+    )
+  }
+
+  /** Makes the record on hold the last one, or drops it. */
+  private settle(
+    identity: ServiceIdentity,
+    lease: string,
+    id: string,
+    commit: boolean,
+  ) {
+    const key = [this.provider.service, identity.person, lease] as const
+    using db = openAuthDatabase(this.database)
+    return this.atOnce(db, () => {
+      const staged = this.stagedUnder(db, identity, lease)
+      if (staged?.id !== id) return false
+      const { record } = staged
+      if (commit)
+        db.prepare(
+          'UPDATE service_syncs SET cursor = ?, synced_at = ?, failure = ?, wait_until = ? WHERE service = ? AND person = ? AND lease = ?',
+        ).run(
           record.cursor,
           record.syncedAt,
           record.failure,
-          record.triedAt ?? null,
           record.waitUntil ?? null,
-          this.provider.service,
-          person,
-          lease,
-          now,
-          tokenHash(email),
+          ...key,
         )
-      if (saved.changes === 1) return finish
-    } catch (error) {
-      finish(false)
-      throw error
-    }
-    finish(false)
-    return null
+      // The stamp of a run after it is newer.
+      if (commit && staged.lease === lease)
+        db.prepare(
+          'UPDATE service_syncs SET tried_at = ? WHERE service = ? AND person = ? AND lease = ?',
+        ).run(record.triedAt ?? null, ...key)
+      db.prepare(
+        'UPDATE service_syncs SET staged = NULL WHERE service = ? AND person = ? AND lease = ?',
+      ).run(...key)
+      return true
+    })
   }
 
   endSync({ person }: ServiceIdentity, lease: string) {
@@ -552,6 +675,8 @@ export function forgetServices(
     'trakt_grants',
     'service_attempts',
     'service_grants',
+    // With its grant already; one whose grant went first may still be here.
+    'service_syncs',
   ])
     db.prepare(`DELETE FROM ${table} WHERE person = ?`).run(person)
 }
@@ -693,6 +818,10 @@ export class ConnectedService {
     return this.store.stageSync(identity, lease, this.now(), record)
   }
 
+  stagedSync(identity: ServiceIdentity, lease: string) {
+    return this.store.stagedSync(identity, lease)
+  }
+
   endSync(identity: ServiceIdentity, lease: string) {
     this.store.endSync(identity, lease)
   }
@@ -704,7 +833,11 @@ export class ConnectedService {
 
   /** Drops her connection here and revokes the token at the service. */
   async disconnect(identity: ServiceIdentity, forget?: () => Promise<boolean>) {
-    const { tokens, forgotten } = await this.store.disconnect(identity, forget)
+    const { tokens, forgotten } = await this.store.disconnect(
+      identity,
+      this.now(),
+      forget,
+    )
     if (tokens) await this.revoke(tokens.access)
     return forgotten
   }
@@ -1011,8 +1144,12 @@ export function engineConnection(
         service.startSync(identity, forMs, triedThrough),
       ),
     stageSync: (slug, lease, record) =>
-      of<((commit: boolean) => void) | null>(slug, null, (identity) =>
+      of<StagedSync | null>(slug, null, (identity) =>
         service.stageSync(identity, lease, record),
+      ),
+    stagedSync: (slug, lease) =>
+      of<StagedSync | null>(slug, null, (identity) =>
+        service.stagedSync(identity, lease),
       ),
     endSync: (slug, lease) =>
       of<void>(slug, undefined, (identity) => service.endSync(identity, lease)),

@@ -52,7 +52,16 @@ import {
 } from './service-agreement.ts'
 import { reloadPersonSimkl } from './backups.ts'
 import { hadOn, sentThere } from './service-had.ts'
-import { NOTHING, promised, SYNC_EVERY_MS, syncDelay } from './service-lease.ts'
+import {
+  dropMark,
+  NOTHING,
+  oneWrite,
+  promised,
+  saveWith,
+  settleLeft,
+  SYNC_EVERY_MS,
+  syncDelay,
+} from './service-lease.ts'
 import {
   dropLimits,
   giveBack,
@@ -725,7 +734,7 @@ export const readAndBring = Effect.fnUntraced(function* (
     readonly after: (db: Connection) => Effect.Effect<void, SyncError, Around>
   },
 ) {
-  const { id, connection } = service
+  const { id } = service
   const { slug } = person
   // Of a new connection, whether it is the account of the one before. An
   // expired grant ends a connection, and not what the Finder wrote there.
@@ -769,39 +778,20 @@ export const readAndBring = Effect.fnUntraced(function* (
     sent,
   )
   yield* Effect.yieldNow
-  const store = yield* DataStore
-  /** With the record of the sync, or not at all: she may have disconnected. */
-  const withRecord = Effect.fnUntraced(function* <A, E, R>(
-    record: SyncRecord,
-    apply: Effect.Effect<A, E, R>,
-  ) {
-    if (lease && connection.stageSync)
-      return yield* Effect.acquireUseRelease(
-        promised(() => connection.stageSync!(slug, lease, record), null),
-        (finish) => (finish ? apply : Effect.succeed(null)),
-        (finish, exit) => Effect.sync(() => finish?.(Exit.isSuccess(exit))),
-      )
-    const done = yield* apply
-    yield* promised(
-      connection.keepSync && (() => connection.keepSync!(slug, record)),
-      undefined,
-    )
-    return done
-  })
   if (weighed.stop) {
     const { stop } = weighed
     yield* Effect.logWarning(
       `connected service ${id}: stopped, ${stop.stop.titles} of ${stop.stop.of} titles gone at once`,
     )
-    return yield* withRecord(
+    const saved = yield* saveWith(
+      slug,
+      { service, lease },
       { ...previous, triedAt, failure: null },
-      Effect.as(
-        store.transaction({ author, message: `stop ${id} ${slug}` }, () =>
-          writeLimits(slug, id, stop),
-        ),
-        { stopped: true } as const,
+      oneWrite({ author, message: `stop ${id} ${slug}` }, () =>
+        writeLimits(slug, id, stop),
       ),
     )
+    return saved && ({ stopped: true } as const)
   }
   const { entries, gone, fresh: givenBack, limits } = weighed
   const came = new Set(entries.map(({ key }) => key))
@@ -866,9 +856,14 @@ export const readAndBring = Effect.fnUntraced(function* (
   const syncedAt = yield* Clock.currentTimeMillis
   const record = { cursor: read.cursor, syncedAt, failure: null, triedAt }
   const changed = placing.length > 0 || gone.size > 0 || givenBack.length > 0
-  const apply =
+  const nothingNew = {
+    titles: placed.size,
+    episodes: 0,
+    unmatched: waiting.length,
+  }
+  const data =
     changed || JSON.stringify(saved) !== JSON.stringify(limits)
-      ? store.transaction({ author, message: `sync ${id} ${slug}` }, (db) =>
+      ? oneWrite({ author, message: `sync ${id} ${slug}` }, (db) =>
           Effect.gen(function* () {
             yield* writeLimits(slug, id, limits)
             // A new connection: what went out by another is not its own.
@@ -889,12 +884,7 @@ export const readAndBring = Effect.fnUntraced(function* (
                 id,
                 stay(yield* readServiceList(slug, id)),
               )
-            if (!changed)
-              return {
-                titles: placed.size,
-                episodes: 0,
-                unmatched: waiting.length,
-              }
+            if (!changed) return nothingNew
             yield* around?.before(db) ?? Effect.void
             // As she is now: she goes on using the Finder while a long list
             // comes.
@@ -923,13 +913,9 @@ export const readAndBring = Effect.fnUntraced(function* (
             return brought
           }),
         )
-      : Effect.succeed({
-          titles: placed.size,
-          episodes: 0,
-          unmatched: waiting.length,
-        })
-  const brought = yield* withRecord(record, apply)
-  return brought && { brought, placed, withheld }
+      : null
+  const done = yield* saveWith(slug, { service, lease }, record, data)
+  return done && { brought: done.value ?? nothingNew, placed, withheld }
 })
 
 const childNow = (person: Person) =>
@@ -991,6 +977,7 @@ export const syncService = Effect.fnUntraced(function* (
           SyncServices
         > {
           if (lease === null) return { status: 'running' }
+          yield* settleLeft(slug, service, lease)
           // The account may have changed since the preliminary rate check.
           const before = lease ? yield* previous(lease) : initial
           if (!before) return { status: 'not_connected' }
@@ -1011,18 +998,7 @@ export const syncService = Effect.fnUntraced(function* (
               failure,
               waitUntil,
             }
-            if (lease && connection.stageSync)
-              return Effect.map(
-                promised(
-                  () => connection.stageSync!(slug, lease, record),
-                  null,
-                ),
-                (finish) => finish?.(true),
-              )
-            return promised(
-              connection.keepSync && (() => connection.keepSync!(slug, record)),
-              undefined,
-            )
+            return saveWith(slug, { service, lease }, record, null)
           }
           const done = yield* readAndBring(
             { ...service, read },
@@ -1315,6 +1291,7 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         const agreed = yield* agreements(person.slug)
         yield* forgetAgreement(person.slug, service)
         yield* dropUndo(person.slug, service)
+        yield* dropMark(person.slug, service)
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
           const lastPlay = yield* forgetPlays(person.slug, service)
