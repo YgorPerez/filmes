@@ -63,6 +63,7 @@ import { logServiceFailure } from '../sources/Source.ts'
 import {
   claim,
   failed,
+  oneWrite,
   promised,
   saveResult,
   type Account,
@@ -787,7 +788,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
   const asked = input.asked || input.changed || false
   for (const service of services) {
     const held = yield* claim(slug, service, now, asked).pipe(
-      Effect.catch((failure) =>
+      Effect.catchTag('SourceFailure', (failure) =>
         Effect.as(logServiceFailure(service.id, 'read', failure), null),
       ),
     )
@@ -1178,7 +1179,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           slug,
           account,
           previous,
-          store.transaction(commit, () =>
+          oneWrite(commit, () =>
             Effect.gen(function* () {
               if (changed) yield* keepWithheld(slug, id, withheld)
               if (again.size === 0) return
@@ -1264,7 +1265,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         slug,
         account,
         previous,
-        store.transaction(commit, () =>
+        oneWrite(commit, () =>
           Effect.gen(function* () {
             const saved = yield* agreements(slug)
             for (const { place, told, title } of going) {
@@ -1304,7 +1305,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       slug,
       account,
       { ...previous, syncedAt: now, triedAt: now, failure: null },
-      store.transaction(commit, () =>
+      oneWrite(commit, () =>
         Effect.gen(function* () {
           const saved = yield* agreements(slug)
           for (const [place, row] of ledger) {
