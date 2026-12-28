@@ -39,6 +39,7 @@ import {
   originalLanguages,
   tvSearch,
   dismissPlayback,
+  episodeHistory,
   titleNamesSet,
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
@@ -762,6 +763,27 @@ playback_positions:
   // Removed from Continuar assistindo, the series forgets them all.
   await f.ok(dismissPlayback(token, 'iara', VILA))
   expect(await play(target)).toMatchObject({ position: 0 })
+})
+
+test('a file far shorter than the title ends without marking the episode watched (#5130)', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const done = {
+    episode: 'tt9050711',
+    season: 1,
+    number: 1,
+    completed: true,
+  }
+  const end = (length: number, revision: number) =>
+    f.ok(tvPosition(token, ['iara'], VILA, 0, [revision], done, 'iara', length))
+  const watched = async () =>
+    (await f.ok(episodeHistory('iara')))
+      .filter(({ show }) => show === VILA)
+      .flatMap(({ seasons }) => seasons.flatMap((one) => one.episodes)).length
+  const before = await watched()
+  expect(await end(60_000, 0)).toMatchObject({ position: 0, revisions: [1] })
+  expect(await watched()).toBe(before)
+  await end(2_700_000, 1)
+  expect(await watched()).toBe(before + 1)
 })
 
 const day = '2026-10-01'

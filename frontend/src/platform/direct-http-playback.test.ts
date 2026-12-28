@@ -1239,6 +1239,36 @@ const playlists =
     })
   }
 
+const pieces = (count: number, end = '#EXT-X-ENDLIST') =>
+  [
+    '#EXTM3U',
+    '#EXT-X-TARGETDURATION:6',
+    ...Array.from({ length: count }, (_, i) => `#EXTINF:6.0,\n${i}.ts`),
+    end,
+  ].join('\n')
+
+test("an addon's one-minute notice in place of the title gives way to the next link (#5130)", async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('notice.m3u8'), link('title.m3u8')],
+    {
+      probe: playlists({
+        'notice.m3u8': pieces(10),
+        'title.m3u8': pieces(400),
+      }),
+    },
+  )
+  const played = await device({})
+  expect(played).toMatchObject({ status: 200, url: at('title.m3u8') })
+})
+
+test('a short list that goes on is not a notice (#5130)', async () => {
+  const { device } = await casa(useFixture(), [link('open.m3u8')], {
+    probe: playlists({ 'open.m3u8': pieces(3, '') }),
+  })
+  expect(await device({})).toMatchObject({ status: 200, url: at('open.m3u8') })
+})
+
 test('a playlist that does not declare the original language gives way to one that does (#3662)', async () => {
   const { device, asked } = await casa(
     useFixture(),

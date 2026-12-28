@@ -2372,6 +2372,19 @@ function validReport(
   return validPosition(position, completed)
 }
 
+/** Whether the file that ended is far shorter than the title: an addon's notice
+ * in its place, a minute long, is no viewing of it (#5130). */
+const tooShortFor = Effect.fnUntraced(function* (
+  db: Connection,
+  film: string,
+  duration: number | undefined,
+) {
+  if (duration === undefined) return false
+  const row = yield* db.get('SELECT duracao_min FROM filmes WHERE id=?', film)
+  const minutes = row && numOrNull(row, 'duracao_min')
+  return duration < (minutes ? minutes * 6000 : 90_000)
+})
+
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -2386,14 +2399,14 @@ export const tvPosition = Effect.fnUntraced(function* (
 ) {
   const session = typeof selection === 'string' ? selection : selection?.session
   const target = typeof selection === 'object' ? selection : undefined
-  const { completed } = target ?? {}
+  const ended = target?.completed
   const ids = typeof access === 'string' ? null : access
   const browser = ids && 'browser' in ids ? ids.browser : undefined
   const scoped = (id?: string) =>
     id && digest(JSON.stringify([browser, session, film, target?.episode, id]))
   const previous = scoped(ids?.previous)
   const checkpoint = scoped(ids?.checkpoint)
-  const reading = position === undefined && !completed
+  const reading = position === undefined && !ended
   const run = Effect.fnUntraced(function* (db: Connection) {
     const { h, members } = yield* playbackGroup(access, attendees, session)
     const item = yield* positionTarget(db, film, target)
@@ -2410,12 +2423,13 @@ export const tvPosition = Effect.fnUntraced(function* (
       (p) => p?.household === h.slug && p.checkpoint === previous,
     )
     if (
-      !validReport(position, completed, duration) ||
+      !validReport(position, ended, duration) ||
       !currentRevisions(revisions, expected, !!previous && follows)
     )
       return yield* invalid()
     const next = revisions.map((r) => r + 1)
     const at = yield* Clock.currentTimeMillis
+    const completed = ended && !(yield* tooShortFor(db, film, duration))
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries()) {
