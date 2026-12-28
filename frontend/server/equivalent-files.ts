@@ -47,23 +47,23 @@ const isDefinite = (s: Stream) =>
   !s.camera &&
   (s.heard !== undefined || (!s.ambiguousAudio && s.audio.length <= 1))
 
+/** What the name of a file says a viewer would notice, but for the language. */
+export const namedLikeness = (s: Stream) => [
+  s.kind,
+  s.resolution,
+  s.codec,
+  s.hdr,
+  s.audioCodec,
+  s.channels,
+  versionOf(s),
+]
+
 /** What two files share when a viewer cannot tell one from the other; none for
  * a file that nobody can be sure of. Seeds and the addons that list it are not
  * in it. */
 export const likenessOf = (s: Stream) =>
   isDefinite(s)
-    ? [
-        s.kind,
-        s.resolution,
-        s.codec,
-        s.hdr,
-        s.audioCodec,
-        s.channels,
-        s.audio,
-        s.assumedEnglish,
-        versionOf(s),
-        readOf(s),
-      ]
+    ? [...namedLikeness(s), s.audio, s.assumedEnglish, readOf(s)]
     : undefined
 
 /** `ranked` with each file ahead of the first of its `groupOf` whose `paceOf` is
