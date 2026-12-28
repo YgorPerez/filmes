@@ -25,8 +25,7 @@ import {
 } from '../../src/index.ts'
 import { sendTraktDue } from '../../src/episodes/trakt-due.ts'
 import { ROOT, type Fixture, useFixture } from '../fixture.ts'
-import { signUp } from './accounts.ts'
-import { asBruno, casa } from '../households/support.ts'
+import { asBruno, casa, signUp } from '../households/support.ts'
 import { plays, useTrakt } from '../imports/trakt-support.ts'
 
 const RELEASE = join(ROOT, 'tests/fixture/anime-release')
@@ -267,7 +266,7 @@ test('an edited comment on an episode keeps its spoiler mark', async () => {
   await fixture.ok(
     commentEdit({ id: '2026-11-20-1', text: 'Que volta!' }),
     {},
-    ana.as,
+    ana,
   )
   expect(
     fixture.docs.read('comments/episode/tt9050701.1.1/2026-11-20-1.md'),

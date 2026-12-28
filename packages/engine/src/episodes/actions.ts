@@ -423,6 +423,16 @@ function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
   }
 }
 
+/** What a mark over a rating alone keeps of it. */
+const overRating = (
+  prior: WatchedEpisode,
+  rating: number | null,
+  date: string,
+) => ({
+  ...ratingOnMark(prior, rating),
+  ...(rating !== null && { ratedOn: date }),
+})
+
 function addMarks(
   releases: OtherReleases,
   lines: WatchedEpisode[],
@@ -442,8 +452,7 @@ function addMarks(
       line = {
         ...entry,
         rating,
-        ...(at !== undefined && ratingOnMark(lines[at], rating)),
-        ...(at !== undefined && rating !== null && { ratedOn: entry.date }),
+        ...(at !== undefined && overRating(lines[at]!, rating, entry.date)),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }

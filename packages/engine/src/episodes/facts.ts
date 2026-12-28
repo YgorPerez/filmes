@@ -72,6 +72,38 @@ const LINE = new RegExp(
 /** A label as a line keeps it: no separator inside. */
 const clean = (label: string) => label.replaceAll(' · ', ' - ')
 
+/** A rating as a line writes it, and back. */
+const decimal = (rating: number) => String(rating).replace('.', ',')
+const numberOf = (text: string) => Number(text.replace(',', '.'))
+
+/** The rating she had before the mark, and whose it was. */
+const beforeField = ({ beforeWatch, beforeRatingService }: WatchedEpisode) =>
+  beforeWatch === undefined
+    ? []
+    : [
+        `antes ${beforeWatch === null ? 'sem nota' : decimal(beforeWatch)}` +
+          (beforeRatingService ? ` de ${beforeRatingService}` : ''),
+      ]
+
+const replacedField = ({ replacedRating }: WatchedEpisode) =>
+  replacedRating
+    ? [
+        `substituiu ${decimal(replacedRating.rating)} de ${replacedRating.service}`,
+      ]
+    : []
+
+/** What a line says of her rating, in the order `LINE` reads it. */
+const ratingFields = (e: WatchedEpisode): readonly string[] => {
+  const rated = (field: string) => (e.rating === null ? [] : [field])
+  return [
+    ...(e.rating === null ? [] : [`nota ${decimal(e.rating)}`]),
+    ...(e.ratingOnly ? [] : beforeField(e)),
+    ...(e.ratedOn ? rated(`avaliado em ${e.ratedOn}`) : []),
+    ...replacedField(e),
+    ...(e.ratingService ? rated(`nota de ${e.ratingService}`) : []),
+  ]
+}
+
 const episodeLine = (e: WatchedEpisode): string => {
   const fields = [
     e.date,
@@ -81,28 +113,42 @@ const episodeLine = (e: WatchedEpisode): string => {
   ]
   if (e.ratingOnly) fields.push('só nota')
   else if (e.undated) fields.push('sem data')
-  if (e.rating !== null)
-    fields.push(`nota ${String(e.rating).replace('.', ',')}`)
-  if (e.beforeWatch !== undefined && !e.ratingOnly)
-    fields.push(
-      'antes ' +
-        (e.beforeWatch === null
-          ? 'sem nota'
-          : String(e.beforeWatch).replace('.', ',')) +
-        (e.beforeRatingService ? ' de ' + e.beforeRatingService : ''),
-    )
-  if (e.rating !== null && e.ratedOn) fields.push('avaliado em ' + e.ratedOn)
-  if (e.replacedRating)
-    fields.push(
-      'substituiu ' +
-        String(e.replacedRating.rating).replace('.', ',') +
-        ' de ' +
-        e.replacedRating.service,
-    )
-  if (e.rating !== null && e.ratingService)
-    fields.push('nota de ' + e.ratingService)
+  fields.push(...ratingFields(e))
   return `- ${fields.join(' · ')}`
 }
+
+type Groups = Readonly<Record<string, string | undefined>>
+
+const isRatingOwner = (name: string): name is ServiceId | 'finder' =>
+  name === 'finder' || isServiceId(name)
+
+const ownerIn = <K extends string>(key: K, name: string | undefined) =>
+  name !== undefined && isRatingOwner(name)
+    ? ({ [key]: name } as Record<K, ServiceId | 'finder'>)
+    : {}
+
+const beforeIn = ({ beforeWatch }: Groups) =>
+  beforeWatch === undefined
+    ? {}
+    : {
+        beforeWatch: beforeWatch === 'sem nota' ? null : numberOf(beforeWatch),
+      }
+
+const replacedIn = ({ replacedRating: rating, replacedService }: Groups) =>
+  rating !== undefined &&
+  replacedService !== undefined &&
+  isServiceId(replacedService)
+    ? { replacedRating: { service: replacedService, rating: numberOf(rating) } }
+    : {}
+
+/** What the end of a line says of her rating beyond its number. */
+const endingOf = (g: Groups) => ({
+  ...ownerIn('beforeRatingService', g.beforeRatingService),
+  ...beforeIn(g),
+  ...(g.ratedOn && isIsoDate(g.ratedOn) && { ratedOn: g.ratedOn }),
+  ...replacedIn(g),
+  ...ownerIn('ratingService', g.ratingService),
+})
 
 const parseLine = (
   file: string,
@@ -121,36 +167,13 @@ const parseLine = (
     date: g.date!,
     undated: g.undated !== undefined || g.ratingOnly !== undefined,
     ...(g.ratingOnly !== undefined && { ratingOnly: true }),
-    ...(g.beforeRatingService &&
-      (g.beforeRatingService === 'finder' ||
-        isServiceId(g.beforeRatingService)) && {
-        beforeRatingService: g.beforeRatingService,
-      }),
-    ...(g.beforeWatch !== undefined && {
-      beforeWatch:
-        g.beforeWatch === 'sem nota'
-          ? null
-          : Number(g.beforeWatch.replace(',', '.')),
-    }),
-    ...(g.ratedOn && isIsoDate(g.ratedOn) && { ratedOn: g.ratedOn }),
-    ...(g.replacedRating &&
-      g.replacedService &&
-      isServiceId(g.replacedService) && {
-        replacedRating: {
-          service: g.replacedService,
-          rating: Number(g.replacedRating.replace(',', '.')),
-        },
-      }),
-    ...(g.ratingService &&
-      (g.ratingService === 'finder' || isServiceId(g.ratingService)) && {
-        ratingService: g.ratingService,
-      }),
+    ...endingOf(g),
     source: g.source!,
     show: g.show!,
     showLabel: g.showLabel!,
     episode: g.episode!,
     episodeLabel: g.episodeLabel!,
-    rating: g.rating === undefined ? null : Number(g.rating.replace(',', '.')),
+    rating: g.rating === undefined ? null : numberOf(g.rating),
   })
 }
 
@@ -427,6 +450,19 @@ const ratedBy = (line: WatchedEpisode, source: string) =>
     : line.ratingService !== 'finder' &&
       source.startsWith(`${SERVICE_NAMES[line.ratingService]} de `)
 
+/** An episode she had only rated and now has watched: it keeps her rating, unless its own service changed it. */
+const watchedNow = (
+  line: WatchedEpisode,
+  e: ImportedEpisode,
+  source: string,
+): WatchedEpisode => ({
+  ...e,
+  source,
+  undated: e.undated ?? false,
+  rating: e.rating !== null && ratedBy(line, source) ? e.rating : line.rating,
+  ratingService: line.ratingService ?? 'finder',
+})
+
 /** Merges the episodes into her history and syncs her episode rows (and
  * her derived Notas, which a show Nota of the import may now replace). */
 export const mergeImportedEpisodes = Effect.fnUntraced(function* (
@@ -450,17 +486,10 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
     }
     const line = lines[i]!
     if (line.ratingOnly) {
-      const rating =
-        e.rating !== null && ratedBy(line, source) ? e.rating : line.rating
-      lines[i] = {
-        ...e,
-        source,
-        undated: e.undated ?? false,
-        rating,
-        ratingService: line.ratingService ?? 'finder',
-      }
+      const watched = watchedNow(line, e, source)
+      lines[i] = watched
       added += 1
-      if (rating !== line.rating) rated += 1
+      if (watched.rating !== line.rating) rated += 1
       continue
     }
     if (e.rating === null || line.rating === e.rating) continue

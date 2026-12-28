@@ -766,6 +766,11 @@ const isBackup = (json: Json | null): json is { [key: string]: Json } =>
   isObject(json) &&
   (Array.isArray(json['movies']) || Array.isArray(json['anime']))
 
+/** A stored one: the anime release (#4182) also keeps a backup of shows alone. It has no film to read here, and
+ * refusing it would stop everyone's reload (#5081). */
+const isStoredBackup = (json: Json | null): json is { [key: string]: Json } =>
+  isBackup(json) || (isObject(json) && Array.isArray(json['shows']))
+
 /** The member of the ZIP that holds the backup, if any. */
 const backupMember = (zip: Zip) =>
   zip
@@ -918,7 +923,7 @@ const rowsOf = (file: string, json: { [key: string]: Json }): SimklRow[] => {
 const readSimklBackup = (
   name: string,
   content: Uint8Array,
-  stored = false,
+  accepts = isBackup,
 ): SimklRow[] => {
   let file = name
   let bytes = content
@@ -941,11 +946,7 @@ const readSimklBackup = (
   }
   const json = simklBackupParse(bytes)
   if (json === null) throw simklBackupInvalid(`${file}: JSON do Simkl inválido`)
-  // The anime release (#4182) also stores a backup of shows alone. It has no
-  // film to read here, and refusing it would stop everyone's reload (#5081).
-  if (stored && isObject(json) && Array.isArray(json['shows']))
-    return rowsOf(file, json)
-  if (!isBackup(json))
+  if (!accepts(json))
     throw simklBackupInvalid(
       `${file}: JSON sem movies nem anime de um backup do Simkl`,
     )
@@ -1003,7 +1004,7 @@ const personSimklBackups = (
   Effect.gen(function* () {
     const records = simklRecords(person)
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
-      attempt(() => readSimklBackup(basename(path), content, true)),
+      attempt(() => readSimklBackup(basename(path), content, isStoredBackup)),
     )
     const days = records.map((record) => pyStrValue(record.get('date') ?? null))
     const listed = listedDays(
