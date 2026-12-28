@@ -1,4 +1,8 @@
-import { seatCheckKey, seatBatchSize } from '#/content/seat-checks'
+import {
+  seatCheckKey,
+  seatBatchSize,
+  type SeatRequest,
+} from '#/content/seat-checks'
 import { reportFailure } from '@filmes/finder/failure-report'
 import {
   type CinemaSchedule,
@@ -7,19 +11,16 @@ import {
 } from '@filmes/finder/cinema-schedules'
 import { useEffect, useState } from 'react'
 import type { useShowtimeFilters } from './use-showtime-filters'
+import type { Inventory } from './cinema-checkout'
 import { Button } from './ds/button'
 
-type Check = { map: SeatMap | null; expires: number }
-export type Refresh = (ids: string[]) => Promise<(SeatMap | null)[]>
+type Check = { map: SeatMap | null; expires: number; retry: boolean }
+type CheckedMap = (SeatMap | { temporary: true }) & { remainingMs: number }
+export type Refresh = (request: SeatRequest) => Promise<(CheckedMap | null)[]>
 
-async function readMaps(
-  refresh: Refresh,
-  ids: string[],
-  setPending: (pending: boolean) => void,
-) {
-  setPending(true)
+async function readMaps(refresh: Refresh, request: SeatRequest) {
   try {
-    return await refresh(ids)
+    return await refresh(request)
   } catch (error) {
     reportFailure({
       operation: 'action',
@@ -29,40 +30,53 @@ async function readMaps(
           : 'cinema_seats_failed',
     })
     return []
-  } finally {
-    setPending(false)
   }
 }
 
 function useChecks(refresh: Refresh) {
   const [checks, setChecks] = useState(() => new Map<string, Check>())
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<SeatRequest | null>(null)
+  const buying = pending?.purchase ? pending.ids[0] : undefined
   // Don't remove the original suggestion while Comprar is comparing it
   // with a fresh map. Expiry never triggers a provider request.
   useEffect(() => {
-    if (pending || checks.size === 0) return
-    const next = Math.min(
-      ...Array.from(checks.values(), (check) => check.expires),
-    )
+    const expiring = [...checks].filter(([id]) => id !== buying)
+    if (!expiring.length) return
+    const next = Math.min(...expiring.map(([, check]) => check.expires))
     const timer = setTimeout(
       () => {
         const now = Date.now()
         setChecks(
           (current) =>
-            new Map([...current].filter(([, check]) => check.expires > now)),
+            new Map(
+              [...current].filter(
+                ([id, check]) => id === buying || check.expires > now,
+              ),
+            ),
         )
       },
       Math.max(0, next - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [checks, pending])
+  }, [checks, buying])
 
-  async function read(ids: string[]) {
-    const expires = Date.now() + 60_000
-    const maps = await readMaps(refresh, ids, setPending)
+  async function read(request: SeatRequest) {
+    const { ids } = request
+    const start = Date.now()
+    setPending(request)
+    const maps = await readMaps(refresh, request)
+    setPending(null)
+    const now = Date.now()
     setChecks((current) => {
       const next = new Map(current)
-      ids.forEach((id, i) => next.set(id, { map: maps[i] ?? null, expires }))
+      ids.forEach((id, i) => {
+        const result = maps[i]
+        const map = result && 'rows' in result ? result : null
+        // An unverified result only shows a message. It never blocks a retry.
+        const expires = result ? start + result.remainingMs : now + 5000
+        if (expires > now) next.set(id, { map, expires, retry: !result })
+        else next.delete(id)
+      })
       return next
     })
   }
@@ -77,7 +91,7 @@ export function useInventory(
   const { checks, read, pending } = useChecks(refresh)
   const inventory = {
     pending,
-    check: (id: string) => read([id]),
+    check: read,
     criteria: JSON.stringify([
       filters.choices,
       filters.seats.partySize,
@@ -88,21 +102,20 @@ export function useInventory(
     ...schedule,
     showtimes: schedule.showtimes.map((item) => {
       const check = checks.get(seatCheckKey(item))
-      return check ? { ...item, seatMap: check.map } : item
+      return check ? { ...item, seatMap: check.map, retry: check.retry } : item
     }),
   }))
-  return { inventory, updated, read }
+  return { inventory, updated }
 }
 
 export function SeatComparison({
   items,
-  pending,
-  read,
+  inventory,
 }: {
-  items: Showtime[]
-  pending: boolean
-  read: RefreshChecks
+  items: (Showtime & { retry?: boolean })[]
+  inventory: Inventory
 }) {
+  const pending = !!inventory.pending
   const eligible = items.filter((item) => item.canCheckSeats)
   if (!eligible.length) return null
   const remaining = [
@@ -110,10 +123,16 @@ export function SeatComparison({
       eligible.filter((item) => item.seatMap === undefined).map(seatCheckKey),
     ),
   ]
-  const batch = remaining.slice(0, seatBatchSize)
+  const candidates = remaining.length
+    ? remaining
+    : eligible.filter((item) => item.retry).map(seatCheckKey)
+  const batch = candidates.slice(0, seatBatchSize)
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button disabled={pending || !batch.length} onClick={() => read(batch)}>
+      <Button
+        disabled={pending || !batch.length}
+        onClick={() => inventory.check({ ids: batch, purchase: false })}
+      >
         {pending ? 'Verificando horários' : 'Comparar assentos'}
         {batch.length > 0 && ' · ' + batch.length}
       </Button>
@@ -122,13 +141,13 @@ export function SeatComparison({
           'Até ' +
             seatBatchSize +
             ' horários por vez. Compare de novo para verificar os demais. '}
-        {remaining.length === 0 && 'Consulta concluída. '}
+        {batch.length === 0 && 'Consulta concluída. '}
         {remaining.length > 0 &&
           eligible.length > remaining.length &&
           'Horários ainda sem consulta: ' + remaining.length + '. '}
-        Os resultados valem por 1 minuto. Ao comprar, verificamos de novo.
+        Os resultados valem por até 30 segundos. Ao comprar, verificamos de
+        novo.
       </p>
     </div>
   )
 }
-type RefreshChecks = (ids: string[]) => Promise<void>

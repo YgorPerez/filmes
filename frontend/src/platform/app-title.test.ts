@@ -129,12 +129,17 @@ test('a page a link opens brings what its header shows, without what the title l
   expect(await header(FICHA_COMPLETA)).toEqual({ runtimeMinutes: 104 })
 })
 
-test('the title page says the Ficha, the cast, the rating and the related films', async () => {
-  const { api, deviceToken } = await pairedDevice(useFixture())
-  const read = async (film: string) =>
+/** Reads a title's page as Bruno, on a paired device. */
+async function pagesOfBruno(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  return async (film: string) =>
     (await (
       await api('titulo', deviceToken, { person: 'bruno', film })
     ).json()) as TitlePage
+}
+
+test('the title page says the Ficha, the cast and the rating', async () => {
+  const read = await pagesOfBruno(useFixture())
   const ficha = await read(FICHA_COMPLETA)
   // ClassInd 14 (tests/fixture/LEIAME.md).
   expect(ficha.about.ageRating).toBe('14 anos')
@@ -173,6 +178,10 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   ])
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
   expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
+})
+
+test('the title page has its sagas, and the related films for an app from before them (#4535)', async () => {
+  const read = await pagesOfBruno(useFixture())
   // Fronteira II's series, as cards with Bruno's 5 of 5 on Fronteira.
   const { sagas, related } = (await read('tt9001903')).about
   expect(sagas).toEqual([
@@ -947,12 +956,17 @@ test('the Parecidos by theme are rows of cards, for who may open the title', asy
   expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
 })
 
-test('the dates of Brazil are on the page, and the other countries come apart (#3812)', async () => {
-  const fixture = useFixture()
+/** Asks for a title, or for a part of it, with what TMDB says recorded. */
+async function recordedTitles(fixture: Fixture) {
   const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
   const { engine, api, deviceToken } = await pairedDevice(recorded)
   const ask = (person: string, film: string, part?: string) =>
     api('titulo', deviceToken, { person, film, ...(part && { part }) })
+  return { engine, ask }
+}
+
+test('the dates of Brazil are on the page, and the other countries come apart (#3812)', async () => {
+  const { engine, ask } = await recordedTitles(useFixture())
   const about = async (film: string) =>
     ((await (await ask('bruno', film)).json()) as TitlePage).about
 
@@ -1001,7 +1015,10 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
   const show = await about('tt9050701')
   expect(show).not.toHaveProperty('brazil')
   expect(show).not.toHaveProperty('foreignReleases')
+})
 
+test('the dates of a title keep to the age of a child (#3812)', async () => {
+  const { engine, ask } = await recordedTitles(useFixture())
   // Ficha Completa is 14: out of a child's reach, its dates too.
   const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)

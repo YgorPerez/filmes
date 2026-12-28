@@ -25,7 +25,7 @@ import { reportFailure } from './failure-report'
 import { useTrailerCover } from './hero-trailer'
 import { Image } from './image'
 import { asset } from './asset'
-import { OTHER_VIDEOS, videoType, type OtherVideo } from './other-videos'
+import { TV_VIDEO, videoType, type OtherVideo } from './other-videos'
 import { Modal } from './page-modal'
 import { useColors, useRoom } from './palette'
 import { CONTROLS_IDLE_MS } from './player-options'
@@ -180,7 +180,7 @@ function Player({
       <Pressable
         hasTVPreferredFocus
         accessibilityRole="button"
-        accessibilityLabel={playing ? OTHER_VIDEOS.pause : OTHER_VIDEOS.play}
+        accessibilityLabel={playing ? TV_VIDEO.pause : TV_VIDEO.play}
         accessibilityHint={video.name}
         accessibilityActions={[
           { name: 'increment', label: 'Avançar 10 s' },
@@ -227,7 +227,7 @@ function Loading() {
         color={fg}
         animating={!still}
         hidesWhenStopped={false}
-        accessibilityLabel={OTHER_VIDEOS.opening}
+        accessibilityLabel={TV_VIDEO.opening}
       />
     </View>
   )
@@ -300,11 +300,11 @@ function Failed({
       <View className="flex-row gap-3">
         {words.again && (
           <Choice preferred onPress={again}>
-            <Text className={label}>{OTHER_VIDEOS.again}</Text>
+            <Text className={label}>{TV_VIDEO.again}</Text>
           </Choice>
         )}
         <Choice preferred={!words.again} onPress={close}>
-          <Text className={label}>{OTHER_VIDEOS.back}</Text>
+          <Text className={label}>{TV_VIDEO.back}</Text>
         </Choice>
       </View>
     </View>

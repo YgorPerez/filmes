@@ -16,6 +16,7 @@ import { FACE, ReviewCard, ReviewText, useReviewCard } from './review-view'
 import { Busy, Failed, HeartLine, type SocialRoute } from './social-parts'
 import { StarRow } from './star-scale'
 import {
+  APP_TITLE_PAGE,
   TITLE_PAGE,
   type TitleWriteupsView,
   type TitleWriteupView,
@@ -235,7 +236,7 @@ function Writeup({
             <Choice
               quiet
               preferred={landing}
-              accessibilityLabel={WORDS.profile(person.name)}
+              accessibilityLabel={APP_TITLE_PAGE.writeups.profile(person.name)}
               onPress={() => go({ kind: 'profile', handle: person.handle })}
             >
               {name}

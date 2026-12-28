@@ -9,7 +9,10 @@ import {
   type Facet,
   type FacetCounts,
 } from '@filmes/finder/facet-page'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
 import {
   RECORDED,
   recordingsCopy,
@@ -235,8 +238,9 @@ test('the Ficha técnica leads to the three pages, but for a studio only TMDB kn
   })
 })
 
-test('the Ficha técnica carries its photos, logos and flags, from the answer it already asks for (#4524)', async () => {
-  const fixture = useFixture()
+/** A device on a base where TMDB has photos and logos for some of a title's
+ * crew and studios, and its country is known. */
+async function deviceWithPictures(fixture: Fixture) {
   const dir = recordingsCopy(fixture)
   writeFileSync(
     join(dir, 'tmdb', 'extras-9055802.json'),
@@ -261,8 +265,11 @@ test('the Ficha técnica carries its photos, logos and flags, from the answer it
     INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
     VALUES ('test-br', 'tt9055802', 'pais', 'Q155', 'Wikidata', '2026-11-20')`)
   const vars = { ...fixture.vars, ...RECORDED, FILMES_GRAVACOES: dir }
-  const { api, deviceToken } = await pairedDevice({ ...fixture, vars })
+  return pairedDevice({ ...fixture, vars })
+}
 
+test('the Ficha técnica carries its photos, logos and flags, from the answer it already asks for (#4524)', async () => {
+  const { api, deviceToken } = await deviceWithPictures(useFixture())
   const read = await api('titulo', deviceToken, {
     person: 'iara',
     film: 'tt9055802',

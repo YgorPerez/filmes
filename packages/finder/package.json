@@ -164,6 +164,7 @@
     "./review-card": "./review-card.ts",
     "./writeup-pages": "./writeup-pages.ts",
     "./outside-reviews": "./outside-reviews.ts",
+    "./use-translation": "./use-translation.ts",
     "./review-translation": "./review-translation.ts",
     "./news-headlines": "./news-headlines.ts",
     "./social-views": "./social-views.ts",

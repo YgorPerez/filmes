@@ -1,7 +1,8 @@
 // The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on a title's page, as the site has them
 // (frontend/src/ui/outside-reviews.tsx): a rail of cards (#4536), asked for once as it comes near the screen, and each
-// opens whole in a sheet. The TV reads them alone: it opens no page of another site. On the phone, one in another
-// language opens in Google Tradutor (#3847).
+// opens whole in a sheet. The TV reads them alone: it opens no page of another site. One in another
+// language is translated in place where the device does it, and the translation goes with the sheet. Only a phone offers
+// what opens outside the app, the site in Chrome (#4360) and Google Tradutor (#3847), where the device does not.
 
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -26,7 +27,8 @@ import {
   useReviewCard,
 } from './review-view'
 import { StarRow } from './star-scale'
-import { TITLE_PAGE } from './title-page'
+import { APP_TITLE_PAGE, TITLE_PAGE } from './title-page'
+import { useTranslation } from './use-translation'
 
 const small = 'text-caption text-fg-2'
 const WORDS = TITLE_PAGE.outside
@@ -42,12 +44,18 @@ export function OutsideReviews({
   client,
   person,
   film,
+  show = false,
+  names = [],
   television,
   translator = phoneTranslator,
 }: {
   client: OutsideClient
   person: string
   film: string
+  /** The title is a series. */
+  show?: boolean
+  /** The title's and its people's: a translation leaves them. */
+  names?: readonly string[]
   television: boolean
   translator?: PhoneTranslator
 }) {
@@ -72,6 +80,8 @@ export function OutsideReviews({
             <Review
               key={review.id}
               review={review}
+              names={names}
+              inChrome={() => translator.browser?.open(film, show)}
               television={television}
               translator={translator}
             />
@@ -96,84 +106,103 @@ export function OutsideReviews({
   )
 }
 
-const visit = (url: string) => openOutside(url, WORDS.notOpened)
+const visit = (url: string) => openOutside(url, APP_TITLE_PAGE.notOpened.link)
 
-/** Whether her phone translates `review`; the TV never does. */
-function useTranslates(
+const never = async () => false
+
+/** Which of the phone's other apps translate `review`; on the TV, none. */
+function useOtherApps(
   review: OutsideReviewView,
   television: boolean,
-  translator: PhoneTranslator,
+  { browser, available }: PhoneTranslator,
 ) {
-  const [translates, setTranslates] = useState(false)
+  const [chrome, setChrome] = useState(false)
+  const [google, setGoogle] = useState(false)
   const asks = !television && isForeign(review)
+  const inChrome = browser?.available ?? never
   useEffect(() => {
     if (!asks) return
     let here = true
-    void translator.available().then((can) => {
-      if (here) setTranslates(can)
+    void inChrome().then((can) => {
+      if (here) setChrome(can)
+    })
+    void available().then((can) => {
+      if (here) setGoogle(can)
     })
     return () => {
       here = false
     }
-  }, [asks, translator])
-  return translates
+  }, [asks, inChrome, available])
+  return { chrome, google }
 }
+
+const Action = ({
+  children,
+  onPress,
+}: {
+  children: string
+  onPress: () => void
+}) => (
+  <Choice quiet onPress={onPress}>
+    <Text className={link}>{children}</Text>
+  </Choice>
+)
 
 /** A whole one, in the sheet. On the TV each part of the text is a stop, so
  * that the remote scrolls it. */
 function Review({
   review,
+  names,
+  inChrome,
   television,
   translator,
 }: {
   review: OutsideReviewView
+  names: readonly string[]
+  inChrome: () => void
   television: boolean
   translator: PhoneTranslator
 }) {
   const [opened, setOpened] = useState(false)
-  const { locked, dir, blocks } = reading(review, opened)
-  const translates = useTranslates(review, television, translator)
+  const { shown, said, turn, press } = useTranslation(
+    review,
+    names,
+    translator.inline ?? null,
+  )
+  const { locked, dir, blocks } = reading(shown, opened)
+  const others = useOtherApps(review, television, translator)
+  const elsewhere = !turn || said === 'failed'
   return (
     <>
       {review.rating !== null && <StarRow rating={review.rating} />}
       <Text className={small}>{outsideCard(review).day}</Text>
-      <View>
-        {blocks.map((block, at) => (
-          <ReadingRow
-            key={block.at}
-            television={television}
-            // The button goes with its press: the remote stands on what it
-            // opened.
-            preferred={opened && at === 0}
-            // The phone's screen reader stops at each link of the text.
-            accessible={false}
-            className={cn('mx-[-3px]', READING)}
-          >
-            <Block
-              block={block}
-              language={review.language}
-              dir={dir}
-              television={television}
-            />
-          </ReadingRow>
-        ))}
-      </View>
+      {said && (
+        <Text accessibilityLiveRegion="polite" className={small}>
+          {WORDS.translation[said]}
+        </Text>
+      )}
+      <Words
+        blocks={blocks}
+        language={shown.language}
+        dir={dir}
+        television={television}
+        lands={opened}
+      />
       {television && (
         <Text className={small}>{review.url.replace('https://', '')}</Text>
       )}
       <View className="flex-row flex-wrap gap-3">
         {locked && (
-          <Choice quiet onPress={() => setOpened(true)}>
-            <Text className={link}>{WORDS.spoilers}</Text>
-          </Choice>
+          <Action onPress={() => setOpened(true)}>{WORDS.spoilers}</Action>
         )}
-        {translates && (
-          <Choice
-            quiet
-            onPress={() => translator.open(textToSend(review, opened))}
-          >
-            <Text className={link}>{WORDS.translation.elsewhere}</Text>
-          </Choice>
+        {turn && <Action onPress={press}>{WORDS.translation[turn]}</Action>}
+        {elsewhere && others.chrome && (
+          <Action onPress={inChrome}>{APP_TITLE_PAGE.translateInChrome}</Action>
+        )}
+        {elsewhere && others.google && (
+          <Action onPress={() => translator.open(textToSend(review, opened))}>
+            {APP_TITLE_PAGE.translateElsewhere}
+          </Action>
         )}
         {!television && (
           <Choice
@@ -188,6 +217,35 @@ function Review({
     </>
   )
 }
+
+const Words = ({
+  blocks,
+  lands,
+  ...text
+}: {
+  blocks: readonly PlacedBlock[]
+  language: string
+  dir: 'ltr' | 'rtl'
+  television: boolean
+  /** The button of the spoilers goes with its press: the remote stands on
+   * what it opened. */
+  lands: boolean
+}) => (
+  <View>
+    {blocks.map((block, at) => (
+      <ReadingRow
+        key={block.at}
+        television={text.television}
+        preferred={lands && at === 0}
+        // The phone's screen reader stops at each link of the text.
+        accessible={false}
+        className={cn('mx-[-3px]', READING)}
+      >
+        <Block block={block} {...text} />
+      </ReadingRow>
+    ))}
+  </View>
+)
 
 const LOOKS = {
   text: 'text-body-m text-fg',

@@ -313,3 +313,40 @@ export const TranslationFailed: Story = {
     await expect(createFails).toHaveBeenCalledTimes(2)
   },
 }
+
+/** What the phone's app opens in Chrome (#4360): the model may be still to
+ * come, and nothing is translated until she asks. */
+export const TranslationDownloads: Story = {
+  args: { load: async () => [LONG_REVIEW], translator: translating() },
+  play: async (play) => {
+    const sheet = await open(play)
+    await sheet.findByRole('button', { name: 'Traduzir' })
+    await expect(sheet.getByText(/pode baixar o idioma/)).toBeVisible()
+    await expect(sheet.getByRole('status')).toBeEmptyDOMElement()
+    await press(sheet, play, 'Traduzir')
+    await sheet.findByText('farol')
+    await expect(sheet.queryByText(/pode baixar o idioma/)).toBeNull()
+  },
+}
+
+const createWaits = fn<BrowserTranslator['create']>()
+
+/** Closing the sheet gives it up, and it opens again in the original. */
+export const ClosedWhileTranslating: Story = {
+  args: {
+    load: async () => [LONG_REVIEW],
+    translator: translating(createWaits),
+  },
+  play: async (play) => {
+    createWaits.mockReturnValue(new Promise(() => undefined))
+    const sheet = await open(play)
+    await press(sheet, play, 'Traduzir')
+    const { signal } = createWaits.mock.calls[0]![0]
+    await expect(signal.aborted).toBe(false)
+    await play.userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(signal.aborted).toBe(true))
+    const again = await open(play)
+    await again.findByRole('button', { name: 'Traduzir' })
+    await expect(again.getByRole('status')).toBeEmptyDOMElement()
+  },
+}

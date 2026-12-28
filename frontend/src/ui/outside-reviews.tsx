@@ -6,12 +6,9 @@ import {
 } from '@filmes/finder/outside-reviews'
 import { outsideCard } from '@filmes/finder/review-card'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
+import { useTranslation } from '@filmes/finder/use-translation'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import {
-  browserTranslator,
-  useTranslation,
-  type BrowserTranslator,
-} from './browser-translator'
+import { browserTranslator, type BrowserTranslator } from './browser-translator'
 import { AppLink } from './ds/button'
 import { StarRow } from './ds/star-row'
 import { SECTION_IDS } from './film-sections'
@@ -59,8 +56,14 @@ export function OutsideReviews({
         face: <StrangerFace name={one.author} />,
       })}
     >
-      {(review) => (
-        <Review review={review} names={names} translator={translator} />
+      {(review, open) => (
+        <Review
+          // Closing the sheet gives up what is still being translated.
+          key={String(open)}
+          review={review}
+          names={names}
+          translator={translator}
+        />
       )}
     </ReviewSection>
   )
@@ -77,7 +80,11 @@ function Review({
   translator: BrowserTranslator | null
 }) {
   const [opened, setOpened] = useState(false)
-  const { shown, said, turn, press } = useTranslation(review, names, translator)
+  const { shown, said, turn, press, download } = useTranslation(
+    review,
+    names,
+    translator,
+  )
   const { locked, dir, blocks } = reading(shown, opened)
   // The button goes with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
@@ -99,6 +106,9 @@ function Review({
           <Block key={block.at} block={block} />
         ))}
       </div>
+      {download && !said && (
+        <p className="text-caption text-fg-2">{WORDS.translation.download}</p>
+      )}
       <div className="flex flex-wrap items-center gap-x-4">
         {locked && (
           <button

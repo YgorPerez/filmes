@@ -25,7 +25,10 @@ function CinemaPage() {
     <Cinemas
       key={JSON.stringify([owner, filme])}
       refresh={(data) =>
-        refreshSeats({ data, signal: AbortSignal.timeout(22_000) })
+        refreshSeats({
+          data,
+          signal: AbortSignal.timeout(22_000),
+        })
       }
       initialTitle={filme}
       owner={owner}

@@ -120,30 +120,13 @@ export function PreviewSection<
       aria-busy={read.isFetching || undefined}
       className="flex min-w-0 flex-col gap-group"
     >
-      <Carousel deferDrag start={start}>
-        <div className="flex flex-col gap-group">
-          <Heading
-            id={heading}
-            title={words.title}
-            came={!!data}
-            openAll={sheet && (() => setOpen(true))}
-          />
-          {above?.(data)}
-          <Size value={card}>
-            <div className="grid grid-cols-1 *:col-start-1 *:row-start-1">
-              <span aria-hidden className={card.height} />
-              <Rail
-                key={rail}
-                heading={heading}
-                failed={words.failed}
-                {...{ read, first, near }}
-              >
-                {children}
-              </Rail>
-            </div>
-          </Size>
-        </div>
-      </Carousel>
+      <Shelf
+        heading={heading}
+        openAll={sheet && (() => setOpen(true))}
+        {...{ words, read, first, near, card, start, rail, above }}
+      >
+        {children}
+      </Shelf>
       {below?.(data)}
       {data && sheet && (
         <Sheet
@@ -156,6 +139,58 @@ export function PreviewSection<
         </Sheet>
       )}
     </section>
+  )
+}
+
+/** The title over the rail, which holds its height whatever is in it. */
+function Shelf<T extends readonly unknown[]>({
+  heading,
+  words,
+  openAll,
+  read,
+  first,
+  near,
+  card,
+  start,
+  rail,
+  above,
+  children,
+}: Pick<
+  SectionProps<T, QueryKey>,
+  'words' | 'card' | 'start' | 'rail' | 'above' | 'children'
+> & {
+  /** The id of the title. */
+  heading: string
+  openAll: (() => void) | undefined
+  read: UseQueryResult<T>
+  first: T | undefined
+  near: boolean
+}) {
+  return (
+    <Carousel deferDrag start={start}>
+      <div className="flex flex-col gap-group">
+        <Heading
+          id={heading}
+          title={words.title}
+          came={!!read.data}
+          openAll={openAll}
+        />
+        {above?.(read.data)}
+        <Size value={card}>
+          <div className="grid grid-cols-1 *:col-start-1 *:row-start-1">
+            <span aria-hidden className={card.height} />
+            <Rail
+              key={rail}
+              heading={heading}
+              failed={words.failed}
+              {...{ read, first, near }}
+            >
+              {children}
+            </Rail>
+          </div>
+        </Size>
+      </div>
+    </Carousel>
   )
 }
 

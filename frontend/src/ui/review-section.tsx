@@ -26,8 +26,9 @@ export function ReviewSection<T, K extends QueryKey>({
   items?: readonly T[]
   /** What the card of one shows. */
   view: (one: T) => { id: string; review: ReviewCardView; face: ReactNode }
-  /** A whole one, in the sheet. */
-  children: (one: T) => ReactNode
+  /** A whole one, in the sheet, which keeps it while closed: `open` says
+   * when she reads it. */
+  children: (one: T, open: boolean) => ReactNode
 }) {
   // The one of the sheet stays while the sheet closes.
   const [chosen, choose] = useState<string>()
@@ -49,7 +50,7 @@ export function ReviewSection<T, K extends QueryKey>({
               title={TITLE_PAGE.writeups.by(review.author)}
               size="tall"
             >
-              <Fragment key={id}>{children(one)}</Fragment>
+              <Fragment key={id}>{children(one, open)}</Fragment>
             </Sheet>
           ))
       }

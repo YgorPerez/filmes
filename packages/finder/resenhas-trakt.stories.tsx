@@ -9,7 +9,7 @@ import { ARABIC, OUTSIDE } from './story-titles'
 import { OutsideReviews } from './title-outside'
 
 // The reviews from Trakt on a title's page (#3833, #4536), on the phone and the TV: the rail, one whole in its sheet, a
-// spoiler, none and one that did not open. In place, on the page: `Screens/Filme`.
+// spoiler, a translation (#4360), none and one that did not open. In place, on the page: `Screens/Filme`.
 
 export default {
   title: 'Title page/Resenhas do Trakt',
@@ -187,3 +187,126 @@ export const TVLong = {
   },
 }
 export const TVSpoiler = { ...TVRail, play: spoiler }
+
+const local: PhoneTranslator = {
+  ...translator,
+  inline: {
+    availability: async ({ sourceLanguage }) =>
+      sourceLanguage === 'en' ? 'available' : 'unavailable',
+    create: async () => ({
+      translate: async (text) => {
+        if (text.startsWith('The lighthouse'))
+          return 'Por dez minutos, só o farol aparece na tela, e basta. O último ato depende de um plano.'
+        if (text.startsWith('More on')) return 'Mais na página da ilha.'
+        if (text.startsWith('"Log')) return '“Anote e acenda.”'
+        if (text.includes('never there')) return 'O segredo.'
+        if (text === 'lighthouse') return 'farol'
+        return text === 'enough' ? 'basta' : 'página da ilha'
+      },
+      destroy: () => undefined,
+    }),
+  },
+}
+const inline = async (play: Play) => {
+  await press(play, LONG)
+  await press(play, 'Traduzir')
+  await find('[role="button"]', 'Mostrar original')
+  check(has('Por dez minutos') && has('Tradução automática'), 'Not translated')
+  check(!has('O segredo.'), 'The spoiler shows')
+  await press(play, 'Mostrar original')
+  await shows('Log it, and light it.')
+  await press(play, 'Mostrar tradução')
+  await shows('Por dez minutos')
+  await press(play, 'Mostrar spoilers do texto')
+  await shows('O segredo.')
+}
+export const PhoneInline = {
+  ...phone,
+  render: () => <Trakt translator={local} />,
+  play: inline,
+}
+export const TVInline = {
+  ...tv,
+  render: () => <Trakt television translator={local} />,
+  play: inline,
+}
+
+/** It never comes; closing the sheet gives it up, and it opens again in the
+ * original. */
+const givenUp = async (television: boolean, play: Play) => {
+  await press(play, LONG)
+  await press(play, 'Traduzir')
+  await shows('Preparando a tradução…')
+  check(asked?.aborted === false, 'Given up while she waits')
+  await press(play, 'Fechar')
+  await settles(() => check(asked?.aborted === true, 'Still on its way'))
+  await press(play, LONG)
+  await find('[role="button"]', 'Traduzir')
+  check(!has('Preparando'), 'Still waiting')
+  check(has('trakt.tv/comments/1') === television, 'Not the whole one')
+}
+let asked: AbortSignal | undefined
+const slow: PhoneTranslator = {
+  ...translator,
+  inline: {
+    availability: async () => 'available',
+    create: ({ signal }) => {
+      asked = signal
+      return new Promise(() => undefined)
+    },
+  },
+}
+export const PhoneClosedWhileTranslating = {
+  ...phone,
+  render: () => <Trakt translator={slow} />,
+  play: (play: Play) => givenUp(false, play),
+}
+export const TVClosedWhileTranslating = {
+  ...tv,
+  render: () => <Trakt television translator={slow} />,
+  play: (play: Play) => givenUp(true, play),
+}
+
+const visits: string[] = []
+const browser = {
+  available: async () => true,
+  open: (film: string) => void visits.push(film),
+}
+const chromeAction = 'Tentar traduzir no Chrome'
+export const PhoneBrowser = {
+  ...phone,
+  render: () => <Trakt translator={{ ...translator, browser }} />,
+  play: async (play: Play) => {
+    visits.length = 0
+    await press(play, LONG)
+    await press(play, chromeAction)
+    if (visits.join() !== 'tt9000101') throw new Error('Wrong title')
+    await find('[role="button"]', TRANSLATE)
+  },
+}
+export const PhoneFailure = {
+  ...phone,
+  render: () => (
+    <Trakt
+      translator={{
+        ...translator,
+        browser,
+        inline: {
+          availability: async () => 'available',
+          create: async () => {
+            throw new Error('Offline')
+          },
+        },
+      }}
+    />
+  ),
+  play: async (play: Play) => {
+    await press(play, LONG)
+    await press(play, 'Traduzir')
+    await find('[role="button"]', chromeAction)
+    check(
+      has('Log it, and light it.') && has('A tradução não funcionou.'),
+      'Lost the original',
+    )
+  },
+}
