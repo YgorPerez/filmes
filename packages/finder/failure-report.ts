@@ -35,7 +35,7 @@ export type FailureFile = {
   route?: 'debrid' | 'torrent'
   /** What came of reading its link once, after it failed (#2926). */
   link?: {
-    /** The player may read what the link answers. */
+    /** The player may read what the link answers; never a web page (#4866). */
     readable: boolean
     status?: number
     /** Its content type. */
@@ -49,6 +49,17 @@ export type FailureFile = {
     cache?: 'answered' | 'idle' | 'none' | 'silent'
   }
 }
+
+/** How a pick in Qualidade, Voz or Fonte found no source (#4866): the file
+ * found is the film's own, its quality does not take the film's place, the
+ * source left the list, the files in the language ran out, or nothing that
+ * opens was found. */
+export type PickEnding =
+  | 'same_file'
+  | 'not_better'
+  | 'left_list'
+  | 'no_language'
+  | 'nothing_found'
 
 export type Failure = {
   operation: 'playback' | 'page'
@@ -64,6 +75,8 @@ export type Failure = {
   /** How long the play waited before its first frame or before she left, in
    * milliseconds (`slow_start`, #4420). */
   took?: number
+  /** Of a pick that ended in `no_source`. */
+  ending?: PickEnding
   /** The site's route (`/filme/$id`), never the address. */
   route?: string
   film?: string
@@ -130,6 +143,12 @@ export type PageFailure = {
   route?: string | undefined
   film?: string | undefined
   took?: number
+  /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
+   * the server's answer took, how much of it was the server's own work, and
+   * how long the screen took after it. One nobody knows is left out. */
+  answer?: number
+  server?: number
+  after?: number
   fps?: LowFps
   /** The built files' lines, as `stackOf` gives them. */
   stack?: string[]
@@ -178,7 +197,17 @@ export type WaitingFailure = {
   /** Who was logged in: it goes in her name or not at all. */
   who?: string | undefined
   watchers: readonly string[]
-  failure: Pick<PageFailure, 'code' | 'request' | 'stack' | 'took' | 'fps'> &
+  failure: Pick<
+    PageFailure,
+    | 'code'
+    | 'request'
+    | 'stack'
+    | 'took'
+    | 'answer'
+    | 'server'
+    | 'after'
+    | 'fps'
+  > &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
     }

@@ -478,6 +478,8 @@ export class Viewing {
   }
   /** Only for a resume in her own languages. */
   private _resumed = () => this._resumeAt > 0 && !this._accepted
+  /** A quality she picked is no automatic resume (#4669). */
+  private _resumedByItself = () => this._resumed() && !this._held
   private _observed() {
     if (!this._resumed()) return
     return this._given.openings.of(this._scope())
@@ -606,9 +608,8 @@ export class Viewing {
       restricted: this._blocked,
       memory: this._conversions,
       observed: this._seen,
-      // With nothing observed, the server still counts the resume (#4962). A
-      // quality she picked is no automatic one.
-      resumed: this._resumed() && !this._held,
+      // With nothing observed, the server still counts the resume (#4962).
+      resumed: this._resumedByItself(),
       pickedQuality: false,
       pressed: this._pressed,
       play: playId(),
@@ -1305,6 +1306,7 @@ export class Viewing {
       })
     const waitsFor = async (detail: SourceDetail, reason?: string) =>
       retry.holds(detail, reason) && (await recheck()) !== undefined
+    const lookAt = this._looksAt()
     while (current()) {
       const detail = queue.shift() ?? (await recheck())
       if (!detail || !current()) return { result }
@@ -1312,11 +1314,33 @@ export class Viewing {
       this._hadTurn(detail, true)
       result = await pick(detail)
       if (!current() || typeof result === 'object') return { result }
-      const ends = this._endsPick(detail, result, retry)
+      const { look, ...said } = lookAt(detail, result)
+      result = said.result
+      const ends = this._endsPick(detail, result, retry, look)
       if (ends) return ends
       if (await waitsFor(detail, result)) queue.unshift(detail)
     }
     return { result, over: true }
+  }
+
+  /** What each look of a pick says of the download that it waits for: one that got no
+   * answer says nothing of it, and the wait goes on. */
+  private _looksAt() {
+    const looks = new Looks()
+    let waited: string | undefined
+    return (
+      { fileId }: SourceDetail,
+      result: Exclude<PickResult, Found>,
+    ): { result: Exclude<PickResult, Found>; look?: Preparing } => {
+      const said =
+        result === 'preparing'
+          ? (this._files!.look?.() ?? { unsure: true as const })
+          : undefined
+      const lost = fileId === waited && isPassing(result ?? '')
+      const look = looks.after(said, lost)
+      waited = look && fileId
+      return look ? { result: 'preparing', look } : { result }
+    }
   }
 
   /** What the pick comes to when no other file has its turn after this one. */
@@ -1324,24 +1348,18 @@ export class Viewing {
     detail: SourceDetail,
     result: Exclude<PickResult, Found>,
     retry: PickRecovery,
+    look?: Preparing,
   ): { result: PickResult; over: true } | undefined {
     this._failedPick(detail, result)
+    // Only what the debrid says it downloads is left out of her minute.
+    if (look && !look.unsure && !look.unknown) this._pickClock?.hold()
+    else this._pickClock?.go()
     // Nobody can tell: the film goes on, and she picks again, or another.
-    if (this._isUnknown(result))
-      return { result: 'preparing_unknown', over: true }
+    if (look?.unknown) return { result: 'preparing_unknown', over: true }
     if (!retry.refused(detail, result)) return { result, over: true }
     if (result === 'file_restricted') this._invalidateChoices()
     return undefined
   }
-  /** Whether nobody can tell how the download goes. Only what the debrid says it
-   * downloads is left out of her minute. */
-  private _isUnknown(result: PickResult) {
-    const look = result === 'preparing' ? this._files!.look?.() : undefined
-    if (look && !look.unsure && !look.unknown) this._pickClock?.hold()
-    else this._pickClock?.go()
-    return look?.unknown === true
-  }
-
   /** With no word of the server, the player may have one. */
   private _failedPick(detail: SourceDetail, said?: string) {
     const lost = !said && lostMedia(this._failure)

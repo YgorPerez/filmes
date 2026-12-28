@@ -43,6 +43,12 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
     /** Her languages for this title, in order. */
     val order get() = (listOfNotNull(marked) + lists.audioOrder(originals)).distinctBy(::language)
 
+    /**
+     * The languages the play cannot do without: a file with none of them is left for last (#4865). The one it looks for
+     * or, when nobody knows the original it asks for, all of hers with "Só estes" on (#4864).
+     */
+    val needed: List<String> get() = preferred?.let(::listOf) ?: if (onlyHers) order else emptyList()
+
     /** Whether [file] may start by itself. */
     fun accepts(file: JSONObject): Boolean {
         if (!onlyHers || marked?.let { speaksLanguage(file.optJSONArray("audio"), it) } == true) return true

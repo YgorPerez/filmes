@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -24,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** A file in her language that the debrid has to download is waited for, and no other language starts by itself (#4669). */
 @RunWith(RobolectricTestRunner::class)
@@ -241,6 +243,21 @@ class DownloadWaitTest {
         assertEquals(asked, viewing.asked.size)
     }
 
+    /** The device slept past the minute, and a look is read before what was due. */
+    @Test fun aPickWhoseMinuteWentByAsleepStillEnds() {
+        var ended = 0
+        val clock = PickClock(Handler(Looper.getMainLooper()), PICK_LIMIT_MS) { ended++ }
+        ShadowSystemClock.advanceBy(Duration.ofHours(3))
+        clock.hold()
+        clock.go()
+        idle()
+        assertEquals(1, ended)
+        clock.hold()
+        clock.go()
+        idle(PICK_LIMIT_MS)
+        assertEquals("once", 1, ended)
+    }
+
     @Test fun whenNobodyCanTellThePickEndsAndTheFilmStays() {
         val viewing = watching()
         val film = viewing.player()
@@ -295,5 +312,35 @@ class DownloadWaitTest {
         assertEquals(listOf(lower.id), viewing.asked.last().failed())
         viewing.answers(nothing)
         assertEquals("720p não abriu. Continua em 1080p.", viewing.notice())
+    }
+
+    /** An earlier play read the tracks of [file], with none in her language (#4865). */
+    private fun knownToLack(file: File) =
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.setAside.add(file.id, listOf("de"))
+
+    @Test fun onThePhoneAFileKnownToLackHerLanguageIsNotWaitedFor() = lacks(false)
+    @Test fun onTheTvAFileKnownToLackHerLanguageIsNotWaitedFor() = lacks(true)
+
+    private fun lacks(tv: Boolean) {
+        knownToLack(download)
+        val viewing = open(tv)
+        viewing.answers(preparing(download))
+        assertEquals("the next is asked for at once", listOf(emptyList(), listOf(download.id)), viewing.asked.map { it.failed() })
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        viewing.looks(6) { preparing(other) }
+        assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
+        assertEquals("one that is waited for is not left for last", listOf(download.id), viewing.asked.last().failed())
+        viewing.answers(source(other))
+        ready()
+        assertEquals(other.url, viewing.player().url)
+    }
+
+    @Test fun aQualityShePicksWaitsForThatFileToo() {
+        knownToLack(download)
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.looks(3) { preparing(download) }
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        assertFalse(viewing.asked.any { download.id in it.failed() })
     }
 }

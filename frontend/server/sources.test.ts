@@ -52,7 +52,9 @@ function stub(
     if (url.host === 'mediafusion.test') return reply.mediafusion()
     expect(url.host).toBe('api.real-debrid.com')
     if (url.pathname.endsWith('/torrents'))
-      return Response.json(held.map((hash) => ({ hash, status: 'downloaded' })))
+      return Response.json(
+        held.map((hash, i) => ({ id: `HELD${i}`, hash, status: 'downloaded' })),
+      )
     if (url.pathname.endsWith('/addMagnet')) {
       const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
       asked.push(magnet)

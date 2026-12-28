@@ -120,18 +120,22 @@ const TURN_MS = 2 * 60_000
  * be added. */
 export function takeTurn(name: string) {
   let took = false
+  const now = Date.now()
+  const until = now + TURN_MS
   quietly((db) => {
-    const now = Date.now()
     db.prepare('DELETE FROM check_turns WHERE until <= ?').run(now)
     const { changes } = db
       .prepare('INSERT OR IGNORE INTO check_turns VALUES (?, ?)')
-      .run(name, now + TURN_MS)
+      .run(name, until)
     took = changes === 1
   })
   if (!took) return undefined
   return () =>
     quietly((db) =>
-      db.prepare('DELETE FROM check_turns WHERE name = ?').run(name),
+      // Not the turn of who took it once this one was over.
+      db
+        .prepare('DELETE FROM check_turns WHERE name = ? AND until = ?')
+        .run(name, until),
     )
 }
 

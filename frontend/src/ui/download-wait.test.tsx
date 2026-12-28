@@ -472,3 +472,59 @@ it.each([true, false])(
     )
   },
 )
+
+/** An earlier play read the tracks of `letter`, with none in her language
+ * (#4891). */
+const knownToLack = (letter: string) =>
+  localStorage.setItem('finder:set-aside', id(letter) + ' pt')
+
+it('a file known to lack her language is not waited for: another download of hers is, or what comes next plays', async () => {
+  knownToLack('b')
+  files = listing(
+    row('b', 1080, 'pt-BR', true),
+    row('c', 720, 'pt-BR', true),
+    row('a', 1080, 'en'),
+  )
+  // Titles of their own: the page knows the files of neither yet.
+  const first = open({ film: 'tt9000991' })
+  await begin(() => first.player().play(0))
+  await pass(0)
+  expect(asked.map(({ failedFiles }) => failedFiles)).toEqual([[], [id('b')]])
+  await pass(MINUTE)
+  expect(first.player().recovering).toBe(preparingNote('opens'))
+  expect(asked.at(-1)!.failedFiles).toEqual([id('b')])
+  expect(first.file()).toBeUndefined()
+  ready('c')
+  await pass(10_000)
+  expect(first.file()).toBe('c')
+  // Nothing was read of what was waited for, so nothing is known of it.
+  expect(localStorage.getItem('finder:set-aside')).toBe(id('b') + ' pt')
+  cleanup()
+
+  files = listing(row('b', 1080, 'pt-BR', true), row('a', 1080, 'en'))
+  const second = open({ film: 'tt9000992' })
+  await begin(() => second.player().play(0))
+  await pass(0)
+  expect(second.file()).toBe('a')
+  expect(second.player().recovering).toBe('')
+})
+
+it('a quality she picks has every file of it, one known to lack her language too', async () => {
+  knownToLack('b')
+  files = listing(
+    row('c', 720, 'pt-BR'),
+    row('b', 1080, 'pt-BR', true),
+    row('a', 1080, 'en'),
+  )
+  const { player, beside, opens, file } = await playing()
+  expect(file()).toBe('c')
+  await begin(() => player().chooseQuality(1080))
+  await pass(20_000)
+  expect([...downloads]).toEqual(['b'])
+  expect(asked.flatMap(({ failedFiles }) => failedFiles)).not.toContain(id('b'))
+  ready('b')
+  await pass(10_000)
+  expect(beside()).toBe('b')
+  await opens()
+  expect(file()).toBe('b')
+})

@@ -1607,6 +1607,88 @@ class PickOverTheFilmTest {
         assertEquals(better.id, report.getJSONObject("file").getString("id"))
     }
 
+    /** How a pick that found no source ended, as its report says (#4866). */
+    private fun ending(tv: Boolean = false, pick: Searching.() -> Unit): String {
+        val viewing = watching(tv, player = Searching::class.java) as Searching
+        viewing.pick()
+        assertEquals(playing.url, viewing.player().url)
+        val report = viewing.sent.single()
+        assertEquals("no_source", report.getString("code"))
+        assertFalse(report.toString(), "fixture.test" in report.toString())
+        return report.optString("ending")
+    }
+
+    @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() = assertEquals("same_file", ending {
+        quality("1080p")
+        finds(playing)
+    })
+
+    @Test fun aQualityThatOnlyFindsAWorseFileSaysSo() {
+        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
+            quality("1080p")
+            finds(lower)
+        })
+    }
+
+    /** One that goes before the film is left, so the pick goes on past the worse one, and nothing comes. */
+    @Test fun aQualityThatPassedAWorseFileByAndFoundNothingElseSaysSo() {
+        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
+            quality("1080p")
+            finds(lower)
+            assertEquals("the pick goes on", emptyList<JSONObject>(), sent)
+            answers(nothing)
+        })
+    }
+
+    @Test fun aSourceThatLeftTheListUnderThePanelSaysSo() {
+        val viewing = watching(player = Searching::class.java) as Searching
+        viewing.quality("1080p")
+        viewing.answers(source(better).put("more", true))
+        ready()
+        ready()
+        viewing.tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        viewing.tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
+        val last = viewing.screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.last()
+        // The addons that answered late give a shorter list.
+        val list = source(better).getJSONArray("sourceDetails")
+        while (list.length() > better.n) list.remove(better.n)
+        viewing.beside.last { it.first.optBoolean("list") }.second(JSONObject().put("sourceDetails", list).put("sources", JSONArray("[1,2]")))
+        idle()
+        last.performClick()
+        idle()
+        val report = viewing.sent.single()
+        assertEquals("no_source", report.getString("code"))
+        assertEquals("left_list", report.optString("ending"))
+        assertEquals(better.url, viewing.player().url)
+    }
+
+    @Test fun aSourceAnsweredWithAnotherFileSaysItLeftTheList() = assertEquals("left_list", ending {
+        source(2)
+        finds(lower)
+    })
+
+    @Test fun aVoiceWithNoFileLeftSaysTheLanguageRanOut() = assertEquals("no_language", ending {
+        voice("Francês")
+        answers(nothing)
+    })
+
+    @Test fun aSourceTheServerDoesNotFindSaysSo() = assertEquals("nothing_found", ending {
+        source(2)
+        answers(nothing)
+    })
+
+    @Test fun aQualityWithNoFileThatOpensSaysNothingWasFound() = assertEquals("nothing_found", ending {
+        quality("1080p")
+        while (sent.isEmpty() && asked.size < 9) answers(nothing)
+    })
+
+    @Test fun aPickThatEndsForAnotherReasonHasNoEnding() {
+        val viewing = watching(player = Searching::class.java) as Searching
+        viewing.source(2)
+        viewing.answers(JSONObject().put("error", "provider_unavailable").put("status", 502))
+        assertFalse(viewing.sent.single().has("ending"))
+    }
+
     @Test fun aServerThatDoesNotAnswerInTheMinuteIsReportedAsThat() {
         val viewing = watching(tv = true, player = Searching::class.java) as Searching
         viewing.source(2)

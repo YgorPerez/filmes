@@ -11,6 +11,7 @@ import {
   askedLanguages,
   heardIn,
   lacksAudio,
+  linkAudio,
   speaksAny,
   type AskedAudio,
 } from './direct-tracks'
@@ -23,18 +24,15 @@ import {
 } from './heard-audio'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
-import { playCounter } from './play-counter'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { SourceKind } from './source-kind'
+import type { UnstatedSearch } from './unstated-search'
 
 /** How long a play waits for the tracks of one file. */
 const WAIT_MS = 2500
 /** The files whose tracks one request waits for, with the unstated ones that did
  * not open to be read. */
 const MOST_READ = 6
-/** The unstated files that each play tried, over all its requests: while one that
- * names her language is left, no more than `MOST_READ` go ahead of it. */
-const unstatedTries = playCounter()
 
 /** What is read here of a file of a play, link or not. */
 type Listed = StatedRelease & {
@@ -56,8 +54,6 @@ type Listed = StatedRelease & {
 type Asked = AskedAudio & {
   /** She picked the file by hand. */
   manual?: boolean
-  /** The play the request is part of, when the client names it. */
-  play?: string
   preferredFile?: string
   /** She picked `preferredFile` by hand in an earlier play. */
   pickedFile?: boolean
@@ -111,13 +107,14 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   readonly #languages: readonly string[] | undefined
   #files: readonly F[]
   #reads = 0
+  /** The search was over when the list was last arranged. */
+  #arrangedOver = false
 
-  /** `enough`: the time to look for her language in unstated files is over, and
-   * what is left of the request is for the ones that name it. */
+  /** `search`: how far the play looks for her language in unstated files. */
   constructor(
     files: readonly F[],
     private readonly asked: Asked,
-    private readonly enough: AbortSignal,
+    private readonly search: UnstatedSearch,
     private readonly video?: {
       plays: (file: F) => boolean
       routes: (file: F) => readonly DebridClient[]
@@ -126,7 +123,22 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   ) {
     this.#files = files
     this.#languages = asked.manual ? undefined : askedLanguages(asked)
-    const doubted = files.filter((f) => this.#doubts(f) && mayBeDefinite(f))
+    this.#recallUnread()
+    this.#recallTracks()
+  }
+
+  /** The files that this play opened before, and nobody could tell. */
+  #recallUnread() {
+    for (const file of this.#files)
+      if (this.search.unread.has(playbackFile(file)) && this.#toRead(file))
+        this.#unread.set(file, undefined)
+  }
+
+  /** What the tracks that were read, by any play, say of the files. */
+  #recallTracks() {
+    const doubted = this.#files.filter(
+      (f) => this.#doubts(f) && mayBeDefinite(f),
+    )
     if (!doubted.length) return
     const known = knownTracks(doubted.map(playbackFile))
     for (const file of doubted) {
@@ -134,7 +146,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       if (!tracks) continue
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
       else if (this.#proves(tracks)) this.#proven.add(file)
-      else if (yieldsUnread(file, asked)) this.#unread.set(file, undefined)
+      else if (yieldsUnread(file, this.asked)) this.#unread.set(file, undefined)
     }
   }
 
@@ -169,23 +181,36 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   #late(file: F): boolean {
     return (
       this.#toRead(file) &&
-      (this.#reads >= MOST_READ || this.enough.aborted || this.#triedEnough())
+      (this.#reads >= MOST_READ ||
+        this.search.enough.aborted ||
+        this.search.over())
     )
   }
 
-  /** Whether the play tried all the unstated files that may go ahead of one that
-   * names her language, which is still there. */
-  #triedEnough() {
+  /** Whether the search ended (#4864) with the unstated file not opened, or not
+   * known to: a link's own tracks may have said its language. */
+  missed(file: F) {
     return (
-      unstatedTries.of(this.asked.play) >= MOST_READ &&
-      this.#files.some((file) => !isUnstated(file) && this.#mayHave(file))
+      this.#languages !== undefined &&
+      yieldsUnread(file, this.asked) &&
+      !linkAudio(file) &&
+      !this.#behind.has(file) &&
+      !this.#proven.has(file) &&
+      !this.search.unread.has(playbackFile(file)) &&
+      this.search.over()
     )
+  }
+
+  /** Whether the search ended during this list, before it came to the file: the
+   * list is to be arranged again first. */
+  #skips(file: F) {
+    return !this.#arrangedOver && this.missed(file)
   }
 
   /** Counts a file that is read, or that took as long and did not open. */
   #tried(file: F) {
     this.#reads++
-    if (isUnstated(file)) unstatedTries.add(this.asked.play)
+    if (isUnstated(file)) this.search.tried(playbackFile(file))
   }
 
   /** An unstated file did not open to be read. */
@@ -225,7 +250,9 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** `files` with the ones that lack her language, and the unstated ones that
    * nobody read, after all that may have it, the unstated first; without the
-   * ones that lack it when she picked that language in the player. */
+   * ones that lack it when the play asks for that language alone. Once the
+   * search is over, so are the unstated files it did not come to: they go after
+   * all the others, and are none of that language. */
   arrange(listed: readonly F[]) {
     const files = listed.filter((file) => !this.#unsupported.has(file))
     for (const [file, { next }] of this.#deferred) {
@@ -233,18 +260,23 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       if (at >= 0 && files[at + 1] === next) files.splice(at, 2, next, file)
     }
     this.#files = files
+    this.#arrangedOver = this.search.over()
     const lacks = (file: F) => this.#behind.has(file)
     const kept =
       this.asked.requestedAudio === undefined
         ? files
-        : files.filter((file) => !lacks(file) && !this.#forPeers.has(file))
+        : files.filter(
+            (file) =>
+              !lacks(file) && !this.#forPeers.has(file) && !this.missed(file),
+          )
     const sunk = sink(
       kept,
       kept.findLastIndex((file) => this.#mayHave(file)) + 1,
       (file) => lacks(file) || this.#unread.has(file) || this.#late(file),
     )
     const end = sunk.findLastIndex((file) => this.#unread.has(file)) + 1
-    this.#files = sink(sunk, end, lacks)
+    const ordered = sink(sunk, end, lacks)
+    this.#files = sink(ordered, ordered.length, (file) => this.missed(file))
     return [...this.#files]
   }
 
@@ -257,22 +289,30 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether an unstated file is opened to be read, while another one may have
-   * her language: only until `enough`. */
-  hurries(file: F) {
-    return this.#toRead(file) && this.#othersMay(file)
+  /** When an unstated file that is opened to be read is given up: undefined once
+   * the search is over, for what is left then is all there is. */
+  limitOf(file: F) {
+    if (!this.#toRead(file) || this.search.over()) return undefined
+    const limit = this.search.limit()
+    if (!this.#othersMay(file)) return limit
+    const { enough } = this.search
+    return limit ? AbortSignal.any([enough, limit]) : enough
   }
 
   /** Why that one is not even opened, when nobody would read it. */
   passes(file: F) {
-    if (!this.#late(file) || !this.#othersMay(file)) return undefined
-    return this.enough.aborted ? 'time over' : 'enough tried'
+    if (!this.#skips(file) && !(this.#late(file) && this.#othersMay(file)))
+      return undefined
+    return this.search.enoughTried() || !this.search.enough.aborted
+      ? 'enough tried'
+      : 'time over'
   }
 
   /** Leaves an unstated file behind; the log says why, and of no file. */
   leave(file: F, why: string, opened?: O) {
     console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
+    if (opened) this.search.unread.add(playbackFile(file))
     return new ReconsiderFile<F>('unproven')
   }
 
@@ -308,7 +348,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       !file.codec &&
       (this.#files.length > 1 || this.video.routes(file).length > 1) &&
       this.#reads < MOST_READ &&
-      !this.enough.aborted
+      !this.search.enough.aborted
     )
   }
 

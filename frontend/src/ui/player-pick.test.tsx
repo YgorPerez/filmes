@@ -70,7 +70,7 @@ let holdsAfter: number | undefined
 /** What the resolver waits for. */
 let held: Promise<void> | undefined
 /** The Relatórios de falha that left. */
-let reported: { code: string; file?: { id?: string } }[]
+let reported: { code: string; ending?: string; file?: { id?: string } }[]
 let stopReports: () => void
 
 /** What each report says went wrong, and of which file. */
@@ -1520,6 +1520,51 @@ it.each([
     })
   },
 )
+
+/** How each pick that found no source ended, as its report says. */
+async function endings() {
+  await codes()
+  return reported
+    .filter(({ code }) => code === 'no_source')
+    .map(({ ending }) => ending)
+}
+
+it('a quality whose only file is the one in play says it was the same file', async () => {
+  const { quality } = await playing()
+  files = [files[0]]
+  await quality(1080)
+  expect(await endings()).toEqual(['same_file'])
+})
+
+it('a quality that finds only a worse file says it was not better', async () => {
+  const { quality } = await playing()
+  files = [file(6, 'f', 480)]
+  await quality(1080)
+  expect(await endings()).toEqual(['not_better'])
+})
+
+it('a source whose number is another file now says it left the list', async () => {
+  const { source } = await playing()
+  files = [files[0], file(2, 'x', 1080)]
+  await source(2)
+  // Two reports leave at once, and each may be sent again with the other.
+  expect([...new Set(await endings())]).toEqual(['left_list'])
+})
+
+it('a voice none of whose files opens says the language ran out', async () => {
+  const { source } = await playing()
+  refused = new Set([id('e')])
+  await source(5, 'de')
+  expect(await endings()).toEqual(['no_language'])
+})
+
+it('a quality or a source the server finds nothing of says so', async () => {
+  const { quality, source } = await playing()
+  refused = new Set(files.map((f) => f.fileId))
+  await quality(1080)
+  await source(2)
+  expect(await endings()).toEqual(['nothing_found', 'nothing_found'])
+})
 
 it('after two picks in a row, the one that fails gives back the quality of before the first', async () => {
   const { player, quality, opens } = await playing()

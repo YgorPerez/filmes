@@ -24,7 +24,7 @@ export function ShelfRow({
       {...props}
       frame={(content) => (
         <section aria-labelledby={id} className="font-ui">
-          <Carousel deferDrag={deferDrag}>
+          <Carousel name={props.title} deferDrag={deferDrag}>
             <div className="flex flex-col gap-group">{content}</div>
           </Carousel>
         </section>

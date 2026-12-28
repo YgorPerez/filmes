@@ -217,10 +217,15 @@ async function job(
       : job(client, source, signal, fetches, pressed)
   }
   if (jobs.size >= 1024) fail('provider_unavailable')
-  // Read ahead of the add, and waited for only by who has to choose a file.
-  const isOurs = pressed ? undefined : besideTheAccount(client, source, signal)
-  const id = addOnce(client, source, signal, fetches)
-  const mayChoose = async () => (isOurs ? isOurs(await id) : true)
+  // Only what she pressed is added with no look at what the account has.
+  const added = pressed
+    ? addOnce(client, source, signal, fetches).then((id) => ({
+        id,
+        ours: true,
+      }))
+    : addBeside(client, source, signal, fetches)
+  const id = added.then((entry) => entry.id)
+  const mayChoose = async () => (await added).ours
   jobs.set(ref, { id, signal, mayChoose, expires: now + JOB_MS })
   try {
     return { id: await id, mayChoose }
@@ -231,21 +236,24 @@ async function job(
   }
 }
 
-/** Asks what the account has now. It tells whether an entry added after that is a
- * new one; none for a service that says so itself. */
-function besideTheAccount(
+/** Adds a source for a play that nobody pressed: only once the whole list of the
+ * account came, and nothing without it, as for a check (`addProven`). Its answer
+ * may be an entry that was there, which is used as it is. `ours`: whether a file
+ * may be chosen in it. The account may have the torrent in another entry too, which
+ * did not play (`openFile`), and is left alone. */
+async function addBeside(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
+  fetches: boolean,
 ) {
-  if (!client.torrents) return undefined
-  const before = torrentsNow(client, signal)
-  // Thrown to who waits for it.
-  before.catch(() => {})
-  return async (id: string) => {
-    const all = await before
-    return all !== undefined && !isThere(all, source, id)
-  }
+  // The others say in the answer that the account had it.
+  if (!client.torrents)
+    return { id: await addOnce(client, source, signal, fetches), ours: true }
+  const before = await torrentsNow(client, signal)
+  if (!before) throw notCached()
+  const id = await addOnce(client, source, signal, fetches)
+  return { id, ours: !before.ids.has(id) }
 }
 
 /** Whether an account downloads the file already: this server asked for it, or

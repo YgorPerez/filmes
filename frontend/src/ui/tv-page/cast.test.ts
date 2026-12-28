@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
+import { preparingNote } from '@filmes/finder/preparation-words'
 import { liveController } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
@@ -4747,6 +4748,77 @@ test('when nobody can tell how the picked file goes, the film stays and she pick
   expect(video.url).toBe('https://private.example/0')
   expect(of('resolver').filter(({ manual }) => manual)).toHaveLength(1)
 })
+
+const NO_ANSWER: [string, () => Response][] = [
+  ...[502, 503, 504].map(
+    (status) =>
+      [String(status), () => new Response('gateway', { status })] as [
+        string,
+        () => Response,
+      ],
+  ),
+  [
+    'the network',
+    () => {
+      throw new TypeError('fetch failed')
+    },
+  ],
+]
+/** A pick of Fonte 2 over the film, and what each look at it gets. */
+async function looksAtSecond(answers: (at: number) => Response | undefined) {
+  let looks = 0
+  const { on, last, video } = chromecast({
+    resolver: (body) =>
+      (body.manual ? answers(looks++) : undefined) ?? listed(body),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  return { last, video, looks: () => looks }
+}
+const downloads = () =>
+  Response.json({ error: 'preparing', fileId: 'b' }, { status: 409 })
+
+test.each(NO_ANSWER)(
+  'one look that gets no answer (%s) does not end the wait over a film',
+  async (_, lost) => {
+    const { last, video, looks } = await looksAtSecond((at) =>
+      [downloads, lost, downloads, lost, downloads][at]?.(),
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(looks()).toBe(2)
+    expect(last('state')).toMatchObject({
+      source: 1,
+      waiting: true,
+      pick: preparingNote('playing'),
+    })
+    expect(video.url).toBe('https://private.example/0')
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(looks()).toBe(6)
+    expect(last('state')).toMatchObject({ source: 2 })
+    expect(video.url).toBe('https://private.example/1')
+  },
+)
+
+test.each(NO_ANSWER)(
+  'looks that get no answer (%s) count in the minute of the pick, and the film stays',
+  async (_, lost) => {
+    const { last, video, looks } = await looksAtSecond((at) =>
+      at < 3 ? downloads() : lost(),
+    )
+    // The fourth look is the first that says nothing.
+    await vi.advanceTimersByTimeAsync(30_000 + 59_000)
+    expect(last('state')).toMatchObject({ source: 1, waiting: true })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(last('state')).not.toHaveProperty('waiting')
+    expect(last('state')).toMatchObject({ source: 1, playing: true })
+    const asked = looks()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(looks()).toBe(asked)
+    expect(video.url).toBe('https://private.example/0')
+  },
+)
 
 test('the TV says that it waits for a download, and the sender has the answers once nobody can tell (#4669)', async () => {
   let look: object = {}

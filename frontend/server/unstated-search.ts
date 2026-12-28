@@ -1,0 +1,90 @@
+// How far a play looks for her language in files whose listing names none
+// (#3778): nine seconds and six files over all its requests (#4864). A player
+// asks again after each file that fails, so the count is kept here, where every
+// client is served, installed ones too. Nothing here leaves the process.
+import { languageBase } from '@filmes/finder/source-details'
+import type { AskedAudio } from './direct-tracks'
+import { playMemory } from './play-counter'
+
+const SEARCH_MS = 9000
+const MOST_FILES = 6
+
+type Spent = {
+  ms: number
+  /** The files that were opened to be read, or did not open for it. */
+  tried: Set<string>
+  /** Those of them that opened, and whose language nobody could tell. */
+  unread: Set<string>
+}
+const none = (): Spent => ({ ms: 0, tried: new Set(), unread: new Set() })
+const searches = playMemory(none)
+
+type Asked = AskedAudio & {
+  play?: string
+  onlyAudio?: boolean
+  exactQuality?: number
+  anyAudio?: boolean
+}
+
+/** She picked a quality for this very play: every file that may have her
+ * language has its turn before another language does ("Sempre priorize o áudio",
+ * #4669), so only what one request spends has an end. */
+const picksQuality = ({ exactQuality, anyAudio }: Asked) =>
+  exactQuality !== undefined && anyAudio === true
+
+/** The search a request is part of. A language she picks in the player starts
+ * one of its own; the profile's, and all of hers with "Só estes", share the
+ * play's. */
+function searchOf({ play, onlyAudio, requestedAudio, language = [] }: Asked) {
+  if (play === undefined) return undefined
+  const picked =
+    requestedAudio !== undefined &&
+    !onlyAudio &&
+    ![language]
+      .flat()
+      .some((l) => languageBase(l) === languageBase(requestedAudio))
+  return picked ? play + ' ' + languageBase(requestedAudio) : play
+}
+
+/** The part of one request in it. */
+export function unstatedSearch(asked: Asked) {
+  const endless = picksQuality(asked)
+  const spent = (!endless && searches.of(searchOf(asked))) || none()
+  const before = spent.ms
+  const left = () => AbortSignal.timeout(Math.max(0, SEARCH_MS - before))
+  const enough = left()
+  // Until a first file is tried, the time that the lists take is not its own.
+  let began = spent.tried.size ? Date.now() : undefined
+  let limit = began === undefined ? undefined : enough
+  return {
+    /** Of this request, no more time goes to such files: the rest is for the
+     * ones that name her language. */
+    enough,
+    /** Ends the files being tried once the play had its time for them. */
+    limit() {
+      if (endless) return undefined
+      began ??= Date.now()
+      return (limit ??= left())
+    },
+    /** `file` was read, or did not open for it. */
+    tried(file: string) {
+      spent.tried.add(file)
+    },
+    /** The time of a file that was tried counts. */
+    ended() {
+      if (began === undefined) return
+      const ms = limit?.aborted ? SEARCH_MS : before + Date.now() - began
+      spent.ms = Math.max(spent.ms, ms)
+    },
+    unread: spent.unread,
+    /** The play tried all it may. */
+    enoughTried: () => spent.tried.size >= MOST_FILES,
+    /** It did, or its time is over. */
+    over: () =>
+      !endless &&
+      (spent.tried.size >= MOST_FILES ||
+        spent.ms >= SEARCH_MS ||
+        limit?.aborted === true),
+  }
+}
+export type UnstatedSearch = ReturnType<typeof unstatedSearch>
