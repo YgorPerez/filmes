@@ -208,9 +208,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             }
         }
     }
+    /** What the pairing screen asked of the window (#4635), for the window the app has next. */
+    @Volatile private var awake = false
     private val fpsLifecycle = object : LifecycleEventListener {
         override fun onHostResume() {
             if (!playback.active()) fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            // A window made again, or none yet when the screen asked, gets what it asked.
+            if (awake) keepWindowOn(true)
         }
         override fun onHostPause() = fpsMonitor.detach()
         override fun onHostDestroy() = fpsMonitor.detach()
@@ -279,6 +283,11 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     /** The pairing screen's window stays on while its code shows (#4635), so the screensaver of Fire OS or Google TV
      * doesn't pause the app before the Dono confirms. Only this window's flag: the player's views keep their own. */
     fun keepAwake(on: Boolean) {
+        awake = on
+        keepWindowOn(on)
+    }
+
+    private fun keepWindowOn(on: Boolean) {
         val activity = reactApplicationContext.currentActivity ?: return
         activity.runOnUiThread {
             val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
