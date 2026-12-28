@@ -11,10 +11,10 @@ export const Route = createFileRoute('/_owner/cinemas')({
         ? String(filme)
         : undefined,
   }),
+  loaderDeps: ({ search }) => ({ all: search.programacao === 'toda' }),
   beforeLoad: ({ context: { owner } }) => {
     if (owner.borrowed) throw redirect({ href: '/explorar' })
   },
-  loaderDeps: ({ search }) => ({ all: search.programacao === 'toda' }),
   loader: ({ deps }) => readCinemaSchedules({ data: deps.all }),
   pendingComponent: pendingShape('list'),
   component: CinemaPage,

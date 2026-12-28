@@ -217,7 +217,7 @@ function matchingFilms(
   mode: boolean | null,
   filters: ReturnType<typeof useShowtimeFilters>,
   radius: ReturnType<typeof useCinemaRadius>,
-  exact: string[] | undefined,
+  exact: ReadonlySet<string> | undefined,
 ) {
   const query = fold(search)
   const items = schedules
@@ -225,7 +225,7 @@ function matchingFilms(
     .filter((item) => mode === null || item.preSale === mode)
     .filter((item) =>
       exact
-        ? exact.includes(item.title)
+        ? exact.has(item.title)
         : matches(item.title, query) || matches(item.originalTitle, query),
     )
     .sort(
@@ -285,7 +285,7 @@ export function Cinemas({
     mode,
     filters,
     radius,
-    search === initialTitle ? (initialTitles ?? [search]) : undefined,
+    search === initialTitle ? new Set(initialTitles ?? [search]) : undefined,
   )
   return (
     <Screen
