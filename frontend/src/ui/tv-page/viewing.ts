@@ -809,6 +809,7 @@ export class Viewing {
   private async _ready(tried: number, mine: number) {
     const looks = new Looks()
     for (;;) {
+      looks.asks()
       const next = this._spare ?? (await this._nextFile())
       if (!next || mine !== this._turn) return
       this._spare = undefined

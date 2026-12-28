@@ -1530,6 +1530,51 @@ test('looks that get no answer are a wait too, for 2 minutes, and then she choos
   expect(of('resolver')).toHaveLength(13)
 })
 
+/** What a TV's page waits for a request before it is lost. */
+const ANSWER_MS = 90_000
+/** The debrid downloads the file, and then no look gets an answer until `ends`. */
+const silence = (ends = Infinity) => {
+  let asked = 0
+  const late = () =>
+    new Promise<null>((resolve) => setTimeout(resolve, ANSWER_MS, null))
+  return () => {
+    const at = asked++
+    if (at >= ends) return ok({ url: 'file', next: 1 })
+    return at
+      ? late()
+      : { status: 409, body: { error: 'preparing', fileId: 'de' } }
+  }
+}
+
+test('looks that take all of their time have her asked once 2 minutes went by with no answer', async () => {
+  const { on, of } = await playing({ site: { resolver: silence() } })
+  // The first two of them, each 10 s after what came before.
+  await vi.advanceTimersByTimeAsync(2 * (10_000 + ANSWER_MS) - 1000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(on.shown().view).toMatchObject({ at: 'ask' })
+  expect(of('resolver')).toHaveLength(3)
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  expect(of('resolver')).toHaveLength(3)
+  // "Tentar novamente" has the same from her press.
+  on.shown().buttons[0]!.press()
+  await vi.advanceTimersByTimeAsync(ANSWER_MS + 10_000 + ANSWER_MS - 1000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(on.shown().view).toMatchObject({ at: 'ask' })
+  expect(of('resolver')).toHaveLength(5)
+})
+
+test('Back during a look ends the wait: nothing starts by what comes of it', async () => {
+  const { on, of, video } = await playing({ site: { resolver: silence(2) } })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(of('resolver')).toHaveLength(2)
+  on.key('back')
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(of('resolver')).toHaveLength(2)
+  expect(video.url).toBe('')
+})
+
 test('the TV skips a cinema recording and resumes on the next automatic file', async () => {
   const { video, of } = await playing({
     site: {
