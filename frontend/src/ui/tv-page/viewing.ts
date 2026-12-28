@@ -839,6 +839,15 @@ export class Viewing {
 
   /** A voice or quality pick must confirm the language before replacing the
    * picture. An explicit source can instead change what is heard. */
+  private _switchLanguage(quality?: number, voice?: VoicePick) {
+    const language = voice ? voice.language : this._language()
+    const wanted =
+      (voice || quality) && namesLanguage(language)
+        ? languageBase(language!)
+        : undefined
+    return { language, wanted }
+  }
+
   private async _switchFile(
     choices: SourceDetail[],
     quality?: number,
@@ -850,11 +859,7 @@ export class Viewing {
     const attempt = new AbortController()
     this._pending = attempt
     const failed = this._announceSwitch(first, quality, voice)
-    const language = voice ? voice.language : this._language()
-    const wanted =
-      (voice || quality) && namesLanguage(language)
-        ? languageBase(language!)
-        : undefined
+    const { language, wanted } = this._switchLanguage(quality, voice)
     const current = () =>
       attempt === this._pending && this._view.at === 'playing'
     const timer = setTimeout(() => {
