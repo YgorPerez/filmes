@@ -5,6 +5,7 @@ import { FILMS } from './story-films'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
+import { onTv } from './story-press'
 import { storySessions } from './story-sessions'
 import type { TellFilm } from './tell'
 
@@ -175,6 +176,23 @@ export const PhoneFailed = {
 }
 
 export const TV = { ...tv, render: () => <Sessoes television /> }
+
+/** Back from the ones to tell, the remote is on the notice that opened them
+ * (#4881). */
+export const TVBackToNotice = {
+  ...tv,
+  render: () => <Sessoes television />,
+  play: ({ userEvent }: Play) =>
+    onTv(async () => {
+      const notice = '2 Sessões para contar'
+      await userEvent.click(await button(notice))
+      await userEvent.click(await button('Voltar para Sessões'))
+      await button(notice)
+      const preferred = [...document.querySelectorAll('[data-tv-focus]')]
+      if (preferred.length !== 1 || !nameOf(preferred[0]!).startsWith(notice))
+        throw new Error('The remote lands on ' + preferred.map(nameOf).join())
+    }),
+}
 
 export const TVMenuOver = {
   ...tv,

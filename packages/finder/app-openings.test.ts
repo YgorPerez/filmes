@@ -140,3 +140,36 @@ void test('a change she makes goes as it is, and a read that fails still fails',
     no,
   )
 })
+
+void test('a page that did not open leaves why, and nothing the error says (#4972)', (t) => {
+  const { said } = app(t)
+  const failure = (message: string, code?: string) =>
+    Object.assign(new Error(message), code && { code })
+  screenOpening('/perfis').failed(failure('Page timed out', 'timeout'))
+  screenOpening('/perfis').failed(failure('ana could not read', 'offline'))
+  receiveConnection(() => false)
+  screenOpening('/perfis').failed(failure('ana could not read', 'offline'))
+  receiveConnection(() => true)
+  screenOpening('/perfis').failed(failure('Broke'))
+  assert.deepEqual(
+    said.map(([failure, watchers]) => {
+      const { error: _, ...rest } = failure as { error?: unknown }
+      return [rest, watchers]
+    }),
+    ['timeout', 'offline', 'no_connection', undefined].map((reason) => [
+      {
+        operation: 'page',
+        route: '/perfis',
+        film: undefined,
+        steps: [{ step: 'open_page', ago: 0, reason }],
+      },
+      ['ana'],
+    ]),
+  )
+})
+
+void test('a page she left before it failed leaves nothing', (t) => {
+  const { said } = app(t)
+  screenOpening('/perfis').failed(new Error('late'), false)
+  assert.deepEqual(said, [])
+})
