@@ -88,6 +88,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const film = {
@@ -289,6 +290,91 @@ it('a browser that never met a Motor does not touch the loopback', async () => {
   await press('Assistir na TV')
   await dialog('Esperando TV da sala…')
   expect(motor.heard()).toEqual([])
+})
+
+/** Chrome on an Android phone, where no Motor runs. */
+function onPhone(answer: object = { handoff: 'h'.repeat(32) }) {
+  localStorage.clear()
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+    'Mozilla/5.0 (Linux; Android 16; K) Chrome/148 Mobile Safari',
+  )
+  const asked: Frame[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/continuar')) {
+      asked.push(JSON.parse(init!.body as string) as Frame)
+      return Response.json(answer)
+    }
+    return Response.json({})
+  })
+  const went = vi.spyOn(location, 'assign').mockReturnValue()
+  return { asked, went }
+}
+const BY_APP = 'Outra TV, pelo app do Finder'
+const missingApp = () =>
+  act(async () => {
+    location.hash = 'sem-o-app'
+    dispatchEvent(new Event('hashchange'))
+  })
+
+it('on a phone the app takes the film from its place, and it waits here until she comes back', async () => {
+  const { asked, went } = onPhone()
+  film.held = 0
+  film.went = []
+  render(<Player />)
+  await press('Ver na TV')
+  await press(BY_APP)
+  await dialog('O filme vai para a TV pelo app do Finder.')
+  expect(film.held).toBe(1)
+  expect(asked).toMatchObject([
+    { film: 'tt9000101', household: 'casa-do-bruno', position: 754_000 },
+  ])
+  expect(went.mock.calls).toEqual([
+    [
+      expect.stringMatching(
+        /^intent:\/\/play\/tt9000101\?continuar=h{32}&tv#Intent;/,
+      ),
+    ],
+  ])
+  expect(film.went).toEqual([])
+  await press('Continuar aqui')
+  expect(film.went).toEqual(['here'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('without the app the film goes on here, and the page says so', async () => {
+  onPhone()
+  film.went = []
+  tell.mockClear()
+  render(<Player />)
+  await press('Ver na TV')
+  await press(BY_APP)
+  await dialog('O filme vai para a TV pelo app do Finder.')
+  await missingApp()
+  expect(film.went).toEqual(['here'])
+  expect(tell.mock.calls[0]?.[0]).toMatch(/^O app do Finder não está/)
+  expect(location.hash).toBe('')
+})
+
+it("a title's page goes by the app too, and says when it is not there", async () => {
+  const { asked, went } = onPhone()
+  page()
+  await press('Assistir na TV')
+  await press(BY_APP)
+  await waitFor(() => expect(went).toHaveBeenCalledOnce())
+  expect(asked).toMatchObject([{ film: 'tt9000101', position: 0 }])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await missingApp()
+  await screen.findByRole('dialog', { name: /^O app do Finder não está/ })
+})
+
+it('a place the server did not hold opens nothing', async () => {
+  const { went } = onPhone({})
+  film.went = []
+  render(<Player />)
+  await press('Ver na TV')
+  await press(BY_APP)
+  await waitFor(() => expect(film.went).toEqual(['here']))
+  expect(went).not.toHaveBeenCalled()
 })
 
 it('Controlar TV undoes a TV of this computer', async () => {

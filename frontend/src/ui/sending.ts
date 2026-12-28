@@ -3,8 +3,10 @@
 // (`watch-on-tv.ts`), with the waits of Ver na TV (`hand-to-tv.ts`).
 import { tvOpen } from '@filmes/finder/hand-to-tv'
 import { WHICH_TV } from '@filmes/finder/watch-on-tv'
+import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import {
+  NOT_INSTALLED,
   overFilm,
   titleOf,
   type Handing,
@@ -12,7 +14,7 @@ import {
   type Shown,
   type Through,
 } from './handing'
-import { metMotor, tvList } from './tv-list'
+import { hasApp, metMotor, openApp, tvList } from './tv-list'
 
 /** The title of the page, or an episode of it. */
 export type Sent = Pick<Handing, 'film' | 'episode' | 'details'>
@@ -27,12 +29,15 @@ export function sending(
   }: { offer: (open: boolean) => void; show: (shown?: Shown) => void },
   /** A Chromecast in the place of the Casa's TVs (#4030). */
   through?: Through,
+  /** Of the browser that came in by the Casa. */
+  shared?: FilmPlayerProps['shared'],
 ) {
   const connection = through?.connection ?? browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
   let accepted: Accepted | undefined
   let closed = false
+  let forgetApp = () => {}
   /** The title the list is for. */
   let listed: Parameters<typeof send> | undefined
   const tvs = tvList(
@@ -51,7 +56,7 @@ export function sending(
     },
     through !== undefined,
   )
-  const searches = () => !through && metMotor()
+  const searches = () => !through && (metMotor() || hasApp())
   const offers = () => offer(searches() || tvOpen(link) === true)
   const unsubscribe = link.subscribe(offers)
   offers()
@@ -87,6 +92,23 @@ export function sending(
       tvs.shut(picked.service !== undefined)
       void send(title, then, position, picked)
     },
+    /** The app on this phone takes it to the TV (#4937). */
+    async app() {
+      if (!listed || !tvs.isOpen()) return
+      const [title, , position] = listed
+      tvs.shut()
+      show({ step: 'wait', words: 'Abrindo o app do Finder…' })
+      const { tvInApp } = await import('@filmes/finder/web-player')
+      const link = await tvInApp({ ...title, ...viewer, shared }, position)
+      if (closed) return
+      if (!link)
+        return over.refused(
+          'Não foi possível falar com o Finder agora. Tente de novo.',
+        )
+      over.clear()
+      forgetApp()
+      forgetApp = openApp(link, () => over.refused(NOT_INSTALLED))
+    },
     code: (typed: string) => tvs.code(typed),
     answer: (id: number) => tvs.answer(id),
     cancel() {
@@ -97,6 +119,7 @@ export function sending(
     /** The page closed. */
     rest() {
       closed = true
+      forgetApp()
       document.removeEventListener('visibilitychange', seen)
       tvs.shut()
       tvs.cancel()

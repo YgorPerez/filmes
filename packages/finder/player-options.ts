@@ -122,6 +122,9 @@ export type PlayerTvChoice =
   /** Finder is closed there: `service` is its name on this network. */
   | { route: 'closed'; service: string; label: string }
   | { route: 'cast' | 'guide'; label: string }
+  /** On the site, in an Android phone's browser (#4937): the Finder app opens
+   * the TV. */
+  | { route: 'app'; label: string }
 
 export const CHROMECAST_LABEL = 'Chromecast pelo Chrome'
 

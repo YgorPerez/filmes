@@ -2,6 +2,7 @@
 // ones the Motor do filmes of this computer opens Finder on. The rules are the
 // app's (`choose-tv.ts`); it loads with the remote.
 import { chooseTv, type SendStep, type TvList } from '@filmes/finder/choose-tv'
+import { finderLinks, NO_APP } from '@filmes/finder/handoff'
 import type { TvTitle } from '@filmes/finder/live'
 import { metLocalService, motorInstallers } from '@filmes/finder/local-service'
 import { motorTvs } from '@filmes/finder/motor-tvs'
@@ -12,6 +13,27 @@ import type { BrowserLink } from './browser-link'
 
 /** This browser found the Motor before, so it may ask it for TVs. */
 export const metMotor = () => metLocalService(browserStorage())
+
+/** An Android phone, where the Finder app opens the TV (#4937). */
+export const hasApp = () => finderLinks({ film: '' }).length > 0
+
+const IN_APP = 'Outra TV, pelo app do Finder'
+
+/** Leaves to the app by `link`. `missing`: the app is not on this phone, which
+ * Android says by the address of the page it stays on. */
+export function openApp(link: string, missing: () => void) {
+  function changed() {
+    if (location.hash !== '#' + NO_APP) return
+    stop()
+    // Not a place of the page: a reload, or Back, has nothing to say again.
+    history.replaceState(history.state, '', location.pathname + location.search)
+    missing()
+  }
+  const stop = () => removeEventListener('hashchange', changed)
+  addEventListener('hashchange', changed)
+  location.assign(link)
+  return stop
+}
 
 /** Whether the list also has TVs whose Finder is closed, or says how it would:
  * on a computer the Motor runs on. */
@@ -63,7 +85,15 @@ export function tvList(
     { tell, changed: draw, casts, cast },
   )
   function draw() {
-    if (state.open) show({ step: 'list', ...tvs.list() })
+    if (!state.open) return
+    const list = tvs.list()
+    if (!alone && hasApp()) {
+      const { choices } = list
+      const after = choices.filter(({ route }) => route !== 'finder')
+      const open = choices.slice(0, choices.length - after.length)
+      list.choices = [...open, { route: 'app', label: IN_APP }, ...after]
+    }
+    show({ step: 'list', ...list })
   }
   const unsubscribe = link.subscribe(draw)
   return {

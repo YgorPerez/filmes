@@ -33,10 +33,18 @@ const householdOf = ({ viewer }: FilmPage) =>
 
 /** The connection while the page is open, whether it has a TV, and what
  * stands over the page. */
-function useSending(household?: string, person?: string) {
+function useSending(
+  household?: string,
+  person?: string,
+  shared?: FilmPlayerProps['shared'],
+) {
   const [offered, setOffered] = useState(false)
   const [shown, show] = useState<Shown>()
   const current = useRef<ReturnType<typeof sending>>(undefined)
+  const latest = useRef(shared)
+  useEffect(() => {
+    latest.current = shared
+  })
   useEffect(() => {
     if (household === undefined || person === undefined) return
     const shut = new AbortController()
@@ -57,10 +65,12 @@ function useSending(household?: string, person?: string) {
       try {
         const { sending } = await loadSending()
         if (shut.signal.aborted) return
-        current.current = sending(viewer, {
-          offer: (now) => void offer(now),
-          show,
-        })
+        current.current = sending(
+          viewer,
+          { offer: (now) => void offer(now), show },
+          undefined,
+          latest.current,
+        )
       } catch {
         // As above.
       }
@@ -111,7 +121,7 @@ export function SendsAs({
   shared?: FilmPlayerProps['shared']
   children: ReactNode
 }) {
-  const { offered, shown, current } = useSending(household, person)
+  const { offered, shown, current } = useSending(household, person, shared)
   const [accepted, setAccepted] = useState(false)
   const accepts = accepted || !owes
   /** What waits for her to accept the Termos de reprodução. */
@@ -137,6 +147,7 @@ export function SendsAs({
       {shown && (
         <HandDialog
           shown={shown}
+          app={() => void current.current?.app()}
           pick={(picked) => current.current?.pick(picked)}
           code={(typed) => current.current?.code(typed)}
           guide={() => current.current?.cancel()}

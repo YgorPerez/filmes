@@ -8,7 +8,7 @@ import type { TvTitle } from '@filmes/finder/live'
 import type { OpenStep } from '@filmes/finder/open-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import type { Connected } from './cast-sender'
-import { metMotor, searchesTvs, tvList } from './tv-list'
+import { hasApp, metMotor, openApp, searchesTvs, tvList } from './tv-list'
 
 export type HandedTo = {
   viewer: Viewer
@@ -24,11 +24,14 @@ export type Shown =
   | ({ step: 'list' } & TvList)
   /** Google's code, on the TV's screen. */
   | Extract<OpenStep, { step: 'code' }>
+  /** The app took it from here (#4937), and says there how it goes. */
+  | { step: 'left'; words: string; cast: boolean }
   /** On a title's page (#4023): why the TV does not play it. */
   | { step: 'refused'; words: string }
 export type Handing = {
   player: Pick<ReturnType<typeof usePlayer>, 'toTv' | 'video'>
   film: string
+  shared?: FilmPlayerProps['shared']
   details?: FilmPlayerProps['details']
   episode?: FilmPlayerProps['episode']
   tv?: HandedTo
@@ -81,6 +84,10 @@ export function overFilm(show: (shown?: Shown) => void) {
   }
 }
 
+/** The app is not on this phone. */
+export const NOT_INSTALLED =
+  'O app do Finder não está neste celular. Com ele, o Finder abre também nas TVs em que está fechado.'
+
 const UNSAVED = 'Não foi possível guardar o ponto agora. Tente de novo.'
 
 /** What Opções offers of the TVs: one that is open, or the guide of them when
@@ -108,7 +115,7 @@ export type Through = {
 }
 
 const listsHere = (): Lists =>
-  metMotor() ? 'always' : searchesTvs() ? 'choice' : undefined
+  metMotor() || hasApp() ? 'always' : searchesTvs() ? 'choice' : undefined
 
 export function handing(
   viewer: Viewer,
@@ -132,6 +139,7 @@ export function handing(
     },
     through !== undefined,
   )
+  let forgetApp = () => {}
   const lists = through ? undefined : listsHere()
   function offers() {
     if (state.is !== 'looking') return
@@ -149,6 +157,7 @@ export function handing(
 
   function end() {
     state.is = 'over'
+    forgetApp()
     unsubscribe()
     tvs.shut()
     tvs.rest()
@@ -188,6 +197,27 @@ export function handing(
     if (position === undefined) return stay(UNSAVED)
     tvs.start(...titleOf(now(), position), picked)
   }
+  /** The app on this phone takes it to the TV. The film waits here, paused,
+   * until she comes back to it: it never plays in both. */
+  async function app() {
+    if (state.is !== 'looking') return
+    state.is = 'going'
+    tvs.shut()
+    show({ step: 'wait', words: 'Guardando o ponto…' })
+    const position = await now().player.toTv.hold()
+    if (!going()) return
+    if (position === undefined) return stay(UNSAVED)
+    const { tvInApp } = await import('@filmes/finder/web-player')
+    const link = await tvInApp({ ...now(), ...viewer }, position)
+    if (!going()) return
+    if (!link) return stay(UNSAVED)
+    forgetApp = openApp(link, () => stay(NOT_INSTALLED))
+    show({
+      step: 'left',
+      words: 'O filme vai para a TV pelo app do Finder.',
+      cast: now().cast?.offered === true,
+    })
+  }
   /** She may have given up while the place was saved. */
   const going = () => state.is === 'going'
   /** Out of the list, with nothing sent. */
@@ -201,11 +231,13 @@ export function handing(
     list() {
       if (state.is === 'looking') tvs.open()
     },
-    /** The Chromecast, from the list. */
+    /** The Chromecast, from the list or after the app. */
     cast() {
-      leave()
+      if (going()) stay()
+      else leave()
       now().cast?.start()
     },
+    app,
     /** The guide of the TVs opens in another tab: the film waits here. */
     guide() {
       leave()
