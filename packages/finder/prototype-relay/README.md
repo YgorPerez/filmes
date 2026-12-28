@@ -5,3 +5,4 @@ Question: may a plain Chromecast on Finder's receiver play a file served over th
 - `serve.mjs <folder> <port> <secret>` serves generated clips on the LAN, as the phone would.
 - `desktop.mjs <http://LAN:port/secret>`, run from `frontend/`, opens production's `/receptor` in a headless Chrome, as published and with only `http:` added to its CSP.
 - `tv.py` drives a real receiver: `TV=<ip> python tv.py <base> status|finder|formats|third|stop` (needs `pychromecast`). It refuses a TV that is casting something and ends its own session.
+- `phone/` is a separate APK: the Finder's own torrent engine on the loopback and a relay on the Wi-Fi address, open to one TV address and one random path. `build.sh <folder>` needs `lib/arm64-v8a/*.so` from a built Finder APK in that folder. It starts by `proto4925://go?tv=<ip>&hash=<infoHash>&file=<n>` and stops by `proto4925://end`.

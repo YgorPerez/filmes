@@ -79,8 +79,8 @@ def main():
             time.sleep(3); load(c, a, base + '/clip.mp4', 'video/mp4', 12)
         if what == 'third':
             a = c.launch('84912283'); log('DashCast up'); time.sleep(2)
-            for f in ('clip.mp4', 'cors/hls.m3u8'):
-                c.send(a['transportId'], 'urn:x-cast:es.offd.dashcast', {'url': f'https://shaka-player-demo.appspot.com/demo/#asset={base}/{f};play', 'force': False})
+            for f in ('cors/clip.mp4', 'cors/hls.m3u8'):
+                c.send(a['transportId'], 'urn:x-cast:es.offd.dashcast', {'url': f'https://shaka-project.github.io/shaka-player-release/demo/#asset={base}/{f};play', 'force': False})
                 log('asked for', f)
                 for ns, d in c.frames(22): log(ns.split('.')[-1], json.dumps(d)[:160])
     finally:
