@@ -40,11 +40,11 @@ import {
 } from '../../server/debrid-client'
 import { debridClient, keySaved } from '../../server/debrid-clients'
 import {
-  type Ahead,
   compatibleTorrent,
   directOrPeerFile,
   refreshAddon,
   resolveAddon,
+  type SourceOptions,
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
@@ -2903,7 +2903,7 @@ type PlaybackRecovery = {
   resume?: ResumeCount
   /** For a receiver that still starts (#4334): what counts only once a player
    * has the answer. */
-  ahead?: Ahead & {
+  ahead?: NonNullable<SourceOptions['ahead']> & {
     plays?: (from: PlayedFrom) => Promise<void>
     resumes?: () => void
   }
@@ -3803,7 +3803,7 @@ async function resolveAhead(
   const ahead: NonNullable<PlaybackRecovery['ahead']> = {
     giveUp() {
       // It says nothing of its own once it was stopped.
-      console.log('Cast ahead: left to the receiver, a file would be added')
+      console.log('Cast ahead: left to the receiver, the account would change')
       stop.abort()
     },
   }
@@ -5818,14 +5818,15 @@ const castCasas: CastCasas = async (household, person) => {
 
 const castPlay =
   (request: Request, action: string) =>
-  (body: Record<string, unknown>, owner: Owner) =>
+  (body: Record<string, unknown>, owner: Owner, signal = request.signal) =>
     personalPlayback(
       appEngine(),
       action,
       body,
       owner,
       pairing.handoffs,
-      request,
+      // Its body was read, which a copy of the request itself would not allow.
+      new Request(request.url, { headers: request.headers, signal }),
     )
 
 /** Whether a page of this site posted it, and no device. */

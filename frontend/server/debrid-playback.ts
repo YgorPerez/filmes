@@ -38,6 +38,7 @@ import {
   type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
+import { ofCheck } from './check-entries'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   addAndOpen,
@@ -104,29 +105,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
    * the debrid has it ready (#3245): it opens at once or not at all, and
    * nothing the debrid would have to fetch stays in the account. */
   readyDebrid?: boolean
-  ahead?: Ahead
-}
-
-/** A search for a play that nobody asked for yet (#4334). */
-export type Ahead = {
-  /** The one torrent it may have added, by its hash. */
-  added?: string
-  /** It ends with no answer: the play itself then does what this may not. */
-  giveUp: () => void
-}
-
-/** Whether a search made ahead may add the file. What the service is known to
- * lack is never fetched for it. TorBox adds what it has cached and nothing else;
- * a service that does not say so may start a download, so one torrent at most
- * is added, and none the account had again. */
-function mayAdd(
-  ahead: Ahead,
-  { hash }: Candidate,
-  { client, id, fetches }: Way,
-) {
-  if (fetches) return false
-  if (client.fetch) return true
-  return id === undefined && (ahead.added ??= hash) === hash
+  /** Nobody asked for the play yet (#4334): it opens only what the account
+   * has, and changes nothing there. Where it would, it gives up, and the play
+   * itself does it. */
+  ahead?: { giveUp: () => void }
 }
 
 /** Whether the file may have the language she picked in the player: its listing
@@ -344,12 +326,20 @@ function advanceFile(
  * the list was read, or have links that no longer work. */
 async function openFile(
   selected: Candidate,
-  way: Way,
+  { client, id, patient, fetches }: Way,
   signal: AbortSignal,
   attempted: Set<string>,
-  { ahead, readyOnly }: { ahead?: Ahead; readyOnly?: true } = {},
+  {
+    ahead,
+    readyOnly,
+  }: { ahead?: SourceOptions['ahead']; readyOnly?: true } = {},
 ) {
-  const { client, id, patient, fetches } = way
+  const givesUp = () => {
+    ahead?.giveUp()
+    return fail('preparing')
+  }
+  // A play that uses what a check added keeps it in the account.
+  if (ahead && id !== undefined && ofCheck(client.account, id)) givesUp()
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
     .catch((error: unknown) => {
@@ -362,17 +352,11 @@ async function openFile(
     } catch (error) {
       if (reason(error) !== 'no_source' || refusedFile(error)) throw error
     }
-  if (ahead && !mayAdd(ahead, selected, way)) {
-    ahead.giveUp()
-    fail('preparing')
-  }
+  if (ahead) givesUp()
   return addAndOpen(client, selected, signal, attempted, {
     patient,
     fetches,
     readyOnly,
-    // Stopped halfway, it could leave an entry nobody has the id of, and the
-    // play itself would add another.
-    adding: ahead && AbortSignal.timeout(SEARCH_MS),
   })
 }
 
@@ -676,7 +660,10 @@ async function rankedCandidates(
   from: readonly Addon[],
   whole = false,
   deadline = AbortSignal.timeout(SEARCH_MS),
-  search = unstatedSearch(options),
+  // What a search ahead spends is not taken from the play's own.
+  search = unstatedSearch(
+    options.ahead ? { ...options, play: undefined } : options,
+  ),
 ) {
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])

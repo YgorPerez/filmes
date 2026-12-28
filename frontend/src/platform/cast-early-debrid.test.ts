@@ -6,9 +6,9 @@ vi.hoisted(() => {
 })
 
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { chromecasts, FILM, MARK, PLACE } from '../../test/chromecasts'
-import { realDebrid } from '../../test/real-debrid'
-import { fakeTorBox, refusedBy } from '../../test/torbox'
+import { chromecasts, PLACE } from '../../test/chromecasts'
+import { hashOf, realDebrid, rejected } from '../../test/real-debrid'
+import { fakeTorBox } from '../../test/torbox'
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockReturnValue(undefined)
@@ -43,19 +43,16 @@ test('what the debrid would have to fetch waits for the receiver to ask', async 
   tv.ends()
 })
 
-test('a file it holds that does not open gives no turn to one the debrid would have to fetch', async () => {
+test('nor is what TorBox has cached added to the account', async () => {
   const it = await chromecasts(useFixture())
   await it.debrid('torbox')
   const box = fakeTorBox([
     ['a', { cached: true, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
-    ['b', { cached: false, filename: 'Film.2021.720p.H264.AAC.mp4' }],
   ])
-  box.torrents.set(1, 'a')
-  box.hooks.set('torrents/requestdl', refusedBy(500, 'LINK_OFFLINE'))
   await it.chooses(PLACE)
   await givesUp()
-  expect(box.log).toContain('torrents/requestdl')
-  expect(box.fetched).toEqual([])
+  expect(box.torrents.size).toBe(0)
+  expect(box.log).not.toContain('torrents/createtorrent')
 })
 
 /** Real-Debrid does not say what it has ready: a file is added to find out. */
@@ -63,43 +60,57 @@ const MP4 = { name: 'Film 2021 1080p H264 AAC mp4' }
 const adds = ({ log }: ReturnType<typeof realDebrid>) =>
   log.filter((path) => path.includes('addMagnet'))
 
-test('one torrent at most is added to Real-Debrid before the receiver asks', async () => {
+test('nothing is added to Real-Debrid before the receiver asks, and then once', async () => {
+  const it = await chromecasts(useFixture())
+  await it.debrid()
+  const rd = realDebrid([['a', MP4]])
+  const code = await it.chooses(PLACE)
+  await givesUp()
+  expect(rd.torrents.size).toBe(0)
+  const tv = it.receiver()
+  tv.takes(code)
+  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
+  expect(adds(rd)).toHaveLength(1)
+  tv.ends()
+})
+
+test('a file it holds that does not open gives no turn to one it would add', async () => {
   const it = await chromecasts(useFixture())
   await it.debrid()
   const rd = realDebrid([
-    ['a', { ...MP4, neverReady: true }],
+    ['a', MP4],
     ['b', MP4],
   ])
+  rd.torrents.set('HELD', {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  rd.hooks.set('unrestrict/link', () => rejected(503, 24))
   await it.chooses(PLACE)
   await givesUp()
-  expect(adds(rd)).toHaveLength(1)
+  expect(rd.log).toContain('unrestrict/link')
+  expect(adds(rd)).toEqual([])
 })
 
-test('the torrent an early search was adding is not added again', async () => {
+test('a torrent that a check added is left to it', async () => {
   const it = await chromecasts(useFixture())
-  const body = await it.asksFirst()
   await it.debrid()
   const rd = realDebrid([['a', MP4]])
-  const release = rd.hold('torrents/addMagnet')
-  // As the real one, it gives up when it is told to.
-  const answers = fetch
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-    const { promise, reject } = Promise.withResolvers<never>()
-    const { signal } = init
-    signal?.addEventListener('abort', () => reject(signal.reason as Error))
-    return Promise.race([answers(url, init), promise])
+  const entry = { kind: 'torrents', id: 'CHECKED' } as const
+  rd.torrents.set(entry.id, {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
   })
-  const code = await it.chooses(PLACE)
-  await rd.when(() => adds(rd).length === 1)
-  const tv = it.browser()
-  await it.send(tv, 'receber', { code, film: FILM }, MARK)
-  // Another play id: the early search stops, and this one starts at once.
-  const stops = vi.spyOn(AbortController.prototype, 'abort')
-  const own = it.send(tv, 'resolver', { ...body, play: 'x'.repeat(32) }, MARK)
-  await vi.waitFor(() => expect(stops).toHaveBeenCalled())
-  release()
-  expect((await own).status).toBe(200)
-  expect(adds(rd)).toHaveLength(1)
+  const { isCheckEntry, moment, recordEntry } =
+    await import('../../server/check-entries')
+  recordEntry(it.account(), entry, moment())
+  await it.chooses(PLACE)
+  await givesUp()
+  // The check still deletes it.
+  expect(isCheckEntry(entry)).toBe(true)
+  expect(rd.log).not.toContain('unrestrict/link')
 })
 
 test('the key counts as playing only once the receiver took the file', async () => {

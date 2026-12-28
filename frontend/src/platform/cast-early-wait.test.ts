@@ -20,54 +20,78 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** A receiver that asks while the early search goes on: when it hears, and whether of an answer. */
+/** A receiver that asks while the early search goes on, and what ends each search. */
 function waits() {
   const early = Promise.withResolvers<Awaited<Found['answer']>>()
-  const stopped = vi.fn<() => void>()
+  const own = Promise.withResolvers<Response>()
+  const stopped: string[] = []
+  const heeds = (name: string, signal: AbortSignal) =>
+    signal.addEventListener('abort', () => void stopped.push(name))
   startEarly('code', { session: 'login', play: 'a', ms: 60_000 }, (signal) => {
-    signal.addEventListener('abort', stopped)
+    heeds('early', signal)
     return Promise.resolve({ asked: ASKED, answer: early.promise })
+  })
+  const now = vi.fn<(signal: AbortSignal) => Promise<Response>>((signal) => {
+    heeds('own', signal)
+    return own.promise
   })
   const take = vi.fn<() => Promise<Response>>(() =>
     Promise.resolve(new Response('early')),
   )
   const asking = new Request('https://finder.example/api/tv/resolver')
-  const began = Date.now()
-  const heard = takeEarly('code', ASKED, asking).then(async (answer) => ({
-    after: Date.now() - began,
-    answer: (await answer?.text()) ?? null,
-  }))
+  const said = takeEarly('code', ASKED, asking, now).then((it) => it.text())
   return {
+    now,
     take,
-    heard,
+    said,
     stopped,
     finds: () => early.resolve({ take }),
     fails: () => early.resolve(null),
+    ownEnds: (status = 200) => own.resolve(new Response('own', { status })),
   }
 }
 
-test('a search that ends within a second is given', async () => {
+test('a search that ends within a second is the only one', async () => {
   const it = waits()
   await vi.advanceTimersByTimeAsync(999)
   it.finds()
-  expect(await it.heard).toEqual({ after: 999, answer: 'early' })
+  expect(await it.said).toBe('early')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(it.now).not.toHaveBeenCalled()
 })
 
-test('one that hangs holds the receiver for a second, stops, and does not count', async () => {
+test('beside one that hangs the search of the receiver begins after a second, and answers', async () => {
   const it = waits()
-  await vi.advanceTimersByTimeAsync(20_000)
-  // What it would say when the time of the resolver is over.
-  it.finds()
-  expect(await it.heard).toEqual({ after: 1000, answer: null })
-  expect(it.stopped).toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(999)
+  expect(it.now).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(it.now).toHaveBeenCalledOnce()
+  it.ownEnds()
+  expect(await it.said).toBe('own')
+  expect(it.stopped).toEqual(['early'])
+  // It was not played, and does not count.
   expect(it.take).not.toHaveBeenCalled()
 })
 
-test('one that fails holds the receiver no longer', async () => {
+test('a slow one that ends first still answers, and the other stops', async () => {
+  const it = waits()
+  await vi.advanceTimersByTimeAsync(3000)
+  it.finds()
+  expect(await it.said).toBe('early')
+  expect(it.stopped).toContain('own')
+  expect(it.take).toHaveBeenCalledOnce()
+})
+
+test('one that fails has the search of the receiver begin at once, and never twice', async () => {
   const it = waits()
   await vi.advanceTimersByTimeAsync(300)
   it.fails()
-  expect(await it.heard).toEqual({ after: 300, answer: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(it.now).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(5000)
+  it.ownEnds(502)
+  expect(await it.said).toBe('own')
+  expect(it.now).toHaveBeenCalledOnce()
 })
 
 test('only a few wait at once, and the others are resolved as they always were', () => {

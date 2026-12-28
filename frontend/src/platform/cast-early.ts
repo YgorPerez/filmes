@@ -25,8 +25,8 @@ type Early = {
 
 /** Of everyone together: each is one search on a server of one core. */
 const MOST = 4
-/** How long the receiver waits for a search that still runs, which then stops. Most take 1.1 s and began over a second
- * before. One that hangs would end only at the resolver's limit, and the receiver's own would begin after it (#4334). */
+/** How long the receiver waits for a search that still runs before its own begins beside it (#4334). It is then no more
+ * than that later than with no early search, and most were over by then: they take 1.1 s and began over a second before. */
 const PATIENCE_MS = 1000
 /** By the hash of its code. */
 const waiting = new Map<string, Early>()
@@ -84,30 +84,45 @@ async function foundFor(asked: Body, search: Early['found']) {
   return found && isDeepStrictEqual(found.asked, asked) ? found.answer : null
 }
 
-/** The answer for the first request of the receiver with this code, or null when it is to be resolved now. */
+/** The answer to the first request of the receiver with this code: what was found for it, or what `now` finds. Its own
+ * search begins once the first has nothing to give, or takes too long, and the first of the two to end answers. */
 export async function takeEarly(
   code: string,
   asked: Body,
   asking: Request,
-): Promise<Response | null> {
+  now: (signal: AbortSignal) => Promise<Response>,
+): Promise<Response> {
+  const { signal } = asking
   const there = current(code)
   const early = forget(code)
   if (!early || !there) {
     early?.stop.abort()
-    return null
+    return now(signal)
   }
   const leave = () => early.stop.abort()
-  if (asking.signal.aborted) leave()
-  asking.signal.addEventListener('abort', leave, { once: true })
-  const { promise: late, resolve } = Promise.withResolvers<null>()
-  const timer = setTimeout(() => resolve(null), PATIENCE_MS)
+  if (signal.aborted) leave()
+  signal.addEventListener('abort', leave, { once: true })
+  const { promise: begins, resolve: begin } = Promise.withResolvers<void>()
+  const timer = setTimeout(begin, PATIENCE_MS)
+  const stop = new AbortController()
+  const own = begins.then(() => now(AbortSignal.any([signal, stop.signal])))
+  // Once it is stopped, how it ends says nothing of this play.
+  own.catch(() => undefined)
   try {
-    const found = await Promise.race([foundFor(asked, early.found), late])
-    return (await found?.take(asking)) ?? null
+    const first = foundFor(asked, early.found).then<
+      NonNullable<Awaited<Found['answer']>> | Response
+    >((found) => {
+      if (!found) begin()
+      return found ?? own
+    })
+    const won = await Promise.race([first, own])
+    clearTimeout(timer)
+    if (won instanceof Response) return won
+    stop.abort()
+    return (await won.take(asking)) ?? (await now(signal))
   } finally {
     clearTimeout(timer)
-    asking.signal.removeEventListener('abort', leave)
-    // Two searches never run for one receiver: they could add the same file twice.
+    signal.removeEventListener('abort', leave)
     leave()
   }
 }
