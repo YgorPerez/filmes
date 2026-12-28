@@ -291,3 +291,184 @@ test.each(
         expect(String(bytes)).not.toMatch(/Hidden name|tt9999901|simkl:888/)
   },
 )
+
+const HIDDEN = /Hidden name|tt9999901|888|77001/
+
+test.each(
+  ['json', 'zip'].flatMap((extension) =>
+    (
+      [
+        ['the same numbers', { simkl: 888, imdb: 'tt9999901' }],
+        ['only its Simkl number', { simkl: 888 }],
+        ['only its IMDb number', { imdb: 'tt9999901' }],
+        ['only its TMDB number', { tmdb: 77001 }],
+      ] as const
+    ).map(([alias, ids]) => ({ extension, alias, ids })),
+  ),
+)(
+  'a series another backup shows to be adult leaves every stored $extension that has it by $alias',
+  async ({ extension, ids }) => {
+    const f = useFixture()
+    const { account, person, as } = await signUp(f, 'ana-test', 'Ana')
+    const beto = await signUp(f, 'beto-test', 'Beto')
+    const film = 'tt9050701'
+    const movie = 'tt9000202'
+    const progress = (rating: number, episodes: number[]) => ({
+      show: { ids: { imdb: film, simkl: 501 } },
+      status: 'watching',
+      user_rating: rating,
+      seasons: [
+        { number: 1, episodes: episodes.map((number) => ({ number })) },
+      ],
+    })
+    const hidden = (of: object) => ({
+      show: { title: 'Hidden name', ids: of },
+      status: 'watching',
+      user_rating: 3,
+    })
+    const upload = (who: string, shows: unknown[], rating = 8) => {
+      const json = JSON.stringify({
+        movies: [
+          {
+            movie: { ids: { imdb: movie } },
+            status: 'completed',
+            user_rating: rating,
+          },
+        ],
+        shows,
+      })
+      return importSimkl({
+        person: who,
+        original: 'SimklBackup.' + extension,
+        content:
+          extension === 'zip'
+            ? zipOf([['SimklBackup.json', json]])
+            : Buffer.from(json),
+        author: AUTHOR,
+      })
+    }
+    const ratings = (who = person) =>
+      f.ok(personRatingsOf({ person: who, films: [film, movie] }))
+    const old = [hidden(ids), progress(6, [1])]
+    const first = await f.ok(
+      upload(person, old),
+      { FILMES_HOJE: '2026-10-08' },
+      as,
+    )
+    await f.ok(
+      upload(person, [progress(9, [1])], 5),
+      { FILMES_HOJE: '2026-10-20' },
+      as,
+    )
+    // Without the hidden series this copy is the first one again. It is
+    // still the latest, so what it says keeps winning.
+    const twin = await f.ok(
+      upload(person, [hidden({ ...ids, mal: 5 }), progress(6, [1])]),
+      {},
+      as,
+    )
+    const others = await f.ok(upload(beto.person, old), {}, beto.as)
+    const expectedRatings = { [film]: 6, [movie]: 8 }
+    expect(await ratings()).toEqual(expectedRatings)
+
+    const recordings = recordingsCopy(f)
+    writeFileSync(
+      join(recordings, 'tmdb', 'find-tt9999901-pt-BR.json'),
+      JSON.stringify({
+        movie_results: [],
+        tv_results: [{ id: 77001, adult: true }],
+      }),
+    )
+    writeFileSync(
+      join(recordings, 'tmdb', 'adulto-tv-77001.json'),
+      JSON.stringify({ id: 77001, adult: true }),
+    )
+    const env = {
+      FILMES_CACHE: join(f.root, 'adult-cache.sqlite'),
+      FILMES_GRAVACOES: recordings,
+      FILMES_TMDB_CHAVE: 'k',
+    }
+    const waiting = 'unmatched/' + person + '.json'
+    const before = [first.file, twin.file, waiting].map((path) =>
+      f.docs.bytes(path),
+    )
+    const newer = upload(person, [
+      hidden({ simkl: 888, imdb: 'tt9999901' }),
+      progress(10, [1, 2]),
+    ])
+    const expected = { adult: 1, newFile: true, episodes: 1 }
+    expect(await f.ok(previewImport(newer), env, as)).toMatchObject(expected)
+    expect(
+      [first.file, twin.file, waiting].map((path) => f.docs.bytes(path)),
+    ).toEqual(before)
+    const saved = await f.ok(newer, env, as)
+    expect(saved).toMatchObject(expected)
+    for (const path of [first.file, twin.file, waiting])
+      expect(f.docs.exists(path)).toBe(false)
+    expect(await ratings()).toEqual({ [film]: 10, [movie]: 8 })
+
+    // Another Pessoa's copy is hers alone.
+    expect(f.docs.exists(others.file)).toBe(true)
+
+    // Offline again, nothing brings it back.
+    await f.ok(
+      removeImport({ person, file: saved.file, author: AUTHOR }),
+      {},
+      as,
+    )
+    await f.ok(reloadData)
+    expect(await ratings()).toEqual(expectedRatings)
+    expect(f.docs.exists(waiting)).toBe(false)
+    expect(await f.ok(upload(person, old), {}, as)).toMatchObject({
+      newFile: false,
+      outside: 0,
+    })
+    expect(f.docs.exists(waiting)).toBe(false)
+    const zip = (await f.ok(exportMyData({ account }), {}, as)).content
+    const carla = await signUp(f, 'carla-test', 'Carla')
+    await f.ok(
+      restoreMyData({ account: carla.account, zip, dryRun: false }),
+      {},
+      carla.as,
+    )
+    expect(await ratings(carla.person)).toEqual({ [movie]: 8 })
+    for (const archive of [
+      zip,
+      (await f.ok(exportMyData({ account: carla.account }), {}, carla.as))
+        .content,
+    ])
+      for (const [name, bytes] of unzipStored(archive))
+        expect(
+          name.endsWith('manifest.json')
+            ? ''
+            : String(bytes).replaceAll(/[0-9a-f]{64}/g, ''),
+        ).not.toMatch(HIDDEN)
+  },
+)
+
+test('a row marked adult hides the same series in a stored backup and in its own', async () => {
+  const f = useFixture()
+  const { person, as } = await signUp(f, 'ana-test', 'Ana')
+  const row = (extra: object = {}) => ({
+    show: { title: 'Hidden name', ids: { simkl: 888 }, ...extra },
+    status: 'watching',
+  })
+  const upload = (shows: unknown[]) =>
+    f.ok(
+      importSimkl({
+        person,
+        original: 'SimklBackup.json',
+        content: Buffer.from(JSON.stringify({ movies: [], shows })),
+        author: AUTHOR,
+      }),
+      {},
+      as,
+    )
+  const first = await upload([row()])
+  expect(f.docs.read(first.file)).toContain('888')
+  const second = await upload([row({ adult: true }), row()])
+  expect(second).toMatchObject({ outside: 0 })
+  for (const path of f.docs.list('imports/' + person))
+    expect(f.docs.read(path)).not.toMatch(HIDDEN)
+  expect(f.docs.exists('unmatched/' + person + '.json')).toBe(false)
+})

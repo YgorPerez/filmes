@@ -115,20 +115,24 @@ export const replaceStoredImport = Effect.fnUntraced(function* (
   const sha = createHash('sha256').update(content).digest('hex')
   const same = records.find((record) => record.get('sha256') === sha)
   if (same === legacy) return { person, file: path, new: false }
-  const target = same ?? legacy
+  // Once equal, two copies are one. It keeps the place and the day of the
+  // later, whose values win over those of the copies between them.
+  const target =
+    same && records.indexOf(same) > records.indexOf(legacy) ? same : legacy
+  const other = target === same ? legacy : same
   const file = same
     ? pyStrValue(same.get('file') ?? null)
     : `imports/${person.slug}/${kind}-${sha}.${extension}`
-  const clean = new Map(target).set('upload_sha256', [
+  const clean = new Map([...(other ?? []), ...target]).set('upload_sha256', [
     ...new Set([
-      ...uploads(target),
+      ...uploads(same ?? legacy),
       ...uploads(legacy),
       pyStrValue(legacy.get('sha256') ?? null),
     ]),
   ])
   clean.set('file', file).set('sha256', sha)
   const imports = person.imports
-    .filter((record) => !same || record !== legacy)
+    .filter((record) => record !== other)
     .map((record) => (record === target ? clean : record))
   const updated = { ...person, imports }
   const store = yield* DataStore
@@ -136,6 +140,30 @@ export const replaceStoredImport = Effect.fnUntraced(function* (
   yield* savePerson(updated)
   yield* store.remove(path)
   return { person: updated, file, new: false }
+})
+
+// What one upload shows to be private leaves the other copies too. The
+// upload's own copy is left to `storeImport`, which knows it by its digest.
+export const redactOtherImports = Effect.fnUntraced(function* (
+  person: Person,
+  kind: string,
+  upload: Uint8Array,
+  redact: (bytes: Uint8Array) => Uint8Array,
+) {
+  const raw = createHash('sha256').update(upload).digest('hex')
+  const store = yield* DataStore
+  let updated = person
+  for (const record of recordsOf(person, kind)) {
+    if (record.get('sha256') === raw || uploads(record).includes(raw)) continue
+    const file = pyStrValue(record.get('file') ?? null)
+    const bytes = yield* store.readBytes(file)
+    if (!bytes) return yield* engineError('invalid_data', 'Backup ausente')
+    const clean = yield* attempt(() => redact(bytes))
+    if (clean === bytes) continue
+    updated = (yield* replaceStoredImport(updated, kind, file, clean, 'json'))
+      .person
+  }
+  return updated
 })
 
 /** Keeps the original file and records it in the Pessoa's file

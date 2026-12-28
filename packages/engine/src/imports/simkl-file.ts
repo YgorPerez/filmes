@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { isIsoDate } from '../compat/text.ts'
 import { DataStore, type Author } from '../data/DataStore.ts'
+import { resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import { engineError } from '../runtime/EngineError.ts'
@@ -31,8 +32,23 @@ const ANIME_NUMBERS = [
   'tvdb',
 ] as const
 
+// The numbers that name one series alone. Several parts of an anime can
+// share the IMDb, TMDB or TheTVDB number.
+const SERIES_NUMBERS = {
+  show: SIMKL_NUMBERS,
+  anime: ANIME_NUMBERS.slice(0, 5),
+}
+
+const ownNumbers = ({ key, ids, anime }: ServiceEntry) => [
+  key,
+  ...SERIES_NUMBERS[anime ? 'anime' : 'show'].flatMap((base) =>
+    ids[base] === undefined ? [] : [base + ':' + ids[base]],
+  ),
+]
+
 function seriesOf(json: unknown, today: string) {
   const entries: ServiceEntry[] = []
+  const adults: ServiceEntry[] = []
   const items: unknown[] = []
   const ignored = new Set<unknown>()
   const excluded = new Set<unknown>()
@@ -40,15 +56,6 @@ function seriesOf(json: unknown, today: string) {
     for (const item of list(field(json, kind))) {
       if (field(item, 'anime_type') === 'movie') continue
       const show = field(item, 'show')
-      if (
-        [item, show].some(
-          (row) =>
-            field(row, 'adult') === true || field(row, 'is_adult') === true,
-        )
-      ) {
-        excluded.add(item)
-        continue
-      }
       const changes = simklShowChanges(item, kind === 'anime')
       const [entry] = titlesOf(
         { numbers: kind === 'anime' ? ANIME_NUMBERS : SIMKL_NUMBERS },
@@ -57,6 +64,16 @@ function seriesOf(json: unknown, today: string) {
         today,
         'file',
       ).entries
+      if (
+        [item, show].some(
+          (row) =>
+            field(row, 'adult') === true || field(row, 'is_adult') === true,
+        )
+      ) {
+        excluded.add(item)
+        if (entry) adults.push(entry)
+        continue
+      }
       if (field(item, 'is_rewatch') === true || !entry) ignored.add(item)
       if (entry) {
         items.push(item)
@@ -64,7 +81,7 @@ function seriesOf(json: unknown, today: string) {
       }
     }
   }
-  return { entries, items, excluded, ignored }
+  return { entries, items, adults, excluded, ignored }
 }
 
 // The kept copy is also part of her export. Apply the same privacy rules
@@ -117,6 +134,24 @@ const placeSeries = Effect.fnUntraced(function* (
   return entries.map((entry, i) => ({ entry, match: matches[i]! }))
 })
 
+const adultsOf = (placing: readonly Placing[]) =>
+  placing.flatMap(({ entry, match }) => (match.kind === 'adult' ? [entry] : []))
+
+// One row may say what another row or copy of the same series does not.
+function sameSeriesAs(adults: readonly ServiceEntry[]) {
+  const numbers = new Set(adults.flatMap(ownNumbers))
+  return (entry: ServiceEntry) =>
+    ownNumbers(entry).some((number) => numbers.has(number))
+}
+
+const hideAdults = (
+  placing: readonly Placing[],
+  isAdult: (entry: ServiceEntry) => boolean,
+) =>
+  placing.map((one): Placing =>
+    isAdult(one.entry) ? { entry: one.entry, match: { kind: 'adult' } } : one,
+  )
+
 // A Map keeps the first insertion position on replacement. The order of
 // the last occurrences decides between aliases once titles are placed.
 function remember<A>(latest: Map<string, A>, key: string, value: A) {
@@ -145,9 +180,16 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
   )
   // Classify every copy, including older versions hidden by a later file.
   // Keep network lookups outside the transaction that applies the removal.
-  const found = yield* placeSeries(
+  const matched = yield* placeSeries(
     backups.flatMap((b) => b.series.entries),
     author,
+  )
+  const found = hideAdults(
+    matched,
+    sameSeriesAs([
+      ...backups.flatMap((b) => b.series.adults),
+      ...adultsOf(matched),
+    ]),
   )
   const latest = new Map<string, Placing>()
   let offset = 0
@@ -182,7 +224,11 @@ export const remainingSimklSeries = Effect.fnUntraced(function* (
   return { series: [...latest.values()], sanitize }
 })
 
-function bringSeries(incoming: readonly Placing[], omitted: number) {
+function bringSeries(
+  incoming: readonly Placing[],
+  omitted: number,
+  isAdult: (entry: ServiceEntry) => boolean,
+) {
   return Effect.fnUntraced(function* (
     db: Connection,
     person: Person,
@@ -238,9 +284,21 @@ function bringSeries(incoming: readonly Placing[], omitted: number) {
         unresolvedEpisodes += match.left?.watched.length ?? 0
       }
     }
-    const episodes = placing.length
-      ? (yield* bringEntries(db, person, 'simkl', 'file', placing)).episodes
-      : 0
+    // Another backup may have brought the same series before it was adult,
+    // under a number this one does not have.
+    const waiting = (yield* readUnmatched(person.slug)).flatMap((one) =>
+      one.service === 'simkl' ? [one.entry] : [],
+    )
+    const gone = new Set(
+      [...list, ...waiting]
+        .filter((entry) => entry.via === 'file' && isAdult(entry))
+        .map((entry) => entry.key),
+    )
+    const episodes =
+      placing.length || gone.size
+        ? (yield* bringEntries(db, person, 'simkl', 'file', placing, gone))
+            .episodes
+        : 0
     return { shows, episodes, outside, adult, unresolvedEpisodes }
   })
 }
@@ -253,7 +311,29 @@ export const importSimkl = Effect.fnUntraced(function* (
   )
   const { today } = yield* Run
   const series = seriesOf(json, today)
-  const placing = yield* placeSeries(series.entries, input.author)
+  const matched = yield* placeSeries(series.entries, input.author)
+  const adults = [...series.adults, ...adultsOf(matched)]
+  // Older copies may name the same series by other numbers. Look them up
+  // here: no network inside the transaction that cleans them.
+  if (adults.length) {
+    const stored = yield* storedImports(
+      yield* resolvePerson(input.person),
+      'simkl',
+      (path, bytes) =>
+        attempt(() => seriesOf(readSimklBackup(path, bytes).json, today)),
+    )
+    adults.push(
+      ...stored.flatMap((one) => one.adults),
+      ...adultsOf(
+        yield* placeSeries(
+          stored.flatMap((one) => one.entries),
+          input.author,
+        ),
+      ),
+    )
+  }
+  const isAdult = sameSeriesAs(adults)
+  const placing = hideAdults(matched, isAdult)
   const content = keptContent(input.content, json, series, placing)
   // Match every row before dropping rewatches. Even a repeated key may
   // carry a different title in the export.
@@ -264,18 +344,13 @@ export const importSimkl = Effect.fnUntraced(function* (
       if (one.match.kind === 'adult') omitted++
     } else remember(latest, one.entry.key, one)
   }
-  const adults = new Set(
-    placing
-      .filter((one) => one.match.kind === 'adult')
-      .map((one) => one.entry.key),
-  )
   // Only remove rows from an already filtered copy. Rebuilding it from
   // the upload could restore previously redacted names or adult series.
   const redact = (bytes: Uint8Array) => {
     const saved = readSimklBackup('SimklBackup.json', bytes).json
     const previous = seriesOf(saved, today)
     for (const [i, entry] of previous.entries.entries())
-      if (adults.has(entry.key)) previous.excluded.add(previous.items[i])
+      if (isAdult(entry)) previous.excluded.add(previous.items[i])
     if (!previous.excluded.size) return bytes
     const keep = (item: unknown) => !previous.excluded.has(item)
     return Buffer.from(
@@ -290,7 +365,7 @@ export const importSimkl = Effect.fnUntraced(function* (
     input,
     content,
     rows,
-    bringSeries([...latest.values()], omitted),
-    adults.size ? redact : undefined,
+    bringSeries([...latest.values()], omitted, isAdult),
+    adults.length ? redact : undefined,
   )
 })

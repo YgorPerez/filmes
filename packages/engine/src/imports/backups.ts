@@ -51,6 +51,7 @@ import {
   type FilmResolution,
   type ResolvedBy,
   storedImports,
+  redactOtherImports,
   storeImport,
   listedDays,
   withLatestWatchlist,
@@ -1380,7 +1381,14 @@ export const saveSimkl = (
           const before = yield* simklFactCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
           const kept = yield* storeImport(
-            person,
+            redact
+              ? yield* redactOtherImports(
+                  person,
+                  SIMKL_KIND,
+                  input.content,
+                  redact,
+                )
+              : person,
             SIMKL_KIND,
             input.original,
             content,
