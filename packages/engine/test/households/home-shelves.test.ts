@@ -31,30 +31,34 @@ test('two home loads at once for one Pessoa run one computation', async () => {
   expect(home.computed()).toBe(1)
 })
 
+/** Her next opens find old rows: new ones are made once, behind (#5151). */
+const remade = async (home: ReturnType<typeof workerHome>) =>
+  await expect.poll(home.made, { timeout: 10_000 }).toBe(2)
+
 test('a reload costs no computation, a playback position neither, and a new watchlist film does', async () => {
   const { f, token, film } = await viewingFixture(useFixture())
-  const home = homeEngine(f.vars)
+  const home = workerHome(f.vars)
   const before = await home.load('bruno')
   await home.load('bruno')
-  expect(home.computed()).toBe(1)
+  expect(home.made()).toBe(1)
   const played = await home.engine.run(
     tvPosition(token, ['bruno'], film, 500, [0]),
   )
   expect(played.exitCode).toBe(0)
   expect(await home.load('bruno')).toEqual(before)
-  expect(home.computed()).toBe(1)
+  expect(home.made()).toBe(1)
   const added = await home.engine.run(
     watchlistAdd({ person: 'bruno', film: 'tt9000303', addedBy: 'bruno' }),
     { owner: 'bruno' },
   )
   expect(added.exitCode).toBe(0)
   await home.load('bruno')
-  expect(home.computed()).toBe(2)
+  await remade(home)
 })
 
-test('a Session of others costs no computation, and each change in hers does', async () => {
-  const home = homeEngine(useFixture().vars)
-  const open = async (attendees: string[]) => {
+/** Opens Sessions and swipes No in them. */
+const sessionsOf = (home: ReturnType<typeof workerHome>) => ({
+  open: async (attendees: string[]) => {
     const [owner = ''] = attendees
     const outcome = await home.engine.run(recommendSession({ attendees }), {
       owner,
@@ -62,8 +66,8 @@ test('a Session of others costs no computation, and each change in hers does', a
     if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
     const { session, films } = outcome.output
     return { owner, session: session.id, film: films[0]!.id }
-  }
-  const swipeNo = async (on: Awaited<ReturnType<typeof open>>) => {
+  },
+  swipeNo: async (on: { owner: string; session: string; film: string }) => {
     const voted = await home.engine.run(
       castVotes({
         session: on.session,
@@ -74,21 +78,34 @@ test('a Session of others costs no computation, and each change in hers does', a
       { owner: on.owner },
     )
     expect(voted.exitCode).toBe(0)
-  }
+  },
+})
+
+test('a Session of others costs no computation, and one of hers does', async () => {
+  const home = workerHome(useFixture().vars)
+  const { open, swipeNo } = sessionsOf(home)
   await home.load('bruno')
   await swipeNo(await open(['iara', 'teo']))
   await home.load('bruno')
-  expect(home.computed()).toBe(1)
+  expect(home.made()).toBe(1)
+  await open(['bruno', 'teo'])
+  await home.load('bruno')
+  await remade(home)
+})
+
+test('a Voto in a Session of hers costs a computation', async () => {
+  const home = workerHome(useFixture().vars)
+  const { open, swipeNo } = sessionsOf(home)
   const hers = await open(['bruno', 'teo'])
   await home.load('bruno')
-  expect(home.computed()).toBe(2)
   await swipeNo(hers)
+  expect(home.made()).toBe(1)
   await home.load('bruno')
-  expect(home.computed()).toBe(3)
+  await remade(home)
 })
 
 test("a change to a Casa costs no computation, nor does another Pessoa's episode, and hers does (Falha 10)", async () => {
-  const home = homeEngine(useFixture().vars)
+  const home = workerHome(useFixture().vars)
   const mark = async (person: string) => {
     const marked = await home.engine.run(
       markEpisodes({ person, show: VILA, episodes: ['tt9050711'] }),
@@ -97,18 +114,17 @@ test("a change to a Casa costs no computation, nor does another Pessoa's episode
     expect(marked.exitCode).toBe(0)
   }
   const before = await home.load('bruno')
-  const made = await home.engine.run(createHousehold({ name: 'Nova' }), {
+  const created = await home.engine.run(createHousehold({ name: 'Nova' }), {
     owner: 'bruno',
   })
-  expect(made.exitCode).toBe(0)
+  expect(created.exitCode).toBe(0)
   expect(await home.load('bruno')).toEqual(before)
-  expect(home.computed()).toBe(1)
   await mark('iara')
   expect(await home.load('bruno')).toEqual(before)
-  expect(home.computed()).toBe(1)
+  expect(home.made()).toBe(1)
   await mark('bruno')
   await home.load('bruno')
-  expect(home.computed()).toBe(2)
+  await remade(home)
 })
 
 test('new settings show at once, even when they land while the old home is computed', async () => {
