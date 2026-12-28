@@ -354,8 +354,11 @@ async function converting(
     return (_: object, given: { works?: () => void; trouble: Troubles }) => {
       heard = given
       return {
-        start: (_video: HTMLVideoElement, _at: number, lost: () => void) =>
-          void (ends = lost),
+        start: (
+          _video: HTMLVideoElement,
+          _at: number,
+          lost: (reason: string) => void,
+        ) => void (ends = lost),
         stop,
         voices: {
           names: [],
@@ -366,7 +369,7 @@ async function converting(
       }
     }
   }
-  let ends = () => {}
+  let ends: (reason: string) => void = () => {}
   const answer: Asking = async (action, body) => {
     if (action === 'desfecho') {
       const { conversion } = body as { conversion?: object }
@@ -413,7 +416,7 @@ async function converting(
     async () => filmOf(),
     judge,
   )
-  const lost = vi.fn<() => void>()
+  const lost = vi.fn<(reason: string) => void>()
   const video = { error: null } as HTMLVideoElement
   /** Opens the next film, past the files that did not open as they are. */
   async function opens() {
@@ -436,7 +439,7 @@ async function converting(
     lost,
     works: () => heard!.works!(),
     trouble: (...said: Parameters<Troubles>) => heard!.trouble(...said),
-    lose: () => ends(),
+    lose: () => ends('media_stalled'),
     beside: () => sources.beside!(first, new AbortController()),
   }
 }
@@ -470,7 +473,8 @@ test.each([
     trouble('converted_film', { reason: 'error' })
     lose()
     first.film!.stop()
-    expect(lost).toHaveBeenCalledOnce()
+    // Why it is lost tells a slow file from one that broke (#4669).
+    expect(lost.mock.calls).toEqual([['media_stalled']])
     expect(counts).toMatchObject([{ ended }])
   },
 )

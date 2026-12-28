@@ -53,9 +53,9 @@ export function conversionCount(
         began = performance.now()
         limit = allowed()
         why = undefined
-        film.start(video, at, () => {
+        film.start(video, at, (reason) => {
           ends(why)
-          lost()
+          lost(reason)
         })
         stopped = () => stop(video)
       },

@@ -508,7 +508,7 @@ export function titleSources(
     besidesThis,
     beside,
     take,
-    cutShort: conversions.cutShort,
+    cutShort: () => conversions.cutShort(),
     look: files.look,
     again: files.again,
   }
