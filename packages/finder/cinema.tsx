@@ -59,7 +59,7 @@ import {
   behindHero,
   homeFeature,
   openCheck,
-  openingTitle,
+  homeLanding,
   shelfRows,
   START_TASTE,
   type HomeRow,
@@ -1458,16 +1458,15 @@ export function Catalog({
   const active = feature?.kind === 'session' ? feature : undefined
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
   const lead = hero && heroRow(rows)
-  const opens = tv ? openingTitle(rows, lastCard) : undefined
-  // Tonight's Sessão has the button the TV opens on, until she has been on a
-  // card.
-  const focusOn = takesFocus && (!active || lastCard) ? opens : undefined
-  const first = active && !lastCard ? undefined : opens
-  const isOpen = openCheck(rows, place.last, first)
-  // The page opens where she left it. The focus gets there before the page has a
-  // layout, and bringing the page to it would start from the top (#3963).
-  const [landing] = useState(tv && !!focusOn)
-  const landed = useSyncExternalStore(tv ? place.onStep : never, place.landed)
+  const landing = tv
+    ? homeLanding(rows, place, lastCard, takesFocus, !!active)
+    : undefined
+  const focusOn = landing?.focusOn
+  const isOpen = openCheck(rows, place.last, landing?.first)
+  const scrollsChildToFocus = useSyncExternalStore(
+    tv ? place.onStep : never,
+    () => landing?.scrollsChildToFocus() ?? true,
+  )
   const still = useStill()
   useEffect(() => {
     if (!tv) return
@@ -1498,7 +1497,9 @@ export function Catalog({
   const [from] = useState(() =>
     Math.max(
       0,
-      rows.findIndex(({ key }) => key === (opens?.row ?? lastCard?.row)),
+      rows.findIndex(
+        ({ key }) => key === (landing?.first?.row ?? lastCard?.row),
+      ),
     ),
   )
   const [trailers] = useState(() => trailerSwitch(trailerOf))
@@ -1594,7 +1595,7 @@ export function Catalog({
           // by Android's own scroll, which its animations turned off turn off.
           // An arrow ends it, and one held skips it (FinderHost.kt, #3957).
           snapToAlignment={tv ? 'item' : undefined}
-          scrollsChildToFocus={!landing || landed}
+          scrollsChildToFocus={scrollsChildToFocus}
           scrollAnimationDuration={SLIDE_MS}
           scrollAnimationEasing={SLIDE_CURVE}
           className="flex-1"
