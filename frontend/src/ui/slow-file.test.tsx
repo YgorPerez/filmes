@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
-import type { PlaybackOutcome } from '@filmes/finder/playback-outcome'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -27,7 +26,8 @@ const file = (
 
 let files: ReturnType<typeof file>[]
 let asked: Body[]
-let told: PlaybackOutcome[]
+/** What the server counts of the play. */
+let told: { client?: string; stages?: { slow?: number } }[]
 
 function wanted({ expectedFile, exactQuality, ...body }: Body) {
   const { requestedAudio: voice, failedFiles } = body
@@ -59,7 +59,7 @@ beforeEach(() => {
   told = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('desfecho')) {
-      told.push(JSON.parse(init!.body as string) as PlaybackOutcome)
+      told.push(JSON.parse(init!.body as string) as (typeof told)[number])
       return new Response(null, { status: 204 })
     }
     if (!url.endsWith('resolver'))

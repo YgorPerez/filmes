@@ -137,7 +137,7 @@ async function playing(held = 20, kind?: 'chromecast') {
     on,
     reel: () => reels[on()]!,
     viewing,
-    async runs(seconds: number) {
+    runs: async (seconds: number) => {
       for (let look = 0; look < seconds * 2; look++) {
         for (const reel of new Set(Object.values(reels))) reel.goes(true)
         await vi.advanceTimersByTimeAsync(500)
