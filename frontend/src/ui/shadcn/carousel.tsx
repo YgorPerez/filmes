@@ -49,7 +49,9 @@ function useEngine(wanted: boolean, giveUp: (dragless: boolean) => void) {
       loadEngine()
         .then(setLoaded)
         // The browser already told why in its console.
-        .catch(() => giveUp(true))
+        .catch(() => {
+          giveUp(true)
+        })
   }, [wanted, loaded, giveUp])
   return wanted && loaded
 }
