@@ -102,6 +102,7 @@ import {
   type PicturedReason,
   type Reason,
 } from '../evidence/reasons.ts'
+import { episodeCalendar } from './episode-names.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -1309,12 +1310,29 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead(
-    'filmPage',
-    request,
-    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
-    computeFilmPage(request),
-  )
+  Effect.gen(function* () {
+    const page = yield* cachedRead(
+      'filmPage',
+      request,
+      {
+        perViewer: true,
+        scope: { viewer: true, social: true, sessions: true },
+      },
+      computeFilmPage(request),
+    )
+    if (!page.seasons.length) return page
+    const dated = yield* episodeCalendar(
+      page.id,
+      page.seasons.map((s) => s.number),
+    )
+    return {
+      ...page,
+      seasons: page.seasons.map((season) => ({
+        ...season,
+        episodes: season.episodes.map(dated),
+      })),
+    }
+  })
 
 // The name page (#474): the films in the Catálogo of anyone a title's page names, one list per role, newest first.
 // Wikidata's roles and TMDB's credits together (#3819, ADR 0022): someone only TMDB knows has her page too, by TMDB's

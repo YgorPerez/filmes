@@ -623,7 +623,15 @@ export class Viewing {
     const { autoplay } = this._tastes
     const counts = autoplay && !episode.missing
     this._show({ at: 'next', episode, ...(counts && { seconds: COUNTDOWN }) })
-    if (counts) this._countdown = setInterval(() => this._count(), 1000)
+    if (!counts) return
+    this._countdown = setInterval(() => this._count(), 1000)
+    if (episode.airDate) return
+    // Nobody knew its day as this one opened (#4413): the count stops when
+    // the site by now says that it is still to air.
+    const mine = this._turn
+    void this._files!.waits().then((waits) => {
+      if (waits === episode.episode && mine === this._turn) this.cancel()
+    })
   }
   private _count() {
     const view = this._view

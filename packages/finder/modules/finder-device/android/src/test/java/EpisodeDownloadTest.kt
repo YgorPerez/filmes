@@ -597,6 +597,9 @@ class EpisodeDownloadTest {
     @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun futureDownloadWaitsForManualPlay() = playSeason(future = true)
+
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun backCancelsAndKeepsManualNext() = playSeason(cancel = true)
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
@@ -616,13 +619,14 @@ class EpisodeDownloadTest {
 
     private fun playSeason(lookup: Boolean = false, gap: Boolean = false, boundary: Boolean = false, downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
                            protectedSeason: Boolean = false, paired: Boolean = false,
-                           cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false) {
+                           cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false, future: Boolean = false) {
         OfflinePreferences.slots.clear()
         pair(token)
         if (!autoplay) device.rememberLocks(token, token, JSONObject(
             """{"profiles":[{"person":"bruno","playbackProfile":{"autoplay":false}},{"person":"iara"}]}"""))
         if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
         val first = JSONObject(season.toString())
+        if (future) first.getJSONArray("episodes").getJSONObject(1).put("airDate", "2999-01-01")
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
         val store = DownloadStore(app)
         if (gap || boundary) {
@@ -698,7 +702,7 @@ class EpisodeDownloadTest {
         }
         val now = buttons.single { it.text == "Reproduzir agora T2E2" }
         val stop = buttons.single { it.text == "Cancelar" }
-        assertEquals(autoplay, stop.isShown)
+        assertEquals(autoplay && !future, stop.isShown)
         val main = shadowOf(android.os.Looper.getMainLooper())
         fun key(code: Int) = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         if (cancel) assertTrue(key(KeyEvent.KEYCODE_BACK))
@@ -707,7 +711,7 @@ class EpisodeDownloadTest {
             assertTrue(key(KeyEvent.KEYCODE_MEDIA_NEXT))
         }
         main.idleFor(java.time.Duration.ofSeconds(10))
-        if (cancel || !autoplay) {
+        if (cancel || !autoplay || future) {
             assertFalse(stop.isShown)
             assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
             now.performClick()
