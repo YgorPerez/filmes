@@ -5,7 +5,7 @@ import {
   appearanceOf,
   subtitleHeight,
 } from '@filmes/finder/subtitle-appearance'
-import type { Casa, Code } from './site'
+import type { Casa, Code, NoCode } from './site'
 import type { Episode } from './sources'
 import type { Button, Shown } from './stage'
 
@@ -241,7 +241,7 @@ export function screens(root: HTMLElement) {
           codeText(code),
         ),
       ),
-    trouble: (why: 'busy' | 'offline') => show('trouble', panelText(why)),
+    trouble: (why: NoCode) => show('trouble', panelText(why)),
     /** The browser did not keep the cookie: it would pair for ever. */
     forgetful: () => show('trouble', panelText('forgetful')),
     waiting: ({ name }: Casa, state: ReceiverState) =>

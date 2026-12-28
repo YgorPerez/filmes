@@ -1,10 +1,10 @@
-import type { Code, TvSite } from './site'
+import type { Code, NoCode, TvSite } from './site'
 
 /** How the pairing shows, and how it waits. */
 export type PairingScreen = {
   code: (code: Code) => void
-  /** No code to show: too many asked from this network, or no answer. */
-  trouble: (why: 'busy' | 'offline') => void
+  /** No code to show. */
+  trouble: (why: NoCode) => void
 }
 
 /** One code on the screen, until it is confirmed or runs out (#4024). */

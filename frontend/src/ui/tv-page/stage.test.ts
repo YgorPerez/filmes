@@ -51,6 +51,8 @@ const ok = (body: unknown): Answer => ({ status: 200, body })
 function tv(
   given: {
     casa?: Partial<Casa>
+    /** The site could not say which Casa it is. */
+    noCasa?: string
     tastes?: Partial<Profile['playbackProfile']>
     site?: Record<string, (body: Body) => Answer | Promise<Answer>>
     opens?: (url: string) => string | undefined
@@ -135,7 +137,7 @@ function tv(
     receiver: machine,
     say: (frames) => void said.push(...frames),
     site: {
-      casa: async () => casa,
+      casa: async () => (given.noCasa ? { error: given.noCasa } : casa),
       unlock: async (_, pin) => (given.unlock ?? (() => 'opened'))(pin),
       lock,
       asking: async (action, body) => {
@@ -316,6 +318,21 @@ test("another profile's title waits for a yes on the TV, and then takes the plac
   expect(video).toMatchObject({ playing: true, position: 5000 })
   expect(last('viewing')?.attendees).toEqual(['caio'])
 })
+
+test.each([
+  [
+    'gateway_error',
+    'O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.',
+  ],
+  ['network_error', 'A conexão com o Finder caiu. Tente novamente.'],
+])(
+  'with no word on the Casa, the TV says whose failure it was: %s (#4671)',
+  async (noCasa, failure) => {
+    const { on, video } = await playing({ noCasa })
+    expect(on.shown()).toMatchObject({ failure })
+    expect(video.playing).toBe(false)
+  },
+)
 
 test('a title whose place cannot be saved stays on', async () => {
   let up = true

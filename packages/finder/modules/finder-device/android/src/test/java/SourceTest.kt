@@ -814,9 +814,24 @@ class SourceTest {
         assertTrue("Tentar novamente" in gateway)
         assertEquals(listOf("start", "retry"), phone.diagnostics().map { it.operation })
         assertNoCode(gateway)
-        assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
+        assertTrue(gateway.toString(), "O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente." in gateway)
         phone.finish()
     }
+
+    /** A reply is not a lost connection, and its status names no provider (#4671). */
+    private fun gatewayReply(status: Int, body: String) {
+        val texts = failedResolution { putExtra("status", status).putExtra("source", body) }
+        assertTrue(texts.toString(), "O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente." in texts)
+        assertTrue("Tentar novamente" in texts)
+        assertNoCode(texts)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun anHtmlGatewayPageIsAFailureOfTheService() = gatewayReply(502, "<html>private</html>")
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun anEmptyGatewayReplyIsAFailureOfTheService() = gatewayReply(503, "")
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aTimeoutSaysTheFinderTookTooLong() {

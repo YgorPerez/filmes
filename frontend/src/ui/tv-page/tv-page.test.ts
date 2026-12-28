@@ -17,7 +17,7 @@ import { newerThan } from '../../../test/newer-than'
 import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
-import type { Code } from './site'
+import type { Code, NoCode } from './site'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -172,7 +172,7 @@ const code: Code = {
 }
 /** One pairing against these answers, with what it showed and waited. */
 async function paired(
-  codes: (Code | 'busy' | 'offline')[],
+  codes: (Code | NoCode)[],
   answers: ('waiting' | 'confirmed' | 'expired')[],
 ) {
   const log: unknown[] = []
@@ -199,8 +199,20 @@ test('a code is shown until it is confirmed, or runs out', async () => {
 })
 
 test('with no code to show it says why, and asks again', async () => {
-  const { log } = await paired(['offline', 'busy', code], ['confirmed'])
-  expect(log).toEqual(['offline', 5000, 'busy', 60_000, 'ABCDEFGH', 5000])
+  const { log } = await paired(
+    ['offline', 'service', 'busy', code],
+    ['confirmed'],
+  )
+  expect(log).toEqual([
+    'offline',
+    5e3,
+    'service',
+    5e3,
+    'busy',
+    6e4,
+    'ABCDEFGH',
+    5e3,
+  ])
 })
 
 test('the page loads on a browser from before `Intl.DisplayNames` and `AbortSignal.any`', async () => {

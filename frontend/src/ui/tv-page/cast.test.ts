@@ -84,12 +84,22 @@ function castRequests(more: Answers) {
     ...defaults,
     ...more,
   }
-  const request = async (url: unknown, { headers, body }: RequestInit = {}) => {
+  const request = async (
+    url: unknown,
+    { headers, body, signal }: RequestInit = {},
+  ) => {
     expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
-    const answer = (await answers[action]?.(said)) ?? 403
+    const stopped = new Promise<never>((_, fail) =>
+      signal?.addEventListener('abort', () =>
+        fail(new DOMException('', 'AbortError')),
+      ),
+    )
+    const answer =
+      (await Promise.race([answers[action]?.(said), stopped])) ?? 403
+    if (answer instanceof Response) return answer
     if (typeof answer !== 'number') return Response.json(answer)
     const refusal: Record<number, string> = {
       404: 'no_source',
@@ -1613,6 +1623,190 @@ test('the site hears which title did not open, and why, and sends it again (#417
   expect(remoteNow(link.state().screen, link.state().frame).failed).toBe(
     undefined,
   )
+})
+
+const SERVICE =
+  'O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.'
+const page = (status: number, headers = {}) =>
+  new Response('<html>private</html>', { status, headers })
+const lost = (): never => {
+  throw new TypeError('Failed to fetch')
+}
+
+/** A title sent from the site, with what the TV and the remote say of it. */
+async function sentTo(resolver: Answers['resolver']) {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const receiver = chromecast({ resolver })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    receiver.cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  return {
+    ...receiver,
+    link,
+    remote: () => remoteNow(link.state().screen, link.state().frame).failed,
+    failures: () =>
+      receiver.shows.flatMap((shown) =>
+        typeof shown === 'object' && shown.failure ? [shown.failure] : [],
+      ),
+  }
+}
+
+test.each([
+  ['an HTML 502', () => page(502), SERVICE],
+  ['an empty 502', () => new Response(null, { status: 502 }), SERVICE],
+  ['an empty 503', () => new Response(null, { status: 503 }), SERVICE],
+  ['an empty 504', () => new Response(null, { status: 504 }), SERVICE],
+  [
+    'a 502 cut short',
+    () =>
+      new Response(
+        new ReadableStream({ start: (cut) => cut.error(new TypeError('cut')) }),
+        { status: 502 },
+      ),
+    SERVICE,
+  ],
+  [
+    'a success cut short',
+    () =>
+      new Response(
+        new ReadableStream({ start: (cut) => cut.error(new TypeError('cut')) }),
+      ),
+    'A conexão com o Finder caiu. Tente novamente.',
+  ],
+  [
+    'a reason of the gateway itself',
+    () => Response.json({ error: 'Bad Gateway' }, { status: 502 }),
+    SERVICE,
+  ],
+  [
+    'an error of another shape',
+    () => Response.json({ error: { code: 502 } }, { status: 502 }),
+    SERVICE,
+  ],
+  [
+    'a header that names no provider',
+    () => page(502, { 'X-Finder-Error': 'file_restricted' }),
+    SERVICE,
+  ],
+  [
+    'a provider named beside a replaced body',
+    () => page(502, { 'X-Finder-Error': 'provider_unavailable' }),
+    'O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
+  ],
+  [
+    'a structured refusal',
+    () => 451,
+    'O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.',
+  ],
+  [
+    'an unreadable success',
+    () => page(200),
+    'O Finder respondeu com um erro inesperado. Tente novamente; se continuar, atualize o app ou a página.',
+  ],
+  ['no reply', lost, 'A conexão com o Finder caiu. Tente novamente.'],
+])(
+  'the TV and the remote say why after %s (#4671)',
+  async (_, resolver, why) => {
+    const { failures, remote, on } = await sentTo(resolver)
+    expect(failures().at(-1)).toBe(why)
+    expect(remote()).toMatchObject({ film: title.film, why })
+    expect(JSON.stringify(on.said)).not.toContain('private')
+  },
+)
+
+const LATE =
+  'O Finder demorou demais para responder. Confira a conexão e tente novamente.'
+const never = () => new Promise<never>(() => undefined)
+
+test('a search past its limit says that the Finder took too long, on the TV and the remote (#4671)', async () => {
+  const { failures, remote } = await sentTo(never)
+  await vi.advanceTimersByTimeAsync(89_999)
+  expect(failures()).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(failures().at(-1)).toBe(LATE)
+  expect(remote()).toMatchObject({ film: title.film, why: LATE })
+})
+
+test('a search cancelled before its limit shows no error, then or later (#4671)', async () => {
+  const { link, failures, remote, shows } = await sentTo(never)
+  await vi.advanceTimersByTimeAsync(60_000)
+  link.send({ type: 'key', key: 'back', action: 'down' })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(failures()).toEqual([])
+  expect(remote()).toBeUndefined()
+  expect(shows.at(-1)).toBe('waiting')
+})
+
+test('a pick that meets a gateway page keeps the film, and tells only the status (#4671)', async () => {
+  const { on, last, video, of } = chromecast({
+    resolver: (body) => (body.manual ? page(502) : listed(body)),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 1, pick: SERVICE })
+  expect(video).toMatchObject({
+    url: 'https://private.example/0',
+    playing: true,
+  })
+  expect(of('desfecho').filter((body) => body.trouble)).toEqual([
+    { trouble: 'source', status: 502 },
+  ])
+})
+
+test('a title cancelled before a gateway page arrives shows no error (#4671)', async () => {
+  const late = Promise.withResolvers<Response>()
+  const { link, failures, remote, shows } = await sentTo(() => late.promise)
+  link.send({ type: 'key', key: 'back', action: 'down' })
+  await settle()
+  late.resolve(page(502))
+  await settle()
+  expect(failures()).toEqual([])
+  expect(remote()).toBeUndefined()
+  expect(shows.at(-1)).toBe('waiting')
+})
+
+test('unreadable replies around the film do not stop it (#4671)', async () => {
+  const { on, last, video } = chromecast({
+    legendas: () => page(200),
+    desfecho: () => page(502),
+  })
+  on.hears(title)
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(last('state')).not.toHaveProperty('subtitles')
+})
+
+test('an unreadable grant is declined, and the next title still plays (#4671)', async () => {
+  let there = false
+  const grant = castRequests({}).request
+  const { on, last, video } = chromecast({
+    receber: async () =>
+      there
+        ? ((await (
+            await grant('/api/tv/receber', {
+              headers: { 'x-finder-device': 'chromecast' },
+              body: '{}',
+            })
+          ).json()) as object)
+        : page(200),
+  })
+  on.hears(title)
+  await settle()
+  expect(last('title')).toMatchObject({ answer: 'declined' })
+  there = true
+  on.hears(title)
+  await settle()
+  expect(video.playing).toBe(true)
 })
 
 test('a source cannot switch to another file under the same number', async () => {

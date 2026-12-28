@@ -9,6 +9,7 @@ import {
   OTHER_LANGUAGE,
   stallWatch,
   httpFailure,
+  unnamedFailure,
   RESOLVER_TIMEOUT_MS,
   POSITION_FAILURE,
   RECOVERY_LABELS,
@@ -164,6 +165,14 @@ void test('A failure with no answer still has its kind', () => {
   assert.equal(resolverRecovery('network_timeout').kind, 'network')
   assert.equal(httpFailure(502), 'gateway_error')
   assert.equal(httpFailure(405), 'http_error')
+})
+
+void test('Only the header of a 502 names a provider, never its status (#4671)', () => {
+  assert.equal(unnamedFailure(502, 'addon_throttled'), 'addon_throttled')
+  assert.equal(unnamedFailure(502), 'gateway_error')
+  assert.equal(unnamedFailure(502, 'file_restricted'), 'gateway_error')
+  assert.equal(unnamedFailure(503, 'provider_unavailable'), 'gateway_error')
+  assert.equal(unnamedFailure(451, null), 'file_restricted')
 })
 
 void test('A Casa without playback says who can free it, and no code (#3373)', () => {

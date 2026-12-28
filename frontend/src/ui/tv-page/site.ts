@@ -1,3 +1,4 @@
+import { unnamedFailure } from '@filmes/finder/playback-recovery'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
 
 // What the page of a TV's browser asks the site (#4024). Each request says it
@@ -18,6 +19,9 @@ export type Code = {
   expiresIn: number
   interval: number
 }
+/** Too many asked from this network, no reply, none in time, or one that is a
+ * failure of the service. */
+export type NoCode = 'busy' | 'offline' | 'late' | 'service'
 /** Whoever a title plays as. */
 export type Profile = {
   person: string
@@ -33,7 +37,17 @@ export type Casa = {
   playbackTerms?: { pending: string[] }
   profiles: Profile[]
 }
-export type Answer = { status: number; body: unknown } | null
+/** `body`: null when the reply had none, or one that is not of the site, as the
+ * page a gateway puts in its place. `named`: the reason in its header, which a
+ * gateway leaves. `status`: 0 when the time for it ran out.
+ * Null when no reply came. */
+export type Answer = {
+  status: number
+  body: unknown
+  named?: string | null
+} | null
+/** Why there is no Casa to show, as the resolver's word for it. */
+export type NoCasa = { error: string }
 /** What the player asks, by the last segment of its address. */
 export type Asking = (
   action:
@@ -76,6 +90,35 @@ function unlocked(answer: Answer): Unlocked {
   }
 }
 
+/** What a reply says; null when it is not the site's. */
+function read(said: string): unknown {
+  try {
+    const body: unknown = JSON.parse(said)
+    return typeof body === 'object' ? body : null
+  } catch {
+    // The status of the reply is the reason, and whoever asked has it.
+    return null
+  }
+}
+/** Whether it is what was asked for, with something in it to read. */
+export const isRead = (
+  answer: Answer,
+): answer is { status: 200; body: object } =>
+  answer?.status === 200 && Boolean(answer.body)
+/** Why a reply that is not of use is not. */
+export function failureOf(answer: Answer) {
+  if (!answer) return 'network_error'
+  return answer.status === 0
+    ? 'network_timeout'
+    : unnamedFailure(answer.status, answer.named)
+}
+/** The same for the screens there are before a title. */
+export function troubleOf(error: string): NoCode {
+  if (error === 'network_error') return 'offline'
+  if (error === 'network_timeout') return 'late'
+  return 'service'
+}
+
 type Request = typeof fetch
 const pageFetch: Request = (...asked) => fetch(...asked)
 
@@ -92,29 +135,38 @@ export function asker(device: string, request: Request = pageFetch) {
       'x-finder-device': device,
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
-    const late = new AbortController()
-    const abort = () => late.abort()
+    const stop = new AbortController()
+    let late = false
+    const abort = () => stop.abort()
     cancel?.signal.addEventListener('abort', abort)
-    const timer = setTimeout(abort, wait)
+    const timer = setTimeout(() => {
+      late = true
+      abort()
+    }, wait)
     try {
       const answer = await request('/api/tv/' + action, {
         method: 'POST',
         credentials: 'same-origin',
         headers,
         body: JSON.stringify(body),
-        signal: late.signal,
+        signal: stop.signal,
         // The last place is said as the TV goes off.
         keepalive: action === 'posicao',
       })
-      const said = await answer.text()
+      const said = await answer.text().catch((error: unknown) => {
+        if (answer.ok || cancel?.signal.aborted) throw error
+        // A refusal that was cut short still has its status.
+        return ''
+      })
       return {
         status: answer.status,
-        body: said ? (JSON.parse(said) as unknown) : null,
+        body: read(said),
+        named: answer.headers.get('X-Finder-Error'),
       }
     } catch (error) {
-      // The screen says there is no connection, and it is asked again.
+      // The screen says that no reply came, or none in time.
       console.warn('TV page:', action, (error as Error).name)
-      return null
+      return late ? { status: 0, body: null } : null
     } finally {
       cancel?.signal.removeEventListener('abort', abort)
       clearTimeout(timer)
@@ -134,19 +186,19 @@ export function tvSite(request?: Request) {
   const ask = asker('web-tv', request)
   return {
     asking: askingBy(ask),
-    /** The Casa of this TV; `out` when it is in none, and null when the site
-     * could not say. */
-    async casa(): Promise<Casa | 'out' | null> {
+    /** The Casa of this TV; `out` when it is in none, or why the site could
+     * not say. */
+    async casa(): Promise<Casa | 'out' | NoCasa> {
       const answer = await ask('perfis')
-      if (answer?.status === 200) return answer.body as Casa
+      if (isRead(answer)) return answer.body as Casa
       if (answer?.status === 401 || answer?.status === 410) return 'out'
-      return null
+      return { error: failureOf(answer) }
     },
     /** A new code to show, or why there is none. */
-    async code(): Promise<Code | 'busy' | 'offline'> {
+    async code(): Promise<Code | NoCode> {
       const answer = await ask('codigo')
-      if (answer?.status === 200) return answer.body as Code
-      return answer?.status === 429 ? 'busy' : 'offline'
+      if (isRead(answer)) return answer.body as Code
+      return answer?.status === 429 ? 'busy' : troubleOf(failureOf(answer))
     },
     /** What became of the code. Once `confirmed`, the browser has the TV's
      * cookie. */
