@@ -20,7 +20,7 @@ const playing = { playing: true, position: 0, duration: 0, buffering: false }
 /** The words on the screen, by block, with these on. */
 function drawn(shown: Partial<Shown>) {
   const root = document.getElementById('tv')!
-  screens(root, 'finder.example').stage({
+  screens(root).stage({
     bar: false,
     buttons: [],
     at: 0,
@@ -29,6 +29,19 @@ function drawn(shown: Partial<Shown>) {
   })
   return Array.from(root.children, (each) => each.textContent)
 }
+
+test('a static panel can be shown again after the screen changes', () => {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<template id="offline"><h1>Offline</h1><p>Retry</p></template>',
+  )
+  const root = document.getElementById('tv')!
+  const show = screens(root)
+  show.trouble('offline')
+  show.trouble('offline')
+  expect(root.querySelector('h1')?.textContent).toBe('Offline')
+  expect(root.querySelector('p')?.textContent).toBe('Retry')
+})
 
 test('each view says what is going on', () => {
   expect(drawn({ view: { at: 'loading', tried: 0, playing } })).toEqual([
