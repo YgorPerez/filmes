@@ -8,10 +8,14 @@ import type { KeyName, Step } from './tv-screen.ts'
 const APP = 'cloud.temestudo.finder.debug'
 const ACTIVITY = `${APP}/cloud.temestudo.finder.MainActivity`
 
+/** What the app holds in memory, into the run's log. */
+const MEMORY = `dumpsys meminfo ${APP} | grep -E "TOTAL:|Native Heap:|Graphics:"`
+
 /** From a stopped app to Início with the first card focused. Fire OS can
  * pause the app right after a launch from adb; the quick menu over it and a
  * second start bring it back (#4409). Not measured. */
 const toPicker: Step[] = [
+  { shell: 'input keyevent WAKEUP', pause: 1500 },
   { shell: `am force-stop ${APP}`, pause: 1500 },
   { shell: `am start -n ${ACTIVITY}`, pause: 7000 },
   { shell: 'input keyevent --longpress HOME', pause: 2000 },
@@ -30,6 +34,7 @@ const taps = (kind: string, key: KeyName, count: number, more = {}) =>
   Array.from({ length: count }, () => ({ kind, key, ...more }))
 
 const launchCycle: Step[] = [
+  { shell: 'input keyevent WAKEUP', pause: 500 },
   { shell: `am force-stop ${APP}`, pause: 2000 },
   { kind: 'cold', exec: `am start -n ${ACTIVITY}`, window: 9000 },
   { kind: 'first-picker', key: 'right' },
@@ -41,16 +46,30 @@ const launchCycle: Step[] = [
     response: 'home',
     ready: 'home',
   },
-  { kind: 'first-home', key: 'left', response: 'rail', ready: 'rail' },
-  { setup: ['right', 'home'], pause: 4000 },
+  {
+    kind: 'first-home',
+    key: 'left',
+    window: 3000,
+    response: 'rail',
+    ready: 'rail',
+  },
+  { setup: ['right'], pause: 1500 },
+  // The launcher takes HOME from the shell, not from the key presser.
+  { shell: 'input keyevent HOME', pause: 8000 },
   {
     kind: 'warm',
     exec: `am start -n ${ACTIVITY}`,
-    window: 4000,
+    window: 8000,
     response: 'home',
     ready: 'home',
   },
-  { kind: 'first-warm', key: 'left', response: 'rail', ready: 'rail' },
+  {
+    kind: 'first-warm',
+    key: 'left',
+    window: 3000,
+    response: 'rail',
+    ready: 'rail',
+  },
   { setup: ['right'], pause: 1500 },
 ]
 
@@ -81,7 +100,7 @@ const titleOpen = (kind: string): Step[] => [
 ]
 
 export const ROUTES: Record<string, Step[]> = {
-  launch: [...launchCycle, ...launchCycle, ...launchCycle],
+  launch: [...launchCycle, ...launchCycle],
   menu: [
     ...toHome,
     { kind: 'open-menu', key: 'left', ...rail },
@@ -137,7 +156,21 @@ export const ROUTES: Record<string, Step[]> = {
     { kind: 'open-title', key: 'select', ...page },
     { kind: 'back', key: 'back', ...page },
   ],
-  title: [
+  'search-rapid': [
+    ...toPage(4),
+    // A B C, C D E, E D C and C B A, the keys 150 ms apart: the results that
+    // stay must be those of the whole query.
+    ...(['right', 'right', 'left', 'left'] as const).map((side) => ({
+      kind: 'rapid-type',
+      keys: ['select', side, 'select', side, 'select'] as KeyName[],
+      response: 'query',
+      ready: 'results',
+      window: 5000,
+    })),
+  ],
+  // OK over the stars would change a rating: each route goes past them to the
+  // open section, whose right arrow comes back to the tabs, before any OK.
+  'title-film': [
     ...toPage(1),
     ...titleOpen('open-film'),
     { setup: ['right'] },
@@ -145,31 +178,42 @@ export const ROUTES: Record<string, Step[]> = {
     { setup: ['left'] },
     { kind: 'open-film', key: 'select', ...page },
     ...taps('button-move', 'down', 3),
-    ...taps('tab', 'right', 1, { window: 2500 }),
-    ...taps('tab', 'left', 1, { window: 2500 }),
-    ...taps('tab', 'right', 1, { window: 2500 }),
-    ...taps('tab', 'left', 1, { window: 2500 }),
-    { kind: 'tab-reversal', keys: ['right', 'left'], window: 2500 },
-    { kind: 'tab-reversal', keys: ['right', 'left'], window: 2500 },
+    { kind: 'button-move', key: 'right' },
+    ...['right', 'right', 'left', 'left'].flatMap((key): Step[] => [
+      { kind: 'tab-focus', key: key as KeyName, window: 2500 },
+      { kind: 'tab-open', key: 'select', window: 3500 },
+    ]),
+    { kind: 'tab-reversal', keys: ['right', 'right', 'left'], window: 2500 },
     { kind: 'back', key: 'back', ...page },
+  ],
+  'title-series': [
+    ...toPage(1),
     { setup: ['right', 'right', 'right'] },
     { kind: 'open-series', key: 'select', ...page },
+    { kind: 'back', key: 'back', ...page },
+    { kind: 'open-series', key: 'select', ...page },
+    { kind: 'back', key: 'back', ...page },
+    { kind: 'open-series', key: 'select', ...page },
     ...taps('button-move', 'down', 4),
-    ...taps('tab', 'right', 2, { window: 2500 }),
-    ...taps('tab', 'left', 2, { window: 2500 }),
     { kind: 'back', key: 'back', ...page },
   ],
   lists: [
     ...toPage(1),
-    ...taps('scroll-down', 'down', 10, { window: 1500 }),
+    { shell: MEMORY, pause: 500 },
+    // Five rows, the fifth arrow on Mais resultados, and back to the first.
+    ...taps('scroll-down', 'down', 5),
+    ...taps('scroll-up', 'up', 5),
     ...taps('grid-move', 'right', 3),
     ...taps('grid-move', 'left', 3),
-    { kind: 'rapid', keys: ['down', 'down', 'down'] },
+    { kind: 'rapid', keys: ['down', 'down', 'down'], window: 2500 },
+    { kind: 'open-title', key: 'select', ...page },
+    { kind: 'return', key: 'back', ...page },
+    { kind: 'rapid', keys: ['up', 'up', 'up'], window: 2500 },
     { kind: 'hold-down', hold: 'down', ms: 3000, window: 2500 },
-    { kind: 'return', key: 'select', ...page },
-    { kind: 'back', key: 'back', ...page },
-    ...taps('scroll-up', 'up', 10, { window: 1500 }),
+    { kind: 'more', key: 'select', ...page },
+    { kind: 'hold-down', hold: 'down', ms: 3000, window: 2500 },
     { kind: 'hold-up', hold: 'up', ms: 3000, window: 2500 },
+    { shell: MEMORY, pause: 500 },
   ],
   settings: [
     ...toPage(5),
@@ -189,27 +233,38 @@ export const ROUTES: Record<string, Step[]> = {
     { kind: 'choose', key: 'select', window: 2500 },
     { kind: 'back', key: 'back', ...page },
     { kind: 'open-setting', key: 'select', ...page },
-    { setup: ['down', 'down', 'down', 'down'], pause: 900 },
+    { setup: ['down', 'down', 'down'], pause: 900 },
     { kind: 'choose', key: 'select', window: 2500 },
   ],
+  // Only the profile in use is entered: the others are people's own.
   profile: [
     ...toPicker,
-    ...Array.from({ length: 2 }, (): Step[] => [
-      ...taps('picker-move', 'right', 3),
-      ...taps('picker-move', 'left', 3),
-    ]).flat(),
+    ...taps('picker-move', 'right', 3),
+    ...taps('picker-move', 'left', 3),
+    { kind: 'picker-rapid', keys: ['right', 'right', 'left'] },
+    { setup: ['left'] },
+    {
+      kind: 'enter-profile',
+      key: 'select',
+      window: 9000,
+      response: 'home',
+      ready: 'home',
+    },
+    { kind: 'open-menu', key: 'left', window: 3000, ...rail },
+    { kind: 'menu-step', key: 'up', ...rail },
     ...Array.from({ length: 3 }, (): Step[] => [
-      {
-        kind: 'enter-profile',
-        key: 'select',
-        window: 9000,
-        response: 'home',
-        ready: 'home',
-      },
-      { kind: 'open-menu', key: 'left', ...rail },
-      { kind: 'menu-step', key: 'up', ...rail },
-      { kind: 'switch', key: 'select', window: 3500 },
+      { kind: 'switcher', key: 'select', window: 2500 },
+      ...taps('switcher-move', 'right', 2),
+      ...taps('switcher-move', 'left', 2),
+      { kind: 'keep-profile', key: 'select', window: 2500 },
     ]).flat(),
+    { setup: Array<KeyName>(6).fill('down'), pause: 700 },
+    { kind: 'open-you', key: 'select', ...page },
+    { setup: Array<KeyName>(8).fill('down'), pause: 900 },
+    { kind: 'open-settings', key: 'select', ...page },
+    { setup: ['down', 'down'], pause: 900 },
+    { kind: 'open-account', key: 'select', ...page },
+    { kind: 'back', key: 'back', ...page },
   ],
   sessions: [
     ...toPage(3),

@@ -44,6 +44,14 @@ void test('a key whose screen ends as it began is a response that never came', (
   assert.deepEqual(judgeScreen(1000, looks), { verdict: 'unchanged' })
 })
 
+void test('a letter typed over results that stay the same is still answered', () => {
+  // The results (`end`) never change; the query (`response`) does.
+  const looks = [look(983, 0, 0, 20), look(1000, 0, 0, 20), look(1017, 0, 0, 0)]
+  const trial = judgeScreen(990, looks)
+  assert.equal(trial.verdict, 'answered')
+  assert.deepEqual(trial.response, { presented: 1015, composed: 1017 })
+})
+
 void test('a screen that leaves the end again has not settled until it comes back', () => {
   // A delayed answer replaces the page for a moment: the last return counts.
   const looks = [

@@ -44,7 +44,8 @@ export function judgeScreen(
   last = key,
 ): ScreenTrial {
   const before = looks.filter((each) => each.at < key).at(-1)
-  if (before && before.end <= SAME) return { verdict: 'unchanged' }
+  if (before && before.end <= SAME && before.response <= SAME)
+    return { verdict: 'unchanged' }
   const after = looks.filter((each) => each.at >= key)
   const rested = after.filter((each) => each.at >= last)
   const away = rested.map((each) => each.response > SAME).lastIndexOf(true)
