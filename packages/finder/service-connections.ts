@@ -112,6 +112,8 @@ export interface TvServiceView {
   readonly connected: boolean
   readonly syncing: boolean
   readonly code: boolean
+  /** When her access ends, if that is soon: she connects again. */
+  readonly endsAt?: number | null
 }
 
 export interface TvServices {

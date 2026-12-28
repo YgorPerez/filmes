@@ -62,10 +62,15 @@ const vera = {
   admin: false,
 }
 
-async function phone(fixture: Fixture) {
+const ANILIST = {
+  FILMES_ANILIST_CLIENT_ID: 'ani-app',
+  FILMES_ANILIST_CLIENT_SECRET: 'ani-secret',
+}
+
+async function phone(fixture: Fixture, env?: Record<string, string>) {
   const { appOver, withRequestScope, personalRequest, appEngine, tvOrigin } =
     await freshApp()
-  const app = await appOver(fixture)
+  const app = await appOver(fixture, env)
   await withRequestScope(app.signed)
   const tokens = new Map([['vera', vera]])
   const ask = (action: string, body?: object, token = 'vera') =>
@@ -132,6 +137,44 @@ test('the phone has the services the server offers, and how each one connects', 
   await connect()
   expect(await one('simkl')).toMatchObject({ connected: true, login: 'page' })
   expect((await ask('servicos', undefined, 'other')).status).toBe(401)
+})
+
+test('an access that ends soon is said on the phone and on the TV, which name nothing else of it (#4198)', async () => {
+  const { one, aniList, connectAniList, signed } = await phone(
+    useFixture(),
+    ANILIST,
+  )
+  const { tvServices } = await import('./finder-services')
+  const onTv = async () =>
+    (await tvServices(vera)).services.find(
+      ({ service }) => service === 'anilist',
+    )
+  expect(await one('anilist')).toMatchObject({
+    connected: false,
+    login: 'page',
+    endsSoon: false,
+  })
+  await signed()
+  await connectAniList()
+  expect(await one('anilist')).toMatchObject({
+    connected: true,
+    endsAt: expect.any(Number),
+    endsSoon: false,
+  })
+  expect(await onTv()).toEqual({
+    service: 'anilist',
+    way: 'both',
+    connected: true,
+    syncing: expect.any(Boolean),
+    code: false,
+    endsAt: null,
+  })
+  // She connects over the one she has.
+  aniList.answer = { access_token: aniList.token, expires_in: 20 * 86_400 }
+  await connectAniList()
+  const soon = await one('anilist')
+  expect(soon).toMatchObject({ connected: true, endsSoon: true })
+  expect(await onTv()).toMatchObject({ connected: true, endsAt: soon!.endsAt })
 })
 
 test('she connects Kitsu on the phone, and nothing answers with what she typed', async () => {

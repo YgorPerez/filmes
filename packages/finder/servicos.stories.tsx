@@ -279,6 +279,41 @@ export const PhoneFailed = onPhone([{ ...SIMKL, failed: true }])
 export const PhoneWaits = onPhone([{ ...SIMKL, waitUntil: LATER }])
 export const PhoneSlow = onPhone([{ ...SIMKL, waitUntil: LATER, slow: true }])
 export const PhoneEnds = onPhone([{ ...SIMKL, endsAt: LATER, counted: 2 }])
+const ANILIST: AppServiceView = {
+  ...SIMKL,
+  service: 'anilist',
+  titles: 214,
+  own: 0,
+  endsAt: Date.UTC(2027, 10, 20, 21, 30),
+}
+/** AniList's access is not renewed, and it cannot say all that the Finder
+ * does: she reads both, and what an undo left there. */
+export const PhoneAniList = onPhone([
+  { ...ANILIST, undo: { ...UNDO, stayed: 4 } },
+])
+/** What her yes to AniList is to. */
+export const PhoneConsentAniList = {
+  ...onPhone([{ ...NONE, service: 'anilist' }]),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.connect('AniList')),
+    )
+    await canvas.findByText('O Finder envia ao seu AniList')
+  },
+}
+/** Its last 30 days: she connects again over the one that still works. */
+export const PhoneEndsSoon = {
+  ...onPhone([{ ...ANILIST, endsAt: LATER, endsSoon: true }]),
+  play: async ({ canvas, userEvent }: Play) => {
+    await canvas.findByText(/^A autorização do AniList acaba em/)
+    await canvas.findByText(SERVICES_WORDS.now.both)
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.again('AniList')),
+    )
+    await canvas.findByText('O Finder lê do seu AniList')
+    await canvas.findByText(APP_SERVICES_WORDS.page.after('AniList'))
+  },
+}
 export const PhoneUndoing = onPhone([
   { ...SIMKL, undo: { ...UNDO, running: true } },
 ])
@@ -565,6 +600,45 @@ export const TVLateCovered = late(async () => {
   seen('visible')
 })
 export const TVList = onTv({ at: 'list', page: ON_TV })
+/** AniList, which gives no code: hers to connect, and hers to connect again. */
+export const TVAniList = onTv({
+  at: 'list',
+  page: {
+    child: false,
+    services: [
+      {
+        service: 'anilist',
+        way: 'both',
+        connected: false,
+        syncing: false,
+        code: false,
+      },
+    ],
+  },
+})
+export const TVEndsSoon = {
+  ...onTv({
+    at: 'list',
+    page: {
+      child: false,
+      services: [
+        {
+          service: 'anilist',
+          way: 'both',
+          connected: true,
+          syncing: false,
+          code: false,
+          endsAt: LATER,
+        },
+      ],
+    },
+  }),
+  play: async ({ canvas, userEvent }: Play) => {
+    await canvas.findByText(/^A autorização do AniList acaba em/)
+    await userEvent.click(await canvas.findByText(TV_WORDS.onPhone))
+    await canvas.findByText(TV_WORDS.onPhoneLead('AniList'))
+  },
+}
 export const TVConsent = onTv({ at: 'consent', service: 'simkl', page: ON_TV })
 export const TVCode = {
   ...onTv({ at: 'consent', service: 'simkl', page: ON_TV }),

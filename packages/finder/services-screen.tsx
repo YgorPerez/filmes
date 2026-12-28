@@ -5,7 +5,7 @@ import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppState, View } from 'react-native'
 import { Choice, Credential } from './access'
-import { shortDate } from './dates'
+import { shortDateTime as at } from './dates'
 import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import type { PersonalClient } from './personal'
@@ -24,6 +24,7 @@ import {
   type AppServiceError,
   type AppServices,
   type AppServiceView,
+  type Consent,
   type ServiceAct,
   type ServiceNotice,
   type WaitingView,
@@ -34,14 +35,6 @@ import { Text } from './ui/text'
 /** How often the page looks again while something of hers goes on, as the
  * site's. */
 const AGAIN_MS = 4000
-
-const two = (n: number) => String(n).padStart(2, '0')
-/** "28 dez 2026, 14:05", on the phone's clock. */
-const at = (ms: number) => {
-  const when = new Date(ms)
-  const day = `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`
-  return `${shortDate(day)}, ${two(when.getHours())}:${two(when.getMinutes())}`
-}
 
 export type ServicesAccount = Pick<
   PersonalClient,
@@ -250,6 +243,14 @@ function Panel({
   const { service, way, connected, remains, waiting, undo } = view
   const name = SERVICE_NAMES[service]
   const act = (step: ServiceAct) => void run(service, step)
+  const connecting = {
+    view,
+    busy,
+    run,
+    front,
+    links,
+    refused: said && 'error' in said && said.form ? said.error : undefined,
+  }
   return (
     <View className="gap-3 rounded-md border border-line bg-raised p-3">
       <View className="flex-row items-center gap-3">
@@ -272,7 +273,9 @@ function Panel({
           <Told>{COPY.notices[said.notice]}</Told>
         )}
       {connected && !child && way !== 'file' && (
-        <Connected view={view} way={way} busy={busy} act={act} />
+        <Connected view={view} way={way} busy={busy} act={act}>
+          <Connect {...connecting} label={COPY.again(name)} />
+        </Connected>
       )}
       {remains && (
         <>
@@ -288,16 +291,7 @@ function Panel({
       {!connected && !child && isConnectable(service) && way !== 'file' && (
         <>
           <Text className="text-body-m">{COPY.offer(service)}</Text>
-          <Connect
-            view={view}
-            busy={busy}
-            run={run}
-            front={front}
-            links={links}
-            refused={
-              said && 'error' in said && said.form ? said.error : undefined
-            }
-          />
+          <Connect {...connecting} label={COPY.connect(name)} />
         </>
       )}
       {way !== 'both' && !child && (
@@ -310,6 +304,7 @@ function Panel({
         <Leave
           view={view}
           busy={busy}
+          child={child}
           leave={() => act({ action: 'desconectar' })}
         />
       )}
@@ -319,26 +314,32 @@ function Panel({
 
 function Leave({
   view: { service, undo },
+  child,
   busy,
   leave,
 }: {
   view: AppServiceView
+  child: boolean
   busy: boolean
   leave: () => void
 }) {
   const name = SERVICE_NAMES[service]
+  const consent: Consent | null = isConnectable(service)
+    ? CONSENTS[service]
+    : null
   return (
     <View className="gap-2">
       {undo && undo.changes > 0 && (
         <Text className="text-body-m">{COPY.undoEnds(name)}</Text>
       )}
+      {consent?.differs && !child && (
+        <Text className="text-caption text-fg-2">{consent.differs}</Text>
+      )}
       <Choice disabled={busy} onPress={leave}>
         <Text>{COPY.disconnect(name)}</Text>
       </Choice>
-      {isConnectable(service) && (
-        <Text className="text-caption text-fg-2">
-          {CONSENTS[service].leaving}
-        </Text>
+      {consent && (
+        <Text className="text-caption text-fg-2">{consent.leaving}</Text>
       )}
     </View>
   )
@@ -349,14 +350,17 @@ function Connected({
   way,
   busy,
   act,
+  children,
 }: {
   view: AppServiceView
   way: 'both' | 'write'
   busy: boolean
   act: (step: ServiceAct) => void
+  /** The way to connect again, over the access that ends soon. */
+  children: ReactNode
 }) {
   const { service, titles, own, counted, syncing, syncedAt, failed } = view
-  const { waitUntil, slow, endsAt, stopped, undo } = view
+  const { waitUntil, slow, endsAt, endsSoon, stopped, undo } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
@@ -381,8 +385,14 @@ function Connected({
       {stopped && (
         <Stopped name={name} stopped={stopped} busy={busy} act={act} />
       )}
-      {endsAt !== null && (
+      {endsAt !== null && !endsSoon && (
         <Text className={quiet}>{COPY.endsAt(name, at(endsAt))}</Text>
+      )}
+      {endsAt !== null && endsSoon && isConnectable(service) && (
+        <>
+          <Told alert>{COPY.endsSoon(name, at(endsAt))}</Told>
+          {children}
+        </>
       )}
       {waitUntil !== null && (
         <Told>{(slow ? COPY.slow : COPY.wait)(name, at(waitUntil))}</Told>
@@ -549,6 +559,7 @@ function OpensSite({
 /** What is read, kept and sent, folded, and the way to connect. */
 function Connect({
   view: { service, login },
+  label,
   busy,
   run,
   front,
@@ -556,6 +567,7 @@ function Connect({
   refused,
 }: {
   view: AppServiceView
+  label: string
   busy: boolean
   run: Run
   front: boolean
@@ -567,11 +579,7 @@ function Connect({
   const name = SERVICE_NAMES[service]
   return (
     <>
-      <ListRow
-        title={COPY.connect(name)}
-        expanded={open}
-        onPress={() => setOpen(!open)}
-      />
+      <ListRow title={label} expanded={open} onPress={() => setOpen(!open)} />
       {open && (
         <View className="gap-3">
           <ConsentWords service={service} />
@@ -579,6 +587,7 @@ function Connect({
             front && (
               <Password
                 service={service}
+                label={label}
                 busy={busy}
                 run={run}
                 refused={refused}
@@ -586,10 +595,7 @@ function Connect({
             )
           ) : (
             <>
-              <OpensSite
-                words={COPY.connect(name)}
-                open={() => links.openSite(service)}
-              />
+              <OpensSite words={label} open={() => links.openSite(service)} />
               <Text className="text-caption text-fg-2">
                 {APP.page.after(name)}
               </Text>
@@ -619,11 +625,13 @@ export function ConsentWords({ service }: { service: ServiceId }) {
  * them only until she sends: both are gone before the answer comes. */
 function Password({
   service,
+  label,
   busy,
   run,
   refused,
 }: {
   service: ServiceId
+  label: string
   busy: boolean
   run: Run
   refused: AppServiceError | undefined
@@ -681,7 +689,7 @@ function Password({
         !busy && <Told alert>{appServiceErrorWords(refused, name)}</Told>
       )}
       <Choice primary disabled={busy} onPress={send}>
-        <Text>{COPY.connect(name)}</Text>
+        <Text>{label}</Text>
       </Choice>
       <Text className="text-caption text-fg-2">{words.after}</Text>
     </>

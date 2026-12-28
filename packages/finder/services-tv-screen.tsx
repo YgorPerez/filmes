@@ -12,6 +12,7 @@ import {
 import { AppState, View } from 'react-native'
 import { Choice, PinPrompt } from './access'
 import { ApprovalQr, type Approval } from './approval-qr'
+import { shortDateTime } from './dates'
 import { Image } from './image'
 import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
 import {
@@ -409,11 +410,14 @@ function OnPhone({
   )
 }
 
-/** The services she may press: not connected, and with a way to connect. */
+/** The services she may press: not connected or soon to end, and with a way to
+ * connect. */
 const choices = ({ child, services }: TvServices) =>
   child
     ? []
-    : shownServices(services).shown.filter(({ connected }) => !connected)
+    : shownServices(services).shown.filter(
+        ({ connected, endsAt }) => !connected || endsAt != null,
+      )
 
 const stateOf = ({ connected, syncing, way }: TvServiceView) =>
   connected
@@ -455,6 +459,11 @@ function List({
             <View className="flex-1">
               <SectionTitle>{name}</SectionTitle>
               {state && <Text className="text-body-m text-fg-2">{state}</Text>}
+              {!page.child && view.endsAt != null && (
+                <Text className="text-body-m">
+                  {COPY.endsSoon(name, shortDateTime(view.endsAt))}
+                </Text>
+              )}
             </View>
             {open.includes(view) && (
               <Choice

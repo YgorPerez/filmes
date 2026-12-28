@@ -139,13 +139,16 @@ export async function tvServices(
   const { child, services } = await servicesOf(identity)
   return {
     child,
-    services: services.map(({ service, way, connected, syncing }) => ({
-      service,
-      way,
-      connected,
-      syncing,
-      code: !child && way !== 'file' && waysOf(service).code,
-    })),
+    services: services.map(
+      ({ service, way, connected, syncing, endsAt, endsSoon }) => ({
+        service,
+        way,
+        connected,
+        syncing,
+        code: !child && way !== 'file' && waysOf(service).code,
+        endsAt: endsSoon ? endsAt : null,
+      }),
+    ),
   }
 }
 
