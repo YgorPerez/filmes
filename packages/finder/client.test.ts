@@ -98,6 +98,19 @@ await test('a new viewer gets the setup invitation alongside titles, including a
   }
 })
 
+await test('the title behind a face is its name and picture, or nothing (#3971)', async () => {
+  const answers: Record<string, unknown> = {
+    iara: { title: 'Maré Baixa', backdrop: 'https://image.tmdb.org/a.jpg' },
+    bruno: {},
+  }
+  const { titleBehind } = finderClient(async (action, body) => {
+    assert.equal(action, 'perfil-fundo')
+    return answers[String(body?.person)]
+  })
+  assert.deepEqual(await titleBehind('iara'), answers.iara)
+  assert.equal(await titleBehind('bruno'), null)
+})
+
 await test('a controller waits for the player, never retries and forgets stale state', async () => {
   const { liveController } = await import('./live.ts')
   let now = 0
@@ -478,27 +491,33 @@ await test('the film offers the last native position and quality only to its vie
     position: 72000,
     resolution: 480,
   }
+  assert.equal(phoneAction(state, 'bruno', state.film).stopped, true)
+  assert.equal(phoneAction(state, 'bruno', state.film, []).stopped, false)
+  assert.equal(phoneAction(state, 'lara', state.film).stopped, false)
   assert.equal(
-    phoneAction(state, 'bruno', state.film),
+    phoneAction(state, 'bruno', state.film).label,
     'Continuar de 1:12 · 480p',
   )
   assert.equal(
     phoneAction(state, 'bruno', state.film, [
       { id: state.film, title: 'Sal e Ferrugem', position: 12000 },
-    ]),
+    ]).label,
     'Continuar de 0:12 · 480p',
   )
   assert.equal(
-    phoneAction(state, 'bruno', state.film, []),
-    'Assistir neste celular',
-  )
-  assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
-  assert.equal(
-    phoneAction(state, 'bruno', 'tt9000103'),
+    phoneAction(state, 'bruno', state.film, []).label,
     'Assistir neste celular',
   )
   assert.equal(
-    phoneAction({ ...state, position: 0 }, 'bruno', state.film),
+    phoneAction(state, 'lara', state.film).label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', 'tt9000103').label,
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction({ ...state, position: 0 }, 'bruno', state.film).label,
     'Assistir neste celular',
   )
 })
@@ -967,6 +986,27 @@ await test('what the TV plays opens here at its place, for this profile alone (#
   })
 })
 
+await test('a link to a season to come, which the list leaves out, asks for it by its number (#4950)', async () => {
+  const episode = {
+    episode: 'tt9000700',
+    season: 3,
+    number: 1,
+    code: 'T3E1',
+    title: '',
+  }
+  const film = 'tt9000102'
+  const viewing = await handoffViewing(
+    { film, season: 3, episode: 1 },
+    'casa',
+    [profile],
+    finderClient(async (_, body) => ({
+      show: film,
+      episodes: (body as { season?: number }).season === 3 ? [episode] : [],
+    })),
+  )
+  assert.deepEqual(viewing?.episode, episode)
+})
+
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
   const target = { film: 'tt9000102', season: 2, episode: 7 }
   const entry = {
@@ -986,7 +1026,9 @@ await test('only a unique catalog episode for the selected profile reaches the p
       [profile],
       finderClient(async (action, body) => {
         assert.equal(action, 'episodios')
-        assert.deepEqual(body, { person: profile.person, show: target.film })
+        const { season, ...asked } = body as { season?: number }
+        assert.deepEqual(asked, { person: profile.person, show: target.film })
+        assert.ok(season === undefined || season === target.season)
         return { show: target.film, episodes }
       }),
     )
@@ -1771,7 +1813,7 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
   }
 })
 
-await test('confirmation survives a new sample but cannot replace a different generation', async () => {
+await test('a confirmed title takes the place of whatever the TV said last, once', async () => {
   const { liveController } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((m) => sent.push(m))
@@ -1790,16 +1832,11 @@ await test('confirmation survives a new sample but cannot replace a different ge
     episode: 1,
     episodeId: 'tt9050733',
   }
+  assert.equal(remote.cast(target), false)
   remote.receive(state)
-  const confirm = remote.cast(target)
-  assert.deepEqual(sent, [])
-  remote.receive({ ...state, generation: 3, nonce: 'b' })
-  confirm?.()
-  assert.deepEqual(sent, [])
-  const replace = remote.cast(target)
   remote.receive({ ...state, generation: 3, nonce: 'c' })
-  replace?.()
-  replace?.()
+  assert.equal(remote.cast(target), true)
+  assert.equal(remote.cast(target), false)
   assert.deepEqual(sent, [
     {
       type: 'replace',
@@ -1847,9 +1884,8 @@ await test('an episode replacement can be confirmed during the next offer', asyn
     duration: 60000,
   }
   remote.receive(first)
-  const confirm = remote.cast({ film: 'tt9000102' })
   remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
-  confirm?.()
+  remote.cast({ film: 'tt9000102' })
   assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
 })
 
@@ -2123,6 +2159,12 @@ await test('phone play, continue and an episode use the current group and her se
     assert.equal(viewing.playbackProfile.maxResolution, 720)
     assert.deepEqual(viewing.episode, item)
   }
+  // Começar do início (#3965): the same play, for the same people, at 0.
+  assert.deepEqual(viewingSelection(group, iara, episode, undefined, true), {
+    ...viewingSelection(group, iara, episode),
+    resume: { position: 0, paused: false },
+  })
+  assert.equal('resume' in viewingSelection(group, iara, episode), false)
   assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
   assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
 })

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, afterEach, expect, it, vi, test } from 'vite-plus/test'
 import {
+  clearDraft,
   draftKey,
   readDraft,
   writeDraft,
@@ -43,13 +44,13 @@ describe('vote-draft', () => {
     const key = draftKey('s', 'iara', false)
     writeDraft(key, ['a', 'b'], ['yes', 'never'])
     expect(readDraft(key, ['a', 'b', 'c']).votes).toEqual(['yes', 'never'])
-    writeDraft(key, [], [])
+    clearDraft(key)
     expect(localStorage.getItem(key)).toBeNull()
-    expect(readDraft(key, ['a'])).toEqual({ votes: [], rewatch: [] })
+    expect(readDraft(key, ['a']).votes).toEqual([])
   })
 
   it('a draft it cannot read is none', () => {
-    const none = { votes: [], rewatch: [] }
+    const none = { films: ['a'], votes: [], rewatch: [] }
     localStorage.setItem('k', '{not json')
     expect(readDraft('k', ['a'])).toEqual(none)
     localStorage.setItem('k', '"a string"')
@@ -67,11 +68,13 @@ describe('vote-draft', () => {
     const key = draftKey('s', 'iara', false)
     writeDraft(key, ['a', 'b', 'c'], ['yes', 'no'], new Set(['b', 'c', 'z']))
     expect(readDraft(key, ['a', 'b', 'c'])).toEqual({
+      films: ['a', 'b', 'c'],
       votes: ['yes', 'no'],
       rewatch: ['b', 'c'],
     })
     // A redo took 'b' out of the deck: its reveria goes with it.
     expect(readDraft(key, ['a', 'c'])).toEqual({
+      films: ['a', 'c'],
       votes: ['yes'],
       rewatch: ['c'],
     })
@@ -80,9 +83,81 @@ describe('vote-draft', () => {
   it('a reveria alone keeps the draft, and without it the draft goes', () => {
     const key = draftKey('s', 'iara', false)
     writeDraft(key, ['a'], [], new Set(['a']))
-    expect(readDraft(key, ['a'])).toEqual({ votes: [], rewatch: ['a'] })
+    expect(readDraft(key, ['a'])).toMatchObject({ votes: [], rewatch: ['a'] })
     writeDraft(key, ['a'], [], new Set())
     expect(localStorage.getItem(key)).toBeNull()
+  })
+
+  // The deck she reloads is dealt again after a saved não (#4995): each
+  // kept Voto stays with its own title, wherever the title comes back.
+  describe('the deck came back changed (#4995)', () => {
+    const key = draftKey('s', 'iara', false)
+    /** Each title with its Voto, as the deck pairs them: by place. */
+    const answered = (deck: readonly string[]) => {
+      const kept = readDraft(key, deck)
+      return kept.votes.map((vote, i) => [kept.films[i], vote])
+    }
+
+    it('a title added at the front keeps every Voto, and is asked next', () => {
+      writeDraft(key, ['a', 'b', 'c', 'd'], ['yes', 'love', 'like'])
+      expect(answered(['new', 'a', 'b', 'c', 'd'])).toEqual([
+        ['a', 'yes'],
+        ['b', 'love'],
+        ['c', 'like'],
+      ])
+      expect(readDraft(key, ['new', 'a', 'b', 'c', 'd']).films).toEqual([
+        'a',
+        'b',
+        'c',
+        'new',
+        'd',
+      ])
+    })
+
+    it('a title that left takes its Voto with it, never to another title', () => {
+      writeDraft(key, ['a', 'b', 'c', 'd'], ['yes', 'no', 'dislike'])
+      expect(answered(['a', 'new', 'c', 'd'])).toEqual([
+        ['a', 'yes'],
+        ['c', 'dislike'],
+      ])
+    })
+
+    it('a changed order keeps the order she answered in, for Desfazer', () => {
+      writeDraft(key, ['a', 'b', 'c'], ['yes', 'like', 'hate'])
+      expect(answered(['c', 'a', 'b'])).toEqual([
+        ['a', 'yes'],
+        ['b', 'like'],
+        ['c', 'hate'],
+      ])
+    })
+
+    it('a draft of another Sessão gives nothing, and stays whole', () => {
+      writeDraft(key, ['a', 'b'], ['yes', 'like'])
+      const other = draftKey('t', 'iara', false)
+      expect(readDraft(other, ['a', 'b']).votes).toEqual([])
+      writeDraft(other, ['a', 'b'], [])
+      expect(readDraft(key, ['a', 'b']).votes).toEqual(['yes', 'like'])
+    })
+
+    it('a shorter deck does not erase the Votos of the titles it lacks', () => {
+      writeDraft(key, ['a', 'b', 'c'], ['yes', 'like', 'love'])
+      writeDraft(key, ['b', 'new'], ['like'])
+      expect(answered(['a', 'b', 'c'])).toEqual([
+        ['a', 'yes'],
+        ['c', 'love'],
+        ['b', 'like'],
+      ])
+      // A não is on the server: the title that left does not keep it.
+      writeDraft(key, ['a', 'b'], ['yes', 'no'])
+      writeDraft(key, ['a', 'new'], ['yes'])
+      expect(answered(['a', 'b'])).toEqual([['a', 'yes']])
+    })
+
+    it('a Voto taken back goes from the draft', () => {
+      writeDraft(key, ['a', 'b'], ['yes', 'like'])
+      writeDraft(key, ['a', 'b'], ['yes'])
+      expect(answered(['a', 'b'])).toEqual([['a', 'yes']])
+    })
   })
 
   // Last: happy-dom keeps the spied setItem past restoreAllMocks.

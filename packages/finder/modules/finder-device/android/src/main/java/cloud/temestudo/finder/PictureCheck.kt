@@ -28,6 +28,17 @@ internal fun decodes(format: Format): Boolean {
     return decoders.any { decoder -> decoder.profileLevels.any { isDeep(mime, it.profile) && it.profile >= profile } }
 }
 
+/** A picture of more than 8 bits in each codec, as a file names it. */
+private val TEN_BITS = mapOf(MimeTypes.VIDEO_H264 to "avc1.6E0028", MimeTypes.VIDEO_H265 to "hvc1.2.4.L120.B0",
+    MimeTypes.VIDEO_AV1 to "av01.0.08M.10", MimeTypes.VIDEO_DOLBY_VISION to "dvhe.05.06")
+
+/**
+ * Whether [decodes] takes a picture of more than 8 bits in [mime]: what the server is told, so that it leaves for last
+ * the files that would be left here as their tracks are known (#5014).
+ */
+internal fun decodesTenBits(mime: String) =
+    TEN_BITS[mime]?.let { decodes(Format.Builder().setSampleMimeType(mime).setCodecs(it).build()) } == true
+
 /** A profile that not every decoder of [mime] reads. */
 private fun isDeep(mime: String, profile: Int) = when (mime) {
     MimeTypes.VIDEO_H264 -> profile == CodecProfileLevel.AVCProfileHigh10 || profile == CodecProfileLevel.AVCProfileHigh422 ||

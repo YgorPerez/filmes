@@ -10,9 +10,10 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-/** [asks]: the question before another language plays (#3940), which comes with the refusal. */
+/** [asks]: the question before another language plays (#3940), which comes with the refusal. [notAired]: what the server
+ * says of an Episódio that has not aired (#4920). */
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
-    val failures: JSONObject? = null, val asks: JSONObject? = null) :
+    val failures: JSONObject? = null, val asks: JSONObject? = null, val notAired: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -288,7 +289,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    private fun send(action: String, token: String, bearer: String, body: String?, trace: PlaybackTrace.Attempt? = null, within: OkHttpClient? = null): Pair<Int, String> {
+    private fun send(action: String, token: String, bearer: String, body: String?, trace: PlaybackTrace.Attempt? = null, within: OkHttpClient? = null,
+        cancel: RaceCancel? = null): Pair<Int, String> {
         // Membership edits use the live Casa roster. Finder
         // validates additions and removals under the current approval.
         val input = body?.let(::JSONObject)?.takeUnless {
@@ -304,18 +306,23 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = within ?: when (action) {
-            "resolver" -> resolver
-            "prateleiras", "sessao", "importar", "administrar" -> recommendations
+            "resolver", "conferir" -> resolver
+            "prateleiras", "perfil-fundo", "sessao", "importar", "administrar" -> recommendations
             "legendas" -> brief
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client
         }
-        if (action == "resolver") builder.tag(this)
-        return transport.newCall(builder.build()).execute().use {
+        if (transport === resolver) builder.tag(this)
+        val call = transport.newCall(builder.build())
+        // A call that is cancelled before it begins asks for nothing.
+        cancel?.onCancel(call::cancel)
+        return call.execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
             val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
-                (it.code in setOf(403, 429) && action == "desbloquear")
+                (it.code in setOf(403, 429) && action == "desbloquear") ||
+                // Why a Continuar no app is refused (#2571): the right profile can still take it.
+                (it.code in setOf(403, 404, 409) && action == "retomar")
             if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
                 val header = it.header("X-Finder-Error")
@@ -328,7 +335,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
                     header else PlaybackRecovery.httpFailure(it.code)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
-                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"))
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), answer?.optJSONObject("notAired"))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }
@@ -342,6 +349,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null) = post("resolver", token, body, trace)
+
+    /** Has the server look at the files a play of [body] would try (#5015), until it is done or [cancel]. */
+    fun lookAhead(token: String, body: JSONObject, cancel: RaceCancel) =
+        send("conferir", token, bearer(token, castProof), body.toString(), cancel = cancel).first in 200..299
 
     fun position(token: String, body: JSONObject) = post("posicao", token, body)
 

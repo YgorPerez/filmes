@@ -24,6 +24,7 @@ const times = <T>(count: number, make: (at: number) => T[]) =>
 const toHome = (app: string): PhoneStep[] => [
   { shell: `am force-stop ${app}; input keyevent HOME`, pause: 1500 },
   { shell: `am start -n ${app}/${MAIN}`, pause: 7000 },
+  { guard: 'profile', pause: 1000 },
 ]
 /** A tab starts over when it is tapped while lit (#3686). */
 const toTab = (name: string): PhoneStep => ({ do: [words(name)], pause: 3500 })
@@ -88,12 +89,12 @@ const tab = (name: string, kind = 'tab'): PhoneStep => ({
 const TITLE_TAB = { response: 'page', ready: 'page', window: 2000 } as const
 
 const AUTOPLAY = words(PLAYBACK_LABELS.autoplay)
-const toggle: PhoneStep = {
-  kind: 'toggle',
-  do: [AUTOPLAY],
-  response: 'middle',
-  ready: 'page',
-}
+/** A change that is not saved sends the app back to Ajustes by itself, so
+ * each touch looks first at where it lands. */
+const toggle: PhoneStep[] = [
+  { guard: { words: PLAYBACK_LABELS.autoplay }, pause: 1000 },
+  { kind: 'toggle', do: [AUTOPLAY], response: 'middle', ready: 'page' },
+]
 
 /** The player on its side, 2400 x 1080: its controls sit where the native
  * view centres them (PlayerControls.kt), 84 dp of play between two of 60. */
@@ -101,6 +102,8 @@ const PLAY: Point = { x: 1200, y: 540 }
 const AHEAD: Point = { x: 1497, y: 540 }
 const BEHIND: Point = { x: 903, y: 540 }
 const PICTURE: Point = { x: 1200, y: 230 }
+/** The play button of the test film's page, upright. */
+const START: Point = { x: 540, y: 1606 }
 
 export const PHONE_ROUTES: Record<string, Route> = {
   shelves: {
@@ -307,16 +310,20 @@ export const PHONE_ROUTES: Record<string, Route> = {
       scroll(-1100),
       scroll(-1100),
       scroll(-1100),
-      ...times(10, () => [toggle]),
+      ...times(10, () => toggle),
       // Persisted: change it, leave, come back, look and put it back.
-      toggle,
+      ...toggle,
+      { guard: { words: PLAYBACK_LABELS.autoplay }, pause: 1000 },
       { kind: 'back', do: [BACK], ...page },
+      { guard: { words: 'Reprodução' }, pause: 1000 },
       { kind: 'open-playback', do: [words('Reprodução')], ...page },
       scroll(-1100),
       scroll(-1100),
       scroll(-1100),
-      toggle,
+      ...toggle,
+      { guard: { words: PLAYBACK_LABELS.autoplay }, pause: 1000 },
       { kind: 'back', do: [BACK], ...page },
+      { guard: { words: 'Este aparelho' }, pause: 1000 },
       ...times(4, (): PhoneStep[] => [
         { kind: 'open-device', do: [words('Este aparelho')], ...page },
         { kind: 'back', do: [BACK], ...page },
@@ -376,9 +383,15 @@ export const PHONE_ROUTES: Record<string, Route> = {
       { do: letters('matrix'), pause: 3000 },
       { do: [ENTER], pause: 1500 },
       { do: [tap(CARD)], pause: 3500 },
-      { do: [words('Assistir neste celular')], pause: 25_000 },
+      // Only this film's page. Its button says Assistir the first time and
+      // Continuar de … after that, in the same place.
+      { guard: { words: 'The Matrix' }, pause: 100 },
+      { guard: { play: START }, pause: 1000 },
+      { do: [tap(START)], pause: 25_000 },
+      // Over a moving picture: its first change may be the film's own, so it is
+      // no answer to count.
       {
-        kind: 'show',
+        kind: 'show-over-film',
         do: [tap(PICTURE)],
         response: 'player-play',
         ready: 'player',

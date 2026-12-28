@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
-import { liveController } from '@filmes/finder/live'
+import { liveController, type TvTitle } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
   afterEach,
@@ -16,6 +16,7 @@ import { castLink } from '../cast-link'
 import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
+import { firstCastRequest } from './request'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -41,6 +42,8 @@ const tastes = {
   subtitleAutosync: false,
 }
 type Body = Record<string, unknown>
+/** What the server says of an Episódio that has not aired. */
+let unaired: object | undefined
 type Answers = Record<string, (body: Body) => object | number | Promise<object>>
 
 const defaults: Answers = {
@@ -91,12 +94,24 @@ function castRequests(more: Answers) {
     ...defaults,
     ...more,
   }
-  const request = async (url: unknown, { headers, body }: RequestInit = {}) => {
+  const request = async (
+    url: unknown,
+    { headers, body, signal }: RequestInit = {},
+  ) => {
     expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
-    const answer = (await answers[action]?.(said)) ?? 403
+    const stopped = new Promise<never>((_, stop) =>
+      signal?.addEventListener('abort', () => stop(new Error('aborted'))),
+    )
+    const answer =
+      (await Promise.race([answers[action]?.(said), stopped])) ?? 403
+    if (typeof answer === 'object' && 'refused' in answer)
+      return Response.json(
+        { error: 'no_source', notAired: unaired },
+        { status: 404 },
+      )
     if (typeof answer !== 'number') return Response.json(answer)
     const refusal: Record<number, string> = {
       404: 'no_source',
@@ -205,6 +220,47 @@ const listed = ({ from }: Body) => ({
   sourceDetails: files,
   converts: false,
 })
+
+test.each<[string, object, object]>([
+  ['a film', { position: 60_000 }, {}],
+  ['a film from its beginning', { position: 0 }, { maxResolution: 720 }],
+  [
+    'an episode in some languages',
+    { position: 5000, episodeId: 'tt9050704', season: 2, episode: 1 },
+    { onlyAudioLanguages: true, audioLanguages: ['en', 'fr'] },
+  ],
+  ['a film above 1080p', { position: 1 }, { maxResolution: 2160 }],
+])(
+  'the server knows what a receiver asks first for %s (#4334)',
+  async (_, sent, more) => {
+    const playbackProfile = { ...tastes, autoSkip: false, ...more }
+    const play = 'a'.repeat(32)
+    const { on, of } = chromecast({
+      receber: () => ({
+        household: 'casa-do-bruno',
+        name: 'Casa do Bruno',
+        playback: true,
+        profiles: [{ person: 'bruno', name: 'Bruno', playbackProfile }],
+        play,
+      }),
+    })
+    const target = { film: 'tt9000101', ...sent } as TvTitle
+    on.hears({ ...target, type: 'title', code: 'one-time' })
+    await settle()
+    const [first] = of('resolver')
+    // Strictly, as the server compares them: an undefined field would differ.
+    expect(first).toStrictEqual(
+      firstCastRequest({
+        household: 'casa-do-bruno',
+        person: 'bruno',
+        title: target,
+        tastes: playbackProfile,
+        resumed: Number(target.position) > 0,
+        play,
+      }),
+    )
+  },
+)
 
 test('a slow direct Cast open survives a new grant and keeps manual numbers (#4929)', async () => {
   const slow = 'a'.repeat(64)
@@ -1575,6 +1631,24 @@ test('it starts with its own video and channel, and none of Google\u2019s player
   expect(shows).toEqual(['waiting'])
 })
 
+test('Chromecast shows only the original Brazilian badge and retires it after five seconds', async () => {
+  const { on, shows, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      details: { brazilianRating: '14' },
+    }),
+  })
+  on.hears(title)
+  await settle()
+  expect(of('resolver')[0]).toMatchObject({ details: true })
+  expect(shows.at(-1)).toMatchObject({ rating: '14' })
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(shows.at(-1)).toMatchObject({
+    view: { at: 'playing' },
+    rating: undefined,
+  })
+})
+
 test('a code plays the title from the place sent, with its subtitle, as whoever sent it', async () => {
   const { on, video, of, last, shows } = chromecast()
   on.hears(title)
@@ -1754,6 +1828,91 @@ test('the next title takes a grant of its own, once the place of this one is kep
   expect(video.playing).toBe(true)
 })
 
+const sentBy = (on: ReturnType<typeof chromecast>['on'], type: string) =>
+  on.toldTo.filter(([, message]) => message.type === type)
+const second = { ...title, code: 'another', film: 'tt9000102' }
+
+test('a title over what is on asks its sender first, opening or playing (#4921)', async () => {
+  let first: (answer: object) => void = () => undefined
+  const { on, of, video } = chromecast({
+    resolver: ({ film }) =>
+      film === title.film
+        ? new Promise<object>((answer) => (first = answer))
+        : { url: 'second', next: 1 },
+  })
+  on.hears({ ...title, replace: false }, 'tab')
+  on.hears({ ...second, replace: false }, 'phone')
+  await settle()
+  on.hears({ ...second, replace: false }, 'phone')
+  await settle()
+  const busy = { type: 'title', controller: 'site', answer: 'busy' }
+  expect(sentBy(on, 'title').filter(([, m]) => m.answer === 'busy')).toEqual([
+    ['phone', busy],
+    ['phone', busy],
+  ])
+  expect(of('receber')).toEqual([{ code: 'one-time', film: title.film }])
+  // The first one is stuck, and the yes goes over it.
+  on.hears({ ...second, replace: true }, 'phone')
+  await settle()
+  expect(sentBy(on, 'replaced')).toEqual([
+    ['tab', { type: 'replaced', film: title.film }],
+  ])
+  expect(video).toMatchObject({ url: 'second', playing: true })
+  first({ url: 'first', next: 1 })
+  await settle()
+  expect(video.url).toBe('second')
+  // Only who sent it hears that it opens.
+  expect(sentBy(on, 'title').at(-1)).toMatchObject([
+    'phone',
+    { answer: 'opening' },
+  ])
+})
+
+test('a code still on its way when another title comes never plays', async () => {
+  const { on, of, video, last } = chromecast({
+    receber: ({ code }) =>
+      code === 'one-time'
+        ? new Promise<object>(() => undefined)
+        : {
+            household: 'casa-do-bruno',
+            name: 'Casa do Bruno',
+            playback: true,
+            profiles: [
+              { person: 'bruno', name: 'Bruno', playbackProfile: tastes },
+            ],
+          },
+  })
+  on.hears({ ...title, replace: false }, 'tab')
+  await settle()
+  on.hears({ ...second, film: 'tt9000103', code: 'skipped', replace: true })
+  on.hears({ ...second, replace: true }, 'phone')
+  await settle()
+  expect(of('receber')).toEqual([
+    { code: 'one-time', film: title.film },
+    { code: 'another', film: second.film },
+  ])
+  expect(last('state')).toMatchObject({ film: 'tt9000102' })
+  expect(video.playing).toBe(true)
+})
+
+test('sent again by the same page, or once it is over, a title replaces nobody', async () => {
+  const { on } = chromecast()
+  on.hears(title, 'tab')
+  await settle()
+  on.hears({ ...title, replace: true }, 'tab')
+  await settle()
+  on.hears({ type: 'key', key: 'back', action: 'down' })
+  await settle()
+  on.hears({ ...second, replace: false }, 'phone')
+  await settle()
+  expect(sentBy(on, 'replaced')).toEqual([])
+  expect(sentBy(on, 'title').map(([, m]) => m.answer)).toEqual([
+    'opening',
+    'opening',
+    'opening',
+  ])
+})
+
 test('a code that is worth nothing leaves it waiting, and the site is told', async () => {
   const { on, last, shows, video } = chromecast({ receber: () => 401 })
   on.hears(title)
@@ -1902,6 +2061,67 @@ test('the site hears which title did not open, and why, and sends it again (#417
   expect(remoteNow(link.state().screen, link.state().frame).failed).toBe(
     undefined,
   )
+})
+
+test('the remote of a Chromecast says that an Episódio has not aired, and starts the last one that did (#4920)', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const message = 'Este episódio ainda não estreou · Sem data de estreia'
+  const label = 'Assistir ao último que estreou · T1E1'
+  const aired = { episode: 'tt21', season: 1, number: 1, code: 'T1E1' }
+  const { cast, video, of } = chromecast({
+    resolver: ({ episode }) =>
+      episode === 1 ? { url: 'aired', next: 1 } : { refused: true },
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => ({ title: 'Vila Serena', code: 'T1E2' }),
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  unaired = { message, last: { ...aired, title: '', label } }
+  link.send({
+    type: 'title',
+    chooser: 'bruno',
+    film: 'tt2',
+    episodeId: 'tt22',
+    season: 1,
+    episode: 2,
+  })
+  await settle()
+  const now = () => remoteNow(link.state().screen, link.state().frame)
+  expect(now().loading).toMatchObject({
+    pick: message,
+    choices: [label, 'Cancelar'],
+  })
+  link.send({ type: 'choose', value: label })
+  await settle()
+  expect(video).toMatchObject({ url: 'aired', playing: true })
+  expect(of('resolver').at(-1)).toMatchObject({ season: 1, episode: 1 })
+})
+
+test('a confirmed title takes the place of an Episódio that has not aired (#4921)', async () => {
+  const { on, last, video } = chromecast({
+    resolver: ({ film }) =>
+      film === second.film ? { url: 'second', next: 1 } : { refused: true },
+  })
+  unaired = {
+    message: 'Este episódio ainda não estreou',
+    last: { episode: 'tt21', season: 1, number: 1, title: '', label: 'Ver' },
+  }
+  on.hears({ ...title, replace: false }, 'tab')
+  await settle()
+  expect(last('idle')).toMatchObject({
+    loading: { choices: ['Ver', 'Cancelar'] },
+  })
+  on.hears({ ...second, replace: true }, 'phone')
+  await settle()
+  expect(video).toMatchObject({ url: 'second', playing: true })
+  expect(sentBy(on, 'replaced')).toEqual([
+    ['tab', { type: 'replaced', film: title.film }],
+  ])
 })
 
 test('a source cannot switch to another file under the same number', async () => {

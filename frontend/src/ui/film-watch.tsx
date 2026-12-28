@@ -6,9 +6,11 @@ import type { FinderPlayerProps } from './finder-player'
 import type { BrowserLink } from './browser-link'
 import { comingTo, takesEpisode } from './from-tv'
 import { SendToTv } from './send-to-tv'
+import { TvSends } from './tv-sends'
 import {
   lazy,
   Suspense,
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -28,6 +30,7 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import { clockText, type TvTitle } from '@filmes/finder/live'
 import { titleWord } from '@filmes/engine/title-word'
+import { startOverLabel } from '@filmes/finder/title-page'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   acceptPlaybackTerms,
@@ -47,6 +50,9 @@ import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { FailureOptions } from './failure-options'
 import { endingFailure, refusedSwitch, type Failure } from './failure-ways'
 import { FailedPlayer, PlayingFailure, RefusedOverFilm } from './player-failure'
+import { focusPlayer } from './player-frame'
+import { useMotorInstall, type MotorInstall } from './motor-install'
+import { FirstMotorOffer } from './motor-offer'
 import { PlayIcon } from './ds/icons'
 import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
@@ -241,7 +247,7 @@ function OpenedPlayer({
             </Suspense>
           }
         >
-          <FinderPlayer {...props} wait={wait} />
+          <FinderPlayer key={props.film} {...props} wait={wait} />
         </Suspense>
       )}
     </WholePlayer>
@@ -602,6 +608,42 @@ const FilmToTv = ({
 }: FilmPlayerProps & { accepted: (connection: BrowserLink) => void }) =>
   !title.episode && <SendToTv title={title} accepted={accepted} />
 
+/** The install of the Motor from this player (#4919), which starts nothing here
+ * while a TV has the title. */
+function useInstall(
+  player: ReturnType<typeof usePlayer>,
+  ended: Failure | undefined,
+  onTv: BrowserLink | undefined,
+) {
+  // An episode's is the page's (`show-on-tv.tsx`).
+  const sentOn = use(TvSends)?.remote
+  return useMotorInstall(player, ended, Boolean(onTv ?? sentOn))
+}
+
+/** The Motor's offer while a film is in the player, but for her own file, which
+ * needs none (#4919). */
+function MotorUnderPlayer({
+  opened,
+  source,
+  install,
+  root,
+}: {
+  opened: boolean
+  source?: Source
+  install: MotorInstall
+  root: RefObject<HTMLDivElement | null>
+}) {
+  if (!opened || source?.supplied) return null
+  return (
+    <FirstMotorOffer
+      install={install}
+      declined={() =>
+        focusPlayer(root.current?.querySelector<HTMLElement>('[data-whole]'))
+      }
+    />
+  )
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -626,6 +668,7 @@ export function FilmPlayer({
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
   const { opened, ended, root, close } = usePlace(player)
+  const install = useInstall(player, ended, onTv[0])
   const episode = props.episode?.code
   const refused = useRefused(player, opened, props)
   const { handed, remote } = useOnTv(
@@ -664,7 +707,9 @@ export function FilmPlayer({
                 failure={ended}
                 details={props.details}
                 household={props.household}
+                advance={props.advance}
                 episode={episode}
+                install={install}
                 showOptions={() => showOptions(root.current)}
                 close={close}
               />
@@ -676,8 +721,15 @@ export function FilmPlayer({
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}
       {notice}
+      <MotorUnderPlayer
+        opened={opened}
+        source={source}
+        install={install}
+        root={root}
+      />
       {(opened || ended || !still) && (
         <UnderPlayer
+          install={install}
           fullWidth={fullWidth}
           player={player}
           ended={ended}
@@ -807,20 +859,27 @@ function UnderPlayer({
   ended,
   refused,
   household,
+  install,
   ...play
 }: PlayRowProps & {
+  install: MotorInstall
   player: ReturnType<typeof usePlayer>
   ended?: Failure
   refused?: Failure
   household: string
 }) {
-  if (ended) return <FailureOptions player={player} failure={ended} />
+  if (ended)
+    return <FailureOptions player={player} failure={ended} install={install} />
   const { source, pending, torrents } = player
   const under = torrents?.failure ?? refusedSwitch(player)
   return (
     <>
       {!pending && (!source || torrents) && (
-        <PlayRow {...play} play={() => void player.play(0)} />
+        <PlayRow
+          {...play}
+          play={() => void player.play(0)}
+          restart={() => void player.restart()}
+        />
       )}
       {refused && (
         <PlayingFailure
@@ -856,11 +915,18 @@ function PlayRow({
   tv,
   onRemove,
   play,
-}: PlayRowProps & { play: () => void }) {
+  restart,
+}: PlayRowProps & { play: () => void; restart: () => void }) {
   const actions = useRef<HTMLDivElement>(null)
   return (
     <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
-      <div className={fullWidth ? HEAD_COLUMN : 'contents'}>
+      <div
+        className={
+          fullWidth
+            ? HEAD_COLUMN + ' flex flex-col gap-2'
+            : 'flex flex-col gap-2'
+        }
+      >
         <Button
           size={fullWidth ? 'lg' : 'md'}
           className={fullWidth ? 'w-full' : undefined}
@@ -873,6 +939,11 @@ function PlayRow({
               ? episodePlayLabel({ code: episode })
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
+        {start > 0 && (
+          <Button variant="secondary" onClick={restart}>
+            {startOverLabel}
+          </Button>
+        )}
       </div>
       {tv}
       {onRemove && (

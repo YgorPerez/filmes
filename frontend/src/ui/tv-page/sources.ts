@@ -3,6 +3,7 @@ import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import { httpFailure } from '@filmes/finder/playback-recovery'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
+import type { NotAired } from '@filmes/finder/not-aired'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { requestFailure, type Troubles, troubles } from './trouble'
 import type { AirDate, AtTheEnd } from '@filmes/finder/dates'
@@ -45,6 +46,8 @@ export type Convertible = {
   debridRef?: string
   /** It is from a debrid that converts nothing. */
   never: boolean
+  /** The server knows that the converter is down. */
+  down?: boolean
   /** The server knows that a browser does not open its container. */
   packed: boolean
   resolution?: number
@@ -52,6 +55,7 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  brazilianRating?: import('@filmes/finder/details-panel').AgeRating
   listed?: SourceDetail[]
   url: string
   /** Played in place of `url`. */
@@ -77,6 +81,8 @@ export type NoSource = {
   tried: number
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
+  /** The Episódio has not aired (#4920). */
+  notAired?: NotAired
 }
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
@@ -109,6 +115,7 @@ export type Files = Sources & {
 const MOST = 8
 
 type Resolved = {
+  details?: { brazilianRating?: Found['brazilianRating'] | null }
   url: string
   fileId?: string
   next: number
@@ -117,6 +124,7 @@ type Resolved = {
   download?: string
   debridRef?: string
   converts?: false
+  converterDown?: boolean
   remux?: boolean
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
@@ -124,7 +132,7 @@ type Resolved = {
   /** The Episódio that follows, when it has not aired yet. */
   stillToAir?: string
 }
-type Refused = { error?: string; debrid?: string; asks?: AskedLanguage }
+type Refused = Partial<Omit<NoSource, 'tried'>> & { debrid?: string }
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
@@ -149,10 +157,12 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     sourceDetails.find((each) => each.next === next) ?? {}
   return {
     url,
+    brazilianRating: said.details?.brazilianRating ?? undefined,
     converts: {
       download: said.download,
       debridRef: said.debridRef,
       never: said.converts === false,
+      down: said.converterDown,
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
@@ -168,9 +178,13 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
 }
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   if (!answer) return { error: 'network_error' }
-  const { debrid, error, asks } = (answer.body ?? {}) as Refused
+  const { debrid, error, asks, notAired } = (answer.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
-  return { error: debrid ?? error ?? httpFailure(answer.status), asks }
+  return {
+    error: debrid ?? error ?? httpFailure(answer.status),
+    asks,
+    notAired,
+  }
 }
 
 function picked(

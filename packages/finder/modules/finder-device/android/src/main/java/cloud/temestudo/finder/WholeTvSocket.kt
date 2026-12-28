@@ -19,12 +19,13 @@ internal class NoKeys : IOException("The TV takes no keys")
 
 /**
  * One connection to the TV that was set up (#3145). [run] holds a thread until it ends, answering the TV's pings.
- * Ported from remote.py of androidtvremote2 0.3.3 (Apache-2.0, see NOTICE), without the text, the apps and the voice:
+ * With [link], it opens that link on the TV once it is ready (#4924), waking it first.
+ * Ported from remote.py of androidtvremote2 0.3.3 (Apache-2.0, see NOTICE), without the text, the app in front and the voice:
  * asking for the text makes some TVs offer the phone's keyboard over what is on.
  */
 internal class WholeTvSocket(
     private val identity: TvIdentity, private val pin: String, private val address: InetSocketAddress, private val silence: Int,
-    private val told: Told,
+    private val told: Told, private val link: String? = null,
 ) : Closeable {
     /** What the TV says, on [run]'s thread. */
     internal interface Told {
@@ -36,7 +37,7 @@ internal class WholeTvSocket(
     @Volatile private var wire: TvWire? = null
     @Volatile private var opening: Closeable? = null
     @Volatile private var closed = false
-    private var features = PING or KEY or POWER or VOLUME
+    private var features = PING or KEY or POWER or VOLUME or if (link == null) 0 else APP_LINK
     @Volatile var on = false
         private set
     /** It took this phone's certificate: a refusal after this is a fall, not a setup to do again. */
@@ -58,13 +59,18 @@ internal class WholeTvSocket(
                 wire.send(TvMessage().message(PING_RESPONSE, TvMessage().number(1, message.message(PING_REQUEST).number(1))))
             message.has(CONFIGURE) -> {
                 features = features and message.message(CONFIGURE).number(1)
-                if (features and KEY == 0) throw NoKeys()
+                if (features and KEY == 0 || link != null && features and APP_LINK == 0) throw NoKeys()
                 val phone = TvMessage().number(3, 1).text(4, "1").text(5, "atvremote").text(6, "1.0.0")
                 wire.send(TvMessage().message(CONFIGURE, TvMessage().number(1, features).message(2, phone)))
             }
             message.has(SET_ACTIVE) -> wire.send(TvMessage().message(SET_ACTIVE, TvMessage().number(1, features)))
             message.has(START) -> {
                 on = message.message(START).flag(1)
+                // It says so again as its screen comes on: the link goes once.
+                if (link != null && !ready) {
+                    if (!on) wire.send(key(WAKE_UP))
+                    wire.send(TvMessage().message(OPEN_LINK, TvMessage().text(1, link)))
+                }
                 ready = true
                 told.ready(on)
             }
@@ -79,8 +85,10 @@ internal class WholeTvSocket(
     fun press(key: TvKey) {
         val wire = wire
         if (!ready || wire == null || key == TvKey.POWER && !on) throw IOException("Not taking keys")
-        wire.send(TvMessage().message(KEY_INJECT, TvMessage().number(1, key.code).number(2, SHORT)))
+        wire.send(key(key.code))
     }
+
+    private fun key(code: Int) = TvMessage().message(KEY_INJECT, TvMessage().number(1, code).number(2, SHORT))
 
     override fun close() {
         closed = true
@@ -93,6 +101,9 @@ internal class WholeTvSocket(
         const val KEY = 2
         const val POWER = 32
         const val VOLUME = 64
+        const val APP_LINK = 512
+        /** Turns a screen on and never off. */
+        const val WAKE_UP = 224
         // remotemessage.proto
         const val CONFIGURE = 1
         const val SET_ACTIVE = 2
@@ -101,6 +112,7 @@ internal class WholeTvSocket(
         const val KEY_INJECT = 10
         const val START = 40
         const val VOLUME_LEVEL = 50
+        const val OPEN_LINK = 90
         const val SHORT = 3
     }
 }

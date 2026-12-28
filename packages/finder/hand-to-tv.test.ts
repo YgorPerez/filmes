@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { handToTv, type HandStep } from './hand-to-tv.ts'
 import type { Playback, TvAccepts } from './live.ts'
-import { remoteLink } from './remote-link.ts'
+import { REPLACED, remoteLink } from './remote-link.ts'
 import { watchOnTv, WHICH_TV } from './watch-on-tv.ts'
 
 const sala = { id: 'aabbccdd', name: 'TV da sala' }
@@ -104,7 +104,6 @@ void test('an older TV gets the title without the place', () => {
 void test('what the TV does not take leaves the film here, and says why', () => {
   for (const [answer, words] of [
     ['nobody', /escolha quem vai assistir/],
-    ['busy', /já está abrindo/],
     ['declined', /não aceitou/],
   ] as const) {
     const { link, steps } = handing(['place'])
@@ -281,16 +280,43 @@ void test('only a TV that answers has 15 seconds to start with nothing on', () =
   }
 })
 
-void test('an answer to a TV that changed titles meanwhile is refused', () => {
-  const { link, hand, last, connected } = player(sala)
-  connected(['place'])
-  link.receive(playing)
+void test('a TV that is opening another title gives its place up to the film (#4921)', () => {
+  const { link, hand, sent, steps, connected } = player(sala)
+  connected(['place', 'replace'])
+  link.receive({ type: 'idle', loading: { film: 'tt9000101' } })
+  sent()
   hand.start({ ...film, position }, 'Maré Baixa')
-  link.receive({ ...playing, film: 'tt9000103', generation: 4, nonce: 'b' })
+  assert.equal(steps().at(-1)!.step, 'ask')
+  assert.deepEqual(sent(), [])
   hand.answer(0)
-  assert.equal(last()!.step, 'refused')
-  assert.match((last() as { words: string }).words, /mudou/)
-  assert.equal((last() as { reason: string }).reason, 'changed')
+  assert.equal(steps().at(-1)!.step, 'wait')
+  assert.deepEqual(sent(), [
+    { type: 'title', replace: true, ...film, position },
+  ])
+  link.receive({ type: 'title', answer: 'opening' })
+  assert.deepEqual(steps(), [{ step: 'accepted' }])
+})
+
+void test('while it asks, what plays on the TV is not taken as its answer', () => {
+  const { link, hand, steps, sent } = handing(['place', 'replace'])
+  link.receive({ type: 'title', answer: 'busy' })
+  assert.equal(steps().at(-1)!.step, 'ask')
+  // The same film, which someone else opened there.
+  link.receive({ ...playing, ...film })
+  assert.deepEqual(steps(), [])
+  sent()
+  hand.cancel()
+  assert.deepEqual(sent(), [])
+})
+
+void test('a film the TV gave up for another stays here, and this player says so', () => {
+  const { link, steps } = handing(['place', 'replace'])
+  link.receive({ type: 'title', answer: 'asking' })
+  steps()
+  link.receive({ type: 'tvs', tvs: [sala], replaced: film })
+  assert.deepEqual(steps(), [
+    { step: 'refused', words: REPLACED, reason: 'replaced' },
+  ])
 })
 
 void test('Assistir na TV afterwards says its answers where it always did', () => {

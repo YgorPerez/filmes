@@ -59,7 +59,7 @@ import {
   behindHero,
   homeFeature,
   openCheck,
-  openingTitle,
+  homeLanding,
   shelfRows,
   START_TASTE,
   type HomeRow,
@@ -67,7 +67,7 @@ import {
 import type { HomePlace } from './home-place'
 import { restWork, type RestWork } from './home-rest'
 import { RING } from './focus-ring'
-import { startsFocus } from './tv-focus'
+import { menuFocus, startsFocus } from './tv-focus'
 import { HoldHintContext } from './use-hold-hint'
 import { SessionCard } from './session-card'
 import { useHomeFocus } from './use-home-focus'
@@ -225,13 +225,19 @@ export function Navigation({
           : Object.assign([...list], { [index]: handle }),
       )
   }
-  useEffect(() => {
+  const rail = useMemo(
+    () =>
+      menuFocus(
+        vertical && Platform.OS === 'android' && Platform.isTV,
+        setActive,
+      ),
+    [vertical],
+  )
+  useLayoutEffect(() => {
     if (!vertical) return
-    const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
-      setActive(key.startsWith('menu/') ? key.slice(5) : '')
-    })
+    const sub = DeviceEventEmitter.addListener('FinderFocus', rail.moved)
     return () => sub.remove()
-  }, [vertical])
+  }, [vertical, rail])
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
@@ -253,10 +259,7 @@ export function Navigation({
       : undefined,
     testID: 'menu/' + key,
     focusable: !still,
-    onFocus: () => setActive(key),
-    // On the TV, where the focus went tells it (`FinderFocus`): a blur
-    // comes before that, and closed the rail on each step.
-    onBlur: Platform.isTV ? undefined : () => setActive(''),
+    ...rail.item(key),
     className: cn(
       'min-h-[52px] items-center rounded-sm active:bg-brand',
       vertical
@@ -715,8 +718,8 @@ function ShelfCard({
   attach: (node: ViewNode | null) => void
   /** It opened, or is open in another place of the shelf. */
   opened: (index: number) => void
-  /** What stood in the open card's place. */
-  before: () => Film | undefined
+  /** She stepped to it along the row, and its poster stood in the spot. */
+  before: () => boolean
   still: boolean
   /** What plays in it while it is open (#3956). */
   trailer?: ReactNode
@@ -784,7 +787,18 @@ function ShelfCard({
       )}
       style={{ width: across }}
     >
-      {open ? (
+      {/* It stays under the open card, unseen: to draw it again as she leaves
+          was a fifth of an arrow's JavaScript on the Fire TV (#4410). On the TV
+          it is always a view of its own, or Android would make its views
+          again. */}
+      <View
+        collapsable={tv ? false : undefined}
+        className={open ? 'absolute top-[3px] left-[3px] opacity-0' : undefined}
+        style={open && { width: width - CARD_EDGE }}
+      >
+        <TitleCard film={film} />
+      </View>
+      {open && (
         <WideCard
           film={film}
           box={box}
@@ -798,8 +812,6 @@ function ShelfCard({
         >
           <SeenSoFar film={film} />
         </WideCard>
-      ) : (
-        <TitleCard film={film} />
       )}
     </Pressable>
   )
@@ -1106,7 +1118,13 @@ function ShelfTrack({
     slowly
       ? { from: inSpot(), to: inSpot() + 1 }
       : cardsNear(
-          { ...size, offset: along, held: focusIndex },
+          {
+            ...size,
+            offset: along,
+            held: focusIndex,
+            restoring:
+              tv && !aim && focusIndex >= 0 && place.last()?.row === row.key,
+          },
           undefined,
           tv && open() < 0 ? SEEN : undefined,
         ),
@@ -1201,11 +1219,7 @@ function ShelfTrack({
   }
   /** The card she came from, while the row may still move from there. */
   const cameFrom = () => (tv && !still ? place.cameFrom() : undefined)
-  const before = () => {
-    const from = cameFrom()
-    if (from?.row !== row.key) return undefined
-    return films.find(({ id }) => id === from.id)
-  }
+  const before = () => cameFrom()?.row === row.key
   const list = tv && seeAll ? listOf(row.key) : undefined
   const end = cards.to === films.length
   const line = (
@@ -1316,9 +1330,11 @@ function ShelfTrack({
                 focus={(node) => {
                   page.rest(node)
                   if (index === focusIndex) bring()
+                  // Back from Ver todos it is open already (#5024).
+                  const wasOpen = isOpen(row.key, item.id)
                   here()
                   // With the arrow held it does not open, to say it (#3963).
-                  if (tv && place.passing()) bringToSpot(index)
+                  if (tv && (place.passing() || wasOpen)) bringToSpot(index)
                 }}
                 press={go(plays ? resume : select)}
               />
@@ -1449,16 +1465,15 @@ export function Catalog({
   const active = feature?.kind === 'session' ? feature : undefined
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
   const lead = hero && heroRow(rows)
-  const opens = tv ? openingTitle(rows, lastCard) : undefined
-  // Tonight's Sessão has the button the TV opens on, until she has been on a
-  // card.
-  const focusOn = takesFocus && (!active || lastCard) ? opens : undefined
-  const first = active && !lastCard ? undefined : opens
-  const isOpen = openCheck(rows, place.last, first)
-  // The page opens where she left it. The focus gets there before the page has a
-  // layout, and bringing the page to it would start from the top (#3963).
-  const [landing] = useState(tv && !!focusOn)
-  const landed = useSyncExternalStore(tv ? place.onStep : never, place.landed)
+  const landing = tv
+    ? homeLanding(rows, place, lastCard, takesFocus, !!active)
+    : undefined
+  const focusOn = landing?.focusOn
+  const isOpen = openCheck(rows, place.last, landing?.first)
+  const scrollsChildToFocus = useSyncExternalStore(
+    tv ? place.onStep : never,
+    () => landing?.scrollsChildToFocus() ?? true,
+  )
   const still = useStill()
   useEffect(() => {
     if (!tv) return
@@ -1489,7 +1504,9 @@ export function Catalog({
   const [from] = useState(() =>
     Math.max(
       0,
-      rows.findIndex(({ key }) => key === (opens?.row ?? lastCard?.row)),
+      rows.findIndex(
+        ({ key }) => key === (landing?.first?.row ?? lastCard?.row),
+      ),
     ),
   )
   const [trailers] = useState(() => trailerSwitch(trailerOf))
@@ -1585,7 +1602,7 @@ export function Catalog({
           // by Android's own scroll, which its animations turned off turn off.
           // An arrow ends it, and one held skips it (FinderHost.kt, #3957).
           snapToAlignment={tv ? 'item' : undefined}
-          scrollsChildToFocus={!landing || landed}
+          scrollsChildToFocus={scrollsChildToFocus}
           scrollAnimationDuration={SLIDE_MS}
           scrollAnimationEasing={SLIDE_CURVE}
           className="flex-1"

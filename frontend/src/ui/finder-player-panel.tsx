@@ -3,7 +3,7 @@ import type { LanguageMark as Mark } from '@filmes/finder/language-flags'
 import type { CutPlay } from '@filmes/finder/cut-game'
 import { loadingLine, loadingPhase } from '@filmes/finder/loading-screen'
 import { useEstimate } from '@filmes/finder/progress'
-import { use, useId, useState, type ReactNode } from 'react'
+import { use, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
@@ -13,6 +13,12 @@ import { CutGame } from './ds/cut-game'
 import { CUT_RECORD, type OpenPanel } from './player-loading'
 import { usePanelDismiss } from './panel-dismiss'
 import { PanelBack, focusInPanel, usePanelShape } from './player-panel-shape'
+import {
+  ratingWords,
+  RATING_TITLE,
+  RATING_MS,
+  type ratingAtStart,
+} from './opening-rating'
 import { AgeRating } from './film-details'
 import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
@@ -345,6 +351,111 @@ export function PlayerPanel({
       ))}
       {footer}
     </PanelFrame>
+  )
+}
+
+/** The file may place a sign anywhere, regardless of the dialogue position. */
+function crowded(corner: HTMLElement) {
+  const frame = corner.parentElement
+  if (!frame) return false
+  if (
+    frame.querySelector(
+      '[data-skip], [data-language-line], [data-refused], [data-switch-notice] p',
+    )
+  )
+    return true
+  const box = corner.getBoundingClientRect()
+  return Array.from(frame.querySelectorAll('[data-cue]')).some((cue) => {
+    const line = cue.getBoundingClientRect()
+    return (
+      line.top < box.bottom &&
+      line.bottom > box.top &&
+      line.left < box.right &&
+      line.right > box.left
+    )
+  })
+}
+
+function useOpeningRating(
+  start: ReturnType<typeof ratingAtStart>,
+  playing: boolean,
+  clear: boolean,
+) {
+  const corner = useRef<HTMLDivElement>(null)
+  const [visible, show] = useState(false)
+  useEffect(() => {
+    if (!playing) return
+    start(true, false)
+    if (!clear) return
+    // Wait out the controls' fade.
+    const timer = window.setTimeout(() => {
+      if (start(true, true)) show(true)
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+      start(false, false)
+      show(false)
+    }
+  }, [playing, clear, start])
+  useEffect(() => {
+    const card = corner.current
+    const frame = card?.parentElement
+    if (!visible || !card || !frame) return
+    const hide = () => show(false)
+    const check = () => {
+      if (crowded(card)) hide()
+    }
+    const timer = window.setTimeout(hide, RATING_MS)
+    const observer = new MutationObserver(check)
+    observer.observe(frame, { childList: true, subtree: true })
+    frame.addEventListener('transitionend', check)
+    window.addEventListener('resize', check)
+    check()
+    return () => {
+      window.clearTimeout(timer)
+      observer.disconnect()
+      frame.removeEventListener('transitionend', check)
+      window.removeEventListener('resize', check)
+    }
+  }, [visible])
+  return { corner, visible: visible && clear && playing }
+}
+
+export function OpeningRating({
+  start,
+  rating,
+  playing,
+  clear,
+  high,
+}: {
+  start: ReturnType<typeof ratingAtStart>
+  rating: ClassIndRating
+  playing: boolean
+  clear: boolean
+  high: boolean
+}) {
+  const { corner, visible } = useOpeningRating(start, playing, clear)
+  return (
+    <div
+      ref={corner}
+      role="status"
+      className={
+        'pointer-events-none absolute left-3 @lg:left-6 ' +
+        (high ? 'bottom-3 @lg:bottom-6' : 'top-3 @lg:top-6')
+      }
+    >
+      {visible && (
+        <>
+          <span className="sr-only">{ratingWords(rating)}</span>
+          <span
+            aria-hidden="true"
+            className="flex items-center gap-2 rounded-md bg-canvas/85 px-3 py-2 text-body-m font-semibold text-fg"
+          >
+            <AgeRating rating={rating} /> {RATING_TITLE}
+          </span>
+        </>
+      )}
+    </div>
   )
 }
 

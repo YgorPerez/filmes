@@ -1,3 +1,4 @@
+import { RATING_TITLE, ratingWords } from '../opening-rating'
 import type { ReceiverState } from '@filmes/finder/receiver'
 import { barClock } from '@filmes/finder/seek-drag'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
@@ -84,13 +85,6 @@ const pinOf = ({ name, replaces, typed, trouble }: Asked): Child[] => [
   dotsOf(typed),
   trouble === undefined ? undefined : alert(trouble),
 ]
-const questionOf = (asked: Asked): Child[] =>
-  asked.pin
-    ? pinOf(asked)
-    : [
-        heading(`Assistir como ${asked.name}?`),
-        text('p', 'O título de agora para, e o lugar dele fica guardado.'),
-      ]
 function alert(words: string) {
   const said = text('p', words, 'alert')
   said.setAttribute('role', 'alert')
@@ -170,9 +164,30 @@ function viewOf(view: OnView, bar: boolean): Child[] {
       ]
   }
 }
-function stageOf({ question, view, bar, failure }: Shown): [string, Child[]] {
-  if (question) return ['question', questionOf(question)]
-  if (view) return [view.at, viewOf(view, bar)]
+function seal(rating: NonNullable<Shown['rating']>) {
+  const badge = text('span', rating)
+  badge.dataset['rating'] = rating
+  const visible = element('span', '', badge, RATING_TITLE)
+  visible.setAttribute('aria-hidden', 'true')
+  const card = element(
+    'div',
+    'rating',
+    visible,
+    text('span', ratingWords(rating), 'spoken'),
+  )
+  card.setAttribute('role', 'status')
+  return card
+}
+
+function stageOf({
+  question,
+  view,
+  bar,
+  failure,
+  rating,
+}: Shown): [string, Child[]] {
+  if (question) return ['question', pinOf(question)]
+  if (view) return [view.at, [...viewOf(view, bar), rating && seal(rating)]]
   return ['failure', [heading('Este título não abriu'), alert(failure!)]]
 }
 
@@ -211,8 +226,9 @@ export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   line.style.fontSize = scale + 'em'
   // No higher than three lines fit in the picture, as in the app (#3419).
   const most = 100 - EDGE - 3 * LINE * scale
-  line.closest<HTMLElement>('.cues')!.style.bottom =
-    Math.min(subtitleHeight(look.subtitlePosition), most) + '%'
+  const height = Math.min(subtitleHeight(look.subtitlePosition), most)
+  line.closest<HTMLElement>('.cues')!.style.bottom = height + '%'
+  document.body.classList.toggle('high-cues', height + 1.5 * LINE * scale > 50)
 }
 
 // Only the document of the receiver that uses a panel carries its markup.

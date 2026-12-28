@@ -703,6 +703,13 @@ class EarlyUpgradeTest {
         assertEquals(emptyList<Int>(), ids(1080, allowTorrents = true))
     }
 
+    /** #5014 */
+    @Test fun aPictureTheDeviceCannotShowIsNotBetter() {
+        val listed = JSONObject().put("sources", JSONArray("[1,2]")).put("sourceDetails", JSONArray(listOf(
+            fullHd.detail(), File(2, 2160).detail().put("unshown", true))))
+        assertEquals(emptyList<JSONObject>(), betterSources(listed, 1, 1080, 2160, "de", emptySet(), null))
+    }
+
     @Test fun aCodecTheDeviceDoesNotDecodeIsNotBetter() {
         val listed = JSONObject().put("sources", JSONArray("[1,2,3]")).put("sourceDetails", JSONArray(listOf(
             fullHd.detail(), fourK.detail().put("codec", "AV1"), File(3, 2160).detail().put("codec", "HEVC"))))

@@ -235,6 +235,7 @@ export class JoinedFilm {
         })
       ) {
         piece.fail(run.answer, reached)
+        this._heard.failures.gaveNone(this._file, run.answer)
         throw new Error('The converter gave no film')
       }
       await wait(delay)
@@ -374,7 +375,9 @@ export class JoinedFilm {
   private _hold(at: number, bytes: number, playable: boolean) {
     const until = this._reached(at)
     this._held.push({ until, bytes })
-    if (playable && until > this._from) this._heard.works()
+    if (!playable || until <= this._from) return
+    this._heard.failures.gave(this._file)
+    this._heard.works()
   }
   private _bytes = () => this._held.reduce((sum, { bytes }) => sum + bytes, 0)
   private _ahead() {

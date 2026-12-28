@@ -3,6 +3,7 @@ import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
+import { ratingAtStart } from './opening-rating'
 import { fadeControls } from './player-fade'
 import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
@@ -110,6 +111,7 @@ import {
   tvChoices,
   CHROMECAST_LABEL,
   type PlayerOptionKey,
+  type PlayerTvChoice,
 } from '@filmes/finder/player-options'
 import {
   isSearch,
@@ -123,6 +125,7 @@ import { barClock } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
+  OpeningRating,
   PlayerPanel,
   type PanelChoice,
   type PanelGroup,
@@ -163,7 +166,7 @@ import {
   type OwnCast,
   type ToTv,
 } from './use-hand-to-tv'
-import type { HandedTo } from './handing'
+import type { HandedTo, Handing } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
@@ -187,6 +190,7 @@ import {
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
   appearanceOf,
+  subtitleHeight,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 
@@ -242,7 +246,10 @@ export type FinderPlayerProps = {
   /** What a change of source that failed says while the film goes on. */
   refused?: ReactNode
 }
-type Props = FinderPlayerProps & { source: Source }
+type Props = FinderPlayerProps & {
+  source: Source
+  ratingStart: ReturnType<typeof ratingAtStart>
+}
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
 async function loadScript(url: string, signal: AbortSignal) {
@@ -363,7 +370,7 @@ function StyledSubtitles({
         translate: lift(appearance, room),
         visibility: room.covered ? 'hidden' : undefined,
       }}
-      className="pointer-events-none absolute inset-0 size-full object-contain transition-[translate] duration-200"
+      className="pointer-events-none absolute inset-0 z-[1] size-full object-contain transition-[translate] duration-200"
     />
   )
 }
@@ -833,7 +840,7 @@ function optionRows(
 /** Keep the single Finder TV shortcut, but always let her choose Cast
  * explicitly, even while Finder is still looking for open TVs. */
 function useTvRows(
-  { tvs, start }: ToTv,
+  { tvs, start, lists, list }: ToTv,
   cast: OwnCast,
   video: HTMLVideoElement | null,
   onClose: () => void,
@@ -841,30 +848,57 @@ function useTvRows(
   const available = useMediaStore(
     (s) => s.remotePlaybackAvailability === 'available',
   )
-  const chrome = 'chrome' in globalThis
-  const choices = tvChoices(tvs, cast.own ? cast.offered : chrome && available)
-  const [only] = choices
-  if (!only) return { tv: null, guide: null }
-  if (choices.length === 1) {
-    if (only.route === 'guide') return { tv: null, guide: guideRow(video) }
-    if (only.route === 'finder')
-      return { tv: tvRow(() => start(onClose, only.id)), guide: null }
-  }
-  const rows = choices.map((choice): MenuRow => {
-    if (choice.route === 'guide') return guideRow(video)
-    if (choice.route === 'finder')
-      return tvRow(() => start(onClose, choice.id), choice.label)
-    return cast.own ? castRow(() => cast.start(onClose)) : ACTION_ROWS.cast
+  const google = !cast.own && 'chrome' in globalThis && available
+  const choices = tvChoices(tvs, cast.own ? cast.offered : google)
+  if (lists === 'always' || (lists && choices.length > 1))
+    return listedTvs(() => list(onClose), google)
+  return waysToTv(choices, {
+    guide: guideRow(video),
+    start: (tv) => start(onClose, tv),
+    cast: cast.own ? castRow(() => cast.start(onClose)) : ACTION_ROWS.cast,
   })
-  return {
-    tv: {
-      label: optionRowLabel('tv'),
-      icon: <Icon name="tv" size={20} />,
-      rows,
-    },
-    guide: null,
-  }
 }
+
+/** Ver na TV with every way there is: one alone is its own row. */
+function waysToTv(
+  choices: readonly PlayerTvChoice[],
+  {
+    guide,
+    start,
+    cast,
+  }: { guide: MenuRow; start: (tv: string) => void; cast: MenuRow },
+) {
+  const [only, ...others] = choices
+  if (!only) return { tv: null, guide: null }
+  if (!others.length && only.route === 'guide') return { tv: null, guide }
+  if (!others.length && only.route === 'finder')
+    return { tv: tvRow(() => start(only.id)), guide: null }
+  return tvSubmenu(
+    choices.map((choice) => {
+      if (choice.route === 'guide') return guide
+      if (choice.route === 'finder')
+        return tvRow(() => start(choice.id), choice.label)
+      return cast
+    }),
+  )
+}
+
+/** Ver na TV where the TVs are a list over the film (#4937). Google's own
+ * button works only when it is pressed itself: it stays here, beside the list. */
+const listedTvs = (open: () => void, google: boolean) =>
+  google
+    ? tvSubmenu([tvRow(open, 'TV com o Finder'), ACTION_ROWS.cast])
+    : { tv: tvRow(open), guide: null }
+
+/** Ver na TV with a row for each way to one. */
+const tvSubmenu = (rows: MenuRow[]) => ({
+  tv: {
+    label: optionRowLabel('tv'),
+    icon: <Icon name="tv" size={20} />,
+    rows,
+  },
+  guide: null,
+})
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
 const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
@@ -1832,7 +1866,7 @@ function withDpad(element: HTMLElement | null) {
 type ChromeProps = Pick<Props, 'details' | 'episode'> &
   BarActionsProps &
   Pick<Parameters<typeof TopBar>[0], 'leave'> & {
-    frame: HTMLElement | null
+    idle: boolean
     /** A panel is open: it keeps the controls up and hides the pause screen. */
     panel: boolean
     /** A panel covers the picture itself: hide the centre play/pause controls. */
@@ -1846,7 +1880,7 @@ type ChromeProps = Pick<Props, 'details' | 'episode'> &
 /** The controls over the picture: back and title on top, play in the middle,
  * the progress and a row of named buttons at the bottom. */
 function Chrome({
-  frame,
+  idle,
   details,
   episode,
   panel,
@@ -1856,7 +1890,6 @@ function Chrome({
   leave,
   ...row
 }: ChromeProps) {
-  const idle = useFade(frame, panel)
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   return (
@@ -2429,12 +2462,7 @@ function TimedOffers({
   )
 }
 
-function PlaybackControls({
-  frame,
-  opening,
-  wait,
-  ...props
-}: Props &
+type PlaybackControlsProps = Props &
   Pick<
     PanelProps,
     | 'picture'
@@ -2451,18 +2479,66 @@ function PlaybackControls({
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
-  }) {
+  }
+
+function FilmOpeningRating({
+  details,
+  episode,
+  ratingStart,
+  look,
+  opening,
+  clear,
+}: Pick<
+  PlaybackControlsProps,
+  'details' | 'episode' | 'ratingStart' | 'look' | 'opening'
+> & {
+  clear: boolean
+}) {
+  const playing = useMediaStore(
+    (s) =>
+      s.started &&
+      !s.paused &&
+      !s.ended &&
+      !s.seeking &&
+      !s.waiting &&
+      !s.isPictureInPicture &&
+      s.remotePlaybackState !== 'connected',
+  )
+  if (episode || !details?.brazilianRating) return null
+  return (
+    <OpeningRating
+      start={ratingStart}
+      rating={details.brazilianRating}
+      playing={playing && !opening}
+      clear={clear}
+      high={subtitleHeight(look.appearance.subtitlePosition) > 50}
+    />
+  )
+}
+
+function PlaybackControls(input: PlaybackControlsProps) {
+  const { frame, opening, wait, ...props } = input
   const { source, video, details, episode, overlay, advance } = props
   const { gapRequest, requestNext } = useEpisodeActions(source, advance)
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
   const sheet = useSmallPlayer()
+  const held = Boolean(wait.panel ?? keyList)
+  const idle = useFade(frame, held)
   return (
     <>
+      <FilmOpeningRating
+        details={details}
+        episode={episode}
+        ratingStart={props.ratingStart}
+        look={props.look}
+        opening={opening}
+        clear={idle && !report}
+      />
       <Chrome
-        frame={frame}
-        panel={Boolean(wait.panel ?? keyList)}
+        idle={idle}
+        panel={held}
         covered={Boolean(keyList) || (Boolean(wait.panel) && !sheet)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
@@ -2516,6 +2592,36 @@ function loadingStatus(
   return step && note ? note + ' · ' + step : step
 }
 
+/** The TVs with Finder open, by the list over the film, and Finder's own
+ * receiver, which that list offers too (#4937). */
+function useTvs(given: Handing) {
+  const {
+    dialog: castDialog,
+    device: castDevice,
+    ...toCast
+  } = useCastToTv(given)
+  const { dialog, busy, ...toTv } = useHandToTv({
+    ...given,
+    cast: {
+      offered: toCast.own && castDevice,
+      start: () => toCast.start(() => undefined),
+    },
+  })
+  // The list over the film outlives Opções, and so does the way to cast.
+  const { look } = toCast
+  useEffect(() => (busy ? look() : undefined), [busy, look])
+  return {
+    toTv,
+    toCast,
+    dialogs: (
+      <>
+        {dialog}
+        {castDialog}
+      </>
+    ),
+  }
+}
+
 function Skin(
   props: Props & StyledChoice & { wait: Wait } & Pick<SeekFrames, 'kept'>,
 ) {
@@ -2539,11 +2645,7 @@ function Skin(
     loading: Boolean(preview || status),
     pick: preview ? undefined : player.pick,
   })
-  const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
-  const { dialog: castDialog, ...toCast } = useCastToTv({
-    ...props,
-    tell: notice.tell,
-  })
+  const { toTv, toCast, dialogs } = useTvs({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(
     preview ? null : video,
     source,
@@ -2623,8 +2725,7 @@ function Skin(
         {line.under}
         {/* Out of the player, which hears every tap inside it and would play the
             film. */}
-        {dialog}
-        {castDialog}
+        {dialogs}
       </Player>
     </I18nProvider>
   )
@@ -2721,6 +2822,7 @@ function SwitchNotice({ text }: { text: string | null }) {
   }, [])
   return (
     <div
+      data-switch-notice
       role="status"
       style={style}
       className={place + ' pointer-events-none z-30'}
@@ -2903,6 +3005,7 @@ function Subtitles({
 /** Before a source, the server is still looking for one: the frame already
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
+  const [ratingStart] = useState(ratingAtStart)
   const { source } = props
   const kept = useKeptThumbnails(props.player.cacheScope)
   const [track, select] = useState<StyledSubtitle | null>()
@@ -2914,6 +3017,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
     return (replacement ? [source, replacement.source] : [source]).map(
       (item) => (
         <Skin
+          ratingStart={ratingStart}
           manual={manual}
           select={select}
           kept={kept}

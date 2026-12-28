@@ -197,6 +197,7 @@ class SlowFileOverTheFilmTest {
     private val fifth = File(7, 1080)
     private val lowerToo = File(8, 720)
     private val lowest = File(9, 480)
+    private var unshown = emptySet<File>()
     private var files = listOf(playing, english, lower, second, third, fourth, fifth)
 
     @Before fun reset() = PacedPlayer.reset()
@@ -204,7 +205,7 @@ class SlowFileOverTheFilmTest {
     private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).put("linkId", "RD${file.n}")
         .put("audio", file.spoken()).put("sources", JSONArray(files.map { it.n }))
         .put("sourceDetails", JSONArray(files.map {
-            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", it.spoken())
+            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", it.spoken()).apply { if (it in unshown) put("unshown", true) }
         }))
 
     /** The time passes, in looks of a quarter of a second. */
@@ -300,6 +301,45 @@ class SlowFileOverTheFilmTest {
         viewing.goesOn(1_000)
         assertTrue(viewing.notice(), viewing.notice().startsWith("A fonte anterior estava lenta. Tocando: "))
         assertEquals(emptyList<JSONObject>(), viewing.sent)
+    }
+
+    /** What the play says of the files it left before their picture (#5013). */
+    private fun PickOverTheFilmTest.Searching.left() = trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }
+        .filter { it.getString("step") == "left_file" }
+
+    @Test fun aFileLeftForBeingSlowIsNotOneLeftBeforeItsPicture() {
+        slow(playing)
+        slow(second, .8)
+        good(third)
+        val viewing = watching(held = 20_000)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        viewing.goesOn(1_000)
+        assertEquals(third.url, viewing.player().url)
+        assertEquals(listOf(playing, second, third).map { it.url }, tried)
+        assertEquals("[]", viewing.left().toString())
+    }
+
+    @Test fun aFileThatDoesNotOpenInTheSlowOnesPlaceSaysWhy() {
+        slow(playing)
+        good(third)
+        val viewing = watching(held = 20_000)
+        repeat(20) { if (tried.size == 1) viewing.goesOn(500) }
+        assertEquals(listOf(playing.url, second.url), tried)
+        PacedPlayer.players.last { it.opened == second.url }.breaks()
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(third.url, viewing.player().url)
+        assertEquals(listOf("no_answer" to "debrid"), viewing.left().map { it.getString("reason") to it.getString("route") })
+    }
+
+    /** The server knows that the device has no decoder for them (#5014). */
+    @Test fun aFileTheDeviceCannotShowDoesNotTakeTheSlowOnesPlace() {
+        unshown = setOf(second, third, fourth, fifth)
+        slow(playing)
+        good(second, third, fourth, fifth, lower)
+        val viewing = watching(held = 20_000)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals("The quality below comes first", lower.url, viewing.player().url)
+        assertEquals(listOf(playing.url, lower.url), tried)
     }
 
     @Test fun aPausedFilmStays() {

@@ -16,9 +16,9 @@ import {
   invitationStep,
   type InvitationStep,
   type Invitation,
-  type GuestAnswer,
   type GuestResponse,
 } from './invitation'
+import { deckAnswers, type InviteDrafts } from './invite-drafts'
 import { ask, type Answer } from './question'
 import { sharedAnswer, type SharedChoice } from './session-view'
 import { StarScale } from './star-scale'
@@ -72,18 +72,20 @@ type Props = {
   send: (data: object) => Promise<GuestResponse>
   tv: boolean
   posterWidth: number
+  /** Her answers not sent yet, on this device (#5006). */
+  drafts: InviteDrafts
   /** Opens the sheet of "Relatar problema" (#2931). */
   report: (child?: boolean) => void
   exit: () => void
 }
-function useGuest({ send, initial, exit }: Props) {
+function useGuest({ send, drafts, initial, exit }: Props) {
   const [view, show] = useState<Invitation>()
   const [error, warn] = useState('')
   const [expired, end] = useState(false)
   const [unopened, stay] = useState(false)
   const [busy, wait] = useState(!!initial)
   const [session] = useState(() =>
-    guestSession(send, (response) => {
+    guestSession(drafts.sending(send), (response) => {
       wait(false)
       if ('view' in response) {
         show(response.view)
@@ -182,6 +184,7 @@ export function InvitationScreen(props: Props) {
               view={view}
               post={post}
               go={go}
+              drafts={props.drafts}
               tv={props.tv}
               busy={busy}
               error={error}
@@ -487,30 +490,36 @@ const voting = (view: Invitation) =>
   !view.confirmed &&
   view.films.length > 0
 
-/** Her turn over the titles, kept here until she sends it whole. */
+/** Her turn over the titles, kept on this device until she sends it whole. */
 function Round({
   view,
   post,
   go,
+  drafts,
   tv,
   busy,
   error,
   ways,
 }: Page & {
+  drafts: InviteDrafts
   busy: boolean
   error: string
   /** Behind the •••. */
   ways: readonly Answer[]
 }) {
-  const [answers, set] = useState<GuestAnswer[]>([])
+  const [{ films, answers }, set] = useState(() => drafts.open(view))
   const [stage, question] = useState<'vote' | 'reaction' | 'rewatch'>('vote')
-  const film = view.films[answers.length]
+  const film = films[answers.length]
   if (view.tutorial)
     return <Practice tv={tv} close={() => post({ action: 'practice' })} />
   const seen = !!film && stage !== 'vote'
+  const change = (next: typeof answers) => {
+    drafts.keep(view, films, next)
+    set({ films, answers: next })
+  }
   const back = () => {
     question('vote')
-    set(answers.slice(0, -1))
+    change(answers.slice(0, -1))
   }
   const header = (
     <StageHeader
@@ -546,9 +555,16 @@ function Round({
       >
         {notice}
         {main('Enviar meus votos', () =>
-          post({ action: 'vote', answers, version: view.version }),
+          post({
+            action: 'vote',
+            answers: deckAnswers(view.films, answers),
+            version: view.version,
+          }),
         )}
-        {button('Revisar desde o início', () => set([]))}
+        {button('Revisar desde o início', () => {
+          drafts.clear(view)
+          set({ films, answers: [] })
+        })}
       </StageNotice>
     )
   const top = (
@@ -557,7 +573,7 @@ function Round({
       <StageProgress
         tv={tv}
         at={answers.length + 1}
-        total={view.films.length}
+        total={films.length}
         undo={!seen && answers.length > 0 ? back : undefined}
       />
     </View>
@@ -572,7 +588,7 @@ function Round({
     return new Promise<void>((done) => {
       // The card leaves the screen before the next one takes its place.
       setTimeout(done, stage === 'vote' && !tv ? LEAVES : 0)
-    }).then(() => set([...answers, { film: film.id, vote }]))
+    }).then(() => change([...answers, { film: film.id, vote }]))
   }
   const card = cardOf(film)
   if (stage !== 'vote')
@@ -586,7 +602,7 @@ function Round({
         press={(choice) => void answer(choice)}
       />
     )
-  const next = view.films[answers.length + 1]
+  const next = films[answers.length + 1]
   return (
     <VoteDeck
       key={film.id}

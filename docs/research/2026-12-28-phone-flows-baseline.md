@@ -37,10 +37,18 @@ As letras entram como teclas pelo despacho de entrada do Android. A medida não 
 Valem para todos os fluxos deste documento.
 
 - **Aparelho:** Redmi Note 11 Pro, LineageOS 16 (`lineage_viva-userdebug 16 BP2A.250605.031.A2`), 1080 × 2400 a 440 dpi, tela a 120 Hz, navegação por gestos, escala de animação padrão.
-- **Build:** `cloud.temestudo.finder.debug` 1144 (`1.2.0-beta.61`), compilada em release do `80da217ad`, com a chave de debug e sem o motor de torrent. O código do app é o da ponta do spec em 28/12/2026. SHA-256 do APK: `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`.
+- **Build:** `cloud.temestudo.finder.debug` 1144 (`1.2.0-beta.61`), compilada em release do `80da217ad`, com a chave de debug e sem o motor de torrent. Para os quatro primeiros fluxos medidos, o código do app era o da ponta do spec. SHA-256 do APK: `ae2e54132aad602642fb938559a7cac7bec7d2324ec9b8f575e1d195838be066`.
 - **Cache:** cada rodada começa com o app parado e com o cache de imagens e de dados que as rodadas anteriores deixaram.
 - **Rede:** Wi-Fi a 433 Mbps (RSSI perto de −43 dBm), com o Tailscale ligado do começo ao fim. O servidor é o de produção.
 - **Energia e calor:** carregando pelo USB, bateria a 34 °C, sem limite térmico (estado 0).
+
+**Segunda leva.** Menu, Busca, Prateleiras e Listas foram medidos primeiro. Os outros fluxos usam o mesmo APK, para que todos se comparem, mas a ponta do spec já mudou o app depois dele. Quem for otimizar mede de novo, com a build atual, antes de mexer. Nesta leva o `adb` passa pelo Tailscale e o aparelho roda na bateria, sem carregar, entre 33 e 34 °C, em Sessões e em Perfil e Conta. Nos outros fluxos ele já carregava pelo USB, entre 34 e 36 °C.
+
+**Guarda do perfil.** `--profile <nome>` faz cada rodada ler a tela antes do primeiro toque. Se o perfil aberto não for o indicado, ela para sem tocar em nada. A leitura usa o `uiautomator` e termina um segundo antes da primeira ação. Ajustes e o player conferem do mesmo jeito a página antes de tocar no que muda algo.
+
+**O aparelho é dividido.** Antes de cada toque ou tecla, o tocador pergunta ao Android qual app está na frente e para se não for o Finder. A pergunta levou até 56 ms com o aparelho ocupado e acontece antes de o relógio do toque começar. Essa trava vale para Ajustes, o player, a abertura com login e duas das três rodadas de séries com vídeo.
+
+**Rodadas refeitas.** Outro agente usou o aparelho entre 11h50 e 11h55 de 28/12. Tudo o que foi gravado das 11h49 às 11h56 saiu das tabelas e foi refeito: a rodada de filmes sem vídeo e três de séries. Uma das refeitas caiu quando outro app foi aberto no meio dela, e também foi refeita. Entre 11h55 e 12h08 houve ainda duas leituras curtas de outro agente. Nesse intervalo só uma rodada destoou: em séries, a primeira página ficou pronta em 1372 ms, contra 571 e 572 ms nas outras duas. Ela foi refeita uma vez.
 
 O espelhamento de tela do T3 ficou desligado em todas as rodadas. Cada fluxo tem rodadas com vídeo, que dão os tempos, e uma sem vídeo, que mostra se gravar atrasa o app.
 
@@ -177,3 +185,172 @@ CPU do JS por ação, p50: Arrastar a lista 129 ms, Puxar a lista já no fim ou 
 - **O que faltou:** a lista tinha 24 títulos, cerca de três telas, porque a rota não toca em "Mais resultados". Uma lista de muitas telas não foi medida.
 
 Foram três rodadas com vídeo e uma sem.
+
+## Sessões (#4451)
+
+**Rolar a lista responde em até 69 ms, mas abri-la leva 239 ms, abrir uma Sessão, 456 ms, e voltar, 199 ms (medianas).** Os 42 arrastos e lançamentos responderam em até 100 ms. As 45 aberturas e voltas, não. A mesma Sessão abriu nas 15 vezes.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 220 | 227 |  227 |       0,0% |      0 |                        — |                        — |
+| Abrir a lista de Sessões        |       15 | 239 | 282 |  282 |       0,0% |      0 |               247 / 1277 |                175 / 225 |
+| Abrir uma Sessão                |       15 | 456 | 685 |  685 |       0,0% |      0 |                456 / 702 |                233 / 492 |
+| Voltar à lista                  |       15 | 199 | 273 |  273 |       0,0% |      0 |                199 / 273 |                199 / 273 |
+| Arrastar a lista                |       24 |  57 |  67 |   69 |     100,0% |      0 |              1025 / 1145 |                  57 / 69 |
+| Lançar a lista para baixo       |        9 |  55 |  61 |   61 |     100,0% |      0 |              1171 / 1198 |                  55 / 61 |
+| Lançar a lista para cima        |        9 |  59 |  66 |   66 |     100,0% |      0 |              1182 / 1258 |                  59 / 66 |
+
+| Quadros (aproximação)     | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ------------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir a lista de Sessões  |     727 |  14,1 |                  129,5 | fora            | fora             |
+| Abrir uma Sessão          |     741 |  12,5 |                   77,4 | fora            | fora             |
+| Voltar à lista            |     670 |  12,5 |                  119,4 | fora            | fora             |
+| Arrastar a lista          |    3840 |   9,3 |                   20,2 | fora            | fora             |
+| Lançar a lista para baixo |    1687 |   9,4 |                   22,6 | fora            | fora             |
+| Lançar a lista para cima  |    1730 |   9,0 |                   19,3 | fora            | fora             |
+| Todas                     |    9395 |  10,1 |                   74,8 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 58 ms (p50) e 212 ms (p95) gravando, 58 e 296 ms sem gravar.
+CPU do JS por ação, p50: Abrir a lista de Sessões 288 ms, Abrir uma Sessão 181 ms, Voltar à lista 86 ms, Arrastar a lista 157 ms, Lançar a lista para baixo 160 ms, Lançar a lista para cima 188 ms.
+
+- **O toque aparece logo, a página não.** O cartão muda em 49 ms (p50) e 56 ms (pior), mas a Sessão só abre em 456 ms.
+- **A lista chega antes da aba acesa.** Da segunda abertura em diante, a lista aparece um ou dois quadros antes de a aba acender. A resposta conta a aba, por isso às vezes vem depois da página pronta.
+- **A primeira abertura espera os dados.** Ela mostra o esqueleto da página, e a lista fica pronta entre 853 e 1277 ms. As outras 12 ficam prontas em até 266 ms.
+- **O que faltou:** votar, avançar para o próximo título e receber o voto de outra pessoa. As Sessões da Conta são de verdade, então isso precisa de uma Sessão de teste.
+
+## Perfil e Conta (#4448)
+
+**Nenhuma página abre em até 100 ms: Você leva 219 ms, Ajustes, 211 ms, Conta, 355 ms, e voltar, 162 ms (medianas).** As 75 ações abriram a página certa, sempre no perfil indicado.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 313 | 316 |  316 |       0,0% |      0 |                        — |                        — |
+| Abrir Você                      |       15 | 219 | 316 |  316 |       0,0% |      0 |                210 / 421 |                150 / 258 |
+| Abrir Ajustes                   |       15 | 211 | 242 |  242 |       0,0% |      0 |                211 / 242 |                150 / 183 |
+| Abrir Conta                     |       15 | 355 | 607 |  607 |       0,0% |      0 |                355 / 607 |                167 / 383 |
+| Voltar                          |       30 | 162 | 239 |  256 |       0,0% |      0 |                162 / 247 |                162 / 256 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir Você            |     731 |  11,6 |                  100,0 | fora            | fora             |
+| Abrir Ajustes         |     700 |   8,6 |                   58,2 | fora            | fora             |
+| Abrir Conta           |     744 |  10,7 |                   91,4 | fora            | fora             |
+| Voltar                |    1359 |   9,7 |                   77,7 | fora            | fora             |
+| Todas                 |    3534 |  10,1 |                   86,0 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 66 ms (p50) e 230 ms (p95) gravando, 56 e 218 ms sem gravar.
+CPU do JS por ação, p50: Abrir Você 215 ms, Abrir Ajustes 146 ms, Abrir Conta 200 ms, Voltar 83 ms.
+
+- **O toque aparece logo em Ajustes e Conta.** A linha tocada muda em 66 ms e 52 ms (p50), sempre em até 77 ms. O resto do tempo é a página nova.
+- **A primeira abertura de Conta é a mais lenta.** Leva entre 576 e 607 ms. As outras 12 ficam entre 316 e 443 ms.
+- **A primeira abertura de Você também.** Responde entre 277 e 316 ms e fica pronta entre 386 e 421 ms.
+- **O que faltou:** trocar de perfil e conferir se o conteúdo acompanha. Os perfis desta Conta são de Pessoas de verdade, então isso precisa de perfis de teste.
+
+## Páginas de título (#4436)
+
+**Nenhuma ação responde em até 100 ms: abrir um filme leva 235 ms, uma série, 237 ms, e trocar de seção, 263 e 217 ms (medianas).** As 126 ações chegaram à página ou à seção certa, e Voltar devolveu à mesma lista. Duas trocas seguidas, a 120 ms uma da outra, terminaram na segunda seção nas 12 vezes.
+
+### Filmes
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 315 | 323 |  323 |       0,0% |      0 |                        — |                        — |
+| Abrir um filme                  |       15 | 235 | 323 |  323 |       0,0% |      0 |                398 / 648 |                183 / 258 |
+| Voltar                          |       15 | 241 | 355 |  355 |       0,0% |      0 |                241 / 355 |                241 / 355 |
+| Trocar de seção                 |       27 | 263 | 371 |  376 |       0,0% |      0 |                263 / 371 |                192 / 300 |
+| Duas trocas seguidas            |       12 | 227 | 296 |  296 |       0,0% |      0 |                227 / 296 |                125 / 183 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir um filme        |     738 |  13,7 |                   92,5 | fora            | fora             |
+| Voltar                |     627 |  14,5 |                  140,6 | fora            | fora             |
+| Trocar de seção       |     119 |  35,3 |                  116,6 | fora            | fora             |
+| Duas trocas seguidas  |      79 |  33,3 |                  107,6 | fora            | fora             |
+| Todas                 |    1563 |  16,6 |                  121,2 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 59 ms (p50) e 297 ms (p95) gravando, 58 e 245 ms sem gravar.
+CPU do JS por ação, p50: Abrir um filme 303 ms, Voltar 134 ms, Trocar de seção 170 ms, Duas trocas seguidas 157 ms.
+
+### Séries
+
+| Ação                            | Amostras | p50 |  p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | ---: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 272 |  306 |  306 |       0,0% |      0 |                        — |                        — |
+| Abrir uma série                 |       15 | 237 | 2590 | 2590 |       0,0% |      0 |               387 / 2590 |               183 / 1450 |
+| Voltar                          |       15 | 244 | 1986 | 1986 |       0,0% |      0 |               244 / 1986 |               244 / 1500 |
+| Trocar de seção                 |       27 | 217 |  286 |  291 |       0,0% |      0 |                217 / 286 |                142 / 225 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir uma série       |     773 |  12,8 |                   73,4 | fora            | fora             |
+| Voltar                |     636 |  15,1 |                  138,7 | fora            | fora             |
+| Trocar de seção       |     250 |  16,6 |                   87,1 | fora            | fora             |
+| Todas                 |    1659 |  14,3 |                  114,0 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 60 ms (p50) e 258 ms (p95) gravando, 60 e 329 ms sem gravar.
+CPU do JS por ação, p50: Abrir uma série 364 ms, Voltar 118 ms, Trocar de seção 112 ms.
+
+- **Primeiro vem um esqueleto.** A resposta é o alto da página com o pôster e o nome. A página completa chega em cerca de 390 ms (p50), e na primeira abertura de cada rodada em até 648 ms nos filmes.
+- **O app perdeu o servidor em uma rodada de séries.** Ele mostrou "Sem conexão · salvo em 28/12/2026" por alguns segundos. Dela vêm os três piores tempos: uma página pronta em 1922 ms, uma volta em 1986 ms e uma abertura em 2590 ms. É o que uma Pessoa veria, então a rodada ficou. Sem essas três, a pior abertura é de 306 ms e a pior volta, de 336 ms.
+- **O que faltou:** a imagem da capa não foi medida à parte da página.
+
+## Ajustes (#4442)
+
+**O interruptor leva 190 ms para mudar, e abrir Reprodução, 391 ms (medianas).** Só 3 das 75 ações responderam em até 100 ms. Um dos 36 toques no interruptor não teve efeito visível.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 | 220 | 267 |  267 |       0,0% |      0 |                        — |                        — |
+| Abrir Ajustes                   |        3 | 220 | 267 |  267 |       0,0% |      0 |                220 / 267 |                150 / 217 |
+| Abrir Reprodução                |        6 | 391 | 461 |  461 |       0,0% |      0 |                869 / 953 |                192 / 275 |
+| Mudar o interruptor             |       36 | 190 | 208 |    — |       0,0% |      1 |                190 / 208 |                   83 / — |
+| Voltar                          |       18 | 125 | 747 |  747 |      16,7% |      0 |                125 / 747 |                125 / 600 |
+| Abrir Este aparelho             |       12 | 186 | 268 |  268 |       0,0% |      0 |                221 / 318 |                125 / 217 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Abrir Ajustes         |     138 |   8,4 |                   66,7 | fora            | fora             |
+| Abrir Reprodução      |     272 |  12,4 |                   89,4 | fora            | fora             |
+| Mudar o interruptor   |     145 |  14,7 |                   40,2 | fora            | fora             |
+| Voltar                |     617 |   9,3 |                   68,8 | fora            | fora             |
+| Abrir Este aparelho   |     434 |   8,6 |                   44,8 | fora            | fora             |
+| Todas                 |    1606 |  10,0 |                   73,1 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 59 ms (p50) e 151 ms (p95) gravando, 55 e 64 ms sem gravar.
+CPU do JS por ação, p50: Abrir Reprodução 232 ms, Mudar o interruptor 131 ms, Voltar 89 ms, Abrir Este aparelho 144 ms.
+
+- **O app saiu sozinho da página duas vezes.** Em 2 de 8 rodadas, logo depois da primeira mudança do interruptor, ele deixou Reprodução e voltou a Ajustes. Na primeira vez mostrou "Alteração não confirmada. Abra o perfil de novo para conferir". A segunda foi na rodada sem vídeo, sem imagem do aviso. Nas duas, o valor novo não foi salvo. A causa não foi isolada.
+- **Voltar de Reprodução é lento.** As 6 voltas levaram entre 437 e 747 ms. As 12 voltas de Este aparelho levaram entre 92 e 178 ms.
+- **O valor persiste.** Nas três rodadas da tabela, o interruptor mostrou ao reabrir a página o valor deixado antes.
+- **Três rodadas com vídeo e nenhuma completa sem.** A rodada sem vídeo parou na segunda saída sozinha, com três ações medidas. Depois das medições, o interruptor voltou ao valor de antes.
+- **O que faltou:** atrasar ou derrubar o salvamento de propósito.
+
+## Player (#4445)
+
+**Reproduzir responde em 39 ms e pausar, em 96 ms, mas esconder os controles leva 160 ms e pular 10 s, 121 ms (medianas).** Das 93 ações, 38 responderam em até 100 ms. Nenhuma falhou.
+
+| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada |        3 |  93 |  96 |   96 |     100,0% |      0 |                        — |                        — |
+| Pausar                          |       18 |  96 | 106 |  106 |      77,8% |      0 |                 96 / 106 |                  50 / 67 |
+| Reproduzir                      |       15 |  39 |  64 |   64 |     100,0% |      0 |                    — / — |                  39 / 55 |
+| Esconder os controles           |       15 | 160 | 191 |  191 |       0,0% |      0 |                160 / 191 |                  25 / 41 |
+| Mostrar os controles            |       15 |  91 | 126 |  126 |      60,0% |      0 |               938 / 1002 |                 88 / 119 |
+| Pular 10 s                      |       30 | 121 | 458 |  464 |       0,0% |      0 |               525 / 1206 |                 50 / 422 |
+
+| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Pausar                |     145 |  17,9 |                   33,9 | fora            | fora             |
+| Reproduzir            |     130 |  18,2 |                   28,7 | fora            | fora             |
+| Esconder os controles |     196 |   9,9 |                   45,0 | fora            | fora             |
+| Mostrar os controles  |     233 |  11,6 |                   53,3 | fora            | fora             |
+| Pular 10 s            |     363 |  17,6 |                   25,8 | fora            | fora             |
+| Todas                 |    1067 |  15,0 |                   45,0 | fora            | fora             |
+
+Do toque ao primeiro quadro que o app apresenta: 38 ms (p50) e 118 ms (p95) gravando, 38 e 477 ms sem gravar.
+
+- **O que conta como resposta.** Em pausar, é o ícone trocado. Em reproduzir e em pular, a primeira mudança no botão ou na barra. Em esconder, o fim do esmaecimento dos controles. A CPU do JavaScript é zero porque o player é nativo.
+- **Pular foi mais lento em uma rodada.** Em 8 dos 10 pulos dela a resposta levou de 403 a 464 ms. Nos outros 22, de 101 a 170 ms. A causa não foi isolada. O quadro novo do filme fica pronto em 525 ms (p50) e 1206 ms (p95).
+- **Um comando ficou de fora.** O primeiro toque de cada rodada mostra os controles por cima do filme em movimento, e a primeira mudança pode ser do próprio filme.
+- **Fonte:** um filme em 1080p que esta build, sem o motor de torrent, conseguiu tocar, com o som do aparelho mudo.
+- **O que faltou:** o tempo até o filme começar, travadas por falta de dados e a cadência do vídeo.

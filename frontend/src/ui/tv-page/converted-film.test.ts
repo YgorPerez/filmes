@@ -3,6 +3,7 @@
 // `<video>` and the converter's answers: what it asks for, and how much it
 // holds.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { ConversionFailures } from '@filmes/finder/converted-file'
 import { convertedFilm } from './converted-film'
 import type { Troubles } from './trouble'
 
@@ -263,6 +264,29 @@ test('a converter that gives nothing is over in 20 seconds, and one that fails o
   await passes(20_000)
   expect(other.lost).toHaveBeenCalledOnce()
   expect(trouble.mock.lastCall).toEqual(['converted_film', { reason: 'error' }])
+})
+
+test('the server hears once whether the converter gave film, and nothing of a refusal or of a film she left (#4917)', async () => {
+  const told: boolean[] = []
+  async function plays(leaves?: boolean) {
+    const failures = new ConversionFailures()
+    failures.heard('D', (gave) => told.push(gave))
+    readyState = from = until = 0
+    const film = convertedFilm(about, { languages: ['en'], trouble, failures })!
+    film.start(video, 0, () => undefined)
+    if (leaves) film.stop()
+    await passes(20_000)
+    film.stop()
+  }
+  await plays()
+  expect(told).toEqual([true])
+  gives = () => false
+  await plays()
+  expect(told).toEqual([true, false])
+  await plays(true)
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 403 }))
+  await plays()
+  expect(told).toEqual([true, false])
 })
 
 test('once stopped it asks for nothing more', async () => {

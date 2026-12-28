@@ -1,7 +1,9 @@
 import { castPath } from './cast-address.ts'
+import { chooseTv, type SendStep } from './choose-tv.ts'
 import { tellHere } from './from-tv.ts'
-import { handToTv, openTvs, type HandStep } from './hand-to-tv.ts'
-import { tvChoices, type PlayerTvChoice } from './player-options.ts'
+import { openTvs } from './hand-to-tv.ts'
+import type { tvOpener } from './open-tv.ts'
+import type { PlayerTvChoice } from './player-options.ts'
 import type { TvTitle } from './live.ts'
 import type { remoteLink } from './remote-link.ts'
 import type { watchOnTv } from './watch-on-tv.ts'
@@ -12,7 +14,13 @@ import type { watchOnTv } from './watch-on-tv.ts'
 export type PlayerAsks =
   /** It plays: is there a TV? */
   | { do: 'look' }
-  | { do: 'start'; id?: string; title: TvTitle; name: string }
+  /** The list of Ver na TV is on the screen, or left it (#4924). */
+  | { do: 'search' }
+  | { do: 'searched' }
+  /** `service`: a TV of this network with Finder closed. */
+  | { do: 'start'; id?: string; service?: string; title: TvTitle; name: string }
+  /** What she read on that TV. */
+  | { do: 'code'; code: string }
   | { do: 'answer'; index: number }
   | { do: 'cancel' }
   /** The time of the last wait is over. */
@@ -33,17 +41,22 @@ type PlayerHears =
       none: boolean
       cast: boolean
       choices?: PlayerTvChoice[]
+      /** Under the list: how the search of this network goes. */
+      note?: string
     }
   /** The TV let go of that title: this player keeps the place from now on. */
   | { step: 'letGo' }
-  | HandStep
+  | SendStep
   | { step: 'refused'; words: string; reason: 'no_chrome' }
 
-const NO_CHROME = 'Para transmitir, instale ou ative o Chrome neste celular.'
+/** Transmitir opens a page of the site in Chrome, which is not there. */
+export const NO_CHROME =
+  'Para transmitir, instale ou ative o Chrome neste celular.'
 
 export function playerToTv(
   link: ReturnType<typeof remoteLink>,
   play: ReturnType<typeof watchOnTv>,
+  opener: ReturnType<typeof tvOpener>,
   {
     tell,
     accepted,
@@ -63,17 +76,22 @@ export function playerToTv(
   let looking = false
   let told: string | undefined
   let telling: (() => void) | undefined
-  const hand = handToTv(link, play, (step) => {
-    // Before the player closes over it.
-    if (step.step === 'accepted') accepted()
-    tell(step)
+  const tvs = chooseTv(link, play, opener, {
+    tell(step) {
+      // Before the player closes over it.
+      if (step.step === 'accepted') accepted()
+      tell(step)
+    },
+    changed: () => look(),
+    casts: link.casts,
+    cast: (title) => void openChrome(title),
   })
   function look() {
     if (!looking) return
     const open = openTvs(link)
     const cast = link.casts()
-    const choices = tvChoices(open, cast)
-    const key = JSON.stringify(choices)
+    const { choices, note } = tvs.list()
+    const key = JSON.stringify([choices, note])
     if (key === told) return
     told = key
     tell({
@@ -82,6 +100,7 @@ export function playerToTv(
       none: open?.length === 0,
       cast,
       ...(choices.length && { choices }),
+      ...(note !== undefined && { note }),
     })
   }
   const unsubscribe = link.subscribe(look)
@@ -95,7 +114,8 @@ export function playerToTv(
   }
   function closed() {
     looking = false
-    hand.cancel()
+    tvs.search(false)
+    tvs.cancel()
     telling?.()
     telling = undefined
     if (hidden()) link.pause()
@@ -108,14 +128,20 @@ export function playerToTv(
           told = undefined
           link.resume()
           return look()
+        case 'search':
+          return tvs.search(true)
+        case 'searched':
+          return tvs.search(false)
         case 'start':
-          return hand.start(frame.title, frame.name, undefined, frame.id)
+          return tvs.start(frame.title, frame.name, frame)
+        case 'code':
+          return tvs.code(frame.code)
         case 'answer':
-          return hand.answer(frame.index)
+          return tvs.answer(frame.index)
         case 'cancel':
-          return hand.cancel()
+          return tvs.cancel()
         case 'late':
-          return hand.late()
+          return tvs.late()
         case 'here':
           telling?.()
           telling = tellHere(link, frame.title, () => tell({ step: 'letGo' }))
@@ -130,6 +156,7 @@ export function playerToTv(
     },
     end() {
       unsubscribe()
+      tvs.end()
       if (looking || telling) closed()
     },
   }

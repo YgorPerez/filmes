@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { imageAddress, ReasonImages } from './reason-images'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { device, network, openWeb } from './app-device'
+import { device, drafts, network, openWeb } from './app-device'
 import {
   tvLink,
   useFollowTvs,
@@ -15,6 +15,7 @@ import {
   useTvNotice,
 } from './app-remote'
 import { framed } from './app-pages'
+import { SendTitle } from './send-title-sheet'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { phoneShell } from './launch-shell'
@@ -237,6 +238,7 @@ function Finder({ children }: { children: ReactNode }) {
           }
           tv={device.television}
           posterWidth={cardWidth}
+          drafts={drafts}
           report={report}
           exit={invitation.exit}
         />
@@ -302,6 +304,7 @@ function Finder({ children }: { children: ReactNode }) {
       </WaysOut>
       <Announcements />
       <Questions />
+      {!device.television && <SendTitle />}
     </Palette>
   )
 }

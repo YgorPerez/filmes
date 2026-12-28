@@ -146,8 +146,8 @@ test('the check stops at the first file that plays by itself, and leaves the acc
   const fileId = await found(await check())
   expect([idOf('c'), idOf('d')]).toContain(fileId)
   await accountIs(['OLD'], ['OLDDOWNLOAD'])
-  // Best first, two at a time.
-  expect(added(rd)).toBeLessThanOrEqual(4)
+  // Best first, four at a time: the last one is not needed.
+  expect(added(rd)).toBeLessThanOrEqual(5)
   expect(knownTracks([idOf('a')]).get(idOf('a'))?.audio[0]?.language).toBe('en')
 
   // Another Casa's account opens nothing: the store is everyone's.
@@ -245,15 +245,14 @@ test('an outage halfway ends the check, and is cleaned too', async () => {
   const { rd, accountIs, check } = await website(
     useFixture(),
     ['a', { language: 'ger' }],
-    ['b', {}],
-    ['c', {}],
+    ...['b', 'c', 'd', 'e', 'f'].map((l): [string, Listed] => [l, {}]),
   )
   rd.hooks.set('unrestrict/link', () => rejected(503, 25))
   const answer = await check()
   expect(answer.status).toBe(502)
   expect(await answer.json()).toEqual({ error: 'provider_unavailable' })
   await accountIs()
-  expect(added(rd)).toBeLessThanOrEqual(2)
+  expect(added(rd)).toBeLessThanOrEqual(4)
 })
 
 test('what a crash left is removed on the next check, and only that', async () => {
@@ -324,6 +323,32 @@ test('an entry added elsewhere since the list was read is not taken for ours', a
     })
   })
   expect(await found(await check())).toBeUndefined()
+  await accountIs(['HERS'])
+  expect(rd.torrents.get('HERS')?.selected).toEqual([2])
+})
+
+test.each([
+  ['its state does not come', () => rejected(503, 25)],
+  ['the time ends meanwhile', undefined],
+])('and stays when %s', async (_, state) => {
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  rd.reuses = true
+  rd.hooks.set('torrents/addMagnet', () => {
+    rd.torrents.set('HERS', {
+      hash: hashOf('a'),
+      status: 'downloaded',
+      selected: [2],
+    })
+  })
+  const end = checkClock()
+  rd.hooks.set('torrents/info/HERS', () => {
+    if (state) return state()
+    end()
+  })
+  await check()
   await accountIs(['HERS'])
   expect(rd.torrents.get('HERS')?.selected).toEqual([2])
 })
@@ -440,8 +465,10 @@ test('a tab that closes ends the check, and the account is cleaned', async () =>
   const { rd, accountIs, engine } = await website(
     useFixture(),
     ['a', { language: 'eng' }],
-    ['b', { language: 'ger' }],
-    ['c', { language: 'ger' }],
+    ...['b', 'c', 'd', 'e'].map((l): [string, Listed] => [
+      l,
+      { language: 'ger' },
+    ]),
   )
   const read = rd.hold('read')
   const tab = new AbortController()
@@ -458,12 +485,12 @@ test('a tab that closes ends the check, and the account is cleaned', async () =>
     tvOrigin,
     tvOwner,
   )
-  await rd.when(() => rd.reads.length === 2)
+  await rd.when(() => rd.reads.length === 4)
   tab.abort()
   await checking
   read()
   await accountIs()
-  expect(added(rd)).toBe(2)
+  expect(added(rd)).toBe(4)
 })
 
 test('while a play waits for Real-Debrid, the check that runs asks it for nothing more (#3318)', async () => {
@@ -472,29 +499,30 @@ test('while a play waits for Real-Debrid, the check that runs asks it for nothin
     ['a', { language: 'eng' }],
     ['b', { language: 'eng' }],
     ['c', { language: 'eng' }],
-    ['d', { language: 'ger' }],
+    ['d', { language: 'eng' }],
+    ['e', { language: 'ger' }],
   )
   const read = rd.hold('read')
   const checking = check()
-  await rd.when(() => rd.reads.length === 2)
+  await rd.when(() => rd.reads.length === 4)
   // The tap: the play opens a file, and does not wait for the check.
   const open = rd.hold('unrestrict/link')
   const playing = post('resolver', { ...film, ...browser, step: true })
   await rd.when(
-    () => rd.log.filter((path) => path === 'unrestrict/link').length === 3,
+    () => rd.log.filter((path) => path === 'unrestrict/link').length === 5,
   )
   const before = [...rd.log]
   read()
   // Nothing asks Real-Debrid now, so no request tells when they are kept.
   await vi.waitFor(() =>
-    expect(knownTracks([idOf('a'), idOf('b')]).size).toBe(2),
+    expect(knownTracks(['a', 'b', 'c', 'd'].map(idOf)).size).toBe(4),
   )
   expect(rd.log).toEqual(before)
   rd.log.push('the play has its link')
   open()
   expect((await playing).status).toBe(200)
   // Then it goes on, and cleans up all but what the play took.
-  expect(await found(await checking)).toBe(idOf('d'))
+  expect(await found(await checking)).toBe(idOf('e'))
   expect(rd.log[before.length]).toBe('the play has its link')
   await accountIs([expect.any(String)], [expect.any(String)])
 })

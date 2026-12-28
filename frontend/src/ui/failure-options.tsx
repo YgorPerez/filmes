@@ -15,6 +15,8 @@ import {
   type Failure,
   type Player,
 } from './failure-ways'
+import { onlyMotor, type MotorInstall } from './motor-install'
+import { MotorCard } from './motor-offer'
 import { VlcGuidance } from './vlc-guidance'
 
 // What a play that failed offers besides its way on (player-failure.tsx), in the page under the picture (#3777): the
@@ -23,16 +25,24 @@ import { VlcGuidance } from './vlc-guidance'
 export function FailureOptions({
   player,
   failure,
+  install,
 }: {
   player: Player
   failure: Failure
+  /** The Motor, once nothing plays: a film that goes on needs none. */
+  install?: MotorInstall
 }) {
   const { torrents } = player
   const { installers = [], blocked } = failure
   const app = appOf(failure) !== undefined
-  // The Motor is for who has no app here (#2880).
-  const motor = !app || torrents ? installers : []
-  const files = torrents ? [] : filesOf(player)
+  const motor = install && (!app || torrents) && (
+    <MotorCard
+      installers={installers}
+      install={install}
+      starts={!install.onTv}
+    />
+  )
+  const leads = onlyMotor(failure)
   return (
     <div
       // Where VLC's link comes back to when it is not installed (handoff.ts).
@@ -40,11 +50,12 @@ export function FailureOptions({
       tabIndex={-1}
       className="flex w-full flex-col items-start gap-2 empty:hidden"
     >
+      {leads && motor}
       {app && !torrents && <InstallFinder />}
       <OtherPlayers
         players={playersOf(failure)}
         resume={failure.resume}
-        folded={app || motor.length > 0}
+        folded={app || installers.length > 0}
       />
       {torrents && (
         <TorrentSources
@@ -53,22 +64,29 @@ export function FailureOptions({
           choose={(next) => void player.chooseSource(next)}
         />
       )}
-      <MotorInstallers installers={motor} />
       {blocked && <p>{blockedLine(blocked)}</p>}
-      {files.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {files.map((n) => (
-            <Button
-              key={n}
-              variant="secondary"
-              disabled={player.pending}
-              onClick={() => void player.chooseSource(n)}
-            >
-              Fonte {n}
-            </Button>
-          ))}
-        </div>
-      )}
+      {!torrents && <OtherFiles player={player} />}
+      {!leads && motor}
+    </div>
+  )
+}
+
+/** The other files of the title, by their numbers. */
+function OtherFiles({ player }: { player: Player }) {
+  const files = filesOf(player)
+  if (!files.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {files.map((n) => (
+        <Button
+          key={n}
+          variant="secondary"
+          disabled={player.pending}
+          onClick={() => void player.chooseSource(n)}
+        >
+          Fonte {n}
+        </Button>
+      ))}
     </div>
   )
 }
@@ -113,37 +131,6 @@ function OtherPlayers({
         Usar outro player
       </summary>
       <div className="flex flex-col gap-2 pt-2">{others}</div>
-    </details>
-  )
-}
-
-type Installer = { label: string; href: string }
-
-/** The downloads of the Motor do filmes for this computer (#1938), folded
- * and last: nothing that needs no install is left by then (#2880). */
-function MotorInstallers({ installers }: { installers: readonly Installer[] }) {
-  if (installers.length === 0) return null
-  return (
-    <details>
-      <summary className={buttonClass({ variant: 'quiet' })}>
-        Tocar com um programa neste computador
-      </summary>
-      <div className="flex flex-wrap items-center gap-2 pt-2">
-        {installers.map(({ label, href }, i) => (
-          <AppLink
-            key={label}
-            href={href}
-            className={buttonClass({ variant: i ? 'quiet' : 'secondary' })}
-          >
-            {label}
-          </AppLink>
-        ))}
-      </div>
-      <p className="pt-2 text-caption text-fg-2">
-        Com o Motor do filmes instalado neste computador, ele toca aqui. O Motor
-        fica ao lado do relógio e abre quando você entra no computador. Se o
-        navegador perguntar, permita o acesso aos apps deste aparelho.
-      </p>
     </details>
   )
 }

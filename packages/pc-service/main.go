@@ -82,6 +82,7 @@ func run(args []string) error {
 	noTray := fs.Bool("no-tray", false, "no tray icon (a session without a desktop)")
 	port := fs.Int("port", DefaultPort, "the loopback port the site looks at")
 	extra := fs.String("origin", "", "more origins to accept, comma-separated (development)")
+	tvApp := fs.String("tv-app", finderApp, "the Finder it opens on a TV (a test build has its own id)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -128,6 +129,7 @@ func run(args []string) error {
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
 	gate.Fingerprints = fingerprints(layout.Data, filepath.Dir(self), engine.Base)
 	gate.Listening = listening(layout.Data, filepath.Dir(self), engine.Base)
+	gate.TVs = newTVs(filepath.Join(layout.Data, "tvs.json"), *tvApp)
 	server := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {

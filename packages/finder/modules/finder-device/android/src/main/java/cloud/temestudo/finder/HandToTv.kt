@@ -1,9 +1,20 @@
 package cloud.temestudo.finder
 
 import android.app.AlertDialog
+import android.content.Context
 import android.content.DialogInterface
 import android.os.Handler
 import android.os.Looper
+import android.text.InputFilter
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
 
@@ -19,6 +30,8 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         fun hold(done: (title: JSONObject, name: String) -> Unit, failed: () -> Unit)
         /** Goes on as it was before [hold]. [reason]: why it stays here, only its kind; none when she gave up. */
         fun goOn(reason: String?)
+        /** What went wrong while it still waits for her: only its kind. */
+        fun failed(reason: String)
         /** The TV has it. */
         fun accepted()
         /** Whether there is a TV changed. */
@@ -53,31 +66,74 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
 
     private var choices = emptyList<JSONObject>()
 
-    /** Capture the choices shown. A list update must never redirect a tap to another TV. */
+    /** The list on the screen, and how the search of this network goes, under it. */
+    private var list: TvList? = null
+
+    /** The rows never change places under her finger: a TV found goes last, and one that is there twice by now leaves. */
+    private class TvList(dialog: Context, private val choices: () -> List<JSONObject>) :
+        ArrayAdapter<String>(dialog, android.R.layout.simple_list_item_1) {
+        private val rows = mutableListOf<JSONObject>()
+        fun row(at: Int) = rows[at]
+        fun update() {
+            val now = choices().associateBy { it.key() }
+            rows.removeAll { it.getString("route") == "closed" && it.key() !in now }
+            val shown = rows.mapTo(mutableSetOf()) { it.key() }
+            rows += now.filterKeys { it !in shown }.values
+            clear()
+            addAll(rows.map { it.getString("label") })
+        }
+
+        /** Each row starts where the title and the note of the dialog do. */
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+            super.getView(position, convertView, parent).apply { setPadding(dp(24), paddingTop, dp(24), paddingBottom) }
+
+        private fun JSONObject.key() = getString("route") + "/" + optString("id") + optString("service")
+    }
+    private var note: TextView? = null
+
+    /** The TVs with Finder open, and the network is searched for the ones where it is closed (#4924) while this is on the
+     * screen. */
     fun choose() {
-        val shown = choices
-        if (!casts && shown.size <= 1) return start(shown.singleOrNull()?.getString("id"))
+        if (going) return
         close()
-        dialog = AlertDialog.Builder(screen, android.R.style.Theme_Material_Dialog_Alert)
+        val builder = AlertDialog.Builder(screen, android.R.style.Theme_Material_Dialog_Alert)
+        val list = TvList(builder.context) { choices }.also { list = it; it.update() }
+        val note = TextView(screen).apply {
+            setPadding(dp(24), dp(12), dp(24), 0)
+            accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE
+        }.also { note = it }
+        var picked = false
+        dialog = builder
             .setTitle(PlayerOptions.label("tv"))
-            .setItems(shown.map { it.getString("label") }.toTypedArray()) { _, index ->
+            .setAdapter(list) { _, index ->
+                picked = true
                 dialog = null
-                val picked = shown[index]
-                when (picked.getString("route")) {
-                    "finder" -> start(picked.getString("id"))
+                val row = list.row(index)
+                // The setup of a TV starts from what the search found.
+                if (row.getString("route") != "closed") say("searched")
+                when (row.getString("route")) {
+                    "finder" -> start("id", row.getString("id"))
+                    "closed" -> start("service", row.getString("service"))
                     "cast" -> cast()
                     "guide" -> guide()
                 }
             }
+            .setView(note)
             .setNegativeButton("Cancelar", null)
+            .setOnDismissListener {
+                this.list = null
+                this.note = null
+                if (!picked) say("searched")
+            }
             .show().cinemaDialog()
+        say("search")
     }
 
-    private fun start(id: String?) {
+    private fun start(by: String, which: String) {
         if (going) return
         going = true
         film.hold({ title, name ->
-            if (going) say("start", JSONObject().put("title", title).put("name", name).put("id", id))
+            if (going) say("start", JSONObject().put("title", title).put("name", name).put(by, which))
         }) { unsaved() }
     }
 
@@ -98,6 +154,8 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     /** The film stays on this phone. */
     private fun stay(words: String?, reason: String?) {
         settle()
+        // A TV picked in the list, for a place that was not saved: the search ends here.
+        say("searched")
         film.goOn(reason)
         words?.let { Toast.makeText(screen, it, Toast.LENGTH_LONG).show() }
     }
@@ -144,12 +202,15 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
                 none = frame.optBoolean("none")
                 casts = frame.optBoolean("cast")
                 choices = frame.optJSONArray("choices")?.let { List(it.length(), it::getJSONObject) }.orEmpty()
+                list?.update()
+                note?.text = frame.optString("note")
                 film.offered()
             }
             "wait" -> if (going) {
                 show { setMessage(frame.getString("words")) }
                 main.postDelayed(late, frame.getLong("seconds") * 1000)
             }
+            "code" -> if (going) askCode(frame)
             "ask" -> if (going) ask(frame)
             "refused" -> if (going) stay(frame.getString("words"), frame.getString("reason"))
             "accepted" -> if (going) {
@@ -159,7 +220,43 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         }
     }
 
+    /** Google's code, which the TV shows. It goes to the TV and is not kept. */
+    private fun askCode(frame: JSONObject) {
+        val typed = EditText(screen).apply {
+            hint = "Código que está na TV"
+            contentDescription = hint
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = EditText.IMPORTANT_FOR_AUTOFILL_NO
+            filters = arrayOf(InputFilter.LengthFilter(CODE_ROOM))
+            isSingleLine = true
+        }
+        val send = {
+            dialog = null
+            say("code", JSONObject().put("code", typed.text.toString()))
+        }
+        show {
+            setTitle(frame.getString("title"))
+            setMessage(listOfNotNull(frame.getString("text"), WRONG_CODE.takeIf { frame.getBoolean("wrong") }).joinToString("\n\n"))
+            setView(FrameLayout(screen).apply {
+                setPadding(dp(20), 0, dp(20), 0)
+                addView(typed)
+            })
+            setPositiveButton("Confirmar") { _, _ -> send() }
+        }
+        val asked = dialog
+        typed.setOnEditorActionListener { _, _, _ ->
+            asked?.setOnCancelListener(null)
+            asked?.dismiss()
+            send()
+            true
+        }
+        asked?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        typed.requestFocus()
+    }
+
     private fun ask(frame: JSONObject) {
+        frame.optString("reason").ifEmpty { null }?.let(film::failed)
         val answers = frame.getJSONArray("answers").let { list -> List(list.length(), list::getString) }
         val pick = { index: Int ->
             dialog = null
@@ -200,6 +297,9 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     companion object {
         /** `LET_GO_MS` of `from-tv.ts`. */
         const val LET_GO_MS = 15_000L
+        /** The six characters, and the spaces she may put between them. */
+        private const val CODE_ROOM = 9
+        private const val WRONG_CODE = "O código não confere. Olhe na TV e digite de novo."
         /** To the pages; none without them. */
         @Volatile var tell: ((String) -> Unit)? = null
         @Volatile var player: ((JSONObject) -> Unit)? = null

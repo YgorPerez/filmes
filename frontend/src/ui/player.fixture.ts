@@ -48,6 +48,7 @@ export const storyPlayer = {
   ceiling: 2160,
   failure: undefined,
   play: () => Promise.resolve(),
+  restart: () => Promise.resolve(),
   chooseSource: () => Promise.resolve(),
   chooseQuality: () => Promise.resolve(),
   settle: () => Promise.resolve(),
@@ -69,6 +70,7 @@ export const storyPlayer = {
   comeAndPlay: idle,
   toTv: {
     ready: () => true,
+    at: () => 754_000,
     hold: () => Promise.resolve(754_000),
     goOn: idle,
     handOver: idle,

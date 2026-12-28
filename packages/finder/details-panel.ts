@@ -19,7 +19,7 @@ import type { LeftSource } from './playback-recovery.ts'
 import { starsLabel } from './stars.ts'
 import { delayLabel } from './subtitle-delay.ts'
 
-type AgeRating = 'L' | '10' | '12' | '14' | '16' | '18'
+export type AgeRating = 'L' | '10' | '12' | '14' | '16' | '18'
 type Named = readonly { name: string }[]
 
 export type DetailsFilm = {

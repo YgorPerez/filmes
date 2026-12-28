@@ -139,14 +139,12 @@ test('a page that cannot load what sends the failure leaves it for the next one,
   const waiting = () =>
     page.evaluate(() => localStorage.getItem('finder.failures'))
   // The service worker's requests too.
-  await context.route('**/assets/failure-reports-*.js', (route) =>
-    route.abort(),
-  )
+  await context.route('**/assets/failure-sender-*.js', (route) => route.abort())
   await page.goto('/voce')
   await expect.poll(waiting).toContain('"raw":')
   expect(await waiting()).not.toContain('SEGREDO')
 
-  await context.unroute('**/assets/failure-reports-*.js')
+  await context.unroute('**/assets/failure-sender-*.js')
   const sent = reportSent(page)
   await page.goto('/voce')
   expect((await sent).status()).toBe(204)
@@ -213,4 +211,29 @@ test('a page that takes over 3 s to open is a failure with its route and time, a
   await section(page, 'Relatórios').getByRole('link').first().click()
   await expect(section(page, 'O que falhou')).toContainText(/Demorou\s*\d,\d s/)
   await snap(page, info, 'operacoes-relatorio-tela-lenta')
+})
+
+test('a page opened after the login ended goes to Entrar, and is no failure', async ({
+  page,
+  context,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  const diary = page.getByRole('link', { name: /^Diário/ }).first()
+  await reactHydrated(diary)
+
+  // The page still knows who was logged in; the server no longer does.
+  await context.clearCookies()
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/falhas')
+      reports.push(request.method())
+  })
+  const first = Promise.race([
+    reportSent(page).then(() => 'a report'),
+    page.waitForURL(/\/entrar(\?|$)/).then(() => 'Entrar'),
+  ])
+  await diary.click()
+  expect(await first).toBe('Entrar')
+  expect(reports).toEqual([])
 })

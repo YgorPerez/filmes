@@ -40,11 +40,26 @@ const drawing = (piece: Loader, open: boolean) =>
   open ? (piece.isLoaded() ? 'now' : 'loading') : null
 
 /** How a piece that opens (a sheet, a modal) is drawn: null until it first
- * opens, then fixed, at once (`now`) or after its module arrives. */
+ * opens, then fixed. One pressed before its module came waits here and not in `Suspense`: React holds what replaces a
+ * fallback, even an empty one, for up to 300 ms (#4693). One open since the page came is drawn as it `loading`s, and so
+ * is one whose module failed, for the page to show the failure. */
 export function useOnceOpen(piece: Loader, open: boolean) {
   const [drawn, setDrawn] = useState(() => drawing(piece, open))
-  if (drawn === null && open) setDrawn(drawing(piece, true))
-  usePreloadOnPress(piece, drawn === null)
+  if (drawn === null && open && piece.isLoaded()) setDrawn('now')
+  const waiting = drawn === null
+  usePreloadOnPress(piece, waiting)
+  useEffect(() => {
+    if (!waiting || !open) return
+    let here = true
+    const draw = () => {
+      if (here) setDrawn(drawing(piece, true))
+    }
+    // The failure is thrown again where the piece is drawn.
+    piece.preload().then(draw, draw)
+    return () => {
+      here = false
+    }
+  }, [piece, waiting, open])
   return drawn
 }
 

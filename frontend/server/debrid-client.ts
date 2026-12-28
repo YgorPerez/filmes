@@ -6,6 +6,7 @@
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
 import type { Entry } from './check-entries'
+import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
 import type { SourceKind } from './source-kind'
 
@@ -77,7 +78,7 @@ export type ConvertedFile = {
 /** One account of a service. What a service may lack is optional here: a
  * client declares that it can by having it, and ranking and the website ask
  * for that, never for the service's name. */
-export interface DebridClient {
+export interface DebridClient extends ConverterChecks {
   readonly service: DebridService
   /** An opaque name for the account, which does not give its key away. */
   readonly account: string

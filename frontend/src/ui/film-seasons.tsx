@@ -240,6 +240,7 @@ type PageEpisodeCardProps = {
   /** Whether Vi até aqui applies: not to one she watched, nor to a visitor. */
   markable: boolean
   stay: () => void
+  restart?: number
   playing: boolean
   select: () => void
   advance: (id: string, household: string) => void
@@ -287,6 +288,7 @@ function PageEpisodeCard({
   count,
   viewerName,
   playing,
+  restart,
   select,
   advance,
   currentHousehold,
@@ -312,6 +314,7 @@ function PageEpisodeCard({
       play={
         player && {
           ...player,
+          restart,
           playing,
           select,
           advance: (id) => advance(id, player.household),
@@ -454,13 +457,14 @@ export function ShowSeasons({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance, household) => (
+        row={(episode, playing, select, advance, household, restart) => (
           <PageEpisodeCard
             preview={browse.preview(episode)}
             settled={browse.settled}
             key={episode.episode}
             episode={episode}
             playing={playing}
+            restart={restart}
             select={select}
             advance={advance}
             currentHousehold={household}
@@ -486,6 +490,22 @@ function useEpisodeHash() {
     () => /^#(tt\d+)$/.exec(window.location.hash)?.[1] ?? '',
     () => '',
   )
+}
+
+/** `page` with the season to come it hides (#4950) once the address links to
+ * the season or to its Episódio, until she leaves: playing drops the link. */
+export function useLinkedSeason(page: FilmPage, season?: number): FilmPage {
+  const linked = useEpisodeHash()
+  const [kept, keep] = useState<number>()
+  const asked = page.placeholders?.find(
+    ({ number, episodes }) =>
+      number === season || episodes.some((e) => e.episode === linked),
+  )
+  if (asked && asked.number !== kept) keep(asked.number)
+  const shown = page.placeholders?.filter(({ number }) => number === kept)
+  return shown?.length
+    ? { ...page, seasons: [...page.seasons, ...shown] }
+    : page
 }
 
 /** The episode the address links to. One her Casa plays starts, and the
