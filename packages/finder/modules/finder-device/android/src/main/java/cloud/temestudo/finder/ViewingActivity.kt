@@ -4149,6 +4149,8 @@ open class ViewingActivity : Activity() {
         }
         ask = { requestSource(body.apply { put("pressed", pressed) }) { response ->
             if (!current()) return@requestSource
+            // From here on the play is the server's: what was kept takes no later pick's place.
+            if (!isUnanswered(response)) withoutHers = false
             if (response?.opt("local") === localSource) {
                 val file = availableCopy(body)
                 if (file == null) {
