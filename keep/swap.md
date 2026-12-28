@@ -6,14 +6,14 @@ O servidor **antigo** (processo 22704, portas 5181 e 5182) dá lugar ao **novo**
 - **Não suba nenhum outro servidor de teste** antes do passo 5. Cada servidor, **só ao subir**, apaga as pastas dos que já **pararam**. Ele não toca na pasta de um que está rodando, e um que já subiu (41868) não apaga mais nada.
 - Rode tudo na **mesma** janela do PowerShell, um bloco por vez. Se aparecer **PARE**, pare e me mande o que apareceu.
 
-**0. Os nomes.** Descompacte o servidor novo numa pasta própria e troque só o caminho dele.
+**0. Os nomes.** Baixe [o servidor novo](https://github.com/YgorPerez/filmes/actions/runs/52368444317/artifacts/18080877011), descompacte-o numa pasta própria e troque só o caminho dele. O SHA-256 do arquivo de dentro, `finder-fixture-server-windows-x64.zip`, tem de ser `30a8127a5060e852938ed48e7a1e4dfcfcefa8462d963b95ffd78a6eb534e690` (`Get-FileHash`), e o `COMMIT` da pasta tem de começar com `285c9b32a`.
 
 ```powershell
 $velho = 22704; $outro = 41868
 $novo   = 'C:\caminho\da\pasta\do\servidor\novo'
 $dados  = "$env:USERPROFILE\finder-dados"
 if (Test-Path $dados) { Write-Host "PARE: $dados já existe" }
-if (-not (Test-Path "$novo\node\node.exe")) { Write-Host "PARE: o servidor novo não está em $novo" }
+if (-not (Test-Path "$novo\node\node.exe") -or (Get-Content "$novo\COMMIT") -notlike '285c9b32a*') { Write-Host "PARE: o servidor novo não está em $novo" }
 ```
 
 **1. Quem é quem.** Só lê.
@@ -39,7 +39,7 @@ O nome da pasta de dados leva o número do processo: `e2e-run-22704-…` é a do
 $ajuda = "$novo\frontend\keep-data.mjs"
 $texto = [IO.File]::ReadAllText($ajuda).Replace("`r`n", "`n").TrimEnd("`n") + "`n"
 $soma = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash((New-Object Text.UTF8Encoding $false).GetBytes($texto))).Replace('-', '').ToLower()
-if ($soma -eq 'f665701d36d19cc1eac97c3cd95303a4d38be11edce891410fd94bdfb2986345') { 'O arquivo está certo' } else { Write-Host "PARE: o arquivo é outro ($soma)" }
+if ($soma -eq 'f86a3ca281c351cadefa0ba47aac2620a8ee6e264153373ea54708a3b9c41352') { 'O arquivo está certo' } else { Write-Host "PARE: o arquivo é outro ($soma)" }
 ```
 
 **3. Uma cópia com o servidor ainda rodando.** Nada para. Cada banco é copiado pelo próprio SQLite, que inclui o que ainda não foi gravado no arquivo principal, e a cópia é conferida.
@@ -70,6 +70,7 @@ Vale a segunda cópia, feita com ele parado. "Iguais" é o esperado se ninguém 
 
 ```powershell
 function Sobe($pasta, $registro) {
+  if (-not $usar) { Write-Host 'PARE: o passo 4 não foi até o fim. Nada foi iniciado'; return }
   Remove-Item env:FINDER_FIXTURE_PORT, env:FINDER_FIXTURE_GOOGLE_PORT, env:FINDER_FIXTURE_PASSWORD -ErrorAction SilentlyContinue
   $env:KEEP_DATA = $usar
   $s = Start-Process -FilePath "$pasta\node\node.exe" -WorkingDirectory "$pasta\frontend" -ArgumentList '--import','./keep-data.mjs','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$pasta\$registro.log" -RedirectStandardError "$pasta\$registro-erros.log"
@@ -79,13 +80,26 @@ function Sobe($pasta, $registro) {
   $s
 }
 $servidor = Sobe $novo 'troca' | ForEach-Object { if ($_ -is [string]) { Write-Host $_ } else { $_ } }
-$servidor.Id | Set-Content "$novo\fixture.pid"
+if ($servidor) { $servidor.Id | Set-Content "$novo\fixture.pid" }
 if (Get-Process -Id $outro -ErrorAction SilentlyContinue) { "O outro ($outro) continua" }
 ```
 
 **Vale a senha do servidor antigo**, se o app pedir; a que o registro novo mostra não entra. O app **não** deve pedir.
 
-**6. Conferir no Redmi.** Volte ao Início e abra Ponte Aérea: a página diz **"1min"** (é o servidor novo; pode mostrar 1h41 por um instante) e o botão ainda diz "Continuar de 0:05 · 480p". Só então comece o teste.
+**6. Conferir no Redmi.** Volte ao Início e abra Ponte Aérea: a página diz **"1min"** (é o servidor novo; pode mostrar 1h41 por um instante) e o botão ainda diz "Continuar de 0:05 · 480p".
+
+**7. O teste que esperava por isto.** Em Ponte Aérea, aperte **"Começar do início"**. Deve aparecer "O serviço de debrid está preparando o arquivo…", **sem** nada em inglês antes. Depois:
+
+```powershell
+Select-String 'play asked: tt9000201|download started|tt9000201.*link given' "$novo\troca.log" | Select-Object -Last 6 | ForEach-Object Line
+```
+
+- A linha `play asked: tt9000201 … remembered height 480 … kept file no` prova que o app mandou a altura lembrada. **Sem o `480` nela, o teste não prova nada**: refaça o estado com A4.
+- Com essa linha, nenhum `480p, link given` depois dela, e o aviso na tela: **corrigido**.
+- `480p, link given` e o inglês tocando: **falhou**.
+- Só depois disto, se quiser, aperte "Continuar": no app 1145 ele **ainda traz o inglês** (`kept file yes`). Isso é do app, está em outro PR, e não é falha deste teste.
+
+Para o português: rode `curl.exe -s http://127.0.0.1:5181/casos/preparado` durante a espera. Em até 10 s o filme começa em azul, com "1080p" e o tempo dele, a partir de 00:00, escritos na imagem.
 
 **Se algo falhar: voltar ao antigo,** com os mesmos dados e nas mesmas portas.
 
@@ -97,7 +111,9 @@ $servidor = Sobe $antigo 'volta' | ForEach-Object { if ($_ -is [string]) { Write
 
 Se `$usar` estiver vazio (falhou antes do passo 4), nada parou: o antigo ainda está no ar, e não há o que voltar. O que o app fez no servidor novo não volta para o antigo.
 
-<details><summary><code>keep-data.mjs</code> (SHA-256 <code>f665701d36d19cc1eac97c3cd95303a4d38be11edce891410fd94bdfb2986345</code>)</summary>
+**A TCL vai depois**, na próxima sessão dela, para este mesmo servidor novo: `adb -s <serial da TCL> reverse tcp:5182 tcp:5182` e `adb -s <serial da TCL> reverse tcp:5181 tcp:5181`, e entrar de novo com a senha do antigo. Então o outro servidor (41868) pode parar. Os dois aparelhos no mesmo servidor dividem os `caso …`: **um de cada vez**.
+
+<details><summary><code>keep-data.mjs</code> (SHA-256 <code>f86a3ca281c351cadefa0ba47aac2620a8ee6e264153373ea54708a3b9c41352</code>)</summary>
 
 ```js
 // The data of a fixture server of the devices (made-up people and films only), carried
@@ -108,6 +124,7 @@ Se `$usar` estiver vazio (falhou antes do passo 4), nada parou: o antigo ainda e
 //   KEEP_DATA=<a copy>  node --import ./keep-data.mjs .output/server/index.mjs
 // The folder it reads is never changed.
 import { createHash } from 'node:crypto'
+import { subscribe } from 'node:diagnostics_channel'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { basename, dirname, join, relative, resolve } from 'node:path'
@@ -124,11 +141,12 @@ const stop = (why) => {
   process.exit(1)
 }
 
-/** Every file, without the two that SQLite keeps beside an open database. */
+/** Every file, without the two that SQLite keeps beside an open database, and without the
+ * half-written one that takes a file's name once it is whole. */
 const filesOf = (folder) =>
   fs
     .readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((one) => one.isFile() && !/-(wal|shm)$/.test(one.name))
+    .filter((one) => one.isFile() && !/(-(wal|shm)|\.tmp)$/.test(one.name))
     .map((one) => relative(folder, join(one.parentPath, one.name)))
     .sort()
 
@@ -188,6 +206,29 @@ function compare(a, b) {
   console.log(differ.length ? `As duas diferem em:\n  ${differ.join('\n  ')}` : 'As duas cópias são iguais')
 }
 
+/** Each play the app asks for, in the log, with the height it still remembers. Reads only. */
+function tellPlays() {
+  subscribe('http.server.request.start', ({ request }) => {
+    if (request.method !== 'POST' || !request.url.startsWith('/api/tv/resolver')) return
+    const [push, parts] = [request.push, []]
+    request.push = function (chunk, ...rest) {
+      if (chunk) parts.push(Buffer.from(chunk))
+      else
+        try {
+          const ask = JSON.parse(Buffer.concat(parts).toString('utf8'))
+          console.log(
+            `fixture: play asked: ${ask.film}, from ${ask.from ?? '-'}, remembered height ${ask.resolution ?? 'none'}, ` +
+              `picked ${ask.pickedQuality ? 'yes' : 'no'}, kept file ${ask.preferredFile ? 'yes' : 'no'}, ` +
+              `audio ${[ask.audio ?? '-'].flat().join('+')}, device ${ask.context?.device ?? '-'}`,
+          )
+        } catch {
+          console.log('fixture: play asked: the request could not be read')
+        }
+      return push.call(this, chunk, ...rest)
+    }
+  })
+}
+
 async function serve() {
   const from = process.env.KEEP_DATA ?? ''
   const where = "WHERE household = 'casa-do-bruno'"
@@ -207,6 +248,7 @@ async function serve() {
       return folder
     }
     syncBuiltinESMExports()
+    tellPlays()
   }
   await import(pathToFileURL(resolve('e2e/device-cases.ts')).href)
   if (!isMainThread) return

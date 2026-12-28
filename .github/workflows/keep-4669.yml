@@ -73,14 +73,17 @@ jobs:
             '"##### 4"', open('blocks/4.ps1', encoding='utf8').read(),
             '"##### 5"', open('blocks/5.ps1', encoding='utf8').read(),
             '"##### the app on the new one"', ask('new', '5182 5181', 'state'),
+            '"##### 7, the log"', open('blocks/6.ps1', encoding='utf8').read(),
             '"##### the other one, untouched"', ask('new', '15182 15181', 'second') + '',
             '(Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-*").Name',
-            '"##### back"', open('blocks/6.ps1', encoding='utf8').read(),
+            '"##### back"', open('blocks/7.ps1', encoding='utf8').read(),
             '"##### the app on the old one again"', ask('new', '5182 5181', 'state'),
             'Get-Process -Id $b.Id | Format-Table Id, ProcessName',
-            'Stop-Process -Id $servidor.Id, $b.Id',
+            'Stop-Process -Id $servidor.Id, $b.Id -ErrorAction SilentlyContinue; Get-Process -Id $a.Id -ErrorAction SilentlyContinue | Stop-Process',
           ]))
           PY
           "$SHELL_NAME" -NoProfile -ExecutionPolicy Bypass -File all.ps1 2>&1 | tee out.txt
           ! grep -a 'PARE' out.txt
-          grep -ac 'CÓPIA BOA' out.txt
+          [ "$(grep -ac 'CÓPIA BOA' out.txt)" = 2 ]
+          grep -aq 'play asked: tt9000201, from 0, remembered height 480' out.txt
+          grep -a 'play, height 480 202' out.txt

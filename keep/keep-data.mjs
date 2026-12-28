@@ -6,6 +6,7 @@
 //   KEEP_DATA=<a copy>  node --import ./keep-data.mjs .output/server/index.mjs
 // The folder it reads is never changed.
 import { createHash } from 'node:crypto'
+import { subscribe } from 'node:diagnostics_channel'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { basename, dirname, join, relative, resolve } from 'node:path'
@@ -22,11 +23,12 @@ const stop = (why) => {
   process.exit(1)
 }
 
-/** Every file, without the two that SQLite keeps beside an open database. */
+/** Every file, without the two that SQLite keeps beside an open database, and without the
+ * half-written one that takes a file's name once it is whole. */
 const filesOf = (folder) =>
   fs
     .readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((one) => one.isFile() && !/-(wal|shm)$/.test(one.name))
+    .filter((one) => one.isFile() && !/(-(wal|shm)|\.tmp)$/.test(one.name))
     .map((one) => relative(folder, join(one.parentPath, one.name)))
     .sort()
 
@@ -86,6 +88,29 @@ function compare(a, b) {
   console.log(differ.length ? `As duas diferem em:\n  ${differ.join('\n  ')}` : 'As duas cópias são iguais')
 }
 
+/** Each play the app asks for, in the log, with the height it still remembers. Reads only. */
+function tellPlays() {
+  subscribe('http.server.request.start', ({ request }) => {
+    if (request.method !== 'POST' || !request.url.startsWith('/api/tv/resolver')) return
+    const [push, parts] = [request.push, []]
+    request.push = function (chunk, ...rest) {
+      if (chunk) parts.push(Buffer.from(chunk))
+      else
+        try {
+          const ask = JSON.parse(Buffer.concat(parts).toString('utf8'))
+          console.log(
+            `fixture: play asked: ${ask.film}, from ${ask.from ?? '-'}, remembered height ${ask.resolution ?? 'none'}, ` +
+              `picked ${ask.pickedQuality ? 'yes' : 'no'}, kept file ${ask.preferredFile ? 'yes' : 'no'}, ` +
+              `audio ${[ask.audio ?? '-'].flat().join('+')}, device ${ask.context?.device ?? '-'}`,
+          )
+        } catch {
+          console.log('fixture: play asked: the request could not be read')
+        }
+      return push.call(this, chunk, ...rest)
+    }
+  })
+}
+
 async function serve() {
   const from = process.env.KEEP_DATA ?? ''
   const where = "WHERE household = 'casa-do-bruno'"
@@ -105,6 +130,7 @@ async function serve() {
       return folder
     }
     syncBuiltinESMExports()
+    tellPlays()
   }
   await import(pathToFileURL(resolve('e2e/device-cases.ts')).href)
   if (!isMainThread) return
