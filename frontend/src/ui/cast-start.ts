@@ -1,0 +1,234 @@
+// The sender's half of a playback start on a Chromecast (#4328): when she may
+// have chosen the TV, what kept the title from it, and the messages that let
+// the server place the TV's half, which has a clock of its own
+// (`castStartOutcome`). The TV alone tells of the film.
+//
+// Chrome never says when a TV was chosen (#4325). The choice falls between her
+// tap, when Chrome's window opens, and `SESSION_STARTING`, which comes once the
+// TV has answered: the start counts from the second, with all of what lies
+// between as its doubt. With a session already there, her tap is exact.
+//
+// Nothing here waits for a report, nor changes what she sees.
+import type {
+  StartFailure,
+  StartReport,
+  StartTrigger,
+} from '@filmes/finder/playback-start'
+import {
+  sendWebStart,
+  startId,
+  type StartTeller,
+  tellStart,
+} from '@filmes/finder/playback-start-report'
+import { SLOW_START_MS } from '@filmes/finder/playback-outcome'
+
+/** What the title takes to the receiver, which answers with one of its own. */
+export type StartStamp = { id: string; sent: number }
+
+type Start = {
+  id: string
+  told: StartTeller
+  /** Nothing was sent to the server yet: a question may still come before the
+   * film, and then the start is her answer. */
+  held: boolean
+  reported: boolean
+  /** The title is on its way, or there. */
+  sent: boolean
+  /** The TV opens it. */
+  taken: boolean
+  /** The receiver was greeted, and did not answer yet. */
+  greeting: boolean
+  /** When what it waits for now began. */
+  since: number
+  late: ReturnType<typeof setTimeout>
+}
+
+export class CastStarts {
+  readonly #send: (report: StartReport) => unknown
+  /** When Chrome's window opened, while nobody knows what came of it. */
+  #opened: number | undefined
+  /** She left with that window open. */
+  #gone: number | undefined
+  #start: Start | undefined
+
+  constructor(send: (report: StartReport) => unknown = sendWebStart()) {
+    this.#send = send
+  }
+
+  readonly #now = () => performance.now()
+
+  #begin(at: number, trigger?: StartTrigger, doubtMs?: number) {
+    this.#over()
+    const id = startId()
+    const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
+    const start: Start = {
+      id,
+      told: tellStart(
+        { id, mode: 'cast', sample: 'real', from: 'sender', half },
+        (report) => {
+          if (start.held) return
+          start.reported = true
+          this.#send(report)
+        },
+      ),
+      held: true,
+      reported: false,
+      sent: false,
+      taken: false,
+      greeting: false,
+      since: at,
+      late: setTimeout(() => this.#waits(start), SLOW_START_MS + 1),
+    }
+    this.#start = start
+    addEventListener('pagehide', this.#hidden)
+    if (trigger) start.told.tell({ type: 'started', at, trigger })
+    return start
+  }
+  /** Sends what is known, held until now. */
+  #reveal(start: Start) {
+    start.held = false
+    start.told.flush()
+    if (start.reported) return
+    start.reported = true
+    this.#send(start.told.report())
+  }
+  /** Eight seconds, and no film for sure while the title did not leave. Once
+   * it did, only the TV knows. */
+  #waits(start: Start) {
+    if (!start.sent) start.told.tell({ type: 'seen', at: this.#now() })
+    this.#reveal(start)
+  }
+  readonly #hidden = () => {
+    if (!this.#start) return
+    if (this.#start.sent) this.#reveal(this.#start)
+    else this.left()
+  }
+  /** This page has no more to tell of it. */
+  #over() {
+    if (!this.#start) return
+    clearTimeout(this.#start.late)
+    this.#start = undefined
+    removeEventListener('pagehide', this.#hidden)
+  }
+  #stage(stage: 'connection' | 'progress' | 'receiver' | 'preparation') {
+    const start = this.#start
+    if (!start) return
+    const at = this.#now()
+    if (at > start.since)
+      start.told.tell({ type: 'stage', stage, from: start.since, at })
+    start.since = at
+  }
+  /** The start of a choice made by now, or by when she left. Nothing when no
+   * choice was asked for. */
+  #choice() {
+    const opened = this.#opened
+    this.#opened = undefined
+    if (opened === undefined) return
+    const at = this.#gone ?? this.#now()
+    this.#begin(at, 'tv-selected', at - opened)
+    if (this.#gone !== undefined) this.#end({ type: 'left' }, at)
+  }
+
+  /** Her tap. `there`: a TV is connected already. */
+  tapped(there: boolean) {
+    this.#over()
+    this.#gone = undefined
+    this.#opened = there ? undefined : this.#now()
+    if (there) this.#begin(this.#now(), 'play')
+  }
+  /** Chrome says that a TV has answered, so one was chosen. */
+  chosen() {
+    this.#choice()
+  }
+  connected() {
+    this.#choice()
+    this.#stage('connection')
+  }
+  /** She closed Chrome's window: there was no start. */
+  cancelled() {
+    this.#opened = undefined
+  }
+  /** Chrome gave no session. `listed`: it had a TV to choose; with none, it
+   * says the same of a window that she closed, and the intent is not told. */
+  notConnected(listed: boolean) {
+    if (listed) this.#choice()
+    else {
+      if (this.#opened === undefined) return
+      this.#opened = undefined
+      this.#begin(this.#now())
+    }
+    this.failed('connection')
+  }
+  /** Something is on there, and she is asked whether to replace it: the start
+   * will be her answer. */
+  asked() {
+    this.#over()
+  }
+  /** The receiver is asked what it has on. */
+  greets() {
+    this.#stage('progress')
+    if (this.#start) this.#start.greeting = true
+  }
+  greeted() {
+    if (!this.#start?.greeting) return
+    this.#start.greeting = false
+    this.#stage('receiver')
+  }
+  /** A title goes there; `answered`, by her yes to replacing what is on. Gives
+   * what makes its stamp as it leaves. */
+  title(answered: boolean): () => StartStamp {
+    if (answered || !this.#start || this.#start.sent)
+      this.#begin(this.#now(), 'play')
+    const start = this.#start!
+    return () => {
+      if (this.#start === start) {
+        start.sent = true
+        this.#stage('preparation')
+      }
+      return { id: start.id, sent: this.#now() }
+    }
+  }
+  /** The TV got the title, and says so by its own clock. */
+  got({ id, sent }: StartStamp) {
+    const start = this.#start
+    if (start?.id !== id) return
+    start.told.got({ sent, received: this.#now() })
+    this.#reveal(start)
+  }
+  taken() {
+    if (!this.#start?.sent) return
+    this.#start.taken = true
+    this.#reveal(this.#start)
+  }
+  /** The TV shows the film, or another took its place: the rest is its to
+   * tell. */
+  shown() {
+    if (this.#start?.taken) this.#over()
+  }
+  replaced() {
+    this.#over()
+  }
+  failed(why: StartFailure) {
+    this.#end({ type: 'failed', why })
+  }
+  /** She cancelled, or stopped the TV. */
+  left() {
+    if (this.#opened !== undefined) this.#gone ??= this.#now()
+    this.#end({ type: 'left' })
+  }
+  /** What waited here closed. A title the TV took goes on without it. */
+  closed() {
+    if (this.#start?.taken) this.#over()
+    else this.left()
+  }
+  #end(
+    end: { type: 'failed'; why: StartFailure } | { type: 'left' },
+    at = this.#now(),
+  ) {
+    const start = this.#start
+    if (!start) return
+    start.told.tell({ ...end, at })
+    this.#reveal(start)
+    this.#over()
+  }
+}
