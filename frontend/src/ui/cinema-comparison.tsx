@@ -173,16 +173,20 @@ export function useChecks(refresh: Refresh = async () => [], film = false) {
 
   const comparing = progress?.status === 'running'
 
-  async function read(request: SeatRequest, compare = false) {
-    if (active.current) {
-      if (compare || !comparing) return
-      if (!request.purchase && queue.current) {
-        queue.current.prioritize(request.ids[0]!)
-        setPending(request)
-        return
-      }
+  function canStart(request: SeatRequest, compare: boolean) {
+    if (!active.current) return true
+    if (compare || !comparing) return false
+    if (request.purchase) {
       cancel()
+      return true
     }
+    queue.current?.prioritize(request.ids[0]!)
+    setPending(request)
+    return false
+  }
+
+  async function read(request: SeatRequest, compare = false) {
+    if (!canStart(request, compare)) return
     const controller = new AbortController()
     active.current = controller
     setPending(compare ? null : request)
