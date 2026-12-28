@@ -94,6 +94,8 @@ class PlayerEvents {
         var held: Held? = null
         /** Where it says the film is, in place of the simulated sound's clock, which may run a playing film to its end. */
         var at: Long? = null
+        /** How many frames it says the screen got, of a file whose format gives no frame rate. */
+        var drawn: Int? = null
         /** The seeks of every player, while a test keeps them. No listener hears of them: this shadow keeps the last one
          * added, and calls none. */
         var seeks: MutableList<Pair<ExoPlayer, Long>>? = null
@@ -114,6 +116,10 @@ class PlayerEvents {
         held?.let { real.currentPosition + it.aheadMs } ?: itself("getBufferedPosition")
     @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
     @Implementation fun getCurrentPosition(): Long = at ?: itself("getCurrentPosition")
+    @Implementation fun getVideoFormat(): androidx.media3.common.Format? =
+        drawn?.let { androidx.media3.common.Format.Builder().build() } ?: itself("getVideoFormat")
+    @Implementation fun getVideoDecoderCounters(): androidx.media3.exoplayer.DecoderCounters? =
+        drawn?.let { androidx.media3.exoplayer.DecoderCounters().apply { renderedOutputBufferCount = it } } ?: itself("getVideoDecoderCounters")
     @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")
     @Implementation fun getCurrentTracks(): androidx.media3.common.Tracks {
         val file = if (tracks.isEmpty()) null else real.url

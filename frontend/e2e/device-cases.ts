@@ -152,7 +152,7 @@ const CLIPS = {
 }
 /** What of a paced clip comes at once, some 20 s, and then in each second: a
  * little more than it plays. */
-const [PACED_AT_ONCE, PACED_BYTES] = [32_000, 2000]
+const [PACED_AT_ONCE, PACED_BYTES] = [410_000, 26_000]
 
 const fileOf = (name: string) =>
   readFileSync(new URL(`./fixture-${name}.webm`, import.meta.url))

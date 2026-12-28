@@ -70,7 +70,7 @@ async function casa(
   files: Record<string, File>,
   services: Service[] = ['torbox'],
 ) {
-  const { box, device } = await debridCasa(
+  const { box, rd, device } = await debridCasa(
     fixture,
     services,
     Object.entries(files),
@@ -78,6 +78,8 @@ async function casa(
   )
   return {
     box,
+    /** What the account of Real-Debrid has. */
+    held: () => [...rd.torrents.values()].map(({ hash }) => hash),
     /** A new play each time, as the app names each one. */
     asks: (body: object = {}) =>
       device({ ...RETURNS, play: `play-${made}-${++play}`, ...body }),
@@ -149,6 +151,42 @@ test.each([
     )
   },
 )
+
+// Real-Debrid does not say what it has ready: only the account's own files are
+// known to be.
+const inAccount = { ...ready, held: true }
+
+test.each([
+  ['the phone', {}],
+  ['an app that also plays torrents', { torrents: true, check: true }],
+])(
+  'what the account holds in her language plays, and nothing is added to it for the last height: %s',
+  async (_, more) => {
+    const { held, asks } = await casa(
+      useFixture(),
+      { a: en(480, inAccount), b: pt(1080, inAccount), c: pt(480, ready) },
+      ['real-debrid'],
+    )
+    const before = held()
+    expect(await asks({ ...afterEnglish, ...more })).toMatchObject(plays('b'))
+    expect(held()).toEqual(before)
+    expect(
+      await asks({ ...more, preferredFile: idOf('c'), pickedFile: true }),
+    ).toMatchObject(plays('c'))
+  },
+)
+
+test.each([
+  ['the account holds it there too', inAccount, inAccount],
+  ['the account holds none of hers', ready, ready],
+])('the last height leads on Real-Debrid when %s', async (_, other, there) => {
+  const { asks } = await casa(
+    useFixture(),
+    { a: en(480, inAccount), b: pt(1080, other), c: pt(480, there) },
+    ['real-debrid'],
+  )
+  expect(await asks(afterEnglish)).toMatchObject(plays('c'))
+})
 
 /** From before the app said that nobody picked the quality: the height may be
  * her pick, and holds as it did. */
