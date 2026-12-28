@@ -1034,6 +1034,48 @@ it('the file that "Tentar de novo" goes back to may be converted again', async (
   expect(await about()).toMatchObject({ download: 'converted' })
 })
 
+it.each([
+  { pick: 'quality', status: 503, again: true },
+  { pick: 'source', status: 503, again: true },
+  { pick: 'quality', status: 451, again: false },
+  { pick: 'source', status: 451, again: false },
+] as const)(
+  'a file she picks as a $pick over the film, whose converter had answered $status, is converted again: $again (#4783)',
+  async ({ pick, status, again }) => {
+    files = [
+      { ...file(1, 'a', 720), download: 'converted' } as File,
+      file(2, 'b', 1080),
+    ]
+    const send = fetch
+    const conversions: number[] = []
+    let answers = status as number
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('conversao')) return send(url, init)
+      conversions.push(answers)
+      return Response.json(
+        { url: 'https://converter.example', audio: [] },
+        { status: answers },
+      )
+    })
+    const { player, file: plays, beside, ...picks } = await playing()
+    const first = player().source!.converted!
+    for (const _ of [1, 2]) await act(async () => void (await first.about()))
+    await act(async () => void player().play(1, true, 'stalled'))
+    expect(plays()).toBe('b')
+    const video = element()
+    await act(async () => void player().attach(video))
+    await act(async () => player().loaded(video))
+    await act(async () => player().recovered())
+    answers = 200
+    const before = conversions.length
+    await picks[pick](pick === 'quality' ? 720 : 1)
+    expect(beside()).toBe('a')
+    const about = await player().replacement!.source.converted!.about()
+    expect(about?.download).toBe(again ? 'converted' : undefined)
+    expect(conversions.slice(before)).toEqual(again ? [200] : [])
+  },
+)
+
 // Down to the film's own place in the order, and never above her pick (#4669).
 it.each([
   { film: 'pt-BR-1080', without: ['pt-BR-480', 'en-480'], stays: true },
