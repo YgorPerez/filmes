@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PHONE_ROUTES } from './phone-routes.ts'
+import timing from './player-timing.json' with { type: 'json' }
 import { phoneScreenPlan, planSeconds, regionBoxes } from './phone-screen.ts'
 
 const APP = 'app.id'
@@ -75,4 +76,32 @@ void test('a page is moved to a rehearsed place by a wheel, never by a finger', 
     for (const step of steps('app'))
       if (!('kind' in step) && 'do' in step)
         assert.ok(!step.do.some((act) => 'drag' in act), flow)
+})
+
+void test("the player's buttons are touched where the native view centres them, before its controls hide", () => {
+  const trials = PHONE_ROUTES.player!.steps(APP).flatMap((step) =>
+    'kind' in step ? [step] : [],
+  )
+  // PlayerControls.kt: 84 dp of play, 36 dp of gap and 60 dp of skip, at 440 dpi.
+  const away = (42 + 36 + 30) * 2.75
+  const touched = (kind: string) =>
+    trials
+      .filter((step) => step.kind === kind)
+      .flatMap((step) =>
+        step.do.map((act) => 'tap' in act && 'x' in act.tap && act.tap),
+      )
+  assert.deepEqual(touched('pause')[0], { x: 1200, y: 540 })
+  assert.deepEqual(touched('seek').slice(0, 2), [
+    { x: 1200 + away, y: 540 },
+    { x: 1200 - away, y: 540 },
+  ])
+  // A window and the readings after it, or the next touch only shows them.
+  for (const { kind, window = 1500 } of trials)
+    assert.ok(window + 500 < timing.controlsIdleMs, kind)
+})
+
+void test('the player route opens a film from its start, never where someone stopped', () => {
+  const route = JSON.stringify(PHONE_ROUTES.player!.steps(APP))
+  assert.ok(route.includes('"words":"Assistir neste celular"'))
+  assert.ok(!route.includes('Continuar'))
 })
