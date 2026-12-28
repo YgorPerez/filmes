@@ -2537,7 +2537,12 @@ function Skin(
   // The list over the film outlives Opções, and so does the way to cast.
   const { look: lookCast } = toCast
   useEffect(() => (busy ? lookCast() : undefined), [busy, lookCast])
-  const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
+  const embedded = useEmbeddedAudio(
+    preview ? null : video,
+    source,
+    notice.tell,
+    player.tracksRead,
+  )
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
     way,

@@ -214,3 +214,28 @@ test('a page that takes over 3 s to open is a failure with its route and time, a
   await expect(section(page, 'O que falhou')).toContainText(/Demorou\s*\d,\d s/)
   await snap(page, info, 'operacoes-relatorio-tela-lenta')
 })
+
+test('a page opened after the login ended goes to Entrar, and is no failure', async ({
+  page,
+  context,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  const diary = page.getByRole('link', { name: /^Diário/ }).first()
+  await reactHydrated(diary)
+
+  // The page still knows who was logged in; the server no longer does.
+  await context.clearCookies()
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/falhas')
+      reports.push(request.method())
+  })
+  const first = Promise.race([
+    reportSent(page).then(() => 'a report'),
+    page.waitForURL(/\/entrar(\?|$)/).then(() => 'Entrar'),
+  ])
+  await diary.click()
+  expect(await first).toBe('Entrar')
+  expect(reports).toEqual([])
+})

@@ -58,6 +58,13 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
   const reading = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(
     undefined,
   )
+  /** Says that the page it opened is drawn: the drawing is part of it
+   * (#4867). */
+  const drawn = useRef<() => void>(undefined)
+  useEffect(() => {
+    drawn.current?.()
+    drawn.current = undefined
+  })
   const open = useCallback(
     async (load: ScreenLoader, options: OpenOptions = {}) => {
       const { shelves = false, instead } = options
@@ -81,12 +88,14 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       const opened = screenOpening(openingPath(options))
       try {
         const result = await deadline(answer(), PAGE_LIMIT_MS)
-        opened(screenPath(result, device.television))
-        if (isCurrent()) setScreen(result)
+        const came = () => opened(screenPath(result, device.television))
+        if (!isCurrent()) return came()
+        drawn.current = came
+        setScreen(result)
       } catch {
         const offline = !isOnline()
         if (isCurrent() && offline) connectionLost()
-        opened()
+        opened(undefined, false)
         if (!isCurrent()) return
         over = true
         const kept = instead

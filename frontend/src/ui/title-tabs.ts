@@ -88,6 +88,9 @@ function useLanding(hash: string, tabs: readonly TitleTab[], away: boolean) {
     if (landed.current) return
     // The page is still as the server sent it, which knows no section.
     if (!hash) {
+      // The link named none, and a tab she opens later is no landing: the
+      // page would move under her second press (#4754).
+      if (!readHash()) landed.current = true
       served.current = document.getElementById(readHash()) !== null
       return
     }

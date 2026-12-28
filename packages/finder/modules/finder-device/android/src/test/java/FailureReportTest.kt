@@ -65,6 +65,8 @@ class FailureReportTest {
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         var automatic = true
         var status = 200
+        /** What a file's link answers. */
+        var linkType = "video/x-matroska"
         val asked = mutableListOf<List<String?>>()
         val sent = mutableListOf<JSONObject>()
         val linksRead = mutableListOf<String>()
@@ -84,7 +86,7 @@ class FailureReportTest {
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture")
                     .code(if (link) 206 else if (req.url.queryParameter("botao") != null) answers.removeAt(0) else if (falhas) status else 503)
                     .body((if (falhas) """{"automatic":$automatic,"words":$words}""" else "x").toResponseBody(
-                        if (link) okhttp3.MediaType.Companion.run { "video/x-matroska".toMediaType() } else null)).build()
+                        if (link) okhttp3.MediaType.Companion.run { linkType.toMediaType() } else null)).build()
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
@@ -202,6 +204,24 @@ class FailureReportTest {
             it.getString("step") == "media" && it.getString("origin") == "media_decoder_init_failed" })
         // The message Media3 gives an error and the link it read never leave.
         assertFalse(body.toString().contains("test/"))
+    }
+
+    @Test fun aLinkThatAnswersAWebPageIsNoFileThePlayerMayRead() {
+        screen.linkType = "text/html; charset=utf-8"
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        val report = reports().single()
+        val link = report.getJSONObject("file").getJSONObject("link")
+        assertFalse(link.getBoolean("readable"))
+        assertEquals("text/html", link.getString("type"))
+        assertEquals(206, link.getInt("status"))
+        val steps = report.getJSONArray("steps")
+        val read = List(steps.length(), steps::getJSONObject).single { it.getString("step") == "link_test" }
+        assertEquals("unreadable", read.getString("reason"))
+        assertEquals("text/html", read.getString("format"))
     }
 
     @Test fun aPlayThatFindsNoSourceIsReportedAndARefusedOneIsNot() {

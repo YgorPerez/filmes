@@ -75,6 +75,8 @@ export type EmbeddedFile = {
    * Finder's server (#3619), or Real-Debrid's converter. */
   readonly reader: 'page' | 'proxy' | 'motor' | 'converter'
   readonly tracks: EmbeddedTrack[]
+  /** How long the file says it is, in seconds. */
+  readonly duration?: number
   /** The browser cannot decode the picture as it is: played from the file,
    * it may give the sound alone (#2878). */
   readonly pictureConverts: boolean

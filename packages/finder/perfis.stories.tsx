@@ -35,6 +35,7 @@ function Perfis({
   target = false,
   unlock = async () => undefined,
   group,
+  saysPrepared = false,
 }: {
   television: boolean
   profiles?: Profile[]
@@ -43,9 +44,12 @@ function Perfis({
   unlock?: () => Promise<void>
   /** She came to put a group together. */
   group?: boolean
+  /** Whose Início it asked to have made ahead, as a row of its own. */
+  saysPrepared?: boolean
 }) {
   const { width } = useViewport()
   const [frame] = useState(pageFrame)
+  const [prepared, setPrepared] = useState<string[]>([])
   return (
     <ScreenFrame television={television} scrolls={false}>
       <ProfilesView
@@ -58,9 +62,20 @@ function Perfis({
         last={last}
         group={group}
         choose={press}
+        prepare={(viewers) =>
+          setPrepared((all) => [...all, viewers.map((v) => v.name).join(' e ')])
+        }
         cancelTarget={target ? press : undefined}
         report={press}
       >
+        {saysPrepared &&
+          prepared.map((names) => (
+            <ListRow
+              key={names}
+              title={'Preparado: ' + names}
+              onPress={press}
+            />
+          ))}
         <ListRow title="Tenho um código de Sessão" onPress={press} />
         <ListRow title="Gerenciar perfis" onPress={press} />
         {!television && <ListRow title="Sua Conta" onPress={press} />}
@@ -128,6 +143,14 @@ export const PhoneGroupStart = {
     await canvas.findByText('Iara escolhe. Inclua quem vai assistir junto.')
     await userEvent.click(await canvas.findByText('Bia'))
     await canvas.findByText('Continuar com 2 pessoas')
+  },
+}
+
+/** The Início of a group is asked for while she still looks at it (#4869). */
+export const PhoneGroupPrepared = {
+  ...onPhone({ last: TOGETHER, saysPrepared: true }),
+  play: async ({ canvas }: Pick<Play, 'canvas'>) => {
+    await canvas.findByText('Preparado: Ana e Iara')
   },
 }
 
