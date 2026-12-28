@@ -85,7 +85,9 @@ async function foundFor(asked: Body, search: Early['found']) {
 }
 
 /** The answer to the first request of the receiver with this code: what was found for it, or what `now` finds. Its own
- * search begins once the first has nothing to give, or takes too long, and the first of the two to end answers. */
+ * search begins once the first has nothing to give, or takes too long, and the first of the two with a file answers.
+ * When its own fails, the early one still may have it. That wait needs no limit here: the early one is the same search,
+ * with the same limits, and began before the receiver asked. With no file from either, its own failure is the answer. */
 export async function takeEarly(
   code: string,
   asked: Body,
@@ -99,27 +101,38 @@ export async function takeEarly(
     early?.stop.abort()
     return now(signal)
   }
-  const leave = () => early.stop.abort()
+  const { promise: left, resolve: gone } = Promise.withResolvers<null>()
+  const leave = () => {
+    early.stop.abort()
+    gone(null)
+  }
   if (signal.aborted) leave()
   signal.addEventListener('abort', leave, { once: true })
   const { promise: begins, resolve: begin } = Promise.withResolvers<void>()
   const timer = setTimeout(begin, PATIENCE_MS)
   const stop = new AbortController()
   const own = begins.then(() => now(AbortSignal.any([signal, stop.signal])))
-  // Once it is stopped, how it ends says nothing of this play.
-  own.catch(() => undefined)
+  let failed = false
+  const fails = () => {
+    failed = true
+    return null
+  }
+  // A failure of its own is told below, from `own`, once the early one has nothing either.
+  const played = own.then((it) => (it.status === 200 ? it : fails()), fails)
   try {
-    const first = foundFor(asked, early.found).then<
-      NonNullable<Awaited<Found['answer']>> | Response
-    >((found) => {
-      if (!found) begin()
-      return found ?? own
-    })
-    const won = await Promise.race([first, own])
+    const found = Promise.race([foundFor(asked, early.found), left]).then(
+      (it) => {
+        if (!it) begin()
+        return it
+      },
+    )
+    const won =
+      (await Promise.race([found, played])) ?? (await found) ?? (await own)
     clearTimeout(timer)
     if (won instanceof Response) return won
+    const failure = failed ? own : undefined
     stop.abort()
-    return (await won.take(asking)) ?? (await now(signal))
+    return (await won.take(asking)) ?? (await (failure ?? now(signal)))
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', leave)
