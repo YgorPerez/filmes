@@ -46,7 +46,17 @@ import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { FailureOptions } from './failure-options'
 import { endingFailure, refusedSwitch, type Failure } from './failure-ways'
-import { FailedPlayer, PlayingFailure, RefusedOverFilm } from './player-failure'
+import {
+  FailedPlayer,
+  focusPlayer,
+  PlayingFailure,
+  RefusedOverFilm,
+} from './player-failure'
+import {
+  FirstMotorOffer,
+  useMotorInstall,
+  type MotorInstall,
+} from './motor-offer'
 import { PlayIcon } from './ds/icons'
 import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
@@ -626,6 +636,7 @@ export function FilmPlayer({
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
   const { opened, ended, root, close } = usePlace(player)
+  const install = useMotorInstall(player, ended)
   const episode = props.episode?.code
   const refused = useRefused(player, opened, props)
   const { handed, remote } = useOnTv(
@@ -665,6 +676,7 @@ export function FilmPlayer({
                 details={props.details}
                 household={props.household}
                 episode={episode}
+                install={install}
                 showOptions={() => showOptions(root.current)}
                 close={close}
               />
@@ -676,8 +688,19 @@ export function FilmPlayer({
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}
       {notice}
+      {opened && !source?.supplied && (
+        <FirstMotorOffer
+          install={install}
+          declined={() =>
+            focusPlayer(
+              root.current?.querySelector<HTMLElement>('[data-whole]'),
+            )
+          }
+        />
+      )}
       {(opened || ended || !still) && (
         <UnderPlayer
+          install={install}
           fullWidth={fullWidth}
           player={player}
           ended={ended}
@@ -807,14 +830,17 @@ function UnderPlayer({
   ended,
   refused,
   household,
+  install,
   ...play
 }: PlayRowProps & {
+  install: MotorInstall
   player: ReturnType<typeof usePlayer>
   ended?: Failure
   refused?: Failure
   household: string
 }) {
-  if (ended) return <FailureOptions player={player} failure={ended} />
+  if (ended)
+    return <FailureOptions player={player} failure={ended} install={install} />
   const { source, pending, torrents } = player
   const under = torrents?.failure ?? refusedSwitch(player)
   return (

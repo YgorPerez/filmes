@@ -1755,7 +1755,8 @@ function failureOf(
 ): Failure {
   if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
-    const installers = motorInstallers()
+    // A film that goes on needs no install (#4919).
+    const installers = source && !mediaFailed ? [] : motorInstallers()
     // The outcome, never the way the file would travel (#2567); with the
     // language asked for, that this browser reaches none in it (#2638).
     const why = error.language
@@ -1766,13 +1767,17 @@ function failureOf(
     return {
       mediaFailed,
       code: 'torrent_only',
-      // The app reaches the peers; whether it hears the language, it checks
-      // there. The Motor is folded below, with what it does (#2880).
+      // The app and the Motor reach the peers; whether they hear the
+      // language, they check there.
       message:
         why +
         (error.language
-          ? '. O app alcança essas fontes.'
-          : '. No app ele toca.'),
+          ? installers.length > 0
+            ? '. Com o Motor do filmes neste computador, elas podem tocar aqui.'
+            : '. O app alcança essas fontes.'
+          : installers.length > 0
+            ? '. Com o Motor do filmes neste computador, ele toca aqui.'
+            : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
