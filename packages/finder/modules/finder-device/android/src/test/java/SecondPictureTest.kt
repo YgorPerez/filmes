@@ -43,6 +43,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.util.ReflectionHelpers
 
 /** Opens the title's own file, paused. */
 @Implements(TitlePlayback::class)
@@ -109,8 +110,9 @@ class SecondPictureTest {
     private fun ViewingActivity.quality() =
         screen().allViews.filterIsInstance<Button>().first { it.contentDescription?.startsWith("Qualidade: ") == true }
 
-    /** Until [what], in steps of [ms] of the test's clock, giving each player a surface as a screen would. */
-    private fun ViewingActivity.until(step: String, ms: Long = 10, what: () -> Boolean) {
+    /** Until [what], in steps of [ms] of the test's clock, giving each player a surface as a screen would. The clock stands
+     * still while [reads] loads its file, so the film does not go on by how busy the machine is. */
+    private fun ViewingActivity.until(step: String, ms: Long = 10, reads: ExoPlayer? = null, what: () -> Boolean) {
         val given = mutableSetOf<Player>()
         val end = System.currentTimeMillis() + 10_000
         while (!what()) {
@@ -118,7 +120,8 @@ class SecondPictureTest {
             pictures().mapNotNull { it.player }.filter(given::add).forEach {
                 it.setVideoSurface(Surface(SurfaceTexture(0)).also(surfaces::add))
             }
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+            reads?.let { shadowOf(it.playbackLooper).idle() }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(if (reads?.isLoading == true) 0 else ms))
             Thread.sleep(5)
         }
     }
@@ -426,14 +429,15 @@ class SecondPictureTest {
         val viewing = watching(tv)
         val film = viewing.pictures().single()
         film.player!!.playWhenReady = true
+        // It waits a second ahead, whatever the file of the test before this one took.
+        ReflectionHelpers.setStaticField(FileBeside::class.java, "usualMs", 600L)
         viewing.picks("480p")
         viewing.answer(source(2))
         idle()
         val next = viewing.pictures().single { it !== film }
         var pictured = false
         next.player!!.addListener(object : Player.Listener { override fun onRenderedFirstFrame() { pictured = true } })
-        // The file is read by the real clock, and the film goes on by the test's.
-        viewing.until("the picture beside the film", ms = 1) { pictured && next.player!!.playbackState == Player.STATE_READY }
+        viewing.until("the picture beside the film", ms = 1, reads = next.player as ExoPlayer) { pictured && next.player!!.playbackState == Player.STATE_READY }
         assertTrue("${next.player!!.currentPosition}", next.player!!.currentPosition > film.player!!.currentPosition + 200)
         return Triple(viewing, film, next)
     }
@@ -446,8 +450,8 @@ class SecondPictureTest {
         val (viewing, film, next) = waitsAhead(tv)
         val asked = requests("/2.mkv")
         val again = readings(next.player!!)
-        viewing.breaks(next.player!!) { assertNotNull("The film goes on", film.player) }
         var before = 0L
+        viewing.breaks(next.player!!) { before = checkNotNull(film.player) { "The film goes on" }.currentPosition }
         viewing.until("the file takes over") {
             film.player?.let { before = it.currentPosition }
             next.layoutParams.width == ViewGroup.LayoutParams.MATCH_PARENT && next.player?.playbackState == Player.STATE_READY

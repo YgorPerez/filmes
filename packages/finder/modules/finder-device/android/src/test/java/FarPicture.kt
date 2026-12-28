@@ -5,10 +5,15 @@ import java.nio.ByteBuffer
 
 /**
  * A Matroska film of 20 s with a place to jump to at 4 s, as a subtitle's cue makes, where no whole picture begins: the
- * next one is at 6 s, after [megabytes] of pictures that need the one before.
+ * next one is at 6 s, after [megabytes] of pictures that need the one before. That place is past what a player reads
+ * before it is told where to begin (1 MB): with it in memory already, the film is whole from its beginning, and no
+ * picture is far.
  */
 internal fun farPicture(megabytes: Int): ByteArray {
-    val opening = cluster(0) { block(0, key = true) }
+    val opening = cluster(0) {
+        block(0, key = true)
+        for (at in 1_000..3_000 step 1_000) block(at, key = false, size = 1024 * 1024)
+    }
     val far = cluster(4_000) {
         repeat(megabytes) { block(it * 2_000 / megabytes, key = false, size = 1024 * 1024) }
         block(2_000, key = true)
