@@ -89,7 +89,7 @@ import {
   recordedFeedback,
   type ToldReaction,
 } from '../sessions/participation.ts'
-import { recommendSession } from '../sessions/redo.ts'
+import { prepareSession, recommendSession } from '../sessions/redo.ts'
 import { cardBadges } from './card-badges.ts'
 import { newEpisodes } from './new-episodes.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
@@ -1805,18 +1805,25 @@ export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
   }
 })
 
-export const tvSession = Effect.fnUntraced(function* (
+/** What a group's request may add to who is in it. */
+type GroupOptions = Omit<
+  RecommendSessionRequest,
+  | 'attendees'
+  | 'household'
+  | 'householdFilled'
+  | 'nominate'
+  | 'bringBack'
+  | 'refillComments'
+>
+
+/** The group `attendees` as the device of `token` may ask for it: the members
+ * of the Casa, the request within the youngest child's limit, and `as`, which
+ * runs it for the Dono who opens it. The Sessão and its preparation ask the
+ * same (#4869). */
+const groupRequest = Effect.fnUntraced(function* (
   token: GroupAccess,
   attendees: readonly string[],
-  options: Omit<
-    RecommendSessionRequest,
-    | 'attendees'
-    | 'household'
-    | 'householdFilled'
-    | 'nominate'
-    | 'bringBack'
-    | 'refillComments'
-  > = {},
+  options: GroupOptions = {},
 ) {
   const { h, all: members, locked, id } = yield* groupMembers(token)
   if (attendees.some((id) => locked.has(id))) return yield* invalidPin()
@@ -1833,15 +1840,71 @@ export const tvSession = Effect.fnUntraced(function* (
       limit.maxRating,
     ),
   }
-  const result = yield* recommendSession({
+  const request: RecommendSessionRequest = {
     ...options,
     ...(filters && { filters }),
     household: h.slug,
     attendees,
-  }).pipe(
-    Effect.provideService(Owner, dono.slug),
-    Effect.provideService(OpeningTv, id),
+  }
+  return {
+    members,
+    limit,
+    request,
+    as: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.provideService(Owner, dono.slug),
+        Effect.provideService(OpeningTv, id),
+      ),
+  }
+})
+
+/** Makes what Início of a group waits for, its recommendation and the
+ * `chooser`'s rows, while she still looks at who is in (#4869). It writes
+ * nothing: the Sessão opens with `tvSession`, which takes the list. */
+export const prepareTvHome = Effect.fnUntraced(function* (
+  token: string,
+  {
+    attendees,
+    chooser,
+  }: { readonly attendees: readonly string[]; readonly chooser: string },
+) {
+  const group = yield* groupRequest(token, attendees)
+  const viewer = group.members.find((p) => p.slug === chooser)
+  if (!viewer || !attendees.includes(chooser)) return yield* invalid()
+  // One that fails leaves the other: a list is refused while another is made.
+  const [list, rows] = yield* Effect.all(
+    [
+      Effect.result(group.as(prepareSession(group.request))),
+      Effect.result(homeTitles(viewer, group.limit)),
+    ],
+    { concurrency: 'unbounded' },
   )
+  yield* Effect.fromResult(rows)
+  return yield* Effect.fromResult(list)
+})
+
+/** Makes the rows of each of `attendees` again after their Sessão opened
+ * (#4869): it changes what their homes read, and the next one to come to hers
+ * waited 14 to 20 s on the VPS. */
+export const remakeTvHomes = Effect.fnUntraced(function* (
+  token: string,
+  attendees: readonly string[],
+) {
+  yield* groupRequest(token, attendees)
+  return yield* warmHomesOf(attendees)
+})
+
+export const tvSession = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  attendees: readonly string[],
+  options: GroupOptions = {},
+) {
+  const { members, request, as } = yield* groupRequest(
+    token,
+    attendees,
+    options,
+  )
+  const result = yield* as(recommendSession(request))
   const ids = result.films.map((film) => film.id)
   const films = (yield* withTrailer(result.films.map(card))).map(
     yield* artwork(ids),
