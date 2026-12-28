@@ -100,6 +100,7 @@ function Importar({
 
 type Play = {
   canvas: {
+    queryByText: (text: string) => HTMLElement | null
     getByText: (text: string) => HTMLElement
     findByText: (text: string) => Promise<HTMLElement>
   }
@@ -139,6 +140,22 @@ export const PhoneMyAnimeListDone = {
     await userEvent.click(canvas.getByText(pick))
     await userEvent.click(await canvas.findByText('Confirmar importação'))
     await canvas.findByText(back)
+    await canvas.findByText(SERVICES_WORDS.file.step.done('MyAnimeList'))
+  },
+}
+/** She picked another service's file there: it is in, and starts nothing. */
+export const PhoneMyAnimeListOther = {
+  ...PhoneMyAnimeList,
+  async play({ canvas, userEvent }: Play) {
+    const { pick, done, other } = SERVICES_WORDS.file.step
+    FinderDevice.pickImport = async () =>
+      JSON.stringify({ original: 'letterboxd.zip', selection: 'arquivo-5' })
+    await userEvent.click(canvas.getByText(pick))
+    await userEvent.click(await canvas.findByText('Confirmar importação'))
+    await canvas.findByText(other('MyAnimeList', 'Letterboxd'))
+    await canvas.findByText('Resolver títulos pendentes')
+    if (canvas.queryByText(done('MyAnimeList')))
+      throw new Error('It says the send begins, and nothing begins it')
   },
 }
 

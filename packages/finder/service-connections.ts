@@ -698,6 +698,9 @@ export const SERVICES_WORDS = {
       pick: 'Escolher o arquivo',
       done: (name: string) =>
         `Se o ${name} está conectado, o envio começa sozinho em alguns minutos. Em Serviços conectados você acompanha ou envia na hora.`,
+      /** The file was of another service, so it starts nothing. */
+      other: (name: string, from: string) =>
+        `A lista do ${from} entrou no Finder, mas o envio ao ${name} não começa com ela: ele ainda espera o arquivo exportado do ${name}.`,
       back: 'Ir para Serviços conectados',
     },
   },

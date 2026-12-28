@@ -592,6 +592,22 @@ void test('without a Casa, her own Conta is who uses the phone (#3198)', async (
   assert.equal((await signedInState(account)).kind, 'locked')
 })
 
+await test('after a start without connection, the import reads whose Conta it is first (#5146)', async () => {
+  const calls: string[] = []
+  let reader: string | undefined
+  const account = personalClient(async (_action, body) => {
+    calls.push([body.op, body.path].filter(Boolean).join(' '))
+    if (body.op === 'leitor') return { person: reader }
+    if (body.path === 'perfil') reader = 'ana'
+    return {}
+  })
+  await account.importFile('ana', { action: 'preview' })
+  assert.deepEqual(calls, ['leitor', 'ler perfil', 'agir importar'])
+  calls.length = 0
+  await account.importFile('ana', { action: 'apply' })
+  assert.deepEqual(calls, ['leitor', 'agir importar'])
+})
+
 await test('the profile of someone else reads and writes by the Casa, and opens nothing of a sign-in (#3680)', async () => {
   const calls: unknown[] = []
   const request = async (action: string, body: Record<string, unknown>) => {

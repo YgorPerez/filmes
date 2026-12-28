@@ -132,6 +132,15 @@ test('she connects MyAnimeList, brings her file, and says what else may go', asy
   await expect(mal.getByText('Conectado', { exact: true })).toHaveCount(0)
 })
 
+test('the login gives back the page that waits for her file (#5146)', async ({
+  page,
+}) => {
+  const waiting = '/meu-gosto/importar?fonte=myanimelist'
+  await page.goto(waiting)
+  await expect(page).toHaveURL(/\/entrar\?/)
+  expect(new URL(page.url()).searchParams.get('voltar')).toBe(waiting)
+})
+
 test(
   'the yes she gives to MyAnimeList fits the phone',
   { tag: '@layout' },

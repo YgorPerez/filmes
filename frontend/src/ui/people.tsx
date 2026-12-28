@@ -4060,30 +4060,39 @@ async function submitAnimeList(data: FormData, file: File) {
 }
 
 type AnimeAnswer = Awaited<ReturnType<typeof animeListMutation>>
+type AnimeSource = Exclude<AnimeAnswer, { error: unknown }>['source']
+/** What follows a list of `source` once it is in. */
+type AnimeAfter = (source: AnimeSource) => ReactNode
 
 /** What the file has, before she confirms and after. */
 function AnimePreview({
   preview,
   done,
+  after,
 }: {
   preview: Exclude<AnimeAnswer, { error: unknown }>
   done: boolean
+  after: AnimeAfter | undefined
 }) {
   return (
-    <div role="status">
-      <p className="text-title-s">
-        {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
-      </p>
-      <p>
-        Títulos identificados: {preview.matched} · Novos episódios:{' '}
-        {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
-        {preview.rewatching}
-      </p>
-      <p>
-        Sem correspondência total ou parcial: {preview.outside} · Mangás
-        ignorados: {preview.manga} · Títulos adultos ignorados: {preview.adult}
-      </p>
-    </div>
+    <>
+      <div role="status">
+        <p className="text-title-s">
+          {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
+        </p>
+        <p>
+          Títulos identificados: {preview.matched} · Novos episódios:{' '}
+          {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
+          {preview.rewatching}
+        </p>
+        <p>
+          Sem correspondência total ou parcial: {preview.outside} · Mangás
+          ignorados: {preview.manga} · Títulos adultos ignorados:{' '}
+          {preview.adult}
+        </p>
+      </div>
+      {done && after?.(preview.source)}
+    </>
   )
 }
 
@@ -4164,7 +4173,7 @@ function AnimeFile({
    * button. */
   lead?: boolean
   /** Where she goes once it is in. */
-  after?: ReactNode
+  after?: AnimeAfter
 }) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
@@ -4235,7 +4244,7 @@ function AnimeFile({
       ) : result && 'error' in result ? (
         <Alert>{result.message}</Alert>
       ) : null}
-      {preview && <AnimePreview preview={preview} done={done} />}
+      {preview && <AnimePreview preview={preview} done={done} after={after} />}
       {asking && (
         <ScoreScales
           busy={busy}
@@ -4245,7 +4254,6 @@ function AnimeFile({
           }}
         />
       )}
-      {done && after}
       {!done && !asking && (file || !lead) && (
         <AnimeSend
           lead={lead}
@@ -4307,9 +4315,13 @@ function MyAnimeListStep({ slug }: { slug: string }) {
         slug={slug}
         label={`Arquivo do ${name}`}
         lead
-        after={
+        after={(source) => (
           <>
-            <p>{step.done(name)}</p>
+            <p>
+              {source === 'myanimelist'
+                ? step.done(name)
+                : step.other(name, SERVICE_NAMES[source])}
+            </p>
             <AppLink
               href={services}
               className={buttonClass({ className: 'self-start' })}
@@ -4317,7 +4329,7 @@ function MyAnimeListStep({ slug }: { slug: string }) {
               {step.back}
             </AppLink>
           </>
-        }
+        )}
       />
     </Screen>
   )

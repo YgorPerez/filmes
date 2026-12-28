@@ -2,10 +2,18 @@
 // as her own Conta. A service with a page of its own is connected on the site, which opens signed in and leads back here; one that
 // takes her password has the fields here, which forget it as they send it.
 import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AppState, View } from 'react-native'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { AccessibilityInfo, AppState, Platform, View } from 'react-native'
 import { Choice, Credential } from './access'
 import { shortDateTime as at } from './dates'
+import type { ViewNode } from './native-refs'
 import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import type { PersonalClient } from './personal'
@@ -691,6 +699,10 @@ function Connect({
   refused: AppServiceError | undefined
 }) {
   const [open, setOpen] = useState(false)
+  const place = useRef<ViewNode>(null)
+  useEffect(() => {
+    if (lead && open && place.current) landOn(place.current)
+  }, [lead, open])
   const name = SERVICE_NAMES[service]
   if (lead && !open)
     return (
@@ -705,7 +717,7 @@ function Connect({
       )}
       {open && (
         <View className="gap-3">
-          <ConsentWords service={service} />
+          <ConsentWords service={service} place={lead ? place : undefined} />
           {login === 'password' ? (
             front && (
               <Password
@@ -734,11 +746,32 @@ function Connect({
   )
 }
 
-export function ConsentWords({ service }: { service: ServiceId }) {
+/** The button she pressed gave its place to what `node` begins (#5146): the
+ * keyboard and TalkBack go there, and not to the top of the page. */
+function landOn(node: ViewNode) {
+  if (Platform.OS === 'web') return node.focus()
+  node.requestTVFocus()
+  AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
+}
+
+export function ConsentWords({
+  service,
+  place,
+}: {
+  service: ServiceId
+  /** Its first line, which then takes the focus. */
+  place?: Ref<ViewNode> | undefined
+}) {
   if (!isConnectable(service)) return null
-  return CONSENTS[service].does.map(({ title, items }) => (
+  return CONSENTS[service].does.map(({ title, items }, index) => (
     <View key={title} className="gap-1">
-      <Text className="text-title-s">{title}</Text>
+      {place && index === 0 ? (
+        <View ref={place} accessible focusable accessibilityRole="header">
+          <Text className="text-title-s">{title}</Text>
+        </View>
+      ) : (
+        <Text className="text-title-s">{title}</Text>
+      )}
       {items.map((item) => (
         <Text key={item} className="text-body-m">
           {`• ${item}`}

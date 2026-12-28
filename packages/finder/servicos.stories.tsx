@@ -351,7 +351,11 @@ export const PhoneConsentOneWay = {
     await userEvent.click(
       await canvas.findByText(SERVICES_WORDS.connect('MyAnimeList')),
     )
-    await canvas.findByText('O Finder lê só o arquivo que você importa')
+    const words = 'O Finder lê só o arquivo que você importa'
+    await canvas.findByText(words)
+    // The button left: the focus is on what took its place.
+    if (document.activeElement?.textContent !== words)
+      throw new Error('The focus did not go to the form')
   },
 }
 /** Connected, and nothing goes before a file of her list. */

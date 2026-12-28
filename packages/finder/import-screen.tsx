@@ -437,14 +437,18 @@ export function ImportScreen({
         <>
           <SectionTitle>Importação concluída</SectionTitle>
           <Summary report={step.report} />
-          {openMyAnimeList ? (
+          {openMyAnimeList && (
             <>
-              <Text className={body}>{FILE_STEP.done(MAL)}</Text>
+              <Text className={body}>
+                {step.report.source === 'myanimelist'
+                  ? FILE_STEP.done(MAL)
+                  : FILE_STEP.other(MAL, sources[step.report.source]!)}
+              </Text>
               {mainAction(FILE_STEP.back, back)}
             </>
-          ) : (
-            action('Resolver títulos pendentes', queue)
           )}
+          {!(openMyAnimeList && step.report.source === 'myanimelist') &&
+            action('Resolver títulos pendentes', queue)}
         </>
       )}
       {step.kind === 'queue' && (

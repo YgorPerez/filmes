@@ -378,3 +378,41 @@ test('the page that waits for MyAnimeList’s file asks for it alone, and leads 
     '/servicos?servico=myanimelist#myanimelist',
   )
 })
+
+test.each([
+  ['myanimelist', /^Se o MyAnimeList está conectado, o envio começa sozinho/],
+  ['anilist', /^A lista do AniList entrou no Finder, mas o envio/],
+  ['kitsu', /^A lista do Kitsu entrou no Finder, mas o envio/],
+] as const)(
+  'the send begins by itself only after a file of MyAnimeList (%s, #5146)',
+  async (source, words) => {
+    vi.spyOn(imports, 'animeListMutation').mockResolvedValue({
+      source,
+      matched: 1,
+      adult: 0,
+      manga: 0,
+      episodes: 1,
+      outside: 0,
+      rewatches: 0,
+      rewatching: 0,
+    })
+    await showScreen(
+      '/meu-gosto/importar',
+      <PersonImportsScreen
+        slug="bruno"
+        page={{ ...IMPORTS, own: true }}
+        opened="myanimelist"
+      />,
+    )
+    await userEvent.upload(
+      await screen.findByLabelText('Arquivo do MyAnimeList'),
+      new File([xml], 'lista.xml', { type: 'application/xml' }),
+    )
+    for (const name of ['Ver prévia da lista', 'Confirmar importação'])
+      await userEvent.click(await screen.findByRole('button', { name }))
+    await screen.findByText(words)
+    expect(screen.queryAllByText(/envio começa sozinho/)).toHaveLength(
+      source === 'myanimelist' ? 1 : 0,
+    )
+  },
+)

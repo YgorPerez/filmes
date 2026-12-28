@@ -583,7 +583,10 @@ export function personalClient(
       if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
     },
-    importFile(person: string, input: Record<string, unknown>) {
+    async importFile(person: string, input: Record<string, unknown>) {
+      // The device refuses her file until the site said whose Conta this is,
+      // which a start without connection has not read yet (#5146).
+      if ((await this.reader()) !== person) await read('perfil')
       return request('conta', {
         op: 'agir',
         path: 'importar',
