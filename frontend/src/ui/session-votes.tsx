@@ -270,10 +270,8 @@ type Step = 'cards' | 'recap'
 
 type Film = VoteDeck['films'][number]
 
-/** The Votos cast so far, a film each in order, and what the live region
- * says. After each Voto, the next card's title takes the focus; after the
- * last, the recap's title, and the live region says the count. */
-function useVotes(
+/** Her Votos on the deck, with those a draft kept: they come back on their own films, the answered ones first (#4995). */
+function useKeptVotes(
   films: readonly Film[],
   setFilms: (films: readonly Film[]) => void,
   kept: readonly LinkVote[],
@@ -295,6 +293,20 @@ function useVotes(
       rewatch.restore(kept.rewatch)
     },
   )
+  return [votes, setVotes] as const
+}
+
+/** The Votos cast so far, a film each in order, and what the live region
+ * says. After each Voto, the next card's title takes the focus; after the
+ * last, the recap's title, and the live region says the count. */
+function useVotes(
+  films: readonly Film[],
+  setFilms: (films: readonly Film[]) => void,
+  kept: readonly LinkVote[],
+  draft: string | null,
+  rewatch: ReturnType<typeof useRewatch>,
+) {
+  const [votes, setVotes] = useKeptVotes(films, setFilms, kept, draft, rewatch)
   const [said, setSaid] = useState('')
   const recap = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
