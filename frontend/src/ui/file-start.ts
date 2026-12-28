@@ -20,6 +20,7 @@ import {
   type SwitchFailure,
 } from './embedded-file'
 import {
+  RestrictedFile,
   listTracks,
   openTracks,
   type Left,
@@ -210,6 +211,15 @@ class Start {
     const file = await openTracks(new URL(this.url, location.href).href, {
       converted: this.converted,
       proxy: this.proxy,
+      preferOriginal: true,
+      originalUnread: (why) =>
+        !this.stopped &&
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: READERS.page,
+          ...why,
+        }),
       moved: (left) => this.moved(left),
       unread: (why) =>
         this.from().note?.({
@@ -242,9 +252,8 @@ class Start {
   /** The Finder reads a link its converter gave nothing of (#3620): the steps
    * say why. */
   private moved({ reader, reason, said }: Left) {
-    if (this.file?.reader !== 'proxy') return
     this.note('failed', reason, said, reader)
-    this.tellReader(this.file)
+    if (this.file) this.tellReader(this.file)
   }
 
   private async takeOver(track: number) {
@@ -320,6 +329,7 @@ class Start {
         time,
         (reason, converter) => {
           this.note('failed', reason, converter)
+          if (converter?.status === 451) return this.fail()
           this.unconverted(track)
           if (!this.leaveConverter(track)) this.fail()
         },
@@ -336,6 +346,10 @@ class Start {
     } catch (error) {
       this.note('failed', failureOf(error, 'format').reason)
       this.track = undefined
+      if (error instanceof RestrictedFile) {
+        this.fail()
+        return true
+      }
       return this.stopped
     }
   }
