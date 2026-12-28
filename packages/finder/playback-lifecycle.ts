@@ -147,6 +147,11 @@ export class PlaybackLifecycle {
     this.replace()
   }
 
+  /** It played to its end, and nobody went back since. */
+  get hasEnded() {
+    return this.ended
+  }
+
   hasFinished(position: number, duration: number) {
     return this.ended || pastCredits(position, duration)
   }

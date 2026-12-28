@@ -672,6 +672,10 @@ Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o n�
 O dia da primeira exibição do Episódio, independente do serviço ou do país de quem assiste. O ano sozinho não confirma o dia (#4414).
 _Evitar_: premiere (no código), que é a Estreia de série
 
+**Episódio retido** [withheld, `stillToAir`]:
+O próximo Episódio que ficou fora da reprodução automática porque ainda ia estrear quando o atual abriu. No fim do atual, o player pergunta de novo se o dia chegou (#4691).
+_Evitar_: indisponível, que é o Episódio sem arquivo
+
 **Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
 O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).
 

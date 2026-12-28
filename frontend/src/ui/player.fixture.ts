@@ -34,6 +34,7 @@ export const storyPlayer = {
   copies: { spent: [], preparing: [], shown: [] },
   vlc: undefined,
   supply: idle,
+  aired: idle,
   endSearch: undefined,
   replacement: undefined,
   recovering: '',
