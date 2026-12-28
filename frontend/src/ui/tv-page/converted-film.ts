@@ -116,18 +116,18 @@ export function convertedFilm(
   }
 }
 
-/** Packed files can be unplayable directly, yet suitable for conversion. */
+/** Only a viable alternative may shorten the current wait. */
 function canConvert(
   { converts, detail }: Found,
   cap: number | undefined,
   language: string,
 ) {
-  const { camera, resolution, audio, assumedAudio, ambiguousAudio } = detail
+  const { audio, assumedAudio, ambiguousAudio } = detail
   return (
     converts.packed &&
     converts.download &&
     !converts.never &&
-    eligibleChallenger({ camera, resolution }, cap) &&
+    eligibleChallenger(detail, cap) &&
     !assumedAudio &&
     !ambiguousAudio &&
     speaks(audio, language)

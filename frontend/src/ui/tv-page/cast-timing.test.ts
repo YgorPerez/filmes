@@ -115,6 +115,8 @@ function listedCopies(alternative: string) {
     fileId: alternative === 'same-file' ? 'a'.repeat(64) : undefined,
     codec: 'H.264',
     audio: audio(next),
+    unplayable:
+      (next === 2 && alternative === 'packed-unplayable') || undefined,
     camera: (next === 2 && alternative === 'camera') || undefined,
     release: 'Private.AAC',
   }))
@@ -472,7 +474,7 @@ test('a queued conversion with matching audio gets its turn after eight silent s
   })
 })
 
-test.each(['packed-foreign', 'packed-same', 'no_source'])(
+test.each(['packed-foreign', 'packed-same', 'packed-unplayable', 'no_source'])(
   'a %s result keeps the full first conversion window',
   async (alternative) => {
     const { pieces } = await baseline(true, alternative)
