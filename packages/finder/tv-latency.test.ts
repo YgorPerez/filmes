@@ -5,6 +5,7 @@ import {
   CARD,
   earliestPresent,
   frameTimes,
+  guardedPlan,
   judgeTrial,
   launchPlan,
   matchPresents,
@@ -13,6 +14,7 @@ import {
   regionDistances,
   SAME,
   settledAt,
+  stoppedAt,
   summarize,
 } from './tv-latency.ts'
 
@@ -345,4 +347,39 @@ void test('a line of another dump that has a tab is no frame', () => {
     ].join('\n'),
   )
   assert.deepEqual(run.presents, [1.5, 2])
+})
+
+void test('a plan looks at the picker before its first key, and at the open profile before its second', () => {
+  const plan = [
+    'wait 10',
+    'mark trial 0 startup select -',
+    'down 23',
+    'wait 40',
+  ]
+  const rest = ['up 23', 'wait 900', 'mark trial 1 first right p2', 'down 22']
+  assert.deepEqual(
+    guardedPlan([...plan, ...rest].join('\n'), {
+      picker: 'aa',
+      profile: 'bb',
+    })
+      .split('\n')
+      .map((line) => line.split(' ').slice(0, 3).join(' ')),
+    [
+      'wait 10',
+      'expect picker aa',
+      'mark trial 0',
+      'down 23',
+      'wait 40',
+      'up 23',
+      'wait 900',
+      'expect profile bb',
+      'mark trial 1',
+      'down 22',
+    ],
+  )
+})
+
+void test('a run that stopped at the wrong screen says which', () => {
+  assert.equal(stoppedAt('clock 1 2 3\nstopped picker\n'), 'picker')
+  assert.equal(stoppedAt('key down 23 0 5\n'), undefined)
 })
