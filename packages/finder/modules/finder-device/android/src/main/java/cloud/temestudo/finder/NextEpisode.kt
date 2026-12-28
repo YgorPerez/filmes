@@ -22,6 +22,10 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     /** The offer is on screen and has the remote's keys: Cancelar on a missing episode's hides it and keeps it. */
     val shown get() = panel?.visibility == View.VISIBLE
     val counting get() = tick != null
+    /** How the next one starts, while [start] opens it (#4327). */
+    var trigger = StartTrigger.PLAY
+        private set
+    private var due = 0L
 
     private var gap = false
     val gapVisible get() = gap && shown
@@ -95,6 +99,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         if (!autoplay) return cancelCountdown()
         stop.requestFocus()
         val deadline = android.os.SystemClock.uptimeMillis() + 10000
+        due = deadline
         var seconds = 10
         tick = object : Runnable {
             override fun run() {
@@ -120,8 +125,11 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
             return
         }
         val play = advance ?: return
+        trigger = if (!counting) StartTrigger.PLAY
+            else if (android.os.SystemClock.uptimeMillis() >= due) StartTrigger.COUNTDOWN_ENDED else StartTrigger.WAIT_SKIPPED
         clear()
         play()
+        trigger = StartTrigger.PLAY
     }
 
     private fun stopTimer() {
