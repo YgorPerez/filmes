@@ -73,6 +73,8 @@ const CONNECTIONS: Readonly<
     const options = aniListOptions(env)
     return options && new AniListLogin(options)
   },
+  // Only its file, until its login (#4199).
+  myanimelist: () => null,
   kitsu: (env) => {
     const options = kitsuOptions(env)
     return options && new Kitsu(options)

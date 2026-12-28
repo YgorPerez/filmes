@@ -6,6 +6,7 @@ import { APP_SERVICES_WORDS, SERVICES_WORDS } from './service-connections'
 import type {
   AppServices,
   AppServiceView,
+  ServiceAct,
   TvServices,
 } from './service-connections'
 import { ServicesScreen } from './services-screen'
@@ -324,9 +325,99 @@ export const PhoneUndone = onPhone([
 export const PhoneRemains = onPhone([
   { ...SIMKL, connected: false, remains: true },
 ])
-/** A service the Finder only sends to. */
-export const PhoneOneWay = onPhone([
-  { ...SIMKL, service: 'myanimelist', way: 'write', own: 0, titles: 0 },
+/** A service the Finder only sends to, as MyAnimeList (#4199). */
+const MAL: AppServiceView = {
+  ...SIMKL,
+  service: 'myanimelist',
+  way: 'write',
+  own: 0,
+  titles: 0,
+  undo: { ...UNDO, checks: false },
+  sends: { needsFile: false, left: 0, asks: [] },
+}
+export const PhoneOneWay = onPhone([MAL])
+export const PhoneConsentOneWay = {
+  ...onPhone([{ ...NONE, service: 'myanimelist', way: 'write' }]),
+  play: async ({ canvas, userEvent }: Play) => {
+    await canvas.findByText(SERVICES_WORDS.leadWrite)
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.connect('MyAnimeList')),
+    )
+    await canvas.findByText('O Finder lê só o arquivo que você importa')
+  },
+}
+/** Connected, and nothing goes before a file of her list. */
+export const PhoneNeedsFile = {
+  ...onPhone([
+    {
+      ...MAL,
+      syncedAt: null,
+      undo: null,
+      sends: { needsFile: true, left: 0, asks: [] },
+    },
+  ]),
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText(SERVICES_WORDS.sends.needsFile('MyAnimeList'))
+    if (canvas.queryByText(SERVICES_WORDS.now.write))
+      throw new Error('It offers to send with no file')
+  },
+}
+/** Its authorization ended, with the record of what was sent. */
+export const PhoneOneWayRemains = onPhone([
+  { ...MAL, connected: false, remains: true, undo: null, sends: null },
+])
+/** Titles her last file did not have: one answer for all, or for each. */
+const answers: ServiceAct[] = []
+export const PhoneAsks = {
+  ...onPhone(
+    [
+      {
+        ...MAL,
+        sends: {
+          needsFile: false,
+          left: 40,
+          asks: [
+            { id: 9001, name: 'Cidade de Vidro', year: 2001 },
+            { id: 9002, name: 'Vila Serena', year: 2019 },
+            { id: 9003, name: 'Vila Serena', year: 2019 },
+          ],
+        },
+      },
+    ],
+    {
+      act: async (_, step) => {
+        answers.push(step)
+        return {
+          notice: 'respondido',
+          page: { child: false, services: [MAL] },
+        }
+      },
+    },
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    answers.length = 0
+    const { sends, notices } = SERVICES_WORDS
+    await userEvent.click(await canvas.findByText(sends.list))
+    const line = sends.line({ id: 9003, name: 'Vila Serena', year: 2019 })
+    await userEvent.click(canvas.getByLabelText(sends.label(sends.leave, line)))
+    await canvas.findByText(notices.respondido)
+    if (
+      JSON.stringify(answers) !==
+      '[{"action":"criar","answer":"deixar","ids":[9003]}]'
+    )
+      throw new Error('It answered for another title')
+  },
+}
+/** The same, as it waits for her. */
+export const PhoneAsksFolded = onPhone([
+  {
+    ...MAL,
+    sends: {
+      needsFile: false,
+      left: 40,
+      asks: [{ id: 9001, name: 'Cidade de Vidro', year: 2001 }],
+    },
+  },
 ])
 
 /** The titles with no place, unfolded. */

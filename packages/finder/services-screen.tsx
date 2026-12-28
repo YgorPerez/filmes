@@ -24,6 +24,7 @@ import {
   type AppServiceError,
   type AppServices,
   type AppServiceView,
+  type AskedView,
   type Consent,
   type ServiceAct,
   type ServiceNotice,
@@ -174,11 +175,12 @@ export function ServicesScreen({
   const { child, services: all } = shown.page
   const { shown: services, newer } = shownServices(all)
   const used = services.filter(({ way }) => way !== 'file')
+  const both = used.length === 0 || used.some(({ way }) => way === 'both')
   return (
     <>
       {header}
       <Text className="text-body-m text-fg-2">
-        {child ? COPY.child : COPY.lead}
+        {child ? COPY.child : both ? COPY.lead : COPY.leadWrite}
       </Text>
       {services.map((view) => (
         <Panel
@@ -273,18 +275,26 @@ function Panel({
           <Told>{COPY.notices[said.notice]}</Told>
         )}
       {connected && !child && way !== 'file' && (
-        <Connected view={view} way={way} busy={busy} act={act}>
+        <Connected
+          view={view}
+          way={way}
+          busy={busy}
+          act={act}
+          openUrl={links.openUrl}
+        >
           <Connect {...connecting} label={COPY.again(name)} />
         </Connected>
       )}
       {remains && (
         <>
-          <Told>{COPY.remains(name)}</Told>
+          <Told>
+            {way === 'write' ? COPY.remainsWrite(name) : COPY.remains(name)}
+          </Told>
           <Choice
             disabled={busy}
             onPress={() => act({ action: 'desconectar' })}
           >
-            <Text>{COPY.erase(name)}</Text>
+            <Text>{way === 'write' ? COPY.eraseWrite : COPY.erase(name)}</Text>
           </Choice>
         </>
       )}
@@ -350,17 +360,19 @@ function Connected({
   way,
   busy,
   act,
+  openUrl,
   children,
 }: {
   view: AppServiceView
   way: 'both' | 'write'
   busy: boolean
   act: (step: ServiceAct) => void
+  openUrl: Links['openUrl']
   /** The way to connect again, over the access that ends soon. */
   children: ReactNode
 }) {
   const { service, titles, own, counted, syncing, syncedAt, failed } = view
-  const { waitUntil, slow, endsAt, endsSoon, stopped, undo } = view
+  const { waitUntil, slow, endsAt, endsSoon, stopped, undo, sends } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
@@ -377,11 +389,15 @@ function Connected({
         {titles > 0 && (
           <Text className="text-body-m">{COPY.brought(titles, name)}</Text>
         )}
+        {sends && sends.left > 0 && (
+          <Text className="text-body-m">{COPY.sends.left(sends.left)}</Text>
+        )}
         {own > 0 && <Text className={quiet}>{COPY.own(own)}</Text>}
         {counted > 0 && (
           <Text className={quiet}>{COPY.counted(counted, name)}</Text>
         )}
       </View>
+      {sends?.needsFile && <Told>{COPY.sends.needsFile(name)}</Told>}
       {stopped && (
         <Stopped name={name} stopped={stopped} busy={busy} act={act} />
       )}
@@ -398,12 +414,23 @@ function Connected({
         <Told>{(slow ? COPY.slow : COPY.wait)(name, at(waitUntil))}</Told>
       )}
       {failed && waitUntil === null && !syncing && !still && (
-        <Told alert>{COPY.failed(name)}</Told>
+        <Told alert>
+          {(way === 'write' ? COPY.failedWrite : COPY.failed)(name)}
+        </Told>
       )}
-      {waitUntil === null && !syncing && !still && (
+      {waitUntil === null && !syncing && !still && !sends?.needsFile && (
         <Choice disabled={busy} onPress={() => act({ action: 'sincronizar' })}>
           <Text>{COPY.now[way]}</Text>
         </Choice>
+      )}
+      {sends && sends.asks.length > 0 && !still && (
+        <Asks
+          view={view}
+          asks={sends.asks}
+          busy={busy}
+          act={act}
+          openUrl={openUrl}
+        />
       )}
       {undo && (
         <Undo
@@ -415,6 +442,85 @@ function Connected({
         />
       )}
     </>
+  )
+}
+
+/** The titles that may already be on her list there. One answer does for all;
+ * the list, which may be long, is folded with one for each. */
+function Asks({
+  view: { service },
+  asks,
+  busy,
+  act,
+  openUrl,
+}: {
+  view: AppServiceView
+  asks: readonly AskedView[]
+  busy: boolean
+  act: (step: ServiceAct) => void
+  openUrl: Links['openUrl']
+}) {
+  const [open, setOpen] = useState(false)
+  const words = COPY.sends
+  const name = SERVICE_NAMES[service]
+  // The ones she sees: another may have come since.
+  const say = (answer: 'criar' | 'deixar', of: readonly AskedView[]) =>
+    act({ action: 'criar', answer, ids: of.map(({ id }) => id) })
+  return (
+    <View className="gap-3">
+      <Text accessibilityRole="header" className="text-title-s">
+        {words.title(asks.length)}
+      </Text>
+      <Text className="text-body-m">{words.lead(name)}</Text>
+      <Choice disabled={busy} onPress={() => say('criar', asks)}>
+        <Text>{words.createAll(asks.length)}</Text>
+      </Choice>
+      <Choice disabled={busy} onPress={() => say('deixar', asks)}>
+        <Text>{words.leave}</Text>
+      </Choice>
+      <Text className="text-caption text-fg-2">{words.leftOut}</Text>
+      <ListRow
+        title={words.list}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open &&
+        asks.map((one) => {
+          const line = words.line(one)
+          return (
+            <View key={one.id} className="gap-1 border-t border-line pt-3">
+              <Text className="text-title-s">{line}</Text>
+              <View className="flex-row flex-wrap gap-2">
+                <Choice
+                  quiet
+                  accessibilityLabel={COPY.waiting.thereLabel(line, name)}
+                  onPress={() =>
+                    openUrl(`https://myanimelist.net/anime/${one.id}`)
+                  }
+                >
+                  <Text>{COPY.waiting.there(name)}</Text>
+                </Choice>
+                <Choice
+                  quiet
+                  disabled={busy}
+                  accessibilityLabel={words.label(words.create(name), line)}
+                  onPress={() => say('criar', [one])}
+                >
+                  <Text>{words.create(name)}</Text>
+                </Choice>
+                <Choice
+                  quiet
+                  disabled={busy}
+                  accessibilityLabel={words.label(words.leave, line)}
+                  onPress={() => say('deixar', [one])}
+                >
+                  <Text>{words.leave}</Text>
+                </Choice>
+              </View>
+            </View>
+          )
+        })}
+    </View>
   )
 }
 
