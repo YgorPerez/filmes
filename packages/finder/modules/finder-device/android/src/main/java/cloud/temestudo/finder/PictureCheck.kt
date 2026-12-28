@@ -84,7 +84,7 @@ internal class PictureWatch {
         if (shown) return null
         if (playing) heard += passed
         waited = if (held) waited + passed else 0
-        Heard.at(heard, waited)
+        PictureProof.at(heard, waited)
         return if (heard < SOUND_MS && waited < HELD_MS) null
         else PlaybackException("No picture came", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES)
     }
@@ -130,7 +130,7 @@ internal class PictureWatch {
 }
 
 /** Throwaway: how long each test let a film play with no picture. */
-internal object Heard {
+internal object PictureProof {
     private val most = mutableMapOf<String, Long>()
     fun at(heard: Long, waited: Long) {
         if (heard < 1_000 && waited < 1_000) return

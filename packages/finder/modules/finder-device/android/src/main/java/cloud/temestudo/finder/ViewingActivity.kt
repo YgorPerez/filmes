@@ -1720,6 +1720,7 @@ open class ViewingActivity : Activity() {
 
     /** The pick ended with the film as it was. */
     private fun keepFilm(now: Picking, notice: String?) {
+        ++resolution
         dropPick(notice)
         chosenSource = false
         fellBack = false
