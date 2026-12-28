@@ -622,6 +622,13 @@ function failedBeside(beside: SideSearch | undefined, file: Candidate) {
   return refusedFile(outcome.error) ? 'file_restricted' : reason(outcome.error)
 }
 
+/** Whether the search beside the play found that the service did not have the file
+ * ready, and the play did not ask for it since. */
+function notReadyBeside(beside: SideSearch | undefined, file: Candidate) {
+  const outcome = beside?.outcomeOf(playbackFile(file))
+  return outcome?.kind === 'failed' && notReady(outcome.error)
+}
+
 /** The file that the search beside the play has open, for the play. */
 function takeFound(
   selected: Candidate,
@@ -650,7 +657,10 @@ function whyPassed(
 ) {
   const outcome = beside.outcomeOf(playbackFile(selected))
   if (outcome?.kind === 'failed') {
-    if (notReady(outcome.error)) return outcome.error
+    // It waits behind all that may be ready, and the play asks for it by itself then
+    // (`leftPreparing`): what the search saw once is no word on a download.
+    if (notReadyBeside(beside, selected))
+      return new ReconsiderFile<Candidate>('not ready beside')
     // The play looks by itself at one that nothing is known of (#4669).
     if (!failedBeside(beside, selected)) return undefined
     // Passed over with all the others that do not open (`tellFailed`).
@@ -701,13 +711,8 @@ function leftPreparing(
   { beside, options }: Opening,
   compatible: readonly Candidate[],
 ) {
-  if (!options.step || options.onlyReady || !beside) return undefined
-  const isPreparing = (id: string) => {
-    const outcome = beside.outcomeOf(id)
-    return outcome?.kind === 'failed' && notReady(outcome.error)
-  }
-  if ([...(options.failedFiles ?? [])].some(isPreparing)) return undefined
-  const file = compatible.find((one) => isPreparing(playbackFile(one)))
+  if (options.onlyReady || !beside) return undefined
+  const file = compatible.find((one) => notReadyBeside(beside, one))
   if (file) beside.leaves(playbackFile(file))
   return file
 }
@@ -2055,6 +2060,7 @@ async function openInLanguage(
         (c) =>
           !failed.has(c) &&
           !opening.stalled.has(c) &&
+          !notReadyBeside(opening.beside, c) &&
           !(opening.options.step && failedBeside(opening.beside, c)),
       ),
     )

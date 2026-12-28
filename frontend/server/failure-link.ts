@@ -67,6 +67,23 @@ const using = new Map<string, Set<string>>()
 /** The part of those links among the looks at the torrent (`shared-look.ts`): none of
  * them removes the entry while a link is open, nor a link while one looks (#4669). */
 const holds = new Map<string, ReturnType<typeof joinLook>>()
+/** How long a link that nobody closes has its part: past it a look that uses the
+ * torrent may remove it. Nobody reads a report's film for longer. */
+const HELD_MS = 6 * 60 * 60_000
+
+function holdEntry(account: string, hash: string, torrent: string) {
+  const name = `${account}:${torrent}`
+  if (holds.has(name)) return
+  const hold = joinLook(`${account}:${hash}`)
+  hold.uses({ kind: 'torrents', id: torrent })
+  holds.set(name, hold)
+  const end = setTimeout(() => {
+    if (holds.get(name) === hold) holds.delete(name)
+    // It stays on the record: the next look at the torrent goes on with it.
+    hold.leave()
+  }, HELD_MS)
+  end.unref()
+}
 
 /** The file's link, and what is this server's own of it: what the Casa already had stays.
  * Decision of the Owner (#5008): the whole account is read before the add, an entry
@@ -87,12 +104,7 @@ async function openedFile(
   try {
     const { ready, torrent } = await readyFile(client, source, signal, added)
     const link = await newLink(client, ready, before, added)
-    const name = `${client.account}:${torrent}`
-    if (torrent && !holds.has(name)) {
-      const hold = joinLook(`${client.account}:${hash}`)
-      hold.uses({ kind: 'torrents', id: torrent })
-      holds.set(name, hold)
-    }
+    if (torrent) holdEntry(client.account, hash, torrent)
     return { ...link, torrent }
   } catch (error) {
     const time = AbortSignal.timeout(10_000)

@@ -26,6 +26,7 @@ type Answer = {
   audio?: string[]
   fileId?: string
   advance?: { fileId: string; reason: string }
+  error?: string
   failures?: Record<string, string>
 }
 
@@ -455,4 +456,36 @@ test('a picked quality has one search beside it, over all its requests, and all 
   await pass(12_000)
   // The search took out its six; the play itself opened the seventh, as any play does.
   expect(it.has()).toEqual(['7', '8'])
+})
+
+/** Looks again every 10 s, as a player that waits; how long until the film. */
+async function waits(it: Awaited<ReturnType<typeof casa>>, body: object = {}) {
+  const began = Date.now()
+  let answer = await it.ask({ ...body, failedFiles: [] })
+  const said = new Set<string>()
+  while (!answer.url && Date.now() - began < 5 * 60_000) {
+    said.add(answer.advance?.reason ?? answer.error ?? '')
+    await takes(10_000)
+    answer = await it.ask({ ...body, failedFiles: [], waiting: true })
+  }
+  return { answer, took: Date.now() - began, said: [...said] }
+}
+
+test('a file that names no language and has to be downloaded plays once it is ready, though the search saw it before that', async () => {
+  const files: [string, File][] = [
+    ['1', unstated('por', { neverReady: true })],
+    ['2', unstated('por', { neverReady: true })],
+  ]
+  const it = await casa(useFixture(), files)
+  // Both are there after a minute.
+  setTimeout(() => {
+    for (const [, file] of files) file.neverReady = false
+    for (const torrent of it.rd.torrents.values()) torrent.status = 'downloaded'
+  }, 60_000)
+  const { answer: end } = await timed(waits(it))
+  expect(end.said).toEqual(['preparing'])
+  expect(end.answer).toMatchObject({ url: linkOf('1') })
+  expect(end.took).toBeLessThanOrEqual(71_000)
+  // What it waited for is a download that the service has.
+  expect(it.has()).toEqual(['1'])
 })

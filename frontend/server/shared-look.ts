@@ -21,6 +21,14 @@ export const inLook = (account: string, { kind, id }: Entry) =>
       entry?.id === id && torrent.startsWith(account + ':'),
   )
 
+/** The account's whole list did not have the entry, and it was added now: whoever used
+ * one by that name uses it no more. */
+export function isAddedAnew(account: string, { id }: Entry) {
+  for (const [torrent, meeting] of meetings)
+    if (torrent.startsWith(account + ':') && meeting.entry?.id === id)
+      meeting.entry = undefined
+}
+
 /** A look at `torrent` begins. */
 export function joinLook(torrent: string) {
   const meeting = meetings.get(torrent) ?? { looks: 0 }

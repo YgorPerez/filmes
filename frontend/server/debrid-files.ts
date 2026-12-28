@@ -33,7 +33,7 @@ import {
 import type { FileTracks } from './file-tracks'
 import { isFollowed } from './preparation'
 import { playbackFile } from './playback-file'
-import { inLook, joinLook } from './shared-look'
+import { inLook, isAddedAnew, joinLook } from './shared-look'
 
 type Job = {
   expires: number
@@ -522,7 +522,9 @@ export async function addProven(
   const entry: Entry = { kind: 'torrents', id }
   if (existed || (before && isThere(before, source, id)))
     return { entry, ours: false }
-  return { entry, ours: recordEntry(client.account, entry, sent) }
+  const ours = recordEntry(client.account, entry, sent)
+  if (ours) isAddedAnew(client.account, entry)
+  return { entry, ours }
 }
 
 /** The entry of a source added to look at a file of it, and whether this made it.
