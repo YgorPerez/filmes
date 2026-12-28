@@ -7,7 +7,7 @@ import type { Player, Playing } from './player'
 import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
-import { type Named, type View, Viewing } from './viewing'
+import { type Named, type SlowOpen, type View, Viewing } from './viewing'
 import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
@@ -78,6 +78,7 @@ const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 export class Stage implements Taker {
   private readonly _given: Given
   private _casa: Casa | undefined
+  private readonly _slow: SlowOpen = {}
   private _session: Viewing | undefined
   private _profile: Profile | undefined
   private _failure: string | undefined
@@ -161,6 +162,7 @@ export class Stage implements Taker {
     const session: Viewing = new Viewing({
       ...given,
       ask: site.asking,
+      slow: this._slow,
       household: this._casa!.household,
       profile,
       title,

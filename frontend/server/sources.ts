@@ -367,8 +367,7 @@ export type Ranking = {
    * plays MP4 and WebM as they are; the Android app says the codecs it
    * decodes, and an older one nothing, and plays every file (#2664). */
   capabilities?: Capabilities
-  /** What the device saw of a file in this play, by its playback file id:
-   * bytes a second it received and peers it reached (#2575). */
+  /** Throughput and peers (#2575), or a recent slow direct open on this TV (#4929). */
   observed?: ReadonlyMap<string, Observation>
   /** How each provider's files played on comparable devices and networks
    * (#2576): the last tie-break before seeds. None, or failing, is neutral. */
@@ -387,7 +386,11 @@ export type RankedKey = {
   refuses?: (stream: Stream) => boolean
 }
 
-export type Observation = { throughput?: number; peers?: number }
+export type Observation = {
+  throughput?: number
+  peers?: number
+  slowDirect?: true
+}
 
 /** The bytes a second a height needs to play without stalling, a rough
  * bitrate for web releases: a file the device saw receive less is not
@@ -498,6 +501,7 @@ export function observedOf(value: unknown) {
       seen.set(file, {
         throughput: throughput as number | undefined,
         peers: peers as number | undefined,
+        ...(about.slowDirect === true && { slowDirect: true as const }),
       })
   }
   return seen.size ? seen : undefined
@@ -1110,6 +1114,71 @@ type Ranked = Stream & {
   selfSufficient?: true
 }
 
+/** A slow open says nothing about bandwidth. Only swap adjacent final ties
+ * held by the same key, with matching playback characteristics (#4929). */
+function directTwin(s: Ranked, ranking: Ranking) {
+  if (
+    !held(s, ranking) ||
+    !s.resolution ||
+    containerOf(s) !== 'mp4' ||
+    delivery(s, ranking, 'debrid') !== 'direct' ||
+    isUnstated(s) ||
+    s.ambiguousAudio ||
+    refusedByAll(s, ranking)
+  )
+    return
+  return JSON.stringify([
+    s.kind,
+    s.addons,
+    s.codec,
+    s.hdr,
+    s.audioCodec,
+    s.channels,
+    s.audio,
+    s.heard,
+    s.assumedAudio,
+    s.assumedEnglish,
+    s.selfSufficient,
+  ])
+}
+
+function breakDirectTie<
+  T extends { stream: Ranked; route: PlaybackRoute; key: number[] },
+>(keyed: T[], asked: Ranking) {
+  const { observed } = asked
+  if (
+    !asked.browser ||
+    asked.device !== 'tv' ||
+    !observed ||
+    asked.pickedQuality
+  )
+    return
+  const slow = (s: Stream) => observed.get(playbackFile(s))?.slowDirect
+  const i = keyed.findIndex(({ stream }) => slow(stream))
+  const a = keyed[i]
+  const b = keyed[i + 1]
+  if (
+    !a ||
+    !b ||
+    a.route !== 'debrid' ||
+    b.route !== 'debrid' ||
+    before(a.key, b.key) ||
+    slow(b.stream)
+  )
+    return
+  const ranking = throughKey(a.stream, asked)
+  const twin = directTwin(a.stream, ranking)
+  const other = throughKey(b.stream, asked)
+  if (
+    twin &&
+    ranking.cached === other.cached &&
+    twin === directTwin(b.stream, other)
+  ) {
+    keyed[i] = b
+    keyed[i + 1] = a
+  }
+}
+
 /** The order source choice follows (#2575): plays on this device > not one a
  * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > no camera recording
@@ -1210,6 +1279,7 @@ function rankFiles(
       return { stream, route, converts, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
+  breakDirectTie(keyed, asked)
   return keyed.map(
     ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
       // Known only of a device that says what it plays.

@@ -82,7 +82,11 @@ type Prepared = { file: Found; probe: VideoPlayer; began: number }
 
 type VoicePick = { name: string; language: string }
 
+// One observation per receiver page. Never write viewing history to disk.
+export type SlowOpen = { last?: { scope: string; file: string; at: number } }
+
 type Given = {
+  slow: SlowOpen
   readMessages: Messages
   ask: Asking
   household: string
@@ -165,6 +169,7 @@ export class Viewing {
   private _title: TvTitle
   private _called: Named | undefined
   private _view: View = { at: 'loading', tried: 0 }
+  private _resumeAt = 0
   private _place: Place | undefined
   private _files: Sources | undefined
   /** What she took in this title when it had none of her languages. */
@@ -384,9 +389,52 @@ export class Viewing {
       }),
     }
   }
+  private _scope() {
+    const { film, episodeId } = this._title
+    return JSON.stringify([
+      this._who.household,
+      this._given.profile.person,
+      film,
+      episodeId,
+    ])
+  }
+  private _observed() {
+    const last = this._given.slow.last
+    if (
+      this._casting ||
+      !last ||
+      this._resumeAt <= 0 ||
+      this._accepted ||
+      last.scope !== this._scope()
+    )
+      return
+    const age = Date.now() - last.at
+    if (age >= 0 && age < 15 * 60_000)
+      return { [last.file]: { slowDirect: true } }
+  }
   /** How the file opened, for the server's anonymous counts. */
-  private _tell({ provider }: Found, asked: number, reason?: string) {
+  private _tell(
+    { provider, film, detail }: Found,
+    asked: number,
+    reason?: string,
+    automatic = false,
+  ) {
     const after = Date.now() - asked
+    const file = detail.fileId
+    if (
+      automatic &&
+      !this._casting &&
+      !film &&
+      reason === undefined &&
+      file &&
+      /^[a-f0-9]{64}$/.test(file)
+    ) {
+      const { slow } = this._given
+      if (after >= 8000)
+        slow.last = { scope: this._scope(), file, at: Date.now() }
+      else if (slow.last?.file === file && slow.last.scope === this._scope())
+        delete slow.last
+    }
     void this._given.ask('desfecho', {
       provider,
       route: 'debrid',
@@ -432,7 +480,10 @@ export class Viewing {
       if (again) await wait(again)
       if (mine !== this._turn) break
       const read = await place.read()
-      if (typeof read === 'number') return read
+      if (typeof read === 'number') {
+        this._resumeAt = this._title.position ?? read
+        return read
+      }
       why = placeRefusal(read.status, read.error)
       if (!passing(read.status)) break
     }
@@ -462,6 +513,7 @@ export class Viewing {
       avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
       restricted: this._blocked,
+      observed: this._observed(),
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -536,7 +588,7 @@ export class Viewing {
       attempt.converting(Boolean(first.film && this._player.promote))
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
-        this._tell(first, asked, reason)
+        this._tell(first, asked, reason, true)
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
       })
