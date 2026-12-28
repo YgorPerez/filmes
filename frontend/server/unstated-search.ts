@@ -65,7 +65,8 @@ const sideOf = (spent: Spent) =>
 /** The part of one request in it. */
 export function unstatedSearch(asked: Asked) {
   const endless = picksQuality(asked)
-  const spent = (!endless && searches.of(searchOf(asked))) || none()
+  const ofPlay = searches.of(searchOf(asked)) ?? none()
+  const spent = endless ? none() : ofPlay
   const before = spent.ms
   const left = () => AbortSignal.timeout(Math.max(0, SEARCH_MS - before))
   const enough = left()
@@ -77,8 +78,9 @@ export function unstatedSearch(asked: Asked) {
     /** The play it is part of, with the language picked in it; undefined for a
      * client that names no play. */
     play,
-    /** The one that goes on between the requests of that play. */
-    beside: () => (play === undefined ? undefined : sideOf(spent)),
+    /** The one that goes on between the requests of that play, with the limits of a
+     * play for a picked quality too: the play goes on by itself after it. */
+    beside: () => (play === undefined ? undefined : sideOf(ofPlay)),
     /** Of this request, no more time goes to such files: the rest is for the
      * ones that name her language. */
     enough,

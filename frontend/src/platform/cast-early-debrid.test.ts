@@ -262,3 +262,25 @@ test('a converter found down after the early search has the files ranked again',
   expect(opened()).toHaveLength(2)
   tv.ends()
 })
+
+test('the early search looks at no file that names no language, and takes part in no add of another', async () => {
+  const it = await chromecasts(useFixture())
+  await it.debrid()
+  const unstated = { name: 'Film 2021 1080p H264 AAC mp4' }
+  const rd = realDebrid([
+    ['a', unstated],
+    ['b', unstated],
+  ])
+  const { inLook, joinLook } = await import('../../server/shared-look')
+  // A look added one of them, and goes on with it.
+  const entry = { kind: 'torrents', id: 'LOOKED' } as const
+  const look = joinLook(`${it.account()}:${hashOf('a')}`)
+  look.uses(entry)
+  await it.chooses(PLACE)
+  await givesUp()
+  expect(adds(rd)).toEqual([])
+  expect(rd.torrents.size + rd.downloads.size).toBe(0)
+  // It was the only one, and is still the last.
+  expect(inLook(it.account(), entry)).toBe(true)
+  expect(look.leave()).toEqual(entry)
+})

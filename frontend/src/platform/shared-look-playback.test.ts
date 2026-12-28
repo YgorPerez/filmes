@@ -380,3 +380,65 @@ test('two accounts share no add of a torrent', async () => {
   expect(answer).toMatchObject({ url: linkOf('3') })
   expect(it.adding.letters.slice(5, 10)).toEqual('a1234'.split(''))
 })
+
+const listsRead = ({ rd }: { rd: { log: string[] } }) =>
+  rd.log.filter((path) => path === 'torrents').length
+
+test('a list that says nothing takes its 7.5 s once from the search and its play together, refuses nothing, and the next play has the file', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ held: true, language: 'eng' })],
+    ['1', unstated('por')],
+    ['2', unstated('por')],
+  ])
+  // The play has what the account holds; the list before an add never comes.
+  const lists: (() => void)[] = []
+  let read = 0
+  it.rd.hooks.set('torrents', async () => {
+    if (++read > 1) await new Promise<void>((go) => lists.push(go))
+    return undefined
+  })
+  const { took } = await timed(it.watch({}, [idOf('a')]))
+  expect(took).toBeLessThanOrEqual(7600)
+  expect(it.adding.letters).toEqual([])
+  expect(listsRead(it)).toBeLessThanOrEqual(2)
+  it.rd.hooks.clear()
+  for (const go of lists) go()
+  await pass(12_000)
+  const { answer } = await timed(
+    it.watch({ play: `play-other-${made}` }, [idOf('a')]),
+  )
+  expect(answer).toMatchObject({ url: linkOf('1') })
+})
+
+test('a file that only lost its connection in the search is no failure: the play looks at it itself', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['1', unstated('por')],
+  ])
+  it.rd.hooks.set('unrestrict/link', () => {
+    it.rd.hooks.delete('unrestrict/link')
+    throw new TypeError('fetch failed')
+  })
+  const { answer } = await timed(it.watch({}))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+})
+
+test('a picked quality has one search beside it, over all its requests, and all the files that may have her language', async () => {
+  const letters = '12345678'.split('')
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['b', labelled({ refused: true, adds: 1500 })],
+    ...letters.map((letter): [string, File] => [
+      letter,
+      unstated(letter === '8' ? 'por' : 'eng', { adds: 300 }),
+    ]),
+  ])
+  const { answer } = await timed(
+    it.watch({ exactQuality: 1080, anyAudio: true, pickedQuality: true }),
+  )
+  expect(answer).toMatchObject({ url: linkOf('8') })
+  expect(once(it.adding.letters)).toBe(true)
+  await pass(12_000)
+  // The search took out its six; the play itself opened the seventh, as any play does.
+  expect(it.has()).toEqual(['7', '8'])
+})

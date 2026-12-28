@@ -5020,6 +5020,41 @@ test('automatic recovery skips the file refused during a manual pick', async () 
   expect(video.url).toBe('https://private.example/2')
 })
 
+test.each([
+  ['the debrid still downloads', {}],
+  ['nobody can tell of, with its question on the screen', { unknown: true }],
+])(
+  'a title that takes the place of one %s ends its looks and its question (#4669, #4921)',
+  async (_, more) => {
+    const { on, last, video, of, shows } = chromecast({
+      resolver: ({ film }) =>
+        film === second.film
+          ? { url: 'second', next: 1 }
+          : Response.json(
+              { error: 'preparing', fileId: 'a', ...more },
+              { status: 409 },
+            ),
+    })
+    on.hears({ ...title, replace: false }, 'tab')
+    await vi.advanceTimersByTimeAsync(20_000)
+    const looks = () =>
+      of('resolver').filter(({ film }) => film === title.film).length
+    expect(looks()).toBeGreaterThan(0)
+    on.hears({ ...second, replace: true }, 'phone')
+    await settle()
+    expect(video).toMatchObject({ url: 'second', playing: true })
+    const before = looks()
+    const screens = shows.length
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    expect(looks()).toBe(before)
+    expect(last('state')).toMatchObject({ film: second.film })
+    expect(JSON.stringify(shows.slice(screens))).not.toContain('Próxima fonte')
+    expect(sentBy(on, 'replaced')).toEqual([
+      ['tab', { type: 'replaced', film: title.film }],
+    ])
+  },
+)
+
 test.each(['ready', 'cancel', 'timeout'])(
   'a preparing copy survives a decoder failure: %s',
   async (mode) => {

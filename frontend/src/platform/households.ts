@@ -3858,7 +3858,8 @@ async function playbackEpisodes(
 const asksForAny = (body: Record<string, unknown>) =>
   !body.from &&
   body.manual !== true &&
-  body.resolution === undefined &&
+  // The height that played last is only a hint, and nobody asked for it (#4669).
+  heightOf(body).resolution === undefined &&
   body.expectedFile === undefined &&
   !listing(body) &&
   !asksReadyDebrid(body) &&
@@ -3883,11 +3884,14 @@ async function unairedEpisode(
   const { film, household, season, episode } = request
   if (answer.status !== 404 || !asksForAny(body)) return undefined
   if (!positive(season) || !positive(episode)) return undefined
-  const { error, tried } = (await answer.clone().json()) as {
+  const { error, tried, failures } = (await answer.clone().json()) as {
     error?: string
     tried?: number
+    failures?: object
   }
-  if (error !== 'no_source' || tried) return undefined
+  // One that was only slow, or passed over for want of a list, is a file of it.
+  const found = tried || Object.keys(failures ?? {}).length
+  if (error !== 'no_source' || found) return undefined
   const episodes = await datedEpisodes(engine, film, season, request.attendees)
   if (!episodes) return undefined
   const missing = await unlistedOf(engine, film)

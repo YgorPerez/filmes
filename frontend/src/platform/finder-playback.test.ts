@@ -732,6 +732,23 @@ test('with nothing found, an Episódio that has not aired says so and offers the
   expect(await ask()).toMatchObject([200, { url: direct.url }])
 })
 
+test('an Episódio that has not aired says so to an app that goes back to a height, and not to one that picked it (#4669)', async () => {
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-27'])
+  const { api, deviceToken } = await pairedDevice(f)
+  sources()
+  const ask = async (more: object) =>
+    (await api('resolver', deviceToken, { ...unairedPlay, ...more })).json()
+  const hint = { resolution: 480, pickedQuality: false }
+  expect(await ask(hint)).toMatchObject({
+    error: 'no_source',
+    notAired: {
+      message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+    },
+  })
+  expect(await ask({ resolution: 480 })).toEqual({ error: 'no_source' })
+})
+
 test('an aired Episódio with nothing found keeps its own words', async () => {
   const f = useFixture()
   await calendarOf(f, ['2026-11-13', '2026-11-20'])
