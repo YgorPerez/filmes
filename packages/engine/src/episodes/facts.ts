@@ -243,6 +243,9 @@ export interface ImportedEpisode extends Omit<
   'source' | 'undated'
 > {
   readonly undated?: boolean
+  /** Whether its rating takes the place of `had`, on a line of the same
+   * source; always, without it. */
+  readonly replaces?: (had: number) => boolean
 }
 
 /** Finds her line of an episode: the one with its id, else the newest under another id of the work (#3377). `add` puts a
@@ -289,7 +292,9 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
       continue
     }
     const line = lines[i]!
-    const mayRate = line.rating === null || line.source === source
+    const mayRate =
+      line.rating === null ||
+      (line.source === source && (e.replaces?.(line.rating) ?? true))
     if (e.rating === null || line.rating === e.rating || !mayRate) continue
     lines[i] = { ...line, rating: e.rating }
     rated += 1
