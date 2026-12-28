@@ -350,7 +350,8 @@ export const TVOpenCard = {
     wholeCard(room)
     opened(room.canvasElement, FILM.title)
     const { picture, words } = openIn(room.canvasElement)
-    if (!words.textContent!.startsWith('2012 · 1h44 · IMDb 7,6'))
+    const facts = FILM.secondTitle + '2012 · 1h44 · IMDb 7,6'
+    if (!words.textContent!.startsWith(facts))
       throw new Error('The words are ' + words.textContent)
     if (!words.textContent!.includes(FILM.synopsis!))
       throw new Error('No synopsis')
