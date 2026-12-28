@@ -2,7 +2,8 @@
 // tabs, and the part one of them opens, all of them rows of data
 // (`title-rows.ts`, #3471). A list draws the rows near what she sees, on the
 // phone (#3472) and the TV (#3473). On the phone the tabs stay at the top. The
-// TV has none (#3964): its page is a list, and a part opens in the list's place.
+// TV has none (#3964): its page is a list. Episódios opens in the list's place,
+// and the other parts over the page, in two columns (`tv-columns.tsx`).
 import { use, type ComponentType, type ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import type { EpisodesPart } from './season-part'
@@ -61,6 +62,9 @@ type PageProps = {
   draw: (row: TitleRow) => ReactNode
   /** What opens over the page, whichever rows are drawn. */
   over?: ReactNode
+  /** The TV's sections, in the page's place while she is in them (#3966). The
+   * page stays, out of sight. */
+  columns?: ReactNode
 }
 
 export function TitleScroll(props: PageProps) {
@@ -107,6 +111,7 @@ function ListPage({
   landing,
   draw,
   over,
+  columns,
 }: PageProps & { List: ComponentType<TitleListProps> }) {
   const frame = use(PageFrameContext)
   const names = tabs.filter((name) => name !== 'why')
@@ -132,7 +137,7 @@ function ListPage({
   const row = open && <TabsRow tabs={names} tab={open} choose={place.change} />
   return (
     <>
-      <View className="flex-1 bg-canvas">
+      <View className={columns ? 'hidden' : 'flex-1 bg-canvas'}>
         <List
           ref={list}
           header={
@@ -219,6 +224,7 @@ function ListPage({
           </View>
         )}
       </View>
+      {columns}
       {over}
     </>
   )

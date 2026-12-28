@@ -137,7 +137,7 @@ export function TVFocusGuideView({
   autoFocus,
   trapFocusUp,
   trapFocusLeft: _left,
-  trapFocusRight: _right,
+  trapFocusRight,
   ...props
 }: ComponentProps<typeof View> & {
   autoFocus?: boolean
@@ -145,7 +145,13 @@ export function TVFocusGuideView({
   trapFocusLeft?: boolean
   trapFocusRight?: boolean
 }) {
-  const says = { dataSet: { trapUp: trapFocusUp, guides: autoFocus } }
+  const says = {
+    dataSet: {
+      trapUp: trapFocusUp,
+      trapRight: trapFocusRight,
+      guides: autoFocus,
+    },
+  }
   return <View {...props} {...says} className={undefined} />
 }
 
@@ -195,7 +201,11 @@ function takeFocus(piece: HTMLElement) {
 /** What react-native-tvos gives every View to take the remote's focus. */
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
-    takeFocus(this)
+    const target =
+      this.dataset.guides === 'true'
+        ? this.querySelector<HTMLElement>('[tabindex="0"]')
+        : this
+    if (target) takeFocus(target)
   },
   /** Where the remote goes as it comes into a focus guide, for a story to
    * read (#3955). */
