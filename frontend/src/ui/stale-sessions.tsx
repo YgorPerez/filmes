@@ -1,4 +1,4 @@
-import { nextPremiere } from '@filmes/finder/title-card'
+import { nextAirDate } from '@filmes/finder/title-card'
 import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
@@ -135,7 +135,7 @@ function WatchingRow({
             </AppLink>
           </h3>
           <p className="text-control-s">
-            {nextPremiere(next) ?? SHOW_PROGRESS.next(entry.next.code)}
+            {nextAirDate(next) ?? SHOW_PROGRESS.next(entry.next.code)}
           </p>
           <p className="truncate text-caption text-fg-2">{entry.next.title}</p>
         </div>

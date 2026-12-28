@@ -2389,7 +2389,7 @@ function householdShelfFromEngine(
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
-    episodes: (show) => engine.run(showEpisodes({ show, calendar: true })),
+    episodes: (show) => engine.run(showEpisodes({ show, airDates: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

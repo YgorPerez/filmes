@@ -1,4 +1,5 @@
-import { imdbText } from './title-card.ts'
+import { episodeAirDate, type EpisodeCalendar } from './play-labels.ts'
+import { imdbText, runtimeText } from './title-card.ts'
 import type { Translated } from './use-translation'
 
 export type EpisodeDetails = {
@@ -10,8 +11,8 @@ export type EpisodeDetails = {
   guests?: readonly string[]
 }
 
-/** The same episode copy on the web, phone and TV. */
-export function episodeDetails(item: EpisodeDetails) {
+/** Who made it, as the web, the phone and the TV say it in the details. */
+export function episodeCredits(item: EpisodeDetails) {
   const credits: string[] = []
   const add = (label: string, names?: readonly string[]) => {
     if (names?.length) credits.push(label + ' · ' + names.join(', '))
@@ -19,34 +20,104 @@ export function episodeDetails(item: EpisodeDetails) {
   add('Direção', item.directors)
   add('Roteiro', item.writers)
   add('Participações', item.guests)
-  return {
-    credits,
-    rating: item.imdbRating == null ? undefined : imdbText(item.imdbRating),
-  }
+  return credits
 }
+
+/** "Estreou em 1 mai · 45min · IMDb 7,9": the line under its name. */
+export const episodeFacts = (
+  item: EpisodeCalendar & EpisodeDetails & { runtime?: number | null },
+  watched?: string | false,
+) =>
+  [
+    episodeAirDate(item),
+    item.runtime && runtimeText(item.runtime),
+    item.imdbRating != null && imdbText(item.imdbRating),
+    watched,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+/** Its synopsis came in English, for want of the Brazilian one. */
+export const inEnglish = ({ synopsis, synopsisLanguage }: EpisodeDetails) =>
+  !!synopsis && synopsisLanguage === 'en'
 
 /** The synopsis as she reads it now, the same in the card and in the sheet
  * (#4419): the official one in Portuguese, the translation of the one in
  * English, or that one. `label` says which, before the text. */
 export function episodeSynopsis(
-  { synopsis, synopsisLanguage }: EpisodeDetails,
+  item: EpisodeDetails,
   translation?: Translated<string>,
 ) {
-  const foreign = !!synopsis && synopsisLanguage === 'en'
+  const { synopsis } = item
+  const foreign = inEnglish(item)
   const made =
-    foreign && translation?.of === synopsis && !translation.original
+    foreign &&
+    translation &&
+    translation.of === synopsis &&
+    !translation.original
       ? translation.made
       : undefined
   const english = foreign && made === undefined
+  const text = made ?? synopsis
+  const label = english
+    ? 'Em inglês'
+    : made === undefined
+      ? undefined
+      : 'Tradução automática'
   return {
-    text: made ?? synopsis,
-    label: english
-      ? 'Em inglês'
-      : made === undefined
-        ? undefined
-        : 'Tradução automática',
+    text,
+    label,
     english,
+    /** The two as one, for a client that measures the words. */
+    whole: text && [label, text].filter(Boolean).join(' · '),
   }
+}
+
+/** A button under the card, in the order the clients draw them. */
+export type DetailsButton = {
+  words: string
+  /** Said with the Episódio's name. */
+  label: string
+  expanded?: boolean
+  busy?: boolean
+  press: () => void
+}
+
+/** Detalhes, where they say more than the card, and beside it what turns the
+ * synopsis to the other language. What makes the translation, here or in
+ * another app, waits for the details to open (#4419). */
+export function detailsButtons(
+  name: string,
+  {
+    more,
+    expanded,
+    turn,
+    action,
+    elsewhere,
+  }: {
+    more: boolean
+    expanded: boolean
+    turn: () => void
+    action?: { words: string; makes: boolean; busy: boolean; press: () => void }
+    /** Another app of the phone translates it. */
+    elsewhere?: { words: string; press: () => void }
+  },
+) {
+  const buttons: DetailsButton[] = []
+  if (more || action?.makes || elsewhere)
+    buttons.push({
+      words: expanded ? 'Recolher detalhes' : 'Detalhes',
+      label: 'Detalhes de ' + name,
+      expanded,
+      press: turn,
+    })
+  if (action && (expanded || !action.makes)) {
+    const { words, busy, press } = action
+    buttons.push({ words, label: words + ': ' + name, busy, press })
+  }
+  if (expanded && elsewhere)
+    buttons.push({ ...elsewhere, label: elsewhere.words + ': ' + name })
+  return buttons
 }
 
 /** A batch counts only new history, including holes before the next episode. */

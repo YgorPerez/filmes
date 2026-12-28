@@ -4,7 +4,7 @@
 // never a separate row (#4359). Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
-import { futurePremiere } from './dates.ts'
+import { type AirDate, futureAirDate } from './dates.ts'
 import type { RemoteTv } from './remote-link.ts'
 import timing from './player-timing.json' with { type: 'json' }
 
@@ -56,9 +56,7 @@ export const PLAYER_BAR_ACTIONS = [
   'Opções',
 ] as const
 
-type Episode = {
-  airDate?: string
-  today?: string
+type Episode = AirDate & {
   episode: string
   season: number | null
   number: number | null
@@ -86,7 +84,7 @@ export function playerEpisodes(
       (e) => unique(e) && e.season && e.number && available(e.season, e.number),
     )
   // Older clients start any successor. Keep future episodes in the manual menu.
-  const nextEpisode = futurePremiere(candidate) ? undefined : candidate
+  const nextEpisode = futureAirDate(candidate) ? undefined : candidate
   const allEpisodes = episodes.flatMap((e, index) => {
     if (!unique(e) || !e.season || !e.number || !e.code) return []
     const current = index === at

@@ -3,7 +3,7 @@ import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { cachedArt } from '../catalog/same-work.ts'
 import {
-  episodeDates,
+  episodeCalendar,
   keptStill,
   labelOfEpisode,
   seasonWithNames,
@@ -1158,18 +1158,14 @@ function continueEpisode(
   )
 }
 
-/** Only an unstarted next episode can announce a future premiere. */
-const addPremieres = Effect.fnUntraced(function* (
-  cards: readonly Unfinished[],
-) {
+/** Only an unstarted next episode can announce its air date. */
+const addAirDates = Effect.fnUntraced(function* (cards: readonly Unfinished[]) {
   const today = yield* requestToday
   for (const card of cards) {
     const episode = card.episode
     if (!episode?.season || card.position || card.dismissed) continue
-    const dates = yield* episodeDates(card.id, [episode.season])
-    const airDate = dates.get(episode.episode)
-    if (airDate && airDate > today)
-      card.episode = { ...episode, airDate, today }
+    const dated = (yield* episodeCalendar(card.id, [episode.season]))(episode)
+    if (dated.airDate && dated.airDate > today) card.episode = dated
   }
 })
 
@@ -1234,7 +1230,7 @@ const unfinished = Effect.fnUntraced(function* (
       })
     }),
   )
-  yield* addPremieres(cards)
+  yield* addAirDates(cards)
   return cards
 })
 
@@ -2276,7 +2272,7 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* season === undefined
-    ? showEpisodes({ show, calendar: true })
+    ? showEpisodes({ show, airDates: true })
     : seasonPreviews(show, season)
 })
 
@@ -2310,24 +2306,17 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const { details, failure } = yield* seasonWithNames(show, season)
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
-  const today = yield* requestToday
   const facts = yield* seasonFacts(show, season)
-  const dates = yield* episodeDates(show, [season])
-  const calendar = (id: string, date?: string, year?: number) => {
-    const airDate = date ?? dates.get(id)
-    return {
-      today,
-      ...(airDate && { airDate }),
-      year: facts.get(id)?.year ?? year ?? null,
-    }
-  }
+  const dated = yield* episodeCalendar(show, [season])
   const preview = (item: EpisodeJson) => {
-    const detail = item.number === null ? undefined : details?.get(item.number)
+    // The calendar kept what this read says of the days.
+    const { airDate: _date, ...detail } =
+      (item.number === null ? undefined : details?.get(item.number)) ?? {}
     const known = facts.get(item.episode)
     return {
       ...detail,
-      ...item,
-      ...calendar(item.episode, detail?.airDate, detail?.year),
+      ...dated(item),
+      year: known?.year ?? detail.year ?? null,
       imdbRating: known?.imdbRating ?? null,
       runtime: known?.runtime ?? null,
     }

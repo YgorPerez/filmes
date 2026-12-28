@@ -666,6 +666,10 @@ Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o n�
 
 **Data de estreia do Episódio** [original air date, `airDate`]:
 O dia da primeira exibição do Episódio, independente do serviço ou do país de quem assiste. O ano sozinho não confirma o dia (#4414).
+_Evitar_: premiere (no código), que é a Estreia de série
+
+**Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
+O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).
 
 **ID provisório** [provisional id, `isProvisional`]:
 O ID de um Episódio do TMDB que ainda não tem o do IMDb: `tt0` e o número dele no TMDB com nove dígitos. Não muda num `rebuild`, e nenhum ID do IMDb é igual a ele. Quando o do IMDb chega, as marcas, as Notas e o lugar em que ela parou passam para ele, e o provisório ainda serve para quem o tinha aberto (ADR 0018, #4083). Nunca vai para o Trakt.

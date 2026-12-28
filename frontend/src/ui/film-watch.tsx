@@ -653,7 +653,7 @@ export function FilmPlayer({
           advance={props.advance}
           ended={player.ended}
           markers={markers}
-          overlay={nextOffer(source, profile.autoplay, props.advance)}
+          overlay={nextOffer(source, profile.autoplay, props)}
           onRefused={refused.hear}
           refused={refused.over}
           failed={
@@ -972,30 +972,26 @@ function EpisodeGap({
 const nextOffer = (
   source: Source | undefined,
   autoplay: boolean,
-  advance: FilmPlayerProps['advance'],
+  props: FilmPlayerProps,
 ) =>
   source?.nextEpisode &&
-  advance && (
-    <NextEpisode
-      next={source.nextEpisode}
-      autoplay={autoplay}
-      advance={advance}
-    />
+  props.advance && (
+    <NextEpisode next={source.nextEpisode} autoplay={autoplay} player={props} />
   )
 
 function NextEpisode({
   next,
   autoplay,
-  advance,
+  player,
 }: {
   next: Next
   autoplay: boolean
-  advance: (id: string) => void
+  player: FilmPlayerProps
 }) {
   const { seconds, cancel, start } = useCountdown(
     next,
     autoplay && !next.missing,
-    advance,
+    player,
   )
   const [closed, setClosed] = useState(false)
   if (next.missing)

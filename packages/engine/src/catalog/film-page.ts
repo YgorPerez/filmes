@@ -92,7 +92,7 @@ import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { reasonsOf, type Reason } from '../evidence/reasons.ts'
-import { episodeDates } from './episode-names.ts'
+import { episodeCalendar } from './episode-names.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -442,8 +442,6 @@ export const filmCard = (
 
 /** An episode as the page lists it. */
 export interface PageEpisode extends EpisodeJson {
-  readonly airDate?: string
-  readonly today?: string
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
@@ -1305,21 +1303,15 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       computeFilmPage(request),
     )
     if (!page.seasons.length) return page
-    const dates = yield* episodeDates(
+    const dated = yield* episodeCalendar(
       page.id,
       page.seasons.map((s) => s.number),
     )
-    if (!dates.size) return page
-    const { today } = yield* Run
     return {
       ...page,
       seasons: page.seasons.map((season) => ({
         ...season,
-        episodes: season.episodes.map((e) =>
-          dates.has(e.episode)
-            ? { ...e, airDate: dates.get(e.episode), today }
-            : e,
-        ),
+        episodes: season.episodes.map(dated),
       })),
     }
   })

@@ -180,7 +180,7 @@ test('Continuar assistindo follows early marks, resumes and finishes the season'
     early,
   )
   const navigation = await fixture.ok(
-    showEpisodes({ show: LUZES, calendar: true }),
+    showEpisodes({ show: LUZES, airDates: true }),
     early,
   )
   expect(navigation.episodes).toMatchObject([

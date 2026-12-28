@@ -1,14 +1,16 @@
 import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   EPISODE_MENU,
-  episodeDetails,
+  detailsButtons,
+  episodeCredits,
+  episodeFacts,
   episodeOffer,
+  inEnglish,
 } from '@filmes/finder/episode-marks'
+import { futureAirDate } from '@filmes/finder/dates'
 import {
-  episodeAirDate,
   UPCOMING_HEADING,
   UPCOMING_WARNING,
-  upcomingEpisode,
   episodePlayLabel,
   watchedLabel,
 } from '@filmes/finder/play-labels'
@@ -66,8 +68,6 @@ type EpisodeCardProps = {
   show: string
   /** "Continuar" or "A seguir". */
   status?: string | null
-  /** Facts beside the original air date. */
-  facts?: string
   seen?: boolean
   /** How far she got in it, 0 to 1. */
   fraction?: number
@@ -85,7 +85,6 @@ export function EpisodeCard({
   art,
   show,
   status,
-  facts,
   seen = false,
   fraction,
   play,
@@ -95,10 +94,8 @@ export function EpisodeCard({
   const { many, whole, away } = use(ManyCards)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
-  const { credits, rating } = episodeDetails(item)
-  const [card, onScreen] = useSeen(
-    !!translator && item.synopsisLanguage === 'en',
-  )
+  const credits = episodeCredits(item)
+  const [card, onScreen] = useSeen(!!translator && inEnglish(item))
   const synopsis = useEpisodeSynopsis(item, {
     names: [show],
     translator,
@@ -146,9 +143,7 @@ export function EpisodeCard({
         <CardText
           name={name}
           status={status}
-          facts={[episodeAirDate(item), facts, rating]
-            .filter(Boolean)
-            .join(' · ')}
+          facts={episodeFacts(item)}
           seen={seen}
           outcome={setOutcome}
         >
@@ -161,7 +156,7 @@ export function EpisodeCard({
           )}
           {offer === 'mark' && mark?.(place(true))}
         </CardText>
-        {upcomingEpisode(item) && (
+        {futureAirDate(item) && (
           <p className="text-body-m text-brand-ink">{UPCOMING_WARNING}</p>
         )}
         <Synopsis
@@ -407,8 +402,7 @@ const SynopsisText = ({ label, text, english }: Said) =>
     </>
   )
 
-/** What makes the translation, or may take a download, waits for the details
- * to open; what turns it back to the original does not. */
+/** Two lines of it, and what the details open and turn. */
 function Synopsis({
   synopsis,
   credits,
@@ -422,7 +416,7 @@ function Synopsis({
   measure: (cut: boolean) => void
   cut: boolean
 }) {
-  const { text: shown, action, notice } = synopsis
+  const { text: shown, notice } = synopsis
   const [expanded, expand] = useState(false)
   const text = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -435,33 +429,27 @@ function Synopsis({
     return () => observer.disconnect()
   }, [expanded, shown, measure])
   if (!shown && !credits.length) return null
-  const link =
-    'min-h-11 cursor-pointer rounded-sm text-control-m text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink'
   return (
     <div className="pt-1 text-body-m text-fg-2">
       <div className="flex flex-wrap gap-x-4">
-        {(cut || credits.length > 0 || action?.makes) && (
+        {detailsButtons(name, {
+          more: cut || credits.length > 0,
+          expanded,
+          turn: () => expand(!expanded),
+          action: synopsis.action,
+        }).map(({ words, label, busy, press, expanded: open }) => (
           <button
+            key={label}
             type="button"
-            aria-expanded={expanded}
-            aria-label={'Detalhes de ' + name}
-            className={link}
-            onClick={() => expand(!expanded)}
+            aria-label={label}
+            aria-expanded={open}
+            aria-disabled={busy}
+            className="min-h-11 cursor-pointer rounded-sm text-control-m text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+            onClick={press}
           >
-            {expanded ? 'Recolher detalhes' : 'Detalhes'}
+            {words}
           </button>
-        )}
-        {action && (expanded || !action.makes) && (
-          <button
-            type="button"
-            aria-label={action.words + ': ' + name}
-            aria-disabled={action.busy}
-            className={link}
-            onClick={action.press}
-          >
-            {action.words}
-          </button>
-        )}
+        ))}
       </div>
       {expanded && (
         <p role="status" className="text-caption empty:hidden">

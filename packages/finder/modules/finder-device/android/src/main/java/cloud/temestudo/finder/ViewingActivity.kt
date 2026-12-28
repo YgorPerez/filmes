@@ -454,6 +454,22 @@ open class ViewingActivity : Activity() {
         }) {
             if (!ended && titleView === view) play(id, next)
         }
+        if (nextEpisode.counting && next.isNull("airDate")) holdUntilAired(next.getString("episode"), view)
+    }
+
+    /** The day the next one airs was not known as this one opened: the count stops when the site by now says that it is
+     *  still to come. With no answer it goes on (#4413). */
+    private fun holdUntilAired(next: String, view: PlayerView) {
+        val body = episode?.resolve(0)?.put("navigationOnly", true) ?: return
+        val device = token ?: return
+        worker.execute {
+            val answer = runCatching { requests.resolve(device, body) }
+                .onFailure { android.util.Log.w("Finder", "next episode's day: ${failedSource(it).optString("error")}") }
+                .getOrNull()
+            if (answer != null && stillToAir(next, answer)) main.post {
+                if (!ended && titleView === view && nextEpisode.counting) nextEpisode.cancelCountdown()
+            }
+        }
     }
 
     private fun requestNext() {

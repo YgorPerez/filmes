@@ -1,9 +1,14 @@
-import { RefreshSeasons, type EpisodeDetails } from './tmdb-season.ts'
+import {
+  PageSeason,
+  RefreshSeasons,
+  type EpisodeDetails,
+} from './tmdb-season.ts'
 import { ON_DEMAND_CONCURRENCY } from './concurrency.ts'
 import { pyStrip, letterboxdSlug } from '../compat/text.ts'
 import { field, jsonText, list, truthy } from './json.ts'
 import {
   getJson,
+  KeptAnswersOnly,
   makeObtain,
   type Obtain,
   type SourceProfile,
@@ -520,8 +525,9 @@ const askWith =
     params: Readonly<Record<string, string>> = {},
     maxPages = 1,
     current?: (cached: CachedAnswer) => boolean,
+    accepts?: (body: unknown) => boolean,
   ) =>
-    obtain(profile, key, live(path, params, maxPages), current)
+    obtain(profile, key, live(path, params, maxPages), current, accepts)
 
 /** A search by title and year, of films or of series. */
 const searchWith =
@@ -1933,15 +1939,18 @@ export class Tmdb extends Context.Service<
         string,
         Fiber.Fiber<CachedAnswer | undefined, SourceError>
       >()
-      /** A season in flight is shared by page reads and the daily refresh. */
+      /** A season in flight is shared by page reads and the daily refresh. An
+       * answer that lists nothing never replaces one that `had` episodes. */
       const refreshSeason = Effect.fnUntraced(function* (
         key: string,
         path: string,
         language: 'pt-BR' | 'en-US',
+        had: boolean,
       ) {
         const run = yield* Run
         let reading = readingSeasons.get(key)
         if (!reading) {
+          let emptied = false
           const refresh = ask(
             POSTERS,
             key,
@@ -1949,13 +1958,18 @@ export class Tmdb extends Context.Service<
             { language },
             1,
             (cached) => cached.fetchedOn === run.today,
+            (body) => {
+              emptied = had && !list(field(body, 'episodes')).length
+              return !emptied
+            },
           ).pipe(
             Effect.tap(() =>
-              Effect.flatMap(run.failure, (failure) =>
-                failure
+              Effect.flatMap(run.failure, (failed) => {
+                const failure = failed ?? (emptied ? 'empty' : undefined)
+                return failure
                   ? Effect.logWarning(`season refresh: ${failure}`)
-                  : Effect.void,
-              ),
+                  : Effect.void
+              }),
             ),
             Effect.tapError((error) =>
               Effect.logWarning(`season refresh: ${error._tag}`),
@@ -2394,12 +2408,26 @@ export class Tmdb extends Context.Service<
             const rows = listedEpisodes(kept?.body, season)
             if (kept && seasonFresh(kept.fetchedOn, today, rows, expected))
               return rows
+            // It asks nothing, and a page that does must not join its turn.
+            if (yield* KeptAnswersOnly) return rows
+            const page = yield* PageSeason
+            const brazilian = `temporada-${id}-${season}-pt-BR`
+            const later =
+              !kept &&
+              language === 'en-US' &&
+              page !== undefined &&
+              !page.asked.has(brazilian) &&
+              (yield* cache.peek(POSTERS.folder, brazilian, '0001-01-01')) !==
+                undefined
+            if (!kept) page?.asked.add(key)
             const reading = yield* refreshSeason(
               key,
               `/tv/${id}/season/${season}`,
               language,
+              rows.size > 0,
             )
-            if (kept && !(yield* RefreshSeasons)) return rows
+            if (later) page.englishLater = true
+            if (later || (kept && !(yield* RefreshSeasons))) return rows
             const answer = yield* Fiber.join(reading)
             return answer ? listedEpisodes(answer.body, season) : rows
           }),

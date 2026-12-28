@@ -236,7 +236,8 @@ class SourceTest {
                 posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
-                val output = if (action == "resolver")
+                val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
+                else if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
@@ -1524,6 +1525,24 @@ class SourceTest {
         assertEquals("iara", phone.request.getString("chooser"))
         assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
         phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theCountStopsWhenTheNextEpisodeIsStillToAir() = countWithDay("2026-11-21", advances = false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theCountGoesOnWhenNobodyKnowsTheNextEpisodesDay() = countWithDay(null, advances = true)
+
+    /** The day was not known as the episode opened; at its end the site says [airDate]. */
+    private fun countWithDay(airDate: String?, advances: Boolean) {
+        val row = JSONObject("""{"episode":"tt9050714","today":"2026-11-20"}""").putOpt("airDate", airDate)
+        intent.putExtra("navigation", JSONObject().put("allEpisodes", org.json.JSONArray().put(row)).toString())
+        finishEpisode()
+        phone.worker.runAll()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(java.time.Duration.ofSeconds(11))
+        assertEquals(if (advances) 2 else 1, phone.resolutions)
+        if (!advances) assertTrue(shownButtons().contains("Reproduzir agora T2E2"))
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

@@ -60,14 +60,33 @@ export function shortDate(iso: string, currentYear?: number): string {
   return year === currentYear ? date : `${date} ${year}`
 }
 
-/** Only a confirmed future premiere stops automatic advance. */
-export function futurePremiere(
-  episode?: { airDate?: string; today?: string } | null,
-): episode is { airDate: string; today: string } {
+/** The day an Episódio first aired and Hoje, both from the engine. Hoje alone:
+ * its season's calendar was read and has no day for it. */
+export type AirDate = { airDate?: string; today?: string }
+
+/** Only a confirmed air date still to come stops automatic advance. */
+export function futureAirDate(
+  episode?: AirDate | null,
+): episode is Required<AirDate> {
   return (
     !!episode?.airDate && !!episode.today && episode.airDate > episode.today
   )
 }
+
+/** Whether the count to `next` has the site to ask again as it starts: the
+ * day it airs was not known when the Episódio before it opened (#4413). */
+export const asksAirDate = (next: AirDate & { missing?: unknown }) =>
+  !next.missing && !next.airDate
+
+/** Whether the site's answer says that `episode` is still to air. */
+export const stillToAir = (episode: string, answer: unknown): boolean =>
+  futureAirDate(
+    (
+      answer as {
+        allEpisodes?: readonly (AirDate & { episode: string })[]
+      } | null
+    )?.allEpisodes?.find((row) => row.episode === episode),
+  )
 
 /** "8 dez": a day close to today, whose year nobody asks (#1175). */
 export function dayAndMonth(iso: string): string {

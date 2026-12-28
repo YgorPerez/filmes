@@ -1,6 +1,10 @@
 // An Episódio's synopsis in Portuguese (#4419), on the site, the phone and the TV: the one in English is translated on
 // her device, by itself when the language is already there and she has its card before her. The name never is.
-import { episodeSynopsis, type EpisodeDetails } from './episode-marks'
+import {
+  episodeSynopsis,
+  inEnglish,
+  type EpisodeDetails,
+} from './episode-marks'
 import { translatedText } from './review-translation'
 import { TITLE_PAGE } from './title-page'
 import {
@@ -29,8 +33,8 @@ export function useEpisodeSynopsis(
     seen: boolean
   },
 ) {
-  const { synopsis = '', synopsisLanguage } = item
-  const foreign = !!synopsis && synopsisLanguage === 'en'
+  const { synopsis = '' } = item
+  const foreign = inEnglish(item)
   const now = useTranslated({
     source: synopsis,
     language: 'en',

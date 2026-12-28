@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { usePlayer } from '@filmes/finder/web-player'
+import { useCountdown, usePlayer } from '@filmes/finder/web-player'
 import {
   act,
   renderHook,
@@ -76,6 +76,34 @@ it('names the failed episode and links to playback settings when no source match
     .setup()
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolutions(resolve)).toBe(2)
+})
+
+it('counts to the next episode only while the site does not say that it is still to air', async () => {
+  vi.useFakeTimers()
+  const next = { episode: 'tt9050714', season: 2, number: 2, code: 'T2E2' }
+  const count = async (airDate?: string, answers = true) => {
+    const ask = vi.fn<typeof fetch>(async () => {
+      if (!answers) throw new TypeError('offline')
+      return Response.json({
+        allEpisodes: [{ ...next, airDate, today: '2026-11-20' }],
+      })
+    })
+    vi.stubGlobal('fetch', ask)
+    const advance = vi.fn<(id: string) => void>()
+    const { unmount } = renderHook(() =>
+      useCountdown({ ...next, title: '' }, true, { ...film, advance }),
+    )
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    unmount()
+    expect(
+      JSON.parse(ask.mock.calls[0]![1]!.body as string) as unknown,
+    ).toMatchObject({ navigationOnly: true })
+    return advance.mock.calls
+  }
+  expect(await count('2026-11-21')).toEqual([])
+  expect(await count()).toEqual([[next.episode]])
+  expect(await count(undefined, false)).toEqual([[next.episode]])
+  vi.useRealTimers()
 })
 
 it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {

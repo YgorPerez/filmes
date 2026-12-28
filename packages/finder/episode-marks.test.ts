@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   episodeCounts,
-  episodeDetails,
+  detailsButtons,
+  episodeCredits,
+  episodeFacts,
   episodeSynopsis,
   confirmEpisodes,
   saveEpisodes,
@@ -10,30 +12,79 @@ import {
   episodeOffer,
 } from './episode-marks.ts'
 
-void test('details omit unknown credits', () => {
-  const episode = {
-    guests: ['Ana', 'Eva'],
-    imdbRating: 8.2,
-  }
-  assert.deepEqual(episodeDetails(episode), {
-    rating: 'IMDb 8,2',
-    credits: ['Participações · Ana, Eva'],
-  })
-  assert.deepEqual(episodeDetails({}), {
-    rating: undefined,
-    credits: [],
-  })
+void test('a card omits what nobody knows of its Episódio', () => {
+  assert.deepEqual(episodeCredits({ guests: ['Ana', 'Eva'] }), [
+    'Participações · Ana, Eva',
+  ])
+  assert.deepEqual(episodeCredits({}), [])
+  assert.equal(episodeFacts({}), '')
+  assert.equal(
+    episodeFacts(
+      {
+        airDate: '2026-11-19',
+        today: '2026-11-20',
+        runtime: 45,
+        imdbRating: 8.2,
+      },
+      'Já visto',
+    ),
+    'Estreou em 19 nov · 45min · IMDb 8,2 · Já visto',
+  )
+})
+
+void test('what makes a translation waits for the details, and what turns it back does not (#4419)', () => {
+  const press = () => undefined
+  const make = { words: 'Traduzir', makes: true, busy: false, press }
+  const back = { ...make, words: 'Ver original', makes: false }
+  const elsewhere = { words: 'Traduzir no Google Tradutor', press }
+  const said = (
+    given: Partial<Parameters<typeof detailsButtons>[1]>,
+  ): string[] =>
+    detailsButtons('T1E2', {
+      more: false,
+      expanded: false,
+      turn: press,
+      ...given,
+    }).map(({ words }) => words)
+  assert.deepEqual(said({}), [])
+  assert.deepEqual(said({ more: true }), ['Detalhes'])
+  assert.deepEqual(said({ action: make }), ['Detalhes'])
+  assert.deepEqual(said({ action: back }), ['Ver original'])
+  assert.deepEqual(said({ elsewhere }), ['Detalhes'])
+  assert.deepEqual(said({ expanded: true, action: make, elsewhere }), [
+    'Recolher detalhes',
+    'Traduzir',
+    'Traduzir no Google Tradutor',
+  ])
+  assert.deepEqual(
+    detailsButtons('T1E2', {
+      more: true,
+      expanded: false,
+      turn: press,
+      action: back,
+    }).map(({ label, expanded, busy }) => [label, expanded, busy]),
+    [
+      ['Detalhes de T1E2', false, undefined],
+      ['Ver original: T1E2', undefined, false],
+    ],
+  )
 })
 
 void test('a synopsis says its language, and a translation of another text is never shown (#4419)', () => {
   const english = { synopsis: 'The storm.', synopsisLanguage: 'en' as const }
-  const original = { text: 'The storm.', label: 'Em inglês', english: true }
+  const original = {
+    text: 'The storm.',
+    label: 'Em inglês',
+    english: true,
+    whole: 'Em inglês · The storm.',
+  }
   const made = { of: 'The storm.', made: 'A tempestade.' }
   assert.deepEqual(episodeSynopsis(english), original)
   assert.deepEqual(episodeSynopsis(english, made), {
     text: 'A tempestade.',
     label: 'Tradução automática',
     english: false,
+    whole: 'Tradução automática · A tempestade.',
   })
   assert.deepEqual(
     episodeSynopsis(english, { ...made, original: true }),
@@ -46,7 +97,7 @@ void test('a synopsis says its language, and a translation of another text is ne
   // Official Portuguese that came later takes the translation's place.
   assert.deepEqual(
     episodeSynopsis({ synopsis: 'A chuva.', synopsisLanguage: 'pt' }, made),
-    { text: 'A chuva.', label: undefined, english: false },
+    { text: 'A chuva.', label: undefined, english: false, whole: 'A chuva.' },
   )
 })
 

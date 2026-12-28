@@ -1,3 +1,4 @@
+import { type AirDate, asksAirDate, stillToAir } from './dates.ts'
 import { siteFetch } from './web-profile'
 import {
   playbackTrace,
@@ -910,7 +911,7 @@ export type Source = {
   styledSubtitles?: StyledSubtitle[]
   allEpisodes?: ReturnType<typeof playerEpisodes>['allEpisodes']
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
-  nextEpisode?: {
+  nextEpisode?: AirDate & {
     episode: string
     season?: number | null
     number?: number | null
@@ -6507,11 +6508,34 @@ export function useViewing(props: FilmPlayerProps) {
   }
 }
 
+/** Asks the site again whether `next` is still to air, by what it knows as
+ * this Episódio ends (#4413). With no answer the count goes on. */
+async function stillWaits(
+  props: FilmPlayerProps,
+  next: string,
+  signal: AbortSignal,
+) {
+  try {
+    const answer = await post(
+      props,
+      'resolver',
+      { navigationOnly: true },
+      undefined,
+      signal,
+    )
+    return stillToAir(next, await answer.json())
+  } catch (error) {
+    if (!signal.aborted)
+      reportFailure({ operation: 'playback', code: errorCode(error) })
+    return false
+  }
+}
+
 const COUNTDOWN = 10
 export function useCountdown(
   next: NonNullable<Source['nextEpisode']>,
   autoplay: boolean,
-  advance: (id: string) => void,
+  props: FilmPlayerProps,
 ) {
   const [seconds, setSeconds] = useState(autoplay ? COUNTDOWN : 0)
   const consumed = useRef(false)
@@ -6524,7 +6548,7 @@ export function useCountdown(
     if (consumed.current) return
     consumed.current = true
     window.clearInterval(timer.current)
-    advance(next.episode)
+    props.advance?.(next.episode)
     document.getElementById(next.episode)?.scrollIntoView({ block: 'center' })
   }
   const expire = useEffectEvent(start)
@@ -6546,6 +6570,18 @@ export function useCountdown(
       window.removeEventListener('keydown', escape)
     }
   }, [running, cancel])
+  const asks = autoplay && asksAirDate(next)
+  const waits = useEffectEvent((signal: AbortSignal) =>
+    stillWaits(props, next.episode, signal),
+  )
+  useEffect(() => {
+    if (!asks) return
+    const gone = new AbortController()
+    void waits(gone.signal).then((held) => {
+      if (held && !gone.signal.aborted) cancel()
+    })
+    return () => gone.abort()
+  }, [asks, cancel])
   return { seconds, cancel, start }
 }
 

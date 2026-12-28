@@ -101,9 +101,11 @@ FROM dias;`,
 ) WITHOUT ROWID;`,
   },
   {
-    // The next IMDb rebuild supplies episode ratings (#4415).
+    // Empty on purpose: no table here holds an episode's rating or original
+    // title. The weekly rebuild (#4075) fills it from the IMDb's dumps, and
+    // until then a card leaves both out (#4413).
     from: 69262597,
-    to: 153115146,
+    to: 201192050,
     sql: `CREATE TABLE episodios_imdb (
     episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
     titulo_original TEXT,

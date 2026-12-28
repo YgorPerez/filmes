@@ -25,17 +25,23 @@ import { Platform, ScrollView, Text, View } from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import {
-  episodeAirDate,
   UPCOMING_HEADING,
   UPCOMING_WARNING,
-  upcomingEpisode,
   episodePlayLabel,
   episodeStatus,
   watchedLabel,
 } from './play-labels'
+import { futureAirDate } from './dates'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { episodeDetails, episodeOffer } from './episode-marks'
+import {
+  detailsButtons,
+  type DetailsButton,
+  episodeCredits,
+  episodeFacts,
+  episodeOffer,
+  inEnglish,
+} from './episode-marks'
 import {
   EpisodeMenuButton,
   HistoryButton,
@@ -47,7 +53,6 @@ import type { EpisodeRow } from './title-rows'
 import { Dialog, DialogContent } from './ui/dialog'
 import { PageFrameContext } from './use-landing'
 import { ProgressBar } from './cinema'
-import { runtimeText } from './title-card'
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
 import { landFocus } from './tv-focus'
@@ -375,10 +380,7 @@ function useKeptCard(
       }),
     [cards, key],
   )
-  const { node, seen } = useInSight(
-    key,
-    !!translator && item.synopsisLanguage === 'en',
-  )
+  const { node, seen } = useInSight(key, !!translator && inEnglish(item))
   const synopsis = useEpisodeSynopsis(item, {
     names,
     translator,
@@ -387,15 +389,6 @@ function useKeptCard(
   })
   return { kept, node, synopsis }
 }
-
-/** The label and the text as one, which is what a card measures. */
-export const synopsisText = ({
-  label,
-  text,
-}: {
-  label?: string
-  text?: string
-}) => text && [label, text].filter(Boolean).join(' · ')
 
 /** An episode as a card led by its picture (#2976), as the site's
  * `episode-card.tsx`. Play opens the device's player, full screen. It keeps
@@ -433,11 +426,11 @@ export function PhoneEpisode({
   const { width } = useViewport()
   const { key, item, next, watched, position, percent } = row
   const { kept, node, synopsis: said } = useKeptCard(row, cards, translation)
-  const synopsis = synopsisText(said)
+  const synopsis = said.whole
   const cut = !!kept.cut
   const beside = television || width >= BESIDE_FROM
   const offer = episodeOffer({ more, mark: !!history, cut })
-  const { credits, rating } = episodeDetails(item)
+  const credits = episodeCredits(item)
   const expanded = !!kept.expanded
   const preview = synopsis && (
     <Synopsis
@@ -458,8 +451,8 @@ export function PhoneEpisode({
       <Text className={label}>
         {[item.code, item.title].filter(Boolean).join(' · ')}
       </Text>
-      <Facts {...{ item, position, next, watched, rating }} />
-      {upcomingEpisode(item) && (
+      <Facts {...{ item, position, next, watched }} />
+      {futureAirDate(item) && (
         <Text className="text-body-m text-brand-ink">{UPCOMING_WARNING}</Text>
       )}
       {beside && !expanded && preview}
@@ -524,16 +517,20 @@ export function PhoneEpisode({
         </View>
       )}
       <DetailsRow
-        code={item.code}
-        more={cut || credits.length > 0}
-        expanded={expanded}
-        turn={() => cards.keep(key, { expanded: !expanded })}
-        synopsis={said}
-        elsewhere={
-          said.stuck && item.synopsis && translation.elsewhere
-            ? () => translation.elsewhere?.(item.synopsis!)
-            : undefined
-        }
+        buttons={detailsButtons(item.code, {
+          more: cut || credits.length > 0,
+          expanded,
+          turn: () => cards.keep(key, { expanded: !expanded }),
+          action: said.action,
+          elsewhere:
+            said.stuck && item.synopsis && translation.elsewhere
+              ? {
+                  words: ELSEWHERE,
+                  press: () => translation.elsewhere?.(item.synopsis!),
+                }
+              : undefined,
+        })}
+        notice={expanded && said.notice}
       />
       {(!beside || expanded) && preview}
       {expanded &&
@@ -546,64 +543,32 @@ export function PhoneEpisode({
   )
 }
 
-/** Under the card: Detalhes, and beside it what turns the synopsis to the
- * other language. What makes the translation, here or in another app, waits
- * for the details to open. */
+/** Under the card, what `detailsButtons` offers, and how a translation goes. */
 function DetailsRow({
-  code,
-  more,
-  expanded,
-  turn,
-  synopsis: { action, notice },
-  elsewhere,
+  buttons,
+  notice,
 }: {
-  code: string
-  /** They say more than the card. */
-  more: boolean
-  expanded: boolean
-  turn: () => void
-  synopsis: ReturnType<typeof useEpisodeSynopsis>
-  elsewhere?: () => void
+  buttons: readonly DetailsButton[]
+  notice?: string | false
 }) {
-  const details = more || !!action?.makes || !!elsewhere
-  const turns = action && (expanded || !action.makes)
-  if (!details && !turns) return null
+  if (!buttons.length) return null
   return (
     <>
       <View className="flex-row flex-wrap items-start gap-x-3">
-        {details && (
+        {buttons.map(({ words, label: said, expanded, busy, press }) => (
           <Choice
+            key={said}
             quiet
             expanded={expanded}
-            accessibilityLabel={'Detalhes de ' + code}
-            onPress={turn}
+            busy={busy}
+            accessibilityLabel={said}
+            onPress={press}
           >
-            <Text className={link}>
-              {expanded ? 'Recolher detalhes' : 'Detalhes'}
-            </Text>
+            <Text className={link}>{words}</Text>
           </Choice>
-        )}
-        {turns && (
-          <Choice
-            quiet
-            busy={action.busy}
-            accessibilityLabel={action.words + ': ' + code}
-            onPress={action.press}
-          >
-            <Text className={link}>{action.words}</Text>
-          </Choice>
-        )}
-        {expanded && elsewhere && (
-          <Choice
-            quiet
-            accessibilityLabel={ELSEWHERE + ': ' + code}
-            onPress={elsewhere}
-          >
-            <Text className={link}>{ELSEWHERE}</Text>
-          </Choice>
-        )}
+        ))}
       </View>
-      {expanded && notice && (
+      {!!notice && (
         <Text
           accessibilityLiveRegion="polite"
           className="text-caption text-fg-2"
@@ -618,31 +583,23 @@ const ELSEWHERE = TITLE_PAGE.outside.translation.elsewhere
 
 /** "A seguir · 45min · Já visto", under the name. */
 function Facts({
-  rating,
   item,
   position,
   next,
   watched,
 }: {
   item: Episode
-  rating?: string
   position?: number
   next: boolean
   watched?: boolean
 }) {
   const status = episodeStatus(position, next)
-  const facts = [
-    episodeAirDate(item),
-    item.runtime && runtimeText(item.runtime),
-    rating,
-    watched && watchedLabel,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const facts = episodeFacts(item, watched && watchedLabel)
+  if (!status && !facts) return null
   return (
     <View className="flex-row flex-wrap items-baseline gap-x-2">
       {!!status && <Text className={link}>{status}</Text>}
-      <Text className="text-body-m text-fg-2">{facts}</Text>
+      {!!facts && <Text className="text-body-m text-fg-2">{facts}</Text>}
     </View>
   )
 }
