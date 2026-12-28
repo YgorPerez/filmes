@@ -6,6 +6,7 @@ import android.app.Application
 import android.graphics.SurfaceTexture
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
 import android.widget.FrameLayout
 import androidx.media3.common.C
@@ -16,6 +17,7 @@ import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -37,6 +39,8 @@ class FileBesideTest {
     private val playback = TitlePlayback(null)
     private var said: Result<FileTrial.Ready>? = null
     private var film: FilmPlace? = FilmPlace(0, moving = false)
+    /** Where the film is each time it is asked, for one that goes on by itself. */
+    private var plays: () -> FilmPlace? = { film }
     private val surface = Surface(SurfaceTexture(0))
     private var beside: FileBeside? = null
 
@@ -52,7 +56,7 @@ class FileBesideTest {
     private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000): PlayerView {
         val view = titleView(activity, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { film }, 60_000, silentMs) { said = it }
+        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { plays() }, 60_000, silentMs) { said = it }
         view.player?.setVideoSurface(surface)
         return view
     }
@@ -104,6 +108,55 @@ class FileBesideTest {
         assertNull("The film is not there yet", said)
         film = FilmPlace(aim - 20, moving = true)
         assertNotNull(answer().player)
+    }
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    /** A file whose host answers after eight seconds, then this one, that opens at once while the film goes on from 4.2 s. */
+    private fun openAfterASlowOne(): PlayerView {
+        val answers = CountDownLatch(1)
+        val slow = titleView(activity, playback)
+        stage.addView(slow)
+        beside = FileBeside(playback, slow, file("keyframes.mkv"), {
+            answers.await()
+            FileDataSource()
+        }, emptyList(), null, { film }, 60_000) { said = it }
+        slow.player?.setVideoSurface(surface)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8_000))
+        answers.countDown()
+        answer().player!!.player.release()
+        said = null
+        val began = now()
+        plays = { FilmPlace(4_200 + now() - began, moving = true) }
+        return open()
+    }
+
+    /** The slow one said nothing of this one: it was aimed ten seconds ahead, and its picture came at once. */
+    @Test fun aFileReadyLongBeforeTheFilmGetsThereIsBroughtNearer() {
+        val view = openAfterASlowOne()
+        val first = view.player!!.currentPosition
+        assertTrue("$first", first >= 14_000)
+        val began = now()
+        val ready = answer()
+        val took = now() - began
+        assertTrue("$took ms", took < 6_000)
+        assertSame(view, ready.player?.view)
+        assertEquals("Where the film is", plays()!!.at.toDouble(), ready.at!!.toDouble(), 400.0)
+    }
+
+    /** A film that outruns the picture is still followed as often as before. */
+    @Test fun aFileBroughtNearerStillFollowsAFilmThatOutrunsIt() {
+        val view = openAfterASlowOne()
+        val first = view.player!!.currentPosition
+        val end = System.currentTimeMillis() + 5_000
+        while (view.player!!.currentPosition >= first && System.currentTimeMillis() < end) pass(10)
+        for (at in listOf(10_000L, 14_000L)) {
+            val began = now()
+            plays = { FilmPlace(at, moving = true) }
+            while (view.player!!.currentPosition <= at && now() - began < 5_000) pass(10)
+            assertNull("At $at", said)
+            assertTrue("At $at", view.player!!.currentPosition > at)
+        }
     }
 
     @Test fun aFilmThatOutranItIsJoinedFurtherOn() {

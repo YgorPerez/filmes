@@ -154,6 +154,8 @@ internal class FileBeside(
     /** Where it waits for the film. */
     private var aim = 0L
     private var aims = 0
+    /** It was brought nearer to the film, once: that is none of its [AIMS]. */
+    private var nearer = false
     private var sentAt = SystemClock.elapsedRealtime()
     /** From where it was last sent, to its picture. */
     private var tookMs = usualMs
@@ -271,9 +273,11 @@ internal class FileBeside(
         main.postDelayed(room, FULL_MS)
     }
 
-    /** Where [place] is once a picture had the time to come, by what the last one took. */
-    private fun ahead(place: FilmPlace) = if (!place.moving) place.at
-        else place.at + ((tookMs * 5 / 4 + SPARE_MS).coerceAtMost(MOST_LEAD_MS) * place.speed).toLong()
+    /** The time a picture is given to come, by what the last one took. */
+    private fun lead() = (tookMs * 5 / 4 + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
+
+    /** Where [place] is once a picture had that time. */
+    private fun ahead(place: FilmPlace) = if (!place.moving) place.at else place.at + (lead() * place.speed).toLong()
 
     private fun look() {
         if (over || waiting || player.playbackState != Player.STATE_READY) return
@@ -311,7 +315,13 @@ internal class FileBeside(
         val left = ((aim - place.at) / place.speed).toLong()
         when {
             // The film jumped back, or was faster than the picture.
-            left > MOST_LEAD_MS + SPARE_MS || left < -PAST_MS && aims < AIMS -> send(ahead(place))
+            left > MOST_LEAD_MS + SPARE_MS || left < -PAST_MS && aims < AIMS + (if (nearer) 1 else 0) -> send(ahead(place))
+            // The first aim went by the last file, which was slower (#4808). A nearer place may be before all that is held,
+            // and is then read from the host again: only with time for that twice is it never later than waiting here.
+            !nearer && left > 2 * lead() -> {
+                nearer = true
+                send(ahead(place))
+            }
             left > START_MS -> main.postDelayed(follow, minOf(left - START_MS, LOOK_MS))
             else -> finish()
         }
