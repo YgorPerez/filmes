@@ -1,0 +1,60 @@
+name: Kotlin on a film left in a wait for 4669
+on:
+  push:
+    branches: [captures/4669-left-in-wait]
+permissions:
+  contents: read
+concurrency:
+  group: kotlin-left-4669
+  cancel-in-progress: true
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [spec, master]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          mkdir -p "$RUNNER_TEMP/left" && cp left/* "$RUNNER_TEMP/left/"
+          if [ '${{ matrix.what }}' = master ]; then git checkout -q -f d190d3203; fi
+          python3 "$RUNNER_TEMP/left/patch.py"
+          cp "$RUNNER_TEMP/left/LeftInWaitTest.kt" packages/finder/modules/finder-device/android/src/test/java/
+          git rev-parse HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: pnpm run prebuild
+        working-directory: packages/finder
+      - working-directory: packages/finder/android
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: |
+          ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*LeftInWaitTest*'
+      - if: always()
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('packages/finder/**/TEST-*LeftInWait*.xml',recursive=True):
+              r=E.parse(f).getroot()
+              for c in r.iter('testcase'):
+                  x=c.find('failure'); print('CASE',c.get('name'),c.get('time'),'' if x is None else x.get('message','')[:300])
+              for l in (r.findtext('system-out') or '').splitlines():
+                  if l.startswith('ROW|'): print(l)
+          P
