@@ -68,6 +68,18 @@ jobs:
             if diff <(grep -E "  $kind\$" a.list) <(grep -E "  $kind\$" b.list) > /dev/null; then echo "RESULT $NAME $kind: equal"; else echo "RESULT $NAME $kind: DIFFERENT"; fi
           done
           tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          if ! diff <(grep '  resources.arsc$' a.list) <(grep '  resources.arsc$' b.list) > /dev/null; then
+            for side in a b; do "${tools}aapt2" dump resources "$side/$NAME.apk" > "$side.res"; done
+            echo "RESULT $NAME resources.arsc, by value: $(diff a.res b.res | grep -c '^[<>]') lines differ"
+            diff -U1 a.res b.res | cut -c1-200 | head -40 || true
+          fi
+          python3 - <<'PY'
+          import json, os, zipfile
+          a, b = (json.loads(zipfile.ZipFile(f"{side}/{os.environ['NAME']}.apk").read('assets/app.manifest')) for side in 'ab')
+          keys = [key for key in sorted(a.keys() | b.keys()) if a.get(key) != b.get(key)]
+          print('RESULT', os.environ['NAME'], 'assets/app.manifest, keys that differ:', ', '.join(keys) or 'none')
+          for key in keys: print('   ', key, str(a.get(key))[:80], '|', str(b.get(key))[:80])
+          PY
           for dex in $(comm -3 <(grep -E 'classes[0-9]*\.dex$' a.list) <(grep -E 'classes[0-9]*\.dex$' b.list) | awk '{ print $3 }' | sort -u); do
             for side in a b; do
               unzip -p "$side/$NAME.apk" "$dex" > "$side.dex"
@@ -115,7 +127,9 @@ jobs:
             "SIDE ${side}: commit $(Get-Content C:\$side\COMMIT)"
             python compare/entries.py list "C:\$side" "$side.list"
           }
-          python compare/entries.py compare a.list b.list 'the server for Windows'
+          python compare/entries.py compare a.list b.list 'the server for Windows, as it is' | Select-Object -First 12
+          foreach ($side in 'a', 'b') { python compare/entries.py plain "C:\$side" "$side.plain" }
+          python compare/entries.py compare a.plain b.plain 'the server for Windows, without the hashes in names'
       - name: Both asked as a device, by the check of B
         run: |
           $ErrorActionPreference = 'Stop'

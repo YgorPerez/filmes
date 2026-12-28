@@ -1,6 +1,6 @@
 """entries.py list <apk or folder> <out>: one line for each entry (SHA-256, size, name), sorted, without META-INF.
 entries.py compare <A> <B> <title>: what differs between two such lists, and how much is equal."""
-import hashlib, os, sys, zipfile
+import hashlib, os, re, sys, zipfile
 from collections import Counter
 
 def entries(path):
@@ -15,12 +15,37 @@ def entries(path):
                 if not info.is_dir() and not info.filename.startswith('META-INF/'):
                     yield info.filename, apk.read(info)
 
+# The site's build names a file by its content, so one change renames every file that loads it.
+HASH = re.compile(rb'(?<=-)[A-Za-z0-9_-]{8}(?=\.(?:js|mjs|css|map|json|webp|png|svg|woff2|wasm)\b)')
+IDS = re.compile(rb'\d{4}-\d\d-\d\dT[\d:.]+Z|(?<="mtime":")[^"]+|(?<="etag":")(?:[^"\\\\]|\\\\.)+')
+
+def plain(rows):
+    rows = list(rows)
+    # The id of this build, which the page, its service worker and the About page say.
+    build = next((m.group(1) for _, data in rows for m in [re.search(rb'"data-build": "([a-z0-9]+)"', data)] if m), b'<none>')
+    seen = {}
+    for name, data in rows:
+        if not name.startswith('frontend/.output/'):
+            seen.setdefault(name, []).append(data)
+            continue
+        name = HASH.sub(b'<hash>', name.encode()).decode()
+        data = IDS.sub(b'<new>', HASH.sub(b'<hash>', data)).replace(build, b'<build>')
+        data = re.sub(rb'\d{8}\.\d{6}-[0-9a-f]{9}', b'<release>', data)
+        # The table of the site's files is in the order of their hashes.
+        if name.endswith('/server/index.mjs'): data = b'\n'.join(sorted(data.split(b'\n')))
+        seen.setdefault(name, []).append(data)
+    for name, all_of in seen.items():
+        for n, data in enumerate(sorted(all_of)):
+            yield name + (f' #{n + 1}' if len(all_of) > 1 else ''), data
+
 def read(path):
     rows = (line.rstrip('\n').split('  ', 2) for line in open(path, encoding='utf8'))
     return {name: (sha, int(size)) for sha, size, name in rows}
 
-if sys.argv[1] == 'list':
-    rows = sorted((name, hashlib.sha256(data).hexdigest(), len(data)) for name, data in entries(sys.argv[2]))
+if sys.argv[1] in ('list', 'plain'):
+    found = entries(sys.argv[2])
+    found = plain(found) if sys.argv[1] == 'plain' else found
+    rows = sorted((name, hashlib.sha256(data).hexdigest(), len(data)) for name, data in found)
     with open(sys.argv[3], 'w', encoding='utf8', newline='\n') as out:
         out.writelines(f'{sha}  {size}  {name}\n' for name, sha, size in rows)
     print(f'{len(rows)} entries, the list itself is {hashlib.sha256(open(sys.argv[3], "rb").read()).hexdigest()}')
