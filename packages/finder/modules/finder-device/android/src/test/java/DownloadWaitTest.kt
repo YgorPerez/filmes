@@ -161,6 +161,18 @@ class DownloadWaitTest {
 
     @Test fun onTheTvOnceTheServerCannotTellSheChooses() = chooses(true) { answers(preparing(download, unknown = true)) }
 
+    @Test fun herPressGoesWithEveryLookUntilOneIsAnswered() {
+        val viewing = open()
+        viewing.looks(1) { preparing(download) }
+        viewing.answers(preparing(download, unknown = true))
+        val before = viewing.asked.size
+        viewing.button(PREPARATION_AGAIN)!!.performClick()
+        idle()
+        viewing.looks(2) { lost }
+        viewing.looks(1) { preparing(download) }
+        assertEquals(listOf(true, true, true, download.id), viewing.asked.drop(before).map { it.opt("pressed") })
+    }
+
     @Test fun onceNoLookGetsAnAnswerSheChooses() = chooses(false) {
         looks(LOST_LOOKS - 1) { lost }
         assertFalse(says(UNKNOWN_PREPARATION))
