@@ -246,7 +246,10 @@ test('the screen says both sides stay the same only of a service that is read', 
   expect(text()).not.toContain('fica igual dos dois lados')
   cleanup()
   await show([VIEW, MAL])
-  expect(text()).toContain('fica igual dos dois lados')
+  expect(text()).toContain('dois lados, menos no MyAnimeList, que só recebe.')
+  cleanup()
+  await show([VIEW])
+  expect(text()).toContain('fica igual dos dois lados.')
 })
 
 test('without her file, MyAnimeList asks for it and has nothing to send', async () => {

@@ -326,6 +326,9 @@ export const SERVICES_WORDS = {
   /** With only services the Finder does not read. */
   leadWrite:
     'O que você marca no Finder vai para os serviços que você conectar.',
+  /** With one the Finder does not read among the others. */
+  leadBut: (name: string) =>
+    `O que você marca no Finder e nos outros serviços fica igual dos dois lados, menos no ${name}, que só recebe.`,
   login: 'Entre com a sua conta Google para conectar os seus serviços.',
   google: 'Entrar com Google',
   child:

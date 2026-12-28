@@ -64,7 +64,12 @@ export function ServicesScreen({
 }) {
   const services = page.status === 'open' ? page.services : []
   const used = services.filter(({ way }) => way !== 'file')
-  const both = used.length === 0 || used.some(({ way }) => way === 'both')
+  const writes = used.find(({ way }) => way === 'write')
+  const lead = !writes
+    ? COPY.lead
+    : used.some(({ way }) => way === 'both')
+      ? COPY.leadBut(SERVICE_NAMES[writes.service])
+      : COPY.leadWrite
   const body = (
     <main
       className={`mx-auto flex w-full max-w-page flex-col gap-6 px-gutter min-[900px]:pt-6 ${inApp ? 'pt-2' : 'pt-6'}`}
@@ -86,7 +91,7 @@ export function ServicesScreen({
         </div>
       ) : (
         <p className="text-body-m text-fg-2">
-          {page.child ? COPY.child : both ? COPY.lead : COPY.leadWrite}
+          {page.child ? COPY.child : lead}
         </p>
       )}
       {services.map((view) => (
