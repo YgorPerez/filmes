@@ -3,23 +3,27 @@ import {
   filmTrailer,
   personRate,
   personSeenOf,
+  ratePart,
   tvTitles,
   type Engine,
   type Outcome,
 } from '@filmes/engine'
+import { SHOW_STATE_ACTIONS } from '@filmes/finder/show-state'
 import type { TitleActionDone } from '@filmes/finder/title-page'
 import {
+  PART_ACTIONS,
   parseFilmAction,
+  parseShowAction,
   UNSEE_UNDO_MS,
   type FilmAction,
 } from '#/content/person-action'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
-import { runFilmAction } from './film-action'
-import { strings } from './is-object'
+import { noticeOf, runFilmAction } from './film-action'
 import { filmographyFor } from './name-page'
 import { fullCrewView } from './full-crew'
+import { strings } from './is-object'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
 import { videosBesides } from './other-videos'
@@ -29,6 +33,7 @@ import { newsOf } from './title-news'
 import {
   releasesEverywhere,
   personalShowProgress,
+  readShowPartsView,
   titlePage,
   type Allowed,
   type Log,
@@ -46,7 +51,7 @@ import { makeUnseenSends } from './unsee'
 type Asked = {
   readonly person: string
   readonly film: string
-  attendees?: readonly string[]
+  readonly attendees?: readonly string[]
   roleFilter?: string
   credit?: string
   offset?: number
@@ -63,14 +68,17 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
     !FILM.test(film)
   )
     return null
-  if (body.part !== 'filmography') return { person, film }
-  if (attendees !== undefined && !strings(attendees)) return null
+  if (
+    attendees !== undefined &&
+    (!strings(attendees) || !attendees.includes(person))
+  )
+    return null
+  const asked = { person, film, attendees }
+  if (body.part !== 'filmography') return asked
   if (typeof credit !== 'string' || !/^(Q|tmdb-person-)\d{1,12}$/.test(credit))
-    return { person, film }
+    return asked
   return {
-    person,
-    film,
-    attendees,
+    ...asked,
     roleFilter:
       typeof body.roleFilter === 'string' ? body.roleFilter : undefined,
     credit,
@@ -104,11 +112,15 @@ export async function granted<T>(
 const pageFor = (
   engine: Engine,
   token: string,
-  { person, film }: Asked,
+  { person, film, attendees }: Asked,
   log: Log,
 ) =>
-  granted(engine, token, person, (allowed) =>
-    titlePage(engine, film, person, { log, allowed }),
+  granted(
+    engine,
+    token,
+    person,
+    (allowed) => titlePage(engine, film, person, { log, allowed, attendees }),
+    attendees,
   )
 
 /** What `granted` read as the app hears it; `refused` says why the grant
@@ -307,6 +319,22 @@ async function appOtherTitles(
   return pageReply(found, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'parts'` (#4228): the parts of a show with her Notas of them, which the app asks for once its
+ * page is there: the anime map may ask TMDB. */
+async function appTitleParts(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) => {
+    if (!(await allowed([film])).includes(film)) return 'unknown'
+    return readShowPartsView(engine, film, person, log)
+  })
+  return pageReply(found, refused)
+}
+
 /** `titulo`: the title page as the profile sees it. */
 async function appTitle(
   engine: Engine,
@@ -321,6 +349,8 @@ async function appTitle(
 /** What reads a `titulo`, by the part of the page it asks for. */
 export function titleRead(part: unknown) {
   switch (part) {
+    case 'parts':
+      return appTitleParts
     case 'trailer':
       return appTrailer
     case 'similar':
@@ -365,11 +395,24 @@ const APP_ACTIONS = new Set([
   'tirar-da-lista',
   'vetar',
   'remover-veto',
+  'pular-fillers',
+  'incluir-fillers',
+  ...Object.keys(SHOW_STATE_ACTIONS),
 ])
 
 type AppAction = Extract<
   FilmAction,
-  { kind: 'rate' | 'want' | 'unwant' | 'veto' | 'unveto' }
+  {
+    kind:
+      | 'rate'
+      | 'want'
+      | 'unwant'
+      | 'veto'
+      | 'unveto'
+      | 'showState'
+      | 'skipFiller'
+      | 'includeFiller'
+  }
 >
 
 /** The action the app asked, or null for any the page does not offer. */
@@ -385,14 +428,6 @@ function appActionOf(body: Record<string, unknown>): AppAction | null {
   return action as AppAction | null
 }
 
-const NOTICE_OF = {
-  rate: 'nota',
-  want: 'na-lista',
-  unwant: 'fora-da-lista',
-  veto: 'vetado',
-  unveto: 'veto-removido',
-} as const
-
 /** `acao`: runs the action as the profile, then reads her page again. */
 export async function appTitleAction(
   engine: Engine,
@@ -406,7 +441,8 @@ export async function appTitleAction(
   const episodes = body.acao === 'progresso' || body.acao === 'marcar'
   const seen = body.acao === SEEN_ACTION
   const unsee = UNSEE_ACTIONS.has(body.acao)
-  if (!action && !episodes && !seen && !unsee)
+  const part = partRatingOf(asked, body)
+  if (!action && !episodes && !seen && !unsee && !part)
     return reply({ error: 'invalid_request' }, 400)
   // Her grant first: the action runs only for a profile the TV may show
   // this title to.
@@ -423,6 +459,7 @@ export async function appTitleAction(
   if (seen) return seenAction(engine, token, profile, asked, log, refused)
   if (unsee)
     return unseeAction(engine, token, profile, asked, body, log, refused)
+  if (part) return partRating(engine, token, profile, part, log, refused)
   if (!action) return episodeAction(engine, token, profile, asked.film, body)
   if (action.kind === 'rate') {
     // Resolve the editable fact from this profile and title, never from a device-supplied id.
@@ -444,14 +481,55 @@ export async function appTitleAction(
     return reply({ error: 'refused', message: FILM_ACTIONS.refusals.item }, 409)
   }
   const notice =
-    FILM_ACTIONS.notices[
-      done.output === 'igual' ? 'igual' : NOTICE_OF[action.kind]
-    ]
+    FILM_ACTIONS.notices[done.output === 'igual' ? 'igual' : noticeOf(action)]
   return pageReply(
     await pageFor(engine, token, asked, log),
     refused,
     (page): TitleActionDone => ({ notice, page }),
   )
+}
+
+/** Her Nota of a part (#4228), as the site's form says it: `rating` null takes it out. */
+function partRatingOf(
+  { person, film }: Asked,
+  { acao, episodes, rating }: Record<string, unknown>,
+) {
+  if (acao !== PART_ACTIONS.rate || !Array.isArray(episodes)) return null
+  if (rating !== null && typeof rating !== 'number') return null
+  const action = parseShowAction({
+    person,
+    show: film,
+    action: acao,
+    episodes: episodes.map(String),
+    rating: rating === null ? undefined : String(rating),
+  })
+  return action?.kind === 'ratePart' ? action : null
+}
+
+async function partRating(
+  engine: Engine,
+  token: string,
+  by: Acting,
+  { show, episodes, rating }: NonNullable<ReturnType<typeof partRatingOf>>,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const { person } = by
+  const done = await engine.run(
+    ratePart({
+      person,
+      show,
+      episodes,
+      rating,
+      source: 'página da série',
+      author: ownerAuthor(by),
+    }),
+    { owner: person },
+  )
+  if (done.exitCode === 0)
+    return appTitleParts(engine, token, { person, film: show }, log, refused)
+  log(done)
+  return reply({ error: 'refused' }, 409)
 }
 
 /** Vi sem nota: Dar notas' own write (`personRate`), a Já visto with no

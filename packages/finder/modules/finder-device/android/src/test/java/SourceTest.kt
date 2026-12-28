@@ -1835,6 +1835,41 @@ class SourceTest {
         assertEquals("tt9050716", phone.request.getString("episodeId"))
     }
 
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun conversationKeepsTheNextEpisodeAvailable() {
+        val opened = mutableListOf<JSONObject>()
+        PlaybackSettingsLink.details = { opened += JSONObject(it) }
+        try {
+            finishEpisode()
+            val buttons = phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>().filter { it.isShown }
+            assertTrue(buttons.any { it.text == "Reproduzir agora T2E2" })
+            buttons.single { it.text == "Comentários" }.performClick()
+            assertEquals("T2E1", opened.single().getString("code"))
+            assertEquals("tt9050701", opened.single().getString("film"))
+            assertTrue(opened.single().getBoolean("conversation"))
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun conversationIsAvailableBeforeTheCreditsCountdownAdvances() {
+        PlaybackSettingsLink.details = {}
+        try {
+            val media = markedEpisode("""{"credits":{"start":50,"end":60}}""")
+            at(media, 51000, playing = true)
+            assertTrue(phone.state().getBoolean("countdown"))
+            val buttons = phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>().filter { it.isShown }
+            assertTrue(buttons.any { it.text == "Comentários" })
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+            assertEquals(1, buttons.count { it.text == "Comentários" })
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+            assertEquals("tt9050714", phone.request.getString("episodeId"))
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
+    }
+
     private fun finishEpisode(paused: Boolean = false): Player.Listener {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")

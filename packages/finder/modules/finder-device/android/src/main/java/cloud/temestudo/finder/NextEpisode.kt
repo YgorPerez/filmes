@@ -111,6 +111,23 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         report()
     }
 
+    /** At the end, below the next episode's controls, or alone on a finale. */
+    fun comments(open: (() -> Unit)?) {
+        if (open == null) return
+        val host = panel ?: LinearLayout(activity).apply {
+            gravity = Gravity.CENTER
+            panel = this
+            root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        if (host.findViewWithTag<View>("conversation") != null) return
+        host.addView(Button(activity).apply {
+            tag = "conversation"
+            text = "Comentários"
+            cinemaStyle()
+            setOnClickListener { clear(); open() }
+        })
+    }
+
     fun cancelCountdown() {
         stopTimer()
         cancel?.invoke()

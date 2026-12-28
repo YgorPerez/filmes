@@ -5,6 +5,7 @@
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
 import { type AirDate, futureAirDate } from './dates.ts'
+import { episodeLabel } from './episode-marks.ts'
 import type { RemoteTv } from './remote-link.ts'
 import timing from './player-timing.json' with { type: 'json' }
 
@@ -57,6 +58,8 @@ export const PLAYER_BAR_ACTIONS = [
 ] as const
 
 type Episode = AirDate & {
+  episodeKind?: 'mixed' | 'canon' | 'filler'
+  skipFiller?: boolean
   episode: string
   season: number | null
   number: number | null
@@ -78,11 +81,10 @@ export function playerEpisodes(
     (e) => e.season === season && e.number === number,
   )
   if (at < 0 || !unique(episodes[at]!)) return {}
-  const candidate = episodes
-    .slice(at + 1)
-    .find(
-      (e) => unique(e) && e.season && e.number && available(e.season, e.number),
-    )
+  const following = episodes.slice(at + 1).filter((e) => !e.skipFiller)
+  const candidate = following.find(
+    (e) => unique(e) && e.season && e.number && available(e.season, e.number),
+  )
   // Older clients start any successor. Keep future episodes in the manual menu.
   const waits = futureAirDate(candidate)
   const nextEpisode = waits ? undefined : candidate
@@ -93,7 +95,7 @@ export function playerEpisodes(
       {
         ...e,
         season: e.season,
-        label: [e.code, e.title].filter(Boolean).join(' · '),
+        label: episodeLabel(e),
         current,
         unavailable: !current && !available(e.season, e.number),
       },
@@ -103,7 +105,7 @@ export function playerEpisodes(
   const seasonEpisodes = allEpisodes.flatMap(({ unavailable, ...item }) =>
     !unavailable && item.season === season ? [item] : [],
   )
-  const immediate = episodes[at + 1]
+  const immediate = following[0]
   if (nextEpisode && immediate !== nextEpisode)
     return {
       nextEpisode: { ...nextEpisode, missing: immediate },

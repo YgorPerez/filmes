@@ -1,3 +1,4 @@
+import { cardLabel } from '@filmes/finder/title-card'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { CARD_LINK, FinderCard } from './finder-card'
@@ -121,15 +122,20 @@ export const SealAndSkeleton: StoryObj<typeof FinderCard> = {
   },
 }
 
-/** A Lançamento: its date where the year goes and the original title
+/** A Lançamento: its date where the year goes and the second name
  * under them (#1971, #2940); one out of the Catálogo has no link. */
 export const Release: StoryObj<typeof FinderCard> = {
   render: () => (
     <div className="w-[160px] p-4">
       <FinderCard
         heading="h3"
-        film={{ id: 'r', title: 'Guardiões: Hora Final', imdbRating: 7.1 }}
-        release={{ date: '20 de nov.', originalTitle: 'Guardians: Final Hour' }}
+        film={{
+          id: 'r',
+          title: 'Guardiões: Hora Final',
+          imdbRating: 7.1,
+          secondTitle: 'Guardians: Final Hour',
+        }}
+        release={{ date: '20 de nov.' }}
       />
     </div>
   ),
@@ -138,5 +144,53 @@ export const Release: StoryObj<typeof FinderCard> = {
     await expect(page.queryByRole('link')).toBeNull()
     await expect(page.getByText('Guardians: Final Hour')).toBeVisible()
     await expect(page.getByText('20 de nov.')).toBeVisible()
+  },
+}
+
+const names = [
+  { id: 'one', title: 'Vila Serena' },
+  { id: 'two', title: 'O Farol', secondTitle: 'Toudai' },
+  {
+    id: 'long',
+    title: 'As muitas viagens do pequeno faroleiro',
+    secondTitle: 'Chiisana Toudaimori no Nagai Tabi',
+  },
+]
+
+export const ProfileNames: StoryObj<typeof FinderCard> = {
+  render: () => (
+    <ul className="grid w-[320px] grid-cols-3 gap-2 p-3">
+      {names.map((film) => (
+        <li className="min-w-0" key={film.id}>
+          <a
+            href={'#' + film.id}
+            aria-label={cardLabel(film)}
+            className={CARD_LINK}
+          >
+            <FinderCard film={film} />
+          </a>
+        </li>
+      ))}
+    </ul>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'Vila Serena' }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'O Farol, Toudai' }),
+    ).toBeVisible()
+    await expect(canvas.getByText('Toudai')).toBeVisible()
+    await expect(
+      canvas.getByRole('link', {
+        name: 'As muitas viagens do pequeno faroleiro, Chiisana Toudaimori no Nagai Tabi',
+      }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByText('Chiisana Toudaimori no Nagai Tabi'),
+    ).toBeVisible()
+    for (const item of canvas.getAllByRole('listitem'))
+      await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth)
   },
 }

@@ -19,6 +19,8 @@ import {
   copyAndMigrateDatabase,
   findMigrationPath,
   inspectDatabaseSchema,
+  importImdb,
+  previewImport,
   rebuild,
   SCHEMA_MIGRATIONS,
   SCHEMA_VERSION,
@@ -38,6 +40,10 @@ import {
   ENGINE_AUTHOR,
 } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture, suiteFixture } from './fixture.ts'
+import {
+  RECORDED as recordedSources,
+  recordingsCopy,
+} from './sources/support.ts'
 import { createHash } from 'node:crypto'
 import { crc32, deflateRawSync, gzipSync, gunzipSync } from 'node:zlib'
 
@@ -748,6 +754,280 @@ describe('catalog dumps', () => {
     ).toEqual([['Action'], ['Sci-Fi']])
   })
 
+  const BEFORE_IMPORT = [
+    ['tt9418512', 'movie', 1, 'Drama', 9, null, null, null],
+    ['tt9418513', 'tvSeries', 1, 'Drama', 9, null, null, null],
+    ['tt9418514', 'video', 1, 'Drama', 9, null, null, null],
+    ['tt9418515', 'movie', 0, 'Drama', 9, null, null, null],
+    ['tt9418516', 'tvSeries', 0, 'Drama', 9, null, null, null],
+  ] as const
+
+  // The types an OVA, an ONA or a special has (#4185), with what Wikidata says
+  // of each: [tconst, type, isAdult, genres, votes, language, country, director].
+  const FORMATS = [
+    [
+      'tt9418501',
+      'video',
+      0,
+      'Action,Animation',
+      500,
+      'Q5287',
+      null,
+      'Q9418591',
+    ],
+    ['tt9418502', 'tvSpecial', 0, 'Animation', 500, 'Q1860', 'Q30', 'Q9418592'],
+    ['tt9418503', 'tvMovie', 0, 'Drama', 500, 'Q5287', 'Q17', 'Q9418593'],
+    ['tt9418504', 'tvShort', 0, 'Animation', 500, null, 'Q148', 'Q9418594'],
+    ['tt9418505', 'video', 1, 'Animation', 12, 'Q5287', 'Q17', null],
+    ['tt9418506', 'tvMovie', 0, 'Animation', 500, null, null, null],
+    ['tt9418507', 'tvSpecial', 0, 'Animation', 40, 'Q5287', 'Q17', null],
+    ['tt9418508', 'tvSpecial', 0, 'Animation', 500, 'Q5287', 'Q17', null],
+    // On the list of what an import brought.
+    ['tt9418509', 'tvMovie', 0, 'Drama', 7, null, null, null],
+    ['tt9418510', 'tvSeries', 0, 'Comedy', 9, null, null, null],
+    ['tt9418511', 'video', 1, 'Animation', 9, null, null, null],
+    ...BEFORE_IMPORT,
+  ] as const
+
+  /** The recorded dumps with the `FORMATS`. */
+  const formatDumps = (dumps: Array<readonly [string, Buffer]>) => {
+    const entity = (id: string) => ({
+      type: 'uri',
+      value: `http://www.wikidata.org/entity/${id}`,
+    })
+    const triple = (item: string, property: string, valor: object) => ({
+      item: entity(item),
+      p: {
+        type: 'uri',
+        value: `http://www.wikidata.org/prop/direct/${property}`,
+      },
+      valor,
+    })
+    const itemOf = (id: string) => `Q${id.slice(2)}`
+    const lines: Record<string, string> = {
+      'title.basics.tsv.gz':
+        FORMATS.map(
+          ([id, type, adult, genres]) =>
+            `${id}\t${type}\tFarol ${id}\tFarol ${id}\t${adult}\t1999\t\\N\t30\t${genres}\n`,
+        ).join('') +
+        'tt9418521\ttvEpisode\tPiloto\tPiloto\t0\t1999\t\\N\t30\tComedy\n',
+      'title.ratings.tsv.gz': FORMATS.map(
+        ([id, , , , votes]) => `${id}\t8.1\t${votes}\n`,
+      ).join(''),
+      'title.episode.tsv.gz': 'tt9418521\ttt9418510\t1\t1\n',
+    }
+    const triples: Record<string, object[]> = {
+      'wikidata-ids.json.gz': FORMATS.map(([id]) =>
+        triple(itemOf(id), 'P345', { type: 'literal', value: id }),
+      ),
+      'wikidata-conteudo.json.gz': FORMATS.flatMap(
+        ([id, , , , , language, country, director]) =>
+          (
+            [
+              ['P364', language],
+              ['P495', country],
+              ['P57', director],
+            ] as const
+          ).flatMap(([property, value]) =>
+            value === null ? [] : [triple(itemOf(id), property, entity(value))],
+          ),
+      ),
+    }
+    return dumps.map(([file, bytes]): readonly [string, Buffer] => {
+      const line = lines[file]
+      if (line !== undefined)
+        return [file, gzipSync(gunzipSync(bytes).toString() + line)]
+      const added = triples[file]
+      if (added === undefined) return [file, bytes]
+      const json = JSON.parse(gunzipSync(bytes).toString()) as {
+        results: { bindings: object[] }
+        meta: Record<string, unknown>
+      }
+      json.results.bindings.push(...added)
+      json.meta['result-size-total'] = json.results.bindings.length
+      return [file, gzipSync(JSON.stringify(json))]
+    })
+  }
+
+  describe('the types an OVA, an ONA or a special has (#4185)', () => {
+    const imported = (tconst: string, kind?: 'show') => ({
+      tconst,
+      tmdbId: Number(tconst.slice(2)),
+      addedOn: '2026-11-20',
+      title: `Farol ${tconst}`,
+      originalTitle: `Farol ${tconst}`,
+      year: 1999,
+      poster: null,
+      kind: kind ?? ('film' as const),
+    })
+    /** Rebuilds with three of them on the list of what an import brought. */
+    const rebuiltFormats = async (pinned: Pinned) => {
+      await pinned.fixture.ok(
+        Effect.flatMap(DataStore, (store) =>
+          store.transactionFiles(
+            { author: ENGINE_AUTHOR, message: 'catalog add' },
+            () =>
+              store.addToCatalog([
+                imported('tt9418509'),
+                imported('tt9418510', 'show'),
+                imported('tt9418511'),
+              ]),
+          ),
+        ),
+        pinned.vars,
+      )
+      return rebuilt(pinned)
+    }
+
+    test('the IMDb adult flag blocks preview and import below the vote floor even when TMDB disagrees', async () => {
+      const pinned = usePinnedDumps(formatDumps)
+      const query = await rebuilt(pinned)
+      const recordings = recordingsCopy(pinned.fixture)
+      const vars = {
+        ...pinned.vars,
+        ...recordedSources,
+        FILMES_GRAVACOES: recordings,
+      }
+      for (const [id, type] of BEFORE_IMPORT) {
+        const title = { id: Number(id.slice(2)), adult: false }
+        const result =
+          type === 'tvSeries'
+            ? {
+                movie_results: [],
+                tv_results: [
+                  { ...title, name: id, first_air_date: '1999-01-01' },
+                ],
+              }
+            : {
+                movie_results: [
+                  { ...title, title: id, release_date: '1999-01-01' },
+                ],
+              }
+        writeFileSync(
+          join(recordings, 'tmdb', `find-${id}-pt-BR.json`),
+          JSON.stringify(result),
+        )
+        writeFileSync(join(recordings, 'tmdb', `extras-${title.id}.json`), '{}')
+      }
+      const ratings = importImdb({
+        person: 'bruno',
+        original: 'ratings.csv',
+        content: new TextEncoder().encode(
+          'Const,Your Rating,Date Rated,Title,Title Type\n' +
+            BEFORE_IMPORT.map(
+              ([id, type]) => `${id},8,2025-03-08,${id},${type}\n`,
+            ).join(''),
+        ),
+        author: { name: 'Bruno', email: 'bruno@example.org' },
+      })
+      const refused = ['tt9418512', 'tt9418513', 'tt9418514']
+      const joined = () =>
+        query(
+          "SELECT id, kind FROM filmes WHERE id BETWEEN 'tt9418512' AND 'tt9418516' ORDER BY id",
+        )
+      const preview = await pinned.fixture.ok(previewImport(ratings), vars)
+      expect(preview.outsideCatalog.map((row) => row.film)).toEqual(refused)
+      expect(await joined()).toEqual([])
+      const report = await pinned.fixture.ok(ratings, vars)
+      expect(report.outsideCatalog.map((row) => row.film)).toEqual(refused)
+      expect(await joined()).toEqual([
+        ['tt9418515', 'film'],
+        ['tt9418516', 'show'],
+      ])
+    })
+
+    test('only an anime comes in, and whatever an import brought', async () => {
+      const pinned = usePinnedDumps(formatDumps)
+      const query = await rebuiltFormats(pinned)
+
+      expect(
+        await query(
+          "SELECT id, kind, votos FROM filmes WHERE id LIKE 'tt94185%' ORDER BY id",
+        ),
+      ).toEqual([
+        ['tt9418501', 'film', 500],
+        ['tt9418504', 'film', 500],
+        ['tt9418508', 'film', 500],
+        ['tt9418509', 'film', 7],
+        ['tt9418510', 'show', 9],
+      ])
+      // An adult one never does, imported or not.
+      expect(
+        await query(
+          "SELECT filme_id, fonte FROM adultos WHERE filme_id LIKE 'tt94185%' ORDER BY 1",
+        ),
+      ).toEqual([
+        ['tt9418505', 'IMDb'],
+        ['tt9418511', 'IMDb'],
+        ['tt9418512', 'IMDb'],
+        ['tt9418513', 'IMDb'],
+        ['tt9418514', 'IMDb'],
+      ])
+      expect(
+        await query("SELECT id FROM episodios WHERE serie_id = 'tt9418510'"),
+      ).toEqual([['tt9418521']])
+      // Nothing of the ones left out stays, nor the people only they have.
+      expect(
+        await query(
+          "SELECT id FROM entidades WHERE id LIKE 'Q94185%' ORDER BY id",
+        ),
+      ).toEqual([['Q9418591'], ['Q9418594']])
+      const db = new DatabaseSync(pinned.fixture.database)
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+      db.close()
+    })
+
+    test('an OVA has a page, is found by the search and is an Anime', async () => {
+      const pinned = usePinnedDumps(formatDumps)
+      await rebuiltFormats(pinned)
+      const ova = 'tt9418501'
+
+      const page = await pinned.fixture.ok(filmPage({ id: ova }), pinned.vars)
+      expect(page).toMatchObject({
+        kind: 'film',
+        anime: true,
+        title: `Farol ${ova}`,
+        votes: 500,
+      })
+      const { titles } = await pinned.fixture.ok(
+        searchTitles({ query: `farol ${ova}` }),
+        pinned.vars,
+      )
+      expect(titles).toMatchObject([{ id: ova, kind: 'film', anime: true }])
+    })
+
+    test("a child's request leaves out the ones with no age rating", async () => {
+      const pinned = usePinnedDumps(formatDumps)
+      await rebuiltFormats(pinned)
+      const db = new DatabaseSync(pinned.fixture.database)
+      db.exec("UPDATE filmes SET votos = 90000 WHERE id LIKE 'tt94185%'")
+      db.exec(
+        `INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
+           VALUES ('c1', 'tt9418504', 'P3216', 'L', 'Wikidata', '2026-11-20');
+         INSERT INTO faixas_etarias
+           VALUES ('c1', 'tt9418504', 'L', 0, 'ClassInd', 'P3216', 'L', 0, 'Wikidata', '2026-11-20')`,
+      )
+      db.close()
+      const recommended = async (child?: number) =>
+        (
+          await pinned.fixture.ok(
+            recommend({
+              attendees: ['dono'],
+              count: 500,
+              ...(child && { child }),
+            }),
+            pinned.vars,
+          )
+        ).films
+          .map((film) => film.id)
+          .filter((id) => id.startsWith('tt94185'))
+          .sort()
+
+      expect(await recommended()).toContain('tt9418501')
+      expect(await recommended(10)).toEqual(['tt9418504'])
+    })
+  })
+
   test("an added show under the floor takes the dump's row and Episódios, with no rating yet (#4082)", async () => {
     const pinned = usePinnedDumps((dumps) =>
       appended(
@@ -1273,6 +1553,37 @@ describe('update', () => {
     const run = tmdbExtras(fixture, '16')
     await run.built()
     return run
+  })
+
+  test("an animation of an OVA's type is asked for too, as an anime may be (#4185)", async () => {
+    const run = tmdbExtras(useFixture(), '16')
+    const recordings = join(run.fixture.root, 'recordings')
+    for (const [id, genres] of [
+      ['tt9418501', 'Action,Animation'],
+      ['tt9418502', 'Action'],
+    ] as const) {
+      appendFileSync(
+        join(recordings, 'catalogo', 'title.basics.tsv'),
+        `${id}\tvideo\tFarol\tFarol\t0\t1999\t\\N\t30\t${genres}\n`,
+      )
+      appendFileSync(
+        join(recordings, 'catalogo', 'title.ratings.tsv'),
+        `${id}\t8.1\t90000\n`,
+      )
+      writeFileSync(
+        join(recordings, 'tmdb', `find-${id}-pt-BR.json`),
+        JSON.stringify({ movie_results: [{ id: 603, title: 'Farol' }] }),
+      )
+    }
+
+    await run.fixture.ok(update(), run.vars)
+
+    const { lines } = await run.pinned()
+    expect(
+      lines
+        .map((line) => String(line['tconst']))
+        .filter((id) => id.startsWith('tt94185')),
+    ).toEqual(['tt9418501'])
   })
 
   test('a film rated 16 only by TMDB is out for a child of 10', async () => {

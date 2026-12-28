@@ -6,6 +6,7 @@ import { starsLabel } from './stars.ts'
 
 /** A film of the screen: its poster, or its title in the poster's place. */
 export type TellFilm = {
+  secondTitle?: string
   id: string
   title: string
   year?: number

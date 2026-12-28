@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RELEASE_FILTERS } from '@filmes/finder/filter-layout'
 import { fn } from 'storybook/test'
 import {
+  ANIME_GROUPS,
   FILTER_GROUPS,
   FILTER_NAMES,
   findSample,
@@ -37,6 +38,9 @@ export const Web: Story = {}
 export const ManyOn: Story = { args: { initial: MANY_ON } }
 
 export const Genres: Story = { args: { initial: MANY_ON, start: 'genero' } }
+
+/** Anime: with what only an anime has. */
+export const Anime: Story = { args: { groups: ANIME_GROUPS } }
 
 export const AwardsAndLists: Story = {
   args: { initial: MANY_ON, start: 'premio' },

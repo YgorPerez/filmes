@@ -424,7 +424,9 @@ function ImportForms({
   afterNight,
   more,
   lead,
+  traktOff,
 }: {
+  traktOff: boolean
   action: string
   refusal?: GuestImportRefusal
   done?: ImportDoneProps
@@ -432,7 +434,9 @@ function ImportForms({
   more?: ReactNode
   lead: string
 }) {
-  const place = refusal && PLACE[refusal]
+  const form = refusal && PLACE[refusal]
+  // A page from before Trakt was turned off may still have posted it.
+  const place = traktOff && form === 'trakt' ? 'page' : form
   const said = refusal && GUEST_IMPORT.refusals[refusal]
   return (
     <>
@@ -448,13 +452,15 @@ function ImportForms({
         recommended
       />
       <OtherWays open={place === 'trakt' || place === 'file'}>
-        <ProfileForm
-          afterNight={afterNight}
-          action={action}
-          kind="trakt"
-          copy={GUEST_IMPORT.trakt}
-          refused={place === 'trakt' ? said : undefined}
-        />
+        {!traktOff && (
+          <ProfileForm
+            afterNight={afterNight}
+            action={action}
+            kind="trakt"
+            copy={GUEST_IMPORT.trakt}
+            refused={place === 'trakt' ? said : undefined}
+          />
+        )}
         <FileForm
           afterNight={afterNight}
           action={action}
@@ -476,6 +482,8 @@ type GuestImportProps = {
   done?: ImportDoneProps
   /** From Como foi: the back link is her Nota, and no list is redone. */
   afterNight?: boolean
+  /** Trakt is turned off (#4193): only its ZIP comes in. */
+  traktOff?: boolean
   /** On the link (#1490): every other source, folded
    * (`GuestMoreSources`), with the refusal that belongs to it. */
   more?: ReactNode
@@ -498,6 +506,7 @@ export function GuestImport({
   refusal,
   done,
   afterNight = false,
+  traktOff = false,
   more,
   sagas,
   skip,
@@ -530,6 +539,7 @@ export function GuestImport({
             refusal={refusal}
             done={done}
             afterNight={afterNight}
+            traktOff={traktOff}
             more={more}
             lead={skip ? GUEST_IMPORT.startLead : GUEST_IMPORT.lead}
           />

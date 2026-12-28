@@ -159,11 +159,6 @@ function Read({
           />
         </View>
         <View className="flex-1 items-start gap-1.5">
-          {entry.originalTitle && (
-            <Text className="text-caption text-fg-2 italic">
-              {entry.originalTitle}
-            </Text>
-          )}
           <Text className={body}>{facts(entry)}</Text>
           {entry.rating !== null && <Stars rating={entry.rating} />}
           {openTitle && (

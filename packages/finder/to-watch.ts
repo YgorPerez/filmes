@@ -4,9 +4,17 @@ import type { CardProgress, TitleCard } from './title-card.ts'
 // Para ver's view model [to watch] (#3682, ADR 0017): what a Pessoa still has to watch, the same on the site, the
 // phone and the TV. The server builds it once (frontend/src/platform/to-watch.ts). Client-safe.
 
+const SITUATIONS = [
+  'comecados',
+  'minha-lista',
+  // The shows she put aside (#4190), each only there.
+  'pausadas',
+  'larguei',
+] as const
+
 /** What an address and a request say of the page; a field left out is every title, the latest touched first. */
 export type ToWatchFields = KindFields & {
-  readonly situacao?: 'comecados' | 'minha-lista'
+  readonly situacao?: (typeof SITUATIONS)[number]
   /** Explorar's words. */
   readonly ordem?: 'prevista' | 'curtos' | 'titulo'
 }
@@ -18,7 +26,7 @@ const oneOf = <T extends string>(words: readonly T[], value: unknown) =>
 export function toWatchFields(
   source: Readonly<Record<string, unknown>>,
 ): ToWatchFields {
-  const situacao = oneOf(['comecados', 'minha-lista'], source.situacao)
+  const situacao = oneOf(SITUATIONS, source.situacao)
   const ordem = oneOf(['prevista', 'curtos', 'titulo'], source.ordem)
   return {
     ...kindFieldsOf(kindStateOf(source)),
@@ -50,6 +58,8 @@ export type ToWatchView = {
   total: number
   /** The `cursor` of the next page; null on the last. */
   next: string | null
+  /** How many séries she paused or left, when there are any: no filter but theirs has them. */
+  aside?: number
   /** In the order of the Nota prevista, while her first one is computed: the page is by votes. */
   computing?: true
 }

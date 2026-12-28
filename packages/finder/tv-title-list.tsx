@@ -8,6 +8,7 @@ import { LineChoices } from './access'
 import { TRY_AGAIN } from './announce'
 import { CARD_MENU } from './card-menu-words'
 import { Chevron, MarkGlyph, type MarkIcon } from './mark-glyph'
+import { showStateChoices } from './show-state'
 import { Stars, StarScale } from './star-scale'
 import { starsLabel } from './stars'
 import {
@@ -371,6 +372,17 @@ export function TvTitleList({
         </Line>
       )}
       <LineChoices value>{rare(false, stay)}</LineChoices>
+      {actions.aside &&
+        showStateChoices(actions.aside.now).map(({ state, label, on }) => (
+          <Line
+            key={state}
+            icon={on ? 'check' : undefined}
+            on={on}
+            press={() => actions.aside?.put(on ? null : state)}
+          >
+            {label}
+          </Line>
+        ))}
       {vetoes.map((action, index) => {
         const key = keys[index]!
         return (

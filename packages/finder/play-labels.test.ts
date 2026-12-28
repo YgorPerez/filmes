@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { episodeAirDate } from './dates.ts'
 import {
   sourceLabel,
   sourceSummary,
@@ -9,7 +10,6 @@ import {
 } from './source-details.ts'
 import {
   audioTrackLabel,
-  episodeAirDate,
   episodePlayLabel,
   switchNotice,
   type Switch,

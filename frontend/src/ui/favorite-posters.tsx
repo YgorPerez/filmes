@@ -5,7 +5,7 @@ import { AppLink } from './ds/button'
 import { Poster } from './ds/poster'
 
 // Her Favoritos as she sees them on Meu gosto (#2834) and everyone on her Perfil (#1174): up to 4 posters in her
-// order, each a link to the title's page, the title under it.
+// order, each a link to the title's page, the title under it. The séries she put aside (#4190) are drawn so too.
 
 export function FavoritePosters({
   favorites,

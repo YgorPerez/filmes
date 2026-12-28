@@ -4,7 +4,7 @@
 
 /** Every service a Pessoa can connect, or will: the name in the database, in
  * the log and in `FILMES_CONNECTIONS_OFF`. */
-const SERVICE_IDS = [
+export const SERVICE_IDS = [
   'trakt',
   'simkl',
   'anilist',
@@ -22,6 +22,13 @@ export const SERVICE_NAMES: Readonly<Record<ServiceId, string>> = {
   myanimelist: 'MyAnimeList',
   kitsu: 'Kitsu',
 }
+
+/** The names of a comma list, without the blank ones. */
+export const serviceNames = (list: string | undefined): readonly string[] =>
+  (list ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
 
 /** Whether `name` is a service's. */
 export const isServiceId = (name: string): name is ServiceId =>

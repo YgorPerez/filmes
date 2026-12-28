@@ -3,11 +3,20 @@
 // press on the card open one sheet, named by the film. On the TV it is OK held
 // alone, with no ⋯ (#3423). The sheet plays, marks Já vi, rates and lists
 // without leaving the page, then opens the details.
+import { titleLine } from './title-card'
 import { createContext, use, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, View, type PressableProps } from 'react-native'
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  View,
+  type PressableProps,
+} from 'react-native'
 import { announceTrouble, TRY_AGAIN, type Told } from './announce'
 import type { CardMarks } from './card-marks'
+import { sayAside, ShowStates, type AsideRow } from './show-states'
 import { CARD_MENU, importedFrom } from './card-menu-words'
+import { reportFailure } from './failure-report'
 import { RING } from './focus-ring'
 import { useTrailerOf, type TrailerSwitch } from './hero-trailer'
 import { HOLD_OK } from './hold-hint'
@@ -61,6 +70,9 @@ type CardMenuProps = {
   /** On a page that takes it out as the sheet closes, whether she asked it:
    * the same button takes it back. Without it, a press closes the sheet. */
   removing?: boolean
+  /** On Continuar assistindo, which a série leaves as she says it is Pausado
+   * or Larguei (#4230). */
+  asideRow?: AsideRow
   /** None for a profile that cannot mark. */
   marks?: CardMarks
   /** The trailer in the TV's open card, which has no button (#3421). */
@@ -123,7 +135,7 @@ export function CardMenu({
     <Pressable
       ref={(node: ViewNode | null) => opener.dots(node)}
       accessibilityRole="button"
-      accessibilityLabel={CARD_MENU.options(film.title)}
+      accessibilityLabel={CARD_MENU.options(titleLine(film))}
       accessibilityState={{ expanded: open }}
       onPress={openFrom('dots')}
       // The dots stand on the title's line and end where the poster does.
@@ -208,11 +220,13 @@ function Options({
   resume,
   remove,
   removing,
+  asideRow,
   marks,
   trailers,
   close,
 }: OptionsProps) {
   const actions = cardActions(film, row)
+  const simkl = film.airing?.simkl
   const trailer = useTrailerOf(film.id, trailers)
   const undo = marks?.undo(film)
   const { busy, notice, retry, say, tell } = useSay(film.title)
@@ -260,7 +274,7 @@ function Options({
           numberOfLines={2}
           className="flex-1 text-title-m text-fg"
         >
-          {film.title}
+          {titleLine(film)}
         </Text>
         {undo && (
           <Button variant="quiet" focusable onPress={() => tell(undo())}>
@@ -290,6 +304,17 @@ function Options({
           newList={newList && (() => setListing(true))}
         />
       )}
+      {marks && film.kind === 'show' && (
+        <ShowStates
+          // What is on Continuar assistindo is neither.
+          now={asideRow ? null : marks.aside(film)}
+          choose={(state) => {
+            if (!asideRow) return tell(marks.putAside(film, state))
+            close()
+            sayAside({ marks, film, state, before: null, ...asideRow })
+          }}
+        />
+      )}
       <Text
         accessibilityLiveRegion="polite"
         className={'text-body-m text-fg-2 ' + (notice ? '' : 'hidden')}
@@ -308,6 +333,24 @@ function Options({
       >
         <Text>{actions.details}</Text>
       </Button>
+      {simkl && (
+        <Button
+          focusable
+          onPress={() =>
+            tell(
+              Linking.openURL(simkl).then(
+                () => ({ notice: '' }),
+                (error: unknown) => {
+                  reportFailure({ operation: 'action', error })
+                  return { notice: 'Não foi possível abrir o link.' }
+                },
+              ),
+            )
+          }
+        >
+          <Text>Simkl</Text>
+        </Button>
+      )}
       {remove && (
         <Button
           focusable

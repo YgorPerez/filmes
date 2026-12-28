@@ -41,6 +41,7 @@ import {
 import { text, textOrNull, num, numOrNull } from '../sqlite/row.ts'
 import {
   belowVoteFloor,
+  mayBeFilm,
   type RatingFact,
   CLASSIND,
   TMDB_CLASSIND,
@@ -54,8 +55,9 @@ import {
 } from '../evidence/ruler.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import {
-  searchKey,
   keywordLabeller,
+  misnamedByLogo,
+  searchKey,
   tagLabels,
   type TagLabels,
 } from './title.ts'
@@ -130,9 +132,11 @@ const candidateIds = (dumps: ImdbDumps) =>
         'tconst',
         'titleType',
         'isAdult',
+        'genres',
       ]))
-        for (const [id, type, adult] of rows)
-          if (type === 'movie' && adult === '0' && ids.has(id!)) films.push(id!)
+        for (const [id, type, adult, genres] of rows)
+          if (adult === '0' && ids.has(id!) && mayBeFilm(type!, genres!))
+            films.push(id!)
       return films
     })
   })
@@ -989,6 +993,7 @@ const catalogDetails = (
     )
     const tagsFor = yield* detailTags(db, films, info, labels)
     const extras = yield* storedExtras(db, films)
+    const misnamed = yield* misnamedByLogo(db, films)
     return yield* Effect.forEach(films, (film) =>
       Effect.gen(function* () {
         const row = info.get(film)?.[0]
@@ -1031,6 +1036,7 @@ const catalogDetails = (
           details,
           stored: extras.get(film),
           show: kind === 'show',
+          misnamed: misnamed.has(film),
           belowFloor: belowVoteFloor(num(row, 'votos')),
         }
       }),
@@ -1265,7 +1271,7 @@ export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
     )
     return yield* Effect.forEach(
       found,
-      ({ details, stored, show, belowFloor }) =>
+      ({ details, stored, show, misnamed, belowFloor }) =>
         Effect.gen(function* () {
           const extras =
             stored ??
@@ -1281,11 +1287,12 @@ export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
             extras === null
               ? NO_MATCHES
               : yield* sqlite.read((db) => creditMatches(db, extras))
+          const filled = fillDetails(
+            withExtras(details, extras, backdrop, matches),
+            sheet,
+          )
           return {
-            details: fillDetails(
-              withExtras(details, extras, backdrop, matches),
-              sheet,
-            ),
+            details: misnamed ? { ...filled, logo: null } : filled,
             sheet,
           }
         }),

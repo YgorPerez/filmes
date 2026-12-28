@@ -21,7 +21,7 @@ export function KindSeats({
   return (
     <View
       accessibilityLabel={EXPLORE_WORDS.kinds}
-      className="flex-row flex-wrap gap-2"
+      className="max-w-full flex-row flex-wrap gap-2"
     >
       {choices.map(({ key, label, state, next }) => (
         <TriSeat

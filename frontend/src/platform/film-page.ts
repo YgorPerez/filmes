@@ -1,8 +1,9 @@
+import { childRating } from './child-profile'
 import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
-import { runFilmAction, type PersonFilmAction } from './film-action'
+import { noticeOf, runFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
-import { titlePageOf } from './title-page'
+import { readShowPartsView, titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
@@ -46,6 +47,8 @@ import {
   type WaitingAnswers,
   readVisiblePeople,
   markEpisodes,
+  ratePart,
+  type RatePartResult,
   progress,
   requestToday,
   showEpisodes,
@@ -71,7 +74,8 @@ import {
   sessionLinkCard,
   type WantedList,
 } from './session-link'
-import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
+import type { FilmActionCommand } from '#/content/gallery'
+import type { ShowActionCommand } from '#/content/show-action'
 import {
   type Result,
   authorize,
@@ -92,7 +96,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
-import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
+import { type FilmRefusal } from '#/content/film-search'
 import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
@@ -186,16 +190,6 @@ export const appContentNotes = (
 // run through `People` as the logged-in Dono on herself, who signs the commit; then back to `/filme/<id>`, which
 // reads the change. Server only.
 
-const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
-  rate: 'nota',
-  veto: 'vetado',
-  unveto: 'veto-removido',
-  state: 'declarado',
-  want: 'na-lista',
-  unwant: 'fora-da-lista',
-  watch: 'vez',
-}
-
 function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   const { code } = outcome.output.error
   if (code === 'invalid_usage') return 'pedido'
@@ -263,7 +257,7 @@ export async function applyFilmAction(
     return back(await unseeAction(action, unseen, poster, film))
   const outcome = await runFilmAction(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
-  const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
+  const notice = outcome.output === 'igual' ? 'igual' : noticeOf(action)
   return back(`feito=${notice}`)
 }
 
@@ -464,6 +458,20 @@ export async function appTitleBundle(
     friends,
     log: logEngineError,
   })
+  if (
+    page.kind === 'show' &&
+    owner &&
+    page.viewer &&
+    !(await childRating(engine, owner))
+  ) {
+    return {
+      page: {
+        ...page,
+        viewer: { ...page.viewer, episodeComments: true as const },
+      },
+      view,
+    }
+  }
   return { page, view }
 }
 
@@ -1152,6 +1160,7 @@ export const servePairwiseDecision = async (
 export type ShowEntry = {
   show: string
   title: string
+  secondTitle?: string
   /** The TMDB poster; null for none (the row shows the title). */
   cover: string | null
   last: EpisodeJson
@@ -1179,8 +1188,15 @@ interface ShowShelf {
   episodes(show: string, person: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
   mark(
-    input: By & { show: string; upTo: string; receipt?: string; date?: string },
+    input: By & {
+      show: string
+      receipt?: string
+      date?: string
+    } & ({ upTo: string } | { episodes: string[] }),
   ): Promise<Outcome<{ marked: readonly EpisodeJson[] }>>
+  ratePart(
+    input: By & { show: string; episodes: string[]; rating: number | null },
+  ): Promise<Outcome<RatePartResult>>
   /** Today, for the episode "Vi" marks; null when the engine cannot say
    * (the episode goes "sem data"). */
   today(): Promise<string | null>
@@ -1204,9 +1220,15 @@ async function showsOf(
     shelf.covers([...shows, ...finished].map((s) => s.show)),
     Promise.all(shows.map((s) => shelf.episodes(s.show, person))),
   ])
-  const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
+  const entry = (s: {
+    show: string
+    title: string
+    secondTitle?: string
+    last: EpisodeJson
+  }) => ({
     show: s.show,
     title: s.title,
+    secondTitle: s.secondTitle,
     cover: covers[s.show] ?? null,
     last: s.last,
   })
@@ -1236,12 +1258,22 @@ async function act(
     operation &&
     episodeReceipt(owner.person, [action.person, action.show], operation)
   const by = { person: action.person, author: ownerAuthor(owner) }
-  if (action.kind === 'mark') {
-    const date = action.now ? await shelf.today() : null
+  if (action.kind === 'ratePart') {
+    const { show, episodes, rating } = action
+    const done = await shelf.ratePart({ ...by, show, episodes, rating })
+    if (done.exitCode === 0) return { kind: 'rated', show }
+    logEngineError(done)
+    return { kind: 'refused', show }
+  }
+  if (action.kind !== 'undo') {
+    const date =
+      action.kind === 'mark' && action.now ? await shelf.today() : null
     const done = await shelf.mark({
       ...by,
       show: action.show,
-      upTo: action.upTo,
+      ...(action.kind === 'mark'
+        ? { upTo: action.upTo }
+        : { episodes: action.episodes }),
       receipt,
       ...(date !== null && { date }),
     })
@@ -1276,9 +1308,9 @@ async function markOnce(
     action,
     owner,
     shelf,
-    action.kind === 'mark'
-      ? episodeReceipt(owner.person, action, requestId)
-      : requestId,
+    action.kind === 'undo'
+      ? requestId
+      : episodeReceipt(owner.person, action, requestId),
   )
 }
 
@@ -1319,12 +1351,14 @@ function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
     episodes: (show, person) =>
-      engine.run(showEpisodes({ show, airDates: true, people: [person] })),
+      engine.run(showEpisodes({ show, viewer: { person }, airDates: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}
     },
     mark: (input) => engine.run(markEpisodes(input)),
+    ratePart: (input) =>
+      engine.run(ratePart({ ...input, source: 'página da série' })),
     today: async () => {
       const read = await engine.run(requestToday)
       return read.exitCode === 0 ? read.output : null
@@ -1363,6 +1397,13 @@ export const serveShowAction = async (request: ShowActionCommand) => {
   return showAction(request, owner, appShelf(), origin)
 }
 
+/** The parts of a show with her Notas of them (#4189); null when they were not read. */
+export async function appShowParts(owner: Owner | null, show: string) {
+  // As with a season's details, a visitor asks TMDB for nothing.
+  if (!owner) return null
+  return readShowPartsView(appEngine(), show, owner.person, logEngineError)
+}
+
 /** What TMDB says of a season's episodes over the Catálogo's, and whether it
  * failed at part of it; null when it was not read. */
 export async function appSeasonPreviews(
@@ -1371,11 +1412,18 @@ export async function appSeasonPreviews(
   {
     show,
     season,
+    reveal,
     household,
-  }: { show: string; season: number; household?: SeasonSelection },
+  }: {
+    show: string
+    season: number
+    reveal?: string
+    household?: SeasonSelection
+  },
 ) {
   // The visitor can browse catalog episodes without contacting TMDB.
   if (!household && !owner) return null
+  let attendees: string[] = owner ? [owner.person] : []
   let visible: Set<string> | undefined
   if (household) {
     const view = await householdView(
@@ -1387,11 +1435,14 @@ export async function appSeasonPreviews(
       'refresh',
     )
     if (!view?.selected || !includesTitle(view.selected, show)) return null
+    attendees = view.selected.viewers.map((viewer) => viewer.person)
     const chosen = view.selected.seasons.find((s) => s.number === season)
     if (!chosen) return null
     visible = new Set(chosen.episodes.map((e) => e.episode))
   }
-  const result = await appEngine().run(seasonPreviews(show, season))
+  const result = await appEngine().run(
+    seasonPreviews(show, season, { attendees, reveal }),
+  )
   if (result.exitCode !== 0) {
     console.error(`engine: season details: ${result.output.error.code}`)
     return null

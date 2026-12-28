@@ -94,7 +94,7 @@ async function readTracks(
 
 /** Learns the tracks of the link that answered at `found`, unless they are
  * known; undefined when nobody can say. Its time is what is left of
- * `signal`. */
+ * `signal`. It throws only for an addon's notice, which is not the title. */
 export async function learnLinkTracks(
   link: {
     hash: string
@@ -114,8 +114,10 @@ export async function learnLinkTracks(
     if (!tracks) console.warn('Finder resolver direct tracks unreadable')
     return tracks ?? undefined
   } catch (error) {
+    const failure = linkFailureOf(error, signal)
+    const { kind, detail } = failure
+    if (kind === 'notice') throw failure
     // The link answered already: only its languages stay unknown.
-    const { kind, detail } = linkFailureOf(error, signal)
     console.warn(
       'Finder resolver direct tracks',
       kind,

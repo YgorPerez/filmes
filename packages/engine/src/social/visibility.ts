@@ -20,7 +20,7 @@ import {
   type Sqlite,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { shownTarget } from '../catalog/shown-entry.ts'
+import { shownTarget } from '../catalog/shown-target.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { AccountAccess } from '../runtime/Run.ts'
 import type { Person } from '../people/Person.ts'

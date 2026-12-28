@@ -3,8 +3,10 @@ import {
   personSeenElsewhereOf,
   personSeenOf,
   personWatchlistOf,
+  showStates,
   type Engine,
   type Outcome,
+  type ShowState,
 } from '@filmes/engine'
 import type {
   CardPrediction,
@@ -74,11 +76,23 @@ async function elsewhereOf(
   return found.exitCode === 0 ? found.output : {}
 }
 
+/** A visitor's Pausado and Larguei: none. */
+const NO_STATES: ReadonlyMap<string, ShowState> = new Map()
+
+/** The séries she paused or left (#4190); none when the engine refused, as
+ * with her Já vi. */
+async function statesOf(engine: Engine, person: string) {
+  const stated = await engine.run(showStates({ person }), { owner: person })
+  if (stated.exitCode !== 0) return NO_STATES
+  return new Map(stated.output.shows.map(({ show, state }) => [show, state]))
+}
+
 /** The Catálogo's facts of a card, without the poster. */
 type Known = {
   readonly kind: 'film' | 'show'
   readonly anime?: true
   readonly title: string
+  readonly secondTitle?: string
   readonly year: number | null
   readonly imdbRating: number | null
 }
@@ -109,13 +123,16 @@ export async function titleCards(
 ): Promise<TitleCard[]> {
   const ids = [...new Set(titles.map((title) => title.id))]
   const owner = person === null ? {} : { owner: person }
-  const [tiles, marks, elsewhere, lists, fractions] = await Promise.all([
-    engine.run(filmTileMeta(ids), owner),
-    person === null ? NO_MARKS : seenOf(engine, person, ids),
-    person === null ? NO_SOURCES : elsewhereOf(engine, person, ids),
-    person === null ? NO_LISTS : listsOf(engine, person, ids),
-    person === null ? NO_PROGRESS : playbackFractions(engine, person, ids),
-  ])
+  const [tiles, marks, elsewhere, lists, fractions, states] = await Promise.all(
+    [
+      engine.run(filmTileMeta(ids), owner),
+      person === null ? NO_MARKS : seenOf(engine, person, ids),
+      person === null ? NO_SOURCES : elsewhereOf(engine, person, ids),
+      person === null ? NO_LISTS : listsOf(engine, person, ids),
+      person === null ? NO_PROGRESS : playbackFractions(engine, person, ids),
+      person === null ? NO_STATES : statesOf(engine, person),
+    ],
+  )
   if (tiles.exitCode !== 0) log?.(tiles)
   const tileOf = new Map(
     tiles.exitCode === 0 ? tiles.output.map((tile) => [tile.id, tile]) : [],
@@ -133,11 +150,13 @@ export async function titleCards(
         runtimeMinutes: tileOf.get(id)?.runtimeMinutes,
         seasonCount: tileOf.get(id)?.seasonCount,
         originalTitle: originalTitle === tile.title ? null : originalTitle,
+        secondTitle: tile.secondTitle,
         poster: tileOf.get(id)?.poster,
         imdbRating: tile.imdbRating,
         seen: marks[id],
         seenElsewhere: seenElsewhereText(elsewhere[id]),
         watchlist: lists[id],
+        state: states.get(id),
         predicted,
         progress: fractions[id],
       }),
@@ -167,25 +186,29 @@ export async function withTitleCards<F extends { id: string }>(
   return films.map((film) => ({ ...film, ...cardOf.get(film.id) }))
 }
 
-/** `films` with her Já vi and the list of hers each is on, and nothing else
- * of the card: for the rows that keep their own facts, Continuar assistindo
+/** `films` with her Já vi, the list of hers each is on and her Pausado or
+ * Larguei, and nothing else of the card: for the rows that keep their own facts, Continuar assistindo
  * and the group's Recomendação (#2841), whose menu marks them too (#2968). */
 export async function withMarks<F extends { id: string }>(
   engine: Engine,
   person: string,
   films: readonly F[],
-): Promise<(F & Pick<TitleCard, 'watchlist' | 'seen' | 'seenElsewhere'>)[]> {
+): Promise<
+  (F & Pick<TitleCard, 'watchlist' | 'seen' | 'seenElsewhere' | 'state'>)[]
+> {
   const ids = [...new Set(films.map((film) => film.id))]
   if (!ids.length) return []
-  const [lists, marks, elsewhere] = await Promise.all([
+  const [lists, marks, elsewhere, states] = await Promise.all([
     listsOf(engine, person, ids),
     seenOf(engine, person, ids),
     elsewhereOf(engine, person, ids),
+    statesOf(engine, person),
   ])
   return films.map((film) => ({
     ...film,
     ...present({
       watchlist: lists[film.id],
+      state: states.get(film.id),
       seen: marks[film.id],
       seenElsewhere: seenElsewhereText(elsewhere[film.id]),
     }),

@@ -285,7 +285,7 @@ it.each([
 )
 
 it('an episode goes with its series and its code', async () => {
-  const page = playable(SHOW_PAGE)
+  const page = { ...playable(SHOW_PAGE), secondTitle: 'Kaze no Mura' }
   const episode = page.seasons[0]!.episodes[1]!
   await opened(page, {
     film: page.id,
@@ -294,6 +294,7 @@ it('an episode goes with its series and its code', async () => {
     episode: episode.number!,
     position: 0,
   })
+  await screen.findByRole('heading', { name: page.title + ' · Kaze no Mura' })
   await screen.findByText(new RegExp(`^${episode.code}`))
   await press()
   await act(async () => cast.says({ type: 'idle' }))
@@ -301,7 +302,7 @@ it('an episode goes with its series and its code', async () => {
     expect(cast.last('title')).toMatchObject({
       film: page.id,
       episodeId: episode.episode,
-      named: { title: page.title, code: episode.code },
+      named: { title: page.title + ' · Kaze no Mura', code: episode.code },
     }),
   )
 })

@@ -536,6 +536,7 @@ describe('imports', () => {
       ['source_unavailable', 'trakt_private', 'trakt-privado'],
       ['invalid_usage', 'trakt_not_linked', 'trakt-sem'],
       ['source_unavailable', 'trakt_off', 'trakt-off'],
+      ['source_unavailable', 'trakt_stopped', 'trakt-parado'],
       ['source_unavailable', undefined, 'trakt-fonte'],
       ['source_unavailable', 'trakt_partial', 'trakt-incompleto'],
     ])('says why her Trakt was not read: %s %s', async (code, reason, erro) => {

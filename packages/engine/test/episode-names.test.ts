@@ -6,13 +6,19 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
   filmPage,
   makeEngine,
+  pairTv,
+  tvEpisodes,
+  tvShelves,
   markEpisodes,
   nameEpisodes,
   nameWatchedShows,
   progress,
   seasonPreviews,
+  setShowState,
   showEpisodes,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
@@ -303,7 +309,7 @@ test('playback fills the calendar of a season named before there was one', async
     (await fixture.ok(showEpisodes({ show: SHOW, airDates: true }))).episodes
       .filter((e) => e.season === 1)
       .map((e) => [e.airDate, e.today])
-  forget(fixture, 'calendar-*')
+  forget(fixture, `${SHOW}:*`)
   expect(await days()).toEqual([
     [undefined, undefined],
     [undefined, undefined],
@@ -313,6 +319,29 @@ test('playback fills the calendar of a season named before there was one', async
     ['2019-05-01', '2026-11-20'],
     ['2019-05-01', '2026-11-20'],
   ])
+})
+
+test('the dates kept among the answers of TMDB still show until the season is read again', async () => {
+  const fixture = useFixture()
+  const vars = named(fixture, ['Expostos', 'Nobreza'], [])
+  await fixture.ok(nameEpisodes(SHOW), vars)
+  forget(fixture, `${SHOW}:*`)
+  {
+    using db = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+    db.prepare(
+      "INSERT INTO respostas VALUES ('tmdb', ?, ?, '2026-11-01', '2027-05-01')",
+    ).run(`calendar-${SHOW}-1`, JSON.stringify({ tt9050711: '2019-04-30' }))
+  }
+  const days = async () =>
+    (await fixture.ok(showEpisodes({ show: SHOW, airDates: true }))).episodes
+      .filter((e) => e.season === 1)
+      .map((e) => [e.airDate, e.today])
+  expect(await days()).toEqual([
+    ['2019-04-30', '2026-11-20'],
+    [undefined, '2026-11-20'],
+  ])
+  await fixture.ok(nameEpisodes(SHOW, { first: 1 }), vars)
+  expect((await days())[0]).toEqual(['2019-05-01', '2026-11-20'])
 })
 
 test('Hoje comes alone only where the calendar was read and has no day', async () => {
@@ -391,4 +420,83 @@ test('the shows someone watches are named ahead', async () => {
   )
   expect(await fixture.ok(nameWatchedShows, vars)).toBeGreaterThan(0)
   expect(await names(fixture)).toEqual(['Expostos', 'Nobreza'])
+})
+
+test('a profile hides previews until she watches or asks for just that episode', async () => {
+  const fixture = useFixture()
+  const person = 'iara'
+  const episode = 'tt9050713'
+  const read = (reveal?: string) =>
+    fixture.ok(seasonPreviews(SHOW, 2, { person, reveal }), RECORDED)
+  const visible = (await read()).episodes[0]
+  expect(visible).toMatchObject({
+    title: 'O inverno chega',
+    synopsis: 'A vila enfrenta uma tempestade.',
+    still: 'https://image.tmdb.org/t/p/w780/winter.jpg',
+  })
+  await fixture.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const hidden = (await read()).episodes[0]
+  expect(hidden).toMatchObject({ code: 'T2E1', title: '', hidden: true })
+  expect(hidden).not.toHaveProperty('still')
+  expect(hidden).not.toHaveProperty('synopsis')
+  const opened = await read(episode)
+  expect(opened.episodes[0]).toEqual(visible)
+  expect(opened.episodes[1]).toMatchObject({ title: '', hidden: true })
+  expect((await read()).episodes[0]).toEqual(hidden)
+  await fixture.ok(markEpisodes({ person, show: SHOW, episodes: [episode] }))
+  expect((await read()).episodes[0]).toEqual(visible)
+})
+
+test('the page, player, progress and Continue watching agree on the unseen episode', async () => {
+  const f = useFixture()
+  const person = 'iara'
+  const { deviceToken } = await f.ok(
+    pairTv('casa-do-bruno'),
+    {},
+    { owner: 'bruno' },
+  )
+  const page = () => f.ok(filmPage({ id: SHOW, viewer: person }), RECORDED)
+  await f.ok(markEpisodes({ person, show: SHOW, upTo: 'tt9050712' }))
+  await f.ok(seasonPreviews(SHOW, 2), RECORDED)
+  expect((await page()).viewer?.progress?.next?.title).toBe('O inverno chega')
+  await f.ok(
+    audioProfileSet({
+      person,
+      profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers: true },
+    }),
+  )
+  const hidden = { code: 'T2E1', title: '', hidden: true }
+  const after = await page()
+  expect(after.viewer?.progress?.next).toMatchObject(hidden)
+  expect(after.seasons[1].episodes[0]).toMatchObject(hidden)
+  expect(after.seasons[0].episodes[0]).not.toHaveProperty('hidden')
+  expect((await f.ok(progress({ person }))).shows).toContainEqual(
+    expect.objectContaining({ next: expect.objectContaining(hidden) }),
+  )
+  const list = await f.ok(tvEpisodes(deviceToken, person, SHOW))
+  expect(list.episodes[2]).toMatchObject(hidden)
+  const shelf = await f.ok(tvShelves(deviceToken, person))
+  expect(
+    shelf.unfinished.find((item) => item.id === SHOW)?.episode,
+  ).toMatchObject(hidden)
+
+  for (const state of ['paused', 'left'] as const) {
+    await f.ok(setShowState({ person, show: SHOW, state }))
+    expect((await f.ok(progress({ person }))).shows).not.toContainEqual(
+      expect.objectContaining({ show: SHOW }),
+    )
+    expect((await page()).viewer?.progress?.next).toMatchObject(hidden)
+    await f.ok(setShowState({ person, show: SHOW, state: null }))
+    expect((await f.ok(progress({ person }))).shows).toContainEqual(
+      expect.objectContaining({
+        show: SHOW,
+        next: expect.objectContaining(hidden),
+      }),
+    )
+  }
 })

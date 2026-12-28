@@ -1,3 +1,5 @@
+import { shownNames } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import { Effect } from 'effect'
 import { pinSalt } from '../households/pin-salt.ts'
 import { profileApproval } from './profile-approval.ts'
@@ -28,6 +30,7 @@ import {
   type SectionItem,
 } from './Person.ts'
 import {
+  asRead,
   savePersonAndSync,
   writePerson,
   type PersonServices,
@@ -99,6 +102,12 @@ import {
   SUBTITLE_APPEARANCE_FIELDS,
   type PlaybackProfile,
 } from './audio-profile.ts'
+import {
+  checkTitleNames,
+  DEFAULT_TITLE_NAMES,
+  isDefaultNames,
+  type TitleNames,
+} from '../catalog/title-names.ts'
 
 // Idade da criança [child age] (#1116, map #1070): a Pessoa who is a child keeps the year she was born
 // (`birth_year:` in her file), set on her page by who cares for her, and the `child` Restrição turns on by itself
@@ -379,6 +388,8 @@ export interface PlaybackProfileJson {
   readonly profile: PlaybackProfile
   /** Her Avatar's id (#1951); absent while she keeps her initial. */
   readonly avatar?: string
+  /** The names of a title she chose to read (#4187); absent without a choice. */
+  readonly titleNames?: TitleNames
 }
 
 export interface PlaybackProfileInput {
@@ -404,6 +415,7 @@ export const audioProfile = (
       name: person.name,
       ...(hasPin && { protected: true }),
       profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+      ...(person.titleNames && { titleNames: person.titleNames }),
       ...(person.avatar !== undefined && { avatar: person.avatar }),
     }
   })
@@ -449,6 +461,29 @@ export const avatarSet = (
     return { ...result, new: true }
   })
 
+export const setSkipFiller = (
+  input: WrittenBy & { person: string; show: string; skip: boolean },
+) =>
+  writePerson(input, `filler ${input.person}: ${input.show}`, (maybeDb) =>
+    Effect.gen(function* () {
+      const db = yield* required(maybeDb)
+      if (!db.filler[input.show])
+        return yield* invalidUsage('série sem classificação de filler')
+      const person = yield* resolvePerson(input.person)
+      const profile = person.audioProfile ?? DEFAULT_AUDIO_PROFILE
+      const shows = new Set(profile.skipFiller)
+      if (shows.has(input.show) === input.skip) return false
+      if (input.skip) shows.add(input.show)
+      else shows.delete(input.show)
+      yield* yield* profileApproval
+      yield* savePersonAndSync(db, {
+        ...person,
+        audioProfile: { ...profile, skipFiller: [...shows] },
+      })
+      return true
+    }),
+  )
+
 /** Saves the complete audio and subtitle profile for a Pessoa (#1811). */
 export const audioProfileSet = (
   input: PlaybackProfileSetInput,
@@ -463,7 +498,8 @@ export const audioProfileSet = (
     const checked = checkPlaybackProfile(input.profile, before)
     if (typeof checked === 'string')
       return yield* engineError('invalid_usage', checked)
-    const changed = Object.keys(checked).some(
+    // A switch that is off may be in one of them only.
+    const changed = Object.keys({ ...before, ...checked }).some(
       (field) =>
         !sameValue(
           checked[field as keyof PlaybackProfile],
@@ -481,6 +517,57 @@ export const audioProfileSet = (
           yield* yield* profileApproval
           yield* savePersonAndSync(db, { ...person, audioProfile: checked })
         }),
+    )
+    return { ...result, new: true }
+  })
+
+export interface TitleNamesJson {
+  readonly person: string
+  /** The names of a title she reads; the default without a choice. */
+  readonly titleNames: TitleNames
+}
+
+/** The names of a title a Pessoa reads (#4187). */
+export const titleNames = (input: {
+  readonly person: string
+}): Effect.Effect<TitleNamesJson, EngineError, DataStore> =>
+  Effect.map(resolvePerson(input.person), (person) => ({
+    person: person.slug,
+    titleNames: person.titleNames ?? DEFAULT_TITLE_NAMES,
+  }))
+
+export interface TitleNamesSetInput extends WrittenBy {
+  readonly person: string
+  /** The main and the second name (`TitleNames`). */
+  readonly titleNames: unknown
+}
+
+/** Chooses the names of a title a Pessoa reads (#4187). The file keeps only a
+ * pair that is not the default. */
+export const titleNamesSet = (
+  input: TitleNamesSetInput,
+): Effect.Effect<
+  TitleNamesJson & { readonly new: boolean },
+  PersonWriteError,
+  PersonServices
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(input.person)
+    const names = checkTitleNames(input.titleNames)
+    if (typeof names === 'string')
+      return yield* engineError('invalid_usage', names)
+    const before = person.titleNames ?? DEFAULT_TITLE_NAMES
+    const result = { person: person.slug, titleNames: names }
+    if (before.main === names.main && before.second === names.second)
+      return { ...result, new: false }
+    yield* writePerson(input, `pessoa nomes de título ${person.slug}`, (db) =>
+      Effect.gen(function* () {
+        yield* yield* profileApproval
+        yield* savePersonAndSync(db, {
+          ...person,
+          titleNames: isDefaultNames(names) ? undefined : names,
+        })
+      }),
     )
     return { ...result, new: true }
   })
@@ -587,7 +674,7 @@ export const personVeto = (
         : ((yield* vetoOn(db, person, input.target)) ?? veto)
       return {
         person: person.slug,
-        veto: vetoJson(person.slug, kept),
+        veto: yield* asRead(db, vetoJson(person.slug, kept)),
         new: added,
       }
     }),
@@ -1007,7 +1094,7 @@ export const personEdit = (
         return {
           person: person.slug,
           kind: input.kind,
-          edited: done.json,
+          edited: yield* asRead(db, done.json),
           changed: done.changed,
         }
       }),
@@ -1032,7 +1119,7 @@ export const PREVIEW_SIZE = 10
 
 /** A film of one of the two lists. `change` is `out` on a film of `now`
  * that is not in `after`, `in` on a film of `after` not in `now`. */
-export interface LinkWeightPreviewFilm {
+export interface LinkWeightPreviewFilm extends SecondTitle {
   readonly position: number
   readonly id: string
   readonly title: string
@@ -1061,7 +1148,7 @@ const marked = (
   return films.map((f) => ({
     position: f.position,
     id: f.id,
-    title: f.title,
+    ...shownNames(f),
     year: f.year,
     change: ids.has(f.id) ? null : change,
   }))
@@ -1277,7 +1364,11 @@ export const personRemove = (
             ...person,
             vetoes: person.vetoes.filter((v) => !same(v.target, vetoed)),
           })
-          return { person: person.slug, kind, removed: first.json }
+          return {
+            person: person.slug,
+            kind,
+            removed: yield* asRead(db, first.json),
+          }
         }
         if (found.length > 1)
           return yield* engineError(
@@ -1288,6 +1379,10 @@ export const personRemove = (
         if (first.from === 'feedback')
           yield* dropComment(first.db, first.session, person.slug)
         else yield* savePersonAndSync(db, yield* first.remove)
-        return { person: person.slug, kind, removed: first.json }
+        return {
+          person: person.slug,
+          kind,
+          removed: yield* asRead(db, first.json),
+        }
       }),
   )

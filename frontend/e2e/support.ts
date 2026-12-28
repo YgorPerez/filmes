@@ -64,6 +64,17 @@ export function inventFacets(film: string) {
   db.close()
 }
 
+/** Gives title `film` the English and the original name it lacks (#4187). */
+export function inventNames(film: string, english: string, original: string) {
+  const db = new DatabaseSync(join(engineRoot(), 'filmes.sqlite'), {
+    timeout: BUSY_TIMEOUT_MS,
+  })
+  db.prepare(
+    'UPDATE filmes SET titulo_br = titulo, titulo_en = ?, titulo_original = ? WHERE id = ?',
+  ).run(english, original, film)
+  db.close()
+}
+
 /** This browser's login made more than five minutes ago: the next thing
  * that needs a recent one asks for Google (#3203). Only hers: the file's
  * other tests share the server. */

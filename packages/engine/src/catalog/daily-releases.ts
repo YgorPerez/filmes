@@ -1,6 +1,8 @@
 import { Clock, Effect, Layer } from 'effect'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import { Environment } from '../runtime/EngineError.ts'
+import { addDays } from '../compat/days.ts'
+import { broadcasts } from '../sources/simkl-calendar.ts'
 import { Run } from '../runtime/Run.ts'
 import { refreshAddedEpisodes } from './added-episodes.ts'
 import { refreshAgeRatings } from './additions.ts'
@@ -32,6 +34,11 @@ export const refreshReleases = Effect.gen(function* () {
 
 const readAll = Effect.gen(function* () {
   const listed = yield* refreshReleases
+  // Progress can see upcoming broadcasts before anyone opens the calendar.
+  const { today } = yield* Run
+  yield* broadcasts(addDays(today, -1), addDays(today, 33)).pipe(
+    Effect.provide(Run.layer, { local: true }),
+  )
   const rated = yield* refreshAgeRatings
   return (yield* refreshAddedEpisodes()) && listed && rated
 }).pipe(

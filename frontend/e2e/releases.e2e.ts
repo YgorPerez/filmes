@@ -401,3 +401,102 @@ test('a visitor reads an added film without signing in', async ({ page }) => {
     page.getByRole('link', { name: 'Entrar', exact: true }).first(),
   ).toBeVisible()
 })
+
+test(
+  'the public week and anime season keep their dates and kinds',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await page.goto('/lancamentos')
+    const week = page.getByRole('link', { name: 'Semana', exact: true })
+    await reactHydrated(week)
+    await expect(page.locator('#intro')).toBeHidden()
+    await snap(page, info, 'lista')
+    await week.press('Enter')
+    const show = page.getByRole('link', {
+      name: /Luzes do Porto.*Episódio 2.*Horário a confirmar/,
+    })
+    await expect(show).toHaveAttribute('href', '/serie/tt9408201?temporada=1')
+    await expect(page.getByText('Acompanho')).toHaveCount(0)
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Visualização de lançamentos' })
+        .locator('[aria-current=page]'),
+    ).toHaveText('Semana')
+    await snap(page, info, 'semana')
+    const calendar = page.getByRole('region', {
+      name: 'Calendário de episódios',
+    })
+    await calendar.getByRole('link', { name: 'Anime', exact: true }).click()
+    await expect(page.getByText('Nenhum episódio nesta semana.')).toBeVisible()
+    await page.getByRole('link', { name: 'Próxima semana' }).click()
+    await expect(page).toHaveURL(/vista=semana&data=2026-11-23&tipo=anime/)
+    await page.reload()
+    await expect(
+      calendar.getByRole('link', { name: 'Anime', exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('link', { name: 'Temporada', exact: true }).click()
+    await expect(page.getByText('Nenhum anime nesta temporada.')).toBeVisible()
+    await page.getByRole('link', { name: 'Próxima temporada' }).click()
+    await expect(page).toHaveURL(/vista=temporada&data=2027-01-01&tipo=anime/)
+    await expect(
+      page.getByRole('heading', { name: 'Inverno de 2027' }),
+    ).toBeVisible()
+    expect(
+      await page
+        .locator('body')
+        .evaluate((el) => el.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    await snap(page, info, 'temporada')
+  },
+)
+
+test('the personal week lets the viewer opt into all shows', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/lancamentos?vista=semana&data=2026-11-16')
+  const scope = page.getByRole('navigation', { name: 'Acompanhamento' })
+  await expect(scope.getByRole('link', { name: 'Acompanho' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await snap(page, info, 'acompanhando')
+  await scope.getByRole('link', { name: 'Todas' }).press('Enter')
+  await expect(page).toHaveURL(/todas=sim/)
+  await expect(scope.locator('[aria-current=page]')).toHaveText('Todas')
+  await page
+    .getByRole('link', { name: /Luzes do Porto.*Episódio 2/ })
+    .press('Enter')
+  const sheet = page.getByRole('dialog', { name: 'Série' })
+  await expect(sheet.getByRole('button', { name: 'Minha lista' })).toBeVisible()
+  await expect(
+    sheet.getByRole('link', { name: 'Abrir página' }),
+  ).toHaveAttribute('href', '/serie/tt9408201?temporada=1')
+  await snap(page, info, 'serie')
+})
+
+test('removing a list-only show in the sheet updates Acompanho in place', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Mila', 'mila@example.org')
+  await loginAs(page, 'mila@example.org')
+  await page.goto('/lancamentos?vista=semana&data=2026-11-16&todas=sim')
+  const show = page.getByRole('link', { name: /Luzes do Porto.*Episódio 2/ })
+  const sheet = page.getByRole('dialog', { name: 'Série' })
+  const list = sheet.getByRole('button', { name: 'Minha lista' })
+  await show.click()
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Acompanho', exact: true }).click()
+  await expect(page).not.toHaveURL(/todas=sim/)
+  const start = await page.evaluate(() => performance.timeOrigin)
+  await show.click()
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Nenhum episódio nesta semana.')).toBeVisible()
+  await expect(show).toHaveCount(0)
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start)
+})

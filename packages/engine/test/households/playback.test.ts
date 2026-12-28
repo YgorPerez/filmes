@@ -39,6 +39,8 @@ import {
   originalLanguages,
   tvSearch,
   dismissPlayback,
+  episodeHistory,
+  titleNamesSet,
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
 import { loveHelena } from '../recommendation/support.ts'
@@ -444,6 +446,32 @@ test('Finder TV: a series in Continuar has the picture of her Episódio once its
     scene: 'https://image.tmdb.org/t/p/w780/winter.jpg',
     episode: { code: 'T2E1' },
   })
+  // Nobody sees an episode's picture or name while one of them hides
+  // spoilers and has not seen it (#4224).
+  const hide = (person: string, hideSpoilers: boolean) =>
+    f.ok(
+      audioProfileSet({
+        person,
+        profile: { ...DEFAULT_AUDIO_PROFILE, hideSpoilers },
+      }),
+    )
+  const together = async () =>
+    (
+      await f.ok(tvShelves(token, 'iara', undefined, ['iara', 'bruno']), tmdb)
+    ).unfinished.find((title) => title.id === VILA)
+  for (const [person, card] of [
+    ['iara', resumed],
+    ['bruno', together],
+  ] as const) {
+    await hide(person, true)
+    expect(await card()).toMatchObject({
+      backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+      episode: { code: 'T2E1', title: '', hidden: true },
+    })
+    expect(await card()).not.toHaveProperty('scene')
+    await hide(person, false)
+    expect(await card()).toHaveProperty('scene')
+  }
   // The second has no picture: the title's stays, not the first one's.
   await stopAt('tt9050714', 2, 1)
   const second = await resumed()
@@ -484,6 +512,58 @@ test("Finder TV: a film's logo comes with its wide image, and a database from be
     backdrop: kept.backdrop,
     logo,
   })
+})
+
+test('a logo gives way to the typed title when the main name she chose is another (#4183)', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  await f.ok(tvPosition(token, ['iara'], film, 1000, [0], '', 'iara'))
+  const logo = 'https://image.test/logo.png'
+  const extras = {
+    cast: [],
+    certificationBr: null,
+    backdrop: 'https://image.test/wide.jpg',
+    logo,
+    alternativeTitlesBr: [],
+  }
+  const write = (original: string) => {
+    using db = new DatabaseSync(f.database)
+    db.prepare(
+      'INSERT OR REPLACE INTO tmdb_extras (filme_id, json) VALUES (?, ?)',
+    ).run(film, JSON.stringify(extras))
+    db.prepare(
+      'UPDATE filmes SET titulo_br = ?, titulo_original = ? WHERE id = ?',
+    ).run('Ataque dos Titãs', original, film)
+  }
+  const logos = async () => {
+    const { unfinished } = await f.ok(
+      tvShelves(token, 'iara'),
+      {},
+      { reader: 'iara' },
+    )
+    const page = await f.ok(
+      filmPage({ id: film, viewer: 'iara' }),
+      {},
+      { owner: 'iara' },
+    )
+    return [
+      unfinished.find((title) => title.id === film)?.logo,
+      page.details.logo,
+    ]
+  }
+  write('Shingeki no Kyojin')
+  expect(await logos()).toEqual([logo, logo])
+  await f.ok(
+    titleNamesSet({
+      person: 'iara',
+      titleNames: { main: 'original', second: 'automatic' },
+    }),
+    {},
+    { owner: 'iara' },
+  )
+  expect(await logos()).toEqual([undefined, null])
+  // A title whose original name is the Brazilian one still says it.
+  write('Ataque dos titas')
+  expect(await logos()).toEqual([logo, logo])
 })
 
 test("the web home's Continuar assistindo is the TV's: the same titles, with the length she played, Remover and her series", async () => {
@@ -683,6 +763,27 @@ playback_positions:
   // Removed from Continuar assistindo, the series forgets them all.
   await f.ok(dismissPlayback(token, 'iara', VILA))
   expect(await play(target)).toMatchObject({ position: 0 })
+})
+
+test('a file far shorter than the title ends without marking the episode watched (#5130)', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const done = {
+    episode: 'tt9050711',
+    season: 1,
+    number: 1,
+    completed: true,
+  }
+  const end = (length: number, revision: number) =>
+    f.ok(tvPosition(token, ['iara'], VILA, 0, [revision], done, 'iara', length))
+  const watched = async () =>
+    (await f.ok(episodeHistory('iara')))
+      .filter(({ show }) => show === VILA)
+      .flatMap(({ seasons }) => seasons.flatMap((one) => one.episodes)).length
+  const before = await watched()
+  expect(await end(60_000, 0)).toMatchObject({ position: 0, revisions: [1] })
+  expect(await watched()).toBe(before)
+  await end(2_700_000, 1)
+  expect(await watched()).toBe(before + 1)
 })
 
 const day = '2026-10-01'

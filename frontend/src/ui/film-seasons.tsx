@@ -1,6 +1,6 @@
 import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
-import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
-import { showActionSubmit } from '#/content/gallery'
+import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { episodeCommentTarget } from '@filmes/finder/social-views'
 import { CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
@@ -17,7 +17,10 @@ import {
   MARK_WORDS,
 } from '@filmes/finder/episode-marks'
 import { MarkAction, type MarkPlace } from './episode-menu'
+import { useEpisodeSubmit } from './episode-submit'
+import { ShowParts } from './show-parts'
 import { type Preview, useSeason } from './season-previews'
+import { absoluteText } from '@filmes/finder/show-parts'
 import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
@@ -88,6 +91,7 @@ function Where({
 }
 
 function Place({
+  caughtUp,
   last,
   next,
   nextTitle,
@@ -98,6 +102,8 @@ function Place({
 }) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+  if (caughtUp && next === null)
+    return <p className="text-title-s">Você está em dia até {last}.</p>
   if (next === null)
     return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
@@ -110,27 +116,6 @@ function Place({
       </p>
     </div>
   )
-}
-
-function useEpisodeSubmit(onSaved: () => void) {
-  const requestId = useRef<string | null>(null)
-  const [saved, setSaved] = useState<string>()
-
-  const submit = async (address: string, form: FormData) => {
-    if (!requestId.current) requestId.current = crypto.randomUUID()
-    form.set('operacao', requestId.current)
-    const result = await showActionSubmit(address, form)
-    if (
-      'to' in result &&
-      typeof result.to === 'string' &&
-      result.to.includes('resultado=marcado')
-    ) {
-      setSaved(result.to)
-      onSaved()
-    }
-    return result
-  }
-  return { saved, submit }
 }
 
 type Marking = {
@@ -222,6 +207,7 @@ function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
+    absolute: absoluteText(episode.absolute, page.seasons.length),
     fraction: interrupted ? page.viewer?.playbackFraction : undefined,
   }
 }
@@ -306,6 +292,15 @@ function PageEpisodeCard({
   return (
     <EpisodeCard
       item={preview}
+      comments={
+        page.viewer?.episodeComments
+          ? {
+              target: episodeCommentTarget(page.id, episode),
+              viewer: page.viewer.person,
+              back: '/serie/' + page.id,
+            }
+          : undefined
+      }
       settled={settled}
       art={page.details.backdrop ?? page.poster}
       show={page.title}
@@ -444,6 +439,18 @@ export function ShowSeasons({
       ) : (
         <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
+          {/* Only an anime has them, and a visitor's are never read. */}
+          {page.anime && page.viewer && (
+            <ShowParts
+              show={page.id}
+              seasons={page.seasons.length}
+              person={page.viewer.person}
+              viewerName={viewerProgress?.name}
+              watched={watched}
+              done={done?.kind === 'marked' ? done : undefined}
+              go={browse.goTo}
+            />
+          )}
         </Where>
       )}
       {browse.seasons[0]?.episodes.length === 0 && (

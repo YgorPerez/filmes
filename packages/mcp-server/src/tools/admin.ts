@@ -210,7 +210,7 @@ export const importTool = defineTool({
     'Export: cada filme do Catálogo vira Nota e Já visto, a nota de 1 a 10 lida na Escala dela; ou o da Watchlist ' +
     'dela, cujos filmes vão para a watchlist, e a Watchlist mais recente substitui a anterior), o backup do Simkl dela ' +
     '(`simklJson`, o texto do SimklBackup.json: filmes e filmes de anime com nota viram Notas, os completed sem nota ' +
-    'Já vistos e os plantowatch a watchlist; séries ficam de fora), o backup do TV Time ' +
+    'Já vistos e os plantowatch a watchlist. Para séries e animes entram Episódios, Notas, estados e datas), o backup do TV Time ' +
     'dela pelo TV Time Liberator (`tvtimeJson`, o texto do movies.json de dentro do tv-time-export.zip; cada filme ' +
     'assistido vira Já visto, a nota vira Nota, e o que ela queria ver vai para a watchlist), o histórico da Netflix ' +
     'dela (`netflixCsv`, o texto do NetflixViewingHistory.csv que o perfil baixa em Conta > Atividade de visualização: ' +
@@ -223,7 +223,7 @@ export const importTool = defineTool({
     '(Importar), não por aqui: o do TV Time traz as credenciais da conta; o CSV do IMDb, o backup do Simkl e o ' +
     'movies.json do Liberator sobem pelos dois. Devolve o relatório: no RSS, a resolução (filmes resolvidos por caminho, descartados, `queue` ' +
     'com os que esperam o Dono em import_queue, Fatos novos); no CSV do IMDb, os Fatos novos e `outsideCatalog` (títulos ' +
-    'que o Catálogo não tem, como séries); no backup do Simkl, os Fatos novos, `resolved` e `unresolved` (filmes que ' +
+    'que o Catálogo não tem, como séries); no backup do Simkl, novas séries (`shows`), novos Episódios (`episodes`), `resolved` e `unresolved` (filmes que ' +
     'nem o ID do IMDb nem o do TMDB acharam no Catálogo); no TV Time, os Fatos novos, `queue` ' +
     '(filme sem ID do IMDb, para import_queue) e `outsideCatalog`; na Netflix, os Fatos novos, `series` e `queue`; com remove, o import tirado e os Fatos que saíram. Usuário ou arquivo errado ' +
     'é erro com código.',

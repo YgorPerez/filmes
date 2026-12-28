@@ -1,5 +1,6 @@
-// What the anime release (#4182) writes, read by this version after a rollback (#5081). `tests/fixture/anime-release/` is
-// what that release's own code wrote over the fixture: Teo's five services, his marks and settings, Vera's ordinary
+// The forms the anime release (#4182) stores, which a site rolled back to the version before it reads too (#5081): a
+// change of one of them breaks that rollback. `tests/fixture/anime-release/` is what the release's own code wrote over the
+// fixture: Teo's five services, his marks and settings, Vera's ordinary
 // Trakt sync and her imports, and a comment on an episode.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -9,7 +10,7 @@ import {
   audioProfile,
   audioProfileSet,
   commentEdit,
-  episodeHistory,
+  filmPage,
   markEpisodes,
   markHouseholdEpisodes,
   progress,
@@ -46,12 +47,10 @@ const load = async (fixture: Fixture) => {
       .read(TEO)
       .split('\n')
       .find((one) => one.includes(`(${episode})`))
-  /** What counts as watched for her: her history on the page. */
+  /** What counts as watched for her; her history lists what she only rated too. */
   const watched = async (person = 'teo') =>
-    (await fixture.ok(episodeHistory(person)))
-      .filter(({ show }) => show === SHOW)
-      .flatMap(({ seasons }) => seasons.flatMap(({ episodes }) => episodes))
-      .map(({ episode }) => episode)
+    (await fixture.ok(filmPage({ id: SHOW, viewer: person }))).viewer?.progress
+      ?.watched ?? []
   const same = (except: readonly string[] = []) => {
     for (const [path, body] of written)
       if (!except.includes(path))
@@ -65,12 +64,7 @@ test('every document of the release loads and no reload or rebuild changes one',
   await fixture.ok(rebuild)
   same()
   // T1E1 and T2E2 have a Nota and no watch.
-  expect(await watched()).toEqual([
-    'tt9050716',
-    'tt9050712',
-    'tt9050713',
-    'tt9050715',
-  ])
+  expect(await watched()).toEqual(['tt9050712', 'tt9050713', 'tt9050715'])
   expect(await watched('vera')).toEqual(['tt9050711'])
   const { shows } = await fixture.ok(progress({ person: 'vera' }))
   expect(shows.find(({ show }) => show === SHOW)?.next.code).toBe('T1E2')
@@ -173,7 +167,7 @@ test('Trakt is sent the owed Nota of an episode she only rated, never a watch', 
   expect(fixture.docs.exists(due)).toBe(false)
 })
 
-test('a line of today stays one that an older version reads', async () => {
+test('a Nota given on a plain line says its day, in a form the version before reads', async () => {
   const fixture = useFixture()
   const mark = (rating?: number) =>
     fixture.ok(
@@ -190,21 +184,23 @@ test('a line of today stays one that an older version reads', async () => {
     .read('episodes/bruno.md')
     .split('\n')
     .filter((one) => one.includes('(tt9050713)'))
-  expect(line).toMatch(/\(tt9050713\)( · sem data)? · nota 9$/u)
+  expect(line).toMatch(
+    /\(tt9050713\) · sem data · nota 9 · avaliado em 2026-11-20$/u,
+  )
 })
 
-test('a Trakt sync over the release’s files changes no episode', async () => {
+test('a Trakt that lost what its last read had changes no document', async () => {
   const trakt = useTrakt({
     'history/movies': plays(1),
-    'ratings/episodes': [],
   })
   const { watched, same } = await load(trakt.fixture)
   const before = await watched()
   const { done } = await trakt.read()
-  expect(done).toMatchObject({ exitCode: 0 })
-  same(['people/teo.md'])
+  expect(done).toMatchObject({
+    output: { error: { reason: 'trakt_stopped' } },
+  })
+  same()
   expect(await watched()).toEqual(before)
-  expect(trakt.fixture.docs.read('people/teo.md')).toContain('title_names:')
 })
 
 test('what she chose in the release outlives a save here', async () => {
@@ -228,7 +224,7 @@ test('what she chose in the release outlives a save here', async () => {
     expect(person).toContain(kept)
 })
 
-test('a browser keeps its time zone and its refusal of the new Aviso', async () => {
+test('a browser keeps its time zone and its refusal of the episode Aviso', async () => {
   const { fixture } = await load(useFixture())
   const [browser] = await fixture.ok(pushSubscriptions('teo'))
   const entry = () => {
@@ -257,6 +253,15 @@ test('a browser keeps its time zone and its refusal of the new Aviso', async () 
     setPushKinds('teo', browser!.endpoint, browser!.kinds as string[]),
   )
   expect(entry()?.kinds).not.toContain('episode')
+})
+
+test('a page that renews without a time zone leaves the one kept', async () => {
+  const { fixture } = await load(useFixture())
+  const [browser] = await fixture.ok(pushSubscriptions('teo'))
+  const { endpoint, keys, device, timeZone } = browser!
+  await fixture.ok(subscribePush('teo', { endpoint, keys, device }))
+  const [after] = await fixture.ok(pushSubscriptions('teo'))
+  expect(after?.timeZone).toBe(timeZone)
 })
 
 test('an edited comment on an episode keeps its spoiler mark', async () => {

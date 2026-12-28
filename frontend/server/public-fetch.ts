@@ -21,6 +21,8 @@ type Kind =
   | 'status'
   /** An error page. */
   | 'page'
+  /** A video that an addon lists in place of the title's. */
+  | 'notice'
   /** The file is there, and this device does not play it. */
   | 'unplayable'
 
