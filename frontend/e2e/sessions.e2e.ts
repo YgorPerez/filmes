@@ -18,6 +18,7 @@ import {
   sessionTonight,
   sessionJoinCode,
   castVotes,
+  castVotesNow,
   listSessions,
   personVeto,
   recommend,
@@ -1799,6 +1800,79 @@ test('a Presente votes card by card and her no swaps the film', async ({
       await expectSwapped(page, [first, second, third])
     },
   )
+})
+
+// The film her saved não brings can be dealt ahead of the ones she answered
+// (#4995): here the Dono's sim puts it first. A third Presente, who never
+// votes, keeps that sim from being a match.
+test('a reload after a saved no keeps every Voto on its own title', async ({
+  page,
+  browser,
+}, info) => {
+  const { person: dono, email } = await ownOwner('Dona')
+  const { person } = await guestOf(info, dono)
+  const opened = await engineRun((engine) =>
+    engine.run(
+      recommendSession({ attendees: [dono, person, 'teo'], count: 4 }),
+      { owner: dono },
+    ),
+  )
+  const session = opened.session.id
+  const dealt = opened.films.map((film) => film.id)
+  const [first, , third] = opened.films.map((film) => deckTitle(film.title))
+  await loginAs(page, email)
+  await page.goto(`/sessoes/${session}`)
+  const href = await sessionLinkFor(page, person)
+  await asParticipant(browser, href, async (participant) => {
+    const place = (at: number) =>
+      participant.getByText(`Título ${at} de 4`, { exact: true })
+    const card = (name?: string) =>
+      participant.getByRole('heading', { name, exact: true })
+    const press = (name: string) =>
+      participant.getByRole('button', { name, exact: true }).click()
+    await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
+    await firstYes(participant, 4)
+    await press('Não')
+    await expect(place(3)).toBeVisible()
+    await press('Quero')
+    await expect(place(4)).toBeVisible()
+
+    const newcomer = async () =>
+      (
+        await engineRun((engine) => engine.run(billboardModel({ session })))
+      ).films.find((film) => !dealt.includes(film.id))
+    await expect.poll(newcomer).toBeDefined()
+    const came = (await newcomer())!
+    await engineRun((engine) =>
+      engine.run(
+        castVotesNow({
+          session,
+          person: dono,
+          votes: [{ film: came.id, vote: 'yes' }],
+        }),
+      ),
+    )
+
+    // Her two sins stay answered and the newcomer is the card up; a second
+    // reload finds them too, as the first did not shorten the draft.
+    for (const _ of [1, 2]) {
+      await participant.reload()
+      await expect(place(3)).toBeVisible()
+      await expect(card(deckTitle(came.title))).toBeVisible()
+    }
+    await press('Desfazer')
+    await expect(card(third)).toBeVisible()
+    await press('Desfazer')
+    await expect(card(first)).toBeVisible()
+    for (const at of [2, 3, 4]) {
+      await press('Topo')
+      await expect(place(at)).toBeVisible()
+    }
+    await press('Topo')
+    await expect(participant.getByText(/^4 sins/u)).toBeVisible()
+    await press('Enviar votos')
+    await expect(notice(participant)).toHaveText('Pronto, seus votos contaram.')
+  })
 })
 
 // The trailer in place (#636): on the Session link, the film sheet plays
