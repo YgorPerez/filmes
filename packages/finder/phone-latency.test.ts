@@ -270,7 +270,7 @@ void test('a cold launch stops the app first and a warm one leaves it for the ho
   for (const lines of [cold, warm])
     assert.equal(
       lines[launch(lines) + 1],
-      'exec am start -W -n app.id/.MainActivity',
+      'exec am start -W -n app.id/cloud.temestudo.finder.MainActivity',
     )
 })
 
@@ -286,9 +286,9 @@ void test('the first command is a tap on Explorar, then the tabs in turn', () =>
   // Each tap goes down and up 50 ms later on the tab's centre.
   const first = lines.indexOf('mark trial 1 first explore')
   assert.deepEqual(lines.slice(first + 1, first + 4), [
-    'down 324 2290',
+    'down 324 2250',
     'wait 50',
-    'up 324 2290',
+    'up 324 2250',
   ])
   // Flings for the frame cost close the route.
   assert.ok(trials.some((line) => line.includes(' fling ')))

@@ -9,6 +9,15 @@
 //   node packages/finder/phone-latency-run.ts report <folder>...
 //   node packages/finder/phone-latency-run.ts plan <script>
 //
+// Any other screen (#4418), with a route of phone-routes.ts. A rehearsal
+// walks the route once, slowly, and keeps where each target is; the runs then
+// touch those places:
+//
+//   node packages/finder/phone-latency-run.ts screen-rehearse <flow> <folder>
+//   node packages/finder/phone-latency-run.ts screen-record <flow> <folder> <rehearsal folder> [--no-video] [--reduced-motion]
+//   node packages/finder/phone-latency-run.ts screen-analyze <folder>
+//   node packages/finder/phone-latency-run.ts screen-report <folder>...
+//
 // Before `record`, sign in and leave the app on Início. The folder keeps the
 // video, which shows private titles: keep it on this machine, outside the
 // repository.
@@ -23,6 +32,7 @@ import {
   readSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -50,7 +60,22 @@ import {
   matchPresents,
   readRun,
   summarize,
+  SAME,
 } from './tv-latency.ts'
+import { PHONE_ROUTES } from './phone-routes.ts'
+import {
+  caretBox,
+  findOnScreen,
+  isPoint,
+  judgePhone,
+  phoneScreenPlan,
+  SQUARE,
+  squareDistance,
+  TABS_TOP,
+  type Act,
+  type PhoneLook,
+  type Point,
+} from './phone-screen.ts'
 
 const serial = option('--serial') ?? 'GMWWRKHMBIWGC6JF'
 const app = option('--package') ?? 'cloud.temestudo.finder'
@@ -203,6 +228,25 @@ function buildPresser() {
   }
 }
 
+/** The battery, the temperature, the Wi-Fi's signal, never its name, and
+ * whether a VPN such as Tailscale carries the app's requests. */
+function condition() {
+  const shell = (command: string) => adb('shell', command).trim()
+  return {
+    battery: shell(
+      'dumpsys battery | grep -E "^ *(AC powered|USB powered|level|temperature):"',
+    ).replace(/\s+/g, ' '),
+    thermal: shell('dumpsys thermalservice | grep -m1 "Thermal Status"'),
+    vpn:
+      shell('ls /sys/class/net | grep -c "^tun[0-9]*$"; true') === '0'
+        ? 'off'
+        : 'on',
+    wifi: shell(
+      'dumpsys wifi | grep -m1 -oE "RSSI: -?[0-9]+, Link speed: [0-9]+Mbps"',
+    ),
+  }
+}
+
 /** What identifies the build, the device and the screen mode of a run. */
 function setup() {
   const shell = (command: string) => adb('shell', command).trim()
@@ -227,23 +271,25 @@ function setup() {
     network: shell(
       'dumpsys connectivity | grep -m1 -o "NetworkAgentInfo{[^ ]* [^ ]*"',
     ),
+    ...condition(),
   }
 }
 
+/** Runs a script of the toucher's under the recorder. */
 async function record(
   folder: string,
-  launch: 'cold' | 'warm',
+  script: string,
   video: boolean,
-  profile: Profile,
+  about: Record<string, unknown>,
 ) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
   const plan = join(folder, 'plan.txt')
-  writeFileSync(plan, phonePlan(app, launch, profile))
+  writeFileSync(plan, script)
   adb('push', plan, `${DEVICE}/phoneplan.txt`)
   writeFileSync(
     join(folder, 'setup.json'),
-    JSON.stringify({ ...setup(), launch, video, profile }, null, 2),
+    JSON.stringify({ ...setup(), video, ...about }, null, 2),
   )
   let recorder: ReturnType<typeof spawn> | undefined
   if (video) {
@@ -274,9 +320,128 @@ async function record(
   }
 }
 
+const recordLaunch = (
+  folder: string,
+  launch: 'cold' | 'warm',
+  video: boolean,
+  profile: Profile,
+) => record(folder, phonePlan(app, launch, profile), video, { launch, profile })
+
+function routeOf(flow: string) {
+  const route = PHONE_ROUTES[flow]
+  if (!route)
+    throw new Error(`no route ${flow}: ${Object.keys(PHONE_ROUTES).join(', ')}`)
+  return route
+}
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** Walks a route once with `input`, reading the screen before each target,
+ * and writes where they were (`points.json`, places alone). A screen without
+ * the target stays in the folder: it shows private titles. */
+async function rehearse(flow: string, folder: string) {
+  mkdirSync(folder, { recursive: true })
+  const points: Point[] = []
+  const tabs = new Map<string, Point>()
+  const place = async (target: Extract<Act, { tap: unknown }>['tap']) => {
+    if (isPoint(target)) return target
+    // The tabs stay where they are.
+    const name = JSON.stringify(target)
+    const kept = tabs.get(name)
+    if (kept) {
+      points.push(kept)
+      return kept
+    }
+    for (let attempt = 0; ; attempt++) {
+      adb('shell', `uiautomator dump ${DEVICE}/phone.xml >/dev/null`)
+      const dump = adb('exec-out', `cat ${DEVICE}/phone.xml`)
+      const point = findOnScreen(dump, target)
+      if (point) {
+        if ('words' in target && point.y > TABS_TOP) tabs.set(name, point)
+        points.push(point)
+        return point
+      }
+      if (attempt === 2) {
+        writeFileSync(join(folder, 'missing.xml'), dump)
+        throw new Error(
+          `target ${points.length} of ${flow} is not on the screen: ${JSON.stringify(target)}`,
+        )
+      }
+      await pause(1500)
+    }
+  }
+  for (const step of routeOf(flow).steps(app)) {
+    if ('shell' in step) adb('shell', step.shell)
+    else {
+      // Found before the first is touched: a burst's targets share a screen.
+      const burst = 'kind' in step && step.do.length > 1
+      const acts: (() => void)[] = []
+      for (const act of step.do) {
+        let input: string
+        if ('key' in act) input = `keyevent ${act.key}`
+        else if ('tap' in act) {
+          const { x, y } = await place(act.tap)
+          input = `tap ${x} ${y}`
+        } else {
+          const { x, y } = await place(act.drag)
+          const [dx, dy] = act.by
+          // At rest the toucher holds the finger; a slow swipe ends alike.
+          input = `swipe ${x} ${y} ${x + dx} ${y + dy} ${act.rest ? 1500 : act.ms}`
+        }
+        const run = () => void adb('shell', `input ${input}`)
+        if (burst) acts.push(run)
+        else run()
+      }
+      for (const run of acts) run()
+    }
+    await pause('kind' in step ? (step.window ?? 1500) : (step.pause ?? 1200))
+  }
+  adb('shell', `rm -f ${DEVICE}/phone.xml`)
+  writeFileSync(join(folder, 'points.json'), JSON.stringify(points))
+}
+
+/** React Native reads "reduce motion" from this scale. */
+const MOTION = 'transition_animation_scale'
+
+async function recordScreen(
+  flow: string,
+  folder: string,
+  rehearsal: string,
+  video: boolean,
+  reducedMotion: boolean,
+) {
+  const { steps, activity } = routeOf(flow)
+  const points = JSON.parse(
+    readFileSync(join(rehearsal, 'points.json'), 'utf8'),
+  ) as Point[]
+  const script = phoneScreenPlan(steps(app), points, app, activity)
+  const before = adb('shell', `settings get global ${MOTION}`).trim()
+  if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
+  try {
+    await record(folder, script, video, { flow, reducedMotion })
+  } finally {
+    if (reducedMotion)
+      adb(
+        'shell',
+        before === 'null'
+          ? `settings delete global ${MOTION}`
+          : `settings put global ${MOTION} ${before}`,
+      )
+  }
+  writeFileSync(
+    join(folder, 'after.json'),
+    JSON.stringify(condition(), null, 2),
+  )
+}
+
 /** The video's frames as raw gray bytes, cropped to `crop` (ffmpeg's
- * w:h:x:y). */
-function grayFrames(video: string, crop: string, out: string) {
+ * w:h:x:y), or through another `filter`. */
+function grayFrames(
+  video: string,
+  crop: string,
+  out: string,
+  filter = `crop=${crop}`,
+) {
   const file = openSync(out, 'w')
   try {
     const done = spawnSync(
@@ -291,7 +456,7 @@ function grayFrames(video: string, crop: string, out: string) {
         '-enc_time_base',
         '1',
         '-vf',
-        `setpts=N/TB,crop=${crop},format=gray`,
+        `setpts=N/TB,${filter},format=gray`,
         '-f',
         'rawvideo',
         '-',
@@ -302,6 +467,51 @@ function grayFrames(video: string, crop: string, out: string) {
   } finally {
     closeSync(file)
   }
+}
+
+/** When each frame of the video was composed, from the recorder's overlay. */
+function videoTimes(
+  folder: string,
+  clock: ReturnType<typeof readRun>['clocks'][number] | undefined,
+) {
+  if (!clock) throw new Error('the run has no clock')
+  const video = join(folder, 'screen.mp4')
+  const pts = execFileSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v',
+      '-show_entries',
+      'frame=pts_time',
+      '-of',
+      'csv=p=0',
+      video,
+    ],
+    { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 },
+  )
+    .trim()
+    .split('\n')
+    .map((each) => Number(each) * 1000)
+  const overlayFile = join(folder, 'overlay.gray')
+  grayFrames(
+    video,
+    `${OVERLAY_CROP.width}:${OVERLAY_CROP.height}:0:0`,
+    overlayFile,
+  )
+  const overlays = readFileSync(overlayFile)
+  rmSync(overlayFile)
+  const strip = OVERLAY_CROP.width * OVERLAY_CROP.height
+  const placed = frameTimes(
+    pts.map((each, at) => ({
+      pts: each / 1000,
+      overlay: phoneOverlay(overlays.subarray(at * strip, (at + 1) * strip)),
+    })),
+    clock,
+  )
+  if (!placed) throw new Error('no overlay could be read')
+  return { pts, placed }
 }
 
 function analyze(folder: string) {
@@ -366,24 +576,7 @@ function analyze(folder: string) {
   /** App presentations in the trials, and how many no recorded frame showed. */
   const missed = { presents: 0, unmatched: 0 }
   if (existsSync(video)) {
-    const pts = execFileSync(
-      'ffprobe',
-      [
-        '-v',
-        'error',
-        '-select_streams',
-        'v',
-        '-show_entries',
-        'frame=pts_time',
-        '-of',
-        'csv=p=0',
-        video,
-      ],
-      { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 },
-    )
-      .trim()
-      .split('\n')
-      .map((each) => Number(each) * 1000)
+    const { pts, placed } = videoTimes(folder, run.clocks[0])
     const grayFile = join(folder, 'frames.gray')
     grayFrames(
       video,
@@ -398,25 +591,6 @@ function analyze(folder: string) {
       return bytes
     }
     const app: Region = REGIONS.app
-    const overlayFile = join(folder, 'overlay.gray')
-    grayFrames(
-      video,
-      `${OVERLAY_CROP.width}:${OVERLAY_CROP.height}:0:0`,
-      overlayFile,
-    )
-    const overlays = readFileSync(overlayFile)
-    rmSync(overlayFile)
-    const strip = OVERLAY_CROP.width * OVERLAY_CROP.height
-    const clock = run.clocks[0]
-    if (!clock) throw new Error('the run has no clock')
-    const placed = frameTimes(
-      pts.map((each, at) => ({
-        pts: each / 1000,
-        overlay: phoneOverlay(overlays.subarray(at * strip, (at + 1) * strip)),
-      })),
-      clock,
-    )
-    if (!placed) throw new Error('no overlay could be read')
     alignment = { read: placed.read, frames: pts.length, spread: placed.spread }
     const times = placed.times
     const presents = matchPresents(times, run.presents)
@@ -651,20 +825,338 @@ function report(folders: string[]) {
   return lines.join('\n')
 }
 
+/** Each trial of a `screen-record` run, judged by phone-screen.ts. */
+function analyzeScreen(folder: string) {
+  const text = readFileSync(join(folder, 'run.txt'), 'utf8')
+  const run = readRun(text)
+  const threads = readThreads(text)
+  const stats = readFrameStats(text)
+  const setup = JSON.parse(
+    readFileSync(join(folder, 'setup.json'), 'utf8'),
+  ) as { flow: string; video: boolean; reducedMotion: boolean }
+  const inputs = [
+    ...readTouches(text)
+      .filter((each) => each.action === 'down')
+      .map((each) => each.at),
+    ...[...text.matchAll(/^press \d+ (\d+)/gm)].map(
+      (match) => Number(match[1]) / 1e6,
+    ),
+  ].sort((a, b) => a - b)
+  const trials = run.marks.flatMap((mark, at) => {
+    const [, number, kind = '', , looks = ''] = mark.name.split(' ')
+    if (kind === 'setup') return []
+    const next = run.marks[at + 1]?.at ?? Infinity
+    const [response = 'app', ready = 'app', answer = 'end'] = looks.split('/')
+    const downs = inputs.filter((each) => each >= mark.at && each < next)
+    const [first] = downs
+    if (first === undefined) return []
+    const before = threads.filter((each) => each.at <= first).at(-1)
+    const after = threads.filter((each) => each.at > first && each.at < next)
+    const js = (each?: (typeof threads)[number]) => each?.threads.mqt_v_js ?? 0
+    return [
+      {
+        index: Number(number),
+        kind,
+        downs,
+        next,
+        regions: { response, ready },
+        answer: answer === 'change' ? ('change' as const) : ('end' as const),
+        firstPresent: run.presents.find((present) => present > first),
+        /** CPU of the JS thread from the last reading to this trial's. */
+        js: before && after.length ? js(after.at(-1)) - js(before) : undefined,
+        /** The frames gfxinfo drew in the trial. */
+        costs: stats.frames
+          .filter((frame) => frame.start >= first && frame.start < next)
+          .map((frame) => frame.cost),
+      },
+    ]
+  })
+  const plain = {
+    setup,
+    period: run.period,
+    alignment: undefined as
+      | { read: number; frames: number; spread: number }
+      | undefined,
+    missed: { presents: 0, unmatched: 0 },
+  }
+  const save = <T extends object>(results: T) => {
+    writeFileSync(
+      join(folder, 'results.json'),
+      JSON.stringify(results, null, 2),
+    )
+    return results
+  }
+  type Judged = Partial<
+    Record<
+      'firstChange' | 'response' | 'earliest' | 'settled' | 'stall',
+      number
+    >
+  > & { verdict: string }
+  if (!setup.video)
+    return save({
+      ...plain,
+      trials: trials.map((trial) => ({
+        ...trial,
+        ...({ verdict: 'unrecorded' } as Judged),
+      })),
+    })
+  const video = join(folder, 'screen.mp4')
+  const { pts, placed } = videoTimes(folder, run.clocks[0])
+  const times = placed.times
+  const presents = matchPresents(times, run.presents)
+  const shown = new Set(presents)
+  const inTrials = run.presents.filter((present) =>
+    trials.some(
+      ({ downs }) => present > downs[0]! && present < downs[0]! + 1200,
+    ),
+  )
+  const grayFile = join(folder, 'frames.gray')
+  grayFrames(video, '', grayFile, `scale=${SQUARE}:${SQUARE}:flags=area`)
+  const size = SQUARE * SQUARE
+  const handle = openSync(grayFile, 'r')
+  const frame = (index: number) => {
+    const bytes = new Uint8Array(size)
+    readSync(handle, bytes, 0, size, index * size)
+    return bytes
+  }
+  const lastBefore = (time: number) => {
+    let found = -1
+    times.forEach((each, at) => {
+      if (each < time) found = at
+    })
+    return found
+  }
+  // For the eye: each trial before the input, at the response and at the end,
+  // in the order of the results. Private: never committed.
+  const stillsFile = join(folder, 'stills.gray')
+  const stills = openSync(stillsFile, 'w')
+  const judged = trials.map((trial) => {
+    const { downs, regions } = trial
+    const startFrame = lastBefore(downs[0]!)
+    const endFrame = lastBefore(trial.next)
+    if (startFrame < 0 || downs.at(-1)! > times.at(-1)!)
+      return { ...trial, ...({ verdict: 'unrecorded' } as Judged) }
+    const start = frame(startFrame)
+    const end = frame(endFrame)
+    // In a field, the frame before the caret last blinked shows where it is.
+    let caret: ReturnType<typeof caretBox>
+    if (['field', 'app'].includes(regions.response))
+      for (let index = endFrame - 1; index > startFrame && !caret; index--) {
+        const each = frame(index)
+        if (squareDistance(each, end, regions.response) <= SAME) continue
+        caret = caretBox(end, each, regions.response)
+        break
+      }
+    const looks: PhoneLook[] = []
+    for (let index = startFrame; index <= endFrame; index++) {
+      const each = frame(index)
+      looks.push({
+        at: times[index]!,
+        present: presents[index],
+        start: squareDistance(each, start, regions.ready),
+        was: squareDistance(each, start, regions.response),
+        end: squareDistance(each, end, regions.ready, caret),
+        response: squareDistance(each, end, regions.response, caret),
+      })
+    }
+    const result: Judged = judgePhone(downs, trial.answer, looks)
+    const from = trial.answer === 'change' ? downs[0]! : downs.at(-1)!
+    const answered = result.response
+    const at = looks.findIndex(
+      (each) => (each.present ?? each.at) - from === answered,
+    )
+    for (const still of [
+      start,
+      at < 0 ? new Uint8Array(size) : frame(startFrame + at),
+      end,
+    ])
+      writeSync(stills, still)
+    const before = looks[at - 1]
+    return {
+      ...trial,
+      ...result,
+      caret,
+      // The recorder misses frames: the soonest one it missed can have shown
+      // the answer.
+      earliest:
+        answered !== undefined && before
+          ? earliestPresent(
+              run.presents,
+              before.present ?? before.at,
+              from + answered,
+            ) - from
+          : answered,
+      stall:
+        answered === undefined
+          ? undefined
+          : longestGap(run.presents, from, from + answered),
+    }
+  })
+  closeSync(handle)
+  closeSync(stills)
+  rmSync(grayFile)
+  execFileSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'gray',
+      '-s',
+      `${SQUARE}x${SQUARE}`,
+      '-i',
+      stillsFile,
+      '-vf',
+      'scale=300:300,pad=304:304:2:2:white,tile=6x4',
+      join(folder, 'stills-%d.png'),
+    ],
+    { windowsHide: true },
+  )
+  rmSync(stillsFile)
+  return save({
+    ...plain,
+    alignment: {
+      read: placed.read,
+      frames: pts.length,
+      spread: placed.spread,
+    },
+    missed: {
+      presents: inTrials.length,
+      unmatched: inTrials.filter((present) => !shown.has(present)).length,
+    },
+    trials: judged,
+  })
+}
+
+function reportScreens(folders: string[]) {
+  const all = folders.map(
+    (folder) =>
+      JSON.parse(
+        readFileSync(join(folder, 'results.json'), 'utf8'),
+      ) as ReturnType<typeof analyzeScreen>,
+  )
+  const recorded = all.filter((each) => each.setup.video)
+  const trials = recorded
+    .flatMap((each) => each.trials)
+    .filter((t) => t.verdict !== 'unrecorded')
+  const fmt = (value: number | undefined) => value?.toFixed(1) ?? '—'
+  const row = (name: string, values: (number | undefined)[]) => {
+    const s = summarize(values)
+    return `| ${name} | ${s.samples} | ${s.failures} | ${fmt(s.p50)} | ${fmt(s.p95)} | ${fmt(s.max)} | ${(s.within100 * 100).toFixed(1)}% |`
+  }
+  const firstPresent = (runs: typeof all) =>
+    runs
+      .flatMap((each) => each.trials)
+      .map((t) =>
+        t.firstPresent === undefined ? undefined : t.firstPresent - t.downs[0]!,
+      )
+  const kinds = [...new Set(trials.map((t) => t.kind))]
+  const budget = (name: string, costs: number[]) => {
+    const f = frameTargets(costs)
+    return `| ${name} | ${f.frames} | ${fmt(f.mean)} | ${f.tail} | ${fmt(f.tailMean)} | ${f.average} | ${f.low} |`
+  }
+  const costsOf = (kind?: string) =>
+    all
+      .flatMap((each) => each.trials)
+      .filter((t) => kind === undefined || t.kind === kind)
+      .flatMap((t) => t.costs)
+  return [
+    '| Measure (ms) | Samples | Failures | p50 | p95 | Max | ≤ 100 ms |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    row(
+      'First measured command of each run → response',
+      recorded.map((each) => each.trials[0]?.response),
+    ),
+    ...kinds.flatMap((kind) => {
+      const of = trials.filter((t) => t.kind === kind)
+      return [
+        row(
+          `${kind} → first change`,
+          of.map((t) => t.firstChange),
+        ),
+        row(
+          `${kind} → response`,
+          of.map((t) => t.response),
+        ),
+        row(
+          `${kind} → response, earliest an unrecorded frame allows`,
+          of.map((t) => t.earliest),
+        ),
+        row(
+          `${kind} → settled`,
+          of.map((t) => t.settled),
+        ),
+        row(
+          `${kind}, longest stall before the response`,
+          of.map((t) => t.stall),
+        ),
+        row(
+          `${kind}, JS thread CPU`,
+          of.map((t) => t.js),
+        ),
+      ]
+    }),
+    row(
+      'With recording: input → first app presentation',
+      firstPresent(recorded),
+    ),
+    row(
+      'Without recording: input → first app presentation',
+      firstPresent(all.filter((each) => !each.setup.video)),
+    ),
+    '',
+    '| Frames (gfxinfo, UI + RenderThread: a proxy) | Frames | Mean ms | Slowest 1% | Mean of slowest | 165 FPS avg | 60 FPS 1% low |',
+    '| --- | ---: | ---: | ---: | ---: | --- | --- |',
+    ...kinds.map((kind) => budget(kind, costsOf(kind))),
+    budget('all', costsOf()),
+    '',
+    `Failures: ${
+      trials
+        .filter((t) => t.verdict !== 'answered')
+        .map((t) => `${t.kind} #${t.index} (${t.verdict})`)
+        .join(', ') || 'none'
+    }.`,
+    `Overlays read, and the farthest from the median offset (ms), per run: ${recorded.map((each) => (each.alignment ? `${each.alignment.read}/${each.alignment.frames} ${each.alignment.spread.toFixed(1)}` : '—')).join(', ')}.`,
+    `App presentations in the first 1.2 s after an input that no recorded frame showed: ${recorded.reduce((sum, each) => sum + each.missed.unmatched, 0)} of ${recorded.reduce((sum, each) => sum + each.missed.presents, 0)}.`,
+  ].join('\n')
+}
+
 const [command, ...rest] = process.argv.slice(2)
 const args = rest.filter(
   (arg, at) =>
     !arg.startsWith('--') &&
-    !rest[at - 1]?.startsWith('--s') &&
-    !rest[at - 1]?.startsWith('--p'),
+    !['--serial', '--package'].includes(rest[at - 1] ?? ''),
 )
 if (command === 'record')
-  await record(
+  await recordLaunch(
     resolve(args[0] ?? ''),
     args[1] === 'warm' ? 'warm' : 'cold',
     !rest.includes('--no-video'),
     rest.includes('--signed-out') ? 'signed-out' : 'signed-in',
   )
+else if (command === 'screen-rehearse')
+  await rehearse(args[0] ?? '', resolve(args[1] ?? ''))
+else if (command === 'screen-record')
+  await recordScreen(
+    args[0] ?? '',
+    resolve(args[1] ?? ''),
+    resolve(args[2] ?? args[1] ?? ''),
+    !rest.includes('--no-video'),
+    rest.includes('--reduced-motion'),
+  )
+else if (command === 'screen-analyze')
+  console.log(
+    analyzeScreen(resolve(args[0] ?? ''))
+      .trials.map((t) =>
+        [t.index, t.kind, t.verdict, t.response?.toFixed(0) ?? '-'].join(' '),
+      )
+      .join('\n'),
+  )
+else if (command === 'screen-report')
+  console.log(reportScreens(args.map((folder) => resolve(folder))))
 else if (command === 'plan') {
   // Any script of the toucher's commands, for a check by hand.
   buildPresser()
