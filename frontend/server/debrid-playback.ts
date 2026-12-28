@@ -11,7 +11,13 @@ import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
-import { follow, isFollowed, unfollow } from './preparation'
+import {
+  follow,
+  isFollowed,
+  unfollow,
+  waitsFor,
+  type Waiter,
+} from './preparation'
 import { atLastHeight } from './last-height'
 import { rankedRecovery } from './ranked-recovery'
 import {
@@ -111,6 +117,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   pressed?: true | string
   /** What the answer says of a file that is waited for. */
   preparation?: Preparation
+  /** Who waits for it. */
+  waiter?: Waiter
   /** `expectedFile` plays only if nothing has to be downloaded for it. */
   onlyReady?: boolean
   preferredFile?: string
@@ -632,7 +640,9 @@ const isOfDownload = (
   options: SourceOptions,
 ) =>
   (isPreparing(error) ||
-    (lookFailed(error) && isFollowed(client, file.hash))) &&
+    (lookFailed(error) &&
+      (isFollowed(client, file.hash) ||
+        waitsFor(client, file.hash, options.waiter)))) &&
   !options.signal?.aborted &&
   !forPeers(error, file, options)
 
@@ -647,7 +657,7 @@ function afterLook(
   if (!isOfDownload(error, client, file, options)) return error
   const waits = isPreparing(error)
   const reading = waits ? (error as DebridFailure).reading : undefined
-  const verdict = follow(client, file.hash, reading)
+  const verdict = follow(client, file.hash, reading, options.waiter)
   if (verdict === 'stopped') {
     console.warn('Finder resolver download stopped', client.service)
     return new DebridFailure('file_stopped')

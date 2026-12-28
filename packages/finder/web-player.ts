@@ -6004,6 +6004,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     while (true) {
       recovery.signal.throwIfAborted()
       if (!looks.waiting()) recovery.progress()
+      looks.asks()
       try {
         const source = await candidate(from, quality, recovery)
         press.covers = undefined

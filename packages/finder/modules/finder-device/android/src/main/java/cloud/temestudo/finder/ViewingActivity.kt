@@ -306,6 +306,8 @@ open class ViewingActivity : Activity() {
         private set
     internal fun diagnostics() = trace.read()
     private var operation = "start"
+    /** The next request to the resolver is sent once: one that nobody answers is asked again by the wait it is part of. */
+    private var once = false
     @Volatile private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
@@ -3962,9 +3964,9 @@ open class ViewingActivity : Activity() {
     /**
      * The debrid downloads the file that comes next, as [look] says: [again] looks once more in a moment, for as long as
      * it takes. Once nobody can tell how that goes, a film stays, and with none on the screen she says whether it looks
-     * [again] or asks for what comes [after] (#4669).
+     * [again] or asks for what comes [after] (#4669). [holds]: the screen stays on meanwhile.
      */
-    private fun waitFor(look: Preparing, first: Boolean, again: () -> Unit, after: () -> Unit) {
+    private fun waitFor(look: Preparing, first: Boolean, holds: Boolean, again: () -> Unit, after: () -> Unit) {
         // From here the wait is the debrid's.
         stages.drop()
         slowStart.drop()
@@ -3981,20 +3983,25 @@ open class ViewingActivity : Activity() {
             }
         } else if (first) sayWait()
         else loading.note(preparingNote(WaitsOver.STARTS, episode != null))
+        // Nobody touches the device meanwhile, and the title is to start on a screen that is on.
+        if (now != null) overlay.holdScreen(holds) else loading.keepScreenOn = holds
         main.postDelayed(again, LOOK_MS)
+    }
+
+    /** Nothing that is prepared is shown any more: the screen turns off when the device says so (#4669). */
+    private fun letScreenGo() {
+        loading.keepScreenOn = false
+        overlay.holdScreen(false)
     }
 
     private fun sayWait() {
         loading.search(preparingNote(WaitsOver.STARTS, episode != null))
-        // Nobody touches the remote meanwhile, and the title is to start on a screen that is on.
-        loading.keepScreenOn = isTelevision()
         waitActions()
     }
 
     /** Nobody can tell how the download goes: she looks again, cancels, or asks for what comes after it, in any language
      * that may play (#4669). */
     private fun askPreparation(again: () -> Unit, after: () -> Unit) {
-        loading.keepScreenOn = false
         fun answer(then: () -> Unit) = {
             loadingChoice = null
             pressed = true
@@ -4018,7 +4025,7 @@ open class ViewingActivity : Activity() {
         val tapped = if (!manual) null
             else SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == from + 1 }?.fileId
         endReplay()
-        loading.keepScreenOn = false
+        letScreenGo()
         race?.cancel()
         picking?.let {
             endTrial(it)
@@ -4130,10 +4137,12 @@ open class ViewingActivity : Activity() {
             val first = !looks.waiting
             val said = looks.after(look, unanswered)
             if (said == null) {
+                // The file that got ready opens with the screen on; anything else is a search again.
+                if (response?.has("url") != true) letScreenGo()
                 picking?.clock?.go()
                 return false
             }
-            waitFor(said, first, ::lookAgain) {
+            waitFor(said, first, looks.holds, ::lookAgain) {
                 said.file?.let(preparingFiles::add)
                 looks.end()
                 loading.search(attemptNote())
@@ -4147,7 +4156,11 @@ open class ViewingActivity : Activity() {
             pressed = null
             return prepare(it, body, ::current, ::accept)
         }
-        ask = { requestSource(body.apply { put("pressed", pressed) }) { response ->
+        ask = { requestSource(body.apply {
+            put("pressed", pressed)
+            looks.asks()
+            once = looks.waiting
+        }) { response ->
             if (!current()) return@requestSource
             // From here on the play is the server's: what was kept takes no later pick's place.
             if (!isUnanswered(response)) withoutHers = false
@@ -5302,6 +5315,8 @@ open class ViewingActivity : Activity() {
         val journey = trace
         val initial = operation
         operation = "selection"
+        val single = once
+        once = false
         val restore = checkpoint == null && !unsaved && coming == null
         val progress = if (handoff == null) body else JSONObject(body.toString())
             .put("attendees", session.getJSONArray("attendees"))
@@ -5340,7 +5355,7 @@ open class ViewingActivity : Activity() {
                 }
                 data
             }
-            val source = if (!revoked && !ended && request == resolution &&
+            val source = if (!single && !revoked && !ended && request == resolution &&
                 !body.optBoolean("manual") && first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt("retry") else first
             if (ended || request != resolution) return@execute
             val found = local || source.has("url") || source.has("torrent")
@@ -5450,6 +5465,8 @@ open class ViewingActivity : Activity() {
         stopLanguageSearch()
         stopImproving()
         if (::loading.isInitialized) {
+            // A phone that opened without a title leaves before it has its controls.
+            if (::overlay.isInitialized) letScreenGo()
             cancelOpening()
             // The TV shows it until the page is there: hidden now, she saw half a second of dark (#3327).
             if (!isTelevision()) loading.cancel()

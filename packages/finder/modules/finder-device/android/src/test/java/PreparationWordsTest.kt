@@ -28,7 +28,7 @@ class PreparationWordsTest {
     @Test fun theQuestionItsAnswersAndTheLooksAreThoseOfTheOtherPlayers() {
         assertEquals(listOf("unknown", "again", "next").map(golden::getString), listOf(UNKNOWN_PREPARATION, PREPARATION_AGAIN, PREPARATION_NEXT))
         assertEquals(golden.getLong("lookMs"), LOOK_MS)
-        assertEquals(golden.getInt("lostLooks"), LOST_LOOKS)
+        assertEquals(golden.getLong("unansweredMs"), UNANSWERED_MS)
     }
 
     @Test fun onlyAFileThatNoneComesBeforeIsWaitedFor() {
@@ -41,14 +41,65 @@ class PreparationWordsTest {
         assertNull(lookOf(null))
     }
 
-    @Test fun looksThatNobodyAnswersCountOnlyInAWait() {
-        val looks = Looks()
+    private var now = 5_000L
+    private val waits = Preparing("b")
+    private val unsure = Preparing("b", unsure = true)
+    private val asked = Preparing("b", unknown = true)
+
+    /** A look that nobody answers, which takes [ms], after the time between two. */
+    private fun Looks.lost(ms: Long): Preparing? {
+        now += LOOK_MS
+        asks()
+        now += ms
+        return after(null, unanswered = true)
+    }
+    private fun waiting() = Looks { now }.apply {
+        asks()
+        assertEquals(waits, after(waits, unanswered = false))
+    }
+
+    @Test fun sheIsAsked2MinutesAfterTheLastAnswerHoweverLongEachLookTakes() {
+        for ((takes, count) in listOf(0L to 12, 20_000L to 4, 60_000L to 2, 90_000L to 2, 110_000L to 1)) {
+            val looks = waiting()
+            repeat(count - 1) { assertEquals("$takes", unsure, looks.lost(takes)) }
+            assertEquals("$takes", asked, looks.lost(takes))
+        }
+    }
+
+    @Test fun anAnswerStartsThe2MinutesAgainAndOneThatTellsNothingToo() {
+        val looks = waiting()
+        assertEquals(unsure, looks.lost(60_000))
+        assertEquals(unsure, looks.after(unsure, unanswered = false))
+        assertEquals(unsure, looks.lost(60_000))
+        assertEquals(asked, looks.lost(60_000))
+    }
+
+    @Test fun herAnswerHas2MinutesFromHerPressAndNotFromTheQuestion() {
+        val looks = waiting()
+        looks.lost(60_000)
+        assertEquals(asked, looks.lost(60_000))
+        now += 30 * 60_000
+        looks.asks()
+        now += 60_000
+        assertEquals(unsure, looks.after(null, unanswered = true))
+        assertEquals(asked, looks.lost(60_000))
+    }
+
+    @Test fun soHasItWhenTheServerHadHerAsked() {
+        val looks = waiting()
+        assertEquals(asked, looks.after(asked, unanswered = false))
+        now += 5 * 60_000
+        looks.asks()
+        now += 60_000
+        assertEquals(unsure, looks.after(null, unanswered = true))
+        assertEquals(asked, looks.lost(60_000))
+    }
+
+    @Test fun whatNobodyAnswersIsAWaitOnlyOnceAFileIsWaitedFor() {
+        val looks = Looks { now }
+        looks.asks()
         assertNull(looks.after(null, unanswered = true))
-        assertEquals(Preparing("b"), looks.after(Preparing("b"), unanswered = false))
-        repeat(LOST_LOOKS - 1) { assertEquals(Preparing("b", unsure = true), looks.after(null, unanswered = true)) }
-        assertEquals(Preparing("b", unknown = true), looks.after(null, unanswered = true))
-        // She said "Tentar novamente": it has all of them again.
-        assertEquals(Preparing("b", unsure = true), looks.after(null, unanswered = true))
+        looks.after(waits, unanswered = false)
         assertNull(looks.after(null, unanswered = false))
         assertNull(looks.after(null, unanswered = true))
     }

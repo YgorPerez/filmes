@@ -256,6 +256,18 @@ class PickOverTheFilmTest {
         assertNull(said())
     }
 
+    /** The TV shows nothing of it over a paused film: its screen follows the pause, as without a pick (#4669). */
+    @Test fun aPreparationThatOnlyThePhoneSaysDoesNotKeepTheTvOn() {
+        val viewing = watching(tv = true, player = Controlled::class.java) as Controlled
+        viewing.takes("1080p")
+        viewing.answers(source(better).apply { remove("url") }.put("advance", JSONObject().put("fileId", better.id)
+            .put("next", better.n).put("reason", "preparing").put("remaining", 0)))
+        val told = viewing.heard.last { it.getString("type") != "panel" }.optString("pick")
+        assertEquals(preparingNote(if (viewing.player().playWhenReady) WaitsOver.PLAYING else WaitsOver.PAUSED), told)
+        assertEquals("", viewing.notice())
+        assertEquals(emptyList<View>(), viewing.screen().allViews.filter { it.keepScreenOn }.toList())
+    }
+
     @Test fun aPickOnTheTvIsSaidOnBothAndOneFromThePhoneTakesItsNoticeAway() {
         val viewing = watching(tv = true, player = Controlled::class.java) as Controlled
         viewing.quality("1080p")

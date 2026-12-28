@@ -196,16 +196,16 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     stillToAir,
   }
 }
+/** Why Finder itself did not answer. */
+const UNANSWERED = [
+  'network_timeout',
+  'network_error',
+  'network_offline',
+  'gateway_error',
+]
 /** Why a request got nothing to go by, which the next one may well get. */
 export const isPassing = (error: string) =>
-  [
-    'network_timeout',
-    'network_error',
-    'network_offline',
-    'gateway_error',
-    'provider_unavailable',
-    'unavailable',
-  ].includes(error)
+  [...UNANSWERED, 'provider_unavailable', 'unavailable'].includes(error)
 
 /** Whether the server wrote it: a gateway answers in words, or in a shape of its
  * own. */
@@ -362,6 +362,8 @@ export function fileSources(
    * out. */
   let skips = false
   let looked: Preparing | undefined
+  /** The pick whose file is waited for: the next look at it goes on with that. */
+  let picking: { by: AbortController; fileId?: string } | undefined
   /** The last answer was of a file that is waited for, or none while it is: the
    * server counts the one that ends the wait (#4962). */
   let waiting = false
@@ -397,7 +399,8 @@ export function fileSources(
     const { preparing, error } = isRead(answer)
       ? { preparing: undefined, error: '' }
       : refusalOf(answer)
-    pressed &&= preparing?.fileId
+    // Until Finder answers, it knows of no press.
+    if (!UNANSWERED.includes(error)) pressed &&= preparing?.fileId
     waiting = Boolean(preparing) || (waiting && isPassing(error))
     return answer
   }
@@ -441,12 +444,18 @@ export function fileSources(
     async pick({ next, fileId }, _, cancel, hers) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.
+      const waits = picking?.by === cancel && picking.fileId === fileId
       const answer = await resolve(
-        { ...manualPick(next, fileId), pressed: hers || undefined },
+        {
+          ...manualPick(next, fileId),
+          pressed: hers || undefined,
+          waiting: waits || undefined,
+        },
         cancel,
       )
       if (cancel.signal.aborted) return
       looked = isRead(answer) ? undefined : refusalOf(answer).preparing
+      if (looked) picking = { by: cancel, fileId }
       const said = picked(trouble, answer, next, fileId)
       if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
