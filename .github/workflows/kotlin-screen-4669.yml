@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [changed, reverted]
+        what: [changed, reverted, first]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,9 +31,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      # The player as it was before the change: the new tests go red.
-      - if: matrix.what == 'reverted'
-        run: git checkout origin/spec/4669-source-recovery -- packages/finder/modules/finder-device/android/src/main
+      # The player as it was before the change, or in the first version of it, which let the screen go in silence.
+      - if: matrix.what != 'changed'
+        run: |
+          M=packages/finder/modules/finder-device/android/src/main
+          git checkout ${{ matrix.what == 'reverted' && 'origin/spec/4669-source-recovery' || '3d9e73071a74b905bd981730bf5ca3c295463b9e' }} -- $M
+          echo 'internal const val HELD_MS = 840_000L' >> $M/java/cloud/temestudo/finder/PreparationWords.kt
       - run: pnpm run prebuild
         working-directory: packages/finder
       - working-directory: packages/finder/android
