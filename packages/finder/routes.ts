@@ -2,7 +2,13 @@
 // holds the path of the page she sees, and a link to a path opens it.
 
 import { LINK_HOST } from './app-links.ts'
-import { facetLinkFilters, linkFilters } from './explore-link.ts'
+import {
+  facetLinkFilters,
+  linkFilters,
+  nameLinkFilters,
+} from './explore-link.ts'
+import { isNameId } from './name-page.ts'
+import type { NameSearch } from './name-search.ts'
 import { FACET_PARAM, facetHref, facetOf, type Facet } from './facet-page.ts'
 import { similarOn } from './similar-list.ts'
 import { readFinderQr } from './finder-qr.ts'
@@ -100,6 +106,8 @@ export function screenPath(
       return (
         filtersPath(screen.search) ?? (screen.facet && facetHref(screen.facet))
       )
+    case 'name':
+      return '/nome/' + screen.id
     case 'menu':
       return screen.settings ? '/voce/ajustes' : '/voce'
     case 'household':
@@ -185,6 +193,8 @@ export type Place =
   /** The page of a studio, a country or a language (#3818), with the filters
    * of the link. */
   | { page: 'facet'; facet: Facet; filters?: Record<string, string> }
+  /** The page of a person (#4518), with the filters of the link. */
+  | { page: 'name'; id: string; filters?: NameSearch }
   | { page: 'session'; id: string }
   /** A site page the app has none for: the browser opens it (#2788). */
   | { page: 'site'; path: string }
@@ -253,6 +263,15 @@ function facetPlace(kind: string, id: string, query: string): Place | null {
     : { page: 'site', path: facetHref(facet) + '?' + query }
 }
 
+/** The page of a person. */
+function namePlace(id: string, query: string): Place | null {
+  if (!isNameId(id)) return null
+  const filters = nameLinkFilters(query)
+  return Object.keys(filters).length
+    ? { page: 'name', id, filters }
+    : { page: 'name', id }
+}
+
 function controlPlace(query: string): Place | null {
   const code = query.replace(/^codigo=/, '')
   return query !== code && isTvCode(code) ? { page: 'control', code } : null
@@ -300,7 +319,7 @@ export function linkPlace(link: string): Place | null {
     return sub === undefined ? facetPlace(kind, second, parts.query) : null
   if (!/^[\w-]+$/.test(second)) return null
   if (first === 'nome')
-    return sub === undefined ? { page: 'site', path: '/nome/' + second } : null
+    return sub === undefined ? namePlace(second, parts.query) : null
   if (first !== 'sessoes') return null
   if (second === 'nova') return sub === undefined ? { page: 'ask' } : null
   // Contar como foi is on the app's Sessão; Editar o pedido only on the site.
@@ -322,6 +341,8 @@ export function placePath(place: Place) {
       return (place.show ? '/serie/' : '/filme/') + place.id
     case 'facet':
       return facetHref(place.facet)
+    case 'name':
+      return '/nome/' + place.id
     case 'site':
       return place.path
     // Without its code.

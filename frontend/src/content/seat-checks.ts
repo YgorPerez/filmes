@@ -1,6 +1,10 @@
 import { showtimeKey, type Showtime } from '@filmes/finder/cinema-schedules'
 export const seatBatchSize = 4
 
+export type SeatRequest =
+  | { purchase: true; ids: [string] }
+  | { purchase: false; ids: string[] }
+
 // Bind cached checks and purchase rechecks to exactly what was displayed.
 // The server compares the key as a whole and never reads details from it.
 export function seatCheckKey(item: Showtime) {

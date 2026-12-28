@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The titles of a studio, a country or a language, and the filtered Parecidos, as the phone reads them (#3818, #3841):
 // what an answer that comes late may change.
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import type {
@@ -22,9 +23,6 @@ vi.mock('../../../packages/finder/app-device', () => {
   }
   return { request, pages: { request, listen: () => () => undefined } }
 })
-/** The app's own, which the site does not install. */
-const ROUTER = '../../../packages/finder/node_modules/expo-router'
-vi.doMock(ROUTER, () => ({ useIsFocused: () => true }))
 
 /** By a variable: Expo's own types, which the hook's module brings, would
  * change `process.env` for the whole site. */
@@ -34,8 +32,11 @@ const { useFacetTitles } = await vi.importActual<{
     facet: { kind: 'country'; id: string },
     person: string,
     filters: Record<string, string>,
-    asked?: boolean,
-    before?: FacetAnswer,
+    options?: {
+      before?: FacetAnswer
+      held?: FacetTitles
+      attendees?: readonly string[]
+    },
   ) => {
     titles?: FacetTitles
     last?: FacetAnswer
@@ -122,6 +123,22 @@ test.each([
   },
 )
 
+test('each read that fails leaves its cause: the page and what follows it (#4515)', async () => {
+  const told: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => told.push(failure),
+  })
+  const { more, filter } = await reading()
+  more()
+  await fails()
+  expect(told).toHaveLength(1)
+  filter(COMEDY)
+  await fails()
+  expect(told).toHaveLength(2)
+  stop()
+})
+
 test('back on a filter, what she had asked for there before does not stop its new list', async () => {
   const { now, more, filter } = await reading()
   more()
@@ -137,7 +154,7 @@ test('back on a filter, what she had asked for there before does not stop its ne
 test('back from Filtros, the header holds while the new list comes and when it fails', async () => {
   const before = page('ab')
   const { result } = renderHook(() =>
-    useFacetTitles(BRASIL, 'iara', COMEDY, true, before),
+    useFacetTitles(BRASIL, 'iara', COMEDY, { before }),
   )
   expect(result.current.last).toBe(before)
   await fails()
@@ -146,4 +163,29 @@ test('back from Filtros, the header holds while the new list comes and when it f
   const now = page('x')
   await answers(now)
   expect(result.current.last).toBe(now)
+})
+
+test('back from a title on the TV, every title she had read is there at once and takes the new marks (#4519)', async () => {
+  const first = page('ab', 'after-b')
+  const { films } = page('abcd')
+  const { result } = renderHook(() =>
+    useFacetTitles(BRASIL, 'iara', DRAMA, {
+      held: { first, films, next: 'after-d' },
+    }),
+  )
+  const ids = () => result.current.titles?.films.map(({ id }) => id).join('')
+  expect(ids()).toBe('abcd')
+  const seen = page('ab', 'after-b')
+  await answers({ ...seen, page: { ...seen.page, seen: 1 } })
+  expect(ids()).toBe('abcd')
+  expect(result.current.last?.page?.seen).toBe(1)
+})
+
+test('it asks for everyone watching, and for her alone as before (#4519)', () => {
+  const asks = (attendees: string[]) => {
+    renderHook(() => useFacetTitles(BRASIL, 'iara', {}, { attendees }))
+    return asked.at(-1)!.body
+  }
+  expect(asks(['iara', 'teo'])).toMatchObject({ attendees: ['iara', 'teo'] })
+  expect(asks(['iara'])).not.toHaveProperty('attendees')
 })

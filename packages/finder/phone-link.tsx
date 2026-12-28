@@ -1,5 +1,5 @@
 // A public destination on the phone. The TV never lends its Casa grant to the browser.
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { FinderDevice } from './device'
@@ -9,51 +9,35 @@ import { Dialog, DialogContent } from './ui/dialog'
 import { Skeleton } from './ui/skeleton'
 import { PageFrameContext } from './use-landing'
 
-export function PhoneLink({
+/** The QR of `path`, over the page, until she closes it. */
+export const PhoneLink = ({
   path,
   title,
   detail,
-  children,
-  action,
+  close,
 }: {
   path: string
   title: string
   detail: string
-  children: ReactNode
-  action: string
-}) {
-  const [open, show] = useState(false)
-  return (
-    <>
-      <Choice card accessibilityLabel={action} onPress={() => show(true)}>
-        {children}
-      </Choice>
-      {open && (
-        <Dialog open onOpenChange={show}>
-          <DialogContent className="bg-raised">
-            <PageFrameContext value={null}>
-              <View className="items-center gap-3 p-4">
-                <Text
-                  numberOfLines={2}
-                  className="text-center text-title-m text-fg"
-                >
-                  {title}
-                </Text>
-                <PhoneCode key={path} path={path} />
-                <Text className="text-center text-body-m text-fg-2">
-                  {detail}
-                </Text>
-                <Choice preferred onPress={() => show(false)}>
-                  <Text className={label}>Voltar</Text>
-                </Choice>
-              </View>
-            </PageFrameContext>
-          </DialogContent>
-        </Dialog>
-      )}
-    </>
-  )
-}
+  close: () => void
+}) => (
+  <Dialog open onOpenChange={(open) => !open && close()}>
+    <DialogContent className="bg-raised">
+      <PageFrameContext value={null}>
+        <View className="items-center gap-3 p-4">
+          <Text numberOfLines={2} className="text-center text-title-m text-fg">
+            {title}
+          </Text>
+          <PhoneCode key={path} path={path} />
+          <Text className="text-center text-body-m text-fg-2">{detail}</Text>
+          <Choice preferred onPress={close}>
+            <Text className={label}>Voltar</Text>
+          </Choice>
+        </View>
+      </PageFrameContext>
+    </DialogContent>
+  </Dialog>
+)
 
 function PhoneCode({ path }: { path: string }) {
   const read = useCallback(async () => {

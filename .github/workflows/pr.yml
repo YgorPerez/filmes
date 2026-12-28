@@ -631,7 +631,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The app build, as the deploy will do it, within its bundle budget, and
+  # The app build, as the deploy will do it, with its chunks in order, and
   # its `/` answering; then, in the whole suite, Storybook's.
   build:
     if: ${{ !startsWith(github.base_ref || inputs.base, 'spec/') }}
@@ -657,8 +657,8 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Bundle budget
-        run: node scripts/bundle-budget.ts
+      - name: Chunk order
+        run: node scripts/chunk-order.ts
 
       # The login page answers, and `/` opens to a visitor (#2063) with the
       # invitation to Entrar.

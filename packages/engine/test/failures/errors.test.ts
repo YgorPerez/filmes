@@ -151,6 +151,23 @@ test('TV artwork and motion failures keep only the fixed reasons', async () => {
   }
 })
 
+test('a video the TV could not play says why, by YouTube’s number or a cause of ours (#4521)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { stack: _, reason: __, ...page } = PAGE
+  for (const [code, kept] of [
+    ['video_refused_150', 'video_refused_150'],
+    ['video_no_web_view', 'video_no_web_view'],
+    ['video_web_view_gone', 'video_web_view_gone'],
+    ['video_no_answer', 'video_no_answer'],
+    ['video_failed', 'video_failed'],
+    ['video_duna', 'error'],
+  ]) {
+    const { id } = await keep(f, { ...page, code })
+    expect((await f.ok(failureReport(id), {}, admin))?.report.code).toBe(kept)
+  }
+})
+
 test('the offline edits that a browser’s database refused say why, by a kind of the list (#3491)', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)
