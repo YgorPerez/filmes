@@ -30,6 +30,7 @@ import type { PlayerReport } from '@filmes/finder/receiver'
 import { languageName, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import {
   resolutionLabel,
+  sourceSummary,
   type SourceDetail,
 } from '@filmes/finder/source-details'
 import {
@@ -71,7 +72,13 @@ type Now =
   | { at: 'loading'; tried: number; camera?: true; preparing?: true }
   /** Whether another language than hers plays (#3940), or the `last` Episódio
    * that aired in the place of one that has not (#4920). */
-  | { at: 'ask'; asks: AskedLanguage; last?: LastAired }
+  | {
+      at: 'ask'
+      asks: AskedLanguage
+      last?: LastAired
+      /** She picks one of these gravações de cinema (#4331). */
+      recordings?: SourceDetail[]
+    }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
   /** `camera`: it was recorded in a cinema. */
@@ -124,6 +131,8 @@ const AGAIN_MS = [0, 2000, 5000]
  * (#4174). */
 const PREPARING_MS = 10_000
 const PREPARING_TIMES = 12
+/** The recordings offered at once: the best, on a screen with room for them. */
+const MOST_RECORDINGS = 8
 const LAST_AGAIN_MS = [5000, 15_000, 60_000]
 
 type Told = {
@@ -488,6 +497,7 @@ export class Viewing {
       }),
       restricted: this._blocked,
       observed: this._observed(),
+      ...this._given.openings.pickOf(this._scope()),
     }
   }
   /** The files from the next one on, until one opens at `position`. */
@@ -518,10 +528,49 @@ export class Viewing {
         asks: { message, languages: [last] },
         last,
       })
-    if (!asks) return this._given.over(next)
+    if (!asks) {
+      if (this._offerRecordings(next, position)) return
+      return this._given.over(next)
+    }
     // The language she takes goes on from here.
     this._title = { ...this._title, position }
     return this._show({ at: 'ask', asks })
+  }
+  /** Only recordings are left: she picks one, or none plays. */
+  private _offerRecordings(
+    { recordings = [], tried }: NoSource,
+    position: number,
+  ) {
+    const left = recordings
+      .filter(
+        (file) =>
+          !this._unopened.has(file.next) && !this._blocked.excludes(file),
+      )
+      .slice(0, MOST_RECORDINGS)
+    if (!left.length) return false
+    this._title = { ...this._title, position }
+    const message = recoveryFallback('camera_only', {
+      episode: this._title.episodeId !== undefined,
+      tried: tried + this._unopened.size,
+    })
+    const languages = left.map((file) => ({ label: sourceSummary(file) }))
+    this._show({ at: 'ask', asks: { message, languages }, recordings: left })
+    return true
+  }
+  /** The recordings she picked that did not open. */
+  private readonly _unopened = new Set<number>()
+  private async _playRecording(file: SourceDetail) {
+    const mine = ++this._turn
+    this._show({ at: 'loading', tried: 0 })
+    this._unopened.add(file.next)
+    const stop = new AbortController()
+    const cancel = () => stop.abort()
+    this._cancelOpening = cancel
+    const found = await this._files!.pick(file, undefined, stop)
+    if (this._cancelOpening === cancel) this._cancelOpening = undefined
+    if (mine !== this._turn || stop.signal.aborted) return
+    if (typeof found === 'object') this._spare = found
+    return this._play(this._title.position ?? 0)
   }
   private _cancelOpening?: () => void
 
@@ -532,7 +581,8 @@ export class Viewing {
     const winner = await new Promise<Found | undefined>((resolve) => {
       const attempt = playbackAttempt<Found, Prepared, string>({
         next: async (stop) => {
-          if (Date.now() >= deadline) return
+          // Nothing takes the place of the recording she picked.
+          if (first.detail.camera || Date.now() >= deadline) return
           const file = await files.beside?.(first, stop)
           return file ? [file] : file
         },
@@ -604,6 +654,10 @@ export class Viewing {
     const view = this._view
     if (view.at !== 'ask') return
     if (view.last) return void this._goOn(view.last)
+    if (view.recordings) {
+      const file = view.recordings.find((d) => sourceSummary(d) === label)
+      return void (file && this._playRecording(file))
+    }
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
@@ -678,8 +732,8 @@ export class Viewing {
     this._remember(this._found!, 'broke')
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
-      if (this._chosen === this._found || this._pending || this._cancelOpening)
-        return
+      const hers = this._chosen === this._found || this._found!.detail.camera
+      if (hers || this._pending || this._cancelOpening) return
       return this._replaceSilent(this._turn)
     }
     this._cancelOpening?.()
@@ -772,6 +826,7 @@ export class Viewing {
     }
     if (this._called) this._called = { title: this._called.title, code }
     this._blocked.clear()
+    this._unopened.clear()
     this._accepted = undefined
     this._choice = undefined
     this.subtitleScale = undefined
@@ -839,10 +894,11 @@ export class Viewing {
     const options = this._options()
     if (options.report[kind] === value || !value) return
     const quality = kind === 'quality'
-    const choices = options.choices.filter((detail) =>
-      quality
-        ? detail.resolution === value && !sameFile(this._found!, detail)
-        : detail.next === value,
+    const choices = (quality ? options.copies : options.choices).filter(
+      (detail) =>
+        quality
+          ? detail.resolution === value && !sameFile(this._found!, detail)
+          : detail.next === value,
     )
     return this._switchFile(choices, quality ? value : undefined)
   }
@@ -1021,6 +1077,8 @@ export class Viewing {
     if (file === this._found && this._listed.length) return this._subtitle()
     this._invalidateChoices()
     this._found = file
+    const { camera, fileId } = file.detail
+    if (camera && fileId) this._given.openings.picked(this._scope(), fileId)
     this._listed = []
     this._selectedSubtitles = 0
     this._subtitleFailed = false

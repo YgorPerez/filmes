@@ -1371,6 +1371,80 @@ test('the TV skips a cinema recording and resumes on the next automatic file', a
   expect(of('desfecho')).toHaveLength(1)
 })
 
+const cam = (next: number) => ({
+  next,
+  fileId: String(next).repeat(64),
+  resolution: 1080,
+  camera: true,
+})
+/** A title of recordings alone: the server opens one only for her pick. */
+const recorded = {
+  resolver: ({ manual, from, pickedFile, episode: number }: Body) =>
+    manual || pickedFile
+      ? ok({
+          ...cam(manual ? Number(from) + 1 : 2),
+          url: manual ? `cam-${Number(from) + 1}` : 'cam-again',
+          sourceDetails: [cam(1), cam(2)],
+          nextEpisode: number === 1 ? second : undefined,
+        })
+      : {
+          status: 404,
+          body: {
+            error: 'no_source',
+            cameraOnly: true,
+            sourceDetails: [cam(1), cam(2)],
+          },
+        },
+}
+const RECORDINGS = [
+  'Fonte 1 · 1080p · gravação de cinema',
+  'Fonte 2 · 1080p · gravação de cinema',
+]
+
+test('a title of cinema recordings alone plays only the one she picks, on the TV or from the phone, and the next episode asks again (#4331)', async () => {
+  const set = await playing({ site: recorded }, episode)
+  const { on, video, last, hears, player } = set
+  expect(video.url).toBe('')
+  expect(on.shown()).toMatchObject({
+    view: {
+      at: 'ask',
+      asks: {
+        message:
+          'Só achamos gravação de cinema deste episódio, com imagem e som piores. Ela só toca se você escolher.',
+      },
+    },
+    buttons: [...RECORDINGS, 'Cancelar'].map((label) => ({ label })),
+  })
+  expect(last('idle')?.loading?.choices).toEqual([...RECORDINGS, 'Cancelar'])
+  await hears({ type: 'choose', value: RECORDINGS[1]! })
+  expect(video).toMatchObject({ url: 'cam-2', position: 120_000 })
+  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
+  player.heard('ended')
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(on.shown().view?.at).toBe('ask')
+})
+
+test('a recording she picked plays again in the same page, and one that does not open leaves the others (#4331)', async () => {
+  const opens = (url: string) => (url === 'cam-1' ? 'media_error' : undefined)
+  const set = await playing({ site: recorded, opens })
+  const { on, video, hears, settle } = set
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(on.shown()).toMatchObject({
+    view: {
+      at: 'ask',
+      asks: { message: expect.stringMatching(/^Tentamos 1/) },
+    },
+    buttons: [{ label: RECORDINGS[1] }, { label: 'Cancelar' }],
+  })
+  on.key('ok')
+  await settle()
+  expect(video.url).toBe('cam-2')
+  on.key('back')
+  await settle()
+  await hears(set.title)
+  expect(video.url).toBe('cam-again')
+})
+
 test('a late play cannot undo a pause and the last seek wins across reconnect', async () => {
   const { on, video, player, opened, saves, settle, last } = await playing()
   on.key('pause')

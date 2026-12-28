@@ -67,6 +67,7 @@ internal object PlaybackRecovery {
 
     private val kinds = mapOf(
         "no_source" to "none",
+        "camera_only" to "none",
         "preparing" to "preparing",
         "provider_unavailable" to "provider",
         "addon_unavailable" to "provider",
@@ -136,6 +137,13 @@ internal object PlaybackRecovery {
         val kind = kind(error)
         val pick = if (others) listOf("sources", "retry") else listOf("retry")
         fixed[error]?.let { (message, actions) -> return Recovery(kind, message, actions) }
+        // Only gravações de cinema are left (#4331): she picks one, or none plays.
+        if (error == "camera_only") {
+            val left = if (tried > 0) "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu. Só resta gravação de cinema"
+                else "Só achamos gravação de cinema deste ${noun(episode)}"
+            return Recovery(if (tried > 0) "file" else kind, "$left, com imagem e som piores. Ela só toca se você escolher.",
+                listOf("sources", "retry"))
+        }
         return when {
             kind == "preparing" ->
                 Recovery(kind, "O serviço de debrid está preparando o arquivo. Tente novamente em instantes.", pick)

@@ -446,8 +446,10 @@ function otherSources(source: Source, { audioResults }: PlayerControls) {
     source.fileId ?? details.find((d) => d.next === source.next)?.fileId
   return details
     .filter(
-      ({ next, fileId }) =>
+      ({ next, fileId, camera }) =>
         next !== source.next &&
+        // Only she picks one, in Fonte (#4331).
+        !camera &&
         (!fileId || fileId !== playing) &&
         audioResults[next] !== 'restricted',
     )

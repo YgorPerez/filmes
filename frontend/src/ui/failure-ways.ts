@@ -29,6 +29,7 @@ export const playersOf = ({ links = [] }: Failure) =>
 /** The other files of a title whose file did not play, unless the failure
  * has another way on: with the debrid out, they would all fail the same. */
 export const filesOf = ({ source, failure }: Player) =>
+  !failure?.recordings &&
   failure?.mediaFailed &&
   !failure.discoverAgain &&
   (!failure.actions || failure.actions.includes('sources'))
@@ -41,5 +42,6 @@ export const hasOptions = (player: Player, failure: Failure) =>
     player.torrents ||
     failure.installers?.length ||
     playersOf(failure).length ||
-    filesOf(player).length,
+    filesOf(player).length ||
+    failure.recordings?.length,
   )

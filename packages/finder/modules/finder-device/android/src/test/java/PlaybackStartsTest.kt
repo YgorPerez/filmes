@@ -321,6 +321,28 @@ class PlaybackStartsTest {
         assertEquals(StartVerdict.PASSED, startOutcome(events(told.last())).verdict)
     }
 
+    /** #4331: nothing plays by itself there, and the recording is hers to pick. */
+    @Test fun onlyRecordingsLeftIsNoSourceAndHerPickIsAnotherStart() {
+        screen
+        screen.answer(JSONObject().put("error", "no_source").put("status", 404).put("cameraOnly", true)
+            .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", "1".repeat(64))
+                .put("release", "Farol.2026.1080p.CAM.mkv").put("resolution", 1080).put("camera", true))))
+        idle(0)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+        assertEquals(StartReason.NO_SOURCE, outcome().reason)
+        wait(20)
+        assertEquals(1, ids().size)
+        screen.window.decorView.allViews.filterIsInstance<Button>().first { it.isShown && RECORDING in it.text }.performClick()
+        idle(0)
+        begins()
+        run(12)
+        assertEquals(2, ids().size)
+        assertEquals(StartTrigger.FILE_CONFIRMED, trigger())
+        val second = startOutcome(events(told.last()))
+        assertEquals(StartVerdict.PASSED, second.verdict)
+        near(0, second.startMs)
+    }
+
     @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {
         screen
         screen.answer(JSONObject("""{"error":"no_source","status":404,"asks":{"message":"Em qual idioma?","languages":[{"code":"en","label":"Inglês"}]}}"""))
