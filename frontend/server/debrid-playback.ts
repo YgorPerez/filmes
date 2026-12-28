@@ -808,6 +808,13 @@ const filesLeft = (
 ) =>
   remainingFiles(all.filter((file) => file === answered || !stalled.has(file)))
 
+/** None once the service fetches one (`isFetching`). */
+const leftUnlessFetching = (
+  fetching: boolean,
+  all: Candidate[],
+  opening: Opening,
+) => (fetching ? 0 : filesLeft(all, opening))
+
 /** A file left for its language says which ones failed before it. */
 function leftForLanguage(
   error: unknown,
@@ -858,14 +865,17 @@ async function firstOpening(
         skipped,
         rejected,
         attempted,
-        remaining: fetching ? 0 : filesLeft(all, opening),
+        remaining: leftUnlessFetching(fetching, all, opening),
       })
       if (answer) return answer
       if (fetching) break
     }
   }
+  return noneOpened(failure, candidates.length)
+}
+function noneOpened(failure: string, tried: number): never {
   if (failure === 'preparing') fail('preparing')
-  throw new Tried(candidates.length, failure === 'file_restricted')
+  throw new Tried(tried, failure === 'file_restricted')
 }
 async function rankedCandidates(
   media: Media,

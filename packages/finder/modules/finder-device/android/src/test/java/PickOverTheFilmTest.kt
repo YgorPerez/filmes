@@ -480,6 +480,31 @@ class PickOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
     }
 
+    /** What the server answers when the time ends on a slow file ([best] was slow before [better]), from
+     * packages/finder/slow-file-golden.json, which the tests of the resolver and of the site read too. */
+    private fun slowStep(): JSONObject {
+        val file = listOf("../../../slow-file-golden.json", "packages/finder/slow-file-golden.json").map { java.io.File(it) }.first { it.exists() }
+        val answer = JSONObject(file.readText())
+        val names = listOf(answer.getJSONObject("failures").keys().next() to best.id, answer.getJSONObject("advance").getString("fileId") to better.id)
+        return JSONObject(names.fold(answer.toString()) { text, (from, to) -> text.replace(from, to) })
+    }
+
+    @Test fun whenTheTimeEndsOnASlowFileTheNextRequestOpensTheOneLeftAndTheQualityStays() {
+        val viewing = watching(start = source(lower))
+        val asked = viewing.asked.size
+        viewing.quality("4K")
+        viewing.answers(slowStep())
+        // It goes on by itself, without both.
+        assertEquals(asked + 2, viewing.asked.size)
+        assertTrue(viewing.leftOut, best.id in viewing.leftOut && better.id in viewing.leftOut)
+        viewing.finds(playing)
+        ready()
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("a confirmar", viewing.known()["4K"])
+        assertEquals("a confirmar", viewing.known()["1080p"])
+    }
+
     private val ultra = listOf(best, File(6, 2160), File(7, 2160))
 
     /** [file] in a list with three in 4K. */

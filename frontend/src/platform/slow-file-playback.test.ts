@@ -27,7 +27,7 @@ import {
   rejected,
   type Listed,
 } from '../../test/real-debrid'
-import { SLOW_LAST_FILE } from '../../test/slow-last-file'
+import { SLOW_LAST_FILE, SLOW_STEP } from '../../test/slow-last-file'
 import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
@@ -580,19 +580,9 @@ test.each([
   async (_, body) => {
     const files = { d: held, a: bothKeys, c: lower }
     const { rd, silent, device } = await leftOver(useFixture(), files)
-    const answer = await device(body)
-    expect(answer).toMatchObject({
-      status: 202,
-      ms: ALL,
-      advance: {
-        fileId: idOf('a'),
-        reason: 'no_source',
-        slow: true,
-        remaining: 1,
-      },
-      failures: { [idOf('d')]: 'file_stalled' },
-    })
-    expect(answer.asked).not.toContain('link c')
+    const { asked, ...answer } = await device(body)
+    expect(answer).toEqual({ status: 202, ms: ALL, ...SLOW_STEP })
+    expect(asked).not.toContain('link c')
     silent.clear()
     rd.hooks.clear()
     const next = { step: true, failedFiles: [idOf('d'), idOf('a')] }
@@ -600,15 +590,24 @@ test.each([
   },
 )
 
-test('when the time ends on a slow file an older client, which has no steps, is told that none opened', async () => {
-  const files = { d: held, a: bothKeys, c: lower }
-  const { device } = await leftOver(useFixture(), files)
-  expect(await device({})).toMatchObject({
-    status: 404,
-    ms: ALL,
-    error: 'no_source',
-  })
-})
+// As it did when the refusal was all that it was told of (451, after 22.5 s).
+test.each([
+  ['an older client', {}],
+  ['the page of a TV and Cast', { browser: true }],
+  ['them after another file', { browser: true, failedFiles: ['f'.repeat(64)] }],
+])(
+  'when the time ends on a slow file %s, with no steps, hears that none opened',
+  async (_, body) => {
+    const files = { d: held, a: bothKeys, c: lower }
+    const { device } = await leftOver(useFixture(), files)
+    expect(await device(body)).toMatchObject({
+      status: 404,
+      ms: ALL,
+      error: 'no_source',
+      failures: { [idOf('d')]: 'file_stalled', [idOf('a')]: 'file_stalled' },
+    })
+  },
+)
 
 test('when the time ends on a slow file after another one failed, a file to download is still left', async () => {
   const files = { a: bothKeys, b: { quality: '720p' } }

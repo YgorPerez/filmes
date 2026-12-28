@@ -739,6 +739,8 @@ test('after a last file that was only slow the sender declines, and Cast request
   await choose('Cancelar')
   await vi.advanceTimersByTimeAsync(60_000)
   expect(of('resolver')).toHaveLength(1)
+  // It never gets the answer in steps, whose `advance` names a slow file.
+  expect(of('resolver')[0]).not.toHaveProperty('step')
   expect(video.url).toBe('')
   expect(now().loading).toBeUndefined()
 })

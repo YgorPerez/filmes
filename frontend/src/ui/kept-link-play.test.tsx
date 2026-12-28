@@ -3,6 +3,7 @@
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { SLOW_FILE, SLOW_STEP } from '../../test/slow-last-file'
 import { film } from './film-props.fixture'
 
 const FILE = 'a'.repeat(64)
@@ -187,6 +188,25 @@ it('a file Real-Debrid blocked gives way to another', async () => {
   const again = open()
   await again.play()
   expect(again.player().source?.url).toBe('https://link.example/other')
+})
+
+it('while the last file plays, one the server was only slow with gives way and is not taken as refused', async () => {
+  await watchedUntil(620)
+  const list = answer('https://link.example/second')
+  list.sourceDetails[1]!.fileId = SLOW_FILE
+  resolver = ({ failedFiles }) =>
+    (failedFiles as string[]).includes(SLOW_FILE)
+      ? Response.json(list)
+      : Response.json(SLOW_STEP, { status: 202 })
+  const again = open()
+  await again.play()
+  await again.show()
+  expect(asked).toHaveLength(2)
+  expect(again.player().source).toMatchObject({
+    url: 'https://link.example/first',
+    sources: [1, 2],
+  })
+  expect(again.player().copies.spent).toEqual([])
 })
 
 it('the film goes on while the server cannot be reached', async () => {
