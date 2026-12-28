@@ -3,8 +3,9 @@
 // the same tabs (title-scroll.tsx): Episódios, Sobre, Elenco and Parecidos. The play
 // button, the downloads and the episodes stay in title-screen.tsx, the host's
 // own, and it places what this reads: her marks (title-actions.tsx), under the
-// header (title-header.tsx). On the TV each row is focusable in D-pad order:
-// the actions, the tabs, then what the open one holds.
+// header (title-header.tsx). The TV has no tabs (#3964): a line of its list
+// (tv-title-list.tsx) opens each part in the list's place, Por que apart from
+// Sobre, and Back returns to that line.
 
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
@@ -50,6 +51,9 @@ import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
 import { FilmReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
+import { TvSectionHead, TvTitleList, type EpisodesLine } from './tv-title-list'
+import type { TrailerControls } from './tv-title-header'
+import { usePageBack } from './use-page-back'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -75,6 +79,7 @@ import {
   TITLE_PAGE,
   reasonsOn,
   titleTabs,
+  tvSections,
   firstNames,
   moreNames,
   BREAKDOWN,
@@ -85,7 +90,7 @@ import {
   type FichaRow,
   type SimilarView,
   type TitlePage,
-  type TitleTab,
+  type TvSection,
   type TitleYou,
 } from './title-page.ts'
 import { REASONS, splitReasons, type ReasonLine } from './title-reasons.ts'
@@ -150,8 +155,8 @@ export function TitleSections({
   revision?: number
   account: PersonalClient
   /** The synopsis on her card, which Sobre starts with (the page's when the
-   * card has none, #3457). A film's on the TV is in the header, and Sobre has
-   * it only when the header cuts it (#3576). */
+   * card has none, #3457). The TV's is in the header, and Sobre has it only
+   * when the header cuts it (#3576). */
   synopsis?: string | null
   /** A series: it opens on Episódios. */
   show?: boolean
@@ -165,7 +170,16 @@ export function TitleSections({
     more: ReactNode
     draw: (head: ReactNode, episodes?: EpisodesPart) => ReactNode
     /** Opens a tab. */
-    openTab: (tab: TitleTab) => void
+    openTab: (tab: TvSection) => void
+    /** The TV's list under the header (#3964), in place of `actions` and
+     * `more`. */
+    list: (host: {
+      play: ReactNode
+      episodes?: EpisodesLine
+      trailer: TrailerControls
+    }) => ReactNode
+    /** The TV is in a section, over the list. */
+    away: boolean
     /** The header says whether it cuts the synopsis. */
     cutSynopsis: (cut: boolean) => void
   }) => ReactNode
@@ -244,7 +258,7 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, listen])
-  const [place] = useState(returned)
+  const [place, clearPlace] = useState(returned)
   const land = useEffectEvent(() => {
     if (place) arrived?.()
   })
@@ -254,13 +268,21 @@ export function TitleSections({
     [openName, place],
   )
   const crew = useCrewSheet(openName, place)
-  const [chosen, setChosen] = useState<TitleTab | undefined>(
+  const [chosen, setChosen] = useState<TvSection | undefined>(
     place && creditTab(place),
   )
-  const choose = (tab: TitleTab) => {
+  // The TV's line she opened, which has the remote back.
+  const [left, leave] = useState<TvSection | undefined>(chosen)
+  const openTab = (tab: TvSection) => {
+    leave(tab)
     setChosen(tab)
     if (tab === 'similar') similarList.opened?.()
   }
+  const away = television && chosen !== undefined
+  usePageBack(away, () => {
+    clearPlace(undefined)
+    setChosen(undefined)
+  })
   const unfolded = useUnfolded()
   const [previews] = useState(() => new Map())
   const page = shown?.page
@@ -276,6 +298,7 @@ export function TitleSections({
     client,
     account,
     personal,
+    television,
     page,
     person,
     film,
@@ -301,30 +324,37 @@ export function TitleSections({
           group={attendees.length > 1}
           registration={registration}
           notice={shown?.notice}
-          television={television}
         />
       )}
       {!menu && <RareRow {...hidden} />}
     </View>
   )
-  const more = menu && (
-    <RareMenu {...hidden} title={title} television={television} />
-  )
-  const tabs = titleTabs({
+  const more = menu && <RareMenu {...hidden} title={title} />
+  const parts = {
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
     similar: similar.titles.length,
-  })
+  } as const
+  const tabs = television
+    ? tvSections({
+        ...parts,
+        why: !!you && (!!you.breakdown || reasonsOn(you).length > 0),
+      })
+    : titleTabs(parts)
   const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
     switch (row.kind) {
       case 'head':
       case 'tabs':
         return null
+      case 'why':
+        return (
+          you && <Why you={you} television={television} unfolded={unfolded} />
+        )
       case 'about':
         return (
           <AboutPart
             synopsis={
-              !television || show || cut
+              !television || cut
                 ? (synopsis ?? page?.header?.synopsis)
                 : undefined
             }
@@ -395,23 +425,42 @@ export function TitleSections({
       room={room}
       television={television}
       tabs={tabs}
-      tab={chosen && tabs.includes(chosen) ? chosen : tabs[0]!}
-      choose={choose}
+      tab={
+        television
+          ? chosen
+          : chosen && tabs.includes(chosen)
+            ? chosen
+            : tabs[0]!
+      }
+      choose={openTab}
       head={
         <>
-          {head}
-          {you?.facts?.map((fact) => (
-            <Text key={fact} className={quiet}>
-              {fact}
-            </Text>
-          ))}
-          {!page && failedAttempt === attempt && (
-            <PartNotOpened again={() => retry((n) => n + 1)}>
-              Só temos os dados da capa. Os detalhes não abriram.
-            </PartNotOpened>
-          )}
-          {savedAt && (
-            <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
+          <View className={away ? 'hidden' : 'gap-4'}>
+            {head}
+            {you?.facts?.map((fact) => (
+              <Text key={fact} className={quiet}>
+                {fact}
+              </Text>
+            ))}
+            {!page && failedAttempt === attempt && (
+              <PartNotOpened again={() => retry((n) => n + 1)}>
+                Só temos os dados da capa. Os detalhes não abriram.
+              </PartNotOpened>
+            )}
+            {savedAt && (
+              <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
+            )}
+          </View>
+          {away && (
+            <TvSectionHead
+              key={chosen}
+              title={title}
+              section={chosen}
+              lands={
+                !(place && creditTab(place) === chosen) &&
+                (!episodes?.landing || chosen !== 'episodes')
+              }
+            />
           )}
         </>
       }
@@ -431,7 +480,28 @@ export function TitleSections({
           actions,
           more,
           draw,
-          openTab: choose,
+          openTab,
+          away,
+          list: (host) => (
+            <TvTitleList
+              {...host}
+              sections={tabs}
+              left={away ? undefined : left}
+              open={openTab}
+              you={you}
+              marks={
+                page && {
+                  show: page.kind === 'show',
+                  name,
+                  group: attendees.length > 1,
+                  registration,
+                  notice: shown?.notice,
+                }
+              }
+              actions={act}
+              rare={rare}
+            />
+          ),
           cutSynopsis,
         })}
       </PreviewReads>
@@ -504,7 +574,7 @@ function AboutPart({
           </Text>
         </ReadingRow>
       )}
-      {page?.you && (
+      {page?.you && !television && (
         <Why you={page.you} television={television} unfolded={unfolded} />
       )}
       {page &&

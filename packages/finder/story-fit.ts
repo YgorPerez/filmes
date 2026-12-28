@@ -51,37 +51,3 @@ export function readable(root: Element) {
       throw new Error(`${Math.round(width)} wide: ${piece.textContent}`)
   }
 }
-
-/** The first screen of a title's page on the TV: every piece of its header
- * and the tabs, with the page at its top. */
-export function titleOnScreen(root: Element, synopsis: string) {
-  const text = words(root).find((piece) => piece.textContent === synopsis)
-  if (!text) throw new Error('No synopsis over the tabs')
-  const buttons = [...root.querySelectorAll('[role="button"]')]
-  const button = (name: string) => {
-    const found = buttons.find(
-      (piece) => (piece.ariaLabel ?? piece.textContent) === name,
-    )
-    if (!found) throw new Error('No ' + name)
-    return found
-  }
-  const score = (name: string) => {
-    const found = words(root).find((piece) =>
-      piece.textContent.startsWith(name),
-    )
-    if (!found) throw new Error('No ' + name)
-    return found
-  }
-  onScreen([
-    root.querySelector('[role="heading"]')!,
-    score('IMDb'),
-    score('pra você'),
-    text,
-    button('Minha lista'),
-    button('Já vi'),
-    button('5 de 5 estrelas'),
-    root.querySelector(
-      '[role="tab"][aria-selected]:not([data-testid="menu"] *)',
-    )!,
-  ])
-}

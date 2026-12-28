@@ -704,6 +704,27 @@ export function titleTabs(title: {
   return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
 }
 
+/** What a line of the TV's list opens (#3964): the tabs, and Por que, which
+ * the phone and the site have in Sobre. */
+export type TvSection = TitleTab | 'why'
+
+export const TV_SECTIONS: Readonly<Record<TvSection, string>> = {
+  ...TITLE_TABS,
+  why: 'Por que',
+}
+
+/** The sections a title has on the TV, in the list's order. */
+export const tvSections = ({
+  why,
+  ...title
+}: Parameters<typeof titleTabs>[0] & {
+  /** The page has reasons for her. */
+  why: boolean
+}) =>
+  titleTabs(title).flatMap((tab): TvSection[] =>
+    tab === 'about' && why ? ['why', tab] : [tab],
+  )
+
 /** A role of the Ficha shows this many names, and the rest on a tap. */
 const FEW_NAMES = 3
 
