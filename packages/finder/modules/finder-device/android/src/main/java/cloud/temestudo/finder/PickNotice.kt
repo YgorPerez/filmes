@@ -35,6 +35,7 @@ internal class PickNotice(context: Context) : TextView(context) {
     /** [stays] while the change is under way; the last word goes after [SAID_MS]. */
     fun say(notice: String?, stays: Boolean = false) {
         removeCallbacks(clear)
+        keepScreenOn = false
         if (text.toString() != notice.orEmpty()) {
             text = notice.orEmpty()
             background = if (notice == null) null else pill(token(R.color.finder_canvas).seenThrough(.85f), dp(12))
