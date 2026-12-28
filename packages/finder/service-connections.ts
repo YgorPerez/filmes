@@ -470,7 +470,7 @@ export const CONSENTS = {
           'um anime que o arquivo não tem só é criado lá depois que você confirmar, um por um ou todos de uma vez',
           'a nota de uma série que o Finder calcula pelas notas dos episódios ou das partes não é enviada: só vai a que você ou outro serviço deu',
           'se você tirar a sua nota aqui, vai a que sobrar de outro serviço ou arquivo. Sem nenhuma, a nota de lá é apagada',
-          'se você apagar do Finder o arquivo de outro serviço, o que só ele tinha e o Finder enviou sai de lá também. Se você desconectar o serviço, o que foi enviado fica lá. Só se ele dizia Larguei e o seu arquivo do MyAnimeList diz Pausado, ou o contrário, volta o estado do arquivo',
+          'se você apagar do Finder o arquivo de outro serviço, o que só ele tinha e o Finder enviou sai de lá também. Se você desconectar o serviço, o que foi enviado fica lá, mas o estado do anime pode mudar para o que ainda valer no Finder',
           'uma série que lá são várias entradas recebe em cada uma os episódios dela. A nota e o estado da série inteira ficam só no Finder',
           'se você mudou um anime lá depois do último arquivo, o próximo envio desse anime pode passar por cima. Importe um arquivo novo antes',
           'nada de título adulto',
