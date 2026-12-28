@@ -1,4 +1,9 @@
-import type { ReactNode } from 'react'
+import {
+  createContext,
+  type ComponentType,
+  type ReactNode,
+  useContext,
+} from 'react'
 import { OPENING, type PageShape } from '@filmes/finder/page-shape'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { UntilOpen } from './lost-page'
@@ -165,6 +170,30 @@ export function PageSkeleton({ shape }: { shape?: PageShape }) {
     <UntilOpen>
       <PageShapes shape={shape} />
     </UntilOpen>
+  )
+}
+
+/** Whether what asks is in the app shell already. */
+export const InShell = createContext(false)
+
+/** The app shell around a page that waits outside of one: `shell.tsx` puts it
+ * here as it loads, so the first chunk of every page goes without it. */
+export const waitingShell: {
+  Frame?: ComponentType<{ children: ReactNode }>
+} = {}
+
+/** The router's own pending page, for a page whose code, its skeleton
+ * included, is still on its way. A page with a shell of its own (Explorar) or
+ * the first one under `_owner` would take the tab bar away meanwhile, and a
+ * press on a tab with it (#4431). */
+export function WaitingPage() {
+  const inside = useContext(InShell)
+  const { Frame } = waitingShell
+  if (inside || !Frame) return <PageSkeleton />
+  return (
+    <Frame>
+      <PageSkeleton />
+    </Frame>
   )
 }
 
