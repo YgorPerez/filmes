@@ -4,6 +4,13 @@
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
 import type { Browser, Page } from '@playwright/test'
+import {
+  instrument,
+  markSubtitles,
+  listen,
+  expectMarks,
+  type Log,
+} from './playback-marks'
 import { GOOGLE_PORT } from './servers'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
@@ -676,6 +683,100 @@ test('a Chromecast resumes from an earlier converter piece at the point sent by 
     await expect(video).toHaveAttribute('src', /^blob:/)
     await expect.poll(now).toBeGreaterThan(20.5)
     await expect(tv.locator('.cues span')).toHaveText('O farol apagou.')
+    await page.getByRole('button', { name: 'Pausar' }).click()
+    await expect(video).toHaveJSProperty('paused', true)
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+test('the receiver skips an alias after empty conversion and keeps picture, sound and subtitles together on the next file (#4788)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(60_000)
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    const origin = `http://localhost:${GOOGLE_PORT}`
+    await instrument(tv, origin)
+    await markSubtitles(tv, 60)
+    const ids = ['a', 'a', 'b'].map((id) => id.repeat(64))
+    let aliasOpened = false
+    tv.on('request', (request) => {
+      if (request.url() === origin + '/fixture.webm') aliasOpened = true
+    })
+    await tv.route('**/api/tv/resolver', (route) => {
+      const { from, failedFiles } = route.request().postDataJSON() as {
+        from: number
+        failedFiles?: string[]
+      }
+      if (!ids[from])
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      return route.fulfill({
+        json: {
+          url: origin + (from === 2 ? '/sustained.mkv' : '/fixture.webm'),
+          next: from + 1,
+          fileId: failedFiles && ids[from],
+          download: from === 0 ? 'E2EDOWNLOAD1' : undefined,
+          audio: ['en'],
+          originalAudio: ['en'],
+          sourceDetails: ids.map((_, index) => ({
+            next: index + 1,
+            resolution: 720,
+            codec: index === 0 ? 'HEVC' : 'H.264',
+            audio: ['en'],
+            release: 'Film.AAC',
+          })),
+        },
+      })
+    })
+    await tv.route('**/api/tv/conversao', (route) =>
+      route.fulfill({
+        json: {
+          url:
+            origin +
+            '/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}',
+          duration: 40,
+          video: 'h264',
+          audio: [{ language: 'eng', track: 'eng1' }],
+        },
+      }),
+    )
+    let empty = 0
+    await tv.route('**/converted/**', (route) => {
+      empty++
+      return route.fulfill({
+        body: '',
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    })
+    await page.goto('/transmitir?titulo=tt9000101&ponto=20')
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    const video = tv.locator('video')
+    await expect(video).toHaveAttribute('src', /sustained\.mkv$/, {
+      timeout: 25_000,
+    })
+    expect(empty).toBeGreaterThan(0)
+    await listen(video)
+    const first = await expectMarks(tv, 'eng')
+    expect(first.time).toBeGreaterThanOrEqual(20)
+    const stalls = () =>
+      tv.evaluate(() => (window as unknown as Log).sustained.waiting.length)
+    const before = await stalls()
+    for (const seconds of [5, 10]) {
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+          timeout: 8500,
+        })
+        .toBeGreaterThan(first.time + seconds)
+      await expectMarks(tv, 'eng')
+      await expect(video).toHaveJSProperty('muted', false)
+    }
+    expect(await stalls()).toBe(before)
+    expect(aliasOpened).toBe(false)
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(video).toHaveJSProperty('paused', true)
     expect(refused).toEqual([])
