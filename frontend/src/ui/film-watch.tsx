@@ -664,6 +664,7 @@ export function FilmPlayer({
                 failure={ended}
                 details={props.details}
                 household={props.household}
+                advance={props.advance}
                 episode={episode}
                 showOptions={() => showOptions(root.current)}
                 close={close}

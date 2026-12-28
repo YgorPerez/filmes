@@ -757,6 +757,57 @@ test('when none opens the screen says so, and the TV is free for another title',
   expect(answered()).toEqual(['opening', 'opening'])
 })
 
+const notAired = {
+  message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+  last: {
+    episode: 'tt21',
+    season: 1,
+    number: 1,
+    code: 'T1E1',
+    title: 'Chegada',
+    label: 'Assistir ao último que estreou · T1E1',
+  },
+}
+const unaired = { ...episode, episodeId: 'tt22', episode: 2 }
+const search = (said: object) => ({
+  resolver: (body: Body) =>
+    body.episode === 1
+      ? series.resolver(body)
+      : { status: 404, body: { error: 'no_source', ...said } },
+})
+
+test('an Episódio that has not aired says so on the TV and on the phone, and OK starts the last one that did (#4920)', async () => {
+  const { on, last, video, settle } = await playing(
+    { site: search({ notAired }) },
+    unaired,
+  )
+  expect(on.shown()).toMatchObject({
+    view: { at: 'ask', asks: { message: notAired.message } },
+    buttons: [{ label: notAired.last.label }, { label: 'Cancelar' }],
+  })
+  on.report()
+  expect(last('idle')?.loading).toMatchObject({
+    pick: notAired.message,
+    choices: [notAired.last.label, 'Cancelar'],
+  })
+  on.key('ok')
+  await settle()
+  expect(video).toMatchObject({ url: 'episode-1', playing: true })
+  expect(last('state')).toMatchObject({ episodeId: 'tt21', episode: 1 })
+})
+
+test('with no other to offer it only says that it has not aired', async () => {
+  const { message } = notAired
+  const { on } = await playing(
+    { site: search({ notAired: { message } }) },
+    unaired,
+  )
+  expect(on.shown()).toMatchObject({
+    failure: message,
+    buttons: [{ label: 'Voltar' }],
+  })
+})
+
 /** Files with a converted version, which this TV does not open. */
 const closed = {
   resolver: ({ from }: Body) =>

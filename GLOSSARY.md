@@ -672,6 +672,9 @@ _Evitar_: premiere (no código), que é a Estreia de série
 O próximo Episódio que ficou fora da reprodução automática porque ainda ia estrear quando o atual abriu. No fim do atual, o player pergunta de novo se o dia chegou (#4691).
 _Evitar_: indisponível, que é o Episódio sem arquivo
 
+**Último que estreou** [last aired, `LastAired`]:
+O Episódio mais recente da Série de TV que já estreou, oferecido no lugar de um que não tem fonte porque ainda não estreou (`notAired`, #4920).
+
 **Calendário da Temporada** [season calendar, `EpisodeCalendar`]:
 O dia de estreia de cada Episódio de uma Temporada, lido do TMDB em português do Brasil e guardado. Uma Temporada pode não ter sido lida: só depois da leitura a falta de um dia quer dizer “Data a confirmar” (#4413).
 

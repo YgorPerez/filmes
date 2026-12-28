@@ -1,4 +1,5 @@
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
+import type { LastAired } from '@filmes/finder/not-aired'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
@@ -66,8 +67,9 @@ import { wait } from './wait'
 type Now =
   /** `tried`: the files that did not open. */
   | { at: 'loading'; tried: number; camera?: true; preparing?: true }
-  /** Whether another language than hers plays (#3940). */
-  | { at: 'ask'; asks: AskedLanguage }
+  /** Whether another language than hers plays (#3940), or the `last` Episódio
+   * that aired in the place of one that has not (#4920). */
+  | { at: 'ask'; asks: AskedLanguage; last?: LastAired }
   /** The browser waits for a key of the TV to start. */
   | { at: 'sound' }
   /** `camera`: it was recorded in a cinema. */
@@ -493,7 +495,13 @@ export class Viewing {
     }
   }
   private _offer(next: NoSource, position: number) {
-    const { asks } = next
+    const { asks, notAired: { message = '', last } = {} } = next
+    if (!asks && last)
+      return this._show({
+        at: 'ask',
+        asks: { message, languages: [last] },
+        last,
+      })
     if (!asks) return this._given.over(next)
     // The language she takes goes on from here.
     this._title = { ...this._title, position }
@@ -577,6 +585,7 @@ export class Viewing {
   choose = (label: string) => {
     const view = this._view
     if (view.at !== 'ask') return
+    if (view.last) return void this._goOn(view.last)
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
@@ -1121,7 +1130,10 @@ export class Viewing {
     const view = this._view
     if (view.at === 'loading') return 'loading'
     if (view.at === 'ask')
-      return { choices: view.asks.languages.map(({ label }) => label) }
+      return {
+        choices: view.asks.languages.map(({ label }) => label),
+        pick: view.asks.message,
+      }
     return {
       ...this.now(),
       hasNext: this._next() !== undefined,

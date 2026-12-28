@@ -126,7 +126,7 @@ export function castTv({
   function remember(said: TvFrame) {
     if (said.type === 'state') generation = said.generation
     if (said.type === 'idle' && said.loading) {
-      const { choices: _, ...loading } = said.loading
+      const { choices: _, pick: __, ...loading } = said.loading
       lastTitle = loading
     }
     if (said.type === 'screen') screen = said

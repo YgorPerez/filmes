@@ -9,7 +9,14 @@ import {
   screen,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi, type Mock } from 'vite-plus/test'
+import {
+  afterEach,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+  type Mock,
+} from 'vite-plus/test'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -79,6 +86,67 @@ it('names the failed episode and links to playback settings when no source match
     .setup()
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolutions(resolve)).toBe(2)
+})
+
+const notAired = {
+  message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+  last: {
+    episode: 'tt9050711',
+    season: 1,
+    number: 1,
+    code: 'T1E1',
+    title: 'Chegada',
+    label: 'Assistir ao último que estreou · T1E1',
+  },
+}
+/** An Episódio nobody has a source for, whose search answers `answer`. */
+async function searched(answer: () => Response | Promise<Response>) {
+  const reports: object[] = []
+  const stop = receiveFailures({
+    leaves: async () => false,
+    send: (failure) => void reports.push(failure),
+  })
+  onTestFinished(stop)
+  const asked = vi.fn<typeof fetch>(async (url) =>
+    url === '/api/tv/resolver'
+      ? answer()
+      : Response.json({ position: 0, revisions: [0] }),
+  )
+  vi.stubGlobal('fetch', asked)
+  const advance = vi.fn<(id: string) => void>()
+  render(
+    <FilmPlayer
+      {...film}
+      film="tt9050701"
+      advance={advance}
+      episode={{ episodeId: 'tt9050712', season: 1, episode: 2, code: 'T1E2' }}
+    />,
+  )
+  const { textContent } = await screen.findByRole('alert')
+  const counted = asked.mock.calls.filter(([url]) => url === '/api/tv/desfecho')
+  return { said: textContent, reports, advance, counted }
+}
+
+it('says that an Episódio has not aired and starts the last one that did, with no Relatório de falha (#4920)', async () => {
+  const { said, reports, advance, counted } = await searched(() =>
+    Response.json({ error: 'no_source', notAired }, { status: 404 }),
+  )
+  expect(said).toContain(notAired.message)
+  expect(reports).toEqual([])
+  expect(counted).toEqual([])
+  expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: notAired.last.label }))
+  expect(advance.mock.calls).toEqual([['tt9050711']])
+})
+
+it('keeps the words of a lost connection, whatever the calendar says', async () => {
+  const { said, reports } = await searched(() => {
+    throw new TypeError('offline')
+  })
+  expect(said).toContain('A conexão com o Finder caiu')
+  expect(reports).toHaveLength(1)
 })
 
 it('counts to the next episode only while the site does not say that it is still to air', async () => {

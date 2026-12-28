@@ -7,6 +7,7 @@ import { beforeEach, expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
 import {
   childBirthYearSet,
+  nameEpisodes,
   orderHouseholdDebrid,
   pairTv,
   progress,
@@ -650,6 +651,122 @@ test('the resolver preserves an ambiguous gap before the next season', async () 
       allEpisodes: [{ code: 'T1E1' }, { code: 'T2E1' }],
     })
   }
+})
+
+/** Vila Serena's first season by TMDB's calendar, one day per Episódio. */
+async function calendarOf(
+  fixture: ReturnType<typeof useFixture>,
+  days: string[],
+) {
+  const dir = recordingsCopy(fixture)
+  const season = days.map((air_date, n) => ({
+    season_number: 1,
+    episode_number: n + 1,
+    name: 'Expostos',
+    air_date,
+  }))
+  for (const language of ['pt-BR', 'en-US'])
+    writeFileSync(
+      join(dir, `tmdb/temporada-9501-1-${language}.json`),
+      JSON.stringify({ episodes: season }),
+    )
+  const db = new DatabaseSync(fixture.database)
+  try {
+    // TMDB's days are taken only for the year IMDb has.
+    db.exec(
+      "UPDATE episodios SET ano = 2026 WHERE serie_id = 'tt9050701' AND temporada = 1",
+    )
+  } finally {
+    db.close()
+  }
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir }
+  await fixture.ok(nameEpisodes('tt9050701', { first: 1 }), vars)
+}
+const unairedPlay = {
+  household: tvCasa,
+  attendees: ['bruno'],
+  film: 'tt9050701',
+  season: 1,
+  episode: 2,
+  episodeId: 'tt9050712',
+}
+
+test('with nothing found, an Episódio that has not aired says so and offers the last one that did (#4920)', async () => {
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-27'])
+  const { api, deviceToken } = await pairedDevice(f)
+  const { film } = unairedPlay
+  const first = { ...direct, film, season: 1, episode: 1 }
+  sources(first)
+  const ask = async (more: object = {}) => {
+    const answer = await api('resolver', deviceToken, {
+      ...unairedPlay,
+      ...more,
+    })
+    return [answer.status, await answer.json()]
+  }
+  const nothing = { error: 'no_source' }
+  expect(await ask()).toEqual([
+    404,
+    {
+      ...nothing,
+      notAired: {
+        message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+        last: {
+          episode: 'tt9050711',
+          season: 1,
+          number: 1,
+          code: 'T1E1',
+          title: expect.any(String),
+          label: 'Assistir ao último que estreou · T1E1',
+        },
+      },
+    },
+  ])
+  // A file was found before this: it is that one that did not open.
+  expect(await ask({ from: 1 })).toEqual([404, nothing])
+  expect(await ask({ failedFiles: ['one'] })).toEqual([404, nothing])
+  // One that exists plays.
+  sources(first, { ...first, episode: 2 })
+  expect(await ask()).toMatchObject([200, { url: direct.url }])
+})
+
+test('an aired Episódio with nothing found keeps its own words', async () => {
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-20'])
+  const { api, deviceToken } = await pairedDevice(f)
+  sources()
+  const answer = await api('resolver', deviceToken, unairedPlay)
+  expect(await answer.json()).toEqual({ error: 'no_source' })
+})
+
+test('the server does not count an Episódio that has not aired as a failed search (#4920)', async () => {
+  const { stages } = keptStages()
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-27'])
+  const { post } = personalPlayback(f)
+  forgetAddonAnswers()
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ streams: [] })))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const context = phoneOnData
+  const search = async (episode: number, episodeId: string) =>
+    (
+      await post('resolver', { ...unairedPlay, context, episode, episodeId })
+    ).json()
+  const resolver = () => stages().filter((s) => s.stage === 'resolver')
+  expect(await search(2, 'tt9050712')).toMatchObject({
+    error: 'no_source',
+    notAired: { last: { code: 'T1E1' } },
+  })
+  expect(resolver()).toMatchObject([{ ended: 'ok', count: 1 }])
+  expect(await search(1, 'tt9050711')).toEqual({ error: 'no_source' })
+  expect(
+    resolver()
+      .map((s) => s.ended)
+      .sort(),
+  ).toEqual(['failed', 'ok'])
 })
 
 const episodesAcrossSeasons = [

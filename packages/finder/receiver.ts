@@ -70,7 +70,7 @@ export type Step = { say: TvFrame[]; act?: Action }
 export type PlayerReport =
   | 'loading'
   /** It waits for her to choose, by the words of each (#3940). */
-  | { choices: string[] }
+  | { choices: string[]; pick?: string }
   | {
       playing: boolean
       position: number
@@ -367,9 +367,11 @@ export function receiver(
       const { position: _, ...title } = playing.title
       if (player === 'loading' || 'choices' in player) {
         reports.clear()
-        if (player !== 'loading') choices = player.choices
+        const asks = player === 'loading' ? undefined : player
+        if (asks) choices = asks.choices
         choices = choices.concat(CANCEL)
-        return [{ type: 'idle', loading: { ...title, choices } }]
+        const pick = asks?.pick && { pick: asks.pick }
+        return [{ type: 'idle', loading: { ...title, choices, ...pick } }]
       }
       const at = now()
       for (const [old, said] of reports)

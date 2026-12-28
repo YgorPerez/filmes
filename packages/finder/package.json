@@ -14,6 +14,7 @@
     "./watch-offers": "./watch-offers.ts",
     "./youtube": "./youtube.ts",
     "./ask-first": "./ask-first.ts",
+    "./not-aired": "./not-aired.ts",
     "./ask-language": "./ask-language.ts",
     "./edit-words": "./edit-words.ts",
     "./watch-form": "./watch-form.ts",

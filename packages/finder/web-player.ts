@@ -5,6 +5,7 @@ import {
   asksAirDate,
   type AtTheEnd,
 } from './dates.ts'
+import type { LastAired, NotAired } from './not-aired.ts'
 import {
   PlaybackLifecycle,
   ProgressOwner,
@@ -1063,6 +1064,8 @@ class NoSource extends Error {
     readonly status?: number,
     /** With "Só estes": whether another language may play (#3940). */
     readonly asks?: AskedLanguage,
+    /** The Episódio has not aired (#4920). */
+    readonly notAired?: NotAired,
   ) {
     super('no_source')
   }
@@ -1230,6 +1233,7 @@ async function post(
       debrid?: string
       language?: string
       asks?: AskedLanguage
+      notAired?: NotAired
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     if (data?.error === 'playback_terms') {
@@ -1258,7 +1262,7 @@ async function post(
       )
     // With the question, every file of hers may also be blocked.
     if (code === 'no_source' || data?.asks)
-      throw new NoSource(tried, status, data?.asks)
+      throw new NoSource(tried, status, data?.asks, data?.notAired)
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) {
@@ -1745,7 +1749,13 @@ type Failure = {
   terms?: true
   /** `message` asks whether another language may play (#3940): these. */
   languages?: OfferedLanguage[]
+  /** The Episódio has not aired (#4920): the last one that did. */
+  last?: LastAired
 }
+
+/** Nothing to find yet, unless another language of the title may play. */
+const notAiredOf = (error: unknown) =>
+  error instanceof NoSource && !error.asks ? error.notAired : undefined
 
 /** What a failed play says, from what failed. */
 function failureOf(
@@ -1785,6 +1795,16 @@ function failureOf(
       message:
         'Nenhum torrent deste título respondeu. Tente de novo em instantes.',
       actions: ['retry'],
+    }
+  const unaired = notAiredOf(error)
+  if (unaired && !source && !mediaFailed)
+    return {
+      mediaFailed,
+      code: 'no_source',
+      refused: true,
+      message: unaired.message,
+      actions: ['retry'],
+      last: unaired.last,
     }
   // Anything else broke in this page before an answer, as `app_error` does
   // on Android (#2171).
@@ -4376,7 +4396,12 @@ function useSource(
               : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
           if (every) Object.assign(failed, allBlocked(files.length))
         }
-        if (automatic && !pick && error instanceof NoSource) {
+        if (
+          automatic &&
+          !pick &&
+          error instanceof NoSource &&
+          !notAiredOf(error)
+        ) {
           const asked = error.asks ?? (await askedLanguage())
           if (version !== revision.current) return
           if (asked)
