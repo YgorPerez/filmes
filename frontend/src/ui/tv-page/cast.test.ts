@@ -1659,6 +1659,9 @@ async function castWays(
     () => (says === 200 ? {} : says),
   )
   cast.refused.add('de-720')
+  // The one <video> has the size of the file that is in it.
+  const inIt = () => rows.find(({ fileId }) => fileId === fileIn(cast))
+  cast.player.height = () => inIt()?.resolution ?? 0
   const { open } = cast.player
   const opened: string[] = []
   const start = Date.now()
@@ -1888,7 +1891,7 @@ test.each(
     await pass(Math.max(0, ms - 1))
     // It says that it changes, never that a file is being prepared.
     const pick = 'Mudando para a qualidade 720p…'
-    const during = { waiting: true, quality: 1080, pick }
+    const during = { waiting: true, quality: 1080, source: 1, pick }
     expect(cast.plays() === 'a').toBe(ms === 0)
     expect(ms ? cast.state() : during).toMatchObject(during)
     expect(cast.notices().join()).not.toContain('preparando')
@@ -1951,7 +1954,7 @@ test.each(LATES.flatMap((row) => MODES.map((opens) => ({ ...row, opens }))))(
     const { ways, copies } = copiesThat(goes, opens)
     const other = late === 'another pick'
     const { cast } = await castWays(
-      [german(FULL), ...copies, ...(other ? [german(LOW)] : [])],
+      [german(FULL), ...copies, ...(asks ? [german(LOW)] : [])],
       { opens, ways },
     )
     await cast.says('quality', 720)
@@ -1968,6 +1971,63 @@ test.each(LATES.flatMap((row) => MODES.map((opens) => ({ ...row, opens }))))(
       quality: other ? 480 : 1080,
       playing: true,
     })
+  },
+)
+
+test('another pick during one is placed by the height of the film on Cast, not of the file being tried, and one that opens has its own', async () => {
+  const rows = [german(LOW), german(FULL), german(B!)]
+  const { cast, opened } = await castWays(
+    [...rows, { fileId: 'y', resolution: 360, audio: 'de' }],
+    { ways: { a: SOON, b: DEAD, 'b converted': DEAD } },
+  )
+  const picks = async (value: number) => {
+    cast.on.hears({ ...cast.state(), type: 'quality', value })
+    await pass(0)
+  }
+  await picks(1080)
+  await pass(5000)
+  await picks(720)
+  // 360p comes after a film in 480p.
+  expect(opened).toEqual(['a', 'b', 'b converted', 'z'])
+  expect(cast.state()).toMatchObject({ quality: 480, source: 1 })
+  await picks(1080)
+  await pass(9000)
+  expect(cast.state()).toMatchObject({ quality: 1080, source: 2 })
+  await picks(1080)
+  expect(opened.slice(4)).toEqual(['a'])
+})
+
+test.each(
+  [
+    { how: 'cancels', cancels: true },
+    { how: 'picks another quality', cancels: false },
+  ].flatMap((row) => MODES.map((opens) => ({ ...row, opens }))),
+)(
+  'a file that opens $opens first has its turn later on Cast when she $how before it opened, and one that failed in every way has not',
+  async ({ cancels, opens }) => {
+    const { ways, copies } = copiesThat(
+      [
+        [DEAD, DEAD],
+        [DEAD, HANGS],
+      ],
+      opens,
+    )
+    const { cast, opened } = await castWays(
+      [german(FULL), ...copies, german(LOW)],
+      { ways, opens },
+    )
+    await cast.says('quality', 720)
+    await pass(5000)
+    if (cancels) cast.on.hears({ ...cast.state(), type: 'cancel' })
+    await pass(0)
+    cast.on.hears({ ...cast.state(), type: 'quality', value: 480 })
+    await pass(0)
+    expect(cast.plays()).toBe('z')
+    for (const way of waysOf('c', opens)) ways[way] = { ready: 0 }
+    const before = opened.length
+    await cast.breaks()
+    expect(cast.plays()).toBe('c')
+    expect(opened.slice(before).join()).not.toContain('b')
   },
 )
 
