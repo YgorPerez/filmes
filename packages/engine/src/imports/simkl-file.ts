@@ -145,48 +145,70 @@ const placeSeries = Effect.fnUntraced(function* (
 const adultsOf = (placing: readonly Placing[]) =>
   placing.flatMap(({ entry, match }) => (match.kind === 'adult' ? [entry] : []))
 
+type Numbers = ReadonlySet<string>
+
+const imdbOf = (numbers: Numbers) =>
+  [...numbers].filter((number) => number.startsWith('imdb:'))
+
+// A wrong number shared by two shows does not make them one when their
+// IMDb numbers differ.
+function sameSeries(a: Numbers, b: Numbers) {
+  if (![...b].some((number) => a.has(number))) return false
+  const [one, other] = [imdbOf(a), imdbOf(b)]
+  return !one.length || !other.length || other.some((number) => a.has(number))
+}
+
+function byNumber(series: Iterable<Numbers>) {
+  const index = new Map<string, Numbers[]>()
+  for (const one of series)
+    for (const number of one) {
+      const there = index.get(number)
+      if (there) there.push(one)
+      else index.set(number, [one])
+    }
+  return index
+}
+
 // One row may say what another row or copy of the same series does not,
-// and two of them may share a number only with a third.
+// and two of them may share a number only with a third. Simkl's own number
+// is never wrong about it, so the rows that share it are one from the start.
 function sameSeriesAs(
   adults: readonly ServiceEntry[],
   known: readonly ServiceEntry[],
 ) {
-  const all = [...adults, ...known].map((entry) => ({
-    entry,
-    numbers: ownNumbers(entry),
-  }))
+  const bySimkl = new Map<string, Set<string>>()
+  const numbersOf = (entry: ServiceEntry): Numbers =>
+    bySimkl.get(entry.ids['simkl'] ?? '') ?? new Set(ownNumbers(entry))
+  const rows = [...adults, ...known]
+  for (const entry of rows) {
+    const { simkl } = entry.ids
+    if (simkl === undefined) continue
+    const numbers = bySimkl.get(simkl) ?? new Set()
+    for (const number of ownNumbers(entry)) numbers.add(number)
+    bySimkl.set(simkl, numbers)
+  }
+  const index = byNumber(new Set(rows.map(numbersOf)))
   const groups: Set<string>[] = []
-  for (const adult of adults) {
-    // The group that has its Simkl number has already followed it.
-    const { simkl } = adult.ids
-    if (groups.some((group) => group.has('simkl:' + simkl))) continue
-    const group = new Set(ownNumbers(adult))
-    const next = (base: string) =>
-      all.find(
-        ({ entry, numbers }) =>
-          numbers.some((one) => one.startsWith(base) && group.has(one)) &&
-          numbers.some((one) => !group.has(one)) &&
-          joins(group, entry),
-      )
-    // Simkl's own number is never wrong about it, so follow it first.
-    for (let row; (row = next('simkl:') ?? next(''));)
-      for (const number of row.numbers) group.add(number)
+  const followed = new Set<Numbers>()
+  for (const seed of new Set(adults.map(numbersOf))) {
+    if (followed.has(seed)) continue
+    // A Set also visits what is added to it on the way.
+    const group = new Set(seed)
+    for (const number of group)
+      for (const series of index.get(number) ?? [])
+        if (sameSeries(group, series)) {
+          followed.add(series)
+          for (const one of series) group.add(one)
+        }
     groups.push(group)
   }
-  return (entry: ServiceEntry) => groups.some((group) => joins(group, entry))
-}
-
-// A wrong number shared by two shows does not make them one when their
-// IMDb numbers differ.
-function joins(group: ReadonlySet<string>, entry: ServiceEntry) {
-  const { ids, anime } = entry
-  const another =
-    !anime &&
-    ids['imdb'] !== undefined &&
-    !group.has('imdb:' + ids['imdb']) &&
-    !group.has('simkl:' + ids['simkl']) &&
-    [...group].some((number) => number.startsWith('imdb:'))
-  return !another && ownNumbers(entry).some((number) => group.has(number))
+  const adult = byNumber(groups)
+  return (entry: ServiceEntry) => {
+    const numbers = numbersOf(entry)
+    return [...numbers].some((number) =>
+      adult.get(number)?.some((group) => sameSeries(group, numbers)),
+    )
+  }
 }
 
 const hideAdults = (

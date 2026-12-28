@@ -807,3 +807,22 @@ test.each(['an older copy', 'the same backup'])(
     expect(kept()).not.toMatch(/888|tt9999901/)
   },
 )
+
+test.each([false, true])(
+  'a copy without the IMDb number does not lose the show that has it in another (that one first: %s)',
+  async (first) => {
+    const { upload, online, kept } = await simklOf(useFixture())
+    const copies = [
+      series({ simkl: 501, tvdb: 5551 }),
+      series({ simkl: 501, imdb: 'tt9050701', tvdb: 5551 }),
+    ]
+    for (const show of first ? copies.toReversed() : copies)
+      await upload({ movies: [], shows: [show] })
+    await upload(
+      { movies: [], shows: [series({ ...ADULT_IDS, tvdb: 5551 })] },
+      online,
+    )
+    expect(kept()).toContain('tt9050701')
+    expect(kept()).not.toMatch(/888|tt9999901/)
+  },
+)
