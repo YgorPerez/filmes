@@ -139,6 +139,22 @@ export const routePlace = (path: string) => ({
   film: /\/(tt\d{7,10})$/.exec(path)?.[1],
 })
 
+/** What the files of `app/` call the parameter of a page, where not `id`. */
+const PARAMS: Readonly<Record<string, string>> = {
+  sessoes: 'sessao',
+  downloads: 'pessoa',
+  'explorar/filtros': 'faceta',
+  voce: 'secao',
+}
+
+/** The route of the page at `path`, as `routeOf` tells it of the router's
+ * segments: the TV's router stays put (`useFollowPage`). */
+export const pathRoute = (path: string) =>
+  path.replace(
+    /^\/(filme|serie|nome|estudio|pais|idioma|sessoes|downloads|explorar\/filtros|voce)\/.+$/,
+    (_, page: string) => `/${page}/$${PARAMS[page] ?? 'id'}`,
+  )
+
 const TAB_PATHS: Readonly<Record<DeviceDestination, string>> = {
   today: '/',
   explore: '/explorar',

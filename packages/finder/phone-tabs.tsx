@@ -1,4 +1,9 @@
-import type { ComponentProps, ReactNode } from 'react'
+import {
+  startTransition,
+  useOptimistic,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { View } from 'react-native'
 import { Navigation } from './cinema'
 import type { LaunchShell } from './launch-shell'
@@ -53,7 +58,9 @@ function TabFace({
 
 /** The phone's tab bar, with `children` over it. While `still` it only takes
  * its place: no tap and no reader reaches it. The box is the same before and
- * after, so its icons are not drawn again. */
+ * after, so its icons are not drawn again. The tapped tab is lit at once, in a
+ * drawing of its own (#4816): it is one state with the page, and waited for the
+ * whole of it. */
 export function PhoneTabs({
   still,
   current,
@@ -68,6 +75,7 @@ export function PhoneTabs({
   origin: string
   children?: ReactNode
 }) {
+  const [lit, light] = useOptimistic(current)
   return (
     <View
       style={{ pointerEvents: still ? 'none' : 'auto' }}
@@ -76,9 +84,14 @@ export function PhoneTabs({
     >
       {children}
       <Navigation
-        current={current}
-        items={items.map(({ faces, ...item }) => ({
+        current={lit}
+        items={items.map(({ faces, go, ...item }) => ({
           ...item,
+          go: () =>
+            startTransition(() => {
+              light(item.id ?? item.icon)
+              go()
+            }),
           picture: faces && <TabFace faces={faces} origin={origin} />,
         }))}
         still={still}

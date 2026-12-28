@@ -1,36 +1,33 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { useNavigationContainerRef, useRouter } from 'expo-router'
-import { routeMove, samePath, tabMove, tabState } from './routes'
+import { samePath, tabMove, tabState } from './routes'
 
 type Container = ReturnType<typeof useNavigationContainerRef>
 
 /** Takes the router to the page she sees, at `path` (#2755), in the same
  * drawing (#3416): when it went after, her tab was lit in the next page's
  * colours over the page she was leaving, which came back for some frames once
- * the skeleton between the two was gone. */
+ * the skeleton between the two was gone. The TV's router stays put: its routes
+ * draw nothing (`TvShell`), and following cost the Fire TV 0.2 s at each page
+ * (#4875). */
 export function useFollowPage({
   path,
   pathname,
   router,
   container,
-  television,
 }: {
   path: string | undefined
   /** Where the router is. */
   pathname: string
   router: Pick<ReturnType<typeof useRouter>, 'push' | 'dismissTo' | 'replace'>
   container: Pick<Container, 'getRootState' | 'dispatchSync'>
-  television: boolean
 }) {
   const written = useRef<string>(undefined)
   // The paths she came through, as the router's stack holds them: a page
   // she goes back to is still there, as she left it.
   const history = useRef<string[]>(undefined)
   function follow(path: string) {
-    const { move, stack } = (television ? routeMove : tabMove)(
-      history.current ?? [pathname],
-      path,
-    )
+    const { move, stack } = tabMove(history.current ?? [pathname], path)
     history.current = stack
     written.current = path
     if (move === 'push') router.push(path)

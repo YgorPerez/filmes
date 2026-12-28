@@ -9,7 +9,7 @@ import { atPlace, connectionLost, screenSeen } from './app-openings'
 import { isOnline } from './connection'
 import { type Screen, type ShelfScreen } from './app-screens'
 import { receiveFailures } from './failure-report'
-import { screenPath } from './routes'
+import { pathRoute, screenPath } from './routes'
 import { secretShown, tellSecrets } from './secret-on-screen'
 import { staysOpen } from './update-restart'
 
@@ -19,7 +19,7 @@ export function useReports({
   screen,
   shell,
   guest,
-  pathname,
+  pathname: routed,
   segments,
 }: {
   screen: Screen
@@ -41,7 +41,14 @@ export function useReports({
   const people = JSON.stringify(
     shell ? [shell.chooser, ...shell.viewers].map((v) => v.person) : [],
   )
-  const route = routeOf(segments)
+  // The page's own path: the phone's router reaches it a moment after the
+  // screen, and the TV's stays put. A page on its way has none, and she is on
+  // the last one.
+  const path = screenPath(screen, device.television)
+  const [last, setLast] = useState(routed)
+  if (path && path !== last) setLast(path)
+  const pathname = device.television ? last : routed
+  const route = device.television ? pathRoute(last) : routeOf(segments)
   const place = useMemo(
     () => ({
       route,
@@ -93,8 +100,6 @@ export function useReports({
   const [visited] = useState(pageBeforeYou)
   const owner = device.television ? shell?.chooser.person : undefined
   const title = screen.kind === 'shelf' ? screen.film?.title : undefined
-  // The page's own path: the router reaches it a moment after the screen.
-  const path = screenPath(screen, device.television)
   useEffect(
     () => visited.see(owner, path, title),
     [visited, owner, path, title],

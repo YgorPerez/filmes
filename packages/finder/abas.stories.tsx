@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useArrived, useFollowPage } from './follow-page'
+import { deviceDestinations } from './navigation'
 import { PhonePage, Routes } from './phone-page'
+import { PhoneTabs } from './phone-tabs'
 import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
 import { framed, phone } from './story-rooms'
@@ -257,7 +259,7 @@ function Following() {
   const [asked, ask] = useState('/')
   const { pathname, router, container } = useQueuedRouter()
   const seen = useArrived(asked, Object.is, asked, pathname, false)
-  useFollowPage({ path: asked, pathname, router, container, television: false })
+  useFollowPage({ path: asked, pathname, router, container })
   return (
     <View className="gap-3 p-4">
       {['/', '/amigos', '/filme/tt1'].map((path) => (
@@ -306,5 +308,60 @@ export const OneDrawing = {
     observer.disconnect()
     const mixed = drawn.filter((pair) => new Set(pair.split(' > ')).size > 1)
     if (mixed.length) throw Error(`Drawn together: ${mixed.join(', ')}`)
+  },
+}
+
+/** Her tabs over a page that takes its tab from the same state, as the app's. */
+function Tapped() {
+  const [at, go] = useState('today')
+  return (
+    <View>
+      <Text testID="open" className="text-body text-fg">
+        {at}
+      </Text>
+      <PhoneTabs
+        still={false}
+        current={at}
+        origin=""
+        items={deviceDestinations(false).map(({ id, label, icon }) => ({
+          id,
+          name: label,
+          icon,
+          go: () => go(id),
+        }))}
+      />
+    </View>
+  )
+}
+
+/** The tapped tab is lit in a drawing of its own, before the one of the page it
+ * opens (#4816): it waited for the whole page. */
+export const LitBeforeThePage = {
+  ...phone,
+  render: () => <Tapped />,
+  play: async ({ canvas }: Play) => {
+    const read = () =>
+      // The mark over the lit tab.
+      document.querySelector('[role=tab] > .w-8')?.parentElement?.ariaLabel +
+      ' > ' +
+      document.querySelector('[data-testid=open]')?.textContent
+    const tapped = await canvas.findByLabelText('Explorar')
+    const drawn: string[] = []
+    const observer = new MutationObserver(() => drawn.push(read()))
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    })
+    // Out of the test's own click, which has React draw everything at once.
+    setTimeout(() => tapped.click())
+    for (let i = 0; i < 50 && read() !== 'Explorar > explore'; i++)
+      await new Promise(requestAnimationFrame)
+    observer.disconnect()
+    const steps = drawn.filter((step, i) => step !== drawn[i - 1])
+    const lit = steps.indexOf('Explorar > today')
+    if (lit < 0 || steps.at(-1) !== 'Explorar > explore')
+      throw Error(`Drawn: ${steps.join(', ')}`)
   },
 }

@@ -1228,11 +1228,10 @@ export function useApp() {
   const notices = useWaitingNotices(screen, shelfShell)
   const shownPath = screenPath(screen, device.television)
   useFollowPage({
-    path: nextPath,
+    path: device.television ? undefined : nextPath,
     pathname,
     router,
     container,
-    television: device.television,
   })
   const waitingPlace = useRef<Place>(undefined)
   function back() {

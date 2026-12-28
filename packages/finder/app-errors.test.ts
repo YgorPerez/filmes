@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readdirSync } from 'node:fs'
 import { bundleName, bundleStack, routeOf, watchErrors } from './app-errors.ts'
 import { receiveFailures } from './failure-report.ts'
+import { pathRoute } from './routes.ts'
 
 /** An error as Hermes gives it, of an update's bundle. */
 function hermesError(message = "Cannot read property 'Ana' of undefined") {
@@ -111,4 +113,28 @@ void test('the names of the bundle and of a route', () => {
   assert.deepEqual(bundleStack(undefined, 'finder-1107.js'), [])
   assert.equal(routeOf(['(abas)', 'filme', '[id]']), '/filme/$id')
   assert.equal(routeOf([]), '/')
+})
+
+/** The path of every page of the app, with a value for its parameter, and its
+ * route as Expo Router tells it. */
+const pagesOf = () =>
+  readdirSync(new URL('app', import.meta.url), { recursive: true })
+    .map((file) => String(file).replaceAll('\\', '/'))
+    .filter((file) => !/_layout|\+/.test(file) && file.endsWith('.tsx'))
+    .map((file) => file.replace(/\.tsx$/, '').split('/'))
+    .map((parts) => parts.filter((part) => part !== 'index'))
+    .map((segments) => ({
+      route: routeOf(segments),
+      path:
+        '/' +
+        segments
+          .filter((part) => !part.startsWith('('))
+          .map((part) => (part.startsWith('[') ? 'tt9000102' : part))
+          .join('/'),
+    }))
+
+test('the TV, whose router stays put, names a page by its path as the router would', () => {
+  const pages = pagesOf()
+  assert.ok(pages.length > 15)
+  for (const { path, route } of pages) assert.equal(pathRoute(path), route)
 })
