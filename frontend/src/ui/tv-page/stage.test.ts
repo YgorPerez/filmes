@@ -82,6 +82,8 @@ function tv(
   }
   const player: Player = {
     heard: () => undefined,
+    height: () => 0,
+    delaySubtitles: () => undefined,
     async open(url, at, film) {
       const reason = film ? undefined : given.opens?.(url)
       Object.assign(video, {
@@ -916,6 +918,26 @@ test('with "Só estes" it asks once the converter gives nothing (#3940)', async 
 test('without "Só estes" the server is told of no limit', async () => {
   const { of } = await playing()
   expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()
+})
+
+test('a paired TV reports a subtitle load failure without the track address', async () => {
+  const { player, opened, hears, title, of } = tv({
+    site: {
+      legendas: () =>
+        ok({
+          subtitles: [
+            { id: 'a', language: 'pt-BR', url: 'a.vtt', match: 'hash' },
+          ],
+        }),
+    },
+  })
+  player.subtitles = (url, applied) => applied?.(!url)
+  await opened()
+  await hears(title)
+  expect(of('desfecho')).toContainEqual({
+    trouble: 'subtitle',
+    reason: 'media_error',
+  })
 })
 
 test('the subtitle follows the profile: none for a film heard in its language', async () => {

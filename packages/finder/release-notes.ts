@@ -16,6 +16,11 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
     date: '2026-12-27',
     title: 'Menos espera na tela',
     notes: [
+      'Na TV e no celular, um arquivo que abre sem som dá lugar ao próximo, no mesmo ponto do filme.',
+      'Na TV e no celular, o Finder aproveita a próxima imagem disponível para trocar de qualidade e mostra no botão a resolução do vídeo que abriu.',
+      'Na TV, o cartão em foco fica no mesmo lugar enquanto você percorre as fileiras do Início.',
+      'Na TV e no celular, veja os filmes de quem participou de um título e volte ao ponto em que estava.',
+      'Na TV, abra o QR de uma notícia para ler a matéria no celular.',
       'Enquanto o aplicativo ainda procura uma fonte, Assistir em outro idioma e Cancelar continuam na tela, no celular e na TV.',
       'No aplicativo, um torrent que para de carregar tenta de novo antes de o filme trocar de fonte ou desistir.',
       'No aplicativo, com Wi-Fi ou cabo, um filme que abre em 1080p pode passar para um torrent em 4K logo no começo, quando a conexão aguenta.',

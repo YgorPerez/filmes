@@ -1,6 +1,6 @@
-// Notícias (#3850), on a film's page on the site and the phone: the Guardian's headlines about it, read once the
+// Notícias (#3850), on a film's page on the site and the app: the Guardian's headlines about it, read once the
 // section opens. Its terms rule them: unedited, in English, each with its byline and link, under its logo, and kept
-// by nobody for a day, so no device saves them with the page (`page-cache.ts`). The TV has no such section.
+// by nobody for a day, so no device saves them with the page (`page-cache.ts`).
 
 /** A headline as the Guardian wrote it. */
 export type NewsHeadline = {
@@ -21,3 +21,10 @@ export const TITLE_NEWS = {
   loading: 'Carregando…',
   logo: 'Powered by The Guardian',
 } as const
+
+/** Match PairingScreen.kt's HEADLINE before offering a QR. The native check
+ * remains authoritative, even for a client with a stale copy of this rule. */
+const articleQr =
+  /^https:\/\/www\.theguardian\.com\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/
+export const tvHeadlines = (news: readonly NewsHeadline[]) =>
+  news.filter(({ url }) => articleQr.test(url))

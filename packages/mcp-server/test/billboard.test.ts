@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, test } from 'vite-plus/test'
 import { doc, useFixture, type Fixture } from '../../engine/test/fixture.ts'
 import { loveHelena } from '../../engine/test/recommendation/support.ts'
@@ -314,6 +316,15 @@ describe('watch providers', () => {
     }
   }
 
+  const knownToTmdb = (id: string) => {
+    const lookup = join(RECORDINGS, 'tmdb', `find-${id}-pt-BR.json`)
+    if (!existsSync(lookup)) return false
+    const result = JSON.parse(readFileSync(lookup, 'utf8'))
+    assert.ok(result && typeof result === 'object' && 'movie_results' in result)
+    assert.ok(Array.isArray(result.movie_results))
+    return result.movie_results.length > 0
+  }
+
   const byFilm = (films: ReadonlyArray<Film>) =>
     new Map(films.map((film) => [film.id, film.watchProviders]))
 
@@ -330,11 +341,13 @@ describe('watch providers', () => {
         providers.get('tt9000104')?.rent.map((p) => p.name),
         ['Google Play Filmes', 'Apple TV'],
       )
-      const unknown = (recommendation.films as ReadonlyArray<Film>).filter(
-        (f) => !['tt9000104', 'tt9000105', 'tt9000203'].includes(f.id),
-      )
-      assert.ok(unknown.length > 0)
-      for (const film of unknown) assert.equal('watchProviders' in film, false)
+      let unknown = 0
+      for (const film of recommendation.films as ReadonlyArray<Film>) {
+        const known = knownToTmdb(film.id)
+        if (!known) unknown++
+        assert.equal('watchProviders' in film, known, film.id)
+      }
+      assert.ok(unknown > 0)
     })
   })
 

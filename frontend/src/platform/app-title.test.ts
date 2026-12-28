@@ -1,6 +1,7 @@
+import { DatabaseSync } from 'node:sqlite'
 import { finderClient } from '@filmes/finder/client'
 import * as engines from './engine'
-import { appSeasonPreviews } from './film-page'
+import { appNamePage, appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
 import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
@@ -16,7 +17,10 @@ import {
   type TitleActionDone,
   type TitlePage,
 } from '@filmes/finder/title-page'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
 import {
   ORIGINAL,
   RELEASE,
@@ -24,10 +28,15 @@ import {
 } from '../../../packages/engine/test/releases.ts'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
-import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
+import {
+  pairedDevice,
+  pairedEpisodes,
+  protectedPair,
+  tvOwner,
+} from '../../test/finder'
 import { similarCards, similarThemeCards } from './similar-titles'
 import { foreignReleases, titlePage, titlePageOf } from './title-page'
-import type { SimilarThemeRow } from '@filmes/finder/title-page'
+import type { Filmography, SimilarThemeRow } from '@filmes/finder/title-page'
 import type { TitleCard } from '@filmes/finder/title-card'
 
 // The title page on the phone and the TV (#2153): `titulo` answers the
@@ -130,6 +139,7 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   expect(ficha.about.ficha).toContainEqual({
     label: 'Direção',
     value: 'Irene Faria',
+    credits: [{ id: 'Q9055801', name: 'Irene Faria' }],
   })
   expect(ficha.about.cast?.map((member) => member.name)).toContain(
     'Zeca Prates',
@@ -137,9 +147,21 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   // Of its crew, only who edited, designed and dressed it is known (#3813).
   expect((await read('tt9381101')).about.ficha).toEqual([
     { label: 'Duração', value: '1h37' },
-    { label: 'Montagem', value: 'Noemi Prado' },
-    { label: 'Direção de arte', value: 'Olga Serra' },
-    { label: 'Figurino', value: 'Tito Vidal' },
+    {
+      label: 'Montagem',
+      value: 'Noemi Prado',
+      credits: [{ id: 'Q9381111', name: 'Noemi Prado' }],
+    },
+    {
+      label: 'Direção de arte',
+      value: 'Olga Serra',
+      credits: [{ id: 'Q9381113', name: 'Olga Serra' }],
+    },
+    {
+      label: 'Figurino',
+      value: 'Tito Vidal',
+      credits: [{ id: 'Q9381112', name: 'Tito Vidal' }],
+    },
   ])
   // For Voz in the player of a Casa.
   expect(ficha.about.originalLanguages).toMatchObject([
@@ -934,6 +956,229 @@ test('the videos besides the trailer come apart from the page, and keep to the a
   expect((await ask('teo', FICHA_COMPLETA, 'videos')).status).toBe(404)
 })
 
+test('a filmography requires an unlocked profile of this household', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const read = (token: string, person: string, attendees?: unknown) =>
+    api('titulo', token, {
+      person,
+      attendees,
+      film: 'tt9000104',
+      part: 'filmography',
+      credit: 'Q9000001',
+    })
+  for (const person of ['iara', 'ana']) {
+    const response = await read(partial, person)
+    expect(response.status).toBe(400)
+    expect(await response.json()).not.toHaveProperty('filmography')
+  }
+  for (const attendees of [
+    [],
+    ['teo'],
+    ['bruno', 'bruno'],
+    ['bruno', 'iara'],
+    ['bruno', 'ana'],
+    ['bruno', 1],
+    'bruno',
+    null,
+  ]) {
+    expect((await read(partial, 'bruno', attendees)).status).toBe(400)
+  }
+  const opened = await read(await complete('0456'), 'iara')
+  expect(opened.status).toBe(200)
+  expect(await opened.json()).toHaveProperty('filmography.name', 'Helena Prado')
+})
+
+function useFilmography() {
+  const fixture = useFixture()
+  using db = new DatabaseSync(fixture.database)
+  function addFilm(id: string, year: number, votes: number, age: 0 | 18) {
+    db.prepare(`INSERT INTO filmes (id, titulo, ano, votos, kind, chave_titulo)
+        VALUES (?, 'Mar', ?, ?, 'film', 'mar')`).run(id, year, votes)
+    db.prepare(`INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
+        VALUES (?, ?, 'P3216', ?, 'Wikidata', '2026-11-20')`).run(
+      id,
+      id,
+      age === 0 ? 'L' : '18',
+    )
+    db.prepare(`INSERT INTO faixas_etarias (filme_id, faixa, idade, sistema, propriedade, rotulo, convertida, fonte, data, fato_id)
+        SELECT filme_id, rotulo, ?, 'ClassInd', propriedade, rotulo, 0, fonte, data, fato_id
+        FROM classificacoes WHERE fato_id = ?`).run(age, id)
+    for (const role of ['diretor', 'roteiro']) addRole(id, role)
+  }
+  function addRole(id: string, role: string) {
+    db.prepare(`INSERT INTO arestas (fato_id, filme_id, predicado, entidade_id, fonte, data)
+          VALUES (?, ?, ?, 'Q9000001', 'Wikidata', '2026-11-20')`).run(
+      id + role,
+      id,
+      role,
+    )
+  }
+  for (let n = 1; n <= 9; n++) addFilm('tt943050' + n, 2025, n * 1000, 0)
+  addFilm('tt9430500', 2026, 99999999, 18)
+  addRole('tt9430500', 'montador')
+  db.prepare(
+    "INSERT INTO creditos_tmdb VALUES (?, ?, 'person', ?, 'director', ?, 'TMDB', '2026-11-20')",
+  ).run('hidden-only', 'tt9430500', 9430500, 'Hidden name')
+  return { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
+}
+
+async function filmographyDevice(fixture: Fixture) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const read = (
+    person: string,
+    options: {
+      offset?: number | undefined
+      film?: string
+      credit?: string
+      attendees?: string[]
+      roleFilter?: string
+    } = {},
+  ) =>
+    api('titulo', deviceToken, {
+      person,
+      film: 'tt9000104',
+      part: 'filmography',
+      credit: 'Q9000001',
+      offset: 0,
+      ...options,
+    })
+  return { engine, read }
+}
+
+async function familyFilmography(fixture: Fixture) {
+  const { engine, read } = await filmographyDevice(fixture)
+  expect(
+    (
+      await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const group = (options: Parameters<typeof read>[1] = {}) =>
+    read('bruno', { attendees: ['teo', 'bruno'], ...options })
+  return { read, group }
+}
+
+test('the app lists distinct titles and matches the web filmography for the same viewer', async () => {
+  const { engine, read } = await filmographyDevice(useFilmography())
+  const first = await read('bruno')
+  expect(first.status).toBe(200)
+  const { filmography } = (await first.json()) as {
+    filmography: Filmography
+  }
+  expect(filmography.name).toBe('Helena Prado')
+  const ids = filmography.titles.map((t) => t.id)
+  expect(ids[0]).toBe('tt9430500')
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(filmography.total).toBe(19)
+  using _app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const web = await appNamePage('Q9000001', tvOwner)
+  if (web === 'unknown' || !web.page) throw new Error('Missing name page')
+  expect(filmography.page?.attributions).toContainEqual(
+    expect.objectContaining({ source: 'TMDB' }),
+  )
+  expect(filmography.preview?.card.shows.films[0]?.id).toBe('tt9430500')
+  expect(filmography.preview).toEqual(web.preview)
+  expect(filmography.covers).toEqual(web.covers)
+  expect(filmography.page).toEqual({
+    ...web.page,
+    roles: web.page.roles.map(({ role, films }) => ({
+      role,
+      films: films.filter((f) => ids.includes(f.id)),
+    })),
+  })
+})
+
+test('a filmography hides unknown credits and films or credits outside the audience age range', async () => {
+  const { read, group } = await familyFilmography(useFilmography())
+  expect((await read('bruno', { credit: 'invalid' })).status).toBe(404)
+  expect((await read('teo', { film: 'tt9000401' })).status).toBe(404)
+  expect((await group({ film: 'tt9430500' })).status).toBe(404)
+  const credit = 'tmdb-person-9430500'
+  expect((await read('bruno', { credit })).status).toBe(200)
+  const denied = await read('bruno', { credit, attendees: ['bruno', 'teo'] })
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).not.toHaveProperty('filmography')
+})
+
+test('filtering a group filmography by writing credit keeps the same preview', async () => {
+  const { group } = await familyFilmography(useFilmography())
+  const together = (await (await group()).json()) as {
+    filmography: Filmography
+  }
+  const writers = await group({ roleFilter: 'roteiro', offset: undefined })
+  const filtered = (await writers.json()) as { filmography: Filmography }
+  expect(filtered.filmography.total).toBe(9)
+  expect(filtered.filmography.titles.map((t) => t.id)).toEqual(
+    together.filmography.titles.slice(0, 9).map((t) => t.id),
+  )
+  expect(filtered.filmography.preview).toEqual(together.filmography.preview)
+})
+
+test('a group and its child see the same age-appropriate filmography across pages', async () => {
+  const { read, group } = await familyFilmography(useFilmography())
+  const child = await read('teo')
+  expect(child.status).toBe(200)
+  const result = (await child.json()) as {
+    filmography: Filmography
+  }
+  const together = (await (await group()).json()) as {
+    filmography: Filmography
+  }
+  expect(together.filmography.total).toBe(14)
+  expect(together.filmography.page?.viewer?.person).toBe('bruno')
+  expect(result.filmography.page?.viewer?.person).toBe('teo')
+  expect(together.filmography.preview?.card.shows.role).toBe(
+    'Direção · 14 filmes',
+  )
+  expect(JSON.stringify(together)).not.toContain('tt9430500')
+  expect(together.filmography.page?.roles.map((r) => r.role)).toEqual([
+    'director',
+    'writer',
+  ])
+  expect(together.filmography.filters?.map((f) => f.label)).toEqual([
+    'Direção',
+    'Roteiro',
+  ])
+  expect(
+    together.filmography.page?.roles
+      .flatMap((r) => r.films)
+      .every((f) => together.filmography.titles.some((t) => t.id === f.id)),
+  ).toBe(true)
+  expect(together.filmography.titles.map((t) => t.id)).toEqual(
+    result.filmography.titles.map((t) => t.id),
+  )
+  expect(result.filmography.total).toBe(14)
+  expect(result.filmography.titles.map((t) => t.id)).toEqual([
+    'tt9430509',
+    'tt9430508',
+    'tt9430507',
+    'tt9430506',
+    'tt9430505',
+    'tt9430504',
+    'tt9430503',
+    'tt9430502',
+    'tt9430501',
+    'tt9000105',
+    'tt9000104',
+    'tt9000103',
+  ])
+  const next = (await (await read('teo', { offset: 12 })).json()) as {
+    filmography: Filmography
+  }
+  const last = (await (await group({ offset: 12 })).json()) as {
+    filmography: Filmography
+  }
+  expect(last.filmography.titles.map((t) => t.id)).toEqual(
+    next.filmography.titles.map((t) => t.id),
+  )
+  expect(next.filmography.total).toBe(14)
+  expect(next.filmography.titles.map((t) => t.id)).toEqual([
+    'tt9000102',
+    'tt9000101',
+  ])
+})
+
 test('Parecidos keeps to what the age of a child allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
@@ -958,4 +1203,30 @@ test('Parecidos keeps to what the age of a child allows', async () => {
     'Maré Baixa',
   ])
   expect(titles).toEqual(all.slice(1))
+})
+
+test("a card's trailer: only the link, for a profile that may open the title (#4004)", async () => {
+  const fixture = useFixture()
+  const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
+  const { api, engine, partial } = await protectedPair(recorded)
+  const read = (person: string, film: string) =>
+    api('titulo', partial, { person, film, part: 'trailer' })
+  // As Horas Lentas, whose trailer in Portuguese comes before the English.
+  const found = await read('bruno', 'tt9000104')
+  expect(found.status).toBe(200)
+  expect(await found.json()).toEqual({
+    trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
+  })
+  expect(await (await read('bruno', FICHA_COMPLETA)).json()).toEqual({
+    trailer: null,
+  })
+  expect((await read('bruno', 'tt0000000')).status).toBe(404)
+  // Iara's PIN is due, and Ana is not of the Casa.
+  expect((await read('iara', 'tt9000104')).status).toBe(400)
+  expect((await read('ana', 'tt9000104')).status).toBe(400)
+  // Teo, 12 on the fixture's day: Fronteira is R.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  expect((await read('teo', 'tt9000401')).status).toBe(404)
+  expect((await read('teo', 'tt9000104')).status).toBe(200)
 })

@@ -16,6 +16,7 @@ import {
   type SourceKeyVariable,
   type EngineError,
 } from '../runtime/EngineError.ts'
+import { askingSource } from '../runtime/OpeningClock.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
@@ -105,11 +106,13 @@ export class Transport extends Context.Service<
     Transport,
     Transport.of({
       answer: (_profile, _key, live) =>
-        Effect.retry(live, {
-          schedule: Schedule.exponential(PAUSE),
-          times: TRIES - 1,
-          while: (failure) => failure.transient,
-        }),
+        askingSource(
+          Effect.retry(live, {
+            schedule: Schedule.exponential(PAUSE),
+            times: TRIES - 1,
+            while: (failure) => failure.transient,
+          }),
+        ),
     }),
   )
 
@@ -119,10 +122,12 @@ export class Transport extends Context.Service<
       Transport,
       Transport.of({
         answer: (profile, key, _live, post) =>
-          Effect.retry(readRecording(dir, profile, key, post), {
-            times: TRIES - 1,
-            while: (failure) => failure.transient,
-          }),
+          askingSource(
+            Effect.retry(readRecording(dir, profile, key, post), {
+              times: TRIES - 1,
+              while: (failure) => failure.transient,
+            }),
+          ),
       }),
     )
 
@@ -185,6 +190,13 @@ export const Fetch = Context.Reference<typeof globalThis.fetch>(
   {
     defaultValue: () => globalThis.fetch,
   },
+)
+
+/** Whether the sources answer only from what the cache keeps: what it lacks
+ * is no answer, with no request and no warning (#3962). */
+export const KeptAnswersOnly = Context.Reference<boolean>(
+  '@filmes/engine/sources/KeptAnswersOnly',
+  { defaultValue: () => false },
 )
 
 const transient = (reason: string) =>
@@ -300,6 +312,11 @@ export type Obtain = (
   current?: (cached: CachedAnswer) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
+const validityDays = (profile: SourceProfile, answer: unknown) =>
+  isDeepStrictEqual(answer, profile.notFound)
+    ? (profile.notFoundDays ?? profile.validityDays)
+    : profile.validityDays
+
 export const makeObtain: Effect.Effect<
   Obtain,
   never,
@@ -312,8 +329,11 @@ export const makeObtain: Effect.Effect<
   return (profile, key, live, current = () => true) =>
     Effect.gen(function* () {
       const run = yield* Run
-      const read = yield* cache.read(profile.folder, key, run.today)
+      const keptOnly = yield* KeptAnswersOnly
+      const from = keptOnly ? cache.peek : cache.read
+      const read = yield* from(profile.folder, key, run.today)
       if (read !== undefined && current(read)) return read
+      if (keptOnly) return read
       if (yield* run.isSourceDisabled(profile.id)) {
         yield* run.leaveUnanswered(profile.id)
         return read
@@ -349,9 +369,7 @@ export const makeObtain: Effect.Effect<
         key,
         answer.success,
         run.today,
-        isDeepStrictEqual(answer.success, profile.notFound)
-          ? (profile.notFoundDays ?? profile.validityDays)
-          : profile.validityDays,
+        validityDays(profile, answer.success),
       )
     })
 })

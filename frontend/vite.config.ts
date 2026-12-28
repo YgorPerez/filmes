@@ -104,11 +104,13 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
   // text (the legal ones, in a file every page loads, the libraries' notices
   // and the guide of the TVs) never draw again. Their generated memo caches
   // cost more client code than the few interactive controls warrant.
+  // Title reasons are a static list too. The browser opens the native details.
+  // The operations dashboard, its reports and year-end cards render snapshots too.
   babel({
     presets: [reactCompilerPreset()],
     exclude: [
       /[/\\]node_modules[/\\]/,
-      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page)\.tsx$/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations(?:-(?:playback|speed))?|failure-report-screen|report-facts)\.tsx$/,
     ],
   }),
 ]
@@ -159,6 +161,20 @@ export default defineConfig({
         },
         rolldownOptions: {
           output: {
+            // Each lazy page repeats its imported filenames. Shorten the most
+            // frequent names, keeping the PWA's prefix and eight-character
+            // content hash. The entry already loads the v group.
+            chunkFileNames: ({ name }) => {
+              if (/^(?:rolldown-runtime|react|vendor)$/.test(name))
+                return 'assets/v-[hash].js'
+              if (
+                /^(?:shell|shared|explore|social|profiles|home|viewing|reads|film-labels|floating|sheet-dialog|finder-apk|film-list|filter-lists|catalog-picker|profile-controls|profile-menu-panel|household|household-page|session-link|session-votes|DialogRoot|to-tv|shelf-pages)$/.test(
+                  name,
+                )
+              )
+                return 'assets/c-[hash].js'
+              return 'assets/[name]-[hash].js'
+            },
             // Rolldown's codeSplitting replaces advancedChunks. Keep the Start
             // client entry with the app: it imports the router instance.
             codeSplitting: {
@@ -177,7 +193,7 @@ export default defineConfig({
                 // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list)\.tsx?$|\/finder\/similar-list\.ts$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|shelf-page|similar-list|cinemas|cinema-comparison|cinema-radius|cinema-seats|trip-origin|cinema-features|use-showtime-filters|showtime-filters)\.tsx?$|\/finder\/(?:release-list|similar-list|cinema-schedules)\.ts$|\/content\/(?:facet-page|seat-checks)\.ts$|\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver|cinemas))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -312,7 +328,7 @@ export default defineConfig({
                 // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:evidence\/star-wording|content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).

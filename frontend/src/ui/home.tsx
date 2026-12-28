@@ -249,7 +249,7 @@ export function Shelves({
   )
   const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
-    <div className="flex flex-col gap-section font-ui text-fg">
+    <div className="grid grid-cols-1 gap-section font-ui text-fg min-[1100px]:grid-cols-2">
       {rows.map((shelf, n) => {
         const row = {
           shelf,
@@ -258,10 +258,17 @@ export function Shelves({
         }
         const key = `${shelf.key}-${shelf.title}`
         // One with an address of its own is no Prateleira to read more of.
-        return rowOf && !shelf.href ? (
-          <GrowingRow key={key} {...row} rowOf={rowOf} />
-        ) : (
-          <Row key={key} {...row} />
+        return (
+          <div
+            key={key}
+            className={shelf.total > 3 ? 'col-span-full min-w-0' : 'min-w-0'}
+          >
+            {rowOf && !shelf.href ? (
+              <GrowingRow {...row} rowOf={rowOf} />
+            ) : (
+              <Row {...row} />
+            )}
+          </div>
         )
       })}
     </div>

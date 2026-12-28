@@ -38,6 +38,8 @@ type Asker = {
   say: (words: string, answer: Said) => void
   /** The question of several TVs. */
   which?: string
+  /** The player already chose this ID before saving its place. */
+  selected?: string
   /** The TV it goes to, once there is one to wait for. */
   taking?: (tv: string) => void
   /** Right before the TV gets it. */
@@ -141,6 +143,12 @@ export function watchOnTv(
     waiting = undefined
     asker = by
     const { tv, tvs = [] } = link.state()
+    if (by.selected !== undefined && tv?.id !== by.selected) {
+      const chosen = tvs.find(({ id }) => id === by.selected)
+      if (chosen) take(chosen, title, name)
+      else say(AWAY(), 'away')
+      return drop
+    }
     if (tv) {
       // Over what plays it asks first.
       if (frame?.type !== 'state') asker.taking?.(tv.name)

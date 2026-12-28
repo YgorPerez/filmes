@@ -175,6 +175,7 @@ export {
   contentNotes,
   type WatchProvidersRequest,
   type FilmWatchProviders,
+  filmTrailer,
   watchProviders,
   withWatchProviders,
   formatModelTags,
@@ -790,6 +791,7 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export { refreshFollowedShows } from './households/new-episodes.ts'
 export * from './households/to-watch.ts'
 export {
   openableInCasa,
@@ -910,6 +912,7 @@ export {
   type Engine,
   makeEngine,
 } from './runtime/Engine.ts'
+export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
   TRAKT_REVOKED,
   type TraktConnection,
@@ -1443,7 +1446,10 @@ export {
 export * from './billboard/reply.ts'
 export * from './billboard/model.ts'
 export * from './billboard/billboard.ts'
-export { type ChildRating } from './recommendation/constraints/filters.ts'
+export {
+  type ChildRating,
+  PERSON_ROLES,
+} from './recommendation/constraints/filters.ts'
 export {
   type BillboardRemoved,
   type BillboardRemovedFilm,

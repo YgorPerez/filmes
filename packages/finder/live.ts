@@ -7,6 +7,8 @@ export { clockText }
 export type Playback = {
   audio?: number[]
   subtitles?: number[]
+  qualities?: number[]
+  quality?: number
   sources?: number[]
   /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
   audioNames?: string[]
@@ -16,8 +18,11 @@ export type Playback = {
   skip?: { label: string; to: number }
   /** What its player says of the pick under way, or how it ended (#3911). */
   pick?: string
+  /** A manual Cast switch is waiting for preparation and can be cancelled. */
+  waiting?: boolean
   selectedAudio?: number
   selectedSubtitles?: number
+  subtitleSettings?: { scale: number; delay: number }
   hasNext?: boolean
   countdown?: boolean
   generation?: number
@@ -180,9 +185,18 @@ export type TvReport =
 /** What a remote asks of the player, on the report it saw. It is spent with
  * the first one. */
 export type TvCommand = { generation: number; sample: number } & (
-  | { type: 'play' | 'pause' | 'next' | 'cancel' }
+  | { type: 'play' | 'pause' | 'next' | 'cancel' | 'subtitleReset' }
   | { type: 'seek'; position: number }
-  | { type: 'source' | 'audio' | 'subtitles'; value: number }
+  | {
+      type:
+        | 'quality'
+        | 'source'
+        | 'audio'
+        | 'subtitles'
+        | 'subtitleScale'
+        | 'subtitleDelay'
+      value: number
+    }
   /** A title in the place of what plays, or on a player with nothing on. */
   | ({
       type: 'start' | 'replace'
@@ -286,9 +300,13 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         | 'play'
         | 'pause'
         | 'seek'
+        | 'quality'
         | 'source'
         | 'audio'
         | 'subtitles'
+        | 'subtitleScale'
+        | 'subtitleDelay'
+        | 'subtitleReset'
         | 'cancel'
         | 'next',
       position?: number,

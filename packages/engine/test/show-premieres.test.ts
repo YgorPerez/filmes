@@ -185,6 +185,16 @@ describe('a show premiere joins the Catálogo', () => {
 
     expect(await titles('teo')).toEqual([LUZES])
     expect(await titles('iara')).toEqual([])
+    expect(
+      await fixture.ok(
+        tvTitles(
+          deviceToken,
+          'bruno',
+          [LUZES, CASA_DO_PENHASCO],
+          ['bruno', 'teo', 'iara'],
+        ),
+      ),
+    ).toEqual([])
   })
 })
 

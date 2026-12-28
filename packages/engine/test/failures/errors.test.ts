@@ -135,6 +135,22 @@ test('the Falha of an error has nothing a client can write: its code is of a lis
   expect(JSON.stringify([only, reports])).not.toContain('bruno')
 })
 
+test('TV artwork and motion failures keep only the fixed reasons', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  for (const code of [
+    'picture_prefetch',
+    'picture_display',
+    'motion_unavailable',
+    'picture_private',
+  ]) {
+    const { id } = await keep(f, { ...PAGE, code })
+    expect((await f.ok(failureReport(id), {}, admin))?.report.code).toBe(
+      code === 'picture_private' ? 'error' : code,
+    )
+  }
+})
+
 test('the offline edits that a browser’s database refused say why, by a kind of the list (#3491)', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

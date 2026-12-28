@@ -1,6 +1,7 @@
 import { Toggle } from './ui/toggle'
 import { useState, type ReactNode } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
+import { Modal } from './page-modal'
 import { RequestEditor } from './edit-request'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'

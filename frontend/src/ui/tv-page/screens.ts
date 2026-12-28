@@ -3,7 +3,6 @@ import { barClock } from '@filmes/finder/seek-drag'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
 import {
   appearanceOf,
-  cueData,
   subtitleHeight,
 } from '@filmes/finder/subtitle-appearance'
 import type { Casa, Code } from './site'
@@ -165,7 +164,10 @@ function viewOf(view: OnView, bar: boolean): Child[] {
     case 'next':
       return nextOf(view.episode, view.seconds)
     case 'playing':
-      return bar ? [barOf(view, view.camera)] : []
+      return [
+        view.pick && text('p', view.pick, 'bar'),
+        bar ? barOf(view, view.camera) : undefined,
+      ]
   }
 }
 function stageOf({ question, view, bar, failure }: Shown): [string, Child[]] {
@@ -190,13 +192,13 @@ const EDGE = 3
 /** The page draws the subtitles itself, by the profile's look (#2045, #3944). */
 export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   const look = appearanceOf(profile)
-  const { style, ...data } = cueData(look)
-  for (const [name, value] of Object.entries(data))
-    line.setAttribute(name, value)
+  const scale = look.subtitleScale / 100
+  line.dataset['edge'] = look.subtitleEdge
+  line.dataset['font'] = look.subtitleFont
   const edge = look.subtitleEdgeColor
   const variables = {
-    '--cue-color': style['--cue-color'],
-    '--cue-line': String(style['--cue-line']),
+    '--cue-color': look.subtitleColor,
+    '--cue-line': String(look.subtitleEdgeWidth / 100),
     '--cue-edge': edge,
     '--cue-edge-soft': partOf(edge, 0.55),
     '--cue-back': partOf(
@@ -206,10 +208,10 @@ export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   }
   for (const [name, value] of Object.entries(variables))
     line.style.setProperty(name, value)
-  line.style.fontSize = style['--cue-scale'] + 'em'
+  line.style.fontSize = scale + 'em'
   // No higher than three lines fit in the picture, as in the app (#3419).
-  const most = 100 - EDGE - 3 * LINE * style['--cue-scale']
-  line.parentElement!.style.bottom =
+  const most = 100 - EDGE - 3 * LINE * scale
+  line.closest<HTMLElement>('.cues')!.style.bottom =
     Math.min(subtitleHeight(look.subtitlePosition), most) + '%'
 }
 

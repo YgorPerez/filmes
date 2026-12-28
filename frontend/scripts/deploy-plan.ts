@@ -921,6 +921,9 @@ probe_new_container() {
   docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
   ENV_FILE=()
   if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
+  if grep -qx 'FILMES_CINEMARK=1' app.env 2>/dev/null; then
+    ENV_FILE+=(--mount=type=volume,src=filmes-cinemark-run,dst=/run/cinemark,readonly)
+  fi
   docker run -d --name "$NEW" --restart unless-stopped --init \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \

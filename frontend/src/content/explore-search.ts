@@ -108,3 +108,9 @@ export function exploreHref(search: ExploreRouteSearch): string {
     ? `${href}${href.includes('?') ? '&' : '?'}${said.toString()}`
     : href
 }
+
+/** Another list's query, with Dar notas as it is. */
+export const keepRate =
+  <const S extends object>(next: S) =>
+  ({ avaliar }: ExploreRouteSearch) =>
+    avaliar ? { avaliar, ...next } : next
