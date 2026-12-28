@@ -1,4 +1,9 @@
-import { pieceAddress, type ConvertedFile } from '@filmes/finder/converted-file'
+import {
+  type ConversionFailures,
+  type ConversionFailure,
+  pieceAddress,
+  type ConvertedFile,
+} from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import { covers } from '../embedded-file'
 import { isFull } from '../film-ahead'
@@ -42,22 +47,17 @@ const isCut = (error: unknown, { aborted }: AbortSignal) =>
   aborted || error instanceof TypeError
 
 /** The pieces from one place on, until another place or track is asked. */
-type Run = { over: boolean; leave: () => void }
+type Run = { answer: ConversionFailure; over: boolean; leave: () => void }
 
 type Heard = {
   /** The film is on from here, by the first piece. */
   works: () => void
   /** Nothing more comes. */
   lost: () => void
+  failures: ConversionFailures
   trouble: Troubles
   /** How long it has now for its first film, when not `FIRST_MS`. */
   patience?: () => number | undefined
-}
-
-function retry(empty: number, late: number) {
-  if (empty >= EMPTY || Date.now() >= late)
-    throw new Error('The converter gave no film')
-  return wait(RETRY_MS * empty)
 }
 
 export class JoinedFilm {
@@ -89,6 +89,8 @@ export class JoinedFilm {
     this._heard = heard
     this._media.addEventListener('sourceopen', this._opened, { once: true })
     video.addEventListener('seeking', this._seeking)
+    // Record it before VideoPlayer closes the stream and advances the title.
+    video.addEventListener('error', this._decode, true)
     video.src = this._url
     video.load()
   }
@@ -98,6 +100,11 @@ export class JoinedFilm {
     this._media.duration = this._file.duration
     this._buffer = this._media.addSourceBuffer(CONVERTED_TYPE)
     this._go(this._from)
+  }
+  private readonly _decode = () => {
+    if (!this._run || this._video.error?.code !== 3) return
+    this._heard.failures.decode(this._file, this._track, this._now())
+    this._heard.trouble('playback', { reason: 'media_decoding' })
   }
   private readonly _seeking = () => {
     const time = this._video.currentTime
@@ -116,6 +123,7 @@ export class JoinedFilm {
     URL.revokeObjectURL(this._url)
     this._media.removeEventListener('sourceopen', this._opened)
     this._video.removeEventListener('seeking', this._seeking)
+    this._video.removeEventListener('error', this._decode, true)
   }
 
   private _leave() {
@@ -126,7 +134,11 @@ export class JoinedFilm {
   }
   private _go(from: number) {
     this._leave()
-    const run: Run = { over: false, leave: () => undefined }
+    const run: Run = {
+      answer: { stage: 'first_byte', answer: 'empty' },
+      over: false,
+      leave: () => undefined,
+    }
     this._run = run
     this._from = from
     this._follow(from, run).catch((error: unknown) => {
@@ -167,14 +179,18 @@ export class JoinedFilm {
     let empty = 0
     while (!run.over) {
       this._asked = at
+      const piece = this._heard.failures.piece(this._file, this._track, at)
+      if (piece.previous) throw new Error('Exhausted conversion')
+      run.answer = { stage: 'first_byte', answer: 'empty' }
       const reached = await this._piece(at, run, late)
       at = Math.floor(reached)
       empty = at > this._asked ? 0 : empty + 1
       if (run.over || this._isWhole(reached, empty)) break
       if (!empty) late = Infinity
-      else {
-        await retry(empty, late)
-      }
+      else if (empty >= EMPTY || Date.now() >= late) {
+        piece.fail(run.answer)
+        throw new Error('The converter gave no film')
+      } else await wait(RETRY_MS * empty)
     }
     await this._end(run)
   }
@@ -201,9 +217,19 @@ export class JoinedFilm {
     }
     let brought = false
     const reportCut = (error: unknown) => {
-      if (!isCut(error, request.signal)) throw error
-      if (!run.over && !brought)
-        this._heard.trouble('piece', { reason: emptyOf(error, request.signal) })
+      if (run.over) return
+      if (!isCut(error, request.signal)) {
+        run.answer.answer = 'decode'
+        this._heard.failures.piece(this._file, this._track, at).fail(run.answer)
+        this._heard.trouble(run.answer.stage, { reason: 'media_error' })
+        throw error
+      }
+      if (Math.floor(this._reached(at)) <= at) {
+        run.answer.answer = request.signal.aborted ? 'silent' : 'unreachable'
+        this._heard.trouble(run.answer.stage, {
+          reason: emptyOf(error, request.signal),
+        })
+      }
     }
     try {
       patience(late === Infinity ? SILENCE_MS : late - Date.now())
@@ -211,8 +237,14 @@ export class JoinedFilm {
         pieceAddress(this._file, this._track, at),
         { signal: request.signal, referrerPolicy: 'no-referrer' },
       )
-      if (!ok || !body) {
-        this._heard.trouble('converter', { status })
+      if (run.over) return at
+      if (!ok) {
+        run.answer = { stage: 'first_byte', answer: 'refused', status }
+        this._heard.trouble('first_byte', { status })
+        return at
+      }
+      if (!body) {
+        this._heard.trouble('first_byte', { reason: 'empty' })
         return at
       }
       const reader = body.getReader()
@@ -220,6 +252,7 @@ export class JoinedFilm {
       for (;;) {
         const { done, value } = await reader.read()
         if (done || run.over) break
+        if (value.length) run.answer.stage = 'fragment'
         patience()
         for (const bytes of fragments.add(value)) {
           await this._append(bytes, at, !brought, run)
@@ -227,6 +260,8 @@ export class JoinedFilm {
         }
         patience(SILENCE_MS)
       }
+      if (!run.over && Math.floor(this._reached(at)) <= at)
+        this._heard.trouble(run.answer.stage, { reason: 'empty' })
     } catch (error) {
       reportCut(error)
     } finally {

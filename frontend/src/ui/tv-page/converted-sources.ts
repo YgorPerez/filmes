@@ -5,7 +5,10 @@ import {
   speaks,
 } from '@filmes/finder/playback-lifecycle'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import type { ConvertedFile } from '@filmes/finder/converted-file'
+import {
+  conversionAttempt,
+  type ConvertedFile,
+} from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
 import type { Asking } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
@@ -50,6 +53,7 @@ function converter(
   film: () => Promise<ToFilm>,
   trouble: Troubles,
 ) {
+  const attempt = conversionAttempt()
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
@@ -61,8 +65,10 @@ function converter(
       language?: string,
       cancel?: AbortController,
     ): Promise<Found | undefined> {
-      asked += 1
       const { download, debridRef, resolution, original } = file.converts
+      const failures = attempt(debridRef)
+      if (!download || !failures.mayAsk(download)) return
+      asked += 1
       const answer = await ask(
         'conversao',
         { ...body, download, debridRef },
@@ -70,24 +76,29 @@ function converter(
       )
       if (cancel?.signal.aborted) return
       if (answer?.status !== 200) {
-        trouble('conversion', requestFailure(answer))
+        failures.missing(download, answer?.status)
+        trouble('metadata', requestFailure(answer))
         return undefined
       }
       const wanted = acceptedAudio ?? [body.audio, fallback]
       const patience = doubted ? DOUBTED_MS : undefined
       doubted = true
       try {
-        const play = (await film())(answer.body as ConvertedFile, {
-          languages: (language ? [language] : []).concat(
-            ...wanted.map((code) => (code === 'original' ? original : code)),
-          ),
-          resolution,
-          trouble,
-          patience: () => (doubted ? patience : undefined),
-          works: () => {
-            doubted = false
+        const play = (await film())(
+          { ...(answer.body as ConvertedFile), download },
+          {
+            failures,
+            languages: (language ? [language] : []).concat(
+              ...wanted.map((code) => (code === 'original' ? original : code)),
+            ),
+            resolution,
+            trouble,
+            patience: () => (doubted ? patience : undefined),
+            works: () => {
+              doubted = false
+            },
           },
-        })
+        )
         return play && { ...file, film: play }
       } catch (error) {
         // The part did not load: the file does not open, as any other.

@@ -284,7 +284,7 @@ test('a piece that is cut counts as trouble only when it brought nothing', async
   vi.stubGlobal('fetch', async () => answers.shift() ?? piece(1))
   await started(['en'])
   await passes(5000)
-  expect(trouble.mock.calls).toEqual([['piece', { reason: 'type_error' }]])
+  expect(trouble.mock.calls).toEqual([['first_byte', { reason: 'type_error' }]])
 })
 
 test('a converter that says nothing is told apart from one that refuses (#4173)', async () => {
@@ -297,5 +297,63 @@ test('a converter that says nothing is told apart from one that refuses (#4173)'
   )
   await started(['en'])
   await passes(20_000)
-  expect(trouble.mock.calls[0]).toEqual(['piece', { reason: 'no_answer' }])
+  expect(trouble.mock.calls[0]).toEqual(['first_byte', { reason: 'no_answer' }])
+})
+
+test('a truncated fragment is not requested again on rollback to the same second', async () => {
+  const { film, voices } = await started(['en'])
+  const fetchPiece = fetch
+  const truncated = vi.fn<() => Promise<Response>>(
+    async () => new Response(new Blob([box('moov'), box('moof')])),
+  )
+  vi.stubGlobal('fetch', (url: string) =>
+    url.includes('ger1') ? truncated() : fetchPiece(url),
+  )
+  voices.hear(1)
+  await passes(8000)
+  expect(trouble).toHaveBeenCalledWith('fragment', { reason: 'empty' })
+  const count = truncated.mock.calls.length
+  const applied = vi.fn<(ok: boolean) => void>()
+  voices.hear(1, applied)
+  await passes(8000)
+  expect(applied).toHaveBeenCalledWith(false)
+  expect(truncated).toHaveBeenCalledTimes(count)
+  await plays(2)
+  voices.hear(1)
+  await passes(100)
+  expect(truncated.mock.calls.length).toBeGreaterThan(count)
+  film.stop()
+})
+
+test('a decoder error belongs to the visible second, not the next piece already buffering', async () => {
+  const { film, lost } = await started(['en'], 40)
+  Object.defineProperty(video, 'error', {
+    value: { code: 3, message: about.url },
+  })
+  video.dispatchEvent(new Event('error'))
+  film.stop()
+  expect(trouble).toHaveBeenCalledExactlyOnceWith('playback', {
+    reason: 'media_decoding',
+  })
+  const count = pieces.length
+  film.start(video, 40000, lost)
+  await passes(1000)
+  expect(pieces).toHaveLength(count)
+  expect(lost).toHaveBeenCalledOnce()
+  film.stop()
+})
+
+test('an invalid box reports only the fragment stage and cannot replay on the same receiver', async () => {
+  const invalid = vi.fn<() => Promise<Response>>(
+    async () => new Response(new Uint8Array(8)),
+  )
+  vi.stubGlobal('fetch', invalid)
+  const { film, lost } = await started(['en'])
+  expect(trouble).toHaveBeenCalledWith('fragment', { reason: 'media_error' })
+  film.stop()
+  film.start(video, 0, lost)
+  await passes(100)
+  expect(invalid).toHaveBeenCalledOnce()
+  expect(lost).toHaveBeenCalledTimes(2)
+  film.stop()
 })

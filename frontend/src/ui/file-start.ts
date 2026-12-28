@@ -298,7 +298,7 @@ class Start {
     const format = reader && READERS[reader]
     this.from().note?.({
       step: 'conversion',
-      reason,
+      reason: said ? reason + '/' + said.stage : reason,
       ...(format && { format }),
       ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
       ...(said?.status && { status: said.status }),
