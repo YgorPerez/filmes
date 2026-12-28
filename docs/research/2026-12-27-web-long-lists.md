@@ -188,3 +188,19 @@ node scripts/list-report.ts /tmp/long-lists.jsonl
 - `E2E_LISTS_TRIPS=4` faz quatro idas e voltas, para a memória.
 - Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_LISTS_BUILD`.
 - O arquivo só tem dados da fixture. Não o commite.
+
+## Retomada em 28 de dezembro (#4914)
+
+### Foco e posição
+
+- A grade desmontava a linha com foco nos 20 percursos do teclado. Agora conserva essa linha e as duas vizinhas. A história de 600 itens vai aos dois extremos, verifica o foco, a altura, a posição e o próximo Tab, com menos de 100 botões montados. Passou nos dois tamanhos de tela. A repetição dos 20 percursos segue pendente.
+- Os 294 px vieram da medição. Ao receber foco, o cartão parcialmente visível faz o navegador rolar. O medidor aceitava os 12 quadros anteriores como prova de repouso. Agora descarta esse histórico antes de focar e de rolar durante o preparo.
+- Havia outro deslocamento real. Ao remontar a grade, a primeira conta ignorava os espaços entre linhas. A história a 5.000 px do topo ficou 440 px fora do lugar antes da correção e acertou a posição na primeira montagem depois. Fechar e voltar pelo histórico passaram no Explorar nos dois tamanhos de tela.
+
+O [extrator de linhas do TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer#rangeextractor) permite manter só as linhas necessárias longe da tela. Aumentar a margem de desenho para o mesmo fim montaria todos os cartões até o foco. O custo da escolha é tratar dois trechos na grade, na troca de tamanho de pôster e no medidor. A [medição antes da pintura do React](https://react.dev/reference/react/useLayoutEffect) põe a leitura inicial da posição no caminho da primeira pintura. As medições seguintes continuam fora do retorno do observador.
+
+### O que a antecipação cobre
+
+A busca do #4698 carregava os arquivos leves da ficha ao focar o campo. Uma lista sem busca não recebia essa antecipação. O candidato pede esses arquivos na primeira rolagem e conserva a leitura dos dados do título para a intenção sobre o cartão. A grade passa a pedir a página seguinte com cerca de uma tela restante depois de rolar. A história de dez linhas confirma o pedido após rolar 30% de uma tela e nenhum pedido inicial. O teste de limites de rede passou. Quem para de rolar logo depois pode baixar arquivos que não usará.
+
+Para medir só a ficha, a página e a volta, acrescente `E2E_LISTS_TITLES=1` ao comando acima. A abertura agora conta quando o nome aparece, inclusive no esqueleto da ficha. Os tempos antigos que exigiam o conteúdo inteiro não servem de base para essa comparação.

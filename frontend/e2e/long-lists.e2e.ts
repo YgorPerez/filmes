@@ -135,6 +135,7 @@ async function wholeList(page: Page, enough: number) {
       ends: list.nextElementSibling === null,
     }))
     drawn.titles.forEach((title, i) => (titles[drawn.from + i] = title))
+    await forget(page)
     await page.evaluate(() => scrollBy(0, innerHeight))
     await rest(page)
     const { samples } = await seen(page)
@@ -560,6 +561,7 @@ async function comeBack(list: List, place: { y: number; card: string }) {
 /** Some screens down, past the titles the server drew. */
 async function downTheList(page: Page) {
   for (let i = 0; i < 4; i++) {
+    await forget(page)
     await page.evaluate(() => scrollBy(0, innerHeight))
     await rest(page)
   }
