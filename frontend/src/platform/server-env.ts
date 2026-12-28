@@ -591,6 +591,8 @@ export const AUTH_MIGRATIONS: readonly string[] = [
   ALTER TABLE service_syncs ADD COLUMN running_until INTEGER NOT NULL DEFAULT 0;`,
   // A replacement grant or a new reader invalidates the previous lease.
   `ALTER TABLE service_syncs ADD COLUMN lease TEXT;`,
+  // A sync record on hold until the data it goes with is kept (#4884).
+  `ALTER TABLE service_syncs ADD COLUMN staged TEXT;`,
 ]
 
 /** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the
