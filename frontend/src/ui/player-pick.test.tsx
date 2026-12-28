@@ -13,6 +13,7 @@ type Body = {
   list?: boolean
   exactQuality?: number
   expectedFile?: string
+  requestedAudio?: string
   from: number
   manual?: boolean
   failedFiles: string[]
@@ -374,6 +375,16 @@ it('a source she picked that was only slow keeps its quality', async () => {
   slow = new Set([id('d')])
   await source(4)
   expect(player().failure?.message).toMatch(/^Fonte 4 não abriu./)
+  expect(rows()).toEqual(UNTRIED)
+})
+
+it('a voice whose file was only slow leaves the film as it is', async () => {
+  const { player, source, file, rows } = await playing(true)
+  slow = new Set([id('e')])
+  await source(5, 'de')
+  expect(file()).toBe('a')
+  expect(player().failure?.message).toMatch(/^Alemão não abriu./)
+  expect(asked.every((body) => body.requestedAudio === 'de')).toBe(true)
   expect(rows()).toEqual(UNTRIED)
 })
 

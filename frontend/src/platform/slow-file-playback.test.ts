@@ -27,6 +27,7 @@ import {
   rejected,
   type Listed,
 } from '../../test/real-debrid'
+import { SLOW_LAST_FILE } from '../../test/slow-last-file'
 import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
@@ -509,14 +510,8 @@ test.each(ORDERS)(
       order,
     )
     const only = { ...stepped, audio: 'pt-BR', acceptedAudio: ['pt-BR'] }
-    const { asks, asked, ...answer } = await device(only)
-    expect(answer).toMatchObject({
-      status: 404,
-      ms,
-      error: 'no_source',
-      failures: { [idOf('a')]: 'file_stalled' },
-    })
-    expect(asks?.languages.map(({ label }) => label)).toEqual(['Inglês'])
+    const { asked, ...answer } = await device(only)
+    expect(answer).toEqual({ status: 404, ms, ...SLOW_LAST_FILE })
     // Nothing of the English file is asked for, and nothing of hers twice.
     expect(asked.filter((name) => name.endsWith(' b'))).toEqual([])
     for (const name of ['link a', 'torbox requestdl'])
