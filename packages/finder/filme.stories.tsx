@@ -277,15 +277,19 @@ type Play = {
   }
 }
 
+/** What is in Sobre, which the TV opens from its list. */
+async function opensAbout(userEvent: Play['userEvent']) {
+  await settles(() => void line('Sobre'))
+  await userEvent.click(line('Sobre'))
+}
+
 /** The sections come once the page is read. */
 const sections = async ({ canvas, userEvent }: Play) => {
   if (
     document.querySelector<HTMLElement>('[data-testid="title-list"]')
       ?.offsetParent
-  ) {
-    await settles(() => void line('Sobre'))
-    await userEvent.click(line('Sobre'))
-  }
+  )
+    await opensAbout(userEvent)
   await canvas.findByText('Onde assistir')
 }
 
@@ -2125,7 +2129,8 @@ export const PhoneAnimeThemes = {
 export const TVAnimeThemes = {
   ...tv,
   render: () => <Filme television reads={anime} />,
-  play: async ({ canvas }: Play) => {
+  play: async ({ canvas, userEvent }: Play) => {
+    await opensAbout(userEvent)
     const name = await canvas.findByText('DREAM SOLISTER')
     button('2. Cais 2 · Próximo')
     if (!name.closest('[tabindex="0"]'))
@@ -2145,6 +2150,7 @@ function scoresStory(television: boolean, scores?: AnimeScores) {
     ...(television ? tv : phone),
     render: () => <Filme television={television} reads={reads} />,
     play: async ({ canvas, userEvent }: Play) => {
+      if (television) await opensAbout(userEvent)
       if (!scores) {
         await canvas.findByText('Onde assistir')
         if (canvas.queryByText('Notas do público'))

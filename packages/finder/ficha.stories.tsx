@@ -298,6 +298,10 @@ async function animeDiscovery(
   { canvas, userEvent }: Play,
   television: boolean,
 ) {
+  if (television) {
+    await settles(() => void line('Sobre'))
+    await userEvent.click(line('Sobre'))
+  }
   await canvas.findByText('Do mangá Luz, de Aya Mori')
   await canvas.findByText('Seinen')
   const voice = await canvas.findByLabelText('Yuki Mar · Ki, Lua')
