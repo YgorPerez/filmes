@@ -3,8 +3,7 @@
 // memory, and it says nothing of who asked, nor of what plays: a restart only
 // checks again.
 //
-// What one file did goes elsewhere: #4918 keeps the files the converter failed
-// beside this, from the same `converterEnded`.
+// What one file did is in `converter-files.ts` (#4918).
 import type { ConverterVerdict, DebridClient } from './debrid-client'
 import { restOf } from './key-rests'
 
@@ -46,6 +45,9 @@ function begin(client: DebridClient) {
   return checking
 }
 
+/** How long until a page may cause another check. */
+const untilNext = () => lastBegan + TOLD_EVERY_MS - Date.now()
+
 /** Whether a check found it down, for what must not go by a guess. */
 export const converterKnownDown = () => known() === 'down'
 
@@ -75,9 +77,27 @@ export async function converterIsDown(clients: readonly DebridClient[]) {
 export function converterEnded(client: DebridClient, gave: boolean) {
   if (known() !== (gave ? 'down' : 'up')) return
   kept = undefined
-  if (lastBegan + TOLD_EVERY_MS > Date.now()) return
+  if (untilNext() > 0) return
   const able = checker([client])
   if (able) void begin(able).verdict
+}
+
+/** What a check says after a page got nothing of a file (#4918): the one there
+ * is, or a new one, once there may be one. An "up" from before says nothing:
+ * the outage may have just begun. */
+export async function converterVerdict(
+  client: DebridClient,
+): Promise<ConverterVerdict> {
+  if (checking) return checking.verdict
+  const verdict = known()
+  if (verdict) return verdict
+  const wait = untilNext()
+  if (wait > 0) {
+    await new Promise((resolve) => setTimeout(resolve, wait).unref())
+    return converterVerdict(client)
+  }
+  const able = checker([client])
+  return able ? begin(able).verdict : 'unknown'
 }
 
 /** Forgets it all: for tests. */

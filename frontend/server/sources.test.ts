@@ -1837,6 +1837,27 @@ test('With the converter down, what the browser opens alone leads, and what need
   ])
 })
 
+test('A file the converter failed goes last of its language, and one the browser opens is not moved (#4918)', async () => {
+  const failed = (...names: string[]) => ({
+    ...converterPage,
+    converterFailed: ({ filename = '' }: { filename?: string }) =>
+      names.includes(filename),
+  })
+  const order = await ranking(converterFiles, converterPage)
+  expect(await ranking(converterFiles, failed('uhd.mkv'))).toEqual([
+    'two.mp4',
+    'plain.mp4',
+    'dts.mkv',
+    'small.mp4',
+    'uhd.mkv',
+    'english.mp4',
+  ])
+  expect(await ranking(converterFiles, failed('plain.mp4'))).toEqual(order)
+  expect(
+    await ranking(converterFiles, { ...failed('uhd.mkv'), motor: true }),
+  ).toEqual(await ranking(converterFiles, { ...converterPage, motor: true }))
+})
+
 test('With the converter down, a quality picked by hand still leads (#4917)', async () => {
   const down = { ...converterPage, converterDown: true }
   expect(

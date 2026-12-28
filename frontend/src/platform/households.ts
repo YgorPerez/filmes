@@ -64,6 +64,11 @@ import {
 } from '../../server/real-debrid-proxy'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import {
+  checkFailedFile,
+  converterFailedFile,
+  openedForPage,
+} from '../../server/converter-files'
+import {
   converterEnded,
   converterIsDown,
   converterKnownDown,
@@ -2905,7 +2910,10 @@ async function addonPlayback(
     await countOpen(engine, request.household, playedTitle(body))
   playStarts(playId(recovery.from, body), client, recovery.from.network)
   // The page cannot read the link and hears its first audio track (#3110).
-  if (body.browser === true) learnBeside(resolved, url, client)
+  if (body.browser === true) {
+    learnBeside(resolved, url, client)
+    if (client.converted) openedForPage(resolved.download, resolved.tracksId)
+  }
   return response({
     url,
     remaining: resolved.remaining,
@@ -3165,6 +3173,7 @@ function sourceOptions(body: Record<string, unknown>) {
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     history: playbackHistory(body.context),
+    converterFailed: converterFailedFile,
   }
 }
 
@@ -4071,6 +4080,8 @@ async function convertedAnswer(
   if (!client?.converted) return response({ error: 'no_source' }, 404)
   if (gave !== undefined) {
     converterEnded(client, gave)
+    // The page waits for none of it.
+    if (!gave) void checkFailedFile(client, download)
     return response({})
   }
   try {

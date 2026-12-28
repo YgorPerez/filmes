@@ -96,10 +96,14 @@ async function reaches({ download }: DownloadRow) {
 const told = (error: unknown) =>
   outsideFailed('real-debrid', 'converter check', error)
 
-/** Asks for one film: true with film, false with none from the service, and
- * undefined when the file is one it does not convert. */
-async function gives({ id }: DownloadRow, { about }: Asks) {
-  const download = String(id)
+/** What came of one film: `nothing` from the service, `refused` when the file
+ * is one it does not convert, and `unreached` when no answer came whole. */
+type Outcome = 'film' | 'nothing' | 'refused' | 'unreached'
+
+async function askFor(
+  download: string,
+  about: Asks['about'],
+): Promise<Outcome> {
   const file = await about(download, AbortSignal.timeout(ASK_MS)).catch(
     (error: unknown) => {
       // It answered of this file. Unanswered, no other would tell more.
@@ -110,13 +114,15 @@ async function gives({ id }: DownloadRow, { about }: Asks) {
       throw error
     },
   )
-  if (!file) return undefined
+  if (!file) return 'refused'
   try {
     await firstFilm(file, download)
-    return true
+    return 'film'
   } catch (error) {
     told(error)
-    return isRefusal(error) ? undefined : false
+    if (isRefusal(error)) return 'refused'
+    // `fetch` throws it when the network fails; a silence is a timeout.
+    return error instanceof TypeError ? 'unreached' : 'nothing'
   }
 }
 
@@ -124,9 +130,9 @@ async function verdictOf(asks: Asks): Promise<ConverterVerdict> {
   const rows = films(await asks.downloads(AbortSignal.timeout(ASK_MS)))
   let failed = 0
   for (const row of rows) {
-    const gave = await gives(row, asks)
-    if (gave) return 'up'
-    if (gave === false && ++failed === OUTAGE) {
+    const outcome = await askFor(String(row.id), asks.about)
+    if (outcome === 'film') return 'up'
+    if (outcome !== 'refused' && ++failed === OUTAGE) {
       await reaches(row)
       return 'down'
     }
@@ -142,3 +148,21 @@ export const checkConverter = (asks: Asks) =>
     told(error)
     return 'unknown'
   })
+
+const VERDICTS: Record<Outcome, ConverterVerdict> = {
+  film: 'up',
+  nothing: 'down',
+  refused: 'unknown',
+  unreached: 'unknown',
+}
+
+/** The same of one file that a page got nothing of (#4918), asked right after
+ * the service gave film of another. Never throws. */
+export const checkConverted = (download: string, about: Asks['about']) =>
+  askFor(download, about).then(
+    (outcome) => VERDICTS[outcome],
+    (error: unknown): ConverterVerdict => {
+      told(error)
+      return 'unknown'
+    },
+  )

@@ -388,7 +388,7 @@ O caminho do próprio Finder por onde a página lê um arquivo que o servidor de
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
 **Conversor** [converter, `converted`; estado [`converterIsDown`, `ConverterVerdict`]]:
-O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áudio pedida, para quem não consegue abrir ou ler o arquivo: o site sem o Motor nem a Extensão, a página da TV e o Chromecast (#2879, #4026). O servidor sabe se ele funciona agora, para todas as Casas, e põe as fontes em ordem por isso (#4917).
+O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áudio pedida, para quem não consegue abrir ou ler o arquivo: o site sem o Motor nem a Extensão, a página da TV e o Chromecast (#2879, #4026). O servidor sabe se ele funciona agora, para todas as Casas, e põe as fontes em ordem por isso (#4917). Um arquivo que ele falhou, conferido pelo servidor, vai para o fim por 1 hora [`converterFailedFile`] (#4918).
 _Evitar_: transcodificador, remux (é do Motor)
 
 **Qualidade escolhida** [picked quality, `exactQuality`]:
