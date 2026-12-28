@@ -95,16 +95,18 @@ export class Stage implements Taker {
 
   constructor(given: Given) {
     this._given = given
-    this._pulse = setInterval(() => this._report(), REPORT_MS)
+    this._pulse = setInterval(() => this.report(), REPORT_MS)
     this._clock = setInterval(() => {
       if (this._session) given.changed()
     }, 1000)
   }
 
   private _question = () => this._given.receiver.state().question
-  private _report() {
+  report() {
     const { receiver, say } = this._given
-    if (this._session) say(receiver.report(this._session.report()))
+    if (!this._session) return false
+    say(receiver.report(this._session.report()))
+    return true
   }
   private _run({ say: frames, act: action }: Step) {
     this._given.say(frames)
@@ -165,7 +167,7 @@ export class Stage implements Taker {
       changed: () => {
         if (this._session !== session) return
         changed()
-        this._report()
+        this.report()
       },
       advanced: (next) => receiver.advanced(next),
       invalidateChoices: receiver.invalidateChoices,
@@ -177,7 +179,7 @@ export class Stage implements Taker {
     this._session = session
     this._profile = profile
     session.start()
-    this._report()
+    this.report()
   }
 
   private async _submit() {
