@@ -11,6 +11,7 @@ import {
 } from '@filmes/finder/cinema-schedules'
 import { useEffect, useState } from 'react'
 import type { useShowtimeFilters } from './use-showtime-filters'
+import type { Inventory } from './cinema-checkout'
 import { Button } from './ds/button'
 
 type Check = { map: SeatMap | null; expires: number; retry: boolean }
@@ -104,18 +105,17 @@ export function useInventory(
       return check ? { ...item, seatMap: check.map, retry: check.retry } : item
     }),
   }))
-  return { inventory, updated, read }
+  return { inventory, updated }
 }
 
 export function SeatComparison({
   items,
-  pending,
-  read,
+  inventory,
 }: {
   items: (Showtime & { retry?: boolean })[]
-  pending: boolean
-  read: RefreshChecks
+  inventory: Inventory
 }) {
+  const pending = !!inventory.pending
   const eligible = items.filter((item) => item.canCheckSeats)
   if (!eligible.length) return null
   const remaining = [
@@ -131,7 +131,7 @@ export function SeatComparison({
     <div className="flex flex-col items-start gap-2">
       <Button
         disabled={pending || !batch.length}
-        onClick={() => read({ ids: batch, purchase: false })}
+        onClick={() => inventory.check({ ids: batch, purchase: false })}
       >
         {pending ? 'Verificando horários' : 'Comparar assentos'}
         {batch.length > 0 && ' · ' + batch.length}
@@ -151,4 +151,3 @@ export function SeatComparison({
     </div>
   )
 }
-type RefreshChecks = (request: SeatRequest) => Promise<void>

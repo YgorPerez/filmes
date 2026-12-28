@@ -272,7 +272,7 @@ export function Cinemas({
   const [search, setSearch] = useState(initialTitle ?? '')
   const [mode, setMode] = useState<boolean | null>(initialTitle ? false : null)
   const filters = useShowtimeFilters(owner)
-  const { inventory, updated, read } = useInventory(schedules, filters, refresh)
+  const { inventory, updated } = useInventory(schedules, filters, refresh)
   const { results, missing, excluded, blocks } = matchingFilms(
     updated,
     search,
@@ -301,11 +301,7 @@ export function Cinemas({
       />
       <ShowtimeFilters schedules={schedules} filters={filters} />
       <Coverage schedules={schedules} />
-      <SeatComparison
-        items={results}
-        pending={!!inventory.pending}
-        read={read}
-      />
+      <SeatComparison items={results} inventory={inventory} />
       <Exclusions excluded={excluded} />
       {!filters.invalid &&
         !filters.seats.invalid &&
