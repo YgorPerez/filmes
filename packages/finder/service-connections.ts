@@ -137,15 +137,21 @@ export type TvCodeAnswer = { readonly every: number } & (
 )
 
 /** How the wait for a code ended. `ended`: the site takes no more questions
- * by this approval; `lost`: the answers stopped coming. */
+ * by this approval; `lost`: the answers stopped coming; `locked`: her profile
+ * closed on this TV, and the code still has `left` ms. */
 export type TvCodeEnd =
   | { readonly end: 'connected'; readonly page: TvServices }
   | { readonly end: 'over' | 'lost' | 'ended' }
+  | { readonly end: 'locked'; readonly left: number }
 
 /** The site answered, and said no: on the TV, her approval is over or never
  * came. */
-export const isRefused = (error: unknown) =>
-  error instanceof Object && 'code' in error && error.code === 'refused'
+export const isRefused = (error: unknown) => hasCode(error, 'refused')
+/** Her profile closed on this TV: the proof of its PIN ran out. Her approval
+ * stands. */
+export const isLocked = (error: unknown) => hasCode(error, 'locked')
+const hasCode = (error: unknown, code: string) =>
+  error instanceof Object && 'code' in error && error.code === code
 
 /** The services this version of the app can show. The site may offer one that
  * came after it: it has no name and no words here, or the way she connects it
@@ -219,6 +225,7 @@ export async function followCode(
       // The device reports a request that failed; here it only counts.
       if (!here()) return null
       if (isRefused(error)) return { end: 'ended' }
+      if (isLocked(error)) return { end: 'locked', left: until - now() }
       if (++lost === LOST) return { end: 'lost' }
     }
   }

@@ -470,6 +470,99 @@ export const TVApproveOffline = {
     await canvas.findByText(APP_SERVICES_WORDS.errors.offline)
   },
 }
+/** The proof of her PIN on the TV, which she types to go on. */
+const opened: string[] = []
+const LAPSED: TvPin = {
+  name: 'Ana',
+  // The page does not know: only the site says it ran out.
+  locked: () => false,
+  unlock: async (_, typed) => {
+    opened.push(typed)
+  },
+}
+/** What the site answers until she types her PIN again. */
+const proven = <A,>(answer: A) => {
+  opened.length = 0
+  return async () => {
+    if (!opened.length) throw refuse('locked')
+    return answer
+  }
+}
+const typePin = async ({ canvas, userEvent }: Play) => {
+  await canvas.findByText(PROFILE_MENU.pin('Ana'))
+  await userEvent.type(canvas.getByLabelText('PIN de 4 dígitos'), '0123')
+  await userEvent.click(canvas.getByText(PROFILE_MENU.open))
+}
+/** The proof of her PIN ran out while she approved: the PIN again, and the
+ * same approval goes on. */
+export const TVPinLapsed = {
+  ...onTv(undefined, { services: proven(ON_TV) }, LAPSED),
+  play: async (play: Play) => {
+    opened.length = 0
+    const { canvas, userEvent } = play
+    await userEvent.click(await canvas.findByText(TV_WORDS.here))
+    await userEvent.click(await canvas.findByText('Já autorizei'))
+    await typePin(play)
+    await canvas.findByText(TV_WORDS.connect('Simkl'))
+  },
+}
+/** The same with a code on the screen, which waits on. */
+export const TVPinLapsedCode = {
+  ...onTv(
+    {
+      at: 'code',
+      service: 'simkl',
+      page: ON_TV,
+      code: { ...CODE, every: 10 },
+    },
+    { ask: proven({ state: 'waiting', every: 5000 } as const) },
+    LAPSED,
+  ),
+  play: async (play: Play) => {
+    opened.length = 0
+    await typePin(play)
+    await play.canvas.findByText('BDWP-HQPK')
+  },
+}
+/** An answer that comes after she went back changes nothing. */
+let answer: (page: TvServices) => void = press
+const late = (leave: (play: Play) => Promise<void>) => ({
+  ...onTv(undefined, {
+    services: () =>
+      new Promise<TvServices>((resolve) => {
+        answer = resolve
+      }),
+  }),
+  play: async (play: Play) => {
+    const { canvas, userEvent } = play
+    await userEvent.click(await canvas.findByText(TV_WORDS.here))
+    await userEvent.click(await canvas.findByText('Já autorizei'))
+    await leave(play)
+    await canvas.findByText(TV_WORDS.here)
+    answer(ON_TV)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    if (canvas.queryByText(TV_WORDS.connect('Simkl')))
+      throw new Error('A late answer took her off the page')
+    // And nothing is left waiting for it.
+    await userEvent.click(canvas.getByText(TV_WORDS.here))
+    await canvas.findByText(TV_WORDS.approve('ana'))
+  },
+})
+export const TVLate = late(async ({ canvas, userEvent }) =>
+  userEvent.click(await canvas.findByText('‹ Voltar')),
+)
+/** The same after another app covered it. */
+export const TVLateCovered = late(async () => {
+  const seen = (value: 'hidden' | 'visible') => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value,
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  seen('hidden')
+  seen('visible')
+})
 export const TVList = onTv({ at: 'list', page: ON_TV })
 export const TVConsent = onTv({ at: 'consent', service: 'simkl', page: ON_TV })
 export const TVCode = {

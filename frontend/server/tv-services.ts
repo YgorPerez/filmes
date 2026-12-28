@@ -6,6 +6,7 @@ import {
   tvServices,
   type TvCode,
 } from '#/platform/finder-services'
+import type { TvCodeState } from '@filmes/finder/service-connections'
 import type { AppVisitor } from '#/platform/connected-service'
 
 // The connected services on the TV (#4231). A TV is nobody's (ADR 0021), so it does nothing here by the profile it has open:
@@ -18,6 +19,9 @@ type CodeWait = {
   code: TvCode
   until: number
   live?: Live | undefined
+  /** The question on its way, which a TV that gave up on it asks again; then
+   * her yes, which the TV may have lost, until the code's end. */
+  asked?: Promise<TvCodeState> | undefined
 }
 type Live = AppVisitor['live']
 
@@ -82,12 +86,24 @@ async function codeStep(
   const live = wait?.live
   if (!wait || !live || !(await live())) return null
   const visitor = { person, email, live }
-  const state = await askTvCode(visitor, wait.code, now())
+  const state = await askOnce(wait, visitor, now())
   const page = state === 'connected' && (await tvServices(visitor))
   const holds = await live()
-  if (state !== 'waiting' && entry.serviceCode === wait)
+  if (state === 'over' && entry.serviceCode === wait)
     entry.serviceCode = undefined
   return holds ? { state, every: wait.code.every, ...(page && { page }) } : null
+}
+
+/** The service says yes to a code only once. */
+async function askOnce(wait: CodeWait, visitor: AppVisitor, now: number) {
+  const asked = (wait.asked ??= askTvCode(visitor, wait.code, now))
+  let state: TvCodeState | undefined
+  try {
+    state = await asked
+    return state
+  } finally {
+    if (state !== 'connected' && wait.asked === asked) wait.asked = undefined
+  }
 }
 
 /** She left: a yes that comes later connects nothing. */

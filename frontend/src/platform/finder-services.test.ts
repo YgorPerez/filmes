@@ -422,6 +422,16 @@ test('the TV shows Simkl’s code after her approval, waits and connects her Con
       client_secret: 'app-secret',
     },
   })
+  // The TV may have lost that answer: it gets the same one, and Simkl is not
+  // asked again, until the code's own end.
+  const asked = posts.length
+  expect(await wait(proof)).toMatchObject({
+    state: 'connected',
+    page: { services: expect.arrayContaining([expect.anything()]) },
+  })
+  expect((await tv.step(proof, 'servico-lista')).status).toBe(403)
+  expect(posts).toHaveLength(asked)
+  advance(shown.code!.left)
   expect(await wait(proof)).toBe(403)
   const again = await confirmed()
   expect((await list(again)).services[0]).toMatchObject({ connected: true })
@@ -447,18 +457,27 @@ test('without her own fresh approval the TV learns and connects nothing', async 
   }
   await approve(casa.code, tv.id)
   await refused(casa.proof)
-  // Locked again.
+  // Her profile closed again, as when the proof of its PIN ran out: she types
+  // it once more, and the approval goes on.
   const proof = await confirmed()
-  for (const action of steps)
-    expect(
-      (
-        await post(
-          { action, proof, person: 'bruno', service: 'simkl' },
-          deviceToken,
-        )
-      ).status,
-    ).toBe(403)
+  const locked = async (person: string, sent = proof) =>
+    Promise.all(
+      steps.map(
+        async (action) =>
+          (
+            await post(
+              { action, proof: sent, person, service: 'simkl' },
+              deviceToken,
+            )
+          ).status,
+      ),
+    )
+  expect(await locked('bruno')).toEqual([423, 423, 423])
+  expect(await locked('iara')).toEqual([403, 403, 403])
+  expect(await locked('bruno', 'outra')).toEqual([403, 403, 403])
+  expect((await step(proof, 'servico-lista')).status).toBe(200)
   advance(300_001)
+  expect(await locked('bruno')).toEqual([403, 403, 403])
   await refused(proof)
   expect(tv.posts).toEqual([])
 })
@@ -502,6 +521,21 @@ test('a code that waits lasts longer than the approval, and opens nothing but it
   expect(await wait(second)).toBe(403)
   expect(posts).toHaveLength(asked + 1)
   expect((await start()).code).toMatch(/^EU-/)
+})
+
+test('she leaves after the yes, and a question sent before it is answered shares its answer', async () => {
+  const tv = await television(useFixture())
+  const { advance, confirmed, code, wait, step, posts } = tv
+  const proof = await confirmed()
+  await code(proof)
+  advance(5000)
+  // The TV gave up on the first question and asked again.
+  const both = await Promise.all([wait(proof), wait(proof)])
+  for (const answer of both)
+    expect(answer).toMatchObject({ state: 'connected' })
+  expect(posts.filter(({ url }) => url === '/oauth2/token')).toHaveLength(1)
+  expect((await step(proof, 'exit')).status).toBe(200)
+  expect(await wait(proof)).toBe(403)
 })
 
 test('a code that waits ends when the TV leaves the Casa', async () => {

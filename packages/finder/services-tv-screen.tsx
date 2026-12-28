@@ -20,6 +20,7 @@ import {
   followCode,
   isConnectable,
   SERVICES_WORDS as COPY,
+  isLocked,
   isRefused,
   shownServices,
   type TvCodeAnswer,
@@ -57,7 +58,8 @@ export type TvPin = {
 type Asked = { code: string; approval?: Approval | undefined }
 type Stage =
   | { at: 'phone'; failed?: true }
-  | { at: 'pin'; said?: 'ended' }
+  /** `next`: where her PIN leads. `begun`: an approval waits behind it. */
+  | { at: 'pin'; next: () => Promise<Stage>; begun?: true }
   | { at: 'approve'; asked: Asked; said?: 'refused' | 'offline' | 'ended' }
   | {
       at: 'list'
@@ -103,8 +105,9 @@ export function ServicesTvScreen({
     ),
   )
   const inside = stage.at !== 'phone'
+  const begun = stage.at === 'pin' ? stage.begun : inside
   const leave = useEffectEvent(() => {
-    if (inside && stage.at !== 'pin') steps?.leave()
+    if (begun) steps?.leave()
   })
   useEffect(() => {
     here.current = true
@@ -114,31 +117,40 @@ export function ServicesTvScreen({
       leave()
     }
   }, [])
-  /** One question at a time; an answer after she left changes nothing. */
+  /** Raised as she leaves a stage: an answer to it changes nothing. */
+  const visit = useRef(0)
+  function leaveFor(next: Stage) {
+    visit.current++
+    setBusy(false)
+    setStage(next)
+  }
+  /** One question at a time. */
   async function step(asks: Promise<Stage>) {
+    const asked = visit.current
     setBusy(true)
     const next = await asks
-    if (!here.current) return
+    if (!here.current || visit.current !== asked) return
     setBusy(false)
     setStage(next)
   }
   function up() {
     if ('page' in stage && stage.at !== 'list')
-      setStage({ at: 'list', page: stage.page })
+      leaveFor({ at: 'list', page: stage.page })
     else if (stage.at === 'phone') back()
     else {
-      if (stage.at !== 'pin') steps?.leave()
-      setStage({ at: 'phone' })
+      if (begun) steps?.leave()
+      leaveFor({ at: 'phone' })
     }
   }
   usePageBack(inside, up)
+  // Another app over it: whoever takes the remote next is not her.
+  const covered = useEffectEvent(() => {
+    leave()
+    leaveFor({ at: 'phone' })
+  })
   useEffect(() => {
-    // Another app over it: whoever takes the remote next is not her.
     const state = AppState.addEventListener('change', (now) => {
-      if (now === 'background') {
-        leave()
-        setStage({ at: 'phone' })
-      }
+      if (now === 'background') covered()
     })
     return () => state.remove()
   }, [])
@@ -154,7 +166,18 @@ export function ServicesTvScreen({
     )
   }
   const confirm = async (said?: 'ended'): Promise<Stage> =>
-    pin?.locked() ? { at: 'pin', ...(said && { said }) } : approve(said)
+    pin?.locked() ? { at: 'pin', next: () => approve(said) } : approve(said)
+  /** A step of her approval. When her profile closed on the way, her PIN opens
+   * it and the same step goes on. */
+  const proven = (
+    go: () => Promise<Stage>,
+    failed: (refused: boolean) => Stage | Promise<Stage>,
+  ): Promise<Stage> =>
+    go().catch((error: unknown) =>
+      pin && isLocked(error)
+        ? { at: 'pin', begun: true, next: () => proven(go, failed) }
+        : failed(isRefused(error)),
+    )
   const showCode = (service: ServiceId, page: TvServices) => {
     if (!steps) return
     const none = (what: 'noCode' | 'offline'): Stage => ({
@@ -163,20 +186,21 @@ export function ServicesTvScreen({
       said: { service, what },
     })
     void step(
-      steps.code(service).then(
-        ({ code }) =>
-          code ? { at: 'code', service, page, code } : none('noCode'),
-        (error: unknown) =>
-          isRefused(error) ? confirm('ended') : none('offline'),
+      proven(
+        async () => {
+          const { code } = await steps.code(service)
+          return code ? { at: 'code', service, page, code } : none('noCode')
+        },
+        (refused) => (refused ? confirm('ended') : none('offline')),
       ),
     )
   }
   const list = (failed: (refused: boolean) => Stage | Promise<Stage>) => {
     if (!steps) return
     void step(
-      steps.services().then(
-        (page): Stage => ({ at: 'list', page }),
-        (error: unknown) => failed(isRefused(error)),
+      proven(
+        async () => ({ at: 'list', page: await steps.services() }),
+        failed,
       ),
     )
   }
@@ -188,7 +212,7 @@ export function ServicesTvScreen({
         profile={{ person, name: pin.name }}
         unlock={pin.unlock}
         cancel={up}
-        done={() => void step(approve(stage.said))}
+        done={() => void step(stage.next())}
       />
     )
   const title = 'service' in stage ? SERVICE_NAMES[stage.service] : COPY.title
@@ -321,7 +345,18 @@ export function ServicesTvScreen({
                 said: { service, what: 'connected' },
               })
             else if (over.end === 'ended') void step(confirm('ended'))
-            else setStage({ at: over.end, service, page })
+            else if (over.end === 'locked') {
+              const until = Date.now() + over.left
+              setStage({
+                at: 'pin',
+                begun: true,
+                // The code waits on for what is left of it by then.
+                next: async () => ({
+                  ...stage,
+                  code: { ...stage.code, left: until - Date.now() },
+                }),
+              })
+            } else setStage({ at: over.end, service, page })
           }}
         />
       )}

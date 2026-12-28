@@ -231,6 +231,10 @@ class DeviceCallsTest {
         site.answers["administrar"] = 403 to "{}"
         for (action in listOf("servico-lista", "servico-codigo", "servico-espera")) assertEquals("refused", step(action))
         assertEquals("offline", step("servicos"))
+        // The proof of her PIN ran out: the approval still stands.
+        site.answers["administrar"] = 423 to "{}"
+        for (action in listOf("servico-lista", "servico-codigo", "servico-espera")) assertEquals("locked", step(action))
+        assertEquals("offline", step("servicos"))
         site.answers["administrar"] = 502 to ""
         assertEquals("offline", step("servico-lista"))
     }

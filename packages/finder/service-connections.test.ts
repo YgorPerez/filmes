@@ -211,6 +211,12 @@ void test('the TV asks at the pace the service gives until she says yes, or the 
     end: { end: 'ended' },
     waits: [5000, 5000],
   })
+  // The proof of her PIN ran out: the code goes on for what is left of it.
+  const locked = Object.assign(new Error('no'), { code: 'locked' })
+  assert.deepEqual(await following([waiting, locked]), {
+    end: { end: 'locked', left: 50_000 },
+    waits: [5000, 5000],
+  })
   // She left: nothing more is asked.
   assert.deepEqual(await following([], { leaves: 5000 }), {
     end: null,

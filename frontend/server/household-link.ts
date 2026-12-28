@@ -27,8 +27,9 @@ export const linkShown = ({
   until: lastLinkDay(expiresOn),
 })
 
-/** Whether this approval is of her own profile, open on this TV, by herself. */
-export function onHerTv(
+/** Her own profile on this TV, which this approval is of and by herself.
+ * It may be closed: the proof of its PIN lasts hours. */
+export function herProfileOnTv(
   entry: { personal?: string },
   approver: string,
   person: unknown,
@@ -40,12 +41,15 @@ export function onHerTv(
     profiles: readonly { person: string; locked?: boolean }[]
   },
 ) {
-  return (
-    target === true &&
-    entry.personal === approver &&
-    person === approver &&
-    profiles.some((p) => p.person === approver && !p.locked)
-  )
+  return target === true && entry.personal === approver && person === approver
+    ? profiles.find((p) => p.person === approver)
+    : undefined
+}
+
+/** Whether that profile is open here too. */
+function onHerTv(...asked: Parameters<typeof herProfileOnTv>) {
+  const profile = herProfileOnTv(...asked)
+  return profile !== undefined && !profile.locked
 }
 
 /** Whether this approval may show the link on this device. */

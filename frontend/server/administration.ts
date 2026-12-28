@@ -5,7 +5,7 @@ import {
   approvedLink,
   lastLinkDay,
   mayShowLink,
-  onHerTv,
+  herProfileOnTv,
 } from './household-link'
 import {
   endCode,
@@ -712,10 +712,13 @@ async function tvServiceStep(
   entry: Administration,
   approved: Approved,
   body: Body,
-  device: Parameters<typeof onHerTv>[3] & { id: string },
+  device: Parameters<typeof herProfileOnTv>[3] & { id: string },
 ) {
   const { owner } = approved
-  if (!onHerTv(entry, owner.person, body.person, device)) return forbidden()
+  const profile = herProfileOnTv(entry, owner.person, body.person, device)
+  if (!profile) return forbidden()
+  // The TV asks her PIN again, and her approval goes on.
+  if (profile.locked) return response({}, 423)
   const { person, email } = owner
   const answer = await serviceStep(
     entry,
