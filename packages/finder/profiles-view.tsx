@@ -1,7 +1,7 @@
 // "Quem vai assistir?" on the phone and the TV (#3312): the faces, one
 // action under them, and everything else in one list at the end. The page
 // scrolls on its own, so the phone's Continuar stays under it, in reach.
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label, PinPrompt, primaryLabel, ProfileAvatar } from './access'
 import { Brand, body } from './cinema'
@@ -14,7 +14,7 @@ import { ListRow, PageTitle, RowGroup } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { ProfileFace } from './profile-face'
 import { focusRoom, PageFrameContext } from './use-landing'
-import { actorTitle, useViewerChoice } from './viewer-choice'
+import { actorTitle, useGroupAhead, useViewerChoice } from './viewer-choice'
 import type { pageRoom } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -48,11 +48,6 @@ const COLUMN = 'w-[560px] self-center'
 /** The foot stays under the page: it grows less than the page does. */
 const FOOT_SCALE = 1.4
 
-/** How long a group stays as it is before its Início is made ahead: the server
- * makes one at a time, so a face on the way to the group must not take the
- * place of the whole of it. */
-const SETTLED_MS = 300
-
 type Choosing = { viewers: Profile[]; chooser: Profile }
 
 export function ProfilesView(props: Props) {
@@ -63,15 +58,7 @@ export function ProfilesView(props: Props) {
   // Whose PIN she gave up on: the TV's focus comes back to what asked it.
   const [left, setLeft] = useState<string>()
   const locked = pending?.viewers.find((p) => p.locked)
-  const settled = picker.ready && picker.group?.map((p) => p.person).join(',')
-  const makeAhead = useEffectEvent(() => {
-    if (picker.group) props.prepare?.(picker.group)
-  })
-  useEffect(() => {
-    if (!settled) return
-    const timer = setTimeout(makeAhead, SETTLED_MS)
-    return () => clearTimeout(timer)
-  }, [settled])
+  useGroupAhead(picker, props.prepare)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) return setPending({ viewers, chooser })
     props.choose(

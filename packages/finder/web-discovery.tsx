@@ -15,14 +15,14 @@ import {
   useSyncExternalStore,
 } from 'react'
 import type { Film } from './screens'
-import { actorTitle, useViewerChoice } from './viewer-choice'
+import { actorTitle, useGroupAhead, useViewerChoice } from './viewer-choice'
 import { START_TASTE, withProgress, homeRows, type HomeRow } from './home'
 import {
   readLastViewers,
   rememberedViewers,
   type LastViewers,
 } from './last-viewers'
-import { childRating, ratingWords, type Profile } from './client'
+import { childRating, groupAhead, ratingWords, type Profile } from './client'
 import { CHILD_BADGE } from './words'
 import {
   discoveryStatus,
@@ -169,6 +169,19 @@ type HostButton = ComponentType<
   }
 >
 
+/** Has the server make Início of `viewers` while they are on the picker
+ * (#4902), as the app does. */
+function prepareGroup(viewers: readonly PickerProfile[]) {
+  const asked = groupAhead(viewers)
+  if (!asked) return
+  // Nobody waits for it: when it fails, Continuar has its own made and says
+  // why, and the server's log has this one's reason.
+  void fetch('/api/casa/preparar', {
+    method: 'POST',
+    body: JSON.stringify(asked),
+  }).catch(() => undefined)
+}
+
 type PickerProfile = {
   person: string
   name: string
@@ -197,6 +210,7 @@ export function WebProfilePicker<T extends PickerProfile>({
 }: PickerProps<T>) {
   const last = useLastViewers(household)
   const form = useRef<HTMLFormElement>(null)
+  const [sent, setSent] = useState(false)
   useEffect(() => {
     if (!last) return
     form.current
@@ -209,9 +223,15 @@ export function WebProfilePicker<T extends PickerProfile>({
       method="post"
       action="/api/casa/escolher"
       className="flex flex-col items-start gap-4"
+      onSubmit={() => setSent(true)}
     >
       {children}
-      <Choices key={last ? 'restored' : 'plain'} last={last} {...look} />
+      <Choices
+        key={last ? 'restored' : 'plain'}
+        last={last}
+        sent={sent}
+        {...look}
+      />
     </form>
   )
 }
@@ -225,11 +245,15 @@ function Choices<T extends PickerProfile>({
   Button,
   tile,
   tileLink,
+  sent,
 }: Omit<PickerProps<T>, 'household' | 'children'> & {
   last?: LastViewers
+  /** She went on: her Sessão is being opened. */
+  sent: boolean
 }) {
-  const { title, group, restored, focus, toggle, hint, ready, mode } =
-    useViewerChoice(profiles, last, together)
+  const picker = useViewerChoice(profiles, last, together)
+  const { title, group, restored, focus, toggle, hint, ready, mode } = picker
+  useGroupAhead(picker, sent ? undefined : prepareGroup)
   const hydrated = useHydrated()
   const before = last?.people.length === 1 ? last.people[0] : undefined
   return (

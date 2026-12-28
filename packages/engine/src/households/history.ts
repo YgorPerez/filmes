@@ -1862,7 +1862,7 @@ const groupRequest = Effect.fnUntraced(function* (
  * `chooser`'s rows, while she still looks at who is in (#4869). It writes
  * nothing: the Sessão opens with `tvSession`, which takes the list. */
 export const prepareTvHome = Effect.fnUntraced(function* (
-  token: string,
+  token: GroupAccess,
   {
     attendees,
     chooser,

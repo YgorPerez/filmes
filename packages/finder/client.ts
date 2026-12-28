@@ -658,6 +658,16 @@ export function downloadReceiver(
   }
 }
 
+/** What asks for Início of `viewers` ahead, whoever chooses first. Nothing for
+ * one alone, nor for a group whose PIN is due, which the server refuses. */
+export function groupAhead(
+  viewers: readonly Pick<Profile, 'person' | 'locked'>[],
+) {
+  if (viewers.length < 2 || viewers.some((p) => p.locked)) return undefined
+  const attendees = viewers.map((p) => p.person)
+  return { attendees, chooser: attendees[0] }
+}
+
 export function finderClient(request: Request) {
   /** The trailers asked for since the app opened, by profile and title. */
   const trailers = new Map<string, Promise<string | undefined>>()
@@ -1260,15 +1270,13 @@ export function finderClient(request: Request) {
     },
     /** Has the server make Início of `viewers`, whoever chooses first, while
      * she still looks at who is in (#4869). It opens no Sessão, and `group`
-     * finds the list made. Nothing for one alone, nor for a group whose PIN is
-     * due, which the server refuses. */
+     * finds the list made. */
     async prepareGroup(
       this: void,
       viewers: readonly Pick<Profile, 'person' | 'locked'>[],
     ) {
-      if (viewers.length < 2 || viewers.some((p) => p.locked)) return
-      const attendees = viewers.map((p) => p.person)
-      await request('sessao', { prepare: { attendees, chooser: attendees[0] } })
+      const prepare = groupAhead(viewers)
+      if (prepare) await request('sessao', { prepare })
     },
     /** The Casa asks again as its Sessão `session` was asked (#2944); the
      * new Sessão's id. */
