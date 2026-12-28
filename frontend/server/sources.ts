@@ -368,7 +368,8 @@ export type Ranking = {
    * plays MP4 and WebM as they are; the Android app says the codecs it
    * decodes, and an older one nothing, and plays every file (#2664). */
   capabilities?: Capabilities
-  /** Throughput and peers (#2575), or a recent slow direct open on this TV (#4929). */
+  /** Throughput and peers (#2575), or how a direct file opened on this TV lately (#4929,
+   * #4961). */
   observed?: ReadonlyMap<string, Observation>
   /** How each provider's files played on comparable devices and networks
    * (#2576): the last tie-break before seeds. None, or failing, is neutral. */
@@ -390,7 +391,9 @@ export type RankedKey = {
 export type Observation = {
   throughput?: number
   peers?: number
+  /** How long it took to open says nothing of whether it then played well. */
   slowDirect?: true
+  promptDirect?: true
 }
 
 /** The bytes a second a height needs to play without stalling, a rough
@@ -503,6 +506,7 @@ export function observedOf(value: unknown) {
         throughput: throughput as number | undefined,
         peers: peers as number | undefined,
         ...(about.slowDirect === true && { slowDirect: true as const }),
+        ...(about.promptDirect === true && { promptDirect: true as const }),
       })
   }
   return seen.size ? seen : undefined
@@ -1143,20 +1147,20 @@ function equivalence({ stream, route, tiers }: FileRank, asked: Ranking) {
   return likeness && JSON.stringify([tiers, key, likeness])
 }
 
-/** The automatic resume of a TV that saw a file open slowly tries its
- * equivalents first (#4929, #4960), wherever they are. A slow open says nothing
- * about bandwidth, so the file stays right behind them. */
-function afterSlowOpen<T extends FileRank>(ranked: T[], asked: Ranking) {
+/** Behind the ones not seen yet when it opened slowly, ahead of them when it
+ * opened promptly; one said to be both is as good as not seen. */
+const paceOf = (seen?: Observation) =>
+  last(seen?.slowDirect === true) - last(seen?.promptDirect === true)
+
+/** The automatic resume of a TV goes by how the files opened there lately
+ * (#4929, #4961), among equivalents wherever they are (#4960). A slow open says
+ * nothing about bandwidth, so the file stays right behind them. */
+function byOpening<T extends FileRank>(ranked: T[], asked: Ranking) {
   const { browser, device, pickedQuality, observed } = asked
   if (!browser || device !== 'tv' || pickedQuality || !observed) return ranked
-  const isSlow = ({ stream }: T) =>
-    observed.get(playbackFile(stream))?.slowDirect === true
-  if (!ranked.some(isSlow)) return ranked
-  return leadEquivalents(
-    ranked,
-    (file) => equivalence(file, asked),
-    (file) => last(isSlow(file)),
-  )
+  const pace = ({ stream }: T) => paceOf(observed.get(playbackFile(stream)))
+  if (!ranked.some(pace)) return ranked
+  return leadEquivalents(ranked, (file) => equivalence(file, asked), pace)
 }
 
 /** The order source choice follows (#2575): plays on this device > not one a
@@ -1270,7 +1274,7 @@ function rankFiles(
       return { stream, route, converts, tiers, key: [...tiers, ...shared] }
     })
   keyed.sort((a, b) => before(a.key, b.key))
-  return afterSlowOpen(keyed, asked).map(
+  return byOpening(keyed, asked).map(
     ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
       // Known only of a device that says what it plays.
       const unplayable =

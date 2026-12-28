@@ -39,6 +39,7 @@ import {
 import { castSources, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
+import type { Openings } from './openings'
 import { passing, Place } from './place'
 import {
   FIRST_MS,
@@ -82,11 +83,8 @@ type Prepared = { file: Found; probe: VideoPlayer; began: number }
 
 type VoicePick = { name: string; language: string }
 
-// One observation per receiver page. Never write viewing history to disk.
-export type SlowOpen = { last?: { scope: string; file: string; at: number } }
-
 type Given = {
-  slow: SlowOpen
+  openings: Openings
   readMessages: Messages
   ask: Asking
   household: string
@@ -398,38 +396,23 @@ export class Viewing {
       episodeId,
     ])
   }
+  /** Only for a resume in her own languages. */
   private _observed() {
-    const last = this._given.slow.last
-    if (
-      !last ||
-      this._resumeAt <= 0 ||
-      this._accepted ||
-      last.scope !== this._scope()
-    )
-      return
-    const age = Date.now() - last.at
-    if (age >= 0 && age < 15 * 60_000)
-      return { [last.file]: { slowDirect: true } }
+    if (this._resumeAt <= 0 || this._accepted) return
+    return this._given.openings.of(this._scope())
   }
-  private _remember({ film, detail }: Found, after: number) {
+  /** How long a direct file took to open by itself, or none when it failed. */
+  private _remember({ film, detail }: Found, took?: number) {
     const file = detail.fileId
     if (film || !file || !/^[a-f0-9]{64}$/.test(file)) return
-    const { slow } = this._given
-    if (after >= 8000)
-      slow.last = { scope: this._scope(), file, at: Date.now() }
-    else if (slow.last?.file === file && slow.last.scope === this._scope())
-      delete slow.last
+    const { openings } = this._given
+    if (took === undefined) openings.failed(this._scope(), file)
+    else openings.opened(this._scope(), file, took)
   }
   /** How the file opened, for the server's anonymous counts. */
-  private _tell(
-    file: Found,
-    asked: number,
-    reason?: string,
-    automatic = false,
-  ) {
+  private _tell(file: Found, asked: number, reason?: string) {
     const { provider } = file
     const after = Date.now() - asked
-    if (automatic && reason === undefined) this._remember(file, after)
     void this._given.ask('desfecho', {
       provider,
       route: 'debrid',
@@ -581,9 +564,11 @@ export class Viewing {
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
+      const began = performance.now()
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
-        this._tell(first, asked, reason, true)
+        this._remember(first, reason ? undefined : performance.now() - began)
+        this._tell(first, asked, reason)
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
       })
@@ -695,6 +680,7 @@ export class Viewing {
   /** It played, and then the file failed: the next one goes on from there. */
   private _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
+    this._remember(this._found!)
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
       if (this._chosen === this._found || this._pending || this._cancelOpening)

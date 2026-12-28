@@ -1,5 +1,5 @@
 // Which files of a play may stand for one another on an automatic resume
-// (#4960), and how one goes ahead of an equivalent that opened slowly. Whether
+// (#4960), and how one goes ahead of an equivalent that opened slower. Whether
 // a file is direct, ready and in the wanted language is `sources.ts`'s to say.
 import type { Stream } from './addons/stremio'
 import { knownTracks } from './file-tracks'
