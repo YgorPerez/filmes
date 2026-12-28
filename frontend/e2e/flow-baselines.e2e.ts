@@ -126,6 +126,34 @@ test.describe('a slow or a hurried answer', () => {
     ).toBeVisible()
   })
 
+  test('two quick votes bring up the poster already waiting on a phone @layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 840 })
+    await page.route('https://image.tmdb.org/**', (route) =>
+      route.fulfill({ path: 'src/ui/fixture-posters/tt9000101.svg' }),
+    )
+    const host = await ownOwner('Cartazes')
+    await loginAs(page, host.email)
+    await voteDeck(page, host, 'Cartaz')
+    const dialog = page.locator('dialog[open]')
+    const ahead = dialog.locator('img[fetchpriority=low]')
+    const front = dialog.locator('article:not([aria-hidden]) img')
+    await expect(front).toHaveJSProperty('complete', true)
+    await expect(ahead).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 840 })
+    await expect(ahead).toHaveCount(1)
+    await expect(ahead).toHaveJSProperty('complete', true)
+    await expect(ahead).toBeHidden()
+    const poster = await ahead.evaluate(
+      (img: HTMLImageElement) => img.currentSrc,
+    )
+    expect(poster).toBeTruthy()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowUp')
+    await expect(front).toHaveJSProperty('currentSrc', poster)
+  })
+
   test('hurried votes go one to each title, once, while the server is late', async ({
     page,
   }) => {
