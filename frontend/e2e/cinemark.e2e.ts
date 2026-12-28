@@ -35,7 +35,7 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
   ).toBeVisible()
   await expect(
     page.getByRole('button', { name: /Comparar assentos/ }),
-  ).toBeDisabled()
+  ).toBeEnabled()
   await language.click()
   await page.getByLabel('Legendado').selectOption('indifferent')
   await language.click()
@@ -93,7 +93,8 @@ test('compare filtered Guarulhos sessions and verify changed seats before checko
     await other.close()
   }
   await verifyPurchase(page, info)
-  await page.clock.fastForward(30_000)
+  // This was the third request in the rolling window.
+  await page.clock.fastForward(10_000)
   await expect(check).toBeVisible()
   await expect(page.getByText(/G1, G2/)).toHaveCount(0)
 })

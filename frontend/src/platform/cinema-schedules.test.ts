@@ -208,6 +208,60 @@ test('comparisons share a verified map without extending its lifetime', async ()
   expect((await cinemaSchedules())[1].showtimes[0].seatMap).toBeUndefined()
 })
 
+test('the third comparison shortens reuse from the original read, including shared calls', async () => {
+  const { maps, id, reader } = await setupReader()
+  await Promise.all([maps([id]), maps([id])])
+  vi.advanceTimersByTime(9_000)
+  expect(await maps([id])).toMatchObject([
+    { checkedAt: '11:30', remainingMs: 1000 },
+  ])
+  expect(reader).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(1000)
+  expect(await maps([id])).toMatchObject([{ remainingMs: 10_000 }])
+  expect(reader).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(29_000)
+  expect(await maps([id])).toMatchObject([{ remainingMs: 30_000 }])
+})
+
+test('only temporary errors delay retries and a purchase always bypasses them', async () => {
+  const { maps, id, reader } = await setupReader()
+  reader.mockResolvedValueOnce({ ...chart, rows: [] })
+  expect(await maps([id])).toEqual([null])
+  const timeout = new DOMException('timeout', 'TimeoutError')
+  reader.mockRejectedValueOnce(timeout)
+  expect(await maps([id])).toEqual([{ temporary: true, remainingMs: 5000 }])
+  vi.advanceTimersByTime(4999)
+  expect(await maps([id])).toEqual([{ temporary: true, remainingMs: 1 }])
+  expect(reader).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(1)
+  expect(await maps([id])).toMatchObject([chart])
+  reader.mockRejectedValueOnce(timeout)
+  expect(await maps([id], true)).toEqual([
+    { temporary: true, remainingMs: 5000 },
+  ])
+  expect(await maps([id])).toEqual([{ temporary: true, remainingMs: 5000 }])
+  expect(await maps([id], true)).toMatchObject([chart])
+  expect(await maps([id])).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(5)
+})
+
+test('a slow purchase stays fresh from verification even under high demand', async () => {
+  const { maps, id, reader } = await setupReader()
+  await maps([id])
+  await maps([id])
+  const purchase = { ...chart, checkedAt: '11:31' }
+  reader.mockImplementationOnce(async () => {
+    vi.advanceTimersByTime(12_000)
+    return purchase
+  })
+  expect(await maps([id], true)).toMatchObject([purchase])
+  vi.advanceTimersByTime(9000)
+  expect(await maps([id])).toMatchObject([{ ...purchase, remainingMs: 1000 }])
+  vi.advanceTimersByTime(1000)
+  expect(await maps([id])).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(3)
+})
+
 test('purchase supersedes a running comparison even when the old read finishes last', async () => {
   const { maps, id, reader } = await setupReader()
   const started = Promise.withResolvers<void>()
