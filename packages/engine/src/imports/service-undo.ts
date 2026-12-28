@@ -983,11 +983,17 @@ function stepOf(
       ([name, at]) => at !== dates![name as (typeof DATES)[number]],
     )
   const wrotes = sent.flatMap(({ tries }) => tries)
-  const judged = sent.map((one) => {
-    const by = verdictOf(one, read, now, service, wrotes, lately)
+  const verdicts = sent.map(
+    (one) => [one, verdictOf(one, read, now, service, wrotes, lately)] as const,
+  )
+  // With something else in it by now, the list it is in is hers too.
+  const isEdited =
+    verdicts.some(([{ field }, by]) => field !== 'state' && by === 'leave') ||
+    othersOf(sent, read)?.length !== 0
+  const judged = verdicts.map(([one, by]) => {
     const is =
       (!moved && by === 'done' && isRedated(one)) ||
-      (by === 'leave' && isHalfBack(one, read))
+      (by === 'leave' && !isEdited && isHalfBack(one, read))
         ? 'revert'
         : by
     return [
