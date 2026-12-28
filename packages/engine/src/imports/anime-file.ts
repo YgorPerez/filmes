@@ -5,6 +5,7 @@ import {
   readAnimeXml,
   Refused,
   refuse,
+  refuseNoAnime,
   large,
   broken,
   LIMIT,
@@ -164,7 +165,6 @@ function parseAniList(text: string, today: string, choice: unknown) {
   const rows = data?.lists
   if (!Array.isArray(rows)) return refuse()
   if (rows.length > 20000) refuse(large)
-  if (!rows.length) refuse('A lista está vazia.', 'anime_empty')
   const scale = aniScale(rows, data.user?.score_type, choice)
   let manga = 0,
     room = 100000
@@ -202,6 +202,7 @@ function parseAniList(text: string, today: string, choice: unknown) {
     if (entries.has(item.key)) refuse()
     entries.set(item.key, item)
   }
+  if (!entries.size) refuseNoAnime(manga)
   return { service: 'anilist' as const, entries: [...entries.values()], manga }
 }
 

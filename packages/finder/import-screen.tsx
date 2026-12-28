@@ -133,6 +133,8 @@ const reasons: Readonly<Record<string, string>> = {
   anime_entities:
     'O XML contém declarações de entidades ou de tipo de documento.',
   anime_empty: 'A lista está vazia.',
+  anime_manga:
+    'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.',
 }
 export const animeRefusal = (code: unknown) =>
   typeof code === 'string' && Object.hasOwn(reasons, code)

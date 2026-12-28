@@ -511,6 +511,8 @@ export const noteFile = Effect.fnUntraced(function* (
   entries: readonly ServiceEntry[],
   matches: readonly Match[],
 ) {
+  // With none of them it says nothing of her list.
+  if (entries.length === 0) return
   const here = yield* local(db, yield* resolvePerson(slug))
   const { shown } = db.releases()
   const old = yield* readSends(slug)

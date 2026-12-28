@@ -4009,7 +4009,10 @@ async function submitAnimeList(data: FormData, file: File) {
       reportFailure({ operation: 'action', code: xml.reason })
       return {
         error: xml.reason,
-        message: 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+        message:
+          xml.reason === 'anime_manga'
+            ? 'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.'
+            : 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
       } as const
     }
     data.set(
