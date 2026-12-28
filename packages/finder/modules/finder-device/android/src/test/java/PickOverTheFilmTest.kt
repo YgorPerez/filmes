@@ -444,11 +444,28 @@ class PickOverTheFilmTest {
 
     /** Over a film in 1080p: the two files in 720p do not open, and the one in 480p does (#4669). */
     private fun goesDown(tv: Boolean) {
-        for (plays in listOf(true, false)) {
+        for (plays in listOf(true, false)) try {
+            val seeks = mutableListOf<Pair<androidx.media3.exoplayer.ExoPlayer, Long>>()
+            PlayerEvents.seeks = seeks
             val viewing = watching(tv, start = source(better))
             val before = viewing.player()
+            fun sought() = seeks.filter { it.first === before }.map { it.second }
+            // The one of the test itself: a seek of the film is seen.
+            assertEquals(listOf(17_000L), sought())
+            var place = 17_000L
+            // The simulated sound would run a playing film to its end at once.
+            fun goesOnTo(at: Long) {
+                if (!plays) return
+                place = at
+                PlayerEvents.at = at
+                PlayerEvents.held = PlayerEvents.Held(8_000)
+            }
+            goesOnTo(17_000)
             before.playWhenReady = plays
-            val title = openedPlayback
+            val title = openedPlayback!!
+            title.speed = 1.5f
+            title.turnCaptionsOff()
+            val voices = before.trackSelectionParameters.preferredAudioLanguages
             viewing.quality("720p")
             for (copy in listOf(playing, english)) {
                 viewing.finds(copy)
@@ -456,26 +473,37 @@ class PickOverTheFilmTest {
                 // Nothing touches the film, and nothing new is said of it.
                 assertSame(before, viewing.player())
                 assertEquals(better.url, before.url)
-                assertEquals(17_000L, before.currentPosition)
+                assertEquals(place, before.currentPosition)
+                assertEquals(listOf(17_000L), sought())
                 assertEquals(plays, before.playWhenReady)
                 assertEquals("Mudando para 720p…", viewing.notice())
+                goesOnTo(place + 1_500)
             }
             assertEquals("""["${playing.id}","${english.id}"]""", viewing.leftOut)
             viewing.finds(lower)
-            before.seekTo(27_000)
             ready()
             ready()
             assertEquals(lower.url, viewing.player().url)
-            assertEquals(27_000L, viewing.player().currentPosition)
+            assertEquals(if (plays) 20_000L else 17_000L, place)
+            assertEquals(place, viewing.player().currentPosition)
+            assertEquals(place, openedPlayback!!.positionMs)
+            assertEquals(listOf(17_000L), sought())
             assertEquals(plays, openedPlayback!!.playWhenReady)
             // The title's own state goes on: the voice, the subtitle, the speed and the volume are in it.
             assertSame(title, openedPlayback)
+            assertEquals("off", title.subtitleChoice)
+            assertEquals(1.5f, viewing.player().playbackParameters.speed)
+            assertEquals(voices, viewing.player().trackSelectionParameters.preferredAudioLanguages)
             assertEquals("Nenhuma fonte em 720p abriu. Tocando em 480p.", viewing.notice())
             assertEquals("Qualidade: 480p", viewing.says("Qualidade"))
             assertEquals("480p", viewing.ticked())
             assertEquals(480, kept())
             screens.close(viewing)
             KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
+        } finally {
+            PlayerEvents.at = null
+            PlayerEvents.held = null
+            PlayerEvents.seeks = null
         }
     }
 
