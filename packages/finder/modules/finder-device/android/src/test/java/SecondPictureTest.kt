@@ -550,7 +550,7 @@ class SecondPictureTest {
     }
 
     private fun ViewingActivity.track(panel: String, language: String) {
-        fun View.said(text: String) = allViews.first { it.isShown && it.contentDescription?.startsWith(text) == true }
+        fun android.view.View.said(text: String) = allViews.first { it.isShown && it.contentDescription?.startsWith(text) == true }
         screen().said(panel).performClick()
         idle()
         // The TV has shortcuts of the same names under the panel (#3954).

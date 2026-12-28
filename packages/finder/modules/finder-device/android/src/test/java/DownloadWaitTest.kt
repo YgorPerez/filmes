@@ -378,12 +378,13 @@ class DownloadWaitTest {
         assertEquals(setOf("de"), viewing.asked.drop(before).map { it.optString("requestedAudio") }.toSet())
     }
 
-    @Test fun theShortcutOfTheVoiceThatPlaysEndsTheWaitAndBackDoesNot() {
+    @Test fun overAFilmThatPlaysTheShortcutOfItsVoiceEndsTheWaitAndBackDoesNot() {
         val viewing = watching(tv = true, start = english, plays = true, film = "tt9050706")
         viewing.preset("Alemão")
         viewing.looks(2) { preparing(download) }
         viewing.answers(preparing(download))
-        screenBack(viewing)
+        val controls = viewing.back()
+        assertFalse(controls.shown)
         assertFalse(viewing.isFinishing)
         assertEquals(preparingNote(WaitsOver.PLAYING), viewing.notice())
         assertTrue(viewing.preset("Inglês").isFocused)
@@ -394,12 +395,27 @@ class DownloadWaitTest {
         assertEquals(english.url, viewing.player().url)
     }
 
-    /** Back with the controls over a film that plays takes only them away. */
-    private fun screenBack(viewing: LanguageOrderTest.Viewing) {
-        val controls = viewing.screen().allViews.filterIsInstance<PlayerControls>().single()
+    /** The same with the film paused, whose controls Back does not take away: it leaves the player, and the wait ends. */
+    @Test fun backOverAPausedFilmLeavesThePlayerAndEndsTheWait() {
+        val viewing = watching(tv = true, start = english, film = "tt9050707")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        val asked = viewing.asked.size
+        viewing.back()
+        assertTrue(viewing.isFinishing)
+        screens.close(viewing)
+        idle(60_000)
+        assertEquals(asked, viewing.asked.size)
+    }
+
+    /** Back, with the controls up. */
+    private fun LanguageOrderTest.Viewing.back(): PlayerControls {
+        val controls = screen().allViews.filterIsInstance<PlayerControls>().single()
         controls.show()
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) viewing.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
         idle()
-        assertFalse(controls.shown)
+        return controls
     }
 }
