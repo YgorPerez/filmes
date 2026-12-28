@@ -169,7 +169,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-1080\.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 18
@@ -181,10 +181,10 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   await page.getByRole('radio', { name: 'Preencher' }).click()
   await expect(video).toHaveCSS('object-fit', 'cover')
   await page.keyboard.press('Escape')
-  const list = await openQualities(page, '4K')
+  const list = await openQualities(page, '1080p')
   await expect(list.getByRole('radio')).toHaveCount(3)
   await expect(
-    list.getByRole('radio', { name: 'Automática agora em 4K' }),
+    list.getByRole('radio', { name: 'Automática agora em 1080p' }),
   ).toBeChecked()
   await snap(page, info, 'quality', video.locator('..'))
   const request = page.waitForRequest('**/api/tv/resolver')
@@ -193,7 +193,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   expect(asked).toMatchObject({ exactQuality: 720, anyAudio: true, from: 0 })
   // The file that played last does not come back in its place (#3240).
   expect(asked).not.toHaveProperty('preferredFile')
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720\.webm$/)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
@@ -204,7 +204,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   const back = page.waitForRequest('**/api/tv/resolver')
   await picked.getByRole('radio', { name: 'Automática' }).click()
   expect((await back).postDataJSON()).not.toHaveProperty('exactQuality')
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-1080\.webm$/)
   // The ceiling stays in Ajustes.
   await page.goto('/reproducao')
   await expect(
@@ -223,7 +223,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
-  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-1080\.webm$/)
   await video.evaluate((v: HTMLVideoElement) => {
     v.currentTime = 18
     v.dataset.original = 'yes'
@@ -237,7 +237,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
     await list.getByRole('radio', { name: quality, exact: true }).click()
     await page.keyboard.press('Escape')
   }
-  await pick('4K', '720p')
+  await pick('1080p', '720p')
   const changing = page.getByRole('button', {
     name: 'Qualidade: 720p, mudando',
   })
@@ -261,20 +261,20 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   await snap(page, info, 'quality-changing', frame)
 
   // A tap on what plays: the answer to the first pick changes nothing.
-  await pick('720p, mudando', '4K')
-  await expect(frame.getByText('Continua em 4K.')).toBeVisible()
+  await pick('720p, mudando', '1080p')
+  await expect(frame.getByText('Continua em 1080p.')).toBeVisible()
   answer()
   await expect(
-    page.getByRole('button', { name: 'Qualidade: 4K', exact: true }),
+    page.getByRole('button', { name: 'Qualidade: 1080p', exact: true }),
   ).toBeVisible()
   await expect(video).toHaveAttribute('data-original', 'yes')
 
   answer = await holdResolver(page)
-  await pick('4K', '720p')
+  await pick('1080p', '720p')
   await expect(changing).toBeVisible()
   const left = await time()
   answer()
-  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveAttribute('src', /fixture-wide-720\.webm$/)
   await expect(frame.getByText('Tocando em 720p.')).toBeVisible()
   await expect(video).toHaveJSProperty('paused', false)
   expect(await time()).toBeGreaterThanOrEqual(left)

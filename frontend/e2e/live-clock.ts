@@ -6,7 +6,19 @@ Date.now = () =>
   now() +
   (existsSync(process.env.DATA_REPO_PATH + '/../advance-clock') ? 1800001 : 0)
 
-// Only fixture catalogue ids map to the same synthetic clip in two resolutions.
+// The player checks the decoded dimensions before switching quality.
+function clips(film: string) {
+  if (film === 'tt9000106')
+    return [
+      { resolution: 1080, path: '/fixture-wide-1080.webm' },
+      { resolution: 720, path: '/fixture-wide-720.webm' },
+    ]
+  const first = { resolution: 48, path: '/fixture.webm' }
+  // Keep one title with a single source for browser fallback to VLC.
+  if (film === 'tt9000301') return [first]
+  return [first, { resolution: 96, path: '/fixture-96.webm' }]
+}
+
 process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
   readFileSync('../tests/fixture/catalogo/filmes.csv', 'utf8')
     .match(/^tt\d+/gm)
@@ -22,20 +34,11 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
           : [{ film: id }],
     )
     .flatMap((target) =>
-      // Keep one title with a single source for browser fallback to VLC.
-      (target.film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
-        // Advertise 4K and HD for the quality switch, using the same tiny clips.
-        resolution:
-          target.film === 'tt9000106'
-            ? resolution === 48
-              ? 2160
-              : 720
-            : resolution,
+      clips(target.film).map(({ resolution, path }) => ({
+        resolution,
         household: 'casa-do-bruno',
         ...target,
-        url:
-          process.env.GOOGLE_STUB_ORIGIN +
-          (resolution === 48 ? '/fixture.webm' : '/fixture-96.webm'),
+        url: process.env.GOOGLE_STUB_ORIGIN + path,
       })),
     ),
 )
