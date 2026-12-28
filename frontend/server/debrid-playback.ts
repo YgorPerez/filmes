@@ -59,6 +59,7 @@ import {
   debridWays,
   discoverUntil,
   goodEnough,
+  goodEnoughLate,
   opensLink,
   playsAsItIs,
   rank,
@@ -168,7 +169,8 @@ async function numberedList(
   const numbers = sourceNumbers(options.play, !whole && begins(media, options))
   const { blocked, preferredFile, expectedFile, manual } = options
   const limit = Number(options.resolution ?? media.quality ?? Infinity)
-  function enough(streams: Stream[]) {
+  function enough(streams: Stream[], late: boolean) {
+    const good = late ? goodEnoughLate : goodEnough
     const files = numbers
       .number(rank(numbers.files(streams), options))
       .filter((c) => !blocked?.has(playbackFile(c)))
@@ -183,7 +185,7 @@ async function numberedList(
       (c) =>
         compatibleTorrent(c, media, options) &&
         (expectedFile !== undefined ||
-          (manual ? numbers.sent(c.hash) : goodEnough(c, options, limit))),
+          (manual ? numbers.sent(c.hash) : good(c, options, limit))),
     )
   }
   const found = await discoverUntil(
