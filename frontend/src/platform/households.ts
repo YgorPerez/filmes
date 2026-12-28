@@ -84,6 +84,7 @@ import { playbackHistory, recordOutcome } from './playback-history'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
+import { resumeCount, type ResumeCount } from '../../server/resume-counts'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
   languageBase,
@@ -2808,6 +2809,7 @@ type PlaybackRecovery = {
   preparation: Preparation
   signal: AbortSignal | undefined
   from: PlayedFrom
+  resume?: ResumeCount
 }
 
 /** What a client from before the wait has of the file it waits for (#4669). It
@@ -3740,6 +3742,7 @@ async function resolvePlayback(
   asking: Request,
 ) {
   const failures = new Map<string, string>()
+  const resume = resumeCount(body)
   let answer = await sourceAnswer(
     engine,
     token,
@@ -3747,11 +3750,18 @@ async function resolvePlayback(
     {
       failures,
       preparation: {},
+      resume,
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
     owner,
   )
+  // 409: the debrid prepares the file, and the TV asks for it again and again.
+  // The answer that ends the wait is the one that counts, and a service that
+  // fails meanwhile does not (#4669).
+  const waits =
+    answer.status === 409 || (body.waiting === true && answer.status >= 500)
+  if (!asking.signal.aborted && !waits) resume?.keep(answer.status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {

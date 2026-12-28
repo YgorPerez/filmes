@@ -252,11 +252,14 @@ test('a title plays as whoever sent it, from where she stopped, with no question
 test('a slow direct open changes only a later resume on this receiver (#4929)', async () => {
   const slow = 'a'.repeat(64)
   const fast = 'b'.repeat(64)
-  const observed = { [slow]: { slowDirect: true } }
+  const observed = {
+    [slow]: { slowDirect: true },
+    [fast]: { promptDirect: true },
+  }
   let position = 120_000
   const set = await playing({
     opens(url) {
-      vi.setSystemTime(Date.now() + (url === 'slow' ? 9500 : 300))
+      vi.advanceTimersByTime(url === 'slow' ? 9500 : 300)
       return undefined
     },
     site: {

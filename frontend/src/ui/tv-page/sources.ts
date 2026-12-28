@@ -357,6 +357,9 @@ export function fileSources(
    * out. */
   let skips = false
   let looked: Preparing | undefined
+  /** The last answer was of a file that is waited for, or none while it is: the
+   * server counts the one that ends the wait (#4962). */
+  let waiting = false
   /** The ones this queue gave. */
   const opened = new Set<string>()
   let from = 0
@@ -373,6 +376,7 @@ export function fileSources(
         // too slow for.
         failedFiles: only || skips ? leftOut : [],
         waits: true,
+        waiting: waiting || undefined,
         pressed,
         blocked: restricted?.size ? [...restricted] : undefined,
         ...(held && holding(held)),
@@ -384,10 +388,12 @@ export function fileSources(
    * for. */
   async function listed(more?: object, cancel?: AbortController) {
     const answer = await resolve(more, cancel)
-    if (!cancel?.signal.aborted)
-      pressed &&= isRead(answer)
-        ? undefined
-        : refusalOf(answer).preparing?.fileId
+    if (cancel?.signal.aborted) return answer
+    const { preparing, error } = isRead(answer)
+      ? { preparing: undefined, error: '' }
+      : refusalOf(answer)
+    pressed &&= preparing?.fileId
+    waiting = Boolean(preparing) || (waiting && isPassing(error))
     return answer
   }
   /** Her languages may have more files, and the others still have a turn if
