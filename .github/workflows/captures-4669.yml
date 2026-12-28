@@ -1,0 +1,106 @@
+# Before and after pictures for the tickets of #4669, on a throwaway branch
+# that is never merged. Each ticket is one entry of the matrix, with its specs
+# in `captures/<ticket>-specs/`: they take the place of the e2e files of the
+# same names in the runner's checkout, because the e2e server is set up by name.
+name: Captures 4669
+'on':
+  push:
+    branches: [captures/4669-screens]
+permissions:
+  contents: read
+jobs:
+  captures:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ticket: 4671
+            before: 546c17a3330d5652a4a104a51dd1d1fdbacfca62
+            after: 7635135d82de85e45d104407de01e4d6d4c85a1c
+            pictures: 7
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TICKET: ${{ matrix.ticket }}
+      BEFORE: ${{ matrix.before }}
+      AFTER: ${{ matrix.after }}
+      PICTURES: ${{ matrix.pictures }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: specs
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.before }}
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.after }}
+          path: after
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: after/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install both commits
+        run: |
+          for side in before after; do
+            (cd "$side" && pnpm install --frozen-lockfile)
+          done
+      - name: Capture both, with no network but the machine's own
+        run: |
+          specs="$PWD/specs/captures/$TICKET-specs"
+          names="$(cd "$specs" && ls -- *.e2e.ts | xargs)"
+          for side in before after; do
+            cp "$specs"/*.e2e.ts "$side/frontend/e2e/"
+            mkdir -p "out/$side"
+            sudo unshare --net -- bash -c '
+              ip link set lo up
+              cd "$1" && exec sudo -u "$2" env PATH="$3" HOME="$4" CI=true \
+                E2E_SCREENSHOTS="$5" E2E_SPECS="$6" \
+                pnpm --filter frontend exec playwright test --project desktop --workers=1
+            ' -- "$PWD/$side" "$USER" "$PATH" "$HOME" "$PWD/out/$side" "$names"
+            count="$(find "out/$side" -name '*.png' | wc -l)"
+            echo "$side: $count pictures"
+            [ "$count" -eq "$PICTURES" ]
+          done
+      - name: Describe and sum
+        run: |
+          cp "specs/captures/$TICKET-specs/README.md" out/README.md
+          printf '\n- `before/`: %s\n- `after/`: %s\n' "$BEFORE" "$AFTER" >> out/README.md
+          cd out && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captures-${{ matrix.ticket }}
+          path: out
+          if-no-files-found: error
+          retention-days: 90
+  look:
+    needs: captures
+    strategy:
+      fail-fast: false
+      matrix:
+        ticket: [4671]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-${{ matrix.ticket }}
+          path: art
+      - name: Check the sums
+        run: cd art && sha256sum -c SHA256SUMS && cat SHA256SUMS README.md
+      - run: sudo apt-get update -q && sudo apt-get install -yq imagemagick
+      - name: Print each picture
+        run: |
+          cd art
+          for picture in before/*.png after/*.png; do
+            convert "$picture" -resize '960x>' -quality 80 /tmp/small.jpg
+            echo "=====BEGIN $picture"
+            base64 -w 4000 /tmp/small.jpg
+            echo "=====END $picture"
+          done
