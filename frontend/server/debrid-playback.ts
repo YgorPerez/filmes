@@ -857,6 +857,51 @@ function timeOver(
   return advanceFile(selected, 'no_source', attempted, remaining, true)
 }
 
+/** What ends after so long, or with the request. */
+const untilAfter = ({ options }: Opening, ms: number) => {
+  const limit = AbortSignal.timeout(ms)
+  return options.signal ? AbortSignal.any([limit, options.signal]) : limit
+}
+
+/** Opens `file` in a time of its own; undefined when it does not open. */
+async function openAlone(
+  opening: Opening,
+  file: Candidate,
+  attempted: Set<string>,
+) {
+  const { waysOf, options, stalled } = opening
+  const signal = untilAfter(opening, SILENCE_MS)
+  try {
+    return await openThrough(
+      file,
+      { ways: waysOf(file), rest: () => [] },
+      { ...opening, signal, ends: Date.now() + SILENCE_MS },
+      (way, end) => openFile(file, way, end, attempted),
+    )
+  } catch (error) {
+    if (notReady(error)) throw error
+    // It said nothing in its time: the client hears of it as of the others.
+    if (signal.aborted && !options.signal?.aborted) stalled.add(file)
+    console.warn('Finder resolver last turn', whyUnopened(error))
+  }
+}
+
+/** The first of `files` that opens while the time lasts, or whether it ended
+ * with some `left`. */
+async function firstReady(
+  opening: Opening,
+  files: readonly Candidate[],
+  attempted: Set<string>,
+) {
+  const all = untilAfter(opening, SEARCH_MS)
+  for (const file of files) {
+    if (all.aborted) return { left: true }
+    const opened = await openAlone(opening, file, attempted)
+    if (opened) return { opened }
+  }
+  return {}
+}
+
 /** The one turn more of a client that has no steps, once slow files took the
  * time: the first of `files` that is ready plays, each with a time of its own, or
  * the service fetches the first that it has to, unless it is on one already.
@@ -868,47 +913,20 @@ async function lastTurn(
   failure = 'no_source',
 ): Promise<OpenedRanked> {
   const { waysOf, options, stalled } = opening
-  const until = (ms: number) => {
-    const limit = AbortSignal.timeout(ms)
-    return options.signal ? AbortSignal.any([limit, options.signal]) : limit
-  }
-  const open = async (file: Candidate) => {
-    const signal = until(SILENCE_MS)
-    try {
-      return await openThrough(
-        file,
-        { ways: waysOf(file), rest: () => [] },
-        { ...opening, signal, ends: Date.now() + SILENCE_MS },
-        (way, end) => openFile(file, way, end, attempted),
-      )
-    } catch (error) {
-      if (notReady(error)) throw error
-      // It said nothing in its time: the client hears of it as of the others.
-      if (signal.aborted && !options.signal?.aborted) stalled.add(file)
-      console.warn('Finder resolver last turn', whyUnopened(error))
-    }
-  }
   const debrid = files.filter(viaDebrid)
-  const all = until(SEARCH_MS)
-  let left = false
-  for (const file of debrid) {
-    if (mustFetch(waysOf(file))) continue
-    if (all.aborted) {
-      left = true
-      break
-    }
-    const opened = await open(file)
-    if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
-  }
+  const fetches = (file: Candidate) => mustFetch(waysOf(file))
+  const ready = debrid.filter((file) => !fetches(file))
+  const { opened, left } = await firstReady(opening, ready, attempted)
+  if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
   // In a quality she picked those have their turn first, in the next request.
   if (left && picksQuality(options))
     return noneOpened(failure, stalled.size, true)
-  const fetched = debrid.find((file) => mustFetch(waysOf(file)))
+  const fetched = debrid.find(fetches)
   if (failure === 'preparing' || !fetched)
     return noneOpened(failure, stalled.size)
-  const opened = await open(fetched)
+  const there = await openAlone(opening, fetched, attempted)
   // It was there already.
-  if (opened) return { ...opened, skipped: stalled.size, rejected: new Set() }
+  if (there) return { ...there, skipped: stalled.size, rejected: new Set() }
   return noneOpened(failure, stalled.size)
 }
 
