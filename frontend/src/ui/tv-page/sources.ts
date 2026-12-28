@@ -93,6 +93,8 @@ export type Sources = {
     cancel: AbortController,
   ) => Promise<Found | null | undefined>
   take?: (file: Found) => void
+  /** The time of her pick ended, whatever its file still had (#4669). */
+  cutShort?: () => void
   next: (
     cancel?: AbortController,
     speculative?: boolean,

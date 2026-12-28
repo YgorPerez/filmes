@@ -439,6 +439,7 @@ export default defineConfig({
                 // What sends a Relatório de falha by itself. Every page that drew slow frames sends one, so it brings
                 // no screen along: with "Relatar problema", it loaded 240 kB on the phones that were already slow,
                 // under the finger of who was using them (#4693).
+                // page-failures.e2e.ts blocks it by this name.
                 {
                   name: 'failure-sender',
                   test: /\/finder\/(?:web-failure-report|error-facts)\.ts$/,

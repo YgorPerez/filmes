@@ -360,6 +360,7 @@ it('prints how long the plays took between two days, and opens nothing that is n
     stages: [],
     resumes: [],
     copies: [],
+    conversions: [],
   })
   expect(await run('ontem')).toBe(2)
 })
