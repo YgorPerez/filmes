@@ -132,11 +132,11 @@ class FailureReportTest {
         if (state == Player.STATE_READY) Played.listener.onRenderedFirstFrame()
     }
 
-    private fun turnTo(audio: String, text: String? = null) {
+    private fun turnTo(audio: String, text: String? = null, on: Boolean = true) {
         fun group(mime: String, language: String, selected: Boolean) = Tracks.Group(
             TrackGroup(Format.Builder().setId(language).setSampleMimeType(mime).setLanguage(language).build()), false,
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
-        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, true)) +
+        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, on)) +
             listOfNotNull(text?.let { group("text/vtt", it, false) }))
         Played.listener.onTracksChanged(Played.tracks)
     }
@@ -388,6 +388,26 @@ class FailureReportTest {
     @Test fun aFileWithNoSoundGivesWayOnTheTv() {
         television()
         aSilentFileGivesWay()
+    }
+
+    /** The tracks a report of silence names, in order. */
+    private fun silentTracks() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
+        .filter { it.getString("step") == "track" && it.getString("reason") != "subtitle" }
+        .map { it.getString("reason") to it.getString("language") }
+
+    @Test fun aReportOfSilenceSaysWhatTheFileHas() {
+        play()
+        turnTo("pt")
+        goOn(4)
+        assertEquals("media_silent", codes().single())
+        assertEquals(listOf("audio" to "pt", "in_file" to "pt"), silentTracks())
+    }
+
+    @Test fun aReportOfSilenceSaysOnceThatNoAudioIsOn() {
+        play()
+        repeat(2) { turnTo("pt", on = false) }
+        goOn(4)
+        assertEquals(listOf("audio" to "off", "in_file" to "pt"), silentTracks())
     }
 
     @Test fun theOnlyFilePlaysOnWithNoSound() {
