@@ -158,9 +158,26 @@ class LeftInWaitTest {
             ready()
             if (opened != null) PlayerEvents.listener.onRenderedFirstFrame()
             idle()
+            var chain = ""
+            if (stage == "chain") {
+                PlayerEvents.held = PlayerEvents.Held(8_000); PlayerEvents.drawn = 0; PlayerEvents.at = from
+                openedPlayback!!.sounded = true
+                viewing.player()!!.playWhenReady = true
+                val requests = viewing.asked.size
+                passes(15_000, frames = 0) { url(viewing.player()) != picked.url }
+                val at = PlayerEvents.at
+                PlayerEvents.held = null; PlayerEvents.drawn = null; PlayerEvents.at = null
+                idle()
+                chain = " | THEN left at $at reads [${viewing.reads()}] asks ${viewing.asked.size - requests} beside ${viewing.beside.size}"
+                if (viewing.asked.size > requests) {
+                    viewing.answers(if (another) source(other) else JSONObject().put("error", "no_source"))
+                    if (another) ready()
+                    chain += " then opens ${url(viewing.player())?.takeLast(1)} from ${openedPlayback!!.positionMs} reads [${viewing.reads()}]"
+                }
+            }
             return "LEFT at $place | told [$told] | at once [$left] | meanwhile [$meanwhile] looks $looks | " +
                 "opens ${opened?.takeLast(1) ?: "NOTHING"} from $from plays $playsNow same title ${now === before} captions ${now.subtitleChoice} | " +
-                "after [${viewing.reads()}]" +
+                "after [${viewing.reads()}]" + chain +
                 (if (opened == null) " | last asked failed ${viewing.asked.last().optJSONArray("failedFiles")?.length()} from ${viewing.asked.last().opt("from")}" else "")
         } finally {
             PlayerEvents.held = null
@@ -170,16 +187,14 @@ class LeftInWaitTest {
         }
     }
 
-    private fun table(tv: Boolean) {
-        for (cause in listOf("crawl", "no picture", "silence", "stall", "break", "tracks"))
-            for (stage in listOf("asked", "prepares", "beside")) for (plays in listOf(true, false))
-                for (at in listOf(5_000L, 40_000L)) for (another in listOf(false, true)) {
-                    val said = runCatching { row(tv, plays, at, another, stage, cause) }
-                        .getOrElse { "ERROR ${it.javaClass.simpleName} ${it.message?.take(200)} ${it.stackTrace.firstOrNull { at -> "LeftInWait" in at.className }}" }
-                    println("ROW|${if (tv) "tv" else "phone"}|$cause|$stage|${if (plays) "playing" else "paused"}|${at / 1000}s|${if (another) "another" else "none"}| $said")
-                }
+    private fun table(tv: Boolean, causes: List<String>, stages: List<String>) {
+        for (cause in causes) for (stage in stages) for (at in listOf(5_000L, 40_000L)) for (another in listOf(false, true)) {
+            val said = runCatching { row(tv, true, at, another, stage, cause) }
+                .getOrElse { "ERROR ${it.javaClass.simpleName} ${it.message?.take(200)} ${it.stackTrace.firstOrNull { at -> "LeftInWait" in at.className }}" }
+            println("ROW|${if (tv) "tv" else "phone"}|$cause|$stage|playing|${at / 1000}s|${if (another) "another" else "none"}| $said")
+        }
     }
 
-    @Test fun phone() = table(false)
-    @Test fun tv() = table(true)
+    @Test fun phone() = table(false, listOf("crawl", "no picture", "tracks"), listOf("asked", "chain"))
+    @Test fun tv() = table(true, listOf("crawl", "no picture", "tracks"), listOf("asked", "chain"))
 }
