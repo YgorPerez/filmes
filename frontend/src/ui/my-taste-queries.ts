@@ -205,10 +205,6 @@ export type FilmViewData = {
   view: TitlePage | null
 }
 
-// Only the acting profile's calendar can change after a sheet action.
-export const calendarKey = (person?: string) =>
-  ['episode-calendar', person] as const
-
 export const filmViewQuery = (id: string) =>
   queryOptions({
     queryKey: ['filme', id],

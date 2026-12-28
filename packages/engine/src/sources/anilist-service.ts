@@ -44,7 +44,7 @@ import type {
   TookBack,
 } from './connected-service.ts'
 import { field } from './json.ts'
-import { SourceFailure } from './Source.ts'
+import { SourceFailure } from './failure.ts'
 
 // AniList as a connected service (#4198), by its GraphQL API (https://docs.anilist.co, 2026-12).
 //
@@ -58,7 +58,7 @@ import { SourceFailure } from './Source.ts'
 // - An adult title, or one that does not say whether it is, is dropped here before anybody else hears of it. The read names
 //   it only as withheld, so that one AniList calls adult later is not taken for one she took out.
 
-export const ANILIST_NUMBERS = [
+const ANILIST_NUMBERS = [
   'anilist',
   'mal',
 ] as const satisfies readonly NumberBase[]
@@ -269,7 +269,7 @@ const isSeen = ({ status, repeat }: Omit<Seen, 'progress'>) =>
   status === 'COMPLETED' || status === 'REPEATING' || (repeat ?? 0) > 0
 
 /** How many episodes she has seen of an entry. */
-export const seenOf = (entry: Seen, episodes: number | null) =>
+const seenOf = (entry: Seen, episodes: number | null) =>
   Math.min(
     isSeen(entry)
       ? Math.max(entry.progress ?? 0, episodes ?? 0)

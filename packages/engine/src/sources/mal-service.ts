@@ -13,7 +13,7 @@ import {
   Fetch,
   networkReason,
   SourceFailure,
-} from './Source.ts'
+} from './failure.ts'
 
 // MyAnimeList as a connected service (#4199, https://myanimelist.net/apiconfig/references/api/v2), which the Finder only writes
 // to. Its agreement (3(c), https://myanimelist.net/static/apiagreement.html) keeps what users have there off our server, so:

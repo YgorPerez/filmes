@@ -19,7 +19,7 @@ import { traktTimestamp } from './Source.ts'
 //   very one it was (`exact`).
 // - A status always goes with a progress, or Kitsu would choose one.
 
-export const KITSU_STATUS = {
+const KITSU_STATUS = {
   planned: 'planned',
   watching: 'current',
   paused: 'on_hold',

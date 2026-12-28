@@ -21,7 +21,7 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { NARUTO, useAnime } from '../../../packages/engine/test/anime-shows.ts'
-import { LOGIN } from '../../../packages/engine/test/sources/kitsu-site.ts'
+import { KitsuSite } from '../../../packages/engine/test/sources/kitsu-site.ts'
 
 /** The app has one engine a process: each test starts the app again, on its own
  * fixture. */
@@ -125,7 +125,7 @@ async function phone(fixture: Fixture, env?: Record<string, string>) {
 const entrar = {
   action: 'entrar',
   consent: true,
-  username: LOGIN,
+  username: KitsuSite.login,
   password: 'uma senha de lá',
 }
 

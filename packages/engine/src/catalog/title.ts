@@ -13,7 +13,7 @@ import {
   type KnownNames,
   mainNameSql,
   originalBeside,
-  pairOf,
+  namePairOf,
   readsBrazilian,
   secondBeside,
   secondNameSql,
@@ -157,7 +157,7 @@ export const filmTitles = (
   names: TitleNames,
   tmdbTitle: string | null = null,
 ): FilmTitles => {
-  const { main, second } = pairOf(known, names, tmdbTitle)
+  const { main, second } = namePairOf(known, names, tmdbTitle)
   return {
     title: main,
     originalTitle: originalBeside(main, known.originalTitle),
@@ -182,7 +182,7 @@ export const shownNames = <T extends string | null>({
 
 /** The two names of a title for who chose `names`, with no TMDB. */
 export const namesFor = (known: KnownNames, names: TitleNames): Named => {
-  const { main, second } = pairOf(known, names)
+  const { main, second } = namePairOf(known, names)
   return { title: main, ...secondBeside(main, second) }
 }
 

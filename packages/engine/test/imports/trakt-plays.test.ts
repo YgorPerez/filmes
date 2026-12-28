@@ -7,6 +7,7 @@ import {
   recordFeedback,
   unmarkEpisodes,
 } from '../../src/index.ts'
+import type { TraktSite } from '../sources/trakt-site.ts'
 import { FILM, FIRST, NOON, OTHER, useTrakt } from './trakt-scene.ts'
 import { FILMS, person, watched } from './two-services.ts'
 
@@ -115,7 +116,8 @@ test.each([
   ['twice', 1],
   ['three times', 2],
 ])('disconnecting %s in the hour sends no play again', async (_, times) => {
-  const { site, sync, sees, disconnects, connects, later } = useTrakt()
+  const { sync, sees, disconnects, connects, later, ...scene } = useTrakt()
+  const site: TraktSite = scene.site
   for (const film of FEW) await sees(film)
   site.caches()
   await sync()

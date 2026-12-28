@@ -70,7 +70,7 @@ import {
   serviceWithId,
   type StreamingService,
   JUSTWATCH_ATTRIBUTION,
-} from '../sources/Source.ts'
+} from '../sources/watch-providers.ts'
 
 // The Casa operations at the `makeEngine` edge (#485): create, read, list, rename, add and remove a member, delete.
 // The request's Dono (`Owner`, or the first Dono without a login) must be a Dono and a member of the Casa: to

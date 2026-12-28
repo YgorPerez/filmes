@@ -78,7 +78,7 @@ const Values = Schema.Struct({
 /** What an undo does to the entry, written before it asks and kept until the
  * agreement has it (`settleTaken`): one cut short at any point says the same as
  * it goes on. */
-const Taken = Schema.Struct({
+const TakenEntry = Schema.Struct({
   /** The entry it goes to; null for one that it puts there again. */
   id: Schema.NullOr(Schema.Int),
   /** What it asks for there, and what that takes the place of. Null for an
@@ -101,10 +101,10 @@ const Taken = Schema.Struct({
   /** AniList has answered that it is done. */
   landed: Schema.optionalKey(Schema.Literal(true)),
 })
-export type Taken = typeof Taken.Type
+export type TakenEntry = typeof TakenEntry.Type
 const Before = Schema.Struct({
   ...known,
-  taken: Schema.optionalKey(Taken),
+  taken: Schema.optionalKey(TakenEntry),
 })
 export type Before = typeof Before.Type
 const BeforeFile = Schema.Struct({
@@ -129,7 +129,7 @@ const readFile = Effect.fnUntraced(function* (path: string) {
 /** What an undo did to an entry, with how many of the `days` it was to empty
  * are still there. */
 export const tookBackOf = (
-  { left, stayed, nota }: Taken,
+  { left, stayed, nota }: TakenEntry,
   days = 0,
 ): TookBack => ({
   left,

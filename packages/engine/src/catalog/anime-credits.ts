@@ -2,12 +2,8 @@ import { Effect, Redacted } from 'effect'
 import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { field, jsonText, list } from '../sources/json.ts'
-import {
-  failureKind,
-  postJson,
-  SourceFailure,
-  Transport,
-} from '../sources/Source.ts'
+import { postJson, Transport } from '../sources/Source.ts'
+import { failureKind, SourceFailure } from '../sources/failure.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { animeIdsOf } from './anime-entries.ts'

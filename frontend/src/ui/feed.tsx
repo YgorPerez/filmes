@@ -52,7 +52,7 @@ import {
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented-links'
-import { RowMenu } from './ds/fold-row'
+import { RowMenu } from './ds/row-menu'
 import { LinkList } from './ds/link-list'
 import type { ListPages } from './cursor-list'
 import {

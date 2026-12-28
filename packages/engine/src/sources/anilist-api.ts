@@ -2,7 +2,7 @@ import { Clock, Duration, Effect } from 'effect'
 import { ACCESS_REVOKED, type ServiceConnection } from './connected-service.ts'
 import type { AniListGate } from './anilist-gate.ts'
 import { field, list } from './json.ts'
-import { connectionFailure, Fetch, SourceFailure } from './Source.ts'
+import { connectionFailure, Fetch, SourceFailure } from './failure.ts'
 
 // One question to AniList's GraphQL as a Pessoa (#4198), in the turn the gate gives it. An answer may carry `errors` with
 // HTTP 200, so whoever asks gets them too, and a question without every answer is a failure.
@@ -17,7 +17,6 @@ const REFUSED_S = 3600
 
 /** Her access ended. */
 export class AccessEnded {
-  readonly _tag = 'AccessEnded'
   readonly access: null | typeof ACCESS_REVOKED
   constructor(access: null | typeof ACCESS_REVOKED) {
     this.access = access

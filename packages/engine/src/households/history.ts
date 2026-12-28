@@ -1,6 +1,6 @@
 import { NameReader } from '../catalog/title-names.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
-import { timedPart } from '../runtime/Engine.ts'
+import { timedPart } from '../runtime/timing.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { cachedArt } from '../catalog/same-work.ts'
 import {

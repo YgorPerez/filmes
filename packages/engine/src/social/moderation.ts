@@ -19,7 +19,7 @@ import {
   type SqliteError,
   type Connection,
 } from '../sqlite/Sqlite.ts'
-import { shownTarget } from '../catalog/shown-entry.ts'
+import { shownTarget } from '../catalog/shown-target.ts'
 import { dropFollow } from './profile.ts'
 import { forgetAccepted } from './friend-invite.ts'
 import {

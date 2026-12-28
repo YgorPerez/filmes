@@ -3,7 +3,8 @@ import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { field, jsonText } from './json.ts'
 import { simklGate } from './public-anime.ts'
-import { failureKind, getJson, Transport } from './Source.ts'
+import { getJson, Transport } from './Source.ts'
+import { failureKind } from './failure.ts'
 import { SourceCache } from './SourceCache.ts'
 
 interface Broadcast {

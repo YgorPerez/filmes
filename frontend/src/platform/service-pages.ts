@@ -182,7 +182,7 @@ export async function servicesPage(request: Request) {
   return {
     status: 'open',
     name: identity.name,
-    ...(await servicesOf(identity)),
+    ...(await identityServices(identity)),
   } as const
 }
 export type ServicesPageView = Exclude<
@@ -191,7 +191,7 @@ export type ServicesPageView = Exclude<
 >
 
 /** Every service that is on, as it is for her, and whether she is a child. */
-export async function servicesOf(identity: ServiceIdentity) {
+export async function identityServices(identity: ServiceIdentity) {
   const env = serverEnv()
   const found = await Promise.all(
     SERVICE_IDS.map(async (service) => {

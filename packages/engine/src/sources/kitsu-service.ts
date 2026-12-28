@@ -27,7 +27,7 @@ import {
   Fetch,
   networkReason,
   SourceFailure,
-} from './Source.ts'
+} from './failure.ts'
 
 // Kitsu as a connected service (#4200), by its JSON:API and its server's source (hummingbird-me/kitsu-server). What sets it
 // apart:
@@ -40,7 +40,7 @@ import {
 const API = 'https://kitsu.app/api/edge'
 const JSON_API = 'application/vnd.api+json'
 
-export const KITSU_NUMBERS = [
+const KITSU_NUMBERS = [
   'kitsu',
   'mal',
   'anilist',

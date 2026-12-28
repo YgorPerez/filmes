@@ -396,7 +396,7 @@ const IMPORTED = [
 ]
 
 /** The Títulos she gave a Nota in the Finder. */
-export const ownRatings = (db: Connection, slug: string) =>
+export const finderRatings = (db: Connection, slug: string) =>
   Effect.map(
     db.all(
       `SELECT DISTINCT filme_id FROM notas
@@ -428,7 +428,7 @@ export const layServiceFacts = Effect.fnUntraced(function* (
       prefix,
     )
   const source = `${SERVICE_NAMES[service]} de ${name}`
-  const own = yield* ownRatings(db, slug)
+  const own = yield* finderRatings(db, slug)
   for (const [title, listed] of byTitle(db, entries)) {
     if (!(yield* inCatalog(db, title))) continue
     // A Nota that is gone since the last read leaves the watch it came with.

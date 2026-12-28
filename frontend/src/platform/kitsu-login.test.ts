@@ -2,10 +2,7 @@
 import { join } from 'node:path'
 import { ACCESS_REVOKED } from '@filmes/engine'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import {
-  KitsuSite,
-  LOGIN,
-} from '../../../packages/engine/test/sources/kitsu-site.ts'
+import { KitsuSite } from '../../../packages/engine/test/sources/kitsu-site.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { Kitsu } from './kitsu'
 import { openAuthDatabase } from './server-env'
@@ -42,7 +39,11 @@ function useLogin(start: number) {
       new Request(`${ORIGIN}/kitsu/conectar`, {
         method: 'POST',
         headers: { Origin: ORIGIN },
-        body: new URLSearchParams({ consentir: 'sim', usuario: LOGIN, senha }),
+        body: new URLSearchParams({
+          consentir: 'sim',
+          usuario: KitsuSite.login,
+          senha,
+        }),
       }),
       { person, email: `${person}@example.org`, sessionHash: 'login' },
     )

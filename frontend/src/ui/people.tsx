@@ -3666,6 +3666,60 @@ function RssSync({
   )
 }
 
+/** One line per site that gave something, after Letterboxd's own. */
+function SiteResults({
+  lines,
+  after,
+}: {
+  lines: ReturnType<typeof resultLines>
+  after: boolean
+}) {
+  const { results } = COPY
+  return (
+    <div
+      className={`flex flex-col gap-1.5 ${after ? 'border-t border-line pt-3' : ''}`}
+    >
+      <p className="text-body-m text-fg-2">{results.siteLead}</p>
+      <ul className="flex flex-col gap-1.5">
+        {lines.map(({ line, leftOut }) => (
+          <li key={line} className="flex flex-col gap-1.5">
+            <span className="text-title-s">{line}</span>
+            <LeftOut films={leftOut} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** When Trakt was last read, and the way to read it now. */
+function TraktRead({
+  slug,
+  link,
+  read,
+}: {
+  slug: string
+  link: PersonImportsView['traktLink']
+  read: NonNullable<ReturnType<typeof latest>>
+}) {
+  const { results } = COPY
+  return (
+    <SyncStatus
+      who={read.original}
+      how={link?.connected ? results.sync.traktAccount : results.sync.trakt}
+      date={read.date}
+    >
+      {link?.available && (
+        <TraktReadNow
+          slug={slug}
+          label={results.sync.now}
+          name={results.sync.traktLabel}
+        />
+      )}
+    </SyncStatus>
+  )
+}
+
 /** What the imports gave, first on the page once there is any: Letterboxd
  * with its queue, then one line per other site that gave something; the
  * sources kept in sync say when they were read (#274). */
@@ -3692,39 +3746,9 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
         />
       )}
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
-      {lines.length > 0 && (
-        <div
-          className={`flex flex-col gap-1.5 ${letterboxd ? 'border-t border-line pt-3' : ''}`}
-        >
-          <p className="text-body-m text-fg-2">{results.siteLead}</p>
-          <ul className="flex flex-col gap-1.5">
-            {lines.map(({ line, leftOut }) => (
-              <li key={line} className="flex flex-col gap-1.5">
-                <span className="text-title-s">{line}</span>
-                <LeftOut films={leftOut} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {lines.length > 0 && <SiteResults lines={lines} after={letterboxd} />}
       {traktApi && !page.traktLink?.off && (
-        <SyncStatus
-          who={traktApi.original}
-          how={
-            page.traktLink?.connected
-              ? results.sync.traktAccount
-              : results.sync.trakt
-          }
-          date={traktApi.date}
-        >
-          {page.traktLink?.available && (
-            <TraktReadNow
-              slug={slug}
-              label={results.sync.now}
-              name={results.sync.traktLabel}
-            />
-          )}
-        </SyncStatus>
+        <TraktRead slug={slug} link={page.traktLink} read={traktApi} />
       )}
       {traktOff && <TraktOff />}
     </Panel>
@@ -4032,11 +4056,62 @@ async function submitAnimeList(data: FormData, file: File) {
   return animeListMutation({ data })
 }
 
+type AnimeAnswer = Awaited<ReturnType<typeof animeListMutation>>
+
+/** What the file has, before she confirms and after. */
+function AnimePreview({
+  preview,
+  done,
+}: {
+  preview: Exclude<AnimeAnswer, { error: unknown }>
+  done: boolean
+}) {
+  return (
+    <div role="status">
+      <p className="text-title-s">
+        {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
+      </p>
+      <p>
+        Títulos identificados: {preview.matched} · Novos episódios:{' '}
+        {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
+        {preview.rewatching}
+      </p>
+      <p>
+        Sem correspondência total ou parcial: {preview.outside} · Mangás
+        ignorados: {preview.manga} · Títulos adultos ignorados: {preview.adult}
+      </p>
+    </div>
+  )
+}
+
+/** The question of a list that does not say how far its Notas go. */
+function ScoreScales({
+  busy,
+  onChoose,
+}: {
+  busy: boolean
+  onChoose: (scale: string) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {scoreScales.map((value) => (
+        <Button
+          key={value}
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onChoose(value)}
+        >
+          {value} pontos
+        </Button>
+      ))}
+    </div>
+  )
+}
+
 function AnimeList({ slug }: { slug: string }) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
-  const [result, show] =
-    useState<Awaited<ReturnType<typeof animeListMutation>>>()
+  const [result, show] = useState<AnimeAnswer>()
   const [busy, wait] = useState(false)
   const [done, finish] = useState(false)
   const [failed, fail] = useState(false)
@@ -4112,39 +4187,15 @@ function AnimeList({ slug }: { slug: string }) {
       ) : result && 'error' in result ? (
         <Alert>{result.message}</Alert>
       ) : null}
-      {preview && (
-        <div role="status">
-          <p className="text-title-s">
-            {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
-          </p>
-          <p>
-            Títulos identificados: {preview.matched} · Novos episódios:{' '}
-            {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
-            {preview.rewatching}
-          </p>
-          <p>
-            Sem correspondência total ou parcial: {preview.outside} · Mangás
-            ignorados: {preview.manga} · Títulos adultos ignorados:{' '}
-            {preview.adult}
-          </p>
-        </div>
-      )}
+      {preview && <AnimePreview preview={preview} done={done} />}
       {asking && (
-        <div className="flex flex-wrap gap-2">
-          {scoreScales.map((value) => (
-            <Button
-              key={value}
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                choose(value)
-                void send(value)
-              }}
-            >
-              {value} pontos
-            </Button>
-          ))}
-        </div>
+        <ScoreScales
+          busy={busy}
+          onChoose={(value) => {
+            choose(value)
+            void send(value)
+          }}
+        />
       )}
       {!done && !asking && (
         <Button

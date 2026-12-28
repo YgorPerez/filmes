@@ -24,7 +24,7 @@ import {
   type SqliteError,
   type Connection,
 } from '../sqlite/Sqlite.ts'
-import { shownTarget } from '../catalog/shown-entry.ts'
+import { shownTarget } from '../catalog/shown-target.ts'
 import { childAgeOf, readPersonBySlug } from '../people/people.ts'
 import { readFilmList } from './lists.ts'
 import { importDayItem } from './history-day.ts'

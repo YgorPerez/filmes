@@ -2,12 +2,7 @@ import { titleWord } from '@filmes/engine/title-word'
 import type { FilmViewProps } from './film-view'
 import { titleView, useTitleView } from './title-view'
 import { FilmViewSkeleton } from './film-view-skeleton'
-import {
-  type FilmViewData,
-  answerOf,
-  calendarKey,
-  filmViewQuery,
-} from './my-taste-queries'
+import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
 import { useRouter } from '@tanstack/react-router'
 import {
   useSyncExternalStore,
@@ -21,6 +16,7 @@ import { Sheet } from './ds/sheet'
 import { FILM_PAGE, type Kind } from './film-declared'
 import type { ReactNode } from 'react'
 import { AppLink } from './ds/button'
+import { calendarKey } from '#/content/calendar'
 import { seasonPath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { keepOnOpen, nameClicks } from './keep-sheet'

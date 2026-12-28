@@ -58,13 +58,28 @@ function useClock(video: HTMLVideoElement, delay: number) {
   const [time, setTime] = useState(() => video.currentTime)
   useEffect(() => {
     const tick = () => setTime(video.currentTime)
-    const stop = new AbortController()
-    for (const event of ['timeupdate', 'seeking', 'seeked'])
-      video.addEventListener(event, tick, stop)
-    return () => stop.abort()
+    video.addEventListener('timeupdate', tick)
+    video.addEventListener('seeking', tick)
+    video.addEventListener('seeked', tick)
+    return () => {
+      video.removeEventListener('timeupdate', tick)
+      video.removeEventListener('seeking', tick)
+      video.removeEventListener('seeked', tick)
+    }
   }, [video])
   return time - delay / 1000
 }
+
+type Script = Awaited<ReturnType<typeof load>>
+
+const readFailureOf = ({ message }: Error) =>
+  /^ass_(?:index|size|range|cluster|script)$/.test(message)
+    ? message
+    : 'ass_read'
+
+/** Why what came cannot be drawn as its authors made it. */
+const fontFaultOf = ({ fonts, fontFailure }: Script) =>
+  fontFailure ?? (fonts?.length === 0 ? 'ass_no_fonts' : undefined)
 
 async function load(subtitle: StyledSubtitle, at: number, signal: AbortSignal) {
   if (subtitle.embedded) return subtitle.embedded.read(at, signal)
@@ -80,11 +95,74 @@ async function load(subtitle: StyledSubtitle, at: number, signal: AbortSignal) {
 async function checkFonts(fonts: Uint8Array[]) {
   // libass silently ignores a broken font and then guesses another face.
   // Validate locally, without installing a face or looking up fonts online.
-  for (const font of fonts)
-    await new FontFace('Finder', font.slice().buffer).load()
+  await Promise.all(
+    fonts.map((font) => new FontFace('Finder', font.slice().buffer).load()),
+  )
 }
 
 const loadRenderer = () => import('jassub')
+
+/** Draws the script over `video` until what it returns is called. */
+function draw({
+  video,
+  fonts,
+  renderer,
+  mount,
+  current,
+  fail,
+}: {
+  video: HTMLVideoElement
+  fonts: Uint8Array[] | undefined
+  /** Holds the one that draws, for a change of script or delay. */
+  renderer: { current: JASSUB | undefined }
+  mount: HTMLElement
+  current: () => { script: string; delay: number }
+  fail: (reason: string) => void
+}) {
+  const stop = new AbortController()
+  const { signal } = stop
+  const canvas = document.createElement('canvas')
+  canvas.className = 'absolute inset-0 size-full object-contain'
+  mount.append(canvas)
+  const error = () => {
+    if (!signal.aborted) fail('ass_renderer')
+  }
+  const attach = async () => {
+    if (fonts) {
+      try {
+        await checkFonts(fonts)
+      } catch {
+        if (!signal.aborted) fail('ass_font_invalid')
+        return
+      }
+    }
+    const { default: Renderer } = await loadRenderer()
+    if (signal.aborted) return
+    const r = new Renderer({
+      canvas,
+      fonts,
+      subContent: current().script,
+      queryFonts: false,
+    })
+    renderer.current = r
+    r._worker.addEventListener('error', error, { signal })
+    const timer = window.setTimeout(error, 15000)
+    signal.addEventListener('abort', () => window.clearTimeout(timer))
+    await r.ready
+    window.clearTimeout(timer)
+    if (signal.aborted) return
+    r.timeOffset = -current().delay / 1000
+    followDrawn(r, video, canvas, signal, error)
+  }
+  void attach().catch(error)
+  return () => {
+    stop.abort()
+    canvas.remove()
+    // A worker which failed during startup has already been reported.
+    void renderer.current?.destroy().catch(() => undefined)
+    renderer.current = undefined
+  }
+}
 
 function Canvas({
   video,
@@ -105,51 +183,18 @@ function Canvas({
   const renderer = useRef<JASSUB>(undefined)
   const fail = useEffectEvent(failed)
   const current = useEffectEvent(() => ({ script, delay }))
-  useEffect(() => {
-    const stop = new AbortController()
-    const { signal } = stop
-    const canvas = document.createElement('canvas')
-    canvas.className = 'absolute inset-0 size-full object-contain'
-    mount.current!.append(canvas)
-    const error = () => {
-      if (!signal.aborted) fail('ass_renderer')
-    }
-    const attach = async () => {
-      if (fonts) {
-        try {
-          await checkFonts(fonts)
-        } catch {
-          if (!signal.aborted) fail('ass_font_invalid')
-          return
-        }
-      }
-      const { default: Renderer } = await loadRenderer()
-      if (signal.aborted) return
-      const r = new Renderer({
-        canvas,
+  useEffect(
+    () =>
+      draw({
+        video,
         fonts,
-        subContent: current().script,
-        queryFonts: false,
-      })
-      renderer.current = r
-      r._worker.addEventListener('error', error, { signal })
-      const timer = window.setTimeout(error, 15000)
-      signal.addEventListener('abort', () => window.clearTimeout(timer))
-      await r.ready
-      window.clearTimeout(timer)
-      if (signal.aborted) return
-      r.timeOffset = -current().delay / 1000
-      followDrawn(r, video, canvas, signal, error)
-    }
-    void attach().catch(error)
-    return () => {
-      stop.abort()
-      canvas.remove()
-      // A worker which failed during startup has already been reported.
-      void renderer.current?.destroy().catch(() => undefined)
-      renderer.current = undefined
-    }
-  }, [video, fonts])
+        renderer,
+        mount: mount.current!,
+        current: () => current(),
+        fail: (reason) => fail(reason),
+      }),
+    [video, fonts],
+  )
   useEffect(() => {
     const r = renderer.current
     if (!r) return
@@ -183,6 +228,45 @@ function Canvas({
   )
 }
 
+/** Reads the script and says each fault as it happens: a read that failed, each
+ * time; fonts that do not serve, once while they stay so; and nothing of the
+ * reads that come after the drawing failed. */
+function useFaults(
+  subtitle: StyledSubtitle,
+  failed: Props['failed'],
+  setBroken: (reason: string) => void,
+) {
+  // A read may end after the player drew again: it tells the latest one.
+  const latest = useRef(failed)
+  useEffect(() => {
+    latest.current = failed
+  }, [failed])
+  const told = useRef<{ drawing?: boolean; fonts?: string }>({})
+  const say = (reason: string) => latest.current(reason, subtitle.language)
+  return {
+    async read(at: number, signal: AbortSignal) {
+      let script: Script
+      try {
+        script = await load(subtitle, at, signal)
+      } catch (error) {
+        if (!signal.aborted && !told.current.drawing)
+          say(readFailureOf(error as Error))
+        throw error
+      }
+      const fonts = fontFaultOf(script)
+      if (fonts && fonts !== told.current.fonts && !told.current.drawing)
+        say(fonts)
+      told.current.fonts = fonts
+      return script
+    },
+    drawingFailed(reason: string) {
+      told.current.drawing = true
+      setBroken(reason)
+      say(reason)
+    },
+  }
+}
+
 export default function StyledSubtitles({
   video,
   subtitle,
@@ -194,9 +278,11 @@ export default function StyledSubtitles({
   const now = useClock(video, delay)
   // A read covers thirty seconds, fifteen more than the next refresh.
   const at = subtitle.embedded ? Math.max(0, Math.floor(now / 15) * 15) : 0
+  const [broken, setBroken] = useState<string>()
+  const { read, drawingFailed } = useFaults(subtitle, failed, setBroken)
   const { data, error } = useQuery({
     queryKey: ['subtitle-script', subtitle.url, at],
-    queryFn: ({ signal }) => load(subtitle, at, signal),
+    queryFn: ({ signal }) => read(at, signal),
     gcTime: 0,
     staleTime: Infinity,
     retry: false,
@@ -206,23 +292,8 @@ export default function StyledSubtitles({
   // The controls lift only the dialogue. The canvas stays anchored to the
   // picture even with a panel beside it.
   const { lines, styled } = useMemo(() => split(data?.script ?? ''), [data])
-  const [broken, setBroken] = useState<string>()
-  const readFailure =
-    error &&
-    (/^ass_(?:index|size|range|cluster|script)$/.test(error.message)
-      ? error.message
-      : 'ass_read')
-  const fault =
-    broken ??
-    readFailure ??
-    data?.fontFailure ??
-    (data?.fonts?.length === 0 ? 'ass_no_fonts' : undefined)
-  const report = useEffectEvent((reason: string) =>
-    failed(reason, subtitle.language),
-  )
-  useEffect(() => {
-    if (fault) report(fault)
-  }, [fault])
+  const readFailure = error && readFailureOf(error)
+  const fault = broken ?? readFailure ?? (data && fontFaultOf(data))
   // Read the fallback's cues without selecting it in the browser. A native
   // selection would make the player reconsider its automatic styled choice.
   const findTrack = useMemo(
@@ -270,7 +341,7 @@ export default function StyledSubtitles({
           script={styled}
           fonts={data.fonts}
           delay={delay}
-          failed={setBroken}
+          failed={drawingFailed}
         />
       )}
       {plain.length > 0 && (

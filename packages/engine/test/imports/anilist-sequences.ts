@@ -13,7 +13,11 @@ import {
 } from '../../src/index.ts'
 import { ratingOf } from '../../src/sources/anilist-score.ts'
 import type { useAnime } from '../anime-shows.ts'
-import { aniError, type AniEntry } from '../sources/anilist-site.ts'
+import {
+  aniError,
+  type AniEntry,
+  type AniListSite,
+} from '../sources/anilist-site.ts'
 import { FakeService } from '../sources/fake-service.ts'
 import {
   ADULT,
@@ -119,7 +123,8 @@ export async function played(
       },
     ],
   })
-  const { site, sync, mark, unmark, rate, run, history, undo, sent } = scene
+  const { sync, mark, unmark, rate, run, history, undo, sent } = scene
+  const site: AniListSite = scene.site
   site.scoreFormat = FORMATS[seed % FORMATS.length]!
   site.snaps = seed % 2 === 1
   site.knows(...films.map(filmThere))

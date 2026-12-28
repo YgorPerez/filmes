@@ -24,7 +24,10 @@ import {
   TIME_ZONE,
 } from '../../runtime/EngineError.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
-import { serviceIds, type WatchProviders } from '../../sources/Source.ts'
+import {
+  serviceIds,
+  type WatchProviders,
+} from '../../sources/watch-providers.ts'
 import {
   isMapping,
   pyStrValue,

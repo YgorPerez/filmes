@@ -74,7 +74,8 @@ import {
   sessionLinkCard,
   type WantedList,
 } from './session-link'
-import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
+import type { FilmActionCommand } from '#/content/gallery'
+import type { ShowActionCommand } from '#/content/show-action'
 import {
   type Result,
   authorize,

@@ -983,10 +983,11 @@ export {
   OMDB_NAME,
   type OmdbRating,
   Omdb,
-  Fetch,
-  SourceFailure,
   Transport,
   type SourceProfile,
+} from './sources/Source.ts'
+export { Fetch, SourceFailure } from './sources/failure.ts'
+export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
   serviceWithId,
@@ -995,7 +996,7 @@ export {
   type WatchProvider,
   type WatchProviderKind,
   type WatchProviders,
-} from './sources/Source.ts'
+} from './sources/watch-providers.ts'
 export { Owner, ownerOf, Run, requestToday } from './runtime/Run.ts'
 export {
   ERROR_CODES,

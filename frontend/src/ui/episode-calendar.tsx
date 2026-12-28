@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   useHydrated,
   useRouteContext,
@@ -16,9 +16,8 @@ import {
   nextBroadcast,
 } from '@filmes/finder/episode-calendar'
 import { readFailed } from '@filmes/finder/failure-report'
-import { readCalendar } from '#/content/gallery'
+import { calendarKey, readCalendar } from '#/content/calendar'
 import { releasesHref, seasonPath, type ReleasesSearch } from '#/content/paths'
-import { calendarKey } from './my-taste-queries'
 import { plainClick } from './plain-click'
 import { weekdayDate } from './dates'
 import { AppLink, Button } from './ds/button'
@@ -105,7 +104,10 @@ export function CalendarRoute({
 }) {
   const { owner } = useRouteContext({ from: '/explorar' })
   const hydrated = useHydrated()
-  const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timeZone = useMemo(
+    () => new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    [],
+  )
   const query = useQuery({
     queryKey: [...calendarKey(owner?.person), requested, timeZone],
     queryFn: () =>
@@ -145,17 +147,10 @@ function Countdown({ items }: { items: Item[] }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    let timer: ReturnType<typeof setInterval> | undefined
-    function update() {
-      clearInterval(timer)
-      if (!motion.matches) timer = setInterval(() => setNow(Date.now()), 60000)
-    }
-    update()
-    motion.addEventListener('change', update)
-    return () => {
-      clearInterval(timer)
-      motion.removeEventListener('change', update)
-    }
+    const timer = setInterval(() => {
+      if (!motion.matches) setNow(Date.now())
+    }, 60000)
+    return () => clearInterval(timer)
   }, [])
   const next = nextBroadcast(items, now)
   return (

@@ -38,7 +38,7 @@ import { moodFilms } from '../../recommendation/constraints/filters.ts'
 import { readMoods } from '../../recommendation/preferences.ts'
 import { pyRound } from '../../compat/text.ts'
 import { orderedEpisodes } from '../../episodes/actions.ts'
-import { timedPart } from '../../runtime/Engine.ts'
+import { timedPart } from '../../runtime/timing.ts'
 
 // Ratings spread (#610): her Notas on the films of the set, on 1 to 10 in steps of 1, with their count and mean.
 // Only the Notas of her Escala (Tipo nota, in force, not pairwise), as the Análise do gosto reads them.

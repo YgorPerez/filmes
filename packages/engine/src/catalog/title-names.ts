@@ -5,7 +5,7 @@ import { searchKey } from './search-key.ts'
 // The names of a title and the two a Pessoa reads (#4187): the main name [main name] in the place of the title, and the
 // second name [second name] beside it. Her choice is one pair for every title; without one she reads the Brazilian name
 // and the original, or the romaji in an anime. This is the one rule: `title.ts` asks it in SQL (`mainNameSql`,
-// `secondNameSql`), or in TypeScript (`pairOf`) where TMDB may still give a Brazilian name.
+// `secondNameSql`), or in TypeScript (`namePairOf`) where TMDB may still give a Brazilian name.
 //
 // A name a title does not have falls back to its original, and the original to the Catálogo's title. TMDB's pt-BR title,
 // where the read asked TMDB, comes before that for the Brazilian one. The second name is not said when it is the main one.
@@ -164,7 +164,7 @@ export const readsBrazilian = (known: KnownNames, names: TitleNames): boolean =>
 
 /** The main and the second name of a title for who chose `names`; the second
  * may be the main one, or null when she wants none. */
-export const pairOf = (
+export const namePairOf = (
   known: KnownNames,
   names: TitleNames,
   tmdbTitle: string | null = null,

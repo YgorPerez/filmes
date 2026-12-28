@@ -53,7 +53,7 @@ import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
 import { countRequestOf, parseRestrictions } from './request-form'
 import { requestGuideOf } from './request-fields'
 import { startingTags } from '../ui/request-summary'
-import { showActionInput } from '#/content/gallery'
+import { showActionInput } from '#/content/show-action'
 import {
   parseShowAction,
   parseShowMarking,

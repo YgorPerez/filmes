@@ -10,7 +10,8 @@ import {
   type ServiceTitle,
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
-import { SourceFailure, traktTimestamp } from '../sources/Source.ts'
+import { traktTimestamp } from '../sources/Source.ts'
+import { SourceFailure } from '../sources/failure.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import {
   LEASE_MS,
@@ -64,7 +65,7 @@ export const knownAs = (
 
 /** What the Finder knows of the play of a watch, once a whole read has `there`
  * of its title. */
-export function learnt(
+function learnt(
   row: Pick<Agreement, 'value' | 'plays'>,
   service: ServiceId,
   there: readonly Watched[],
@@ -189,7 +190,7 @@ const readPlays = Effect.fnUntraced(function* (
 })
 
 /** Whether a play may still be on its way to the account. */
-export const playsOnTheWay = Effect.fnUntraced(function* (
+const playsOnTheWay = Effect.fnUntraced(function* (
   slug: string,
   service: ServiceId,
 ) {

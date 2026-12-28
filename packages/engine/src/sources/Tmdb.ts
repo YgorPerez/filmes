@@ -13,11 +13,13 @@ import {
   type Obtain,
   type SourceProfile,
   type Transport,
+} from './Source.ts'
+import {
   streamingServicesOf,
   watchProvidersOf,
   type StreamingService,
   type WatchProviders,
-} from './Source.ts'
+} from './watch-providers.ts'
 import { createHash } from 'node:crypto'
 import { Clock, Context, Effect, Fiber, Layer, Option } from 'effect'
 import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
@@ -367,7 +369,7 @@ export interface TmdbTitle {
 }
 
 /** What TMDB says of a title when its tconst is asked (#4185). */
-export interface FoundTitle extends TmdbTitle {
+interface FoundTitle extends TmdbTitle {
   /** The poster's URL, at w185. */
   readonly poster: string | null
   /** TMDB's own flag. */

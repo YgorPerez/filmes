@@ -2,7 +2,8 @@ import { Effect, Redacted, Semaphore } from 'effect'
 import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { field } from './json.ts'
-import { failureKind, getJson, Transport } from './Source.ts'
+import { getJson, Transport } from './Source.ts'
+import { failureKind } from './failure.ts'
 import { SourceCache } from './SourceCache.ts'
 
 // Simkl permits ten GETs per second. Space live requests across pages,

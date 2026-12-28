@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { markEpisodes, unmarkEpisodes, updateAnimeMap } from '@filmes/engine'
 import {
-  LOGIN,
+  KitsuSite,
   type KitsuEntry,
 } from '../../packages/engine/test/sources/kitsu-site.ts'
 import { serverOf } from './servers'
@@ -65,7 +65,7 @@ test('she connects Kitsu with her password there, and nothing of it stays', asyn
   await reactHydrated(yes)
   await snap(page, info, 'kitsu-antes')
 
-  await name.fill(LOGIN)
+  await name.fill(KitsuSite.login)
   await secret.fill('not-this-one')
   await yes.click()
   await connect.click()
@@ -80,7 +80,7 @@ test('she connects Kitsu with her password there, and nothing of it stays', asyn
   expect(JSON.stringify(await context.cookies())).not.toContain('not-this-one')
   await snap(page, info, 'kitsu-senha-errada')
 
-  await name.fill(LOGIN)
+  await name.fill(KitsuSite.login)
   await secret.fill('right')
   await reactHydrated(yes)
   await yes.click()

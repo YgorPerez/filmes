@@ -5,12 +5,8 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 import { Run } from '../runtime/Run.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { field, jsonText, list } from '../sources/json.ts'
-import {
-  failureKind,
-  postJson,
-  SourceFailure,
-  Transport,
-} from '../sources/Source.ts'
+import { postJson, Transport } from '../sources/Source.ts'
+import { failureKind, SourceFailure } from '../sources/failure.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { FilmPage, FilmPageViewer } from './film-page.ts'
 import { outsideEntriesOf, type OutsideSite } from './anime-entries.ts'

@@ -16,7 +16,7 @@ import {
   Fetch,
   networkReason,
   SourceFailure,
-} from './Source.ts'
+} from './failure.ts'
 
 // Simkl as a connected service (#4197), by its API with OAuth V2 (https://api.simkl.org/guides/sync). Its rules, which cost
 // the whole app its access when broken:

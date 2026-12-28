@@ -9,7 +9,7 @@ import {
   type ServiceTitle,
   type SyncRecord,
 } from '../../src/index.ts'
-import { SourceFailure } from '../../src/sources/Source.ts'
+import { SourceFailure } from '../../src/sources/failure.ts'
 
 // A connected service in memory (#4193), behind the interface the real ones have: the tests of what goes between
 // services (#4194, #4232) put two of them in one engine (`makeEngine(vars, { services: [a, b] })`). What a Pessoa does
@@ -251,12 +251,6 @@ export class FakeService implements LiveService {
 
   disconnect(person: string) {
     this.accounts.delete(person)
-    this.syncs.delete(person)
-  }
-
-  /** She connects the same account again, after its grant ended. */
-  reconnect(person: string) {
-    this.revoked.delete(person)
     this.syncs.delete(person)
   }
 

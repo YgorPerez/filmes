@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { NARUTO, useAnime } from '../anime-shows.ts'
+import type { MalSite } from '../sources/mal-site.ts'
 import {
   failureLines,
   FILM,
@@ -25,7 +26,8 @@ const refusal = (status: number, headers: Record<string, string> = {}) =>
  * one he means to watch. */
 const oneToSend = async (anime: ReturnType<typeof useAnime>) => {
   const s = await malScene(anime)
-  s.site.put(SHOW, 'watching', 5, 8)
+  const site: MalSite = s.site
+  site.put(SHOW, 'watching', 5, 8)
   await s.file(row(SHOW, 'watching', 5, 8), row(FILM, 'plan_to_watch'))
   await s.mark(NARUTO, eps(6, 6))
   return s

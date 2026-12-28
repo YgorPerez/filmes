@@ -658,12 +658,7 @@ export function FilmPlayer({
           advance={props.advance}
           ended={player.ended}
           markers={markers}
-          overlay={nextOffer(
-            player,
-            profile.autoplay,
-            props,
-            discuss && episode ? { episode, discuss } : undefined,
-          )}
+          overlay={nextOffer(player, profile.autoplay, props, discuss)}
           onRefused={refused.hear}
           refused={refused.over}
           failed={
@@ -1024,8 +1019,10 @@ function nextOffer(
   { source, ended, aired }: ReturnType<typeof usePlayer>,
   autoplay: boolean,
   props: FilmPlayerProps,
-  discussion?: Discussion,
+  discuss?: Discussion['discuss'],
 ) {
+  const episode = props.episode?.code
+  const discussion = discuss && episode ? { episode, discuss } : undefined
   const { nextEpisode, stillToAir } = (props.advance && source) || {}
   if (nextEpisode)
     return (

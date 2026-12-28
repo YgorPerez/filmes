@@ -1,5 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import { useAnime } from '../anime-shows.ts'
+import type { AniListLogins } from '../sources/anilist-logins.ts'
 import { aniError } from '../sources/anilist-site.ts'
 import { manyFilms } from './anilist-many.ts'
 
@@ -44,7 +45,8 @@ test.each(POINTS)(
   'she connects the same account again in the middle of it (point %i)',
   async (at) => {
     const scene = await manyFilms(useAnime(), { count: 30 })
-    const { logins, undo, sync, passes, dies, isRight, ends } = scene
+    const { undo, sync, passes, dies, isRight, ends } = scene
+    const logins: AniListLogins = scene.logins
     const lives = dies(at)
     await undo().catch(() => null)
     expect(lives()).toBe(true)

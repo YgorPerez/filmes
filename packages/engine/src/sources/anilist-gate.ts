@@ -1,5 +1,5 @@
 import { Clock, Effect } from 'effect'
-import { SourceFailure } from './Source.ts'
+import { SourceFailure } from './failure.ts'
 
 // AniList's limit (#4198, https://docs.anilist.co/guide/rate-limiting of 2026-12): 30 requests a minute while its API is
 // degraded, and a burst limiter whose size it does not say. It counts them all together, whoever they are for, so the

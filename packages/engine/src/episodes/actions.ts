@@ -103,7 +103,7 @@ const episodeJson = (row: Row): EpisodeJson => {
 }
 
 // One IMDb number listed twice counts once, both for display and for the guide.
-export function absoluteEpisodeNumber() {
+function absoluteEpisodeNumber() {
   const codes = new Set<string | null>()
   return (episode: EpisodeJson) => codes.add(episode.code).size
 }

@@ -4,7 +4,8 @@ import type { GitError } from '../data/git.ts'
 import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { ServiceId } from './service-ids.ts'
-import type { SourceFailure, Transport } from './Source.ts'
+import type { Transport } from './Source.ts'
+import type { SourceFailure } from './failure.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 
 // A connected service [connected service] (#4193, spec #4191): an account outside that a Pessoa connected and the Finder
@@ -151,7 +152,7 @@ type Leaves = readonly ServiceState[]
 
 /** The dates of an entry, on a service that `counts`: one for all that was
  * watched last, and not one for each episode. */
-export interface EntryDates {
+interface EntryDates {
   readonly started: string | null
   readonly progressed: string | null
   readonly finished: string | null

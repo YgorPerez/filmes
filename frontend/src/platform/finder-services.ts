@@ -17,7 +17,7 @@ import type {
   ConnectedService,
   ServiceIdentity,
 } from './connected-service'
-import { failureOf } from './connected-service'
+import { accessFailure } from './connected-service'
 import { serverEnv } from './server-env'
 import {
   answerCreate,
@@ -25,7 +25,7 @@ import {
   connectionOf,
   dismiss,
   forgetIts,
-  servicesOf,
+  identityServices,
   summaryOf,
   syncAsked,
   undoSends,
@@ -37,14 +37,19 @@ import {
 // steps. The TV is nobody's: with her approval on her own Conta (`server/administration.ts`), it only says what is connected and
 // connects a service that gives a code to type elsewhere. Who asks is settled before anything here runs.
 
-const waysOf = (service: ServiceId) =>
-  connectionOf(service, serverEnv())?.ways ?? { login: 'page', code: false }
+const connectionTo = (service: ServiceId): ConnectedService | null =>
+  connectionOf(service, serverEnv())
+
+const waysOf = (service: ServiceId) => {
+  const connection: ConnectedService | null = connectionTo(service)
+  return connection?.ways ?? { login: 'page', code: false }
+}
 
 /** The phone's screen. */
 export async function phoneServices(
   identity: ServiceIdentity,
 ): Promise<AppServices> {
-  const { child, services } = await servicesOf(identity)
+  const { child, services } = await identityServices(identity)
   return {
     child,
     services: services.map((view) => ({
@@ -72,7 +77,7 @@ async function disconnected(
     )
     return forgotten ? {} : { erro: 'apagar' }
   } catch (error) {
-    console.warn(`${service} disconnect failed: ${failureOf(error)}`)
+    console.warn(`${service} disconnect failed: ${accessFailure(error)}`)
     return { erro: 'falha' }
   }
 }
@@ -104,7 +109,7 @@ async function step(
   const { action } = body
   // It may have come by a file, with nothing connected.
   if (action === 'dispensar') return dismiss(person, service, text(body.key))
-  const connection = connectionOf(service, serverEnv())
+  const connection = connectionTo(service)
   if (!connection) return {}
   // What she had from before she became a child's profile, she may take out.
   if (action === 'desconectar')
@@ -139,7 +144,7 @@ export async function phoneServiceAct(
 export async function tvServices(
   identity: ServiceIdentity,
 ): Promise<TvServices> {
-  const { child, services } = await servicesOf(identity)
+  const { child, services } = await identityServices(identity)
   return {
     child,
     services: services.map(
@@ -173,7 +178,8 @@ export async function startTvCode(
   const service = SERVICE_IDS.find((id) => id === asked)
   if (!service || (await isChild(identity.person, service)) !== false)
     return null
-  const attempt = await connectionOf(service, serverEnv())?.startCode(identity)
+  const connection: ConnectedService | null = connectionTo(service)
+  const attempt = await connection?.startCode(identity)
   return attempt
     ? { service, attempt, next: now + attempt.every, every: attempt.every }
     : null
@@ -199,7 +205,7 @@ export async function askTvCode(
   // A TV that asks too soon would only have the service ask for more time.
   if (now < code.next) return 'waiting'
   code.next = now + code.every
-  const connection = connectionOf(code.service, serverEnv())
+  const connection: ConnectedService | null = connectionTo(code.service)
   if (!connection || (await isChild(visitor.person, code.service)) !== false)
     return 'over'
   const answer = await connection.askCode(visitor, code.attempt)
@@ -217,4 +223,7 @@ export async function askTvCode(
 export const dropTvCode = (
   identity: ServiceIdentity,
   { service, attempt }: TvCode,
-) => connectionOf(service, serverEnv())?.dropCode(identity, attempt)
+) => {
+  const connection: ConnectedService | null = connectionTo(service)
+  return connection?.dropCode(identity, attempt)
+}

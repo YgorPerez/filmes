@@ -73,7 +73,6 @@ import {
 } from '../data/yaml.ts'
 import { field, list } from '../sources/json.ts'
 import {
-  logServiceFailure,
   readTraktLists,
   type TraktList,
   type TraktLists,
@@ -84,6 +83,7 @@ import {
   type TraktConnection,
   type Transport,
 } from '../sources/Source.ts'
+import { logServiceFailure } from '../sources/failure.ts'
 
 // The movies of a Trakt Raw Export (`importar/zip_trakt.py`): the ratings, the history and the watchlist JSONs of
 // the ZIP, each item a film with its ids, the instant (in UTC) and, for a rating, the Nota on the 0.5 to 5 scale.
