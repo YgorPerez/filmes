@@ -408,17 +408,23 @@ test.each(
 /** What a TV's page and Cast send, by their own code, to this server: the looks at
  * the next file of the list, or at the one that she picked. */
 function tvFiles(device: Device, play: string) {
+  /** Whether the next one never gets here, or its answer never gets back. */
+  let loses: 'the look' | 'its answer' | undefined
   const ask = async (_: string, body: object) => {
     // As JSON takes it over: a field that is undefined is not there.
     const sent = (await Response.json(body).json()) as object
+    const lost = loses
+    loses = undefined
+    if (lost === 'the look') return null
     const { status, ...said } = await device(sent)
-    return { status, body: said }
+    return lost ? null : { status, body: said }
   }
   const files = fileSources(ask, { audio: 'pt-BR', pressed: true, play })
   const said = (look: Preparing | undefined) =>
     look && (look.unknown ? 'asked' : look.unsure ? 'unsure' : 'waits')
   const picks = { next: 2, fileId: idOf('b') } as SourceDetail
   return {
+    lose: (what: NonNullable<typeof loses>) => void (loses = what),
     list: {
       async look() {
         const next = await files.next()
@@ -463,6 +469,101 @@ test.each(
     for (let press = 0; press < 2; press++) {
       tv.again()
       expect(await untilAsked()).toBe(3)
+    }
+  },
+)
+
+test.each(
+  (['list', 'pick'] as const).flatMap((what) =>
+    (['the look', 'its answer'] as const).map((lost) => ({ what, lost })),
+  ),
+)(
+  '$what: her press on a TV counts also when $lost is lost',
+  async ({ what, lost }) => {
+    const { device, prepares } = await downloads(useFixture(), 'torbox')
+    const { lose, ...tv } = tvFiles(device, `lost-${what}-${lost.length}`)
+    const looks: (string | undefined)[] = []
+    const look = async (after: number) => {
+      looks.push(await tv[what].look())
+      vi.setSystemTime(Date.now() + after)
+    }
+    await look(LOOK_MS)
+    prepares(10)
+    await look(LOOK_MS)
+    prepares('queued')
+    while (looks.at(-1) !== 'asked') await look(APART_MS)
+    looks.length = 0
+    tv[what].again()
+    lose(lost)
+    await look(LOOK_MS)
+    // From the first that is answered, all of the time.
+    for (let at = 0; at < 3; at++) await look(APART_MS)
+    expect(looks).toEqual([undefined, 'waits', 'waits', 'asked'])
+  },
+)
+
+/** In looks. */
+const NINE_MINUTES = (9 * 60_000) / LOOK_MS
+/** The looks of each player at a download at which bytes come in and the percentage
+ * stays where it is, until she is asked; `pressed` as each says it. */
+const PLAYERS = {
+  'the app and the site': (device: Device, play: string) => {
+    let pressed: true | string = true
+    return {
+      again: () => void (pressed = true),
+      async look() {
+        const { advance } = await device({ ...STEPPED, play, pressed })
+        pressed = advance!.fileId
+        return advance!.unknown ? 'asked' : advance!.reason
+      },
+    }
+  },
+  "a TV's page and Cast": (device: Device, play: string) => {
+    const { list } = tvFiles(device, play)
+    return {
+      again: list.again,
+      async look() {
+        const said = await list.look()
+        return said === 'waits' ? 'preparing' : said
+      },
+    }
+  },
+}
+test.each(
+  SERVICES.flatMap((service) =>
+    (Object.keys(PLAYERS) as (keyof typeof PLAYERS)[]).map((player) => ({
+      service,
+      player,
+    })),
+  ),
+)(
+  '$service, $player: bytes that bring no new percentage have her asked after 10 minutes, after each press, and nothing in English starts',
+  async ({ service, player }) => {
+    const { device, prepares } = await downloads(useFixture(), service)
+    const tv = PLAYERS[player](device, `bytes-${player.length}-${service}`)
+    await tv.look()
+    prepares(10)
+    /** How long the player looked before she was asked. */
+    const waits = async () => {
+      const began = Date.now()
+      for (;;) {
+        const said = await tv.look()
+        if (said !== 'preparing') return [said, Date.now() - began]
+        vi.setSystemTime(Date.now() + LOOK_MS)
+      }
+    }
+    expect(await waits()).toEqual(['asked', LIMITS.stageMs])
+    for (let press = 0; press < 2; press++) {
+      tv.again()
+      expect(await waits()).toEqual(['asked', LIMITS.stageMs])
+    }
+    // It goes on by itself once the percentage does, each 9 minutes, for longer
+    // than all of that.
+    tv.again()
+    for (let look = 0; look < 6 * NINE_MINUTES; look++) {
+      if (look % NINE_MINUTES === 0) prepares(11 + look / NINE_MINUTES)
+      expect(await tv.look()).toBe('preparing')
+      vi.setSystemTime(Date.now() + LOOK_MS)
     }
   },
 )
