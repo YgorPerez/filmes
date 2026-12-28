@@ -6,7 +6,7 @@ import type { SessionCard, SessionView, SharedTurn } from './session-view'
 import { FILMS } from './story-films'
 import { fingerOn, type Finger } from './story-finger'
 import { FontScale } from './story-react-native'
-import { framed, framedOnStage, phone, tv } from './story-rooms'
+import { framed, framedLight, framedOnStage, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { MEMBERS, storySessions } from './story-sessions'
 
@@ -238,6 +238,26 @@ export const PhoneNoPoster = {
   ...phone,
   render: () => <Votacao view={NO_POSTER} />,
   play: answers,
+}
+
+export const PhoneNoPosterLight = {
+  ...PhoneNoPoster,
+  decorators: [framedLight],
+  play: async ({
+    canvas,
+  }: {
+    canvas: { findByText: (text: string | RegExp) => Promise<HTMLElement> }
+  }) => {
+    await answers()
+    for (const text of ['Cais', /^2008/]) {
+      const words = await canvas.findByText(text)
+      const { color } = getComputedStyle(words)
+      check(
+        color === 'rgb(246, 239, 242)',
+        `Unreadable poster text: ${words.textContent} (${color})`,
+      )
+    }
+  },
 }
 
 const larger = (fontScale: number) => ({

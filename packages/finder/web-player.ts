@@ -61,6 +61,7 @@ import {
   leaving,
   leftSource,
   NO_CHANGE,
+  CONVERSION_MS,
   switchedNote,
   type LeftSource,
   attemptNote,
@@ -134,6 +135,7 @@ import {
   onWifi,
   outcomeAttempt,
   playTimer,
+  slowStartMs,
   type OutcomeAttempt,
   type PlayEnd,
   watchConnection,
@@ -2181,7 +2183,12 @@ function useSource(
   /** This play as it is now, `code` being what went wrong. */
   function described(
     code: string,
-    said: { status?: number; audio?: string; subtitle?: string } = {},
+    said: {
+      status?: number
+      audio?: string
+      subtitle?: string
+      took?: number
+    } = {},
     chosen?: number,
   ) {
     const { film, episode } = props
@@ -2224,7 +2231,12 @@ function useSource(
    * the link's test: the play goes on. */
   function tell(
     code: string,
-    said: { status?: number; audio?: string; subtitle?: string } = {},
+    said: {
+      status?: number
+      audio?: string
+      subtitle?: string
+      took?: number
+    } = {},
     chosen?: number,
   ) {
     if (source?.supplied) return
@@ -2306,8 +2318,11 @@ function useSource(
   const [timer] = useState(playTimer)
   function endPlay(stage: PlayEnd) {
     const play = timer.end(stage)
+    if (!play) return
+    const took = slowStartMs(stage, play.stages)
+    if (took !== undefined) tell('slow_start', { took })
     const context = browserContext()
-    if (!play || !context) return
+    if (!context) return
     const report = { client: 'site', context, ...play }
     void post(props, 'desfecho', report).catch(() => undefined)
   }
@@ -4724,10 +4739,6 @@ const fromNow = <T extends { began: number }>(attempt: T): T => ({
   ...attempt,
   began: performance.now(),
 })
-
-/** How long the server's converter may say nothing before the next source is
- * prepared beside it (#3242). */
-const CONVERSION_MS = 2000
 
 /** How long the kept link has to show the film; then the title is searched
  * for (#2889). */

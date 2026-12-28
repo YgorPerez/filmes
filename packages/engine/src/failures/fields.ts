@@ -217,7 +217,7 @@ const CRASHES =
  * PlaybackRecovery.kt): what the resolver or the network answered, and what
  * the player saw. */
 const PLAYBACK =
-  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused)|picture_stutter|missed_(?:quality|audio)|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
 
 /** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
 const MEDIA3 =
@@ -230,6 +230,8 @@ const DOWNLOAD =
 
 /** A screen that took too long to open (#3167). */
 export const SLOW = 'slow'
+/** A screen whose UI dropped frames during active interaction (#4420). */
+export const LOW_FPS = 'low_fps'
 
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
@@ -238,7 +240,14 @@ const CODES: Readonly<Record<string, readonly RegExp[]>> = {
     /^(?:picker|file|anime_(?:json|json_syntax|gzip|xml|large|entities|empty))$/,
   ],
   playback: [PLAYBACK, MEDIA3],
-  page: [ERRORS, EDITS, new RegExp(`^${SLOW}$`)],
+  page: [
+    ERRORS,
+    EDITS,
+    /^(?:picture_prefetch|picture_display|motion_unavailable)$/,
+    // A video on the TV (#4521): YouTube's own number, or a cause of ours.
+    /^video_(?:refused_\d{1,3}|no_web_view|web_view_gone|no_answer|failed)$/,
+    new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
+  ],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
 }
@@ -278,9 +287,18 @@ const report = shape({
   /** The page's route, with its parameters' names; never the address, which
    * may carry a name or a key. */
   route: matching(/^\/[\w$/.-]{0,100}$/),
-  /** Of a slow screen, how long it took to open or to give up, in
-   * milliseconds (#3167). */
+  /** Of a slow screen (#3167) or slow playback start (#4420), how long it took
+   * to open or to give up, in milliseconds. */
   took: atMost(DAY_MS),
+  /** Of a screen whose UI dropped frames during active interaction
+   * (`low_fps`, #4420): 1% low FPS, average FPS, worst frame time in ms, and
+   * measured active window duration in ms. */
+  fps: shape({
+    low: upTo(1000),
+    mean: upTo(1000),
+    worst: upTo(DAY_MS),
+    ms: upTo(DAY_MS),
+  }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
   /** How long it waited on the device before it left, in milliseconds. */

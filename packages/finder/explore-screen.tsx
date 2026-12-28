@@ -440,7 +440,6 @@ function Explore({
           {status && search.results?.chrome && (
             <ExploreChips
               chrome={search.results.chrome}
-              actor={search.actor}
               filters={search.filters}
               facet={editFilters}
               highlight={highlight}

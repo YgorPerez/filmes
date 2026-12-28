@@ -75,7 +75,7 @@ type CardMenuProps = {
   asideRow?: AsideRow
   /** None for a profile that cannot mark. */
   marks?: CardMarks
-  /** The trailer in the TV's hero, which has no button (#3421). */
+  /** The trailer in the TV's open card, which has no button (#3421). */
   trailers?: TrailerSwitch
   /** Its sheet opened or closed, for a page a card may leave (#3684). */
   sheet?: (open: boolean) => void

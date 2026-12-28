@@ -34,6 +34,7 @@ import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as VoltarRouteImport } from './routes/voltar'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
+import { Route as OwnerCinemasRouteImport } from './routes/_owner/cinemas'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
@@ -65,6 +66,7 @@ import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as GaleriaIndexRouteImport } from './routes/galeria/index'
 import { Route as IdiomaIdRouteImport } from './routes/idioma/$id'
+import { Route as ImagemIdRouteImport } from './routes/imagem/$id'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
@@ -273,6 +275,11 @@ const OwnerChegouRoute = OwnerChegouRouteImport.update({
   path: '/chegou',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerCinemasRoute = OwnerCinemasRouteImport.update({
+  id: '/cinemas',
+  path: '/cinemas',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerDicaRoute = OwnerDicaRouteImport.update({
   id: '/dica',
   path: '/dica',
@@ -429,6 +436,11 @@ const GaleriaIndexRoute = GaleriaIndexRouteImport.update({
 const IdiomaIdRoute = IdiomaIdRouteImport.update({
   id: '/idioma/$id',
   path: '/idioma/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImagemIdRoute = ImagemIdRouteImport.update({
+  id: '/imagem/$id',
+  path: '/imagem/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
@@ -891,6 +903,7 @@ export interface FileRoutesByFullPath {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
+  '/cinemas': typeof OwnerCinemasRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
@@ -917,6 +930,7 @@ export interface FileRoutesByFullPath {
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/pais/$id': typeof PaisIdRoute
@@ -1029,6 +1043,7 @@ export interface FileRoutesByTo {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
+  '/cinemas': typeof OwnerCinemasRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
@@ -1055,6 +1070,7 @@ export interface FileRoutesByTo {
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/pais/$id': typeof PaisIdRoute
@@ -1170,6 +1186,7 @@ export interface FileRoutesById {
   '/voltar': typeof VoltarRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
+  '/_owner/cinemas': typeof OwnerCinemasRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
@@ -1196,6 +1213,7 @@ export interface FileRoutesById {
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/idioma/$id': typeof IdiomaIdRoute
+  '/imagem/$id': typeof ImagemIdRoute
   '/nome/$id': typeof NomeIdRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/pais/$id': typeof PaisIdRoute
@@ -1311,6 +1329,7 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
+    | '/cinemas'
     | '/dica'
     | '/feed'
     | '/operacoes'
@@ -1337,6 +1356,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
     | '/pais/$id'
@@ -1449,6 +1469,7 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/chegou'
+    | '/cinemas'
     | '/dica'
     | '/feed'
     | '/operacoes'
@@ -1475,6 +1496,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
     | '/pais/$id'
@@ -1589,6 +1611,7 @@ export interface FileRouteTypes {
     | '/voltar'
     | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
+    | '/_owner/cinemas'
     | '/_owner/dica'
     | '/_owner/feed'
     | '/_owner/operacoes'
@@ -1615,6 +1638,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/idioma/$id'
+    | '/imagem/$id'
     | '/nome/$id'
     | '/operacoes/relatorio.md'
     | '/pais/$id'
@@ -1747,6 +1771,7 @@ export interface RootRouteChildren {
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   IdiomaIdRoute: typeof IdiomaIdRoute
+  ImagemIdRoute: typeof ImagemIdRoute
   NomeIdRoute: typeof NomeIdRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   PaisIdRoute: typeof PaisIdRoute
@@ -1964,6 +1989,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerChegouRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/cinemas': {
+      id: '/_owner/cinemas'
+      path: '/cinemas'
+      fullPath: '/cinemas'
+      preLoaderRoute: typeof OwnerCinemasRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/dica': {
       id: '/_owner/dica'
       path: '/dica'
@@ -2179,6 +2211,13 @@ declare module '@tanstack/react-router' {
       path: '/idioma/$id'
       fullPath: '/idioma/$id'
       preLoaderRoute: typeof IdiomaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/imagem/$id': {
+      id: '/imagem/$id'
+      path: '/imagem/$id'
+      fullPath: '/imagem/$id'
+      preLoaderRoute: typeof ImagemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/importar/': {
@@ -2760,6 +2799,7 @@ declare module '@tanstack/react-router' {
 
 interface OwnerRouteChildren {
   OwnerChegouRoute: typeof OwnerChegouRoute
+  OwnerCinemasRoute: typeof OwnerCinemasRoute
   OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
@@ -2814,6 +2854,7 @@ interface OwnerRouteChildren {
 
 const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerChegouRoute: OwnerChegouRoute,
+  OwnerCinemasRoute: OwnerCinemasRoute,
   OwnerDicaRoute: OwnerDicaRoute,
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
@@ -2948,6 +2989,7 @@ const rootRouteChildren: RootRouteChildren = {
     ExportarLetterboxdWatchlistDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   IdiomaIdRoute: IdiomaIdRoute,
+  ImagemIdRoute: ImagemIdRoute,
   NomeIdRoute: NomeIdRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   PaisIdRoute: PaisIdRoute,

@@ -43,6 +43,8 @@ export const TOKENS = {
     'logo-fold',
     'logo-front',
     'logo-shade',
+    'logo-plate',
+    'logo-edge',
     'brand',
     'on-brand',
     'brand-ink',

@@ -4,6 +4,7 @@
 // Server only.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { MKV_PROBE } from '@filmes/finder/native-containers'
 import { CAST_PATH } from '#/content/cast'
 import { signInPath } from '#/content/paths'
 import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from '#/ui/ds/logo'
@@ -121,7 +122,8 @@ const page = (origin: string) =>
   documentOf(
     {
       title: 'Finder na TV',
-      main: `data-site="${new URL(origin).host}"`,
+      // Only paired browsers probe MKV. Keep the clip off the Chromecast.
+      main: `data-site="${new URL(origin).host}" data-mkv="${MKV_PROBE}"`,
       after: `<footer>Está no celular ou no computador? <a href="${signInPath('/tv')}">Entre para conectar uma TV</a></footer>`,
     },
     {

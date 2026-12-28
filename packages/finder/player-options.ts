@@ -1,13 +1,11 @@
 // Opções in the player (#2098, map #2090): one order and one set of labels for
 // the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
-// leaves out a row it cannot offer (only the phone has Baixar, a browser without
-// a device to cast to has no Transmitir, nor does a phone, which casts from
-// Chrome (#4030), on a site with no receiver, one with no TV
-// open has no Ver na TV and only it has the guide of the TVs, only a TV has Conectar celular and Controles conectados), never
-// reorders or renames one. Android reads
+// leaves out a row it cannot offer. Chromecast is a choice under Ver na TV,
+// never a separate row (#4359). Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
 import { episodeLabel } from './episode-marks.ts'
+import type { RemoteTv } from './remote-link.ts'
 import timing from './player-timing.json' with { type: 'json' }
 
 /** Android reads the same timeout into BuildConfig for phone and TV. */
@@ -22,7 +20,6 @@ export const PLAYER_OPTION_ROWS = [
   { key: 'picture', label: 'Imagem' },
   { key: 'download', label: 'Baixar' },
   { key: 'float', label: 'Janela flutuante' },
-  { key: 'cast', label: 'Transmitir' },
   { key: 'tv', label: 'Ver na TV' },
   // With no TV open (#4027): `TV_GUIDE.title`.
   { key: 'guide', label: 'Finder na sua TV' },
@@ -112,4 +109,34 @@ export function playerEpisodes(
       allEpisodes,
     }
   return { nextEpisode, seasonEpisodes, allEpisodes }
+}
+
+/** The sender knows Finder's TVs by ID. Chrome owns its picker and never
+ * tells us which of those TVs also support Cast (#4359). */
+export type PlayerTvChoice =
+  | { route: 'finder'; id: string; label: string }
+  | { route: 'cast' | 'guide'; label: string }
+
+export const CHROMECAST_LABEL = 'Chromecast pelo Chrome'
+
+export function tvChoices(
+  open: readonly RemoteTv[] | undefined,
+  cast: boolean,
+) {
+  const choices: PlayerTvChoice[] = []
+  for (const [index, tv] of (open ?? []).entries()) {
+    const duplicate = open?.some(
+      (other) => other.id !== tv.id && other.name === tv.name,
+    )
+    const suffix = duplicate ? ' ' + (index + 1) : ''
+    choices.push({
+      route: 'finder',
+      id: tv.id,
+      label: tv.name + ' · Finder' + suffix,
+    })
+  }
+  if (cast) choices.push({ route: 'cast', label: CHROMECAST_LABEL })
+  if (open?.length === 0)
+    choices.push({ route: 'guide', label: optionRowLabel('guide') })
+  return choices
 }

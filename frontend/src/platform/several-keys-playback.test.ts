@@ -12,6 +12,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
@@ -68,6 +69,7 @@ let logged: string[]
 /** Keys of their own for each test: the server remembers what it added. */
 let made = 0
 beforeEach(() => {
+  forgetKeptLists()
   logged = []
   made++
   forgetKeyFailures()
@@ -596,6 +598,7 @@ test('resuming a film and changing its source work when the key that opened it f
   for (const body of [resumes, changes])
     expect(await device(body)).toMatchObject({ url: viaRealDebrid('b') })
   rd.hooks.set('torrents', () => rejected(503, 25))
+  forgetKeptLists()
   for (const body of [resumes, changes])
     expect(await device(body)).toMatchObject({ url: viaTorBox('b') })
 })

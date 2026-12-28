@@ -81,16 +81,24 @@ function useDrag(range: Range, { follow, settle, hold }: Drag) {
 /** How often a held arrow moves, as Android's own slider does. */
 const HELD_MS = 50
 
-/** ← and → while the remote is on the slider. React Native tells a short press
+/** ← and → while this is drawn, as the remote is on the slider or over a
+ * video (#4521). React Native tells a short press
  * as the key comes up, and a held one as it starts and as it ends. */
-function Arrows({ step }: { step: (by: 1 | -1) => void }) {
+export function Arrows({
+  step,
+  every = HELD_MS,
+}: {
+  step: (by: 1 | -1) => void
+  /** How often a held one moves. */
+  every?: number
+}) {
   const [held, hold] = useState<1 | -1>()
   const again = useEffectEvent(step)
   useEffect(() => {
     if (!held) return
-    const timer = setInterval(() => again(held), HELD_MS)
+    const timer = setInterval(() => again(held), every)
     return () => clearInterval(timer)
-  }, [held])
+  }, [held, every])
   useTVEventHandler(({ eventType, eventKeyAction }) => {
     const side = /^(?:long)?(left|right)$/i.exec(eventType)?.[1]
     if (!side) return

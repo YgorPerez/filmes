@@ -183,6 +183,7 @@ export function RowGroup({ children }: { children: ReactNode }) {
  * Button's ring and nothing to press (#2884). Off the TV it is a plain box
  * of the same size. */
 export function ReadingRow({
+  ref,
   children,
   className,
   preferred = false,
@@ -190,6 +191,7 @@ export function ReadingRow({
   accessible = true,
   accessibilityLabel,
 }: {
+  ref?: Ref<ViewNode>
   children: ReactNode
   className?: string
   /** The TV's focus lands here once it shows. */
@@ -199,7 +201,7 @@ export function ReadingRow({
   accessible?: boolean
   accessibilityLabel?: string
 }) {
-  const [node, land] = useLanding(television && preferred)
+  const [node, land] = useLanding(television && preferred, ref)
   const look = cn('rounded-md border-[3px] border-transparent', className)
   if (!television)
     return (

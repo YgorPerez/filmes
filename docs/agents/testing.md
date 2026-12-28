@@ -51,3 +51,9 @@ pnpm test:stories # cada história do Storybook no Chrome, no celular e no deskt
 pnpm storybook    # o Storybook na porta 6006
 pnpm dev          # o app em desenvolvimento, com o TanStack Devtools (o que o Query e o Router guardam) na aba da borda direita; o build o recusa
 ```
+
+## Sinal de CI para o coordenador (#4370)
+
+Na conferência que já faz do PR, rode `gh auth switch -u YgorPerez && node scripts/ci-signals.ts <número>`. O comando consulta o GitHub uma vez por chamada, sem criar monitor, enviar mensagem ou mesclar. A saída JSON v1 traz o commit em `head`, a próxima ação em `action` e a primeira etapa com falha de cada grupo em `failures`. Abra o job pelo ID e procure o número da etapa. Um ID ou uma etapa ausente aparece como `null`. A consulta recusa mais de 100 checks ou uma troca de commit durante a leitura. Em erro, confira o código em stderr e repita a consulta.
+
+Mostre o lembrete somente quando `remind` vier verdadeiro. Isso ocorre na primeira conferência com merge liberado após dez minutos desde o último check concluído ou a última atualização do PR, o que vier depois. As lanes do mesmo clone dividem um marcador por PR e commit no diretório comum do Git. Clones distintos têm marcadores independentes. Para reproduzir sem rede, use `node scripts/ci-signals.ts --fixture <arquivo.json> <instante-UTC>` com os campos `pull` e `checks` de `scripts/ci-signals.test.ts`. A reprodução usa marcadores separados.

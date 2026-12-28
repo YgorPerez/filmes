@@ -25,7 +25,9 @@ import {
   ratingCountry,
   CREW_ROLES,
   FILM_DETAILS,
+  isFaceRole,
 } from './ficha-words'
+import { FichaPictures } from './ficha-pictures'
 import type { LoadContentNotes } from './film-loaders'
 import { Chip } from './ds/chip'
 import { FoldRow } from './ds/fold-row'
@@ -339,7 +341,7 @@ const facetRow = (
 
 const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
   CREW_ROLES.flatMap((role) =>
-    crew[role].length > 0
+    crew[role].length > 0 && !(page && isFaceRole(role))
       ? [
           {
             label: FILM_DETAILS.crew[role],
@@ -354,7 +356,8 @@ const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
   )
 
 /** The facts of a film, the cast and tags apart. The compact form leaves
- * out what its line and the card already say. */
+ * out what its line and the card already say, and the page's what
+ * `FichaPictures` shows (#4524). */
 function rowsOf(details: Details, density: Density | 'page'): Row[] {
   const full = density !== 'compact'
   const page = density === 'page'
@@ -371,14 +374,14 @@ function rowsOf(details: Details, density: Density | 'page'): Row[] {
           },
         ]
       : []),
-    ...(full
+    ...(full && !page
       ? facetRow('country', FILM_DETAILS.countries, countries, page)
       : []),
     ...(full
       ? facetRow('language', FILM_DETAILS.languages, originalLanguages, page)
       : []),
     ...crewRows(details.crew, page),
-    ...facetRow('studio', FILM_DETAILS.studios, studios, page),
+    ...(page ? [] : facetRow('studio', FILM_DETAILS.studios, studios, page)),
     ...wordsRow(FILM_DETAILS.distributors, details.distributors),
   ]
 }
@@ -397,11 +400,7 @@ function Facts({ rows }: { rows: Row[] }) {
   )
 }
 
-export function Face({
-  member,
-}: {
-  member: Pick<CastMember, 'name' | 'photo'>
-}) {
+function Face({ member }: { member: Pick<CastMember, 'name' | 'photo'> }) {
   const ring = 'size-14 shrink-0 rounded-full border border-line'
   return member.photo ? (
     <img
@@ -648,7 +647,8 @@ export function FilmViewDetails({
   const studios =
     studioLinks?.map(({ name, facet }) => ({ name, id: facet?.id ?? null })) ??
     details.studios
-  const rows = rowsOf({ ...details, studios }, 'page')
+  const withStudios = { ...details, studios }
+  const rows = rowsOf(withStudios, 'page')
   const demographic = ficha?.find((row) => row.label === TITLE_PAGE.demographic)
   if (demographic)
     rows.push({ label: demographic.label, content: demographic.value })
@@ -671,7 +671,7 @@ export function FilmViewDetails({
       ),
     })
   if (
-    !hasFicha(details) &&
+    !hasFicha(withStudios) &&
     !rows.length &&
     !sourceWorks?.length &&
     !animeTags.length
@@ -704,6 +704,7 @@ export function FilmViewDetails({
           {work}
         </p>
       ))}
+      <FichaPictures details={withStudios} />
       {rows.length > 0 && (
         <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] items-baseline gap-x-4 text-body-m">
           {rows.map(({ label, content }) => (

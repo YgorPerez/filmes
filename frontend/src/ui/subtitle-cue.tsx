@@ -56,6 +56,7 @@ function placement(position: string, room?: CueRoom): CSSProperties {
     return { top: `max(${inFilm(top, 6)}, ${room.top + gap}px)` }
   const base = `min(${inFilm(bottom, subtitleHeight(position))}, 100% - ${top}px - ${THREE_ROWS})`
   return {
+    top,
     bottom: `max(${base}, ${Math.max(room.bottom, room.foot ?? 0) + gap}px)`,
   }
 }
@@ -77,19 +78,25 @@ export function CueArea({
   return (
     <div
       aria-hidden="true"
-      data-cue-area
+      data-cue-frame
       style={{
         ...placement(appearance.subtitlePosition, room),
         ...filmPart(room?.film),
         ...cueData(appearance).style,
-        paddingInline: '5%',
         left: room?.film?.left,
         right: (room?.film?.right ?? room?.right) || undefined,
         visibility: room?.covered ? 'hidden' : undefined,
       }}
-      className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
+      className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col text-center transition-[top,bottom] duration-200"
     >
-      {children}
+      {/* A tall cue uses up the space above it before any row can leave the film. */}
+      <div
+        data-cue-area
+        style={{ paddingInline: '5%' }}
+        className="mt-auto flex shrink-0 flex-col items-center gap-1"
+      >
+        {children}
+      </div>
     </div>
   )
 }

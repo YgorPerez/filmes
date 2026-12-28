@@ -107,6 +107,8 @@ import {
   PLAYER_OPTION_ROWS,
   SOURCES_LABEL,
   optionRowLabel,
+  tvChoices,
+  CHROMECAST_LABEL,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
 import {
@@ -664,7 +666,7 @@ function QualityMenu({
 }
 
 /** What Opções shows by what is there now: null leaves a row out. */
-type RowsNow = Record<'float' | 'tv' | 'guide' | 'cast', MenuRow | null>
+type RowsNow = Record<'float' | 'tv' | 'guide', MenuRow | null>
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * the rows that act at once or leave the player, in the order and with the
@@ -706,20 +708,41 @@ function optionRows(
   })
 }
 
-/** Transmitir and the TVs: Finder's own receiver where there is one, and one
- * row for a TV that is open or the guide of them. */
-const tvRows = (
-  { offered, start }: ToTv,
+/** Keep the single Finder TV shortcut, but always let her choose Cast
+ * explicitly, even while Finder is still looking for open TVs. */
+function useTvRows(
+  { tvs, start }: ToTv,
   cast: OwnCast,
   video: HTMLVideoElement | null,
   onClose: () => void,
-): Omit<RowsNow, 'float'> => ({
-  tv: offered === 'tv' ? tvRow(() => start(onClose)) : null,
-  guide: offered === 'guide' ? guideRow(video) : null,
-  cast: cast.own ? ownCastRow(cast, onClose) : ACTION_ROWS.cast,
-})
-const ownCastRow = ({ offered, start }: OwnCast, onClose: () => void) =>
-  offered ? castRow(() => start(onClose)) : null
+): Omit<RowsNow, 'float'> {
+  const available = useMediaStore(
+    (s) => s.remotePlaybackAvailability === 'available',
+  )
+  const chrome = 'chrome' in globalThis
+  const choices = tvChoices(tvs, cast.own ? cast.offered : chrome && available)
+  const [only] = choices
+  if (!only) return { tv: null, guide: null }
+  if (choices.length === 1) {
+    if (only.route === 'guide') return { tv: null, guide: guideRow(video) }
+    if (only.route === 'finder')
+      return { tv: tvRow(() => start(onClose, only.id)), guide: null }
+  }
+  const rows = choices.map((choice): MenuRow => {
+    if (choice.route === 'guide') return guideRow(video)
+    if (choice.route === 'finder')
+      return tvRow(() => start(onClose, choice.id), choice.label)
+    return cast.own ? castRow(() => cast.start(onClose)) : ACTION_ROWS.cast
+  })
+  return {
+    tv: {
+      label: optionRowLabel('tv'),
+      icon: <Icon name="tv" size={20} />,
+      rows,
+    },
+    guide: null,
+  }
+}
 
 /** Continuar no app (#3186), at this place, on an Android phone. */
 const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
@@ -747,13 +770,13 @@ const ACTION_ROWS = {
     icon: <PipEnterIcon />,
   },
   cast: {
-    label: optionRowLabel('cast'),
+    label: CHROMECAST_LABEL,
     render: ({ className, children }) => (
       <CastButton
         // Shown only with a device to cast to, as a streaming app does.
         className={className + ' data-disabled:hidden'}
         render={(attrs) => (
-          <button {...attrs} aria-label={optionRowLabel('cast')}>
+          <button {...attrs} aria-label={CHROMECAST_LABEL}>
             {children}
           </button>
         )}
@@ -774,8 +797,11 @@ const ACTION_ROWS = {
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
 /** Ver na TV (#3768): the film goes on there from here. */
-const tvRow = (start: () => void): MenuRow => ({
-  label: optionRowLabel('tv'),
+const tvRow = (
+  start: () => void,
+  label: string = optionRowLabel('tv'),
+): MenuRow => ({
+  label,
   render: ({ className, children }) => (
     <button type="button" className={className} onClick={start}>
       {children}
@@ -882,7 +908,7 @@ function OptionsMenu({
     player.inApp,
     {
       float: useDrawing(video) ? null : ACTION_ROWS.float,
-      ...tvRows(toTv, toCast, video, onClose),
+      ...useTvRows(toTv, toCast, video, onClose),
     },
   )
   const episodes = source.allEpisodes ?? source.seasonEpisodes

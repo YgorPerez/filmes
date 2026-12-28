@@ -15,7 +15,7 @@ import {
 import type { ProfileFavorite } from '#/platform/favorites'
 import { Button } from './ds/button'
 import { OptionsSheet } from './ds/card-menu'
-import { FinderCardSkeleton } from './ds/finder-card'
+import { FinderCardSkeleton } from './ds/finder-card-skeleton'
 import { Alert } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Toast, ToastRegion } from './ds/toast'

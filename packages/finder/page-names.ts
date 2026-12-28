@@ -21,8 +21,13 @@ export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
 
 /** Where Voltar goes from the top page of `stack`: the page under it, or
  * `first`, the one the stack opened over. */
-export function backName(stack: readonly SocialRoute[], first: string) {
-  const under = stack.at(-2)
+export function backName(
+  stack: readonly SocialRoute[],
+  first: string,
+  initial?: SocialRoute,
+) {
+  if (initial && !stack.length) return 'Título'
+  const under = stack.at(-2) ?? initial
   if (!under) return first
   return under.kind === 'follows' && under.side === 'following'
     ? 'Seguindo'

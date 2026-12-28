@@ -11,9 +11,10 @@ import {
 } from '../sources/Tmdb.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
+import { countryOf } from './country.ts'
 import { storedReleases } from './film-details.ts'
 
-// When a film opens (#3812): in Brazil, in cinemas and on digital, and in every other country by type of release. The
+// When a film opens (#3812): in Brazil, in cinemas and on digital, and in every country by type of release. The
 // dates come, the first there is, from the answer the Lançamentos cached (so both say the same day), from the extras
 // `update` prefetched, or from TMDB's extras; those near today are asked again (#4133). A Série de TV has none. Never saved in a Session.
 
@@ -33,8 +34,10 @@ export interface FilmReleasesRequest {
   readonly film: string
 }
 
-/** A release out of Brazil. */
-export interface ForeignRelease {
+/** A release in one country, Brazil too. */
+export interface FilmRelease {
+  /** The country's, as `countryOf` gives it (`US`, `SUHH`). */
+  readonly code: string
   /** The country's name in Portuguese. */
   readonly country: string
   readonly type: ReleaseType
@@ -53,13 +56,12 @@ export interface FilmReleases {
     readonly cinema: string | null
     readonly digital: string | null
   }
-  /** By type (premiere first), then date, then the country's name. */
-  readonly elsewhere: ReadonlyArray<ForeignRelease>
+  /** Every country's, by type (premiere first), then date, then the
+   * country's name. */
+  readonly releases: ReadonlyArray<FilmRelease>
   /** TMDB's notice, when it has any date. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
 }
-
-const regions = new Intl.DisplayNames('pt-BR', { type: 'region' })
 
 /** The age rating of each country: its theatrical one, else the first of
  * the other types'. */
@@ -76,21 +78,23 @@ const ratingsOf = (releases: ReadonlyArray<CountryRelease>) => {
   return ratings
 }
 
-const elsewhereOf = (
+const everyRelease = (
   releases: ReadonlyArray<CountryRelease>,
-): ForeignRelease[] => {
+): FilmRelease[] => {
   const ratings = ratingsOf(releases)
   // TMDB repeats a date for each festival or version, told apart by a note.
   const once = new Map<string, CountryRelease>()
   for (const release of releases) {
     const key = `${release.country} ${release.type} ${release.date}`
-    if (release.country !== 'BR' && !once.get(key)?.certification)
-      once.set(key, release)
+    if (!once.get(key)?.certification) once.set(key, release)
   }
   return [...once.values()]
     .map((release) => ({
       ...release,
-      name: regions.of(release.country) ?? release.country,
+      ...(countryOf(release.country) ?? {
+        code: release.country,
+        name: release.country,
+      }),
     }))
     .toSorted(
       (a, b) =>
@@ -98,7 +102,8 @@ const elsewhereOf = (
         a.date.localeCompare(b.date) ||
         a.name.localeCompare(b.name, 'pt-BR'),
     )
-    .map(({ country, name, type, date, certification }) => ({
+    .map(({ country, code, name, type, date, certification }) => ({
+      code,
       country: name,
       type: TYPES[type - 1]!,
       date,
@@ -106,7 +111,7 @@ const elsewhereOf = (
     }))
 }
 
-/** When the film opens in Brazil and elsewhere. Fails `unknown_target` on
+/** When the film opens, in Brazil and in every country. Fails `unknown_target` on
  * an id out of the Catálogo; without TMDB's dates, all of it is empty. */
 export const filmReleases = ({
   film,
@@ -146,7 +151,7 @@ export const filmReleases = ({
         cinema: brCinemaDate(releases),
         digital: brDigitalDate(releases),
       },
-      elsewhere: elsewhereOf(releases),
+      releases: everyRelease(releases),
       attributions: releases.length > 0 ? [TMDB_ATTRIBUTION] : [],
     }
   })

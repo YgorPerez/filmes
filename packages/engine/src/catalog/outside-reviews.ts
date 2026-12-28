@@ -16,7 +16,7 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 import { plainName, reviewBlocks, type ReviewBlock } from './review-text.ts'
 
 // The reviews from outside on a title's page (#3833, spec #3810): Trakt's comments on one film or series, read when
-// she opens the section and never before. Trakt's "review" is a comment of 200 words or more: those come first, by
+// the section comes near the screen and never before. Trakt's "review" is a comment of 200 words or more: those come first, by
 // likes, and shorter ones fill the section up to five; with the same likes, Portuguese comes first. Nothing here is
 // an Evidência or a Fato, and the Recomendação does not read it. A child's profile gets none: nobody checked them for
 // her age.

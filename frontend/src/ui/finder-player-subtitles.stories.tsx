@@ -205,7 +205,7 @@ function HighPlayer() {
   )
 }
 
-/** At the greatest height, three rows fit in the picture in every size, and
+/** At the greatest height, four rows fit in the picture in every size, and
  * the height she chose still reads 80%. */
 export const Highest: Story = {
   decorators: [],
@@ -221,7 +221,7 @@ export const Highest: Story = {
     )
     const video = canvasElement.querySelector('video')!
     const track = video.addTextTrack('subtitles', 'Português', 'pt-BR')
-    for (const text of ['Você disse', 'que ninguém mais', 'lembrava do farol.'])
+    for (const text of ['Eu vi', 'uma luz', 'perto', 'do farol.'])
       track.addCue(new VTTCue(0, 600, text))
     track.mode = 'showing'
     const frame = canvasElement.querySelector('[data-player]')!
@@ -240,7 +240,7 @@ export const Highest: Story = {
         const rows = [...frame.querySelectorAll('[data-cue]')].map((row) =>
           row.getBoundingClientRect(),
         )
-        await expect(rows).toHaveLength(3)
+        await expect(rows).toHaveLength(4)
         await expect(rows[0]!.top).toBeGreaterThanOrEqual(
           video.getBoundingClientRect().top,
         )

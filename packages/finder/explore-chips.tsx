@@ -15,7 +15,6 @@ import {
   type ExploreRowPart,
   type HighlightTarget,
 } from './explore-chrome'
-import { LIST_FILTERS } from './filter-options'
 import { QUICK_FACETS, shownChip } from './filter-facets'
 import { filtersOn, gallerySearch, type GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
@@ -85,7 +84,6 @@ export function Seat({
 }
 
 export function ExploreChips({
-  actor,
   chrome,
   filters,
   apply,
@@ -99,7 +97,6 @@ export function ExploreChips({
   lead,
 }: {
   chrome: ExploreChrome
-  actor?: string
   filters: Filters
   highlight?: string
   apply: (next: Filters, highlight?: string) => void
@@ -201,28 +198,22 @@ export function ExploreChips({
     ),
     shelves: chrome.shelves.map(cycle),
     quick: facets,
-    active: chrome.active.map((active) => {
-      const chip =
-        actor && active.key === 'people:' + filters.com
-          ? { ...active, label: actor, removed: LIST_FILTERS.removed(actor) }
-          : active
-      return (
-        <Seat
-          key={chip.key}
-          selected={chip.state !== 'exclude'}
-          excluded={chip.state === 'exclude'}
-          label={
-            (chip.state === 'exclude' ? 'Tirar sem ' : 'Tirar ') + chip.label
-          }
-          onPress={() => {
-            setSaid(chip.removed)
-            go(chip.without)
-          }}
-        >
-          {chip.label} ✕
-        </Seat>
-      )
-    }),
+    active: chrome.active.map((chip) => (
+      <Seat
+        key={chip.key}
+        selected={chip.state !== 'exclude'}
+        excluded={chip.state === 'exclude'}
+        label={
+          (chip.state === 'exclude' ? 'Tirar sem ' : 'Tirar ') + chip.label
+        }
+        onPress={() => {
+          setSaid(chip.removed)
+          go(chip.without)
+        }}
+      >
+        {chip.label} ✕
+      </Seat>
+    )),
   }
   return (
     <View className="gap-1">
@@ -247,11 +238,6 @@ export function ExploreChips({
           </View>
         </ScrollView>
       </View>
-      {actor && (
-        <Text accessibilityRole="header" className="pt-2 text-title-m text-fg">
-          {actor}
-        </Text>
-      )}
       {said !== '' && (
         <Text accessibilityLiveRegion="polite" className={muted}>
           {said}

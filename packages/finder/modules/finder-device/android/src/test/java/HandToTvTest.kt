@@ -218,28 +218,39 @@ class HandToTvTest {
         assertFalse(viewing.isFinishing)
     }
 
-    @Test fun transmitirIsThereOnlyOnASiteWithAReceiver() {
+    @Test fun thePhoneShowsOneEntryAndKeepsTheIdChosenBeforeSaving() {
         val viewing = playing()
-        pages("""{"step":"tvs","open":false,"none":true}""")
-        assertFalse("Transmitir" in viewing.options())
-        pages("""{"step":"tvs","open":false,"none":true,"cast":true}""")
-        assertTrue("Transmitir" in viewing.options())
-        assertTrue("Finder na sua TV" in viewing.options())
-        pages("""{"step":"tvs","open":true,"none":false,"cast":true}""")
-        assertTrue("Transmitir" in viewing.options())
-        pages("""{"step":"tvs","open":false,"none":false,"cast":false}""")
-        assertFalse("Transmitir" in viewing.options())
+        pages("""{"step":"tvs","open":true,"cast":true,"choices":[
+            {"route":"finder","id":"aabbccdd","label":"TV da sala · Finder"},
+            {"route":"cast","label":"Chromecast pelo Chrome"}]}""")
+        did()
+        val options = viewing.options()
+        assertEquals(1, options.count { it == "Ver na TV" })
+        assertFalse("Transmitir" in options)
+        viewing.window.decorView.allViews.first { it.tag == "menu:Ver na TV" }.performClick()
+        idle()
+        assertTrue(told.isEmpty())
+        shadowOf(question()).clickOnItem(0)
+        idle()
+        assertEquals("start", told.single().getString("do"))
+        assertEquals("aabbccdd", told.single().getString("id"))
     }
 
-    /** Takes Transmitir at 50 seconds, with the film playing. */
+    /** Takes Chromecast at 50 seconds, with the film playing. */
     private fun Viewing.transmit() {
-        pages("""{"step":"tvs","open":false,"none":true,"cast":true}""")
+        pages("""{"step":"tvs","open":false,"none":true,"cast":true,"choices":[
+            {"route":"cast","label":"Chromecast pelo Chrome"},
+            {"route":"guide","label":"Finder na sua TV"}]}""")
         player().seekTo(50_000)
         prepared()
         did()
-        options()
+        assertFalse("Finder na sua TV" in options())
+        window.decorView.allViews.first { it.tag == "menu:Ver na TV" }.performClick()
+        idle()
+        assertEquals("Chromecast pelo Chrome", question().listView.adapter.getItem(0))
+        // Start just before the tap: simulated sound can reach the end in one idle().
         player().playWhenReady = true
-        window.decorView.allViews.first { it.tag == "menu:Transmitir" }.performClick()
+        shadowOf(question()).clickOnItem(0)
         assertFalse(player().playWhenReady)
     }
 

@@ -50,6 +50,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
     @Volatile internal var ahead: FilmAhead? = null
+    /** Another file gets ready beside the film, and needs the network more than what is far ahead (#4616). */
+    @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
     @Volatile internal var unread: (Throwable) -> Unit = {}
 
@@ -413,14 +415,14 @@ internal class DelayedText(
 }
 
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
-                                 video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
+                                 video: androidx.media3.datasource.DataSource.Factory? = null, switching: Boolean = false): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
     playback?.ahead = ahead
     val styled = playback?.let { StyledFile() }
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
-        .setLoadControl(VideoAhead(context, ahead))
+        .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true }))
         .apply {
             if (styled != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
                 ahead ?: androidx.media3.datasource.DefaultDataSource.Factory(context), styled.factory()))

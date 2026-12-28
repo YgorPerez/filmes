@@ -87,6 +87,8 @@ export type HouseholdJson = Pick<
   'name' | 'members' | 'createdBy' | 'createdOn' | 'defaults' | 'services'
 > & { readonly household: string }
 
+export type CardViewer = Pick<Person, 'slug' | 'name' | 'playbackPositions'>
+
 type WriteError = EngineError | SqliteError | GitError
 
 /** The longest name a Casa takes. */

@@ -21,10 +21,11 @@ import { sayAside, ShowStates } from './show-states'
 import { DERIVED_RATING } from './show-parts'
 import { Stars, StarScale } from './star-scale'
 import {
+  APP_TITLE_PAGE,
+  TITLE_PAGE,
   actionKeys,
   actionLabel,
   inMenu,
-  TITLE_PAGE,
   UNDO_MS,
   type TitleAction,
   type TitleActionDone,
@@ -229,7 +230,7 @@ export function useTitleActions({
       settle(
         log(page, marks, async () => {
           if ((await watched()) === 'pending')
-            return { waits: TITLE_PAGE.pending }
+            return { waits: APP_TITLE_PAGE.pending }
         }),
       ),
     )

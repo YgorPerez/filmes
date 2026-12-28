@@ -54,10 +54,14 @@ export type Failure = {
    * or what went wrong with no error: `converter_failed` (Real-Debrid's gave
    * no film, and she is asked what to do), `media_silent`, `seek_elsewhere`,
    * `wrong_audio`, `wrong_subtitle` (#2926), `media_paused`,
-   * `picture_stutter`, `missed_quality`, `missed_audio` (#4057); or `reported`, when she said
+   * `picture_stutter`, `missed_quality`, `missed_audio` (#4057),
+   * `slow_start` (#4420); or `reported`, when she said
    * so and nothing had failed (#2928). */
   code: string
   status?: number
+  /** How long the play waited before its first frame or before she left, in
+   * milliseconds (`slow_start`, #4420). */
+  took?: number
   /** The site's route (`/filme/$id`), never the address. */
   route?: string
   film?: string
@@ -99,21 +103,32 @@ export type Missed = {
   heard?: string
 }
 
+/** Frame timing of a sluggish UI screen (`low_fps`, #4420): 1% low FPS,
+ * average FPS, worst frame time in ms, and measured active window duration in
+ * ms. */
+export type LowFps = {
+  low: number
+  mean: number
+  worst: number
+  ms: number
+}
+
 /** What failed outside a play (#2929): an error on a page, or an action the
  * page did not expect to be refused. */
 export type PageFailure = {
   operation: 'page' | 'action'
-  /** With no `error`: `refused_403`. */
+  /** With no `error`: `refused_403`, `slow`, `low_fps`. */
   code?: string
   /** The error itself, which never leaves: `errorFacts` says what goes. */
   error?: unknown
   /** The number the server gave the request it failed. */
   request?: string
-  /** Of a slow screen (`openings.ts`): its route, its title and how long it
-   * took, in milliseconds. */
+  /** Of a slow screen (`openings.ts`) or low-FPS screen (`low-fps-watch.ts`):
+   * its route, its title and how long it took, in milliseconds. */
   route?: string | undefined
   film?: string | undefined
   took?: number
+  fps?: LowFps
   /** The built files' lines, as `stackOf` gives them. */
   stack?: string[]
   steps?: FailureStep[]
@@ -161,7 +176,7 @@ export type WaitingFailure = {
   /** Who was logged in: it goes in her name or not at all. */
   who?: string | undefined
   watchers: readonly string[]
-  failure: Pick<PageFailure, 'code' | 'request' | 'stack' | 'took'> &
+  failure: Pick<PageFailure, 'code' | 'request' | 'stack' | 'took' | 'fps'> &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
     }
@@ -212,15 +227,20 @@ export function waitingOf(
   }
 }
 
-/** For the `catch` of a read that TanStack Query makes, which would keep the
- * error to itself: reports its kind and lets it go on. Of what the server read
- * and refused, its log has the reason. */
+/** Whether `error` is someone who gave up, and no failure. */
+export const isCancelled = (error: unknown) =>
+  (error as { name?: unknown } | null | undefined)?.name === 'AbortError'
+
+/** For the `catch` of a read whose screen would keep the error to itself, or
+ * that TanStack Query makes: reports its kind and lets it go on. Of what the
+ * server read and refused, its log has the reason. */
 export function readFailed(error: { code?: unknown }): never {
-  reportFailure(
-    error.code === 'timeout'
-      ? { operation: 'page', code: 'network_timeout' }
-      : { operation: 'page', error },
-  )
+  if (!isCancelled(error))
+    reportFailure(
+      error.code === 'timeout'
+        ? { operation: 'page', code: 'network_timeout' }
+        : { operation: 'page', error },
+    )
   throw error
 }
 

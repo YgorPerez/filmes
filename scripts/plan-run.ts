@@ -109,6 +109,11 @@ export function planRun({
 
   const older: CiRecord['suites'] = {}
   const checked = new Map<string, string | null>()
+  const changes = new Map<string, string[]>()
+  const changesFrom = (commit: string) => {
+    if (!changes.has(commit)) changes.set(commit, changedSince(git, commit))
+    return changes.get(commit)!
+  }
   const decided = SUITES.map((suite) => {
     const tested = typeof record === 'string' ? undefined : record.suites[suite]
     let problem = refused
@@ -120,7 +125,7 @@ export function planRun({
     }
     const since = problem ? null : tested!
     if (since) older[suite] = since
-    const changed = since ? changedSince(git, since.commit) : whole
+    const changed = since ? changesFrom(since.commit) : whole
     const plan = planForDiff(changed)
     // A file that is gone has nothing to run.
     const failed = since ? since.failed.filter((f) => files.includes(f)) : []

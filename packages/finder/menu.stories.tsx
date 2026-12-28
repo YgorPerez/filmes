@@ -1,7 +1,7 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { DeviceEventEmitter, View } from 'react-native'
 import { Catalog } from './cinema'
 import { holdHint, HOLD_OK } from './hold-hint'
 import { homePlace } from './home-place'
@@ -19,7 +19,7 @@ import { HoldHintContext, useHoldHint } from './use-hold-hint'
 import { useViewport } from './viewport-root'
 
 // The TV's shell on the move (#3327): one menu and one page on every frame,
-// whatever she opens, and a hero that follows the remote.
+// whatever she opens, and a card that opens as the remote reaches it.
 
 export default {
   title: 'Screens/Menu da TV',
@@ -42,11 +42,28 @@ const films = first!.films.map((film, i) => ({
   ...film,
   title: 'Título ' + String.fromCharCode(65 + i),
   backdrop: i % 2 ? white : black,
+  ...(!i && { trailer: 'https://www.youtube.com/watch?v=abcDEF123' }),
 }))
 const shelf = {
   ...SHELF,
   unfinished: [],
   home: { shelves: [{ ...first!, films }, ...others] },
+}
+/** With pictures no other card has shown: one she has seen opens at once. */
+const unseen = {
+  ...shelf,
+  home: {
+    shelves: [
+      {
+        ...first!,
+        films: films.map((film, i) => ({
+          ...film,
+          backdrop: `${film.backdrop}#unseen-${i}`,
+        })),
+      },
+      ...others,
+    ],
+  },
 }
 
 const items = deviceDestinations(true)
@@ -67,11 +84,13 @@ function Shell({
   exiting,
   changing = false,
   device = TAUGHT,
+  home = shelf,
 }: {
   exiting?: boolean
   /** Whatever she opens is another profile, which never comes. */
   changing?: boolean
   device?: ReturnType<typeof memory>
+  home?: typeof shelf
 }) {
   const { height } = useViewport()
   const [page, show] = useState<Page>(HOME)
@@ -112,7 +131,7 @@ function Shell({
             resume={press}
             select={press}
             explore={press}
-            shelf={shelf}
+            shelf={home}
             tv
           />
         )
@@ -191,12 +210,17 @@ export const TVPages = {
     const look = () => {
       const menus = all('menu').length
       if (menus !== 1) wrong.push(menus + ' menus')
-      const you = canvasElement.textContent?.includes('Meu gosto')
+      // The page dissolving over hers is a picture (#3958).
+      const hers = canvasElement.cloneNode(true) as HTMLElement
+      hers.querySelector('[data-testid="leaving"]')?.remove()
+      const has = (test: string) =>
+        !!hers.querySelector(`[data-testid="${test}"]`)
+      const you = hers.textContent?.includes('Meu gosto')
       const pages = [
-        all('on-its-way').length && 'opening',
+        has('on-its-way') && 'opening',
         // What is on its way covers the page she left.
-        !all('on-its-way').length && all('hero').length && 'home',
-        !all('on-its-way').length && you && 'you',
+        !has('on-its-way') && has('wide-card') && 'home',
+        !has('on-its-way') && you && 'you',
       ].filter(Boolean)
       if (pages.length !== 1) wrong.push('pages: ' + pages.join(', '))
       seen.add(String(pages[0]))
@@ -212,10 +236,38 @@ export const TVPages = {
     go(icon('you'))
     await until('Você', () => seen.has('you'))
     go(icon('today'))
-    await until('Início', () => !!all('hero').length)
+    await until('Início', () => !!all('wide-card').length)
     watcher.disconnect()
     if (wrong.length) throw new Error(wrong.join('; '))
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
+    await until('end of the dissolve', () => !all('leaving').length)
+  },
+}
+
+/** The page she left still dissolves over the new one, and its trailer does not
+ * go on there (#3956). */
+export const TVLeavesTrailer = {
+  ...tv,
+  render: () => <Shell />,
+  play: async ({ canvasElement }: Room) => {
+    const piece = (id: string) =>
+      canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    piece('poster/0/' + films[0]!.id)!.focus()
+    await until('trailer', () => !!piece('trailer'))
+    let left = false
+    let played = false
+    const watcher = new MutationObserver(() => {
+      const leaving = piece('leaving')
+      if (!leaving?.querySelector('[data-testid="wide-card"]')) return
+      left = true
+      if (piece('trailer')) played = true
+    })
+    watcher.observe(canvasElement, { childList: true, subtree: true })
+    // By the click alone: the focus going to the menu would end it too.
+    piece('menu/you')!.click()
+    await until('Você alone', () => left && !piece('leaving'))
+    watcher.disconnect()
+    if (played) throw new Error('The trailer goes on in the page she left')
   },
 }
 
@@ -242,46 +294,63 @@ export const TVWaitsForProfile = {
   },
 }
 
-/** The hero waits for the remote to rest, and its words and its picture
- * change together: the ones before stay until the new ones are here. */
-export const TVHeroFollows = {
+/** With the arrow held no card opens, and the row still goes along with the
+ * remote; the one she stops on opens, with its picture and its words
+ * (#3963). */
+export const TVPassing = {
   ...tv,
-  render: () => <Shell />,
+  render: () => <Shell home={unseen} />,
   play: async ({ canvasElement }: Room) => {
-    const hero = () =>
-      canvasElement.querySelector<HTMLElement>('[data-testid="hero"]')!
-    const shown = () => {
-      const title = /Título [A-Z]/.exec(hero().textContent ?? '')?.[0]
-      const picture = hero().querySelector<HTMLElement>(
-        '[data-testid="hero-picture"]',
-      )
-      const image = picture?.innerHTML ?? ''
-      const ground = picture?.outerHTML.includes(white) || image.includes(white)
-      return title + (picture ? (ground ? ' white' : ' black') : ' no picture')
-    }
-    const changes = [shown()]
-    const watcher = new MutationObserver(() => {
-      const now = shown()
-      if (now !== changes.at(-1)) changes.push(now)
-    })
-    watcher.observe(hero().parentElement!, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-    })
+    const title = () =>
+      /Título [A-Z]/.exec(
+        canvasElement.querySelector('[data-testid="wide-card"]')?.textContent ??
+          '',
+      )?.[0]
+    const row = canvasElement.querySelector('[data-testid="shelf-row"]')!
+    const pictured = () =>
+      !!canvasElement.querySelector('[data-testid="wide-picture"]')
     const card = (n: number) =>
       canvasElement.querySelector<HTMLElement>(
         `[data-testid="poster/0/${films[n - 1]!.id}"]`,
       )!
-    for (const n of [2, 3, 4]) {
+    card(2).focus()
+    for (const [n, name] of [
+      [3, 'Título C'],
+      [4, 'Título D'],
+    ] as const) {
+      const was = row.scrollLeft
       card(n).focus()
-      await frame()
+      // Drawn already, and no frame later: a slow one is as long as a rest.
+      await Promise.resolve()
+      if (title()) throw new Error(`${title()} is open on the way to ${name}`)
+      if (row.scrollLeft <= was) throw new Error('The row stays at ' + name)
     }
-    await until('Título D', () => shown().startsWith('Título D'))
-    watcher.disconnect()
-    if (changes.join(', ') !== 'Título A black, Título D white')
-      throw new Error('The hero showed ' + changes.join(', '))
+    await until('picture of Título D', pictured)
+    if (title() !== 'Título D') throw new Error('Then ' + title())
+  },
+}
+
+/** Two quick presses are two steps: each card opens at once (#3963). */
+export const TVQuickSteps = {
+  ...tv,
+  render: () => <Shell home={unseen} />,
+  play: async ({ canvasElement }: Room) => {
+    for (const [n, name] of [
+      [2, 'Título B'],
+      [3, 'Título C'],
+      [4, 'Título D'],
+    ] as const) {
+      DeviceEventEmitter.emit('FinderArrow')
+      canvasElement
+        .querySelector<HTMLElement>(
+          `[data-testid="poster/0/${films[n - 1]!.id}"]`,
+        )!
+        .focus()
+      await Promise.resolve()
+      const open = canvasElement.querySelector('[data-testid="wide-card"]')
+      if (!open?.textContent?.includes(name))
+        throw new Error(`${open?.textContent} for ${name}`)
+    }
   },
 }
 
@@ -345,11 +414,7 @@ export const TVHoldHintOnce = {
     const said = () => !!canvasElement.textContent?.includes(HOLD_OK)
     const card = () => piece('poster/0/' + films[0]!.id)
     const places = () =>
-      [
-        ...canvasElement.querySelectorAll(
-          '[data-testid="hero"], [data-testid^="poster/"]',
-        ),
-      ]
+      [...canvasElement.querySelectorAll('[data-testid^="poster/"]')]
         .map((at) => Math.round(at.getBoundingClientRect().top))
         .join()
     card()!.focus()
@@ -369,9 +434,9 @@ export const TVHoldHintOnce = {
       }
     }
     piece('menu/you')!.click()
-    await until('Você', () => !piece('hero'))
+    await until('Você', () => !piece('wide-card'))
     piece('menu/today')!.click()
-    await until('Início', () => !!piece('hero'))
+    await until('Início', () => !!piece('wide-card'))
     await staysAway('with the page')
     piece('relaunch')!.click()
     await until('launch', () => piece('relaunch')?.textContent === '1')
