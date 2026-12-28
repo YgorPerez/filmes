@@ -56,6 +56,7 @@ import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import { listsOf, passedOver, type ListTime } from '../../server/list-time'
 import {
   householdViewer,
   issueVideo,
@@ -178,7 +179,13 @@ import {
   destination,
   failureOf,
 } from './form-post'
-import { playableHere, readCookie, serverEnv, tokenHash } from './server-env'
+import {
+  playableHere,
+  readCookie,
+  serverEnv,
+  tokenHash,
+  withServerMs,
+} from './server-env'
 import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
@@ -228,12 +235,15 @@ import {
   castProfile,
   isTvPage,
   pairTv,
+  prepareTvHome,
+  remakeTvHomes,
   proveTvKind,
   provenTvKinds,
   type TestedTvKind,
   revokeTv,
   nameDevice,
   tvProfiles,
+  tvProfileTitle,
   tvPosition,
   dismissPlayback,
   subtitleAppearanceSet,
@@ -261,6 +271,7 @@ import {
   recommend,
   searchFilterItems,
   searchCatalog,
+  titlesOverLimit,
   searchKey,
   tvSearch,
   tvEpisodes,
@@ -2361,26 +2372,108 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
-  if (body.seeds !== undefined) {
-    const seeds = await deviceSeeds(engine, token, body.seeds)
-    return seeds ? result(seeds) : invalid()
-  }
+  if (body.seeds !== undefined)
+    return seedsAnswer(await deviceSeeds(engine, token, body.seeds))
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
+  if ('prepare' in body) return prepareDeviceGroup(engine, token, body.prepare)
   if (
     body.guide === undefined &&
     body.request === undefined &&
     strings(body.attendees)
   )
-    return groupShelf(
-      engine,
-      body,
-      await engine.run(tvSession(token, body.attendees)),
-    )
+    return openDeviceGroup(engine, token, body, body.attendees)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
+}
+
+const seedsAnswer = (seeds: Awaited<ReturnType<typeof deviceSeeds>>) =>
+  seeds ? result(seeds) : invalid()
+
+function prepareDeviceGroup(engine: Engine, token: string, prepare: unknown) {
+  const asked = askedAhead(prepare)
+  return asked ? prepareGroupHome(engine, token, token, asked) : invalid()
+}
+
+/** Opens a group's Sessão on a device: its home, and everyone's rows behind
+ * it. */
+async function openDeviceGroup(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+  attendees: readonly string[],
+) {
+  const opened = await engine.run(tvSession(token, attendees))
+  // An older app does not say who chooses: she is the first.
+  const chooser =
+    attendees.find((person) => person === body.chooser) ?? attendees[0]
+  if (opened.exitCode === 0 && chooser !== undefined)
+    remakeBehind(engine, token, { attendees, chooser })
+  return groupShelf(engine, body, opened)
+}
+
+/** The rows of each one in a Sessão just opened, made ahead of who asks for
+ * them, so nobody waits: when it fails, whoever asks has them computed then,
+ * and the log has the code. */
+const remakeBehind = (
+  engine: Engine,
+  access: BrowserAccess | string,
+  group: { attendees: readonly string[]; chooser: string },
+) =>
+  void engine
+    .run(remakeTvHomes(access, group))
+    .then((outcome) => valueOrCode('remakeTvHomes', outcome))
+
+const askedAhead = (asked: unknown) =>
+  object(asked) && strings(asked.attendees) && typeof asked.chooser === 'string'
+    ? { attendees: asked.attendees, chooser: asked.chooser }
+    : null
+
+const groupKey = (attendees: readonly string[], chooser: string) =>
+  JSON.stringify([attendees, chooser])
+
+/** The group each device or browser of a Casa has being made ahead: one. */
+const makingAhead = new Map<
+  string,
+  { group: string; stop: AbortController; ended: Promise<unknown> }
+>()
+
+/** Início of the group she is still putting together, made ahead (#4869). It
+ * answers at once: the app asks one Sessão at a time, and the open that follows
+ * would wait behind this one instead of taking what it has. A group she changed
+ * is given up for the new one (#4902): the engine makes one at a time, and
+ * would refuse the one she goes in with. `asker` is whose choice it is. */
+function prepareGroupHome(
+  engine: Engine,
+  access: BrowserAccess | string,
+  asker: string,
+  { attendees, chooser }: NonNullable<ReturnType<typeof askedAhead>>,
+) {
+  const group = groupKey(attendees, chooser)
+  const before = makingAhead.get(asker)
+  if (before?.group === group) return response({})
+  before?.stop.abort()
+  const stop = new AbortController()
+  const make = async () => {
+    await before?.ended
+    if (stop.signal.aborted) return
+    const made = await engine.run(
+      prepareTvHome(access, { attendees, chooser }),
+      {
+        signal: stop.signal,
+      },
+    )
+    // One given up is no failure.
+    if (!stop.signal.aborted) valueOrCode('prepareTvHome', made)
+  }
+  const mine = { group, stop, ended: make() }
+  makingAhead.set(asker, mine)
+  void mine.ended.then(() => {
+    if (makingAhead.get(asker) === mine) makingAhead.delete(asker)
+  })
+  return response({})
 }
 
 /** A group's Recomendação for its home, each title with the list of the
@@ -2810,6 +2903,8 @@ type PlaybackRecovery = {
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
+  lists: ListTime
+  passesOver?: (file: string) => void
 }
 
 /** What a client from before the wait has of the file it waits for (#4669). It
@@ -3751,6 +3846,7 @@ async function resolvePlayback(
       failures,
       preparation: {},
       resume,
+      ...listsOf(playedTitle(body), body),
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
@@ -3980,12 +4076,14 @@ async function sourceAnswer(
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   if (dynamicSources()) {
+    const title = asked.manual === true ? undefined : playedTitle(asked)
+    const over = title === undefined ? [] : passedOver(title)
     const play = (asking: Record<string, unknown>) =>
       dynamicPlayback(
         engine,
         request,
         // One request gives each file its time once, in however many turns.
-        { ...asking, passed: stalledIn(recovery.failures) },
+        { ...asking, passed: [...stalledIn(recovery.failures), ...over] },
         access.output,
         authorizePlayback,
         recovery,
@@ -4916,6 +5014,12 @@ const PLAY: Readonly<Record<string, Play>> = {
       )
     },
   ),
+  // The title behind a face of "Quem vai assistir?" (#3971): the only answer
+  // about a profile whose PIN is due, so it goes out as the engine gives it.
+  'perfil-fundo': async (engine, token, { person }) =>
+    typeof person === 'string'
+      ? result(await engine.run(tvProfileTitle(token, person)))
+      : invalid(),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
   prateleiras: async (engine, token, { person, attendees }) =>
@@ -5745,7 +5849,11 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
-  return play(engine, action, token, body, request)
+  if (!object(body) || body.serverTime !== true)
+    return play(engine, action, token, body, request)
+  // The app reads no header (#4867).
+  const { serverTime: _, ...asked } = body
+  return withServerMs(await play(engine, action, token, asked, request))
 }
 
 /** What a Chromecast plays in (#4029). */
@@ -5853,9 +5961,7 @@ const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const entryWaits = (client: string) =>
   attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
 const sharedLifetime = 86400
-type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
-  chooser: string
-}
+type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 // A single authorized home per live browser session. Never serialize this
 // into a cookie, service worker response or shared HTTP cache.
 type SharedSession = {
@@ -5866,6 +5972,8 @@ type SharedSession = {
   access: BrowserAccess & { proofs: Map<string, string> }
   pages?: CasaPages
   primary?: string
+  /** The last group whose Início it had made ahead (#4902). */
+  ahead?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
   hash: string
@@ -5882,6 +5990,8 @@ async function openGroup(
   access: BrowserAccess,
   attendees: string[],
   query: string | null,
+  /** Her rows as they were made ahead, for the first page. */
+  { chooser, rows }: { chooser: string; rows: SharedRows | null },
 ) {
   const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -5899,8 +6009,15 @@ async function openGroup(
           attendees[0]!,
           filters.visto !== 'todos',
         )
-  const opened = await appEngine().run(tvSession(access, attendees, options))
-  return opened.exitCode === 0 ? { ...opened.output, attendees, explore } : null
+  const opened = valueOrCode(
+    'tvSession',
+    await appEngine().run(tvSession(access, attendees, options)),
+  )
+  if (!opened) return null
+  // Her next choice drops the PINs of this one.
+  const proofs = new Map(access.proofs)
+  remakeBehind(appEngine(), { ...access, proofs }, { attendees, chooser })
+  return { ...opened, attendees, explore, chooser, rows }
 }
 
 // POST once. Back, reload and preloading the resulting GET never open another Session.
@@ -5910,6 +6027,23 @@ async function chooseProfiles(request: Request) {
   const form = await request.formData().catch(() => null)
   if (!form) return sharedRedirect('/perfis?erro=perfis')
   return chooseGroup(entry, form)
+}
+
+/** Início of the group on her picker, made as a TV's is (#4902). It picks
+ * nobody. */
+async function prepareProfiles(request: Request) {
+  const entry = sharedSession(request)
+  if (!entry) return response({ error: 'unauthorized' }, 401)
+  const asked: unknown = await request.json().catch(() => null)
+  const home = askedAhead(asked)
+  if (!home) return invalid()
+  const { attendees, chooser } = home
+  const { access, primary, hash } = entry
+  entry.ahead = groupKey(attendees, chooser)
+  // Another choice drops the PINs of this one: they are due again for it.
+  const proofs =
+    primary === attendees.join(',') ? access.proofs : new Map<string, string>()
+  return prepareGroupHome(appEngine(), { ...access, proofs }, hash, home)
 }
 
 async function chooseGroup(entry: SharedSession, form: FormData) {
@@ -5952,9 +6086,27 @@ async function filteredGroup(
   if (viewers.some((p) => p.locked)) {
     return sharedRedirect(profilePath(primary, explore, null, chooser))
   }
-  const group = await openGroup(entry.access, people, explore)
+  const rows = await rowsAhead(entry, people, explore, chooser)
+  const group = await openGroup(entry.access, people, explore, {
+    chooser,
+    rows,
+  })
   if (!group) return sharedRedirect('/perfis?erro=perfis')
-  return storeGroup(entry, { ...group, chooser })
+  return storeGroup(entry, group)
+}
+
+/** The rows made ahead for the group she goes in with. The Sessão changes what
+ * they read, so they are taken before it opens: the page shows them and reads
+ * them again. */
+async function rowsAhead(
+  entry: SharedSession,
+  people: string[],
+  explore: string | null,
+  chooser: string,
+) {
+  const made = explore === null && entry.ahead === groupKey(people, chooser)
+  delete entry.ahead
+  return made ? sharedRows(entry.access, chooser, people) : null
 }
 
 function storeGroup(entry: SharedSession, group: StoredGroup) {
@@ -6015,6 +6167,12 @@ async function casaIdentity(request: Request, action: string) {
     : actingIdentity(request)
 }
 
+/** What "Quem vai assistir?" asks for in a Casa's browser. */
+const PICKER_ACTIONS = new Map([
+  ['escolher', chooseProfiles],
+  ['preparar', prepareProfiles],
+])
+
 export async function serveHouseholdLogin(request: Request, action: string) {
   const { owner, origin } = await casaIdentity(request, action)
   if (
@@ -6033,7 +6191,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   }
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
-  if (!owner && action === 'escolher') return chooseProfiles(request)
+  const pick = owner ? undefined : PICKER_ACTIONS.get(action)
+  if (pick) return pick(request)
   if (!owner && action === 'trocar')
     return provenHere(request, await changeProfile(request), { secure })
   if (action === 'pin' || action === 'desbloquear')
@@ -6702,6 +6861,14 @@ export async function householdTitle(
   return updated === 'unknown' ? null : updated
 }
 
+/** The rows made ahead for `group`, which serve one page and no other. */
+function takeRows(group: StoredGroup | undefined, reuse: boolean) {
+  if (!group) return null
+  const { rows } = group
+  group.rows = null
+  return reuse ? rows : null
+}
+
 async function sessionHome(
   entry: SharedSession,
   {
@@ -6720,20 +6887,23 @@ async function sessionHome(
   const primary = entry.primary
   if (reuse && entry.savedHome?.scope === scope)
     return { own: entry.savedHome.value, cached: true }
-  const own = await homeShelves(entry.access, chooser, enabled, group)
+  const ahead = takeRows(group, reuse)
+  const read =
+    ahead ?? (await sharedRows(entry.access, chooser, group?.attendees))
+  const own = await homeShelves(read, chooser, enabled, group)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
-  return { own, cached: false }
+  return { own, cached: ahead !== null }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the
  * group's recommendation as its Para você. */
 async function homeShelves(
-  access: SharedSession['access'],
+  read: SharedRows | null,
   person: string,
   enabled: boolean,
   group: StoredGroup | undefined,
 ) {
-  const own = await personalRows(access, person, enabled, group?.attendees)
+  const own = read && (await personalRows(read, person, enabled))
   if (!group)
     return (
       own && {
@@ -6748,10 +6918,12 @@ async function homeShelves(
   }
 }
 
-async function personalRows(
+type SharedRows = NonNullable<Awaited<ReturnType<typeof sharedRows>>>
+
+/** The rows of `person`, in a group's home with its `attendees`. */
+async function sharedRows(
   access: SharedSession['access'],
   person: string,
-  enabled: boolean,
   attendees?: readonly string[],
 ) {
   const result = await appEngine().run(
@@ -6763,12 +6935,20 @@ async function personalRows(
       attendees,
     ),
   )
-  if (result.exitCode !== 0) return null
-  const { unfinished } = result.output
+  // With none, the page goes on without them and asks again.
+  return valueOrCode('sharedShelves', result)
+}
+
+async function personalRows(
+  read: SharedRows,
+  person: string,
+  enabled: boolean,
+) {
+  const { unfinished } = read
   const { shelves, invite } = await cardedRows(
     appEngine(),
     person,
-    result.output.shelves,
+    read.shelves,
   )
   return {
     invite,
@@ -7790,6 +7970,38 @@ type OptionsAsked = {
   watching?: Watching
 }
 
+async function suggestedNames(
+  engine: Engine,
+  watching: Watching,
+  query: string,
+) {
+  const found = valueOrCode(
+    'TV names',
+    await engine.run(searchCatalog({ query, kinds: ['person'] })),
+  )
+  if (!found) return []
+  // A name needs a visible credit. Disambiguate names only after removing
+  // titles the youngest viewer cannot see.
+  const people = found.people
+  const hidden = valueOrCode(
+    'TV credits',
+    await engine.run(
+      titlesOverLimit(
+        watching,
+        people.flatMap(({ knownFor }) => knownFor.map(({ id }) => id)),
+      ),
+    ),
+  )
+  if (!hidden) return []
+  const hiddenIds = new Set(hidden)
+  return namedOptions(
+    people.flatMap(({ id, label, knownFor }) => {
+      const visible = knownFor.filter((film) => !hiddenIds.has(film.id))
+      return visible.length ? [{ id, label, knownFor: visible }] : []
+    }),
+  )
+}
+
 async function discoveryOptions(
   engine: Engine,
   { person, field, query, filters, within, watching }: OptionsAsked,
@@ -7810,6 +8022,8 @@ async function discoveryOptions(
   // A label may say a title: none over a child's limit.
   const inLimit = <A>(read: () => Promise<A>) =>
     withinChild(engine, { person, borrowed: true }, null, read)
+  if (field === 'sugestoes')
+    return suggestedNames(engine, watching ?? [person], query)
   if (field === 'com') {
     const names = await inLimit(() =>
       engine.run(searchCatalog({ query, kinds: ['person'] })),

@@ -55,6 +55,7 @@ function useDrawn<T>(
   blocks: readonly Block<T>[],
   roomOf: (block: Block<T>) => number,
   start?: number,
+  light = false,
 ) {
   const frame = use(PageFrameContext)
   const { height } = useViewport()
@@ -62,6 +63,7 @@ function useDrawn<T>(
   const [heights] = useState(() => new Map<string, number>())
   const place = useRef({ top: 0, offset: 0 })
   const held = useRef<string>(undefined)
+  const [shown, show] = useState(!light)
   // The heights known when they last changed: the ones not drawn have theirs since.
   const [{ drawn, known }, setDrawn] = useState<{
     drawn: readonly [number, number, number]
@@ -75,8 +77,8 @@ function useDrawn<T>(
     const from = place.current.offset - place.current.top
     const [first, last] = blocksInView(
       tall(),
-      from - height * 1.5,
-      from + height * 2.5,
+      shown ? from - height * 1.5 : from,
+      from + height * (shown ? 2.5 : 1),
     )
     const has = blocks.findIndex(({ key }) => key === held.current)
     const next = [first, last, has >= first && has <= last ? -1 : has] as const
@@ -85,7 +87,15 @@ function useDrawn<T>(
         ? now
         : { drawn: next, known: new Map(heights) },
     )
-  }, [blocks, height, heights, tall])
+  }, [blocks, height, heights, shown, tall])
+  useEffect(() => {
+    if (shown) return
+    // The first frame asked for comes before the first draw is on the screen.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => show(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [shown])
   useEffect(() => {
     if (start !== undefined) place.current.top = start
     settle()
@@ -131,6 +141,7 @@ export function BlockList<T>({
   reachEnd,
   landing = -1,
   start,
+  light,
   ref,
 }: {
   blocks: readonly Block<T>[]
@@ -144,6 +155,8 @@ export function BlockList<T>({
   /** Where the blocks start, on a page they are right in: then no view is around them, so Android can hold the page by
    * the one she looks at while others change (`maintainVisibleContentPosition`). */
   start?: number
+  /** Only a screen of them is drawn at first, and the ones around it once she sees it (#3967). */
+  light?: boolean
   /** Says where they stand. */
   ref?: Ref<() => OwnRows>
 }) {
@@ -151,6 +164,7 @@ export function BlockList<T>({
     blocks,
     roomOf,
     start,
+    light,
   )
   useImperativeHandle(ref, () => rows)
   useEffect(() => {

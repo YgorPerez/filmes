@@ -1,6 +1,7 @@
 // A run of the routine (#2933) against the site's own connector on a fixture copy: `failures.ts` with its login, the
 // engine's Falhas, and stand-ins for the agent, GitHub, git and the live site. No test reaches the network.
 
+import { closeCheckEntries } from '../../server/check-entries'
 import { execFileSync } from 'node:child_process'
 import {
   existsSync,
@@ -99,6 +100,8 @@ function realDebrid() {
     }
     if (path === 'torrents')
       return Response.json([{ id: 'HELD', hash: HASH, status: 'downloaded' }])
+    if (path === 'downloads')
+      return Response.json([...open].map((id) => ({ id })))
     if (path.startsWith('torrents/info/'))
       return Response.json({
         status: 'downloaded',
@@ -110,6 +113,8 @@ function realDebrid() {
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
+    // The next test is another account, with the same ids.
+    closeCheckEntries()
   })
   return open
 }

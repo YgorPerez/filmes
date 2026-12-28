@@ -25,6 +25,11 @@ internal data class PlayerPick(val kind: PickKind, val asked: PickedFile, val pl
  * [FAILED] or [CANCELLED] the film goes on untouched. */
 internal enum class PickStage { ASKED, CHANGED, FAILED, CANCELLED }
 
+/** How a pick found no source (#4866), with its [code] in the report: `PickEnding` of failure-report.ts. */
+internal enum class PickEnding(val code: String) {
+    SAME_FILE("same_file"), NOT_BETTER("not_better"), LEFT_LIST("left_list"), NO_LANGUAGE("no_language"), NOTHING_FOUND("nothing_found")
+}
+
 /** The file that took over, in a pick of Qualidade: its height, and whether the title [has] the one she asked for. */
 internal data class OpenedPick(val quality: Int? = null, val has: HasQuality = HasQuality.HERS)
 

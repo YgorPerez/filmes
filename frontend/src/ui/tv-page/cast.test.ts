@@ -4048,6 +4048,49 @@ test('it starts with its own video and channel, and none of Google\u2019s player
   expect(shows).toEqual(['waiting'])
 })
 
+test('Chromecast shows only the original Brazilian badge and retires it after five seconds', async () => {
+  const { on, shows, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      details: { brazilianRating: '14' },
+    }),
+  })
+  on.hears(title)
+  await settle()
+  expect(of('resolver')[0]).toMatchObject({ details: true })
+  expect(shows.at(-1)).toMatchObject({ rating: '14' })
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(shows.at(-1)).toMatchObject({
+    view: { at: 'playing' },
+    rating: undefined,
+  })
+})
+
+test('the badge never comes over the film while another file she picked is tried on Chromecast', async () => {
+  const { on, shows, last, player } = chromecast({
+    resolver: (body) =>
+      body.manual
+        ? Response.json({ error: 'preparing', fileId: 'b' }, { status: 409 })
+        : { ...listed(body), details: { brazilianRating: '14' } },
+  })
+  // The film starts too slow to show it, and she picks before it runs well.
+  const { now } = player
+  let buffering = true
+  player.now = () => ({ ...now(), buffering })
+  on.hears(title)
+  await settle()
+  expect(shows.at(-1)).toMatchObject({ view: { at: 'playing' } })
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await vi.advanceTimersByTimeAsync(10_000)
+  buffering = false
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(last('state')).toMatchObject({ playing: true, waiting: true })
+  expect(shows.at(-1)).toMatchObject({ bar: false, view: { at: 'playing' } })
+  expect(
+    shows.filter((show) => typeof show === 'object' && show.rating),
+  ).toEqual([])
+})
+
 test('a code plays the title from the place sent, with its subtitle, as whoever sent it', async () => {
   const { on, video, of, last, shows } = chromecast()
   on.hears(title)

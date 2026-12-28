@@ -17,6 +17,17 @@ export type PopoverBase = {
   /** At each press that would open it: true when something else opened in
    * its place (a sheet, on a phone). */
   instead?: () => boolean
+  /** Loads what the panel draws. With it, the panel starts to load once she reaches the trigger (the pointer over it,
+   * or the focus on it), not only at the press (#4693). */
+  preload?: () => Promise<void>
+}
+
+/** What a trigger with a `preload` hears. */
+export function onReach(preload: PopoverBase['preload']) {
+  if (!preload) return undefined
+  // The panel loads it again as it draws, and shows there why it failed.
+  const reach = () => void preload().catch(() => {})
+  return { onPointerEnter: reach, onPointerDown: reach, onFocus: reach }
 }
 
 export type PopoverProps = PopoverBase & {

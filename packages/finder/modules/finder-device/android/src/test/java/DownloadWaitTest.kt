@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -70,16 +71,17 @@ class DownloadWaitTest {
         PlayerEvents.held = null
     }
 
-    private fun open(tv: Boolean = false): LanguageOrderTest.Viewing {
+    private fun open(tv: Boolean = false, film: String = "tt9050701"): LanguageOrderTest.Viewing {
         if (tv) InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
+        return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"$film",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
     }
     /** The film is 17 s in, with its picture on the screen. */
-    private fun watching(tv: Boolean = false, start: File = playing, plays: Boolean = false) = open(tv).apply {
+    private fun watching(tv: Boolean = false, start: File = playing, plays: Boolean = false,
+                         film: String = "tt9050701") = open(tv, film).apply {
         answers(source(start))
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
@@ -312,5 +314,124 @@ class DownloadWaitTest {
         assertEquals(listOf(lower.id), viewing.asked.last().failed())
         viewing.answers(nothing)
         assertEquals("720p não abriu. Continua em 1080p.", viewing.notice())
+    }
+
+    /** An earlier play read the tracks of [file], with none in her language (#4865). */
+    private fun knownToLack(file: File) =
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.setAside.add(file.id, listOf("de"))
+
+    @Test fun onThePhoneAFileKnownToLackHerLanguageIsNotWaitedFor() = lacks(false)
+    @Test fun onTheTvAFileKnownToLackHerLanguageIsNotWaitedFor() = lacks(true)
+
+    private fun lacks(tv: Boolean) {
+        knownToLack(download)
+        // A title of its own: nobody knows its files yet.
+        val viewing = open(tv, film = if (tv) "tt9050702" else "tt9050703")
+        viewing.answers(preparing(download))
+        assertEquals("the next is asked for at once", listOf(emptyList(), listOf(download.id)), viewing.asked.map { it.failed() })
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        viewing.looks(6) { preparing(other) }
+        assertTrue(viewing.says(preparingNote(WaitsOver.STARTS)))
+        assertEquals("one that is waited for is not left for last", listOf(download.id), viewing.asked.last().failed())
+        viewing.answers(source(other))
+        ready()
+        assertEquals(other.url, viewing.player().url)
+    }
+
+    @Test fun aQualityShePicksWaitsForThatFileToo() {
+        knownToLack(download)
+        // A title of its own: nobody knows its files yet, and the first request leaves none out.
+        val viewing = watching(film = "tt9050704")
+        viewing.quality("1080p")
+        viewing.looks(3) { preparing(download) }
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        // Of the pick, only the download that comes after the film.
+        assertEquals(listOf(emptyList<String>()) + List(4) { listOf(other.id) }, viewing.asked.map { it.failed() })
+    }
+
+    /** A shortcut of the TV, on its row over the film (#3954). */
+    private fun LanguageOrderTest.Viewing.preset(name: String): Button {
+        screen().allViews.filterIsInstance<PlayerControls>().single().show()
+        val button = screen().allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription?.toString() == name }
+        assertTrue(button.requestFocus())
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) button.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER))
+        idle()
+        return button
+    }
+
+    @Test fun aVoiceOfTheShortcutsIsWaitedForAndIsTheOnlyOneFromThen() {
+        val viewing = watching(tv = true, start = english, film = "tt9050705")
+        val shortcut = viewing.preset("Alemão")
+        assertTrue("the focus stays on it", shortcut.isFocused)
+        viewing.looks(12) { preparing(download) }
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        assertEquals(english.url, viewing.player().url)
+        viewing.answers(source(download))
+        ready()
+        ready()
+        assertEquals(download.url, viewing.player().url)
+        // As one picked in Voz: no quality brings another language.
+        val before = viewing.asked.size
+        viewing.quality("720p")
+        while (viewing.notice() == "Mudando para 720p…" && viewing.asked.size < before + 9) viewing.answers(nothing)
+        assertEquals("720p não abriu. Continua em 1080p.", viewing.notice())
+        assertEquals(setOf("de"), viewing.asked.drop(before).map { it.optString("requestedAudio") }.toSet())
+    }
+
+    @Test fun overAFilmThatPlaysTheShortcutOfItsVoiceEndsTheWaitAndBackDoesNot() {
+        val viewing = watching(tv = true, start = english, plays = true, film = "tt9050706")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        val controls = viewing.back()
+        assertFalse(controls.shown)
+        assertFalse(viewing.isFinishing)
+        assertEquals(preparingNote(WaitsOver.PLAYING), viewing.notice())
+        assertTrue(viewing.preset("Inglês").isFocused)
+        assertEquals("Continua em inglês.", viewing.notice())
+        val asked = viewing.asked.size
+        idle(60_000)
+        assertEquals(asked, viewing.asked.count { !it.optBoolean("list") })
+        assertEquals(english.url, viewing.player().url)
+    }
+
+    /** Back takes the controls away, and then leaves the player: the wait ends with it. */
+    @Test fun aSecondBackOverAFilmThatPlaysLeavesThePlayerAndEndsTheWait() {
+        val viewing = watching(tv = true, start = english, plays = true, film = "tt9050708")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        assertFalse(viewing.back().shown)
+        assertFalse(viewing.isFinishing)
+        val asked = viewing.asked.size
+        viewing.back(shows = false)
+        assertTrue(viewing.isFinishing)
+        screens.close(viewing)
+        idle(60_000)
+        assertEquals(asked, viewing.asked.size)
+    }
+
+    /** The same with the film paused, whose controls Back does not take away: it leaves the player, and the wait ends. */
+    @Test fun backOverAPausedFilmLeavesThePlayerAndEndsTheWait() {
+        val viewing = watching(tv = true, start = english, film = "tt9050707")
+        viewing.preset("Alemão")
+        viewing.looks(2) { preparing(download) }
+        viewing.answers(preparing(download))
+        assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
+        val asked = viewing.asked.size
+        viewing.back()
+        assertTrue(viewing.isFinishing)
+        screens.close(viewing)
+        idle(60_000)
+        assertEquals(asked, viewing.asked.size)
+    }
+
+    /** Back, with the controls up or, unless it [shows] them, as they are. */
+    private fun LanguageOrderTest.Viewing.back(shows: Boolean = true): PlayerControls {
+        val controls = screen().allViews.filterIsInstance<PlayerControls>().single()
+        if (shows) controls.show()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        idle()
+        return controls
     }
 }

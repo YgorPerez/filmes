@@ -3,7 +3,13 @@
 // phone's side of tv-screen.ts, whose judge and distances it uses; the device
 // side is phone-latency-run.ts.
 
-import { readings } from './phone-latency.ts'
+import {
+  frontGuard,
+  playGuard,
+  profileGuard,
+  readings,
+  wordsGuard,
+} from './phone-latency.ts'
 import {
   judgeScreen,
   tileDistance,
@@ -94,6 +100,10 @@ export type Act =
 export type PhoneStep =
   | { do: Act[]; pause?: number }
   | { shell: string; pause?: number }
+  /** Goes on only with the named profile's tab bar on the screen, or with
+   * these words where the rehearsal found them, or with a play button there
+   * of a film nobody is in the middle of. */
+  | { guard: 'profile' | { words: string } | { play: Point }; pause?: number }
   | {
       kind: string
       do: Act[]
@@ -246,6 +256,8 @@ const AFTER_READS_MS = 300
 const READ_EVERY_MS = 900
 /** What one of the toucher's `exec`s takes on the Redmi, about. */
 const EXEC_MS = 100
+/** What reading the screen once takes there, about. */
+const GUARD_MS = 3000
 
 export const isPoint = (target: Find | Point): target is Point => 'x' in target
 
@@ -256,6 +268,7 @@ export function phoneScreenPlan(
   points: Point[],
   app: string,
   activity?: string,
+  profile?: string,
 ) {
   const { reads } = readings(app, activity)
   const lines = ['clock']
@@ -296,11 +309,23 @@ export function phoneScreenPlan(
     if (!('kind' in step)) {
       lines.push(`mark trial ${index} setup - -`)
       if ('shell' in step) lines.push(`exec ${step.shell}`)
+      if ('guard' in step) {
+        const { guard } = step
+        const { command } =
+          guard === 'profile'
+            ? profileGuard(app, profile)
+            : 'play' in guard
+              ? playGuard(app, guard.play)
+              : wordsGuard(app, guard.words, at(guard))
+        lines.push(`guard ${command}`)
+        if (guard === 'profile') lines.push(`front ${app}`)
+      }
       for (const each of 'do' in step ? step.do : []) {
         act(each)
         lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)
       }
-      if ('shell' in step) lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)
+      if ('do' in step) lines.push(frontGuard(app))
+      else lines.push(`wait ${step.pause ?? SETUP_PAUSE_MS}`)
       return
     }
     const name = Object.keys(step.do[0] ?? {})[0] ?? '-'
@@ -321,7 +346,7 @@ export function phoneScreenPlan(
         lines.push(`wait ${READ_EVERY_MS}`, ...reads)
       lines.push(`wait ${left}`)
     })
-    lines.push(...reads, `wait ${AFTER_READS_MS}`, 'clock')
+    lines.push(...reads, frontGuard(app), `wait ${AFTER_READS_MS}`, 'clock')
   })
   return lines.join('\n') + '\n'
 }
@@ -330,5 +355,7 @@ export function phoneScreenPlan(
 export const planSeconds = (script: string) =>
   script.split('\n').reduce((sum, line) => {
     if (line.startsWith('wait ')) return sum + Number(line.slice(5))
+    if (line.startsWith('guard '))
+      return sum + (line.includes('uiautomator') ? GUARD_MS : EXEC_MS)
     return line.startsWith('exec ') ? sum + EXEC_MS : sum
   }, 0) / 1000

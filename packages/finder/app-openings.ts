@@ -1,3 +1,4 @@
+import { isPageRead } from './app-reads.ts'
 import { isOnline } from './connection.ts'
 import { reportFailure } from './failure-report.ts'
 import { watchOpenings, type OpeningPlace } from './openings.ts'
@@ -34,16 +35,46 @@ export const connectionLost = openings.lost
 export const leaveOpening = openings.leave
 
 /** She asked for a screen, on its way to `path`. Call what it gives with the
- * path of the screen that came, or with none when it failed. */
+ * path of the screen that came, or with none and `answered` false when it
+ * failed. */
 export function screenOpening(path?: string) {
   const key = {}
   let to = path
   openings.page(key, () => routePlace(to ?? here.path))
-  return (came = path) => {
+  return (came = path, answered = true) => {
     to = came
-    openings.done(key)
+    openings.done(key, answered)
   }
 }
+
+type Body = Record<string, unknown>
+
+/** `call`, which asks the server for `action` and gives its JSON, with each
+ * page's read timed (#4867). No header crosses the bridge, so a read with a
+ * body asks for the server's own time, and it comes in the answer. */
+export const timedReads =
+  (call: (action: string, body: string | null) => Promise<string>) =>
+  async (action: string, body?: Body) => {
+    if (!isPageRead(action, body))
+      return JSON.parse(await call(action, body ? JSON.stringify(body) : null))
+    const read = openings.read()
+    const text = await call(
+      action,
+      body ? JSON.stringify({ ...body, serverTime: true }) : null,
+    ).catch((error: unknown) => {
+      read.gone()
+      throw error
+    })
+    const took = read.came()
+    const answer = JSON.parse(text)
+    const server: unknown = answer?.serverMs
+    if (typeof server === 'number') {
+      took(server)
+      // The page is the same whatever its answer took.
+      delete answer.serverMs
+    }
+    return answer
+  }
 
 const place: OpeningPlace = () => routePlace(here.path)
 

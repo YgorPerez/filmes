@@ -104,6 +104,7 @@ export function convertedFile(
   }
   return {
     reader: 'converter',
+    duration: file.duration,
     pictureConverts: !playsCodec('video', file.video),
     tracks: file.audio.map(({ language, codec, channels }, index) => ({
       id: index + 1,

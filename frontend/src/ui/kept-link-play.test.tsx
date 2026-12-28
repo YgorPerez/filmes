@@ -90,6 +90,47 @@ async function watchedUntil(seconds: number, props = film) {
 }
 const never = () => new Promise<Response>(() => {})
 
+it.each([false, true])(
+  'restarts at zero and only saves after a picture (kept link: %s)',
+  async (kept) => {
+    await watchedUntil(620)
+    if (!kept) localStorage.clear()
+    const again = open()
+    await act(() => again.player().restart())
+    expect(again.player().source?.url).toBe('https://link.example/first')
+    const { video } = again
+    await act(async () => {
+      again.player().attach(video)
+      Object.assign(video, { readyState: 4 })
+      again.player().loaded(video)
+      again.player().save(video)
+    })
+    expect(video.currentTime).toBe(0)
+    expect(saved.position).toBe(620000)
+    await act(async () => again.player().recovered())
+    video.currentTime = 12
+    await act(async () => again.player().leave())
+    expect(saved.position).toBe(12000)
+  },
+)
+
+it('closing a restart without a picture leaves Continue at the old place', async () => {
+  await watchedUntil(620)
+  const again = open()
+  await act(() => again.player().restart())
+  await act(async () => {
+    again.player().attach(again.video)
+    Object.assign(again.video, { readyState: 4 })
+    again.player().loaded(again.video)
+    again.player().leave()
+  })
+  expect(again.player().left?.position).toBe(620000)
+  expect(saved.position).toBe(620000)
+  await again.play()
+  await again.show()
+  expect(again.video.currentTime).toBe(620)
+})
+
 it('starts from the link at the place she left, before the server answers', async () => {
   await watchedUntil(620)
   let respond!: (response: Response) => void

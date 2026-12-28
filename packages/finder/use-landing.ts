@@ -26,6 +26,23 @@ export function useBroughtIn() {
   return { ref: node, onLayout }
 }
 
+/** Takes the piece by which the remote comes into a column of the TV
+ * (`tv-columns.tsx`). */
+export const ColumnEntryContext = createContext<
+  ((piece: ViewNode) => void) | null
+>(null)
+
+/** The ref of the piece the remote comes in by, when it is this one. With
+ * none, it is the column's first. */
+export function useColumnEntry(entry: boolean) {
+  const enters = use(ColumnEntryContext)
+  const node = useRef<ViewNode>(null)
+  useEffect(() => {
+    if (entry && node.current) enters?.(node.current)
+  }, [entry, enters])
+  return node
+}
+
 /** A TV page's `fadingEdgeLength`: Android keeps this much of it past the
  * piece the remote reaches, above and below, so none stands cut by the
  * screen's edge (#2709). Only the foot fades: React Native would fade the top

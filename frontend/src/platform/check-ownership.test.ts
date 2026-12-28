@@ -193,10 +193,9 @@ test.each<[string, Pages, number]>([
   ],
   ['repeats a page', () => fullPage('A'), 2],
   [
-    'changes from one reading to the next',
-    (page) =>
-      page % 2 ? fullPage('A') : Response.json([row(page === 2 ? 'B' : 'C')]),
-    4,
+    'changes from each reading to the next',
+    (page) => (page % 2 ? fullPage('A') : Response.json([row(`B${page}`)])),
+    6,
   ],
 ])(
   'the check is skipped when the list %s: nothing is added, chosen or removed',
@@ -394,13 +393,11 @@ test.each(
   async ({ answer, ...way }) => {
     const { rd, second, play, hers } = await byItself(useFixture(), way)
     second(answer)
-    const { advance, fileId } = await play()
-    // In steps the next request has it.
-    expect({ failed: advance?.fileId, fileId }).toEqual(
-      way.body.step
-        ? { failed: idOf('a'), fileId: undefined }
-        : { failed: undefined, fileId: idOf('e') },
-    )
+    expect(await play()).toMatchObject({
+      status: 200,
+      fileId: idOf('e'),
+      failures: { [idOf('a')]: 'file_stalled' },
+    })
     expect(rd.log).not.toContain(ADD)
     expect(hers()).toEqual([])
   },
@@ -416,13 +413,14 @@ test.each(
     ).map(([account, answer]) => ({ ...way, account, answer })),
   ),
 )(
-  'a play by itself adds nothing to an account that $account, and that is said: $how, $services',
+  'a play by itself adds nothing to an account that $account to the list, and what opens all the same plays: $how, $services',
   async ({ answer, ...way }) => {
     const { rd, second, play, hers } = await byItself(useFixture(), way)
     second(answer)
     expect(await play()).toMatchObject({
-      status: 502,
-      error: 'provider_unavailable',
+      status: 200,
+      fileId: idOf('e'),
+      failures: { [idOf('a')]: 'file_stalled' },
     })
     expect(rd.log).not.toContain(ADD)
     expect(hers()).toEqual([])
@@ -439,6 +437,46 @@ test.each(WAYS)(
     expect(reads()).toBe(4)
     expect(rd.log.lastIndexOf(LIST)).toBeLessThan(rd.log.indexOf(ADD))
     expect(hers()).toMatchObject([['T1', { selected: [1] }]])
+  },
+)
+
+/** A long account whose second page is another one `times` readings long. */
+function changes(
+  rd: Pick<Awaited<ReturnType<typeof byItself>>, 'rd'>['rd'],
+  times: number,
+) {
+  let asked = 0
+  // The first one only orders the files, and shows none of these.
+  rd.hooks.set(LIST, () => {
+    const at = asked++
+    const last = Response.json([row(`B${Math.min(at, times * 2 + 2)}`)])
+    return at && at % 2 === 0 ? last : fullPage('A')
+  })
+}
+
+test.each(WAYS)(
+  'a long account that changed as it was read is read once more, and her file is added: $how, $services',
+  async (way) => {
+    const { rd, play, hers } = await byItself(useFixture(), way)
+    changes(rd, 1)
+    expect(await play()).toEqual(PREPARING)
+    expect(rd.log.filter((path) => path === LIST)).toHaveLength(1 + 6)
+    expect(hers()).toMatchObject([['T1', { selected: [1] }]])
+  },
+)
+
+test.each(WAYS)(
+  'while a long account goes on changing nothing is added, and the play goes on to the next file: $how, $services',
+  async (way) => {
+    const { rd, play, hers } = await byItself(useFixture(), way)
+    changes(rd, 100)
+    // English is not in what was read, and would have to be added too.
+    expect(await play()).toMatchObject({
+      error: 'no_source',
+      failures: { [idOf('a')]: 'file_stalled', [idOf('e')]: 'file_stalled' },
+    })
+    expect(rd.log).not.toContain(ADD)
+    expect(hers()).toEqual([])
   },
 )
 
@@ -485,3 +523,50 @@ test('ACCEPTED RISK: somebody adds the same torrent between the list and the add
   expect(asked()).toContain('torrents/delete/HERS')
   expect(rd.torrents.size).toBe(0)
 })
+
+// "O que foi adicionado sai da conta" (#4864), and nothing that was there. The
+// answer comes at the 9 seconds of the search, and the account answers later.
+test.each([
+  { what: 'the entry it made', was: false },
+  { what: 'nothing of an entry that was there', was: true },
+])(
+  'a file that names no language and answers after the search ended takes $what out of the account',
+  async ({ was }) => {
+    const { rd, device, lend } = await debridCasa(
+      useFixture(),
+      [],
+      [['a', { name: 'Filme 1080p', language: 'por', neverReady: true }]],
+      `ownership-late-${String(was)}`,
+    )
+    await lend()
+    const hers = { hash: hashOf('a'), status: 'downloading', selected: [1] }
+    if (was) rd.torrents.set('HERS', { ...hers })
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    const ends: AbortController[] = []
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      if (ms !== 9000) return timeout(ms)
+      ends.push(new AbortController())
+      return ends.at(-1)!.signal
+    })
+    const silent = rd.gate()
+    rd.hooks.set(was ? 'torrents/info/HERS' : ADD, () => {
+      for (const end of ends) end.abort(new DOMException('', 'TimeoutError'))
+      return silent.promise
+    })
+    const answer = await device({
+      ...stepped,
+      play: 'late-' + String(was),
+      requestedAudio: 'pt-BR',
+    })
+    expect(answer.url).toBeUndefined()
+    expect(ends.length).toBeGreaterThan(0)
+    expect(rd.log.some((path) => path.includes('delete'))).toBe(false)
+    silent.release()
+    if (!was) await rd.when(() => rd.log.includes('torrents/delete/T1'))
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+    expect([...rd.torrents]).toEqual(was ? [['HERS', hers]] : [])
+    expect(rd.log.filter((path) => /delete|select/.test(path))).toEqual(
+      was ? [] : ['torrents/delete/T1'],
+    )
+  },
+)

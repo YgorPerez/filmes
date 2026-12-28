@@ -311,6 +311,11 @@ export class Viewing {
     void this._open()
   }
 
+  /** None while another file she picked is tried (#4669). */
+  get brazilianRating() {
+    return this._pending?.picks ? undefined : this._found?.brazilianRating
+  }
+
   private _notice = 0
   view = () =>
     this._notice > Date.now() ? { ...this._view, pick: this._pick } : this._view
@@ -595,7 +600,7 @@ export class Viewing {
       browser: true,
       sources: true,
       ...(this._title.episodeId === undefined
-        ? { title: true }
+        ? { title: true, details: true }
         : { successor: true }),
       audio: code || first,
       fallback: tastes.fallbackAudioLanguage,
