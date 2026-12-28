@@ -38,6 +38,8 @@ const idOf = (letter: string) =>
 const urlOf = (letter: string) => `https://cdn.example/${letter}.mp4`
 const slow = (...letters: string[]) =>
   Object.fromEntries(letters.map((one) => [idOf(one), { slowDirect: true }]))
+const prompt = (...letters: string[]) =>
+  Object.fromEntries(letters.map((one) => [idOf(one), { promptDirect: true }]))
 
 beforeEach(() => {
   forgetKeptLists()
@@ -217,20 +219,50 @@ test('several slow copies stay in their order behind the one not seen yet', asyn
   expect(await order(post, slow('d'))).toBe('abced')
 })
 
-test('only the automatic play of a TV browser heeds a slow open', async () => {
+test('a copy that opened promptly here goes first, then the ones not seen, then the slow ones (#4961)', async () => {
+  const post = await casa(useFixture())
+  services({
+    a: { seeds: 90 },
+    b: { seeds: 80, name: 'Film.2021.1080p.H264.AAC.Dual.German.mp4' },
+    c: { seeds: 70 },
+    d: { seeds: 60 },
+    e: { seeds: 50 },
+  })
+  expect(await order(post, prompt('d'))).toBe('dabce')
+  expect(await order(post, { ...slow('a'), ...prompt('d') })).toBe('dceab')
+  // Equal ones keep the order of the list.
+  expect(await order(post, { ...slow('a'), ...prompt('e', 'd') })).toBe('decab')
+  expect(await order(post, prompt('a', 'c', 'd', 'e'))).toBe('abcde')
+  // One that is not the same to watch gains nothing, and neither does a flag
+  // that is not one, or a file said to be both.
+  expect(await order(post, prompt('b'))).toBe('abcde')
+  expect(await order(post, { [idOf('d')]: { promptDirect: 1 } })).toBe('abcde')
+  const both = { [idOf('d')]: { promptDirect: true, slowDirect: true } }
+  expect(await order(post, both)).toBe('abcde')
+  // A pick by hand gets the file it names, under the numbers of the same list.
+  const manual = { manual: true, from: 4, expectedFile: idOf('b') }
+  const seen = { ...slow('a'), ...prompt('d') }
+  expect(await order(post, seen, manual)).toBe('dceab')
+})
+
+test('only the automatic play of a TV browser heeds how a file opened', async () => {
   const post = await casa(useFixture())
   services({ a: { seeds: 90 }, b: {} })
   const context = (device: string) => ({
     context: { device, network: 'unknown' },
   })
+  const promptly = prompt('b')
   expect(await order(post, slow('a'), { capabilities: TV })).toBe('ba')
+  expect(await order(post, promptly, { capabilities: TV })).toBe('ba')
   for (const other of [
     { browser: undefined, capabilities: { video: ['H.264'] } },
     { capabilities: TV, ...context('phone') },
     { capabilities: TV, ...context('computer') },
     { capabilities: TV, pickedQuality: true },
-  ])
+  ]) {
     expect(await order(post, slow('a'), other)).toBe('ab')
+    expect(await order(post, promptly, other)).toBe('ab')
+  }
 })
 
 test('what the tracks prove counts, and only against a copy that was read too', async () => {
@@ -252,8 +284,9 @@ test('what the tracks prove counts, and only against a copy that was read too', 
   expect(await order(post, slow('a'))).toBe('cab')
 })
 
-/** A player that takes `after` to open each file, unless the file fails. */
-function television(fails: () => string | undefined) {
+/** A player that takes long to open `a` and little to open any other file,
+ * unless the file fails. */
+function television(fails: () => readonly string[] = () => []) {
   const opens: { url: string; at: number }[] = []
   const video = { url: '', playing: false, position: 0 }
   let opening = 0
@@ -264,10 +297,12 @@ function television(fails: () => string | undefined) {
       expect(++opening).toBe(1)
       opens.push({ url, at })
       Object.assign(video, { url, position: at, playing: false })
-      vi.setSystemTime(Date.now() + (url === urlOf('a') ? 9500 : 300))
+      vi.advanceTimersByTime(url === urlOf('a') ? 9500 : 300)
       await Promise.resolve()
       opening--
-      return url === fails() ? 'media_error' : undefined
+      return fails().some((letter) => url === urlOf(letter))
+        ? 'media_error'
+        : undefined
     },
     async play() {
       return (video.playing = true)
@@ -333,14 +368,14 @@ function site(post: Post) {
     },
   }
 }
-const clock = () => vi.useFakeTimers({ toFake: ['Date'] })
+const clock = () => vi.useFakeTimers({ toFake: ['Date', 'performance'] })
 
 test('Cast opens the later copy where the film stopped, and its numbers hold through a failure and a pick', async () => {
   const post = await casa(useFixture())
   const given = services(THREE)
   clock()
   vi.stubGlobal('document', { documentElement: { dataset: {} } })
-  let broken: string | undefined
+  let broken: string[] = []
   const { opens, video, player } = television(() => broken)
   const { asked, answer } = site(post)
   const cast = fakeCast()
@@ -382,7 +417,7 @@ test('Cast opens the later copy where the film stopped, and its numbers hold thr
   await plays('c', 2)
   expect(asked.map(({ observed }) => observed)).toEqual([undefined, slow('a')])
   // The slow file is the next one, under the number the list gave it.
-  broken = urlOf('c')
+  broken = ['c']
   send()
   await plays('a', 4)
   const remote = liveController(link.send)
@@ -390,23 +425,25 @@ test('Cast opens the later copy where the film stopped, and its numbers hold thr
   if (frame?.type !== 'state') throw new Error('nothing plays')
   remote.receive(frame)
   expect(frame).toMatchObject({ source: 2 })
-  broken = undefined
+  broken = []
   remote.command(frame, 'source', 1)
   await plays('c', 5)
+  // Every request of a play says the same, though 'c' failed meanwhile.
+  const seen = { ...slow('a'), ...prompt('c') }
   expect(asked.slice(2).map((body) => body.observed)).toEqual([
-    slow('a'),
-    slow('a'),
-    slow('a'),
+    seen,
+    seen,
+    seen,
   ])
   // One link for each file opened: none was asked for ahead.
   expect(given.join('')).toBe('accac')
 })
 
-test('a TV browser opens the later copy where the film stopped', async () => {
-  const post = await casa(useFixture())
-  const given = services(THREE)
+/** A TV browser in front of the real resolver. `plays`: the film is sent, and
+ * left once the file is on. */
+function browser(post: Post, fails?: () => readonly string[]) {
   clock()
-  const { opens, video, player } = television(() => undefined)
+  const { opens, video, player } = television(fails)
   const { asked, answer } = site(post)
   const machine = receiver(playback.household)
   const stage = new Stage({
@@ -440,9 +477,30 @@ test('a TV browser opens the later copy where the film stopped', async () => {
     )
     stage.key('back')
   }
+  return { plays, opens, asked }
+}
+
+test('a TV browser opens the later copy where the film stopped', async () => {
+  const post = await casa(useFixture())
+  const given = services(THREE)
+  const { plays, opens, asked } = browser(post)
   await plays('a')
   await plays('c')
   expect(opens.map(({ at }) => at)).toEqual([60_000, 60_000])
   expect(asked.map(({ observed }) => observed)).toEqual([undefined, slow('a')])
   expect(given.join('')).toBe('ac')
+})
+
+test('a TV browser goes back to the copy that opened promptly, ahead of one not seen (#4961)', async () => {
+  const post = await casa(useFixture())
+  const given = services({ a: { seeds: 90 }, b: { seeds: 80 }, c: {} })
+  let broken = ['a', 'b']
+  const { plays, opens, asked } = browser(post, () => broken)
+  await plays('c')
+  broken = []
+  await plays('c')
+  expect(asked.at(-1)!.observed).toEqual(prompt('c'))
+  expect(opens.map(({ at }) => at)).toEqual([60_000, 60_000, 60_000, 60_000])
+  // One link for each file opened: none was asked for ahead.
+  expect(given.join('')).toBe('abcc')
 })
