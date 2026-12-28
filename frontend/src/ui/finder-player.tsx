@@ -2700,6 +2700,7 @@ function SwitchNotice({ text }: { text: string | null }) {
   return (
     <div
       role="status"
+      data-notice
       style={style}
       className={place + ' pointer-events-none z-30'}
     >
