@@ -509,6 +509,17 @@ class TorrentPlaybackTest {
         }
     }
 
+    /** #4331: she did not pick this gravação de cinema, so it does not come back by itself. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRecordingThatPlayedByItselfBeforeIsSearchedForAgain() {
+        val file = JSONObject().put("next", 1).put("fileId", "a".repeat(64)).put("camera", true)
+        playedLinkTo(17_000, debrid().put("sourceDetails", JSONArray().put(file)))
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1, phone.asked.size)
+        }
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aRefusalFromTheServerStopsWhatTheDevicePlays() {
         playedTo(17_000)

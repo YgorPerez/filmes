@@ -1977,7 +1977,7 @@ open class ViewingActivity : Activity() {
         val here = prepared?.data?.optString("fileId")
         return playedLinks.entries.lastOrNull { (file, link) ->
             val source = runCatching { parseSource(link.response) }.getOrNull()
-            link.played && source != null && file != here && file !in failedFiles + blockedFiles + preparingFiles &&
+            link.played && source != null && !isRecording(link.response) && file != here && file !in failedFiles + blockedFiles + preparingFiles &&
                 (if (asked == null) link.automatic else playingResolution(source.data, source.next) == asked) &&
                 (wanted == null || !source.lacks(wanted)) &&
                 SAME_PLAY.all { link.body.opt(it)?.toString() == body.opt(it)?.toString() }
@@ -3486,6 +3486,7 @@ open class ViewingActivity : Activity() {
         settledFile = null
         playedShare = null
         failedFiles.clear()
+        listing = null
         takenBack = null
         blockedFiles.clear()
         attemptedLinks = JSONArray()
@@ -3543,22 +3544,25 @@ open class ViewingActivity : Activity() {
         shownFailure = null
         val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
         val status = response?.optInt("status") ?: 0
+        val tried = deviceTried + (response?.optInt("tried") ?: 0)
         val recovery = PlaybackRecovery.resolver(
             error, episode = episode != null, from = from,
-            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1,
+            tried = tried, others = choices.size > 1,
             onlyHers = onlyHers,
         )
         val broken = lastFailed.takeIf { error == "no_source" }
         val asks = response?.optJSONObject("asks")
         val notAired = response?.optJSONObject("notAired")?.takeIf { asks == null && deviceTried == 0 && choices.isEmpty() }
+        val recordings = if (asks == null && notAired == null && error in FILE_FAILURES) recordingsLeft() else emptyList()
         if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
         // Refused on purpose, or a question: nothing broke.
-        else if (asks == null && notAired == null && error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
+        else if (asks == null && notAired == null && (recordings.isEmpty() || tried > 0) && error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
             tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
         else stages.drop()
         stages.failed()
         slowStart.failed()
         if (asks != null && askLanguage(asks)) return
+        if (recordings.isNotEmpty()) return offerRecordings(recordings, tried, retry = { retrySource(from, choice) })
         if (notAired != null) return offerLastAired(notAired) { retrySource(from, choice) }
         if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message)
         loading.message(when (error) {
@@ -3586,6 +3590,33 @@ open class ViewingActivity : Activity() {
         loadingChoice = Pair(leave, ::retrySource)
         loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
         focusAction()
+    }
+
+    /** What the server last said of the title's files, with or without one to play. */
+    private var listing: JSONArray? = null
+
+    /** The gravações de cinema she may pick, once no copy is left to try (#4331). */
+    private fun recordingsLeft(): List<SourceDetail> {
+        val failed = failedFiles + blockedFiles + preparingFiles + laterFiles
+        return recordingsLeft(SourceDetail.list(listing).filter { it.fileId !in failed })
+    }
+
+    /** Only [recordings] are left: none plays by itself, and each has its button. */
+    private fun offerRecordings(recordings: List<SourceDetail>, tried: Int, retry: () -> Unit) {
+        active = 0
+        val message = PlaybackRecovery.resolver("camera_only", episode = episode != null, tried = tried).message
+        loadingChoice = Pair({}, retry)
+        loading.ask(message, recordings.take(MOST_RECORDINGS).map { sourceSummary(it) to { playRecording(it.next) } },
+            PlaybackRecovery.LABELS.getValue("retry"))
+        focusAction()
+        report()
+    }
+
+    private fun playRecording(number: Int) {
+        if (ended || revoked) return
+        loadingChoice = null
+        chose()
+        resolve(titleId, number - 1, manual = true)
     }
 
     /** The Episódio has not aired (#4920): the server says so, and names the last one that did. */
@@ -3694,6 +3725,8 @@ open class ViewingActivity : Activity() {
         val file = data.getString("fileId")
         val before = store.lastFile(chooser, playedTitle(id))
         if (before?.file != file || !language.accepts(data)) return false
+        // One that played by itself before #4331 does not any more.
+        if (!before.picked && isRecording(data)) return false
         if (!before.picked && !answersQuality(data)) return false
         if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
         if (availableCopy(resolverBody(id, 0, null, false, emptySet())) != null) return false
@@ -3923,7 +3956,7 @@ open class ViewingActivity : Activity() {
         // The one she tapped, by its id: her quality and language number the files, and they may have changed since the
         // list on screen (#3653).
         val tapped = if (!manual) null
-            else SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == from + 1 }?.fileId
+            else SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails") ?: listing).find { it.next == from + 1 }?.fileId
         endReplay()
         race?.cancel()
         picking?.let {
@@ -4014,6 +4047,7 @@ open class ViewingActivity : Activity() {
         }
         requestSource(body) { response ->
             if (!current()) return@requestSource
+            response?.optJSONArray("sourceDetails")?.let { listing = it }
             if (response?.opt("local") === localSource) {
                 val file = availableCopy(body)
                 if (file == null) {
@@ -5257,6 +5291,7 @@ open class ViewingActivity : Activity() {
         })
         if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
             .put("failures", failure.failures).put("asks", failure.asks).put("notAired", failure.notAired)
+            .put("cameraOnly", failure.recordings != null).put("sourceDetails", failure.recordings)
         return answer
     }
 
@@ -5691,6 +5726,8 @@ open class ViewingActivity : Activity() {
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
 /** The film that comes back to its place has this long to show its picture before the loading screen comes. */
 private const val SWAP_MS = 1_000L
+/** The gravações de cinema offered at once (#4331): the best, on a screen with room for them. */
+private const val MOST_RECORDINGS = 8
 /** How long the end waits for the site to decide on a withheld episode: `AIRED_WAIT_MS` in `dates.ts` (#4691). */
 private const val AIRED_WAIT_MS = 5_000L
 /** The file ready beside the film has this long to show its picture before the film comes back. */
