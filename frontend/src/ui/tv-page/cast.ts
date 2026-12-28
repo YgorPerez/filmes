@@ -193,7 +193,7 @@ export function castTv({
     await leave()
     const answer = await grant('receber', { body: { code } })
     if (answer?.status !== 200 || !answer.body) {
-      console.warn('Cast: code', answer ? answer.status : 'no answer')
+      console.warn('Cast: code', answer?.status || 'no answer')
       return refuse()
     }
     const casa = forDevice(answer.body as Casa)

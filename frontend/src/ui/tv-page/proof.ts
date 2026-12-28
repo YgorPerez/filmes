@@ -43,6 +43,6 @@ export class Proof {
     const answer = await this._ask('desfecho', { finished: this._kind })
     if (answer?.status === 204) return
     this._told = false
-    console.warn('TV page: kind not told', answer?.status ?? 'no answer')
+    console.warn('TV page: kind not told', answer?.status || 'no answer')
   }
 }

@@ -84,12 +84,21 @@ function castRequests(more: Answers) {
     ...defaults,
     ...more,
   }
-  const request = async (url: unknown, { headers, body }: RequestInit = {}) => {
+  const request = async (
+    url: unknown,
+    { headers, body, signal }: RequestInit = {},
+  ) => {
     expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
     asked.push([action, said])
-    const answer = (await answers[action]?.(said)) ?? 403
+    const stopped = new Promise<never>((_, fail) =>
+      signal?.addEventListener('abort', () =>
+        fail(new DOMException('', 'AbortError')),
+      ),
+    )
+    const answer =
+      (await Promise.race([answers[action]?.(said), stopped])) ?? 403
     if (answer instanceof Response) return answer
     if (typeof answer !== 'number') return Response.json(answer)
     const refusal: Record<number, string> = {
@@ -1712,6 +1721,29 @@ test.each([
     expect(JSON.stringify(on.said)).not.toContain('private')
   },
 )
+
+const LATE =
+  'O Finder demorou demais para responder. Confira a conexão e tente novamente.'
+const never = () => new Promise<never>(() => undefined)
+
+test('a search past its limit says that the Finder took too long, on the TV and the remote (#4671)', async () => {
+  const { failures, remote } = await sentTo(never)
+  await vi.advanceTimersByTimeAsync(89_999)
+  expect(failures()).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(failures().at(-1)).toBe(LATE)
+  expect(remote()).toMatchObject({ film: title.film, why: LATE })
+})
+
+test('a search cancelled before its limit shows no error, then or later (#4671)', async () => {
+  const { link, failures, remote, shows } = await sentTo(never)
+  await vi.advanceTimersByTimeAsync(60_000)
+  link.send({ type: 'key', key: 'back', action: 'down' })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(failures()).toEqual([])
+  expect(remote()).toBeUndefined()
+  expect(shows.at(-1)).toBe('waiting')
+})
 
 test('a pick that meets a gateway page keeps the film, and tells only the status (#4671)', async () => {
   const { on, last, video, of } = chromecast({

@@ -25,7 +25,7 @@ const same = (a: Sample, b?: Sample) =>
   b && a.position === b.position && a.completed === b.completed
 
 function retryable(action: string, status?: number) {
-  console.warn('TV page: ' + action, status ?? 'no answer')
+  console.warn('TV page: ' + action, status || 'no answer')
   return passing(status)
 }
 

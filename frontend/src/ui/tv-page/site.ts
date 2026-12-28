@@ -19,9 +19,9 @@ export type Code = {
   expiresIn: number
   interval: number
 }
-/** Too many asked from this network, no reply, or one that is a failure of the
- * service. */
-export type NoCode = 'busy' | 'offline' | 'service'
+/** Too many asked from this network, no reply, none in time, or one that is a
+ * failure of the service. */
+export type NoCode = 'busy' | 'offline' | 'late' | 'service'
 /** Whoever a title plays as. */
 export type Profile = {
   person: string
@@ -39,7 +39,8 @@ export type Casa = {
 }
 /** `body`: null when the reply had none, or one that is not of the site, as the
  * page a gateway puts in its place. `named`: the reason in its header, which a
- * gateway leaves. Null when no reply came. */
+ * gateway leaves. `status`: 0 when the time for it ran out.
+ * Null when no reply came. */
 export type Answer = {
   status: number
   body: unknown
@@ -100,8 +101,18 @@ function read(said: string): unknown {
   }
 }
 /** Why a reply that is not of use is not. */
-export const failureOf = (answer: Answer) =>
-  answer ? unnamedFailure(answer.status, answer.named) : 'network_error'
+export function failureOf(answer: Answer) {
+  if (!answer) return 'network_error'
+  return answer.status === 0
+    ? 'network_timeout'
+    : unnamedFailure(answer.status, answer.named)
+}
+/** The same for the screens there are before a title. */
+export function troubleOf(error: string): NoCode {
+  if (error === 'network_error') return 'offline'
+  if (error === 'network_timeout') return 'late'
+  return 'service'
+}
 
 type Request = typeof fetch
 const pageFetch: Request = (...asked) => fetch(...asked)
@@ -119,22 +130,26 @@ export function asker(device: string, request: Request = pageFetch) {
       'x-finder-device': device,
     }
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
-    const late = new AbortController()
-    const abort = () => late.abort()
+    const stop = new AbortController()
+    let late = false
+    const abort = () => stop.abort()
     cancel?.signal.addEventListener('abort', abort)
-    const timer = setTimeout(abort, wait)
+    const timer = setTimeout(() => {
+      late = true
+      abort()
+    }, wait)
     try {
       const answer = await request('/api/tv/' + action, {
         method: 'POST',
         credentials: 'same-origin',
         headers,
         body: JSON.stringify(body),
-        signal: late.signal,
+        signal: stop.signal,
         // The last place is said as the TV goes off.
         keepalive: action === 'posicao',
       })
       const said = await answer.text().catch((error: unknown) => {
-        if (answer.ok || late.signal.aborted) throw error
+        if (answer.ok || cancel?.signal.aborted) throw error
         // A refusal that was cut short still has its status.
         return ''
       })
@@ -144,9 +159,9 @@ export function asker(device: string, request: Request = pageFetch) {
         named: answer.headers.get('X-Finder-Error'),
       }
     } catch (error) {
-      // The screen says there is no connection, and it is asked again.
+      // The screen says that no reply came, or none in time.
       console.warn('TV page:', action, (error as Error).name)
-      return null
+      return late ? { status: 0, body: null } : null
     } finally {
       cancel?.signal.removeEventListener('abort', abort)
       clearTimeout(timer)
@@ -177,9 +192,8 @@ export function tvSite(request?: Request) {
     /** A new code to show, or why there is none. */
     async code(): Promise<Code | NoCode> {
       const answer = await ask('codigo')
-      if (!answer) return 'offline'
-      if (answer.status === 200 && answer.body) return answer.body as Code
-      return answer.status === 429 ? 'busy' : 'service'
+      if (answer?.status === 200 && answer.body) return answer.body as Code
+      return answer?.status === 429 ? 'busy' : troubleOf(failureOf(answer))
     },
     /** What became of the code. Once `confirmed`, the browser has the TV's
      * cookie. */

@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 // What the page of a TV draws, hears from its keys and asks of the browser's
 // player (#4025).
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { followKeys } from './keys'
 import { VideoPlayer } from './player'
 import { dressLine, screens } from './screens'
@@ -350,6 +357,37 @@ test('a gateway page is a failure of the service, not a lost connection (#4671)'
   request.mockRejectedValue(new TypeError('offline'))
   expect(await site.casa()).toEqual({ error: 'network_error' })
   expect(await site.code()).toBe('offline')
+})
+
+test('a request past its limit is late, and one whose status came keeps it (#4671)', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  const site = tvSite(
+    (_, init) =>
+      new Promise((_done, fail) =>
+        init!.signal!.addEventListener('abort', () =>
+          fail(new DOMException('', 'AbortError')),
+        ),
+      ),
+  )
+  const asked = Promise.all([site.casa(), site.code()])
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await asked).toEqual([{ error: 'network_timeout' }, 'late'])
+
+  // The page of a gateway that never ends.
+  const cut = tvSite(async (_, init) => {
+    const body = new ReadableStream({
+      start: (stream) =>
+        init!.signal!.addEventListener('abort', () =>
+          stream.error(new DOMException('', 'AbortError')),
+        ),
+    })
+    return new Response(body, { status: 502 })
+  })
+  const refused = cut.casa()
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await refused).toEqual({ error: 'gateway_error' })
 })
 
 const tastes = {
