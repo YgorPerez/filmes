@@ -134,7 +134,9 @@ async function setupReader(count = 1) {
   mockListings(count)
   vi.stubGlobal('offlineCinemaListing', fetch)
   vi.stubEnv('FILMES_GRAVACOES', '../tests/fixture/gravacoes')
-  const reader = vi.fn<() => Promise<typeof chart>>(async () => chart)
+  const reader = vi.fn<
+    (item: { id?: string }, signal: AbortSignal) => Promise<typeof chart>
+  >(async () => chart)
   vi.stubGlobal('offlineCinemark', reader)
   vi.useFakeTimers({ toFake: ['Date'] })
   const { cinemaSchedules, freshSeatMaps: maps } =
@@ -235,4 +237,95 @@ test('a full cache retires the least recently compared showtime', async () => {
   expect(reader).toHaveBeenCalledTimes(65)
   await maps([ids[1]])
   expect(reader).toHaveBeenCalledTimes(66)
+})
+
+test('a busy reader serves checkout before waiting comparisons after a failure', async () => {
+  await site(useFixture())
+  const { maps, ids, reader } = await setupReader(4)
+  const first = Promise.withResolvers<typeof chart>()
+  const second = Promise.withResolvers<typeof chart>()
+  reader.mockImplementationOnce(() => first.promise)
+  reader.mockImplementationOnce(() => second.promise)
+  const batch = maps(ids.slice(0, 2))
+  await vi.advanceTimersByTimeAsync(0)
+  const waiting = maps([ids[2]])
+  await vi.advanceTimersByTimeAsync(0)
+  const purchase = maps([ids[3]], true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reader).toHaveBeenCalledTimes(2)
+  first.reject(new Error())
+  expect(await purchase).toMatchObject([chart])
+  expect(await waiting).toMatchObject([chart])
+  expect(reader.mock.calls.map(([item]) => item.id?.slice(-3))).toEqual([
+    '102',
+    '103',
+    '105',
+    '104',
+  ])
+  second.resolve(chart)
+  expect(await batch).toMatchObject([null, chart])
+})
+
+test('a later comparison can finish a shared read past the first deadline', async () => {
+  await site(useFixture())
+  const { maps, ids, reader } = await setupReader(3)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const shared = Promise.withResolvers<typeof chart>()
+  const abandoned = Promise.withResolvers<typeof chart>()
+  reader.mockImplementationOnce(() => shared.promise)
+  reader.mockImplementationOnce(() => abandoned.promise)
+  const first = maps(ids.slice(0, 2))
+  await vi.advanceTimersByTimeAsync(5000)
+  const next = maps([ids[0]])
+  await vi.advanceTimersByTimeAsync(13000)
+  expect(await first).toEqual([null, null])
+  expect(reader.mock.calls[1][1].aborted).toBe(true)
+  expect(reader.mock.calls[0][1].aborted).toBe(false)
+  shared.resolve(chart)
+  abandoned.resolve(chart)
+  expect(await next).toMatchObject([chart])
+  expect(reader).toHaveBeenCalledTimes(2)
+})
+
+test('the deadline keeps partial maps and retires unstarted comparisons', async () => {
+  await site(useFixture())
+  const { maps, ids, reader } = await setupReader(5)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const slow = Promise.withResolvers<typeof chart>()
+  reader.mockResolvedValueOnce(chart).mockImplementation((_, signal) => {
+    signal.addEventListener('abort', () => slow.resolve(chart))
+    return slow.promise
+  })
+  const batch = maps(ids.slice(0, 3))
+  await vi.advanceTimersByTimeAsync(0)
+  const expired = maps([ids[3]])
+  await vi.advanceTimersByTimeAsync(5000)
+  const waiting = maps([ids[4]])
+  await vi.advanceTimersByTimeAsync(13000)
+  expect(await batch).toMatchObject([chart, null, null])
+  expect(await expired).toEqual([null])
+  expect(await waiting).toMatchObject([chart])
+  expect(reader.mock.calls.map(([item]) => item.id?.slice(-3))).toEqual([
+    '102',
+    '103',
+    '104',
+    '106',
+  ])
+})
+
+test('a comparison backlog stays bounded and leaves room for checkout', async () => {
+  await site(useFixture())
+  const { maps, ids, reader } = await setupReader(65)
+  const slow = Promise.withResolvers<typeof chart>()
+  reader.mockImplementation(() => slow.promise)
+  const batches = Array.from({ length: 32 }, (_, index) =>
+    maps(ids.slice(2 * index, 2 * index + 2)),
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  const checkout = maps([ids[64]], true)
+  await vi.advanceTimersByTimeAsync(0)
+  slow.resolve(chart)
+  expect(await checkout).toMatchObject([chart])
+  expect((await Promise.all(batches)).flat().filter(Boolean)).toHaveLength(63)
+  expect(reader).toHaveBeenCalledTimes(64)
 })
