@@ -275,7 +275,7 @@ void test('the scroll bar at the edge, which fades on its own, is not the page c
     assert.equal(squareDistance(before, after, region), 0, region)
 })
 
-void test('a finger at rest goes on reporting its place, or Android throws the page', () => {
+void test('a finger at rest goes on reporting its place before it lifts', () => {
   const lines = phoneScreenPlan(
     [
       {

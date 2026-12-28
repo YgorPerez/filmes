@@ -27,18 +27,14 @@ const toHome = (app: string): PhoneStep[] => [
 ]
 /** A tab starts over when it is tapped while lit (#3686). */
 const toTab = (name: string): PhoneStep => ({ do: [words(name)], pause: 3500 })
-/** The page moved by a finger that stops before it lifts: no throw, so the
- * runs stop where the rehearsal did. */
+/** What one turn of a mouse's wheel moves a page on the Redmi. */
+const WHEEL_PX = 176
+/** The page moved by a wheel, about `dy` px. It stops in the same place every
+ * time; after a finger, even one held still, the page went on by 0 to 500 px,
+ * and the rehearsed places were off. */
 const scroll = (dy: number): PhoneStep => ({
-  do: [
-    {
-      drag: { x: 540, y: dy < 0 ? 1900 : 700 },
-      by: [0, dy],
-      ms: 400,
-      rest: true,
-    },
-  ],
-  pause: 1200,
+  shell: `for i in $(seq ${Math.round(Math.abs(dy) / WHEEL_PX)}); do input mouse scroll 540 1500 --axis VSCROLL,${dy < 0 ? -1 : 1}; done`,
+  pause: 1500,
 })
 const memory = (app: string): PhoneStep => ({
   shell: `dumpsys meminfo ${app} | grep -E "TOTAL PSS|Native Heap:|Graphics:"`,
@@ -277,6 +273,9 @@ export const PHONE_ROUTES: Record<string, Route> = {
           ...motion,
         } as PhoneStep,
       ]),
+      // From the top again, to a depth the rehearsal knows.
+      toTab('Explorar'),
+      scroll(-2640),
       ...times(4, () => openCard('open-title')),
       ...times(5, () => [
         {

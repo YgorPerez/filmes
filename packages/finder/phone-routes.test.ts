@@ -69,3 +69,10 @@ void test('no tap on Início lands on Continuar assistindo, whose cards play at 
       JSON.stringify(target),
     )
 })
+
+void test('a page is moved to a rehearsed place by a wheel, never by a finger', () => {
+  for (const [flow, { steps }] of Object.entries(PHONE_ROUTES))
+    for (const step of steps('app'))
+      if (!('kind' in step) && 'do' in step)
+        assert.ok(!step.do.some((act) => 'drag' in act), flow)
+})

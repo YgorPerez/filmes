@@ -286,8 +286,7 @@ export function phoneScreenPlan(
         `wait ${MOVE_MS}`,
         `move ${Math.round(x + (dx * move) / count)} ${Math.round(y + (dy * move) / count)}`,
       )
-    // A held finger sends nothing by itself, and one late event left the page
-    // its speed: 500 px more on the Redmi.
+    // A held finger goes on reporting its place, as a real one does.
     for (let held = 0; each.rest && held < REST_MS; held += MOVE_MS)
       lines.push(`wait ${MOVE_MS}`, `move ${end}`)
     lines.push(`up ${end}`)
