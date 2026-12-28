@@ -300,6 +300,7 @@ export const AdjacentSeats: Story = {
 }
 
 const exampleMap = {
+  remainingMs: 30_000,
   checkedAt: '20/11/2026 às 11:35',
   screenCenter: 0,
   screenWidth: 4,
@@ -493,10 +494,11 @@ export const CompareShowtimes: Story = {
         ),
       },
     ],
-    refresh: async (ids) =>
+    refresh: async ({ ids }) =>
       ids.map((key) => {
         const id = listingKey(key)
-        if (id === 'mooca:1' || id === 'mooca:3') return null
+        if (id === 'mooca:1' || id === 'mooca:3')
+          return { temporary: true as const, remainingMs: 5000 }
         if (id === 'mooca:4')
           return { ...exampleMap, incomplete: true, rows: [[null]] }
         return {

@@ -1,26 +1,39 @@
-import type { SeatMap } from '@filmes/finder/cinema-schedules'
 import { seatBatchSize } from '#/content/seat-checks'
+
+export type Deadline = { signal: AbortSignal; expired: () => boolean }
 
 // One shared deadline includes resolving the schedules and every map.
 // Keep each result in the order requested, even if a slower read times out.
-export async function compareSeatMaps(
+export async function compareSeatMaps<T>(
   ids: string[],
-  read: (id: string, signal: AbortSignal) => Promise<SeatMap | null>,
+  read: (id: string, deadline: Deadline) => Promise<T | null>,
 ) {
   const selected = [...new Set(ids)].slice(0, seatBatchSize)
-  const results = selected.map<SeatMap | null>(() => null)
+  const results = selected.map<T | null>(() => null)
   const queue = selected.entries()
   const { resolve, promise } = Promise.withResolvers<void>()
   const controller = new AbortController()
-  const timer = setTimeout(() => {
+  const timeout = 18_000
+  const end = Date.now() + timeout
+  function expire() {
+    if (controller.signal.aborted) return
     console.warn('Cinema comparison timed out')
     controller.abort()
     resolve()
-  }, 18000)
+  }
+  const timer = setTimeout(expire, timeout)
+  const deadline = {
+    signal: controller.signal,
+    expired() {
+      if (Date.now() >= end) expire()
+      return controller.signal.aborted
+    },
+  }
   async function worker() {
     for (const [index, id] of queue) {
-      const map = await read(id, controller.signal)
-      if (controller.signal.aborted) return
+      if (deadline.expired()) return
+      const map = await read(id, deadline)
+      if (deadline.expired()) return
       results[index] = map
     }
   }
