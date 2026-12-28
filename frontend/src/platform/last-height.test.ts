@@ -260,6 +260,34 @@ test('no entry is read when it cannot change the choice, and three at most when 
   expect(reads(many.log)).toBeLessThanOrEqual(4)
 })
 
+test('hers held at both heights: only the entry of the last one is read', async () => {
+  const { log, asks } = await casa(
+    useFixture(),
+    { ...seasons, c: pt(480, inAccount) },
+    ['real-debrid'],
+  )
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('c'))
+  expect(log).toContain('torrents/info/KEPTc')
+  expect(log).not.toContain('torrents/info/KEPTb')
+})
+
+test('three entries with another episode at the last height: hers plays from the one that has it, and nothing is added', async () => {
+  const { held, hasAnother, asks } = await casa(
+    useFixture(),
+    {
+      ...seasons,
+      c: pt(480, inAccount),
+      d: pt(480, inAccount),
+      e: pt(480, inAccount),
+    },
+    ['real-debrid'],
+  )
+  for (const letter of ['c', 'd', 'e']) hasAnother(letter)
+  const before = held()
+  expect(await asks({ ...EPISODE, ...afterEnglish })).toMatchObject(plays('b'))
+  expect(held()).toEqual(before)
+})
+
 test('an entry that nobody tells of in time is taken for what the list says, and the play goes on', async () => {
   const { hooks, gate, asks } = await casa(
     useFixture(),

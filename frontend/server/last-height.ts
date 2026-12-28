@@ -50,11 +50,15 @@ export function atLastHeight<
   const isReady = (file: T) => hers(file) && !file.toFetch
   // Nothing is added to an account for these.
   const isSure = (file: T) => isReady(file) && (holds(file) || isDirect(file))
-  const best = [isSure, isReady].find((is) => files.some(is)) ?? hers
-  return there.some(best) ? there : files
+  // The last height first: with hers there, no other entry is read.
+  for (const is of [isSure, isReady, hers]) {
+    if (there.some(is)) return there
+    if (files.some(is)) return files
+  }
+  return there
 }
 
-/** The most entries that one play reads for its last height. */
+/** The most entries read for one choice by the last height. */
 const MOST_READ = 3
 /** The time for all of them. After it the list of the account is believed. */
 const READ_MS = 1500
