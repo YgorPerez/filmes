@@ -12,11 +12,13 @@ await call('termos-reproducao', t, { ...who, version: 1 })
 const heightOf = (r, id) => r.sourceDetails?.find((d) => d.fileId === id)?.resolution
 const play = crypto.randomUUID(), began = Date.now(), failedFiles = []
 let from = 0, links = [], preparing = false, last, waits = false
+const ask = (more) => call('resolver', t, { ...who, attendees: ['bruno'], chooser: 'bruno', film, play, from, links, failedFiles, blocked: [], step: true, waits: true, pressed: true, details: true, sources: true, torrents: true, check: true, pickedQuality: false, audio: 'pt-BR', capabilities: { video: ['H.264'], audio: [] }, context: { client: 'app', device: 'phone' }, ...more })
+const tell = () => console.log(`  ${((Date.now() - began) / 1000).toFixed(1)} s  ${last.s} ${last.url ? `plays ${heightOf(last, last.fileId)}p` : `${last.advance?.reason ?? last.error}, ${last.advance?.remaining} left`}`)
 // As the players: they wait only once nothing is left to come, and else go on to the next file.
 for (let i = 0; i < 12; i++) {
-  last = await call('resolver', t, { ...who, attendees: ['bruno'], chooser: 'bruno', film, play, from, links, failedFiles, blocked: [], step: true, waits: true, pressed: true, details: true, sources: true, torrents: true, check: true, pickedQuality: false, audio: 'pt-BR', capabilities: { video: ['H.264'], audio: [] }, context: { client: 'app', device: 'phone' }, ...(preparing && failedFiles.length === 1 && { preparingOnly: true }) })
+  last = await ask(preparing && failedFiles.length === 1 && { preparingOnly: true })
+  tell()
   const { advance } = last
-  console.log(`  ${((Date.now() - began) / 1000).toFixed(1)} s  ${last.s} ${last.url ? `plays ${heightOf(last, last.fileId)}p` : `${advance?.reason ?? last.error}, ${advance?.remaining} left`}`)
   if (last.url || !advance?.fileId) break
   if (advance.reason === 'preparing' && advance.remaining === 0) { waits = true; break }
   failedFiles.push(advance.fileId); preparing ||= advance.reason === 'preparing'
@@ -25,5 +27,14 @@ for (let i = 0; i < 12; i++) {
 }
 check('the server has the second addon', told.second !== undefined)
 check('the Portuguese 1080p is waited for', waits && heightOf(last, last.advance.fileId) === 1080)
+// Then a look every 10 s, for the same file.
+const waited = last.advance?.fileId
+for (let look = 0; waits && look < 3; look++) {
+  await new Promise((done) => setTimeout(done, 10_000))
+  last = await ask({ pressed: waited })
+  tell()
+  waits = !last.url && last.advance?.reason === 'preparing' && last.advance.fileId === waited && last.advance.remaining === 0
+}
+check('and goes on being waited for, look after look', waits)
 check('English does not start', !last.url, last.url ? `${heightOf(last, last.fileId)}p after ${((Date.now() - began) / 1000).toFixed(1)} s` : '')
 process.exit(bad)
