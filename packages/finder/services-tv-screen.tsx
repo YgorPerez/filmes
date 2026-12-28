@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { AppState, BackHandler, View } from 'react-native'
+import { AppState, View } from 'react-native'
 import { Choice } from './access'
 import { ApprovalQr, type Approval } from './approval-qr'
 import { Image } from './image'
@@ -27,6 +27,7 @@ import {
   type TvServiceView,
 } from './service-connections'
 import { Text } from './ui/text'
+import { usePageBack } from './use-page-back'
 
 const WORDS = APP.tv
 
@@ -122,12 +123,8 @@ export function ServicesTvScreen({
       setStage({ at: 'phone' })
     }
   }
-  const pressed = useEffectEvent(up)
+  usePageBack(approved, up)
   useEffect(() => {
-    const press = BackHandler.addEventListener('hardwareBackPress', () => {
-      pressed()
-      return true
-    })
     // Another app over it: whoever takes the remote next is not her.
     const state = AppState.addEventListener('change', (now) => {
       if (now === 'background') {
@@ -135,10 +132,7 @@ export function ServicesTvScreen({
         setStage({ at: 'phone' })
       }
     })
-    return () => {
-      press.remove()
-      state.remove()
-    }
+    return () => state.remove()
   }, [])
 
   // Without a Casa no stage past the first one opens.

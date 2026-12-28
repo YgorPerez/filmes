@@ -663,6 +663,7 @@ async function aboutOf(
       originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
+      services: page.viewer?.services,
       otherVideos: page.otherVideos,
       animeScores: scoresOf(page),
       watchOrder: await watchOrderOf(page, allowed),

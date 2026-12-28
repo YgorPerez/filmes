@@ -1614,6 +1614,28 @@ test('Sobre names a partial score beside the series IMDb score on every client',
   })
 })
 
+test('a title a connected service brought has its page there, for her alone (#4231)', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(
+    filmPage({ id: FICHA_COMPLETA, viewer: 'bruno' }),
+  )
+  if (page.exitCode !== 0) throw new Error('no page')
+  const { viewer } = page.output
+  const services = [
+    { name: 'Simkl', page: 'https://simkl.com/movies/702/cidade-de-papel' },
+  ]
+  const read = async (more: object) =>
+    (
+      await titlePageOf(
+        engine,
+        { ...page.output, ...more },
+        { friends: false, log: () => {} },
+      )
+    ).about.services
+  expect(await read({ viewer: { ...viewer, services } })).toEqual(services)
+  expect(await read({ viewer: undefined })).toBeUndefined()
+})
+
 test('the first three title links give Simkl the empty place when a preferred service is missing', async () => {
   const { engine } = await pairedDevice(useFixture())
   const page = await engine.run(filmPage({ id: FICHA_COMPLETA }))
