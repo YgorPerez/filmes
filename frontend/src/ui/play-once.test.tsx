@@ -10,6 +10,8 @@ import {
 } from '@tanstack/react-router'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { type ComponentProps, type ReactNode, useState } from 'react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import './finder-player'
 import { FilmWatch } from './film-head'
@@ -28,17 +30,24 @@ type CasaItem = ComponentProps<typeof CasaPlayer>['item']
 
 /** The titles a play asked a source for, a series' for its episode. */
 let plays: string[]
+/** What each of them said of her press. */
+let presses: unknown[]
 
 beforeEach(() => {
   plays = []
+  presses = []
   localStorage.clear()
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const body = JSON.parse((init?.body as string | undefined) ?? '{}') as {
       film: string
       list?: boolean
+      pressed?: true
     }
     // The list the page looks for by itself (#3241) is no play.
-    if (url.endsWith('resolver') && !body.list) plays.push(body.film)
+    if (url.endsWith('resolver') && !body.list) {
+      plays.push(body.film)
+      presses.push(body.pressed)
+    }
     return url.endsWith('resolver')
       ? new Promise<Response>(() => {})
       : Response.json({ position: 0, revisions: [1] })
@@ -57,17 +66,23 @@ function open(address: string) {
   window.history.pushState({ __TSR_key: ENTRY, __TSR_index: 1 }, '', address)
 }
 
-/** Draws the page at the address, and what is there once it settled. */
-async function visit(page: ReactNode) {
+function around(page: ReactNode) {
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createBrowserHistory(),
   })
-  const drawn = render(
+  const app = (
     <QueryClientProvider client={new QueryClient()}>
       <RouterContextProvider router={router}>{page}</RouterContextProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  return { router, app }
+}
+
+/** Draws the page at the address, and what is there once it settled. */
+async function visit(page: ReactNode) {
+  const { router, app } = around(page)
+  const drawn = render(app)
   await act(async () => {})
   return {
     router,
@@ -103,6 +118,28 @@ test('a film from Continuar assistindo starts once, and again at the next tap', 
   open(`/filme/${film.id}#continuar`)
   await visit(page)
   await waitFor(() => expect(plays).toHaveLength(2))
+})
+
+// The document is on the screen before React takes it (#4951). Its press on
+// "Assistir" is what lets a file be downloaded for her (#4669).
+test('Assistir pressed before the page hydrates starts one play, as her press', async () => {
+  open(`/filme/${film.id}`)
+  const { router, app } = around(<FilmWatch page={film} paged />)
+  const place = document.body.appendChild(document.createElement('div'))
+  place.innerHTML = renderToString(app)
+  const button = screen.getByRole('button', { name: 'Assistir filme' })
+  // Nobody listens yet, and no script keeps this press for later.
+  button.click()
+  const root = hydrateRoot(place, app)
+  // React listens, and has not taken the button.
+  expect(Object.keys(button)).toEqual([])
+  button.click()
+  await act(async () => {})
+  await waitFor(() => expect(plays).toEqual([film.id]))
+  expect(presses).toEqual([true])
+  await act(async () => root.unmount())
+  place.remove()
+  router.history.destroy()
 })
 
 const show = playable(SHOW_PAGE)

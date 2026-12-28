@@ -70,10 +70,10 @@ class DownloadWaitTest {
         PlayerEvents.held = null
     }
 
-    private fun open(tv: Boolean = false): LanguageOrderTest.Viewing {
+    private fun open(tv: Boolean = false, film: String = "tt9050701"): LanguageOrderTest.Viewing {
         if (tv) InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
+        return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"$film",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
@@ -323,7 +323,8 @@ class DownloadWaitTest {
 
     private fun lacks(tv: Boolean) {
         knownToLack(download)
-        val viewing = open(tv)
+        // A title of its own: nobody knows its files yet.
+        val viewing = open(tv, film = if (tv) "tt9050702" else "tt9050703")
         viewing.answers(preparing(download))
         assertEquals("the next is asked for at once", listOf(emptyList(), listOf(download.id)), viewing.asked.map { it.failed() })
         assertEquals("de", viewing.asked.last().getString("requestedAudio"))
@@ -338,9 +339,10 @@ class DownloadWaitTest {
     @Test fun aQualityShePicksWaitsForThatFileToo() {
         knownToLack(download)
         val viewing = watching()
+        val before = viewing.asked.size
         viewing.quality("1080p")
         viewing.looks(3) { preparing(download) }
         assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
-        assertFalse(viewing.asked.any { download.id in it.failed() })
+        assertFalse(viewing.asked.drop(before).any { download.id in it.failed() })
     }
 }

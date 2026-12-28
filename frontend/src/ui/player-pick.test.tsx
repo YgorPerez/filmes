@@ -1543,6 +1543,20 @@ it('a quality that finds only a worse file says it was not better', async () => 
   expect(await endings()).toEqual(['not_better'])
 })
 
+it('a quality that passed a worse file by, and found nothing else, says it was not better', async () => {
+  const { quality, said } = await playing()
+  files = [file(6, 'f', 480), file(2, 'b', 1080)]
+  refused = new Set([id('b')])
+  lists = true
+  asked = []
+  await quality(1080)
+  const without = asked.map(({ failedFiles }) => failedFiles.includes(id('f')))
+  expect(without.shift()).toBe(false)
+  expect(new Set(without)).toEqual(new Set([true]))
+  expect(said()?.changing).toBe(false)
+  expect(await endings()).toEqual(['not_better'])
+})
+
 it('a source whose number is another file now says it left the list', async () => {
   const { source } = await playing()
   files = [files[0], file(2, 'x', 1080)]

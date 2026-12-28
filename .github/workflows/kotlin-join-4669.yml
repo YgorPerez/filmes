@@ -14,9 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [suite, reverted]
+        what: [suite, reverted, cause]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -42,6 +44,17 @@ jobs:
               s=s.replace(a,b)
           open(f,'w').write(s)
           P
+      # The tests as they were when they went red: the two of the wait alone, each in a process of its own, with the product
+      # as it is; the two of the ending with one line of the product changed, so that a pick ends on the first worse file.
+      - if: matrix.what == 'cause'
+        run: |
+          git checkout f17b6858fb9d9eedae97c338ba01e999aa3b7ccd -- packages/finder/modules/finder-device/android/src/test/java
+          python3 - <<'P'
+          f='packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/ViewingActivity.kt'
+          s=open(f).read(); a='if (raceable(source.data, null).none { replacesFilm(it) }) return'
+          assert s.count(a)==1
+          open(f,'w').write(s.replace(a,'if (System.getenv("ENDS_AT_ONCE") != null || raceable(source.data, null).none { replacesFilm(it) }) return'))
+          P
       - run: pnpm run prebuild
         working-directory: packages/finder
       - working-directory: packages/finder/android
@@ -50,7 +63,20 @@ jobs:
             -Dorg.gradle.caching=true
             -Dorg.gradle.internal.repository.max.retries=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
-        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun ${{ matrix.what == 'suite' && '--init-script ../kotlin-forks.gradle' || '--tests *DownloadWaitTest* --tests *PickOverTheFilmTest*' }}
+        run: |
+          T='./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun'
+          if [ '${{ matrix.what }}' = suite ]; then $T --init-script ../kotlin-forks.gradle
+          elif [ '${{ matrix.what }}' = reverted ]; then $T --tests '*DownloadWaitTest*' --tests '*PickOverTheFilmTest*'
+          else
+            alone() { if "$@" > one.log 2>&1; then echo "ALONE green"; else echo "ALONE red"; grep -a "FAILED\|Error\|Failure" one.log | head -5; fi; }
+            for t in aQualityShePicksWaitsForThatFileToo onThePhoneAFileKnownToLackHerLanguageIsNotWaitedFor; do echo "ALONE $t"; alone $T --tests "*DownloadWaitTest.$t"; done
+            for t in aQualityThatOnlyFindsAWorseFileSaysSo aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame; do
+              echo "ALONE $t, product as it is"; alone $T --tests "*PickOverTheFilmTest.$t"
+              ./gradlew --stop > /dev/null; export ENDS_AT_ONCE=1
+              echo "ALONE $t, ends at once"; alone $T --tests "*PickOverTheFilmTest.$t"
+              ./gradlew --stop > /dev/null; unset ENDS_AT_ONCE
+            done
+          fi
       - if: always()
         run: |
           python3 - <<'P'
