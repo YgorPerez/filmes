@@ -102,6 +102,8 @@ export type Profile = {
   child?: { age: number; maxRating: string }
   playbackProfile: PlaybackPreferences
 }
+/** The title behind a face of the TV's "Quem vai assistir?" (#3971). */
+export type TitleBehind = { title: string; backdrop: string }
 /** What the Finder keeps a group to: the youngest child's badge among
  * `viewers`, or null with no child. */
 export function childRating(viewers: readonly Pick<Profile, 'child'>[]) {
@@ -385,6 +387,7 @@ type Request = (
     | 'episodios'
     | 'buscar'
     | 'perfis'
+    | 'perfil-fundo'
     | 'ultimo'
     | 'prateleiras'
     | 'amigos'
@@ -821,6 +824,14 @@ export function finderClient(request: Request) {
     async unlockDownloads(this: void, person: string, pin: string) {
       await request('downloads', { person, pin })
     },
+    /** The title behind `person`'s face, asked also before the PIN: null when
+     * she has none (#3971). */
+    async titleBehind(this: void, person: string): Promise<TitleBehind | null> {
+      const { title, backdrop } = (await request('perfil-fundo', {
+        person,
+      })) as Partial<TitleBehind>
+      return title && backdrop ? { title, backdrop } : null
+    },
     /** This device's choice, for the next time it opens the picker. */
     async remember(
       this: void,
@@ -1194,12 +1205,14 @@ export function finderClient(request: Request) {
       field: string,
       query: string,
       filters?: Filters,
+      attendees?: string[],
     ) {
       const { options } = (await request('explorar', {
         person,
         field,
         query,
         ...(filters && { filters }),
+        ...(attendees && { attendees }),
       })) as { options: Option[] }
       return options
     },
@@ -1631,9 +1644,12 @@ export function phoneAction(
   const position = unfinished
     ? unfinished.find((item) => item.id === film)?.position
     : local?.position
-  if (!position) return 'Assistir neste celular'
+  if (!position) return { label: 'Assistir neste celular', stopped: false }
   const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
-  return 'Continuar de ' + clockText(position) + quality
+  return {
+    label: 'Continuar de ' + clockText(position) + quality,
+    stopped: true,
+  }
 }
 
 /** Where a download goes on from, in ms, 0 from the start: what this device

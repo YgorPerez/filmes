@@ -80,6 +80,7 @@ export function OwnTitleList({
       <BlockList
         ref={stand}
         start={start}
+        light
         blocks={blocks}
         roomOf={roomOf}
         draw={({ items: [row] }) => (

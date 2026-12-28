@@ -4,7 +4,7 @@
 
 import { youtubeId } from './youtube.ts'
 import type { ShelfData } from './client.ts'
-import type { HomeCard } from './home-place.ts'
+import type { HomeCard, HomePlace } from './home-place.ts'
 import type { Film } from './screens.tsx'
 import { heroAction } from './title-facts.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
@@ -343,6 +343,28 @@ export function openingTitle<F extends { id: string }>(
   const id = row?.key === at?.row ? at?.id : undefined
   const film = row && restoreCard(row.films, id, at?.index)
   return row && film && { film, row: row.key }
+}
+
+/** Tonight's session takes the remote until she has been on a card. */
+export function homeLanding<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  place: HomePlace,
+  lastCard: HomeCard | undefined,
+  takesFocus: boolean,
+  session: boolean,
+) {
+  const first = session && !lastCard ? undefined : openingTitle(rows, lastCard)
+  const focusOn = takesFocus ? first : undefined
+  // Android can start a slide to the replacement's old top as it removes
+  // the focused card (#5022). As on entry (#3963), let the shelf position
+  // itself after layout. The next arrow scrolls normally.
+  const replaced = lastCard && !shownCard(rows, lastCard)
+  return {
+    first,
+    focusOn,
+    scrollsChildToFocus: () =>
+      !focusOn || (place.landed() && (!replaced || place.last() !== lastCard)),
+  }
 }
 
 /** Which card of the TV's rows is open (#3955): the one she is on, or what the

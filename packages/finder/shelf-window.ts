@@ -37,7 +37,8 @@ export function cardsNear(
     step,
     count,
     held = -1,
-  }: Shelf & { offset: number; held?: number },
+    restoring = false,
+  }: Shelf & { offset: number; held?: number; restoring?: boolean },
   was?: Cards,
   room = ROOM,
 ): Cards {
@@ -53,7 +54,9 @@ export function cardsNear(
   const needed = within(room.left)
   if (was && was.from <= needed.from && was.to >= needed.to && was.to <= count)
     return was
-  return within(room.spare)
+  // Back mounts just enough for the first layout to keep both arrow targets.
+  // The first scroll to another card gets the usual spare room (#4828).
+  return restoring ? needed : within(room.spare)
 }
 
 /** A row this long is drawn whole while the TV's remote rests on it: an arrow
