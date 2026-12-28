@@ -150,7 +150,7 @@ async function torbox(url: URL, init?: RequestInit) {
     }
     case 'usenet/createusenetdownload': {
       const form = init!.body as FormData
-      const { id } = rowOf(hashOf(String(form.get('link'))))
+      const { id } = rowOf(hashOf(form.get('link') as string))
       return answer({ usenetdownload_id: id })
     }
     case 'usenet/mylist':
