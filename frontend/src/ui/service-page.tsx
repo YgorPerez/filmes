@@ -207,8 +207,8 @@ function Connected({
   view: ServiceView
   way: 'both' | 'write'
 }) {
-  const { service, titles, own, syncing, syncedAt, failed, waitUntil } = view
-  const { endsAt, stopped, undo } = view
+  const { service, titles, own, syncing, syncedAt, failed } = view
+  const { waitUntil, slow, endsAt, stopped, undo } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
@@ -230,7 +230,9 @@ function Connected({
         <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
       )}
       {waitUntil !== null && (
-        <PlainNotice>{COPY.wait(name, at(waitUntil))}</PlainNotice>
+        <PlainNotice>
+          {(slow ? COPY.slow : COPY.wait)(name, at(waitUntil))}
+        </PlainNotice>
       )}
       {failed && waitUntil === null && !syncing && !still && (
         <Alert>{COPY.failed(name)}</Alert>
@@ -238,7 +240,7 @@ function Connected({
       {waitUntil === null && !syncing && !still && (
         <Post action={SERVICES_SYNC} label={COPY.now[way]} service={service} />
       )}
-      {undo && <Undo service={service} undo={undo} />}
+      {undo && <Undo service={service} undo={undo} waitUntil={waitUntil} />}
     </>
   )
 }
@@ -291,13 +293,22 @@ function Stopped({
 function Undo({
   service,
   undo: { until, changes, checks, running },
+  waitUntil,
 }: {
   service: ServiceId
   undo: NonNullable<ServiceView['undo']>
+  waitUntil: number | null
 }) {
   const { undo } = COPY
   const name = SERVICE_NAMES[service]
-  if (running) return <PlainNotice>{undo.running(name)}</PlainNotice>
+  if (running)
+    return (
+      <PlainNotice>
+        {waitUntil === null
+          ? undo.running(name)
+          : undo.waits(name, at(waitUntil))}
+      </PlainNotice>
+    )
   if (changes === 0) return null
   return (
     <div className="flex flex-col items-start gap-2">

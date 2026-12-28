@@ -41,8 +41,10 @@ export interface ServiceView {
   /** The last whole sync, in milliseconds; null before the first one. */
   readonly syncedAt: number | null
   readonly failed: boolean
-  /** The service takes no more of her requests until then. */
+  /** Nothing is asked of the service until then: it takes no more of her
+   * requests, or its reading did not end in time (`slow`). */
   readonly waitUntil: number | null
+  readonly slow: boolean
   /** When she has to connect again, where the access cannot be renewed. */
   readonly endsAt: number | null
   /** Too much of her list there is gone at once: it waits for her. */
@@ -87,8 +89,8 @@ export const isServiceError = (value: unknown): value is ServiceError =>
   (SERVICE_ERRORS as readonly unknown[]).includes(value)
 
 /** Whether something of it goes on now, and the screen looks again. */
-export const isBusy = ({ connected, syncing, undo }: ServiceView) =>
-  connected && (syncing || undo?.running === true)
+export const isBusy = ({ connected, syncing, undo, waitUntil }: ServiceView) =>
+  connected && (syncing || (undo?.running === true && waitUntil === null))
 
 const WHEN =
   'ao conectar, quando você abre o Finder ou uma Sessão (no máximo a cada 15 minutos), quando algo seu muda no Finder e quando você pedir aqui'
@@ -113,6 +115,7 @@ export const CONSENTS = {
         title: 'O Finder lê do seu Trakt',
         items: [
           'o histórico, as notas e a lista para ver, de filmes e séries, e as séries que você largou',
+          'uma série que você só escondeu do progresso no Trakt pode entrar aqui como Larguei',
           WHEN,
         ],
       },
@@ -217,6 +220,9 @@ export const SERVICES_WORDS = {
     `A última sincronização com o ${name} não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.`,
   wait: (name: string, at: string) =>
     `O Finder deu um tempo nos pedidos ao seu ${name} e volta a sincronizar depois de ${at}.`,
+  /** The reading passed the time the Finder gives it. */
+  slow: (name: string, at: string) =>
+    `A última leitura do seu ${name} não terminou em 4 minutos, e o Finder parou. Enquanto ela não terminar, nada entra nem sai. Ele tenta de novo depois de ${at}. Com uma lista muito grande, isso pode se repetir.`,
   endsAt: (name: string, at: string) =>
     `O ${name} pede uma nova autorização em ${at}. Até lá, nada muda.`,
   disconnect: (name: string) => `Desconectar o ${name}`,
@@ -251,6 +257,9 @@ export const SERVICES_WORDS = {
       `${plural(changes, 'mudança feita', 'mudanças feitas')} pelo Finder no seu ${name} ainda ${changes === 1 ? 'pode ser desfeita' : 'podem ser desfeitas'}, até ${until}.`,
     running: (name: string) =>
       `Desfazendo o que o Finder enviou ao ${name}. Pode levar alguns minutos, ou até uma hora se o ${name} demorar a mostrar o que mudou lá. Você pode sair desta página.`,
+    /** Nothing goes there before then, and the undo neither. */
+    waits: (name: string, at: string) =>
+      `Falta desfazer o que o Finder enviou ao ${name}. Isso só continua depois de ${at}. Você pode sair desta página.`,
     button: 'Desfazer o envio',
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,

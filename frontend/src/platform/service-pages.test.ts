@@ -101,6 +101,23 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
     await withRequestScope(() => appImportsPage('vera', owner)),
   ).toMatchObject({ services: [{ service: 'simkl', connected: true }] })
 
+  // A reading that never ends in time is not a limit of the service.
+  for (const [failure, slow] of [
+    ['timed out', true],
+    ['HTTP 429', false],
+  ] as const) {
+    using auth = new DatabaseSync(process.env['AUTH_DATABASE_PATH']!)
+    auth
+      .prepare('UPDATE service_syncs SET failure = ?, wait_until = ?')
+      .run(failure, Date.now() + 60_000)
+    expect(await view('simkl')).toMatchObject({
+      failed: true,
+      slow,
+      waitUntil: expect.any(Number),
+    })
+    auth.exec('UPDATE service_syncs SET failure = NULL, wait_until = NULL')
+  }
+
   // She opens the Finder a while later, twice, and then asks.
   site.asked.length = 0
   {

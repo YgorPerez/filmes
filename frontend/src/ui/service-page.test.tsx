@@ -23,6 +23,7 @@ const VIEW: ServiceView = {
   syncedAt: Date.UTC(2026, 10, 20, 15),
   failed: false,
   waitUntil: null,
+  slow: false,
   endsAt: null,
   stopped: null,
   undo: null,
@@ -102,6 +103,22 @@ test('a service only written to says its last send, and how its changes come in'
       .getByRole('link', { name: 'Importar o arquivo do MyAnimeList' })
       .getAttribute('href'),
   ).toBe('/meu-gosto/importar?fonte=anime#anime')
+})
+
+test('a reading that does not end in time says so, and what an undo waits for', async () => {
+  const waitUntil = Date.UTC(2026, 10, 21, 5)
+  const undo = { until: waitUntil, changes: 2, checks: true, running: true }
+  const late = { ...VIEW, failed: true, waitUntil, undo }
+  await show([{ ...late, slow: true }])
+  expect(text()).toContain('não terminou em 4 minutos')
+  expect(text()).toContain('nada entra nem sai')
+  expect(text()).toContain('Falta desfazer')
+  expect(text()).not.toContain('deu um tempo nos pedidos')
+  expect(text()).not.toContain('até uma hora')
+  cleanup()
+  await show([late])
+  expect(text()).toContain('deu um tempo nos pedidos')
+  expect(text()).not.toContain('até uma hora')
 })
 
 test('MyAnimeList with no connection offers only its file', async () => {

@@ -55,6 +55,7 @@ const NONE: Omit<ServiceView, 'service'> = {
   syncedAt: null,
   failed: false,
   waitUntil: null,
+  slow: false,
   endsAt: null,
   stopped: null,
   undo: null,
@@ -138,6 +139,18 @@ export const Failed: Story = { args: { page: simkl({ failed: true }) } }
 export const Limit: Story = {
   args: {
     page: simkl({ failed: true, waitUntil: Date.UTC(2026, 10, 21, 5) }),
+  },
+}
+
+/** The reading takes longer than the Finder waits, with an undo asked for. */
+export const Slow: Story = {
+  args: {
+    page: simkl({
+      failed: true,
+      slow: true,
+      waitUntil: Date.UTC(2026, 10, 21, 5),
+      undo: { ...UNDO, running: true },
+    }),
   },
 }
 

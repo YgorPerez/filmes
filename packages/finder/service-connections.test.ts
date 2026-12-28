@@ -20,6 +20,7 @@ const VIEW: ServiceView = {
   syncedAt: null,
   failed: false,
   waitUntil: null,
+  slow: false,
   endsAt: null,
   stopped: null,
   undo: null,
@@ -35,12 +36,21 @@ void test('the yes is to what is read, kept on the server and sent, on every ser
   }
 })
 
+void test('before Trakt, she reads that a show hidden there may come as Larguei', () => {
+  assert.match(
+    CONSENTS.trakt.does[0].items.join('\n'),
+    /escondeu do progresso no Trakt pode entrar aqui como Larguei/,
+  )
+})
+
 void test('the screen looks again while a sync or an undo goes on', () => {
   const undo = { until: 1, changes: 2, checks: true, running: true }
   assert.equal(isBusy(VIEW), false)
   assert.equal(isBusy({ ...VIEW, syncing: true }), true)
   assert.equal(isBusy({ ...VIEW, undo }), true)
   assert.equal(isBusy({ ...VIEW, undo: { ...undo, running: false } }), false)
+  // Nothing goes on before that time.
+  assert.equal(isBusy({ ...VIEW, undo, waitUntil: 5 }), false)
   // The access ended with an undo half done: nothing goes on.
   assert.equal(isBusy({ ...VIEW, connected: false, undo }), false)
 })

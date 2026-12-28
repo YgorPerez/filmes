@@ -87,6 +87,9 @@ async function visitorOf(
   return person && session ? { ...person, sessionHash: session.hash } : null
 }
 
+/** What the sync record says of a reading that did not end in time. */
+const SLOW_READ = 'timed out'
+
 function viewOf(
   service: ServiceId,
   connection: ConnectedService | null,
@@ -117,6 +120,7 @@ function viewOf(
     syncedAt: last?.syncedAt ?? null,
     failed: last?.failure != null,
     waitUntil: waitUntil > Date.now() ? waitUntil : null,
+    slow: last?.failure === SLOW_READ,
     endsAt: connected ? connection!.endsAt(identity) : null,
     stopped: connected ? (summary?.stopped ?? null) : null,
     undo: connected ? (summary?.undo ?? null) : null,
