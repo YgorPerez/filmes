@@ -84,6 +84,7 @@ internal class PictureWatch {
         if (shown) return null
         if (playing) heard += passed
         waited = if (held) waited + passed else 0
+        Heard.at(heard, waited)
         return if (heard < SOUND_MS && waited < HELD_MS) null
         else PlaybackException("No picture came", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES)
     }
@@ -125,5 +126,17 @@ internal class PictureWatch {
         private const val HELD_MS = 15_000L
         /** What a look counts for after the app was held up. */
         private const val MOST_LOOK_MS = 1_000L
+    }
+}
+
+/** Throwaway: how long each test let a film play with no picture. */
+internal object Heard {
+    private val most = mutableMapOf<String, Long>()
+    fun at(heard: Long, waited: Long) {
+        if (heard < 1_000 && waited < 1_000) return
+        val test = Throwable().stackTrace.lastOrNull { it.className.startsWith("cloud.temestudo.finder") && "Test" in it.className } ?: return
+        val name = test.className.substringAfterLast('.') + "." + test.methodName
+        val ms = maxOf(heard, waited)
+        if (ms / 1_000 > (most[name] ?: 0) / 1_000) { most[name] = ms; println("HEARD $name heard=$heard held=$waited") }
     }
 }

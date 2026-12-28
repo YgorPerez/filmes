@@ -33,7 +33,7 @@ jobs:
             -Dorg.gradle.caching=true
             -Dorg.gradle.internal.repository.max.retries=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
-        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --tests '*PickOverTheFilmTest*'
+        run: ./gradlew -PfinderNoEngine :finder-device:testDebugUnitTest --rerun --init-script ../kotlin-forks.gradle
       - if: always()
         run: |
-          find packages/finder -name 'TEST-*PickOverTheFilmTest.xml' -not -path '*/node_modules/*' -exec cat {} + | grep -a 'PROOF\|<testcase\|<failure' || true
+          find packages/finder -name 'TEST-*.xml' -not -path '*/node_modules/*' -exec cat {} + | grep -a 'HEARD' | sed 's/.*HEARD/HEARD/' | sort -V || true
