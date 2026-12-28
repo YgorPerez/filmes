@@ -1,19 +1,40 @@
-import { Clock, Effect, Exit } from 'effect'
-import type { DataStore } from '../data/DataStore.ts'
-import type { GitError } from '../data/git.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import type { LiveService, SyncRecord } from '../sources/connected-service.ts'
+import { Clock, Effect } from 'effect'
+import {
+  DataStore,
+  ENGINE_AUTHOR,
+  type WriteOptions,
+} from '../data/DataStore.ts'
+import type {
+  LiveService,
+  StagedSync,
+  SyncRecord,
+} from '../sources/connected-service.ts'
+import type { ServiceId } from '../sources/service-ids.ts'
 import {
   connectionFailure,
   failureKind,
   logServiceFailure,
   SourceFailure,
 } from '../sources/Source.ts'
-import type { SqliteError } from '../sqlite/Sqlite.ts'
+import type { Connection } from '../sqlite/Sqlite.ts'
 import { LEASE_MS } from './service-agreement.ts'
 
 // One run at a time on a Pessoa's connection to a service, under the lease the app keeps, and what the run leaves in her
 // sync record.
+//
+// The record is in the app's login database and her data in the `DataStore`: no transaction covers both, and a lock kept on
+// the first while the second commits stops the server, or the other image's (#4884). So they go in three short writes
+// (`saveWith`), and the data's own says whether it was kept:
+//
+// 1. The app puts the record on hold, under the lease, with an id (`stageSync`).
+// 2. Her data goes, and in the same write that id (`<service>-sync.json`). Inside it, before anything changes, the run checks
+//    that it still has the lease: whoever ends the connection takes the lease first and cleans her data by a write of its
+//    own, so either this one sees it is over or that one runs after.
+// 3. The app makes the record on hold the last one.
+//
+// A process that ends after 1 leaves her data as it was; after 2, her data with the record on hold. The next run asks the
+// data which one it was before it reads the record (`settleLeft`), inside a write: the run before may still be in its own. A
+// record on hold goes with its connection, and her next one starts with none.
 
 /** Not sooner than this after the last one, unless she asks. */
 export const SYNC_EVERY_MS = 15 * 60_000
@@ -52,6 +73,118 @@ export interface Account {
   readonly previous: SyncRecord
 }
 
+/** Which of her data's writes a sync record went with last. */
+const SUFFIX = '-sync.json'
+const markOf = (slug: string, service: ServiceId) =>
+  `connected-services/${slug}/${service}${SUFFIX}`
+const markBy = (id: string) => JSON.stringify({ kept: id }) + '\n'
+
+/** Says nothing to her, and stays out of her export. */
+export const isMark = (path: string) => path.endsWith(SUFFIX)
+
+export const dropMark = (slug: string, service: ServiceId) =>
+  Effect.flatMap(DataStore, (store) => store.remove(markOf(slug, service)))
+
+/** Ends a record on hold by what her data says. */
+const settle = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  staged: StagedSync,
+) {
+  const { id } = staged
+  const store = yield* DataStore
+  const kept =
+    id !== undefined &&
+    (yield* store.transactionFiles(
+      { author: ENGINE_AUTHOR, message: `settle ${service} ${slug}` },
+      () => store.read(markOf(slug, service)),
+    )) === markBy(id)
+  yield* promised(async () => staged(kept), undefined)
+})
+
+/** Settles what a run that did not end left on hold. Before the record is read,
+ * and before anything goes to the service. */
+export const settleLeft = Effect.fnUntraced(function* (
+  slug: string,
+  { id, connection }: LiveService,
+  lease: string | undefined | null,
+) {
+  const { stagedSync } = connection
+  if (!lease || !stagedSync) return
+  const staged = yield* promised(() => stagedSync(slug, lease), null)
+  if (staged) yield* settle(slug, id, staged)
+})
+
+/** One write of her data, for `saveWith` to run. */
+export interface Change<A, E, R> {
+  readonly options: WriteOptions
+  readonly step: (db: Connection) => Effect.Effect<A, E, R>
+}
+
+export const oneWrite = <A, E, R>(
+  options: WriteOptions,
+  step: (db: Connection) => Effect.Effect<A, E, R>,
+): Change<A, E, R> => ({ options, step })
+
+/** Keeps `record` and `data` together, or neither; null when the lease is gone
+ * and neither was. `current`: whether this run still has the connection after
+ * it. */
+export const saveWith = Effect.fnUntraced(function* <
+  A = never,
+  E = never,
+  R = never,
+>(
+  slug: string,
+  { service, lease }: Pick<Account, 'service' | 'lease'>,
+  record: SyncRecord,
+  data: Change<A, E, R> | null,
+) {
+  const store = yield* DataStore
+  const { stageSync, keepSync } = service.connection
+  if (!lease || !stageSync) {
+    const value = data && (yield* store.transaction(data.options, data.step))
+    yield* promised(keepSync && (() => keepSync(slug, record)), undefined)
+    return { value, current: true }
+  }
+  let settled = false
+  const confirm = (staged: StagedSync) =>
+    promised(async () => {
+      settled = true
+      return staged(true) !== false
+    }, false)
+  return yield* Effect.acquireUseRelease(
+    promised(() => stageSync(slug, lease, record), null),
+    (staged) =>
+      Effect.gen(function* () {
+        if (staged === null) return null
+        if (data === null)
+          return (yield* confirm(staged))
+            ? { value: null, current: true }
+            : null
+        const kept = yield* store.transaction(data.options, (db) =>
+          Effect.gen(function* () {
+            if (staged.held?.() === false) return null
+            const value = yield* data.step(db)
+            if (staged.id !== undefined)
+              yield* store.write(markOf(slug, service.id), markBy(staged.id))
+            return { value }
+          }),
+        )
+        return kept && { ...kept, current: yield* confirm(staged) }
+      }),
+    // A write that failed may still have been kept, and so may an interrupted
+    // one: her data says. When it cannot, the next run asks again.
+    (staged) =>
+      staged === null || settled
+        ? Effect.void
+        : Effect.catch(settle(slug, service.id, staged), (error) =>
+            Effect.logWarning(
+              `connected service ${service.id}: sync record left on hold: ${error._tag}`,
+            ),
+          ),
+  )
+})
+
 export const claim = Effect.fnUntraced(function* (
   slug: string,
   service: LiveService,
@@ -81,6 +214,7 @@ export const claim = Effect.fnUntraced(function* (
         : Effect.void,
   )
   if (lease === null) return 'busy' as const
+  yield* settleLeft(slug, service, lease)
   const current =
     lease && lastSync
       ? yield* promised(() => lastSync(slug, lease), null)
@@ -89,23 +223,17 @@ export const claim = Effect.fnUntraced(function* (
   return { service, lease, previous: current }
 })
 
-export const saveResult = Effect.fnUntraced(function* (
+/** Whether it was kept and the run may go on. */
+export const saveResult = <A = never, E = never, R = never>(
   slug: string,
-  { service, lease }: Account,
+  account: Account,
   record: SyncRecord,
-  apply: Effect.Effect<void, EngineError | GitError | SqliteError, DataStore>,
-) {
-  const { stageSync, keepSync } = service.connection
-  if (lease && stageSync)
-    return yield* Effect.acquireUseRelease(
-      promised(() => stageSync(slug, lease, record), null),
-      (finish) => (finish ? Effect.as(apply, true) : Effect.succeed(false)),
-      (finish, exit) => Effect.sync(() => finish?.(Exit.isSuccess(exit))),
-    )
-  yield* apply
-  yield* promised(keepSync && (() => keepSync(slug, record)), undefined)
-  return true
-})
+  data: Change<A, E, R> | null,
+) =>
+  Effect.map(
+    saveWith(slug, account, record, data),
+    (saved) => saved?.current ?? false,
+  )
 
 export const failed = Effect.fnUntraced(function* (
   slug: string,
@@ -123,7 +251,7 @@ export const failed = Effect.fnUntraced(function* (
     slug,
     account,
     { ...previous, triedAt, waitUntil, failure: failureKind(failure) },
-    Effect.void,
+    null,
   )
   return null
 })

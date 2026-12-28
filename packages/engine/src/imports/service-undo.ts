@@ -31,7 +31,13 @@ import {
   type Ledger,
   type Observation,
 } from './service-agreement.ts'
-import { claim, failed, saveResult, type Account } from './service-lease.ts'
+import {
+  claim,
+  failed,
+  oneWrite,
+  saveResult,
+  type Account,
+} from './service-lease.ts'
 import {
   byItself,
   FIELD,
@@ -670,7 +676,6 @@ export const continueUndo = Effect.fnUntraced(function* (
   const { id, read } = service
   const now = yield* Clock.currentTimeMillis
   const previous = { ...account.previous, triedAt: now }
-  const store = yield* DataStore
   const commit = { author: ENGINE_AUTHOR, message: `undo ${id} ${slug}` }
   let done = 0
   let left = 0
@@ -681,7 +686,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     slug,
     account,
     previous,
-    store.transaction(commit, () =>
+    oneWrite(commit, () =>
       Effect.gen(function* () {
         const record = yield* readUndo(slug, id)
         if (!record?.sent.length) return
@@ -743,7 +748,7 @@ export const continueUndo = Effect.fnUntraced(function* (
         slug,
         account,
         previous,
-        store.transaction(commit, () => writeLimits(slug, id, stop)),
+        oneWrite(commit, () => writeLimits(slug, id, stop)),
       )
     return stop !== null
   })
@@ -787,7 +792,7 @@ export const continueUndo = Effect.fnUntraced(function* (
         slug,
         account,
         previous,
-        store.transaction(commit, () =>
+        oneWrite(commit, () =>
           Effect.gen(function* () {
             const ledger = yield* agreements(slug)
             for (const { one, back } of sent) {
@@ -830,7 +835,7 @@ export const continueUndo = Effect.fnUntraced(function* (
       slug,
       account,
       previous,
-      store.transaction(commit, () =>
+      oneWrite(commit, () =>
         Effect.gen(function* () {
           const ledger = yield* agreements(slug)
           for (const { one, back } of undone) {
@@ -867,7 +872,7 @@ export const continueUndo = Effect.fnUntraced(function* (
       slug,
       account,
       previous,
-      store.transaction(commit, () =>
+      oneWrite(commit, () =>
         Effect.gen(function* () {
           const now = yield* readUndo(slug, id)
           if (now?.tried)

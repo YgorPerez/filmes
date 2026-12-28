@@ -17,10 +17,6 @@ import { runAccountDeletion } from './push'
 import { withRequestScope } from './server-env'
 import { readServicesSoon, serviceLinks } from './service-pages'
 
-/** A sync nobody waits for: the page goes on without one longer than 1.5 s, as
- * on a busy machine. */
-const BACKGROUND = { timeout: 8000 }
-
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -130,22 +126,19 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
   }
   readServicesSoon('vera')
   readServicesSoon('vera')
-  await vi.waitFor(
-    () => expect(site.asked).toEqual(['/sync/activities']),
-    BACKGROUND,
+  await vi.waitFor(async () =>
+    expect(await view('simkl')).toMatchObject({ syncing: false }),
   )
-  await vi.waitFor(
-    async () => expect(await view('simkl')).toMatchObject({ syncing: false }),
-    BACKGROUND,
+  await vi.waitFor(() => expect(site.asked).toEqual(['/sync/activities']))
+  // It asked, and has the connection until its record is kept.
+  await vi.waitFor(async () =>
+    expect(await view('simkl')).toMatchObject({ syncing: false }),
   )
   site.asked.length = 0
   expect(await post('/servicos/sincronizar', { servico: 'simkl' })).toBe(
     '/servicos?servico=simkl',
   )
-  await vi.waitFor(
-    () => expect(site.asked).toEqual(['/sync/activities']),
-    BACKGROUND,
-  )
+  expect(site.asked).toEqual(['/sync/activities'])
   // Nobody else's page asks for her.
   expect(
     await send('/servicos/sincronizar', {
