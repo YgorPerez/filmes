@@ -398,6 +398,8 @@ const WAYS = {
     '/api/tv/administrar',
     '/api/tv/codigo',
     '/api/tv/convite',
+    // A Chromecast trades a single-use code for a grant without a browser login.
+    '/api/tv/receber',
     // By a Chromecast's grant, which takes no login (#4029)
     '/api/tv/desfecho',
   ],
