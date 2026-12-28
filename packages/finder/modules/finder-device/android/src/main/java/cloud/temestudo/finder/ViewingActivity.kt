@@ -2925,6 +2925,13 @@ open class ViewingActivity : Activity() {
         // One that still opens is waited for paused too, or nothing would end it (#3916).
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
+        // Diagnostic of #4809, never merged: what the film's own player holds while it stands still.
+        if (waiting) (player as? androidx.media3.exoplayer.ExoPlayer)?.let { film ->
+            val counts = film.videoDecoderCounters?.apply { ensureUpdated() }
+            android.util.Log.i("FinderFilm", "waits at ${film.currentPosition} buffered=${film.bufferedPosition - film.currentPosition} " +
+                "loading=${film.isLoading} reason=${film.playbackSuppressionReason} in=${counts?.queuedInputBufferCount} " +
+                "rendered=${counts?.renderedOutputBufferCount} beside=${race?.ready} still=${stallWatch.still(now)}")
+        }
         val others = race?.ready == true || cameFrom != null
         media?.arrivals?.look(now)
         // With no other ready a link waits as before: only a torrent's engine buys it time.
