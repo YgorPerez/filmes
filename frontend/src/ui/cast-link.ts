@@ -27,7 +27,7 @@ import {
   refusalOf,
   hasDevice,
 } from './cast-sender'
-import { CastStarts, type StartStamp } from './cast-start'
+import { castStarts, type CastStartsHere, type StartStamp } from './cast-start'
 import { handing } from './handing'
 
 /** What the receiver says of a title it got (#4328). One from before does not. */
@@ -98,7 +98,7 @@ class CastWire {
   readonly #context: CastContext
   readonly #household: string
   readonly #ears: Ears
-  readonly #starts: CastStarts
+  readonly #starts: CastStartsHere
   #session: CastSession | undefined
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
@@ -113,7 +113,7 @@ class CastWire {
     context: CastContext,
     { household }: Viewer,
     ears: Ears,
-    starts: CastStarts,
+    starts: CastStartsHere,
   ) {
     this.#starts = starts
     this.#context = context
@@ -358,7 +358,7 @@ export function castLink(
   named: () => CastName | undefined,
 ) {
   const over = new Set<() => void>()
-  const starts = new CastStarts()
+  const starts = castStarts()
   let wire: CastWire
   const link = browserLink(viewer, (receive) => {
     const heard = {

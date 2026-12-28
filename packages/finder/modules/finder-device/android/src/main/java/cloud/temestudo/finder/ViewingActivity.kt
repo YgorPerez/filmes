@@ -910,7 +910,7 @@ open class ViewingActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         starts.resume(savedInstanceState?.getString(STARTS))
-        startedBy = StartIntent.of(intent.getStringExtra("start")?.let(::JSONObject))
+        startedBy = StartIntent.read(intent.getStringExtra("start"))
         listenForBack()
         if (!offline) {
             // Keep the caller authorized while a temporary chooser is on screen.

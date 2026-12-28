@@ -1,7 +1,8 @@
 // Gathers one playback start at a time (#4326), whatever file, element or
 // retry it goes through: the player says what she did and what it waits for,
 // and `watchFilm` what the `<video>` shows. It judges nothing
-// (`playback-start.ts`) and sends by `playback-start-report.ts`. The site, the
+// (`playback-start.ts`) and sends by `playback-start-report.ts`. Nothing of it
+// throws at the player: what breaks ends that start as unmeasured. The site, the
 // page of a TV and the receiver of a Cast each make one with their own
 // `open`: a receiver opens its half.
 import { SLOW_START_MS } from './playback-outcome.ts'
@@ -15,6 +16,7 @@ import {
   type StartStage,
   type StartTrigger,
 } from './playback-start.ts'
+import { measure, measuring, notMeasured } from './playback-start-guard.ts'
 import {
   type SendStart,
   type StartTeller,
@@ -62,11 +64,23 @@ export function playbackStarts(
   const heard: Heard = { counts: false }
 
   function stop() {
-    clearInterval(timer)
-    document.removeEventListener('visibilitychange', hides)
-    film?.end()
+    const watched = film
     film = start = undefined
+    clearInterval(timer)
+    measure(() => document.removeEventListener('visibilitychange', heardHidden))
+    measure(() => watched?.end())
   }
+  /** The measuring broke. What was told until then stays, with nobody to tell
+   * the rest: each step may be the one that breaks. */
+  function breaks(error: unknown) {
+    notMeasured(error)
+    const { teller } = start ?? {}
+    measure(() => teller?.tell({ type: 'lost', at: startClock() }))
+    measure(() => teller?.flush())
+    stop()
+  }
+  const guarded = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
+    measuring(what, breaks)
   /** Whether nobody can say on which side of the eight seconds the film
    * began, which `event` tells. */
   function straddles({ at }: StartEvent) {
@@ -106,6 +120,7 @@ export function playbackStarts(
   function hides() {
     if (document.hidden && waits()) now('lost')
   }
+  const heardHidden = guarded(hides)
   function look() {
     film?.look()
     if (!start) return
@@ -131,8 +146,8 @@ export function playbackStarts(
     if (element) staysPut(element)
     const teller = tellStart(open(sample), send)
     start = { teller, at, sample, soonest: [] }
-    timer = setInterval(look, LOOK_MS)
-    document.addEventListener('visibilitychange', hides)
+    timer = setInterval(guarded(look), LOOK_MS)
+    document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
     admits()
@@ -160,50 +175,51 @@ export function playbackStarts(
     if (!start || (film && element === video)) return
     film?.end()
     element = video
-    film = watchFilm(video, tell, heard)
+    film = watchFilm(video, tell, heard, breaks)
   }
 
   return {
     /** What she did to have a film. While she waits for one it is the same
      * start, tried again. */
-    begin({ trigger, at = startClock(), sample = 'real' }: Intent) {
-      if (waits() && start?.sample === sample) return again()
-      begins(sample, at)
-      tell({ type: 'started', trigger, at })
-      hides()
-    },
+    begin: guarded(
+      ({ trigger, at = startClock(), sample = 'real' }: Intent) => {
+        if (waits() && start?.sample === sample) return again()
+        begins(sample, at)
+        tell({ type: 'started', trigger, at })
+        hides()
+      },
+    ),
     /** A film that opens with nobody knowing when she asked for it. */
-    unknown() {
+    unknown: guarded(() => {
       begins('real', startClock())
       now('lost')
       stop()
-    },
+    }),
     /** The player goes on to another file, or to this one again, by itself or
      * because she asked while she waited. */
-    retry,
+    retry: guarded(retry),
     /** She picked another file, voice or quality of the film that plays. */
-    change: () => (waits() ? again() : now('change')),
+    change: guarded(() => (waits() ? again() : now('change'))),
     /** `video` shows the file of this start, or is about to. */
-    watch,
+    watch: guarded(watch),
     /** `stage` is under way; gives how to say that it ended. One that outlives
      * its start says nothing. */
     stage(stage: StartStage, from = startClock()) {
       const mine = start
-      return () => {
+      return guarded(() => {
         if (mine && mine === start)
           tell({ type: 'stage', stage, from, at: startClock() })
-      }
+      })
     },
     /** The player asks her something before it goes on: the wait is hers, and
      * her answer is another start. */
-    asks() {
-      now('lost')
-    },
-    fails: (why: StartFailure) =>
+    asks: guarded(() => now('lost')),
+    fails: guarded((why: StartFailure) =>
       tell({ type: 'failed', why, at: startClock() }),
+    ),
     /** She left, or the page closes. */
-    left,
-    waits,
+    left: guarded(left),
+    waits: () => measure(waits, breaks) ?? false,
   }
 }
 export type PlaybackStarts = ReturnType<typeof playbackStarts>

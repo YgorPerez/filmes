@@ -49,17 +49,24 @@ class PlaybackStartsTest {
             var position = 0L
             var state = Player.STATE_IDLE
             var tracks: Tracks = Tracks.EMPTY
+            /** What of the player throws at who measures. */
+            var breaks: String? = null
+            private fun breaks(what: String) { if (breaks == what) throw IllegalStateException("https://private.test") }
         }
         @Implementation fun addListener(value: Player.Listener) { listener = value }
-        @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { frames = value }
+        @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { breaks("attaching"); frames = value }
         @Implementation fun clearVideoFrameMetadataListener(value: VideoFrameMetadataListener) { if (frames === value) frames = null }
         @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
-        @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { analytics -= value }
+        @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { breaks("closing"); analytics -= value }
         @Implementation fun prepare() = Unit
         @Implementation fun getCurrentPosition() = position
         @Implementation fun getPlaybackState() = state
         @Implementation fun getPlayWhenReady() = true
-        @Implementation fun getCurrentTracks() = tracks
+        @Implementation fun getCurrentTracks(): Tracks {
+            // The player's screen reads them too.
+            if (Throwable().stackTrace.any { "PlaybackStarts" in it.className && "Test" !in it.className }) breaks("watching")
+            return tracks
+        }
         @Implementation fun getDuration() = 3_600_000L
     }
 
@@ -67,7 +74,7 @@ class PlaybackStartsTest {
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(emptyList())
         override val torrentEngine: TorrentEngine? = null
-        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override val torrentWorker = java.util.concurrent.Executor { keeps(it) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         override val store by lazy { FinderStore(this) { FailureReportTest.Screen.key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val requests by lazy {
@@ -86,6 +93,8 @@ class PlaybackStartsTest {
     companion object {
         /** What the server was told, by every screen of a test. */
         val told = mutableListOf<JSONObject>()
+        /** The thread that keeps and sends them. */
+        var keeps: (Runnable) -> Unit = { it.run() }
     }
 
     @Before fun reset() {
@@ -95,6 +104,8 @@ class PlaybackStartsTest {
         Played.position = 0
         Played.state = Player.STATE_IDLE
         Played.tracks = Tracks.EMPTY
+        Played.breaks = null
+        keeps = { it.run() }
     }
 
     private val episode = """,
@@ -190,6 +201,44 @@ class PlaybackStartsTest {
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.UiModeManager::class.java))
             .setCurrentModeType(Configuration.UI_MODE_TYPE_TELEVISION)
         passes("android-tv")
+    }
+
+    /** Measuring never stops a film (#4323). */
+    private fun playsThough(part: String) {
+        // The player has work of its own on that thread.
+        if (part == "telling") keeps = {
+            if (Throwable().stackTrace.any { call -> "InOrder" in call.className })
+                throw java.util.concurrent.RejectedExecutionException("https://private.test")
+            it.run()
+        }
+        else Played.breaks = part
+        screen
+        wait(1)
+        begins()
+        run(12)
+        assertTrue(screen.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().any { it.player != null })
+        assertTrue(screen.window.decorView.allViews.filterIsInstance<Button>().none { it.isShown && "${it.text}" == "Tentar novamente" })
+        assertFalse(screen.isFinishing)
+        screen.finish()
+        idle(0)
+        val said = org.robolectric.shadows.ShadowLog.getLogsForTag("Finder").map { it.msg }.filter { "not measured" in it }
+        assertTrue("$said", said.size <= 1 && said.none { "private" in it })
+        if (part != "telling") assertEquals(
+            if (part == "closing") StartVerdict.PASSED else StartVerdict.INCONCLUSIVE, outcome().verdict)
+    }
+
+    @Test fun theFilmPlaysThoughItsPlayerCannotBeWatched() = playsThough("attaching")
+    @Test fun theFilmPlaysThoughLookingAtItBreaks() = playsThough("watching")
+    @Test fun theFilmPlaysThoughNothingCanBeToldOfIt() = playsThough("telling")
+    @Test fun theFilmPlaysThoughTheMeasuringCannotStop() = playsThough("closing")
+    @Test fun theFilmPlaysThoughNobodyCanReadHowSheAskedForIt() {
+        val broken = screens.open(Screen::class.java, Intent()
+            .putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"chooser":"bruno"}""")
+            .putExtra("start", "{")).get()
+        idle(0)
+        broken.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("sources", JSONArray("[1]")))
+        idle(0)
+        assertTrue(broken.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().any { it.player != null })
     }
 
     @Test fun nothingIsSentBeforeSomethingIsDecided() {

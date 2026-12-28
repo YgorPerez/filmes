@@ -157,6 +157,7 @@
     "./playback-recovery": "./playback-recovery.ts",
     "./playback-start": "./playback-start.ts",
     "./playback-start-gather": "./playback-start-gather.ts",
+    "./playback-start-guard": "./playback-start-guard.ts",
     "./playback-start-report": "./playback-start-report.ts",
     "./playback-start-watch": "./playback-start-watch.ts",
     "./start-intent": "./start-intent.ts",

@@ -8,8 +8,15 @@
 // TV has answered: the start counts from the second, with all of what lies
 // between as its doubt. With a session already there, her tap is exact.
 //
-// Nothing here waits for a report, nor changes what she sees.
+// Nothing here waits for a report, nor changes what she sees. What a page calls
+// is `castStarts`, which never throws: a start whose measuring breaks is left
+// as it was told.
 import type { StartFailure, StartTrigger } from '@filmes/finder/playback-start'
+import {
+  measure,
+  measuring,
+  notMeasured,
+} from '@filmes/finder/playback-start-guard'
 import {
   type SendStart,
   sendWebStart,
@@ -43,7 +50,7 @@ type Start = {
   late: ReturnType<typeof setTimeout>
 }
 
-export class CastStarts {
+class CastStarts {
   readonly #send: SendStart
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
@@ -83,7 +90,10 @@ export class CastStarts {
       there: false,
       greeting: false,
       since: at,
-      late: setTimeout(() => this.#waits(start), SLOW_START_MS + 1),
+      late: setTimeout(
+        measuring(() => this.#waits(start), this.breaks),
+        SLOW_START_MS + 1,
+      ),
     }
     this.#start = start
     addEventListener('pagehide', this.#hidden)
@@ -101,11 +111,25 @@ export class CastStarts {
     if (!start.sent) start.told.tell({ type: 'seen', at: startClock() })
     this.#reveal(start)
   }
-  readonly #hidden = () => {
-    if (!this.#start) return
-    if (this.#start.sent) this.#reveal(this.#start)
-    else this.left()
+  /** The measuring broke: what it knows goes, and nothing more is told of
+   * it. Each step may be the one that breaks. */
+  readonly breaks = (error: unknown) => {
+    notMeasured(error)
+    this.#opened = undefined
+    const start = this.#start
+    if (!start) return
+    measure(() => start.told.tell({ type: 'lost', at: startClock() }))
+    measure(() => this.#reveal(start))
+    measure(() => this.#over())
   }
+  readonly #hidden = measuring(
+    () => {
+      if (!this.#start) return
+      if (this.#start.sent) this.#reveal(this.#start)
+      else this.left()
+    },
+    (error) => this.breaks(error),
+  )
   /** This page has no more to tell of it. */
   #over() {
     if (!this.#start) return
@@ -244,3 +268,34 @@ export class CastStarts {
     this.#over()
   }
 }
+
+/** What a page calls: `title` alone gives something, and gives nothing when it
+ * breaks, as a page from before sends no stamp. */
+export function castStarts(send?: SendStart) {
+  const starts = new CastStarts(send)
+  const safely = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
+    measuring(what, starts.breaks)
+  return {
+    tapped: safely((there: boolean) => starts.tapped(there)),
+    chosen: safely(() => starts.chosen()),
+    connected: safely(() => starts.connected()),
+    cancelled: safely(() => starts.cancelled()),
+    notConnected: safely((listed: boolean) => starts.notConnected(listed)),
+    asked: safely(() => starts.asked()),
+    greets: safely(() => starts.greets()),
+    greeted: safely(() => starts.greeted()),
+    title(answered: boolean): () => StartStamp | undefined {
+      const stamp = measure(() => starts.title(answered), starts.breaks)
+      return () => stamp && measure(stamp, starts.breaks)
+    },
+    got: safely((stamp: StartStamp) => starts.got(stamp)),
+    taken: safely(() => starts.taken()),
+    shown: safely(() => starts.shown()),
+    replaced: safely(() => starts.replaced()),
+    failed: safely((why: StartFailure) => starts.failed(why)),
+    ended: safely(() => starts.ended()),
+    left: safely(() => starts.left()),
+    closed: safely(() => starts.closed()),
+  }
+}
+export type CastStartsHere = ReturnType<typeof castStarts>

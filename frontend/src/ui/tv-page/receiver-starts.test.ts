@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import type { BrowserLink } from '../browser-link'
 import { castLink } from '../cast-link'
+import { BREAKS, PARTS, saidOfIt } from '../breaking-start.fixture'
 import { film as watched } from '../film-props.fixture'
 import { filmingVideo } from '../filming-video.fixture'
 import { sending } from '../sending'
@@ -242,6 +243,39 @@ test('a freeze the TV told while the site was down gets there later', async () =
   await run(15_000)
   expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
 })
+
+test.each(PARTS)(
+  'the TV plays the title when the measuring breaks in %s',
+  async (part) => {
+    const { send, run, film, video, last, starts } = casts()
+    BREAKS[part]!(video)
+    send()
+    await run(14_000)
+    expect(last('state')).toMatchObject({ playing: true })
+    expect(film.paused).toBe(false)
+    expect(video.currentTime).toBeGreaterThan(10)
+    const verdict = part === 'closing' ? 'passed' : 'inconclusive'
+    expect(starts()).toMatchObject([{ verdict }])
+    expect(saidOfIt().length).toBeLessThanOrEqual(1)
+  },
+)
+
+test.each(['addEventListener', 'removeEventListener', 'setTimeout'] as const)(
+  "the title goes to the TV when %s breaks the sender's measuring",
+  async (part) => {
+    const { send, run, film, video } = casts()
+    const real = globalThis[part] as (...asked: unknown[]) => unknown
+    vi.stubGlobal(part, (...asked: unknown[]) => {
+      const late = part === 'setTimeout' && asked[1] === 8001
+      if (late || asked[0] === 'pagehide') throw new Error('secret')
+      return real(...asked)
+    })
+    send()
+    await run(14_000)
+    expect(film.paused).toBe(false)
+    expect(video.currentTime).toBeGreaterThan(10)
+  },
+)
 
 test('a page that closes once the TV answered takes nothing from the start', async () => {
   const { send, run, starts, hand, cast, accepted } = casts()

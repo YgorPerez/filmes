@@ -19,6 +19,7 @@ import {
   type StartOutcome,
   type StartReport,
 } from './playback-start.ts'
+import { notMeasured } from './playback-start-guard.ts'
 import { siteFetch } from './web-profile.ts'
 
 /** The most events, and the most messages, the server takes of a start. */
@@ -98,7 +99,12 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
     clearTimeout(again)
     untold = false
     const mine = ++sends
-    const told = await send(report())
+    let told: unknown = false
+    try {
+      told = await send(report())
+    } catch (error) {
+      notMeasured(error)
+    }
     const wait = AGAIN_MS[tries]
     if (told !== false || mine !== sends || wait === undefined) return
     // One that decides nothing yet is told whole by the next. What a Cast got

@@ -7,6 +7,7 @@
 // so neither is told. What each browser cannot say is never told as if it were
 // known: `unsure` says since when.
 import type { StartEvent } from './playback-start.ts'
+import { measure, measuring } from './playback-start-guard.ts'
 import { startClock } from './start-intent.ts'
 import { isElsewhere, isSeen } from './stutter-watch.ts'
 
@@ -33,7 +34,7 @@ type Video = HTMLVideoElement & {
 const byItself = new WeakMap<HTMLVideoElement, () => void>()
 /** The player, and not her, is about to send `video` elsewhere. It is of the
  * next seek alone, watched or not, and of the file that `video` has now. */
-export function movesByItself(video: HTMLVideoElement) {
+export const movesByItself = measuring((video: HTMLVideoElement) => {
   staysPut(video)
   // Whoever watches hears the same event, before or after this.
   const went = () => void setTimeout(forget)
@@ -45,7 +46,7 @@ export function movesByItself(video: HTMLVideoElement) {
   byItself.set(video, forget)
   video.addEventListener('seeking', went)
   video.addEventListener('emptied', forget)
-}
+})
 /** The player did not send `video` anywhere after all. */
 export const staysPut = (video: HTMLVideoElement) => byItself.get(video)?.()
 
@@ -61,6 +62,8 @@ export function watchFilm(
    * is told of it may have happened already. */
   tell: (event: StartEvent, earliest?: number) => void,
   heard: Heard,
+  /** What hears of a throw in what the browser calls here. */
+  broke: (error: unknown) => void,
 ) {
   const video: Video = element
   const byFrame = typeof video.requestVideoFrameCallback === 'function'
@@ -165,7 +168,7 @@ export function watchFilm(
    * it in another order, and the player follows those events. */
   function asksFrame() {
     if (byFrame && !over && !video.paused && callback === undefined)
-      callback = video.requestVideoFrameCallback(onFrame)
+      callback = video.requestVideoFrameCallback(measuring(onFrame, broke))
   }
   function onFrame(_: number, { mediaTime }: { mediaTime: number }) {
     callback = undefined
@@ -242,10 +245,31 @@ export function watchFilm(
     },
   }
 
-  for (const name of Object.keys(events))
-    video.addEventListener(name, events[name]!)
-  document.addEventListener('visibilitychange', hides)
-  asksFrame()
+  const listeners = Object.keys(events).map(
+    (name) => [name, measuring(events[name]!, broke)] as const,
+  )
+  const hidden = measuring(hides, broke)
+  /** Each by itself: one that throws leaves none of the others behind. */
+  function end() {
+    over = true
+    for (const [name, hear] of listeners)
+      measure(() => video.removeEventListener(name, hear), broke)
+    measure(
+      () => document.removeEventListener('visibilitychange', hidden),
+      broke,
+    )
+    const asked = callback
+    if (asked !== undefined)
+      measure(() => video.cancelVideoFrameCallback(asked), broke)
+  }
+  try {
+    for (const [name, hear] of listeners) video.addEventListener(name, hear)
+    document.addEventListener('visibilitychange', hidden)
+    asksFrame()
+  } catch (error) {
+    end()
+    throw error
+  }
 
   return {
     look() {
@@ -276,12 +300,6 @@ export function watchFilm(
     ran: () => clock.ran,
     /** When its picture last moved, while it does. */
     moving: () => (picture.moving ? picture.at : undefined),
-    end() {
-      over = true
-      for (const name of Object.keys(events))
-        video.removeEventListener(name, events[name]!)
-      document.removeEventListener('visibilitychange', hides)
-      if (callback !== undefined) video.cancelVideoFrameCallback(callback)
-    },
+    end,
   }
 }

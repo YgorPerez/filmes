@@ -5,6 +5,7 @@ import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import type { TvReply } from '@filmes/finder/live'
 import { receiver } from '@filmes/finder/receiver'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { BREAKS, PARTS, saidOfIt } from '../breaking-start.fixture'
 import { film as watched } from '../film-props.fixture'
 import { filmingVideo } from '../filming-video.fixture'
 import { titleSources } from './converted-sources'
@@ -43,7 +44,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     ],
   } as unknown as Casa
   const told = new Map<string, StartReport>()
-  const site = { down: false }
+  const site = { down: false, throws: false }
   const answers: Record<string, (body: Body) => Answer | Promise<Answer>> = {
     posicao: ({ position = 0 }) => ok({ position, revisions: [1] }),
     transmitir: () => ok([]),
@@ -56,6 +57,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
       )
     },
     desfecho: (body) => {
+      if (body.start && site.throws) throw new Error('https://secret.test')
       if (site.down) return { status: 503, body: null }
       const start = body.start as StartReport | undefined
       if (start) told.set(start.id, start)
@@ -285,6 +287,32 @@ test.each([
     { trigger: 'play', verdict: 'passed' },
     { trigger, verdict: 'passed' },
   ])
+})
+
+test.each(PARTS)(
+  'the film plays when the measuring breaks in %s',
+  async (part) => {
+    const { send, run, on, video, film, starts } = tv()
+    BREAKS[part]!(video)
+    await send()
+    await run(13_000)
+    expect(on.shown().view).toMatchObject({ at: 'playing' })
+    expect(film.paused).toBe(false)
+    expect(video.currentTime).toBeGreaterThan(10)
+    on.key('back')
+    await vi.advanceTimersByTimeAsync(0)
+    const verdict = part === 'closing' ? 'passed' : 'inconclusive'
+    expect(starts()).toMatchObject([{ verdict }])
+    expect(saidOfIt().length).toBeLessThanOrEqual(1)
+  },
+)
+
+test('the film plays when the telling throws', async () => {
+  const { send, run, on, site } = tv()
+  site.throws = true
+  await send()
+  await run(13_000)
+  expect(on.shown().view).toMatchObject({ at: 'playing' })
 })
 
 test('a stage given nothing to measure with tells of no start', async () => {
