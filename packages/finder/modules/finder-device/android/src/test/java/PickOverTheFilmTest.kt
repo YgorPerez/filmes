@@ -348,6 +348,68 @@ class PickOverTheFilmTest {
         assertEquals("já tocou", viewing.known()["1080p"])
     }
 
+    /** The answer opens [file], and says that the debrid was slow with [slow]. */
+    private fun past(slow: File, file: File) = source(file).put("failures", JSONObject().put(slow.id, "file_stalled"))
+    private val LanguageOrderTest.Viewing.leftOut get() = asked.last().getJSONArray("failedFiles").toString()
+
+    @Test fun aFileTheDebridWasSlowWithKeepsItsQualityAndOpensWhenPickedAgain() {
+        val viewing = watching()
+        viewing.quality("4K")
+        viewing.answers(past(best, better))
+        PlayerEvents.listener.breaks()
+        // The search goes on without both.
+        assertTrue(best.id in viewing.leftOut && better.id in viewing.leftOut)
+        viewing.finds(playing)
+        val known = viewing.known()
+        assertEquals("a confirmar", known["4K"])
+        assertFalse("1080p" in known)
+        viewing.quality("4K")
+        assertFalse(best.id in viewing.leftOut)
+        viewing.finds(best)
+        ready()
+        ready()
+        assertEquals("já tocou", viewing.known()["4K"])
+    }
+
+    @Test fun onlyAFileThatDoesNotPlayTakesItsQualityAway() {
+        for ((code, stays) in listOf(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED to true,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT to true,
+            PlaybackException.ERROR_CODE_DECODING_FAILED to false,
+            null to true,
+        )) {
+            val viewing = watching()
+            viewing.quality("4K")
+            starved {
+                viewing.finds(best)
+                if (code == null) idle(30_000)
+                else {
+                    PlayerEvents.listener.onPlayerError(PlaybackException("lost", null, code))
+                    idle()
+                }
+            }
+            // It does not go back to it by itself.
+            assertTrue("$code", best.id in viewing.leftOut)
+            viewing.finds(playing)
+            assertEquals("$code", stays, "4K" in viewing.known())
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aQualityBeingPreparedStaysSoAfterAnotherOneIsPicked() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.answers(advance(better, "preparing"))
+        viewing.finds(playing)
+        viewing.quality("480p")
+        // Asked for again, all the same.
+        assertFalse(better.id in viewing.leftOut)
+        viewing.finds(lower)
+        ready()
+        ready()
+        assertEquals("preparando", viewing.known()["1080p"])
+    }
+
     @Test fun aServerThatDidNotAnswerTakesNoQualityAway() {
         val viewing = watching()
         viewing.quality("1080p")
