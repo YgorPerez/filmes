@@ -33,6 +33,8 @@ export type FileStart = () => {
   time: number
   languages: readonly string[]
   unheard?: (language: string, track?: number) => void
+  /** Hears the file's tracks and its length, once the page read them (#4891). */
+  read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void
   /** Hears the language of the track that starts, when it is known. */
   plays?: (language?: string) => void
   /** Hears that the film waits for the server's converter, and that it no
@@ -219,6 +221,7 @@ class Start {
     const track = file && startTrack(file.tracks, this.from().languages)
     if (!file || !track) return undefined
     this.file = file
+    this.from().read?.(file)
     this.tellReader(file)
     // A browser without the picture's decoder may play the sound alone.
     const needed =

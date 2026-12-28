@@ -229,6 +229,8 @@ import {
   castProfile,
   isTvPage,
   pairTv,
+  prepareTvHome,
+  remakeTvHomes,
   proveTvKind,
   provenTvKinds,
   type TestedTvKind,
@@ -2368,20 +2370,45 @@ async function deviceFilmRequest(
   }
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
+  if ('prepare' in body) return prepareGroupHome(engine, token, body.prepare)
   if (
     body.guide === undefined &&
     body.request === undefined &&
     strings(body.attendees)
-  )
-    return groupShelf(
-      engine,
-      body,
-      await engine.run(tvSession(token, body.attendees)),
-    )
+  ) {
+    const { attendees } = body
+    const opened = await engine.run(tvSession(token, attendees))
+    if (opened.exitCode === 0)
+      behind('remakeTvHomes', engine.run(remakeTvHomes(token, attendees)))
+    return groupShelf(engine, body, opened)
+  }
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
+}
+
+/** `made` ahead of who asks for it, so nobody waits: when it fails, whoever
+ * asks has it computed then, and the log has the code. */
+const behind = (what: string, made: Promise<Outcome<unknown>>) =>
+  void made.then((outcome) => valueOrCode(what, outcome))
+
+/** Início of the group she is still putting together, made ahead (#4869). It
+ * answers at once: the app asks one Sessão at a time, and the open that follows
+ * would wait behind this one instead of taking what it has. */
+function prepareGroupHome(engine: Engine, token: string, asked: unknown) {
+  if (
+    !object(asked) ||
+    !strings(asked.attendees) ||
+    typeof asked.chooser !== 'string'
+  )
+    return invalid()
+  const { attendees, chooser } = asked
+  behind(
+    'prepareTvHome',
+    engine.run(prepareTvHome(token, { attendees, chooser })),
+  )
+  return response({})
 }
 
 /** A group's Recomendação for its home, each title with the list of the

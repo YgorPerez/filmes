@@ -32,6 +32,8 @@ export type OtherReaders = {
   proxy?: string
   /** Hears that another reader gives the file from now on. */
   moved?: (left: Left) => void
+  /** Hears the tracks `listTracks` read, one that plays as it is too (#4891). */
+  read?: (file: EmbeddedFile) => void
   /** Hears why the Finder's own path gave no file. */
   unread?: (why: Unread) => void
 }
@@ -83,12 +85,13 @@ async function readLink(url: string, others: OtherReaders) {
  * them (#2936): choosing one tries it again. */
 export async function listTracks(
   url: string,
-  { converted, proxy }: OtherReaders = {},
+  { converted, proxy, read }: OtherReaders = {},
 ) {
   const file = await openTracks(url, {
     converted: converted && { ...converted, ask: converted.about },
     proxy,
   })
+  if (file) read?.(file)
   if (!file || file.tracks.length > 1 || file.tracks[0]?.converts) return file
   file.dispose()
   return undefined
@@ -134,6 +137,10 @@ class LinkFile implements EmbeddedFile {
 
   get tracks() {
     return this.file.tracks
+  }
+
+  get duration() {
+    return this.file.duration
   }
 
   get pictureConverts() {
