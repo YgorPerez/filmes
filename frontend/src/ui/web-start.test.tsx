@@ -1,0 +1,444 @@
+// @vitest-environment happy-dom
+// A start in the site's own player, from her tap to ten steady seconds of film
+// (#4326), as the server gets it.
+import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { noteStart } from '@filmes/finder/start-intent'
+import {
+  useCountdown,
+  usePlayer,
+  type FilmPlayerProps,
+} from '@filmes/finder/web-player'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+import { filmingVideo, type Says } from './filming-video.fixture'
+
+const file = (next: number, id: string) => ({
+  next,
+  fileId: id.repeat(64),
+  audio: ['pt-BR'],
+})
+const FILES = [file(1, 'a'), file(2, 'b')]
+
+type Body = Record<string, unknown>
+let told: Map<string, StartReport>
+let resolverMs: number
+/** Where she stopped, in milliseconds. */
+let place: number
+let resolver: (body: Body) => Response
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  localStorage.clear()
+  sessionStorage.clear()
+  told = new Map()
+  resolverMs = 1000
+  place = 0
+  resolver = ({ failedFiles = [] }) => {
+    const left = FILES.find(
+      (f) => !(failedFiles as string[]).includes(f.fileId),
+    )
+    return left
+      ? Response.json({
+          ...left,
+          url: `https://link.example/${left.next}`,
+          sources: [1, 2],
+          sourceDetails: FILES,
+          remaining: 2 - left.next,
+        })
+      : Response.json({ error: 'no_source' }, { status: 404 })
+  }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = JSON.parse((init?.body as string) ?? '{}') as Body
+    if (url.endsWith('desfecho')) {
+      const start = body.start as StartReport | undefined
+      if (start) told.set(start.id, start)
+      return new Response(null, { status: 204 })
+    }
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: place, revisions: [1] })
+    await new Promise((done) => setTimeout(done, resolverMs))
+    return resolver(body)
+  })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  driven(false)
+})
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(navigator, 'webdriver')
+  Reflect.deleteProperty(document, 'hidden')
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** Whether a test drives this browser. */
+const driven = (value: boolean) =>
+  Object.defineProperty(navigator, 'webdriver', { value, configurable: true })
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+function open(props: FilmPlayerProps = film, says?: Says) {
+  const { result, unmount } = renderHook(() => usePlayer(props, () => {}))
+  const screen = filmingVideo(says)
+  let detach: (() => void) | undefined
+  return {
+    ...screen,
+    player: () => result.current,
+    /** She taps Play, and the film's file arrives. */
+    async play() {
+      await act(async () => void result.current.play(0))
+      await pass(resolverMs)
+    },
+    /** The page shows the file, and it plays. */
+    async show() {
+      await act(async () => {
+        detach?.()
+        detach = result.current.attach(screen.video) as () => void
+        result.current.loaded(screen.video)
+        await screen.video.play()
+      })
+    },
+    run: (ms: number) => act(() => screen.run(ms)),
+    async leave() {
+      await act(async () => {
+        detach?.()
+        unmount()
+      })
+    },
+  }
+}
+
+/** The starts the server got, in order, by what each came to. */
+const starts = () =>
+  [...told.values()].map((start) => {
+    if (start.mode === 'cast') throw new Error('not a Cast')
+    const { stages, ...outcome } = startOutcome(start.events)
+    const trigger = start.events.find((e) => e.type === 'started')?.trigger
+    return {
+      mode: start.mode,
+      sample: start.sample,
+      trigger,
+      stages,
+      ...outcome,
+    }
+  })
+
+it('passes ten seconds after the picture moves with its sound', async () => {
+  const { play, show, run } = open()
+  await play()
+  await show()
+  await run(9000)
+  expect(starts()).toMatchObject([{ verdict: 'undecided', trigger: 'play' }])
+  await run(2000)
+  expect(starts()).toMatchObject([
+    { mode: 'computer', sample: 'real', verdict: 'passed', retries: 0 },
+  ])
+  const [{ startMs, stages }] = starts() as [ReturnType<typeof starts>[0]]
+  expect(startMs).toBeGreaterThanOrEqual(1000)
+  expect(startMs).toBeLessThan(1500)
+  expect(stages.list).toBe(1000)
+})
+
+it('keeps a test run out of the real ones', async () => {
+  driven(true)
+  const { play } = open()
+  await play()
+  expect(starts()).toMatchObject([{ sample: 'controlled' }])
+})
+
+it('is no start while the browser only says that it can play', async () => {
+  const { play, show, film: shown, video, run } = open()
+  await play()
+  shown.picture = shown.sound = shown.goes = false
+  await show()
+  video.dispatchEvent(new Event('canplay'))
+  await run(5000)
+  expect(starts()).toMatchObject([{ verdict: 'undecided', waiting: true }])
+  await run(3000)
+  expect(starts()).toMatchObject([
+    { verdict: 'missed', reason: 'slow', waiting: true },
+  ])
+})
+
+it('counts the wait through a first copy that fails', async () => {
+  const { play, show, player, film: shown, run } = open()
+  await play()
+  shown.picture = shown.sound = shown.goes = false
+  await show()
+  await run(1000)
+  await act(async () => void player().play(1, true))
+  await pass(1000)
+  expect(player().source?.url).toBe('https://link.example/2')
+  shown.picture = shown.sound = shown.goes = true
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([{ verdict: 'passed', retries: 1 }])
+  expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(3000)
+  expect(starts()[0]!.startMs).toBeLessThan(3500)
+})
+
+it('waits for the sound that comes after the picture', async () => {
+  const { play, show, film: shown, run } = open()
+  await play()
+  // This browser counted sound before: a zero is silence.
+  await show()
+  await run(100)
+  expect(starts()[0]!.startMs).toBeLessThan(1500)
+  cleanup()
+  told.clear()
+  const late = open()
+  await late.play()
+  late.film.sound = false
+  await late.show()
+  await late.run(3000)
+  late.film.sound = true
+  await late.run(11_000)
+  expect(shown.sound).toBe(true)
+  expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(4000)
+  expect(starts()[0]!.startMs).toBeLessThan(4500)
+})
+
+it('misses when the picture freezes while the time goes on', async () => {
+  const { play, show, film: shown, run } = open()
+  await play()
+  await show()
+  await run(4000)
+  shown.picture = false
+  await run(3000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
+})
+
+it('misses when the film stops for data', async () => {
+  const { play, show, film: shown, run } = open()
+  await play()
+  await show()
+  await run(4000)
+  shown.picture = shown.sound = shown.goes = false
+  await run(1500)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
+})
+
+it('counts a film she muted as heard', async () => {
+  const { play, show, video, run } = open()
+  await play()
+  video.muted = true
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+})
+
+it.each([
+  ['pause', 'paused'],
+  ['seek', 'sought'],
+])('tells her %s from a stop', async (what, reason) => {
+  const { play, show, video, run } = open()
+  await play()
+  await show()
+  await run(4000)
+  await act(async () => {
+    if (what === 'pause') video.pause()
+    else video.currentTime = 900
+  })
+  await run(3000)
+  expect(starts()).toMatchObject([{ verdict: 'inconclusive', reason }])
+})
+
+it('does not take its own way to where she stopped for a seek of hers', async () => {
+  place = 620_000
+  const { play, show, video, run } = open({ ...film, position: 620_000 })
+  await play()
+  await show()
+  expect(video.currentTime).toBe(620)
+  await run(11_000)
+  expect(starts()).toMatchObject([{ trigger: 'resume', verdict: 'passed' }])
+})
+
+it.each<[string, Says, string, string | undefined]>([
+  ['no count of the sound', { bytes: false }, 'inconclusive', 'unmeasured'],
+  ['no sound track', { bytes: false, mozHasAudio: false }, 'passed', undefined],
+  ['only a count of the frames', { frames: 'count' }, 'passed', undefined],
+])('with %s it is %s', async (_, says, verdict, reason) => {
+  const { play, show, run } = open(film, says)
+  await play()
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([{ verdict }])
+  expect(starts()[0]!.reason).toBe(reason)
+})
+
+it('says nothing of a film whose frames the browser does not tell', async () => {
+  const { play, show, run, leave } = open(film, { frames: 'none' })
+  await play()
+  await show()
+  await run(20_000)
+  await leave()
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+})
+
+it('does not judge a film in a hidden page', async () => {
+  const { play, show, run } = open()
+  await play()
+  await show()
+  await run(4000)
+  Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+  await run(3000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+})
+
+it('is a miss when she gives up the wait', async () => {
+  const { play, leave } = open()
+  await play()
+  await leave()
+  expect(starts()).toMatchObject([
+    { verdict: 'missed', reason: 'cancelled', cancelled: true },
+  ])
+})
+
+it.each([
+  ['no_source', 404, 'no-source'],
+  ['playback_terms', 403, 'refused'],
+  ['provider_denied', 403, 'refused'],
+  ['provider_unavailable', 503, 'network'],
+])('ends with %s as %s', async (error, status, reason) => {
+  resolver = () => Response.json({ error }, { status })
+  const { play } = open()
+  await play()
+  await pass(1000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason }])
+})
+
+it('fails for the last file once no other is left', async () => {
+  const { play, player } = open()
+  await play()
+  for (const next of [1, 2]) {
+    await act(async () => void player().play(next, true))
+    await pass(1000)
+  }
+  expect(starts()).toMatchObject([
+    { verdict: 'missed', reason: 'media', retries: 2 },
+  ])
+})
+
+it('starts again when she tries after a terminal error', async () => {
+  resolver = () => Response.json({ error: 'no_source' }, { status: 404 })
+  const { play } = open()
+  await play()
+  await pass(1000)
+  await play()
+  await pass(1000)
+  expect(starts()).toMatchObject([
+    { verdict: 'missed', reason: 'no-source' },
+    { verdict: 'missed', reason: 'no-source' },
+  ])
+})
+
+it('counts the load of the page that her tap opened', async () => {
+  vi.resetModules()
+  const { followPlayTaps } = await import('./play-now')
+  const stop = followPlayTaps()
+  document.body.innerHTML = `<a href="${location.pathname}#continuar">Continuar</a>`
+  const link = document.querySelector('a')!
+  link.addEventListener('click', (event) => event.preventDefault())
+  link.click()
+  stop()
+  await pass(2000)
+  // The page it opens has none of this one's memory.
+  vi.resetModules()
+  const opened = await import('@filmes/finder/web-player')
+  const { result } = renderHook(() =>
+    opened.usePlayer({ ...film, resumeNow: true }, () => {}),
+  )
+  await pass(1000)
+  const { video, run } = filmingVideo()
+  await act(async () => {
+    result.current.attach(video)
+    result.current.loaded(video)
+    await video.play()
+  })
+  await act(() => run(11_000))
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+  expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(3000)
+  expect(starts()[0]!.startMs).toBeLessThan(3500)
+  expect(starts()[0]!.stages.player).toBeGreaterThanOrEqual(2000)
+})
+
+it('does not guess when she asked for a film that opens by its address', async () => {
+  open({ ...film, resumeNow: true })
+  await pass(2000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+})
+
+const episode = {
+  ...film,
+  episode: { episodeId: 'tt9000202', season: 1, episode: 2 },
+} as FilmPlayerProps
+
+it('counts the tap on an episode whose player was not there', async () => {
+  noteStart({ episode: 'tt9000202' })
+  await pass(500)
+  const { show, run } = open(episode)
+  await pass(1000)
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([{ trigger: 'play', verdict: 'passed' }])
+  expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(1500)
+})
+
+it.each([
+  ['countdown-ended', false],
+  ['wait-skipped', true],
+])('says %s of the next episode', async (trigger, taps) => {
+  const next = {
+    title: 'Dois',
+    episode: 'tt9000202',
+    season: 1,
+    number: 2,
+    code: 'T1E2',
+  }
+  const { result, unmount } = renderHook(() =>
+    useCountdown(next, true, { ...film, advance: () => {} }),
+  )
+  await pass(3000)
+  if (taps) act(() => result.current.start())
+  else await pass(7000)
+  unmount()
+  const { show, run } = open(episode)
+  await pass(1000)
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([{ trigger, verdict: 'passed' }])
+})
+
+it('records her own file apart', async () => {
+  const { player, show, run } = open()
+  await act(async () => player().supply('blob:http://localhost/casa'))
+  await show()
+  await run(11_000)
+  expect(starts()).toMatchObject([
+    { trigger: 'file-confirmed', sample: 'own-copy', verdict: 'passed' },
+  ])
+})
+
+it('says so when she picks a file by hand', async () => {
+  const { player } = open()
+  await act(async () => void player().play(1, false, undefined, true))
+  await pass(1000)
+  expect(starts()).toMatchObject([{ trigger: 'file-confirmed' }])
+})
+
+it('is one start through another mount of the video', async () => {
+  const { play, show, run } = open()
+  await play()
+  await show()
+  await run(3000)
+  await show()
+  await run(9000)
+  expect(starts()).toMatchObject([{ verdict: 'passed', retries: 0 }])
+})

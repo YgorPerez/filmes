@@ -937,6 +937,8 @@ async function reportedPlays(page: Page) {
       string,
       unknown
     > | null
+    // Its playback start (#4326) is of no file.
+    if (body?.start) return route.fulfill({ status: 204 })
     if (body?.stages) plays.push(body)
     else reports.push(body ?? {})
     return route.fulfill({ status: 204 })

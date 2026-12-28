@@ -613,6 +613,7 @@ function useAudioGroup(
       // Her own track goes back to what plays; it is no word on a quality.
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
         player.stopRecovery(false)
+      player.changes()
       chooseFileTrack(value, audio, video, embedded, player.audioChosen)
     },
   }

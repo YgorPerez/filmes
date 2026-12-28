@@ -151,12 +151,17 @@ type Remote = { remote?: { state?: string } } & {
   webkitCurrentPlaybackTargetIsWireless?: boolean
 }
 
-/** Whether what `video` draws can be seen here: not of a hidden page, nor
- * scrolled away, nor on another screen. */
-function isSeen(video: HTMLVideoElement) {
+/** Whether `video` plays in a hidden page or on another screen. */
+export function isElsewhere(video: HTMLVideoElement) {
   const { remote, webkitCurrentPlaybackTargetIsWireless: wireless } =
     video as HTMLVideoElement & Remote
-  if (document.hidden || wireless || remote?.state === 'connected') return false
+  return document.hidden || wireless === true || remote?.state === 'connected'
+}
+
+/** Whether what `video` draws can be seen here: not of a hidden page, nor
+ * scrolled away, nor on another screen. */
+export function isSeen(video: HTMLVideoElement) {
+  if (isElsewhere(video)) return false
   const { top, bottom } = video.getBoundingClientRect()
   return (
     document.pictureInPictureElement === video ||
