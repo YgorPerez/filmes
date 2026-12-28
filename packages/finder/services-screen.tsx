@@ -73,7 +73,8 @@ const look = async (
 /** What the last step did, said in its service's panel. */
 type Said = { service: ServiceId } & (
   | { notice: ServiceNotice }
-  | { error: AppServiceError }
+  /** `form`: of the login typed here, said by its button. */
+  | { error: AppServiceError; form: boolean }
 )
 
 type Links = {
@@ -138,7 +139,7 @@ export function ServicesScreen({
       .catch((error: unknown) => serviceErrorOf(error))
     setDoing(undefined)
     if (typeof done === 'string') {
-      setSaid({ service, error: done })
+      setSaid({ service, error: done, form: act.action === 'entrar' })
       // It may have gone through with only the answer lost.
       void read()
       return false
@@ -253,7 +254,7 @@ function Panel({
           </Text>
         )}
       </View>
-      {said && 'error' in said && (
+      {said && 'error' in said && !said.form && (
         <Told alert>{appServiceErrorWords(said.error, name)}</Told>
       )}
       {said &&
@@ -279,7 +280,15 @@ function Panel({
       {!connected && !child && isConnectable(service) && way !== 'file' && (
         <>
           <Text className="text-body-m">{COPY.offer(service)}</Text>
-          <Connect view={view} busy={busy} run={run} links={links} />
+          <Connect
+            view={view}
+            busy={busy}
+            run={run}
+            links={links}
+            refused={
+              said && 'error' in said && said.form ? said.error : undefined
+            }
+          />
         </>
       )}
       {way !== 'both' && !child && (
@@ -534,11 +543,14 @@ function Connect({
   busy,
   run,
   links,
+  refused,
 }: {
   view: AppServiceView
   busy: boolean
   run: Run
   links: Links
+  /** Why the login typed here did not go. */
+  refused: AppServiceError | undefined
 }) {
   const [open, setOpen] = useState(false)
   const name = SERVICE_NAMES[service]
@@ -553,7 +565,12 @@ function Connect({
         <View className="gap-3">
           <ConsentWords service={service} />
           {login === 'password' ? (
-            <Password service={service} busy={busy} run={run} />
+            <Password
+              service={service}
+              busy={busy}
+              run={run}
+              refused={refused}
+            />
           ) : (
             <>
               <OpensSite
@@ -591,10 +608,12 @@ function Password({
   service,
   busy,
   run,
+  refused,
 }: {
   service: ServiceId
   busy: boolean
   run: Run
+  refused: AppServiceError | undefined
 }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -640,7 +659,12 @@ function Password({
       <Checkbox checked={consent} onCheckedChange={setConsent}>
         <Text className="flex-1 text-body-m">{COPY.consent}</Text>
       </Checkbox>
-      {missing && <Told alert>{COPY.errors[missing](name)}</Told>}
+      {missing ? (
+        <Told alert>{COPY.errors[missing](name)}</Told>
+      ) : (
+        refused &&
+        !busy && <Told alert>{appServiceErrorWords(refused, name)}</Told>
+      )}
       <Choice primary disabled={busy} onPress={send}>
         <Text>{COPY.connect(name)}</Text>
       </Choice>

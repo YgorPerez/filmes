@@ -202,7 +202,13 @@ export const PhoneWrongPassword = {
       SERVICES_WORDS.connect('Kitsu'),
     )
     await userEvent.click(button!)
-    await canvas.findByText(SERVICES_WORDS.errors.senha('Kitsu'))
+    const told = await canvas.findByText(SERVICES_WORDS.errors.senha('Kitsu'))
+    // By the button she pressed: the top of the panel is off the screen.
+    const { bottom } = canvas
+      .getByLabelText(words.secret('Kitsu'))
+      .getBoundingClientRect()
+    if (told.getBoundingClientRect().top < bottom)
+      throw new Error('The refusal is far from the form')
     if (canvas.queryByDisplayValue('errada-42'))
       throw new Error('The password is still in the field')
   },
