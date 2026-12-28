@@ -15,8 +15,13 @@ export type Playing = {
 export type PlayerEvent = 'seeked' | 'changed' | 'ended' | { failed: string }
 /** A film that the page itself feeds to the `<video>` (#4026). */
 export type Film = {
-  /** From `at`, in ms. `lost`: it gives nothing more. */
-  start: (video: HTMLVideoElement, at: number, lost: () => void) => void
+  /** From `at`, in ms. `lost`: it gives nothing more, for that `media_`
+   * reason. */
+  start: (
+    video: HTMLVideoElement,
+    at: number,
+    lost: (reason: string) => void,
+  ) => void
   stop: () => void
 }
 export type Player = {
@@ -214,8 +219,8 @@ export class VideoPlayer implements Player {
       video.addEventListener('loadedmetadata', place)
       this._film = film
       if (film)
-        return film.start(video, at, () => {
-          if (film === this._film) this._fails('media_stalled')
+        return film.start(video, at, (reason) => {
+          if (film === this._film) this._fails(reason)
         })
       video.src = url
       video.load()

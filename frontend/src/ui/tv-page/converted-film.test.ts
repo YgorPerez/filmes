@@ -140,7 +140,7 @@ const trouble = vi.fn<Troubles>()
 const passes = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 async function started(languages: string[], at = 0) {
   const film = convertedFilm(about, { languages, trouble })!
-  const lost = vi.fn<() => void>()
+  const lost = vi.fn<(reason: string) => void>()
   film.start(video, at * 1000, lost)
   await passes(0)
   // The player puts it at its place once it knows the film.
@@ -255,7 +255,7 @@ test('a converter that gives nothing is over in 20 seconds, and one that fails o
   gives = () => false
   const other = await started(['de'], 200)
   await passes(20_000)
-  expect(other.lost).toHaveBeenCalledOnce()
+  expect(other.lost.mock.calls).toEqual([['media_error']])
   expect(trouble.mock.lastCall).toEqual(['converted_film', { reason: 'error' }])
 })
 
@@ -285,6 +285,24 @@ test('a piece that is cut counts as trouble only when it brought nothing', async
   await started(['en'])
   await passes(5000)
   expect(trouble.mock.calls).toEqual([['piece', { reason: 'type_error' }]])
+})
+
+test.each([
+  ['the connection drops', () => Promise.reject(new TypeError('network'))],
+  [
+    'nothing comes in time',
+    (signal: AbortSignal) =>
+      new Promise<never>((_done, fails) => {
+        signal.addEventListener('abort', () => fails(signal.reason as Error))
+      }),
+  ],
+])('a film that ends because %s is not a broken one', async (_, gone) => {
+  vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) =>
+    gone(signal!),
+  )
+  const { lost } = await started(['en'])
+  await passes(60_000)
+  expect(lost.mock.calls).toEqual([['media_stalled']])
 })
 
 test('a converter that says nothing is told apart from one that refuses (#4173)', async () => {

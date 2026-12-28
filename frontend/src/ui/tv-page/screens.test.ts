@@ -318,6 +318,25 @@ test.each([
   expect(heard).toEqual([{ failed: reason }])
 })
 
+test('a film the page feeds says itself why it ended', async () => {
+  const { player, heard, says } = browserPlayer()
+  let ends = (_reason: string) => {}
+  const film = {
+    start: (_video: unknown, _at: number, lost: typeof ends) => {
+      ends = lost
+    },
+    stop: () => undefined,
+  }
+  const opening = player.open('', 0, film)
+  ends('media_error')
+  expect(await opening).toBe('media_error')
+  const opened = player.open('', 0, film)
+  says('canplay')
+  await opened
+  ends('media_stalled')
+  expect(heard).toEqual([{ failed: 'media_stalled' }])
+})
+
 test('a file that never opens, or stops loading, is given up', async () => {
   vi.useFakeTimers()
   const { video, player, heard, says } = browserPlayer()

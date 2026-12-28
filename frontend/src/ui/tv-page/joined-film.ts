@@ -47,8 +47,9 @@ type Run = { over: boolean; leave: () => void }
 type Heard = {
   /** The film is on from here, by the first piece. */
   works: () => void
-  /** Nothing more comes. */
-  lost: () => void
+  /** Nothing more comes, because the connection dropped (`media_stalled`), or
+   * because the converter or the browser could not take the film. */
+  lost: (reason: 'media_stalled' | 'media_error') => void
   trouble: Troubles
   /** How long it has now for its first film, when not `FIRST_MS`. */
   patience?: () => number | undefined
@@ -72,6 +73,8 @@ export class JoinedFilm {
   /** Where the run started, and the piece on its way. */
   private _from: number
   private _asked = 0
+  /** The last piece did not come: it was cut, or said nothing in its time. */
+  private _cut = false
   /** Each fragment in the buffer, by where the film got to with it. */
   private _held: { until: number; bytes: number }[] = []
   private _most = MOST_BYTES
@@ -133,7 +136,7 @@ export class JoinedFilm {
       if (run.over) return
       this._heard.trouble('converted_film', { reason: reasonOf(error) })
       this._leave()
-      this._heard.lost()
+      this._heard.lost(this._cut ? 'media_stalled' : 'media_error')
     })
   }
   /** Before its first metadata the element says 0. */
@@ -200,8 +203,10 @@ export class JoinedFilm {
       if (ms !== undefined) timer = setTimeout(run.leave, ms)
     }
     let brought = false
+    this._cut = false
     const reportCut = (error: unknown) => {
       if (!isCut(error, request.signal)) throw error
+      this._cut = true
       if (!run.over && !brought)
         this._heard.trouble('piece', { reason: emptyOf(error, request.signal) })
     }
