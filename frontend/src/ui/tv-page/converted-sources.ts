@@ -81,12 +81,18 @@ function converter(
   trouble: Troubles,
 ) {
   const attempt = conversionAttempt()
+  // A piece can be refused after metadata succeeds. Consult the original
+  // reader even if another link for this file has no download of its own.
+  const readers = new Map<string, () => boolean>()
+  const denied = (fileId?: string) => !!fileId && !!readers.get(fileId)?.()
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
   return {
-    restricted: ({ converts: { download, debridRef } }: Found) =>
+    denied,
+    restricted: ({ detail, converts: { download, debridRef } }: Found) =>
+      denied(detail.fileId) ||
       Boolean(download && attempt(debridRef).restricted(download)),
     asked: () => asked,
     isOut: () => asked >= MOST,
@@ -98,6 +104,10 @@ function converter(
       const { download, debridRef, resolution, original } = file.converts
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
+      if (file.detail.fileId)
+        readers.set(file.detail.fileId, () =>
+          Boolean(failures.restricted(download)),
+        )
       asked += 1
       const answer = await ask(
         'conversao',
@@ -183,6 +193,7 @@ export function titleSources(
     language: string | undefined,
     cancel: AbortController,
   ) {
+    if (conversions.denied(detail.fileId)) return 'file_restricted'
     const file = await files.pick(detail, language, cancel)
     if (typeof file !== 'object') return file
     if (!file.detail.unplayable && !refused(file)) {
@@ -195,6 +206,7 @@ export function titleSources(
       }
       if (said !== 'convert' && !refused(file)) return file
     }
+    if (refused(file)) return 'file_restricted'
     trouble('source', { reason: 'source_unsupported' })
     return undefined
   }
