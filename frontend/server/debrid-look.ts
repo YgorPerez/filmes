@@ -18,7 +18,8 @@ import {
   type OpenedFile,
   type ReadyFile,
 } from './debrid-client'
-import { inspectHeld, removeAdded } from './debrid-files'
+import { inspectHeld, isNewEntry, removeAdded } from './debrid-files'
+import type { FileTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
 
 /** A request that adds something is not cancelled once sent: nobody would have
@@ -26,13 +27,17 @@ import { playbackFile } from './playback-file'
 const SENT_MS = 10_000
 const CLEANUP_MS = 30_000
 
-export type LookedAt = {
+/** What was read of a file, and through which key it opened. */
+export type Read = { client: DebridClient; tracks?: FileTracks }
+
+export type Opened = {
   opened: OpenedFile & { linkId: string }
   /** The file plays: what was added for it is the Casa's from now on. */
   keep: () => void
   /** It does not: what was added for it goes. */
   drop: () => void
 }
+export type LookedAt = Opened & { read: Read }
 
 /** Opens the file of `source`, in the entry `id` if the account is said to have
  * one, when the service has it ready. `contents` is all that the account had
@@ -43,7 +48,7 @@ export async function openToLook(
   id: string | undefined,
   contents: Promise<AccountContents | undefined>,
   signal: AbortSignal,
-): Promise<LookedAt> {
+): Promise<Opened> {
   const added: Entry[] = []
   const drop = () => {
     for (const entry of added.splice(0))
@@ -57,12 +62,8 @@ export async function openToLook(
   const keep = () => {
     for (const entry of added.splice(0)) leaveEntry(entry)
   }
-  const isOurs = (before: AccountContents, entry: Entry, sent: number) => {
-    if (before.ids.has(entry.id) || !recordEntry(client.account, entry, sent))
-      return false
-    added.push(entry)
-    return true
-  }
+  const isRecorded = (before: AccountContents, entry: Entry, sent: number) =>
+    !before.ids.has(entry.id) && recordEntry(client.account, entry, sent)
   const readIn = async (entry: string) => {
     const file = await inspectHeld(client, source, entry, signal)
     return file ?? Promise.reject(new DebridFailure('file_not_ready'))
@@ -75,13 +76,13 @@ export async function openToLook(
     const sent = moment()
     const made = await client.add(source, AbortSignal.timeout(SENT_MS))
     const entry: Entry = { kind: 'torrents', id: made.id }
-    if (made.existed || !isOurs(before, entry, sent)) return readIn(made.id)
-    signal.throwIfAborted()
-    // Somebody may have added it since the list was read.
-    if (!client.checksCache && !(await client.state(made.id, signal)).isNew) {
-      keep()
+    if (made.existed || !isRecorded(before, entry, sent)) return readIn(made.id)
+    // Somebody may have added it since the list was read: until its state says
+    // that it is new, it is not ours to remove.
+    if (!client.checksCache && !(await isNewEntry(client, entry)))
       return readIn(made.id)
-    }
+    added.push(entry)
+    signal.throwIfAborted()
     return client.ready(made.id, source, signal, {
       mayPrepare: () => isCheckEntry(entry),
       atOnce: true,
@@ -104,7 +105,10 @@ export async function openToLook(
     const sent = moment()
     const opened = await client.open(file, AbortSignal.timeout(SENT_MS))
     const { download } = opened
-    if (download) isOurs(before, { kind: 'downloads', id: download }, sent)
+    if (download) {
+      const entry: Entry = { kind: 'downloads', id: download }
+      if (isRecorded(before, entry, sent)) added.push(entry)
+    }
     signal.throwIfAborted()
     const linkId = playbackFile({ url: file.link })
     return { opened: { ...opened, linkId }, keep, drop }

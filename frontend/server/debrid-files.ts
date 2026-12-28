@@ -229,6 +229,29 @@ export async function removeAdded(
 const notCached = () =>
   new DebridFailure('file_not_ready', { reason: 'no_source' })
 
+/** Whether the add that was just answered made the entry. Only its state tells
+ * that from an entry that was there, which another Casa or app may be playing:
+ * when it does not come, the entry stays, off the record that a check deletes
+ * from. If it is new, nothing was selected in it: the service fetches nothing,
+ * and the next play of it finds it so. The request has its own time, as the add
+ * has: nobody else knows of the entry. */
+export async function isNewEntry(
+  client: DebridClient,
+  entry: Entry,
+  ask = (_: AbortSignal, state: () => ReturnType<DebridClient['state']>) =>
+    state(),
+) {
+  const time = AbortSignal.timeout(10_000)
+  try {
+    const { isNew } = await ask(time, () => client.state(entry.id, time))
+    if (!isNew) leaveEntry(entry)
+    return isNew
+  } catch (error) {
+    leaveEntry(entry)
+    throw error
+  }
+}
+
 /** The entry of a source added to see whether the service has it ready, and
  * whether this made it: one with anything done to it was there. */
 async function addedEntry(
@@ -242,20 +265,7 @@ async function addedEntry(
   // Its state may look new: one that TorBox still downloads does.
   if (existed) return { entry, ours: false }
   if (!recordEntry(client.account, entry, sent)) return { entry, ours: false }
-  try {
-    // Not cancelled, as the add is not: nobody else knows of the entry.
-    const time = AbortSignal.timeout(10_000)
-    const { isNew } = await patiently(time, () => client.state(id, time))
-    if (!isNew) leaveEntry(entry)
-    return { entry, ours: isNew }
-  } catch (error) {
-    // Only its state says whether the add made the entry or answered one that
-    // was there, which another Casa may be playing. So it stays, off the
-    // record that a check deletes from. If it is new, nothing was selected in
-    // it: the service fetches nothing, and the next play of it finds it so.
-    leaveEntry(entry)
-    throw error
-  }
+  return { entry, ours: await isNewEntry(client, entry, patiently) }
 }
 
 /** The file in an entry that was there, which is only read. */

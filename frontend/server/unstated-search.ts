@@ -60,10 +60,13 @@ export function unstatedSearch(asked: Asked) {
   // Until a first file is tried, the time that the lists take is not its own.
   let began = spent.tried.size ? Date.now() : undefined
   let limit = began === undefined ? undefined : enough
+  const play = searchOf(asked)
   return {
-    /** The one that goes on between the requests; none for a client that names
-     * no play. */
-    beside: () => (searchOf(asked) === undefined ? undefined : sideOf(spent)),
+    /** The play it is part of, with the language picked in it; undefined for a
+     * client that names no play. */
+    play,
+    /** The one that goes on between the requests of that play. */
+    beside: () => (play === undefined ? undefined : sideOf(spent)),
     /** Of this request, no more time goes to such files: the rest is for the
      * ones that name her language. */
     enough,

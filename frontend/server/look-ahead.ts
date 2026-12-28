@@ -4,7 +4,6 @@
 // language and that one of her keys opens.
 import { isDirect } from './direct-http'
 import { askedLanguages, heardIn, lacksAudio, speaksAny } from './direct-tracks'
-import type { DebridClient } from './debrid-client'
 import type { playCandidates } from './debrid-playback'
 import { knownTracks } from './file-tracks'
 import { mayHaveOneOf } from './heard-audio'
@@ -27,6 +26,8 @@ const REFUSED = 2
 const OPENED_MS = 60 * 60_000
 const MOST_OPENED = 5000
 
+/** What a look needs of a key: whose account it is. */
+type Key = { account: string }
 type Spent = { at: number; requests: number }
 /** What the looks asked of each account in the last minute. */
 const spent = new Map<string, Spent[]>()
@@ -40,7 +41,7 @@ export function forgetLooks() {
 }
 
 /** Takes `requests` from what is left of the account's minute, if they fit. */
-function spend({ account }: DebridClient, requests: number) {
+function spend({ account }: Key, requests: number) {
   const now = Date.now()
   const lately = (spent.get(account) ?? []).filter(
     ({ at }) => now - at < MINUTE_MS,
@@ -53,7 +54,7 @@ function spend({ account }: DebridClient, requests: number) {
 }
 
 /** Whether a look may read the account's lists, with room for one file. */
-export function mayList(client: DebridClient) {
+export function mayList(client: Key) {
   const entry = spend(client, LISTS + A_FILE)
   if (entry) entry.requests = LISTS
   return entry !== undefined
@@ -61,7 +62,7 @@ export function mayList(client: DebridClient) {
 
 /** Whether a look may take one more file through the account; what it answers
  * gives back what a file that was not even added did not use. */
-export function mayTakeFile(client: DebridClient) {
+export function mayTakeFile(client: Key) {
   const entry = spend(client, A_FILE)
   return (
     entry &&
@@ -71,11 +72,10 @@ export function mayTakeFile(client: DebridClient) {
   )
 }
 
-const openedRef = ({ account }: DebridClient, fileId: string) =>
-  `${account}:${fileId}`
+const openedRef = ({ account }: Key, fileId: string) => `${account}:${fileId}`
 
 /** The account opened the file in a look. */
-export function keepOpened(client: DebridClient, fileId: string) {
+export function keepOpened(client: Key, fileId: string) {
   const ref = openedRef(client, fileId)
   opened.delete(ref)
   opened.set(ref, Date.now())
@@ -88,11 +88,7 @@ type Asked = Parameters<typeof askedLanguages>[0]
 
 /** Whether the file is known to have her language and to open through one of
  * `clients`: a play that starts by it needs no other. */
-export function serves(
-  fileId: string,
-  clients: readonly DebridClient[],
-  asked: Asked,
-) {
+export function serves(fileId: string, clients: readonly Key[], asked: Asked) {
   const opens = clients.some((client) => {
     const at = opened.get(openedRef(client, fileId))
     return at !== undefined && Date.now() - at < OPENED_MS
@@ -111,7 +107,7 @@ export function serves(
  * there on. Without the ones that nothing is left to learn of: refused lately,
  * read and without her language, or read and not saying which it is. */
 export function filesAhead(
-  { compatible, ranking }: Candidates,
+  { compatible, ranking }: Pick<Candidates, 'compatible' | 'ranking'>,
   asked: Asked & { pickedFile?: boolean; preferredFile?: string },
 ) {
   const languages = askedLanguages(asked)
