@@ -43,11 +43,11 @@ async function readFile(url: string, { proxy, unread }: OtherReaders = {}) {
 }
 
 /** The file as the converter gives it; undefined when it gives none. */
-async function convertFile({ ask }: Conversion) {
+async function convertFile({ ask, failures }: Conversion) {
   const file = await ask()
   if (!file) return undefined
   const stream = await import('./converted-stream')
-  return stream.convertedFile(file)
+  return stream.convertedFile(file, failures)
 }
 
 /** The file's tracks and how to play them; undefined when nobody reads it. */

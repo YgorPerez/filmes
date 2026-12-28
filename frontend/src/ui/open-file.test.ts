@@ -15,7 +15,11 @@ import {
   MkvOutputFormat,
   Output,
 } from 'mediabunny'
-import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
+import {
+  conversionAttempt,
+  converterWorked,
+  type Conversion,
+} from '@filmes/finder/converted-file'
 import type { EmbeddedFile, Lost } from './embedded-file'
 import type { FileStart } from './file-start'
 import { startFile } from './file-start'
@@ -331,7 +335,7 @@ test('a converter that gives no film leaves the same track to the Finder, and sh
   expect(moved).toHaveBeenCalledExactlyOnceWith({
     reader: 'converter',
     reason: 'converter',
-    said: { answer: 'refused', status: 503 },
+    said: { answer: 'refused', status: 503, stage: 'first_byte' },
   })
   expect(file!.tracks.map(({ id, language }) => [id, language])).toEqual([
     [1, 'eng'],
@@ -351,6 +355,7 @@ test('with the Finder refusing too, the failure is the converter’s', async () 
   await soon(() => expect(lost).toHaveBeenCalled())
   expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
     answer: 'refused',
+    stage: 'first_byte',
     status: 503,
   })
   expect(file!.reader).toBe('converter')
@@ -399,7 +404,7 @@ test('the steps of a play say that the converter failed and the Finder read the 
     { step: 'conversion', reason: 'started', format: 'server' },
     {
       step: 'conversion',
-      reason: 'failed',
+      reason: 'failed/first_byte',
       format: 'server',
       origin: 'converter/refused',
       status: 503,
@@ -468,6 +473,7 @@ test('the converter gets 15 seconds for the first fragment before timing out as 
   await vi.advanceTimersByTimeAsync(1_000)
   expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
     answer: 'silent',
+    stage: 'first_byte',
   })
   file!.dispose()
 })
@@ -517,4 +523,171 @@ test('mid-stream converter silence timeout remains 10 seconds once film has star
   await vi.advanceTimersByTimeAsync(1_000)
   expect(secondSignal!.aborted).toBe(true)
   file!.dispose()
+})
+
+test('a header without a usable fragment exhausts just that conversion in this play', async () => {
+  mediaSource()
+  const pieces = vi.fn<() => Promise<Response>>(
+    async () => new Response(mp4Box('ftyp')),
+  )
+  vi.stubGlobal('fetch', pieces)
+  const file = (await openTracks(LINK, { converted: converter() }))!
+  const lost = vi.fn<Lost>()
+  await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(lost).toHaveBeenCalledWith('converter', {
+    answer: 'empty',
+    stage: 'fragment',
+  })
+  const count = pieces.mock.calls.length
+  await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(lost).toHaveBeenCalledTimes(2)
+  expect(pieces).toHaveBeenCalledTimes(count)
+  await file.start(document.createElement('video'), 1, 0, lost)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(pieces.mock.calls.length).toBeGreaterThan(count)
+  file.dispose()
+})
+
+test('decode failure after film is distinct from an empty piece and stops its reader', async () => {
+  mediaSource()
+  const clip = new Uint8Array([
+    ...mp4Box('moov'),
+    ...mp4Box('moof'),
+    ...mp4Box('mdat'),
+  ])
+  const pieces = vi.fn<() => Promise<Response>>(async () => new Response(clip))
+  vi.stubGlobal('fetch', pieces)
+  const video = document.createElement('video')
+  const file = (await openTracks(LINK, { converted: converter() }))!
+  const lost = vi.fn<Lost>()
+  await file.start(video, 2, 0, lost)
+  await vi.advanceTimersByTimeAsync(0)
+  Object.defineProperty(video, 'error', { value: { code: 3, message: LINK } })
+  video.dispatchEvent(new Event('error'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(lost).toHaveBeenCalledExactlyOnceWith('format', {
+    answer: 'decode',
+    stage: 'playback',
+  })
+  const count = pieces.mock.calls.length
+  await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(pieces).toHaveBeenCalledTimes(count)
+  file.dispose()
+})
+
+test('a switch with partial bytes shares its expired request with startup but not with a new play', async () => {
+  mediaSource()
+  const fetchPiece = vi.fn<
+    (url: string, init: RequestInit) => Promise<Response>
+  >(
+    async (_url: string, { signal }: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(mp4Box('ftyp'))
+            signal!.addEventListener('abort', () =>
+              controller.error(new TypeError('closed')),
+            )
+          },
+        }),
+      ),
+  )
+  vi.stubGlobal('fetch', fetchPiece)
+  const converted = converter()
+  const file = (await openTracks(LINK, { converted }))!
+  const failed = file
+    .play(document.createElement('video'), 2, 0)
+    .catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(await failed).toMatchObject({
+    converter: { stage: 'fragment', answer: 'silent' },
+  })
+  const lost = vi.fn<Lost>()
+  await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(lost).toHaveBeenCalledOnce()
+  expect(fetchPiece).toHaveBeenCalledOnce()
+  const fresh = (await openTracks(LINK, { converted }))!
+  const play = await startsGerman(fresh, lost)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchPiece).toHaveBeenCalledTimes(2)
+  play.stop()
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(lost).toHaveBeenCalledOnce()
+  fresh.dispose()
+  file.dispose()
+})
+
+test('fresh readers share only an exhausted conversion with the same route, file, quality and second', async () => {
+  mediaSource()
+  const ask = vi.fn<() => Promise<Response>>(async () => new Response(null))
+  vi.stubGlobal('fetch', ask)
+  const attempt = conversionAttempt()
+  const source = converter()
+  const about = (await source.ask())!
+  async function requests(
+    route: string,
+    download: string,
+    quality: string,
+    at: number,
+  ) {
+    const converted = {
+      ...source,
+      download,
+      failures: attempt(route),
+      ask: async () => ({ ...about, download, quality }),
+    }
+    const file = (await openTracks(LINK, { converted }))!
+    const before = ask.mock.calls.length
+    const lost = vi.fn<Lost>()
+    await file.start(document.createElement('video'), 1, at, lost)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
+      answer: 'empty',
+      stage: 'first_byte',
+    })
+    file.dispose()
+    return ask.mock.calls.length - before
+  }
+  expect(await requests('A', 'film', 'full', 10)).toBe(3)
+  expect(await requests('A', 'film', 'full', 10.9)).toBe(0)
+  expect(await requests('A', 'film', 'full', 11)).toBe(3)
+  expect(await requests('A', 'film', '1080p_8mbps', 10)).toBe(3)
+  expect(await requests('A', 'other', 'full', 10)).toBe(3)
+  expect(await requests('B', 'film', 'full', 10)).toBe(3)
+})
+
+test('a deliberate recovery probe with a complete fragment reopens the failed piece', async () => {
+  mediaSource()
+  let recovered = false
+  const ask = vi.fn<() => Promise<Response>>(
+    async () =>
+      new Response(
+        recovered
+          ? new Uint8Array([
+              ...mp4Box('moov'),
+              ...mp4Box('moof'),
+              ...mp4Box('mdat'),
+            ])
+          : null,
+      ),
+  )
+  vi.stubGlobal('fetch', ask)
+  const file = (await openTracks(LINK, { converted: converter() }))!
+  const lost = vi.fn<Lost>()
+  await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(lost).toHaveBeenCalledOnce()
+  recovered = true
+  expect(await file.gives!(2, 0)).toBe(true)
+  const count = ask.mock.calls.length
+  const playback = await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(ask.mock.calls.length).toBeGreaterThan(count)
+  expect(lost).toHaveBeenCalledOnce()
+  playback.stop()
+  file.dispose()
 })

@@ -3,6 +3,7 @@
 // (converted-stream.ts). What both share of a <video> fed by Media Source
 // Extensions is here, apart from Mediabunny, which is heavy.
 
+import type { ConversionFailure } from '@filmes/finder/converted-file'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { STREAM_CHANGES } from '@filmes/finder/play-watch'
 
@@ -28,10 +29,7 @@ export type SwitchFailure =
 /** What the converter did instead of giving film: `refused`, with its status;
  * `empty`, an answer with none; `silent`, nothing in time; `unreachable`, no
  * answer at all. */
-export type ConverterAnswer = {
-  answer: 'refused' | 'empty' | 'silent' | 'unreachable'
-  status?: number
-}
+export type ConverterAnswer = ConversionFailure
 
 /** Why the Finder's own path gave no file (#3619): `refused`, with its status;
  * `unreachable`, no answer at all; `format`, bytes that are no film the page

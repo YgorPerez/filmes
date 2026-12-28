@@ -26,6 +26,7 @@ export type ConvertedFile = {
 
 /** How a source reaches its converted version. */
 export type Conversion = {
+  failures?: ConversionFailures
   /** Real-Debrid's name for the download. */
   download: string
   /** Asks the server for it, once; undefined when there is none. */
@@ -97,4 +98,65 @@ export function pieceAddress(
     .replace('{quality}', quality)
     .replace('{format}', 'mp4')
   return `${filled}?t=${at}`
+}
+
+/** Only the stage still missing and a fixed reason leave the player. */
+export type ConversionFailure = {
+  stage: 'first_byte' | 'fragment' | 'playback'
+  answer: 'refused' | 'empty' | 'silent' | 'unreachable' | 'decode'
+  status?: number
+}
+
+/** One play's converter route only. Remember an exhausted piece across
+ * reader changes, never its signed address or a cancellation. */
+export class ConversionFailures {
+  private readonly unavailable = new Map<string, number>()
+  /** A second lookup may recover a transient metadata failure (#2936). */
+  mayAsk(download: string) {
+    return (this.unavailable.get(download) ?? 0) < 2
+  }
+
+  missing(download: string, status?: number) {
+    const previous = this.unavailable.get(download) ?? 0
+    this.unavailable.set(
+      download,
+      status && status >= 400 && status < 500 ? 2 : previous + 1,
+    )
+  }
+
+  private readonly failed = new Map<string, ConversionFailure>()
+
+  /** The piece in flight can be far ahead of the picture that failed. */
+  decode(file: ConvertedFile, track: string, position: number) {
+    const answer = { answer: 'decode', stage: 'playback' } as const
+    this.piece(file, track, position).fail(answer)
+    return answer
+  }
+
+  piece(
+    { download, quality = 'full' }: ConvertedFile,
+    track: string,
+    at: number,
+  ) {
+    const key = JSON.stringify([download, quality, track, Math.floor(at)])
+    return {
+      previous: this.failed.get(key),
+      recovered: () => this.failed.delete(key),
+      fail: (why: ConversionFailure) => this.failed.set(key, why),
+    }
+  }
+}
+
+/** A new play starts with no failed conversions. Different authorized
+ * routes never share negative evidence. */
+export function conversionAttempt() {
+  const routes = new Map<string | undefined, ConversionFailures>()
+  return (route?: string) => {
+    let failures = routes.get(route)
+    if (!failures) {
+      failures = new ConversionFailures()
+      routes.set(route, failures)
+    }
+    return failures
+  }
 }
