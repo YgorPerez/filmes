@@ -19,6 +19,11 @@ afterEach(() => {
 
 test('she answers a stopped deletion on the page, and undoes what the Finder sent (#4196)', async () => {
   const fixture = useFixture()
+  // One the Finder has no record of yet gets no play in the first hour.
+  fixture.docs.write(
+    'connected-services/vera/trakt-limits.json',
+    '{"since":0}\n',
+  )
   const { trakt, connectTrakt, post, view } = await appOver(fixture, {
     FILMES_TRAKT_CLIENT_ID: 'public',
   })
