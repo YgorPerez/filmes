@@ -112,12 +112,21 @@ As linhas de "Antes da hidratação" e "Movimento reduzido" são de um build ant
 
 O custo de manter é esse script, um contexto do React e a troca de foco em `tab-bar.tsx`. O orçamento de JavaScript do Início não mudou: o script e o da introdução deixaram de ir também no JavaScript da página, onde não serviam.
 
+## O que já se recomenda
+
+- O modelo [RAIL](https://web.dev/articles/rail) pede resposta em menos de 100 ms e, para o que passa de 50 ms, um sinal enquanto o trabalho corre. A marca no `pointerdown` é esse sinal: não depende da página.
+- O guia do [INP](https://web.dev/articles/optimize-inp) separa a espera da entrada, o trabalho dos eventos e a demora do quadro seguinte. Aqui a página inteira era desenhada antes do quadro que mostrava a marca.
+- O navegador só dá o clique ao elemento em que o botão [desce e sobe](https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event). Por isso o link trocado no meio o perdia.
+- O router desenha o [`pendingComponent`](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading) da rota depois de um prazo. Com ele dentro do arquivo da rota, só o padrão existe antes de o arquivo chegar, e foi nele que a barra entrou.
+
 ## O que foi testado e ficou de fora
 
 - **Devolver o foco também depois de um toque.** Punha as páginas do celular no lugar cerca de 20 ms mais tarde, mesmo com a máquina parada. O `focus()` obriga o navegador a refazer o layout.
 - **`@starting-style` no menu do perfil.** Mostrava o menu 33 ms antes na segunda abertura, mas sem a transição dela.
 
 ## O que falta
+
+O ticket [#4693](https://github.com/YgorPerez/filmes/issues/4693) acompanha os menus, o Voltar e os quadros.
 
 - **Menu do cartão no celular:** 448 ms na primeira abertura e 136 nas outras.
 - **Menu do perfil no computador:** o Base UI gasta dois quadros até ele começar a aparecer. Com os 50 ms do botão, não cabe em 100.
