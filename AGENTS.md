@@ -11,6 +11,7 @@ Recomendador de filmes com evidência, online em `finder.temestudo.cloud` (o `ci
 
 Depois abra o PR: formato, lint, tipos, histórias, build, code health e os testes afetados rodam nele, e o e2e inteiro, depois do merge. Rode um deles aqui só para repetir uma falha que o CI mostrou, e por `pnpm check:static` ou `pnpm typecheck`, que esperam a vez na máquina: `vp check` usa 6,5 GB. Decisão do Dono de 2026-12-26 (#3864), no lugar da parte do #3001 que mandava rodar na máquina os specs da tela.
 
+- **App Android: o aparelho vem antes do merge.** Uma mudança que só o aparelho comprova (player, decodificador, foco, desempenho) se mede num APK do ramo: `pnpm --filter @filmes/finder run apk`, instalado por `adb` como `cloud.temestudo.finder.debug`, ao lado do Finder oficial e sem a trava de lançamento. O PR traz o resultado; só então mescle e publique em `teste`, que serve para conferir o APK oficial. Decisão do Dono de 2026-12-28.
 - Quem faz o merge no `master` acompanha a execução do `master.yml` e conserta o que quebrou. Não rode a suíte completa antes de um merge, nem peça ao Dono para rodar.
 - Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR.
 - Uma supressão nova leva o motivo no mesmo comentário. Prefira consertar: o código não tem nenhuma.
