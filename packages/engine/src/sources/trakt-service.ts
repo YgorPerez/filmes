@@ -9,6 +9,7 @@ import {
 } from './connected-service.ts'
 import { field, list } from './json.ts'
 import {
+  logServiceFailure,
   readTraktLists,
   SourceFailure,
   TRAKT_PAGE,
@@ -67,11 +68,15 @@ const changesOf = (
     return change ? [change] : []
   })
 
-const watched = (title: ServiceTitle, item: unknown): ServiceChange => ({
-  change: 'watched',
-  title,
-  at: dateOf(item, 'watched_at'),
-})
+const watched = (title: ServiceTitle, item: unknown): ServiceChange => {
+  const play = field(item, 'id')
+  return {
+    change: 'watched',
+    title,
+    at: dateOf(item, 'watched_at'),
+    ...(typeof play === 'number' && { play: String(play) }),
+  }
+}
 
 const rated = (title: ServiceTitle, item: unknown): ServiceChange | null => {
   const rating = field(item, 'rating')
@@ -128,12 +133,13 @@ const read = (connection: ServiceConnection, token: string) =>
 const LISTS = { film: 'movies', show: 'shows', episode: 'episodes' } as const
 
 /** Where each kind of change goes, in the order they are sent. Only planned
- * has a place here, on the watchlist. */
+ * has a place here, on the watchlist: after the history, since a watch takes
+ * its title off that list. */
 const POSTS = [
   ['watchlist/remove', 'unlisted'],
-  ['watchlist', 'state'],
   ['history/remove', 'unwatched'],
   ['history', 'watched'],
+  ['watchlist', 'state'],
   ['ratings/remove', 'unrated'],
   ['ratings', 'rated'],
 ] as const satisfies ReadonlyArray<
@@ -159,12 +165,25 @@ const itemOf = ({ change, imdb }: Named) => ({
   }),
 })
 
-const bodyOf = (due: readonly Named[]): TraktItems =>
-  Object.fromEntries(
-    [...Map.groupBy(due, ({ change }) => LISTS[change.title.kind])].map(
-      ([list, named]) => [list, named.map(itemOf)],
+const playsIn = (change: ServiceChange) =>
+  change.change === 'unwatched' ? change.plays : undefined
+
+const bodyOf = (due: readonly Named[]): TraktItems => {
+  const plays = due.flatMap(({ change }) => playsIn(change) ?? [])
+  const titles = due.filter(({ change }) => playsIn(change) === undefined)
+  return {
+    ...Object.fromEntries(
+      [...Map.groupBy(titles, ({ change }) => LISTS[change.title.kind])].map(
+        ([list, named]) => [list, named.map(itemOf)],
+      ),
     ),
-  )
+    // By their own numbers: the others of the title stay.
+    ...(plays.length > 0 && { ids: plays.map(Number) }),
+  }
+}
+
+/** A free account's watchlist is full. */
+const isFull = (failure: SourceFailure) => failure.reason === 'HTTP 420'
 
 /** The changes Trakt can take, and the ones it has no number or place for. */
 const sorted = (changes: readonly ServiceChange[]) => {
@@ -192,6 +211,7 @@ const write = (
   Effect.gen(function* () {
     const { named, without } = sorted(changes)
     const unknown = new Set<string>()
+    const full: ServiceChange[] = []
     let posted = false
     for (const [path, kind] of POSTS) {
       // A title Trakt did not know a post ago does not go again.
@@ -202,11 +222,23 @@ const write = (
       for (let i = 0; i < due.length; i += 100) {
         if (lease && posted) yield* Effect.sleep(Duration.millis(1050))
         posted = true
+        const some = due.slice(i, i + 100)
         const missing = yield* writeTrakt(
           path,
-          bodyOf(due.slice(i, i + 100)),
+          bodyOf(some),
           connection,
           person,
+        ).pipe(
+          // What else she has still goes.
+          Effect.catchIf(
+            (failure) => path === 'watchlist' && isFull(failure),
+            (failure) =>
+              Effect.gen(function* () {
+                yield* logServiceFailure('trakt', 'send', failure)
+                full.push(...some.map(({ change }) => change))
+                return []
+              }),
+          ),
         )
         if (missing === null || missing === ACCESS_REVOKED) return missing
         for (const imdb of missing) unknown.add(imdb)
@@ -216,13 +248,15 @@ const write = (
     const left = [...unknown].flatMap((id) =>
       named.filter(({ imdb }) => imdb === id).map(({ change }) => change),
     )
-    return { leftOut: [...left, ...without] }
+    return { leftOut: [...left, ...full, ...without] }
   })
 
 /** Trakt, over the connection the app keeps. */
 export const traktService = (connection: ServiceConnection): LiveService => ({
   id: 'trakt',
   episodeIds: true,
+  plays: true,
+  states: ['planned'],
   name: 'Trakt',
   numbers: TRAKT_NUMBERS,
   scale: { max: 10, step: 1 },

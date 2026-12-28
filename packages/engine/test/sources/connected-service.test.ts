@@ -76,7 +76,12 @@ test('Trakt gives her whole list, each title by its own numbers', async () => {
   const farol = { kind: 'film', ids: { imdb: 'tt9000101', tmdb: '9001' } }
   expect(await ok(engine.run(read('teo')))).toEqual({
     changes: [
-      { change: 'watched', title: farol, at: '2025-02-03T19:00:00.000Z' },
+      {
+        change: 'watched',
+        title: farol,
+        at: '2025-02-03T19:00:00.000Z',
+        play: '1111111111',
+      },
       {
         change: 'rated',
         title: farol,

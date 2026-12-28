@@ -8,6 +8,11 @@ import {
 } from '../runtime/EngineError.ts'
 import { ownSignIn, type Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/history.ts'
+import {
+  alone,
+  noPlayOnTheWay,
+  sendingPlays,
+} from '../imports/service-plays.ts'
 import { field } from '../sources/json.ts'
 import {
   type Transport,
@@ -170,16 +175,21 @@ const postHistory = (
 ) =>
   Effect.gen(function* () {
     if (films.length === 0) return true
-    const out = yield* writeTrakt(
-      'history',
-      {
-        movies: films.map(({ film, watched }) => ({
-          ids: { imdb: film },
-          watched_at: watched === null ? 'released' : traktTimestamp(watched),
-        })),
-      },
-      connection,
+    yield* noPlayOnTheWay(slug, 'trakt')
+    const out = yield* sendingPlays(
       slug,
+      'trakt',
+      writeTrakt(
+        'history',
+        {
+          movies: films.map(({ film, watched }) => ({
+            ids: { imdb: film },
+            watched_at: watched === null ? 'released' : traktTimestamp(watched),
+          })),
+        },
+        connection,
+        slug,
+      ),
     )
     if (out === TRAKT_REVOKED || out === null) {
       sent.revoked = out === TRAKT_REVOKED
@@ -285,11 +295,29 @@ export const sendAllToTrakt = (input: {
         `${person.name} não conectou o Trakt`,
         'trakt_not_linked',
       )
-    const trakt = yield* readAccount(connection, token)
-    const todo = due(yield* mine(person.slug), trakt)
-    if (todo.history.length === 0 && todo.ratings.length === 0)
+    const sent = yield* alone(
+      person.slug,
+      connection,
+      Effect.gen(function* () {
+        const trakt = yield* readAccount(connection, token)
+        const todo = due(yield* mine(person.slug), trakt)
+        return todo.history.length === 0 && todo.ratings.length === 0
+          ? null
+          : yield* post(connection, person.slug, person.name, todo)
+      }),
+    ).pipe(
+      Effect.catchTag('SourceFailure', (failure) =>
+        Effect.andThen(
+          logServiceFailure('trakt', 'send', failure),
+          engineError(
+            'source_unavailable',
+            'o Trakt está em outra sincronização; tente de novo daqui a pouco',
+          ),
+        ),
+      ),
+    )
+    if (sent === null)
       return { person: person.slug, history: 0, ratings: 0, unknown: 0 }
-    const sent = yield* post(connection, person.slug, person.name, todo)
     return {
       person: person.slug,
       history: sent.history,

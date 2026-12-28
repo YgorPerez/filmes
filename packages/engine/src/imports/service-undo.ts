@@ -21,6 +21,7 @@ import {
   keep,
   LEASE_MS,
   observing,
+  second,
   sending,
   settled,
   Try,
@@ -39,6 +40,8 @@ import {
   toldAll,
 } from './service-entry.ts'
 import { hadOn, sentThere } from './service-had.ts'
+import { playsOnTheWay, writeTo } from './service-plays.ts'
+import { without } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
 import { changeOf, numbered } from './service-titles.ts'
 
@@ -82,6 +85,8 @@ const Sent = Schema.Struct({
   created: Schema.optionalKey(Schema.Literal(true)),
   /** The read said nothing of it, so it may have been hers. */
   unknown: Schema.optionalKey(Schema.Literal(true)),
+  /** The number of the viewing it became there. */
+  play: Schema.optionalKey(Schema.String),
 })
 type Sent = typeof Sent.Type
 const UndoFile = Schema.Struct({
@@ -202,7 +207,7 @@ export const noteSends = Effect.fnUntraced(function* (
     }
     sent.set(place, {
       ...(same
-        ? known
+        ? without(known, 'play')
         : {
             place,
             field,
@@ -246,7 +251,51 @@ export const closeSends = Effect.fnUntraced(function* (
   })
 })
 
+/** Keeps the number that each viewing with no day, sent at `time`, has by
+ * now. More than one there: nobody can tell which is ours. */
+export const notePlays = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+  time: number,
+  read: ServiceRead,
+) {
+  const record = yield* readUndo(slug, service)
+  if (record === null) return
+  yield* write(slug, service, {
+    ...record,
+    sent: record.sent.map((one) => {
+      const last = one.tries.at(-1)
+      if (last?.time !== time || last.value !== 'watched' || last.at !== null)
+        return one
+      const plays = playsThere(one, read)
+      const play = plays.length === 1 ? plays[0]!.play : undefined
+      return play === undefined ? one : { ...one, play }
+    }),
+  })
+})
+
 // Undoing
+
+const playsThere = ({ title }: Pick<Sent, 'title'>, read: ServiceRead) =>
+  read.changes.flatMap((one) =>
+    one.change === 'watched' && isSame(one.title, title) ? [one] : [],
+  )
+
+/** The one viewing there, when the Finder wrote it. */
+const ownPlay = (one: Sent, read: ServiceRead) => {
+  const [only, ...others] = playsThere(one, read)
+  if (!only?.play || others.length > 0 || one.unknown) return null
+  const ours = one.play
+    ? one.play === only.play
+    : one.tries.some(
+        ({ value, at }) =>
+          value === 'watched' &&
+          at !== null &&
+          only.at !== null &&
+          second(at) === second(only.at),
+      )
+  return ours ? only.play : null
+}
 
 const toldBy = (change: ServiceChange) => ({
   value:
@@ -262,7 +311,12 @@ const toldBy = (change: ServiceChange) => ({
 
 /** What to do with each send: put back what was there, count it as undone,
  * leave what is there now, or ask again in a moment. */
-function verdictOf(one: Sent, read: ServiceRead | null, now: number) {
+function verdictOf(
+  one: Sent,
+  read: ServiceRead | null,
+  now: number,
+  plays: boolean,
+) {
   if (read === null) return 'revert'
   const { title, before, tries, field } = one
   const there = read.changes.filter(
@@ -276,6 +330,8 @@ function verdictOf(one: Sent, read: ServiceRead | null, now: number) {
   const has = there.length > 0 ? there.map(toldBy) : [{ value: null, at: null }]
   if (has.every(({ value }) => value === before.value))
     return late ? 'wait' : 'done'
+  if (plays && field === 'watched' && there.length > 0)
+    return ownPlay(one, read) ? 'revert' : 'leave'
   return !one.unknown && has.every((value) => wrote(tries, field, value))
     ? 'revert'
     : 'leave'
@@ -322,11 +378,26 @@ const backOf = ({ before, field, title }: Sent) =>
 
 /** Each thing of the title goes back alone. With nothing of hers left in a
  * title the Finder put there, the title goes too. */
-function pieces(judged: Judged, read: ServiceRead | null): Step['changes'] {
+function pieces(
+  judged: Judged,
+  read: ServiceRead | null,
+  plays: boolean,
+): Step['changes'] {
   const sent = judged.map(([one]) => one)
   const changes = new Map<ServiceChange, readonly string[]>()
   for (const [one, is] of judged)
-    if (is === 'revert') changes.set(backOf(one), [one.place])
+    if (is === 'revert') {
+      const back = backOf(one)
+      const play =
+        plays && read && back.change === 'unwatched'
+          ? ownPlay(one, read)
+          : undefined
+      if (play !== null)
+        changes.set(
+          play ? ({ ...back, plays: [play] } as ServiceChange) : back,
+          [one.place],
+        )
+    }
   const [first] = sent
   if (
     first?.created &&
@@ -429,13 +500,16 @@ function stepOf(
   read: ServiceRead | null,
   now: number,
 ): { step: Step; waits: boolean } {
-  const judged = sent.map((one) => [one, verdictOf(one, read, now)] as const)
+  const plays = service.plays === true
+  const judged = sent.map(
+    (one) => [one, verdictOf(one, read, now, plays)] as const,
+  )
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: { changes: new Map(), sent: [] } }
   const { changes, back } = service.oneEntry
     ? entry(judged, read)
-    : { changes: pieces(judged, read), back: null }
+    : { changes: pieces(judged, read, plays), back: null }
   return {
     waits: false,
     step: {
@@ -498,6 +572,8 @@ export const continueUndo = Effect.fnUntraced(function* (
   let done = 0
   let left = 0
   const ended = (over: boolean) => ({ over, undone: done, left })
+  // A viewing may still get there: it would be missed, or put back twice.
+  if (service.plays && (yield* playsOnTheWay(slug, id))) return ended(false)
   const started = yield* saveResult(
     slug,
     account,
@@ -529,6 +605,8 @@ export const continueUndo = Effect.fnUntraced(function* (
       )
     : undefined
   if (there === null || there === ACCESS_REVOKED) return ended(false)
+  // What did not come is not known to be gone.
+  if (there && service.plays && !there.whole) return ended(false)
   if (there) {
     // An accident there is no undoing of hers: with too much gone at once,
     // the record waits for her answer, as any read does.
@@ -581,13 +659,11 @@ export const continueUndo = Effect.fnUntraced(function* (
     }
     const answer =
       changes.size > 0
-        ? yield* service
-            .write(slug, [...changes.keys()], lease)
-            .pipe(
-              Effect.catchTag('SourceFailure', (failure) =>
-                failed(slug, account, 'send', failure),
-              ),
-            )
+        ? yield* writeTo(service, slug, [...changes.keys()], lease).pipe(
+            Effect.catchTag('SourceFailure', (failure) =>
+              failed(slug, account, 'send', failure),
+            ),
+          )
         : { leftOut: [] }
     if (answer === null || answer === ACCESS_REVOKED) return ended(false)
     const refused = new Set(

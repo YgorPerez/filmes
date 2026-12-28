@@ -130,6 +130,8 @@ export type ServiceChange =
       readonly change: 'watched'
       readonly title: ServiceTitle
       readonly at: string | null
+      /** The number of this one viewing, on a service that counts `plays`. */
+      readonly play?: string
     }
   | {
       readonly change: 'rated'
@@ -152,6 +154,8 @@ export type ServiceChange =
        * everything else of it too. */
       readonly change: 'unwatched' | 'unrated' | 'unlisted'
       readonly title: ServiceTitle
+      /** Only these viewings of an `unwatched` title. */
+      readonly plays?: readonly string[]
     }
 
 /** What a read brought. */
@@ -201,6 +205,12 @@ export interface LiveService {
    * and go together, and some writes move the state by themselves. What a write
    * may be for it is in `imports/service-entry.ts`. */
   readonly oneEntry?: true
+  /** It counts every viewing: a watch sent twice is there twice, and only an
+   * `unwatched` with its `plays` spares the others. What goes there is in
+   * `imports/service-plays.ts`. */
+  readonly plays?: true
+  /** The states it has a place for; absent: all. */
+  readonly states?: readonly ServiceState[]
   /** Which account this is, in the service's own words, to know hers again as
    * she reconnects; null when it does not say. Absent: it cannot be known. */
   readonly account?: (
@@ -220,7 +230,7 @@ export interface LiveService {
       ) => OnHerAccount<ServiceRead>)
     | null
   /** Writes `changes`, in order of kind. Writing one twice changes nothing
-   * more there. */
+   * more there, but for a watch where it counts `plays`. */
   readonly write: (
     person: string,
     changes: readonly ServiceChange[],

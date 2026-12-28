@@ -58,6 +58,7 @@ test.each(['episode history', 'write'])(
     expect(fetch).toHaveBeenCalledTimes(limit)
     vi.setSystemTime(Date.now() + 1)
     await sync()
-    expect(fetch).toHaveBeenCalledTimes(limit + 8)
+    // The mark has no day: her history is read again for its play's number.
+    expect(fetch).toHaveBeenCalledTimes(limit + 8 + 7)
   },
 )

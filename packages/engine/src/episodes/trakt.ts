@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { syncsAll } from '../imports/service-plays.ts'
 import { unknownToTrakt } from '../sessions/history.ts'
 import {
   guardTraktSend,
@@ -109,6 +110,8 @@ export const sendEpisodes = (person: Sender, marked: EpisodesDue) =>
       return { warnings: none, taken: true }
     const connection = yield* TraktAccess
     if (!connection) return { warnings: none, taken: false }
+    // The sync of the services has these too, and sends each one once.
+    if (syncsAll(connection)) return { warnings: none, taken: true }
     const warnings = yield* guardTraktSend(FAILED, () =>
       post(person, due, connection),
     )

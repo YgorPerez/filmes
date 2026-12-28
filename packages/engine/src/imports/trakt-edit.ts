@@ -27,6 +27,7 @@ import {
 } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { alone, noPlayOnTheWay, sendingPlays } from './service-plays.ts'
 import { reloadPersonTrakt, traktFacts, type TraktPlay } from './trakt.ts'
 
 // Editing and deleting a watch her Trakt gave (#1745, map #1740). With her own Trakt connected and her consent, a Histórico
@@ -189,6 +190,10 @@ interface Change {
   readonly rated: string
 }
 
+const played = (imdb: string, day: string) => [
+  { ids: { imdb }, watched_at: traktTimestamp(day) },
+]
+
 /** The posts of a change, in order. */
 const postsOf = (
   item: HistoryItem,
@@ -199,6 +204,9 @@ const postsOf = (
     films.map((imdb) => ({ ids: { imdb } }))
   const posts: Array<readonly [TraktSyncPath, TraktItems]> = []
   if (item.kind !== 'show') {
+    // Before the old play goes: a send that fails in between loses nothing.
+    if (change.add !== null && change.unnamed === 0)
+      posts.push(['history', { movies: played(facts.film, change.add) }])
     const named = change.drop.flatMap(({ play }) =>
       play === null ? [] : [play.toString()],
     )
@@ -210,16 +218,9 @@ const postsOf = (
       const films = [...new Set(unnamed.map(({ film }) => film))]
       posts.push(['history/remove', { movies: idsOf(films) }])
     }
-    if (change.add !== null)
-      posts.push([
-        'history',
-        {
-          movies: idsOf([facts.film]).map((ids) => ({
-            ...ids,
-            watched_at: traktTimestamp(change.add!),
-          })),
-        },
-      ])
+    // Taking the film out would take the new play too.
+    if (change.add !== null && change.unnamed > 0)
+      posts.push(['history', { movies: played(facts.film, change.add) }])
   }
   const key = item.kind === 'show' ? 'shows' : 'movies'
   const rated = idsOf(facts.ratedFilms)
@@ -250,32 +251,40 @@ const send = (
     const posts = postsOf(item, change, facts)
     let sent = posts.length > 0
     const warnings = yield* guardTraktSend(FAILED, (warnings) =>
-      Effect.gen(function* () {
-        let unknown = false
-        for (const [kind, body] of posts) {
-          const out = yield* writeTrakt(kind, body, connection, person.slug)
-          if (out === TRAKT_REVOKED) {
-            warnings.push(traktRevokedWarning(person.name))
-            sent = false
-            return warnings
+      alone(
+        person.slug,
+        connection,
+        Effect.gen(function* () {
+          let unknown = false
+          if (change.add !== null) yield* noPlayOnTheWay(person.slug, 'trakt')
+          for (const [kind, body] of posts) {
+            const write = writeTrakt(kind, body, connection, person.slug)
+            const out = yield* kind === 'history'
+              ? sendingPlays(person.slug, 'trakt', write)
+              : write
+            if (out === TRAKT_REVOKED) {
+              warnings.push(traktRevokedWarning(person.name))
+              sent = false
+              return warnings
+            }
+            if (out === null) {
+              warnings.push(NOT_SENT)
+              sent = false
+              return warnings
+            }
+            if (out.length > 0) unknown = true
           }
-          if (out === null) {
-            warnings.push(NOT_SENT)
+          if (unknown) {
+            warnings.push(unknownToTrakt(yield* filmName(item.film)))
             sent = false
-            return warnings
           }
-          if (out.length > 0) unknown = true
-        }
-        if (unknown) {
-          warnings.push(unknownToTrakt(yield* filmName(item.film)))
-          sent = false
-        }
-        if (change.unnamed > 0 && change.drop.length !== facts.allPlays) {
-          warnings.push(UNNAMED)
-          sent = false
-        }
-        return warnings
-      }),
+          if (change.unnamed > 0 && change.drop.length !== facts.allPlays) {
+            warnings.push(UNNAMED)
+            sent = false
+          }
+          return warnings
+        }),
+      ),
     )
     if (warnings.includes(FAILED)) sent = false
     return { sent, warnings }

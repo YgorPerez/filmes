@@ -59,7 +59,7 @@ export const Try = Schema.Struct({
   /** When it went out. */
   time: Schema.Finite,
 })
-type Try = typeof Try.Type
+export type Try = typeof Try.Type
 const Row = Schema.Struct({
   /** The diary viewing whose score was cleared by a service. */
   diaryTarget: Schema.optionalKey(Schema.String),
@@ -158,7 +158,8 @@ export const sending = (
   },
 })
 
-const second = (at: string) =>
+/** A day or an instant, in seconds. */
+export const second = (at: string) =>
   Math.floor(Date.parse(at.includes('T') ? at : traktTimestamp(at)) / 1000)
 
 /** Whether an account dates a value otherwise than it did. */

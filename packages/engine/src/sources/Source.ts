@@ -1005,8 +1005,8 @@ const notFound = (response: unknown): ReadonlyArray<string> | null => {
   })
 }
 
-// Only the date is known. Noon UTC keeps the date in the app's time zone and gives a stable timestamp when Trakt
-// deduplicates a retried POST.
+// Only the date is known. Noon UTC keeps the date in the app's time zone, and tells a play the Finder sent. Trakt takes
+// the same one twice, as two plays.
 export const traktTimestamp = (date: string) => `${date}T12:00:00.000Z`
 
 /** Runs a send to Trakt after the write it follows: the warnings it
@@ -1078,7 +1078,7 @@ export const writeTrakt = (
         const token = yield* tokenFor
         if (!token) return SKIPPED
         if (token === TRAKT_REVOKED) return TRAKT_REVOKED
-        return yield* postJson(
+        const post = postJson(
           `https://api.trakt.tv${path}`,
           {
             Authorization: `Bearer ${token}`,
@@ -1087,6 +1087,21 @@ export const writeTrakt = (
           },
           json,
         )
+        // Each one adds plays. One whose answer was lost may have got there,
+        // so only a refusal is tried again.
+        return yield* kind === 'history'
+          ? Effect.mapError(post, (failure) =>
+              failure.reason === 'HTTP 429'
+                ? failure
+                : new SourceFailure({
+                    reason: failure.reason,
+                    transient: false,
+                    ...(failure.retryAfter !== undefined && {
+                      retryAfter: failure.retryAfter,
+                    }),
+                  }),
+            )
+          : post
       }),
       { path, body },
     )
