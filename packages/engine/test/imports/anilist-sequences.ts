@@ -1,7 +1,6 @@
 // Nothing of hers leaves AniList or the Finder unless somebody took it out (#4198): random sequences, by a fixed seed, of what
 // she does in the Finder, on AniList (`AniListSite`) and on Simkl (`FakeService`), with writes refused or whose answer is lost, and an
 // undo at the end. A failure prints the steps that led to it.
-import { Effect } from 'effect'
 import { onTestFinished, vi } from 'vite-plus/test'
 import {
   answerServiceStop,
@@ -9,13 +8,13 @@ import {
   personWatchlistOf,
   watchlistAdd,
   watchlistRemove,
-  type LiveService,
   type ServiceChange,
 } from '../../src/index.ts'
 import type { useAnime } from '../anime-shows.ts'
 import { aniError, type AniEntry } from '../sources/anilist-site.ts'
 import { FakeService } from '../sources/fake-service.ts'
 import {
+  ADULT,
   SECOND,
   SPIRITED,
   SPIRITED_THERE,
@@ -46,6 +45,27 @@ const PARTS = [
   { there: THIRD[1], mal: '38524', id: (n: number) => titan(3, 12 + n) },
 ] as const
 const SIX = [1, 2, 3, 4, 5, 6]
+/** What the Finder may write of an entry, and what it may not. */
+const OURS = ['score', 'progress', 'status', 'completedAt'] as const
+const NEVER = ['notes', 'customLists', 'repeat', 'private'] as const
+/** Whether she has changed an entry between two states of it. */
+const isEdited = (from: AniEntry, to: AniEntry) =>
+  !isEqual({ ...from, updatedAt: 0 }, { ...to, updatedAt: 0 })
+const isEqual = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b)
+/** The Finder's writes on an entry, as the site saw them. */
+interface Written {
+  /** What each field had before the first one, while she has not changed it
+   * since. */
+  had: Partial<AniEntry>
+  readonly created: boolean
+  /** As the last one left it: what is not so by now is hers. */
+  last: AniEntry
+  /** She has put something of hers in it. */
+  edited: boolean
+  /** An undo left something of it, so it no longer has to go back whole. */
+  left: boolean
+}
 /** What seeing one of them again says of it. */
 const ALL = Array.from({ length: 12 }, (_, n) => n + 1)
 
@@ -65,23 +85,66 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     numbers: ['mal'],
     sinceCursor: false,
   }).connect(person)
-  let lost = false
-  const over = (live: LiveService): LiveService => ({
-    ...live,
-    write: (...args) =>
-      lost
-        ? Effect.andThen(live.write(...args), simkl.refuses())
-        : live.write(...args),
-  })
+  const live = liveOf(simkl)
   const scene = await aniListScene(anime, {
-    over,
-    others: [liveOf(simkl)],
+    others: [
+      {
+        ...live,
+        // The states go last, as `simkl-posts.ts` sends them: after them, an
+        // episode would move the title by itself.
+        write: (who, changes, lease) =>
+          live.write(
+            who,
+            changes.toSorted(
+              (a, b) =>
+                Number(a.change === 'state') - Number(b.change === 'state'),
+            ),
+            lease,
+          ),
+      },
+    ],
   })
   const { site, sync, mark, unmark, rate, run, history, undo, sent } = scene
   site.scoreFormat = FORMATS[seed % FORMATS.length]!
   site.snaps = seed % 2 === 1
   const now = () => new Date().toISOString()
 
+  const done: string[] = [site.scoreFormat]
+  /** What went wrong, after the steps that led to it. */
+  const wrong: unknown[] = []
+  const written = new Map<number, Written>()
+  /** Whether an entry of hers was taken out here, or any there. */
+  let isOut = false
+  let undoes = false
+  site.wrote = (id, before, after) => {
+    if (undoes) return
+    const known = written.get(id)
+    if (!after) {
+      isOut ||= !known?.created
+      return void written.delete(id)
+    }
+    // What a new one has is all the Finder's.
+    const had = before
+      ? { ...known?.had }
+      : {
+          ...(after.score > 0 && { score: 0 }),
+          ...(after.progress > 0 && { progress: 0 }),
+        }
+    for (const field of OURS) {
+      if (!before) continue
+      if (known && !isEqual(before[field], known.last[field])) delete had[field]
+      if (isEqual(before[field], after[field])) continue
+      if (!(field in had)) Object.assign(had, { [field]: before[field] })
+      if (isEqual(had[field], after[field])) delete had[field]
+    }
+    written.set(id, {
+      had,
+      created: known?.created ?? !before,
+      last: after,
+      edited: !!known && (known.edited || isEdited(known.last, before!)),
+      left: known?.left ?? false,
+    })
+  }
   /** What is only hers there, by title. */
   const hers = new Map<number, Partial<AniEntry> & { floor: number }>()
   /** The titles whose Nota somebody gave outside AniList. */
@@ -96,7 +159,9 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     const progress = change.progress ?? known?.floor ?? 0
     const before = site.of(id)
     site.put(id, change)
-    if (change.score !== undefined) ratedHere.delete(id)
+    // The same one again is no news.
+    if (change.score !== undefined && change.score !== before?.score)
+      ratedHere.delete(id)
     hers.set(id, { ...known, ...change, floor: progress })
     const part = PARTS.find(({ there }) => there === id)
     for (const n of ALL)
@@ -106,6 +171,9 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   const removeThere = (id: number) => {
     if (!site.of(id)) return
     site.remove(id)
+    // The Finder may have sent something for it that never got there.
+    isOut = true
+    written.delete(id)
     hers.delete(id)
     ratedHere.add(id)
     for (const part of PARTS)
@@ -157,7 +225,7 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     },
     'AniList: scores': () =>
       onAniList(one([SECOND, THIRD[1], SPIRITED_THERE]), {
-        score: site.snaps ? 90 : one([37, 64, 87, 90]),
+        score: site.kept(one([37, 64, 87, 90])),
       }),
     'AniList: writes notes': () =>
       onAniList(one([SECOND, THIRD[1], SPIRITED_THERE]), {
@@ -224,7 +292,6 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     for (const { mediaId, progress } of site.entries.values())
       agreed.set(mediaId, { progress, floor: hers.get(mediaId)?.floor ?? 0 })
   }
-  const done: string[] = [site.scoreFormat]
   const seen = new Set<string>()
   /** Whether it went below hers by more than what she unmarked. */
   const tooLow = (id: number, progress: number, floor: number) =>
@@ -232,8 +299,6 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       { length: Math.max(0, floor - progress) },
       (_, i) => floor - i,
     ).some((number) => !lowered.get(id)?.has(number))
-  /** What went wrong, after the steps that led to it. */
-  const wrong: unknown[] = []
   const check = async () => {
     for (const [id, own] of hers) {
       const { floor, score, status, progress: _progress, ...kept } = own
@@ -264,47 +329,193 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     if (wrong.length > 0) throw new Error(JSON.stringify([done, wrong]))
   }
 
+  /** She asks for the undo, whose writes may fail or be lost, and goes on
+   * with nothing until it is over. */
+  const takesBack = async () => {
+    // What she marked and no sync has seen goes out later, as anything new.
+    const last = one(['', 'fails', 'lost'])
+    if (last) site.failsWrite(aniError(400, 'no'), last === 'lost')
+    await sync()
+    await answer()
+    site.failsNoMore()
+    vi.setSystemTime(Date.now() + 8 * 60_000)
+    const how = one(['', 'down', 'lost', 'limit'])
+    done.push(`sync ${last}`, `undo ${how}`)
+    const there = new Map(
+      [...site.entries.values()].map((entry) => [entry.mediaId, entry]),
+    )
+    if (how === 'limit')
+      site.failsWrite(aniError(429, 'no', {}, { 'Retry-After': '120' }))
+    else if (how) site.failsWrite(aniError(400, 'no'), how === 'lost')
+    undoes = true
+    const first = await undo()
+    for (let i = 0; i < 4 && (await scene.summary()).undo?.running; i++) {
+      vi.setSystemTime(Date.now() + 3_600_000)
+      await sync()
+      await answer()
+    }
+    undoes = false
+    site.failsNoMore()
+    if ((await scene.summary()).undo?.running)
+      wrong.push('the undo does not end')
+    // Whether something of the Finder's stayed, and whether it may have.
+    let stayed = false
+    // A send that never got there may be of an entry that is all hers.
+    let may = isOut || [...there.keys()].some((id) => !written.has(id))
+    for (const [id, own] of written) {
+      const was = there.get(id)
+      const is = site.of(id)
+      if (!was) continue
+      const isHers = (field: keyof AniEntry) =>
+        !isEqual(was[field], own.last[field])
+      const edited = own.edited || isEdited(own.last, was)
+      // Out of the ones she has seen, a film is as if she took its watch out.
+      const isMoved = id === SPIRITED_THERE && was.status !== 'COMPLETED'
+      const names = OURS.filter(
+        (field) => field in own.had && !(isMoved && field !== 'score'),
+      )
+      const isOver = own.created ? edited : names.some(isHers)
+      if (isOver || own.left) may = true
+      if (!is) {
+        if (!own.created || edited) wrong.push([id, 'taken out by the undo'])
+        written.delete(id)
+        continue
+      }
+      for (const field of NEVER)
+        if (!isEqual(is[field], was[field])) wrong.push([id, 'undo', field])
+      if (own.created && !edited && !own.left) wrong.push([id, 'not taken out'])
+      const isBack = names.every((field) => isEqual(is[field], own.had[field]))
+      if (!isBack && !isOver && !own.left)
+        wrong.push([id, 'not put back', own.had, is])
+      // One of hers that she changed since stays as it is, whole.
+      if (!own.created && !own.left && names.some(isHers) && isEdited(was, is))
+        wrong.push([id, 'undone in part', was, is])
+      // What she had given it, and the Finder wrote over, is hers again.
+      if (!own.left && !names.some(isHers))
+        for (const field of ['score', 'progress'] as const)
+          if (own.had[field] && is[field] !== own.had[field])
+            wrong.push([id, 'hers not back', field, own.had, is])
+      for (const field of OURS)
+        if (
+          !isEqual(is[field], was[field]) &&
+          !(own.created && !isHers(field)) &&
+          !isEqual(is[field], own.had[field])
+        )
+          wrong.push([id, 'undo', field, was[field], is[field]])
+      if (isBack && !own.created) written.delete(id)
+      else {
+        stayed ||= !isBack && !own.left
+        own.left = true
+      }
+    }
+    if (first.status === 'undone') {
+      if (stayed && first.left === 0) wrong.push('says all is undone')
+      if (!may && first.left > 0) wrong.push(['says it left', first.left])
+    }
+    // What she did herself just as a send that never got there: nobody can tell
+    // one from the other.
+    for (const id of site.missed) {
+      const own = hers.get(id)
+      if (own) own.floor = Math.min(own.floor, site.of(id)?.progress ?? 0)
+    }
+    isOut = false
+    agreeAfter()
+    await check()
+  }
+
+  // From this seed on, AniList also calls a title adult now and then, and later
+  // not, and she edits an entry after a sync read it and before it writes. The
+  // steps of the others stay the same.
+  const aside = seed >= 1000 ? randomOf(-seed) : () => 1
+  const told = (id: number, isAdult: boolean) => {
+    if ((site.media.get(id)!.isAdult ?? false) === isAdult) return
+    site.knows({ ...site.media.get(id)!, isAdult })
+    done.push(`AniList: ${id} is ${isAdult ? '' : 'not '}adult`)
+  }
+  const tellsAll = () => {
+    for (const id of site.media.keys()) if (id !== ADULT) told(id, false)
+  }
+  /** What she has just given an entry while a sync runs: that sync may not
+   * change it. */
+  let meanwhile: { id: number; name: string; is: AniEntry } | null = null
+  const during = () => {
+    const last = one([SECOND, THIRD[1], SPIRITED_THERE])
+    const was = site.of(last)
+    if (!was || was.status === 'REPEATING' || meanwhile) return
+    const edits: [string, Partial<AniEntry>][] = [
+      ['progress', { progress: was.progress + 1 }],
+      ['progress', { progress: Math.max(0, was.progress - 1) }],
+      ['score', { score: site.kept(one([40, 60, 90])) }],
+      ['status', { status: 'PAUSED' }],
+      ['notes', { notes: 'just now' }],
+    ]
+    const [name, edit] = one(last === SPIRITED_THERE ? edits.slice(2) : edits)
+    onAniList(last, edit)
+    const is = site.of(last)!
+    if (isEqual({ ...was, updatedAt: 0 }, { ...is, updatedAt: 0 })) return
+    meanwhile = { id: last, name, is }
+    done.push(`meanwhile ${last} ${JSON.stringify(edit)}`)
+  }
+  const checkMeanwhile = () => {
+    if (!meanwhile) return
+    const { id, name, is } = meanwhile
+    const now = site.of(id)
+    const field = name as keyof AniEntry
+    if (
+      !now ||
+      (name === 'progress'
+        ? now.progress < is.progress
+        : !isEqual(now[field], is[field]))
+    )
+      wrong.push([id, 'changed meanwhile', name, is[field], now?.[field]])
+    meanwhile = null
+  }
   for (let i = 0; i < 22; i++) {
+    if (i === 11) {
+      tellsAll()
+      await takesBack()
+    }
+    if (aside() < 0.2) told([SECOND, THIRD[1], SPIRITED_THERE][i % 3]!, true)
+    else if (aside() < 0.3) tellsAll()
     const name = one(Object.keys(steps))
     done.push(name)
     await steps[name]!()
     vi.setSystemTime(Date.now() + 90_000)
     if (random() < 0.5) continue
-    const how = one(['', '', '', 'lost', 'down', 'refused'])
+    const how = one(['', '', 'lost', 'fails', 'down', 'refused'])
     done.push(`sync ${how}`)
-    lost = how === 'lost'
+    if (how === 'lost' || how === 'fails')
+      site.failsWrite(aniError(400, 'no'), how === 'lost')
     if (how === 'down') site.answers.push(aniError(400, 'no'))
     if (how === 'refused') site.refuses.add(one([SECOND, THIRD[1]]))
     site.runUntil(Date.now())
     if (how !== 'down') agree()
+    if (aside() < 0.5)
+      site.asks = (what) => {
+        if (what.startsWith('Viewer Page')) during()
+      }
     await sync()
+    site.asks = null
+    checkMeanwhile()
     await answer()
     if (how !== 'down') agreeAfter()
-    lost = false
+    site.failsNoMore()
     site.answers.length = 0
     site.refuses.clear()
     await check()
     vi.setSystemTime(Date.now() + 8 * 60_000)
   }
+  tellsAll()
   done.push('syncs')
   agree()
   await sync(4)
   await answer()
+  agreeAfter()
   await check()
   sent()
   await sync(2)
   // Nothing goes back and forth.
   const back = sent()
-  vi.setSystemTime(Date.now() + 8 * 60_000)
-  done.push('undo')
-  await undo()
-  await sync(2)
-  const { undo: left } = await scene.summary()
-  for (const [id, { floor, notes }] of hers) {
-    const entry = site.of(id)
-    if (notes && entry?.notes !== notes) wrong.push([id, 'notes'])
-    if (entry && tooLow(id, entry.progress, floor))
-      wrong.push([id, entry.progress, floor])
-  }
-  return { done, back, left, wrong }
+  await takesBack()
+  return { done, back, wrong }
 }

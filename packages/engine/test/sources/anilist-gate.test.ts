@@ -1,4 +1,4 @@
-// AniList's limit (#4198): 30 requests a minute for the whole server, and the wait it asks for.
+// AniList's limit (#4198): 30 requests a minute for the whole process, and the wait it asks for.
 import { Effect } from 'effect'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { AniListGate, type ServiceChange } from '../../src/index.ts'

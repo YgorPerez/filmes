@@ -20,7 +20,10 @@ type Format =
 export interface AniMedia {
   id: number
   idMal?: number | null
-  isAdult?: boolean
+  /** Null: it does not say. */
+  isAdult?: boolean | null
+  /** Its entry comes with no title at all. */
+  unknown?: boolean
   format?: string
   episodes?: number | null
   title?: string
@@ -43,6 +46,8 @@ export interface AniEntry {
   repeat: number
   notes: string | null
   customLists: string[]
+  private: boolean
+  hiddenFromStatusLists: boolean
   startedAt: AniDay
   completedAt: AniDay
   updatedAt: number
@@ -173,6 +178,26 @@ export class AniListSite {
   private lastId = 70_000
   private clock = Date.parse('2026-11-01T10:00:00Z') / 1000
 
+  /** Told of each question right before it is answered. */
+  asks: ((what: string) => void) | null = null
+  /** Told of each mutation that is done: the entry before and after it. */
+  wrote: ((id: number, before?: AniEntry, after?: AniEntry) => void) | null =
+    null
+  /** The titles of the mutations that never got there. */
+  readonly missed = new Set<number>()
+  private readonly failing: { answer: Response; lands: boolean }[] = []
+
+  /** The next mutation gets this answer: it is not done, or it is and she is
+   * not told. */
+  failsWrite(answer: Response, lands = false) {
+    this.failing.push({ answer, lands })
+  }
+
+  /** Those no mutation came for are forgotten. */
+  failsNoMore() {
+    this.failing.length = 0
+  }
+
   /** What it dates from here on is no older than this. */
   runUntil(time: number) {
     this.clock = Math.max(this.clock, Math.floor(time / 1000))
@@ -201,6 +226,8 @@ export class AniListSite {
       repeat: 0,
       notes: null,
       customLists: [],
+      private: false,
+      hiddenFromStatusLists: false,
       startedAt: NO_DAY,
       completedAt: NO_DAY,
       updatedAt: now,
@@ -224,7 +251,7 @@ export class AniListSite {
     return {
       id,
       idMal: media.idMal ?? null,
-      isAdult: media.isAdult ?? false,
+      isAdult: media.isAdult === undefined ? false : media.isAdult,
       format: media.format ?? 'TV',
       episodes: media.episodes === undefined ? 12 : media.episodes,
       startDate: { year: media.year ?? 2020 },
@@ -255,7 +282,9 @@ export class AniListSite {
     const page = all.slice((chunk - 1) * size, chunk * size)
     const row = (entry: AniEntry) => ({
       ...this.row(entry),
-      media: this.mediaOf(entry.mediaId),
+      media: this.media.get(entry.mediaId)?.unknown
+        ? null
+        : this.mediaOf(entry.mediaId),
     })
     const byStatus = [...Map.groupBy(page, ({ status }) => status).values()]
     const own = Map.groupBy(
@@ -274,18 +303,23 @@ export class AniListSite {
     }
   }
 
+  /** A score as it is kept. */
+  kept(raw: number) {
+    return this.snaps && raw > 0 ? (BANDS[this.scoreFormat]?.(raw) ?? raw) : raw
+  }
+
   private save(args: Record<string, unknown>) {
     const { mediaId, scoreRaw, ...change } = args
+    const before = this.of(Number(mediaId))
     this.put(Number(mediaId), {
       ...change,
       ...(typeof scoreRaw === 'number' && {
-        score:
-          this.snaps && scoreRaw > 0
-            ? (BANDS[this.scoreFormat]?.(scoreRaw) ?? scoreRaw)
-            : scoreRaw,
+        score: this.kept(scoreRaw),
       }),
     })
-    return this.row(this.of(Number(mediaId))!)
+    const after = this.of(Number(mediaId))!
+    this.wrote?.(after.mediaId, before, after)
+    return this.row(after)
   }
 
   private run({ name, args }: Field) {
@@ -302,13 +336,19 @@ export class AniListSite {
         return {
           media: ({ id_in }: { id_in: number[] }) =>
             id_in.flatMap((id) =>
-              this.media.has(id) ? [this.mediaOf(id)] : [],
+              this.media.has(id) && !this.media.get(id)!.unknown
+                ? [this.mediaOf(id)]
+                : [],
             ),
         }
       case 'SaveMediaListEntry':
         return this.save(args)
-      case 'DeleteMediaListEntry':
-        return { deleted: this.entries.delete(Number(args.id)) }
+      case 'DeleteMediaListEntry': {
+        const before = this.entries.get(Number(args.id))
+        const deleted = this.entries.delete(Number(args.id))
+        if (before) this.wrote?.(before.mediaId, before)
+        return { deleted }
+      }
       default:
         throw new Error(`no such question: ${name}`)
     }
@@ -329,6 +369,7 @@ export class AniListSite {
     this.asked.push(
       fields.map(({ name }) => name.replace('MediaListEntry', '')).join(' '),
     )
+    this.asks?.(this.asked.at(-1)!)
     const now = Date.now()
     this.times.push(now)
     const given = this.answers.shift()
@@ -345,6 +386,12 @@ export class AniListSite {
     const { authorization } = Object.fromEntries(new Headers(init?.headers))
     if (authorization !== `Bearer ${this.token}`)
       return aniError(400, 'Invalid token')
+    const failure = query.startsWith('mutation') && this.failing.shift()
+    if (failure && !failure.lands) {
+      for (const { args } of fields)
+        if (typeof args.mediaId === 'number') this.missed.add(args.mediaId)
+      return failure.answer
+    }
     const errors: object[] = []
     const data = Object.fromEntries(
       fields.map((one): [string, unknown] => {
@@ -365,6 +412,7 @@ export class AniListSite {
         return [alias, pick(this.run(one), one.fields)]
       }),
     )
+    if (failure) return failure.answer
     return Response.json({ data, ...(errors.length > 0 && { errors }) })
   }
 }

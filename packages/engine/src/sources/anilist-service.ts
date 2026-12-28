@@ -10,8 +10,10 @@ import {
 import { readBefore, writeBefore, type Before } from './anilist-before.ts'
 import { aniListGate, type AniListGate } from './anilist-gate.ts'
 import {
+  confirmed,
   mediaTakeBack,
   mediaWrite,
+  type Agreed,
   type Current,
   type Write,
 } from './anilist-writes.ts'
@@ -40,8 +42,10 @@ import { SourceFailure } from './Source.ts'
 //   own lists) is never written.
 // - Only her whole list says what left it, so every read asks for all of it, 500 entries at a time. Any part that fails,
 //   lacks something or comes cut fails the read: nothing missing is ever taken for a removal.
-// - A write looks at each entry first, and changes only what differs from it.
-// - An adult title is dropped here, before anybody else hears of it.
+// - A write looks at its entries right before it goes, and changes only what differs from them. What she changed there since
+//   the read stays, and the Finder's change waits for the next run.
+// - An adult title, or one that does not say whether it is, is dropped here before anybody else hears of it. The read names
+//   it only as withheld, so that one AniList calls adult later is not taken for one she took out.
 
 export const ANILIST_NUMBERS = [
   'anilist',
@@ -53,9 +57,9 @@ const PER_CHUNK = 500
 const MOST_CHUNKS = 100
 /** The changes of a list being read start it again, this many times. */
 const MOST_PASSES = 3
-/** Entries looked at in a question, and mutations in one. */
-const LOOKED = 50
-const WRITTEN = 25
+/** Entries in a write. Each write looks at its own right before it goes: a
+ * long send lasts minutes, and she may be there meanwhile. */
+const AT_ONCE = 25
 /** No show has more; a larger number is a mistake of hers. */
 const MOST_EPISODES = 5000
 
@@ -90,19 +94,23 @@ const Entry = Schema.Struct({
   completedAt: Day,
   updatedAt: Schema.NullOr(Schema.Int),
   createdAt: Schema.NullOr(Schema.Int),
-  media: Schema.Struct({
-    idMal: Schema.NullOr(Schema.Int),
-    isAdult: Schema.Boolean,
-    format: Schema.NullOr(Schema.String),
-    episodes: Schema.NullOr(Count),
-    startDate: Schema.NullOr(
-      Schema.Struct({ year: Schema.NullOr(Schema.Int) }),
-    ),
-    title: Schema.Struct({
-      romaji: Schema.NullOr(Schema.String),
-      english: Schema.NullOr(Schema.String),
+  media: Schema.NullOr(
+    Schema.Struct({
+      idMal: Schema.NullOr(Schema.Int),
+      isAdult: Schema.NullOr(Schema.Boolean),
+      format: Schema.NullOr(Schema.String),
+      episodes: Schema.NullOr(Count),
+      startDate: Schema.NullOr(
+        Schema.Struct({ year: Schema.NullOr(Schema.Int) }),
+      ),
+      title: Schema.NullOr(
+        Schema.Struct({
+          romaji: Schema.NullOr(Schema.String),
+          english: Schema.NullOr(Schema.String),
+        }),
+      ),
     }),
-  }),
+  ),
 })
 type Entry = typeof Entry.Type
 const ScoreFormatOf = Schema.Struct({
@@ -123,7 +131,7 @@ const Looked = Schema.Struct({
     media: Schema.Array(
       Schema.Struct({
         id: Positive,
-        isAdult: Schema.Boolean,
+        isAdult: Schema.NullOr(Schema.Boolean),
         episodes: Schema.NullOr(Count),
         mediaListEntry: Schema.NullOr(
           Schema.Struct({
@@ -134,6 +142,9 @@ const Looked = Schema.Struct({
             repeat: Schema.NullOr(Count),
             notes: Schema.NullOr(Schema.String),
             customLists: Schema.Unknown,
+            private: Schema.NullOr(Schema.Boolean),
+            hiddenFromStatusLists: Schema.NullOr(Schema.Boolean),
+            startedAt: Day,
             completedAt: Day,
           }),
         ),
@@ -157,10 +168,11 @@ const LIST = `query ($user: Int!, $chunk: Int!) {
 }`
 const LOOK = `query ($ids: [Int]) {
   Viewer { mediaListOptions { scoreFormat } }
-  Page(perPage: ${LOOKED}) { media(id_in: $ids, type: ANIME) {
+  Page(perPage: ${AT_ONCE}) { media(id_in: $ids, type: ANIME) {
     id isAdult episodes
     mediaListEntry {
-      id status score(format: POINT_100) progress repeat notes customLists(asArray: true) completedAt ${DAY}
+      id status score(format: POINT_100) progress repeat notes customLists(asArray: true)
+      private hiddenFromStatusLists startedAt ${DAY} completedAt ${DAY}
     }
   } }
 }`
@@ -190,6 +202,13 @@ const dayIn = (date: typeof Day.Type) => {
     ? null
     : day
 }
+
+/** The same, when it only has to be told from others: a part of one too. */
+const dayOrPart = (date: typeof Day.Type) =>
+  dayIn(date) ??
+  (date && (date.year || date.month || date.day)
+    ? `${date.year ?? ''}/${date.month ?? ''}/${date.day ?? ''}`
+    : null)
 
 const instantOf = (seconds: number | null) =>
   seconds === null || seconds <= 0
@@ -225,10 +244,15 @@ export const seenOf = (entry: Seen, episodes: number | null) =>
     episodes || MOST_EPISODES,
   )
 
+/** What the Finder may know of: a title that AniList says is not adult. */
+const mediaOf = ({ media }: Entry) => (media?.isAdult === false ? media : null)
+
 const changesOf = (entry: Entry, format: ScoreFormat): ServiceChange[] => {
-  const { media, status } = entry
+  const { status } = entry
+  const media = mediaOf(entry)
+  if (media === null) return []
   const film = media.format === 'MOVIE'
-  const name = media.title.romaji ?? media.title.english
+  const name = media.title?.romaji ?? media.title?.english
   const year = media.startDate?.year
   const title: ServiceTitle = {
     kind: film ? 'film' : 'show',
@@ -276,11 +300,15 @@ const changesOf = (entry: Entry, format: ScoreFormat): ServiceChange[] => {
   ]
 }
 
-const progressOf = (entries: ReadonlyMap<number, Entry>) =>
+const agreedIn = (entries: ReadonlyMap<number, Entry>) =>
   new Map(
-    [...entries.values()].map(({ mediaId, progress }) => [
+    [...entries.values()].map(({ mediaId, progress, status, score }) => [
       mediaId,
-      progress ?? 0,
+      {
+        progress: progress ?? 0,
+        status: status as string,
+        score: Math.round(score),
+      },
     ]),
   )
 
@@ -370,7 +398,7 @@ const mutationOf = (writes: readonly Write[]) => {
       return `${name}: $${name}${i}`
     })
     return remove === undefined
-      ? `m${i}: SaveMediaListEntry(${args.join(', ')}) { id mediaId }`
+      ? `m${i}: SaveMediaListEntry(${args.join(', ')}) { id mediaId status progress score(format: POINT_100) }`
       : `m${i}: DeleteMediaListEntry(${args.join(', ')}) { deleted }`
   })
   return {
@@ -408,6 +436,14 @@ const refusedOf = Effect.fnUntraced(function* (
   return refused
 })
 
+/** The entry as AniList says it is after a write. What it does not say is taken
+ * for a change of hers, and stays. */
+const savedIn = (saved: unknown): Agreed => ({
+  status: String(field(saved, 'status')),
+  progress: Number(field(saved, 'progress') ?? 0),
+  score: Math.round(Number(field(saved, 'score'))),
+})
+
 const chunksOf = <A>(items: readonly A[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
     items.slice(i * size, (i + 1) * size),
@@ -418,11 +454,11 @@ export const aniListService = (
   connection: ServiceConnection,
   gate: AniListGate = aniListGate,
 ): LiveService => {
-  /** How far she was in each title when a run first read her list: what the
-   * agreement of that run goes by. Only the last run of each Pessoa. */
+  /** Each entry as a run first read it, and as the run has left it since: what
+   * its agreement goes by. Only the last run of each Pessoa. */
   const firsts = new Map<
     string,
-    { lease: string; progress: ReadonlyMap<number, number> }
+    { lease: string; entries: Map<number, Agreed> }
   >()
   /** Who each access is, so that it is asked once. */
   const viewers = new Map<string, { token: string; id: number }>()
@@ -483,10 +519,14 @@ export const aniListService = (
         Effect.gen(function* () {
           const leftOut: ServiceChange[] = []
           const first = firsts.get(person)
+          const run =
+            lease !== undefined && first?.lease === lease
+              ? first.entries
+              : undefined
           const byMedia = Map.groupBy(changes, ({ title }) => title.ids.anilist)
           leftOut.push(...(byMedia.get(undefined) ?? []))
           byMedia.delete(undefined)
-          for (const batch of chunksOf([...byMedia], LOOKED)) {
+          for (const batch of chunksOf([...byMedia], AT_ONCE)) {
             const { Viewer, Page } = yield* all(
               Looked,
               yield* ask(LOOK, { ids: batch.map(([id]) => Number(id)) }),
@@ -494,28 +534,31 @@ export const aniListService = (
             const { scoreFormat } = Viewer.mediaListOptions
             const there = new Map(Page.media.map((one) => [one.id, one]))
             const before = yield* readBefore(person)
+            const book = new Map(before)
             const time = yield* Clock.currentTimeMillis
             const writes: Write[] = []
             const noted = new Map<string, Before>()
             for (const [id, own] of batch) {
               const media = there.get(Number(id))
-              if (!media || media.isAdult) {
+              if (media?.isAdult !== false) {
                 leftOut.push(...own)
                 continue
               }
               const { mediaListEntry: entry } = media
               const current: Current = {
                 media: media.id,
-                agreed:
-                  first?.lease === lease
-                    ? (first?.progress.get(media.id) ?? null)
-                    : null,
+                agreed: run && (run.get(media.id) ?? null),
                 episodes: media.episodes || null,
                 entry: entry && {
                   ...entry,
+                  score: Math.round(entry.score),
                   progress: entry.progress ?? 0,
                   repeat: entry.repeat ?? 0,
-                  finished: dayIn(entry.completedAt),
+                  started: dayOrPart(entry.startedAt),
+                  finished: dayOrPart(entry.completedAt),
+                  hidden:
+                    entry.private === true ||
+                    entry.hiddenFromStatusLists === true,
                   hers:
                     !!entry.notes?.trim() ||
                     (entry.repeat ?? 0) > 0 ||
@@ -527,22 +570,38 @@ export const aniListService = (
                 ? mediaTakeBack(current, own, known, time)
                 : mediaWrite(current, own, known, scoreFormat, time)
               leftOut.push(...done.leftOut)
-              if (done.write) writes.push(done.write)
+              if (!done.write) continue
+              writes.push(done.write)
               if (done.before) noted.set(id!, done.before)
+              // Before the write: its answer may be lost. An undo that fails is
+              // tried again, by what was known.
+              if (done.before && !isUndo) book.set(id!, done.before)
             }
-            // Before the write: its answer may be lost.
-            if (noted.size > 0) {
+            if (noted.size > 0 && !isUndo) {
               if (!(yield* isHeld(person, lease))) return null
-              yield* writeBefore(person, new Map([...before, ...noted]))
+              yield* writeBefore(person, book)
             }
-            for (const some of chunksOf(writes, WRITTEN)) {
-              const { query, variables } = mutationOf(some)
-              const refused = yield* refusedOf(
-                some,
-                yield* ask(query, variables),
-              )
-              leftOut.push(...refused.flatMap(({ changes }) => changes))
+            if (writes.length === 0) continue
+            const { query, variables } = mutationOf(writes)
+            const answer = yield* ask(query, variables)
+            const refused = yield* refusedOf(writes, answer)
+            leftOut.push(...refused.flatMap(({ changes }) => changes))
+            for (const [i, one] of writes.entries()) {
+              const id = String(one.media)
+              const next = noted.get(id)
+              const saved = field(answer.data, `m${i}`)
+              const isRefused = refused.includes(one)
+              const is = isRefused
+                ? before.get(id)
+                : next && confirmed(next, Number(field(saved, 'id')))
+              if (is) book.set(id, is)
+              else book.delete(id)
+              if (isRefused) continue
+              if (one.save) run?.set(one.media, savedIn(saved))
+              else run?.delete(one.media)
             }
+            if (!(yield* isHeld(person, lease))) return null
+            yield* writeBefore(person, book)
           }
           return { leftOut }
         }),
@@ -567,11 +626,18 @@ export const aniListService = (
         const list = yield* readNow(person, lease, cursor)
         if (list === null || typeof list === 'symbol') return list
         if (lease !== undefined && firsts.get(person)?.lease !== lease)
-          firsts.set(person, { lease, progress: progressOf(list.entries) })
+          firsts.set(person, { lease, entries: agreedIn(list.entries) })
+        const entries = [...list.entries.values()]
+        const unread = entries.filter(({ media }) => media?.isAdult == null)
+        if (unread.length > 0)
+          yield* Effect.logWarning(
+            `connected service anilist: read withheld ${unread.length} with no usable media`,
+          )
         return {
-          changes: [...list.entries.values()]
-            .filter(({ media }) => !media.isAdult)
-            .flatMap((entry) => changesOf(entry, list.format)),
+          changes: entries.flatMap((entry) => changesOf(entry, list.format)),
+          withheld: entries.flatMap((entry) =>
+            mediaOf(entry) ? [] : [`anilist:${entry.mediaId}`],
+          ),
           cursor: list.cursor,
           whole: true,
           kept: (rating) => keptScore(rating, list.format),

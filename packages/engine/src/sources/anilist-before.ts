@@ -9,21 +9,46 @@ import { engineError } from '../runtime/EngineError.ts'
 
 const KEPT_MS = 30 * 86_400_000
 
+/** `from` is hers, from before the Finder's first write, and no value of the
+ * Finder's ever takes its place. `to` is the Finder's last. `was` is what was
+ * there right before that one, until AniList answers that it got there: either
+ * of them may be there. */
+const Count = Schema.Struct({
+  from: Schema.Int,
+  to: Schema.Int,
+  was: Schema.optionalKey(Schema.Int),
+})
 const Before = Schema.Struct({
+  /** The entry's own number: one she took out and added again is another.
+   * Absent until AniList answers that the Finder's is there. */
+  id: Schema.optionalKey(Schema.Int),
   /** Her exact score there; 0 for none. */
-  raw: Schema.optionalKey(Schema.Struct({ from: Schema.Int, to: Schema.Int })),
-  progress: Schema.optionalKey(
-    Schema.Struct({ from: Schema.Int, to: Schema.Int }),
-  ),
+  raw: Schema.optionalKey(Count),
+  progress: Schema.optionalKey(Count),
   /** Its list; null before there was an entry. */
   status: Schema.optionalKey(
     Schema.Struct({
       from: Schema.NullOr(Schema.String),
       to: Schema.String,
+      was: Schema.optionalKey(Schema.NullOr(Schema.String)),
       /** It moved with the episodes, not by a state of hers. */
       follows: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
+  /** The day the Finder gave an entry with no finish. */
+  finished: Schema.optionalKey(
+    Schema.Struct({
+      from: Schema.Null,
+      to: Schema.String,
+      was: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
+  ),
+  /** The day the Finder started an entry that it put there. */
+  started: Schema.optionalKey(Schema.String),
+  /** The Finder tried to put an entry there, nobody answered, and the one there
+   * now is not as it was sent: whose it is nobody knows. It stays, and the undo
+   * counts it as left. */
+  unsure: Schema.optionalKey(Schema.Literal(true)),
   time: Schema.Finite,
 })
 export type Before = typeof Before.Type
@@ -61,6 +86,7 @@ export const writeBefore = Effect.fnUntraced(function* (
   entries: ReadonlyMap<string, Before>,
 ) {
   const store = yield* DataStore
+  if (entries.size === 0) return yield* store.remove(beforePath(slug))
   const until = Math.max(...[...entries.values()].map(({ time }) => time))
   yield* store.transactionFiles(
     { author: ENGINE_AUTHOR, message: `sync anilist ${slug}` },

@@ -467,6 +467,8 @@ function pieces(
 function entry(
   judged: Judged,
   read: ServiceRead | null,
+  /** The service knows itself what it had (`LiveService.takeBack`). */
+  knows: boolean,
 ): { changes: Step['changes']; back: ReadonlyMap<string, Told> } {
   const sent = judged.map(([one]) => one)
   const reverts = judged.flatMap(([one, is]) => (is === 'revert' ? [one] : []))
@@ -498,6 +500,10 @@ function entry(
     const out = takenOut(first.title)
     changes.set(out, [])
     for (const one of reverts) if (!back.has(one.place)) undo(one, out)
+    return done
+  }
+  if (film && knows) {
+    for (const one of reverts) undo(one)
     return done
   }
   const state = reverts.find(({ field }) => field === 'state')
@@ -558,7 +564,7 @@ function stepOf(
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: { changes: new Map(), sent: [] } }
   const { changes, back } = service.oneEntry
-    ? entry(judged, read)
+    ? entry(judged, read, service.takeBack !== undefined)
     : { changes: pieces(judged, read, service), back: null }
   return {
     waits: false,

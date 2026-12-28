@@ -3,7 +3,7 @@ import { SourceFailure } from './Source.ts'
 
 // AniList's limit (#4198, https://docs.anilist.co/guide/rate-limiting of 2026-12): 30 requests a minute while its API is
 // degraded, and a burst limiter whose size it does not say. It counts them all together, whoever they are for, so the
-// server has one queue: the public scores (`AniList.ts`) and every Pessoa's list go through it, one by one.
+// process has one queue: the public scores (`AniList.ts`) and every Pessoa's list go through it, one by one.
 
 /** 28 in a minute, however fast it answers. */
 const GAP_MS = 2100
