@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { NARUTO, useAnime } from '../anime-shows.ts'
 import type { Trouble } from '../sources/mal-site.ts'
-import { FIRST, leaving } from './mal-leaving-scene.ts'
+import { FIRST_FILM_ID, leaving } from './mal-leaving-scene.ts'
 import { FILM, malScene, naruto, row, SHOW } from './mal-scene.ts'
 import { skipsPauses } from './no-pauses.ts'
 
@@ -64,11 +64,11 @@ test('what she does here after it is gone goes as ever', async () => {
   }
   await s.sync()
   await s.sync()
-  await s.see(`tt77${FIRST}`)
-  await s.rate(`tt77${FIRST}`, 4)
+  await s.see(`tt77${FIRST_FILM_ID}`)
+  await s.rate(`tt77${FIRST_FILM_ID}`, 4)
   await s.rate(NARUTO, 3)
   await s.sync()
-  expect(s.there(FIRST)).toBe('completed 1 4')
+  expect(s.there(FIRST_FILM_ID)).toBe('completed 1 4')
   expect(s.there(SHOW)).toBe('watching 2 3')
   await s.unrate(NARUTO)
   await s.sync()

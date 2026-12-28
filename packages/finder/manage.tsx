@@ -34,6 +34,7 @@ import {
   SectionTitle,
 } from './page-parts'
 import { administrationExit } from './client'
+import { actionFailed } from './app-failure-report'
 import { SIGN_IN_WORDS } from './screens'
 import { heading, body } from './cinema'
 import { ApprovalQr, type Approval } from './approval-qr'
@@ -129,6 +130,39 @@ const withStatus = (
     ? { ...next, status: shown.status }
     : next
 
+// Only the values sent by this change can confirm it. The reread may also
+// include an earlier queued save, old playback fields or a different approval.
+function confirms(page: AccountPage, command: Command) {
+  if (!('playback' in page) || page.person !== command.person) return false
+  switch (command.action) {
+    case 'playback':
+      return matchesFields(page.playback, command.profile)
+    case 'titleNames':
+      return (
+        !!page.titleNames && matchesFields(page.titleNames, command.titleNames)
+      )
+    case 'avatar':
+      return (page.avatar ?? null) === command.avatar
+    case 'public':
+      return page.public === command.value
+    case 'history':
+      return page.showHistory === command.value
+    default:
+      return false
+  }
+}
+
+/** Compare fields by name, preserving language order and ignoring legacy fields. */
+function matchesFields(saved: Record<string, unknown>, requested: unknown) {
+  return (
+    requested instanceof Object &&
+    Object.entries(requested).every(
+      ([field, value]) =>
+        JSON.stringify(saved[field]) === JSON.stringify(value),
+    )
+  )
+}
+
 export function Manage({
   onTheme,
   visit,
@@ -160,6 +194,12 @@ export function Manage({
   /** Her page is open and nobody authorized it: what takes her Conta waits,
    * and the rest is saved as the profile the device has open. */
   const [opened, setOpened] = useState(false)
+  /** As `opened`, for a choice that goes right after an answer. */
+  const asOpened = useRef(false)
+  const openAs = (hers: boolean) => {
+    asOpened.current = hers
+    setOpened(hers)
+  }
   const [manual, setManual] = useState(false)
   const [pairing, setPairing] = useState<PersonalPairing>()
   const checking = useRef(false)
@@ -222,28 +262,30 @@ export function Manage({
     setBusy(false)
   }
   async function deliver(command: Command) {
-    const hers = opened && command.action !== 'open'
+    const hers = asOpened.current && command.action !== 'open'
     visit?.sent(command)
     if (!hers) hooks.opening()
     await (hers ? openedProfile!(personal!, command) : send(command))
       .then((next) => {
-        if (!hers) setOpened(false)
+        if (!hers) openAs(false)
         answered(command, next)
       })
-      // Whatever the reason, she authorizes the page again.
-      .catch(() => unanswered(command))
+      .catch((error: unknown) => unanswered(command, error))
   }
   /** Her page as this device has it open; the approval's own when it has
    * not, as with a PIN nobody typed. */
   async function openHers() {
     if (!personal || !openedProfile) return
     const next = await openedProfile(personal, { action: 'open' }).catch(
+      // Without it she authorizes the page, or keeps the one she sees.
       () => null,
     )
     if (!next || !hooks.active()) return
-    setOpened(true)
+    openAs(true)
     visit?.answered(next)
-    setData(next)
+    // The page keeps the choice that waits, which this answer has not.
+    if (!waiting.current) setData(next)
+    return next
   }
   function answered(
     command: Command,
@@ -274,19 +316,42 @@ export function Manage({
     const page = ++pages.current
     if (!('person' in next)) void showStatus(page)
   }
-  function unanswered(command: Command) {
+  /** A change with no answer (#5057), whatever the reason: the approval may be
+   * over, or the change saved and only its answer lost. Her page stays, at
+   * what the profile this device has open says is saved, and her next change
+   * goes by it. The Casa's opens only with another approval. */
+  async function unanswered(command: Command, error: unknown) {
     if (!hooks.active()) return
-    if (data && !(opened && command.action === 'open')) {
-      toast(
-        personal
-          ? 'Alteração não confirmada. Abra o perfil de novo para conferir.'
-          : 'Alteração não confirmada. Autorize a Casa de novo para conferir.',
-      )
-      hooks.exit()
-    } else
-      setMessage(
+    if (!data || (asOpened.current && command.action === 'open'))
+      return setMessage(
         'Confira a autorização. Se o código expirou, saia e peça outro.',
       )
+    actionFailed('save_settings', error, personal ? [personal] : [])
+    if (!personal) {
+      toast('Alteração não confirmada. Autorize a Casa de novo para conferir.')
+      return hooks.exit()
+    }
+    const next = await openHers()
+    // The choice that waits carries this one, and says how it went.
+    if (!hooks.active() || waiting.current) return
+    // What she chose shows until an answer comes, and none may have.
+    if (!next)
+      setData((shown) =>
+        shown && 'playback' in shown
+          ? { ...shown, playback: { ...shown.playback } }
+          : shown,
+      )
+    const words = !next
+      ? 'Alteração não confirmada. Confira a conexão e tente de novo.'
+      : command.action === 'pin'
+        ? 'Alteração do PIN não confirmada. Autorize de novo.'
+        : !confirms(next, command)
+          ? 'Não foi possível salvar. Tente de novo.'
+          : ''
+    setMessage(words)
+    if (words) toast(words)
+    else if (command.action === 'playback' && 'playback' in next!)
+      onTheme(next.person, next.playback.theme ?? 'system')
   }
   async function handleApproval(
     result: Awaited<ReturnType<PersonalClient['authorizeProfile']>>,
