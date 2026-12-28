@@ -263,7 +263,7 @@ internal class FileInMemory(
         val period = checkNotNull(period)
         // What it holds of another place may already have it.
         val here = to > from && to < period.end() && !period.cut
-        Measure.say("memory sent to=${to / 1000} here=$here aims=$aims film=${at / 1000}")
+        Measure.say("memory sent to=${to / 1000} here=$here aims=$aims film=${filmAt / 1000}")
         from = to
         slow?.sent()
         if (!here) {
