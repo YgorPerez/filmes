@@ -4675,6 +4675,7 @@ open class ViewingActivity : Activity() {
             broke?.let { lastMedia = mediaCode(it) to mediaStatus(it) }
             trace.media(cause = broke?.let(::mediaCode))
             testLink(source)
+            Proof.at("failed lost=$lost")
             if (lost) {
                 outcomes.failed(lastMedia)
                 main.post { if (version == generation && !ended) loseFilm(source) }
@@ -5280,6 +5281,7 @@ open class ViewingActivity : Activity() {
             fallback()
         }
         fun leaveDark(error: PlaybackException) {
+            Proof.at("LEAVES DARK: ${error.message}")
             dark = true
             media.stop()
             broken(error)

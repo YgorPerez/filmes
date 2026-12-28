@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.core.widget.doAfterTextChanged
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -658,7 +659,7 @@ class PickOverTheFilmTest {
 
     /** She picked 1080p, and what came first is the 480p, with no word of the 1080p: the film goes on as it was, and so
      * does the pick (#4669). [then] goes on from there; `sought` are the seeks of the film. */
-    private fun worseFirst(tv: Boolean, plays: Boolean, then: (LanguageOrderTest.Viewing, Player, sought: () -> List<Long>) -> Unit) = try {
+    private fun worseFirst(tv: Boolean, plays: Boolean, shown: Boolean = true, then: (LanguageOrderTest.Viewing, Player, sought: () -> List<Long>) -> Unit) = try {
         val seeks = mutableListOf<Pair<androidx.media3.exoplayer.ExoPlayer, Long>>()
         PlayerEvents.seeks = seeks
         val viewing = watching(tv)
@@ -666,6 +667,10 @@ class PickOverTheFilmTest {
         PlayerEvents.at = 17_000
         if (plays) PlayerEvents.held = PlayerEvents.Held(8_000)
         before.playWhenReady = plays
+        // Its first picture came before the pick, and comes only once. With sound and none for 5 s, a file is left.
+        if (shown) film.onRenderedFirstFrame()
+        told.clear()
+        viewing.screen().allViews.filterIsInstance<PickNotice>().single().doAfterTextChanged { told += "$it" }
         fun sought() = seeks.filter { it.first === before }.map { it.second }
         viewing.quality("1080p")
         viewing.finds(lower)
@@ -683,6 +688,9 @@ class PickOverTheFilmTest {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
     }
 
+    /** All that the notice over the film said since the pick, in order; nothing is the notice gone. */
+    private val told = mutableListOf<String>()
+
     private fun LanguageOrderTest.Viewing.goesOnAsItWas(before: Player, plays: Boolean, sought: () -> List<Long>) {
         assertSame(before, player())
         assertEquals(playing.url, before.url)
@@ -693,18 +701,18 @@ class PickOverTheFilmTest {
         assertEquals(listOf(17_000L), sought())
     }
 
-    /** Time goes by, and a playing film with it, slowly: the app takes one that stands still for 40 s for one that stopped,
-     * and the film of the fixture has a minute. */
-    private fun goesBy(ms: Long, plays: Boolean) {
-        if (!plays) return idle(ms)
-        repeat((ms / 1_000).toInt()) {
-            PlayerEvents.at = PlayerEvents.at!! + 200
-            idle(1_000)
-        }
+    /** Time goes by, and a playing film with it. */
+    private fun goesBy(ms: Long, plays: Boolean) = repeat((ms / 1_000).toInt()) {
+        if (plays) PlayerEvents.at = PlayerEvents.at!! + 1_000
+        idle(1_000)
     }
 
+    /** Each form runs, whatever the ones before it gave. */
     private fun onEach(check: (tv: Boolean, plays: Boolean) -> Unit) {
-        for (tv in listOf(false, true)) for (plays in listOf(true, false)) check(tv, plays)
+        val failed = listOf(false, true).flatMap { tv -> listOf(true, false).map { plays -> tv to plays } }.mapNotNull { (tv, plays) ->
+            runCatching { check(tv, plays) }.exceptionOrNull()?.let { AssertionError("tv=$tv plays=$plays: ${it.message}", it) }
+        }
+        failed.firstOrNull()?.let { first -> throw first.apply { failed.drop(1).forEach(::addSuppressed) } }
     }
 
     /** The end of a pick that found nothing: once, and nothing more is asked for, whatever comes late. */
@@ -715,24 +723,53 @@ class PickOverTheFilmTest {
         goesOnAsItWas(before, plays, sought)
         assertEquals("1080p não abriu. Continua em 720p.", notice())
         late(source(better))
-        assertEquals("what came late", playing.url, player().url)
         goesBy(PICK_LIMIT_MS, plays)
-        assertEquals("after the time of the pick", playing.url, player().url)
         assertEquals(requests, asked.size)
         assertEquals("Qualidade: 720p", says("Qualidade"))
+        assertEquals(listOf("Mudando para 1080p…", "1080p não abriu. Continua em 720p.", ""), told)
         goesOnAsItWas(before, plays, sought)
     }
 
-    @Test fun afterAWorseOneThePickEndsOnceWhenThePickedOneFailsToo() = onEach { tv, plays ->
-        worseFirst(tv, plays) { viewing, before, sought ->
-            viewing.finds(better)
-            PlayerEvents.listener.breaks()
-            viewing.goesOnAsItWas(before, plays, sought)
-            assertEquals("Mudando para 1080p…", viewing.notice())
-            assertEquals("""["${better.id}","${lower.id}","${best.id}","${english.id}"]""", viewing.leftOut)
-            viewing.ends(before, plays, sought) { viewing.answers(nothing) }
-        }
+    private fun endsWhenThePickedOneFailsToo(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.finds(better)
+        PlayerEvents.listener.breaks()
+        viewing.goesOnAsItWas(before, plays, sought)
+        assertEquals("Mudando para 1080p…", viewing.notice())
+        assertEquals("""["${better.id}","${lower.id}","${best.id}","${english.id}"]""", viewing.leftOut)
+        viewing.ends(before, plays, sought) { viewing.answers(nothing) }
     }
+
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnThePhonePlaying() = endsWhenThePickedOneFailsToo(tv = false, plays = true)
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnThePhonePaused() = endsWhenThePickedOneFailsToo(tv = false, plays = false)
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnTheTvPlaying() = endsWhenThePickedOneFailsToo(tv = true, plays = true)
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnTheTvPaused() = endsWhenThePickedOneFailsToo(tv = true, plays = false)
+
+    /** The control of the film that goes on: one that really stopped is still seen, and left. */
+    private fun aStoppedFilmIsLeft(tv: Boolean) = worseFirst(tv, plays = true) { viewing, before, sought ->
+        viewing.answers(nothing)
+        goesBy(10_000, plays = true)
+        assertSame(before, viewing.player())
+        val at = PlayerEvents.at!!
+        PlayerEvents.held = PlayerEvents.Held(8_000, state = Player.STATE_BUFFERING)
+        goesBy(20_000, plays = false)
+        assertEquals("the same file once more, in its place", listOf(17_000L, at), sought())
+        goesBy(PICK_LIMIT_MS, plays = false)
+        assertFalse(before === viewing.screen().allViews.filterIsInstance<PlayerView>().firstOrNull()?.player)
+    }
+
+    /** And one that plays its sound with no picture, all along. */
+    private fun aDarkFilmIsLeft(tv: Boolean) = worseFirst(tv, plays = true, shown = false) { viewing, before, _ ->
+        viewing.answers(nothing)
+        assertSame(before, viewing.player())
+        goesBy(7_000, plays = true)
+        assertFalse(before === viewing.screen().allViews.filterIsInstance<PlayerView>().firstOrNull()?.player)
+    }
+
+    @Test fun afterAPickAFilmWithNoPictureIsLeftOnThePhone() = aDarkFilmIsLeft(tv = false)
+    @Test fun afterAPickAFilmWithNoPictureIsLeftOnTheTv() = aDarkFilmIsLeft(tv = true)
+
+    @Test fun afterAPickAFilmThatReallyStoppedIsLeftOnThePhone() = aStoppedFilmIsLeft(tv = false)
+    @Test fun afterAPickAFilmThatReallyStoppedIsLeftOnTheTv() = aStoppedFilmIsLeft(tv = true)
 
     @Test fun afterAWorseOneThePickedOneTakesThePlaceOnce() = onEach { tv, plays ->
         worseFirst(tv, plays) { viewing, before, _ ->
@@ -836,17 +873,30 @@ class PickOverTheFilmTest {
     }
 
     /** The files passed by grow with each answer, or the pick ends. */
-    @Test fun afterAWorseOneThePickHasAnEndWhateverTheServerGives() = onEach { tv, plays ->
-        worseFirst(tv, plays) { viewing, before, sought ->
-            viewing.ends(before, plays, sought) { viewing.answers(source(lower).put("fileId", "")) }
-        }
-        worseFirst(tv, plays) { viewing, before, sought ->
-            viewing.ends(before, plays, sought) { viewing.finds(lower) }
-        }
-        worseFirst(tv, plays) { viewing, before, sought ->
-            viewing.ends(before, plays, sought) { goesBy(PICK_LIMIT_MS, plays) }
-        }
+    private fun endsWithNoId(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.ends(before, plays, sought) { viewing.answers(source(lower).put("fileId", "")) }
     }
+
+    private fun endsWithTheSameFile(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.ends(before, plays, sought) { viewing.finds(lower) }
+    }
+
+    private fun endsWithItsTime(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.ends(before, plays, sought) { goesBy(PICK_LIMIT_MS, plays) }
+    }
+
+    @Test fun thePickEndsOnAFileWithNoIdOnThePhonePlaying() = endsWithNoId(tv = false, plays = true)
+    @Test fun thePickEndsOnAFileWithNoIdOnThePhonePaused() = endsWithNoId(tv = false, plays = false)
+    @Test fun thePickEndsOnAFileWithNoIdOnTheTvPlaying() = endsWithNoId(tv = true, plays = true)
+    @Test fun thePickEndsOnAFileWithNoIdOnTheTvPaused() = endsWithNoId(tv = true, plays = false)
+    @Test fun thePickEndsOnTheSameFileAgainOnThePhonePlaying() = endsWithTheSameFile(tv = false, plays = true)
+    @Test fun thePickEndsOnTheSameFileAgainOnThePhonePaused() = endsWithTheSameFile(tv = false, plays = false)
+    @Test fun thePickEndsOnTheSameFileAgainOnTheTvPlaying() = endsWithTheSameFile(tv = true, plays = true)
+    @Test fun thePickEndsOnTheSameFileAgainOnTheTvPaused() = endsWithTheSameFile(tv = true, plays = false)
+    @Test fun thePickEndsWithItsTimeOnThePhonePlaying() = endsWithItsTime(tv = false, plays = true)
+    @Test fun thePickEndsWithItsTimeOnThePhonePaused() = endsWithItsTime(tv = false, plays = false)
+    @Test fun thePickEndsWithItsTimeOnTheTvPlaying() = endsWithItsTime(tv = true, plays = true)
+    @Test fun thePickEndsWithItsTimeOnTheTvPaused() = endsWithItsTime(tv = true, plays = false)
 
     @Test fun afterAWorseOneSheMayLeaveThePickOrPickAgain() = onEach { tv, plays ->
         worseFirst(tv, plays) { viewing, before, sought ->
@@ -1588,9 +1638,9 @@ class PickOverTheFilmTest {
     }
 
     /** Throwaway: one thing at a time after the end of the pick. */
-    private fun proof(name: String, plays: Boolean, late: Boolean, ms: Long, moves: Long = 0, state: Int = Player.STATE_READY) = listOf(false, true).forEach { tv ->
-        println("PROOF == $name tv=$tv plays=$plays late=$late ms=$ms moves=$moves state=$state")
-        runCatching { worseFirst(tv, plays) { viewing, before, sought ->
+    private fun proof(name: String, plays: Boolean, late: Boolean, ms: Long, moves: Long = 0, state: Int = Player.STATE_READY, shown: Boolean = false) = listOf(false, true).forEach { tv ->
+        println("PROOF == $name tv=$tv plays=$plays late=$late ms=$ms moves=$moves state=$state shown=$shown")
+        runCatching { worseFirst(tv, plays, shown) { viewing, before, sought ->
             val answer = viewing.answer
             viewing.finds(better)
             PlayerEvents.listener.breaks()
@@ -1612,17 +1662,12 @@ class PickOverTheFilmTest {
                 }
             }
             Proof.on = false
-            println("PROOF   RESULT $name tv=$tv same=${changed == null} requests+${viewing.asked.size - requests} notice='${viewing.notice()}' sought=${sought()} asked=${viewing.asked.drop(requests)}")
+            println("PROOF   RESULT $name tv=$tv same=${changed == null} requests+${viewing.asked.size - requests} notice='${viewing.notice()}' told=$told sought=${sought()} asked=${viewing.asked.drop(requests)}")
         } }.onFailure { println("PROOF   threw $it") }
         Proof.on = false
     }
-    @Test fun proofA() = listOf(true, false).forEach { proof("a", it, late = true, ms = 1_000) }
-    @Test fun proofB() = proof("b", true, late = false, ms = 60_000)
-    @Test fun proofC() = proof("c", false, late = false, ms = 60_000)
-    @Test fun proofC2() = proof("c+late", false, late = true, ms = 60_000)
-    @Test fun proofD() = proof("d", true, late = true, ms = 60_000, moves = 1_000)
-    @Test fun proofD2() = proof("d, slower", true, late = true, ms = 60_000, moves = 200)
-    @Test fun proofD3() = proof("d, no late", true, late = false, ms = 60_000, moves = 1_000)
     @Test fun proofE() = proof("e: as the first run", true, late = true, ms = 60_000)
-    @Test fun proofF() = proof("f: really waiting", true, late = false, ms = 90_000, state = Player.STATE_BUFFERING)
+    @Test fun proofG() = proof("g: e, its picture shown once before the pick", true, late = true, ms = 60_000, shown = true)
+    @Test fun proofH() = proof("h: g with the place moving", true, late = true, ms = 60_000, moves = 1_000, shown = true)
+    @Test fun proofI() = proof("i: really waiting, picture shown", true, late = false, ms = 90_000, state = Player.STATE_BUFFERING, shown = true)
 }
