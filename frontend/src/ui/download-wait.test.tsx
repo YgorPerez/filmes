@@ -361,6 +361,24 @@ it('leaving during a look ends the wait: nothing starts by what comes of it', as
   expect(player().preparation).toBeUndefined()
 })
 
+it('her press goes with every look until one is answered', async () => {
+  const { player, choose } = open()
+  await begin(() => player().play(0))
+  look = { unknown: true }
+  await pass(10_000)
+  expect(player().recovering).toBe(UNKNOWN_PREPARATION)
+  const looks = asked.length
+  look = undefined
+  await choose('again')
+  await pass(20_000)
+  look = {}
+  await pass(20_000)
+  expect(asked.slice(looks).map(({ pressed }) => pressed)).toEqual([
+    ...Array.from({ length: 4 }, () => true),
+    id('b'),
+  ])
+})
+
 it('after a file of hers breaks, one download is waited for: no other starts, nor the one in English', async () => {
   files = listing(
     row('c', 720, 'pt-BR'),

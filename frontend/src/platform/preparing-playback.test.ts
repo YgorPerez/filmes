@@ -502,6 +502,8 @@ test.each(
   },
 )
 
+/** In looks. */
+const NINE_MINUTES = (9 * 60_000) / LOOK_MS
 /** The looks of each player at a download at which bytes come in and the percentage
  * stays where it is, until she is asked; `pressed` as each says it. */
 const PLAYERS = {
@@ -555,14 +557,13 @@ test.each(
       tv.again()
       expect(await waits()).toEqual(['asked', LIMITS.stageMs])
     }
-    // It goes on by itself once the percentage does.
+    // It goes on by itself once the percentage does, each 9 minutes, for longer
+    // than all of that.
     tv.again()
-    for (let percent = 11; percent < 90; percent++) {
-      prepares(percent)
+    for (let look = 0; look < 6 * NINE_MINUTES; look++) {
+      if (look % NINE_MINUTES === 0) prepares(11 + look / NINE_MINUTES)
       expect(await tv.look()).toBe('preparing')
-      vi.setSystemTime(Date.now() + 9 * 60_000)
-      // Looks close enough together, as a player has them.
-      for (let at = 0; at < 9; at++) await tv.look()
+      vi.setSystemTime(Date.now() + LOOK_MS)
     }
   },
 )
