@@ -28,7 +28,7 @@ const sentScene = async (anime: ReturnType<typeof useAnime>) => {
   await s.mark(NARUTO, eps(8, 6))
   await s.rate(NARUTO, 9)
   await s.see(SPIRITED)
-  await s.sync()
+  await s.create()
   expect(s.there(SHOW)).toBe('watching 8 9')
   expect(s.there(FILM)).toBe('completed 1 0')
   s.sent()
@@ -122,6 +122,29 @@ test('without her file nothing goes, and the undo is still there', async () => {
   expect((await s.summary()).sends).toMatchObject({ needsFile: true })
   expect(await s.undo()).toMatchObject({ status: 'undone', undone: 2 })
   expect(s.there(SHOW)).toBe('plan_to_watch 5 7')
+})
+
+test('what it does not take any more stays as it was, and may be undone later', async () => {
+  const s = await sentScene(useAnime())
+  s.site.unknown.add(SHOW).add(FILM)
+  await s.mark(NARUTO, eps(9, 9))
+  await s.sync()
+  expect((await s.summary()).undo).toMatchObject({ changes: 2, stayed: 0 })
+  expect(await s.undo()).toEqual({ status: 'undone', undone: 0, left: 2 })
+  expect((await s.summary()).undo).toEqual({
+    until: Date.now() + 30 * DAY,
+    changes: 2,
+    checks: false,
+    running: false,
+    stayed: 2,
+  })
+  await s.sync()
+  expect(s.sent()).toEqual([])
+  s.site.unknown.clear()
+  expect(await s.undo()).toEqual({ status: 'undone', undone: 2, left: 0 })
+  expect(s.there(SHOW)).toBe('plan_to_watch 5 7')
+  expect(s.there(FILM)).toBeUndefined()
+  expect((await s.summary()).undo).toBeNull()
 })
 
 test('an undo asked for as a send ends does not wait for her next visit', async () => {

@@ -6,11 +6,13 @@ import type { MalEntry, MalField, MalFields } from './mal-record.ts'
 //
 // - The progress goes up by the next episode only: a later one would count the ones between as seen.
 // - It goes down only over what the Finder itself wrote, by the last episodes she took out here, and never under her file's.
-// - A Nota or a state of hers that was already another one in the Finder when the file came stays as it is there.
+// - What goes is the Nota and the state the Finder shows, whoever they came from; no Nota goes as 0 only when it shows none.
+// - A Nota or a state of hers that was already another one in the Finder when the file came stays as it is there. A count that
+//   goes up beside a state of hers goes alone.
 // - An entry with a rewatch keeps its progress and its state: the count there is of this time around.
 // - An entry leaves only when the Finder created it and nothing of the title is left here.
-// - A title the file did not have goes at once only while the file is new. Later she may have added it there: it waits for her
-//   word (`asks`).
+// - A title her last file does not have waits for her word (`asks`): the file may be older than the day she brought it, and she
+//   may have added the title there since.
 // - What left the Finder because she disconnected a service is not a removal: the agreement has no row of it any more.
 
 /** The Finder's side of an entry. `undefined`: it has nothing to say; `null`:
@@ -69,6 +71,8 @@ const scoreOf = (
   return older ? there : now
 }
 
+const isHalted = ({ state }: Here) => state === 'paused' || state === 'left'
+
 const statusOf = (
   here: Here,
   { known, held, was, before, sent }: MalEntry,
@@ -84,10 +88,19 @@ const statusOf = (
     (known === null || state !== (was?.state ?? null))
   const from = known?.progress ?? 0
   const begun = full ? 'completed' : 'watching'
-  if (hasChanged && (state === 'paused' || state === 'left')) return state
+  if (hasChanged && isHalted(here)) return state
   const stopped = there === 'paused' || there === 'left'
-  if (progress > from)
-    return there === 'completed' || (stopped && state === there) ? there : begun
+  if (isHalted(here) && progress !== from) {
+    if (before && progress === before.progress) return before.status
+    // Neither one's state changed: hers stands, but one that says nothing of
+    // episodes, or that she saw them all.
+    return there === null ||
+      there === 'planned' ||
+      (there === 'completed' && progress < from)
+      ? state!
+      : there
+  }
+  if (progress > from) return there === 'completed' ? there : begun
   if (progress < from)
     return before && progress === before.progress
       ? before.status
@@ -107,8 +120,8 @@ const statusOf = (
 const isSame = (a: MalFields, b: MalFields) =>
   FIELDS.every((field) => a[field] === b[field])
 
-/** `fresh`: her file, or her word, is new enough to say what is not there. */
-export function planOf(here: Here, old: MalEntry, fresh: boolean): Plan {
+/** `isSure`: she said, not long ago, that it is not there. */
+export function planOf(here: Here, old: MalEntry, isSure: boolean): Plan {
   const { known } = old
   const up = reached(here, known?.progress ?? 0)
   // An undone episode that she takes out and marks again is a new one.
@@ -137,7 +150,7 @@ export function planOf(here: Here, old: MalEntry, fresh: boolean): Plan {
     // Nothing goes there with only a Nota: she would be said to watch it.
     if (status === null)
       return open ? { do: 'remove', entry } : { do: 'nothing', entry }
-    if (!open && (!fresh || entry.out !== undefined))
+    if (!open && !isSure)
       return { do: entry.out === 'left' ? 'nothing' : 'ask', entry }
     const { out: _out, sure: _sure, ...rest } = entry
     // With no Nota here, it says nothing of one she may have there.
@@ -185,8 +198,11 @@ export function planOf(here: Here, old: MalEntry, fresh: boolean): Plan {
     (field) =>
       next[field] !== known[field] ||
       entry.open?.includes(field) ||
-      // MyAnimeList may choose a state by itself for a count.
-      (field === 'status' && next.progress !== known.progress),
+      // MyAnimeList may choose a state by itself for a count. One of hers that
+      // the Finder does not have is not sent, not even as it is known.
+      (field === 'status' &&
+        next.progress !== known.progress &&
+        !(isHalted(here) && next.status !== here.state)),
   )
   const joined = (more: readonly MalField[] | undefined) =>
     FIELDS.filter((field) => fields.includes(field) || more?.includes(field))
@@ -215,7 +231,13 @@ export function undoOfEntry(entry: MalEntry): Plan {
       ? { do: 'remove', entry }
       : { do: 'put', fields: open, entry }
   }
-  const { sent: _sent, touched: _touched, before: _before, ...rest } = entry
+  const {
+    sent: _sent,
+    touched: _touched,
+    before: _before,
+    out: _out,
+    ...rest
+  } = entry
   if (before === null)
     return { do: 'remove', entry: { ...rest, known: null, open: [] } }
   if (known === null) return { do: 'nothing', entry: rest }
@@ -245,20 +267,22 @@ export function withFile(
 ): MalEntry | null {
   if (old === undefined)
     return file && { known: file, ...(now && { was: now }) }
-  const { known, before, open, held, title } = old
+  const { known, before, open, held, title, sure } = old
   const kept = { ...(title && { title }), ...(held && { held }) }
   if (file === null) {
-    // Never known to have got there, it goes on trying.
-    if (open !== undefined || (known === null && old.out === 'left')) return old
-    if (known === null) return held ? { known, ...kept } : null
+    // What she said of it stands, and so does the one the Finder is creating.
+    if (known === null && old.out === 'left') return old
+    if (known !== null && open !== undefined && before === null) return old
     // Not even an undo takes it out from here on: one there now is hers.
-    return { ...kept, known: null, out: 'gone' }
+    return held || (known === null && sure !== undefined)
+      ? { ...kept, known: null, ...(sure !== undefined && { sure }) }
+      : null
   }
   const unsure = open !== undefined && known !== null
   if (known === null || before === null) {
     if (known && isSame(known, file)) {
-      const { open: _open, ...sure } = old
-      return sure
+      const { open: _open, out: _out, ...settled } = old
+      return settled
     }
     // One nobody answered is not there yet, or came otherwise: hers stands.
     return { ...kept, known: file, ...(now && { was: now }) }

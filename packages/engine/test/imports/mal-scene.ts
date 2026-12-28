@@ -7,6 +7,7 @@ import {
   makeEngine,
   malService,
   markEpisodes,
+  personEdit,
   personRate,
   personSeen,
   serviceSummary,
@@ -75,6 +76,12 @@ const installed = (site: MalSite) => {
   return site
 }
 
+const fileOf = (rows: readonly string[]) =>
+  importAnimeFile({
+    person,
+    content: Buffer.from(`<myanimelist>${rows.join('')}</myanimelist>`),
+  })
+
 export const malScene = async (
   scene: ReturnType<typeof useAnime>,
   {
@@ -123,12 +130,14 @@ export const malScene = async (
       db.exec(statement)
     },
     sync: () => run(syncServices({ person, asked: true })),
-    file: (...rows: string[]) =>
+    file: (...rows: string[]) => run(fileOf(rows)),
+    /** A file of her Kitsu, which has MyAnimeList's numbers too. */
+    kitsuFile: (...rows: string[]) =>
       run(
-        importAnimeFile({
-          person,
-          content: Buffer.from(`<myanimelist>${rows.join('')}</myanimelist>`),
-        }),
+        fileOf([
+          '<myinfo><user_export_type>1</user_export_type></myinfo>',
+          ...rows,
+        ]),
       ),
     mark: (show: string, episodes: readonly string[], date = '2026-11-19') =>
       run(markEpisodes({ person, show, episodes: [...episodes], date })),
@@ -137,6 +146,9 @@ export const malScene = async (
     /** A Nota of hers in the Finder, from 1 to 10. */
     rate: (film: string, rating: number) =>
       run(personRate({ person, ratings: [{ film, rating }] })),
+    /** Takes out only the Nota she gave in the Finder. */
+    unrate: (id: string) =>
+      run(personEdit({ person, kind: 'seen', id, rating: null })),
     see: (film: string) =>
       run(personSeen({ person, film, watched: '2026-11-19' })),
     list: (film: string) => run(watchlistAdd({ person, film })),
@@ -150,6 +162,13 @@ export const malScene = async (
     disconnect: async () => {
       login.disconnect(person)
       await run(forgetService({ person, service }))
+    },
+    /** She says that none of the titles that wait is there, and they go. */
+    create: async () => {
+      await run(syncServices({ person, asked: true }))
+      const { answered } = await run(answerSends({ person, create: true }))
+      if (answered > 0) await run(syncServices({ person, asked: true }))
+      return answered
     },
     /** What was written since the last time. */
     sent: () => site.sent.splice(0),

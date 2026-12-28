@@ -52,10 +52,10 @@ const Entry = Schema.Struct({
       state: Schema.NullOr(State),
     }),
   ),
-  /** `gone`: a file had it and the last one has not; `left`: she wants it out;
-   * `refused`: MyAnimeList takes no entry of it. */
-  out: Schema.optionalKey(Schema.Literals(['gone', 'left', 'refused'])),
-  /** When she said it is not there, or the Finder took it out. */
+  /** `left`: she wants it out; `refused`: MyAnimeList takes no entry of it, or
+   * not what the Finder had for it. Either waits for another file. */
+  out: Schema.optionalKey(Schema.Literals(['left', 'refused'])),
+  /** When she said it is not there. */
   sure: Schema.optionalKey(Schema.Finite),
 })
 export type MalEntry = typeof Entry.Type

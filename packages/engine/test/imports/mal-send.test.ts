@@ -24,7 +24,7 @@ const OTHER = row(1772, 'plan_to_watch')
 const eps = (last: number, first = 1) =>
   Array.from({ length: last - first + 1 }, (_, n) => naruto(first + n))
 
-test('nothing goes before she brings a file, and then what the file lacks goes', async () => {
+test('nothing goes before she brings a file, and what the file lacks goes with one yes of hers', async () => {
   const s = await malScene(useAnime())
   await s.mark(NARUTO, eps(3))
   await s.rate(NARUTO, 8)
@@ -36,6 +36,11 @@ test('nothing goes before she brings a file, and then what the file lacks goes',
   })
   await s.file(OTHER)
   expect(s.woken).toContain('session teo')
+  await s.sync()
+  // Her file may be older than what she did there: it waits for her word.
+  expect(s.sent()).toEqual([])
+  expect((await s.summary()).sends!.asks).toMatchObject([{ id: SHOW }])
+  expect(await s.answer(true)).toEqual({ answered: 1 })
   await s.sync()
   expect(s.sent()).toEqual([
     '20 status=watching&num_watched_episodes=3&score=8',
@@ -77,7 +82,8 @@ test('a Nota or a state of hers there that was another one here stays', async ()
   await s.sync()
   expect(s.sent().toSorted()).toEqual([
     '199 score=10',
-    '20 status=watching&num_watched_episodes=6',
+    // The state there is hers, and the one here says another thing.
+    '20 num_watched_episodes=6',
   ])
 })
 
@@ -103,7 +109,7 @@ test('an entry leaves only when the Finder created it and nothing is left here',
   await s.file(row(FILM, 'plan_to_watch'), row(THIRD[1], 'watching'))
   await s.mark(NARUTO, eps(2))
   await s.mark(TITAN, [titan(3, 13)])
-  await s.sync()
+  await s.create()
   expect(s.there(SHOW)).toBe('watching 2 0')
   await s.unmark(...eps(2), titan(3, 13))
   await s.sync()
@@ -125,7 +131,7 @@ test('a film goes as watched, and a listed one as planned', async () => {
   const s = await malScene(useAnime())
   await s.file(OTHER)
   await s.list(SPIRITED)
-  await s.sync()
+  await s.create()
   expect(s.there(FILM)).toBe('plan_to_watch 0 0')
   await s.see(SPIRITED)
   await s.sync()
@@ -143,11 +149,11 @@ test('a paused or left show goes, and comes back as she goes on', async () => {
   expect(s.sent()).toEqual(['20 status=watching'])
 })
 
-test('a day after the file, a title it lacks waits for her word', async () => {
+test('a title the file lacks waits for her word, one by one or all', async () => {
   const s = await malScene(useAnime())
+  // An export from before she added it there, brought a moment ago.
+  s.site.put(SHOW, 'watching', 100, 9)
   await s.file(OTHER)
-  await s.sync()
-  vi.setSystemTime(Date.now() + DAY)
   await s.mark(NARUTO, eps(2))
   await s.see(SPIRITED)
   await s.sync()
@@ -157,8 +163,13 @@ test('a day after the file, a title it lacks waits for her word', async () => {
     SHOW,
     FILM,
   ])
+  expect(await s.undo()).toEqual({ status: 'nothing' })
+  expect(s.there(SHOW)).toBe('watching 100 9')
+  s.site.list.delete(SHOW)
   expect(await s.answer(true, [SHOW])).toEqual({ answered: 1 })
   expect(await s.answer(false)).toEqual({ answered: 1 })
+  // Another file that still has none of them does not ask again.
+  await s.file(OTHER)
   await s.sync()
   expect(s.sent()).toEqual(['20 status=watching&num_watched_episodes=2'])
   await s.sync()
@@ -168,6 +179,94 @@ test('a day after the file, a title it lacks waits for her word', async () => {
   await s.file(OTHER, row(FILM, 'completed', 1, 7), row(SHOW, 'watching', 2))
   await s.sync()
   expect(s.there(FILM)).toBe('completed 1 7')
+})
+
+test('her word stands for a day: later she may have added it there', async () => {
+  const s = await malScene(useAnime())
+  await s.file(OTHER)
+  await s.see(SPIRITED)
+  await s.sync()
+  await s.answer(true)
+  vi.setSystemTime(Date.now() + DAY)
+  await s.sync()
+  expect(s.sent()).toEqual([])
+  expect((await s.summary()).sends!.asks).toMatchObject([{ id: FILM }])
+})
+
+test('without her own Nota, the one the Finder shows goes, and none only when it shows none', async () => {
+  const s = await malScene(useAnime())
+  s.site.put(SHOW, 'watching', 5, 7)
+  await s.file(row(SHOW, 'watching', 5, 7), row(FILM, 'completed', 1))
+  await s.rate(NARUTO, 9)
+  await s.rate(SPIRITED, 4)
+  await s.sync()
+  expect(s.sent().toSorted()).toEqual(['199 score=4', '20 score=9'])
+  await s.unrate(NARUTO)
+  await s.unrate(SPIRITED)
+  await s.sync()
+  // The Finder shows the one of her file again.
+  expect(s.sent().toSorted()).toEqual(['199 score=0', '20 score=7'])
+  await s.sync()
+  expect(s.sent()).toEqual([])
+})
+
+test('what came by a file of her Kitsu goes as the Finder shows it', async () => {
+  const s = await malScene(useAnime())
+  await s.file(row(SHOW, 'watching', 3))
+  await s.kitsuFile(
+    row(SHOW, 'on_hold', 5, 8),
+    row(FILM, 'completed', 1, 6),
+    row(FIRST, 'plan_to_watch'),
+  )
+  await s.sync()
+  expect(s.sent()).toEqual(['20 status=on_hold&num_watched_episodes=5&score=8'])
+  expect(
+    (await s.summary()).sends!.asks.map(({ id }) => id).toSorted(),
+  ).toEqual([FILM])
+  await s.create()
+  expect(s.sent()).toEqual([
+    '199 status=completed&num_watched_episodes=1&score=6',
+  ])
+})
+
+test('a film she means to watch by her Kitsu goes as planned', async () => {
+  const s = await malScene(useAnime())
+  await s.file(OTHER)
+  await s.kitsuFile(row(FILM, 'plan_to_watch'))
+  await s.create()
+  expect(s.there(FILM)).toBe('plan_to_watch 0 0')
+})
+
+test.each([
+  ['up', 6, 'dropped 6 0'],
+  ['down again', 5, 'dropped 5 0'],
+] as const)(
+  'paused here and left there, the count goes %s with no state',
+  async (_name, last, then) => {
+    const s = await malScene(useAnime())
+    s.site.put(SHOW, 'dropped', 5)
+    await s.state(NARUTO, 'paused')
+    await s.file(row(SHOW, 'dropped', 5))
+    await s.mark(NARUTO, eps(6, 6))
+    await s.sync()
+    if (last === 5) {
+      await s.unmark(naruto(6))
+      await s.sync()
+    }
+    expect(s.sent().filter((one) => one.includes('status'))).toEqual([])
+    expect(s.there(SHOW)).toBe(then)
+  },
+)
+
+test('fewer episodes in a new file: the ones she saw here go up again', async () => {
+  const s = await malScene(useAnime())
+  await s.file(row(SHOW, 'watching', 8, 9))
+  s.site.put(SHOW, 'watching', 3, 9)
+  await s.file(row(SHOW, 'watching', 3, 9))
+  await s.sync()
+  expect(s.there(SHOW)).toBe('watching 8 9')
+  await s.undo()
+  expect(s.there(SHOW)).toBe('watching 3 9')
 })
 
 test('one that left her list since the last file does not come back by itself', async () => {

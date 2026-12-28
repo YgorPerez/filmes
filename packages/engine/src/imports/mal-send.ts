@@ -9,6 +9,7 @@ import {
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { InImportPreview } from './preview.ts'
 import { resolvePerson } from '../people/people.ts'
+import { ratingsInForce } from '../people/facts.ts'
 import { childAgeOn, type Person } from '../people/Person.ts'
 import { ownSignIn, Run } from '../runtime/Run.ts'
 import { ServiceWake } from '../runtime/ServiceWake.ts'
@@ -45,6 +46,7 @@ import {
 } from './service-lease.ts'
 import type { ServiceEntry } from './service-list.ts'
 import type { Match } from './service-match.ts'
+import type { Observation } from './service-agreement.ts'
 import { local } from './service-snapshot.ts'
 
 // Sending to MyAnimeList (#4199), which the Finder never reads. Under the lease of a sync, it takes what she has in the
@@ -54,8 +56,9 @@ import { local } from './service-snapshot.ts'
 
 const DAY_MS = 86_400_000
 const UNDO_MS = 30 * DAY_MS
-/** For this long the last file says what is not on her list. */
-export const FRESH_MS = DAY_MS
+/** For this long her word that a title is not there stands: later she may have
+ * added it herself. */
+const WORD_MS = DAY_MS
 const AT_ONCE = 20
 /** A sync stops here, and what is left goes in the next one. */
 const BUDGET_MS = LEASE_MS / 2
@@ -68,6 +71,42 @@ interface Place {
 }
 
 // The Finder's side
+
+/** What the Finder shows of hers, by the agreement's places: her own, and the
+ * Nota, the film seen and the one planned that came only by a file or by
+ * another service. Nothing of what is "só eu". */
+const shownOf = Effect.fnUntraced(function* (db: Connection, person: Person) {
+  const { shown } = db.releases()
+  const is = new Map<string, Observation['value']>()
+  const ids = new Set<string>()
+  for (const [place, { id, value }] of yield* local(db, person)) {
+    is.set(place, value)
+    ids.add(id)
+  }
+  const { slug } = person
+  for (const row of yield* db.all(
+    `SELECT filme_id, 'watched' AS campo, NULL AS nota FROM watch_facts
+      WHERE pessoa = ?1 AND privada = 0
+     UNION SELECT filme_id, 'state', NULL FROM watchlist WHERE pessoa = ?1
+     UNION SELECT filme_id, 'rated', nota FROM ${ratingsInForce('public')}
+      WHERE pessoa = ?1 AND tipo = 'nota' AND par_a_par = 0`,
+    slug,
+  )) {
+    const id = shown(text(row, 'filme_id'))
+    const field = text(row, 'campo')
+    ids.add(id)
+    const place = `${field} ${id}`
+    // The one of several releases that counts is the Finder's own.
+    if (field === 'rated')
+      is.set(place, Math.max(1, Math.round(Number(row.nota) * 2)))
+    else if (!is.has(place))
+      is.set(place, field === 'state' ? 'planned' : 'watched')
+  }
+  return { is, ids }
+})
+
+const isStateHere = (value: unknown): value is NonNullable<Here['state']> =>
+  value === 'planned' || value === 'paused' || value === 'left'
 
 const whole = ({ first, last, from, to }: OutsideRange) =>
   from === null || to === null || last - first === to - from
@@ -112,11 +151,11 @@ const lengthOf = (
 const placesOf = Effect.fnUntraced(function* (person: Person) {
   const ledger = yield* agreements(person.slug)
   const sqlite = yield* Sqlite
-  const { has, episodes, facts } = yield* sqlite.read((db) =>
+  const { is, episodes, facts } = yield* sqlite.read((db) =>
     Effect.gen(function* () {
-      const has = yield* local(db, person)
+      const { is, ids: here } = yield* shownOf(db, person)
       const ids = JSON.stringify([
-        ...new Set([...ledger.values(), ...has.values()].map(({ id }) => id)),
+        ...new Set([...here, ...[...ledger.values()].map(({ id }) => id)]),
       ])
       const episodes = new Map<string, string>()
       const shows = new Set<string>()
@@ -148,12 +187,11 @@ const placesOf = Effect.fnUntraced(function* (person: Person) {
           },
         ]),
       )
-      return { has, episodes, facts }
+      return { is, episodes, facts }
     }),
   )
   const now = (place: string) =>
-    has.get(place)?.value ??
-    (ledger.get(place)?.value === null ? null : undefined)
+    is.get(place) ?? (ledger.get(place)?.value === null ? null : undefined)
   const watch = (id: string | undefined) => {
     const value = id === undefined ? undefined : now('watched ' + id)
     return value === 'watched' ? 'seen' : value === null ? 'removed' : 'none'
@@ -181,10 +219,7 @@ const placesOf = Effect.fnUntraced(function* (person: Person) {
               single && score !== 'watched' ? (score as number) : undefined,
             state: !single
               ? undefined
-              : state === null ||
-                  state === 'planned' ||
-                  state === 'paused' ||
-                  state === 'left'
+              : state === null || isStateHere(state)
                 ? state
                 : undefined,
             seen: (episode) => {
@@ -215,6 +250,8 @@ interface Op {
   readonly id: number
   /** As it was written down before it went. */
   readonly entry: MalEntry
+  /** As it was before that: a refusal leaves it so. */
+  readonly prior: MalEntry
   readonly fields: EntryFields | null
 }
 
@@ -253,20 +290,27 @@ const holding = (
 
 type Prepared = { readonly record: MalRecord; readonly ops: readonly Op[] }
 
-const opOf = (id: number, plan: Plan): Op | null =>
+const opOf = (id: number, prior: MalEntry, plan: Plan): Op | null =>
   plan.do === 'put'
-    ? { id, entry: plan.entry, fields: fieldsOf(plan.entry, plan.fields) }
+    ? {
+        id,
+        prior,
+        entry: plan.entry,
+        fields: fieldsOf(plan.entry, plan.fields),
+      }
     : plan.do === 'remove'
-      ? { id, entry: plan.entry, fields: null }
+      ? { id, prior, entry: plan.entry, fields: null }
       : null
 
-const undoing = (record: MalRecord): Prepared => {
+/** `refused`: the ones it did not take in this run. */
+const undoing = (record: MalRecord, refused: ReadonlySet<number>): Prepared => {
   const entries = new Map(record.entries)
   const ops: Op[] = []
   let left = 0
   for (const [id, entry] of record.entries) {
+    if (refused.has(id)) continue
     const plan = undoOfEntry(entry)
-    const op = opOf(id, plan)
+    const op = opOf(id, entry, plan)
     if (!op) {
       entries.set(id, plan.entry)
       continue
@@ -279,8 +323,19 @@ const undoing = (record: MalRecord): Prepared => {
     entries.set(id, op.entry)
   }
   if (ops.length > 0) return { record: { ...record, entries, left }, ops }
-  const { undoing: _undoing, since: _since, left: _left, ...over } = record
-  return { record: over, ops }
+  const { undoing: _undoing, since, left: _left, ...over } = record
+  // What it did not take may still be undone, until the 30 days are over.
+  const stayed = [...entries.values()].filter(
+    ({ touched }) => touched?.length,
+  ).length
+  return {
+    record: {
+      ...over,
+      entries,
+      ...(stayed > 0 && { stayed, ...(since !== undefined && { since }) }),
+    },
+    ops,
+  }
 }
 
 const sendingOf = (
@@ -298,19 +353,18 @@ const sendingOf = (
   if (isOver)
     for (const [id, { touched, ...entry }] of entries)
       if (touched) entries.set(id, entry)
-  const isNew = (at: number | null | undefined) =>
-    at !== null && at !== undefined && now - at < FRESH_MS
   for (const [id, { title, here }] of places) {
     // What changed since it went is for the next sync.
     if (went.has(id)) continue
     const old = entries.get(id)
+    const prior: MalEntry = { ...(old ?? { known: null }), title }
     const plan = planOf(
       here,
-      { ...(old ?? { known: null }), title },
-      isNew(record.file) || isNew(old?.sure),
+      prior,
+      prior.sure !== undefined && now - prior.sure < WORD_MS,
     )
     if (plan.do === 'ask') asks.push({ id, title })
-    const op = opOf(id, plan)
+    const op = opOf(id, prior, plan)
     if (!op) {
       if (old) entries.set(id, plan.entry)
       continue
@@ -347,41 +401,28 @@ const answered = (
   now: number,
 ): MalRecord => {
   const entries = new Map(record.entries)
-  let stayed = record.stayed ?? 0
   let last = record.last
-  for (const [{ id, entry }, answer] of answers) {
+  for (const [{ id, entry, prior }, answer] of answers) {
     if (answer === 'done') last = now
     if (!isDeepStrictEqual(entries.get(id), entry)) continue
-    const { open: _open, ...settled } = entry
-    if (answer === 'done') {
-      if (entry.known !== null) entries.set(id, settled)
-      else {
-        // It is as if the Finder had never been there.
-        const { title, held } = settled
-        entries.set(id, {
-          known: null,
-          sure: now,
-          ...(title && { title }),
-          ...(held && { held }),
-        })
-      }
+    if (answer === 'refused') {
+      // What is there, and what an undo puts back, is as it was.
+      const { open: _open, sure: _sure, ...as } = prior
+      entries.set(id, { ...as, out: 'refused' })
       continue
     }
-    if (record.undoing) stayed++
-    const { title, held } = settled
-    entries.set(id, {
-      known: null,
-      out: 'refused',
-      ...(title && { title }),
-      ...(held && { held }),
-    })
+    const { open: _open, ...settled } = entry
+    if (entry.known !== null) entries.set(id, settled)
+    // It is as if the Finder had never been there.
+    else if (settled.held)
+      entries.set(id, {
+        known: null,
+        held: settled.held,
+        ...(settled.title && { title: settled.title }),
+      })
+    else entries.delete(id)
   }
-  return {
-    ...record,
-    entries,
-    ...(last !== undefined && { last }),
-    ...(record.undoing && { stayed }),
-  }
+  return { ...record, entries, ...(last !== undefined && { last }) }
 }
 
 /** She waits for her answer this long; the next sync goes on. */
@@ -405,11 +446,13 @@ export const sendEntries = Effect.fnUntraced(function* (
       ? new Map<number, Place>()
       : yield* placesOf(yield* resolvePerson(slug))
   const went = new Set<number>()
+  const kept = new Set<number>()
   for (;;) {
     const now = yield* Clock.currentTimeMillis
     let ops: readonly Op[] = []
     let rest = false
-    const kept = yield* saveResult(
+    let isUndo = false
+    const saved = yield* saveResult(
       slug,
       account,
       { ...previous, triedAt: now },
@@ -420,8 +463,9 @@ export const sendEntries = Effect.fnUntraced(function* (
           if (before === null) return
           let record: MalRecord = before
           if (record.undoing === 'asked') record = holding(record, places)
+          isUndo = record.undoing !== undefined
           let next: Prepared = record.undoing
-            ? undoing(record)
+            ? undoing(record, kept)
             : { record, ops: [] }
           if (!next.record.undoing && next.record.file !== null)
             next = sendingOf(next.record, places, now, went)
@@ -433,7 +477,7 @@ export const sendEntries = Effect.fnUntraced(function* (
       ),
     )
     // She disconnected, or connected again.
-    if (!kept) return { left: false }
+    if (!saved) return { left: false }
     if (ops.length === 0) break
     const answers = new Map<Op, Answer>()
     let failure: SourceFailure | null = null
@@ -455,6 +499,7 @@ export const sendEntries = Effect.fnUntraced(function* (
       }
       answers.set(op, answer)
       went.add(op.id)
+      if (isUndo && answer === 'refused') kept.add(op.id)
     }
     const refused = [...answers.values()].filter((one) => one === 'refused')
     if (refused.length > 0)
@@ -513,7 +558,7 @@ export const noteFile = Effect.fnUntraced(function* (
 ) {
   // With none of them it says nothing of her list.
   if (entries.length === 0) return
-  const here = yield* local(db, yield* resolvePerson(slug))
+  const { is } = yield* shownOf(db, yield* resolvePerson(slug))
   const { shown } = db.releases()
   const old = yield* readSends(slug)
   const next = new Map<number, MalEntry>()
@@ -527,9 +572,8 @@ export const noteFile = Effect.fnUntraced(function* (
     }
     const placed = match.placed?.title
     const title = placed === undefined ? undefined : shown(placed)
-    const value = (field: string) => here.get(`${field} ${title}`)?.value
-    const score = value('rated')
-    const state = value('state')
+    const score = is.get(`rated ${title}`)
+    const state = is.get(`state ${title}`)
     const file: MalFields = {
       status: entry.state ?? 'watching',
       progress: entry.watched.length,
@@ -542,10 +586,7 @@ export const noteFile = Effect.fnUntraced(function* (
         ? undefined
         : {
             score: typeof score === 'number' ? score : 0,
-            state:
-              state === 'planned' || state === 'paused' || state === 'left'
-                ? state
-                : null,
+            state: isStateHere(state) ? state : null,
           },
     )!
     next.set(id, {

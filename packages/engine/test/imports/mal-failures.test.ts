@@ -21,11 +21,12 @@ const eps = (last: number, first = 1) =>
   Array.from({ length: last - first + 1 }, (_, n) => naruto(first + n))
 const refusal = (status: number, headers: Record<string, string> = {}) =>
   new Response('<html>Request blocked</html>', { status, headers })
-/** Teo saw a sixth episode of a show his file has five of. */
+/** Teo saw a sixth episode of a show his file has five of. It has the film as
+ * one he means to watch. */
 const oneToSend = async (anime: ReturnType<typeof useAnime>) => {
   const s = await malScene(anime)
   s.site.put(SHOW, 'watching', 5, 8)
-  await s.file(row(SHOW, 'watching', 5, 8))
+  await s.file(row(SHOW, 'watching', 5, 8), row(FILM, 'plan_to_watch'))
   await s.mark(NARUTO, eps(6, 6))
   return s
 }
@@ -127,7 +128,7 @@ test('a title it takes no entry of is set aside, until another file', async () =
   s.site.unknown.clear()
   await s.sync()
   expect(s.sent()).toEqual([])
-  await s.file(row(SHOW, 'watching', 6, 8))
+  await s.file(row(SHOW, 'watching', 6, 8), row(FILM, 'plan_to_watch'))
   await s.sync()
   expect(s.there(FILM)).toBe('completed 1 0')
 })

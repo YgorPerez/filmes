@@ -21,13 +21,12 @@ test('a list of thousands goes in parts, and says what is left', async () => {
     ),
   )
   expect(s.record()!.entries).toHaveLength(MANY + 1)
+  await s.mark(TITAN, [...[1, 2, 13, 14].map((n) => titan(3, n)), titan(2, 1)])
+  await s.sync()
+  expect(await s.answer(true)).toEqual({ answered: 3 })
+  await s.mark(TITAN, [titan(1, 4)])
   // Each request takes a minute of the sync's: it stops by itself.
   s.site.onRequest = () => void vi.setSystemTime(Date.now() + 60_000)
-  await s.mark(TITAN, [
-    titan(1, 4),
-    ...[1, 2, 13, 14].map((n) => titan(3, n)),
-    titan(2, 1),
-  ])
   const started = performance.now()
   expect(await s.sync()).toEqual({ busy: false })
   expect(performance.now() - started).toBeLessThan(10_000)
@@ -56,6 +55,9 @@ test('what does not fit in one sync goes in the next ones, each entry once', asy
   await s.update()
   await s.file(row(16498, 'watching', 3))
   for (const id of ids) await s.see(id)
+  await s.sync()
+  // One yes is for all of them.
+  expect(await s.answer(true)).toEqual({ answered: 50 })
   s.site.onRequest = () => void vi.setSystemTime(Date.now() + 10_000)
   expect(await s.sync()).toEqual({ busy: true })
   expect(s.site.sent).toHaveLength(20)
