@@ -3809,7 +3809,7 @@ open class ViewingActivity : Activity() {
             if (advance != null) {
                 val file = advance.optString("fileId")
                 val reason = advance.optString("reason")
-                if (file.isNotBlank()) learnFile(file, if (advance.optBoolean("slow")) "file_stalled" else reason)
+                if (file.isNotBlank()) learnFile(file, reason)
                 if (manual || file.isBlank() || file in excluded) return@requestSource accept(JSONObject().put("error", "no_source"))
                 countCandidate(advance)
                 deviceTried++
