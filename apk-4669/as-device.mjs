@@ -373,7 +373,8 @@ async function further(
 }
 /** A pick of `asked` in this play, over the film in `playing` or, with none,
  * while the title opens. Only clips of `opens` may be asked for after it, and
- * with none it opens nothing. `voice` is one picked by hand, a hard limit, and
+ * with none it opens nothing. `voice` is one picked by hand, a hard limit, which
+ * the app and Cast also ask for in the place of the preferred one (`asks`), and
  * `row` the language of a row marked as only in it, which goes in the place of
  * the one asked for. With `only`, no language but hers is allowed. */
 async function pick(
@@ -384,6 +385,7 @@ async function pick(
     playing,
     ceiling,
     voice,
+    asks,
     row,
     only,
     what = `${film}, ${asked}p picked`,
@@ -394,6 +396,7 @@ async function pick(
   const more = {
     ...(ceiling && { maxResolution: ceiling }),
     ...(voice && { requestedAudio: voice }),
+    ...(asks && { audio: asks }),
     ...(row && !older && { audio: row }),
     ...(only && !voice && { acceptedAudio: [...(row ? [row] : []), 'pt-BR'] }),
   }
@@ -438,7 +441,7 @@ async function castGoesOn(film, asked, failedFiles, more = {}) {
     ...more,
   })
   return r.url
-    ? offered(r, asked, undefined, failedFiles)
+    ? offered(r, asked, undefined, failedFiles, more.requestedAudio)
     : { why: `${r.status} ${r.error}` }
 }
 /** The film that played before a pick that failed is still there. */
@@ -773,32 +776,62 @@ check(
   castDown.why ?? `${castDown.opened}p`,
 )
 console.log('case 10: a voice picked by hand, and then 720p')
-const en = { voice: 'en' }
-const same = await pick('tt9000201', 720, 720, {
-  ...en,
-  what: 'tt9000201, 720p picked with the English voice',
-})
-check('it opens, with that voice', plays(same, 720), `${same.opened}p`)
-const lower = await pick('tt9000106', 720, 480, {
-  ...en,
-  what: 'tt9000106, 720p picked with the English voice',
-})
-check('it goes down, with that voice', plays(lower, 480), `${lower.opened}p`)
-const higher = await pick('tt9000104', 720, 1080, {
-  ...en,
-  what: 'tt9000104, 720p picked with the English voice',
-})
-check('it goes up, with that voice', plays(higher, 1080), `${higher.opened}p`)
-await begin(`${NIGHT}, nothing left with the English voice`, 480, false, 'en')
-const spent = await askOn(
-  NIGHT,
-  { ...PICKED(720), requestedAudio: 'en' },
-  { asked: 720, wanted: 'en', failed: [row.last.fileId] },
+for (const [who, en] of [
+  ['the web', { voice: 'en' }],
+  ['the app', { voice: 'en', asks: 'en' }],
+]) {
+  const by = `with the English voice, as ${who} asks`
+  const same = await pick('tt9000201', 720, 720, {
+    ...en,
+    what: `tt9000201, 720p picked ${by}`,
+  })
+  check('it opens, with that voice', plays(same, 720), `${same.opened}p`)
+  const lower = await pick('tt9000106', 720, 480, {
+    ...en,
+    what: `tt9000106, 720p picked ${by}`,
+  })
+  check('it goes down, with that voice', plays(lower, 480), `${lower.opened}p`)
+  const higher = await pick('tt9000104', 720, 1080, {
+    ...en,
+    what: `tt9000104, 720p picked ${by}`,
+  })
+  check('it goes up, with that voice', plays(higher, 1080), `${higher.opened}p`)
+  await begin(`${NIGHT}, nothing left ${by}`, 480, false, 'en')
+  const spent = await askOn(
+    NIGHT,
+    {
+      ...PICKED(720),
+      requestedAudio: 'en',
+      ...(en.asks && { audio: en.asks }),
+    },
+    { asked: 720, wanted: 'en', failed: [row.last.fileId] },
+  )
+  check(
+    'no other voice plays, and it says why',
+    !spent.got && spent.reasons.length > 0,
+    `${spent.opened ?? 'nothing'} ${spent.reasons}`,
+  )
+}
+console.log('the same on Cast')
+const onCast = { requestedAudio: 'en', audio: 'en' }
+await begin(
+  'tt9000106 on Cast, both 720p failed, English voice',
+  480,
+  true,
+  'en',
 )
+const castVoice = await castGoesOn('tt9000106', 720, both, onCast)
 check(
-  'no other voice plays, and it says why',
-  !spent.got && spent.reasons.length > 0,
-  `${spent.opened ?? 'nothing'} ${spent.reasons}`,
+  'it goes down, with that voice',
+  plays(castVoice, 480),
+  castVoice.why ?? `${castVoice.opened}p`,
+)
+await begin(`${NIGHT} on Cast, nothing left in English`, 480, false, 'en')
+const castSpent = await castGoesOn(NIGHT, 720, [row.last.fileId], onCast)
+check(
+  'no other voice plays',
+  castSpent.why === '404 no_source',
+  castSpent.why ?? `${castSpent.opened}p`,
 )
 console.log('case 11: an older app, with no marksAudio')
 older = true
