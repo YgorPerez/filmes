@@ -240,13 +240,6 @@ export default defineConfig({
                 },
                 // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
-                // A new Sessão and the link that invites to it always load together.
-                {
-                  name: 'new-session',
-                  test: /\/ui\/(?:prepare-request|ask-page|new-session|session-link)\.tsx?$|\/finder\/invitation\.ts$/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 {
                   name: 'session-pages',
                   test: /\/ui\/session(?:s|-list)\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
@@ -315,9 +308,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Keep TV controls, preset fields and the forms of a Casa with the household routes that use them.
+                  // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-access|-deepl|-devices|-forms|-opensubtitles|-service-status|-services|-technical)?|ds\/(?:filter-sheet|fold-section)|service-(?:site-link|status-line)|adjust|preset-fields-form)\.tsx$|ui\/(?:approval-request|household-view)\.ts$|finder\/debrid-order\.ts$|finder\/approval\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status|-services)?|service-(?:site-link|status-line)|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -339,7 +332,7 @@ export default defineConfig({
                 // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|reason-card|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour)))|finder\/reason-images)\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|ds\/(?:film-header|typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).

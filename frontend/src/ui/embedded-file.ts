@@ -49,7 +49,7 @@ export class EmbeddedSwitchError extends Error {
     readonly reason: SwitchFailure,
     readonly converter?: ConverterAnswer,
   ) {
-    super('Audio switch: ' + reason)
+    super('Embedded audio switch failed: ' + reason)
   }
 }
 

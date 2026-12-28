@@ -127,7 +127,7 @@ export function EpisodeCard({
       style={whole ? WHOLE : undefined}
     >
       {item.upcomingHeading && (
-        <h3 className="mb-3 border-t border-line pt-group text-title-s">
+        <h3 className="mb-group border-t border-line pt-group text-title-s">
           {UPCOMING_HEADING}
         </h3>
       )}

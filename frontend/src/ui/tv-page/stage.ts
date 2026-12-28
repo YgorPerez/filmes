@@ -61,21 +61,18 @@ function refusal(read: Casa | 'out' | null, person: string) {
   if (read.playbackTerms?.pending.includes(person)) return 'playback_terms'
   return undefined
 }
-type Arrow = 'left' | 'right' | 'up' | 'down'
 /** Where an arrow goes from `at`, among `count` buttons in rows of `row`. */
-function moved(at: number, key: Arrow, row: number, count: number) {
-  const to =
-    at +
-    {
-      left: at % row > 0 ? -1 : 0,
-      right: at % row < row - 1 ? 1 : 0,
-      up: -row,
-      down: row,
-    }[key]
+function moved(at: number, key: TvKey, row: number, count: number) {
+  const by: Partial<Record<TvKey, number>> = {
+    left: at % row > 0 ? -1 : 0,
+    right: at % row < row - 1 ? 1 : 0,
+    up: -row,
+    down: row,
+  }
+  const to = at + (by[key] ?? 0)
   return to < 0 || to >= count ? at : to
 }
-const isArrow = (key: TvKey): key is Arrow =>
-  ['left', 'right', 'up', 'down'].includes(key)
+const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 
 export class Stage implements Taker {
   private readonly _given: Given

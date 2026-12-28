@@ -118,10 +118,10 @@ export const LANGUAGES: Options = [
   ['ar', 'Árabe'],
 ]
 
-// The spread would stay in the TV's page, which reads only LANGUAGES.
-export const PREFERRED_AUDIO: Options = /* @__PURE__ */ (
-  [['original', 'Áudio original']] as Options
-).concat(LANGUAGES)
+export const PREFERRED_AUDIO: Options = [
+  ['original', 'Áudio original'],
+  ...LANGUAGES,
+]
 
 export const THEME_OPTIONS: Options = [
   ['system', 'Seguir o aparelho'],

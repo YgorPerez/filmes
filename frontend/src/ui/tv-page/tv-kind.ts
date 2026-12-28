@@ -1,8 +1,7 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 
-/** NaN, below any version, when it says none. */
 const versionIn = (userAgent: string, name: RegExp) =>
-  Number((name.exec(userAgent) || [])[1])
+  Number(name.exec(userAgent)?.[1] ?? 0)
 
 /** The kind of TV whose path in the guide is this page (#4028); none when the
  * browser does not say, and it then proves nothing. That is a Fire TV with

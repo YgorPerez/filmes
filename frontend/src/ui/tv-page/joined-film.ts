@@ -56,7 +56,8 @@ type Heard = {
 }
 
 function retry(empty: number, late: number) {
-  if (empty >= EMPTY || Date.now() >= late) throw new Error('No film')
+  if (empty >= EMPTY || Date.now() >= late)
+    throw new Error('The converter gave no film')
   return wait(RETRY_MS * empty)
 }
 

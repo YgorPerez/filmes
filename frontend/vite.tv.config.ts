@@ -45,12 +45,6 @@ const plainImport = (): Plugin => ({
     id === '\0vite/preload-helper.js'
       ? 'export const __vitePreload = (load) => load()'
       : undefined,
-  // Nor does the call need the function Vite wraps it in.
-  renderChunk: (code) =>
-    code.replace(
-      /\w+\(async \(\) => \{\s*const \{[^}]*\} = await (import\([^)]*\));\s*return \{[^}]*\};\s*\}, __VITE_PRELOAD__\)/g,
-      '$1',
-    ),
 })
 
 const target = 'chrome68'
