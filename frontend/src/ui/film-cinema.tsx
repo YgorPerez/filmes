@@ -1,7 +1,8 @@
 import { readFailed } from '@filmes/finder/failure-report'
 import { useQuery } from '@tanstack/react-query'
 import { readCinemaSchedules, requestCinemaSeats } from '#/content/cinemas'
-import { Cinemas } from './cinemas'
+import { Cinemas, Coverage } from './cinemas'
+import { Button } from './ds/button'
 
 export default function FilmCinema({
   owner,
@@ -10,29 +11,37 @@ export default function FilmCinema({
   owner: string
   film: string
 }) {
-  const { data, isPending } = useQuery({
+  const { data, isFetching, refetch } = useQuery({
     queryKey: ['cinema-schedules', owner],
-    queryFn: () =>
-      readCinemaSchedules({ data: { all: true, prompt: false } }).catch(
-        readFailed,
-      ),
+    queryFn: () => readCinemaSchedules({ data: true }).catch(readFailed),
     staleTime: 60_000,
     retry: false,
   })
-  if (!data)
+  // Only show sessions verified for this ID, even if the programme changed
+  // since the film tab was offered.
+  const titles = data?.titles?.[film]
+  if (!data || !titles?.length)
     return (
-      <p role="status">
-        {isPending ? 'Carregando horários…' : 'Programação indisponível'}
-      </p>
+      <div className="grid justify-items-start gap-3">
+        <p role="status">
+          {isFetching
+            ? 'Carregando horários…'
+            : 'Não foi possível confirmar sessões para este filme.'}
+        </p>
+        {!isFetching && (
+          <Button variant="secondary" onClick={() => void refetch()}>
+            Consultar novamente
+          </Button>
+        )}
+        {data && <Coverage schedules={data.schedules} />}
+      </div>
     )
-  // Match the current programme again by ID. Never fall back to a text search
-  // when a title disappeared or became ambiguous after the tab was offered.
   return (
     <Cinemas
       key={owner}
       owner={owner}
       today={data.schedules[0]?.today}
-      filmTitles={data.titles?.[film] ?? []}
+      filmTitles={titles}
       schedules={data.schedules}
       refresh={requestCinemaSeats}
     />

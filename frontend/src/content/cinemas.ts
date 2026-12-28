@@ -8,10 +8,12 @@ import { ownerMiddleware, requireOwner } from './owner'
 
 export const readCinemaSchedules = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((asked: { all: boolean; prompt: boolean }) => ({
-    all: asked?.all === true,
-    prompt: asked?.prompt === true,
-  }))
+  // Film tabs opened before the split into prompt and full reads send a boolean.
+  .validator((asked: boolean | { all: boolean; prompt: boolean }) =>
+    typeof asked === 'boolean'
+      ? { all: asked, prompt: false }
+      : { all: asked?.all === true, prompt: asked?.prompt === true },
+  )
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { cinemaSchedules } = await import('#/platform/cinema-schedules')
