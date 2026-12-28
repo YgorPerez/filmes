@@ -18,7 +18,7 @@ type Asked = LastFile &
  * the height keeps none out while another one has the better file of hers. The
  * last file still holds it when she picked it, or when nobody knows its language
  * (#2705). `holds`: whether an account has the file: Real-Debrid does not say
- * what else it has ready. */
+ * what else it has ready. It is asked only while its answer may change which. */
 export function atLastHeight<
   T extends Pick<
     Stream,
@@ -43,9 +43,53 @@ export function atLastHeight<
   }
   const last = there.find((file) => playbackFile(file) === preferredFile)
   const keepsIt = last && (pickedFile || !heard(last).length)
+  const those = files.filter(hers)
+  if (keepsIt || !those.length) return there
+  if (!those.some((file) => file.resolution === lastHeight)) return files
+  if (those.every((file) => file.resolution === lastHeight)) return there
   const isReady = (file: T) => hers(file) && !file.toFetch
   // Nothing is added to an account for these.
   const isSure = (file: T) => isReady(file) && (holds(file) || isDirect(file))
-  const best = [isSure, isReady].find((is) => files.some(is)) ?? hers
-  return keepsIt || there.some(best) || !files.some(best) ? there : files
+  // The last height first: with hers there, no other entry is read.
+  for (const is of [isSure, isReady, hers]) {
+    if (there.some(is)) return there
+    if (files.some(is)) return files
+  }
+  return there
+}
+
+/** The most entries read for one choice by the last height. */
+const MOST_READ = 3
+/** The time for all of them. After it the list of the account is believed. */
+const READ_MS = 1500
+
+/** Which of the files said to be held an entry really has. Real-Debrid lists
+ * torrents, and keeps of each only the files chosen in it: an entry of a season
+ * may have another episode (#4669). `read` tells of one file, and `choose` says
+ * which ones the choice goes by, with what is known so far. */
+export async function heldFiles<T extends Parameters<typeof playbackFile>[0]>(
+  choose: (holds: (file: T) => boolean) => void,
+  read: (file: T) => Promise<boolean>,
+) {
+  const known = new Map<string, boolean>()
+  const said = (file: T) => known.get(playbackFile(file)) ?? true
+  const { promise: over, resolve } = Promise.withResolvers<true>()
+  const timer = setTimeout(() => resolve(true), READ_MS)
+  while (known.size < MOST_READ) {
+    const asked = new Map<string, T>()
+    choose((file) => {
+      const id = playbackFile(file)
+      const room = known.size + asked.size < MOST_READ
+      if (!known.has(id) && room) asked.set(id, file)
+      return said(file)
+    })
+    if (!asked.size) break
+    await Promise.all(
+      [...asked].map(async ([id, file]) =>
+        known.set(id, await Promise.race([read(file), over])),
+      ),
+    )
+  }
+  clearTimeout(timer)
+  return said
 }
