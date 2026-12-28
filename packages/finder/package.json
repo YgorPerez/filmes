@@ -138,6 +138,7 @@
     "./source-card": "./source-card.ts",
     "./details-panel": "./details-panel.ts",
     "./quality-list": "./quality-list.ts",
+    "./quality-proof": "./quality-proof.ts",
     "./language-flags": "./language-flags.ts",
     "./language-lines": "./language-lines.ts",
     "./language-lists": "./language-lists.ts",

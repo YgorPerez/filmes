@@ -31,6 +31,7 @@ export const storyPlayer = {
   selectedSource: undefined,
   selectedLanguage: undefined,
   audioResults: {},
+  copies: { spent: [], preparing: [], shown: [] },
   vlc: undefined,
   supply: idle,
   endSearch: undefined,

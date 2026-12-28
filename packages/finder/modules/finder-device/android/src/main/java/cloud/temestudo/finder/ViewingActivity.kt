@@ -1762,6 +1762,13 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    /** By link, the quality of each picture this title showed since the player opened it (#4672). */
+    private val shownQualities = mutableMapOf<String, Int>()
+
+    private fun showedQuality(source: Source) {
+        (pictureHeight ?: playingResolution(source.data, source.next))?.let { shownQualities[source.url] = it }
+    }
+
     private fun linkPlayed(source: Source) {
         val file = source.data.optString("fileId")
         val link = playedLinks.remove(file) ?: return
@@ -1872,10 +1879,12 @@ open class ViewingActivity : Activity() {
     private fun qualities(sources: PanelSection?): PanelSection {
         val data = prepared?.data.takeUnless { arriving }
         val details = SourceDetail.list(data?.optJSONArray("sourceDetails"))
-        val failed = failedFiles + blockedFiles + preparingFiles
-        val lines = if (details.isEmpty()) openingQualities(ceiling) else qualityLines(details, active,
-            details.filter { it.fileId in failed || it.next !in choices }.map { it.next }.toSet(), ceiling,
-            AskedQuality(exact?.height, listOfNotNull(language.picked ?: language.profile), listener().original))
+        // One being prepared was left aside, not refused (#4672).
+        val waits = details.filter { it.fileId in preparingFiles && it.fileId !in failedFiles + blockedFiles }.map { it.next }.toSet()
+        val gone = details.filter { it.fileId in failedFiles + blockedFiles || it.next !in choices }.map { it.next }.toSet() - waits
+        val lines = if (details.isEmpty()) openingQualities(ceiling) else qualityLines(details, active, gone, ceiling,
+            AskedQuality(exact?.height, listOfNotNull(language.picked ?: language.profile), listener().original),
+            waits, shownQualities.values.toSet())
         return qualitySection(lines, exact?.height, sources) { line ->
             // The one note of a quality is the language it has instead of hers.
             pickQuality(line.quality, foreign = line.quality != null && line.note != null)
@@ -3152,6 +3161,7 @@ open class ViewingActivity : Activity() {
         playedShare = null
         failedFiles.clear()
         blockedFiles.clear()
+        shownQualities.clear()
         attemptedLinks = JSONArray()
         observations.clear()
         external = null
@@ -3562,6 +3572,12 @@ open class ViewingActivity : Activity() {
             attemptedLinks.put(link)
     }
 
+    /** The server did not open [file], for [reason]: one it still prepares is only left for later, as on the web. */
+    private fun learnFile(file: String, reason: String) {
+        if (reason == "preparing") preparingFiles.add(file) else failedFiles.add(file)
+        if (reason == "file_restricted") blockedFiles.add(file)
+    }
+
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
         // The one she tapped, by its id: her quality and language number the files, and they may have changed since the
         // list on screen (#3653).
@@ -3660,30 +3676,20 @@ open class ViewingActivity : Activity() {
                 language.offered(body.has("requestedAudio"), response.optJSONArray("audio"))
             response?.optJSONObject("failures")?.let { failures ->
                 for (file in failures.keys()) {
-                    failedFiles.add(file)
-                    if (failures.optString(file) == "file_restricted") blockedFiles.add(file)
+                    learnFile(file, failures.optString(file))
                 }
                 if (response.has("advance")) deviceTried += failures.length()
             }
             val advance = response?.optJSONObject("advance")
             if (advance != null) {
                 val file = advance.optString("fileId")
+                val reason = advance.optString("reason")
+                if (file.isNotBlank()) learnFile(file, reason)
                 if (manual || file.isBlank() || file in excluded) return@requestSource accept(JSONObject().put("error", "no_source"))
                 countCandidate(advance)
                 deviceTried++
                 attemptedLinks = advance.optJSONArray("links") ?: attemptedLinks
-                when (advance.optString("reason")) {
-                    "preparing" -> {
-                        preparingFiles.add(file)
-                        terminalReason = "preparing"
-                    }
-                    "file_restricted" -> {
-                        blockedFiles.add(file)
-                        failedFiles.add(file)
-                        if (terminalReason != "preparing") terminalReason = "file_restricted"
-                    }
-                    else -> failedFiles.add(file)
-                }
+                if (reason == "preparing" || reason == "file_restricted" && terminalReason != "preparing") terminalReason = reason
                 if (remaining <= 0) {
                     if (!ranOut() && (manual || !asksServer(id))) accept(JSONObject().put("error", terminalReason))
                     return@requestSource
@@ -4111,8 +4117,7 @@ open class ViewingActivity : Activity() {
             fatal = { it !is TorrentUnavailable && it !is NobodyAnswered && (it as? AlternativeFailure)?.code !in FILE_FAILURES },
             failed = { d, error ->
                 val file = d.getString("fileId")
-                failedFiles.add(file)
-                if ((error as? AlternativeFailure)?.code == "file_restricted") blockedFiles.add(file)
+                learnFile(file, (error as? AlternativeFailure)?.code.orEmpty())
                 if (error is NobodyAnswered) observations.record(file, TorrentObservation.NO_PEERS)
                 if (mayOpenLater(error)) laterFiles.add(file)
                 failures++
@@ -4218,8 +4223,7 @@ open class ViewingActivity : Activity() {
             fatal = { !mayOpenLater(it) && (it as? AlternativeFailure)?.code !in FILE_FAILURES },
             failed = { d, error ->
                 val file = d.getString("fileId")
-                failedFiles.add(file)
-                if ((error as? AlternativeFailure)?.code == "file_restricted") blockedFiles.add(file)
+                learnFile(file, (error as? AlternativeFailure)?.code.orEmpty())
                 if (mayOpenLater(error)) laterFiles.add(file) else laterFiles.remove(file)
             },
             finished = { result -> done(result.getOrNull()?.second) },
@@ -4546,6 +4550,7 @@ open class ViewingActivity : Activity() {
             active = shown.next
             sourceAction(failed = false)
             controls.prepared = current
+            showedQuality(shown)
             changingPicture = false
             // A panel she opened while it loaded stays, now about what plays (#3466).
             refreshPanels()
@@ -5044,6 +5049,7 @@ open class ViewingActivity : Activity() {
                 if (ended || titleView !== view || videoSize.height <= 0) return
                 pictureHeight = pictureQuality(videoSize.width, videoSize.height)
                 showQuality()
+                if (controls.prepared != null) showedQuality(playingSource ?: source)
             }
 
             override fun onRenderedFirstFrame() {

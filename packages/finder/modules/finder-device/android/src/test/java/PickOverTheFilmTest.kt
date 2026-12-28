@@ -294,6 +294,67 @@ class PickOverTheFilmTest {
         assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
     }
 
+    /** Qualidade as it is drawn: what each row says under its name. */
+    private fun LanguageOrderTest.Viewing.known(): Map<String, String?> {
+        tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        val rows = buttons().filter { it.isShown && (it.tag as? String)?.startsWith("quality:") == true }
+            .map { it.text.lines() }.filterNot { it.first().startsWith("Ver todas") }
+            .associate { it.first().removePrefix("✓  ") to it.getOrNull(1) }
+        screen().allViews.filterIsInstance<PlayerPanel>().single().close()
+        idle()
+        return rows
+    }
+    private fun advance(file: File, reason: String) = source(playing).apply { remove("url") }
+        .put("advance", JSONObject().put("fileId", file.id).put("next", file.n).put("reason", reason).put("remaining", 5))
+
+    @Test fun onThePhoneAQualitySaysWhetherItPlayedAndGoesOnceNothingOfItOpened() = qualitiesKnown(false)
+
+    @Test fun onTheTvAQualitySaysWhetherItPlayedAndGoesOnceNothingOfItOpened() = qualitiesKnown(true)
+
+    private fun qualitiesKnown(tv: Boolean) {
+        val viewing = watching(tv)
+        val before = viewing.player()
+        val asked = viewing.asked.size
+        val untried = mapOf("Automática" to "agora em 720p", "4K" to "a confirmar", "1080p" to "a confirmar", "720p" to "já tocou", "480p" to "a confirmar")
+        assertEquals(untried, viewing.known())
+        // Nothing is asked to find that out.
+        assertEquals(asked, viewing.asked.size)
+        viewing.quality("1080p")
+        viewing.answers(advance(better, "no_source"))
+        viewing.finds(playing)
+        assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+        assertEquals(untried - "1080p", viewing.known())
+        assertSame(before, viewing.player())
+        assertEquals(17_000L, viewing.player().currentPosition)
+        viewing.quality("480p")
+        viewing.finds(lower)
+        ready()
+        ready()
+        assertEquals("já tocou", viewing.known()["480p"])
+        assertEquals("já tocou", viewing.known()["720p"])
+    }
+
+    @Test fun aQualityBeingPreparedIsNotRefusedAndCanBePickedAgain() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.answers(advance(better, "preparing"))
+        viewing.finds(playing)
+        assertEquals("preparando", viewing.known()["1080p"])
+        viewing.quality("1080p")
+        assertFalse(better.id in viewing.asked.last().getJSONArray("failedFiles").toString())
+        viewing.finds(better)
+        ready()
+        ready()
+        assertEquals("já tocou", viewing.known()["1080p"])
+    }
+
+    @Test fun aServerThatDidNotAnswerTakesNoQualityAway() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.answers(JSONObject().put("error", "network_timeout"))
+        assertEquals("a confirmar", viewing.known()["1080p"])
+    }
+
     @Test fun aLowerQualityThatIsStillBetterPlaysWithOneLine() {
         val viewing = watching()
         viewing.quality("4K")

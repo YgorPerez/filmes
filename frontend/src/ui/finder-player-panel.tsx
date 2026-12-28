@@ -3,7 +3,7 @@ import type { LanguageMark as Mark } from '@filmes/finder/language-flags'
 import type { CutPlay } from '@filmes/finder/cut-game'
 import { loadingLine, loadingPhase } from '@filmes/finder/loading-screen'
 import { useEstimate } from '@filmes/finder/progress'
-import { use, useId, useState, type ReactNode } from 'react'
+import { use, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
@@ -142,6 +142,29 @@ const Credit = ({ text, url }: { text: string; url: string }) => (
   </a>
 )
 
+/** A row may leave the list while it has the focus, as a quality does once
+ * nothing of it opened: the choice in use takes it, and the keys stay here. */
+function useKeptFocus({ choices }: PanelGroup) {
+  const list = useRef<HTMLFieldSetElement>(null)
+  const row = useRef<string>(undefined)
+  useEffect(() => {
+    if (row.current === undefined) return
+    if (choices.some(({ value }) => value === row.current)) return
+    row.current = undefined
+    if (document.activeElement === document.body)
+      list.current
+        ?.querySelector<HTMLInputElement>('input:checked')
+        ?.focus({ preventScroll: true })
+  }, [choices])
+  return {
+    ref: list,
+    onFocus: ({ target }: { target: EventTarget }) => {
+      row.current =
+        target instanceof HTMLInputElement ? target.value : undefined
+    },
+  }
+}
+
 /** A group's choices, one radio each; the legend names them unless the
  * panel's heading already does. */
 export function Choices({
@@ -159,6 +182,7 @@ export function Choices({
   const name = useId()
   return (
     <fieldset
+      {...useKeptFocus(group)}
       className="flex flex-col gap-1"
       disabled={disabled}
       aria-label={legend ? undefined : group.label}
