@@ -342,6 +342,12 @@ await test('show playback identifies the available episode without assuming comp
     showAction(both, { ...done, interrupted: 'a' }).play?.label,
     'Continuar T1E1',
   )
+  // Only one she stopped in the middle may start over (#3965).
+  assert.equal(
+    showAction(both, { ...done, interrupted: 'a' }).play?.stopped,
+    true,
+  )
+  assert.equal(showAction(both, following).play?.stopped, false)
   assert.equal(showAction(both, done).caughtUp, true)
   assert.equal(showAction([], done).caughtUp, false)
   assert.equal(showAction(both, undefined).caughtUp, false)

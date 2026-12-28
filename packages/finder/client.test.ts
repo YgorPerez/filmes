@@ -2116,6 +2116,12 @@ await test('phone play, continue and an episode use the current group and her se
     assert.equal(viewing.playbackProfile.maxResolution, 720)
     assert.deepEqual(viewing.episode, item)
   }
+  // Começar do início (#3965): the same play, for the same people, at 0.
+  assert.deepEqual(viewingSelection(group, iara, episode, undefined, true), {
+    ...viewingSelection(group, iara, episode),
+    resume: { position: 0, paused: false },
+  })
+  assert.equal('resume' in viewingSelection(group, iara, episode), false)
   assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
   assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
 })
