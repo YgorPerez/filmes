@@ -156,6 +156,6 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - A memória guarda o arquivo e o resultado, e de que arquivo é cada download entregue, até 5.000 de cada. Nada diz a conta, a Casa nem a Pessoa, e um reinício a apaga.
 - **A gravação de cinema só toca escolhida à mão.** Nem quando não resta outra cópia ela toca sozinha. Continua na lista de fontes, com o nome "gravação de cinema". Muda o #3598. Decisão do Dono de 2026-12-27 (#4323, #4331). Do agente, da mesma data:
   - Vale na primeira escolha, na próxima fonte depois de uma falha, na versão convertida, na busca adiantada do Chromecast, no próximo episódio, na troca por uma imagem melhor, nos pares do aparelho e no Download.
-  - Quando só resta gravação de cinema, a tela diz isso e mostra um botão para cada uma, até 8. "Tentar novamente" procura de novo e toca a cópia que tiver aparecido.
+  - Quando só resta gravação de cinema, a tela diz isso e mostra um botão para cada uma, até 8. No site e no app, "Tentar novamente" procura de novo e toca a cópia que tiver aparecido; na página da TV, é abrir o título outra vez.
   - Quem escolheu uma gravação à mão já decidiu: ela volta sozinha quando a Pessoa retoma aquele filme ou aquele episódio, no site e no app. O próximo episódio não herda a escolha. Na página da TV e no Chromecast a escolha dura enquanto a página estiver aberta. Uma gravação que tocou sozinha antes desta decisão não volta.
   - As vozes oferecidas vêm só das outras cópias. Escolher um idioma ou uma qualidade não abre uma gravação: só o botão dela abre.
