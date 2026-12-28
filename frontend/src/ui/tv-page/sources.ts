@@ -196,16 +196,16 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     stillToAir,
   }
 }
+/** Why Finder itself did not answer. */
+const UNANSWERED = [
+  'network_timeout',
+  'network_error',
+  'network_offline',
+  'gateway_error',
+]
 /** Why a request got nothing to go by, which the next one may well get. */
 export const isPassing = (error: string) =>
-  [
-    'network_timeout',
-    'network_error',
-    'network_offline',
-    'gateway_error',
-    'provider_unavailable',
-    'unavailable',
-  ].includes(error)
+  [...UNANSWERED, 'provider_unavailable', 'unavailable'].includes(error)
 
 /** Whether the server wrote it: a gateway answers in words, or in a shape of its
  * own. */
@@ -399,7 +399,8 @@ export function fileSources(
     const { preparing, error } = isRead(answer)
       ? { preparing: undefined, error: '' }
       : refusalOf(answer)
-    pressed &&= preparing?.fileId
+    // Until Finder answers, it knows of no press.
+    if (!UNANSWERED.includes(error)) pressed &&= preparing?.fileId
     waiting = Boolean(preparing) || (waiting && isPassing(error))
     return answer
   }

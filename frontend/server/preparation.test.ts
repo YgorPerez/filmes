@@ -56,6 +56,17 @@ test('bytes that come in and bring no new percentage are no stop, and have an en
   expect(watch((n) => going(n % 2 ? 0.39 : 0.4, 1_000_000))).toEqual(end)
 })
 
+test('an advance at 9 minutes gives those bytes all of the 10 again, however often', () => {
+  const nine = (9 * 60_000) / LOOK_MS
+  const steps = (n: number) => going(Math.floor(n / nine) / 100, 1_000_000)
+  expect(watch(steps, 10 * HOUR)).toBe('waiting')
+  const once = (n: number) => going(n < nine ? 0.4 : 0.41, 1_000_000)
+  expect(watch(once)).toEqual({
+    verdict: 'unknown',
+    after: 9 * 60_000 + LOOK_MS + LIMITS.stageMs,
+  })
+})
+
 test('one that goes back and comes again to where it was has not moved, and past it it has', () => {
   expect(watch((n) => going(n % 12 ? 0.5 : 0.4, 0))).toEqual(
     stopped(10_000 + STOPS_MS),
