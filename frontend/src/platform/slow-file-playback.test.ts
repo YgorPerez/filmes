@@ -390,6 +390,41 @@ test('the next file has all the time that is left', async () => {
   expect(await device()).toMatchObject({ ms: HALF + 7000, url: urlOf('b') })
 })
 
+/** Her pick in Qualidade, over a film that plays. */
+const picks4K = { ...stepped, exactQuality: 2160, anyAudio: true }
+const uhd = { held: true, quality: '2160p' }
+
+test.each([
+  ['whatever its language', picks4K],
+  ['in her language', { ...stepped, exactQuality: 2160 }],
+])(
+  'no lower quality takes the place of a slow file of the quality she picked, %s',
+  async (_, pick) => {
+    const { slow, device } = await casa(useFixture(), { a: uhd, b: held })
+    slow.set('info a', 9000)
+    expect(await device(pick)).toMatchObject({
+      ms: 9000,
+      url: urlOf('a'),
+      asked: ['torrents', 'info a', 'link a'],
+    })
+  },
+)
+
+test('another file of the quality she picked takes the place of a silent one', async () => {
+  const files = { a: uhd, b: uhd, c: held }
+  const { silent, device } = await casa(useFixture(), files)
+  silent.add('info a')
+  expect(await device(picks4K)).toMatchObject({
+    ms: HALF,
+    url: urlOf('b'),
+    fileId: idOf('b'),
+  })
+  // After it, what is left is only lower: the last one keeps its time.
+  silent.add('info b')
+  const left = { ...picks4K, failedFiles: [idOf('a')] }
+  expect(await device(left)).toMatchObject({ status: 502, ms: ALL })
+})
+
 const other = { held: true, name: 'Film English 1080p' }
 test.each<[string, Record<string, File>, object, string[]]>([
   ['the only one', { a: held }, stepped, []],
