@@ -20,7 +20,12 @@ import type { Found, NoSource, Sources } from './sources'
 // the site's; here another `<video>` gets ready, paused, and the player takes
 // it. A Chromecast does not have it.
 
-export type SlowReady = { file: Found; probe: VideoPlayer }
+/** `detail`: the file as the list had it when it was chosen. */
+export type SlowReady = {
+  detail: SourceDetail
+  file: Found
+  probe: VideoPlayer
+}
 
 /** Why the other file did not open, of `TV_REASONS`; none when that was told
  * as its link was asked for. */
@@ -165,7 +170,7 @@ export class SlowSource {
           ? { kind: 'slow-quality', from, to }
           : {
               kind: 'source',
-              label: sourceLabel(ready.file.detail),
+              label: sourceLabel(ready.detail),
               previous: 'slow',
             },
       ),
@@ -193,7 +198,7 @@ export class SlowSource {
     })
     const reason = await opening
     if (!reason && !signal.aborted && this._speaks(file, voice))
-      return { file, probe }
+      return { detail, file, probe }
     if (!signal.aborted) probe.close()
     throw new Unopened(reason ?? 'voice_unavailable')
   }
