@@ -314,7 +314,9 @@ it("a title's page offers the Chromecast when a TV does not open, and casts by t
     )
   })
   motor = fakeMotor(async (url) =>
-    Response.json(String(url).endsWith('/transmissao') ? { code: 'uma' } : {}),
+    Response.json(
+      (url as string).endsWith('/transmissao') ? { code: 'uma' } : {},
+    ),
   )
   vi.stubGlobal('fetch', motor.fetcher)
   onTestFinished(() => void delete document.documentElement.dataset.cast)

@@ -153,7 +153,7 @@ export function sending(
           over.refused(
             'Não foi possível falar com o Finder agora. Tente de novo.',
           ),
-        missing: over.refused,
+        missing: (words) => over.refused(words),
       })
       if (!left) return
       over.clear()
