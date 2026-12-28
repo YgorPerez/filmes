@@ -75,6 +75,7 @@ function* availableGroups(map: SeatMap, partySize: number, minimumRow: number) {
       const start = end - partySize + 1
       yield {
         row: index + 1,
+        start,
         offset:
           Math.abs((start + end) / 2 - map.screenCenter) / map.screenWidth,
         group: row.slice(start, end + 1).map((place) => place!),
@@ -127,7 +128,7 @@ function seatBlock(
   if (!map) return { status: 'unverified' }
   let best: SeatBlock | undefined
   let unresolved = map.incomplete
-  for (const { row, offset, group } of availableGroups(
+  for (const { row, start, offset, group } of availableGroups(
     map,
     partySize,
     minimumRow,
@@ -142,6 +143,8 @@ function seatBlock(
     if (!betterBlock(best, offset, dBox, choice)) continue
     best = {
       dBox,
+      start,
+      seatTypes: group.map((place) => place.dBox),
       labels: group.map((place) => place.label),
       row,
       offset,
