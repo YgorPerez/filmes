@@ -110,7 +110,7 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
       name: 'Cinemark Mooca Plaza',
       url: 'https://example.org/mooca',
     }
-    const day = '2026-11-20'
+    const days = Array.from({ length: 11 }, (_, i) => '2026-11-' + (20 + i))
     const title = 'O Farol de Areia'
     if (args.visitor) return <FilmScreen {...args} cinema="sign-in" />
     return (
@@ -119,28 +119,30 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
         cinema={
           <Cinemas
             owner="bruno"
+            today="2026-11-20"
             filmTitles={[title]}
             schedules={[
               {
                 cinema,
-                days: [day],
+                days,
                 failedDays: [],
                 unavailable: false,
-                showtimes: [
-                  {
-                    id: '1',
+                showtimes: days.flatMap((day) =>
+                  ['13:10', '15:30', '20:15'].map((time) => ({
+                    id: day + time,
+                    canCheckSeats: true,
                     title,
                     originalTitle: null,
                     cinema,
                     day,
-                    time: '13:10',
+                    time,
                     room: 'Sala 4',
-                    features: ['Dublado'],
+                    features: ['Dublado', '3D', 'XD'],
                     price: 39.9,
                     checkout: 'https://example.org/1',
                     preSale: true,
-                  },
-                ],
+                  })),
+                ),
               },
             ]}
           />
@@ -165,7 +167,9 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
     const panel = within(canvas.getByRole('tabpanel', { name: 'No cinema' }))
     await expect(panel.queryByRole('searchbox')).toBeNull()
     await expect(
-      panel.getByRole('link', { name: /13:10|Entrar para ver horários/ }),
+      panel.getAllByRole('link', {
+        name: /13:10|Entrar para ver horários/,
+      })[0]!,
     ).toBeVisible()
     await userEvent.keyboard('{ArrowLeft}')
     const section = canvas.getByRole('region', { name: RELEASES.title })
@@ -184,6 +188,26 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
     )
     await userEvent.click(sheet.getByRole('button', { name: /^França/ }))
     await expect(sheet.getByText('20 abr 2012: Pré-estreia · TP')).toBeVisible()
+  },
+}
+
+export const NoCinema: StoryObj<typeof FilmScreen> = {
+  ...Estreias,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'No cinema' }))
+    const panel = within(canvas.getByRole('tabpanel', { name: 'No cinema' }))
+    const today = panel.getByRole('button', { name: /Hoje/ })
+    const tomorrow = panel.getByRole('button', { name: /Amanhã/ })
+    await expect(today).toHaveAttribute('aria-pressed', 'true')
+    await expect(tomorrow).toHaveAttribute('aria-pressed', 'false')
+    await expect(
+      panel.getAllByRole('button', { name: /Verificar assentos/ }),
+    ).toHaveLength(3)
+    await userEvent.click(tomorrow)
+    await expect(
+      panel.getAllByRole('button', { name: /Verificar assentos/ }),
+    ).toHaveLength(6)
+    await userEvent.click(tomorrow)
   },
 }
 
