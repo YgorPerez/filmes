@@ -67,6 +67,24 @@
   ],
   "cards": [
     {
+      "name": "a cinema recording says so",
+      "detail": {
+        "next": 4,
+        "resolution": 1080,
+        "size": 2147483648,
+        "audio": ["en"],
+        "camera": true
+      },
+      "listener": { "languages": ["en"], "original": ["en"] },
+      "card": {
+        "quality": "1080p",
+        "size": "2 GB",
+        "languages": [{ "code": "EN", "flag": "US" }],
+        "notes": ["gravação de cinema"],
+        "spoken": "1080p, 2 GB, áudio em inglês, gravação de cinema"
+      }
+    },
+    {
       "name": "picture, size, languages and channels, and nothing of the number, codec, addons or release",
       "detail": {
         "next": 3,

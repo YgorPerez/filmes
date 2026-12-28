@@ -160,6 +160,7 @@
     "./native-containers": "./native-containers.ts",
     "./embedded-audio": "./embedded-audio.ts",
     "./skip-markers": "./skip-markers.ts",
+    "./cinema-recording": "./cinema-recording.ts",
     "./client": "./client.ts",
     "./picture-conversion": "./picture-conversion.ts",
     "./settings": "./settings.ts",
