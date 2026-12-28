@@ -68,11 +68,9 @@ const keepLooks = ({ key, heardIn }: { key: string; heardIn: string }) => {
     sessionStorage.setItem(key, JSON.stringify(probe().samples)),
   )
   // The site empties the tab's storage as another profile opens.
-  const clear = Storage.prototype.clear
   Storage.prototype.clear = function () {
-    const heard = this.getItem(heardIn)
-    clear.call(this)
-    if (heard) this.setItem(heardIn, heard)
+    for (const kept of Object.keys(this))
+      if (kept !== heardIn) this.removeItem(kept)
   }
   const hear = ({ type, timeStamp, pointerType }: PointerEvent) => {
     const heard = JSON.parse(sessionStorage.getItem(heardIn) ?? '[]') as Heard[]
