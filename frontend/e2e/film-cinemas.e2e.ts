@@ -229,3 +229,44 @@ test('no cinema tab for ambiguous, missing or unavailable listings or a series',
   await reactHydrated(page.getByRole('main'))
   await expect(page.getByRole('tab', cinema)).toHaveCount(0)
 })
+
+test(
+  'a direct cinema link keeps its panel while waiting for the programme',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const release = Promise.withResolvers<void>()
+    await page.route('**/_serverFn/**', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    await page.goto('/filme/tt9000104#no-cinema')
+    try {
+      await expect(page.getByRole('tabpanel', cinema)).toContainText(
+        'Consultando horários…',
+      )
+      await snap(
+        page,
+        info,
+        'cinema-loading',
+        page.getByRole('tabpanel', cinema),
+      )
+    } finally {
+      release.resolve()
+    }
+    await expectListing(page, 'As Horas Lentas')
+  },
+)
+
+test('an unconfirmed cinema link explains the missing listing', async ({
+  page,
+}, info) => {
+  await page.goto('/filme/tt9000105#no-cinema')
+  const panel = page.getByRole('tabpanel', cinema)
+  const retry = panel.getByRole('button', { name: 'Consultar novamente' })
+  await expect(retry).toBeVisible()
+  await snap(page, info, 'cinema-retry', panel)
+  await retry.click()
+  await expect(panel).toContainText('Não foi possível confirmar sessões')
+  await expect(panel.getByRole('link')).toHaveCount(0)
+})

@@ -12,7 +12,10 @@ export default function FilmCinema({
 }) {
   const { data, isPending } = useQuery({
     queryKey: ['cinema-schedules', owner],
-    queryFn: () => readCinemaSchedules({ data: true }).catch(readFailed),
+    queryFn: () =>
+      readCinemaSchedules({ data: { all: true, prompt: false } }).catch(
+        readFailed,
+      ),
     staleTime: 60_000,
     retry: false,
   })
