@@ -515,6 +515,32 @@ test('an undo gives hers back in place of the one the Finder sent since', async 
   expect(site.of(FIRST).map(({ at }) => at)).toEqual([EARLIER])
 })
 
+test('a play an undo gave back stays until she takes the watch out here again', async () => {
+  const { site, sync, sees, unsees, undo, later } = useTrakt()
+  site.watch('movies', FILM, EARLIER)
+  await sees(FILM)
+  await sync()
+  later(61)
+  await sync()
+  await unsees(FILM)
+  await sync()
+  expect(site.of(FILM)).toEqual([])
+  later(61)
+  expect((await undo()).status).toBe('undone')
+  // It is out here, and that alone no longer takes it out there.
+  for (let i = 0; i < 3; i++) {
+    later(61)
+    await sync()
+    expect(site.of(FILM)).toMatchObject([{ at: EARLIER }])
+  }
+  await sees(FILM)
+  await sync()
+  later(61)
+  await unsees(FILM)
+  await sync()
+  expect(site.of(FILM)).toEqual([])
+})
+
 test('a send that lands after she took the watch out here brings nothing back', async () => {
   const { site, sync, marks, run, here, later } = useTrakt()
   await sync()
