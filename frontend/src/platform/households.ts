@@ -56,6 +56,7 @@ import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import { listsOf, passedOver, type ListTime } from '../../server/list-time'
 import {
   householdViewer,
   issueVideo,
@@ -2902,6 +2903,8 @@ type PlaybackRecovery = {
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
+  lists: ListTime
+  passesOver?: (file: string) => void
 }
 
 /** What a client from before the wait has of the file it waits for (#4669). It
@@ -3843,6 +3846,7 @@ async function resolvePlayback(
       failures,
       preparation: {},
       resume,
+      ...listsOf(playedTitle(body), body),
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
@@ -4072,12 +4076,14 @@ async function sourceAnswer(
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   if (dynamicSources()) {
+    const title = asked.manual === true ? undefined : playedTitle(asked)
+    const over = title === undefined ? [] : passedOver(title)
     const play = (asking: Record<string, unknown>) =>
       dynamicPlayback(
         engine,
         request,
         // One request gives each file its time once, in however many turns.
-        { ...asking, passed: stalledIn(recovery.failures) },
+        { ...asking, passed: [...stalledIn(recovery.failures), ...over] },
         access.output,
         authorizePlayback,
         recovery,

@@ -42,6 +42,7 @@ import {
 } from './debrid-client'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
+  isUnlisted,
   addAndOpen,
   heldForPlay,
   inspectHeld,
@@ -72,6 +73,7 @@ import {
 import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
+import { listTime, type ListTime } from './list-time'
 import { isStalled, stalledWith, unlessStalled } from './stalled-file'
 import { unstatedSearch, type UnstatedSearch } from './unstated-search'
 // Older clients cannot consume a continuation and expect a bounded batch.
@@ -114,6 +116,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   resolution?: unknown
   /** Another of her languages has its turn after this one (`accepted-audio.ts`). */
   othersLeft?: boolean
+  /** The time of this request for the lists of its accounts. */
+  lists?: ListTime
+  /** Told of a file that has no other turn in this play, for want of that list. */
+  passesOver?: (file: string) => void
   /** Files that this request already gave their time. */
   passed?: ReadonlySet<string>
   /** The play this request is part of, from a client that asks for the late
@@ -329,6 +335,7 @@ type Opening = {
   stalled: Set<Candidate>
   /** Whether it is the file she pressed Play on. */
   covers: (file: Candidate) => boolean
+  lists: ListTime
 }
 
 /** Which file a press covers: the one it names, or the first that is opened. */
@@ -376,7 +383,11 @@ async function openFile(
   { client, id, patient, fetches }: Way,
   signal: AbortSignal,
   attempted: Set<string>,
-  { readyOnly, pressed }: { readyOnly?: true; pressed?: boolean } = {},
+  {
+    readyOnly,
+    pressed,
+    lists,
+  }: { readyOnly?: true; pressed?: boolean; lists?: ListTime } = {},
 ) {
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
@@ -395,6 +406,7 @@ async function openFile(
     fetches,
     readyOnly,
     pressed,
+    lists,
   })
 }
 
@@ -522,34 +534,46 @@ const throughShares = <A>(
     answered = true
     return error
   }
-  return throughWays(ways, work, (one) => {
-    const { client, fetches } = one
-    tried.add(client)
-    // One that said what it holds only after the play began counts too.
-    const otherKey = () =>
-      opening
-        .waysOf(selected)
-        .now.some((way) => !way.fetches && !tried.has(way.client))
-    const opened = opening.turn.through(client.account, () =>
-      unlessStalled(
-        work,
-        {
-          ends: opening.ends,
-          client,
-          file: playbackFile(selected),
-          // What the service began to fetch is the one file it fetches (#3454).
-          givesWay: () =>
-            !fetches &&
-            (otherKey() || givesWay(selected, rest(), opening, answered)),
+  const through = (some: Ways) =>
+    throughWays(some, work, (one) => {
+      const { client, fetches } = one
+      tried.add(client)
+      // One that said what it holds only after the play began counts too.
+      const otherKey = () =>
+        opening
+          .waysOf(selected)
+          .now.some((way) => !way.fetches && !tried.has(way.client))
+      const opened = opening.turn.through(client.account, () =>
+        unlessStalled(
+          work,
+          {
+            ends: opening.ends,
+            client,
+            file: playbackFile(selected),
+            // What the service began to fetch is the one file it fetches (#3454). The
+            // list of its account has its own time, however long the file took.
+            givesWay: () =>
+              !opening.lists.reading(client.account) &&
+              !fetches &&
+              (otherKey() || givesWay(selected, rest(), opening, answered)),
+          },
+          (signal) => unlessRefused(client, selected, () => open(one, signal)),
+        ),
+      )
+      return (limited ? untilOver(work, opened) : opened).catch(
+        (error: unknown) => {
+          throw afterLook(why(error, client), client, selected, opening)
         },
-        (signal) => unlessRefused(client, selected, () => open(one, signal)),
-      ),
-    )
-    return (limited ? untilOver(work, opened) : opened).catch(
-      (error: unknown) => {
-        throw afterLook(why(error, client), client, selected, opening)
-      },
-    )
+      )
+    })
+  return through(ways).catch(async (error: unknown) => {
+    const others = isUnlisted(error) ? await ways.instead?.() : undefined
+    const now = others?.filter(({ client }) => !tried.has(client)) ?? []
+    if (!now.length) throw error
+    return through({ now, later: async () => [] }).catch((other: unknown) => {
+      // The file is passed over for the play once none of them brings it.
+      throw other instanceof KeyFailed || isPreparing(other) ? other : error
+    })
   })
 }
 type Rest = () => readonly Candidate[]
@@ -684,12 +708,17 @@ async function openInspected(
   return openThrough(selected, { ways, rest }, opening, async (one, signal) => {
     const { client, id, patient } = one
     const pressed = opening.covers(selected)
+    const { lists } = opening
     if (client !== way.client)
-      return openFile(selected, one, signal, attempted, { pressed })
+      return openFile(selected, one, signal, attempted, { pressed, lists })
     const held = await heldForPlay(got, id)
     return held
       ? openReady(client, signal, held, attempted)
-      : addAndOpen(client, selected, signal, attempted, { patient, pressed })
+      : addAndOpen(client, selected, signal, attempted, {
+          patient,
+          pressed,
+          lists,
+        })
   })
 }
 
@@ -800,7 +829,10 @@ class RecoveredFiles {
       { attempted, waited },
     )
     if (other) return { ...other, skipped: rejected.size, rejected }
-    return fetching ? advanceFile(file, 'preparing', attempted, 0) : undefined
+    if (!fetching) return undefined
+    // It did not fail: a player that leaves out what the answer names would lose it.
+    this.failures.delete(playbackFile(file))
+    return advanceFile(file, 'preparing', attempted, 0)
   }
 
   /** What the entry of the file says, without a change to it. */
@@ -1074,10 +1106,11 @@ function afterFailure(
 function keepStalled(
   error: unknown,
   selected: Candidate,
-  { stalled }: Opening,
+  { stalled, options }: Opening,
 ) {
   if (!isStalled(error)) return false
   stalled.add(selected)
+  if (isUnlisted(error)) options.passesOver?.(playbackFile(selected))
   return true
 }
 
@@ -1139,10 +1172,12 @@ async function openAlone(
       (way, end) =>
         openFile(file, way, end, attempted, {
           pressed: opening.covers(file),
+          lists: opening.lists,
         }),
     )
   } catch (error) {
     if (notReady(error)) throw error
+    keepStalled(error, file, opening)
     // It said nothing in its time: the client hears of it as of the others.
     if (signal.aborted && !options.signal?.aborted) stalled.add(file)
     console.warn('Finder resolver last turn', whyUnopened(error))
@@ -1270,6 +1305,7 @@ async function firstOpening(
         (way, until) =>
           openFile(selected, way, until, attempted, {
             pressed: opening.covers(selected),
+            lists: opening.lists,
           }),
       )
       return { ...opened, skipped, rejected }
@@ -1357,8 +1393,8 @@ async function rankedCandidates(
     const compatible = allowed.filter((s) =>
       compatibleTorrent(s, media, options),
     )
-    const known = (file: Candidate) =>
-      debridWays(file, ranking, keys).map(({ client, held }) => ({
+    const known = (file: Candidate, some = keys) =>
+      debridWays(file, ranking, some).map(({ client, held }) => ({
         client,
         id: held?.get(file.hash),
         patient: clients.length === 1,
@@ -1394,6 +1430,10 @@ async function rankedCandidates(
         await others()
         // Only one that holds it: none is made to fetch what another refused.
         return known(file).filter(({ id }) => id !== undefined)
+      },
+      instead: async () => {
+        await others()
+        return keys.flatMap((key) => known(file, [key]))
       },
     })
     const playsNow = (file: Candidate) =>
@@ -1811,6 +1851,7 @@ export async function resolveAddon(
   from: readonly Addon[] = listed,
 ): Promise<Response | (Played & { error?: undefined }) | Unplayed> {
   const turn = playTurn()
+  const { lists = listTime() } = options
   const played = await throughPool(
     clientsOf(access),
     options.signal,
@@ -1819,7 +1860,13 @@ export async function resolveAddon(
       options.failures?.clear()
       // All of them are asked what they hold.
       turn.hold(clients.map(({ account }) => account))
-      return resolveThrough(media, clients, { options, turn }, authorize, from)
+      return resolveThrough(
+        media,
+        clients,
+        { options, turn, lists },
+        authorize,
+        from,
+      )
     },
   ).finally(() => turn.end())
   if ('answer' in played) return played.answer
@@ -1973,7 +2020,7 @@ const isAskedFor = (
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
-  { options, turn }: Pick<Opening, 'options' | 'turn'>,
+  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
   authorize: Authorize,
   from: readonly Addon[],
 ) {
@@ -2012,6 +2059,7 @@ async function resolveThrough(
     languages,
     stalled: new Set<Candidate>(),
     covers: pressedOn(options),
+    lists,
   }
   const opened = await (
     options.readyDebrid

@@ -74,6 +74,9 @@ export type Ways = {
   /** The one whose account downloads the file already, which goes first: no other
    * one is made to download it too. */
   going?: () => Promise<Way | undefined>
+  /** The keys that may bring the file when none of the others could be asked to: one
+   * whose account gives no list adds nothing (#4669). */
+  instead?: () => Promise<readonly Way[]>
 }
 
 async function* each({ now, later, going }: Ways) {
