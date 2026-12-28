@@ -953,6 +953,9 @@ test('the date Simkl gives to a watch of the Finder is no edit of hers', async (
   await sync(2)
   await run(personSeen({ person, film, watched: '2026-10-02' }))
   await sync()
+  // Kitsu tells what it took, and Simkl does not.
+  site.answers.push(Response.json({ error: 'down' }, { status: 400 }))
+  await sync()
   // Taken out here while Simkl, which has it with a date of its own, answers no read.
   site.put({ ...there()!, watchedAt: '2026-10-02T12:34:00Z' })
   kitsu.does(person, { change: 'unwatched', title })
@@ -1001,7 +1004,8 @@ test.each(['a show', 'an episode of a show'])(
     site.put({ ...seenFilm, ids })
     await sync(2)
     await run(personRate({ person, ratings: [{ film, rating: 4 }] }))
-    await sync()
+    // The second one tells what Simkl took.
+    await sync(2)
     expect(there()?.rating).toBe(4)
     site.remove(77)
     site.put({

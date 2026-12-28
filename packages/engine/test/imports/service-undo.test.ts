@@ -473,6 +473,8 @@ test('a stopped mass deletion never reaches MyAnimeList, which never stops by it
     await ok(
       engine.run(personSeen({ person, film: id, watched: '2026-10-02' })),
     )
+  // The second one tells what Simkl took.
+  await sync()
   await sync()
   expectTitles(mal, films)
   expectTitles(simkl, films)

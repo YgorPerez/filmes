@@ -512,7 +512,7 @@ test('first sync compares the instant a local state changed and keeps the Finder
 })
 
 test.each(['complete', 'listed', 'explicit', 'native'])(
-  'incremental %s confirms a deletion before a write is echoed',
+  'incremental %s confirms the deletion of what a read had shown',
   async (evidence) => {
     // The destination has a rating but no watch in its last cached list.
     const native = evidence === 'native'
@@ -555,6 +555,16 @@ test.each(['complete', 'listed', 'explicit', 'native'])(
     }
     await sync()
     expect(second.list(person)).toContainEqual(episode(1))
+    // One the service never told of is no removal of hers (#5177).
+    delta = {
+      changes: [
+        {
+          ...episode(1),
+          title: { ...episode(1).title, ids: { ...title.ids, simkl: '501' } },
+        },
+      ],
+    }
+    await sync()
     first.does(person, { change: 'unwatched', title: episode(1).title })
     delta =
       evidence === 'listed' || native

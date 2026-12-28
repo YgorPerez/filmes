@@ -378,3 +378,33 @@ test.each(['dropped', 'watchlist'] as const)(
     expect(await states()).toMatchObject([{ state: 'left' }])
   },
 )
+
+test('Trakt answers without the watch after its hour: it stays here and on Simkl', async () => {
+  const { site, simkl, sync, here, later } = useTrakt()
+  simkl.connect(person, [watched(FILM)])
+  await sync()
+  expect(site.of(FILM)).toHaveLength(1)
+  site.plays = []
+  for (let i = 0; i < 4; i++) {
+    later(61)
+    await sync()
+  }
+  expect(here().has(FILM)).toBe(true)
+  expect(simkl.list(person)).toContainEqual(watched(FILM))
+  expect(site.posts('history')).toHaveLength(1)
+})
+
+test('and a watch that Trakt had shown inside that hour leaves by her hand', async () => {
+  const { site, simkl, sync, here, later } = useTrakt()
+  simkl.connect(person, [watched(FILM)])
+  await sync()
+  later(5)
+  await sync()
+  site.plays = []
+  for (let i = 0; i < 2; i++) {
+    later(61)
+    await sync()
+  }
+  expect(here().has(FILM)).toBe(false)
+  expect(simkl.list(person)).not.toContainEqual(watched(FILM))
+})
