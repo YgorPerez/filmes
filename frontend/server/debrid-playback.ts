@@ -85,6 +85,7 @@ import {
   type SideSearch,
 } from './side-search'
 import { sourceNumbers } from './source-numbers'
+import { mayOpen } from './cinema-recording'
 import { keyWorks } from './key-rests'
 import { converterKnownDown } from './converter-state'
 import { unstatedSearch, type UnstatedSearch } from './unstated-search'
@@ -105,6 +106,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   links?: string[]
   blocked?: ReadonlySet<string>
   manual?: boolean
+  /** Gets the recordings that the play left out (`mayOpen`). */
+  recordings?: Set<string>
   requestedAudio?: string
   expectedFile?: string
   preferredFile?: string
@@ -144,15 +147,16 @@ const mayHaveAudio = (source: Stream, wanted: string) =>
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
-  {
+  options: SourceOptions,
+) {
+  const {
     resolution,
     failedFiles,
     manual,
     capabilities,
     requestedAudio,
     expectedFile,
-  }: SourceOptions,
-) {
+  } = options
   // A file named by its id is that file wherever this request ranks it: what
   // the device saw since the list it chose from moves the positions (#2696).
   const chosen = expectedFile
@@ -162,6 +166,7 @@ export function compatibleTorrent(
       untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
     chosen &&
+    mayOpen(source, options) &&
     (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
     (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
@@ -1411,11 +1416,13 @@ function whatIsLeft(
   allowed: Candidate[],
   waiting: number,
 ) {
+  const left = options.step
+    ? compatible
+    : allowed.filter((c) => mayOpen(c, options))
   return {
     remaining:
       options.step || waiting > 0
-        ? remainingFiles(options.step ? compatible : allowed, toCome(waiting)) -
-          rejected.size
+        ? remainingFiles(left, toCome(waiting)) - rejected.size
         : undefined,
     choices: rejected.size
       ? allowed.filter((c) => !rejected.has(playbackFile(c)))
