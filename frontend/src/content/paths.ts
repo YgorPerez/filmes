@@ -683,7 +683,8 @@ export function loginBack(value: unknown): string | undefined {
     )
   )
     return undefined
-  const title = defaultParseSearch(value.slice('/cinemas'.length)).filme
+  const search = defaultParseSearch(value.slice('/cinemas'.length))
+  const title = 'filme' in search ? search.filme : undefined
   if (
     typeof title !== 'string' ||
     !title.trim() ||

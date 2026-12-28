@@ -152,9 +152,10 @@ describe('paths', () => {
     'keeps the exact cinema title %s directly and through sign-in',
     (title) => {
       const path = filmCinemaPath(title)
-      expect(defaultParseSearch(path.slice('/cinemas'.length)).filme).toBe(
-        title,
-      )
+      expect(defaultParseSearch(path.slice('/cinemas'.length))).toEqual({
+        filme: title,
+        programacao: 'toda',
+      })
       expect(loginBack(path)).toBe(path)
     },
   )
