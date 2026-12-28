@@ -1,6 +1,6 @@
 // Para ver [to watch] on the site (#3683, spec #3671): from Você to the page, back to the same place in it, a started
 // film resumed, and one taken out of Continuar assistindo as its sheet closes. The Casa is of this run alone.
-import { pairTv, tvPosition, watchlistAdd } from '@filmes/engine'
+import { markEpisodes, pairTv, tvPosition, watchlistAdd } from '@filmes/engine'
 import type { Page } from '@playwright/test'
 import {
   engineRun,
@@ -107,4 +107,27 @@ test('a started film resumes from Para ver, and leaves it as its sheet closes', 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
   await expect(cards(page)).toHaveCount(0)
+})
+
+test('Começados opens a manually tracked series at its next episode without a playback source', async ({
+  page,
+}, info) => {
+  const { bruno, as } = await ownCasa()
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({
+        person: bruno.person,
+        show: 'tt9050702',
+        episodes: ['tt9050721'],
+      }),
+      as,
+    ),
+  )
+  await loginAs(page, bruno.email)
+  await page.goto('/para-ver?situacao=comecados')
+  await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
+  await snap(page, info, 'started')
+  await expect(cards(page)).toHaveCount(1)
+  await cards(page).getByRole('link').click()
+  await expect(page).toHaveURL(/\/serie\/tt9050702#tt9050722$/)
 })

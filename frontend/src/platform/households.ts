@@ -2715,13 +2715,12 @@ export async function episodeHouseholds(
   return available
 }
 
-/** A page of Para ver (#3682), for each of its routes: with what plays
- * here, and the engine's refusal in the log. */
+/** A page of Para ver (#3682), for each of its routes: including shows without a source. */
 export const ownToWatch = (
   engine: Engine,
   whose: Parameters<typeof toWatchPage>[1],
   asked: Readonly<Record<string, unknown>>,
-) => toWatchPage(engine, whose, asked, episodeAvailability(), logEngineError)
+) => toWatchPage(engine, whose, asked, logEngineError)
 
 export function episodeAvailability() {
   const key = (...parts: unknown[]) => JSON.stringify(parts)

@@ -329,3 +329,58 @@ test('a profile with a PIN keeps it closed until the PIN is given', async () => 
   const refused = await b.f.run(toWatch({ profile }))
   expect(refused.output).toMatchObject({ error: { reason: 'profile_locked' } })
 })
+
+test('started pages follow viewing, keeping the unfinished episode even when newer marks suggest another', async () => {
+  const b = await toWatchCasa(useFixture())
+  await b.play(SAL, HOUR, '2026-11-01')
+  await b.list(SAL, '2026-11-20')
+  await b.f.ok(
+    on(
+      '2026-11-02',
+      tvPosition(b.token, ['bruno'], VILA, 420_000, [0], {
+        episode: 'tt9050713',
+        season: 2,
+        number: 1,
+      }),
+    ),
+  )
+  await b.watch(VILA, ['tt9050711'], '2026-11-18')
+  await b.watch(VALE, ['tt9050721'], '2026-11-19')
+  for (const film of [
+    HORAS,
+    VENTO,
+    MILAGRES,
+    'tt9000106',
+    'tt9000201',
+    'tt9000202',
+    'tt9000203',
+    'tt9000303',
+  ])
+    await b.play(film, HOUR, '2026-11-10')
+  const request = { situation: 'started', limit: 10 } as const
+  const first = await b.read(request)
+  expect(first.total).toBe(11)
+  expect(first.titles.slice(0, 2)).toMatchObject([
+    { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
+    { id: VILA, started: { episode: { code: 'T2E1' }, position: 420_000 } },
+  ])
+  expect(new Set(first.titles.map((t) => t.id)).size).toBe(10)
+  expect(await b.read({ ...request, cursor: first.next! })).toMatchObject({
+    titles: [{ id: SAL }],
+    next: null,
+    total: 11,
+  })
+})
+
+test('episode marks belong to their viewer even without a Casa', async () => {
+  const b = await toWatchCasa(useFixture())
+  await b.f.ok(
+    markEpisodes({ person: 'vera', show: VALE, episodes: ['tt9050721'] }),
+  )
+  const started = toWatch({ situation: 'started' })
+  expect((await b.f.ok(started, {}, { owner: 'vera' })).titles).toMatchObject([
+    { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
+    { id: 'tt9050703', started: { episode: { code: 'T2E1' } } },
+  ])
+  expect(await b.ids({ situation: 'started' })).toEqual([])
+})
