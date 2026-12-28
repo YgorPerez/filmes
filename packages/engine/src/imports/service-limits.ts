@@ -251,6 +251,31 @@ const ownRemovals = Effect.fnUntraced(function* (
   )
 })
 
+function keepRecentDrops(
+  recentDrops: ReadonlySet<string>,
+  there: ReadonlyMap<string, ServiceEntry>,
+  entries: ServiceEntry[],
+  gone: Set<string>,
+) {
+  // Keep the confirmed state through an older read, so a disappearance
+  // that lasts past the cache window still counts against the original list.
+  if (recentDrops.size) {
+    const positions = new Map(entries.map(({ key }, i) => [key, i]))
+    for (const key of recentDrops) {
+      const index = positions.get(key)
+      const entry = index === undefined ? undefined : entries[index]
+      if (entry?.state || (!entry && !gone.has(key))) continue
+      const before = there.get(key)
+      const drop =
+        before && pick(before, (fact) => fact === factOf(key, 'state'))
+      if (!drop) continue
+      if (index === undefined) entries.push(drop)
+      else entries[index] = joined(entry, drop)
+      gone.delete(key)
+    }
+  }
+}
+
 /** What `read` brings against what she had on the `list`, with what the
  * Finder `sent` since, and whether it may go
  * on: `stop` is a question for her, and then nothing of it may be kept. */
@@ -262,6 +287,7 @@ export const weigh = Effect.fnUntraced(function* (
   kept: Limits,
   sent?: {
     readonly entries: readonly ServiceEntry[]
+    readonly recentDrops: ReadonlySet<string>
     readonly places: ReadonlyMap<string, readonly string[]>
   },
 ) {
@@ -285,6 +311,7 @@ export const weigh = Effect.fnUntraced(function* (
   const { today } = yield* Run
   yield* Effect.yieldNow
   const { entries, gone } = titlesOf(service, read, there, today)
+  if (sent) keepRecentDrops(sent.recentDrops, there, entries, gone)
   yield* Effect.yieldNow
   const { answer, stop, left: _left, lacking: _before, ...rest } = kept
   const answered = new Set(answer?.facts)
