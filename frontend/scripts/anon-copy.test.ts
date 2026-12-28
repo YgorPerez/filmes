@@ -64,7 +64,9 @@ const ORIGINALS = [
   'verinha99',
   'vera.lucia',
   'Lúcia',
-  'Recife',
+  // A place no made-up word can be: they are three syllables of a consonant and
+  // a vowel, and one run in some thousands drew `recife` (#4264).
+  'Olinda',
   'segredo de família',
   'chorou no cinema',
   'Chorei de soluçar',
@@ -77,7 +79,7 @@ const ORIGINALS = [
 const LETTERBOXD = zipOf([
   [
     'profile.csv',
-    'Date Joined,Username,Given Name,Family Name,Email Address,Location,Website,Bio,Pronoun,Favorite Films\n2020-01-01,verinha99,Vera,Lúcia,vera.lucia@example.org,Recife,https://letterboxd.com/verinha99/,"Oi, sou eu",,\n',
+    'Date Joined,Username,Given Name,Family Name,Email Address,Location,Website,Bio,Pronoun,Favorite Films\n2020-01-01,verinha99,Vera,Lúcia,vera.lucia@example.org,Olinda,https://letterboxd.com/verinha99/,"Oi, sou eu",,\n',
   ],
   [
     'ratings.csv',
