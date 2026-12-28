@@ -2,7 +2,12 @@
 // frames of the live connection, so that Ver na TV and the remote take it as
 // one more TV. What the server does for those is done here: it numbers the
 // reports, and says that the TV is open while the Cast session is.
-import type { PhoneReply, TvFrame, TvScreen } from '@filmes/finder/live'
+import type {
+  PhoneReply,
+  TvFrame,
+  TvScreen,
+  TvTitle,
+} from '@filmes/finder/live'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { CAST_CHANNEL } from '#/content/cast'
 import {
@@ -54,6 +59,27 @@ const tvOf = (session: CastSession) => ({
   name: session.getCastDevice().friendlyName,
 })
 
+/** A code asked for as the receiver starts (#4334), so that the server looks
+ * for the file meanwhile. */
+type Early = { title: TvTitle; at: number; code: Promise<string | undefined> }
+/** The code itself lasts two minutes. */
+const EARLY_MS = 90_000
+
+function askEarly(household: string, title: TvTitle): Early {
+  const { film, ...early } = title
+  const code = ask({ household, film, early })
+    .then(async (answer) =>
+      answer.ok ? ((await answer.json()) as { code: string }).code : undefined,
+    )
+    // The title asks for its own code then, and says why when that fails too.
+    .catch(() => undefined)
+  return { title, at: Date.now(), code }
+}
+const isFor = ({ title, at }: Early, sent: Sent) =>
+  Date.now() - at < EARLY_MS &&
+  title.film === sent.film &&
+  title.episodeId === sent.episodeId
+
 type Ears = {
   named: () => CastName | undefined
   receive: Receive
@@ -69,6 +95,9 @@ class CastWire {
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
+  /** The title of whoever is choosing a device now. */
+  #choosing: (() => TvTitle) | undefined
+  #early: Early | undefined
 
   constructor(context: CastContext, { household }: Viewer, ears: Ears) {
     this.#context = context
@@ -124,6 +153,12 @@ class CastWire {
     this.#ears.receive({ type: 'tvs', tvs: session ? [tvOf(session)] : [] })
   }
   readonly #changed = ({ sessionState }: { sessionState?: string }) => {
+    // She chose a device. Google does not promise to say so: without it, the
+    // title asks for its code.
+    if (sessionState === 'SESSION_STARTING' && this.#choosing) {
+      this.#early = askEarly(this.#household, this.#choosing())
+      this.#choosing = undefined
+    }
     if (
       sessionState === 'SESSION_STARTED' ||
       sessionState === 'SESSION_RESUMED'
@@ -131,10 +166,21 @@ class CastWire {
       this.#tell()
     if (sessionState !== 'SESSION_ENDED' || !this.#session) return
     this.#leave()
+    this.#dropEarly()
     if (this.#code !== undefined) void endGrant(this.#code)
     this.#code = undefined
     this.#ears.receive({ type: 'closed' })
     this.#ears.ended()
+  }
+
+  /** Nothing will play with the code asked for early. */
+  #dropEarly() {
+    this.#choosing = undefined
+    const early = this.#early
+    this.#early = undefined
+    void early?.code.then((code) => {
+      if (code !== undefined) void endGrant(code)
+    })
   }
 
   /** The receiver takes the title with a code of its own, for this one alone. */
@@ -142,18 +188,27 @@ class CastWire {
     const title = { ...sent }
     delete title.nonce
     const to = this.#session
+    const early = this.#early
+    this.#early = undefined
+    const code =
+      (early && isFor(early, sent) && (await early.code)) ||
+      (await this.#newCode(title))
+    if (code === undefined || this.#session !== to) return
+    this.#code = code
+    this.#say({ ...title, type: 'title', code, named: this.#ears.named() })
+  }
+  /** None when the site gave none, which the title's sender hears. */
+  async #newCode(title: Sent) {
+    const to = this.#session
     const answer = await ask({
       household: this.#household,
       film: title.film,
     }).catch(() => null)
-    if (this.#session !== to) return
-    if (!answer?.ok) {
-      castFailed('code', refusalOf(answer))
-      return this.#ears.receive({ type: 'title', answer: 'declined' })
-    }
-    const { code } = (await answer.json()) as { code: string }
-    this.#code = code
-    this.#say({ ...title, type: 'title', code, named: this.#ears.named() })
+    if (this.#session !== to) return undefined
+    if (answer?.ok) return ((await answer.json()) as { code: string }).code
+    castFailed('code', refusalOf(answer))
+    this.#ears.receive({ type: 'title', answer: 'declined' })
+    return undefined
   }
   #control(id: unknown) {
     if (!this.#session || id !== this.#session.getSessionId()) return
@@ -167,8 +222,17 @@ class CastWire {
     this.#say({ type: 'hello' })
   }
 
+  /** She is choosing a device, for this title. */
+  choosing(title?: () => TvTitle) {
+    this.#choosing = title
+  }
+  /** None was chosen, or it did not start. */
+  gaveUp() {
+    this.#dropEarly()
+  }
   /** She chose a device: the session may not have been told yet. */
   connected() {
+    this.#choosing = undefined
     if (this.#session !== (this.#context.getCurrentSession() ?? undefined))
       this.#tell()
   }
@@ -181,6 +245,7 @@ class CastWire {
   close() {
     this.#context.removeEventListener('sessionstatechanged', this.#changed)
     this.#leave()
+    this.#dropEarly()
   }
   send(message: object) {
     const sent = message as Sent
@@ -253,9 +318,12 @@ export function castLink(
   }
   return {
     connection,
-    connect: async () => {
+    /** `title`: what goes there, as it is once she chose a device. */
+    connect: async (title?: () => TvTitle) => {
+      wire.choosing(title)
       const there = await connectCast(context)
       if (there.is === 'connected') wire.connected()
+      else wire.gaveUp()
       return there
     },
   }

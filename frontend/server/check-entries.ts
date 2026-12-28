@@ -223,6 +223,11 @@ export function leftEntries(account: string) {
   return left
 }
 
+/** Whether a check added the torrent, and no play took it since. */
+export const ofCheck = (account: string, id: string) =>
+  isCheckEntry({ kind: 'torrents', id }) ||
+  leftEntries(account)?.some((one) => one.kind === 'torrents' && one.id === id)
+
 /** Deletes the entry with `work`, unless it is the Casa's, and says whether it did.
  * One that `work` could not delete stays in the store, for the next check, and a play
  * may use it. */
