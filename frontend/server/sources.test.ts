@@ -2575,7 +2575,7 @@ test('a slow open moves a file of a picked quality behind its twin alone, never 
         marksAudio: true,
         failedFiles: new Set(gone.map((id) => files.get(id)!)),
         observed: slow
-          ? new Map([[files.get(slow)!, { slowDirect: true as const }]])
+          ? new Map([[files.get(slow)!, { opened: 'slow' as const }]])
           : undefined,
       },
       allow,

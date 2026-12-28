@@ -1,4 +1,4 @@
-name: Kotlin on the join of 4820 for 4669
+name: Kotlin on the join of 4988 for 4669
 on:
   push:
     branches: [captures/4669-bundle-2]
@@ -29,23 +29,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      # The join with none of its own rules: height alone, a download that counts as a file that waits, the reason lost,
-      # and the silent file still left out.
+      # Without the rule of 4988: the file enters where it waits.
       - if: matrix.what == 'reverted'
         run: |
           python3 - <<'P'
           f='packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/ViewingActivity.kt'
-          s=open(f).read()
-          def r(a,b):
-              global s
-              assert s.count(a)==1,a
-              s=s.replace(a,b)
-          r('(now.pick.kind != PickKind.QUALITY || replacesFilm(file))','''(now.pick.kind != PickKind.QUALITY || file.optInt("resolution").let { h ->
-              val asked = now.pick.asked.quality; asked == null || h == asked || h in 1 until asked && now.pick.playing.quality.let { p -> p == null || p > asked || h > p } })''')
-          r(' && !it.optBoolean(TO_FETCH) && mayTakeOver',' && mayTakeOver')
-          r('        if (why != null) now.why = why\n','')
-          r('listOf(failedFiles, setAside, stoppedHere)','listOf(failedFiles)')
-          open(f,'w').write(s)
+          s=open(f).read(); a='media?.let { shown?.player?.seekTo(it.positionMs) }'
+          assert s.count(a)==1
+          open(f,'w').write(s.replace(a,''))
           P
       - run: pnpm run prebuild
         working-directory: packages/finder
