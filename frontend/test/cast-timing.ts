@@ -97,6 +97,35 @@ function frameObserver(
   return { watch, cancel }
 }
 
+function playbackObserver(
+  elapsed: () => number,
+  current: () => Copy | undefined,
+) {
+  let cancel = () => {}
+  function observe(element: HTMLVideoElement, copy: () => Copy | undefined) {
+    const observer = frameObserver(element, elapsed, copy)
+    for (const [event, key] of [
+      ['loadedmetadata', 'metadata'],
+      ['seeked', 'seeked'],
+      ['canplay', 'canplay'],
+    ] as const) {
+      element.addEventListener(event, () => {
+        const active = copy()
+        if (active) active[key] ??= elapsed()
+      })
+    }
+    element.addEventListener('playing', () => {
+      const active = copy()
+      if (!active || active !== current() || active.playing !== undefined)
+        return
+      active.playing = elapsed()
+      observer.watch(active)
+      cancel = observer.cancel
+    })
+  }
+  return { observe, stop: () => cancel() }
+}
+
 export function receiverTiming(
   video: HTMLVideoElement,
   line: HTMLElement,
@@ -106,45 +135,45 @@ export function receiverTiming(
   const elapsed = receiverClock(now)
   const copies: Copy[] = []
   let current: Copy | undefined
-  const { watch, cancel } = frameObserver(video, elapsed, () => current)
-  function clear() {
-    current = undefined
-    cancel()
+  const { observe, stop } = playbackObserver(elapsed, () => current)
+  const opened = (converted: boolean): Copy => ({
+    converted,
+    open: elapsed(),
+    motion: null,
+    audio: null,
+  })
+  let foreground = video
+  observe(video, () => (foreground === video ? current : undefined))
+  let pending: { element: HTMLVideoElement; copy: Copy } | undefined
+  function probe(element: HTMLVideoElement) {
+    const copy = opened(false)
+    pending = { element, copy }
+    observe(element, () => (foreground === element ? current : copy))
   }
   class TimedPlayer extends VideoPlayer {
     override open(url: string, at: number, film?: Film) {
-      clear()
-      current = {
-        converted: !!film,
-        open: elapsed(),
-        motion: null,
-        audio: null,
-      }
+      stop()
+      current = opened(!!film)
       copies.push(current)
       return super.open(url, at, film)
     }
+    override promote(prepared: VideoPlayer) {
+      super.promote(prepared)
+      if (!pending) throw new Error('Missing probe timing')
+      foreground = pending.element
+      current = pending.copy
+      copies.push(current)
+    }
     override close() {
-      clear()
+      current = undefined
+      stop()
       super.close()
     }
   }
   const player = new TimedPlayer(video, line)
-  video.addEventListener('loadedmetadata', () => {
-    if (current) current.metadata ??= elapsed()
-  })
-  video.addEventListener('seeked', () => {
-    if (current) current.seeked ??= elapsed()
-  })
-  video.addEventListener('canplay', () => {
-    if (current) current.canplay ??= elapsed()
-  })
-  video.addEventListener('playing', () => {
-    if (!current || current.playing !== undefined) return
-    current.playing = elapsed()
-    watch(current)
-  })
   return {
     player,
+    probe,
     ...timedRequests(send, elapsed, () => current),
     copies,
     // Only an independent output witness can say this. HTMLMediaElement
