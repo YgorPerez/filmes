@@ -3689,6 +3689,64 @@ test('when nobody can tell how the picked file goes, the film stays and she pick
   expect(of('resolver').filter(({ manual }) => manual)).toHaveLength(1)
 })
 
+test('the TV says that it waits for a download, and the sender has the answers once nobody can tell (#4669)', async () => {
+  let look: object = {}
+  const { on, last, of, shows, video } = chromecast({
+    resolver: (body) =>
+      (body.failedFiles as string[]).length
+        ? listed(body)
+        : Response.json(
+            { error: 'preparing', fileId: 'b', ...look },
+            { status: 409 },
+          ),
+  })
+  const choices = () => (last('idle')!.loading as { choices: string[] }).choices
+  on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(shows.at(-1)).toMatchObject({
+    view: { at: 'loading', preparing: 'film' },
+  })
+  expect(choices()).toEqual(['Cancelar'])
+  look = { unknown: true }
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(shows.at(-1)).toMatchObject({
+    view: {
+      at: 'ask',
+      asks: { message: 'O serviço de debrid não diz como está o arquivo.' },
+    },
+  })
+  expect(choices()).toEqual(['Tentar novamente', 'Próxima fonte', 'Cancelar'])
+  const looks = of('resolver').length
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(of('resolver')).toHaveLength(looks)
+  look = {}
+  on.hears({ type: 'choose', value: 'Tentar novamente' })
+  await settle()
+  expect(of('resolver')).toHaveLength(looks + 1)
+  expect(choices()).toEqual(['Cancelar'])
+  look = { unknown: true }
+  await vi.advanceTimersByTimeAsync(10_000)
+  on.hears({ type: 'choose', value: 'Próxima fonte' })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({
+    failedFiles: ['b'],
+    pressed: true,
+  })
+  expect(video).toMatchObject({ url: 'https://private.example/0' })
+})
+
+test('"Cancelar" in the sender ends the wait for a download on Cast (#4669)', async () => {
+  const { on, of } = chromecast({
+    resolver: () => Response.json({ error: 'preparing' }, { status: 409 }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ type: 'choose', value: 'Cancelar' })
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(of('resolver')).toHaveLength(1)
+})
+
 test('a quality picked again, after nobody could tell of the copy that downloads, waits for that copy again and not for one in English', async () => {
   const { says, replies, asks, plays, state } = await castFrom(
     [
