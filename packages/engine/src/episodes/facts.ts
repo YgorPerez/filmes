@@ -4,6 +4,11 @@ import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
+import {
+  isServiceId,
+  SERVICE_NAMES,
+  type ServiceId,
+} from '../sources/service-ids.ts'
 
 // The episode history [episode history] of a Pessoa (#513): her file `episodes/<slug>.md` on the DataStore, one
 // line per watched Episódio under `## Episódios vistos`, in Portuguese like the Pessoa's body:
@@ -14,6 +19,10 @@ import type { OtherReleases } from '../catalog/shown-entry.ts'
 // that is: the day she watched it (or, with `sem data`, the day it was marked), the Fonte, the Série de TV and the
 // episode with their tconsts, and her episode rating from 1 to 10 when she gave one. An episode is one Fato however
 // many times it is marked: one line per episode.
+//
+// The anime release (#4182) says more at the end of a line: `só nota` in the place of `sem data` (a rating with no
+// watch, which counts as watched nowhere), the rating before the mark, the day of the rating, the account's rating it
+// replaced and whose the rating is. They are read and written back, so that this version can follow that one (#5081).
 
 const EPISODES_FOLDER = 'episodes'
 
@@ -27,6 +36,17 @@ export interface WatchedEpisode {
   /** When she watched it; the day it was marked when `undated`. */
   readonly date: string
   readonly undated: boolean
+  /** A Nota without a watch, distinct from a real watch with an unknown date. */
+  readonly ratingOnly?: boolean
+  /** A connected service may supply the rating independently of the watch. */
+  readonly ratingService?: ServiceId | 'finder' | undefined
+  /** The day a Finder edit changed the score, independent of the watch date. */
+  readonly ratedOn?: string | undefined
+  /** Account score known at edit time, until the account changes it. */
+  readonly replacedRating?: { service: ServiceId; rating: number } | undefined
+  /** If this mark assigned a rating, the value to put back on undo. */
+  readonly beforeWatch?: number | null
+  readonly beforeRatingService?: ServiceId | 'finder' | undefined
   readonly source: string
   /** The Série de TV (tt...). */
   readonly show: string
@@ -41,7 +61,11 @@ export interface WatchedEpisode {
 const LINE = new RegExp(
   '^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<showLabel>.+?) \\((?<show>tt[0-9]+)\\)' +
     ' · (?<episodeLabel>.+?) \\((?<episode>tt[0-9]+)\\)' +
-    '(?<undated> · sem data)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?$',
+    '(?<undated> · sem data)?(?<ratingOnly> · só nota)?(?: · nota (?<rating>[0-9]+(?:,[0-9]+)?))?' +
+    '(?: · antes (?<beforeWatch>sem nota|[0-9]+(?:,[0-9]+)?)(?: de (?<beforeRatingService>[a-z]+))?)?' +
+    '(?: · avaliado em (?<ratedOn>[0-9]{4}-[0-9]{2}-[0-9]{2}))?' +
+    '(?: · substituiu (?<replacedRating>[0-9]+(?:,[0-9]+)?) de (?<replacedService>[a-z]+))?' +
+    '(?: · nota de (?<ratingService>[a-z]+))?$',
   'u',
 )
 
@@ -55,9 +79,28 @@ const episodeLine = (e: WatchedEpisode): string => {
     `${clean(e.showLabel)} (${e.show})`,
     `${clean(e.episodeLabel)} (${e.episode})`,
   ]
-  if (e.undated) fields.push('sem data')
+  if (e.ratingOnly) fields.push('só nota')
+  else if (e.undated) fields.push('sem data')
   if (e.rating !== null)
     fields.push(`nota ${String(e.rating).replace('.', ',')}`)
+  if (e.beforeWatch !== undefined && !e.ratingOnly)
+    fields.push(
+      'antes ' +
+        (e.beforeWatch === null
+          ? 'sem nota'
+          : String(e.beforeWatch).replace('.', ',')) +
+        (e.beforeRatingService ? ' de ' + e.beforeRatingService : ''),
+    )
+  if (e.rating !== null && e.ratedOn) fields.push('avaliado em ' + e.ratedOn)
+  if (e.replacedRating)
+    fields.push(
+      'substituiu ' +
+        String(e.replacedRating.rating).replace('.', ',') +
+        ' de ' +
+        e.replacedRating.service,
+    )
+  if (e.rating !== null && e.ratingService)
+    fields.push('nota de ' + e.ratingService)
   return `- ${fields.join(' · ')}`
 }
 
@@ -76,7 +119,32 @@ const parseLine = (
     )
   return Effect.succeed({
     date: g.date!,
-    undated: g.undated !== undefined,
+    undated: g.undated !== undefined || g.ratingOnly !== undefined,
+    ...(g.ratingOnly !== undefined && { ratingOnly: true }),
+    ...(g.beforeRatingService &&
+      (g.beforeRatingService === 'finder' ||
+        isServiceId(g.beforeRatingService)) && {
+        beforeRatingService: g.beforeRatingService,
+      }),
+    ...(g.beforeWatch !== undefined && {
+      beforeWatch:
+        g.beforeWatch === 'sem nota'
+          ? null
+          : Number(g.beforeWatch.replace(',', '.')),
+    }),
+    ...(g.ratedOn && isIsoDate(g.ratedOn) && { ratedOn: g.ratedOn }),
+    ...(g.replacedRating &&
+      g.replacedService &&
+      isServiceId(g.replacedService) && {
+        replacedRating: {
+          service: g.replacedService,
+          rating: Number(g.replacedRating.replace(',', '.')),
+        },
+      }),
+    ...(g.ratingService &&
+      (g.ratingService === 'finder' || isServiceId(g.ratingService)) && {
+        ratingService: g.ratingService,
+      }),
     source: g.source!,
     show: g.show!,
     showLabel: g.showLabel!,
@@ -84,6 +152,84 @@ const parseLine = (
     episodeLabel: g.episodeLabel!,
     rating: g.rating === undefined ? null : Number(g.rating.replace(',', '.')),
   })
+}
+
+const replacedRating = (previous: WatchedEpisode | undefined) =>
+  previous?.ratingService &&
+  previous.ratingService !== 'finder' &&
+  previous.rating !== null
+    ? { service: previous.ratingService, rating: previous.rating }
+    : previous?.replacedRating
+
+export const ratingOnMark = (
+  previous: WatchedEpisode | undefined,
+  rating: number | null,
+) =>
+  rating === null
+    ? {
+        rating: previous?.rating ?? null,
+        ratingService: previous?.ratingService,
+      }
+    : {
+        rating,
+        replacedRating: replacedRating(previous),
+        beforeWatch: previous?.rating ?? null,
+        beforeRatingService: previous?.ratingService,
+      }
+
+/** Undo the watch and only the rating assigned by that same action. */
+const undoWatch = (line: WatchedEpisode): WatchedEpisode[] => {
+  if (line.ratingOnly) return [line]
+  const { beforeWatch = line.rating, beforeRatingService, ...rest } = line
+  const ratingService =
+    line.beforeWatch === undefined ? line.ratingService : beforeRatingService
+  return beforeWatch === null
+    ? []
+    : [
+        {
+          ...rest,
+          replacedRating:
+            line.beforeWatch === undefined ? line.replacedRating : undefined,
+          ratedOn: line.beforeWatch === undefined ? line.ratedOn : undefined,
+          rating: beforeWatch,
+          ratingService,
+          undated: true,
+          ratingOnly: true,
+        },
+      ]
+}
+
+/** Whether the line says something this version alone does not write. Without it, a line is marked, rated and taken out
+ * as it always was, and the file stays one that an older version reads. */
+const hasEnding = (line: WatchedEpisode) =>
+  line.ratingOnly === true ||
+  line.ratingService !== undefined ||
+  line.ratedOn !== undefined ||
+  line.replacedRating !== undefined ||
+  line.beforeWatch !== undefined
+
+/** What stays of a line when its watch is taken out: a rating she had before it, or a service's. */
+export const withoutWatch = (line: WatchedEpisode): WatchedEpisode[] =>
+  hasEnding(line) ? undoWatch(line) : []
+
+/** The line with a new rating that `by` gave: she in the Finder on that day, or the source of the line. */
+export const rerated = (
+  line: WatchedEpisode,
+  rating: number,
+  by?: { readonly finderOn: string },
+): WatchedEpisode => {
+  if (!hasEnding(line)) return { ...line, rating }
+  // The rating the mark assigned is gone, so undoing the mark no longer takes it back.
+  const { beforeWatch: _prior, beforeRatingService: _owner, ...edited } = line
+  return {
+    ...edited,
+    rating,
+    ...(by && {
+      ratedOn: by.finderOn,
+      replacedRating: replacedRating(line),
+      ratingService: line.ratingService && 'finder',
+    }),
+  }
 }
 
 /** Her watched episodes, in the file's order; none without a file. */
@@ -225,7 +371,11 @@ export const syncEpisodes = Effect.fnUntraced(function* (
 ) {
   const history = yield* readHistory(slug)
   yield* db.run('DELETE FROM episodios_vistos WHERE pessoa = ?', slug)
-  yield* insertWatched(db, slug, history)
+  yield* insertWatched(
+    db,
+    slug,
+    history.filter((line) => !line.ratingOnly),
+  )
   yield* refreshDerived(db, slug, history)
 })
 
@@ -270,6 +420,13 @@ export const episodeLines = (
   }
 }
 
+/** Whether the rating of `line` came from `source`, which may then change it. */
+const ratedBy = (line: WatchedEpisode, source: string) =>
+  line.ratingService === undefined
+    ? line.source === source
+    : line.ratingService !== 'finder' &&
+      source.startsWith(`${SERVICE_NAMES[line.ratingService]} de `)
+
 /** Merges the episodes into her history and syncs her episode rows (and
  * her derived Notas, which a show Nota of the import may now replace). */
 export const mergeImportedEpisodes = Effect.fnUntraced(function* (
@@ -292,12 +449,26 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
       continue
     }
     const line = lines[i]!
+    if (line.ratingOnly) {
+      const rating =
+        e.rating !== null && ratedBy(line, source) ? e.rating : line.rating
+      lines[i] = {
+        ...e,
+        source,
+        undated: e.undated ?? false,
+        rating,
+        ratingService: line.ratingService ?? 'finder',
+      }
+      added += 1
+      if (rating !== line.rating) rated += 1
+      continue
+    }
     if (e.rating === null || line.rating === e.rating) continue
     const mayRate =
       line.rating === null ||
-      (line.source === source && (e.replaces?.(line.rating) ?? true))
+      (ratedBy(line, source) && (e.replaces?.(line.rating) ?? true))
     if (!mayRate) continue
-    lines[i] = { ...line, rating: e.rating }
+    lines[i] = rerated(line, e.rating)
     rated += 1
   }
   if (added > 0 || rated > 0) yield* writeHistory(slug, lines)

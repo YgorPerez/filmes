@@ -915,7 +915,11 @@ const rowsOf = (file: string, json: { [key: string]: Json }): SimklRow[] => {
 
 /** The films of a Simkl backup: `name` is the file's name, for the
  * messages. A file that breaks the format throws `invalid_file`. */
-const readSimklBackup = (name: string, content: Uint8Array): SimklRow[] => {
+const readSimklBackup = (
+  name: string,
+  content: Uint8Array,
+  stored = false,
+): SimklRow[] => {
   let file = name
   let bytes = content
   if (isZip(content)) {
@@ -937,6 +941,10 @@ const readSimklBackup = (name: string, content: Uint8Array): SimklRow[] => {
   }
   const json = simklBackupParse(bytes)
   if (json === null) throw simklBackupInvalid(`${file}: JSON do Simkl inválido`)
+  // The anime release (#4182) also stores a backup of shows alone. It has no
+  // film to read here, and refusing it would stop everyone's reload (#5081).
+  if (stored && isObject(json) && Array.isArray(json['shows']))
+    return rowsOf(file, json)
   if (!isBackup(json))
     throw simklBackupInvalid(
       `${file}: JSON sem movies nem anime de um backup do Simkl`,
@@ -995,7 +1003,7 @@ const personSimklBackups = (
   Effect.gen(function* () {
     const records = simklRecords(person)
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
-      attempt(() => readSimklBackup(basename(path), content)),
+      attempt(() => readSimklBackup(basename(path), content, true)),
     )
     const days = records.map((record) => pyStrValue(record.get('date') ?? null))
     const listed = listedDays(

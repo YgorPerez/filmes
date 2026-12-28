@@ -7,6 +7,9 @@ import {
   syncEpisodes,
   readHistory,
   writeHistory,
+  ratingOnMark,
+  rerated,
+  withoutWatch,
 } from './facts.ts'
 import { pyReprStr } from '../compat/text.ts'
 import {
@@ -392,8 +395,10 @@ export const markEpisodes = (
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 
-const changesRating = (line: WatchedEpisode, rating: number | null) =>
-  rating !== null && rating !== line.rating
+const changesRating = (
+  line: WatchedEpisode,
+  rating: number | null,
+): rating is number => rating !== null && rating !== line.rating
 
 // Keep receipts in the same document transaction as history. An empty entry
 // remains a completed request even after undo. Never persist device credentials.
@@ -433,21 +438,24 @@ function addMarks(
   for (const e of episodes) {
     const at = held.at(e.episode)
     let line: WatchedEpisode
-    if (at === undefined) {
+    if (at === undefined || lines[at]!.ratingOnly) {
       line = {
         ...entry,
         rating,
+        ...(at !== undefined && ratingOnMark(lines[at], rating)),
+        ...(at !== undefined && rating !== null && { ratedOn: entry.date }),
         episode: e.episode,
         episodeLabel: labelOfEpisode(e),
       }
-      held.add(line)
+      if (at === undefined) held.add(line)
+      else lines[at] = line
       marked.push(e)
       history.push(line)
     } else {
       already.push(e)
       const before = lines[at]!
       if (!changesRating(before, rating)) continue
-      line = { ...before, rating }
+      line = rerated(before, rating, { finderOn: entry.date })
       lines[at] = line
     }
     if (rating !== null) ratings.push(line)
@@ -604,7 +612,10 @@ const unmarkIn = (
       const { episodeIds } = db.releases()
       const ids = new Set(by.receipt ? undone : undone.flatMap(episodeIds))
       const lines = history.filter(
-        (h) => ids.has(h.episode) && (!personal || editableEpisode(h.source)),
+        (h) =>
+          !h.ratingOnly &&
+          ids.has(h.episode) &&
+          (!personal || editableEpisode(h.source)),
       )
       if (personal && lines.length === 0)
         return yield* invalidUsage(
@@ -622,7 +633,7 @@ const unmarkIn = (
         if (revokeAdditions(book.entries, gone)) yield* book.save()
         yield* writeHistory(
           person.slug,
-          history.filter((h) => !gone.has(h.episode)),
+          history.flatMap((h) => (gone.has(h.episode) ? withoutWatch(h) : [h])),
         )
         yield* syncEpisodes(db, person.slug)
       }

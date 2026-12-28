@@ -63,14 +63,20 @@ const now = (moves: Moves) => (id: string) => moves.get(id) ?? id
 /** One line of the two an Episódio had: the first viewing, and the newest
  * rating, as a mark on what she already saw keeps them. */
 const union = (a: WatchedEpisode, b: WatchedEpisode): WatchedEpisode => {
-  const day = (e: WatchedEpisode) => `${e.undated ? 1 : 0}${e.date}`
+  // A rating alone is no viewing: it is the first one only when both are.
+  const day = (e: WatchedEpisode) =>
+    `${e.ratingOnly ? 2 : e.undated ? 1 : 0}${e.date}`
   const first = day(b) < day(a) ? b : a
   const rated = [a, b].filter((e) => e.rating !== null)
   const newest = rated.reduce<WatchedEpisode | undefined>(
     (last, e) => (last !== undefined && last.date > e.date ? last : e),
     undefined,
   )
-  return { ...first, rating: newest?.rating ?? null }
+  if (newest === undefined || newest === first) return first
+  // What the lines say of a rating goes with it.
+  const { rating, ratingService, ratedOn, replacedRating } = newest
+  const { beforeWatch: _prior, beforeRatingService: _owner, ...watch } = first
+  return { ...watch, rating, ratingService, ratedOn, replacedRating }
 }
 
 /** The Fontes of the imports: what they brought is no marking, and Trakt does
