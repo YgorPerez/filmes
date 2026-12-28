@@ -11,7 +11,13 @@ const KEPT_MS = 15 * 60_000
 /** Of every title together. */
 const MOST = 24
 
-type Seen = { promptDirect: true } | { slowDirect: true }
+type Seen =
+  | { promptDirect: true }
+  | { slowDirect: true }
+  | { failedDirect: true }
+/** How long a direct file took until it could play, which does not say that it
+ * then did; or that it did not open, or that it broke once it played. */
+export type Opened = number | 'failed' | 'broke'
 type Opening = {
   scope: string
   file: string
@@ -20,7 +26,8 @@ type Opening = {
   ran: number
 }
 
-function seenIn(took: number): Seen | undefined {
+function seenIn(took: number | 'failed'): Seen | undefined {
+  if (took === 'failed') return { failedDirect: true }
   if (took >= SLOW_MS) return { slowDirect: true }
   return took <= PROMPT_MS ? { promptDirect: true } : undefined
 }
@@ -35,26 +42,20 @@ function isRecent({ at, ran }: Opening) {
 export class Openings {
   private _kept: Opening[] = []
 
-  private _drop(scope: string, file: string) {
+  /** `scope`: whose play it was, and of what. One that did not open is not tried
+   * first again while that is recent (#4959). One that broke only stops going
+   * ahead for having been prompt. */
+  saw(scope: string, file: string, how: Opened) {
+    const had = this.of(scope)?.[file]
+    if (how === 'broke' && !(had && 'promptDirect' in had)) return
     this._kept = this._kept.filter(
       (each) => each.scope !== scope || each.file !== file,
     )
-  }
-  /** `scope`: whose play it was, and of what. `took`: until it could play,
-   * which does not say that it then did. */
-  opened(scope: string, file: string, took: number) {
-    this._drop(scope, file)
-    const seen = seenIn(took)
+    const seen = how === 'broke' ? undefined : seenIn(how)
     if (!seen) return
     const [at, ran] = [Date.now(), performance.now()]
     this._kept.push({ scope, file, seen, at, ran })
     this._kept = this._kept.filter(isRecent).slice(-MOST)
-  }
-  /** It did not open, or broke: it does not go ahead of others for having been
-   * prompt. A slow one stays behind them. */
-  failed(scope: string, file: string) {
-    if ('promptDirect' in (this.of(scope)?.[file] ?? {}))
-      this._drop(scope, file)
   }
   /** What the resolver is told, by file. */
   of(scope: string): Record<string, Seen> | undefined {

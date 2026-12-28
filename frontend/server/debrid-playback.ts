@@ -1182,7 +1182,7 @@ async function resolveThrough(
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()
-  options.resume?.weigh()
+  options.resume?.weigh(new Set(compatible.map(playbackFile)))
   const cachedOnly = clients.every((client) => client.cachedOnly)
   const languages: Opening['languages'] = new FileTrackChecks(
     compatible,
