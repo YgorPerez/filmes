@@ -5,7 +5,7 @@
 
 import type { Page } from '@playwright/test'
 import type { ListSample } from '../scripts/list-timing'
-import { addFrameProbe, seenOf } from './frame-probe'
+import { addFrameProbe, lastOf, seenOf } from './frame-probe'
 
 export { forget, rest } from './frame-probe'
 
@@ -86,3 +86,6 @@ export const addListProbe = (page: Page) =>
 
 /** What the page drew and heard since `forget`. */
 export const seen = (page: Page) => seenOf<Look>(page)
+
+/** Where the page stands now. */
+export const latest = (page: Page) => lastOf<Look>(page)

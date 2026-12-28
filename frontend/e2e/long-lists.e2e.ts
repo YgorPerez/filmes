@@ -18,7 +18,7 @@ import {
   type Input,
 } from './command-launch'
 import { compressedSite } from './compressed-site'
-import { addListProbe, forget, rest, seen } from './list-probe'
+import { addListProbe, forget, latest, rest, seen } from './list-probe'
 import { posterSite } from './shelf-posters'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 
@@ -208,7 +208,7 @@ test(
         touch: 'touchmove',
         keyboard: 'keydown',
       }[by]
-      const now = async () => (await seen(page)).samples.at(-1)!
+      const now = () => latest(page)
       const { width, height } = info.project.use.viewport!
       const middle = { x: width / 2, y: height / 2 }
       if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
