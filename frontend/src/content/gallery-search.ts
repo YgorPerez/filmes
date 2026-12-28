@@ -392,10 +392,13 @@ const IMPORT_REFUSALS = [
   'trakt-sem',
   'trakt-off',
   'trakt-fonte',
-  // Enviar tudo ao Trakt (#1301): Trakt refused her connection, or the
-  // send failed half way.
+  // Enviar tudo ao Trakt (#1301): Trakt refused her connection, the send
+  // failed half way, Trakt gave part of what she has there, or it did not say
+  // whether the send arrived (#4779).
   'trakt-recusou',
   'trakt-envio',
+  'trakt-incompleto',
+  'trakt-duvida',
   // A file of Importar e exportar did not come (#1301).
   'exportar',
   // The Conta made as many imports today as `[quotas] imports_per_day`
@@ -908,7 +911,7 @@ export const sourcePath = (path: string, source: ImportSource) =>
 /** The import page's query, as its routes keep it: what the last form
  * did (`feito`, with `novos` (a removal's Fatos out, #932), `notas`, `vistos`, `mudaram`, `mudou`,
  * `iguais`, `lista`, `fora`, Trakt's `series`, `episodios` and `semseries`
- * (the shows that did not come), and Netflix's `seriesfora` (the series
+ * (the shows that did not come) and `parcial` (a list that came in part), and Netflix's `seriesfora` (the series
  * episodes left out)) or why not (`erro`, with the form it came from in
  * `de`), and the source row to open (`fonte`, #1512). */
 export const importsSearch = (search: Record<string, unknown>) => ({
@@ -927,6 +930,7 @@ export const importsSearch = (search: Record<string, unknown>) => ({
   series: countOf(search.series),
   episodios: countOf(search.episodios),
   semseries: String(search.semseries) === '1' ? 1 : undefined,
+  parcial: String(search.parcial) === '1' ? 1 : undefined,
   seriesfora: countOf(search.seriesfora),
 })
 
@@ -944,6 +948,7 @@ export const doneOf = ({
   series,
   episodios,
   semseries,
+  parcial,
   seriesfora,
 }: ReturnType<typeof importsSearch>) =>
   feito && {
@@ -959,6 +964,7 @@ export const doneOf = ({
     shows: series,
     episodes: episodios,
     showsMissing: semseries === 1 || undefined,
+    partial: parcial === 1 || undefined,
     series: seriesfora,
   }
 

@@ -206,6 +206,12 @@ export const askingSource = <A, E, R>(
   question: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> => awaitingAnswer(waitingForSource(question, 1))
 
+/** A read an open starts and may leave going: its questions are not the open's,
+ * which waits for all of it with `askingSource`. */
+export const apartFromOpening = <A, E, R>(
+  read: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => Effect.provideService(read, OpeningClock, null)
+
 /** The app's `token` for a source, waited for as the source is: one that
  * expired is asked for again there. It is no question of the count, since
  * most need none. */

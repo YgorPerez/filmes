@@ -3,7 +3,14 @@
 // with the site's sender at the other end.
 import { liveController } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
 import { readMessages } from './words'
@@ -197,6 +204,58 @@ const listed = ({ from }: Body) => ({
   next: Number(from) + 1,
   sourceDetails: files,
   converts: false,
+})
+
+test('a slow direct Cast open survives a new grant and keeps manual numbers (#4929)', async () => {
+  const slow = 'a'.repeat(64)
+  const fast = 'b'.repeat(64)
+  const { on, of, player, video, last } = chromecast({
+    resolver: ({ observed, from }) => {
+      const ids = observed ? [fast, slow] : [slow, fast]
+      const fileId = ids[Number(from)]
+      return {
+        fileId,
+        next: Number(from) + 1,
+        url: fileId === slow ? 'slow.mp4' : 'fast.mp4',
+        sourceDetails: ids.map((id, i) => ({
+          ...files[0],
+          next: i + 1,
+          fileId: id,
+        })),
+      }
+    },
+  })
+  const open = player.open
+  player.open = (url, ...args) => {
+    vi.setSystemTime(Date.now() + (url === 'slow.mp4' ? 9500 : 300))
+    return open(url, ...args)
+  }
+  on.hears(title)
+  await settle()
+  expect(video.url).toBe('slow.mp4')
+  on.hears({ ...title, code: 'another' })
+  await settle()
+  expect(of('receber')).toHaveLength(2)
+  const observed = { [slow]: { slowDirect: true } }
+  expect(of('resolver').map((body) => body.observed)).toEqual([
+    undefined,
+    observed,
+  ])
+  expect(video.url).toBe('fast.mp4')
+  expect(
+    of('desfecho')
+      .filter((body) => body.played)
+      .map((body) => body.firstFrame),
+  ).toEqual([9500, 300])
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({
+    manual: true,
+    from: 1,
+    expectedFile: slow,
+    observed,
+  })
+  expect(video.url).toBe('slow.mp4')
 })
 
 test('the sender switches a paused film using only the compatible file numbers', async () => {
@@ -1321,7 +1380,7 @@ test('a code plays the title from the place sent, with its subtitle, as whoever 
   const { on, video, of, last, shows } = chromecast()
   on.hears(title)
   await settle()
-  expect(of('receber')).toEqual([{ code: 'one-time' }])
+  expect(of('receber')).toEqual([{ code: 'one-time', film: title.film }])
   expect(of('resolver')[0]).toMatchObject({
     household: 'casa-do-bruno',
     attendees: ['bruno'],
@@ -1502,6 +1561,32 @@ test('a code that is worth nothing leaves it waiting, and the site is told', asy
   await settle()
   expect(last('title')).toMatchObject({ answer: 'declined' })
   expect(shows.at(-1)).toBe('waiting')
+  expect(video.url).toBe('')
+})
+
+test('an episode reads its own place after the grant', async () => {
+  const { on, of } = chromecast()
+  const episode = { episodeId: 'tt9000102', season: 1, episode: 2 }
+  on.hears({ ...title, ...episode })
+  await settle()
+  expect(of('receber')).toEqual([{ code: 'one-time' }])
+  expect(of('posicao')).toMatchObject([{ film: title.film, ...episode }])
+})
+
+test('a place refusal in the grant stops even a title with a sender position', async () => {
+  const { on, of, video, shows } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      playback: true,
+      profiles: [{ person: 'bruno', playbackProfile: tastes }],
+      place: { status: 401, body: { error: 'unauthorized' } },
+    }),
+  })
+  on.hears(title)
+  await settle()
+  expect(shows.at(-1)).toHaveProperty('failure')
+  expect(of('posicao')).toEqual([])
+  expect(of('resolver')).toEqual([])
   expect(video.url).toBe('')
 })
 
@@ -1888,4 +1973,87 @@ test('finishing after a reconnect saves once and starts the next title unpaused'
     position: 135_000,
     playing: true,
   })
+})
+
+test('the sender and receiver skip a dead end during recovery without asking for conversion', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
+  const sourceDetails = [
+    files[0],
+    { next: 2, codec: 'HEVC', unplayable: true },
+    { ...files[1], next: 3 },
+    { next: 4, codec: 'HEVC', converts: true },
+    { next: 5, codec: 'HEVC', converts: false },
+  ]
+  const { cast, video, player, of } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails,
+      converts: true,
+      download: 'fixture',
+    }),
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  expect(link.state().frame).toMatchObject({ source: 1, sources: [1, 3, 4] })
+  expect(of('conversao')).toEqual([])
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(of('conversao')).toEqual([])
+  expect(video.url).toBe('https://private.example/2')
+  expect(link.state().frame).toMatchObject({ source: 3 })
+  expect(of('resolver')[0]).toMatchObject({
+    capabilities: { cast: true, convertLinks: true, skipUnplayable: true },
+  })
+})
+
+test('the receiver does not retry a restricted file through the sender Motor or its direct link', async () => {
+  localStorage.setItem('finder-motor', '1')
+  onTestFinished(() => localStorage.removeItem('finder-motor'))
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ code: 'one-time' }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  const { cast, video, of, on } = chromecast({
+    resolver: (body) =>
+      body.from === 0
+        ? {
+            url: 'https://private.example/film',
+            next: 1,
+            sourceDetails: [
+              {
+                next: 1,
+                resolution: 720,
+                codec: 'H.264',
+                release: 'Film.x264',
+              },
+            ],
+            download: 'fixture',
+          }
+        : 404,
+    conversao: () => 451,
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  expect(of('conversao')).toHaveLength(1)
+  expect(video.url).toBe('')
+  expect(JSON.stringify(fetcher.mock.calls)).not.toContain('127.0.0.1')
+  expect(JSON.stringify(on.said)).not.toMatch(/private|127\.0\.0\.1|fixture/)
 })

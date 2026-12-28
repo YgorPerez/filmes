@@ -22,16 +22,22 @@ async function headerTracks(
   const start = await headerBytes(reply)
   if (!start) throw new AnswerError(reply.status)
   const tracks = matroskaTracks(start)
+  if (!tracks) console.warn('Finder resolver debrid tracks unreadable')
   return tracks && { source: 'header', ...tracks }
 }
 
 /** Learns the tracks of the file a play opened, beside its answer. */
 export function learnBeside(
-  { tracksId, download }: { tracksId?: string; download?: string },
+  {
+    tracksId,
+    download,
+    checkedTracks,
+  }: { tracksId?: string; download?: string; checkedTracks?: boolean },
   url: string,
   access: DebridAccess,
 ) {
-  if (tracksId) void learnTracks({ fileId: tracksId, url, download }, access)
+  if (tracksId && !checkedTracks)
+    void learnTracks({ fileId: tracksId, url, download }, access)
 }
 
 /** Learns and keeps the tracks of a file the debrid opened: from its start,

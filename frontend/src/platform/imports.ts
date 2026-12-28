@@ -441,6 +441,8 @@ export type ImportDone = {
   episodes?: number
   /** Trakt by the API (#515): a list of her shows did not answer. */
   showsMissing?: boolean
+  /** Trakt by the API (#4779): a list did not come whole. */
+  partial?: boolean
   /** Netflix: the series episodes the file left out (#644). */
   series?: number
   /** Enviar tudo ao Trakt (#1301): what it did is no notice but a
@@ -635,6 +637,7 @@ function runImport(
           shows: sum(r.newShowFacts),
           episodes: r.episodes.new,
           ...(r.showsMissing === true && { showsMissing: true }),
+          ...(r.partial === true && { partial: true }),
         }),
       )
     case 'tvtime':
@@ -679,7 +682,9 @@ function runImport(
         outside: r.unknown,
         ...(r.revoked === true
           ? { refusal: 'trakt-recusou' as const }
-          : r.failed === true && { refusal: 'trakt-envio' as const }),
+          : r.unsure === true
+            ? { refusal: 'trakt-duvida' as const }
+            : r.failed === true && { refusal: 'trakt-envio' as const }),
       }))
     case 'remove':
       return map(
@@ -828,6 +833,7 @@ const TRAKT_REFUSALS: Partial<Record<string, ImportRefusal>> = {
   trakt_private: 'trakt-privado',
   trakt_not_linked: 'trakt-sem',
   trakt_off: 'trakt-off',
+  trakt_partial: 'trakt-incompleto',
 }
 
 function importRefusal(
@@ -936,6 +942,7 @@ export async function importAction(
       series: done.shows || undefined,
       episodios: done.episodes || undefined,
       semseries: done.showsMissing ? 1 : undefined,
+      parcial: done.partial ? 1 : undefined,
       seriesfora: done.series || undefined,
     })}`,
   )

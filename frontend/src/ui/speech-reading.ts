@@ -23,7 +23,10 @@ import {
   type InputAudioTrack,
 } from 'mediabunny'
 import type { SpeechReader } from '@filmes/finder/web-player'
-import type { ConvertedFile } from '@filmes/finder/converted-file'
+import type {
+  ConversionFailure,
+  ConvertedFile,
+} from '@filmes/finder/converted-file'
 import { neutralLink, readsLink } from '@filmes/finder/extension'
 import { filmFrom } from './converted-stream'
 import { loadDecoder } from './embedded-audio-convert'
@@ -208,14 +211,12 @@ async function* pieceSamples(
   track: string,
   at: number,
   signal: AbortSignal,
+  answer: ConversionFailure,
 ) {
   const boxes: BlobPart[] = []
-  try {
-    const patience = AbortSignal.any([signal, AbortSignal.timeout(PIECE_MS)])
-    for await (const box of filmFrom(file, track, at, patience)) boxes.push(box)
-  } catch {
-    // Cut short, as most pieces end: what came is whole.
-  }
+  const patience = AbortSignal.any([signal, AbortSignal.timeout(PIECE_MS)])
+  for await (const box of filmFrom(file, track, at, patience, answer))
+    boxes.push(box)
   // The header alone has no sound.
   if (signal.aborted || boxes.length < 2) return
   const input = new Input({
@@ -235,7 +236,7 @@ async function* pieceSamples(
  * ended (#2936). */
 async function readConverted(
   file: ConvertedFile,
-  { audio, from, seconds, signal }: Request,
+  { audio, from, seconds, signal, converted }: Request,
 ) {
   const track = file.audio[(audio.id ?? audio.position ?? 1) - 1]
   if (!track) return { unreadable: true } as const
@@ -247,7 +248,15 @@ async function readConverted(
   let reached = at
   try {
     for (let empty = 0; at < end && empty < EMPTY_PIECES;) {
-      for await (const sample of pieceSamples(file, track.track, at, signal)) {
+      if (converted?.failures?.restricted(file.download)) break
+      const answer: ConversionFailure = { stage: 'first_byte', answer: 'empty' }
+      for await (const sample of pieceSamples(
+        file,
+        track.track,
+        at,
+        signal,
+        answer,
+      )) {
         const start = at + sample.timestamp
         // A piece starts at a whole second, a little before the last ended:
         // heard twice, it would move every span after it.
@@ -259,6 +268,13 @@ async function readConverted(
         listener.hear(sample, start)
       }
       if (signal.aborted) throw new Error('Speech reading cancelled')
+      if (answer.answer !== 'empty') {
+        converted?.trouble?.('speech', answer)
+        if (answer.answer === 'refused') {
+          converted?.failures?.piece(file, track.track, at).fail(answer)
+          break
+        }
+      }
       const next = Math.floor(reached)
       if (next > at) {
         empty = 0
@@ -279,6 +295,8 @@ async function readConverted(
 export const readSpeech: SpeechReader = async (request) => {
   const { url, audio, signal, converted } = request
   if (!converted) return readFile(request)
+  if (converted.failures?.restricted(converted.download))
+    return { unreadable: true }
   if (readsLink(url)) {
     const position = audio.id ?? audio.position
     const read = await readFile({

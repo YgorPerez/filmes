@@ -327,7 +327,7 @@ function StillLoading({ schedules }: { schedules: CinemaSchedule[] }) {
     ))
 }
 
-function Coverage({
+export function Coverage({
   schedules,
   days,
 }: {
@@ -604,7 +604,8 @@ type FilmProps = Pick<FilmTimesProps, 'items' | 'blocks' | 'missing'> & {
 function resultMessage(item: Showtime, stale: boolean, excluded: boolean) {
   if (stale) return 'Consulta expirada. Verifique novamente.'
   if (!item.seatMap) return 'Não foi possível verificar os assentos.'
-  if (excluded) return 'Sem bloco de assentos para o grupo.'
+  if (excluded)
+    return 'Mapa verificado. Não há lugares juntos que atendam aos filtros.'
   return 'Mapa inconclusivo. Confira na venda oficial.'
 }
 
@@ -822,13 +823,16 @@ function ComparisonPanel({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Button aria-disabled={!!pending} onClick={comparing ? cancel : compare}>
+      <Button
+        aria-disabled={!comparing && !!pending}
+        onClick={comparing ? cancel : compare}
+      >
         {comparing ? 'Cancelar busca' : 'Encontrar lugares juntos'}
       </Button>
       {progress && (
         <>
           <p role="status" className="text-caption">
-            {progress.cancelled ? 'Busca cancelada · ' : ''}
+            {progress.status === 'cancelled' ? 'Busca cancelada · ' : ''}
             {progress.done} de {progress.total} horários · Validade de até 30
             segundos
           </p>

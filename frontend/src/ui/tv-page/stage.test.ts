@@ -240,6 +240,53 @@ test('a title plays as whoever sent it, from where she stopped, with no question
   })
 })
 
+test('a slow direct open changes only a later resume on this receiver (#4929)', async () => {
+  const slow = 'a'.repeat(64)
+  const fast = 'b'.repeat(64)
+  const observed = { [slow]: { slowDirect: true } }
+  let position = 120_000
+  const set = await playing({
+    opens(url) {
+      vi.setSystemTime(Date.now() + (url === 'slow' ? 9500 : 300))
+      return undefined
+    },
+    site: {
+      posicao: () => ok({ position, revisions: [1] }),
+      resolver: (body) =>
+        body.observed || body.from
+          ? ok({ url: 'fast', fileId: fast, next: body.from ? 2 : 1 })
+          : ok({ url: 'slow', fileId: slow, next: 1 }),
+    },
+  })
+  const { on, video, of, player, settle, hears, title } = set
+  expect(video.url).toBe('slow')
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(of('resolver').map((body) => body.observed)).toEqual([
+    undefined,
+    undefined,
+  ])
+  async function reopen(more: object = {}) {
+    on.key('back')
+    await settle()
+    await hears({ ...title, ...more })
+    return of('resolver').at(-1)?.observed
+  }
+  expect(await reopen()).toEqual(observed)
+  expect(video.url).toBe('fast')
+  expect(
+    of('desfecho')
+      .filter((body) => body.played)
+      .map((body) => body.firstFrame),
+  ).toEqual([9500, 300, 300])
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(await reopen()).toBeUndefined()
+  position = 0
+  expect(await reopen()).toBeUndefined()
+  position = 120_000
+  expect(await reopen(episode)).toBeUndefined()
+})
+
 test('Ver na TV starts where the phone stopped, not where the server knows', async () => {
   const { video } = await playing({}, { position: 700_000 })
   expect(video.position).toBe(700_000)
@@ -1214,4 +1261,36 @@ test('an overdue play cannot dismiss the next episode countdown', async () => {
   await settle()
   expect(on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
   expect(saves().filter((sample) => sample.completed)).toHaveLength(1)
+})
+
+test('the TV browser resumes past an unsupported file without opening it or converting it', async () => {
+  const opened: string[] = []
+  const { video, player, settle, of } = await playing({
+    opens: (url) => {
+      opened.push(url)
+      return undefined
+    },
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: 'file-' + (Number(from) + 1),
+          next: Number(from) + 1,
+          download: 'fixture',
+          sourceDetails: [
+            { next: 1 },
+            { next: 2, unplayable: true },
+            { next: 3 },
+          ],
+        }),
+    },
+  })
+  expect(of('resolver')[0]).toMatchObject({
+    capabilities: { skipUnplayable: true, convertLinks: true },
+  })
+  video.position = 400_000
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-3', position: 400_000 })
+  expect(of('conversao')).toEqual([])
+  expect(opened).toEqual(['file-1', 'file-3'])
 })

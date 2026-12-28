@@ -10,12 +10,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const plain: Partial<SourceDetail> = {
+const plain = {
   resolution: 1080,
   codec: 'H.264',
   release: 'Filme.2020.1080p.WEB.H264.AAC2.0',
   channels: '2.0',
-}
+} satisfies Partial<SourceDetail>
 const verdict = (more: Partial<SourceDetail>, packed = false) =>
   castPlays(
     { converts: { never: false, packed, original: [] } },
@@ -193,3 +193,64 @@ test('after a converted file that gave nothing the next one has less time, until
   await sources.next()
   expect(waits()).toBeUndefined()
 })
+
+test('automatic recovery skips a new link to the same failed conversion and an incompatible file', async () => {
+  const first = { ...plain, fileId: 'a', codec: 'HEVC', download: 'first' }
+  expect(
+    await opens([
+      first,
+      { ...plain, fileId: 'a', download: 'alias' },
+      { ...plain, fileId: 'b', unplayable: true },
+      { ...plain, fileId: 'c' },
+    ]),
+  ).toMatchObject({
+    played: ['converted file-1', 'file-4'],
+    asked: ['first'],
+  })
+})
+
+test.each([451, 503])(
+  'a manual alias respects a conversion refusal but can retry a transient failure (%i)',
+  async (status) => {
+    const alias = { ...plain, next: 2, fileId: 'a' }
+    const sources = titleSources(
+      async (action, body) => {
+        if (action === 'conversao') return { status, body: {} }
+        const { manual, from, failedFiles } = body as {
+          manual?: boolean
+          from: number
+          failedFiles?: string[]
+        }
+        if (manual)
+          return {
+            status: 200,
+            body: {
+              url: 'alias',
+              fileId: 'a',
+              next: 2,
+              sourceDetails: [alias],
+            },
+          }
+        if (from !== 0) return { status: 404, body: { error: 'no_source' } }
+        return {
+          status: 200,
+          body: {
+            url: 'first',
+            fileId: failedFiles && 'a',
+            next: 1,
+            download: 'converted',
+            sourceDetails: [{ ...plain, next: 1, codec: 'HEVC' }, alias],
+          },
+        }
+      },
+      { audio: 'en', fallback: 'pt', capabilities: CAST_CAPABILITIES },
+      undefined,
+      castPlays,
+    )
+    expect(await sources.next()).toMatchObject({ error: 'conversion' })
+    const picked = await sources.pick(alias, undefined, new AbortController())
+    expect(typeof picked === 'object' ? picked.url : picked).toBe(
+      status === 451 ? 'file_restricted' : 'alias',
+    )
+  },
+)

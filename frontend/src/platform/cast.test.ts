@@ -8,7 +8,9 @@ vi.hoisted(() => {
 })
 
 import {
+  acceptPlaybackTerms,
   householdTvs,
+  PLAYBACK_TERMS,
   provenTvKinds,
   setHouseholdPlayback,
 } from '@filmes/engine'
@@ -122,6 +124,49 @@ test('a code becomes, once, a grant in a cookie that no script sees', async () =
   const other = browser()
   expect((await receives(other, 'receber', { code: given })).status).toBe(401)
   expect(other.jar.size).toBe(0)
+})
+
+test('a film grant can include the same read-only place as the receiver', async () => {
+  const it = await casting(useFixture())
+  const { browser, code, receives, place } = it
+  const tv = browser()
+  const pending = await receives(tv, 'receber', {
+    code: await code(),
+    film: FILM,
+  })
+  expect(await pending.json()).not.toHaveProperty('place')
+  await it.fixture.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'vera',
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    { owner: 'vera', account: it.accounts['vera']! },
+  )
+  const traded = await receives(tv, 'receber', {
+    code: await code(),
+    film: FILM,
+    position: 120_000,
+    revisions: [0],
+    person: 'bruno',
+  })
+  const read: unknown = await (
+    await receives(tv, 'posicao', place('vera'))
+  ).json()
+  expect(read).toMatchObject({
+    position: 0,
+    revisions: [0],
+  })
+  expect(await traded.json()).toMatchObject({
+    place: { status: 200, body: read },
+  })
+  const wrong = await receives(browser(), 'receber', {
+    code: await code(),
+    film: 'tt9000101',
+  })
+  expect(await wrong.json()).not.toHaveProperty('place')
 })
 
 test('it keeps the place of whoever sent it', async () => {
