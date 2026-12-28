@@ -69,7 +69,10 @@ const entryButton = (canvasElement: HTMLElement, name: RegExp) =>
 export const Entry: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(
-      await entryButton(canvasElement, /^O Farol de Areia \(2012\), 19 nov/),
+      await entryButton(
+        canvasElement,
+        /^O Farol de Areia \(2012\), Suna no Tōdai, 19 nov/,
+      ),
     )
     const sheet = within(await screen.findByRole('dialog'))
     await expect(await sheet.findByText('no Finder')).toBeVisible()

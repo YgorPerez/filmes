@@ -41,6 +41,11 @@ class PhoneVideo(
         addView(next, 0, LayoutParams(-1, -1))
     }
 
+    /** The view [next], already on this stage, is the title's now. The one before it stays until who took it away removes it. */
+    fun turnTo(next: androidx.media3.ui.PlayerView) {
+        view = next
+    }
+
     fun clear() {
         view?.let { removeView(it) }
         view = null

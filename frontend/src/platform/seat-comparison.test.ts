@@ -20,7 +20,7 @@ test('only two checks at once, up to four distinct showtimes, with partial resul
       },
     )
     expect(calls).toEqual(['a', 'b'])
-    await vi.advanceTimersByTimeAsync(18000)
+    await vi.advanceTimersByTimeAsync(48_000)
     expect(await batch).toEqual([null, map, null, null])
     expect(calls).toEqual(['a', 'b', 'c', 'd'])
   } finally {

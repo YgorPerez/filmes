@@ -428,7 +428,7 @@ test.each(['rebuild', 'migration'])(
         ALTER TABLE filmes DROP COLUMN titulo_romaji;
         DELETE FROM titulos_busca WHERE chave = 'the sand lighthouse';
         INSERT INTO titulos_busca_fts (titulos_busca_fts) VALUES ('rebuild');
-        PRAGMA user_version = 69262597;
+        PRAGMA user_version = 153115146;
       `)
       }
       const destination = database + '.migrated'

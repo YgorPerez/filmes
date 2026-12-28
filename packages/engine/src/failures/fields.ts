@@ -173,6 +173,8 @@ const step = shape({
   reason: code,
   format: code,
   origin: code,
+  /** The Via of the file a `pick` step left; `link` for one that has none. */
+  route: oneOf(['debrid', 'torrent', 'link']),
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language,
   /** In seconds. */
@@ -217,7 +219,7 @@ const CRASHES =
  * PlaybackRecovery.kt): what the resolver or the network answered, and what
  * the player saw. */
 const PLAYBACK =
-  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused|too_far)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
 
 /** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
 const MEDIA3 =
@@ -235,10 +237,6 @@ export const LOW_FPS = 'low_fps'
 
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
-  action: [
-    ERRORS,
-    /^(?:picker|file|anime_(?:json|json_syntax|gzip|xml|large|entities|empty))$/,
-  ],
   playback: [PLAYBACK, MEDIA3],
   page: [
     ERRORS,
@@ -247,6 +245,14 @@ const CODES: Readonly<Record<string, readonly RegExp[]>> = {
     // A video on the TV (#4521): YouTube's own number, or a cause of ours.
     /^video_(?:refused_\d{1,3}|no_web_view|web_view_gone|no_answer|failed)$/,
     new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
+  ],
+  action: [
+    ERRORS,
+    // Cinemas: the seat maps, the address search and the browser's own number
+    // for a place it did not find.
+    /^(?:cinema_seats_(?:network|failed)|photon_(?:\d{3}|timeout|network|response)|geolocation_\d)$/,
+    // A list file she picked to import.
+    /^(?:picker|file|anime_(?:json|json_syntax|gzip|xml|large|entities|empty))$/,
   ],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
@@ -290,6 +296,12 @@ const report = shape({
   /** Of a slow screen (#3167) or slow playback start (#4420), how long it took
    * to open or to give up, in milliseconds. */
   took: atMost(DAY_MS),
+  /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
+   * the server's answer took, how much of it was the server's own work, and how
+   * long the screen took after it. A client that does not know one says none. */
+  answer: atMost(DAY_MS),
+  server: atMost(DAY_MS),
+  after: atMost(DAY_MS),
   /** Of a screen whose UI dropped frames during active interaction
    * (`low_fps`, #4420): 1% low FPS, average FPS, worst frame time in ms, and
    * measured active window duration in ms. */
@@ -301,6 +313,17 @@ const report = shape({
   }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
+  /** Of a pick in Qualidade, Voz or Fonte that found no source (`no_source`),
+   * which ending it had (#4866): the file found is the film's own, its quality
+   * does not take the film's place, the source left the list, the files in the
+   * language ran out, or nothing that opens was found. */
+  ending: oneOf([
+    'same_file',
+    'not_better',
+    'left_list',
+    'no_language',
+    'nothing_found',
+  ]),
   /** How long it waited on the device before it left, in milliseconds. */
   waited: atMost(31 * DAY_MS),
   /** How many times it failed before it left. */

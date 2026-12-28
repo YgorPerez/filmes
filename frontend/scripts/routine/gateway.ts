@@ -43,6 +43,9 @@ export type GatewayOptions = {
   hosts: readonly string[]
   /** The model's API; a test puts its own here. */
   api?: string
+  /** Told the status of each answer of the model, which the sandbox cannot
+   * make up. */
+  heard?: (status: number) => unknown
 }
 
 export async function openGateway({
@@ -50,6 +53,7 @@ export async function openGateway({
   login,
   hosts,
   api = 'https://api.anthropic.com',
+  heard,
 }: GatewayOptions): Promise<Server> {
   const upstream = new URL(api)
   const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest
@@ -77,7 +81,9 @@ export async function openGateway({
         },
       },
       (answer) => {
-        response.writeHead(answer.statusCode ?? 502, answer.headers)
+        const status = answer.statusCode ?? 502
+        heard?.(status)
+        response.writeHead(status, answer.headers)
         answer.pipe(response)
       },
     )

@@ -234,6 +234,14 @@ export function publicSummary({
     ...line('Source', [file.provider, file.route]),
     ...line('Audio in the file', file.audio ?? []),
     ...line('Subtitles in the file', file.subtitles ?? []),
+    ...line('End of the pick', [report.ending]),
+    ...line('Took', [report.took !== undefined && `${report.took} ms`]),
+    ...line(
+      'By its slowest read',
+      (['answer', 'server', 'after'] as const).map(
+        (part) => report[part] !== undefined && `${part}=${report[part]} ms`,
+      ),
+    ),
     ...line('Position', [
       report.position !== undefined && `${report.position} s`,
     ]),

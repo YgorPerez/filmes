@@ -9,6 +9,7 @@ import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, within } from 'storybook/test'
 import { SAGAS_OF_FAROL } from '../../../../packages/finder/story-sagas'
+import { Cinemas } from '../cinemas'
 import { FilmScreen } from '../film-screen'
 import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
@@ -106,9 +107,75 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
       },
     },
   },
-  decorators: [withReleases(FILM_PAGE.id)],
+  decorators: [withReleases(FILM_PAGE.id), withSimilar(FILM_PAGE)],
+  render: (args) => {
+    const cinema = {
+      id: 'mooca' as const,
+      name: 'Cinemark Mooca Plaza',
+      url: 'https://example.org/mooca',
+    }
+    const days = Array.from({ length: 11 }, (_, i) => '2026-11-' + (20 + i))
+    const title = 'O Farol de Areia'
+    if (args.visitor) return <FilmScreen {...args} cinema="sign-in" />
+    return (
+      <FilmScreen
+        {...args}
+        cinema={
+          <Cinemas
+            owner="bruno"
+            today="2026-11-20"
+            filmTitles={[title]}
+            schedules={[
+              {
+                cinema,
+                days,
+                failedDays: [],
+                unavailable: false,
+                showtimes: days.flatMap((day) =>
+                  ['13:10', '15:30', '20:15'].map((time) => ({
+                    id: day + time,
+                    canCheckSeats: true,
+                    title,
+                    originalTitle: null,
+                    cinema,
+                    day,
+                    time,
+                    room: 'Sala 4',
+                    features: ['Dublado', '3D', 'XD'],
+                    price: 39.9,
+                    checkout: 'https://example.org/1',
+                    preSale: true,
+                  })),
+                ),
+              },
+            ]}
+          />
+        }
+      />
+    )
+  },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
+    const link = canvas.getByRole('tab', { name: 'No cinema' })
+    await expect(link).toHaveAttribute('href', '#no-cinema')
+    await expect(
+      canvas.getByRole('tab', { name: 'Parecidos' }).getBoundingClientRect()
+        .right,
+    ).toBeLessThanOrEqual(window.innerWidth)
+    const box = link.getBoundingClientRect()
+    await expect(box.height).toBeGreaterThanOrEqual(44)
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    await userEvent.click(canvas.getByRole('tab', { name: 'Sobre' }))
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(link).toHaveFocus()
+    const panel = within(canvas.getByRole('tabpanel', { name: 'No cinema' }))
+    await expect(panel.queryByRole('searchbox')).toBeNull()
+    await expect(
+      panel.getAllByRole('link', {
+        name: /13:10|Entrar para ver horários/,
+      })[0]!,
+    ).toBeVisible()
+    await userEvent.keyboard('{ArrowLeft}')
     const section = canvas.getByRole('region', { name: RELEASES.title })
     section.scrollIntoView()
     await userEvent.click(
@@ -125,6 +192,39 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
     )
     await userEvent.click(sheet.getByRole('button', { name: /^França/ }))
     await expect(sheet.getByText('20 abr 2012: Pré-estreia · TP')).toBeVisible()
+  },
+}
+
+export const NoCinema: StoryObj<typeof FilmScreen> = {
+  ...Estreias,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'No cinema' }))
+    const panel = within(canvas.getByRole('tabpanel', { name: 'No cinema' }))
+    const today = panel.getByRole('button', { name: /Hoje/ })
+    const tomorrow = panel.getByRole('button', { name: /Amanhã/ })
+    await expect(today).toHaveAttribute('aria-pressed', 'true')
+    await expect(tomorrow).toHaveAttribute('aria-pressed', 'false')
+    await expect(
+      panel.getAllByRole('button', { name: /Verificar assentos/ }),
+    ).toHaveLength(3)
+    await userEvent.click(tomorrow)
+    await expect(
+      panel.getAllByRole('button', { name: /Verificar assentos/ }),
+    ).toHaveLength(6)
+    await userEvent.click(tomorrow)
+  },
+}
+
+export const EstreiasVisitante: StoryObj<typeof FilmScreen> = {
+  ...Estreias,
+  decorators: [
+    withReleases(FILM_PAGE.id),
+    withSimilar({ ...FILM_PAGE, viewer: null }),
+  ],
+  args: {
+    ...Estreias.args,
+    page: { ...FILM_PAGE, viewer: null },
+    visitor: true,
   },
 }
 
@@ -242,7 +342,8 @@ export const OrdemVisitante: StoryObj<typeof FilmScreen> = {
     visitor: true,
   },
   decorators: everythingRead,
-  play: async ({ canvasElement }) => {
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.queryByRole('tab', { name: 'No cinema' })).toBeNull()
     await inOrder(canvasElement, [
       'sinopse',
       'onde-assistir',

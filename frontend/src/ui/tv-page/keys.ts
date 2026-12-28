@@ -91,7 +91,9 @@ export function followKeys(video: HTMLElement) {
     if (key && taker?.key(key)) event.preventDefault()
   })
   // The pointer some TVs have: on the picture, it is as OK.
-  video.addEventListener('click', () => taker?.key('ok'))
+  video.onclick = () => {
+    taker?.key('ok')
+  }
   const keep = () => taker?.keep()
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) keep()

@@ -178,7 +178,7 @@ function Canvas({
           right: film.right,
         }
       }
-      className="pointer-events-none absolute inset-0"
+      className="pointer-events-none absolute inset-0 z-[1]"
     />
   )
 }

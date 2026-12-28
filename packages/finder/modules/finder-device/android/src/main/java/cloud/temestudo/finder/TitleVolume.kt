@@ -107,11 +107,11 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
     }
 }
 
-/** Tells [volume] what each sound the player opens is: decoded here, or passed on as it is in the file. */
-internal class RoutedSink(sink: AudioSink, private val volume: () -> TitleVolume?) : ForwardingAudioSink(sink) {
+/** Tells [routed] what each sound the player opens is: decoded here, or passed on as it is in the file. */
+internal class RoutedSink(sink: AudioSink, private val routed: (Format) -> Unit) : ForwardingAudioSink(sink) {
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
-        volume()?.heard(inputFormat)
+        routed(inputFormat)
     }
 }
 

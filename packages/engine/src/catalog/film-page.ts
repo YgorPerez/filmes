@@ -124,6 +124,7 @@ import {
   type PicturedReason,
   type Reason,
 } from '../evidence/reasons.ts'
+import { episodeAirDates } from './episode-names.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   catalogTitles,
@@ -1400,41 +1401,57 @@ const catalogPage = (
     )
   })
 
+/** The page of an anime with what its sources told since. */
+const withAnimeFacts = Effect.fnUntraced(function* (page: FilmPage) {
+  if (!page.anime) return page
+  const facts = yield* animeFacts(page.id)
+  const aniList = yield* aniListOf(page.id)
+  const scores = yield* animeScoresOf(page, aniList)
+  return {
+    ...page,
+    ...(facts && { animeFacts: facts }),
+    ...(aniList.length && { aniList }),
+    ...(scores.length ? { animeScores: scores } : {}),
+  }
+})
+
+/** The seasons with the day each episode airs. */
+const datedSeasons = Effect.fnUntraced(function* ({ id, seasons }: FilmPage) {
+  if (!seasons.length) return { seasons }
+  const dated = yield* episodeAirDates(
+    id,
+    seasons.map((s) => s.number),
+  )
+  return {
+    seasons: seasons.map((season) => ({
+      ...season,
+      episodes: season.episodes.map(dated),
+    })),
+  }
+})
+
 /** The page of a film, from the cache of results when the data did not
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedWithAiring(
-    'filmPage',
-    request,
-    {
-      perViewer: true,
-      scope: {
-        viewer: true,
-        social: true,
-        sessions: true,
-        people: request.attendees,
+  Effect.gen(function* () {
+    const page = yield* cachedWithAiring(
+      'filmPage',
+      request,
+      {
+        perViewer: true,
+        scope: {
+          viewer: true,
+          social: true,
+          sessions: true,
+          people: request.attendees,
+        },
       },
-    },
-    computeFilmPage(request),
-  ).pipe(
-    // The queue may have filled since this page went into the results cache.
-    Effect.filterOrElse(
-      (page) => !page.anime,
-      (page) =>
-        Effect.gen(function* () {
-          const facts = yield* animeFacts(page.id)
-          const aniList = yield* aniListOf(page.id)
-          const scores = yield* animeScoresOf(page, aniList)
-          return {
-            ...page,
-            ...(facts && { animeFacts: facts }),
-            ...(aniList.length && { aniList }),
-            ...(scores.length ? { animeScores: scores } : {}),
-          }
-        }),
-    ),
-  )
+      computeFilmPage(request),
+    )
+    // What the background reads keep may be newer than this page.
+    return { ...(yield* withAnimeFacts(page)), ...(yield* datedSeasons(page)) }
+  })
 
 export const watchOrder = Effect.fnUntraced(function* (id: string) {
   const viewer = yield* Owner

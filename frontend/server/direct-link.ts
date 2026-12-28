@@ -14,7 +14,9 @@ function exposesKey(value: string, key?: string) {
 
 const fixtureClip = (value: string, url: URL) =>
   /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
-  /^http:\/\/localhost:\d+\/fixture(?:-96)?\.webm$/.test(value) &&
+  /^http:\/\/localhost:\d+\/fixture(?:-96|-wide-720|-wide-2160)?\.webm$/.test(
+    value,
+  ) &&
   url.origin === process.env.GOOGLE_STUB_ORIGIN
 
 /** The link of a file, when it is one to follow: HTTPS, and without the key of

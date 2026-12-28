@@ -50,6 +50,25 @@ test('the same slow screen adds up in one Falha with its route, and each report 
   expect(reports.map(({ report }) => report.took)).toEqual([9800, 4210])
 })
 
+test('a slow screen says where its time went, and only what the client knows', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const report = async (change: object) =>
+    (await f.ok(failureReport((await keep(f, change)).id), {}, admin))!.report
+  expect(
+    await report({ answer: 3900.4, server: 3100, after: 310 }),
+  ).toMatchObject({ took: 4210, answer: 3900, server: 3100, after: 310 })
+  const unknown = await report({
+    client: 'tv',
+    answer: 3900,
+    server: '3100',
+    after: -1,
+  })
+  expect(unknown.answer).toBe(3900)
+  expect(unknown).not.toHaveProperty('server')
+  expect(unknown).not.toHaveProperty('after')
+})
+
 test('a report of slowness says no address, and only a page is slow', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

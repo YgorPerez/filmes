@@ -52,10 +52,10 @@ class AudioLanguagePickTest {
     private val german = "d".repeat(64)
     private val english = "a".repeat(64)
 
-    private fun open(tv: Boolean): Viewing {
+    private fun open(tv: Boolean, preferred: String = "pt-BR"): Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val intent = Intent().putExtra("viewing", """{"film":"tt9050703","household":"home","attendees":["bruno"],
-            "playbackProfile":{"preferredAudioLanguage":"pt-BR","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "playbackProfile":{"preferredAudioLanguage":"$preferred","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
         return screens.open(Viewing::class.java, intent).get()
     }
@@ -136,6 +136,39 @@ class AudioLanguagePickTest {
         val group = Tracks.Group(audio, false, IntArray(2) { C.FORMAT_HANDLED }, BooleanArray(2))
         PlayerEvents.listener.onTracksChanged(Tracks(listOf(group)))
         assertEquals(listOf(1), viewing.player().trackSelectionParameters.overrides[audio]?.trackIndices)
+    }
+
+    @Test fun tvOffersHerKnownVoicesInOrderAndKeepsTheFilmWhenTheOtherFileFails() {
+        val viewing = open(true, "de")
+        viewing.reply(source(1, english, "en"))
+        ready()
+        fun buttons() = viewing.screen().allViews.filterIsInstance<Button>()
+            .filter { it.isShown && it.contentDescription?.toString() in listOf("Alemão", "Inglês", "Outros") }.toList()
+        assertEquals(listOf("Alemão", "Inglês", "Outros"), buttons().map { it.contentDescription.toString() })
+        assertTrue(buttons()[1].isSelected)
+        press(buttons().first(), true)
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        assertTrue(viewing.told().contains("Mudando"))
+        viewing.reply(JSONObject().put("error", "no_source"))
+        assertEquals("Alemão não abriu. Continua em inglês.", viewing.told())
+        assertTrue(buttons()[1].isSelected)
+    }
+
+    @Test fun tvCanCancelFromTheCurrentPresetAndReachBothListsThroughOthers() {
+        val viewing = open(true, "de")
+        viewing.reply(source(1, english, "en"))
+        ready()
+        fun button(label: String) = viewing.screen().allViews.filterIsInstance<Button>()
+            .single { it.isShown && it.contentDescription == label }
+        press(button("Alemão"), true)
+        press(button("Inglês"), true)
+        assertFalse(viewing.told().contains("Mudando"))
+        press(button("Outros"), true)
+        val panel = viewing.screen().allViews.filterIsInstance<PlayerPanel>().single()
+        assertTrue(panel.isOpen)
+        val words = panel.allViews.filterIsInstance<android.widget.TextView>().map { it.text.toString() }.toList()
+        assertTrue(words.any { it.equals("Voz", ignoreCase = true) })
+        assertTrue(words.any { it.equals("Legenda", ignoreCase = true) })
     }
 
     @Test fun aPickWithNoFileInTheLanguageKeepsWhatPlays() {

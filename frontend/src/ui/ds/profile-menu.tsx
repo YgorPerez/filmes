@@ -10,7 +10,7 @@ import { WatcherFaces } from './watcher-face'
 // Her face in the bar, and the menu it opens (#3674, spec #3671): the faces of the Casa, a PIN typed right there, a
 // group, and the rows of the page around it. It is the wide screen's: on a phone the faces are Você's (#3685), and only
 // the Casa's "Quem vai assistir?" has it. This half is what every page carries: the faces and the PIN
-// (`profile-menu-panel.tsx`) and the popover load on the first press.
+// (`profile-menu-panel.tsx`) and the popover load as she reaches for it (#4693).
 
 const panel = onDemand(
   async () => (await import('./profile-menu-panel')).ProfileMenuPanel,
@@ -39,10 +39,7 @@ export function ProfileMenu(props: ProfileMenuProps) {
         </>
       }
       popupClassName="w-72 p-3"
-      instead={() => {
-        void panel.preload()
-        return false
-      }}
+      preload={panel.preload}
     >
       {(close) =>
         panel.draw(panel.isLoaded(), { ...props, close, focus: true }, null)

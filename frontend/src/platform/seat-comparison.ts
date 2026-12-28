@@ -1,4 +1,4 @@
-import { seatBatchSize } from '#/content/seat-checks'
+import { seatBatchSize, seatComparisonTimeout } from '#/content/seat-checks'
 
 export type Deadline = { signal: AbortSignal; expired: () => boolean }
 
@@ -13,15 +13,14 @@ export async function compareSeatMaps<T>(
   const queue = selected.entries()
   const { resolve, promise } = Promise.withResolvers<void>()
   const controller = new AbortController()
-  const timeout = 18_000
-  const end = Date.now() + timeout
+  const end = Date.now() + seatComparisonTimeout
   function expire() {
     if (controller.signal.aborted) return
     console.warn('Cinema comparison timed out')
     controller.abort()
     resolve()
   }
-  const timer = setTimeout(expire, timeout)
+  const timer = setTimeout(expire, seatComparisonTimeout)
   const deadline = {
     signal: controller.signal,
     expired() {

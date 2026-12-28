@@ -34,10 +34,12 @@ let files: File[]
 /** The files the server does not open. */
 let refused: Set<string>
 let asked: Body[]
+let preparing: string | undefined
+let restricted: string | undefined
 /** What the resolver waits for. */
 let held: Promise<void> | undefined
 /** The Relatórios de falha that left. */
-let reported: { code: string; file?: { id?: string } }[]
+let reported: { code: string; ending?: string; file?: { id?: string } }[]
 let stopReports: () => void
 
 /** What each report says went wrong, and of which file. */
@@ -60,6 +62,24 @@ function wanted(body: Body) {
   )
 }
 
+async function resolveFile(body: Body) {
+  if (!body.list) asked.push(body)
+  await held
+  const found = wanted(body)
+  if (found && found.fileId === restricted)
+    return Response.json({ error: 'file_restricted' }, { status: 451 })
+  if (found && found.fileId === preparing)
+    return Response.json({ error: 'preparing' }, { status: 409 })
+  if (!found || refused.has(found.fileId))
+    return Response.json({ error: 'no_source' }, { status: 404 })
+  return Response.json({
+    ...found,
+    url: 'https://link.example/' + found.fileId[0],
+    sources: files.map((f) => f.next),
+    sourceDetails: files,
+  })
+}
+
 beforeEach(() => {
   localStorage.clear()
   files = [
@@ -71,6 +91,8 @@ beforeEach(() => {
     file(6, 'f', 480),
   ]
   refused = new Set()
+  restricted = undefined
+  preparing = undefined
   asked = []
   held = undefined
   reported = []
@@ -88,17 +110,7 @@ beforeEach(() => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
     const body = JSON.parse(init!.body as string) as Body
-    if (!body.list) asked.push(body)
-    await held
-    const found = wanted(body)
-    if (!found || refused.has(found.fileId))
-      return Response.json({ error: 'no_source' }, { status: 404 })
-    return Response.json({
-      ...found,
-      url: 'https://link.example/' + found.fileId[0],
-      sources: files.map((f) => f.next),
-      sourceDetails: files,
-    })
+    return resolveFile(body)
   })
 })
 afterEach(() => {
@@ -191,6 +203,46 @@ it('says the quality at once, and the film goes on until the new file has a pict
   expect(play).toHaveBeenCalled()
 })
 
+it('skips a blocked voice and refuses a stale tap on its alias', async () => {
+  files.push(file(7, 'e', 720, ['de']), file(8, 'g', 720, ['de']))
+  const { source, beside, opens, file: current } = await playing(true)
+  restricted = id('e')
+  await source(5, 'de')
+  expect(beside()).toBe('g')
+  await opens()
+  await source(7)
+  expect(asked.map((body) => body.expectedFile)).toEqual([id('e'), id('g')])
+  expect(current()).toBe('g')
+})
+
+it('a source cannot switch to another file under the same number', async () => {
+  const { source, file: current, beside } = await playing(true)
+  files = [files[0], file(2, 'x', 1080)]
+  await source(2)
+  expect(asked[0].expectedFile).toBe(id('b'))
+  expect(beside()).toBeUndefined()
+  expect(current()).toBe('a')
+})
+
+it('checks the decoded quality before switching to a labelled copy', async () => {
+  const { player, quality, file, beside } = await playing(true)
+  await quality(1080)
+  const picture = async (width: number, height: number) => {
+    const video = element()
+    Object.defineProperties(video, {
+      videoWidth: { value: width },
+      videoHeight: { value: height },
+    })
+    await act(async () => player().replacement!.check(video))
+  }
+  await picture(1280, 720)
+  expect(file()).toBe('a')
+  expect(beside()).toBe('c')
+  await picture(1920, 800)
+  expect(file()).toBe('c')
+  expect(kept()).toBe(1080)
+})
+
 it('a film she paused stays paused in the new file', async () => {
   const { player, quality, opens } = await playing(true)
   await quality(1080)
@@ -222,6 +274,51 @@ it('tries every file of the quality, and leaves the film alone when none opens',
   // The panel ticks what plays, and what failed is not the title's choice.
   expect(player().pickedQuality).toBeUndefined()
   expect(kept()).toBeUndefined()
+})
+
+/** How each pick that found no source ended, as its report says. */
+async function endings() {
+  await codes()
+  return reported
+    .filter(({ code }) => code === 'no_source')
+    .map(({ ending }) => ending)
+}
+
+it('a quality whose only file is the one in play says it was the same file', async () => {
+  const { quality } = await playing()
+  files = [files[0]]
+  await quality(1080)
+  expect(await endings()).toEqual(['same_file'])
+})
+
+it('a quality that finds only a worse file says it was not better', async () => {
+  const { quality } = await playing()
+  files = [file(6, 'f', 480)]
+  await quality(1080)
+  expect(await endings()).toEqual(['not_better'])
+})
+
+it('a source whose number is another file now says it left the list', async () => {
+  const { source } = await playing()
+  files = [files[0], file(2, 'x', 1080)]
+  await source(2)
+  // Two reports leave at once, and each may be sent again with the other.
+  expect([...new Set(await endings())]).toEqual(['left_list'])
+})
+
+it('a voice none of whose files opens says the language ran out', async () => {
+  const { source } = await playing()
+  refused = new Set([id('e')])
+  await source(5, 'de')
+  expect(await endings()).toEqual(['no_language'])
+})
+
+it('a quality or a source the server finds nothing of says so', async () => {
+  const { quality, source } = await playing()
+  refused = new Set(files.map((f) => f.fileId))
+  await quality(1080)
+  await source(2)
+  expect(await endings()).toEqual(['nothing_found', 'nothing_found'])
 })
 
 it('after two picks in a row, the one that fails gives back the quality of before the first', async () => {
@@ -440,6 +537,75 @@ it('a file the converter gave nothing of says why, though a later one opens', as
 /** The clock from here on, with what the page waits for in between. */
 const pass = (ms: number) =>
   act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+it('rechecks the preparing voice after the other copies fail', async () => {
+  files.push(file(7, 'g', 720, ['de']), file(8, 'h', 720, ['de']))
+  const { source, beside, opens, file: current } = await playing(true)
+  vi.useFakeTimers()
+  try {
+    restricted = id('e')
+    preparing = id('g')
+    refused.add(id('h'))
+    await source(5, 'de')
+    preparing = undefined
+    await pass(10_000)
+    expect(asked.map((body) => body.expectedFile)).toEqual([
+      id('e'),
+      id('g'),
+      id('h'),
+      id('g'),
+    ])
+    expect(beside()).toBe('g')
+    await opens()
+    expect(current()).toBe('g')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('rechecks a preparing quality without losing the paused film', async () => {
+  const { quality, file, beside, opens } = await playing(true)
+  vi.useFakeTimers()
+  try {
+    preparing = id('b')
+    await quality(1080)
+    expect(file()).toBe('a')
+    preparing = undefined
+    await pass(10_000)
+    expect(beside()).toBe('b')
+    await opens()
+    expect(file()).toBe('b')
+    expect(kept()).toBe(1080)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([true, false])(
+  'waits for the explicit file while paused unless cancelled (%s)',
+  async (cancel) => {
+    const { source, file, beside, opens, video } = await playing(true)
+    vi.useFakeTimers()
+    try {
+      preparing = id('b')
+      await source(2)
+      expect(file()).toBe('a')
+      if (cancel) await source(1)
+      preparing = undefined
+      await pass(10_000)
+      expect(asked.map((body) => body.expectedFile)).toEqual(
+        cancel ? [id('b')] : [id('b'), id('b')],
+      )
+      expect(beside()).toBe(cancel ? undefined : 'b')
+      if (!cancel) await opens()
+      expect(file()).toBe(cancel ? 'a' : 'b')
+      expect(video.currentTime).toBe(40)
+      expect(video.paused).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
 
 it.each(['the server never answers', 'no file shows its picture'])(
   'a pick ends in a minute when %s, and the film goes on',

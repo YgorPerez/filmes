@@ -395,6 +395,16 @@ test.each([403, 503])(
   },
 )
 
+test('the proxy preserves a legal restriction without forwarding the host body', async () => {
+  const { site, rd } = await casa(useFixture(), 'casa')
+  const { proxy } = await site()
+  await rd.readsOver()
+  rd.hooks.set('read', () => new Response('private', { status: 451 }))
+  const reply = await video(proxy!, HOME)
+  expect(reply.status).toBe(451)
+  expect(await reply.text()).toBe('')
+})
+
 test('any other failure of the link rests nothing', async () => {
   const { site, rd } = await casa(useFixture(), 'casa')
   const { proxy } = await site()

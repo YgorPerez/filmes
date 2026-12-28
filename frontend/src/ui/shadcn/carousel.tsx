@@ -1,11 +1,9 @@
-import type { Api, EmblaProps } from './embla'
+import type { Api } from './embla'
 import {
   createContext,
-  lazy,
-  Suspense,
+  createElement,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -35,14 +33,44 @@ import { inSheet } from './utils'
 const FINE_POINTER = '(pointer: fine)'
 const NARROW_FINE_POINTER = '(pointer: fine) and (max-width: 899.98px)'
 
-// Drag is an enhancement: when its chunk cannot load (offline, not cached
-// yet), the row goes back to the browser's own scroll instead of failing
-// the page.
-const Embla = lazy(() => import('./embla').catch(() => ({ default: NoDrag })))
+let engine: typeof import('./embla') | undefined
+const loadEngine = async () => (engine = await import('./embla'))
+const loadPlace = () => import('./row-place')
 
-function NoDrag({ onUnavailable }: EmblaProps) {
-  useEffect(() => onUnavailable(true), [onUnavailable])
-  return null
+/** Embla, once `wanted` and loaded. In a state of its own and not in a
+ * Suspense: React may hold what one reveals for 300 ms, and the row's first
+ * page waited for it (#4428). Drag is an enhancement: when its chunk cannot
+ * load (offline, not cached yet), the row goes back to the browser's own
+ * scroll instead of failing the page. */
+function useEngine(wanted: boolean, giveUp: (dragless: boolean) => void) {
+  const [loaded, setLoaded] = useState(() => engine)
+  useEffect(() => {
+    if (wanted && !loaded)
+      loadEngine()
+        .then(setLoaded)
+        // The browser already told why in its console.
+        .catch(() => {
+          giveUp(true)
+        })
+  }, [wanted, loaded, giveUp])
+  return wanted && loaded
+}
+
+/** Where a row stood at an entry of the browser's history: its page under
+ * Embla, else how far it had scrolled. A title opens another document, so the
+ * tab's storage keeps it: Back finds the row there, and a new visit starts
+ * over (#4428). */
+export type Place = { key: string; start: number }
+
+function placeOf(name: string): Place {
+  const key = `row ${(history.state as { __TSR_key?: string } | null)?.__TSR_key} ${name}`
+  let start = 0
+  try {
+    start = Number(sessionStorage.getItem(key))
+  } catch {
+    // The browser refuses storage: the row starts over.
+  }
+  return { key, start }
 }
 
 /** Whether the row can go back and forward. */
@@ -53,8 +81,8 @@ const NO_ENDS: Ends = { canPrev: false, canNext: false }
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
   on: boolean
-  /** The card the row opens at. */
-  start: number
+  api: Api | undefined
+  showCard: typeof showCard
   /** Null until the row is measured. */
   ends: Ends | null
   prev: () => void
@@ -63,7 +91,7 @@ type CarouselState = {
 
 const CarouselContext = createContext<CarouselState | null>(null)
 
-function useCarousel(): CarouselState {
+export function useCarousel(): CarouselState {
   const state = useContext(CarouselContext)
   if (!state) throw new Error('a carousel piece outside a Carousel')
   return state
@@ -127,60 +155,23 @@ function showFocused(api: Api, on: boolean, target: Element) {
     slot.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
     return
   }
-  const root = api.rootNode()
-  root.scrollLeft = 0
-  // The row's padding is the bleed past the column, which the page may clip.
-  const bleed = parseFloat(getComputedStyle(api.containerNode()).paddingLeft)
-  const view = root.getBoundingClientRect()
-  const card = slot.getBoundingClientRect()
-  const inView =
-    card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
-  if (inView) return
-  showCard(api, api.slideNodes().indexOf(slot as HTMLElement))
+  engine?.showSlot(api, slot)
 }
 
-/** Embla's row at the page that has the card. */
+/** Embla's row at the page that has the card. A stable function: a row's
+ * opening card depends on it. */
 function showCard(api: NonNullable<Api>, index: number) {
-  const page = api
-    .internalEngine()
-    .slideRegistry.findIndex((group) => group.includes(index))
-  if (page >= 0) api.scrollTo(page, true)
-}
-
-/** The row opens at the card `start`. Embla is there from the first render then: a row that took its
- * place as the pointer came would move under it. */
-function useStart(api: Api | undefined, on: boolean, start: number) {
-  useEffect(() => {
-    if (!api || !on || start === 0) return
-    api.rootNode().scrollLeft = 0
-    api.reInit()
-    showCard(api, start)
-  }, [api, on, start])
-}
-
-/** The same with the browser's own scroll, also until Embla is there. */
-function scrollToCard(viewport: HTMLElement, on: boolean, index: number) {
-  const slot = viewport.querySelectorAll('[data-slot="carousel-item"]')[index]
-  const list = viewport.firstElementChild
-  if (!slot || !list) return
-  const room = parseFloat(getComputedStyle(list).paddingLeft)
-  // The list scrolls for a finger, and the viewport for a mouse.
-  const scroller = on ? viewport : list
-  scroller.scrollLeft +=
-    slot.getBoundingClientRect().left -
-    viewport.getBoundingClientRect().left -
-    room
+  engine?.showCard(api, index)
 }
 
 type CarouselProps = {
+  /** The row's name on its page: Back finds it where she left it. */
+  name?: string
   /** Keep the catalog scrollable without loading the drag engine on entry. */
   deferDrag?: boolean
   /** The row wraps from 900px (the Galeria's links): Embla runs only for a
    * fine pointer below that. */
   wrapsWide?: boolean
-  /** The card the row opens at, not the first. Another row in its place, by
-   * the `key` of its `CarouselContent`, opens at its own. */
-  start?: number
   children: ReactNode
 }
 
@@ -201,18 +192,31 @@ function usePendingScroll(api: Api | undefined, on: boolean) {
 }
 
 export function Carousel({
+  name,
   deferDrag = false,
   wrapsWide = false,
-  start = 0,
   children,
 }: CarouselProps) {
   const [dragless, setDragless] = useState(false)
   const drags = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
   const on = drags === true && !dragless
   const [viewport, setViewport] = useState<HTMLElement | null>(null)
-  const [active, setActive] = useState(!deferDrag || start > 0)
+  // The entry it is drawn at: the next one is there before it leaves.
+  const [place] = useState(() =>
+    name && !import.meta.env.SSR ? placeOf(name) : undefined,
+  )
+  const [active, setActive] = useState(!deferDrag || !!place?.start)
+  const drag = useEngine(on && active, setDragless)
   const [api, setApi] = useState<Api>()
-  useStart(api, on, start)
+  useEffect(() => {
+    if (!viewport || !place || drags === null || (on && !api)) return
+    const gone = new AbortController()
+    loadPlace()
+      .then(({ followRow }) => followRow(viewport, api, place, gone.signal))
+      // Offline: the row moves, and Back starts it over.
+      .catch(() => {})
+    return () => gone.abort()
+  }, [viewport, api, place, drags, on])
   const queueNext = usePendingScroll(api, on)
   const measured = useEnds(api, on, viewport)
   const ends = on || drags === null ? measured : NO_ENDS
@@ -237,13 +241,14 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport: setViewport, on, start, ends, prev, next }}
+      value={{ viewport: setViewport, on, api, showCard, ends, prev, next }}
     >
-      {on && active && (
-        <Suspense fallback={null}>
-          <Embla viewport={viewport} ref={setApi} onUnavailable={setDragless} />
-        </Suspense>
-      )}
+      {drag &&
+        createElement(drag.default, {
+          viewport,
+          start: place?.start,
+          ref: setApi,
+        })}
       <div
         data-slot="carousel"
         onPointerEnter={activate}
@@ -319,17 +324,10 @@ export function CarouselContent({
   'aria-label'?: string
   'aria-labelledby'?: string
 }) {
-  const { viewport, on, start } = useCarousel()
-  const [box, setBox] = useState<HTMLElement | null>(null)
-  useLayoutEffect(() => {
-    if (box && start > 0) scrollToCard(box, on, start)
-  }, [box, on, start])
-  useLayoutEffect(() => {
-    if (on) viewport(box)
-  }, [box, on, viewport])
+  const { viewport } = useCarousel()
   return (
     <div
-      ref={setBox}
+      ref={viewport}
       data-slot="carousel-content"
       className={cx(
         'group-data-[carousel=on]/carousel:overflow-hidden',

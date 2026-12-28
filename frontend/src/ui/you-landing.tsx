@@ -1,4 +1,4 @@
-import { forgetLinks } from '@filmes/finder/forget-links'
+import { forgetFiles } from '@filmes/finder/forget-links'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   browserStorage,
@@ -368,7 +368,7 @@ function Logout() {
       method="post"
       action="/auth/logout"
       onSubmit={() => {
-        forgetLinks(browserStorage())
+        forgetFiles(browserStorage())
         client.clear()
       }}
     >

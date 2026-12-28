@@ -15,8 +15,10 @@ export const STAR_SCALE = {
   forYou: 'pra você',
 } as const
 
+/** By hand: the first `toLocaleString` of a page loads the numbers of pt-BR, 170 ms of a slow phone, and it came under
+ * the finger that opened a card's menu (#4693). */
 const decimal = (stars: number) =>
-  stars.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+  String(Math.round(stars * 10) / 10).replace('.', ',')
 
 const outOfFive = (stars: string) => `${stars} de 5 estrelas`
 

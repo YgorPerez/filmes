@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 private val PERSONAL_READS = setOf(
     "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
-    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "conversa", "sessoes", "sessao", "para-ver",
+    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "conversa", "sessoes", "sessao", "para-ver", "servicos",
 )
 
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and O que
@@ -19,8 +19,9 @@ private val PERSONAL_ACTS = setOf(
     "aparencia", "lista-copiar", "denunciar", "bloquear", "diario", "favoritos", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
 )
 
-/** What takes her own sign-in: never asked in a profile the Casa opened (#3680), and the site refuses it there. */
-private val SIGNED_ACTS = setOf("casa", "autorizar-perfil")
+/** What takes her own sign-in: never asked in a profile the Casa opened (#3680), and the site refuses it there. Among
+ * them what she does with a connected service (#4231). */
+private val SIGNED_ACTS = setOf("casa", "autorizar-perfil", "servico")
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
  * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas, the revision of a

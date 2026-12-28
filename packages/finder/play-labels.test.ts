@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { episodeAirDate } from './dates.ts'
 import {
   sourceLabel,
   sourceSummary,
@@ -13,6 +14,38 @@ import {
   switchNotice,
   type Switch,
 } from './play-labels.ts'
+
+void test('episode cards use the original day and the year relative to Hoje', () => {
+  const label = (airDate: string) =>
+    episodeAirDate({ airDate, today: '2026-12-31' })
+  assert.equal(label('2026-12-31'), 'Estreia hoje · 31 dez')
+  assert.equal(label('2027-01-01'), 'Estreia amanhã · 1 jan 2027')
+  assert.equal(label('2027-01-02'), 'Estreia em 2 jan 2027')
+  assert.equal(label('2026-12-25'), 'Estreou em 25 dez')
+  assert.equal(label('2025-12-25'), 'Estreou em 25 dez 2025')
+  const today = '2026-12-31'
+  assert.equal(episodeAirDate({ year: 2027, today }), 'Data a confirmar · 2027')
+  assert.equal(episodeAirDate({ today }), 'Data a confirmar')
+  // Nobody read the season's calendar: nothing says that the day is open.
+  assert.equal(episodeAirDate({ year: 2008 }), '2008')
+  assert.equal(episodeAirDate({}), undefined)
+})
+
+void test('the play action warns until the original air day in São Paulo', () => {
+  const item = { code: 'T1E1', airDate: '2026-11-21' }
+  assert.equal(
+    episodePlayLabel({ ...item, today: '2026-11-20' }),
+    'Reproduzir T1E1 · Pode ainda não estar disponível',
+  )
+  assert.equal(
+    episodePlayLabel({ ...item, today: '2026-11-21' }),
+    'Reproduzir T1E1',
+  )
+  assert.equal(
+    episodePlayLabel({ code: 'T1E1', year: 2027 }),
+    'Reproduzir T1E1',
+  )
+})
 
 // The examples the Android port reads too (PlayLabelsTest.kt): one wording
 // for both players (#2097).

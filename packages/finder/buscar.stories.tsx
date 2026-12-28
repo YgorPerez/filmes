@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Text } from 'react-native'
 import { label } from './access'
 import { CardMenu } from './card-menu'
@@ -5,7 +6,7 @@ import { withProgress } from './home'
 import { onScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { holdOk } from './story-press'
+import { find, holdOk, type Play } from './story-press'
 import { framed, framedLargeText, tv } from './story-rooms'
 import { FILM, SHELF, SHOW } from './story-titles'
 import { FILMS } from './story-films'
@@ -48,15 +49,45 @@ const FULL = [
   },
 ]
 
-function Buscar({ films = FOUND }: { films?: typeof FOUND }) {
+/** Three lines of posters. */
+const MANY = [
+  ...FULL,
+  ...FILMS.slice(1).map((film) => ({ ...film, id: film.id + '-1' })),
+  ...FILMS.map((film) => ({ ...film, id: film.id + '-2' })),
+]
+
+const themes = Promise.resolve([
+  { label: 'escritores', filters: { tag: 'writers' } },
+  { label: 'viagens', filters: { tag: 'travel' } },
+])
+const names = Promise.resolve([{ label: 'Fabi Luz', filters: { com: 'Q1' } }])
+
+function Buscar({
+  films = FOUND,
+  interactive = false,
+  selected,
+}: {
+  interactive?: boolean
+  films?: typeof FOUND
+  selected?: string
+}) {
+  const [query, setQuery] = useState(interactive ? '' : QUERY)
   return (
     // A page that scrolls on its own, as `framed` leaves the TV's Buscar.
     <ScreenFrame television tab="search" scrolls={false}>
-      <TitleSearch value={QUERY} change={press} submit={press}>
+      <TitleSearch
+        value={query}
+        change={interactive ? setQuery : press}
+        submit={press}
+      >
         {(field) => (
           <TvSearch
             field={field}
+            choose={interactive ? setQuery : press}
+            suggestions={interactive ? (query ? names : themes) : undefined}
             films={films}
+            selected={selected}
+            scope={searchScope(query)}
             open={press}
             menu={(film, result) => (
               <CardMenu
@@ -70,7 +101,9 @@ function Buscar({ films = FOUND }: { films?: typeof FOUND }) {
               </CardMenu>
             )}
           >
-            <Text className={label}>{searchScope(QUERY)}</Text>
+            {!films.length && (
+              <Text className={label}>Nenhum título encontrado.</Text>
+            )}
           </TvSearch>
         )}
       </TitleSearch>
@@ -103,43 +136,127 @@ export const TVMenuOver = {
 
 type Room = { canvasElement: HTMLElement }
 
-/** The keyboard whole on the screen, at the size it has, and the results in
- * the rest of it, with nothing of theirs cut (#3553). */
+const posters = (root: Element) => [
+  ...root.querySelectorAll<HTMLElement>('[data-testid^="search/"]'),
+]
+
+/** The keyboard whole on the screen, at the size it has, with no key's words
+ * cut (#3553), and the first line of posters beside it. */
 const fits = ({ canvasElement }: Room) => {
-  const keys = canvasElement.querySelectorAll('[data-testid^="keyboard/"]')
-  const results = canvasElement.querySelectorAll('[data-testid^="search/"]')
+  const keys = canvasElement.querySelectorAll(
+    '[data-testid^="keyboard/"]:not([data-testid*="/suggestion/"])',
+  )
+  const results = posters(canvasElement).slice(0, 4)
   if (!keys.length || !results.length) throw new Error('No keys or no results')
   onScreen([...keys, ...results])
-  for (const result of results) uncut(result)
   for (const key of keys) uncut(key.parentElement!)
 }
 
+export const TVSuggestions = {
+  ...tv,
+  render: () => <Buscar interactive />,
+  play: async ({ canvasElement, userEvent }: Room & Play) => {
+    const key = (letter: string) =>
+      canvasElement.querySelector<HTMLElement>(
+        '[data-testid="keyboard/' + letter + '"]',
+      )!
+    const button = '[data-testid^="keyboard/edge/suggestion/"]'
+    const theme = await find(button, 'Buscar escritores')
+    const bottom = key('edge/submit').getBoundingClientRect().bottom
+    if (theme.getBoundingClientRect().top < bottom)
+      throw new Error('Theme overlaps keys')
+    await userEvent.click(key('edge/F'))
+    await userEvent.click(key('A'))
+    const name = await find(button, 'Buscar Fabi Luz')
+    onScreen([name, await find(button, 'Buscar ' + FILM.title)])
+    if (key('edge/submit').getBoundingClientRect().bottom !== bottom)
+      throw new Error('Keys moved')
+    await userEvent.click(name)
+    await find('[dir="auto"]', 'Fabi Luz')
+  },
+}
+
+/** The line over the posters, with the focus on one of them. */
+async function lineOf(root: Element, index: number) {
+  posters(root)[index].focus()
+  for (let frame = 0; frame < 60; frame++) {
+    const line = root.querySelector('[data-testid="search-line"]')
+    if (line) return line
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No line over the posters')
+}
+
+/** Four posters a line, the second line whole on the screen too, and over
+ * them everything the focused one is (#3969). */
 export const TVFacts = {
   ...tv,
-  render: () => <Buscar films={FULL} />,
-  play: (room: Room) => {
+  render: () => <Buscar films={MANY} />,
+  play: async (room: Room) => {
     fits(room)
-    for (const film of FULL)
-      if (!room.canvasElement.textContent?.includes(film.secondTitle))
-        throw new Error('A second name is missing')
-    // On one line: the first fact and the last.
-    for (const result of room.canvasElement.querySelectorAll(
-      '[data-testid^="search/"]',
-    )) {
-      const at = (words: string) =>
-        [...result.querySelectorAll('[dir="auto"]')]
-          .find((piece) => piece.textContent.includes(words))!
-          .getBoundingClientRect().bottom
-      if (Math.abs(at('20') - at('IMDb')) > 2)
-        throw new Error('The facts take two lines')
-    }
+    const root = room.canvasElement
+    const all = posters(root)
+    onScreen(all.slice(0, 8))
+    const top = (piece: Element) => piece.getBoundingClientRect().top
+    if (all.findIndex((one) => top(one) > top(all[0])) !== 4)
+      throw new Error('Not four posters a line')
+    const before = top(all[0])
+    const line = await lineOf(root, 1)
+    const words = [
+      SHOW.title,
+      'The Quiet Village at the End of the World',
+      'Série',
+      String(SHOW.year),
+      'temporada',
+      'pra você',
+      'IMDb 9,5',
+    ]
+    for (const word of words)
+      if (!line.textContent.includes(word)) throw new Error('No ' + word)
+    // A short title is whole, whatever the second one takes.
+    const title = [...line.querySelectorAll('[dir="auto"]')].find(
+      (piece) => piece.textContent === SHOW.title,
+    )!
+    if (title.scrollWidth > title.clientWidth + 1)
+      throw new Error('The title is cut')
+    if (line.getBoundingClientRect().height > 26)
+      throw new Error('The line takes two')
+    onScreen([line])
+    if (top(posters(root)[0]) !== before) throw new Error('The posters moved')
   },
+}
+
+/** Coming back from a title, before the next arrow. */
+export const TVReturn = {
+  ...tv,
+  render: () => <Buscar selected={SHOW.id} />,
+  play: ({ canvasElement }: Room) => {
+    const line = canvasElement.querySelector('[data-testid="search-line"]')
+    if (
+      !line?.textContent.includes(SHOW.title) ||
+      !canvasElement.textContent.includes(QUERY)
+    )
+      throw new Error('The search or its selected title was lost')
+  },
+}
+
+/** A search with no title says so, beside the keys. */
+export const TVNothing = {
+  ...tv,
+  render: () => <Buscar films={[]} />,
 }
 
 /** The system's font at its largest. */
 export const TVLargeText = {
   ...tv,
   decorators: [framedLargeText],
-  render: () => <Buscar films={FULL.slice(0, 1)} />,
-  play: fits,
+  render: () => <Buscar films={FULL} />,
+  play: async (room: Room) => {
+    fits(room)
+    const [first] = posters(room.canvasElement)
+    const { top } = first.getBoundingClientRect()
+    onScreen([await lineOf(room.canvasElement, 1)])
+    if (first.getBoundingClientRect().top !== top)
+      throw new Error('The posters moved')
+  },
 }

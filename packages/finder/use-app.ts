@@ -24,6 +24,7 @@ import {
 import {
   approvalQr,
   device,
+  drafts,
   network,
   openPlayer,
   pendingLink,
@@ -67,6 +68,7 @@ import {
   showFromTv,
   showViewing,
   statedShelves,
+  stoppedOn,
   withShelf,
 } from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
@@ -126,6 +128,7 @@ import { type MenuRow } from './settings-screens'
 import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
 import { toWatchList } from './to-watch-list'
+import { openServices } from './services-page'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
@@ -530,12 +533,17 @@ export function useApp() {
       ),
     [knownTerms, setScreen, setHousehold, setSelected],
   )
+  const showStop = useEffectEvent((play: PhonePlayback) => {
+    setPlayback(play)
+    newerHome.stopped(play, screen.kind === 'shelf' ? screen : shelfShell)
+    setScreen((current) => stoppedOn(current, play))
+  })
   useEffect(() => {
     return visit.listen('FinderPlayback', (data: string) => {
       const result = JSON.parse(data) as
         | PhonePlayback
         | { findShow: string; person: string; title: string; code: string }
-      if (!('findShow' in result)) return setPlayback(result)
+      if (!('findShow' in result)) return showStop(result)
       void open(
         async () => {
           const fresh = await readHome()
@@ -563,7 +571,7 @@ export function useApp() {
         { shelves: true },
       )
     })
-  }, [open, openViewers, readHome, setPlayback])
+  }, [open, openViewers, readHome])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -752,20 +760,25 @@ export function useApp() {
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
     if (screen.kind !== 'pair') return
-    const watch = pairingWatch(screen, client.resume, (next) => {
-      if (!device.television && next.kind === 'profiles')
-        void open((current) => launchPhone(current, next, target), {
-          shelves: true,
-        })
-      else {
-        // A new code keeps the way back of the one that ran out.
-        const shown =
-          next.kind === 'pair'
-            ? { ...next, back: screen.back }
-            : lastHome.passed(next)
-        setScreen((current) => (current === screen ? shown : current))
-      }
-    })
+    const watch = pairingWatch(
+      screen,
+      client.resume,
+      (next) => {
+        if (!device.television && next.kind === 'profiles')
+          void open((current) => launchPhone(current, next, target), {
+            shelves: true,
+          })
+        else {
+          // A new code keeps the way back of the one that ran out.
+          const shown =
+            next.kind === 'pair'
+              ? { ...next, back: screen.back }
+              : lastHome.passed(next)
+          setScreen((current) => (current === screen ? shown : current))
+        }
+      },
+      device.keepAwake,
+    )
     // A QR she comes back to may have ended meanwhile (#3039).
     void watch.check()
     const timer = setInterval(() => void watch.check(), 5000)
@@ -978,7 +991,8 @@ export function useApp() {
       return void left.then(() =>
         openHousehold(household.from.menu, household.from),
       )
-    const back = menu?.back
+    const { focus, kept, back } = profileReturn(menu, section, visit)
+    if (back && back !== menu?.back) lastShelf.keep(back)
     if (
       back &&
       !back.pending &&
@@ -1003,7 +1017,6 @@ export function useApp() {
         )
       })
     }
-    const { focus, kept } = profileReturn(menu, section, visit)
     if (!personal || !back || !kept)
       return settings(back, personal ? focus : 'household')
     interrupt()
@@ -1141,7 +1154,9 @@ export function useApp() {
   /** Enters the Casa of the link (#3206): the app starts over, with nothing
    * kept of the one it left. */
   async function enterHousehold() {
+    const { step } = householdLink
     if (!(await householdLink.enter())) return
+    if (step?.step === 'invite' && step.leaves) drafts.forget()
     interrupt()
     void pages.reset().catch(() => undefined)
     if (!device.television) return accountChanged()
@@ -1295,6 +1310,8 @@ export function useApp() {
    * side: her pages close at once, and the film with them (`monitor` in
    * FinderStore.kt). A guest's Sessão is no page of the Casa. */
   const leftCasa = useEffectEvent(() => {
+    // Whoever has this device next finds no one's answers, whatever is open now.
+    drafts.forget()
     if (invitation.start !== null || !leavesWithCasa(screen.kind)) return
     householdLink.close()
     playbackTerms.decline()
@@ -1543,6 +1560,8 @@ export function useApp() {
         return tabActions(shell).friends()
       case 'search':
         return tabActions(shell)[device.television ? 'search' : 'explore']()
+      case 'services':
+        return openServices({ open }, shell)
       default:
         return tabActions(shell)[place.page]()
     }

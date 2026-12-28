@@ -1350,7 +1350,7 @@ function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
     episodes: (show, person) =>
-      engine.run(showEpisodes({ show, viewer: { person } })),
+      engine.run(showEpisodes({ show, viewer: { person }, airDates: true })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

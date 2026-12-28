@@ -153,6 +153,7 @@ test('the title page says the Ficha, the cast and the rating', async () => {
   const ficha = await read(FICHA_COMPLETA)
   // ClassInd 14 (tests/fixture/LEIAME.md).
   expect(ficha.about.ageRating).toBe('14 anos')
+  expect(ficha.about.brazilianRating).toBe('14')
   expect(ficha.about.ficha).toContainEqual({
     label: 'Direção',
     value: 'Irene Faria',
@@ -187,7 +188,9 @@ test('the title page says the Ficha, the cast and the rating', async () => {
     { code: 'pt' },
   ])
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
-  expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
+  const abroad = (await read('tt9000103')).about
+  expect(abroad.ageRating).toBe('10 (Alemanha)')
+  expect(abroad.brazilianRating).toBeUndefined()
 })
 
 test('the title page has its sagas, and the related films for an app from before them (#4535)', async () => {
@@ -1612,6 +1615,28 @@ test('Sobre names a partial score beside the series IMDb score on every client',
     ],
     more: [],
   })
+})
+
+test('a title a connected service brought has its page there, for her alone (#4231)', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  const page = await engine.run(
+    filmPage({ id: FICHA_COMPLETA, viewer: 'bruno' }),
+  )
+  if (page.exitCode !== 0) throw new Error('no page')
+  const { viewer } = page.output
+  const services = [
+    { name: 'Simkl', page: 'https://simkl.com/movies/702/cidade-de-papel' },
+  ]
+  const read = async (more: object) =>
+    (
+      await titlePageOf(
+        engine,
+        { ...page.output, ...more },
+        { friends: false, log: () => {} },
+      )
+    ).about.services
+  expect(await read({ viewer: { ...viewer, services } })).toEqual(services)
+  expect(await read({ viewer: undefined })).toBeUndefined()
 })
 
 test('the first three title links give Simkl the empty place when a preferred service is missing', async () => {

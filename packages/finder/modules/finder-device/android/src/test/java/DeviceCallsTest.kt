@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What waits for what, by the calls the screens make (#3479). */
@@ -120,6 +121,22 @@ class DeviceCallsTest {
             site.letGo(slow)
             assertEquals("{}", waiting.await().value)
         }
+    }
+
+    /** The title behind a locked face (#3971) goes out without her PIN, and the PIN does not wait for it. */
+    @Test fun thePinDoesNotWaitForTheTitleBehindTheFace() {
+        val phone = phone()
+        site.answers["desbloquear"] = 200 to JSONObject().put("unlock", proof).toString()
+        site.hold("perfil-fundo")
+        val waiting = phone.ask("perfil-fundo", """{"person":"bia"}""")
+        assertEquals("perfil-fundo", site.next())
+        assertEquals("Bearer $token", site.bearers["perfil-fundo"])
+        assertEquals("{}", phone.ask("desbloquear", """{"person":"bia","pin":"1234"}""").await().value)
+        assertEquals("desbloquear", site.next())
+        assertEquals("{}", phone.ask("prateleiras", """{"person":"bia"}""").await().value)
+        assertTrue(waiting.waiting)
+        site.letGo("perfil-fundo")
+        assertEquals("{}", waiting.await().value)
     }
 
     /** What is hers in an open profile, by the Casa (#3680): read beside other pages, and never with the PIN from
@@ -220,6 +237,22 @@ class DeviceCallsTest {
         assertFalse(signedIn(state))
         assertEquals("pair", after.await().refused)
         assertEquals(listOf(">historico", "<historico", ">revoke", "<revoke"), site.seen.toList())
+    }
+
+    /** The TV asks her to approve again only when that is what is wrong (#4231). */
+    @Test fun theTvTellsAnApprovalThatIsOverFromASiteThatDoesNotAnswer() {
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val tv = phone()
+        val step = { action: String -> tv.ask("administrar", """{"action":"$action","person":"ana"}""").await().refused }
+        site.answers["administrar"] = 403 to "{}"
+        for (action in listOf("servico-lista", "servico-codigo", "servico-espera")) assertEquals("refused", step(action))
+        assertEquals("offline", step("servicos"))
+        // The proof of her PIN ran out: the approval still stands.
+        site.answers["administrar"] = 423 to "{}"
+        for (action in listOf("servico-lista", "servico-codigo", "servico-espera")) assertEquals("locked", step(action))
+        assertEquals("offline", step("servicos"))
+        site.answers["administrar"] = 502 to ""
+        assertEquals("offline", step("servico-lista"))
     }
 
     @Test fun aPageOnItsWayWhenTheCasaRefusesThisPhoneShowsNothing() {

@@ -3,7 +3,7 @@
 // that her next tap on it shows the page at once and reads it again behind.
 
 import type { AccountPage } from './administration'
-import type { Menu, ProfilesHome } from './app-screens.ts'
+import type { Menu, ProfilesHome, ShelfScreen } from './app-screens.ts'
 import type { ProfileSection } from './profile-sections'
 import { inSettings } from './you-words.ts'
 
@@ -134,6 +134,22 @@ export function profileVisit(changed: (page: ProfilePage) => void) {
     namesChanged: () =>
       first?.titleNames?.main !== page?.titleNames?.main ||
       first?.titleNames?.second !== page?.titleNames?.second,
+    /** The player takes its preferences from the shelf, even when the menu
+     * reads the profiles again. Search can rebuild the group from its roster. */
+    shelf(back: ShelfScreen): ShelfScreen {
+      if (!page) return back
+      const { person, playback } = page
+      const update = (profile: ShelfScreen['chooser']) =>
+        profile.person === person
+          ? { ...profile, playbackProfile: playback }
+          : profile
+      return {
+        ...back,
+        chooser: update(back.chooser),
+        viewers: back.viewers.map(update),
+        profiles: back.profiles.map(update),
+      }
+    },
     /** The `home` she left, with what she changed. Undefined where the
      * profiles are to be read again: nobody has a PIN to lose, or she sent
      * another one for hers, and the one she had typed opens nothing now. */
@@ -164,5 +180,6 @@ export function profileReturn(
 ) {
   const focus = menu?.focus ?? section
   const label = inSettings(focus) ? 'Ajustes' : 'Você'
-  return { focus, label, kept: menu && visit?.home(menu.home) }
+  const back = menu?.back && visit ? visit.shelf(menu.back) : menu?.back
+  return { focus, label, back, kept: menu && visit?.home(menu.home) }
 }

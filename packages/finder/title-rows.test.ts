@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { Episode } from './client.ts'
 import {
   listParts,
+  seasonLines,
   seasonPlace,
   seasonRows,
   settledPart,
@@ -34,6 +35,41 @@ const openFrom = (
     chosen,
     {},
   )
+
+await test('only the final run has a heading, even across episode ranges', () => {
+  const chosen = season(405)
+  const details = new Map(
+    chosen.episodes.map((item) => [
+      item.episode,
+      {
+        ...item,
+        today: '2026-11-20',
+        airDate: item.number === 304 ? '2026-11-20' : '2026-11-21',
+      },
+    ]),
+  )
+  const headings = (first: number) =>
+    seasonRows(openFrom(chosen, first), { progress: false, details })
+      .filter((row) => row.kind === 'episode' && row.upcomingHeading)
+      .map((row) => row.key)
+  assert.deepEqual(headings(0), [])
+  assert.deepEqual(headings(300), ['e305'])
+  assert.deepEqual(headings(400), [])
+})
+
+await test('each Temporada has a line that says how many Episódios it has, and Episódios one of its own until they come', () => {
+  assert.deepEqual(
+    seasonLines([season(1), { ...season(1180), number: 2 }]).map(
+      ({ key, name, detail }) => [key, name, detail],
+    ),
+    [
+      [1, 'Temporada 1', '1 episódio'],
+      [2, 'Temporada 2', '1.180 episódios'],
+    ],
+  )
+  for (const none of [undefined, null, []])
+    assert.deepEqual(seasonLines(none), [{ key: 0, name: 'Episódios' }])
+})
 
 const viewer = { watched: ['e1', 'e2'], next: 'T1E3' }
 
@@ -92,7 +128,12 @@ await test('a season starts at the Episódio she stopped in, and a code she look
 
 await test('each Episódio carries what its card says, by the Episódio and not by its place', () => {
   const chosen = season(5)
-  const detailed = { ...chosen.episodes[2]!, synopsis: 'A ponte caiu.' }
+  const detailed = {
+    ...chosen.episodes[2]!,
+    synopsis: 'A ponte caiu.',
+    airDate: '2026-12-01',
+    today: '2026-11-20',
+  }
   const rows = (from: number) =>
     new Map(
       seasonRows(openFrom(chosen, from), {

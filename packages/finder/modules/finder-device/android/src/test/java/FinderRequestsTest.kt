@@ -528,10 +528,11 @@ class FinderRequestsTest {
             okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
                 .code(200).message("OK").body("{}".toResponseBody()).build()
         }.build(), store)
-        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "files", "exit")) {
+        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "files",
+            "servico-lista", "servico-codigo", "servico-espera", "exit")) {
             api.request("administrar", token, """{"action":"$action","person":"iara"}""")
         }
-        assertEquals(listOf("Bearer $token") + List(6) { "Bearer $token.$proof" } + "Bearer $token", headers)
+        assertEquals(listOf("Bearer $token") + List(9) { "Bearer $token.$proof" } + "Bearer $token", headers)
         store.signOut()
     }
 
@@ -1603,7 +1604,9 @@ class FinderRequestsTest {
         drain()
     }
 
+    /** The sources asked for. The question about the next one's day, at the count, asks for none. */
     private fun QueuedPlayer.resolutions() = paths.zip(bodies).filter { it.first.endsWith("resolver") }.map { it.second }
+        .filterNot { it.optBoolean("navigationOnly") }
 
     @Config(shadows = [SilentTitle::class])
     @Test fun localNextBeatsExpiryAndTheSendersNextOnce() = episodeTv(true) {

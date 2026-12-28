@@ -1,0 +1,93 @@
+// What a command of a flow did (#4443, #4446, #4449 and #4452, spec #4418),
+// from what the page had drawn at each frame. `e2e/flow-baselines.e2e.ts`
+// gives the samples and says what each command asks for;
+// `docs/research/2026-12-28-web-flow-baselines.md` says how to run it.
+
+/** At least 95% of the commands, within this. */
+const ANSWER_MS = 100
+
+/** What the page showed when a frame began: what the one before it drew. */
+export type FlowSample<Look> = Look & { readonly at: number }
+
+export interface FlowWanted<Look> {
+  /** The first sign on the screen that the command was heard. */
+  readonly taken: (now: Look) => boolean
+  /** The whole outcome is in place. */
+  readonly landed: (now: Look) => boolean
+  /** What must never show on the way: another title, a former profile. */
+  readonly never?: (now: Look) => boolean
+}
+
+/** When the page took the command given at `pressed` and when its outcome was
+ * there to stay; null for what never came. `unseen`: the last look with no
+ * sign of it. `gap`: the longest without a frame until the outcome.
+ * `already`: the sign was there before the command, which proves nothing. */
+export function flowAnswer<Look>(
+  samples: readonly FlowSample<Look>[],
+  pressed: number,
+  { taken, landed, never = () => false }: FlowWanted<Look>,
+) {
+  const before = samples.findLast(({ at }) => at <= pressed)
+  const after = samples.filter(({ at }) => at > pressed)
+  const time = (sample: FlowSample<Look> | undefined) =>
+    sample ? sample.at - pressed : null
+  const first = after.findIndex(taken)
+  const inPlace = time(after[after.findLastIndex((now) => !landed(now)) + 1])
+  const until = after.filter(
+    ({ at }) => at - pressed <= (inPlace ?? Number.POSITIVE_INFINITY),
+  )
+  return {
+    taken: time(after[first]),
+    unseen: time(first < 0 ? after.at(-1) : after[first - 1]) ?? 0,
+    landed: inPlace,
+    gap: Math.max(
+      0,
+      ...until.map(({ at }, i) => at - (until[i - 1]?.at ?? pressed)),
+    ),
+    strayed: after.filter(never).length,
+    already: before !== undefined && taken(before),
+  }
+}
+
+/** Whether the answer was drawn between two looks on either side of the goal:
+ * it counts as late, and may not be. */
+export const isAmbiguous = ({
+  taken,
+  unseen,
+}: {
+  readonly taken: number | null
+  readonly unseen: number
+}) => taken !== null && taken > ANSWER_MS && unseen < ANSWER_MS
+
+/** The looks `known` with those that came after them: the `news` of the page
+ * and the ones `told` one by one, which a page she left may have kept to
+ * itself. Each once, in order, and none from before the first. */
+export function joinLooks<Look>(
+  known: readonly FlowSample<Look>[],
+  news: readonly FlowSample<Look>[],
+  told: readonly FlowSample<Look>[],
+) {
+  const from = (known[0] ?? news[0])?.at ?? 0
+  const each = new Map(
+    [...known, ...news, ...told]
+      .filter(({ at }) => at >= from)
+      .map((one) => [one.at, one]),
+  )
+  return [...each.values()].sort((a, b) => a.at - b.at)
+}
+
+/** The stretches in which something moved, each from the last frame before
+ * it to the last one that changed. */
+export function movedOf(
+  samples: readonly FlowSample<{ readonly moving: string }>[],
+) {
+  const moved: [from: number, to: number][] = []
+  for (const [i, { at, moving }] of samples.entries()) {
+    const last = samples[i - 1]
+    if (!last || last.moving === moving) continue
+    const span = moved.at(-1)
+    if (span?.[1] === last.at) span[1] = at
+    else moved.push([last.at, at])
+  }
+  return moved
+}

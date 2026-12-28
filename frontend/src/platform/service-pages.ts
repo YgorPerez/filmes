@@ -15,6 +15,8 @@ import {
 import {
   isConnectable,
   type ConnectableService,
+  type ServiceError,
+  type ServiceNotice,
   type ServiceView,
 } from '@filmes/finder/service-connections'
 import {
@@ -52,7 +54,8 @@ import { Trakt, traktOptions } from './trakt'
 // The browser's side of the connected services (#4196): the one screen of all of them, `/servicos`, each one's login and
 // disconnect, the sync she asks for, her answer to a stopped deletion and the undo of what the Finder sent. The engine does the
 // work (`packages/engine/src/imports/service-sync.ts`) and says who may not connect: a child. A new service is a line here,
-// besides its provider and its words (`@filmes/finder/service-connections`).
+// besides its provider and its words (`@filmes/finder/service-connections`). The app does the same through these same steps
+// (`finder-services.ts`).
 
 type Env = ReturnType<typeof serverEnv>
 type Visitor = Owner & ServiceVisitor
@@ -83,10 +86,10 @@ const CONNECTIONS: Readonly<
   },
 }
 
-const connectionOf = (service: ServiceId, env: Env) =>
+export const connectionOf = (service: ServiceId, env: Env) =>
   isConnectable(service) ? CONNECTIONS[service](env) : null
 
-const summaryOf = async (
+export const summaryOf = async (
   person: string,
   service: ServiceId,
 ): Promise<ServiceSummary | null> => {
@@ -127,7 +130,7 @@ const SLOW_READ = 'timed out'
 function viewOf(
   service: ServiceId,
   connection: ConnectedService | null,
-  identity: Visitor,
+  identity: ServiceIdentity,
   summary: ServiceSummary | null,
 ): ServiceView {
   const connected = connection?.connected(identity) ?? false
@@ -176,6 +179,19 @@ export async function servicesPage(request: Request) {
   // With no login there is nobody to connect, and no such page.
   if (identity === undefined) return { status: 'off' } as const
   if (identity === null) return { status: 'login' } as const
+  return {
+    status: 'open',
+    name: identity.name,
+    ...(await servicesOf(identity)),
+  } as const
+}
+export type ServicesPageView = Exclude<
+  Awaited<ReturnType<typeof servicesPage>>,
+  { status: 'off' }
+>
+
+/** Every service that is on, as it is for her, and whether she is a child. */
+export async function servicesOf(identity: ServiceIdentity) {
   const env = serverEnv()
   const found = await Promise.all(
     SERVICE_IDS.map(async (service) => {
@@ -193,19 +209,13 @@ export async function servicesPage(request: Request) {
   const all = found.flat()
   const child = all.some((one) => one.child)
   return {
-    status: 'open',
-    name: identity.name,
     child,
     // What she had connected before, she may still take out.
     services: all.flatMap(({ view }) =>
       child && !view.connected && !view.remains ? [] : [view],
     ),
-  } as const
+  }
 }
-export type ServicesPageView = Exclude<
-  Awaited<ReturnType<typeof servicesPage>>,
-  { status: 'off' }
->
 
 /** What her own page of Importar needs of the services besides Trakt, which
  * has its own row there: the ones that are on, whether she connected each, and
@@ -236,7 +246,7 @@ export async function serviceLinks(
 }
 
 /** Syncs her services because she asked. */
-async function syncAsked(person: string) {
+export async function syncAsked(person: string) {
   const { busy } = await syncServicesOf({ person, asked: true })
   // Another one had started before what she asks for now.
   if (busy) syncServicesSoon([person], 'session')
@@ -245,7 +255,7 @@ async function syncAsked(person: string) {
 /** What is short is there when the page comes back; what is long goes on, and
  * the page says so. Null when it was the long one. */
 const PATIENCE_MS = 1500
-const withPatience = <A>(run: Promise<A>) =>
+export const withPatience = <A>(run: Promise<A>) =>
   Promise.race([
     run,
     new Promise<null>((resolve) => {
@@ -270,27 +280,36 @@ const ANSWERS: Readonly<Record<string, 'confirm' | 'keep'>> = {
   devolver: 'keep',
 }
 
+/** What a step did, as the screen says it; neither when the screen shows it by
+ * itself. */
+export type StepDone = { feito?: ServiceNotice; erro?: ServiceError }
+
 /** Her answer to the deletion that stopped the sync. */
-async function answerStop(person: string, service: ServiceId, form: FormData) {
-  const stop = textOf(form, 'parada')
-  const answer = ANSWERS[textOf(form, 'resposta') ?? '']
-  if (stop === null || !answer) return servicePath(service, { erro: 'falha' })
+export async function answerStop(
+  person: string,
+  service: ServiceId,
+  stop: string | null,
+  said: string | null,
+): Promise<StepDone> {
+  const answer = ANSWERS[said ?? '']
+  if (stop === null || !answer) return { erro: 'falha' }
   const outcome = await appEngine().run(
     answerServiceStop({ person, service, stop, answer }),
   )
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
-    return servicePath(service, {
+    return {
       erro: outcome.output.error.code === 'invalid_usage' ? 'mudou' : 'falha',
-    })
+    }
   }
   await withPatience(syncAsked(person))
-  return servicePath(service, {
-    feito: answer === 'confirm' ? 'confirmada' : 'mantida',
-  })
+  return { feito: answer === 'confirm' ? 'confirmada' : 'mantida' }
 }
 
-async function undoSends(person: string, service: ServiceId) {
+export async function undoSends(
+  person: string,
+  service: ServiceId,
+): Promise<StepDone> {
   const outcome = await withPatience(
     appEngine()
       .run(undoServiceSends({ person, service }))
@@ -299,56 +318,70 @@ async function undoSends(person: string, service: ServiceId) {
         return done
       }),
   )
-  if (outcome === null) return servicePath(service)
-  if (outcome.exitCode !== 0) return servicePath(service, { erro: 'falha' })
-  return servicePath(
-    service,
-    outcome.output.status === 'undone' ? { feito: 'desfeito' } : {},
-  )
+  if (outcome === null) return {}
+  if (outcome.exitCode !== 0) return { erro: 'falha' }
+  return outcome.output.status === 'undone' ? { feito: 'desfeito' } : {}
 }
 
 /** She took a title with no place off the list. */
-async function dismiss(person: string, service: ServiceId, form: FormData) {
-  const key = textOf(form, 'titulo')
-  if (key === null) return servicePath(service, { erro: 'falha' })
+export async function dismiss(
+  person: string,
+  service: ServiceId,
+  key: string | null,
+): Promise<StepDone> {
+  if (key === null) return { erro: 'falha' }
   const outcome = await appEngine().run(
     dismissWaiting({ person, service, key }),
   )
-  if (outcome.exitCode === 0)
-    return servicePath(service, { feito: 'dispensado' })
+  if (outcome.exitCode === 0) return { feito: 'dispensado' }
   logEngineError(outcome)
-  return servicePath(service, { erro: 'falha' })
+  return { erro: 'falha' }
 }
 
-/** Her word on the titles that may already be on her list there. */
-async function answerCreate(
+/** Takes out what came from the service, as she disconnects. */
+export async function forgetIts(person: string, service: ServiceId) {
+  const outcome = await appEngine().run(forgetService({ person, service }))
+  if (outcome.exitCode !== 0) logEngineError(outcome)
+  // What came from Trakt stays: this only ends what the sync keeps of the
+  // account, and there is nothing left to take out.
+  return service === 'trakt' || outcome.exitCode === 0
+}
+
+/** An entry of a list there. */
+const isEntry = (id: unknown): id is number =>
+  Number.isSafeInteger(id) && Number(id) > 0
+
+/** Her word on the titles that may already be on her list there: `ids` are the
+ * ones she saw. */
+export async function answerCreate(
   person: string,
   service: ServiceId,
-  form: FormData,
-) {
-  const answer = textOf(form, 'resposta')
-  const ids = textOf(form, 'titulos') ?? ''
+  answer: string | null,
+  ids: unknown,
+): Promise<StepDone> {
   if (
     service !== 'myanimelist' ||
     (answer !== 'criar' && answer !== 'deixar') ||
-    !/^\d{1,10}(,\d{1,10})*$/.test(ids)
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    !ids.every(isEntry)
   )
-    return servicePath(service, { erro: 'falha' })
-  const asked = [...new Set(ids.split(',').map(Number))]
+    return { erro: 'falha' }
+  const asked = [...new Set(ids)]
   const outcome = await appEngine().run(
     answerSends({ person, create: answer === 'criar', ids: asked }),
   )
-  if (outcome.exitCode === 0) {
-    // The page of a child's profile says why nothing goes.
-    if (outcome.output.status === 'child') return servicePath(service)
-    if (answer === 'criar') await withPatience(syncAsked(person))
-    // Another tab, or a new file, settled some of them first.
-    return outcome.output.answered < asked.length
-      ? servicePath(service, { erro: 'mudou' })
-      : servicePath(service, { feito: 'respondido' })
+  if (outcome.exitCode !== 0) {
+    logEngineError(outcome)
+    return { erro: 'falha' }
   }
-  logEngineError(outcome)
-  return servicePath(service, { erro: 'falha' })
+  // The page of a child's profile says why nothing goes.
+  if (outcome.output.status === 'child') return {}
+  if (answer === 'criar') await withPatience(syncAsked(person))
+  // Another tab, or a new file, settled some of them first.
+  return outcome.output.answered < asked.length
+    ? { erro: 'mudou' }
+    : { feito: 'respondido' }
 }
 
 const FORMS = [
@@ -376,18 +409,43 @@ async function handleForm(
   const { person } = identity
   // It may have come by a file, with nothing connected.
   if (pathname === SERVICES_DISMISS)
-    return seeOther(await dismiss(person, service, form))
+    return seeOther(
+      servicePath(
+        service,
+        await dismiss(person, service, textOf(form, 'titulo')),
+      ),
+    )
   if (
     !connectionOf(service, env)?.connected(identity) ||
     (await summaryOf(person, service))?.child !== false
   )
     return seeOther(SERVICES_PATH)
   if (pathname === SERVICES_ANSWER)
-    return seeOther(await answerStop(person, service, form))
+    return seeOther(
+      servicePath(
+        service,
+        await answerStop(
+          person,
+          service,
+          textOf(form, 'parada'),
+          textOf(form, 'resposta'),
+        ),
+      ),
+    )
   if (pathname === SERVICES_CREATE)
-    return seeOther(await answerCreate(person, service, form))
+    return seeOther(
+      servicePath(
+        service,
+        await answerCreate(
+          person,
+          service,
+          textOf(form, 'resposta'),
+          (textOf(form, 'titulos') ?? '').split(',').map(Number),
+        ),
+      ),
+    )
   if (pathname === SERVICES_UNDO)
-    return seeOther(await undoSends(person, service))
+    return seeOther(servicePath(service, await undoSends(person, service)))
   await withPatience(syncAsked(person))
   return seeOther(servicePath(service))
 }
@@ -415,13 +473,9 @@ export async function handleServiceRequest(
     (await summaryOf(person, service))?.child !== false
   )
     return connection.handle(request, null)
-  const answer = await connection.handle(request, identity, async () => {
-    const outcome = await appEngine().run(forgetService({ person, service }))
-    if (outcome.exitCode !== 0) logEngineError(outcome)
-    // What came from Trakt stays: this only ends what the sync keeps of the
-    // account, and there is nothing left to take out.
-    return service === 'trakt' || outcome.exitCode === 0
-  })
+  const answer = await connection.handle(request, identity, () =>
+    forgetIts(person, service),
+  )
   // A login with a password ends where it began.
   if (
     pathname !== disconnectPath(service) &&

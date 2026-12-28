@@ -5,6 +5,7 @@ import {
   newcomerAdded,
 } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
+import { CODE_LIFETIME, tvCodes, type Reserved } from '../../server/tv-codes'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
   backTo,
@@ -79,6 +80,7 @@ import { playbackHistory, recordOutcome } from './playback-history'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
+import { resumeCount, type ResumeCount } from '../../server/resume-counts'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
   languageBase,
@@ -155,7 +157,7 @@ import {
   badgeOf,
   browseRequestOf,
 } from '#/content/gallery-search'
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -174,7 +176,13 @@ import {
   destination,
   failureOf,
 } from './form-post'
-import { playableHere, readCookie, serverEnv, tokenHash } from './server-env'
+import {
+  playableHere,
+  readCookie,
+  serverEnv,
+  tokenHash,
+  withServerMs,
+} from './server-env'
 import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
@@ -184,6 +192,7 @@ import {
   signInHousehold,
   pairSignedIn,
   signOutDevice,
+  removeUncollectedDevice,
   forgetRemote,
   isBrowserRemote,
   rememberRemote,
@@ -223,12 +232,15 @@ import {
   castProfile,
   isTvPage,
   pairTv,
+  prepareTvHome,
+  remakeTvHomes,
   proveTvKind,
   provenTvKinds,
   type TestedTvKind,
   revokeTv,
   nameDevice,
   tvProfiles,
+  tvProfileTitle,
   tvPosition,
   dismissPlayback,
   audioProfile,
@@ -259,6 +271,7 @@ import {
   recommend,
   searchFilterItems,
   searchCatalog,
+  titlesOverLimit,
   searchKey,
   tvSearch,
   tvEpisodes,
@@ -1926,92 +1939,79 @@ const invalid = () => response({ error: 'invalid_request' }, 400)
 const outcomeAnswer = (body: unknown) =>
   recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
 const expired = () => response({ error: 'expired' }, 410)
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-const lifetime = 600
-type Pending = {
-  phone: boolean
-  target: boolean
-  client: string
-  expires: number
-  pollToken: string
-  confirming: boolean
-  installation: string | undefined
-  /** The name of a TV paired by its browser's page (#4024), whose grant only
-   * that page collects, in a cookie. */
-  webName: string | undefined
-  grant?: { deviceToken: string; id: string }
-}
 
 type Exchange = {
   readonly now: () => number
-  readonly pending: Map<string, Pending>
+  readonly codes: ReturnType<typeof tvCodes>
   readonly attempts: AttemptLimit
 }
 
-function prune({ now, pending }: Exchange) {
-  const time = now()
-  for (const [code, entry] of pending)
-    if (time >= entry.expires) pending.delete(code)
+type CodeStep =
+  | 'issue'
+  | 'confirm'
+  | 'approve'
+  | 'release'
+  | 'collect'
+  | 'sweep'
+
+/** Why a code did not work, for the log: never the code, a token or a name. */
+function codeFailed(step: CodeStep, reason: string) {
+  console.warn(`tv pairing: ${step}: ${reason}`)
 }
 
-function newCode(pending: Map<string, Pending>) {
-  let code: string
-  do {
-    code = Array.from(
-      { length: 8 },
-      () => alphabet[randomInt(alphabet.length)],
-    ).join('')
-  } while (pending.has(code))
-  return code
+/** `run` with the store, or `unavailable` when it cannot be used. */
+function withCodes<A>(step: CodeStep, run: () => A): A | 'unavailable' {
+  try {
+    return run()
+  } catch (error) {
+    // SQLite's number for what went wrong; its text may quote what was kept.
+    const { errcode } = error as { errcode?: number }
+    codeFailed(step, `unavailable ${errcode ?? (error as Error).name}`)
+    return 'unavailable'
+  }
 }
+
+/** The TV asks again later, and keeps the code it shows. */
+const codesOut = () => response({ error: 'unavailable' }, 503)
 
 function start(
-  exchange: Exchange,
+  { codes }: Exchange,
   origin: string,
   client: string,
   device: string | null,
   installation: string | undefined,
   webName: string | undefined,
 ) {
-  prune(exchange)
-  const { pending, now } = exchange
-  const mine = [...pending.values()].filter((e) => e.client === client)
-  if (pending.size >= 512 || mine.length >= 10)
-    return response({ error: 'busy' }, 429)
-  const code = newCode(pending)
-  const pollToken = randomBytes(32).toString('base64url')
   const phone = device === 'android-phone'
-  pending.set(code, {
-    phone,
-    target: device === 'android-tv' || webName !== undefined,
-    client,
-    expires: now() + lifetime * 1000,
-    pollToken,
-    confirming: false,
-    installation,
-    webName,
-  })
-  const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
+  const issued = withCodes('issue', () =>
+    codes.issue({
+      phone,
+      target: device === 'android-tv' || webName !== undefined,
+      client,
+      installation,
+      webName,
+    }),
+  )
+  if (issued === 'unavailable') return codesOut()
+  if (!issued) return response({ error: 'busy' }, 429)
+  const url =
+    origin + '/tv?codigo=' + issued.code + (phone ? '&celular=sim' : '')
   return response({
-    code,
-    pollToken,
+    ...issued,
     url,
     qrSvg: renderSVG(url),
-    expiresIn: lifetime,
+    expiresIn: CODE_LIFETIME,
     interval: 5,
   })
 }
 
-function poll(exchange: Exchange, token: string, web: boolean) {
-  prune(exchange)
-  for (const [code, entry] of exchange.pending) {
-    if (entry.pollToken !== token) continue
-    // The page's grant leaves the server only in its cookie.
-    if ((entry.webName !== undefined) !== web) return forbidden()
-    if (!entry.grant) return response({ status: 'pending' }, 202)
-    exchange.pending.delete(code)
-    return response(entry.grant)
-  }
+function poll({ codes }: Exchange, token: string, web: boolean) {
+  const collected = withCodes('collect', () => codes.collect(token, web))
+  if (typeof collected === 'object') return response(collected)
+  if (collected === 'forbidden') return forbidden()
+  if (collected === 'pending') return response({ status: 'pending' }, 202)
+  if (collected === 'unavailable') return codesOut()
+  codeFailed('collect', collected)
   return expired()
 }
 
@@ -2024,7 +2024,7 @@ type Confirming = TvApprover & { browser?: string | null; client?: string }
  * one the browser entered by (#4068). */
 const pairs = (
   household: string,
-  { target, installation, webName }: Pending,
+  { target, installation, webName }: Reserved,
   { access, account, person }: TvApprover,
   engine: Engine,
 ) => {
@@ -2058,39 +2058,116 @@ async function afterPairing(
   return householdTechnicalPath(household) + '&feito=' + done
 }
 
+/** Leaves the grant for the TV to collect. A code that ended, or a store that
+ * failed, while the Casa was written takes the device out again: nobody could
+ * collect it. Gives the error the Dono is shown, or null once it is kept. */
+async function keepGrant(
+  codes: Exchange['codes'],
+  { code, lease }: { code: string; lease: number },
+  household: string,
+  grant: { deviceToken: string; id: string },
+  engine: Engine,
+) {
+  const kept = withCodes('approve', () =>
+    codes.approve(code, lease, household, grant),
+  )
+  if (kept === true) return null
+  if (kept === false) codeFailed('approve', 'expired')
+  const undone = await engine.run(signOutDevice(grant.deviceToken))
+  if (undone.exitCode !== 0) {
+    // The sweep takes it out later, by the Casa and the id alone.
+    codeFailed('approve', 'device stays: ' + undone.output.error.code)
+    withCodes('approve', () => codes.strand({ household, id: grant.id }))
+  }
+  return kept === 'unavailable' ? 'casa' : 'codigo'
+}
+
+/** Who a wrong guess counts against. Everyone in the Casa may be on one
+ * profile there: a browser waits alone. */
+const guesserOf = (by: Confirming) =>
+  by.access ? 'casa ' + by.client : by.person
+
+/** Reserves the code before the Casa is written, so nobody else confirms it
+ * meanwhile. Gives the reservation, or the error the Dono is shown. */
+function reserveCode(
+  { codes, attempts, now }: Exchange,
+  code: string,
+  guesser: string,
+): Reserved | { error: string } {
+  if (attempts.waiting(guesser, now())) return { error: 'limite' }
+  const entry = withCodes('confirm', () => codes.reserve(code))
+  if (entry === 'unavailable') return { error: 'casa' }
+  if (typeof entry !== 'string') return entry
+  codeFailed('confirm', entry)
+  // A code another confirmation holds was typed right.
+  if (entry !== 'reserved') attempts.wrong(guesser, now())
+  return { error: 'codigo' }
+}
+
+/** Puts the reserved code's device in the Casa and leaves its grant: where
+ * who confirmed goes, and whether the grant was kept. */
+async function pairReserved(
+  codes: Exchange['codes'],
+  { code, household }: { code: string; household: string },
+  entry: Reserved,
+  by: Confirming,
+  engine: Engine,
+): Promise<{ to: string; kept: boolean }> {
+  const paired = await pairs(household, entry, by, engine)
+  if (paired.exitCode !== 0) {
+    codeFailed('approve', paired.output.error.code)
+    return { to: '/tv?erro=casa', kept: false }
+  }
+  if (entry.webName)
+    await introduce(engine, paired.output.deviceToken, entry.webName, {
+      browser: by.browser,
+      person: by.person,
+    })
+  const refused = await keepGrant(
+    codes,
+    { code, lease: entry.lease },
+    household,
+    paired.output,
+    engine,
+  )
+  if (refused) return { to: '/tv?erro=' + refused, kept: false }
+  const done = entry.phone ? 'celular' : 'tv'
+  return { to: await afterPairing(household, by, engine, done), kept: true }
+}
+
 async function confirm(
   exchange: Exchange,
-  { code, household }: { code: string; household: string },
+  target: { code: string; household: string },
   by: Confirming,
   engine: Engine,
 ) {
-  prune(exchange)
-  const { pending, attempts, now } = exchange
-  const entry = pending.get(code)
-  // Everyone in the Casa may be on one profile there: a browser waits alone.
-  const guesser = by.access ? 'casa ' + by.client : by.person
-  if (attempts.waiting(guesser, now())) return destination('/tv?erro=limite')
-  if (!entry || entry.confirming || entry.grant) {
-    attempts.wrong(guesser, now())
-    return destination('/tv?erro=codigo')
-  }
-  // Reserve synchronously before yielding to the Casa write.
-  entry.confirming = true
+  const entry = reserveCode(exchange, target.code, guesserOf(by))
+  if ('error' in entry) return destination('/tv?erro=' + entry.error)
+  let kept = false
   try {
-    const paired = await pairs(household, entry, by, engine)
-    if (paired.exitCode !== 0) return destination('/tv?erro=casa')
-    if (entry.webName)
-      await introduce(engine, paired.output.deviceToken, entry.webName, {
-        browser: by.browser,
-        person: by.person,
-      })
-    entry.grant = paired.output
-    return destination(
-      await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
-    )
+    const paired = await pairReserved(exchange.codes, target, entry, by, engine)
+    kept = paired.kept
+    return destination(paired.to)
   } finally {
-    entry.confirming = false
+    if (!kept)
+      withCodes('release', () =>
+        exchange.codes.release(target.code, entry.lease),
+      )
   }
+}
+
+/** Takes the TVs that never came for their grant out of their Casas (#4636).
+ * One that fails waits for the next sweep, of either server. */
+async function sweepUncollected({ codes }: Exchange, engine: Engine) {
+  const left = withCodes('sweep', codes.uncollected)
+  if (left === 'unavailable') return
+  await Promise.all(
+    left.map(async ({ household, id }) => {
+      const done = await engine.run(removeUncollectedDevice(household, id))
+      if (done.exitCode === 0) withCodes('sweep', () => codes.removed(id))
+      else codeFailed('sweep', done.output.error.code)
+    }),
+  )
 }
 
 /** What a TV's page gets with its grant (#4024): its name in Aparelhos, and
@@ -2113,8 +2190,9 @@ async function introduce(
       console.warn('TV page not introduced:', done.output.error.code)
 }
 
-/** One server process owns the short handshake. Only the Casa grant
- * survives a restart. Never put the poll token or device token in a URL. */
+/** One server's side of the handshake. The codes are in a store every server
+ * shares (`server/tv-codes.ts`); the rest is this process's. Never put the poll
+ * token or device token in a URL. */
 export function tvPairing(
   now: () => number = Date.now,
   secret?: () => Uint8Array,
@@ -2122,7 +2200,7 @@ export function tvPairing(
   const ephemeral = randomBytes(32)
   const exchange: Exchange = {
     now,
-    pending: new Map(),
+    codes: tvCodes(now),
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
@@ -2148,10 +2226,26 @@ export function tvPairing(
       by: Confirming,
       engine: Engine,
     ) => confirm(exchange, { code, household }, by, engine),
+    sweep: (engine: Engine) => sweepUncollected(exchange, engine),
+    /** Lets go of the codes' store, as a server that stops does: for tests. */
+    close: () => {
+      exchange.codes.close()
+    },
   }
 }
 
 const pairing = tvPairing(Date.now, finderSigningKey)
+
+/** How often the server takes out the TVs that never came for their grant. */
+const UNCOLLECTED_SWEEP_MS = 10 * 60_000
+
+/** Sweeps them now and every `UNCOLLECTED_SWEEP_MS`, without holding the
+ * process. */
+export function startUncollectedSweep() {
+  const sweep = () => void pairing.sweep(appEngine())
+  sweep()
+  setInterval(sweep, UNCOLLECTED_SWEEP_MS).unref()
+}
 
 export const approveOwnProfile = pairing.admin.approveSelf
 
@@ -2282,22 +2376,110 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
-  if (body.seeds !== undefined) {
-    const seeds = await deviceSeeds(engine, token, body.seeds)
-    return seeds ? result(seeds) : invalid()
-  }
+  if (body.seeds !== undefined)
+    return seedsAnswer(await deviceSeeds(engine, token, body.seeds))
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
+  if ('prepare' in body) return prepareDeviceGroup(engine, token, body.prepare)
   if (
     body.guide === undefined &&
     body.request === undefined &&
     strings(body.attendees)
   )
-    return groupShelf(engine, token, body.attendees, body.chooser)
+    return openDeviceGroup(engine, token, body, body.attendees)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
+}
+
+const seedsAnswer = (seeds: Awaited<ReturnType<typeof deviceSeeds>>) =>
+  seeds ? result(seeds) : invalid()
+
+function prepareDeviceGroup(engine: Engine, token: string, prepare: unknown) {
+  const asked = askedAhead(prepare)
+  return asked ? prepareGroupHome(engine, token, token, asked) : invalid()
+}
+
+/** Opens a group's Sessão on a device: its home, and everyone's rows behind
+ * it. */
+async function openDeviceGroup(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+  attendees: readonly string[],
+) {
+  // Only an attendee can choose the names. Override even a conflicting
+  // body.person from readBy, falling back to the session owner without one.
+  const reader = attendees.find((person) => person === body.chooser)
+  const opened = await engine.run(tvSession(token, attendees), { reader })
+  // An older app does not say who chooses: she is the first.
+  const chooser = reader ?? attendees[0]
+  if (opened.exitCode === 0 && chooser !== undefined)
+    remakeBehind(engine, token, { attendees, chooser })
+  return groupShelf(engine, reader, opened)
+}
+
+/** The rows of each one in a Sessão just opened, made ahead of who asks for
+ * them, so nobody waits: when it fails, whoever asks has them computed then,
+ * and the log has the code. */
+const remakeBehind = (
+  engine: Engine,
+  access: BrowserAccess | string,
+  group: { attendees: readonly string[]; chooser: string },
+) =>
+  void engine
+    .run(remakeTvHomes(access, group))
+    .then((outcome) => valueOrCode('remakeTvHomes', outcome))
+
+const askedAhead = (asked: unknown) =>
+  object(asked) && strings(asked.attendees) && typeof asked.chooser === 'string'
+    ? { attendees: asked.attendees, chooser: asked.chooser }
+    : null
+
+const groupKey = (attendees: readonly string[], chooser: string) =>
+  JSON.stringify([attendees, chooser])
+
+/** The group each device or browser of a Casa has being made ahead: one. */
+const makingAhead = new Map<
+  string,
+  { group: string; stop: AbortController; ended: Promise<unknown> }
+>()
+
+/** Início of the group she is still putting together, made ahead (#4869). It
+ * answers at once: the app asks one Sessão at a time, and the open that follows
+ * would wait behind this one instead of taking what it has. A group she changed
+ * is given up for the new one (#4902): the engine makes one at a time, and
+ * would refuse the one she goes in with. `asker` is whose choice it is. */
+function prepareGroupHome(
+  engine: Engine,
+  access: BrowserAccess | string,
+  asker: string,
+  { attendees, chooser }: NonNullable<ReturnType<typeof askedAhead>>,
+) {
+  const group = groupKey(attendees, chooser)
+  const before = makingAhead.get(asker)
+  if (before?.group === group) return response({})
+  before?.stop.abort()
+  const stop = new AbortController()
+  const make = async () => {
+    await before?.ended
+    if (stop.signal.aborted) return
+    const made = await engine.run(
+      prepareTvHome(access, { attendees, chooser }),
+      {
+        signal: stop.signal,
+      },
+    )
+    // One given up is no failure.
+    if (!stop.signal.aborted) valueOrCode('prepareTvHome', made)
+  }
+  const mine = { group, stop, ended: make() }
+  makingAhead.set(asker, mine)
+  void mine.ended.then(() => {
+    if (makingAhead.get(asker) === mine) makingAhead.delete(asker)
+  })
+  return response({})
 }
 
 /** A group's Recomendação for its home, each title with the list of the
@@ -2305,19 +2487,11 @@ async function deviceFilmRequest(
  * of the group, whose PINs `tvSession` has checked. */
 async function groupShelf(
   engine: Engine,
-  token: string,
-  attendees: string[],
-  chooser: unknown,
+  chooser: string | undefined,
+  read: Outcome<{ films: readonly { id: string }[] }>,
 ) {
-  // Only an attendee can choose the names. Override even a conflicting
-  // body.person from readBy, falling back to the session owner without one.
-  const reader =
-    typeof chooser === 'string' && attendees.includes(chooser)
-      ? chooser
-      : undefined
-  const read = await engine.run(tvSession(token, attendees), { reader })
-  if (read.exitCode !== 0 || reader === undefined) return result(read)
-  const films = await withMarks(engine, reader, read.output.films)
+  if (read.exitCode !== 0 || chooser === undefined) return result(read)
+  const films = await withMarks(engine, chooser, read.output.films)
   return response({ ...read.output, films })
 }
 
@@ -2729,6 +2903,7 @@ type PlaybackRecovery = {
   failures: Map<string, string>
   signal: AbortSignal | undefined
   from: PlayedFrom
+  resume?: ResumeCount
 }
 
 async function addonPlayback(
@@ -3482,9 +3657,16 @@ async function playbackEpisodes(
       console.error(`engine: episode names: ${named.output.error.code}`)
   })
   const result = await engine.run(
-    showEpisodes({ show: film, viewer: { attendees: request.attendees } }),
+    showEpisodes({
+      show: film,
+      viewer: { attendees: request.attendees },
+      airDates: true,
+    }),
   )
-  if (result.exitCode !== 0) return {}
+  if (result.exitCode !== 0) {
+    console.error(`engine: next episode: ${result.output.error.code}`)
+    return {}
+  }
   const available = episodeAvailability()
   return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
     available(household, film, s, n, credential),
@@ -3600,17 +3782,23 @@ async function resolvePlayback(
   asking: Request,
 ) {
   const failures = new Map<string, string>()
+  const resume = resumeCount(body)
   let answer = await sourceAnswer(
     engine,
     token,
     body,
     {
       failures,
+      resume,
       signal: asking.signal,
       from: playedFrom(playerOf(token, owner), asking),
     },
     owner,
   )
+  // 409: the debrid prepares the file, and the TV asks for it again and again.
+  // The answer that ends the wait is the one that counts.
+  if (!asking.signal.aborted && answer.status !== 409)
+    resume?.keep(answer.status === 200)
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {
@@ -4265,6 +4453,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail
 
@@ -4790,6 +4979,12 @@ const PLAY: Readonly<Record<string, Play>> = {
       )
     },
   ),
+  // The title behind a face of "Quem vai assistir?" (#3971): the only answer
+  // about a profile whose PIN is due, so it goes out as the engine gives it.
+  'perfil-fundo': async (engine, token, { person }) =>
+    typeof person === 'string'
+      ? result(await engine.run(tvProfileTitle(token, person)))
+      : invalid(),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
   prateleiras: async (engine, token, { person, attendees, timeZone }) =>
@@ -5660,7 +5855,12 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
-  return play(readBy(engine, body), action, token, body, request)
+  const named = readBy(engine, body)
+  if (!object(body) || body.serverTime !== true)
+    return play(named, action, token, body, request)
+  // The app reads no header (#4867).
+  const { serverTime: _, ...asked } = body
+  return withServerMs(await play(named, action, token, asked, request))
 }
 
 /** `engine` with the titles said by the names of the profile the device has
@@ -5750,7 +5950,7 @@ export async function serveTv(request: Request, action: string) {
       play:
         action === 'desfecho'
           ? (body) => outcomeOrProof(appEngine(), body)
-          : castPlay(request, action),
+          : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')
@@ -5780,9 +5980,7 @@ const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const entryWaits = (client: string) =>
   attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
 const sharedLifetime = 86400
-type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
-  chooser: string
-}
+type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 // A single authorized home per live browser session. Never serialize this
 // into a cookie, service worker response or shared HTTP cache.
 type SharedSession = {
@@ -5793,6 +5991,8 @@ type SharedSession = {
   access: BrowserAccess & { proofs: Map<string, string> }
   pages?: CasaPages
   primary?: string
+  /** The last group whose Início it had made ahead (#4902). */
+  ahead?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
   hash: string
@@ -5809,6 +6009,8 @@ async function openGroup(
   access: BrowserAccess,
   attendees: string[],
   query: string | null,
+  /** Her rows as they were made ahead, for the first page. */
+  { chooser, rows }: { chooser: string; rows: SharedRows | null },
 ) {
   const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -5826,8 +6028,15 @@ async function openGroup(
           attendees[0]!,
           filters.visto !== 'todos',
         )
-  const opened = await appEngine().run(tvSession(access, attendees, options))
-  return opened.exitCode === 0 ? { ...opened.output, attendees, explore } : null
+  const opened = valueOrCode(
+    'tvSession',
+    await appEngine().run(tvSession(access, attendees, options)),
+  )
+  if (!opened) return null
+  // Her next choice drops the PINs of this one.
+  const proofs = new Map(access.proofs)
+  remakeBehind(appEngine(), { ...access, proofs }, { attendees, chooser })
+  return { ...opened, attendees, explore, chooser, rows }
 }
 
 // POST once. Back, reload and preloading the resulting GET never open another Session.
@@ -5837,6 +6046,23 @@ async function chooseProfiles(request: Request) {
   const form = await request.formData().catch(() => null)
   if (!form) return sharedRedirect('/perfis?erro=perfis')
   return chooseGroup(entry, form)
+}
+
+/** Início of the group on her picker, made as a TV's is (#4902). It picks
+ * nobody. */
+async function prepareProfiles(request: Request) {
+  const entry = sharedSession(request)
+  if (!entry) return response({ error: 'unauthorized' }, 401)
+  const asked: unknown = await request.json().catch(() => null)
+  const home = askedAhead(asked)
+  if (!home) return invalid()
+  const { attendees, chooser } = home
+  const { access, primary, hash } = entry
+  entry.ahead = groupKey(attendees, chooser)
+  // Another choice drops the PINs of this one: they are due again for it.
+  const proofs =
+    primary === attendees.join(',') ? access.proofs : new Map<string, string>()
+  return prepareGroupHome(appEngine(), { ...access, proofs }, hash, home)
 }
 
 async function chooseGroup(entry: SharedSession, form: FormData) {
@@ -5879,9 +6105,27 @@ async function filteredGroup(
   if (viewers.some((p) => p.locked)) {
     return sharedRedirect(profilePath(primary, explore, null, chooser))
   }
-  const group = await openGroup(entry.access, people, explore)
+  const rows = await rowsAhead(entry, people, explore, chooser)
+  const group = await openGroup(entry.access, people, explore, {
+    chooser,
+    rows,
+  })
   if (!group) return sharedRedirect('/perfis?erro=perfis')
-  return storeGroup(entry, { ...group, chooser })
+  return storeGroup(entry, group)
+}
+
+/** The rows made ahead for the group she goes in with. The Sessão changes what
+ * they read, so they are taken before it opens: the page shows them and reads
+ * them again. */
+async function rowsAhead(
+  entry: SharedSession,
+  people: string[],
+  explore: string | null,
+  chooser: string,
+) {
+  const made = explore === null && entry.ahead === groupKey(people, chooser)
+  delete entry.ahead
+  return made ? sharedRows(entry.access, chooser, people) : null
 }
 
 function storeGroup(entry: SharedSession, group: StoredGroup) {
@@ -5942,6 +6186,12 @@ async function casaIdentity(request: Request, action: string) {
     : actingIdentity(request)
 }
 
+/** What "Quem vai assistir?" asks for in a Casa's browser. */
+const PICKER_ACTIONS = new Map([
+  ['escolher', chooseProfiles],
+  ['preparar', prepareProfiles],
+])
+
 export async function serveHouseholdLogin(request: Request, action: string) {
   const { owner, origin } = await casaIdentity(request, action)
   if (
@@ -5960,7 +6210,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   }
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
-  if (!owner && action === 'escolher') return chooseProfiles(request)
+  const pick = owner ? undefined : PICKER_ACTIONS.get(action)
+  if (pick) return pick(request)
   if (!owner && action === 'trocar')
     return provenHere(request, await changeProfile(request), { secure })
   if (action === 'pin' || action === 'desbloquear')
@@ -6641,6 +6892,14 @@ export async function householdTitle(
   return updated === 'unknown' ? null : updated
 }
 
+/** The rows made ahead for `group`, which serve one page and no other. */
+function takeRows(group: StoredGroup | undefined, reuse: boolean) {
+  if (!group) return null
+  const { rows } = group
+  group.rows = null
+  return reuse ? rows : null
+}
+
 async function sessionHome(
   entry: SharedSession,
   {
@@ -6661,27 +6920,26 @@ async function sessionHome(
   const primary = entry.primary
   if (reuse && entry.savedHome?.scope === scope)
     return { own: entry.savedHome.value, cached: true }
-  const own = await homeShelves(entry.access, chooser, enabled, group, timeZone)
+  const ahead = takeRows(group, reuse)
+  const read =
+    ahead ?? (await sharedRows(entry.access, chooser, group?.attendees))
+  const own = await homeShelves(read, chooser, enabled, group, timeZone)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
-  return { own, cached: false }
+  return { own, cached: ahead !== null }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the
  * group's recommendation as its Para você. */
 async function homeShelves(
-  access: SharedSession['access'],
+  read: SharedRows | null,
   person: string,
   enabled: boolean,
   group: StoredGroup | undefined,
   timeZone?: string,
 ) {
-  const own = await personalRows(
-    access,
-    person,
-    enabled,
-    group?.attendees,
-    timeZone,
-  )
+  const own =
+    read &&
+    (await personalRows(read, person, enabled, group?.attendees, timeZone))
   if (!group)
     return (
       own && {
@@ -6696,12 +6954,13 @@ async function homeShelves(
   }
 }
 
-async function personalRows(
+type SharedRows = NonNullable<Awaited<ReturnType<typeof sharedRows>>>
+
+/** The rows of `person`, in a group's home with its `attendees`. */
+async function sharedRows(
   access: SharedSession['access'],
   person: string,
-  enabled: boolean,
   attendees?: readonly string[],
-  timeZone?: string,
 ) {
   const result = await appEngine().run(
     sharedShelves(
@@ -6713,12 +6972,22 @@ async function personalRows(
     ),
     { reader: person },
   )
-  if (result.exitCode !== 0) return null
-  const { unfinished } = result.output
+  // With none, the page goes on without them and asks again.
+  return valueOrCode('sharedShelves', result)
+}
+
+async function personalRows(
+  read: SharedRows,
+  person: string,
+  enabled: boolean,
+  attendees?: readonly string[],
+  timeZone?: string,
+) {
+  const { unfinished } = read
   const { shelves, invite } = await cardedRows(
     appEngine(),
     person,
-    result.output.shelves,
+    read.shelves,
     attendees,
     timeZone,
   )
@@ -7755,6 +8024,38 @@ type OptionsAsked = {
   watching?: Watching
 }
 
+async function suggestedNames(
+  engine: Engine,
+  watching: Watching,
+  query: string,
+) {
+  const found = valueOrCode(
+    'TV names',
+    await engine.run(searchCatalog({ query, kinds: ['person'] })),
+  )
+  if (!found) return []
+  // A name needs a visible credit. Disambiguate names only after removing
+  // titles the youngest viewer cannot see.
+  const people = found.people
+  const hidden = valueOrCode(
+    'TV credits',
+    await engine.run(
+      titlesOverLimit(
+        watching,
+        people.flatMap(({ knownFor }) => knownFor.map(({ id }) => id)),
+      ),
+    ),
+  )
+  if (!hidden) return []
+  const hiddenIds = new Set(hidden)
+  return namedOptions(
+    people.flatMap(({ id, label, knownFor }) => {
+      const visible = knownFor.filter((film) => !hiddenIds.has(film.id))
+      return visible.length ? [{ id, label, knownFor: visible }] : []
+    }),
+  )
+}
+
 async function discoveryOptions(
   engine: Engine,
   { person, field, query, filters, within, watching }: OptionsAsked,
@@ -7775,6 +8076,8 @@ async function discoveryOptions(
   // A label may say a title: none over a child's limit.
   const inLimit = <A>(read: () => Promise<A>) =>
     withinChild(engine, { person, borrowed: true }, null, read)
+  if (field === 'sugestoes')
+    return suggestedNames(engine, watching ?? [person], query)
   if (field === 'com') {
     const names = await inLimit(() =>
       engine.run(searchCatalog({ query, kinds: ['person'] })),

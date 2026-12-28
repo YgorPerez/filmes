@@ -141,6 +141,8 @@ internal class RailFocus(
     // focus on.
     private var left = WeakReference<View>(null)
     private var keyboardKey = "keyboard/A"
+    // The poster of Buscar she left for the keys. Its key says its place too: another search has none there (#3969).
+    private var resultKey = FIRST_RESULT
     private var last: View? = null
     private val slide = RowSlide(root)
 
@@ -195,9 +197,12 @@ internal class RailFocus(
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
-            return root.findViewWithTag<View>("search/first")?.requestFocus() == true
+            val result: View? = root.findViewWithTag<View>(resultKey) ?: root.findViewWithTag<View>(FIRST_RESULT)
+            return result?.requestFocus() == true
         }
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focused.startsWith("search/")) {
+        // Only the first column is beside the keys.
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && (focused == FIRST_RESULT || focused.startsWith("search/edge/"))) {
+            resultKey = focused
             return root.findViewWithTag<View>(keyboardKey)?.requestFocus() == true
         }
         if (event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT && event.keyCode != KeyEvent.KEYCODE_BACK) return false
@@ -246,6 +251,8 @@ internal class RailFocus(
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
         const val REST_MS = 250
+        /** The first poster of Buscar (`TvSearch` in tv-search.tsx). */
+        const val FIRST_RESULT = "search/first"
         val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }

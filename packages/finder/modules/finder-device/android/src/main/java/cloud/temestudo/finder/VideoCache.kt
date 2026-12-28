@@ -11,6 +11,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.SimpleCache
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.drawee.backends.pipeline.Fresco
@@ -201,7 +202,7 @@ internal object VideoCache {
      * play, nothing is asked of the host for the bytes the device has. [link] is read at each opening.
      */
     private fun linked(app: Context, scope: String, bytes: Long, fileId: String?, keptUnder: String?,
-                       opening: OpeningBytes?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
+                       opening: OpeningBytes?, trace: PlaybackTrace?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
         if (bytes <= 0) return null
         val size = keptUnder?.substringBefore('/')?.toLongOrNull()
             ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
@@ -211,6 +212,14 @@ internal object VideoCache {
         if (keptUnder != null && opening == null) landing.ahead(link())
         val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
         val disk = CheckedRanges(shared(app, bytes))
+        // A bounded read can cache the last span without telling Media3 where the file ends.
+        // Otherwise reading through that span opens another range at EOF (#4977).
+        try {
+            disk.applyContentMetadataMutations(key, ContentMetadataMutations.setContentLength(ContentMetadataMutations(), size))
+        } catch (error: Exception) {
+            trace?.note("cache_metadata", error.kind())
+            return null
+        }
         val kept = checked(app, bytes, key).setCache(disk)
             .setCacheWriteDataSinkFactory { LateWrites(CacheDataSink(disk, FRAGMENT)) }
         return Triple(key, size, kept.setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
@@ -277,7 +286,8 @@ internal object VideoCache {
     }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
-               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null, fileId: String? = null): Phone {
+               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null, fileId: String? = null,
+               trace: PlaybackTrace? = null): Phone {
         val app = context.applicationContext
         val file = if (torrent) identity(url) else null
         val kept = keptUnder ?: file?.let { digest(JSONArray(listOf("torrent", scope, it)).toString()) }
@@ -287,7 +297,7 @@ internal object VideoCache {
         val cached by lazy {
             runCatching {
                 if (!torrent && (fileId != null || keptUnder != null))
-                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening) { phone.link ?: link }
+                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening, trace) { phone.link ?: link }
                         ?.let { (key, size, source) -> phone.key = key; size to source }
                 if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
                 if (bytes <= 0) return@runCatching null

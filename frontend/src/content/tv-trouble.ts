@@ -10,6 +10,7 @@ export const TV_TROUBLES = [
   'file_stopped',
   /** The debrid gave no converted version. */
   'conversion',
+  'metadata',
   /** What plays a converted version did not load. */
   'converted_part',
   /** A converted version gave nothing more. */
@@ -18,9 +19,15 @@ export const TV_TROUBLES = [
   'converter',
   /** A piece ended before it brought anything. */
   'piece',
+  'first_byte',
+  'fragment',
+  'playback',
+  /** The count of a conversion broke; the film went on (#4758). */
+  'conversion_count',
 ] as const
 export const TV_REASONS = [
   'no_answer',
+  'empty',
   'source_changed',
   'source_unsupported',
   'voice_unavailable',

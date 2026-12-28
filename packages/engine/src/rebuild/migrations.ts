@@ -48,6 +48,12 @@ export type SchemaMigration =
       ) => Effect.Effect<void, EngineError | SqliteError>
     }
 
+const EPISODES_IMDB = `CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;`
+
 /** Hand-written migrations for the derived database. Keep each `from` unique
  * so every live version has at most one deterministic path to
  * `SCHEMA_VERSION`. */
@@ -102,10 +108,18 @@ FROM dias;`,
 ) WITHOUT ROWID;`,
   },
   {
-    // The other names of a title and the pair each Pessoa reads (#4187), from what the Catálogo already has. Nobody has
-    // chosen yet.
+    // Empty on purpose: no table here holds an episode's rating or original
+    // title. The weekly rebuild (#4075) fills it from the IMDb's dumps, and
+    // until then a card leaves both out (#4413).
     from: 69262597,
-    to: 129249131,
+    to: 153115146,
+    sql: EPISODES_IMDB,
+  },
+  {
+    // The other names of a title and the pair each Pessoa reads (#4187), from what the Catálogo already has. Nobody has
+    // chosen yet. Only a rebuild from title.basics recovers the adult flags left out before #4185.
+    from: 153115146,
+    to: 232850209,
     run: (db) =>
       Effect.andThen(
         db.exec(`ALTER TABLE filmes ADD COLUMN titulo_en TEXT;
@@ -115,15 +129,16 @@ CREATE TABLE siglas_de_titulos (
     sigla    TEXT NOT NULL,
     filme_id TEXT NOT NULL REFERENCES filmes(id),
     PRIMARY KEY (sigla, filme_id)
-) WITHOUT ROWID;`),
+) WITHOUT ROWID;
+CREATE INDEX adultos_por_filme ON adultos(filme_id);`),
         loadTitleNames(db),
       ),
   },
   {
-    // Only a rebuild from title.basics can recover omitted adult flags (#4185).
-    from: 129249131,
-    to: 224498604,
-    sql: 'CREATE INDEX adultos_por_filme ON adultos(filme_id)',
+    // The anime branch before the episode calendar joined it: databases of development only.
+    from: 224498604,
+    to: 232850209,
+    sql: EPISODES_IMDB,
   },
 ]
 

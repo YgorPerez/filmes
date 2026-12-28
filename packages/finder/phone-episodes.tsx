@@ -7,21 +7,48 @@ import {
   rangeName,
   rangeText,
 } from './episode-ranges'
-import { earlierEpisodes, hideEarlier, seasonLabel } from './title-page'
 import {
+  earlierEpisodes,
+  hideEarlier,
+  seasonLabel,
+  APP_TITLE_PAGE,
+} from './title-page'
+import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { Platform, ScrollView, Text, View } from 'react-native'
+import {
+  Platform,
+  ScrollView,
+  Text,
+  TVFocusGuideView,
+  View,
+} from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
-import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
+import {
+  UPCOMING_HEADING,
+  UPCOMING_WARNING,
+  episodePlayLabel,
+  episodeStatus,
+  watchedLabel,
+} from './play-labels'
+import { futureAirDate } from './dates'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { episodeOffer, episodeLabel } from './episode-marks'
+import {
+  detailsButtons,
+  type DetailsButton,
+  episodeCredits,
+  episodeFacts,
+  episodeLabel,
+  episodeOffer,
+  inEnglish,
+} from './episode-marks'
 import {
   EpisodeMenuButton,
   HistoryButton,
@@ -31,13 +58,19 @@ import { cutShort, SYNOPSIS_LINES, type KeptCards } from './kept-cards'
 import type { SeasonReading } from './season-reading'
 import type { EpisodeRow } from './title-rows'
 import { Dialog, DialogContent } from './ui/dialog'
-import { PageFrameContext } from './use-landing'
+import { PageFrameContext, useBroughtIn, useColumnEntry } from './use-landing'
 import { ProgressBar } from './cinema'
-import { runtimeText } from './title-card'
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
 import { landFocus } from './tv-focus'
+import { useEpisodeSynopsis } from './use-episode-synopsis'
+import { useInSight } from './use-in-sight'
 import { usePageBack } from './use-page-back'
+import {
+  translatedAfter,
+  type BrowserTranslator,
+  type Translated,
+} from './use-translation'
 
 type Option = {
   value: number
@@ -69,7 +102,8 @@ function useRangeRead({ chosen, ranges, first, reading }: SelectorProps) {
 
 /** The season's button and, beside it, the one of its Faixas de episódios
  * (#3475), when it has them; a season alone has none. As on the site, what
- * they open is a sheet on the phone. On the TV it is a line under them. */
+ * they open is a sheet on the phone. On the TV it is a line under them, and
+ * the seasons have a column of their own (#3967). */
 export function SeasonSelector({
   download,
   parts,
@@ -89,7 +123,7 @@ export function SeasonSelector({
     television = Platform.isTV,
   } = selector
   const range = useRangeRead(selector)
-  const alone = seasons.length < 2
+  const alone = television || seasons.length < 2
   const [choosing, open] = useState<'season' | 'range'>()
   // The button that opened the options takes the remote back once they are gone.
   const [left, leave] = useState<ViewNode | null>(null)
@@ -334,6 +368,39 @@ export function EarlierButton({
  * room for the words. */
 const BESIDE_FROM = 600
 
+/** What puts a synopsis in Portuguese (#4419). */
+export type SynopsisTranslation = {
+  names: readonly string[]
+  translator: BrowserTranslator | null
+  /** Opens a text in the phone's own translator, when it has one. */
+  elsewhere?: (text: string) => void
+}
+
+/** What the page keeps of a card, and the translation of its synopsis, which
+ * goes on by the Episódio too: a list draws another one in these views. */
+function useKeptCard(
+  { key, item }: EpisodeRow,
+  cards: KeptCards,
+  { names, translator }: SynopsisTranslation,
+) {
+  const kept = useSyncExternalStore(cards.watch, () => cards.of(key))
+  const keep = useCallback(
+    (change: Translated<string>) =>
+      cards.keep(key, {
+        translation: translatedAfter(cards.of(key).translation, change),
+      }),
+    [cards, key],
+  )
+  const { node, seen } = useInSight(key, !!translator && inEnglish(item))
+  const synopsis = useEpisodeSynopsis(item, {
+    names,
+    translator,
+    place: [kept.translation, keep],
+    seen,
+  })
+  return { kept, node, synopsis }
+}
+
 /** An episode as a card led by its picture (#2976), as the site's
  * `episode-card.tsx`. Play opens the device's player, full screen. It keeps
  * nothing itself (#3471): a list draws another Episódio in its views. */
@@ -341,6 +408,7 @@ export function PhoneEpisode({
   row,
   reveal,
   cards,
+  translation,
   preferred,
   landed,
   seriesImage,
@@ -354,6 +422,7 @@ export function PhoneEpisode({
   reveal?: () => void
   /** What the page keeps of each card. */
   cards: KeptCards
+  translation: SynopsisTranslation
   /** The remote is to land on it, and then it `landed`. */
   preferred: boolean
   landed?: () => void
@@ -369,24 +438,26 @@ export function PhoneEpisode({
 }) {
   const { width } = useViewport()
   const { key, item, next, watched, position, percent } = row
-  const kept = useSyncExternalStore(cards.watch, () => cards.of(key))
+  const { kept, node, synopsis: said } = useKeptCard(row, cards, translation)
+  const synopsis = said.whole
+  const entry = useColumnEntry(row.first)
   const cut = !!kept.cut
   const beside = television || width >= BESIDE_FROM
   const offer = episodeOffer({ more, mark: !!history, cut })
-  const synopsis = item.synopsis && (
+  const credits = episodeCredits(item)
+  const expanded = !!kept.expanded
+  const { ref: details, onLayout: laidOut, ask } = useOpenedDetails()
+  const preview = synopsis && (
     <Synopsis
-      text={item.synopsis}
-      // With nothing to do on the card there is no sheet to read it in: whole
-      // from its first draw, or it would grow after a list measured it (#3472).
-      whole={!more && !history}
-      // The ⋯ of an episode that plays has it whole, cut or not.
+      text={synopsis}
+      whole={expanded}
       laidOut={
-        history && !more
-          ? (lines) => {
-              const now = cutShort(lines, item.synopsis!)
+        expanded
+          ? undefined
+          : (lines) => {
+              const now = cutShort(lines, synopsis)
               if (now !== cut) cards.keep(key, { cut: now })
             }
-          : undefined
       }
     />
   )
@@ -394,7 +465,10 @@ export function PhoneEpisode({
     <View className="min-w-0 shrink grow basis-0 gap-1">
       <Text className={label}>{episodeLabel(item)}</Text>
       <Facts {...{ item, position, next, watched }} absolute={row.absolute} />
-      {beside && synopsis}
+      {futureAirDate(item) && (
+        <Text className="text-body-m text-brand-ink">{UPCOMING_WARNING}</Text>
+      )}
+      {beside && !expanded && preview}
     </View>
   )
   const action =
@@ -415,12 +489,20 @@ export function PhoneEpisode({
     />
   )
   return (
-    <View className="gap-1">
+    <View ref={node} className="gap-1">
+      {row.upcomingHeading && (
+        <View className="mb-2 border-t border-line pt-3">
+          <Text accessibilityRole="header" className={label}>
+            {UPCOMING_HEADING}
+          </Text>
+        </View>
+      )}
       <View className="flex-row items-start gap-2">
         {/* The ring's room is given back, so the picture keeps the margin. */}
         <View className="m-[-6px] shrink grow basis-0">
           <Choice
             card
+            ref={entry}
             preferred={preferred}
             accessibilityLabel={episodePlayLabel(item, {
               watched,
@@ -448,7 +530,37 @@ export function PhoneEpisode({
           {action}
         </View>
       )}
-      {!beside && synopsis}
+      <DetailsRow
+        buttons={detailsButtons(item.code, {
+          more: cut || credits.length > 0,
+          expanded,
+          turn: () => {
+            ask(!expanded)
+            cards.keep(key, { expanded: !expanded })
+          },
+          action: said.action,
+          elsewhere:
+            said.stuck && item.synopsis && translation.elsewhere
+              ? {
+                  words: ELSEWHERE,
+                  press: () => translation.elsewhere?.(item.synopsis!),
+                }
+              : undefined,
+        })}
+        notice={expanded && said.notice}
+      />
+      {expanded ? (
+        <View ref={details} onLayout={laidOut} className="gap-1">
+          {preview}
+          {credits.map((line) => (
+            <Text key={line} className="text-body-m text-fg-2">
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : (
+        !beside && preview
+      )}
       {item.hidden && reveal && (
         <Choice quiet onPress={reveal}>
           <Text className={link}>{'Mostrar detalhes de ' + item.code}</Text>
@@ -457,6 +569,67 @@ export function PhoneEpisode({
     </View>
   )
 }
+
+/** What Detalhes opens comes into view, since nothing in it takes the remote
+ * (#4778). Only after her press: a list draws an open card again as she comes
+ * back near it, and that must not move the page. */
+function useOpenedDetails() {
+  const { ref, onLayout: bring } = useBroughtIn()
+  const asked = useRef(false)
+  return {
+    ref,
+    ask: (open: boolean) => {
+      asked.current = open
+    },
+    onLayout: () => {
+      if (!asked.current) return
+      asked.current = false
+      bring()
+    },
+  }
+}
+
+/** Under the card, what `detailsButtons` offers, and how a translation goes. */
+function DetailsRow({
+  buttons,
+  notice,
+}: {
+  buttons: readonly DetailsButton[]
+  notice?: string | false
+}) {
+  if (!buttons.length) return null
+  return (
+    <>
+      {/* As wide as the card: Android passes over a narrow button at its side
+          for the next card (#4778). */}
+      <TVFocusGuideView autoFocus>
+        <View className="flex-row flex-wrap items-start gap-x-3">
+          {buttons.map(({ id, words, label: said, expanded, busy, press }) => (
+            <Choice
+              key={id}
+              quiet
+              expanded={expanded}
+              busy={busy}
+              accessibilityLabel={said}
+              onPress={press}
+            >
+              <Text className={link}>{words}</Text>
+            </Choice>
+          ))}
+        </View>
+      </TVFocusGuideView>
+      {!!notice && (
+        <Text
+          accessibilityLiveRegion="polite"
+          className="text-caption text-fg-2"
+        >
+          {notice}
+        </Text>
+      )}
+    </>
+  )
+}
+const ELSEWHERE = APP_TITLE_PAGE.translateElsewhere
 
 /** "A seguir · 45min · Já visto", under the name. */
 function Facts({
@@ -473,13 +646,7 @@ function Facts({
   watched?: boolean
 }) {
   const status = episodeStatus(position, next)
-  const facts = [
-    absolute,
-    item.runtime && runtimeText(item.runtime),
-    watched && watchedLabel,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const facts = episodeFacts({ ...item, absolute }, watched && watchedLabel)
   if (!status && !facts) return null
   return (
     <View className="flex-row flex-wrap items-baseline gap-x-2">
@@ -559,8 +726,7 @@ function EpisodePicture({
   )
 }
 
-/** Two lines of it, the rest in the sheet: `whole` where there is no sheet
- * to read it in. */
+/** The compact preview and its full text share the same wording. */
 function Synopsis({
   text,
   whole,

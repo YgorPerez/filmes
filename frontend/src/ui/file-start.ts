@@ -10,9 +10,14 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
-import { converterBack, type Conversion } from '@filmes/finder/converted-file'
+import {
+  converterBack,
+  type ConversionProbe,
+  type Conversion,
+} from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
 import {
+  RestrictedFile,
   failureOf,
   type EmbeddedFile,
   type EmbeddedPlayback,
@@ -26,6 +31,13 @@ import {
   type OtherReaders,
 } from './open-file'
 
+function failureDetails(failure?: SwitchFailure, said?: ConverterAnswer) {
+  return {
+    ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
+    ...(said?.status && { status: said.status }),
+  }
+}
+
 /** Where a play starts, the languages she wants to hear, and what hears that
  * the file has hers and only another plays here (#2904), then again with its
  * track once the converter plays it (#2936). */
@@ -33,6 +45,8 @@ export type FileStart = () => {
   time: number
   languages: readonly string[]
   unheard?: (language: string, track?: number) => void
+  /** Hears the file's tracks and its length, once the page read them (#4891). */
+  read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void
   /** Hears the language of the track that starts, when it is known. */
   plays?: (language?: string) => void
   /** Hears that the film waits for the server's converter, and that it no
@@ -46,7 +60,7 @@ export type FileStart = () => {
   another?: (language?: string) => Promise<LanguageChoice | undefined>
   /** The converter gave nothing of this file's track: `gives` asks it for the
    * same again (#3391). */
-  unconverted?: (gives: () => Promise<boolean>) => void
+  unconverted?: (gives: ConversionProbe) => void
   /** Hears each step of the page's own reading (#2926). */
   note?: (step: {
     step: string
@@ -75,6 +89,7 @@ function startTrack(
 const READERS: Record<EmbeddedFile['reader'], string> = {
   page: 'device',
   proxy: 'proxy',
+  motor: 'motor',
   converter: 'server',
 }
 
@@ -108,6 +123,11 @@ class Start {
     this.proxy = proxy
     this.converted = converted && {
       ...converted,
+      trouble: (reason, answer) => {
+        if (this.stopped) return
+        this.note(reason, 'converter', answer, 'converter')
+        if (answer.status === 451) this.refused(451)
+      },
       ask: () => {
         this.waits(true)
         return converted.ask()
@@ -122,7 +142,26 @@ class Start {
     this.from().converting?.(on)
   }
 
+  private restricted() {
+    const { converted } = this
+    if (!converted?.failures?.restricted(converted.download)) return false
+    this.refused()
+    return true
+  }
+
+  private refused(status?: number) {
+    if (this.stopped) return
+    const { converted } = this
+    if (converted && status)
+      converted.failures?.missing(converted.download, status)
+    this.native.abort()
+    this.video.removeAttribute('src')
+    this.fail()
+    this.stop()
+  }
+
   async open() {
+    if (this.restricted()) return
     // Likely in her language: the browser has it while the server answers.
     // With the extension the page reads the link itself (#3116).
     if (this.converted?.oneLanguage && !extensionVersion())
@@ -174,14 +213,17 @@ class Start {
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
-    const read =
-      (await reading) || (await this.unheardHere())
-        ? await this.read()
-        : undefined
-    if (refused || this.stopped) return
+    const read = await this.readForNative(reading)
+    if (refused || this.stopped || this.restricted()) return
     if (!read?.needed) return this.waits(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
+  }
+
+  private async readForNative(reading: ReturnType<Conversion['ask']>) {
+    const available = await reading
+    if (this.stopped || this.restricted()) return
+    if (available || (await this.unheardHere())) return this.read()
   }
 
   /** The converter rests, and says that the browser cannot play the file as it
@@ -201,8 +243,25 @@ class Start {
   /** The track to start on, and whether only the page can play it. */
   private async read() {
     const file = await openTracks(new URL(this.url, location.href).href, {
+      signal: this.left.signal,
       converted: this.converted,
       proxy: this.proxy,
+      preferOriginal: true,
+      motorUnread: (why) =>
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: 'motor',
+          ...why,
+        }),
+      originalUnread: (why) =>
+        !this.stopped &&
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: READERS.page,
+          ...why,
+        }),
       moved: (left) => this.moved(left),
       unread: (why) =>
         this.from().note?.({
@@ -211,7 +270,13 @@ class Start {
           format: READERS.proxy,
           ...why,
         }),
-    }).catch(() => undefined)
+    }).catch((error: unknown) => {
+      if (error instanceof RestrictedFile) {
+        this.note('failed', error.reason, error.converter)
+        this.refused(error.converter?.status)
+      } else this.note('failed', failureOf(error, 'connection').reason)
+      return undefined
+    })
     if (this.stopped) {
       file?.dispose()
       return undefined
@@ -219,6 +284,7 @@ class Start {
     const track = file && startTrack(file.tracks, this.from().languages)
     if (!file || !track) return undefined
     this.file = file
+    this.from().read?.(file)
     this.tellReader(file)
     // A browser without the picture's decoder may play the sound alone.
     const needed =
@@ -228,16 +294,15 @@ class Start {
   }
 
   private tellReader({ reader }: EmbeddedFile) {
-    if (reader === 'proxy')
+    if (reader === 'proxy' || reader === 'motor')
       this.from().note?.({ step: 'link', reason: 'read', format: reader })
   }
 
   /** The Finder reads a link its converter gave nothing of (#3620): the steps
    * say why. */
   private moved({ reader, reason, said }: Left) {
-    if (this.file?.reader !== 'proxy') return
     this.note('failed', reason, said, reader)
-    this.tellReader(this.file)
+    if (this.file) this.tellReader(this.file)
   }
 
   private async takeOver(track: number) {
@@ -298,10 +363,9 @@ class Start {
     const format = reader && READERS[reader]
     this.from().note?.({
       step: 'conversion',
-      reason,
+      reason: said ? reason + '/' + said.stage : reason,
       ...(format && { format }),
-      ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
-      ...(said?.status && { status: said.status }),
+      ...failureDetails(failure, said),
     })
   }
 
@@ -314,6 +378,8 @@ class Start {
         time,
         (reason, converter) => {
           this.note('failed', reason, converter)
+          if (converter?.status === 451) return this.refused(451)
+          if (this.restricted()) return
           this.unconverted(track)
           if (!this.leaveConverter(track)) this.fail()
         },
@@ -330,6 +396,10 @@ class Start {
     } catch (error) {
       this.note('failed', failureOf(error, 'format').reason)
       this.track = undefined
+      if (error instanceof RestrictedFile) {
+        this.refused(error.converter?.status)
+        return true
+      }
       return this.stopped
     }
   }
@@ -378,7 +448,7 @@ class Start {
     const { video, url, file } = this
     this.from().unheard?.(language)
     const back = await converterBack(
-      async () => Boolean(await file?.gives?.(track, video.currentTime)),
+      async () => (await file?.gives?.(track, video.currentTime)) ?? false,
       // Not with another file, nor once she chose the track herself.
       () => !this.stopped && video.getAttribute('src') === url,
     )

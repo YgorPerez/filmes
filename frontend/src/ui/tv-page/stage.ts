@@ -1,3 +1,4 @@
+import { ratingAtStart } from '../opening-rating'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvFrame, TvTitle } from '@filmes/finder/live'
 import { pinRefusal } from '@filmes/finder/pin-wait'
@@ -7,8 +8,9 @@ import type { Player, Playing } from './player'
 import type { Casa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
+import { Openings } from './openings'
 import { type Named, type View, Viewing } from './viewing'
-import { whyNot, type Words } from './words'
+import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
 // (#4025): the question before a title, the title itself, and why one did not
@@ -16,6 +18,7 @@ import { whyNot, type Words } from './words'
 
 export type Button = { label: string; press: () => void }
 export type Shown = {
+  rating?: Viewing['brazilianRating']
   /** Over what plays, when something does. */
   question?: Question & { typed: number; trouble?: string }
   view?: View & { playing: Playing }
@@ -31,6 +34,8 @@ export type Shown = {
 type Panel = { name: string; row: number; buttons: Button[] }
 
 type Given = {
+  /** Of whoever has a stage for each title; else they are of this one. */
+  openings?: Openings
   receiver: Receiver
   say: (frames: TvFrame[]) => void
   site: Pick<TvSite, 'casa' | 'unlock' | 'lock' | 'asking'>
@@ -40,6 +45,7 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  readMessages: Messages
   /** What it says otherwise of a title that does not play (#4029). */
   words?: Words
   /** The title's name, when whoever sent it said it. */
@@ -77,7 +83,9 @@ const isArrow = (key: TvKey) => ['left', 'right', 'up', 'down'].includes(key)
 export class Stage implements Taker {
   private readonly _given: Given
   private _casa: Casa | undefined
+  private readonly _openings: Openings
   private _session: Viewing | undefined
+  private _rating = ratingAtStart()
   private _profile: Profile | undefined
   private _failure: string | undefined
   /** A PIN taken opened a profile, until the last viewing ends. */
@@ -94,16 +102,19 @@ export class Stage implements Taker {
 
   constructor(given: Given) {
     this._given = given
-    this._pulse = setInterval(() => this._report(), REPORT_MS)
+    this._openings = given.openings ?? new Openings()
+    this._pulse = setInterval(() => this.report(), REPORT_MS)
     this._clock = setInterval(() => {
       if (this._session) given.changed()
     }, 1000)
   }
 
   private _question = () => this._given.receiver.state().question
-  private _report() {
+  report() {
     const { receiver, say } = this._given
-    if (this._session) say(receiver.report(this._session.report()))
+    if (!this._session) return false
+    say(receiver.report(this._session.report()))
+    return true
   }
   private _run({ say: frames, act: action }: Step) {
     this._given.say(frames)
@@ -140,7 +151,7 @@ export class Stage implements Taker {
     )
   }
   private _whyNot = (why: NoSource, episode = false) =>
-    whyNot(why, { episode, words: this._given.words })
+    whyNot(why, this._given.readMessages, { episode, words: this._given.words })
   private _profileOf = (person: string) =>
     this._casa?.profiles.find((each) => each.person === person)
   private async _leave() {
@@ -158,13 +169,14 @@ export class Stage implements Taker {
     const session: Viewing = new Viewing({
       ...given,
       ask: site.asking,
+      openings: this._openings,
       household: this._casa!.household,
       profile,
       title,
       changed: () => {
         if (this._session !== session) return
         changed()
-        this._report()
+        this.report()
       },
       advanced: (next) => receiver.advanced(next),
       invalidateChoices: receiver.invalidateChoices,
@@ -173,10 +185,11 @@ export class Stage implements Taker {
           void this._end(why && this._whyNot(why, episode))
       },
     })
+    this._rating = ratingAtStart()
     this._session = session
     this._profile = profile
     session.start()
-    this._report()
+    this.report()
   }
 
   private async _submit() {
@@ -353,7 +366,15 @@ export class Stage implements Taker {
   private _viewed(session: Viewing) {
     const view = { ...session.view(), playing: session.now() }
     const quiet = this._bar === undefined && view.playing.playing
-    return { view, bar: view.at === 'playing' && !quiet }
+    const playing =
+      view.at === 'playing' && view.playing.playing && !view.playing.buffering
+    const rating = session.brazilianRating
+    const clear = quiet && !view.pick && !this._question() && Boolean(rating)
+    return {
+      view,
+      bar: view.at === 'playing' && !quiet,
+      rating: this._rating(playing, clear) ? rating : undefined,
+    }
   }
   shown(): Shown {
     const question = this._question()

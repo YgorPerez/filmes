@@ -1,16 +1,24 @@
 // Episódios on a title's page (#3471): the rows of the open season
 // (`title-rows.ts`), what draws each one, and what the page keeps of them. The
 // app's `show-episodes.tsx` and the stories give the same pieces their data.
-import { useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { Platform, View } from 'react-native'
 import { label } from './access'
 import { emptySeason } from './title-page'
 import type { Episode, Season } from './client'
 import { type EpisodeRange, rangeName } from './episode-ranges'
 import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
+import { episodeSynopsis } from './episode-marks'
 import { keptCards } from './kept-cards'
 import type { ViewNode } from './native-refs'
 import { EarlierButton, PhoneEpisode } from './phone-episodes'
+import { phoneTranslator, type PhoneTranslator } from './phone-translator'
 import {
   foldEarlier,
   openAt,
@@ -26,6 +34,7 @@ import {
   type Onward,
   type SeasonRow,
 } from './title-rows'
+import type { ColumnLine } from './tv-columns'
 import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -44,6 +53,12 @@ export type EpisodesPart = {
   readonly rows: readonly SeasonRow[]
   readonly draw: (row: SeasonRow) => ReactNode
   readonly over?: ReactNode
+  /** The TV's Temporadas (#3967), beside the rows of the open one. */
+  readonly seasons?: {
+    readonly lines: readonly ColumnLine<number>[]
+    readonly open: number
+    readonly choose: (season: number) => void
+  }
   readonly going?: Going
   /** The Episódio the TV's remote is still to land on. */
   readonly landing?: string
@@ -64,12 +79,18 @@ export function useKeptSeason(
   {
     television = Platform.isTV,
     lookupCode,
+    title,
+    translator = phoneTranslator,
   }: {
     television?: boolean
+    /** The show's, which a translation leaves as it is. */
+    title: string
+    translator?: PhoneTranslator
     /** The code she looked for, which the page opens on. */
     lookupCode?: string
-  } = {},
+  },
 ) {
+  const elsewhere = useElsewhere(translator, television)
   const [cards] = useState(keptCards)
   const [reading] = useState(seasonReading)
   const [kept, keep] = useState<KeptPart>()
@@ -90,6 +111,11 @@ export function useKeptSeason(
   const dots = useRef<ViewNode>(null)
   return {
     cards,
+    translation: {
+      names: [title],
+      translator: translator.inline ?? null,
+      elsewhere,
+    },
     reading,
     ...shown,
     /** At hers when the range has it, as on the site. On the TV the remote
@@ -107,7 +133,7 @@ export function useKeptSeason(
       reading.read(undefined)
       goTo(true)
     },
-    /** She chose another season, whose button keeps the TV's remote. */
+    /** She chose another season, whose line keeps the TV's remote. */
     choseSeason: () => {
       if (!television) goTo(true)
     },
@@ -156,6 +182,23 @@ export function useKeptSeason(
       landFocus(television, dots.current)
     },
   }
+}
+
+/** What opens a text in the phone's own translator, when it has one. The TV
+ * opens no other app. */
+function useElsewhere(translator: PhoneTranslator, television: boolean) {
+  const [has, set] = useState(false)
+  useEffect(() => {
+    if (television) return
+    let here = true
+    void translator.available().then((can) => {
+      if (here) set(can)
+    })
+    return () => {
+      here = false
+    }
+  }, [television, translator])
+  return has && !television ? translator.open : undefined
 }
 
 /** The first Episódio there is, by its row. */
@@ -229,6 +272,7 @@ export function SeasonRowView({
           row={row}
           cards={kept.cards}
           reveal={reveal && (() => reveal(row.listed))}
+          translation={kept.translation}
           preferred={row.key === landing}
           landed={landed}
           seriesImage={seriesImage}
@@ -261,7 +305,7 @@ export function SeasonRowView({
  * rows, so it stays when the card's row goes. */
 export function SeasonSheet({
   rows,
-  kept: { sheet, close },
+  kept: { cards, sheet, close },
   history,
   more,
   television,
@@ -270,12 +314,16 @@ export function SeasonSheet({
     (row): row is EpisodeRow =>
       row.kind === 'episode' && row.key === sheet?.episode,
   )
+  const { translation } = useSyncExternalStore(cards.watch, () =>
+    cards.of(sheet?.episode ?? ''),
+  )
   if (!row) return null
   return (
     <EpisodeSheet
       // What she began in one sheet is not in the next one's.
       key={row.key}
       item={row.item}
+      synopsis={episodeSynopsis(row.item, translation).whole}
       open={!!sheet?.open}
       close={close}
       history={history(row)}

@@ -6,6 +6,7 @@ import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
 import type { Player } from './player'
 import type { Answer, Casa, Profile, Unlocked } from './site'
+import { readMessages } from './words'
 import { Stage } from './stage'
 
 beforeEach(() => {
@@ -130,15 +131,21 @@ function tv(
   const machine = receiver(casa.household)
   const lock = vi.fn<() => Promise<Answer>>(async () => ok({}))
   const on = new Stage({
+    readMessages,
     receiver: machine,
     say: (frames) => void said.push(...frames),
     site: {
       casa: async () => casa,
       unlock: async (_, pin) => (given.unlock ?? (() => 'opened'))(pin),
       lock,
-      asking: async (action, body) => {
+      asking: async (action, body, cancel) => {
         asked.push([action, body as Body])
-        return answers[action]!(body as Body)
+        const answer = answers[action]!(body as Body)
+        if (!cancel) return answer
+        const none = new Promise<null>((resolve) =>
+          cancel.signal.addEventListener('abort', () => resolve(null)),
+        )
+        return Promise.race([answer, none])
       },
     },
     player,
@@ -213,6 +220,21 @@ const series = {
     }),
 }
 
+test('the receiver shows the Brazilian rating once and gives way to the remote', async () => {
+  const { on, of } = await playing({
+    site: {
+      resolver: () =>
+        ok({ url: 'file-1', next: 1, details: { brazilianRating: '12' } }),
+    },
+  })
+  expect(of('resolver')[0]).toMatchObject({ details: true })
+  expect(on.shown().rating).toBe('12')
+  on.key('up')
+  expect(on.shown().rating).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(4100)
+  expect(on.shown().rating).toBeUndefined()
+})
+
 test('a title plays as whoever sent it, from where she stopped, with no question', async () => {
   const { video, answered, last, of, on } = await playing()
   expect(answered()).toEqual(['opening'])
@@ -231,6 +253,56 @@ test('a title plays as whoever sent it, from where she stopped, with no question
     from: 0,
     capabilities: { video: ['H.264'] },
   })
+})
+
+test('a slow direct open changes only a later resume on this receiver (#4929)', async () => {
+  const slow = 'a'.repeat(64)
+  const fast = 'b'.repeat(64)
+  const observed = {
+    [slow]: { slowDirect: true },
+    [fast]: { promptDirect: true },
+  }
+  let position = 120_000
+  const set = await playing({
+    opens(url) {
+      vi.advanceTimersByTime(url === 'slow' ? 9500 : 300)
+      return undefined
+    },
+    site: {
+      posicao: () => ok({ position, revisions: [1] }),
+      resolver: (body) =>
+        body.observed || body.from
+          ? ok({ url: 'fast', fileId: fast, next: body.from ? 2 : 1 })
+          : ok({ url: 'slow', fileId: slow, next: 1 }),
+    },
+  })
+  const { on, video, of, player, settle, hears, title } = set
+  expect(video.url).toBe('slow')
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(of('resolver').map((body) => body.observed)).toEqual([
+    undefined,
+    undefined,
+  ])
+  async function reopen(more: object = {}) {
+    on.key('back')
+    await settle()
+    await hears({ ...title, ...more })
+    return of('resolver').at(-1)?.observed
+  }
+  expect(await reopen()).toEqual(observed)
+  expect(video.url).toBe('fast')
+  expect(
+    of('desfecho')
+      .filter((body) => body.played)
+      .map((body) => body.firstFrame),
+  ).toEqual([9500, 300, 300])
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(await reopen()).toBeUndefined()
+  position = 0
+  expect(await reopen()).toBeUndefined()
+  position = 120_000
+  expect(await reopen(episode)).toBeUndefined()
 })
 
 test('Ver na TV starts where the phone stopped, not where the server knows', async () => {
@@ -420,7 +492,7 @@ test('a film past 90% is recorded once, and starts over the next time', async ()
   player.heard('ended')
   await settle()
   expect(of('assistida')).toHaveLength(1)
-  expect(saves().at(-1)).toMatchObject({ position: 0 })
+  expect(saves().map((sample) => sample.position)).toEqual([0])
   expect(last('viewing')?.attendees).toEqual([])
   expect(on.shown().view).toBeUndefined()
 })
@@ -442,6 +514,103 @@ test('an episode that ends is completed and the next one comes, counted down', a
   expect(of('assistida')).toEqual([])
   expect(video).toMatchObject({ url: 'episode-2', playing: true })
   expect(last('state')).toMatchObject({ episodeId: 'tt22', episode: 2 })
+})
+
+test('the count stops when the site by then says that the next episode is still to air', async () => {
+  const waiting = (stillToAir?: string) =>
+    playing(
+      {
+        site: {
+          resolver: (body) =>
+            body.navigationOnly ? ok({ stillToAir }) : series.resolver(body),
+        },
+      },
+      episode,
+    )
+  const held = await waiting(second.episode)
+  held.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(held.on.shown().view).toEqual(
+    expect.objectContaining({ at: 'next', episode: second }),
+  )
+  expect(held.on.shown().view).not.toHaveProperty('seconds')
+  expect(held.video.url).toBe('episode-1')
+  held.on.key('ok')
+  await held.settle()
+  expect(held.video.url).toBe('episode-2')
+
+  const unknown = await waiting()
+  unknown.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(unknown.video.url).toBe('episode-2')
+})
+
+test('an episode withheld at the start counts down once its day arrives', async () => {
+  const waiting = (atTheEnd: (body: Body) => Answer | Promise<Answer>) =>
+    playing(
+      {
+        site: {
+          resolver: (body) =>
+            body.navigationOnly
+              ? atTheEnd(body)
+              : ok({
+                  url: `episode-${String(body.episode)}`,
+                  next: 1,
+                  ...(body.episode === 1 && { stillToAir: second.episode }),
+                }),
+        },
+      },
+      episode,
+    )
+  const aired = await waiting(() => ok({ nextEpisode: second }))
+  // Paused before midnight or not, nobody asks until it ends.
+  await vi.advanceTimersByTimeAsync(3_600_000)
+  expect(aired.of('resolver')).toHaveLength(1)
+  aired.player.heard('ended')
+  await aired.settle()
+  expect(aired.on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(aired.video.url).toBe('episode-2')
+
+  const future = await waiting(() => ok({ stillToAir: second.episode }))
+  future.player.heard('ended')
+  await future.settle()
+  expect(future.on.shown().view).toBeUndefined()
+  expect(future.saves()).toMatchObject([{ position: 0, completed: true }])
+
+  const failed = await waiting(() => ({ status: 500, body: null }))
+  failed.player.heard('ended')
+  await failed.settle()
+  expect(failed.on.shown().view).toBeUndefined()
+  expect(failed.of('desfecho')).toContainEqual({
+    trouble: 'source',
+    status: 500,
+  })
+
+  const slow = await waiting(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 9000))
+    return ok({ nextEpisode: second })
+  })
+  slow.player.heard('ended')
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(slow.on.shown().view).toMatchObject({ at: 'playing' })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(slow.on.shown().view).toBeUndefined()
+  expect(slow.video.url).toBe('')
+  expect(slow.of('desfecho')).toContainEqual({
+    trouble: 'source',
+    reason: 'no_answer',
+  })
+
+  const again = await waiting(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    return ok({ nextEpisode: second })
+  })
+  again.player.heard('ended')
+  again.on.act({ do: 'seek', position: 60_000 })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(again.on.shown().view).toMatchObject({ at: 'playing' })
+  expect(again.video.url).toBe('episode-1')
 })
 
 test('the count is stopped from the phone, and a profile without it waits for OK', async () => {
@@ -532,6 +701,28 @@ test('an episode proves it too, after one that was resumed', async () => {
   expect(set.video.url).toBe('episode-2')
   await reaches(set, 950_000)
   expect(proofs(set)).toEqual([{ finished: 'samsung-lg' }])
+})
+
+test('a late replacement for a silent file cannot take over the next episode', async () => {
+  const pending = Promise.withResolvers<Answer>()
+  const { player, video, on, settle, of } = await playing(
+    {
+      site: {
+        resolver: (body) =>
+          body.from ? pending.promise : series.resolver(body),
+      },
+    },
+    episode,
+  )
+  player.heard({ failed: 'media_silent' })
+  await settle()
+  expect(of('resolver')).toHaveLength(2)
+  on.key('next')
+  await settle()
+  pending.resolve(ok({ url: 'stale', next: 2 }))
+  await settle()
+  expect(video).toMatchObject({ url: 'episode-2', playing: true })
+  expect(of('resolver')).toHaveLength(3)
 })
 
 test('a file with no sound gives way at its place, and the last one plays on', async () => {
@@ -1032,16 +1223,92 @@ test('one never ready is given up on after two minutes, and Back stops the wait 
   expect(of('resolver')).toHaveLength(13)
 })
 
-test('a recording from a cinema says that it is one (#4173)', async () => {
-  const { on } = await playing({
+test('the TV skips a cinema recording and resumes on the next automatic file', async () => {
+  const { video, of } = await playing({
     site: {
-      resolver: () =>
+      resolver: ({ from }) =>
         ok({
-          url: 'file',
-          next: 1,
-          sourceDetails: [{ next: 1, camera: true }],
+          url: from ? 'direct' : 'cam',
+          next: from ? 2 : 1,
+          sourceDetails: [{ next: 1, camera: true }, { next: 2 }],
         }),
     },
   })
-  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
+  expect(video).toMatchObject({
+    url: 'direct',
+    playing: true,
+    position: 120_000,
+  })
+  expect(of('desfecho')).toHaveLength(1)
+})
+
+test('a late play cannot undo a pause and the last seek wins across reconnect', async () => {
+  const { on, video, player, opened, saves, settle, last } = await playing()
+  on.key('pause')
+  const late = Promise.withResolvers<void>()
+  const play = player.play
+  player.play = async () => {
+    await late.promise
+    return play()
+  }
+  on.key('play')
+  on.act({ do: 'seek', position: 125_000 })
+  on.act({ do: 'seek', position: 135_000 })
+  on.key('pause')
+  late.resolve()
+  await settle()
+  expect(video.playing).toBe(false)
+  player.heard('seeked')
+  video.position = 125_000
+  player.heard('seeked')
+  await opened()
+  on.report()
+  expect(video.position).toBe(135_000)
+  expect(last('state')).toMatchObject({ position: 135_000, playing: false })
+  expect(saves().map((body) => body.position)).toEqual([120_000, 135_000])
+})
+
+test('an overdue play cannot dismiss the next episode countdown', async () => {
+  const { on, player, settle, saves } = await playing({ site: series }, episode)
+  on.key('pause')
+  const late = Promise.withResolvers<boolean>()
+  player.play = () => late.promise
+  on.key('play')
+  player.heard('ended')
+  late.resolve(true)
+  await settle()
+  expect(on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
+  expect(saves().filter((sample) => sample.completed)).toHaveLength(1)
+})
+
+test('the TV browser resumes past an unsupported file without opening it or converting it', async () => {
+  const opened: string[] = []
+  const { video, player, settle, of } = await playing({
+    opens: (url) => {
+      opened.push(url)
+      return undefined
+    },
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: 'file-' + (Number(from) + 1),
+          next: Number(from) + 1,
+          download: 'fixture',
+          sourceDetails: [
+            { next: 1 },
+            { next: 2, unplayable: true },
+            { next: 3 },
+          ],
+        }),
+    },
+  })
+  expect(of('resolver')[0]).toMatchObject({
+    capabilities: { skipUnplayable: true, convertLinks: true },
+  })
+  video.position = 400_000
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-3', position: 400_000 })
+  expect(of('conversao')).toEqual([])
+  expect(opened).toEqual(['file-1', 'file-3'])
 })

@@ -48,6 +48,10 @@ async function answers(
 export async function findLocalService(
   fetcher: Fetch = fetch,
 ): Promise<LocalService | null> {
+  return (await findMotor(fetcher)) ?? findStremio(fetcher)
+}
+
+async function findMotor(fetcher: Fetch): Promise<LocalService | null> {
   const motor = `http://127.0.0.1:${MOTOR_PORT}/`
   let remux = false
   if (
@@ -62,6 +66,10 @@ export async function findLocalService(
     })
   )
     return { base: motor, kind: 'motor', remux }
+  return null
+}
+
+async function findStremio(fetcher: Fetch): Promise<LocalService | null> {
   const stremio = `http://127.0.0.1:${STREMIO_PORT}/`
   if (
     await answers(
@@ -239,8 +247,7 @@ export async function knownLocalService(
   fetcher: Fetch = fetch,
 ): Promise<LocalService | null> {
   if (!metLocalService(storage)) return null
-  const found = await findLocalService(fetcher)
-  return found?.kind === 'motor' ? found : null
+  return findMotor(fetcher)
 }
 
 /** A seek-bar thumbnail: the frame from `startTime` (s) on. */

@@ -3,10 +3,16 @@
 // comes to it. The phone takes them in place (`reread`, use-screen.ts).
 import { actionFailed } from './app-failure-report.ts'
 import type { Screen, ShelfScreen } from './app-screens.ts'
-import type { finderClient, Profile, ShelfData } from './client.ts'
+import type {
+  finderClient,
+  PhonePlayback,
+  Profile,
+  ShelfData,
+} from './client.ts'
 import { homeTimeZone, shelfRequest } from './home-sessions.ts'
 import { isOnline } from './connection.ts'
 import { pageKey, type PageEvent } from './page-cache.ts'
+import type { Film } from './screens'
 
 /** The client's reads (`finderClient`). */
 type Reads = {
@@ -57,6 +63,46 @@ export const withContinuing = (
     ? shelf
     : { ...shelf, unfinished }
 
+/** From here on an episode counts as seen, as in the player. */
+const EPISODE_END = 0.9
+
+/** `shelf` once the player says where the title stopped, before the server is
+ * asked; the same object when it says nothing new. `page`: the film whose page
+ * is open, which the shelves do not have the first time she plays it. */
+export function withStop(
+  shelf: ShelfData,
+  { film, episodeId, position, completed }: PhonePlayback,
+  page?: Film,
+): ShelfData {
+  const { unfinished = [] } = shelf
+  if (completed)
+    return { ...shelf, unfinished: unfinished.filter(({ id }) => id !== film) }
+  if (position <= 0) return shelf
+  const point = unfinished.find(({ id }) => id === film)
+  if (!point)
+    return page?.id === film && !episodeId
+      ? {
+          ...shelf,
+          unfinished: [
+            { ...page, episode: undefined, position },
+            ...unfinished,
+          ],
+        }
+      : shelf
+  // Only the server knows the name of another episode, and which one is next.
+  if (
+    point.episode?.episode !== episodeId ||
+    (episodeId && point.lengthMs && position >= point.lengthMs * EPISODE_END)
+  )
+    return shelf
+  return {
+    ...shelf,
+    unfinished: unfinished.map((each) =>
+      each === point ? { ...point, position, dismissed: undefined } : each,
+    ),
+  }
+}
+
 /** `kept` answers with the device's copy and asks the server behind; `live`
  * waits for the server. `locked`: whether the PIN of any of these people is
  * due, as it is once Você has read the profiles. */
@@ -75,6 +121,22 @@ export function newerShelves({
   let turn = 0
   let asking: number | undefined
   const used = new Set<string>()
+  /** The last play, until the server says something newer than `before`: where
+   * its title was on the shelves until then. */
+  let last: { play: PhonePlayback; before: readonly number[] } | undefined
+
+  const placeOf = (shelf: ShelfData | undefined, { film }: PhonePlayback) =>
+    shelf?.unfinished?.find(({ id }) => id === film)?.position
+
+  /** An answer read before the server had the last play, with that play. */
+  function caughtUp(own: ShelfData, { chooser }: Home): ShelfData {
+    if (last?.play.person !== chooser.person) return own
+    const place = placeOf(own, last.play)
+    if (place !== undefined && last.before.includes(place))
+      return withStop(own, last.play)
+    last = undefined
+    return own
+  }
 
   const hold = (owner: string, more: { own?: ShelfData; group?: Group }) => {
     held = { ...(held?.owner === owner && held), owner, ...more }
@@ -106,8 +168,9 @@ export function newerShelves({
     const mine = turn
     if (now) asking = mine
     try {
-      const own = (await ownOf(now ? live : kept, home)) ?? NOTHING
+      const answer = (await ownOf(now ? live : kept, home)) ?? NOTHING
       if (mine !== turn) return undefined
+      const own = caughtUp(answer, home)
       hold(ownerOf(home), { own })
       return own
     } catch (error) {
@@ -150,6 +213,7 @@ export function newerShelves({
       turn++
       asking = undefined
       held = undefined
+      last = undefined
     },
     renew,
     /** A change of title preferences applies to the same Sessão. Asking for
@@ -186,6 +250,20 @@ export function newerShelves({
         if (isOnline())
           actionFailed('renew_shelves', error, people(home.viewers))
         return together(shelf, own)
+      }
+    },
+    /** The player says where the title stopped. `shell` has the shelves of
+     * before it. */
+    stopped(play: PhonePlayback, shell: ShelfScreen | undefined) {
+      const again =
+        last?.play.film === play.film && last.play.person === play.person
+      const place = placeOf(shell?.shelf, play)
+      last = {
+        play,
+        before: [
+          ...(again && last ? last.before : []),
+          ...(place === undefined ? [] : [place]),
+        ],
       }
     },
     /** The player closed: Continuar assistindo at once, and the other rows the

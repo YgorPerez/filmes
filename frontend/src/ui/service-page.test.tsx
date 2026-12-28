@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 // The screen of the connected services (#4196): what each one offers, by what is true of it.
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  within,
+} from '@testing-library/react'
 import {
   isConnectable,
   type ServiceView,
 } from '@filmes/finder/service-connections'
 import { afterEach, expect, test } from 'vite-plus/test'
 import { showScreen } from '../../test/show-screen'
+import { useFromApp } from './from-app'
 import { ServicesScreen } from './service-page'
 
 afterEach(cleanup)
@@ -422,4 +429,22 @@ test('a child’s profile connects nothing and only takes out what it had', asyn
       form.getAttribute('action'),
     ),
   ).toEqual(['/simkl/desconectar'])
+})
+
+test('the page the app opened leads back to it, after the service too', async () => {
+  const back = () => screen.queryByRole('link', { name: 'Voltar ao Finder' })
+  await show([VIEW])
+  expect(back()).toBeNull()
+  cleanup()
+  await show([VIEW], { fromApp: true })
+  expect(back()?.getAttribute('href')).toBe('finder://voce/servicos')
+  cleanup()
+
+  const { result, rerender } = renderHook(useFromApp, { initialProps: false })
+  expect(result.current).toBe(false)
+  rerender(true)
+  expect(result.current).toBe(true)
+  // Back from the service, the address no longer says it.
+  expect(renderHook(() => useFromApp(false)).result.current).toBe(true)
+  sessionStorage.clear()
 })

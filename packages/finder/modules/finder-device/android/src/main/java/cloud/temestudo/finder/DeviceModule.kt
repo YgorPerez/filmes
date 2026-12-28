@@ -208,9 +208,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             }
         }
     }
+    /** What the pairing screen asked of the window (#4635), for the window the app has next. */
+    @Volatile private var awake = false
     private val fpsLifecycle = object : LifecycleEventListener {
         override fun onHostResume() {
             if (!playback.active()) fpsMonitor.attach(reactApplicationContext.currentActivity?.window)
+            // A window made again, or none yet when the screen asked, gets what it asked.
+            if (awake) keepWindowOn(true)
         }
         override fun onHostPause() = fpsMonitor.detach()
         override fun onHostDestroy() = fpsMonitor.detach()
@@ -274,6 +278,21 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     fun tick() {
         val window = reactApplicationContext.currentActivity?.window ?: return
         window.decorView.post { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+    }
+
+    /** The pairing screen's window stays on while its code shows (#4635), so the screensaver of Fire OS or Google TV
+     * doesn't pause the app before the Dono confirms. Only this window's flag: the player's views keep their own. */
+    fun keepAwake(on: Boolean) {
+        awake = on
+        keepWindowOn(on)
+    }
+
+    private fun keepWindowOn(on: Boolean) {
+        val activity = reactApplicationContext.currentActivity ?: return
+        activity.runOnUiThread {
+            val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (on) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        }
     }
 
     fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
@@ -944,7 +963,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     "entrar" -> login(action, requireNotNull(body))
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
-                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "para-ver", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil-fundo", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "para-ver", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
@@ -974,6 +993,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                         action == "amigos" && status == 404 -> "missing"
                         action == "amigos" && status in 400..499 -> "refused"
                         action == "importar" && status == 400 -> "file"
+                        // The approval of the TV is over or never came, or her profile closed here: not a site that did not answer (#4231).
+                        action == "administrar" && status in setOf(403, 423) &&
+                            JSONObject(requireNotNull(body)).optString("action").startsWith("servico-") ->
+                            if (status == 423) "locked" else "refused"
                         status in setOf(403, 404) && (!reactApplicationContext.isTelevision() ||
                             action in setOf("buscar", "explorar", "titulo", "episodios")) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
@@ -987,6 +1010,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 }
                 if (action == "administrar" && JSONObject(requireNotNull(body)).optString("action") == "compartilhar") {
                     promise.resolve(householdLinkScreen(result, reactApplicationContext).toString())
+                    return@execute
+                }
+                if (action == "administrar" && JSONObject(requireNotNull(body)).optString("action") == "servico-codigo") {
+                    promise.resolve(serviceCode(result, reactApplicationContext).toString())
                     return@execute
                 }
                 if (action == "administrar" && result.optBoolean("signedOut")) forgetCasa()

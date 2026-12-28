@@ -330,12 +330,19 @@ export function themeLinks({ video, song }: AnimeTheme) {
 export type TitleAbout = {
   /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
   readonly ageRating?: string
+  readonly brazilianRating?: import('./details-panel.ts').AgeRating
   readonly backdrop?: string
   /** Its title as the film draws it (#3959): `film-logo.tsx`. */
   readonly logo?: string
   /** "81 mil votos" on the IMDb. */
   readonly votes?: string
   readonly imdbUrl: string
+  /** Its page on each connected service that brought it to her: "Simkl", whose
+   * rules ask for the link where its data shows (#4231). */
+  readonly services?: readonly {
+    readonly name: string
+    readonly page: string
+  }[]
   readonly trailer?: string
   /** It has videos besides the trailer (#3838), which the page reads when
    * their section comes near. */
@@ -757,6 +764,27 @@ export function titleTabs(title: {
   return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
 }
 
+/** What a line of the TV's list opens (#3964): the tabs, and Por que, which
+ * the phone and the site have in Sobre. */
+export type TvSection = TitleTab | 'why'
+
+export const TV_SECTIONS: Readonly<Record<TvSection, string>> = {
+  ...TITLE_TABS,
+  why: 'Por que',
+}
+
+/** The sections a title has on the TV, in the list's order. */
+export const tvSections = ({
+  why,
+  ...title
+}: Parameters<typeof titleTabs>[0] & {
+  /** The page has reasons for her. */
+  why: boolean
+}) =>
+  titleTabs(title).flatMap((tab): TvSection[] =>
+    tab === 'about' && why ? ['why', tab] : [tab],
+  )
+
 /** A role of the Ficha shows this many names, and the rest on a tap. */
 const FEW_NAMES = 3
 
@@ -800,6 +828,7 @@ export type ShowProgressView = Pick<
   readonly interrupted?: string
 }
 
+export const startOverLabel = 'Começar do início'
 export const chooseEpisode = 'Escolher episódio'
 export const caughtUpLabel = 'Você está em dia'
 
@@ -827,7 +856,12 @@ export function showAction<
   const watched = new Set(viewerProgress?.watched)
   return {
     play: item?.code
-      ? { item, label: (paused ? 'Continuar ' : 'Assistir ') + item.code }
+      ? {
+          item,
+          label: (paused ? 'Continuar ' : 'Assistir ') + item.code,
+          /** In the middle: it may also start over (#3965). */
+          stopped: !!paused,
+        }
       : undefined,
     caughtUp:
       !item &&

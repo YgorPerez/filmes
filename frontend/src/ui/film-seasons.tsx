@@ -21,7 +21,6 @@ import { useEpisodeSubmit } from './episode-submit'
 import { ShowParts } from './show-parts'
 import { type Preview, useSeason } from './season-previews'
 import { absoluteText } from '@filmes/finder/show-parts'
-import { runtimeText } from '@filmes/finder/title-card'
 import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
@@ -33,15 +32,6 @@ type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "Nº 26 na série · 2015 · 29min": what the IMDb gives of an episode. */
-  meta: (
-    absolute: string | null,
-    year: number | null,
-    runtime: string | number | null,
-  ) =>
-    [absolute, year === null ? null : String(year), runtime]
-      .filter(Boolean)
-      .join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
     `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
@@ -211,17 +201,13 @@ function UnmarkUpTo({
   )
 }
 
-/** Where she stands in an episode, and its facts. */
+/** Where she stands in an episode. */
 function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   const interrupted =
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
     status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
-    facts: SHOW_SEASONS.meta(
-      absoluteText(episode.absolute, page.seasons.length),
-      episode.year,
-      episode.runtime && runtimeText(episode.runtime),
-    ),
+    absolute: absoluteText(episode.absolute, page.seasons.length),
     fraction: interrupted ? page.viewer?.playbackFraction : undefined,
   }
 }
@@ -240,6 +226,7 @@ type PageEpisodeCardProps = {
   /** Whether Vi até aqui applies: not to one she watched, nor to a visitor. */
   markable: boolean
   stay: () => void
+  restart?: number
   playing: boolean
   select: () => void
   advance: (id: string, household: string) => void
@@ -287,6 +274,7 @@ function PageEpisodeCard({
   count,
   viewerName,
   playing,
+  restart,
   select,
   advance,
   currentHousehold,
@@ -321,6 +309,7 @@ function PageEpisodeCard({
       play={
         player && {
           ...player,
+          restart,
           playing,
           select,
           advance: (id) => advance(id, player.household),
@@ -475,13 +464,14 @@ export function ShowSeasons({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance, household) => (
+        row={(episode, playing, select, advance, household, restart) => (
           <PageEpisodeCard
             preview={browse.preview(episode)}
             settled={browse.settled}
             key={episode.episode}
             episode={episode}
             playing={playing}
+            restart={restart}
             select={select}
             advance={advance}
             currentHousehold={household}

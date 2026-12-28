@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
@@ -16,6 +17,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
@@ -81,6 +83,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal var cues: PlacedCues? = null
     internal var overlay: StyledOverlay? = null
     internal var subtitleFailure: (String) -> Unit = {}
+    internal var captioned: ((List<Cue>) -> Unit)? = null
 
     /** The level of the title's own sound (#3556), kept across sources. */
     internal var volume = TitleVolume()
@@ -192,6 +195,19 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) {
         if (player === appliedPlayer) rememberChoices(player)
         appliedPlayer = player
+        val (next, chosen) = choose(player, tracks, audioHint)
+        caption = chosen
+        applied = next
+        if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
+    }
+
+    /** The tracks [player] would play as the title's, which it is not yet: what the film plays stays as chosen. */
+    internal fun selectBeside(player: Player, tracks: Tracks, audioHint: String?) {
+        val (next) = choose(player, tracks, audioHint)
+        if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
+    }
+
+    private fun choose(player: Player, tracks: Tracks, audioHint: String?): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
         val preferred = audio.match(spoken)
@@ -208,7 +224,6 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val chosen = if (captionsOff) null else captions.match(written)
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
-        caption = chosen?.format
         val settings = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -216,9 +231,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         if (plan != null || captionsOff || written != null || chosen != null) settings.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, chosen == null)
         if (preferred != null) settings.setOverrideForType(preferred.override())
         if (chosen != null) settings.setOverrideForType(chosen.override())
-        val next = settings.build()
-        applied = next
-        if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
+        return settings.build() to chosen?.format
     }
 
     /** What [open] opened last: the side-loaded subtitles, and which of them Desfazer put back to their own timing. */
@@ -230,12 +243,23 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** A URL, or the absolute path of a downloaded file, with the server's [subtitles] beside it. */
     fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
+        adopt(url, subtitles)
+        media.setMediaItem(item(), positionMs)
+        media.playWhenReady = playWhenReady
+    }
+
+    /** The title plays [url] now, opened by [openBeside]. */
+    internal fun adopt(url: String, subtitles: List<ExternalSubtitle>) {
         this.url = url
         this.subtitles = subtitles
         loaded.clear()
         undone.clear()
-        media.setMediaItem(item(), positionMs)
-        media.playWhenReady = playWhenReady
+    }
+
+    /** As [open], for a player that waits paused at [at] while the title is still another file's. */
+    internal fun openBeside(media: Player, url: String, subtitles: List<ExternalSubtitle>, at: Long) {
+        media.setMediaItem(itemOf(url, subtitles) { it.url }, at)
+        media.playWhenReady = false
     }
 
     /**
@@ -249,8 +273,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         media.playWhenReady = playing
     }
 
-    private fun item() = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
-        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(addressOf(it)))
+    private fun item() = itemOf(url, subtitles, ::addressOf)
+
+    private fun itemOf(url: String, subtitles: List<ExternalSubtitle>, address: (ExternalSubtitle) -> String) =
+        MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
+        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(address(it)))
             .setId(it.id)
             .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
             .setLanguage(it.language)
@@ -313,12 +340,20 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 /**
  * Media3 with the FFmpeg extension (#1941): a platform decoder plays what it can, and FFmpeg
  * plays the audio it cannot (AC3, E-AC3, DTS, TrueHD). The text renderers run [playback]'s
- * subtitle delay ahead of or behind the clock.
+ * subtitle delay ahead of or behind the clock. With a [backstage] they are not the title's until it is live.
  */
-internal class TitleRenderers(context: Context, private val playback: TitlePlayback?) : DefaultRenderersFactory(context) {
+internal class TitleRenderers(context: Context, private val playback: TitlePlayback?,
+                              private val backstage: Backstage? = null) : DefaultRenderersFactory(context) {
+    private val live get() = backstage?.live != false
+
     init {
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
-        setEnableDecoderFallback(true)
+        // A second picture the chip refuses would be left to the processor, too slow for it.
+        setEnableDecoderFallback(backstage == null)
+        if (backstage != null) setMediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+                .filter { it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
+        }
     }
 
     // The audio on its way out also feeds the episode's fingerprint (#1947).
@@ -328,20 +363,25 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         else DefaultAudioSink.Builder(context).setEnableFloatOutput(false)
             .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
             .setAudioProcessors(arrayOf(LoudSound { playback.volume.boost })).build())
-            ?.let { sink -> RoutedSink(sink) { playback?.volume } }
+            ?.let { sink -> RoutedSink(sink) { format -> backstage.told { playback?.volume?.heard(format) } } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
             // And the speech the server aligns subtitles to (#1945).
             ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
             // And whether there is any (#2930).
             ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
+            ?.let { sink -> if (backstage == null) sink else HeldSink(sink, backstage) }
 
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {
         val built = ArrayList<Renderer>()
-        val placed = PlacedCues(output) { playback }
-        playback?.cues = placed
+        val placed = PlacedCues(output, ::live) { playback }
+        if (backstage == null) playback?.cues = placed
+        else backstage.told {
+            playback?.cues = placed
+            placed.again()
+        }
         super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
-        built.mapTo(out) { DelayedText(it, playback) { playback?.subtitleDelayMs ?: 0L } }
+        built.mapTo(out) { DelayedText(it, playback, ::live) { playback?.subtitleDelayMs ?: 0L } }
     }
 }
 
@@ -358,11 +398,14 @@ internal class SoundedSink(sink: AudioSink, private val sounded: () -> Unit) : F
  * below the top bar while it shows), and a sample line while Aparência da legenda is open and no
  * cue shows. [again] sends the last cues once more after the look or the controls changed.
  */
-internal class PlacedCues(private val output: TextOutput, private val playback: () -> TitlePlayback?) : TextOutput {
+internal class PlacedCues(private val output: TextOutput, private val live: () -> Boolean = { true },
+                          private val playback: () -> TitlePlayback?) : TextOutput {
     private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
+    var placed: List<Cue> = emptyList()
+        private set
 
     override fun onCues(cueGroup: CueGroup) {
-        playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
+        if (live()) playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
         last = cueGroup
         send()
     }
@@ -372,8 +415,10 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        val visible = current?.overlay?.visible(cues) ?: cues
-        val placed = current?.dress(visible) ?: visible
+        val visible = current?.overlay?.takeIf { live() }?.visible(cues) ?: cues
+        placed = current?.dress(visible) ?: visible
+        // The age rating also keeps off the lines the styled drawing took over.
+        if (live()) current?.captioned?.invoke(if (visible.size == cues.size) placed else current.dress(cues))
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 
@@ -386,6 +431,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
 internal class DelayedText(
     renderer: Renderer,
     private val playback: TitlePlayback? = null,
+    private val live: () -> Boolean = { true },
     private val delay: () -> Long,
 ) : ForwardingRenderer(renderer) {
     // Media3's renderer clock includes an arbitrary stream offset. Scale only media time.
@@ -407,7 +453,7 @@ internal class DelayedText(
 
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
         val delayed = positionUs - delay() * 1000
-        val fit = playback?.fit
+        val fit = playback?.fit?.takeIf { live() }
         val at = if (fit == null) delayed else
             streamOffsetUs + ((delayed - streamOffsetUs - fit.offset * 1000) / fit.ratio).toLong()
         super.render(at, elapsedRealtimeUs)
@@ -415,30 +461,40 @@ internal class DelayedText(
 }
 
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
-                                 video: androidx.media3.datasource.DataSource.Factory? = null, switching: Boolean = false): ExoPlayer {
+                                 video: androidx.media3.datasource.DataSource.Factory? = null, switching: Boolean = false): ExoPlayer =
+    createTitlePlayer(playback, url, video, switching, null)
+
+/** With a [backstage], the player gets ready beside the one that plays [playback]'s title, and is its player once that is live. */
+internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String, video: androidx.media3.datasource.DataSource.Factory?,
+                                          switching: Boolean, backstage: Backstage?): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead, kept = { it !is VideoCache.Phone || it.did == "answered" },
         film = { read -> read.toString() == url }, failed = { error -> playback?.unread?.invoke(error) }) }
-    playback?.ahead = ahead
+    backstage.told { playback?.ahead = ahead }
     val styled = playback?.let { StyledFile() }
-    val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
-        .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true }))
+    val media = ExoPlayer.Builder(context, TitleRenderers(context, playback, backstage))
+        .setLoadControl(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
+            backstage = backstage))
         .apply {
             if (styled != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
                 ahead ?: androidx.media3.datasource.DefaultDataSource.Factory(context), styled.factory()))
             else if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead))
         }
-        .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context))) }
+        .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context)) {
+            backstage?.live != false
+        }) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media
-    if (styled != null) StyledOverlay(this, media, playback, styled).attach()
-    playback?.volume?.attach(media)
-    playback?.loading = true
+    backstage.told {
+        if (styled != null) StyledOverlay(this, media, playback, styled).attach()
+        playback?.volume?.attach(media)
+        playback?.loading = backstage == null || media.isLoading || media.playbackState == Player.STATE_BUFFERING
+    }
     media.addListener(object : Player.Listener {
         override fun onEvents(source: Player, events: Player.Events) {
             if (player !== source) return
-            playback?.loading = source.isLoading || source.playbackState == Player.STATE_BUFFERING
+            if (backstage?.live != false) playback?.loading = source.isLoading || source.playbackState == Player.STATE_BUFFERING
             keepScreenOn = source.playWhenReady &&
                 source.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
                 (source.playbackState == Player.STATE_READY || source.playbackState == Player.STATE_BUFFERING)
