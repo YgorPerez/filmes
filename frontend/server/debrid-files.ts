@@ -1,6 +1,7 @@
 // How a play and a Conferência do arquivo use a debrid account, whatever the
 // service: what is asked once, what is remembered, and which entries of a
 // check a play takes for the Casa (#3316).
+import { isUnlisted, listTime, unlisted, type ListTime } from './list-time'
 import {
   deleteEntry,
   isCheckEntry,
@@ -169,7 +170,12 @@ async function addToCheck(
 /** The entry that an earlier request added, with what to do when it is gone;
  * none when that request gave up and the service said nothing: this one goes
  * on by itself (#4673). */
-async function joined(ref: string, active: Job, signal: AbortSignal) {
+async function joined(
+  ref: string,
+  active: Job,
+  signal: AbortSignal,
+  pressed: boolean,
+) {
   try {
     return {
       id: await active.id,
@@ -177,6 +183,8 @@ async function joined(ref: string, active: Job, signal: AbortSignal) {
       forget: () => void (jobs.get(ref) === active && jobs.delete(ref)),
     }
   } catch (error) {
+    // What she pressed needs no list.
+    if (pressed && isUnlisted(error)) return undefined
     if (!active.signal.aborted || signal.aborted) throw error
     return undefined
   }
@@ -190,6 +198,7 @@ async function job(
   signal: AbortSignal,
   fetches: boolean,
   pressed: boolean,
+  lists: ListTime,
 ): Promise<{
   id: string
   mayChoose: () => Promise<boolean>
@@ -204,10 +213,10 @@ async function job(
   if (active) {
     // It may take longer than that, and is not to be added again.
     active.expires = now + JOB_MS
-    const entry = await joined(ref, active, signal)
+    const entry = await joined(ref, active, signal, pressed)
     return entry
       ? { ...entry, mayChoose: active.mayChoose }
-      : job(client, source, signal, fetches, pressed)
+      : job(client, source, signal, fetches, pressed, lists)
   }
   if (jobs.size >= 1024) fail('provider_unavailable')
   // Only what she pressed is added with no look at what the account has.
@@ -216,7 +225,7 @@ async function job(
         id,
         ours: true,
       }))
-    : addBeside(client, source, signal, fetches)
+    : addBeside(client, source, signal, fetches, lists)
   const id = added.then((entry) => entry.id)
   const mayChoose = async () => (await added).ours
   jobs.set(ref, { id, signal, mayChoose, expires: now + JOB_MS })
@@ -239,14 +248,35 @@ async function addBeside(
   source: DebridSource,
   signal: AbortSignal,
   fetches: boolean,
+  lists: ListTime,
 ) {
   // The others say in the answer that the account had it.
   if (!client.torrents)
     return { id: await addOnce(client, source, signal, fetches), ours: true }
-  const before = await torrentsNow(client, signal)
-  if (!before) throw notCached()
+  const before = await lists.read(client.account, signal, (until) =>
+    listToAdd(client, until),
+  )
+  signal.throwIfAborted()
+  if (!before) throw unlisted()
   const id = await addOnce(client, source, signal, fetches)
   return { id, ours: !before.ids.has(id) }
+}
+
+/** The list before an add. One that fails is as one that says nothing, and what is
+ * asked next tells an outage; but a key that the service refuses opens no other file
+ * either. */
+async function listToAdd(client: DebridClient, until: AbortSignal) {
+  try {
+    const all = await client.torrents?.(until)
+    if (!all) console.warn('debrid add: list not whole', client.service)
+    return all && withoutDeleted(all)
+  } catch (error) {
+    const kind = error instanceof DebridFailure ? error.kind : 'unknown'
+    if (['account_refused', 'account_no_premium'].includes(kind)) throw error
+    const why = until.aborted ? 'time over' : kind
+    console.warn('debrid add: no list', client.service, why)
+    return undefined
+  }
 }
 
 /** Whether an account downloads the file already: this server asked for it, or
@@ -517,10 +547,11 @@ export async function addAndOpen(
     fetches = false,
     readyOnly = client.cachedOnly ?? false,
     pressed = false,
+    lists = listTime(),
   } = {},
 ) {
   if (readyOnly) return openCached(client, source, signal, attempted)
-  const adding = () => job(client, source, signal, fetches, pressed)
+  const adding = () => job(client, source, signal, fetches, pressed, lists)
   const added = () => (patient ? patiently(signal, adding) : adding())
   const opening = ({ id, mayChoose }: Awaited<ReturnType<typeof job>>) =>
     openEntry(client, id, source, signal, attempted, {

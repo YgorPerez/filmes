@@ -393,13 +393,11 @@ test.each(
   async ({ answer, ...way }) => {
     const { rd, second, play, hers } = await byItself(useFixture(), way)
     second(answer)
-    const { advance, fileId } = await play()
-    // In steps the next request has it.
-    expect({ failed: advance?.fileId, fileId }).toEqual(
-      way.body.step
-        ? { failed: idOf('a'), fileId: undefined }
-        : { failed: undefined, fileId: idOf('e') },
-    )
+    expect(await play()).toMatchObject({
+      status: 200,
+      fileId: idOf('e'),
+      failures: { [idOf('a')]: 'file_stalled' },
+    })
     expect(rd.log).not.toContain(ADD)
     expect(hers()).toEqual([])
   },
@@ -415,13 +413,14 @@ test.each(
     ).map(([account, answer]) => ({ ...way, account, answer })),
   ),
 )(
-  'a play by itself adds nothing to an account that $account, and that is said: $how, $services',
+  'a play by itself adds nothing to an account that $account to the list, and what opens all the same plays: $how, $services',
   async ({ answer, ...way }) => {
     const { rd, second, play, hers } = await byItself(useFixture(), way)
     second(answer)
     expect(await play()).toMatchObject({
-      status: 502,
-      error: 'provider_unavailable',
+      status: 200,
+      fileId: idOf('e'),
+      failures: { [idOf('a')]: 'file_stalled' },
     })
     expect(rd.log).not.toContain(ADD)
     expect(hers()).toEqual([])
@@ -471,11 +470,11 @@ test.each(WAYS)(
   async (way) => {
     const { rd, play, hers } = await byItself(useFixture(), way)
     changes(rd, 100)
-    const { advance, error } = await play()
     // English is not in what was read, and would have to be added too.
-    expect(advance ? { failed: advance.fileId } : { error }).toEqual(
-      way.body.step ? { failed: idOf('a') } : { error: 'no_source' },
-    )
+    expect(await play()).toMatchObject({
+      error: 'no_source',
+      failures: { [idOf('a')]: 'file_stalled', [idOf('e')]: 'file_stalled' },
+    })
     expect(rd.log).not.toContain(ADD)
     expect(hers()).toEqual([])
   },
