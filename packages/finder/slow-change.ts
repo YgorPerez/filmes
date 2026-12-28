@@ -1,0 +1,217 @@
+// The change from a slow file, on the site (#5001, spec #4998): others get
+// ready beside the film, one at a time, and the first that would keep up takes
+// its place. `slow-file.ts` has the rule. What a file is, how it opens and
+// what a change does are the player's.
+
+import { heldTo, holdReading, readingRests } from './media-reading.ts'
+import { PICK_FILE_LIMIT_MS } from './player-pick.ts'
+import {
+  CandidatePace,
+  CHANGES,
+  ENOUGH_MS,
+  FILES,
+  FilmFirst,
+  type FilmLook,
+  LIMIT_MS,
+  SlowFileWatch,
+} from './slow-file.ts'
+import type { SourceDetail } from './source-details.ts'
+
+/** What a play knows of its slow files. */
+export class SlowFiles {
+  readonly watch = new SlowFileWatch()
+  /** How many changes it made. */
+  private changes = 0
+  /** Those that only arrived too slowly: she may still ask for them. */
+  readonly files = new Set<string>()
+  /** A file as slow as the film whose place none could take: it is not looked
+   * at again while the list is the same. */
+  kept?: string
+  /** The quality a slow file took the play down to: nothing goes above it by
+   * itself, unless nothing else plays. */
+  lowered?: number
+
+  mayLeave(file: string | undefined) {
+    return file !== undefined && file !== this.kept && this.changes < CHANGES
+  }
+
+  isHigher({ resolution = 0 }: Pick<SourceDetail, 'resolution'>) {
+    return this.lowered !== undefined && resolution > this.lowered
+  }
+
+  /** What the player does by itself passes over `file`. */
+  passes(file: SourceDetail) {
+    return this.files.has(file.fileId ?? '') || this.isHigher(file)
+  }
+
+  /** The play goes on from another file, `lower` when it is of a quality
+   * below. */
+  left(file: string, lower?: number) {
+    this.changes++
+    this.files.add(file)
+    if (lower !== undefined) this.lowered = lower
+  }
+}
+
+export class TooSlow extends Error {}
+/** The file took too long to show a picture. */
+export class TooLate extends Error {}
+
+/** A file that gets ready: `opened` once it has a picture. */
+type Trial<F, S> = {
+  file: F
+  stop: AbortController
+  began: number
+  pace: CandidatePace
+  opened?: S
+  element?: HTMLVideoElement
+  /** Where it began to read, in ms. */
+  from: number
+}
+
+export type SlowChangeOf<F, S> = {
+  /** The next file to try, of the same quality or of the one `below`. */
+  next: (below: boolean) => F | undefined
+  /** Opens `file` beside the film: `placed` hears its element once it is at
+   * the film's place, and the answer comes with its picture. */
+  open: (
+    file: F,
+    signal: AbortSignal,
+    placed: (element: HTMLVideoElement) => void,
+  ) => Promise<S>
+  /** `file` does not take the place. False when no other would open. */
+  failed: (file: F, error: unknown) => boolean
+  won: (opened: S, began: number) => void
+  /** None keeps up: the film stays on its file. */
+  over: () => void
+}
+
+/** A place this far behind the film is brought to it. */
+const BEHIND_MS = 4000
+
+export class SlowChange<F, S> {
+  private readonly of: SlowChangeOf<F, S>
+  private readonly first: FilmFirst
+  private trial?: Trial<F, S>
+  private tried = 0
+  private below = false
+  private began: number
+  private done = false
+  /** The last look: when it was, and whether the film was lost by then. */
+  private now: number
+  private lost = false
+
+  /** `rate`: the film's pace alone. */
+  constructor(of: SlowChangeOf<F, S>, rate: number, now: number) {
+    this.of = of
+    this.first = new FilmFirst(rate)
+    this.began = this.now = now
+  }
+
+  cancel() {
+    this.done = true
+    this.trial?.stop.abort()
+    this.trial = undefined
+  }
+
+  /** Each look at the film, which may `stand` still or be `lost`: then only
+   * its own quality is tried. */
+  look(
+    now: number,
+    film: FilmLook,
+    { stands, lost }: { stands: boolean; lost: boolean },
+  ) {
+    if (this.done) return
+    this.now = now
+    this.lost = lost
+    this.first.look(now, film.at, film.held, stands)
+    if (now - this.began >= LIMIT_MS) return this.goDown()
+    const { trial } = this
+    if (!trial) return this.tryNext()
+    if (trial.element && this.keepsUp(now, trial, trial.element, film)) {
+      this.done = true
+      return this.of.won(trial.opened!, trial.began)
+    }
+    if (trial.pace.keeps === false) this.drop(trial, new TooSlow())
+    else if (!trial.opened && now - trial.began >= PICK_FILE_LIMIT_MS)
+      this.drop(trial, new TooLate())
+  }
+
+  /** Whether the file has its picture, and enough from where the film is. */
+  private keepsUp(
+    now: number,
+    trial: Trial<F, S>,
+    element: HTMLVideoElement,
+    { at, speed }: FilmLook,
+  ) {
+    const { pace, from, opened } = trial
+    const { waits } = this.first
+    holdReading(element, waits)
+    if (element.seeking) return false
+    const until = heldTo(element)
+    const ready = element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+    const full = ready && !waits && readingRests(element)
+    pace.look(now, Math.max(0, until - from), { speed, waits, full })
+    const place = element.currentTime * 1000
+    const behind = at - place
+    const enough = until - at >= ENOUGH_MS
+    // The film went on: what it may hold is counted from where it reads.
+    if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
+      element.currentTime = at / 1000
+      trial.from = at
+      pace.sent()
+      return false
+    }
+    return Boolean(opened && ready && pace.keeps && (enough || full))
+  }
+
+  private tryNext() {
+    const file = this.tried < FILES ? this.of.next(this.below) : undefined
+    if (file === undefined) return this.goDown()
+    this.tried++
+    const trial: Trial<F, S> = {
+      file,
+      stop: new AbortController(),
+      began: this.now,
+      pace: new CandidatePace(),
+      from: 0,
+    }
+    this.trial = trial
+    void this.of
+      .open(file, trial.stop.signal, (element) => {
+        trial.element = element
+        trial.from = element.currentTime * 1000
+      })
+      .then(
+        (opened) => {
+          trial.opened = opened
+        },
+        (error: unknown) => {
+          if (trial === this.trial) this.drop(trial, error)
+        },
+      )
+  }
+
+  /** The next look tries another. */
+  private drop(trial: Trial<F, S>, error: unknown) {
+    this.trial = undefined
+    trial.stop.abort()
+    if (!this.of.failed(trial.file, error)) this.end()
+    else if (this.tried >= FILES) this.goDown()
+  }
+
+  /** None of its quality keeps up: the next one down is tried, once. */
+  private goDown() {
+    this.trial?.stop.abort()
+    this.trial = undefined
+    if (this.below || this.lost) return this.end()
+    this.below = true
+    this.tried = 0
+    this.began = this.now
+  }
+
+  private end() {
+    this.cancel()
+    this.of.over()
+  }
+}
