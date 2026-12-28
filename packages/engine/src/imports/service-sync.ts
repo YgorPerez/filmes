@@ -480,11 +480,22 @@ export const bringEntries = Effect.fnUntraced(function* (
   const before = yield* readServiceList(slug, service)
   const list = [...before.filter(stays), ...placing.flatMap(placedOf)]
   yield* writeServiceList(slug, service, list)
-  const waiting = [
-    ...(yield* readUnmatched(slug)).filter(
-      (one) => one.service !== service || stays(one.entry),
+  const waited = yield* readUnmatched(slug)
+  const dismissed = new Map(
+    waited.flatMap((one) =>
+      one.service === service && one.entry.via === via && one.dismissed
+        ? [[one.entry.key, one.dismissed] as const]
+        : [],
     ),
-    ...placing.flatMap((one) => waitingOf(service, one)),
+  )
+  const waiting = [
+    ...waited.filter((one) => one.service !== service || stays(one.entry)),
+    ...placing
+      .flatMap((one) => waitingOf(service, one))
+      .map((one) => {
+        const reason = dismissed.get(one.entry.key)
+        return reason === undefined ? one : { ...one, dismissed: reason }
+      }),
   ]
   yield* writeUnmatched(slug, waiting)
   // Saving and removing a Simkl file reload the films and series together.
@@ -796,9 +807,12 @@ export const readAndBring = Effect.fnUntraced(function* (
                 unmatched: waiting.length,
               }
             yield* around?.before(db) ?? Effect.void
+            // As she is now: she goes on using the Finder while a long list
+            // comes.
+            const current = yield* resolvePerson(slug)
             const brought = yield* bringEntries(
               db,
-              person,
+              current,
               id,
               'account',
               placing,
@@ -807,7 +821,7 @@ export const readAndBring = Effect.fnUntraced(function* (
             if (givenBack.length > 0)
               yield* giveBack(
                 db,
-                person,
+                current,
                 id,
                 (yield* readServiceList(slug, id)).filter(
                   ({ via }) => via === 'account',
@@ -1044,6 +1058,8 @@ export interface WaitingTitle {
   readonly via: Via
   /** How many Episódios of it wait; 0 when it is the whole title. */
   readonly episodes: number
+  /** She took it off the list (`dismissWaiting`). */
+  readonly dismissed: boolean
 }
 
 export interface ServiceSummary {
@@ -1112,7 +1128,7 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
           ),
     waiting: (yield* readUnmatched(person.slug))
       .filter((one) => one.service === input.service)
-      .map(({ entry, reason, title }): WaitingTitle => {
+      .map(({ entry, reason, title, dismissed }): WaitingTitle => {
         const { key, kind, ids, via, name, year, slug, anime } = entry
         return {
           key,
@@ -1131,9 +1147,42 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
           title,
           via,
           episodes: placed.has(`${via} ${key}`) ? entry.watched.length : 0,
+          dismissed: dismissed === reason,
         }
       }),
   } satisfies ServiceSummary
+})
+
+/** Takes a title with no place off her screen, for as long as it waits for the
+ * same reason. It still goes through every read. */
+export const dismissWaiting = Effect.fnUntraced(function* (input: {
+  readonly person: string
+  readonly service: ServiceId
+  readonly key: string
+}) {
+  yield* ownSignIn
+  const { slug } = yield* resolvePerson(input.person)
+  const { service, key } = input
+  return yield* (yield* DataStore).transaction(
+    { author: ENGINE_AUTHOR, message: `dismiss ${service} ${slug}` },
+    () =>
+      Effect.gen(function* () {
+        const waiting = yield* readUnmatched(slug)
+        const is = (one: Unmatched) =>
+          one.service === service &&
+          one.entry.key === key &&
+          one.dismissed !== one.reason
+        const dismissed = waiting.filter(is).length
+        if (dismissed > 0)
+          yield* writeUnmatched(
+            slug,
+            waiting.map((one) =>
+              is(one) ? { ...one, dismissed: one.reason } : one,
+            ),
+          )
+        return { dismissed }
+      }),
+  )
 })
 
 /** Takes out what came only from her connection to the service: its list, the Fatos made of it, the Episódios with it as their

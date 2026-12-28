@@ -8,6 +8,7 @@ import {
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { FakeService } from './fake-service.ts'
+import { traktPage } from './trakt-paging.ts'
 
 test.each(['episode history', 'write'])(
   'a Trakt rate limit on %s stops explicit sync until Retry-After',
@@ -28,20 +29,20 @@ test.each(['episode history', 'write'])(
       markEpisodes({ person, show: 'tt9050701', episodes: ['tt9050711'] }),
     )
     expect(result.exitCode).toBe(0)
-    const limit = writing ? 8 : 4
+    const limit = writing ? 9 : 4
     const delay = writing ? 'Fri, 20 Nov 2026 11:01:00 GMT' : '60'
     let calls = 0
     const fetch = vi
       .fn<typeof globalThis.fetch>()
-      .mockImplementation(async (_, init) =>
+      .mockImplementation(async (url, init) =>
         ++calls === limit
           ? new Response(null, {
               status: 429,
               headers: { 'Retry-After': delay },
             })
-          : Response.json(
-              init?.method === 'POST' ? { not_found: { episodes: [] } } : [],
-            ),
+          : init?.method === 'POST'
+            ? Response.json({ not_found: { episodes: [] } })
+            : traktPage(new URL(new Request(url).url), []),
       )
     const sync = async () => {
       const result = await engine.run(
@@ -59,6 +60,6 @@ test.each(['episode history', 'write'])(
     vi.setSystemTime(Date.now() + 1)
     await sync()
     // The mark has no day: her history is read again for its play's number.
-    expect(fetch).toHaveBeenCalledTimes(limit + 8 + 7)
+    expect(fetch).toHaveBeenCalledTimes(limit + 9 + 8)
   },
 )

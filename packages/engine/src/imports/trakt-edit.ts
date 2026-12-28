@@ -73,7 +73,7 @@ type Deps = Environment | Sqlite | Run | DataStore | Transport
 const FAILED =
   'A mudança ficou no Finder, mas o envio ao Trakt falhou. Ela volta do Trakt na próxima leitura só no Finder, que a guarda.'
 const UNNAMED =
-  'O Trakt não deu o id desta vez do filme, e ele tem outras: apague-a no Trakt também.'
+  'O Trakt não deu o número desta vez do filme, e sem ele o Finder não mexe nela lá: faça a mudança no Trakt também.'
 const NOT_SENT =
   'A mudança ficou no Finder, mas não foi ao Trakt: o Trakt não está conectado com o seu sim.'
 
@@ -121,12 +121,6 @@ const factsOf = (db: Connection, person: Person, item: HistoryItem) =>
             slug,
             ...ids,
           )
-    const others = yield* db.get(
-      `SELECT count(*) AS n FROM ja_visto WHERE pessoa = ? AND filme_id = ?
-       AND fato_id LIKE 'trakt:%'`,
-      slug,
-      item.film,
-    )
     const trakt = yield* traktFacts(db, person)
     // A Nota she gave here is under the film of its edit.
     const edited = new Map(
@@ -150,7 +144,6 @@ const factsOf = (db: Connection, person: Person, item: HistoryItem) =>
       film,
       /** Where the Nota goes. */
       ratedFilms: rated.length > 0 ? [...new Set(rated)] : [film],
-      allPlays: Number(others?.['n'] ?? 0),
     }
   })
 
@@ -204,23 +197,16 @@ const postsOf = (
     films.map((imdb) => ({ ids: { imdb } }))
   const posts: Array<readonly [TraktSyncPath, TraktItems]> = []
   if (item.kind !== 'show') {
+    // Only by its own number: by its title, every play of the film would go,
+    // and beside one that stays the new day would be a second play.
     // Before the old play goes: a send that fails in between loses nothing.
     if (change.add !== null && change.unnamed === 0)
       posts.push(['history', { movies: played(facts.film, change.add) }])
     const named = change.drop.flatMap(({ play }) =>
       play === null ? [] : [play.toString()],
     )
-    if (named.length > 0)
+    if (named.length > 0 && (change.add === null || change.unnamed === 0))
       posts.push(['history/remove', { ids: named.map(Number) }])
-    // No history id: the film itself, only when these are all its plays.
-    if (change.unnamed > 0 && change.drop.length === facts.allPlays) {
-      const unnamed = change.drop.filter(({ play }) => play === null)
-      const films = [...new Set(unnamed.map(({ film }) => film))]
-      posts.push(['history/remove', { movies: idsOf(films) }])
-    }
-    // Taking the film out would take the new play too.
-    if (change.add !== null && change.unnamed > 0)
-      posts.push(['history', { movies: played(facts.film, change.add) }])
   }
   const key = item.kind === 'show' ? 'shows' : 'movies'
   const rated = idsOf(facts.ratedFilms)
@@ -260,7 +246,7 @@ const send = (
           for (const [kind, body] of posts) {
             const write = writeTrakt(kind, body, connection, person.slug)
             const out = yield* kind === 'history'
-              ? sendingPlays(person.slug, 'trakt', write)
+              ? sendingPlays(person.slug, 'trakt', [facts.film], write)
               : write
             if (out === TRAKT_REVOKED) {
               warnings.push(traktRevokedWarning(person.name))
@@ -278,7 +264,7 @@ const send = (
             warnings.push(unknownToTrakt(yield* filmName(item.film)))
             sent = false
           }
-          if (change.unnamed > 0 && change.drop.length !== facts.allPlays) {
+          if (change.unnamed > 0) {
             warnings.push(UNNAMED)
             sent = false
           }

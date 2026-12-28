@@ -74,6 +74,7 @@ import {
   type Withheld,
 } from './service-limits.ts'
 import {
+  playedLately,
   playing,
   playsOf,
   playsOnTheWay,
@@ -94,6 +95,7 @@ import {
   fitted,
   isWide,
   leftThere,
+  moved,
   onlyThat,
   shares,
   toldAll,
@@ -920,6 +922,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         const there = read && stillThere(service, read)
         compare(ledger, id, entries, now, {
           covered: read && coverage(service, read),
+          staleMs: service.staleMs,
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>
@@ -935,7 +938,11 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         if (service.plays)
           for (const [place, row] of ledger) {
             const known = baseline.get(place)?.dates?.[id]
-            if (row.field === 'watched' && row.value === null && known)
+            if (
+              row.field === 'watched' &&
+              row.value === null &&
+              known !== undefined
+            )
               ledger.set(place, {
                 ...row,
                 dates: { ...row.dates, [id]: known },
@@ -1004,7 +1011,8 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
       if (
         row.field === 'state' &&
         row.value !== null &&
-        service.states?.some((one) => one === row.value) === false
+        row.kind !== 'episode' &&
+        service.states?.[row.kind].some((one) => one === row.value) === false
       )
         continue
       const title = yield* target(service, row, places, mapped, anime)
@@ -1047,7 +1055,9 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         (episode) => places.get(episode),
         baseline,
         yield* playsOnTheWay(slug, id),
+        yield* playedLately(slug, id),
       )
+    if (service.states) going = going.map((one) => moved(one, id))
     const changes = [...new Set(going.map(({ change }) => change))]
     if (!(yield* stillHeld())) return nothing
     const numbers = new Map(
@@ -1156,7 +1166,13 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
               ...current,
               ...(service.read
                 ? {
-                    awaiting: awaitingRead(current, id, title, idsOf(title)),
+                    awaiting: awaitingRead(
+                      current,
+                      id,
+                      title,
+                      idsOf(title),
+                      time,
+                    ),
                   }
                 : unchanged && { pending: false }),
               ...observing(current, id, told),

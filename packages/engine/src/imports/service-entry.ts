@@ -41,6 +41,37 @@ export const asIs = (due: Due): Going => ({
   change: changeOf(due.row, due.title),
 })
 
+/** A state on a service with a list for each one: it leaves only the list
+ * where the Finder knows it is, and Larguei takes nothing out, since the
+ * entry on the watchlist may be hers. */
+export const moved = (going: Going, service: ServiceId): Going => {
+  const { row, change } = going
+  if (row.field !== 'state') return going
+  const had = [
+    row.observed[service],
+    ...(row.sent?.[service]?.tries ?? []).map(({ value }) => value),
+  ]
+  return { ...going, change: leaving(change, had) }
+}
+
+/** The change with the lists it takes the title out of, of the ones that it
+ * `had` there. */
+export const leaving = (
+  change: ServiceChange,
+  had: readonly unknown[],
+): ServiceChange => {
+  const lists = (['planned', 'left'] as const).filter((state) =>
+    had.includes(state),
+  )
+  if (change.change === 'unlisted') return { ...change, leaves: lists }
+  if (change.change !== 'state') return change
+  if (change.state !== 'left')
+    return { ...change, leaves: lists.filter((state) => state === 'left') }
+  // The service dates it: with an older date than the entry that stays on the
+  // watchlist, it would read as Quero ver again.
+  return lists.includes('planned') ? { ...change, at: null } : change
+}
+
 const instead = (due: Due, value: 'watching' | 'paused' | 'left'): Going => {
   const told = { value, at: due.row.at }
   return {

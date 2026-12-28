@@ -123,6 +123,10 @@ export type ServiceState =
   | 'left'
   | 'completed'
 
+/** On a service where each state is a list of its own (`states`): the ones the
+ * title leaves with this change. It stays in the others, which may be hers. */
+type Leaves = readonly ServiceState[]
+
 /** One change of her list, to or from a service. `at` is when it happened, a
  * day or an instant in ISO 8601; null when nobody knows. */
 export type ServiceChange =
@@ -147,6 +151,7 @@ export type ServiceChange =
       readonly title: ServiceTitle
       readonly state: ServiceState
       readonly at: string | null
+      readonly leaves?: Leaves
     }
   | {
       /** What it had of the title is gone: every watch, its rating, or its
@@ -156,6 +161,7 @@ export type ServiceChange =
       readonly title: ServiceTitle
       /** Only these viewings of an `unwatched` title. */
       readonly plays?: readonly string[]
+      readonly leaves?: Leaves
     }
 
 /** What a read brought. */
@@ -209,8 +215,12 @@ export interface LiveService {
    * `unwatched` with its `plays` spares the others. What goes there is in
    * `imports/service-plays.ts`. */
   readonly plays?: true
-  /** The states it has a place for; absent: all. */
-  readonly states?: readonly ServiceState[]
+  /** The states it has a place for, each one a list of its own; absent: all,
+   * and a title has one. */
+  readonly states?: Readonly<Record<'film' | 'show', readonly ServiceState[]>>
+  /** For how long after a write a read may still tell what was there before
+   * it, in milliseconds. Absent: never. */
+  readonly staleMs?: number
   /** Which account this is, in the service's own words, to know hers again as
    * she reconnects; null when it does not say. Absent: it cannot be known. */
   readonly account?: (

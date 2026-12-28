@@ -20,6 +20,7 @@ import {
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { tempFolder } from '../temp-folder.ts'
 import { FakeService } from './fake-service.ts'
+import { traktPage } from './trakt-paging.ts'
 
 const TOKEN = 'secret-token'
 
@@ -273,10 +274,10 @@ test('a failure logs the service and the status, never the token or the answer',
       said.push(parts.map(String).join(' '))
     })
   let refused = 418
-  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) =>
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
     init?.method === 'POST' || refused === 418
       ? Response.json({ token: TOKEN }, { status: refused })
-      : Response.json([]),
+      : traktPage(new URL(url), []),
   )
   const fixture = useFixture()
   const engine = engineWith(fixture, { trakt: traktOf(TOKEN) }, null)

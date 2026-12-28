@@ -204,9 +204,11 @@ test('a Trakt episode by its own IMDb number comes in and the player sends the o
   engines.push(engine)
   writeFileSync(
     join(folder, 'trakt', 'get-me-history-episodes-1.json'),
-    JSON.stringify([
-      { episode: { ids: { imdb: 'tt9050711' } }, watched_at: at },
-    ]),
+    JSON.stringify({
+      pages: 1,
+      count: 1,
+      items: [{ episode: { ids: { imdb: 'tt9050711' } }, watched_at: at }],
+    }),
   )
   const body = {
     episodes: [{ ids: { imdb: 'tt9050712' }, watched_at: 'released' }],

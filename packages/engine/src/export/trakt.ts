@@ -11,6 +11,7 @@ import { filmName, unknownToTrakt } from '../sessions/history.ts'
 import {
   alone,
   noPlayOnTheWay,
+  playedLately,
   sendingPlays,
 } from '../imports/service-plays.ts'
 import { field } from '../sources/json.ts'
@@ -188,6 +189,7 @@ const postHistory = (
     const out = yield* sendingPlays(
       slug,
       'trakt',
+      films.map(({ film }) => film),
       writeTrakt(
         'history',
         {
@@ -309,7 +311,12 @@ export const sendAllToTrakt = (input: {
       connection,
       Effect.gen(function* () {
         const trakt = yield* readAccount(connection, token)
-        const todo = due(yield* mine(person.slug), trakt)
+        const all = due(yield* mine(person.slug), trakt)
+        const lately = yield* playedLately(person.slug, 'trakt')
+        const todo = {
+          ...all,
+          history: all.history.filter(({ film }) => !lately.has(film)),
+        }
         return todo.history.length === 0 && todo.ratings.length === 0
           ? null
           : yield* post(connection, person.slug, person.name, todo)

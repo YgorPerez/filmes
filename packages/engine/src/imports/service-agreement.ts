@@ -48,6 +48,8 @@ const Pending = Schema.Union([
     before: Value,
     /** The date of that value. */
     at: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    /** When the last write went out. */
+    time: Schema.optionalKey(Schema.Finite),
     ...Place,
   }),
 ])
@@ -128,6 +130,23 @@ const prior = (pending: typeof Pending.Type) =>
 
 const dateBefore = (pending: typeof Pending.Type) =>
   pending !== null && typeof pending === 'object' ? pending.at : undefined
+
+/** Whether a read may still tell of the time before the last write of ours. */
+export const mayBeStale = (
+  row: Agreement,
+  service: ServiceId,
+  staleMs: number | undefined,
+  now: number,
+) => {
+  const waits = row.awaiting?.[service]
+  return (
+    staleMs !== undefined &&
+    typeof waits === 'object' &&
+    waits !== null &&
+    waits.time !== undefined &&
+    now < waits.time + staleMs
+  )
+}
 
 const placeOf = (title: ServiceTitle, ids: ServiceTitle['ids']) => ({
   ids: { ...ids, ...title.ids },
@@ -250,6 +269,7 @@ export function awaitingRead(
   service: ServiceId,
   title: ServiceTitle,
   ids: ServiceTitle['ids'],
+  time: number,
 ) {
   const previous = row.awaiting?.[service]
   const before =
@@ -261,6 +281,7 @@ export function awaitingRead(
     [service]: {
       before,
       ...(at !== undefined && { at }),
+      time,
       ...placeOf(title, ids),
     },
   }
@@ -332,10 +353,12 @@ export function compare(
     covered,
     still,
     duringRead,
+    staleMs,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
     duringRead?: boolean
+    staleMs?: number | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -379,6 +402,20 @@ export function compare(
       prior(pending) === change.value &&
       old.observed[origin] !== change.value &&
       !covered?.(saved ?? old)
+    )
+      continue
+    // Not dated after our write, it may be from before it: an account that
+    // answers from a cache has not deleted what has just gone there.
+    if (
+      old &&
+      origin !== 'finder' &&
+      mayBeStale(old, origin, staleMs, now) &&
+      old.observed[origin] !== change.value &&
+      !(
+        change.at !== null &&
+        typeof waits === 'object' &&
+        Date.parse(change.at) > waits!.time!
+      )
     )
       continue
     const awaiting = { ...old?.awaiting }
@@ -441,10 +478,16 @@ export function compare(
         ? { ...had, observed: { ...had.observed, finder: change.value } }
         : observing(had, origin, change)
     const recorded = Date.parse(change.at ?? '')
+    // One of a list she had the title in, or of the one under what the Finder
+    // took out: its date is of when she put it there, not of this change.
     const changedList =
-      origin === 'simkl' &&
+      (origin === 'simkl' || origin === 'trakt') &&
       change.field === 'state' &&
-      old?.observed[origin] != null
+      (old?.observed[origin] != null ||
+        (old?.value === null &&
+          pending !== undefined &&
+          prior(pending) !== null &&
+          prior(pending) !== change.value))
     // An account that had no watch, or confirmed the removal, and now reports one
     // recorded a new edit, even when the viewing itself was years ago.
     const restored =

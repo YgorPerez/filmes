@@ -13,6 +13,7 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 import {
   alone,
   noPlayOnTheWay,
+  playedLately,
   sendingPlays,
   syncsAll,
 } from '../imports/service-plays.ts'
@@ -257,7 +258,10 @@ const besidesSync = (connection: TraktConnection, person: string, due: Due) =>
         reason: 'o Trakt não deu o histórico',
         transient: false,
       })
-    const history = chosen.history.filter((s) => !isThere(account.history, s))
+    const lately = yield* playedLately(person, 'trakt')
+    const history = chosen.history.filter(
+      (s) => !lately.has(s.film) && !isThere(account.history, s),
+    )
     // It may be in what did not come: sent again, it would be there twice.
     if (history.length > 0 && !account.whole)
       return yield* new SourceFailure({
@@ -289,6 +293,7 @@ const sendSeen = (
       const out = yield* sendingPlays(
         person,
         'trakt',
+        due.history.map(({ film }) => film),
         writeTrakt('history', { movies: history }, connection, person),
       )
       if (out === null) return true

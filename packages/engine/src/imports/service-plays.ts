@@ -23,27 +23,58 @@ import { keyOf, sameWatch } from './service-titles.ts'
 // nothing goes: a watch too many there is one click of hers, and a lost history is gone.
 //
 // A send whose answer was lost may still arrive. `connected-services/<slug>/<service>-plays.json` has when the last one
-// went, until the service answers: before `LEASE_MS` no other play goes to that account, whoever sends it.
+// went, until the service answers: before `LEASE_MS` no other play goes to that account, whoever sends it. It also has the
+// titles of the last hour (`staleMs`), since a history read in that time may not have them yet: they do not go again.
 
 type Watched = Extract<ServiceChange, { readonly change: 'watched' }>
 
-const PlaysFile = Schema.Struct({ time: Schema.Finite })
+const PLAYS_MS = 60 * 60_000
+
+const PlaysFile = Schema.Struct({
+  /** When the one with no answer went. */
+  open: Schema.optionalKey(Schema.Finite),
+  /** When each title went, by its IMDb number. */
+  sent: Schema.Record(Schema.String, Schema.Finite),
+})
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(PlaysFile))
 const pathOf = (slug: string, service: ServiceId) =>
   `connected-services/${slug}/${service}-plays.json`
+
+const readPlays = Effect.fnUntraced(function* (
+  slug: string,
+  service: ServiceId,
+) {
+  const body = yield* (yield* DataStore).read(pathOf(slug, service))
+  if (body === null) return { sent: {} } satisfies typeof PlaysFile.Type
+  const file = yield* Effect.mapError(decode(body), () =>
+    engineError('invalid_data', 'registro de envios inválido'),
+  )
+  const now = yield* Clock.currentTimeMillis
+  return {
+    ...file,
+    sent: Object.fromEntries(
+      Object.entries(file.sent).filter(([, time]) => now < time + PLAYS_MS),
+    ),
+  }
+})
 
 /** Whether a play may still be on its way to the account. */
 export const playsOnTheWay = Effect.fnUntraced(function* (
   slug: string,
   service: ServiceId,
 ) {
-  const body = yield* (yield* DataStore).read(pathOf(slug, service))
-  if (body === null) return false
-  const { time } = yield* Effect.mapError(decode(body), () =>
-    engineError('invalid_data', 'registro de envios inválido'),
+  const { open } = yield* readPlays(slug, service)
+  return (
+    open !== undefined && (yield* Clock.currentTimeMillis) < open + LEASE_MS
   )
-  return (yield* Clock.currentTimeMillis) < time + LEASE_MS
 })
+
+/** The titles (IMDb) whose play went there within the hour. */
+export const playedLately = (slug: string, service: ServiceId) =>
+  Effect.map(
+    readPlays(slug, service),
+    ({ sent }): ReadonlySet<string> => new Set(Object.keys(sent)),
+  )
 
 /** Fails while a play may still be on its way there. */
 export const noPlayOnTheWay = Effect.fnUntraced(function* (
@@ -63,10 +94,11 @@ const refused = (failure: unknown) =>
   (failure.retryAfter !== undefined ||
     /^HTTP 4(?!08)\d\d$/.test(failure.reason))
 
-/** Runs a send that adds plays to the account. */
+/** Runs a send that adds plays of the `titles` (IMDb) to the account. */
 export const sendingPlays = <A, E, R>(
   slug: string,
   service: ServiceId,
+  titles: readonly string[],
   send: Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
@@ -77,17 +109,26 @@ export const sendingPlays = <A, E, R>(
       message: `plays to ${service} ${slug}`,
     }
     const time = yield* Clock.currentTimeMillis
-    yield* store.transactionFiles(commit, () =>
-      store.write(path, JSON.stringify({ time }) + '\n'),
-    )
+    const before = yield* readPlays(slug, service)
+    const write = (file: typeof PlaysFile.Type) =>
+      store.transactionFiles(commit, () =>
+        Object.keys(file.sent).length > 0
+          ? store.write(path, JSON.stringify(file) + '\n')
+          : store.remove(path),
+      )
+    const sent = {
+      ...before.sent,
+      ...Object.fromEntries(titles.map((title) => [title, time])),
+    }
+    yield* write({ sent, open: time })
     const done = yield* Effect.exit(send)
-    const answered =
-      Exit.isSuccess(done) ||
+    if (Exit.isSuccess(done)) yield* write({ sent })
+    else if (
       done.cause.reasons.every(
         (reason) => reason._tag === 'Fail' && refused(reason.error),
       )
-    if (answered)
-      yield* store.transactionFiles(commit, () => store.remove(path))
+    )
+      yield* write({ sent: before.sent })
     return yield* done
   })
 
@@ -99,8 +140,11 @@ export const writeTo = (
   lease: string | undefined,
 ) => {
   const send = service.write(slug, changes, lease)
-  return service.plays && changes.some(({ change }) => change === 'watched')
-    ? sendingPlays(slug, service.id, send)
+  const plays = changes.flatMap(({ change, title }) =>
+    change === 'watched' && title.ids.imdb ? [title.ids.imdb] : [],
+  )
+  return service.plays && plays.length > 0
+    ? sendingPlays(slug, service.id, plays, send)
     : send
 }
 
@@ -174,6 +218,8 @@ export function playing(
   /** The agreement before this read. */
   baseline: ReadonlyMap<string, Agreement>,
   onTheWay: boolean,
+  /** The titles that went there and may not be in this read yet. */
+  lately: ReadonlySet<string>,
 ): readonly Going[] {
   return going.flatMap((one): Going[] => {
     const { place, row, change } = one
@@ -181,12 +227,17 @@ export function playing(
     if (plays === null) return []
     const there = plays.of(place, position(row.id))
     if (change.change !== 'unwatched')
-      return there.length === 0 && !onTheWay ? [one] : []
+      return there.length === 0 &&
+        !onTheWay &&
+        !lately.has(change.title.ids.imdb ?? '')
+        ? [one]
+        : []
     const [only] = there
     if (there.length !== 1 || only?.play === undefined) return []
+    // With no date to tell it by, the only one there may be one of hers.
     const known = baseline.get(place)?.dates?.[service] ?? null
     const same =
-      known === null || (only.at !== null && second(only.at) === second(known))
+      known !== null && only.at !== null && second(only.at) === second(known)
     return same ? [{ ...one, change: { ...change, plays: [only.play] } }] : []
   })
 }

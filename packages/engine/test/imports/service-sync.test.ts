@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
+  dismissWaiting,
   exportSource,
   forgetService,
   importSimkl,
@@ -328,6 +329,7 @@ test('what has no match waits and is tried again', async () => {
       episodes: 1,
       title: 'tt9050701',
       via: 'account',
+      dismissed: false,
     },
     {
       key: 'simkl:602',
@@ -340,6 +342,7 @@ test('what has no match waits and is tried again', async () => {
       episodes: 0,
       title: 'tt9999901',
       via: 'account',
+      dismissed: false,
     },
   ])
   expect(fixture.docs.read('unmatched/teo.json')).not.toMatch(/lost/i)
@@ -353,6 +356,47 @@ test('what has no match waits and is tried again', async () => {
   // With nothing new there.
   expect(await sync()).toMatchObject({ titles: 2, unmatched: 1 })
   expect(facts().seen).toEqual([['tt9999901', null]])
+})
+
+test('a title she dismisses stays dismissed while its reason is the same', async () => {
+  const { fixture, site, sync, summary, run, ok } = useSimkl()
+  const special = {
+    ...harbor,
+    episodes: [
+      ...harbor.episodes!,
+      [9, 1, '2026-10-03T21:00:00Z'],
+    ] as SimklItem['episodes'],
+  }
+  site.put(lost, special)
+  await sync()
+  const dismiss = (key: string) =>
+    ok(run(dismissWaiting({ person: 'teo', service: 'simkl', key })))
+  expect(await dismiss('simkl:501')).toEqual({ dismissed: 1 })
+  expect(await dismiss('simkl:501')).toEqual({ dismissed: 0 })
+  expect(await dismiss('simkl:999')).toEqual({ dismissed: 0 })
+  const rows = async () =>
+    (await summary()).waiting
+      .map(({ key, reason, dismissed }) => [key, reason, dismissed])
+      .toSorted(([a], [b]) => String(a).localeCompare(String(b)))
+  const kept = [
+    ['simkl:501', 'no_episode', true],
+    ['simkl:602', 'not_in_catalog', false],
+  ]
+  expect(await rows()).toEqual(kept)
+  // Read again as it was, and with a change in the same title.
+  await sync()
+  site.put({ ...special, rating: 8, ratedAt: '2026-10-04T10:00:00Z' })
+  await sync()
+  expect(await rows()).toEqual(kept)
+  // She dismissed it for another reason: this one is news.
+  const path = 'unmatched/teo.json'
+  fixture.docs.write(
+    path,
+    fixture.docs
+      .read(path)
+      .replace(/("dismissed": *)"no_episode"/, '$1"several_titles"'),
+  )
+  expect(await rows()).toContainEqual(['simkl:501', 'no_episode', false])
 })
 
 test('a title the Catálogo lacks joins it, when TMDB knows it', async () => {

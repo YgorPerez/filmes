@@ -19,6 +19,7 @@ import {
   recordFeedback,
   sendAllToTrakt,
   sendDueUnseen,
+  setShowState,
   serviceSummary,
   answerServiceStop,
   syncServices,
@@ -34,6 +35,7 @@ import {
   traktConnectionOf,
   TraktSite,
 } from '../sources/trakt-site.ts'
+import { traktPage } from '../sources/trakt-paging.ts'
 import { FILMS, liveOf, ok, person, watched } from './two-services.ts'
 
 const HARBOR = 'tt9050701'
@@ -85,6 +87,15 @@ const useTrakt = () => {
           date: '2026-10-02',
         }),
       ),
+    /** What she says of the show here; null takes it back. */
+    sets: (state: 'paused' | 'left' | null) =>
+      run(setShowState({ person, show: HARBOR, state })),
+    states: async () => {
+      const file = `show-states/${person}.json`
+      return fixture.docs.exists(file)
+        ? (JSON.parse(fixture.docs.read(file)) as unknown[])
+        : []
+    },
     undo: () => run(undoServiceSends({ person, service: 'trakt' })),
     summary: () => run(serviceSummary({ person, service: 'trakt' })),
   }
@@ -124,6 +135,10 @@ test.each(['before', 'after', 'late'] as const)(
     later(2)
     site.land()
     later(3)
+    await sync()
+    // Nor does one go while Trakt may still answer with an older history.
+    expect(site.posts('history')).toHaveLength(1)
+    later(60)
     await sync()
     await sync()
     expect(site.of(FILM)).toHaveLength(1)
@@ -310,7 +325,7 @@ test.each(['before', 'after', 'late'] as const)(
     expect(site.posts('history')).toHaveLength(1)
     later(3)
     site.land()
-    later(4)
+    later(60)
     await sync()
     expect((await summary()).undo).toBeNull()
     expect(site.of(FILM)).toMatchObject([{ at }])
@@ -319,7 +334,7 @@ test.each(['before', 'after', 'late'] as const)(
 )
 
 test('too much gone from Trakt at once stops it, and nothing leaves her other services', async () => {
-  const { site, simkl, sync, summary, run } = useTrakt()
+  const { site, simkl, sync, summary, run, later } = useTrakt()
   const films = FILMS.slice(0, 12)
   simkl.connect(
     person,
@@ -342,6 +357,7 @@ test('too much gone from Trakt at once stops it, and nothing leaves her other se
       answer: 'keep',
     }),
   )
+  later(60)
   await sync()
   await sync()
   expect(site.plays).toHaveLength(had.length)
@@ -372,4 +388,346 @@ test('a full watchlist on a free account holds nothing else back', async () => {
   await sync()
   expect(site.of(FILM)).toHaveLength(1)
   expect(site.watchlist.size).toBe(0)
+})
+
+// Trakt gives at most 250 items a page (#4779).
+
+/** `size` plays she has there of films the Finder does not have, a day apart
+ * up to the start of November. */
+const others = (site: TraktSite, size: number) => {
+  for (let i = size; i > 0; i--)
+    site.watch(
+      'movies',
+      `tt8${String(i).padStart(6, '0')}`,
+      new Date(
+        Date.parse('2026-11-01T20:00:00Z') - i * 3_600_000,
+      ).toISOString(),
+    )
+}
+
+test('films of an older page get no second play, by the sync or by "Enviar tudo"', async () => {
+  const { site, sync, sees, run } = useTrakt()
+  const old = FILMS.slice(0, 5)
+  for (const id of old) site.watch('movies', id, '2024-01-05T21:00:00.000Z')
+  others(site, 300)
+  for (const id of old) await sees(id)
+  expect(await run(sendAllToTrakt({ person }))).toMatchObject({ history: 0 })
+  await sync()
+  await sync()
+  expect(await run(sendAllToTrakt({ person }))).toMatchObject({ history: 0 })
+  expect(site.posts('history')).toEqual([])
+  for (const id of old) expect(site.of(id)).toHaveLength(1)
+})
+
+test('what the Finder sent stays as newer plays push it to another page', async () => {
+  const { site, fixture, sync, sees, later } = useTrakt()
+  others(site, 245)
+  const own = FILMS.slice(0, 5)
+  for (const id of own) await sees(id)
+  await sync()
+  await sync()
+  for (const id of own) expect(site.of(id)).toHaveLength(1)
+  later(60)
+  for (const id of FILMS.slice(5, 8))
+    site.watch('movies', id, '2026-11-20T11:00:00.000Z')
+  await sync()
+  later(60)
+  await sync()
+  const file = fixture.docs.read(`people/${person}.md`)
+  for (const id of own) {
+    expect(site.of(id)).toHaveLength(1)
+    expect(file).toContain(id)
+  }
+  expect(site.plays).toHaveLength(253)
+  expect(site.posts('history/remove')).toEqual([])
+})
+
+test('a watchlist of several pages loses nothing, here or there', async () => {
+  const { site, fixture, sync, run, later } = useTrakt()
+  const add = (imdb: string) => site.watchlist.set(imdb, 'movies')
+  for (let i = 0; i < 260; i++) add(`tt8${String(i).padStart(6, '0')}`)
+  const there = FILMS.slice(0, 5)
+  for (const id of there) add(id)
+  await sync()
+  const here = FILMS.slice(5, 8)
+  for (const film of here) await run(watchlistAdd({ person, film }))
+  for (let i = 0; i < 3; i++) {
+    await sync()
+    later(40)
+  }
+  expect(site.watchlist.size).toBe(268)
+  const file = fixture.docs.read(`people/${person}.md`)
+  for (const id of here) expect(file).toContain(id)
+  expect(site.posts('watchlist/remove')).toEqual([])
+  const { titles } = await run(serviceSummary({ person, service: 'trakt' }))
+  expect(titles).toBeGreaterThanOrEqual(5)
+})
+
+test('an undo finds its plays behind more than a page of hers', async () => {
+  const { site, sync, sees, undo, later } = useTrakt()
+  const own = FILMS.slice(0, 3)
+  for (const id of own) await sees(id)
+  await sync()
+  others(site, 300)
+  later(60)
+  expect(await undo()).toEqual({ status: 'undone', undone: 3, left: 0 })
+  for (const id of own) expect(site.of(id)).toEqual([])
+  expect(site.plays).toHaveLength(300)
+})
+
+// Answers of Trakt that are not the truth.
+
+type Site = ReturnType<typeof useTrakt>['site']
+const HISTORY = 'history/movies'
+test.each<[string, Site['answers']]>([
+  [
+    'a page is short',
+    (list, page, url, items) =>
+      list === HISTORY && page === 1
+        ? traktPage(url, items.slice(0, 200), { count: items.length })
+        : undefined,
+  ],
+  [
+    'a later page fails',
+    (list, page) =>
+      list === HISTORY && page === 2
+        ? new Response(null, { status: 404 })
+        : undefined,
+  ],
+  [
+    'the history comes empty, with no count',
+    (list) => (list === HISTORY ? Response.json([]) : undefined),
+  ],
+  [
+    'the history is something else',
+    (list) => (list === HISTORY ? Response.json({}) : undefined),
+  ],
+  ['the account is refused', () => new Response(null, { status: 403 })],
+  [
+    'the dropped shows are refused',
+    (list) =>
+      list === 'hidden/dropped'
+        ? new Response(null, { status: 403 })
+        : undefined,
+  ],
+])(
+  'when %s, the sync and the undo leave everything alone',
+  async (_, answers) => {
+    const { site, fixture, sync, sees, unsees, undo, later } = useTrakt()
+    others(site, 300)
+    await sees(FILM)
+    await sync()
+    await sync()
+    later(60)
+    const before = site.sent.length
+    site.answers = answers
+    await sees(OTHER)
+    await unsees(FILM)
+    await sync()
+    await sync()
+    expect(await undo()).toEqual({ status: 'running' })
+    expect(site.sent.slice(before)).toEqual([])
+    expect(site.plays).toHaveLength(301)
+    expect(fixture.docs.read(`people/${person}.md`)).toContain(OTHER)
+  },
+)
+
+test('a Sessão sends no film while the history is not whole', async () => {
+  const { site, run } = useTrakt()
+  site.watch('movies', FILM, '2026-11-20T21:30:00.000Z')
+  others(site, 300)
+  site.answers = (list, page, url, items) =>
+    list === HISTORY && page === 1
+      ? traktPage(url, items.slice(0, 200), { count: items.length })
+      : undefined
+  const { session } = await run(
+    recommendSession({ attendees: [person, 'bruno'] }),
+  )
+  const { warnings } = await run(
+    recordFeedback({ session: session.id, film: FILM }),
+  )
+  expect(warnings).toEqual([expect.stringContaining('envio ao Trakt falhou')])
+  expect(site.of(FILM)).toHaveLength(1)
+})
+
+test('what she does in the Finder while the pages come is kept, and goes too', async () => {
+  const { site, fixture, sync, sees, marks, run } = useTrakt()
+  others(site, 600)
+  let once = true
+  site.beforeRead = async (list, page) => {
+    if (list !== HISTORY || page !== 2 || !once) return
+    once = false
+    await sees(FILM)
+    await marks([FIRST])
+    await run(watchlistAdd({ person, film: OTHER }))
+  }
+  await sync()
+  site.beforeRead = null
+  await sync()
+  const file = fixture.docs.read(`people/${person}.md`)
+  for (const id of [FILM, OTHER]) expect(file).toContain(id)
+  for (const id of [FILM, FIRST]) expect(site.of(id)).toHaveLength(1)
+  expect(site.watchlist.has(OTHER)).toBe(true)
+})
+
+test('a history send that gets a 502 is not tried again by itself', async () => {
+  const { site, sync, sees } = useTrakt()
+  await sees(FILM)
+  site.refuses = 502
+  await sync()
+  await sync()
+  expect(site.posts('history')).toHaveLength(1)
+})
+
+test('a Trakt that still answers as before a write loses and doubles nothing', async () => {
+  const { site, fixture, sync, sees, marks, run, undo, later } = useTrakt()
+  await run(personRate({ person, ratings: [{ film: OTHER, rating: 6 }] }))
+  await sync()
+  await sees(FILM)
+  await marks([FIRST])
+  await run(personRate({ person, ratings: [{ film: FILM, rating: 8 }] }))
+  await run(watchlistAdd({ person, film: FILMS[2]! }))
+  const sent = site.posts('history').length
+  site.caches()
+  await sync()
+  const kept = () => fixture.docs.read(`people/${person}.md`)
+  const mine = kept()
+  for (let i = 0; i < 3; i++) {
+    later(10)
+    await sync()
+    await run(sendAllToTrakt({ person }))
+  }
+  // Not undone yet: whether it got there cannot be told.
+  expect(await undo()).toEqual({ status: 'running' })
+  expect(kept()).toBe(mine)
+  for (const id of [FILM, FIRST]) expect(site.of(id)).toHaveLength(1)
+  expect(site.posts('history')).toHaveLength(sent + 1)
+  site.clears()
+  later(60)
+  await sync()
+  // The undo she asked for goes on by itself.
+  expect(site.of(FILM)).toEqual([])
+  expect(kept()).toBe(mine)
+})
+
+test('a play with no date to tell it by is not taken out', async () => {
+  const { site, sync, sees, unsees } = useTrakt()
+  await sees(FILM, null)
+  await sync()
+  // Hers, in the place of the Finder's, before it was ever read.
+  site.plays = []
+  const own = site.watch('movies', FILM, '2020-02-02T20:00:00.000Z')
+  await unsees(FILM)
+  await sync()
+  await sync()
+  expect(site.of(FILM)).toEqual([own])
+})
+
+// Larguei is Trakt's list of dropped shows.
+
+test('Larguei goes to Trakt and comes from it, and Pausado stays here', async () => {
+  const { site, sync, sets, states } = useTrakt()
+  await sets('left')
+  await sync()
+  expect([...site.dropped.keys()]).toEqual([HARBOR])
+  await sync()
+  expect(site.posts('hidden/dropped')).toHaveLength(1)
+  // She takes it back on Trakt.
+  site.dropped.clear()
+  vi.setSystemTime(Date.now() + 60 * MINUTE)
+  await sync()
+  expect(await states()).toEqual([])
+  site.dropped.set(HARBOR, new Date().toISOString())
+  await sync()
+  expect(await states()).toMatchObject([{ show: HARBOR, state: 'left' }])
+  const sent = site.sent.length
+  vi.setSystemTime(Date.now() + 60 * MINUTE)
+  await sets('paused')
+  await sync()
+  await sync()
+  expect(site.sent).toHaveLength(sent)
+  expect(await states()).toMatchObject([{ state: 'paused' }])
+})
+
+test('Larguei takes nothing off her watchlist there, and taking it back brings it out', async () => {
+  const { site, sync, sets, states, later } = useTrakt()
+  site.watchlist.set(HARBOR, 'shows')
+  await sync()
+  await sets('left')
+  await sync()
+  await sync()
+  expect(site.dropped.has(HARBOR)).toBe(true)
+  expect(site.watchlist.has(HARBOR)).toBe(true)
+  later(60)
+  await sync()
+  expect(await states()).toMatchObject([{ state: 'left' }])
+  await sets(null)
+  await sync()
+  expect(site.dropped.size).toBe(0)
+  later(60)
+  await sync()
+  await sync()
+  expect(site.watchlist.has(HARBOR)).toBe(true)
+  expect(site.posts('watchlist/remove')).toEqual([])
+  expect(await states()).toEqual([])
+})
+
+test('a show she takes back there, still on her watchlist, is not dropped again', async () => {
+  const { site, sync, states, later } = useTrakt()
+  site.watchlist.set(HARBOR, 'shows')
+  site.dropped.set(HARBOR, '2026-03-02T12:00:00.000Z')
+  await sync()
+  expect(await states()).toMatchObject([{ show: HARBOR, state: 'left' }])
+  later(60)
+  site.dropped.clear()
+  await sync()
+  await sync()
+  expect(await states()).toEqual([])
+  expect(site.sent).toEqual([])
+})
+
+test('Quero ver in the place of Larguei takes it off the dropped shows', async () => {
+  const { site, sync, sets, run, later } = useTrakt()
+  await sets('left')
+  await sync()
+  later(60)
+  await sets(null)
+  await run(watchlistAdd({ person, film: HARBOR }))
+  await sync()
+  await sync()
+  expect(site.dropped.size).toBe(0)
+  expect(site.watchlist.has(HARBOR)).toBe(true)
+})
+
+test('an undo takes out the Larguei of the Finder, and puts hers back with its day', async () => {
+  const { site, sync, sets, undo, later } = useTrakt()
+  await sync()
+  await sets('left')
+  await sync()
+  later(1)
+  expect(await undo()).toEqual({ status: 'undone', undone: 1, left: 0 })
+  expect(site.dropped.size).toBe(0)
+
+  const other = useTrakt()
+  const day = '2026-03-02T12:00:00.000Z'
+  other.site.dropped.set(HARBOR, day)
+  await other.sync()
+  await other.sets(null)
+  await other.run(watchlistAdd({ person, film: HARBOR }))
+  await other.sync()
+  expect(other.site.dropped.size).toBe(0)
+  other.later(1)
+  expect(await other.undo()).toMatchObject({ status: 'undone', left: 0 })
+  expect([...other.site.dropped]).toEqual([[HARBOR, day]])
+  expect(other.site.watchlist.size).toBe(0)
+})
+
+test('many shows out of the dropped ones at once stop the sync', async () => {
+  const { site, sync, summary } = useTrakt()
+  for (let i = 0; i < 12; i++)
+    site.dropped.set(`tt8${String(i).padStart(6, '0')}`, NOON)
+  await sync()
+  site.dropped.clear()
+  await sync()
+  expect((await summary()).stopped).toMatchObject({ titles: 12 })
 })

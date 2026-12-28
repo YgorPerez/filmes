@@ -1,8 +1,9 @@
 import type { SyncRecord, TraktConnection } from '../../src/index.ts'
+import { traktPage } from './trakt-paging.ts'
 
 // Trakt's API in memory (#4196), by its documentation: each `/sync/history` adds a play with a number of its own, even the
 // same one again; `/sync/history/remove` takes every play of a title, or only the ones in `ids`; a watched title leaves the
-// watchlist. `site.fetch` stands in for the network. The titles are made up.
+// watchlist. Each list comes in pages (`trakt-paging.ts`). `site.fetch` stands in for the network. The titles are made up.
 
 type Kind = 'movies' | 'episodes' | 'shows'
 
@@ -17,12 +18,30 @@ interface Item {
   ids: { imdb?: string }
   watched_at?: string
   rating?: number
+  hidden_at?: string
 }
 type Body = Partial<Record<Kind, Item[]>> & { ids?: number[] }
 
 const ONE = { movies: 'movie', episodes: 'episode', shows: 'show' } as const
 /** When every title here came out. */
 export const RELEASED = '2001-05-04T00:00:00.000Z'
+
+/** When what a test puts on the watchlist got there. */
+const LISTED = '2026-01-02T12:00:00.000Z'
+const LISTS = [
+  'history/movies',
+  'history/episodes',
+  'ratings/movies',
+  'ratings/shows',
+  'ratings/episodes',
+  'watchlist/movies',
+  'watchlist/shows',
+  'hidden/dropped',
+]
+
+/** Of a film it is its number alone. */
+const ratingKey = (kind: Kind, imdb: string) =>
+  kind === 'movies' ? imdb : `${kind} ${imdb}`
 
 /** Its answer is lost: before the write got there, after it, or with the
  * write landing only on `land()`. */
@@ -32,14 +51,31 @@ export class TraktSite {
   plays: TraktPlay[] = []
   readonly ratings = new Map<string, number>()
   readonly watchlist = new Map<string, Kind>()
+  /** When each title went to the watchlist, for one not of `LISTED`. */
+  readonly listedAt = new Map<string, string>()
+  /** The shows she dropped, each with when. */
+  readonly dropped = new Map<string, string>()
   /** The show of each Episódio, for its watchlist. */
   readonly showOf = new Map<string, string>()
   readonly sent: { path: string; body: Body }[] = []
   /** What happens to the next `/sync/history`. */
   loses: Loss | null = null
+  /** The status it answers each write with, taking nothing. */
+  refuses: number | null = null
   /** A list that does not answer. */
   readonly silent = new Set<string>()
+  /** How it answers a page of a list instead, by its path and page. */
+  answers: (
+    list: string,
+    page: number,
+    url: URL,
+    items: readonly unknown[],
+  ) => Response | undefined = () => undefined
+  /** Its lists as they were, which a cache still answers with. */
+  private cached: Map<string, unknown[]> | null = null
   watchlistFull = false
+  /** Runs before each page of a list is read. */
+  beforeRead: ((list: string, page: number) => Promise<void>) | null = null
   /** Runs before the next write is taken. */
   beforeWrite: (() => Promise<void>) | null = null
   private readonly late: Body[] = []
@@ -65,6 +101,16 @@ export class TraktSite {
     for (const body of this.late.splice(0)) this.take('history', body)
   }
 
+  /** From now on a read tells what is there now, whatever is written, until
+   * `clears`. */
+  caches() {
+    this.cached = new Map(LISTS.map((list) => [list, this.list(list)]))
+  }
+
+  clears() {
+    this.cached = null
+  }
+
   private take(path: string, body: Body) {
     if (path === 'history/remove') {
       const ids = new Set(body.ids)
@@ -84,16 +130,29 @@ export class TraktSite {
         const at = item.watched_at
         if (path === 'history' && kind !== 'shows')
           this.watch(kind, imdb, !at || at === 'released' ? RELEASED : at)
-        else if (path === 'ratings') this.ratings.set(imdb, item.rating!)
-        else if (path === 'ratings/remove') this.ratings.delete(imdb)
-        else if (path === 'watchlist') this.watchlist.set(imdb, kind)
-        else if (path === 'watchlist/remove') this.watchlist.delete(imdb)
+        else if (path === 'ratings')
+          this.ratings.set(ratingKey(kind, imdb), item.rating!)
+        else if (path === 'ratings/remove')
+          this.ratings.delete(ratingKey(kind, imdb))
+        else if (path === 'watchlist') {
+          if (this.watchlist.has(imdb)) continue
+          this.watchlist.set(imdb, kind)
+          this.listedAt.set(imdb, new Date().toISOString())
+        } else if (path === 'watchlist/remove') this.watchlist.delete(imdb)
+        else if (path === 'hidden/dropped')
+          this.dropped.set(imdb, item.hidden_at ?? new Date().toISOString())
+        else if (path === 'hidden/dropped/remove') this.dropped.delete(imdb)
       }
   }
 
-  private list(path: string): unknown[] | null {
-    const [, list, kind] = /\/users\/me\/(\w+)\/(\w+)/.exec(path) ?? []
-    if (this.silent.has(`${list}/${kind}`)) return null
+  private list(path: string): unknown[] {
+    if (path === 'hidden/dropped')
+      return [...this.dropped].map(([imdb, at]) => ({
+        hidden_at: at,
+        type: 'show',
+        show: { ids: { imdb } },
+      }))
+    const [list, kind] = path.split('/')
     const one = ONE[kind as Kind]
     if (list === 'history')
       return this.plays
@@ -118,25 +177,34 @@ export class TraktSite {
       })
     return [...this.watchlist].flatMap(([imdb, of]) =>
       of === kind
-        ? [{ listed_at: '2026-01-02T12:00:00.000Z', [one]: { ids: { imdb } } }]
+        ? [
+            {
+              listed_at: this.listedAt.get(imdb) ?? LISTED,
+              [one]: { ids: { imdb } },
+            },
+          ]
         : [],
     )
   }
 
   readonly fetch: typeof globalThis.fetch = async (input, init) => {
-    const { pathname, searchParams } = new URL(String(input))
+    const url = new URL(input instanceof Request ? input.url : input)
+    const { pathname, searchParams } = url
     if (init?.method !== 'POST') {
-      const list = this.list(pathname)
-      if (list === null) return new Response(null, { status: 418 })
+      const path = pathname.replace(/^\/users\/(me\/)?/, '')
+      if (this.silent.has(path)) return new Response(null, { status: 418 })
       const page = Number(searchParams.get('page') ?? 1)
-      return Response.json(list.slice((page - 1) * 1000, page * 1000))
+      await this.beforeRead?.(path, page)
+      const items = this.cached?.get(path) ?? this.list(path)
+      return this.answers(path, page, url, items) ?? traktPage(url, items)
     }
-    const path = pathname.slice('/sync/'.length)
-    const body = JSON.parse(String(init.body)) as Body
+    const path = pathname.replace(/^\/(sync|users)\//, '')
+    const body = JSON.parse(init.body as string) as Body
     const before = this.beforeWrite
     this.beforeWrite = null
     await before?.()
     this.sent.push({ path, body })
+    if (this.refuses) return new Response(null, { status: this.refuses })
     if (path === 'watchlist' && this.watchlistFull)
       return new Response(null, { status: 420 })
     const lost = path === 'history' ? this.loses : null

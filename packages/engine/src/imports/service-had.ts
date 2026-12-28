@@ -19,7 +19,7 @@ import {
   type ServiceEntry,
 } from './service-list.ts'
 import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
-import { agreements, coverage } from './service-agreement.ts'
+import { agreements, coverage, mayBeStale } from './service-agreement.ts'
 import { factsOf } from './service-facts.ts'
 import { changeOf, keyOf, numbered, titlesOf, whole } from './service-titles.ts'
 import { storedImports, TRAKT_API_KIND } from './stored.ts'
@@ -126,6 +126,7 @@ export const sentThere = Effect.fnUntraced(function* (
   const { id } = service
   const known = namesOf(service, read, had)
   const covered = coverage(service, read)
+  const now = yield* Clock.currentTimeMillis
   const sent = new Map<string, ServiceChange>()
   const { today } = yield* Run
   const told = (all: readonly ServiceChange[]) =>
@@ -143,6 +144,8 @@ export const sentThere = Effect.fnUntraced(function* (
       waits === null ||
       value === null ||
       row.value === null ||
+      // It may only not show yet.
+      mayBeStale(row, id, service.staleMs, now) ||
       !covered(row)
     )
       continue

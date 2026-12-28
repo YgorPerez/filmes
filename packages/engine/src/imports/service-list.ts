@@ -97,6 +97,8 @@ const Waiting = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   /** With only the watches that have no place. */
   entry: Raw,
+  /** The `reason` it had as she dismissed it: for that one, it shows no more. */
+  dismissed: Schema.optionalKey(Schema.String),
 })
 /** A title, or some of its Episódios, with no place. */
 export type Unmatched = typeof Waiting.Type

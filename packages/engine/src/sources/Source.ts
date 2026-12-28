@@ -993,6 +993,8 @@ export type TraktSyncPath =
   | 'ratings'
   | 'history/remove'
   | 'ratings/remove'
+  | 'hidden/dropped'
+  | 'hidden/dropped/remove'
 
 /** The IMDb ids in Trakt's `not_found.movies`, `not_found.shows` and `not_found.episodes`, or `null` when the answer has
  * none of the lists (a removal's `not_found.ids` counts as one). */
@@ -1072,12 +1074,12 @@ export const writeTrakt = (
       if (!token) return null
       if (token === TRAKT_REVOKED) return TRAKT_REVOKED
     }
-    const path = `/sync/${kind}`
+    const path = kind.startsWith('hidden/') ? `/users/${kind}` : `/sync/${kind}`
     const json = JSON.stringify(body)
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
     const response = yield* transport.answer(
       TraktPROFILE,
-      `post-${kind.replace('/', '-')}-${hash}`,
+      `post-${kind.replaceAll('/', '-')}-${hash}`,
       Effect.gen(function* () {
         // Recheck consent before each attempt, including retries.
         const token = yield* tokenFor
@@ -1151,6 +1153,7 @@ export const TRAKT_SHOW_LISTS = [
   'showRatings',
   'episodeRatings',
   'showWatchlist',
+  'droppedShows',
 ] as const
 
 type TraktShowList = (typeof TRAKT_SHOW_LISTS)[number]
@@ -1202,7 +1205,8 @@ const traktGets = (user: string, clientId: string, token: string | null) => {
     'trakt-api-version': '2',
     ...(token !== null && { Authorization: `Bearer ${token}` }),
   }
-  const base = `https://api.trakt.tv/users/${encodeURIComponent(user)}`
+  const base = 'https://api.trakt.tv/users'
+  const own = `${base}/${encodeURIComponent(user)}`
   const name = recordingUser(user)
   const read = (path: string, key: string, page: number) =>
     Effect.gen(function* () {
@@ -1210,7 +1214,10 @@ const traktGets = (user: string, clientId: string, token: string | null) => {
       const answer = yield* transport.answer(
         TraktPROFILE,
         `get-${name}-${key}-${page}`,
-        getPage(`${base}${path}?page=${page}&limit=${PAGE}`, headers),
+        getPage(
+          `${path === DROPPED ? base : own}${path}?page=${page}&limit=${PAGE}`,
+          headers,
+        ),
       )
       const items = field(answer, 'items')
       const count = field(answer, 'count')
@@ -1245,6 +1252,8 @@ const traktGets = (user: string, clientId: string, token: string | null) => {
       all.push(page)
     }
     const items = joined(all)
+    // Trakt counts every list of hers: an empty one with no count is no answer.
+    if (items.length === 0) return { items, cut: 'uncounted' }
     const moved =
       items.length !== all.reduce((n, page) => n + page.items.length, 0) ||
       (all.length > 2 && !isSamePage(first, yield* next(path, key, 1)))
@@ -1314,17 +1323,21 @@ export const readOwnTraktFilms = (clientId: string, token: string) =>
     }
   })
 
+/** Only the account itself reads what it dropped, and under no user. */
+const DROPPED = '/hidden/dropped'
 const SHOW_LISTS: Record<TraktShowList, readonly [path: string, key: string]> =
   {
     episodeHistory: ['/history/episodes', 'history-episodes'],
     showRatings: ['/ratings/shows', 'ratings-shows'],
     episodeRatings: ['/ratings/episodes', 'ratings-episodes'],
     showWatchlist: ['/watchlist/shows', 'watchlist-shows'],
+    droppedShows: [DROPPED, 'dropped-shows'],
   }
 
 /** Reads the films of a Trakt profile (#269): its history, its ratings and
  * its watchlist; and its Séries de TV (#515): the episode history, the show
- * and episode ratings and the show watchlist, each page by page (#4779).
+ * and episode ratings, the show watchlist and, of her own account, the shows
+ * she dropped (#4196), each page by page (#4779).
  * `user` is `me` with the Pessoa's `token` (her own account, private or
  * not), or a public username with the client id alone. A 404 is `missing`,
  * a 401 or 403 `private`; the rest is a `SourceFailure`. A list of the shows
@@ -1353,6 +1366,7 @@ export const readTraktLists = (
     const shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>> = {}
     let showsFailed: string | null = null
     for (const key of TRAKT_SHOW_LISTS) {
+      if (key === 'droppedShows' && token === null) continue
       const read = yield* Effect.result(list(...SHOW_LISTS[key]))
       if (Result.isFailure(read)) {
         if (read.failure.retryAfter !== undefined) return yield* read.failure

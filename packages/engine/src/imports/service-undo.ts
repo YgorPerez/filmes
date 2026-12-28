@@ -36,6 +36,7 @@ import {
   FIELD,
   isSame,
   isWide,
+  leaving,
   leftThere,
   shares,
   toldAll,
@@ -57,6 +58,8 @@ import { changeOf, numbered } from './service-titles.ts'
 const DAY_MS = 86_400_000
 /** For how long after she connects the sends can be undone. */
 export const UNDO_MS = 30 * DAY_MS
+/** How far a service's clock may be from ours. */
+const CLOCKS_APART_MS = 60_000
 /** Changes in one write of an undo: what an interruption repeats. */
 const AT_ONCE = 200
 /** After this many tries that did not end it, the next ones wait: until then
@@ -316,7 +319,7 @@ function verdictOf(
   one: Sent,
   read: ServiceRead | null,
   now: number,
-  plays: boolean,
+  { plays, staleMs = 0 }: Pick<LiveService, 'plays' | 'staleMs'>,
 ) {
   if (read === null) return 'revert'
   const { title, before, tries, field } = one
@@ -329,8 +332,10 @@ function verdictOf(
   if (there.length === 0 && !toldAll(read, title))
     return late ? 'wait' : 'leave'
   const has = there.length > 0 ? there.map(toldBy) : [{ value: null, at: null }]
+  // Or the read may be from before it.
+  const stale = now < (tries.at(-1)?.time ?? 0) + staleMs
   if (has.every(({ value }) => value === before.value))
-    return late ? 'wait' : 'done'
+    return late || stale ? 'wait' : 'done'
   if (plays && field === 'watched' && there.length > 0)
     return ownPlay(one, read) ? 'revert' : 'leave'
   return !one.unknown && has.every((value) => wrote(tries, field, value))
@@ -377,18 +382,43 @@ const takenOut = ({ kind, ids, anime }: ServiceTitle): ServiceChange => ({
 const backOf = ({ before, field, title }: Sent) =>
   changeOf({ ...before, field }, title)
 
+/** The same where each state is a list of its own: the title leaves the one
+ * the Finder put it in, and an entry from before the Finder's is hers. */
+const listedBack = (one: Sent, read: ServiceRead | null) => {
+  const back = backOf(one)
+  if (one.field !== 'state') return back
+  const there = read?.changes.find(
+    (change) => change.change === 'state' && isSame(change.title, one.title),
+  )
+  if (there?.change !== 'state')
+    return leaving(
+      back,
+      one.tries.map(({ value }) => value),
+    )
+  const { state, at } = there
+  const since = one.tries.find(({ value }) => value === state)?.time
+  const ours =
+    since !== undefined &&
+    at !== null &&
+    Date.parse(at) >= since - CLOCKS_APART_MS
+  // Back to Larguei, the entry the Finder put on the watchlist goes too.
+  return back.change === 'state' && back.state === 'left' && ours
+    ? { ...back, leaves: [state] }
+    : leaving(back, [state])
+}
+
 /** Each thing of the title goes back alone. With nothing of hers left in a
  * title the Finder put there, the title goes too. */
 function pieces(
   judged: Judged,
   read: ServiceRead | null,
-  plays: boolean,
+  { plays, states }: Pick<LiveService, 'plays' | 'states'>,
 ): Step['changes'] {
   const sent = judged.map(([one]) => one)
   const changes = new Map<ServiceChange, readonly string[]>()
   for (const [one, is] of judged)
     if (is === 'revert') {
-      const back = backOf(one)
+      const back = states ? listedBack(one, read) : backOf(one)
       const play =
         plays && read && back.change === 'unwatched'
           ? ownPlay(one, read)
@@ -501,16 +531,15 @@ function stepOf(
   read: ServiceRead | null,
   now: number,
 ): { step: Step; waits: boolean } {
-  const plays = service.plays === true
   const judged = sent.map(
-    (one) => [one, verdictOf(one, read, now, plays)] as const,
+    (one) => [one, verdictOf(one, read, now, service)] as const,
   )
   // One of them may still land: the title is undone as a whole, once it is known.
   if (judged.some(([, is]) => is === 'wait'))
     return { waits: true, step: { changes: new Map(), sent: [] } }
   const { changes, back } = service.oneEntry
     ? entry(judged, read)
-    : { changes: pieces(judged, read, plays), back: null }
+    : { changes: pieces(judged, read, service), back: null }
   return {
     waits: false,
     step: {
@@ -729,7 +758,9 @@ export const continueUndo = Effect.fnUntraced(function* (
             if (!row) continue
             ledger.set(one.place, {
               ...settled(row, id),
-              ...(read && { awaiting: awaitingRead(row, id, one.title, {}) }),
+              ...(read && {
+                awaiting: awaitingRead(row, id, one.title, {}, time),
+              }),
               ...observing(row, id, back),
             })
           }
