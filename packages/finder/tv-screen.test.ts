@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  commandDistance,
   frameBudget,
   judgeScreen,
   readFrameStats,
@@ -108,6 +109,17 @@ void test('a trailer over the tabs does not move them; the ring and the section 
   // The ring's top edge on Elenco, and a line of the open section.
   assert.ok(regionDistance(still, page([98, 97, 36, 1]), 'tabs') > 3)
   assert.ok(regionDistance(still, page([72, 150, 60, 4]), 'section') > 3)
+})
+
+void test('controls that hide are answered when their button leaves, whatever the film shows under it', () => {
+  // The focused play button is a solid disc; the film moves under it.
+  const shown = page([48, 232, 24, 24])
+  const film = page([40, 220, 40, 14])
+  const later = page([44, 240, 10, 30])
+  assert.ok(commandDistance(shown, shown, later, '!toggle') > 3)
+  assert.equal(commandDistance(film, shown, later, '!toggle'), 0)
+  // Without the mark, the film's own motion never matches the end.
+  assert.ok(commandDistance(film, shown, later, 'toggle') > 3)
 })
 
 void test('a small ring that moves is a large difference in its tile, not lost in the whole frame', () => {

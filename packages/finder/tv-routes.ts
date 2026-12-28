@@ -99,6 +99,16 @@ const titleOpen = (kind: string): Step[] => [
   { kind: 'back', key: 'back', ...page },
 ]
 
+const toggle = { response: 'toggle', ready: 'toggle' }
+// Paused, nothing but the controls moves, so the whole screen can be judged:
+// it settles when the preview over the bar goes and the new picture is there.
+const seek = { response: 'elapsed', window: 2500 }
+
+/** Routes that start inside the player, with the film playing and the
+ * controls away. The film is opened by hand, one she has not started
+ * (#4444), so no key here can land on a card of hers. */
+export const PLAYER_ROUTES = ['player-controls', 'player-seek']
+
 export const ROUTES: Record<string, Step[]> = {
   launch: [...launchCycle, ...launchCycle],
   menu: [
@@ -327,5 +337,31 @@ export const ROUTES: Record<string, Step[]> = {
       { kind: 'open-session', key: 'select', ...page },
       { kind: 'back', key: 'back', ...page },
     ]).flat(),
+  ],
+  // Not rehearsed on the device yet. The controls hide by themselves after
+  // 5 s, and Back on a paused film leaves the player: tv-routes.test.ts
+  // walks both routes against those rules.
+  'player-controls': Array.from({ length: 5 }, (): Step[] => [
+    { kind: 'show', key: 'select', ...toggle },
+    { kind: 'pause', key: 'select', ...toggle },
+    { kind: 'resume', key: 'select', ...toggle },
+    { kind: 'hide', key: 'back', response: '!toggle', ready: 'toggle' },
+  ]).flat(),
+  'player-seek': [
+    { setup: ['select', 'select'], pause: 1500 },
+    // Paused, the controls go away; the first arrow brings the bar.
+    { shell: 'true', pause: 6000 },
+    ...taps('seek', 'right', 5, seek),
+    ...taps('seek', 'left', 5, seek),
+    { kind: 'seek-rapid', keys: ['right', 'right', 'right'], ...seek },
+    { kind: 'seek-rapid', keys: ['left', 'left', 'left'], ...seek },
+    { kind: 'seek-rapid', keys: ['right', 'right', 'left'], ...seek },
+    { kind: 'seek-hold', hold: 'right', ms: 1500, ...seek },
+    { kind: 'seek-hold', hold: 'left', ms: 1500, ...seek },
+    // Let the controls go, then show them and play. They hide by themselves:
+    // a Back here would leave the player if one key came late.
+    { shell: 'true', pause: 6000 },
+    { setup: ['select', 'select'], pause: 1500 },
+    { shell: 'true', pause: 5000 },
   ],
 }

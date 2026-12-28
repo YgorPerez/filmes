@@ -183,12 +183,17 @@ export const BOXES: Record<string, Box[]> = {
   /** A film's page, scrolled to its tabs: under where a trailer may play. */
   tabs: [{ x: 56, y: 96, w: 150, h: 28 }],
   section: [{ x: 56, y: 96, w: 424, h: 174 }],
+  /** The player: inside the play button, a solid disc while it has the focus,
+   * and the time played. From the sizes in PlayerControls.kt, not yet checked
+   * on the device. */
+  toggle: [{ x: 52, y: 236, w: 16, h: 16 }],
+  elapsed: [{ x: 24, y: 212, w: 32, h: 16 }],
 }
 
 /** Squares small enough that one thin letter is not lost in them. */
 const FINE_TILE = 8
 const TILE = 16
-const FINE = new Set(['query', 'tabs'])
+const FINE = new Set(['query', 'tabs', 'toggle', 'elapsed'])
 
 /** How far apart two frames are over a named region: its tiles' largest
  * mean difference. */
@@ -197,6 +202,20 @@ export function regionDistance(a: Uint8Array, b: Uint8Array, region: string) {
   if (!boxes) throw new Error(`no region ${region}`)
   const tile = FINE.has(region) ? FINE_TILE : TILE
   return Math.max(...boxes.map((box) => tileDistance(a, b, FRAME, tile, box)))
+}
+
+/** How far a frame is from having answered in the region that shows the
+ * command: from how it looks at the end or, for a region named with a leading
+ * `!`, 0 as soon as it stops looking as it did before the key. That is for
+ * controls that hide over a film, whose end is a moving picture. */
+export function commandDistance(
+  frame: Uint8Array,
+  start: Uint8Array,
+  end: Uint8Array,
+  region: string,
+) {
+  if (!region.startsWith('!')) return regionDistance(frame, end, region)
+  return regionDistance(frame, start, region.slice(1)) > SAME ? 0 : Infinity
 }
 
 /** One step of a route: keys or a shell command the trials do not measure,
