@@ -204,3 +204,31 @@ O [extrator de linhas do TanStack Virtual](https://tanstack.com/virtual/latest/d
 A busca do #4698 carregava os arquivos leves da ficha ao focar o campo. Uma lista sem busca não recebia essa antecipação. O candidato pede esses arquivos na primeira rolagem e conserva a leitura dos dados do título para a intenção sobre o cartão. A grade passa a pedir a página seguinte com cerca de uma tela restante depois de rolar. A história de dez linhas confirma o pedido após rolar 30% de uma tela e nenhum pedido inicial. O teste de limites de rede passou. Quem para de rolar logo depois pode baixar arquivos que não usará.
 
 Para medir só a ficha, a página e a volta, acrescente `E2E_LISTS_TITLES=1` ao comando acima. A abertura agora conta quando o nome aparece, inclusive no esqueleto da ficha. Os tempos antigos que exigiam o conteúdo inteiro não servem de base para essa comparação.
+
+### Duas comparações alternadas
+
+Em 28/12, cinco aberturas por entrada em cada rodada, base, candidato, base, candidato. Builds locais de f298bc5d9 e do candidato do #4914 antes de incorporar a base do spec. Chrome no mesmo PC compartilhado, celular simulado. Cada par de colunas dá a mediana em ms da primeira resposta em cada rodada. A última coluna conta as respostas do candidato em até 100 ms nas dez aberturas.
+
+| Entrada e comando | Base 1 | Candidato 1 | Base 2 | Candidato 2 | Até 100 |
+| ----------------- | -----: | ----------: | -----: | ----------: | ------: |
+| Mouse, abrir      |    129 |         130 |    104 |         121 |    1/10 |
+| Mouse, reabrir    |    120 |         119 |     94 |         108 |    2/10 |
+| Mouse, fechar     |    100 |          91 |     77 |          88 |    8/10 |
+| Mouse, página     |    253 |         243 |    217 |         236 |    0/10 |
+| Mouse, voltar     |    120 |         109 |     50 |          66 |    5/10 |
+| Teclado, abrir    |    363 |          59 |    334 |          40 |   10/10 |
+| Teclado, reabrir  |     51 |          52 |     26 |          32 |   10/10 |
+| Teclado, fechar   |     32 |          30 |     16 |          22 |   10/10 |
+| Teclado, página   |    211 |         414 |    166 |         383 |    0/10 |
+| Teclado, voltar   |    116 |         109 |     53 |          63 |    5/10 |
+| Toque, abrir      |   2676 |        1370 |   2198 |         390 |    0/10 |
+| Toque, reabrir    |    483 |         381 |    227 |         315 |    0/10 |
+| Toque, fechar     |    302 |         310 |    148 |         231 |    0/10 |
+| Toque, página     |    998 |         976 |    624 |         802 |    0/10 |
+| Toque, voltar     |    666 |         729 |    325 |         728 |    0/10 |
+
+A posição final coincidiu nas 60 voltas, inclusive nas da base. A primeira abertura melhorou nos dois pares com teclado e toque. O mouse já podia antecipar a leitura ao passar sobre o cartão. Só abrir, reabrir e fechar com teclado atingiram a meta nestas amostras. As linhas com parte dos comandos no prazo continuam parciais e as com zero continuam abertas.
+
+**Riscos para repetir em máquina livre.** Abrir a página pelo teclado levou mais tempo nos dois pares. Em 7 de 10 aberturas do candidato e 2 de 10 da base levou mais de 350 ms, sem pausa de quadro acima de 50 ms nessas aberturas. No toque, fechar e voltar também demoraram mais nos dois pares. Na volta houve pausas de até 977 ms no candidato e 1.190 ms na base. A carga mudou entre rodadas e a posição alcançada após quatro rolagens variou entre 1.364 e 3.343 px no celular. A causa dessas diferenças continua em aberto. Não usar esses tempos para aprovar a integração sem conferir as regressões.
+
+Faltam repetir a inversão no teclado, os gestos para baixo (inclusive o primeiro), para cima e de inversão no celular, a espera no fim da página, os pôsteres em branco, as pausas, a memória e os 12 trechos de trabalho por quadro da tabela original. Pedir a página mais cedo tem prova de comportamento, sem ganho de tempo demonstrado. O limite de imagens ficou igual. Não se mediram aqui as demais listas, a GPU ou a cadência em aparelho físico.
