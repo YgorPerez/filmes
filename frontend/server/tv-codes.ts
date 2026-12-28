@@ -55,10 +55,10 @@ type Grant = { deviceToken: string; id: string }
 /** A device that a confirmed code put in a Casa. */
 type Device = { household: string; id: string }
 /** Why a code is no good. */
-export type Ended = 'expired' | 'used' | 'unknown'
+type Ended = 'expired' | 'used' | 'unknown'
 /** Why a code cannot be confirmed now: another confirmation holds it, and it
  * may come back. Not a wrong guess. */
-export type Taken = Ended | 'reserved'
+type Taken = Ended | 'reserved'
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS tv_codes (

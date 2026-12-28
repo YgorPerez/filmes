@@ -2061,51 +2061,77 @@ async function keepGrant(
   return kept === 'unavailable' ? 'casa' : 'codigo'
 }
 
+/** Who a wrong guess counts against. Everyone in the Casa may be on one
+ * profile there: a browser waits alone. */
+const guesserOf = (by: Confirming) =>
+  by.access ? 'casa ' + by.client : by.person
+
+/** Reserves the code before the Casa is written, so nobody else confirms it
+ * meanwhile. Gives the reservation, or the error the Dono is shown. */
+function reserveCode(
+  { codes, attempts, now }: Exchange,
+  code: string,
+  guesser: string,
+): Reserved | { error: string } {
+  if (attempts.waiting(guesser, now())) return { error: 'limite' }
+  const entry = withCodes('confirm', () => codes.reserve(code))
+  if (entry === 'unavailable') return { error: 'casa' }
+  if (typeof entry !== 'string') return entry
+  codeFailed('confirm', entry)
+  // A code another confirmation holds was typed right.
+  if (entry !== 'reserved') attempts.wrong(guesser, now())
+  return { error: 'codigo' }
+}
+
+/** Puts the reserved code's device in the Casa and leaves its grant: where
+ * who confirmed goes, and whether the grant was kept. */
+async function pairReserved(
+  codes: Exchange['codes'],
+  { code, household }: { code: string; household: string },
+  entry: Reserved,
+  by: Confirming,
+  engine: Engine,
+): Promise<{ to: string; kept: boolean }> {
+  const paired = await pairs(household, entry, by, engine)
+  if (paired.exitCode !== 0) {
+    codeFailed('approve', paired.output.error.code)
+    return { to: '/tv?erro=casa', kept: false }
+  }
+  if (entry.webName)
+    await introduce(engine, paired.output.deviceToken, entry.webName, {
+      browser: by.browser,
+      person: by.person,
+    })
+  const refused = await keepGrant(
+    codes,
+    { code, lease: entry.lease },
+    household,
+    paired.output,
+    engine,
+  )
+  if (refused) return { to: '/tv?erro=' + refused, kept: false }
+  const done = entry.phone ? 'celular' : 'tv'
+  return { to: await afterPairing(household, by, engine, done), kept: true }
+}
+
 async function confirm(
   exchange: Exchange,
-  { code, household }: { code: string; household: string },
+  target: { code: string; household: string },
   by: Confirming,
   engine: Engine,
 ) {
-  const { codes, attempts, now } = exchange
-  // Everyone in the Casa may be on one profile there: a browser waits alone.
-  const guesser = by.access ? 'casa ' + by.client : by.person
-  if (attempts.waiting(guesser, now())) return destination('/tv?erro=limite')
-  // Reserved before the Casa is written: nobody else confirms it meanwhile.
-  const entry = withCodes('confirm', () => codes.reserve(code))
-  if (entry === 'unavailable') return destination('/tv?erro=casa')
-  if (typeof entry === 'string') {
-    codeFailed('confirm', entry)
-    // A code another confirmation holds was typed right.
-    if (entry !== 'reserved') attempts.wrong(guesser, now())
-    return destination('/tv?erro=codigo')
-  }
-  let approved = false
+  const entry = reserveCode(exchange, target.code, guesserOf(by))
+  if ('error' in entry) return destination('/tv?erro=' + entry.error)
+  let kept = false
   try {
-    const paired = await pairs(household, entry, by, engine)
-    if (paired.exitCode !== 0) {
-      codeFailed('approve', paired.output.error.code)
-      return destination('/tv?erro=casa')
-    }
-    if (entry.webName)
-      await introduce(engine, paired.output.deviceToken, entry.webName, {
-        browser: by.browser,
-        person: by.person,
-      })
-    const refused = await keepGrant(
-      codes,
-      { code, lease: entry.lease },
-      household,
-      paired.output,
-      engine,
-    )
-    if (refused) return destination('/tv?erro=' + refused)
-    approved = true
-    return destination(
-      await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
-    )
+    const paired = await pairReserved(exchange.codes, target, entry, by, engine)
+    kept = paired.kept
+    return destination(paired.to)
   } finally {
-    if (!approved) withCodes('release', () => codes.release(code, entry.lease))
+    if (!kept)
+      withCodes('release', () =>
+        exchange.codes.release(target.code, entry.lease),
+      )
   }
 }
 
@@ -2114,11 +2140,13 @@ async function confirm(
 async function sweepUncollected({ codes }: Exchange, engine: Engine) {
   const left = withCodes('sweep', codes.uncollected)
   if (left === 'unavailable') return
-  for (const { household, id } of left) {
-    const done = await engine.run(removeUncollectedDevice(household, id))
-    if (done.exitCode === 0) withCodes('sweep', () => codes.removed(id))
-    else codeFailed('sweep', done.output.error.code)
-  }
+  await Promise.all(
+    left.map(async ({ household, id }) => {
+      const done = await engine.run(removeUncollectedDevice(household, id))
+      if (done.exitCode === 0) withCodes('sweep', () => codes.removed(id))
+      else codeFailed('sweep', done.output.error.code)
+    }),
+  )
 }
 
 /** What a TV's page gets with its grant (#4024): its name in Aparelhos, and
