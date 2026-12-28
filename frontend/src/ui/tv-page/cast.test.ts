@@ -380,7 +380,9 @@ test('a quality pick rejects a replacement above the device limit', async () => 
 
 /** A film in 1080p with two copies of 720p and one of 480p. The server
  * answers `status` for a file picked by hand, or opens it. */
-async function proving(status: (fileId: string) => number | undefined) {
+async function proving(
+  status: (fileId: string) => number | object | undefined,
+) {
   const rows = [1080, 720, 720, 480].map((resolution, index) => ({
     ...files[0],
     resolution,
@@ -531,6 +533,24 @@ test.each(['media_error_2', 'media_stalled'])(
     expect(video.url).toBe('https://private.example/3')
   },
 )
+
+test('a picked file that was only slow gives way to the other copy, and its quality stays', async () => {
+  const slow = (fileId: string) =>
+    Response.json(
+      { error: 'no_source', failures: { [fileId]: 'file_stalled' } },
+      { status: 404 },
+    )
+  const { proofs, says, of, last } = await proving((fileId) =>
+    fileId === 'd' ? undefined : slow(fileId),
+  )
+  await says('quality', 720)
+  // Both copies had their turn.
+  expect(of('resolver').map((body) => body.from)).toEqual([0, 1, 2])
+  expect(proofs()).toEqual(UNTRIED)
+  expect(last('state')).toMatchObject({
+    pick: 'Esta fonte não está disponível. Escolha outra.',
+  })
+})
 
 test.each([
   ['media_error_2', true],

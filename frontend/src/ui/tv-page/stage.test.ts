@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { titleSources } from './converted-sources'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
+import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import type { Player } from './player'
 import {
   type Answer,
@@ -1094,6 +1095,34 @@ test('with "Só estes" it asks also when the debrid blocked all of hers (#3940)'
     },
   })
   expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
+})
+
+test('with "Só estes" it asks after a last file that was only slow, and requests nothing until she answers', async () => {
+  const site = {
+    resolver: ({ acceptedAudio }: Body) =>
+      (acceptedAudio as string[]).includes('en')
+        ? ok({ url: 'english', next: 2, fileId: 'b', audio: ['en'] })
+        : { status: 404, body: SLOW_LAST_FILE },
+  }
+  const tastes = { ...HERS, audioLanguages: ['pt-BR'] }
+  const declined = await playing({ site, tastes })
+  expect(declined.on.shown()).toMatchObject({
+    view: { at: 'ask', asks: SLOW_LAST_FILE.asks },
+    buttons: [{ label: 'Inglês' }, { label: 'Cancelar' }],
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(declined.of('resolver')).toHaveLength(1)
+  declined.on.key('back')
+  await declined.settle()
+  expect(declined.of('resolver')).toHaveLength(1)
+  expect(declined.video.url).toBe('')
+
+  const accepted = await playing({ site, tastes })
+  await accepted.hears({ type: 'choose', value: 'Inglês' })
+  expect(accepted.of('resolver').at(-1)).toMatchObject({
+    acceptedAudio: ['en', 'pt-BR'],
+  })
+  expect(accepted.video.url).toBe('english')
 })
 
 test('with "Só estes" it asks once it stops trying hers, and says why without it (#3940)', async () => {

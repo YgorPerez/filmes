@@ -949,7 +949,7 @@ export class Viewing {
     failed: string,
     quality?: number,
   ) {
-    if (reason === 'no_source')
+    if (reason === 'no_source' || reason === 'file_stalled')
       return 'Esta fonte não está disponível. Escolha outra.'
     if (reason && reason !== 'voice_unavailable')
       return (

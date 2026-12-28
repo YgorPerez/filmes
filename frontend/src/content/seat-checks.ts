@@ -1,5 +1,8 @@
 import { showtimeKey, type Showtime } from '@filmes/finder/cinema-schedules'
 export const seatBatchSize = 4
+// Shared by every batch, including schedule resolution and queue time.
+export const seatComparisonTimeout = 48_000
+export const seatRequestTimeout = seatComparisonTimeout + 4000
 
 export type SeatRequest =
   | { purchase: true; ids: [string] }

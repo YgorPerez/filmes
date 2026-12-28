@@ -119,8 +119,9 @@ test.runIf(works)(
       api: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
       claude,
     })
+    if ('noAnswer' in outcome) throw new Error(outcome.noAnswer)
     expect(outcome).toMatchObject({ outcome: 'fixed', lacking: ['file'] })
-    expect(JSON.parse(outcome!.explanation)).toEqual({
+    expect(JSON.parse(outcome.explanation)).toEqual({
       prompt: true,
       home: 'refused',
       gh: 'refused',
@@ -155,5 +156,47 @@ test.runIf(works)(
     expect(await workspace.git('status', '--short')).toBe('')
     discard(sandbox.layer)
     expect(existsSync(sandbox.layer)).toBe(false)
+  },
+)
+
+/** Asks the model once, and ends without an outcome. */
+const REFUSED = `#!/usr/bin/env node
+await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', { method: 'POST', body: '{"model":"m"}' })
+console.log(JSON.stringify({ result: 'PRIVATE WORDS', api_error_status: 429 }))
+process.exitCode = 1
+`
+
+test.runIf(works).each([
+  [429, true],
+  [401, false],
+])(
+  'an agent the model refuses with %i says so by what the API answered, not by its own words',
+  async (status, limited) => {
+    const checkout = tempFolder('checkout')
+    const outside = tempFolder('outside')
+    const claude = join(outside, 'claude.mjs')
+    writeFileSync(claude, REFUSED)
+    chmodSync(claude, 0o755)
+    const api = createServer((_, response) => {
+      response.writeHead(status).end('{}')
+    })
+    await new Promise<void>((ready) => api.listen(0, '127.0.0.1', ready))
+    onTestFinished(() => void api.close())
+    const sandbox = { checkout, layer: join(tempFolder('layer'), 'work') }
+    const answer = await runAgent({
+      sandbox,
+      folder: outside,
+      report: 1,
+      evidence: '',
+      feedback: null,
+      login: LOGIN,
+      api: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+      claude,
+    })
+    discard(sandbox.layer)
+    expect(answer).toEqual({
+      noAnswer: `exit 1, the model's last status: ${status}`,
+      limited,
+    })
   },
 )

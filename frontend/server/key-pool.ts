@@ -10,6 +10,7 @@ import {
   type DebridFailureKind,
 } from './debrid-client'
 import { jointFailure, keyFailed, restOf } from './key-rests'
+import { isStalled } from './stalled-file'
 
 /** A key that failed, and not a file of it. */
 export class KeyFailed extends Error {
@@ -65,7 +66,12 @@ function log({ client }: Way, error: unknown) {
 
 /** The keys to open a file through: the ones known now, then the ones that
  * said later that they hold it. */
-export type Ways = { now: readonly Way[]; later: () => Promise<readonly Way[]> }
+export type Ways = {
+  now: readonly Way[]
+  later: () => Promise<readonly Way[]>
+  /** A key left out of them refused the file lately. */
+  refused?: boolean
+}
 
 async function* each({ now, later }: Ways) {
   yield* now
@@ -74,7 +80,8 @@ async function* each({ now, later }: Ways) {
 }
 
 /** What `open` gets of a file through the first of `ways` that has it. When
- * none does, one that is still fetching it says so, else the first. */
+ * none does, one that is still fetching it says so, then one that was only slow
+ * with it, else the first. */
 export async function throughWays<A>(
   ways: Ways,
   signal: AbortSignal,
@@ -92,7 +99,8 @@ export async function throughWays<A>(
     }
   const fetching = failures.find(({ error }) => reason(error) === 'preparing')
   // Without any way, the last key for it was just found not to take it.
-  throw (fetching ?? failures[0])?.error ?? noSource()
+  const slow = failures.find(({ error }) => isStalled(error))
+  throw (fetching ?? slow ?? failures[0])?.error ?? noSource()
 }
 
 class KeyPool {

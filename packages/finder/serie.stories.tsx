@@ -22,7 +22,7 @@ import {
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { find, press as pressing, type Play } from './story-press'
+import { find, press as pressing, settles, type Play } from './story-press'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { useStorySimilar } from './story-similar'
 import {
@@ -556,9 +556,20 @@ async function expandEpisode(page: Page) {
   await episodes(page)
   const button = await find('[role=button]', 'Detalhes de T2:E4')
   if (!(button instanceof HTMLElement)) throw new Error('No details button')
+  // The remote reaches it from the card, which is as wide (#4778).
+  const card = document.querySelector('[aria-label*="T2:E4"]')!
+  const guide = button.closest('[data-guides="true"]')
+  if (!guide || guide.clientWidth < card.clientWidth - 12)
+    throw new Error('Down from the card passes over the details button')
   button.focus()
+  // At the foot of the page, what it opens is under the fold.
+  button.scrollIntoView({ block: 'end' })
   await page.userEvent.click(button)
   const credit = await page.canvas.findByText('Direção · Ana')
+  await settles(() => {
+    if (credit.getBoundingClientRect().bottom > window.innerHeight)
+      throw new Error('The details stayed under the fold')
+  })
   await page.canvas.findByText('Estreou em 19 nov · 32min · IMDb 8,2', {
     exact: false,
   })

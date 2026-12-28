@@ -252,6 +252,9 @@ export function matchesPick(
   )
 }
 
+/** Why one file did not open, when another one may. */
+const NOT_THIS_FILE = ['no_source', 'file_stalled', 'voice_unavailable']
+
 /** Keep the first preparing copy in reserve until the others have had
  * their turn. The enclosing pick owns the one-minute deadline. */
 export class PickRecovery {
@@ -270,8 +273,7 @@ export class PickRecovery {
     if (this.signal.aborted) return false
     if (reason === 'preparing') this.preparing ??= file
     else if (reason === 'file_restricted') this.blocked.refuse(file)
-    else if (reason && reason !== 'no_source' && reason !== 'voice_unavailable')
-      return false
+    else if (reason && !NOT_THIS_FILE.includes(reason)) return false
     return true
   }
 

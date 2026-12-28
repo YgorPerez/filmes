@@ -5,12 +5,21 @@
 // any kind between them, says that the service is down, and the key rests
 // (`keySilent`). What is asked after that has no half long enough to divide
 // again: a service that goes on silent takes the rest of the time once, and is
-// down as always.
+// down as always. Unless another key answered about that very file: then the
+// service is not known to be down, and the file is the slow one.
 import { DebridFailure, SILENCE_MS, type DebridClient } from './debrid-client'
 import { keySilent } from './key-rests'
 
 export const isStalled = (error: unknown) =>
   error instanceof DebridFailure && error.kind === 'file_stalled'
+
+/** The file took its time with the key, which is told as that and not as an
+ * outage. */
+export function stalledWith(client: DebridClient, file: string) {
+  console.warn('Finder resolver file stalled', client.service)
+  keySilent(client, file)
+  return new DebridFailure('file_stalled')
+}
 
 /** What `open` gets, unless it takes its share of the time until `ends` and
  * `givesWay` then. What it does later is not waited for, and its signal is
@@ -38,9 +47,7 @@ export async function unlessStalled<A>(
   const over = Promise.withResolvers<never>()
   const timer = setTimeout(() => {
     if (work.aborted || !givesWay()) return
-    console.warn('Finder resolver file stalled', client.service)
-    const error = new DebridFailure('file_stalled')
-    keySilent(client, file)
+    const error = stalledWith(client, file)
     over.reject(error)
     stall.abort(error)
   }, share)

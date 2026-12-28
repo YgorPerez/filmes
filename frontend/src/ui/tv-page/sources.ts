@@ -126,7 +126,12 @@ type Resolved = {
    * open them. */
   failures?: Record<string, string>
 }
-type Refused = { error?: unknown; debrid?: string; asks?: AskedLanguage }
+type Refused = {
+  error?: unknown
+  debrid?: string
+  asks?: AskedLanguage
+  failures?: Record<string, string>
+}
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
@@ -187,7 +192,9 @@ function picked(
 ) {
   if (!isRead(answer)) {
     trouble('source', requestFailure(answer))
-    return refusalOf(answer).error
+    const { failures = {} } = (answer?.body ?? {}) as Refused
+    // Of the file itself, when the server says more than that none opened.
+    return failures[fileId ?? ''] ?? refusalOf(answer).error
   }
   const said = answer.body as Resolved
   if (!said.url || said.next !== next || !matchesPick({ next, fileId }, said)) {

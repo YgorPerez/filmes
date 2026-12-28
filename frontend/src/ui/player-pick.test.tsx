@@ -13,6 +13,7 @@ type Body = {
   list?: boolean
   exactQuality?: number
   expectedFile?: string
+  requestedAudio?: string
   from: number
   manual?: boolean
   failedFiles: string[]
@@ -82,12 +83,23 @@ function passed(body: Body) {
   return { failures }
 }
 
+/** What the server answers of a file that it names in its refusal. */
+function refusedFile({ manual }: Body, file?: string) {
+  if (file && file === restricted)
+    return Response.json({ error: 'file_restricted' }, { status: 451 })
+  if (file && manual && slow.has(file))
+    return Response.json(
+      { error: 'no_source', failures: { [file]: 'file_stalled' } },
+      { status: 404 },
+    )
+}
+
 async function resolveFile(body: Body) {
   if (!body.list) asked.push(body)
   await held
   const found = wanted(body)
-  if (found && found.fileId === restricted)
-    return Response.json({ error: 'file_restricted' }, { status: 451 })
+  const refusal = refusedFile(body, found?.fileId)
+  if (refusal) return refusal
   if (found && found.fileId === preparing)
     return Response.json(
       { error: 'preparing', ...passed(body) },
@@ -356,6 +368,24 @@ it('a quality whose copy was only slow is still offered, and opens when asked ag
   await opens()
   expect(file()).toBe('b')
   expect(player().failure).toBeUndefined()
+})
+
+it('a source she picked that was only slow keeps its quality', async () => {
+  const { player, source, rows } = await playing(true)
+  slow = new Set([id('d')])
+  await source(4)
+  expect(player().failure?.message).toMatch(/^Fonte 4 não abriu./)
+  expect(rows()).toEqual(UNTRIED)
+})
+
+it('a voice whose file was only slow leaves the film as it is', async () => {
+  const { player, source, file, rows } = await playing(true)
+  slow = new Set([id('e')])
+  await source(5, 'de')
+  expect(file()).toBe('a')
+  expect(player().failure?.message).toMatch(/^Alemão não abriu./)
+  expect(asked.every((body) => body.requestedAudio === 'de')).toBe(true)
+  expect(rows()).toEqual(UNTRIED)
 })
 
 /** An element that failed as the browser says: 2 is the network. */

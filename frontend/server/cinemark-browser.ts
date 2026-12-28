@@ -96,11 +96,17 @@ async function fulfill(
 }
 
 export async function readMap(expected: ExpectedShowtime, load?: Load) {
-  const signal = AbortSignal.timeout(14_000)
+  const signal = AbortSignal.timeout(35_000)
   const url = await destination(expected, load ?? readPartner, signal)
   const gateway = load ? undefined : await tunnel(signal)
   try {
-    return await render(expected, url, gateway?.proxy, load, signal)
+    const map = await render(expected, url, gateway?.proxy, load, signal)
+    signal.throwIfAborted()
+    return map
+  } catch (error) {
+    // Closing Chromium on expiry may surface a page-closed error instead.
+    signal.throwIfAborted()
+    throw error
   } finally {
     gateway?.close()
   }
@@ -158,7 +164,7 @@ async function navigate(page: Page, url: URL, expected: ExpectedShowtime) {
       console.warn('Cinema resource rejected', response.status())
     }
   })
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(27_000)
   await page.goto(url.href, { waitUntil: 'domcontentloaded' })
   if (failed || page.url() !== url.href) throw new Error('navigation')
   const mapUrl =
