@@ -9,7 +9,12 @@ import {
   type ToWatchScreen,
 } from './app-screens'
 import { newerHome } from './app-shelves'
-import { discoveryViewers, type Episode, type ShelfData } from './client'
+import {
+  discoveryViewers,
+  type Episode,
+  type PhonePlayback,
+  type ShelfData,
+} from './client'
 import { NOT_HERE } from './from-tv'
 import {
   playbackChooser,
@@ -20,6 +25,7 @@ import {
 } from './handoff'
 import { returnToShelf, withoutContinue } from './home'
 import type { TvTitle } from './live'
+import { withStop } from './newer-shelves'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
 import type { ToWatchCard } from './to-watch'
@@ -53,6 +59,18 @@ export function withShelf<S extends ToWatchScreen | Menu>(
     back: back && { ...back, shelf },
     ...(menu && { menu: withShelf(menu, shelf) }),
   }
+}
+
+/** The screen once the player says where the title stopped: Continuar says it
+ * at once, before the server does. */
+export function stoppedOn(current: Screen, play: PhonePlayback): Screen {
+  if (current.kind === 'toWatch' || current.kind === 'menu')
+    return current.back?.chooser.person === play.person
+      ? withShelf(current, withStop(current.back.shelf, play))
+      : current
+  if (current.kind !== 'shelf' || current.chooser.person !== play.person)
+    return current
+  return { ...current, shelf: withStop(current.shelf, play, current.film) }
 }
 
 /** The screen once `film` is out of the Continuar assistindo of `person`. */
