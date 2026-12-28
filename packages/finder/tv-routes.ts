@@ -200,11 +200,11 @@ export const ROUTES: Record<string, Step[]> = {
   lists: [
     ...toPage(1),
     { shell: MEMORY, pause: 500 },
+    ...taps('grid-move', 'right', 3),
+    ...taps('grid-move', 'left', 3),
     // Five rows, the fifth arrow on Mais resultados, and back to the first.
     ...taps('scroll-down', 'down', 5),
     ...taps('scroll-up', 'up', 5),
-    ...taps('grid-move', 'right', 3),
-    ...taps('grid-move', 'left', 3),
     { kind: 'rapid', keys: ['down', 'down', 'down'], window: 2500 },
     { kind: 'open-title', key: 'select', ...page },
     { kind: 'return', key: 'back', ...page },
