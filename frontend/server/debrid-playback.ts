@@ -68,7 +68,12 @@ import {
   refusedNow,
   type Ranking,
 } from './sources'
-import { heardFirst, lacksDecoder, withTrackCodecs } from './self-sufficient'
+import {
+  heardFirst,
+  lacksDecoder,
+  mayLackDecoder,
+  withTrackCodecs,
+} from './self-sufficient'
 import type { FileTracks } from './file-tracks'
 import { openToLook, type LookedAt } from './debrid-look'
 import { learnTracks } from './learn-tracks'
@@ -243,7 +248,8 @@ export async function torrentSources(
     const list = await numberedList(media, ranking, from, signal, whole)
     const streams = await withLiveSeeds(list.streams)
     const choices = list.choices(rank(streams, ranking))
-    list.keep(choices, list.waiting > 0)
+    // What is read of a file may move it in the play's next list (#5014).
+    list.keep(choices, list.waiting > 0 || mayLackDecoder(options.capabilities))
     return {
       choices,
       more: list.waiting > 0 || undefined,
@@ -1025,9 +1031,8 @@ async function rankedCandidates(
        * does one whose tracks, read meanwhile, say that the device cannot show
        * it (#5014): the files keep the numbers they were sent with. */
       keepNumbers: () => {
-        const mayLearn = options.capabilities?.tenBits?.includes('HEVC')
         if (
-          mayLearn === false ||
+          mayLackDecoder(options.capabilities) ||
           files.some((file) => refusedNow(file, ranking))
         )
           list.keep(files, true)

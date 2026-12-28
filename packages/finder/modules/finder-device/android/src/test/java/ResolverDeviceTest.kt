@@ -43,6 +43,12 @@ class ResolverDeviceTest {
         assertEquals("""{"audio":[]}""", deviceCapabilities({ false }) { false }.toString())
     }
 
+    /** #5014: none in 10 bits would send for last files that this device may show. */
+    @Test fun aFailedDecoderQuerySaysNothingOfTenBits() {
+        assertEquals("""{"video":["HEVC"],"audio":[]}""",
+            deviceCapabilities({ it == "video/hevc" }) { error("query failed") }.toString())
+    }
+
     @Test fun observationsKeepTheLatestOfEachFileAndAtMostFifty() {
         val seen = Observations()
         assertNull(seen.json())

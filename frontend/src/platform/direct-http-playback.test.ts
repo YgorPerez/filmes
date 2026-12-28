@@ -2408,6 +2408,67 @@ test('a link the device has no decoder for goes after the ones it shows, by its 
   ).toMatchObject({ url: at('says.mkv') })
 })
 
+const eightBits = {
+  video: ['H.264', 'HEVC'],
+  tenBits: [] as string[],
+  skipUnplayable: true,
+}
+const track = (language: string, bits?: 8 | 10) =>
+  matroska([
+    bits
+      ? videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080, hevcSetup(bits))
+      : videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+    audioTrack({ codec: 'A_AAC', language }),
+  ])
+
+test('a link the device cannot show goes after one in another language (#5014)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('other.mkv'), link('dark.mkv')],
+    {
+      probe: mkvs({
+        'other.mkv': track('eng'),
+        'dark.mkv': track('por', 10),
+      }),
+    },
+  )
+  const other = await device({ capabilities: eightBits, audio: 'pt-BR' })
+  expect(other).toMatchObject({ url: at('other.mkv') })
+  expect(
+    await device({
+      capabilities: eightBits,
+      audio: 'pt-BR',
+      failedFiles: [other.fileId],
+    }),
+  ).toMatchObject({ url: at('dark.mkv') })
+  expect(
+    await device({
+      capabilities: { ...eightBits, tenBits: ['HEVC'] },
+      audio: 'pt-BR',
+    }),
+  ).toMatchObject({ url: at('dark.mkv') })
+})
+
+test('a torrent the device cannot show goes after a link in another language (#5014)', async () => {
+  const deep = { ...torrent('a'), title: 'Filme Dublado x265 10bit 👤 40' }
+  const { device } = await casa(useFixture(), [link('other.mkv'), deep], {
+    probe: mkvs({ 'other.mkv': track('eng') }),
+  })
+  expect(
+    await device({ capabilities: eightBits, audio: 'pt-BR' }),
+  ).toMatchObject({ url: at('other.mkv') })
+})
+
+test('a link whose picture nobody knows does not give way to one the device cannot show (#5014)', async () => {
+  const { device } = await casa(useFixture(), [
+    link('unknown.mp4'),
+    link('dark.mp4', { title: 'Filme Dublado x265 10bit' }),
+  ])
+  expect(await device({ capabilities: eightBits })).toMatchObject({
+    url: at('unknown.mp4'),
+  })
+})
+
 test('a browser can still convert the video discovered without a language request (#4774)', async () => {
   const { site, asked } = await casa(useFixture(), [link('movie.mkv')], {
     probe: mkvs({ 'movie.mkv': hevc() }),
@@ -2474,6 +2535,27 @@ test('an unreadable debrid header is tried just once before the web answer and l
   expect(opensOf(rd!)).toBe(1)
   expect(rd!.reads).toEqual(['1'])
   expect(logged.some((line) => line.includes('unreadable'))).toBe(true)
+})
+
+test('a held file whose picture nobody knows does not give way to one the device cannot show (#5014)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-unknown-dark',
+    held: [
+      ['1', dubbed],
+      ['2', { ...dubbed, name: 'Filme Dublado 1080p x265 10bit' }],
+    ],
+  })
+  holds(rd!, '12')
+  rd!.hooks.set('read', () => new Response('not Matroska'))
+  expect(
+    await device({ capabilities: eightBits, avoidAudio: 'en' }),
+  ).toMatchObject({ url: cdn('1') })
+  expect(
+    await device({
+      capabilities: { ...eightBits, tenBits: ['HEVC'] },
+      avoidAudio: 'en',
+    }),
+  ).toMatchObject({ url: cdn('2') })
 })
 
 function nextHeaderDeadline() {

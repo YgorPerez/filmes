@@ -100,6 +100,14 @@ export function lacksDecoder(
   return file.codec ? !tenBits.includes(file.codec) : !tenBits.length
 }
 
+/** Whether the tracks of a file, once read, may show that the device has no
+ * decoder for it: it lacks one for 10 bits in some codec. */
+export const mayLackDecoder = ({
+  tenBits,
+}: Pick<Capabilities, 'tenBits'> = {}) =>
+  tenBits !== undefined &&
+  ['H.264', 'HEVC', 'AV1'].some((codec) => !tenBits.includes(codec))
+
 /** Whether the colours come out right: a file that names Dolby Vision needs a
  * decoder for it, and no browser decodes H.264 in 10 bits. */
 const showsColours = (

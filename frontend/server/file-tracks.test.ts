@@ -70,6 +70,9 @@ test.each([
   ['no configuration', 'V_MPEGH/ISO/HEVC', undefined, undefined],
   ['one of another format', 'V_MPEGH/ISO/HEVC', [0, 0, 0, 1], undefined],
   ['one cut short', 'V_MPEGH/ISO/HEVC', [1], undefined],
+  ['H.264 cut short', 'V_MPEG4/ISO/AVC', [1], undefined],
+  ['AV1 cut short', 'V_AV1', [0x81], undefined],
+  ['AV1 cut before its depth', 'V_AV1', [0x81, 0x08], undefined],
 ])(
   'the header says whether the picture needs more than 8 bits: %s (#5014)',
   async (_, codec, configuration, deep) => {

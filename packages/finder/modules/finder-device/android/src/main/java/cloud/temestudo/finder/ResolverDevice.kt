@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.media.MediaCodecList
+import android.util.Log
 import androidx.media3.common.MimeTypes
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import org.json.JSONArray
@@ -20,7 +21,7 @@ private val AUDIO = listOf(
 /**
  * `capabilities` in the release's names (`frontend/server/addons/release.ts`): the video codecs and
  * the audio codecs besides AAC and Opus that [decodes] says a decoder reads, and those of video that it reads in
- * [tenBits] (#5014). Media3 opens every
+ * [tenBits] (#5014), left out when that cannot be told: none would send for last files that play here. Media3 opens every
  * container itself and converts no audio, so nothing else is said. No video decoder found says
  * nothing of video, which the resolver reads as any.
  */
@@ -28,7 +29,12 @@ internal fun deviceCapabilities(decodes: (String) -> Boolean, tenBits: (String) 
     val video = VIDEO.filter { decodes(it.second) }.map { it.first }
     val audio = AUDIO.filter { decodes(it.second) }.map { it.first }
     return JSONObject().apply {
-        if (video.isNotEmpty()) put("video", JSONArray(video)).put("tenBits", JSONArray(DEEP.filter { tenBits(it.second) }.map { it.first }))
+        if (video.isNotEmpty()) {
+            put("video", JSONArray(video))
+            runCatching { DEEP.filter { tenBits(it.second) }.map { it.first } }
+                .onSuccess { put("tenBits", JSONArray(it)) }
+                .onFailure { Log.w("Finder", "decoders of 10 bits: ${it.javaClass.simpleName}") }
+        }
         put("audio", JSONArray(audio))
     }
 }

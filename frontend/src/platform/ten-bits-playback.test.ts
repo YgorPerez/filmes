@@ -294,6 +294,53 @@ test('a file she picks by hand opens whatever it needs', async () => {
   ).toMatchObject({ url: linkOf('a') })
 })
 
+test('her last file goes after the ones the device shows, with no debrid', async () => {
+  const { play } = await casa(
+    useFixture(),
+    [
+      ['a', deep()],
+      ['b', plain()],
+    ],
+    { debrid: false },
+  )
+  const last = { torrents: true, preferredFile: idOf('a') }
+  expect(await play(eightBits, last)).toMatchObject({ fileId: idOf('b') })
+  expect(await play(tenBits, last)).toMatchObject({ fileId: idOf('a') })
+  expect(
+    await play(eightBits, { ...last, failedFiles: [idOf('b')] }),
+  ).toMatchObject({ fileId: idOf('a') })
+})
+
+test.each([
+  ['with a debrid', true],
+  ['with none', false],
+])(
+  'a file that turns out to need a decoder the device lacks keeps the numbers, %s, on one that reads HEVC in 10 bits',
+  async (_, debrid) => {
+    const { play } = await casa(
+      useFixture(),
+      [
+        ['a', { name: 'Filme Dublado 1080p x264' }],
+        ['b', plain()],
+      ],
+      { debrid },
+    )
+    const one = { play: `ten-bits-kept-${made}`, torrents: !debrid }
+    const numbers = ({ sourceDetails }: Answer) =>
+      Object.fromEntries(sourceDetails!.map((s) => [s.fileId, s.next]))
+    const first = await play(tenBits, one)
+    expect(first).toMatchObject({ fileId: idOf('a') })
+    recordTracks(idOf('a'), {
+      source: 'header',
+      video: { codec: 'h264', width: 1920, height: 800, deep: true },
+      audio: [],
+    })
+    const second = await play(tenBits, { ...one, failedFiles: [idOf('f')] })
+    expect(second).toMatchObject({ fileId: idOf('b') })
+    expect(numbers(second)).toEqual(numbers(first))
+  },
+)
+
 test('a torrent the device cannot show goes after the others, with no debrid', async () => {
   const { play } = await casa(
     useFixture(),

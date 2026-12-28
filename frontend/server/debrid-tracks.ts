@@ -344,9 +344,10 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** Whether no file that the search finds goes before this one. */
   #leads(file: F) {
     return (
-      this.#proven.has(file) ||
-      speaksAny(linkAudio(file) ?? [], this.#languages ?? []) ||
-      playbackFile(file) === this.asked.preferredFile
+      this.#shows(file) &&
+      (this.#proven.has(file) ||
+        speaksAny(linkAudio(file) ?? [], this.#languages ?? []) ||
+        playbackFile(file) === this.asked.preferredFile)
     )
   }
 
@@ -355,10 +356,20 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const beside = this.search.beside()
     if (!beside || !this.#languages) return
     for (const file of this.#files) {
-      const outcome = beside.outcomeOf(playbackFile(file))
+      const id = playbackFile(file)
+      const outcome = beside.outcomeOf(id)
       if (outcome?.kind !== 'read') continue
-      this.#learnPicture(file, outcome.read.tracks)
-      this.#recall(file, this.verdict(file, outcome.read))
+      const { tracks } = outcome.read
+      this.#learnPicture(file, tracks)
+      const verdict = this.verdict(file, outcome.read)
+      if (verdict !== 'unshown') this.#recall(file, verdict)
+      else {
+        // It goes last for its picture, and still counts as opened: only one
+        // that lacks her language is left out (#5014).
+        const heard = this.#heard(tracks)
+        if (heard === 'unread') this.search.unread.add(id)
+        this.#recall(file, heard)
+      }
     }
     const found = this.#foundIn(this.#files)
     if (found) this.#proven.add(found)
@@ -366,9 +377,9 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** What is known of the file already stays: its tracks may have proved more
    * than the key it was read through delivers. */
-  #recall(file: F, verdict: Verdict) {
+  #recall(file: F, verdict: Exclude<Verdict, 'unshown'>) {
     if (verdict === 'unsupported') this.#unsupported.add(file)
-    else if (verdict === 'unshown' || this.settled(file)) return
+    else if (this.settled(file)) return
     else if (verdict === 'proven') this.#proven.add(file)
     else if (verdict === 'lacks') this.#behind.set(file, undefined)
     else this.#unread.set(file, undefined)
@@ -378,16 +389,13 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
    * language: hearing it again changes nothing. */
   settled(file: F) {
     return (
-      this.#proven.has(file) ||
-      this.#behind.has(file) ||
-      this.#unread.has(file) ||
-      !this.#shows(file)
+      this.#proven.has(file) || this.#behind.has(file) || this.#unread.has(file)
     )
   }
 
-  /** Whether the file is known to have her language. */
+  /** Whether the file is known to have her language, and the device shows it. */
   serves(file: F) {
-    return this.#proven.has(file)
+    return this.#proven.has(file) && this.#shows(file)
   }
 
   /** The unstated files that the search beside the play may look at. */
@@ -408,9 +416,16 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       )
         return 'unread'
     }
-    if (lacksAudio(tracks, this.#languages)) return 'lacks'
+    const heard = this.#heard(tracks)
+    if (heard === 'lacks') return heard
     if (this.video?.shows(withTrackCodecs(file, tracks)) === false)
       return 'unshown'
+    return heard
+  }
+
+  /** What `tracks` say of her language alone. */
+  #heard(tracks: FileTracks | undefined) {
+    if (lacksAudio(tracks, this.#languages)) return 'lacks'
     return this.#proves(tracks) ? 'proven' : 'unread'
   }
 

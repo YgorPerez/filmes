@@ -223,9 +223,9 @@ class Links<F extends Stream> {
   /** Leaves an open link that the device turns out not to show for when nothing
    * else plays; false when it is to play now. */
   leavesDark(file: F, link: OpenLink, after: readonly F[]) {
-    const shows = (one: F) => !lacksDecoder(one, this.asked.capabilities)
-    if (!checksCodecs(this.asked) || shows(file) || !after.some(shows))
-      return false
+    if (!checksCodecs(this.asked) || this.shows(file)) return false
+    const others = [...this.behind.map((one) => one.file), ...after]
+    if (!others.some(this.shows)) return false
     console.info('Finder resolver direct tracks no decoder')
     file.unshown = true
     this.dark.push({ file, link })
@@ -240,9 +240,16 @@ class Links<F extends Stream> {
     )
   }
 
-  /** The best link in another language that answers. */
-  async another() {
-    for (const { file, link } of this.behind) {
+  /** Not known to have a picture that the device cannot decode. */
+  readonly shows = (file: F) => !lacksDecoder(file, this.asked.capabilities)
+
+  /** The best link in another language that answers, and that the device shows. */
+  another() {
+    return this.firstOpen(this.behind.filter(({ file }) => this.shows(file)))
+  }
+
+  private async firstOpen(links: readonly Behind<F>[]) {
+    for (const { file, link } of links) {
       const open = link ?? (await this.open(file))
       if (open) return { file, link: open }
     }
@@ -250,7 +257,13 @@ class Links<F extends Stream> {
 
   /** What is left once every file had its turn. */
   async last() {
-    return (await this.another()) ?? this.dark[0]
+    return (
+      (await this.another()) ??
+      this.dark[0] ??
+      (await this.firstOpen(
+        this.behind.filter(({ file }) => !this.shows(file)),
+      ))
+    )
   }
 
   left() {
@@ -292,6 +305,7 @@ const triesNext = (
   checksCodecs(asked) &&
   !link.tracks?.video?.codec &&
   isDirect(next) &&
+  !lacksDecoder(next, asked.capabilities) &&
   !asked.preferredFile &&
   knownAlternative(file, next, languages)
 
@@ -318,7 +332,7 @@ export async function firstAnswering<F extends Stream>(
       return { ...fallback, failed, behind: [] }
     if (!isDirect(file)) {
       const sooner =
-        languages && !mayHaveOneOf(file, languages)
+        languages && !(links.shows(file) && mayHaveOneOf(file, languages))
           ? await links.another()
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }

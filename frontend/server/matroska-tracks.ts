@@ -146,18 +146,22 @@ const PLAIN_HEVC = [1, 3]
 
 /** Whether the picture needs more than a decoder of 8 bits, by the profile in
  * the decoder's configuration that each format begins with (`avcC`, `hvcC`,
- * `av1C`); undefined when it is not one. The app goes by the profile too
+ * `av1C`); undefined when it is not one, or is cut short. The app goes by the profile too
  * (`PictureCheck.kt`). */
 const DEEP: Record<string, (setup: Uint8Array) => boolean | undefined> = {
-  h264: ([version, profile = 0]) =>
-    version === 1 ? DEEP_H264.includes(profile) : undefined,
+  h264: ([version, profile]) =>
+    version === 1 && profile !== undefined
+      ? DEEP_H264.includes(profile)
+      : undefined,
   hevc: ([version, profile = 0]) =>
     version === 1 && profile & 31
       ? !PLAIN_HEVC.includes(profile & 31)
       : undefined,
   // The profile is in the first three bits, and `high_bitdepth` has its own.
-  av1: ([version, profile = 0, depth = 0]) =>
-    version === 0x81 ? profile >> 5 !== 0 || (depth & 0x40) !== 0 : undefined,
+  av1: ([version, profile, depth]) =>
+    version === 0x81 && profile !== undefined && depth !== undefined
+      ? profile >> 5 !== 0 || (depth & 0x40) !== 0
+      : undefined,
 }
 
 function videoTrack(entry: Uint8Array): FileTracks['video'] {
