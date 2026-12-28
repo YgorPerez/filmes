@@ -1307,7 +1307,6 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
   showsFailed: string | null,
 ) {
   yield* requireImportTables(db)
-  if (user === 'me') yield* noteSnapshot(person.slug)
   const before = yield* traktFactCounts(db, person.slug)
   const showsBefore = yield* traktShowCounts(db, person.slug)
   const taste = yield* tasteSnapshot(db, person.slug)
@@ -1318,6 +1317,8 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
     content,
     'json',
   )
+  // The same lists again are no write: the prepared Sessão stays good.
+  if (user === 'me' && kept.new) yield* noteSnapshot(person.slug)
   const current = yield* dropOlderSnapshots(kept.person, kept.file)
   const report = yield* loadPersonTrakt(
     db,

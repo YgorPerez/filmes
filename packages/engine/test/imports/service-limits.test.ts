@@ -6,7 +6,6 @@ import {
   Fetch,
   forgetService,
   makeEngine,
-  personRate,
   personSeen,
   personSeenOf,
   serviceSummary,
@@ -290,16 +289,18 @@ test('what she took out in the Finder is no mass deletion', async () => {
     expect((await summary(service)).stopped).toBeNull()
 })
 
-test('a Nota she took out in the Finder hides no other loss of its title', async () => {
+test('a Nota the Finder took out hides no other loss of its title', async () => {
   const films = FILMS.slice(0, 4)
-  const { simkl, sync, summary, seen, engine } = await agreed(useTwo(), films)
+  const { simkl, kitsu, sync, summary, seen } = await agreed(useTwo(), films)
   simkl.does(person, ...films.map((id) => rated(id, 8)))
   await sync()
-  // Seen, with no Nota: that is not sent yet when the list comes empty.
-  await ok(engine.run(personRate({ person, ratings: [], seen: films })))
+  // It goes from Kitsu to Simkl, whose next list comes empty.
+  kitsu.does(person, { ...unwatched(films[0]!), change: 'unrated' })
+  await sync()
+  expect(simkl.list(person)).not.toContainEqual(rated(films[0]!, 8))
   simkl.empties(person)
   await sync()
-  expect((await summary('simkl')).stopped).toMatchObject({ titles: 4 })
+  expect((await summary('simkl')).stopped).toMatchObject({ titles: 4, of: 4 })
   expect(await seen()).toBe(4)
 })
 

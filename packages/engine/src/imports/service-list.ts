@@ -378,9 +378,16 @@ export const layServiceFacts = Effect.fnUntraced(function* (
     )
   const source = `${SERVICE_NAMES[service]} de ${name}`
   const own = yield* ownRatings(db, slug)
-  for (const [title, group] of byTitle(db, entries)) {
+  for (const [title, listed] of byTitle(db, entries)) {
     if (!(yield* inCatalog(db, title))) continue
-    if (group.some(({ rating }) => rating !== undefined))
+    // A Nota that is gone since the last read leaves the watch it came with.
+    const unrated = ledger.get(`rated ${title}`)?.value === null
+    const group = listed.map((entry): PlacedEntry =>
+      unrated && entry.via === 'account'
+        ? without(entry, 'rating', 'ratedAt')
+        : entry,
+    )
+    if (listed.some(({ rating }) => rating !== undefined))
       yield* db.run(
         'DELETE FROM notas WHERE pessoa = ? AND filme_id = ? AND fato_id LIKE ?',
         slug,
