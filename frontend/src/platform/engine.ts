@@ -383,16 +383,14 @@ let warm: Promise<void> | undefined
 let warmed = false
 
 /** The warm-up of the process's engine, started on the first call, once
- * `engineReady` is done. */
-export const warmEngine = (): Promise<void> => {
+ * `engineReady` is done; the server gives the visitor's home, whose module the
+ * browser's build may not reach from here. */
+export const warmEngine = (
+  visitorHome: () => Promise<unknown>,
+): Promise<void> => {
   const log = (line: string) => console.log(line)
   return (warm ??= engineReady()
-    .then(() =>
-      warmOnStart(appEngine(), log, async () => {
-        const { warmVisitorHome } = await import('./operations')
-        await warmVisitorHome()
-      }),
-    )
+    .then(() => warmOnStart(appEngine(), log, visitorHome))
     .then(() => {
       warmed = true
       // Not after the homes: a short file, kept nowhere, and the player has
