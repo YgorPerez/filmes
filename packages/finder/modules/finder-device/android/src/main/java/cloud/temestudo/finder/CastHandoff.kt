@@ -101,7 +101,9 @@ internal class CastHandoff(
         }
     }
 
-    fun ask(current: String, decline: () -> Unit, accept: () -> Unit) {
+    /** [confirmed]: its sender said yes to replacing what is on (#4921), so only a PIN is asked for here. [asking]: the
+     * question is on the TV. */
+    fun ask(current: String, confirmed: Boolean, asking: () -> Unit, decline: () -> Unit, accept: () -> Unit) {
         declined = decline
         checkAccess({
             val roster = tv.requests.castRoster(token)
@@ -113,8 +115,11 @@ internal class CastHandoff(
             entry = title(original.getJSONArray("attendees"), null)
             val item = entry.optJSONObject("item")
             val label = listOfNotNull(entry.getString("title"), item?.getString("code"), item?.getString("title")).joinToString(" · ")
+            if (confirmed && !profile.optBoolean("locked")) title(audience, null)
             find(current).getString("name") to label
         }) { (previous, label) ->
+            if (confirmed && !profile.optBoolean("locked")) return@checkAccess accept()
+            asking()
             val name = profile.getString("name")
             val pin = if (profile.optBoolean("locked")) EditText(tv).apply {
                 hint = "PIN de $name"

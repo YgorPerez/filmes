@@ -1522,6 +1522,99 @@ class FinderRequestsTest {
         assertTrue(isFinishing)
     }
 
+    private fun asked() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+
+    /** What the TV has plays on, and [answers] is all its phones heard. */
+    private fun QueuedPlayer.untouched(vararg heard: String) {
+        assertFalse(isFinishing)
+        assertEquals(emptyList<Any>(), replaced())
+        assertEquals(heard.toList(), answers())
+        assertEquals("tt9000101", resolutions().last().getString("film"))
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aConfirmedTitleOfAnotherProfileWithoutPinAsksNothingOnTheTv() = sentTitle("iara") {
+        pinRequired = false
+        repeat(3) { drain() }
+        settledMedia().seekTo(13_000)
+        said.clear()
+        receive(confirmed("tt9000102", "teo"))
+        repeat(5) { drain() }
+        assertNull(asked())
+        assertTrue(13_000 in kept())
+        val opened = resolutions().last()
+        assertEquals("tt9000102", opened.getString("film"))
+        assertEquals("teo", opened.getString("chooser"))
+        assertEquals("""["teo"]""", said.last { it.getString("type") == "viewing" }.getJSONArray("attendees").toString())
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
+        assertEquals(listOf("opening"), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aConfirmedTitleOfAProfileWithPinWaitsForItWhileTheFirstPlaysOn() = sentTitle("iara") {
+        repeat(3) { drain() }
+        val playing = settledMedia()
+        val going = playing.playWhenReady
+        said.clear()
+        receive(confirmed("tt9000102", "teo"))
+        drain()
+        val pin = asked().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        pin.setText("9999")
+        asked().getButton(-1).performClick()
+        repeat(2) { drain() }
+        assertTrue(asked().isShowing)
+        assertEquals(going, playing.playWhenReady)
+        untouched("asking")
+        pin.setText("0042")
+        asked().getButton(-1).performClick()
+        repeat(5) { drain() }
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        assertEquals(listOf("phone" to "tt9000101"), replaced())
+        assertEquals(listOf("opening"), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun refusingThePinLeavesWhatPlaysAndWhatOpens() {
+        for (steps in listOf(0, 3)) sentTitle("iara") {
+            repeat(steps) { drain() }
+            said.clear()
+            receive(confirmed("tt9000102", "teo"))
+            drain()
+            asked().getButton(-2).performClick()
+            repeat(3) { drain() }
+            untouched("asking", "declined")
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun refusingThePinLeavesTheSearchOfWhatOpens() = refusedOver {}
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun refusingThePinLeavesATitleThatWaitsForTheFirstToBeKept() = refusedOver {
+        repeat(3) { drain() }
+        settledMedia().seekTo(13_000)
+    }
+
+    /** A PIN refused right after another title was confirmed over what [before] left on. */
+    private fun refusedOver(before: QueuedPlayer.() -> Unit) = sentTitle("iara") {
+        before()
+        fun answered() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        // The worker stands: nothing is saved or found yet.
+        receive(confirmed("tt9000102", from = "phone"))
+        said.clear()
+        receive(confirmed("tt9000101", "teo"))
+        answered()
+        asked().getButton(-2).performClick()
+        answered()
+        assertFalse(isFinishing)
+        assertEquals(emptyList<Any>(), replaced())
+        assertEquals(listOf("asking", "declined"), answers())
+        repeat(4) { drain() }
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        settledMedia()
+        assertEquals("tt9000102", state().getString("film"))
+    }
+
     @Config(shadows = [PausedTitle::class])
     @Test fun aQuestionOnTheTvGivesItsPlaceToo() = sentTitle("teo") {
         val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()

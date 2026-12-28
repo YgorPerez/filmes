@@ -2388,9 +2388,9 @@ open class ViewingActivity : Activity() {
     /** The title a phone sent with nothing playing (#3037): this player opened only for it. */
     private val sent by lazy { original.optJSONObject("cast") }
 
-    /** Refused, or its phone left: there is nothing to go back to here. */
+    /** Refused, or its phone left: with no title that plays or opens, there is nothing to go back to here. */
     private fun leaveUnlessCast() {
-        if (sent != null && media == null && incoming == null) finish()
+        if (sent != null && media == null && incoming == null && castTitle == null) finish()
     }
 
     /** The place a phone sent with the title (#3768), once, over the one the server has. */
@@ -2415,13 +2415,20 @@ open class ViewingActivity : Activity() {
         castTitle = next
     }
 
-    /** What was still on its way to the player, a question or a title waiting its turn, gives up for [next]. */
-    private fun callOff(next: JSONObject) {
-        val waiting = incoming?.frame ?: swapping
-        incoming?.cancel()
+    /** The TV's question of an earlier title gives its place to [next]'s. */
+    private fun callOffQuestion(next: JSONObject) {
+        val asked = incoming ?: return
+        asked.cancel()
         incoming = null
+        tellReplaced(asked.frame, next)
+        // It was accepted already, and waited for the place of what plays.
+        if (swapping == null) endSwap()
+    }
+
+    /** A title that waits for the place of what plays gives up for [next], which needs nothing more to come in. */
+    private fun callOffSwap(next: JSONObject) {
+        swapping?.let { tellReplaced(it, next) }
         swapping = null
-        waiting?.let { tellReplaced(it, next) }
         endSwap()
     }
 
@@ -2442,6 +2449,7 @@ open class ViewingActivity : Activity() {
     private fun playSent(frame: JSONObject, item: JSONObject?, place: Int?, answer: (String) -> Unit) {
         val film = frame.getString("film")
         val confirmed = frame.optBoolean("replace")
+        if (confirmed) callOffSwap(frame)
         if (ended || replacing) return answer("busy")
         completedFilm = false
         fun start() {
@@ -2473,17 +2481,21 @@ open class ViewingActivity : Activity() {
         if (id.isEmpty()) return playSent(frame, item, place) {}
         if (remotes.none { it.id == id && it.connected }) return
         val others = handoff != null && handoff?.controller != id
-        if (confirmed) callOff(frame) else if (incoming != null || others) return answer("busy")
+        if (confirmed) callOffQuestion(frame) else if (incoming != null || others) return answer("busy")
         // The PIN another phone gave is not this one's.
         if (frame.getString("chooser") == chooser && !others) return playSent(frame, item, place, ::answer)
-        answer("asking")
+        // A yes to replacing is all it takes from a profile with no PIN; what is on goes on until the PIN is right.
+        if (!confirmed) answer("asking")
         // The player's own worker may be stuck on what the first title waits for.
         val offer = CastHandoff(this, requireNotNull(token), original, frame, if (confirmed) torrentWorker else worker)
         incoming = offer
         val version = generation
-        if (nextEpisode.counting) nextEpisode.cancelCountdown()
-        offer.ask(chooser, decline = { incoming = null; report(); answer("declined"); leaveUnlessCast() }) {
-            if (confirmed) endSwap()
+        if (!confirmed && nextEpisode.counting) nextEpisode.cancelCountdown()
+        offer.ask(chooser, confirmed, asking = { if (confirmed) answer("asking") }, decline = { incoming = null; report(); answer("declined"); leaveUnlessCast() }) {
+            if (confirmed) {
+                callOffSwap(frame)
+                if (nextEpisode.counting) nextEpisode.cancelCountdown()
+            }
             if ((!confirmed && generation != version) || replacing) {
                 incoming = null
                 report()
