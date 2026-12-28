@@ -13,10 +13,13 @@ type Meeting = {
 /** By the account and the torrent: two accounts share nothing. */
 const meetings = new Map<string, Meeting>()
 
-/** Whether a look uses the entry: the last of those removes it. */
-export const inLook = ({ kind, id }: Entry) =>
+/** Whether a look uses the entry of the account: the last of those removes it. */
+export const inLook = (account: string, { kind, id }: Entry) =>
   kind === 'torrents' &&
-  [...meetings.values()].some(({ entry }) => entry?.id === id)
+  [...meetings].some(
+    ([torrent, { entry }]) =>
+      entry?.id === id && torrent.startsWith(account + ':'),
+  )
 
 /** A look at `torrent` begins. */
 export function joinLook(torrent: string) {

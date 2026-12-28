@@ -26,7 +26,7 @@ import {
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
-import type { Verdict } from './side-search'
+import type { LookVerdict } from './side-search'
 import type { SourceKind } from './source-kind'
 import type { UnstatedSearch } from './unstated-search'
 
@@ -389,7 +389,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** What is known of the file already stays: its tracks may have proved more
    * than the key it was read through delivers. */
-  #recall(file: F, verdict: Exclude<Verdict, 'unshown'>) {
+  #recall(file: F, verdict: Exclude<LookVerdict, 'unshown'>) {
     if (verdict === 'unsupported') this.#unsupported.add(file)
     else if (this.settled(file)) return
     else if (verdict === 'proven') this.#proven.add(file)
@@ -416,7 +416,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   /** What `tracks` say of the file for this play, through `client`. */
-  verdict(file: F, { tracks, client }: Read): Verdict {
+  verdict(file: F, { tracks, client }: Read): LookVerdict {
     if (tracks && this.video) {
       const read = withTrackCodecs(file, tracks)
       if (!this.video.plays(read)) return 'unsupported'

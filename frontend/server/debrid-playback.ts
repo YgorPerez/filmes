@@ -642,13 +642,13 @@ function whyPassed(
 ) {
   const outcome = beside.outcomeOf(playbackFile(selected))
   if (outcome?.kind === 'failed') {
-    // Passed over with all the others that do not open (`tellFailed`).
-    if (options.step && failedBeside(beside, selected))
-      return new ReconsiderFile<Candidate>('failed beside')
+    if (notReady(outcome.error)) return outcome.error
     // The play looks by itself at one that nothing is known of (#4669).
-    return failedBeside(beside, selected) || notReady(outcome.error)
-      ? outcome.error
-      : undefined
+    if (!failedBeside(beside, selected)) return undefined
+    // Passed over with all the others that do not open (`tellFailed`).
+    return options.step
+      ? new ReconsiderFile<Candidate>('failed beside')
+      : outcome.error
   }
   if (!outcome || languages.settled(selected)) return undefined
   // What its tracks say is known when the list is arranged again.

@@ -22,7 +22,12 @@ const GRACE_MS = 750
 const HOLD_MS = 60_000
 
 /** What the tracks of a file that opened say of it for this play. */
-export type Verdict = 'proven' | 'lacks' | 'unread' | 'unshown' | 'unsupported'
+export type LookVerdict =
+  | 'proven'
+  | 'lacks'
+  | 'unread'
+  | 'unshown'
+  | 'unsupported'
 
 /** Looks that go on together, and when their time ends. */
 type Run = {
@@ -45,7 +50,7 @@ type Outcome =
 /** How a request has the search open a file, and what it makes of one. */
 export type Looking = {
   open: (id: string, signal: AbortSignal) => Promise<LookedAt>
-  verdictOf: (id: string, read: Read) => Verdict
+  verdictOf: (id: string, read: Read) => LookVerdict
 }
 type Proof = { id: string; look: LookedAt }
 

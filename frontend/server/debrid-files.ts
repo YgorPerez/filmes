@@ -417,7 +417,7 @@ export async function removeAdded(
   who: string,
 ) {
   // The last look that uses it removes it.
-  if (inLook(entry)) return
+  if (inLook(client.account, entry)) return
   try {
     await deleteEntry(entry, () =>
       patiently(signal, () => client.remove(entry, signal)),
