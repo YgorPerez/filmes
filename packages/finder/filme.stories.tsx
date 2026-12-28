@@ -1152,6 +1152,35 @@ const LOGO =
     '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="160" viewBox="0 0 500 160"><text x="250" y="70" fill="#f4d58d" font-family="Georgia, serif" font-size="64" text-anchor="middle">O FAROL</text><text x="250" y="140" fill="#f4d58d" font-family="Georgia, serif" font-size="56" text-anchor="middle">DE AREIA</text></svg>',
   )
 
+export const PhoneLogo = {
+  ...phone,
+  render: () => <Filme television={false} film={{ ...FILM, logo: LOGO }} />,
+  play: async (play: Play) => {
+    await settles(() => {
+      const heading = play.canvas.getByRole('heading', { name: FILM.title })
+      if (!heading.querySelector('[data-testid="film-logo"]'))
+        throw new Error('No phone logo')
+    })
+    await firstScreen(play)
+  },
+}
+
+export const PhoneBrokenLogo = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      film={{ ...FILM, logo: 'data:image/png,broken' }}
+    />
+  ),
+  play: async (play: Play) => {
+    await firstScreen(play)
+    const heading = play.canvas.getByRole('heading', { name: FILM.title })
+    if (!heading.textContent?.includes(FILM.title))
+      throw new Error('No typed title')
+  },
+}
+
 /** With no wide picture the poster is whole at the right, clear of the
  * words. */
 export const TVNoWidePicture = {
