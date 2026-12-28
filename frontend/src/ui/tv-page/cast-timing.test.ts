@@ -6,6 +6,7 @@ import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { receiverTiming } from '../../../test/cast-timing'
 import { castLink } from '../cast-link'
 import { convertedFilm } from './converted-film'
+import { readMessages } from './words'
 import { castTv } from './cast'
 
 beforeEach(() => {
@@ -266,6 +267,7 @@ async function baseline(silent = false, alternative = 'direct') {
     () => performance.now() + 50_000,
   )
   castTv({
+    readMessages,
     context,
     film: async () => convertedFilm,
     player: timing.player,

@@ -6,6 +6,7 @@ import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
+import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
 import type { Shown } from './stage'
@@ -153,6 +154,7 @@ function chromecast(
   const shows: (Shown | 'waiting' | 'opening')[] = []
   const { context, on } = fakeReceiver(cast)
   castTv({
+    readMessages,
     context,
     film,
     player: media ?? player,
