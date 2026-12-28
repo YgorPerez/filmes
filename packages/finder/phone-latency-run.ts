@@ -235,9 +235,7 @@ function condition() {
     ).replace(/\s+/g, ' '),
     thermal: shell('dumpsys thermalservice | grep -m1 "Thermal Status"'),
     vpn:
-      shell(
-        'dumpsys connectivity | grep -E "NetworkAgentInfo.*VPN" | grep -c CONNECTED; true',
-      ) === '0'
+      shell('ls /sys/class/net | grep -c "^tun[0-9]*$"; true') === '0'
         ? 'off'
         : 'on',
     wifi: shell(
