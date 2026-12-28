@@ -39,8 +39,12 @@ const useBoth = (from: ServiceId, to: ServiceId) => {
   const [first, second] = [from, to].map((id) =>
     new FakeService({ id, sinceCursor: false }).connect(person),
   ) as [FakeService, FakeService]
+  const third = new FakeService({
+    id: LIVE.find((id) => id !== from && id !== to)!,
+    sinceCursor: false,
+  })
   const engine = makeEngine(fixture.vars, {
-    services: [liveOf(first), liveOf(second)],
+    services: [liveOf(first), liveOf(second), liveOf(third)],
   })
   onTestFinished(() => engine.dispose())
   const run = <A, F>(effect: Parameters<typeof engine.run<A, F>>[0]) =>
@@ -48,6 +52,8 @@ const useBoth = (from: ServiceId, to: ServiceId) => {
   return {
     first,
     second,
+    /** Not connected yet. */
+    third,
     run,
     sync: async (times = 1) => {
       for (let i = 0; i < times; i++)
@@ -105,7 +111,7 @@ test.each(
 test.each(PAIRS)(
   'she disconnects %s: the Nota of hers that the undo put back on %s stays',
   async (from, to) => {
-    const { first, second, run, sync, undo, leaves } = useBoth(from, to)
+    const { first, second, third, run, sync, undo, leaves } = useBoth(from, to)
     second.does(person, watched(FILM), rated(FILM, 6, '2026-10-01T21:00:00Z'))
     await sync(2)
     first.does(person, rated(FILM, 9, '2026-10-05T21:00:00Z'))
@@ -121,6 +127,16 @@ test.each(PAIRS)(
     await leaves()
     await sync(3)
     expect(nota()).toEqual([6])
+    // It is the one she has by now, for any other service too.
+    third.connect(person)
+    await sync(3)
+    expect(third.list(person)).toContainEqual(
+      expect.objectContaining({
+        change: 'rated',
+        rating: 6,
+      }),
+    )
+    expect(nota()).toEqual([6])
     await run(personRate({ person, ratings: [{ film: FILM, rating: 5 }] }))
     await sync(2)
     expect(nota()).toEqual([5])
@@ -130,10 +146,16 @@ test.each(PAIRS)(
 test.each(PAIRS)(
   'she disconnects %s: a removal she undid on %s does not go there again',
   async (from, to) => {
-    const { first, second, run, sync, there, undo, leaves } = useBoth(from, to)
+    const { first, second, third, run, sync, there, undo, leaves } = useBoth(
+      from,
+      to,
+    )
     first.does(person, episode(1), episode(2))
     second.does(person, episode(1), episode(2))
     await sync(2)
+    const history = async () =>
+      JSON.stringify(await run(episodeHistory(person)))
+    expect(await history()).toContain(EPISODES[0])
     await run(unmarkEpisodes({ person, episodes: EPISODES }))
     await sync(2)
     expect(there().filter(([change]) => change === 'watched')).toEqual([])
@@ -146,10 +168,13 @@ test.each(PAIRS)(
     await sync(3)
     expect(there()).toEqual(back)
     expect(second.written.length).toBe(writes)
-    // Taken out here, they stay out of here.
-    expect(JSON.stringify(await run(episodeHistory(person)))).not.toContain(
-      EPISODES[0],
-    )
+    // Taken out here, they stay out of here, and go to no other one.
+    expect(await history()).not.toContain(EPISODES[0])
+    third.connect(person)
+    await sync(3)
+    expect(
+      third.list(person).filter(({ change }) => change === 'watched'),
+    ).toEqual([])
   },
 )
 

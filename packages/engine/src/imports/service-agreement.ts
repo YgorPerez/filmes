@@ -529,7 +529,7 @@ export function compare(
 ) {
   if (origin === 'finder')
     for (const [place, row] of ledger)
-      if (isKeptHeld(row) && (snapshot.get(place)?.value ?? null) !== row.value)
+      if (isKeptHeld(row) && snapshot.get(place)?.value !== row.value)
         ledger.delete(place)
   for (const [place, row] of ledger)
     if (
