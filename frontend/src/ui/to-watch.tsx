@@ -405,20 +405,20 @@ function ToWatchPoster(props: PosterProps) {
       marks={menu}
       onOpenChange={onOpenChange}
       actions={
-        film.started &&
-        !!film.household &&
-        (() => (
-          <Button
-            type="button"
-            variant="choice"
-            className="min-h-12"
-            aria-pressed={asked}
-            onClick={toggle}
-          >
-            {asked && <Icon name="check" size={18} />}
-            {REMOVE_CONTINUE.remove}
-          </Button>
-        ))
+        film.started && film.household
+          ? () => (
+              <Button
+                type="button"
+                variant="choice"
+                className="min-h-12"
+                aria-pressed={asked}
+                onClick={toggle}
+              >
+                {asked && <Icon name="check" size={18} />}
+                {REMOVE_CONTINUE.remove}
+              </Button>
+            )
+          : undefined
       }
     >
       <AppLink
