@@ -1,0 +1,180 @@
+# The debug APKs for the device tests of spec #4669, from one exact commit.
+# A throwaway branch that is never merged: no release, no channel, no secret,
+# no release key. The files in apk-4669/ say what is built (gate.sh).
+name: APKs for the device tests of 4669
+'on':
+  push:
+    branches: [captures/4669-apk]
+permissions:
+  contents: read
+# No concurrency group: a push that tries one part never stops another build.
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apk: ${{ steps.gate.outputs.apk }}
+      bundle: ${{ steps.gate.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: gate
+        run: apk-4669/gate.sh
+
+  # The steps of the `android` job of finder.yml. Every cache is only read.
+  apks:
+    needs: gate
+    if: needs.gate.outputs.apk != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.gate.outputs.apk) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      COMMIT: ${{ matrix.build.sha }}
+      NOTE: ${{ matrix.build.note }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.build.sha }}
+          persist-credentials: false
+      - name: The checkout is that commit
+        run: |
+          got=$(git rev-parse HEAD)
+          echo "commit asked: $COMMIT"
+          echo "commit here:  $got"
+          [ "$got" = "$COMMIT" ]
+          git log -1 --format='%H %cI %s'
+          test -z "$(git status --porcelain)"
+          # No key of a release is here.
+          env | cut -d= -f1 | grep '^FINDER_RELEASE' && exit 1 || echo 'no FINDER_RELEASE_* variable'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: packages/finder/modules/finder-device/android/build/generated/engine
+          key: torrent-engine-${{ hashFiles('packages/finder/modules/finder-device/android/engine/**') }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ccache-
+      - name: NDK r27 and ccache
+        run: |
+          ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
+          sudo apt-get install -y --no-install-recommends ccache > /dev/null
+      - name: Both APKs
+        working-directory: packages/finder
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+          CCACHE_PCH_EXTSUM: 'true'
+          CCACHE_SLOPPINESS: pch_defines,time_macros
+        run: |
+          pnpm run prebuild
+          cd android
+          # Gradle takes this machine's debug key when there is one, and a new
+          # one would be another key at each run: the generated project's is used.
+          ls -l ~/.android/debug.keystore 2> /dev/null && { echo '::error::the runner has a debug key of its own'; exit 1; } || echo 'no debug key on the runner'
+          apk=app/build/outputs/apk/debug/Finder-debug.apk
+          mkdir -p "$RUNNER_TEMP/apks"
+          ./gradlew assembleDebug
+          cp "$apk" "$RUNNER_TEMP/apks/finder-debug.apk"
+          rm "$apk"
+          ./gradlew assembleDebug -PfinderFixture
+          cp "$apk" "$RUNNER_TEMP/apks/finder-fixture.apk"
+          ccache --show-stats
+      - uses: actions/checkout@v4
+        with:
+          path: gate
+          sparse-checkout: apk-4669
+          persist-credentials: false
+      - name: What each APK is
+        run: |
+          key="$PWD/packages/finder/android/app/debug.keystore"
+          check() { "$PWD/gate/apk-4669/check-apk.sh" "$RUNNER_TEMP/apks/$1.apk" "$2" "$3" "$COMMIT" "$PWD" "$key"; }
+          bad=0
+          echo '===== finder-debug'
+          check finder-debug cloud.temestudo.finder.debug https://finder.temestudo.cloud || bad=1
+          echo '===== finder-fixture'
+          check finder-fixture cloud.temestudo.finder.fixture http://localhost:5182 || bad=1
+          echo '===== signatures'
+          cd "$RUNNER_TEMP/apks"
+          tail -n +1 ./*.cert
+          cmp finder-debug.apk.cert finder-fixture.apk.cert && echo 'both have the same certificate' || bad=1
+          exit "$bad"
+      - name: The artifacts
+        run: |
+          for name in finder-debug finder-fixture; do
+            mkdir -p "out/$name"
+            cp "$RUNNER_TEMP/apks/$name.apk" "out/$name/"
+            {
+              echo "$name.apk"
+              echo
+              echo "$NOTE"
+              echo
+              echo "Commit: $COMMIT (YgorPerez/filmes, #4669)"
+              [ "$name" = finder-debug ] \
+                && echo 'Package: cloud.temestudo.finder.debug. It talks to https://finder.temestudo.cloud.' \
+                || echo 'Package: cloud.temestudo.finder.fixture. It talks to http://localhost:5182, the fixture server over adb reverse.'
+              echo 'ABIs: arm64-v8a and armeabi-v7a. Signed with the public debug key; it is no release.'
+              echo "Signing certificate SHA-256: $(cat "$RUNNER_TEMP/apks/$name.apk.cert")"
+            } > "out/$name/README.txt"
+            (cd "out/$name" && sha256sum "$name.apk" README.txt | tee SHA256SUMS)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.build.prefix }}finder-debug
+          path: out/finder-debug/
+          if-no-files-found: error
+          retention-days: ${{ matrix.build.days }}
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.build.prefix }}finder-fixture
+          path: out/finder-fixture/
+          if-no-files-found: error
+          retention-days: ${{ matrix.build.days }}
+          compression-level: 0
+
+  apks-downloaded:
+    needs: [gate, apks]
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.gate.outputs.apk) }}
+        name: [finder-debug, finder-fixture]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.build.prefix }}${{ matrix.name }}
+          path: got
+      - working-directory: got
+        run: |
+          cat README.txt SHA256SUMS
+          sha256sum -c SHA256SUMS

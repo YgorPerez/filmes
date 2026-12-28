@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# What this push builds, as a matrix for the APK jobs and one for the bundle's.
+# COMMIT is the final build. DRY_RUN_APK and DRY_RUN_BUNDLE only try the
+# steps. Each holds a full SHA or `none`.
+set -euo pipefail
+cd "$(dirname "$0")"
+read_sha() {
+  local sha
+  sha=$(tr -d '[:space:]' < "$1")
+  [[ $sha == none || $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$1 has neither a full SHA nor none" >&2; exit 1; }
+  echo "$sha"
+}
+one() { # sha final|dry
+  if [[ $2 == final ]]; then
+    echo "{\"sha\":\"$1\",\"prefix\":\"\",\"days\":14,\"note\":\"The build for the device tests of #4669.\"}"
+  else
+    echo "{\"sha\":\"$1\",\"prefix\":\"dry-run-${1:0:9}-\",\"days\":3,\"note\":\"DRY RUN: not for device tests.\"}"
+  fi
+}
+list() { local IFS=,; echo "[$*]"; }
+final=$(read_sha COMMIT)
+for part in APK BUNDLE; do
+  dry=$(read_sha "DRY_RUN_$part")
+  builds=()
+  [[ $final == none ]] || builds+=("$(one "$final" final)")
+  [[ $dry == none ]] || builds+=("$(one "$dry" dry)")
+  echo "${part,,}=$(list "${builds[@]+"${builds[@]}"}")" | tee -a "$GITHUB_OUTPUT"
+done
