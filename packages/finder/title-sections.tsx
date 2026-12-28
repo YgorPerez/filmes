@@ -4,7 +4,7 @@
 // button, the downloads and the episodes stay in title-screen.tsx, the host's
 // own, and it places what this reads: her marks (title-actions.tsx), under the
 // header (title-header.tsx). The TV has no tabs (#3964): a line of its list
-// (tv-title-list.tsx) opens each part in the list's place, Por que apart from
+// (tv-title-list.tsx) opens the sections in two columns (#3966), Por que apart from
 // Sobre, and Back returns to that line.
 
 import { Image } from './image'
@@ -51,6 +51,7 @@ import { ReasonCards } from './title-reason-cards'
 import { TitleScroll } from './title-scroll'
 import { FilmReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
+import { TvColumns, TvColumnGrid } from './tv-columns'
 import { TvSectionHead, TvTitleList, type EpisodesLine } from './tv-title-list'
 import type { TrailerControls } from './tv-title-header'
 import { usePageBack } from './use-page-back'
@@ -77,6 +78,7 @@ import type { TitleRow } from './title-rows'
 import {
   APP_TITLE_PAGE,
   TITLE_PAGE,
+  TV_SECTIONS,
   reasonsOn,
   titleTabs,
   tvSections,
@@ -279,10 +281,12 @@ export function TitleSections({
     if (tab === 'similar') similarList.opened?.()
   }
   const away = television && chosen !== undefined
-  usePageBack(away, () => {
+  const inEpisodes = away && chosen === 'episodes'
+  const goBack = () => {
     clearPlace(undefined)
     setChosen(undefined)
-  })
+  }
+  usePageBack(inEpisodes, goBack)
   const unfolded = useUnfolded()
   const [previews] = useState(() => new Map())
   const page = shown?.page
@@ -420,14 +424,42 @@ export function TitleSections({
         return episodes?.draw(row)
     }
   }
+  const notOpened = !page && failedAttempt === attempt && (
+    <PartNotOpened again={() => retry((n) => n + 1)}>
+      Só temos os dados da capa. Os detalhes não abriram.
+    </PartNotOpened>
+  )
+  const columns = television && chosen && chosen !== 'episodes' && (
+    <TvColumns
+      title={title}
+      lines={tabs
+        .filter((tab) => tab !== 'episodes')
+        .map((key) => ({ key, name: TV_SECTIONS[key] }))}
+      opening={chosen}
+      leave={goBack}
+      leftContent={() => clearPlace(undefined)}
+    >
+      {(kind) =>
+        !reading && (
+          <View className="gap-section">
+            {notOpened}
+            {drawRow({ kind, key: kind })}
+          </View>
+        )
+      }
+    </TvColumns>
+  )
   const draw = (head: ReactNode, episodes?: EpisodesPart) => (
     <TitleScroll
       room={room}
       television={television}
       tabs={tabs}
+      columns={columns}
       tab={
         television
-          ? chosen
+          ? inEpisodes
+            ? chosen
+            : undefined
           : chosen && tabs.includes(chosen)
             ? chosen
             : tabs[0]!
@@ -435,31 +467,23 @@ export function TitleSections({
       choose={openTab}
       head={
         <>
-          <View className={away ? 'hidden' : 'gap-4'}>
+          <View className={inEpisodes ? 'hidden' : 'gap-4'}>
             {head}
             {you?.facts?.map((fact) => (
               <Text key={fact} className={quiet}>
                 {fact}
               </Text>
             ))}
-            {!page && failedAttempt === attempt && (
-              <PartNotOpened again={() => retry((n) => n + 1)}>
-                Só temos os dados da capa. Os detalhes não abriram.
-              </PartNotOpened>
-            )}
+            {notOpened}
             {savedAt && (
               <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
             )}
           </View>
-          {away && (
+          {inEpisodes && (
             <TvSectionHead
-              key={chosen}
               title={title}
-              section={chosen}
-              lands={
-                !(place && creditTab(place) === chosen) &&
-                (!episodes?.landing || chosen !== 'episodes')
-              }
+              section="episodes"
+              lands={!episodes?.landing}
             />
           )}
         </>
@@ -922,46 +946,59 @@ function Faces({
   television: boolean
 }) {
   const nav = use(Credits)
-  return (
-    <View className="flex-row flex-wrap gap-y-4">
-      {cast.map((member) => (
-        <View
-          key={member.id ?? member.name}
-          className={television ? 'w-1/7' : 'w-1/3'}
-        >
-          <Face member={member} television={television}>
-            <View className="items-center gap-1 px-1">
-              {member.photo ? (
-                <Image
-                  source={{ uri: member.photo }}
-                  className="h-20 w-20 rounded-full"
-                />
-              ) : (
-                <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
-                  <Text className="text-title-s text-fg-2">
-                    {member.name.slice(0, 1)}
-                  </Text>
-                </View>
-              )}
-              <Text
-                numberOfLines={2}
-                className={cn(
-                  'text-center text-body-m',
-                  member.id && nav ? 'text-brand-ink' : 'text-fg',
-                )}
-              >
-                {member.name}
+  const face = (member: CastEntry) => (
+    <View
+      key={member.id ?? member.name}
+      className={television ? 'w-1/5' : 'w-1/3'}
+    >
+      <Face member={member} television={television}>
+        <View className="items-center gap-1 px-1">
+          {member.photo ? (
+            <Image
+              source={{ uri: member.photo }}
+              className="h-20 w-20 rounded-full"
+            />
+          ) : (
+            <View className="h-20 w-20 items-center justify-center rounded-full border border-line bg-sunken">
+              <Text className="text-title-s text-fg-2">
+                {member.name.slice(0, 1)}
               </Text>
-              {member.character && (
-                <Text numberOfLines={2} className={small + ' text-center'}>
-                  {member.character}
-                </Text>
-              )}
             </View>
-          </Face>
+          )}
+          <Text
+            numberOfLines={2}
+            className={cn(
+              'text-center text-body-m',
+              member.id && nav ? 'text-brand-ink' : 'text-fg',
+            )}
+          >
+            {member.name}
+          </Text>
+          {member.character && (
+            <Text numberOfLines={2} className={small + ' text-center'}>
+              {member.character}
+            </Text>
+          )}
         </View>
-      ))}
+      </Face>
     </View>
+  )
+  const returned = nav?.returned
+  return television ? (
+    <TvColumnGrid
+      items={cast}
+      across={5}
+      height={150}
+      landing={
+        returned && !returned.role
+          ? cast.findIndex(({ id }) => id === returned.id)
+          : -1
+      }
+    >
+      {face}
+    </TvColumnGrid>
+  ) : (
+    <View className="flex-row flex-wrap gap-y-4">{cast.map(face)}</View>
   )
 }
 

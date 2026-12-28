@@ -221,9 +221,16 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Sem TV aberta, “Finder na sua TV” continua levando ao guia. Com Chromecast, o guia fica dentro de Ver na TV. Continuam valendo o ponto, a recusa e a retomada de #3768 e o aviso sem Chrome de #4030.
 - **A página de um título na TV é uma imagem e uma lista vertical.** Sobre a imagem ficam o logo, os fatos, a nota do IMDb, a prevista e até três linhas da sinopse, sem pôster nem abas. Embaixo vem uma lista só, nesta ordem: Continuar ou Assistir, Episódios, Minha lista, Já vi, Sua nota, Por que, Sobre, Elenco, Parecidos e as ações mais raras. O foco começa no Continuar ou Assistir, e Para cima e Para baixo chegam a tudo. "Sua nota" vira cinco estrelas na própria linha: Esquerda e Direita andam de meia em meia, OK salva e Voltar cancela. A primeira tela tem as palavras e o começo da lista com a fonte em 100%; com a fonte maior, a página rola. Decisão do Dono de 2026-12-26 (#3964, spec #3954). Substitui a primeira tela do #3553. O celular e o site não mudam. Do agente:
   - Por que, que estava dentro de Sobre, tem a linha dela. Uma linha sem nada dentro não aparece.
-  - Até as duas colunas (#3966), uma linha abre a parte no lugar da lista, com o nome dela no alto, e Voltar devolve o foco à linha de onde ela saiu. Episódios abre no Episódio dela.
+  - Uma linha abre a parte no lugar da lista, e Voltar devolve o foco à linha de onde ela saiu: Por que, Sobre, Elenco e Parecidos em duas colunas (#3966, abaixo), e Episódios, até o #3967, com o nome no alto, no Episódio dela.
   - Minha lista e Já vi dizem na linha como estão ("Na lista", "Fora da lista", "Visto", "Não visto") e mudam na hora, também Minha lista, que esperava a resposta. O que não foi salvo volta ao que era, e o aviso com "Tentar novamente" aparece logo embaixo da linha apertada.
   - As ações do ⋯ (Baixar, Remover de Continuar assistindo, Nunca mais) e as do trailer são linhas no fim da lista: não há mais ⋯ na página do título da TV.
   - Sem imagem larga, o pôster fica inteiro à direita das palavras.
   - Com uma parte aberta, o trailer para; de volta à lista, o tempo dele conta de novo.
   - Numa Casa que não toca, a lista começa em Episódios ou, num filme, em Minha lista.
+
+- **As partes de um título na TV abrem em duas colunas.** À esquerda ficam Por que, Sobre, Elenco e Parecidos; à direita, o que diz a parte em que o foco parou. A direita muda sozinha depois de uns 200 ms de descanso, sem OK. Direita entra no conteúdo, Esquerda e Voltar saem dele para a linha da parte, e outro Voltar volta à lista do título, na linha de onde ela saiu. Uma parte sem nada não aparece na coluna. As duas colunas são uma peça só, que as Temporadas usam em seguida (#3967). Decisão do Dono de 2026-12-26 (#3966, spec #3954). O celular e o site não mudam. Do agente:
+  - Passar por cima de uma linha não desenha nada: só a linha em que ela para abre.
+  - Enquanto a linha em que ela está ainda não abriu, Direita não faz nada, para não entrar no conteúdo de outra. O OK abre na hora e entra.
+  - A linha para onde o último Voltar vai é a que ela apertou na lista, mesmo que ela tenha andado para outra parte na coluna.
+  - Uma resposta que demora mostra o esqueleto só na coluna da direita, e o foco fica na linha. Uma parte de que a página ainda não falou não tem linha até a resposta chegar.
+  - De um Elenco ou de Parecidos longos, só o que está perto do que ela vê é desenhado.
