@@ -71,6 +71,15 @@ function open(props = film) {
         result.current.loaded(video)
         result.current.recovered()
       }),
+    /** Somebody read the tracks of the file that plays. */
+    read: (languages: string[]) =>
+      act(async () => {
+        const { fileStart, source } = result.current
+        fileStart(source!.fileId).read({
+          tracks: languages.map((language) => ({ language })),
+          duration: 6000,
+        })
+      }),
     leave: () =>
       act(async () => {
         leave?.()
@@ -80,10 +89,11 @@ function open(props = film) {
 }
 
 /** Plays the title, stops at `seconds` and leaves. */
-async function watchedUntil(seconds: number, props = film) {
+async function watchedUntil(seconds: number, props = film, tracks?: string[]) {
   const first = open(props)
   await first.play()
   await first.show()
+  if (tracks) await first.read(tracks)
   first.video.currentTime = seconds
   await first.leave()
   asked = []
@@ -640,15 +650,18 @@ it.each([
     others: [{ ...hers, toFetch: true as const }],
   },
   { what: 'one names no language', others: [{ fileId: HERS, audio: [] }] },
-  // Its tracks were read, and lack hers (#4891).
-  { what: 'the file said hers and lacks it', others: [hers], says: ['pt-BR'] },
+  {
+    what: 'the file said hers, and its tracks lack it (#4891)',
+    others: [hers],
+    says: ['pt-BR'],
+    tracks: ['en'],
+  },
 ])(
   'after the page is loaded again, the server is asked first: $what',
-  async ({ others, says }) => {
+  async ({ others, says, tracks }) => {
     const [before, after] = [another(), another()]
     resolver = () => Response.json(played(others, says))
-    await watchedUntil(40, asking('pt-BR', before))
-    if (says) localStorage.setItem('finder:set-aside', FILE + ' pt')
+    await watchedUntil(40, asking('pt-BR', before), tracks)
     loadedAgain(before, after)
     resolver = () => Response.json(foundHers())
     const again = open(asking('pt-BR', after))
