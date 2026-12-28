@@ -1770,9 +1770,13 @@ open class ViewingActivity : Activity() {
         val over = if (quality && !same) overTheFilm(source.data) else OverFilm.TAKES
         if (same || over != OverFilm.TAKES) {
             if (!quality || same && asked == now.pick.playing.quality) return failPick("no_source")
-            now.skipped += file
-            if (over == OverFilm.HIGHER) now.skipped += SourceDetail.list(source.data.optJSONArray("sourceDetails"))
-                .filter { (it.resolution ?: 0) > (asked ?: 0) }.mapNotNull { it.fileId }
+            // One more is left out each time, or the pick ends: a file with no name, or that comes again, leaves out none.
+            if (file.isBlank() || !now.skipped.add(file)) return failPick("no_source")
+            // Every one like it at once: none may ever take the film's place.
+            val details = source.data.optJSONArray("sourceDetails") ?: JSONArray()
+            val turn = if (same) OverFilm.STAYS else over
+            now.skipped += List(details.length()) { details.getJSONObject(it) }
+                .filter { it.optString("fileId") !in setOf("", film.data.optString("fileId")) && overTheFilm(it) == turn }.map { it.optString("fileId") }
             // What the server had ready may come before one that goes before the film. With none of those left, the pick
             // ends.
             if (raceable(source.data, null).none { overTheFilm(it) == OverFilm.TAKES }) return failPick("no_source")

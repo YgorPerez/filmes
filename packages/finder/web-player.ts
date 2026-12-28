@@ -2327,6 +2327,9 @@ function useSource(
    * connection dropped. The search goes on without them, and her next play or
    * pick may have them again. */
   const setAside = useRef(new Set<string>())
+  /** The ones whose film stopped before "Tentar de novo": with no other file left
+   * they have their turn, once, until another one shows a picture. */
+  const comeBack = useRef<ReadonlySet<string>>(new Set())
   /** Every file this play does not go back to by itself. */
   const leftOut = () => [
     ...failedFiles.current,
@@ -3671,6 +3674,8 @@ function useSource(
      * and with none left goes back to that one. */
     const triesAgain =
       failure?.mediaFailed && !mediaFailed && !manual && !newQuality && !avoid
+    if (!mediaFailed)
+      comeBack.current = new Set(triesAgain ? setAside.current : [])
     const version = ++revision.current
     if (!mediaFailed) {
       recoveringFrom.current = false
@@ -3784,7 +3789,8 @@ function useSource(
     change.current = mediaFailed
       ? leaving(change.current, pictured.current === source?.url)
       : NO_CHANGE
-    if (mediaFailed && source && (source.manual || source.remaining === 0)) {
+    const last = source?.manual || source?.remaining === 0
+    if (mediaFailed && source && last && !comeBack.current.size) {
       await ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
@@ -4423,11 +4429,13 @@ function useSource(
         if (turn !== 'takes') {
           drop()
           const listed = found.sourceDetails ?? []
+          // Every one like it at once: none may ever take the film's place.
           const passed = listed.filter(
-            (d) => turn === 'higher' && (d.resolution ?? 0) > asked!,
+            (d) => d.fileId !== playing.fileId && over(d) === turn,
           )
           for (const { fileId } of [found, ...passed])
-            if (fileId) recovery.failedFiles.push(fileId)
+            if (fileId && !recovery.failedFiles.includes(fileId))
+              recovery.failedFiles.push(fileId)
           // What the server had ready may come before one that goes before the
           // film. With none of those left, the pick ends.
           const left = listed.some(
@@ -4466,10 +4474,10 @@ function useSource(
         filmInPlay && !manual
           ? findBeside(filmInPlay)
           : find().catch((error: unknown) => {
-              const stopped = setAside.current.size
-              if (!triesAgain || !stopped || !(error instanceof NoSource))
-                throw error
-              setAside.current.clear()
+              const stopped = comeBack.current
+              if (!stopped.size || !(error instanceof NoSource)) throw error
+              for (const file of stopped) setAside.current.delete(file)
+              comeBack.current = new Set()
               links.current = recovery.links = []
               recovery.failedFiles = leftOut()
               return find()
@@ -4897,6 +4905,7 @@ function useSource(
     /** `picture`: the film shows, and is not its sound alone. False when that
      * leaves it on the TV it was to come from (#3767). */
     recovered: (picture = true) => {
+      if (picture) comeBack.current = new Set()
       if (!picture && checkpoint.onItsWay()) {
         checkpoint.stay()
         trace.note({ step: 'from_tv', reason: 'no_picture' })
