@@ -1,3 +1,4 @@
+import type { SourceDetail } from './source-details.ts'
 import { languageBase } from './language-lists.ts'
 import { chooseSubtitle, type SubtitleCandidate } from './subtitles.ts'
 
@@ -5,6 +6,20 @@ type Track = { language: string; id?: string }
 
 export const speaks = (audio: readonly string[] | undefined, wanted: string) =>
   Boolean(audio?.some((tag) => languageBase(tag) === languageBase(wanted)))
+
+/** A profile limits automatic choices. An explicit quality also fixes the height. */
+export function eligibleChallenger(
+  file: Pick<SourceDetail, 'camera' | 'unplayable' | 'resolution'>,
+  cap?: number,
+  exact?: number,
+) {
+  return (
+    !file.camera &&
+    !file.unplayable &&
+    (!cap || (file.resolution ?? 0) <= cap) &&
+    (!exact || file.resolution === exact)
+  )
+}
 
 export function keepsLanguage(
   candidate: readonly string[] | undefined,

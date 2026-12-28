@@ -4,6 +4,7 @@ import {
   ProgressOwner,
   samePoint,
   pastCredits,
+  eligibleChallenger,
   keepsLanguage,
   preferred,
   speaks,
@@ -1467,7 +1468,16 @@ function checkpointWriter(
       failed = writing
       why = kindOf(error)
       if (why === 'http_400') {
-        console.warn('Playback position refused', 400)
+        // This refusal retires the writer, including queued and exit saves.
+        reportFailure(
+          {
+            operation: 'playback',
+            code: 'http_error',
+            status: 400,
+            steps: [{ step: 'checkpoint', ago: 0, reason: why }],
+          },
+          props.shared?.viewers.map((v) => v.person) ?? [props.person],
+        )
         return 'released'
       }
     }
@@ -2342,7 +2352,7 @@ function useSource(
     const wanted =
       automaticLanguage(props, listed.current) ??
       props.profile.preferredAudioLanguage
-    void play(0, false, 'error', false, undefined, wanted)
+    void requestPlay({ from: 0, avoid: wanted })
   }
   /** The automatic attempts ended on `shown`: what else plays it, and the
    * files Real-Debrid did not block (#2762). */
@@ -2397,7 +2407,7 @@ function useSource(
   /** "Assistir em outro idioma" (#2703): the files in her language stop, and
    * the best one in any other plays. */
   function watchAnotherLanguage() {
-    if (looking) void play(0, false, 'error', false, undefined, looking)
+    if (looking) void requestPlay({ from: 0, avoid: looking })
   }
   function stopRecovery(choose: boolean) {
     dropBeside()
@@ -2734,7 +2744,12 @@ function useSource(
     if (offer.offer.status === 'ask') return seeking.current?.ask()
     const id = seeking.current?.take()
     const file = source?.sourceDetails?.find((d) => d.fileId === id)
-    if (file) void play(file.next - 1, false, undefined, true, offer.language)
+    if (file)
+      void requestPlay({
+        from: file.next - 1,
+        manual: true,
+        requestedAudio: offer.language,
+      })
   }
   function declineLanguage() {
     declined.current = true
@@ -2811,16 +2826,20 @@ function useSource(
     wanted?: string,
   ) {
     const cap = capOf(maxResolution)
+    const exactHeight = exact.current?.height
     const seen = new Set([first.fileId])
     const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
-        if (d.camera || !d.fileId || seen.has(d.fileId)) return false
+        if (
+          !eligibleChallenger(d, cap, exactHeight) ||
+          !d.fileId ||
+          seen.has(d.fileId)
+        )
+          return false
         seen.add(d.fileId)
         return (
           first.sources.includes(d.next) &&
-          (d.resolution ?? 0) <= cap &&
-          (!exact.current || d.resolution === heightOf(first)) &&
           ![failedFiles, preparing, blocked, passedOver].some((files) =>
             files.current.has(d.fileId!),
           ) &&
@@ -3094,9 +3113,7 @@ function useSource(
       })
     }
     forget()
-    return play(0, false, undefined, false, undefined, undefined, {
-      before,
-    })
+    return requestPlay({ from: 0, newQuality: { before } })
   }
   /** Voz or Fonte: the file `next`, or the one that plays, which ends the
    * change under way. */
@@ -3105,7 +3122,11 @@ function useSource(
       return cancelPick(source)
     const file = source?.sourceDetails?.find((d) => d.next === next)
     if (!language && file && blocked.current.excludes(file)) return
-    return play(next - 1, false, undefined, true, language)
+    return requestPlay({
+      from: next - 1,
+      manual: true,
+      requestedAudio: language,
+    })
   }
   /** Her pick, when it takes the place of a film that plays. */
   function pickOver(
@@ -3435,8 +3456,34 @@ function useSource(
     if (source?.linkId && !links.current.includes(source.linkId))
       links.current.push(source.linkId)
   }
-  async function play(...args: Parameters<typeof resolvePlay>) {
-    const [, mediaFailed, trigger = 'error', manual, , avoid, newQuality] = args
+  type PlayRequest = {
+    from: number
+    mediaFailed?: boolean
+    trigger?: MediaTrigger
+    manual?: boolean
+    requestedAudio?: string
+    avoid?: string
+    /** The quality pick replaces the current search. Keep the previous choice for rollback. */
+    newQuality?: { before: QualityChoice }
+  }
+
+  function play(
+    from: number,
+    mediaFailed = false,
+    trigger: MediaTrigger = 'error',
+    manual = false,
+  ) {
+    return requestPlay({ from, mediaFailed, trigger, manual })
+  }
+
+  async function requestPlay(request: PlayRequest) {
+    const {
+      mediaFailed,
+      trigger = 'error',
+      manual,
+      avoid,
+      newQuality,
+    } = request
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger)
       stopped.current = trigger
@@ -3451,23 +3498,21 @@ function useSource(
     )
       return
     asking.leave()
-    const resume = () => resolvePlay(...args)
+    const resume = () => resolvePlay(request)
     if (!mediaFailed || !startup.current) return resume()
     if (beside.current) setRecovering(attemptNote(tried.current + 2))
     return startup.current.failed(trigger, resume)
   }
 
-  async function resolvePlay(
-    from: number,
+  async function resolvePlay({
+    from,
     mediaFailed = false,
-    trigger: MediaTrigger = 'error',
+    trigger = 'error',
     manual = false,
-    requestedAudio?: string,
-    avoid?: string,
-    /** A quality she picked, and the title's before it: takes the place of
-     * the search under way. */
-    newQuality?: { before: QualityChoice },
-  ): Promise<void> {
+    requestedAudio,
+    avoid,
+    newQuality,
+  }: PlayRequest): Promise<void> {
     dropBeside()
     if (mediaFailed && replaying.current) return leaveReplay(source)
     replaying.current = false
