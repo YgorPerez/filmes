@@ -51,6 +51,7 @@ import {
   torrentSources,
   type Preparation,
 } from '../../server/debrid-playback'
+import { takeUses } from '../../server/debrid-files'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
@@ -3923,9 +3924,11 @@ async function resolveAhead(
   const stop = new AbortController()
   const signal = AbortSignal.any([over, stop.signal])
   const ahead: NonNullable<PlaybackRecovery['ahead']> = {
-    giveUp() {
+    uses: [],
+    giveUp(why) {
       // It says nothing of its own once it was stopped.
-      console.log('Cast ahead: left to the receiver, the account would change')
+      if (stop.signal.aborted) return
+      console.log(`Cast ahead: left to the receiver, ${why}`)
       stop.abort()
     },
   }
@@ -3945,6 +3948,7 @@ async function resolveAhead(
         !isDeepStrictEqual(now.access.output, before.access.output)
       )
         return null
+      if (!(await takeUses(ahead))) return null
       await ahead.plays?.(playedFrom(player, asking))
       ahead.resumes?.()
       return answer

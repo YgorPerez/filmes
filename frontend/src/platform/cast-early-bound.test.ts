@@ -28,6 +28,8 @@ type Case = {
   add?: Takes
   /** The service adds the torrent before its answer is lost. */
   lost?: true
+  /** The link of the held file never comes, and those of the others do. */
+  heldHangs?: true
   /** The account has the film. */
   held?: true | 'first'
   /** The add-on that lists 1080p, and one that lists 720p at once. */
@@ -76,9 +78,10 @@ const CASES: Record<string, Case> = {
     unstated: true,
   },
   'the early link hangs': { held: true, link: [HUNG, 0], onlyEarly: true },
+  // By the file, not by count: the early search would use up a hang that then meets another file.
   'the held file hangs, no language named': {
     held: 'first',
-    link: [HUNG, HUNG, 0],
+    heldHangs: true,
     unstated: true,
   },
   'every link hangs': { held: true, link: [HUNG] },
@@ -196,8 +199,9 @@ async function start(
     addons['torrentio.test'] = async () =>
       about.lower ? listing('a', '720p') : none()
   /** How long the debrid takes for this one, which counts. */
-  const turnOf = (what: 'link' | 'add') => {
+  const turnOf = (what: 'link' | 'add', asked: string) => {
     const turn = sent[what]++
+    if (about.heldHangs && asked.includes('%2Fa1')) return HUNG
     const takes = about.onlyEarly && !early ? undefined : about[what]
     return takes?.[Math.min(turn, takes.length - 1)]
   }
@@ -217,7 +221,7 @@ async function start(
     if (lists) return lists(init.signal)
     if (isOut()) return new Response(null, { status: 503 })
     const what = slow[pathname]
-    const takes = what && turnOf(what)
+    const takes = what && turnOf(what, init.body as string)
     if (takes === undefined) return answers(url, init)
     if (about.lost && takes === HUNG) await answers(url, init)
     await after(takes, init.signal)

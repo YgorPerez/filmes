@@ -113,6 +113,29 @@ test('a torrent that a check added is left to it', async () => {
   expect(rd.log).not.toContain('unrestrict/link')
 })
 
+test('the entry becomes the one of the play only once the receiver took the file', async () => {
+  const it = await chromecasts(useFixture())
+  const body = await it.asksFirst()
+  await it.debrid()
+  const rd = realDebrid([['a', MP4]])
+  const entry = { kind: 'torrents', id: 'TAKEN' } as const
+  rd.torrents.set(entry.id, {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  const { isCheckEntry, moment, recordEntry } =
+    await import('../../server/check-entries')
+  const { resolves } = await it.starts(() =>
+    rd.when(() => rd.log.includes('unrestrict/link')),
+  )
+  // No play took it yet, which would refuse this.
+  expect(recordEntry(it.account(), entry, moment())).toBe(true)
+  expect((await resolves(body)).status).toBe(200)
+  expect(isCheckEntry(entry)).toBe(false)
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+})
+
 test('the key counts as playing only once the receiver took the file', async () => {
   const it = await chromecasts(useFixture())
   const body = await it.asksFirst()

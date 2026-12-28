@@ -223,10 +223,11 @@ export function leftEntries(account: string) {
   return left
 }
 
-/** Whether a check added the torrent, and no play took it since. */
-export const ofCheck = (account: string, id: string) =>
-  isCheckEntry({ kind: 'torrents', id }) ||
-  leftEntries(account)?.some((one) => one.kind === 'torrents' && one.id === id)
+/** Whether a check, or the report of a failure, added the entry and no play took it
+ * since. So too when the store failed, and nobody knows. */
+export const ofCheck = (account: string, entry: Entry) =>
+  isCheckEntry(entry) ||
+  (leftEntries(account)?.some((one) => nameOf(one) === nameOf(entry)) ?? true)
 
 /** Deletes the entry with `work`, unless it is the Casa's, and says whether it did.
  * One that `work` could not delete stays in the store, for the next check, and a play
