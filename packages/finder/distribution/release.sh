@@ -5,7 +5,7 @@
 #   release.sh check | prepare <sha> | sign | test | promote | verify teste|estavel
 #
 # The code of the commit runs in no step here, beside the keys: `finder-release.ts` builds it in a sandbox between
-# `prepare` and `sign`, and leaves `unsigned/Finder.apk` and `unsigned/runtime`.
+# `prepare` and `sign`, and leaves the APK, both dex metadata files and the runtime in `unsigned/`.
 #
 # From the environment: RELEASE_DIR (this release's own folder), PREVIOUS_DIR (the last one's), RELEASE_REPO (a clone
 # that has the commit), RELEASE_CODE, RELEASE_NAME, TESTE and ESTAVEL (the codes the channels point to now) and
@@ -104,7 +104,8 @@ sign)
   )
   zipalign -c -P 16 4 Finder.apk
   verify_apk
-  sha256sum Finder.apk source.tar.gz > SHA256SUMS
+  cp unsigned/Finder-28.dm unsigned/Finder-31.dm .
+  sha256sum Finder.apk Finder-28.dm Finder-31.dm source.tar.gz > SHA256SUMS
   ;;
 test)
   sha256sum --quiet -c SHA256SUMS
@@ -117,7 +118,7 @@ test)
   ln -s "$ESTAVEL" web/estavel
   FINDER_RELEASE_NOTES=$(cat notes.txt) quietly test \
     node "$here/channels.ts" test "$D/web" "$old" "$D/Finder.apk" "$D/source.tar.gz"
-  (cd "web/$CODE" && sha256sum --quiet -c ../../SHA256SUMS && sha256sum Finder.apk index.html versions.json source.tar.gz) > tmp/staged
+  (cd "web/$CODE" && sha256sum --quiet -c ../../SHA256SUMS && sha256sum Finder.apk Finder-28.dm Finder-31.dm index.html versions.json source.tar.gz) > tmp/staged
   mv tmp/staged teste.sha256
   ;;
 promote)

@@ -11,7 +11,7 @@ import {
   readlinkSync,
   rmSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { strict as assert } from 'node:assert'
 
 const [operation, root, previous, candidate, source] = process.argv.slice(2)
@@ -53,6 +53,7 @@ type Release = {
   code: number
   name: string
   sha256: string
+  profiles?: Record<string, string>
   sourceSha256: string
 }
 function digest(file: string) {
@@ -83,6 +84,12 @@ function stage() {
   const archive = join(folder, 'source.tar.gz')
   copyFileSync(candidate, apk)
   copyFileSync(source, archive)
+  const profiles: Record<string, string> = {}
+  for (const name of ['Finder-28.dm', 'Finder-31.dm']) {
+    const profile = join(folder, name)
+    copyFileSync(join(dirname(candidate), name), profile)
+    profiles[name] = digest(profile)
+  }
   const old = inspect(previous)
   const next = inspect(apk)
   assert.equal(next.signer, old.signer)
@@ -120,6 +127,7 @@ function stage() {
     code: next.code,
     name: next.name,
     sha256: digest(apk),
+    profiles,
     sourceSha256: digest(archive),
   })
   writeFileSync(join(folder, 'versions.json'), JSON.stringify(releases))
@@ -163,6 +171,8 @@ function promote() {
     digest(join(root, candidate, 'source.tar.gz')),
     release.sourceSha256,
   )
+  for (const name of ['Finder-28.dm', 'Finder-31.dm'])
+    assert.equal(digest(join(root, candidate, name)), release.profiles?.[name])
   point('estavel', release.code)
 }
 mkdirSync(root, { recursive: true })

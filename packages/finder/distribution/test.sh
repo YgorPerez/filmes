@@ -26,6 +26,8 @@ mkdir -p "$finder/certs"
 cp ../LICENSE ../NOTICE "$finder"
 cp ../certs/updates.pem "$finder/certs"
 tar czf "$work/source.tar.gz" -C "$work/tree" packages
+echo nine > "$work/Finder-28.dm"
+echo twelve > "$work/Finder-31.dm"
 fixture 1085 previous
 fixture 1086 previous
 stage() {
@@ -51,6 +53,12 @@ mv "$work/original.tar.gz" "$work/source.tar.gz"
 cmp "$work/source.tar.gz" "$root/teste/source.tar.gz"
 cmp "$work/1086.apk" "$root/teste/Finder.apk"
 test ! -e "$root/estavel"
+cmp "$work/Finder-28.dm" "$root/teste/Finder-28.dm"
+cmp "$work/Finder-31.dm" "$root/teste/Finder-31.dm"
+echo corrupt >> "$root/teste/Finder-28.dm"
+if node channels.ts promote "$root" "$work/1085.apk" 1086 2>/dev/null; then exit 1; fi
+test ! -e "$root/estavel"
+cp "$work/Finder-28.dm" "$root/teste/Finder-28.dm"
 node channels.ts promote "$root" "$work/1085.apk" 1086
 export FINDER_RELEASE_NOTES="Busca mais rápida"
 fixture 1087 previous

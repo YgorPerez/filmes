@@ -217,6 +217,8 @@ async function pc() {
         readFileSync(join(folder, 'src', FINDER, 'app-version.json'), 'utf8'),
       ) as { code: number; name: string }
       write(join(folder, 'unsigned/Finder.apk'), `${code} ${name}\n`)
+      write(join(folder, 'unsigned/Finder-28.dm'), 'legacy')
+      write(join(folder, 'unsigned/Finder-31.dm'), 'modern')
       write(join(folder, 'unsigned/runtime'), 'a'.repeat(40))
     },
     owners: true,
@@ -284,6 +286,8 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   expect(p.calls()).toBe(built)
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1107])
   expect(readdirSync(p.at('server/1107')).sort()).toEqual([
+    'Finder-28.dm',
+    'Finder-31.dm',
     'Finder.apk',
     'index.html',
     'source.tar.gz',
@@ -612,7 +616,9 @@ test.runIf(boxed)(
       write(
         join(finder, 'android/gradlew'),
         `#!/bin/bash
-apk=app/build/outputs/apk/release; mkdir -p $apk
+apk=app/build/outputs/apk/release; mkdir -p $apk/baselineProfiles/{0,1}
+echo modern > $apk/baselineProfiles/0/Finder-release.dm
+echo legacy > $apk/baselineProfiles/1/Finder-release.dm
 { cat ${secret} || echo no key; ls /home; echo "$FINDER_RELEASE_KEY_ALIAS"
   timeout 5 bash -c '> /dev/tcp/1.1.1.1/443' && echo network; } > $apk/Finder-release.apk 2> /dev/null
 ${last}
@@ -640,6 +646,8 @@ exit 0
       'agent',
       'throwaway',
     ])
+    expect(left('Finder-28.dm').trim()).toBe('legacy')
+    expect(left('Finder-31.dm').trim()).toBe('modern')
     expect(left('runtime')).toBe('abc')
 
     // The last of the commit's code to run puts a link where the APK was.
@@ -670,7 +678,9 @@ test.runIf(boxed)(
       join(finder, 'android/gradlew'),
       `#!/bin/bash
 set -e
-apk=app/build/outputs/apk/release; mkdir -p $apk
+apk=app/build/outputs/apk/release; mkdir -p $apk/baselineProfiles/{0,1}
+echo modern > $apk/baselineProfiles/0/Finder-release.dm
+echo legacy > $apk/baselineProfiles/1/Finder-release.dm
 cat /cache/kept > $apk/Finder-release.apk
 echo poison > /cache/kept; echo poison > /cache/new
 # ccache's folder is a part of the same one, where this PC has ccache.

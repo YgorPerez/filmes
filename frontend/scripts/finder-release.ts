@@ -49,7 +49,10 @@ const SCRIPT = resolve(
   import.meta.dirname,
   '../../packages/finder/distribution/release.sh',
 )
-const FILES = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
+// Older releases handed to the next build predate the profile files.
+const REQUIRED = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
+const PROFILES = ['Finder-28.dm', 'Finder-31.dm']
+const FILES = [...REQUIRED, ...PROFILES]
 /** Of its own folders, how many stay: each has about 1 GB. */
 const KEPT = 2
 /** On the server, how many of the newest stay, beside what the channels point to: each has about 560 MB, and a phone
@@ -254,7 +257,7 @@ function lastBefore(world: ReleaseWorld, code: number, teste: number) {
  * `release.sh check` compares the sums. */
 function handsOn(last: string, codes: number[]) {
   const file = codes
-    .flatMap((code) => FILES.map((name) => `web/${code}/${name}`))
+    .flatMap((code) => REQUIRED.map((name) => `web/${code}/${name}`))
     .find((path) => !existsSync(join(last, path)))
   if (file !== undefined) throw new Error(`${last} has no ${file}`)
 }
@@ -342,7 +345,10 @@ cat > "$HOME/cache.gradle" <<'GRADLE'
 ${CACHE}GRADLE
 if command -v ccache > /dev/null; then ${CCACHE}; fi
 (cd android && ./gradlew --offline --no-daemon --build-cache --init-script "$HOME/cache.gradle" --max-workers=6 assembleRelease)
-cp android/app/build/outputs/apk/release/Finder-release.apk /out/Finder.apk
+apk=android/app/build/outputs/apk/release
+cp "$apk/Finder-release.apk" /out/Finder.apk
+cp "$apk"/baselineProfiles/1/*.dm /out/Finder-28.dm
+cp "$apk"/baselineProfiles/0/*.dm /out/Finder-31.dm
 node_modules/.bin/expo-updates runtimeversion:resolve --platform android |
   node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion)' > /out/runtime
 `
@@ -391,7 +397,7 @@ export async function buildApk(folder: string, cache: BuildCache) {
   if (code !== 0)
     throw new Error(`the build: ${`${output}\n${errors}`.slice(-4000)}`)
   // A link there would have the next step read a file of this machine.
-  for (const name of ['Finder.apk', 'runtime'])
+  for (const name of ['Finder.apk', 'runtime', ...PROFILES])
     if (!lstatSync(join(out, name)).isFile())
       throw new Error(`the build left no plain ${name}`)
 }
