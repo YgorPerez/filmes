@@ -70,7 +70,7 @@ scan() { # name pattern
 scan 'private key' '-----BEGIN [A-Z ]*PRIVATE KEY-----[[:space:]\\nr]*[A-Za-z0-9+/]{40}'
 scan 'GitHub token' '(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50})'
 scan 'Google key or client' '(AIza[0-9A-Za-z_-]{35}|[0-9]{8,}-[a-z0-9]{32}\.apps\.googleusercontent\.com|GOCSPX-[A-Za-z0-9_-]{20})'
-scan 'AWS, Slack or AI key' '(AKIA[0-9A-Z]{16}|xox[abpr]-[0-9A-Za-z-]{20}|sk-(ant|proj)-[A-Za-z0-9_-]{20})'
+scan 'AWS, Slack or AI key' '(^|[^A-Za-z0-9+/])(AKIA[0-9A-Z]{16}([^A-Za-z0-9+/=]|$)|xox[abpr]-[0-9A-Za-z-]{20}|sk-(ant|proj)-[A-Za-z0-9_-]{20})'
 scan 'token in a web address' 'https?://[A-Za-z0-9._-]+:[A-Za-z0-9._-]{6,}@[a-z]'
 scan 'release signing variable with a value' 'FINDER_RELEASE_(STORE|KEY)_PASSWORD=.'
 scan 'name of a private store' '(users\.sqlite|filmes-dados|local\.toml)'

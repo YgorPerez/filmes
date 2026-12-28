@@ -1,0 +1,86 @@
+# Finder fixture server for Windows x64
+
+@NOTE@
+
+Commit: @COMMIT@ (YgorPerez/filmes, #4669). Node @NODE@ is in `node\`, as nodejs.org publishes it (its checksum was checked). Nothing else has to be installed.
+
+It is a test server with made-up films and people. It has no account, key or address of anybody. It listens on 127.0.0.1 only.
+
+## Ports
+
+The fixture app always calls `localhost:5182` (the site) and `localhost:5181` (the stand-in Google, the clips). `adb reverse` takes both to the ports of this PC. Those are 5182 and 5181 too, unless `FINDER_FIXTURE_PORT` and `FINDER_FIXTURE_GOOGLE_PORT` choose others. (`E2E_PORT` 5180 in the code is only the base they are counted from: nothing listens there.) If a port is taken, the start ends and names it. It stops no other process and picks no other port.
+
+## Start, hidden
+
+In PowerShell, in the folder this file is in:
+
+```powershell
+# Only when 5182 or 5181 is taken on this PC:
+$env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
+
+$server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
+$server.Id | Set-Content fixture.pid
+```
+
+The first start builds the fixture and takes about a minute. It is ready when `http://127.0.0.1:<site port>/saude` answers `ok`. If it does not, read `fixture-errors.log`.
+
+`--import ./e2e/finder-fixture.ts` in the place of `device-cases.ts` starts the plain fixture of `packages/finder/README.md`: every title in 48p and 96p, with no resolver and no case below, and only a browser can approve the device.
+
+## Each device
+
+With 5182 and 5181 free on the PC:
+
+```powershell
+adb -s <serial> reverse tcp:5182 tcp:5182
+adb -s <serial> reverse tcp:5181 tcp:5181
+```
+
+With the other ports:
+
+```powershell
+adb -s <serial> reverse tcp:5182 tcp:15182
+adb -s <serial> reverse tcp:5181 tcp:15181
+```
+
+To undo, one by one (never `--remove-all`: other tools may have theirs):
+
+```powershell
+adb -s <serial> reverse --remove tcp:5182
+adb -s <serial> reverse --remove tcp:5181
+```
+
+## Sign in
+
+In the app, "Entrar com senha": `casa-fixture`, password `fixture-4669`, then the profile Bruno. Each start makes new data, so sign in again after a restart.
+
+A browser of this PC works too, at `http://localhost:<site port>` (not 127.0.0.1): "Entrar com Google", `bruno@example.org`. To approve a code of the app, open `http://localhost:<site port>/tv?codigo=<code>`; the link the device shows has the port 5182, which is only right on the device. The browser is for signing in and approving: with other ports it plays no film.
+
+## Cases
+
+`http://127.0.0.1:<Google port>/casos` lists the titles. `/casos/cair` drops the connection of every clip and refuses new ones, `/casos/voltar` ends that, `/casos/preparado` makes the files being prepared ready. `fixture.log` says which file each play opened.
+
+| Title            | Files                                                                          |
+| ---------------- | ------------------------------------------------------------------------------ |
+| O Farol de Areia | 1080p plays; the only 720p takes 10 s to open                                  |
+| Maré Baixa       | 1080p takes 10 s to open; 720p opens at once                                   |
+| Cidade de Vidro  | 1080p plays; the 720p is being prepared                                        |
+| As Horas Lentas  | 1080p plays; of the two 720p, one is refused and one is gone                   |
+| Sal e Ferrugem   | 1080p comes little by little, for a connection lost while it plays; 720p plays |
+| any other        | 1080p and 720p that play                                                       |
+
+`node\node.exe check\as-device.mjs 127.0.0.1 5182 5181` asks for all of them as the app does, when the ports are the default ones.
+
+## Stop
+
+```powershell
+Stop-Process -Id (Get-Content fixture.pid)
+```
+
+Only that process is stopped. It writes its data to `%TEMP%\e2e-run-<pid>-*` (the next start deletes what a stopped one left) and the built fixture to `node_modules\.cache` here.
+
+## Limits
+
+- The server asks nothing of the internet. The app itself may: it asks the real site for JavaScript updates, which it takes only for the very same native code.
+- The clips are 60 s of one color in VP8, with no sound, and their link names say nothing of their height. They prove no decoding of a real film, nor the times of a real provider.
+- The slowness, the refusals and the lost connection are of this server, not of a network.
+- No torrent, no poster, no real title.

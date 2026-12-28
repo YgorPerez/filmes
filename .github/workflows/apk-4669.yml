@@ -178,3 +178,180 @@ jobs:
         run: |
           cat README.txt SHA256SUMS
           sha256sum -c SHA256SUMS
+
+  # The fixture server for a Windows PC that builds nothing.
+  bundle:
+    needs: gate
+    if: needs.gate.outputs.bundle != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.gate.outputs.bundle) }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      COMMIT: ${{ matrix.build.sha }}
+      NOTE: ${{ matrix.build.note }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.build.sha }}
+          persist-credentials: false
+      - name: The checkout is that commit
+        run: |
+          echo "commit asked: $COMMIT"
+          git log -1 --format='commit here:  %H %cI %s'
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ]
+          test -z "$(git status --porcelain)"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter frontend build
+      - uses: actions/checkout@v4
+        with:
+          path: gate
+          sparse-checkout: apk-4669
+          persist-credentials: false
+      - name: The bundle
+        run: |
+          out="$RUNNER_TEMP/finder-fixture-server"
+          node gate/apk-4669/pack-fixture.mjs . "$out"
+          mkdir -p "$out/node" "$out/check"
+          version=$(node -p process.version)
+          curl -fsS --retry 5 -o "$out/node/node.exe" "https://nodejs.org/dist/$version/win-x64/node.exe"
+          curl -fsS --retry 5 "https://nodejs.org/dist/$version/SHASUMS256.txt" | tr -d '\r' > shasums.txt
+          want=$(awk '$2 == "win-x64/node.exe" { print $1 }' shasums.txt)
+          got=$(sha256sum "$out/node/node.exe" | cut -d' ' -f1)
+          echo "node.exe $version: $got, nodejs.org says $want"
+          [ -n "$want" ] && [ "$got" = "$want" ]
+          curl -fsS --retry 5 -o "$out/node/LICENSE" "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE"
+          cp gate/apk-4669/as-device.mjs gate/apk-4669/forward.mjs "$out/check/"
+          sed -e "s/@COMMIT@/$COMMIT/; s/@NODE@/$version/; s/@NOTE@/$NOTE/" gate/apk-4669/README-fixture.md > "$out/README.md"
+          gate/apk-4669/check-bundle.sh "$out"
+          mkdir -p out
+          (cd "$out" && 7z a -tzip -bso0 "$GITHUB_WORKSPACE/out/finder-fixture-server-windows-x64.zip" .)
+          cp "$out/README.md" out/
+          (cd out && sha256sum --text finder-fixture-server-windows-x64.zip README.md | tr -d '\r' | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.build.prefix }}fixture-server-windows-x64
+          path: out/
+          if-no-files-found: error
+          retention-days: ${{ matrix.build.days }}
+          compression-level: 0
+
+  # As on the test PC: no checkout, no install, a path with a space, and
+  # somebody else on 5181 and 5182.
+  bundle-alone:
+    needs: [gate, bundle]
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.gate.outputs.bundle) }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.build.prefix }}fixture-server-windows-x64
+          path: got
+      - name: Its checksum, and unpacked into a path with a space
+        run: |
+          Get-Content got/README.md -TotalCount 5
+          foreach ($line in Get-Content got/SHA256SUMS) {
+            $want, $file = $line -split '\s+\*?', 2
+            $have = (Get-FileHash "got/$file" -Algorithm SHA256).Hash.ToLower()
+            "$file $have"
+            if ($have -ne $want) { throw "the checksum of $file is another" }
+          }
+          Expand-Archive got/finder-fixture-server-windows-x64.zip 'C:\Finder fixture'
+          Get-ChildItem 'C:\Finder fixture' -Force | Select-Object Name
+      - name: Start, ask as a device, stop
+        working-directory: 'C:\Finder fixture'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $node = "$PWD\node\node.exe"
+          # No Node of the runner answers for the one in the bundle.
+          function StartServer {
+            $server = Start-Process -FilePath "$PWD\node\node.exe" -WorkingDirectory "$PWD\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PWD\fixture.log" -RedirectStandardError "$PWD\fixture-errors.log"
+            $server.Id | Set-Content fixture.pid
+            $server
+          }
+          function WaitReady($server, $port) {
+            $began = Get-Date
+            foreach ($i in 1..180) {
+              if ($server.HasExited) { Get-Content fixture.log, fixture-errors.log; throw 'the server ended' }
+              try { if ((Invoke-WebRequest "http://127.0.0.1:$port/saude" -TimeoutSec 5).StatusCode -eq 200) { "ready in $([int]((Get-Date) - $began).TotalSeconds) s"; return } } catch {}
+              Start-Sleep 1
+            }
+            Get-Content fixture.log, fixture-errors.log; throw 'the server did not answer'
+          }
+          function StopServer($server, $ports) {
+            Stop-Process -Id (Get-Content fixture.pid)
+            $server.WaitForExit(10000) | Out-Null
+            if (-not $server.HasExited) { throw 'the server goes on' }
+            if (Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue) { throw 'a port is still taken' }
+            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($server.Id)") { throw 'a child process is left' }
+            'stopped, and nothing of it is left'
+          }
+          function OnlyLoopback($server) {
+            $on = Get-NetTCPConnection -State Listen -OwningProcess $server.Id
+            $on | Format-Table LocalAddress, LocalPort | Out-String
+            netstat -ano -p TCP | Select-String "\s$($server.Id)$" | Select-String LISTENING
+            if ($on | Where-Object LocalAddress -ne '127.0.0.1') { throw 'it listens on more than 127.0.0.1' }
+          }
+
+          '== 5181 and 5182 belong to somebody else'
+          @'
+          import { createServer } from 'node:http'
+          for (const port of [5181, 5182]) createServer((_, reply) => reply.end('somebody else')).listen(port, '127.0.0.1')
+          '@ | Set-Content "$env:RUNNER_TEMP\others.mjs"
+          $others = Start-Process $node -ArgumentList "`"$env:RUNNER_TEMP\others.mjs`"" -WindowStyle Hidden -PassThru
+          Start-Sleep 2
+
+          '== the default ports: it says which is taken, and ends'
+          $server = StartServer
+          if (-not $server.WaitForExit(60000)) { throw 'it did not end' }
+          Get-Content fixture-errors.log
+          if (-not (Select-String 'the port 5182 is taken' fixture-errors.log)) { throw 'the message does not name the port' }
+
+          '== the other ports, and adb reverse played by a forwarder on 127.0.0.2'
+          $env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'
+          $server = StartServer
+          WaitReady $server 15182
+          OnlyLoopback $server
+          $forward = Start-Process $node -ArgumentList 'check\forward.mjs','127.0.0.2','5182:15182','5181:15181' -WindowStyle Hidden -PassThru
+          Start-Sleep 2
+          & $node check\as-device.mjs 127.0.0.2 15182 15181
+          $asked = $LASTEXITCODE
+          '-- its log'; Get-Content fixture.log, fixture-errors.log
+          if ($asked -ne 0) { throw 'a check of the device failed' }
+          '-- a browser of this PC signs in at the port of the PC'
+          $page = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' http://localhost:15182/auth/google
+          $page
+          if ($page -notmatch '^30\d http://localhost:15181/authorize\?.*localhost%3A15182') { throw 'the sign-in leaves for the ports of the device' }
+          StopServer $server 15182, 15181
+          Stop-Process -Id $forward.Id
+          foreach ($port in 5181, 5182) {
+            if ((Invoke-WebRequest "http://127.0.0.1:$port/").Content -ne 'somebody else') { throw "who had $port is gone" }
+          }
+          if ($others.HasExited) { throw 'the other process was stopped' }
+          'the other process still has 5181 and 5182'
+          Stop-Process -Id $others.Id; $others.WaitForExit()
+
+          '== the default ports, free'
+          Remove-Item env:FINDER_FIXTURE_PORT, env:FINDER_FIXTURE_GOOGLE_PORT
+          $server = StartServer
+          WaitReady $server 5182
+          OnlyLoopback $server
+          & $node check\as-device.mjs 127.0.0.1 5182 5181 | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { throw 'a check of the device failed' }
+          StopServer $server 5182, 5181
