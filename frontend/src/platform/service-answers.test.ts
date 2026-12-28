@@ -99,9 +99,9 @@ test('she answers a stopped deletion on the page, and undoes what the Finder sen
     10_000,
   )
   // Every play of hers stays, and only the Finder's go.
-  expect(trakt.plays.map(({ id }) => id).toSorted()).toEqual(
-    hers.map(({ id }) => id).toSorted(),
-  )
+  const ids = (plays: readonly { id: number }[]) =>
+    plays.map(({ id }) => id).toSorted((a, b) => a - b)
+  expect(ids(trakt.plays)).toEqual(ids(hers))
   expect(log.mock.calls).toEqual([])
   await appEngine().dispose()
 })

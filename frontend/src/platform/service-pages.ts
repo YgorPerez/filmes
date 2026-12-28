@@ -1,5 +1,6 @@
 import {
   answerServiceStop,
+  dismissWaiting,
   forgetService,
   serviceSummary,
   undoServiceSends,
@@ -21,6 +22,7 @@ import {
   disconnectPath,
   servicePath,
   SERVICES_ANSWER,
+  SERVICES_DISMISS,
   SERVICES_PATH,
   SERVICES_SYNC,
   SERVICES_UNDO,
@@ -110,7 +112,7 @@ function viewOf(
       titles + waiting.filter(({ via }) => via === 'account').length > 0,
     titles,
     own: summary?.own ?? 0,
-    waiting,
+    waiting: waiting.filter(({ dismissed }) => !dismissed),
     syncing: connected && connection!.syncing(identity),
     syncedAt: last?.syncedAt ?? null,
     failed: last?.failure != null,
@@ -204,14 +206,22 @@ const seeOther = (location: string) =>
     headers: { Location: location, 'Cache-Control': 'private, no-store' },
   })
 
+/** A field of a form; null when it is not text. */
+const textOf = (form: FormData, field: string) => {
+  const value = form.get(field)
+  return typeof value === 'string' ? value : null
+}
+
+const ANSWERS: Readonly<Record<string, 'confirm' | 'keep'>> = {
+  tirar: 'confirm',
+  devolver: 'keep',
+}
+
 /** Her answer to the deletion that stopped the sync. */
 async function answerStop(person: string, service: ServiceId, form: FormData) {
-  const stop = form.get('parada')
-  const answer = { tirar: 'confirm', devolver: 'keep' }[
-    String(form.get('resposta'))
-  ] as 'confirm' | 'keep' | undefined
-  if (typeof stop !== 'string' || !answer)
-    return servicePath(service, { erro: 'falha' })
+  const stop = textOf(form, 'parada')
+  const answer = ANSWERS[textOf(form, 'resposta') ?? '']
+  if (stop === null || !answer) return servicePath(service, { erro: 'falha' })
   const outcome = await appEngine().run(
     answerServiceStop({ person, service, stop, answer }),
   )
@@ -244,7 +254,25 @@ async function undoSends(person: string, service: ServiceId) {
   )
 }
 
-const FORMS = [SERVICES_SYNC, SERVICES_ANSWER, SERVICES_UNDO] as const
+/** She took a title with no place off the list. */
+async function dismiss(person: string, service: ServiceId, form: FormData) {
+  const key = textOf(form, 'titulo')
+  if (key === null) return servicePath(service, { erro: 'falha' })
+  const outcome = await appEngine().run(
+    dismissWaiting({ person, service, key }),
+  )
+  if (outcome.exitCode === 0)
+    return servicePath(service, { feito: 'dispensado' })
+  logEngineError(outcome)
+  return servicePath(service, { erro: 'falha' })
+}
+
+const FORMS = [
+  SERVICES_SYNC,
+  SERVICES_ANSWER,
+  SERVICES_UNDO,
+  SERVICES_DISMISS,
+] as const
 
 /** A form of the screen, about the service it names. */
 async function handleForm(
@@ -256,10 +284,14 @@ async function handleForm(
   if (request.headers.get('origin') !== env.APP_ORIGIN)
     return new Response('Origem recusada', { status: 403 })
   const form = await request.formData()
-  const service = String(form.get('servico'))
+  const service = textOf(form, 'servico')
   const identity = await visitorOf(request)
-  if (!identity || !isServiceId(service)) return seeOther(SERVICES_PATH)
+  if (!identity || service === null || !isServiceId(service))
+    return seeOther(SERVICES_PATH)
   const { person } = identity
+  // It may have come by a file, with nothing connected.
+  if (pathname === SERVICES_DISMISS)
+    return seeOther(await dismiss(person, service, form))
   if (
     !connectionOf(service, env)?.connected(identity) ||
     (await summaryOf(person, service))?.child !== false

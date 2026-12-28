@@ -13,6 +13,7 @@ export const SERVICES_PATH = '/servicos'
 export const SERVICES_SYNC = '/servicos/sincronizar'
 export const SERVICES_ANSWER = '/servicos/responder'
 export const SERVICES_UNDO = '/servicos/desfazer'
+export const SERVICES_DISMISS = '/servicos/dispensar'
 
 export const connectPath = (service: ServiceId) => `/${service}/conectar`
 export const callbackPath = (service: ServiceId) => `/${service}/retorno`

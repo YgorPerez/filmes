@@ -10,12 +10,13 @@ import {
   type ServiceView,
   type WaitingView,
 } from '@filmes/finder/service-connections'
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   connectPath,
   disconnectPath,
   servicePath,
   SERVICES_ANSWER,
+  SERVICES_DISMISS,
   SERVICES_SYNC,
   SERVICES_UNDO,
 } from '#/content/connected-services'
@@ -87,8 +88,10 @@ export function ServicesScreen({
           view={view}
           child={page.status === 'open' && page.child}
           open={view.service === service}
+          unticked={view.service === service && error === 'consentimento'}
+          dismissing={view.service === service && notice === 'dispensado'}
         >
-          {view.service === service && error && (
+          {view.service === service && error && error !== 'consentimento' && (
             <Alert>{COPY.errors[error](SERVICE_NAMES[service])}</Alert>
           )}
           {view.service === service && !error && notice && (
@@ -116,15 +119,21 @@ function ServicePanel({
   view,
   child,
   open,
+  unticked,
+  dismissing,
   children,
 }: {
   view: ServiceView
   child: boolean
   open: boolean
+  /** She sent the form with no yes in it. */
+  unticked: boolean
+  /** She is going through the titles that wait. */
+  dismissing: boolean
   /** What her last form about it did. */
   children: ReactNode
 }) {
-  const { service, way, connected, remains, waiting } = view
+  const { service, way, connected, remains, waiting, undo } = view
   const name = SERVICE_NAMES[service]
   return (
     <Panel
@@ -149,13 +158,14 @@ function ServicePanel({
         {!connected && !child && isConnectable(service) && way !== 'file' && (
           <>
             <p>{COPY.offer(service)}</p>
-            <Consent service={service} open={open} />
+            <Consent service={service} open={open} unticked={unticked} />
           </>
         )}
         {way !== 'both' && !child && <FileWay view={view} />}
-        {waiting.length > 0 && <Waiting view={view} />}
+        {waiting.length > 0 && <Waiting view={view} open={dismissing} />}
         {connected && isConnectable(service) && (
           <div className="flex flex-col items-start gap-2">
+            {undo && undo.changes > 0 && <p>{COPY.undoEnds(name)}</p>}
             <Post
               action={disconnectPath(service)}
               label={COPY.disconnect(name)}
@@ -370,11 +380,18 @@ function Asked({
 function Consent({
   service,
   open,
+  unticked,
 }: {
   service: ConnectableService
   open: boolean
+  unticked: boolean
 }) {
   const name = SERVICE_NAMES[service]
+  const box = useRef<HTMLElement>(null)
+  const missing = useId()
+  useEffect(() => {
+    if (unticked) box.current?.focus()
+  }, [unticked])
   return (
     <FoldRow summary={COPY.connect(name)} open={open} className="w-full">
       <form
@@ -394,9 +411,21 @@ function Consent({
           </div>
         ))}
         <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
-          <Checkbox name="consentir" value="sim" required />
+          <Checkbox
+            ref={box}
+            name="consentir"
+            value="sim"
+            required
+            aria-invalid={unticked || undefined}
+            aria-describedby={unticked ? missing : undefined}
+          />
           <span>{COPY.consent}</span>
         </label>
+        {unticked && (
+          <div id={missing}>
+            <Alert>{COPY.errors.consentimento(name)}</Alert>
+          </div>
+        )}
         <FormButton type="submit">{COPY.connect(name)}</FormButton>
         <p className="text-caption text-fg-2">{COPY.after(name)}</p>
       </form>
@@ -424,10 +453,20 @@ function FileWay({ view: { service, way } }: { view: ServiceView }) {
 }
 
 /** What found no place, folded: a list may be long. */
-function Waiting({ view: { service, way, waiting } }: { view: ServiceView }) {
+function Waiting({
+  view: { service, way, waiting },
+  open,
+}: {
+  view: ServiceView
+  open: boolean
+}) {
   const words = COPY.waiting
   return (
-    <FoldRow summary={words.title(waiting.length)} className="w-full">
+    <FoldRow
+      summary={words.title(waiting.length)}
+      open={open}
+      className="w-full"
+    >
       <p className="text-fg-2">
         {way === 'both' ? words.lead : words.leadFile}
       </p>
@@ -491,6 +530,17 @@ function WaitingRow({
             {words.there(site)}
           </a>
         )}
+        <form action={SERVICES_DISMISS} method="post">
+          <input type="hidden" name="servico" value={service} />
+          <input type="hidden" name="titulo" value={waiting.key} />
+          <FormButton
+            type="submit"
+            variant="link"
+            aria-label={words.dismissLabel(name)}
+          >
+            {words.dismiss}
+          </FormButton>
+        </form>
       </div>
     </li>
   )

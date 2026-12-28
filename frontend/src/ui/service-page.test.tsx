@@ -59,6 +59,39 @@ test.each(['trakt', 'simkl'] as const)(
   },
 )
 
+test('a form with no yes says so by the box, with the focus there', async () => {
+  await show(
+    [
+      { ...VIEW, service: 'trakt', connected: false },
+      { ...VIEW, connected: false },
+    ],
+    { service: 'trakt', error: 'consentimento' },
+  )
+  const said = screen.getByRole('alert')
+  expect(said.textContent).toContain('Marque a caixa para conectar o Trakt.')
+  const box = document.activeElement!
+  expect(box.getAttribute('role')).toBe('checkbox')
+  const form = box.closest('form')!
+  expect(form.getAttribute('action')).toBe('/trakt/conectar')
+  expect(form.contains(said)).toBe(true)
+  const by = document.getElementById(box.getAttribute('aria-describedby')!)
+  expect(by?.contains(said)).toBe(true)
+})
+
+test('before she disconnects, she reads that the undo ends then', async () => {
+  const undo = {
+    until: Date.UTC(2026, 11, 20),
+    changes: 3,
+    checks: true,
+    running: false,
+  }
+  await show([{ ...VIEW, undo }])
+  expect(text()).toContain('não dá mais para desfazer')
+  cleanup()
+  await show([VIEW])
+  expect(text()).not.toContain('não dá mais para desfazer')
+})
+
 test('a service only written to says its last send, and how its changes come in', async () => {
   await show([{ ...VIEW, service: 'myanimelist', way: 'write' }])
   expect(text()).toContain('Último envio')
@@ -147,6 +180,11 @@ test('a title with no place has a way to it in the Finder and there', async () =
     '/explorar?q=Outra',
     'https://simkl.com/tv/1',
   ])
+  expect(formTo('/servicos/dispensar')).toEqual([
+    { servico: 'simkl', titulo: 'simkl:1' },
+    { servico: 'simkl', titulo: 'simkl:2' },
+  ])
+  expect(screen.getByRole('button', { name: /Vila Serena/ })).toBeTruthy()
 })
 
 test('a child’s profile connects nothing and only takes out what it had', async () => {

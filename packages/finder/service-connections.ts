@@ -62,7 +62,12 @@ export interface ServiceView {
 }
 
 /** What a form of the screen did, as it says when she comes back. */
-export const SERVICE_NOTICES = ['confirmada', 'mantida', 'desfeito'] as const
+export const SERVICE_NOTICES = [
+  'confirmada',
+  'mantida',
+  'desfeito',
+  'dispensado',
+] as const
 export type ServiceNotice = (typeof SERVICE_NOTICES)[number]
 export const isServiceNotice = (value: unknown): value is ServiceNotice =>
   (SERVICE_NOTICES as readonly unknown[]).includes(value)
@@ -107,7 +112,7 @@ export const CONSENTS = {
       {
         title: 'O Finder lê do seu Trakt',
         items: [
-          'o histórico, as notas e a lista para ver, de filmes e séries',
+          'o histórico, as notas e a lista para ver, de filmes e séries, e as séries que você largou',
           WHEN,
         ],
       },
@@ -121,8 +126,9 @@ export const CONSENTS = {
       {
         title: 'O Finder envia ao seu Trakt',
         items: [
-          'ao conectar, o histórico, as notas e a lista para ver que já estão aqui, inclusive o que veio de outros serviços',
-          'depois, o que mudar nos filmes e episódios vistos, nas notas e na lista para ver, inclusive o que você tirar',
+          'ao conectar, o histórico, as notas, a lista para ver e as séries largadas que já estão aqui, inclusive o que veio de outros serviços',
+          'depois, o que mudar nos filmes e episódios vistos, nas notas, na lista para ver e nas séries largadas, inclusive o que você tirar',
+          'as séries pausadas ficam só no Finder: o Trakt não tem lugar para elas',
           'o que o Trakt já tem não vai de novo. Um título que você viu mais de uma vez lá, o Finder não tira de lá',
         ],
       },
@@ -177,7 +183,7 @@ export const SERVICES_WORDS = {
   /** The one line of a service that is not connected. */
   offer: (service: ServiceId) =>
     service === 'trakt'
-      ? 'Filmes e séries: histórico, notas e lista para ver.'
+      ? 'Filmes e séries: histórico, notas, lista para ver e séries largadas.'
       : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
   connected: 'Conectado',
   onlyFile: 'Só por arquivo',
@@ -210,10 +216,13 @@ export const SERVICES_WORDS = {
   failed: (name: string) =>
     `A última sincronização com o ${name} não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.`,
   wait: (name: string, at: string) =>
-    `O seu ${name} chegou ao limite de pedidos. O Finder volta a sincronizar depois de ${at}.`,
+    `O Finder deu um tempo nos pedidos ao seu ${name} e volta a sincronizar depois de ${at}.`,
   endsAt: (name: string, at: string) =>
     `O ${name} pede uma nova autorização em ${at}. Até lá, nada muda.`,
   disconnect: (name: string) => `Desconectar o ${name}`,
+  /** Before she disconnects with something to undo. */
+  undoEnds: (name: string) =>
+    `Ao desconectar, o registro do que o Finder enviou ao ${name} é apagado na hora, e não dá mais para desfazer. Se quiser desfazer, faça isso antes.`,
   remains: (name: string) =>
     `A conexão com o ${name} acabou, e o que veio dele continua aqui. Conecte de novo para atualizar, ou apague.`,
   erase: (name: string) => `Apagar o que veio do ${name}`,
@@ -241,7 +250,7 @@ export const SERVICES_WORDS = {
     text: (changes: number, name: string, until: string) =>
       `${plural(changes, 'mudança feita', 'mudanças feitas')} pelo Finder no seu ${name} ainda ${changes === 1 ? 'pode ser desfeita' : 'podem ser desfeitas'}, até ${until}.`,
     running: (name: string) =>
-      `Desfazendo o que o Finder enviou ao ${name}. Pode levar alguns minutos; você pode sair desta página.`,
+      `Desfazendo o que o Finder enviou ao ${name}. Pode levar alguns minutos, ou até uma hora se o ${name} demorar a mostrar o que mudou lá. Você pode sair desta página.`,
     button: 'Desfazer o envio',
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,
@@ -258,9 +267,9 @@ export const SERVICES_WORDS = {
   waiting: {
     title: (n: number) =>
       `${plural(n, 'título', 'títulos')} sem lugar no Finder`,
-    lead: 'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada sincronização. Se você souber qual é, abra no Finder e marque por aqui.',
+    lead: 'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada sincronização. Se você souber qual é, abra no Finder e marque por aqui. Se não houver o que fazer, dispense: ele sai desta lista e continua no serviço.',
     leadFile:
-      'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada arquivo que você envia. Se você souber qual é, abra no Finder e marque por aqui.',
+      'O Finder não achou com certeza o que são estes títulos, e não adivinha. Ele tenta de novo a cada arquivo que você envia. Se você souber qual é, abra no Finder e marque por aqui. Se não houver o que fazer, dispense: ele sai desta lista e continua no serviço.',
     unnamed: (kind: 'film' | 'show', number: string, name: string) =>
       `${kind === 'film' ? 'Filme' : 'Série'} ${number} do ${name}`,
     hidden:
@@ -272,6 +281,8 @@ export const SERVICES_WORDS = {
     find: 'Buscar no Finder',
     findLabel: (title: string) => `Buscar ${title} no Finder`,
     episodes: (n: number) => plural(n, 'episódio', 'episódios'),
+    dismiss: 'Dispensar',
+    dismissLabel: (title: string) => `Dispensar ${title}`,
   },
   file: {
     text: (name: string) =>
@@ -283,11 +294,12 @@ export const SERVICES_WORDS = {
     confirmada: 'Certo. O Finder tira daqui o que sumiu de lá.',
     mantida: 'Certo. Nada sai do Finder, e ele devolve ao serviço o que sumiu.',
     desfeito: 'O Finder desfez o que tinha enviado.',
+    dispensado: 'Certo. Esse título não aparece mais aqui.',
   } satisfies Record<ServiceNotice, string>,
   errors: {
     servico: (name: string) =>
       `O ${name} não concluiu a conexão. Tente de novo.`,
-    consentimento: () => 'Marque a caixa para autorizar o que está acima.',
+    consentimento: (name: string) => `Marque a caixa para conectar o ${name}.`,
     apagar: (name: string) =>
       `A conexão acabou, mas o que veio do ${name} ainda não foi apagado. Tente de novo daqui a pouco.`,
     mudou: () =>
