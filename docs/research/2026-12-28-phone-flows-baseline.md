@@ -114,9 +114,9 @@ CPU do JS por ação, p50: Tocar o campo, até o teclado aberto — ms, Digitar 
 
 Foram três rodadas com vídeo e uma sem.
 
-## Fileiras do Início (#4427), rascunho
+## Fileiras do Início (#4427)
 
-Medido em três rodadas com vídeo e uma sem. Falta conferir as imagens da segunda e da terceira rodadas antes de publicar.
+**O movimento começa em até 72 ms, mas abrir um título leva 246 ms e voltar, 169 ms (medianas).** Os 66 arrastos e lançamentos responderam em até 100 ms. As 30 aberturas e voltas, não. O título tocado abriu nas 15 vezes, e Voltar mostrou o Início na mesma altura, com a fileira no mesmo lugar.
 
 | Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
 | ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
@@ -141,29 +141,39 @@ Medido em três rodadas com vídeo e uma sem. Falta conferir as imagens da segun
 Do toque ao primeiro quadro que o app apresenta: 61 ms (p50) e 193 ms (p95) gravando, 61 e 220 ms sem gravar.
 CPU do JS por ação, p50: Arrastar uma fileira 86 ms, Abrir um título 282 ms, Voltar ao Início 130 ms, Lançar a página 273 ms, Lançar a página de volta 204 ms, Lançar uma fileira 70 ms.
 
-## Listas (#4439), rascunho
+- **O primeiro título de cada rodada é o mais lento:** de 299 a 316 ms, contra 208 a 271 ms nos seguintes.
+- **Num arrasto, a resposta é o primeiro movimento.** "Página pronta" inclui o dedo na tela e a página parando depois dele.
+- **O que faltou:** as fileiras foram até a segunda tela de pôsteres, não até o fim, e a página não chegou ao fundo. Pôster em branco durante um lançamento também não foi medido.
 
-Medido em três rodadas com vídeo e uma sem. Falta conferir as imagens de todas as rodadas e resumir a memória lida em cada uma.
+Foram três rodadas com vídeo e uma sem.
 
-| Ação                            | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
-| ------------------------------- | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
-| Primeiro comando de cada rodada |        3 |  58 |  64 |   64 |     100,0% |      0 |                        — |                        — |
-| Arrastar a lista                |       30 |  57 |  76 |   77 |     100,0% |      0 |                 1077 / — |                  57 / 77 |
-| Abrir um título                 |       12 | 236 | 377 |  377 |       0,0% |      0 |                526 / 761 |                192 / 325 |
-| Voltar à lista                  |       12 | 238 | 346 |  346 |       0,0% |      0 |                238 / 346 |                238 / 346 |
-| Lançar para baixo               |       33 |  66 |  72 |   75 |     100,0% |      0 |                    — / — |                  66 / 75 |
-| Lançar de volta                 |        9 |  58 |  63 |   63 |     100,0% |      0 |                905 / 917 |                  58 / 63 |
-| Lançar para cima                |       24 |  64 |  82 |   83 |     100,0% |      0 |                    — / — |                  64 / 83 |
+## Listas (#4439)
 
-| Quadros (aproximação) | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
-| --------------------- | ------: | ----: | ---------------------: | --------------- | ---------------- |
-| Arrastar a lista      |    4603 |  11,1 |                   44,2 | fora            | fora             |
-| Abrir um título       |     978 |  15,7 |                  166,9 | fora            | fora             |
-| Voltar à lista        |     534 |  15,6 |                  112,8 | fora            | fora             |
-| Lançar para baixo     |    3937 |  11,7 |                   46,4 | fora            | fora             |
-| Lançar de volta       |    1409 |  11,3 |                   33,7 | fora            | fora             |
-| Lançar para cima      |    2712 |  13,2 |                   53,8 | fora            | fora             |
-| Todas                 |   14173 |  12,2 |                   66,9 | fora            | fora             |
+**A lista começa a se mover em até 77 ms, mas abrir um título leva 236 ms e voltar, 238 ms (medianas).** Os 44 arrastos e lançamentos que moveram a lista responderam em até 100 ms. As 24 aberturas e voltas, não. O mesmo título abriu nas 12 vezes, e Voltar chegou à mesma altura da lista.
+
+| Ação                                 | Amostras | p50 | p95 | Pior | Até 100 ms | Falhas | Página pronta, p50 / p95 | Maior parada, p50 / pior |
+| ------------------------------------ | -------: | --: | --: | ---: | ---------: | -----: | -----------------------: | -----------------------: |
+| Primeiro comando de cada rodada      |        3 |  58 |  64 |   64 |     100,0% |      0 |                        — |                        — |
+| Arrastar a lista                     |       20 |  53 |  75 |   77 |     100,0% |      0 |              1062 / 1082 |                  53 / 77 |
+| Puxar a lista já no fim ou no começo |       52 |  66 |  81 |   83 |     100,0% |      0 |                    — / — |                  66 / 83 |
+| Abrir um título                      |       12 | 236 | 377 |  377 |       0,0% |      0 |                526 / 761 |                192 / 325 |
+| Voltar à lista                       |       12 | 238 | 346 |  346 |       0,0% |      0 |                238 / 346 |                238 / 346 |
+| Lançar a lista                       |       24 |  59 |  67 |   70 |     100,0% |      0 |                909 / 918 |                  59 / 70 |
+
+| Quadros (aproximação)                | Quadros | Média | Média do 1% mais lento | Meta de 6,06 ms | Meta de 16,67 ms |
+| ------------------------------------ | ------: | ----: | ---------------------: | --------------- | ---------------- |
+| Arrastar a lista                     |    3179 |  10,3 |                   34,5 | fora            | fora             |
+| Puxar a lista já no fim ou no começo |    5873 |  13,0 |                   52,0 | fora            | fora             |
+| Abrir um título                      |     978 |  15,7 |                  166,9 | fora            | fora             |
+| Voltar à lista                       |     534 |  15,6 |                  112,8 | fora            | fora             |
+| Lançar a lista                       |    3609 |  11,1 |                   33,7 | fora            | fora             |
+| Todas                                |   14173 |  12,2 |                   66,9 | fora            | fora             |
 
 Do toque ao primeiro quadro que o app apresenta: 65 ms (p50) e 238 ms (p95) gravando, 63 e 279 ms sem gravar.
-CPU do JS por ação, p50: Arrastar a lista 58 ms, Abrir um título 350 ms, Voltar à lista 148 ms, Lançar para baixo 6 ms, Lançar de volta 127 ms, Lançar para cima 40 ms.
+CPU do JS por ação, p50: Arrastar a lista 129 ms, Puxar a lista já no fim ou no começo 22 ms, Abrir um título 350 ms, Voltar à lista 148 ms, Lançar a lista 120 ms.
+
+- **Puxar a lista no limite fica à parte.** Em 52 tentativas ela já estava no fim ou no começo, e a resposta é só o efeito da borda. Essas tentativas não contam como movimento, mas estão na linha "Todas".
+- **A memória sobe e não volta.** O total do app (PSS) começa entre 321 e 334 MB em Explorar. Depois dos arrastos, de abrir quatro títulos e de descer a lista, fica entre 391 e 398 MB. No fim, de volta ao começo da lista, entre 383 e 390 MB. São quatro rodadas, com três leituras em cada. Elas não dizem se a memória continuaria subindo.
+- **O que faltou:** a lista tinha 24 títulos, cerca de três telas, porque a rota não toca em "Mais resultados". Uma lista de muitas telas não foi medida.
+
+Foram três rodadas com vídeo e uma sem.
