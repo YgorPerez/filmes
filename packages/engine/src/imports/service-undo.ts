@@ -795,7 +795,6 @@ export const continueUndo = Effect.fnUntraced(function* (
       ({ one, undone: is }) => is && !refused.has(one.place),
     )
     const over = new Set(sent.map(({ one }) => one.place))
-    const stays = over.size - new Set(undone.map(({ one }) => one.place)).size
     const kept = yield* saveResult(
       slug,
       account,
@@ -819,7 +818,7 @@ export const continueUndo = Effect.fnUntraced(function* (
           if (now)
             yield* write(slug, id, {
               ...now,
-              stayed: (now.stayed ?? 0) + stays,
+              stayed: (now.stayed ?? 0) + sent.length - undone.length,
               sent: now.sent.filter(({ place }) => !over.has(place)),
             })
         }),
@@ -827,7 +826,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     )
     if (!kept) return ended(false)
     done += undone.length
-    left += stays
+    left += sent.length - undone.length
   }
   if (seen === null) return ended(false)
   const { waits } = seen
