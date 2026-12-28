@@ -184,7 +184,7 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
   ),
   personal(
     'connected-services',
-    'o que veio da conta do Simkl e das listas do MyAnimeList e do Kitsu, título por título, com o que você viu, a nota e o estado de lá, e o registro do que o Finder enviou a esses serviços e ao Trakt.',
+    'o que veio das contas do Simkl e do AniList e das listas do MyAnimeList e do Kitsu, título por título, com o que você viu, a nota e o estado de lá, e o registro do que o Finder enviou a esses serviços e ao Trakt, com o que havia lá antes.',
   ),
   personal(
     'unmatched',
