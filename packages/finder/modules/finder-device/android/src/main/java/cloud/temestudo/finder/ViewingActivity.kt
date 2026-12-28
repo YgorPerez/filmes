@@ -3627,9 +3627,9 @@ open class ViewingActivity : Activity() {
         val headers = linkHeaders(last.source)
         val under = last.source.optString("keptUnder").takeIf { it.isNotBlank() && VideoCache.keeps(this, it) }
         val video = if (headers != null) VideoCache.linked(this, headers)
-            else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under)
+            else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under, trace = trace)
             else openingBytes(kept.url, last.source)?.let {
-                VideoCache.phone(this, kept.url, key, opening = it, fileId = last.source.getString("fileId"))
+                VideoCache.phone(this, kept.url, key, opening = it, fileId = last.source.getString("fileId"), trace = trace)
             }
         val source = kept.copy(video = video)
         val self = Replay(key, last, null, source.url)
@@ -4173,6 +4173,7 @@ open class ViewingActivity : Activity() {
      * subtitles of the file it reads, by its hash (#1942). Hands [done] the response with both.
      */
     private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject, VideoCache.Phone?) -> Unit) {
+        val journey = trace
         keepLink(response, body)
         val engine = torrentEngine
         val link = response.getString("url")
@@ -4198,7 +4199,7 @@ open class ViewingActivity : Activity() {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
-                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named)
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named, trace = journey)
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
