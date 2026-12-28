@@ -2370,44 +2370,98 @@ async function deviceFilmRequest(
   }
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
-  if ('prepare' in body) return prepareGroupHome(engine, token, body.prepare)
+  if ('prepare' in body) {
+    const asked = askedAhead(body.prepare)
+    return asked ? prepareGroupHome(engine, token, token, asked) : invalid()
+  }
   if (
     body.guide === undefined &&
     body.request === undefined &&
     strings(body.attendees)
-  ) {
-    const { attendees } = body
-    const opened = await engine.run(tvSession(token, attendees))
-    if (opened.exitCode === 0)
-      behind('remakeTvHomes', engine.run(remakeTvHomes(token, attendees)))
-    return groupShelf(engine, body, opened)
-  }
+  )
+    return openDeviceGroup(engine, token, body, body.attendees)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
 }
 
-/** `made` ahead of who asks for it, so nobody waits: when it fails, whoever
- * asks has it computed then, and the log has the code. */
-const behind = (what: string, made: Promise<Outcome<unknown>>) =>
-  void made.then((outcome) => valueOrCode(what, outcome))
+/** Opens a group's Sessão on a device: its home, and everyone's rows behind
+ * it. */
+async function openDeviceGroup(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+  attendees: readonly string[],
+) {
+  const opened = await engine.run(tvSession(token, attendees))
+  // An older app does not say who chooses: she is the first.
+  const chooser =
+    attendees.find((person) => person === body.chooser) ?? attendees[0]
+  if (opened.exitCode === 0 && chooser !== undefined)
+    remakeBehind(engine, token, { attendees, chooser })
+  return groupShelf(engine, body, opened)
+}
+
+/** The rows of each one in a Sessão just opened, made ahead of who asks for
+ * them, so nobody waits: when it fails, whoever asks has them computed then,
+ * and the log has the code. */
+const remakeBehind = (
+  engine: Engine,
+  access: BrowserAccess | string,
+  group: { attendees: readonly string[]; chooser: string },
+) =>
+  void engine
+    .run(remakeTvHomes(access, group))
+    .then((outcome) => valueOrCode('remakeTvHomes', outcome))
+
+const askedAhead = (asked: unknown) =>
+  object(asked) && strings(asked.attendees) && typeof asked.chooser === 'string'
+    ? { attendees: asked.attendees, chooser: asked.chooser }
+    : null
+
+const groupKey = (attendees: readonly string[], chooser: string) =>
+  JSON.stringify([attendees, chooser])
+
+/** The group each device or browser of a Casa has being made ahead: one. */
+const makingAhead = new Map<
+  string,
+  { group: string; stop: AbortController; ended: Promise<unknown> }
+>()
 
 /** Início of the group she is still putting together, made ahead (#4869). It
  * answers at once: the app asks one Sessão at a time, and the open that follows
- * would wait behind this one instead of taking what it has. */
-function prepareGroupHome(engine: Engine, token: string, asked: unknown) {
-  if (
-    !object(asked) ||
-    !strings(asked.attendees) ||
-    typeof asked.chooser !== 'string'
-  )
-    return invalid()
-  const { attendees, chooser } = asked
-  behind(
-    'prepareTvHome',
-    engine.run(prepareTvHome(token, { attendees, chooser })),
-  )
+ * would wait behind this one instead of taking what it has. A group she changed
+ * is given up for the new one (#4902): the engine makes one at a time, and
+ * would refuse the one she goes in with. `asker` is whose choice it is. */
+function prepareGroupHome(
+  engine: Engine,
+  access: BrowserAccess | string,
+  asker: string,
+  { attendees, chooser }: NonNullable<ReturnType<typeof askedAhead>>,
+) {
+  const group = groupKey(attendees, chooser)
+  const before = makingAhead.get(asker)
+  if (before?.group === group) return response({})
+  before?.stop.abort()
+  const stop = new AbortController()
+  const make = async () => {
+    await before?.ended
+    if (stop.signal.aborted) return
+    const made = await engine.run(
+      prepareTvHome(access, { attendees, chooser }),
+      {
+        signal: stop.signal,
+      },
+    )
+    // One given up is no failure.
+    if (!stop.signal.aborted) valueOrCode('prepareTvHome', made)
+  }
+  const mine = { group, stop, ended: make() }
+  makingAhead.set(asker, mine)
+  void mine.ended.then(() => {
+    if (makingAhead.get(asker) === mine) makingAhead.delete(asker)
+  })
   return response({})
 }
 
@@ -5778,6 +5832,8 @@ const entryWaits = (client: string) =>
 const sharedLifetime = 86400
 type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
   chooser: string
+  /** The chooser's rows as they were made ahead, for the first page. */
+  rows?: SharedRows
 }
 // A single authorized home per live browser session. Never serialize this
 // into a cookie, service worker response or shared HTTP cache.
@@ -5789,6 +5845,8 @@ type SharedSession = {
   access: BrowserAccess & { proofs: Map<string, string> }
   pages?: CasaPages
   primary?: string
+  /** The last group whose Início it had made ahead (#4902). */
+  ahead?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
   hash: string
@@ -5805,6 +5863,7 @@ async function openGroup(
   access: BrowserAccess,
   attendees: string[],
   query: string | null,
+  chooser: string,
 ) {
   const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -5822,8 +5881,15 @@ async function openGroup(
           attendees[0]!,
           filters.visto !== 'todos',
         )
-  const opened = await appEngine().run(tvSession(access, attendees, options))
-  return opened.exitCode === 0 ? { ...opened.output, attendees, explore } : null
+  const opened = valueOrCode(
+    'tvSession',
+    await appEngine().run(tvSession(access, attendees, options)),
+  )
+  if (!opened) return null
+  // Her next choice drops the PINs of this one.
+  const proofs = new Map(access.proofs)
+  remakeBehind(appEngine(), { ...access, proofs }, { attendees, chooser })
+  return { ...opened, attendees, explore }
 }
 
 // POST once. Back, reload and preloading the resulting GET never open another Session.
@@ -5833,6 +5899,23 @@ async function chooseProfiles(request: Request) {
   const form = await request.formData().catch(() => null)
   if (!form) return sharedRedirect('/perfis?erro=perfis')
   return chooseGroup(entry, form)
+}
+
+/** Início of the group on her picker, made as a TV's is (#4902). It picks
+ * nobody. */
+async function prepareProfiles(request: Request) {
+  const entry = sharedSession(request)
+  if (!entry) return response({ error: 'unauthorized' }, 401)
+  const asked: unknown = await request.json().catch(() => null)
+  const home = askedAhead(asked)
+  if (!home) return invalid()
+  const { attendees, chooser } = home
+  const { access, primary, hash } = entry
+  entry.ahead = groupKey(attendees, chooser)
+  // Another choice drops the PINs of this one: they are due again for it.
+  const proofs =
+    primary === attendees.join(',') ? access.proofs : new Map<string, string>()
+  return prepareGroupHome(appEngine(), { ...access, proofs }, hash, home)
 }
 
 async function chooseGroup(entry: SharedSession, form: FormData) {
@@ -5875,9 +5958,14 @@ async function filteredGroup(
   if (viewers.some((p) => p.locked)) {
     return sharedRedirect(profilePath(primary, explore, null, chooser))
   }
-  const group = await openGroup(entry.access, people, explore)
+  // The Sessão changes what the rows read, so the ones made ahead are taken
+  // before it opens. The page shows them and reads them again.
+  const ahead = explore === null && entry.ahead === groupKey(people, chooser)
+  delete entry.ahead
+  const rows = ahead && (await sharedRows(entry.access, chooser, people))
+  const group = await openGroup(entry.access, people, explore, chooser)
   if (!group) return sharedRedirect('/perfis?erro=perfis')
-  return storeGroup(entry, { ...group, chooser })
+  return storeGroup(entry, { ...group, chooser, ...(rows && { rows }) })
 }
 
 function storeGroup(entry: SharedSession, group: StoredGroup) {
@@ -5957,6 +6045,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
+  if (!owner && action === 'preparar') return prepareProfiles(request)
   if (!owner && action === 'trocar')
     return provenHere(request, await changeProfile(request), { secure })
   if (action === 'pin' || action === 'desbloquear')
@@ -6643,9 +6732,11 @@ async function sessionHome(
   const primary = entry.primary
   if (reuse && entry.savedHome?.scope === scope)
     return { own: entry.savedHome.value, cached: true }
-  const own = await homeShelves(entry.access, chooser, enabled, group)
+  const ahead = reuse ? group?.rows : undefined
+  if (group) delete group.rows
+  const own = await homeShelves(entry.access, chooser, enabled, group, ahead)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
-  return { own, cached: false }
+  return { own, cached: ahead !== undefined }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the
@@ -6655,8 +6746,10 @@ async function homeShelves(
   person: string,
   enabled: boolean,
   group: StoredGroup | undefined,
+  ahead: SharedRows | undefined,
 ) {
-  const own = await personalRows(access, person, enabled, group?.attendees)
+  const read = ahead ?? (await sharedRows(access, person, group?.attendees))
+  const own = read && (await personalRows(read, person, enabled))
   if (!group)
     return (
       own && {
@@ -6671,10 +6764,12 @@ async function homeShelves(
   }
 }
 
-async function personalRows(
+type SharedRows = NonNullable<Awaited<ReturnType<typeof sharedRows>>>
+
+/** The rows of `person`, in a group's home with its `attendees`. */
+async function sharedRows(
   access: SharedSession['access'],
   person: string,
-  enabled: boolean,
   attendees?: readonly string[],
 ) {
   const result = await appEngine().run(
@@ -6686,12 +6781,20 @@ async function personalRows(
       attendees,
     ),
   )
-  if (result.exitCode !== 0) return null
-  const { unfinished } = result.output
+  // With none, the page goes on without them and asks again.
+  return valueOrCode('sharedShelves', result)
+}
+
+async function personalRows(
+  read: SharedRows,
+  person: string,
+  enabled: boolean,
+) {
+  const { unfinished } = read
   const { shelves, invite } = await cardedRows(
     appEngine(),
     person,
-    result.output.shelves,
+    read.shelves,
   )
   return {
     invite,

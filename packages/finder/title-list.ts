@@ -18,6 +18,8 @@ export type Scroller = {
   place: (over: number) => Place | undefined
   /** Puts a row there, at once, though it may not be drawn yet. */
   to: (place: Place, over: number) => void
+  /** How wide it lays its rows out, where it says. */
+  wide?: () => number | undefined
   /** Scrolls the page to `offset`, at once. */
   toOffset: (offset: number) => void
 }

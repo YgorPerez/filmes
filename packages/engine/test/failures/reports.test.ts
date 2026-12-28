@@ -5,6 +5,7 @@ import {
   childBirthYearSet,
   exportData,
   failureReport,
+  failures,
   keepFailureReport,
 } from '../../src/index.ts'
 import { asAdmin, signUp } from '../data/accounts.ts'
@@ -88,6 +89,33 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
   expect(titles).toContain('Maré Baixa')
   expect(await keptReports(f, admin)).toEqual([listed])
   expect(await f.ok(failureReport(id + 1), {}, admin)).toBeNull()
+})
+
+test('a pick that found no source says which ending it had, and nothing else fits there', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  /** Each of another title: the same one again only counts. */
+  let title = 9000400
+  const endingOf = async (ending: string) => {
+    const film = `tt${title++}`
+    const report = { ...REPORT, code: 'no_source', film, ending }
+    const { id } = await f.ok(keepFailureReport({ watchers: [], report }))
+    return (await f.ok(failureReport(id), {}, admin))!.report.ending
+  }
+  for (const ending of [
+    'same_file',
+    'not_better',
+    'left_list',
+    'no_language',
+    'nothing_found',
+  ])
+    expect(await endingOf(ending)).toBe(ending)
+  expect(await endingOf('https://link.example/d/T0K3N')).toBeUndefined()
+  expect(await endingOf('mare_baixa')).toBeUndefined()
+  // They are still one Falha.
+  expect(await f.ok(failures, {}, admin)).toMatchObject([
+    { code: 'no_source', count: 7 },
+  ])
 })
 
 test('a report stuffed with a key, a cookie, a tokened link and an address keeps none of them', async () => {

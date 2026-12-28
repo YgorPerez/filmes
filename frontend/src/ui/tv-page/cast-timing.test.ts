@@ -402,7 +402,7 @@ test('direct resume separates the existing canplay report from motion and sound'
 })
 
 test('a silent conversion yields to a ready direct copy even across a sender reconnect', async () => {
-  const { timing, video, on, cast, link, frame, pieces, probes } =
+  const { timing, video, on, cast, link, frame, pieces, probes, troubles } =
     await baseline(true)
   await advance(2250)
   expect(timing.copies).toHaveLength(1)
@@ -411,6 +411,7 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
   on.event('senderconnected')
   await advance(270)
   expect(pieces[0]?.aborted).toBe(true)
+  expect(troubles).toEqual([])
   expect(probes[0]?.currentTime).toBe(60)
   expect(video.currentTime).toBe(0)
   expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
@@ -820,5 +821,15 @@ test('a promoted silent copy gives way once at its current position', async () =
     source: 3,
     playing: true,
     position: 65_000,
+  })
+})
+
+test('Cast reports the missing first byte after metadata and one silent request', async () => {
+  const { pieces, troubles } = await baseline(true, 'stalled')
+  await advance(21000)
+  expect(pieces).toHaveLength(1)
+  expect(troubles).toContainEqual({
+    trouble: 'first_byte',
+    reason: 'no_answer',
   })
 })

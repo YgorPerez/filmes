@@ -14,11 +14,13 @@ export async function readLink(url: string, signal?: AbortSignal) {
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
     })
     void body?.cancel().catch(() => undefined)
-    const [type] = (headers.get('content-type') ?? '').split(';')
+    const [said] = (headers.get('content-type') ?? '').split(';')
+    const type = said!.trim().toLowerCase()
     return {
-      readable: true,
+      // A dead link may answer a web page in place of the video (#4866).
+      readable: type !== 'text/html',
       status,
-      type: type!.trim().toLowerCase() || undefined,
+      type: type || undefined,
       ranges: status === 206,
     } satisfies Link
   } catch {

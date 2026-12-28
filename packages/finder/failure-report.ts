@@ -33,7 +33,7 @@ export type FailureFile = {
   route?: 'debrid' | 'torrent'
   /** What came of reading its link once, after it failed (#2926). */
   link?: {
-    /** The player may read what the link answers. */
+    /** The player may read what the link answers; never a web page (#4866). */
     readable: boolean
     status?: number
     /** Its content type. */
@@ -47,6 +47,17 @@ export type FailureFile = {
     cache?: 'answered' | 'idle' | 'none' | 'silent'
   }
 }
+
+/** How a pick in Qualidade, Voz or Fonte found no source (#4866): the file
+ * found is the film's own, its quality does not take the film's place, the
+ * source left the list, the files in the language ran out, or nothing that
+ * opens was found. */
+export type PickEnding =
+  | 'same_file'
+  | 'not_better'
+  | 'left_list'
+  | 'no_language'
+  | 'nothing_found'
 
 export type Failure = {
   operation: 'playback' | 'page'
@@ -62,6 +73,8 @@ export type Failure = {
   /** How long the play waited before its first frame or before she left, in
    * milliseconds (`slow_start`, #4420). */
   took?: number
+  /** Of a pick that ended in `no_source`. */
+  ending?: PickEnding
   /** The site's route (`/filme/$id`), never the address. */
   route?: string
   film?: string

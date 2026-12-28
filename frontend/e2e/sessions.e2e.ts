@@ -2409,15 +2409,22 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   page,
   browser,
 }, info) => {
-  const { person, name } = await guestOf(info)
-  // A group no other test opens: Session ids are taken by checking the
-  // folder, so two workers opening the same group at once share one.
-  const opened = await openAsBruno({
-    attendees: ['dono', person, 'vera'],
-    count: 3,
-  })
+  // A Dono of this test alone, as in `asSharedGuest`: a film that another test
+  // says Bruno saw leaves his Session as her no redoes it (#4241).
+  const dona = await ownOwner('Dona')
+  const { person, name } = await guestOf(info, dona.person)
+  const other = await ownPerson('Vizinha', dona.person)
+  const opened = await engineRun((engine) =>
+    engine.run(
+      recommendSession({
+        attendees: [dona.person, person, other.person],
+        count: 3,
+      }),
+      { owner: dona.person },
+    ),
+  )
   const [first, second, third] = opened.films.map((film) => film.title)
-  await loginAsBruno(page)
+  await loginAs(page, dona.email)
   const cartaz = `/sessoes/${opened.session.id}`
   await page.goto(cartaz)
   const vote = page.getByRole('link', { name: 'Votar', exact: true })
@@ -2460,9 +2467,9 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
     await expect(
       participant.getByRole('heading', { name: 'Quem é você?' }),
     ).toBeVisible()
-    await expect(participant.getByRole('link', { name: 'Bruno' })).toHaveCount(
-      0,
-    )
+    await expect(
+      participant.getByRole('link', { name: dona.name }),
+    ).toHaveCount(0)
   })
 })
 

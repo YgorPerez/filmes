@@ -1510,7 +1510,7 @@ open class ViewingActivity : Activity() {
 
     /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
     private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
-        raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles + lacking, ceiling, requestedAudio, first, unread = readFor != null)
+        raceCandidates(data, failed, failedFiles + blockedFiles + preparingFiles + setAside, ceiling, requestedAudio, first, unread = readFor != null)
             .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
             .filter { !onlyHers || language.accepts(it) || readFor != null && isUnread(it) }
 
@@ -1680,14 +1680,15 @@ open class ViewingActivity : Activity() {
     /**
      * Nothing she asked for opened, for the server's [error] or its files' own. The film goes on, and a reason the
      * button does not say comes after the notice; with no film left, the player goes on to the title's other files.
+     * [ending] is how it found no source (#4866).
      */
-    private fun failPick(error: String? = null, status: Int? = null) {
+    private fun failPick(error: String? = null, status: Int? = null, ending: PickEnding = PickEnding.NOTHING_FOUND) {
         val now = picking ?: return
         val kind = PlaybackRecovery.kind(error)
         // Refused on purpose, nothing broke.
         if (error != "forbidden" && status !in ENDED_LOGIN && kind !in REFUSALS)
             tellFailure(if (error == null) lastMedia.first else error, lastFailed.takeIf { error == null || error == "no_source" },
-                if (error == null) lastMedia.second else status)
+                if (error == null) lastMedia.second else status, ("ending" to ending.code).takeIf { error == "no_source" })
         shownFailure = null
         undoVoice()
         settleQuality(now, PickStage.FAILED)
@@ -1756,7 +1757,7 @@ open class ViewingActivity : Activity() {
             return keepPlaying(film)
         }
         if (same || quality && !takesOver(asked, playingResolution(source.data, source.next), now.pick.playing.quality))
-            return failPick("no_source")
+            return failPick("no_source", ending = if (same) PickEnding.SAME_FILE else PickEnding.NOT_BETTER)
         val place = {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         }
@@ -1783,7 +1784,7 @@ open class ViewingActivity : Activity() {
                 return
             }
             leave(shown)
-            if (missing) store.lacking.add(source.data.optString("fileId"), listOfNotNull(voice))
+            if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
             val error = opened.exceptionOrNull()
             // The engine could not relay the link: it is read directly.
             if (!missing && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
@@ -2079,7 +2080,7 @@ open class ViewingActivity : Activity() {
         val detail = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == number }
         startPick(PickKind.SOURCE, PickedFile(detail?.resolution, source = number, label = detail?.let(::sourceLabel)))
         // The list changed under the panel.
-        if (number !in choices && picking != null) return failPick("no_source")
+        if (number !in choices && picking != null) return failPick("no_source", ending = PickEnding.LEFT_LIST)
         resolve(titleId, number - 1, manual = true)
     }
 
@@ -2502,19 +2503,33 @@ open class ViewingActivity : Activity() {
     private var unsaved = false
     /** Sources of this play that did not open on the device (#2092). */
     private val failedFiles = mutableSetOf<String>()
-    /** The language whose [lacking] files this play took back, with no other left. */
+    /** The language whose [setAside] files this play took back, with no other left. */
     private var takenBack: String? = null
     /**
      * The files known since an earlier play to lack the language this one looks for (#4865). The one that played last is
      * no worse than the others once the language ran out, and one she picked is hers.
      */
-    private val lacking: Set<String> get() {
+    private val setAside: Set<String> get() {
         val wanted = language.preferred?.takeIf { it != takenBack && language.avoided == null } ?: return emptySet()
         if (exact?.anyAudio == true || exact?.foreign == true) return emptySet()
-        val files = store.lacking.of(playedTitle(titleId), wanted).ifEmpty { return emptySet() }
+        val files = store.setAside.of(playedTitle(titleId), wanted).ifEmpty { return emptySet() }
         val last = store.lastFile(chooser, playedTitle(titleId))
             ?.takeIf { language.picked == null && (it.picked || language.requested == null) }
         return files - setOfNotNull(last?.file)
+    }
+
+    /** Those of [setAside] this play did not give up itself. */
+    private val untried get() = setAside - failedFiles - preparingFiles
+
+    /**
+     * No other file is left: those [setAside] have their turn, once for each language, and the title is asked again from
+     * its first file. False when there is none, and the play ends.
+     */
+    private fun takeBack(): Boolean {
+        if (untried.isEmpty()) return false
+        takenBack = language.preferred
+        remaining = Int.MAX_VALUE
+        return true
     }
     private var deviceTried = 0
     /** What the play says of its switches: only sources the player had count (#3721). */
@@ -2685,7 +2700,7 @@ open class ViewingActivity : Activity() {
         val audio = heard(source) ?: return emptyList()
         val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
         return betterSources(source.data, source.next, height, highest, audio,
-            failedFiles + blockedFiles + refused + store.lacking.of(playedTitle(titleId), audio),
+            failedFiles + blockedFiles + refused + store.setAside.of(playedTitle(titleId), audio),
             capabilities.optJSONArray("video"), torrents = torrentEngine != null)
     }
 
@@ -2974,7 +2989,12 @@ open class ViewingActivity : Activity() {
             recovering = false
             return loseFilm(source)
         }
-        if (last) {
+        // The ones left for last are still to be tried (#4865).
+        val back = !source.manual && remaining <= 0 && requestedAudio == null && run {
+            rememberFailure(source.data)
+            takeBack()
+        }
+        if (last && !back) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
@@ -2989,7 +3009,7 @@ open class ViewingActivity : Activity() {
             rememberFailure(source.data)
             operation = "replacement"
             // Those above the one she chose in the list count too: the search starts from the top.
-            val from = if (source.manual) 0 else source.next
+            val from = if (source.manual || back) 0 else source.next
             raceFiles(titleId, source.data, source.next, { resolve(titleId, from) })
             recoveryActions()
         } else {
@@ -3041,7 +3061,7 @@ open class ViewingActivity : Activity() {
     /** The files of [source]'s list, [wanted] in a language or in any, that may still take its place. */
     private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
         failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId") +
-            wanted?.let { store.lacking.of(playedTitle(titleId), it) }.orEmpty(), ceiling, wanted)
+            wanted?.let { store.setAside.of(playedTitle(titleId), it) }.orEmpty(), ceiling, wanted)
         .filter { !onlyHers || language.accepts(it) }
 
     /**
@@ -3070,7 +3090,7 @@ open class ViewingActivity : Activity() {
         val file = source.data.optString("fileId")
         // One of another length says nothing of the film's languages.
         if (!another && file.isNotBlank() && (refused || lacks))
-            store.lacking.add(file, if (refused) language.order else listOfNotNull(wanted))
+            store.setAside.add(file, if (refused) language.order else listOfNotNull(wanted))
         if (!refused && passedOver >= MOST_PASSED_OVER) return false
         if (!refused && !another && !lacks) return false
         if (file.isBlank() || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
@@ -3721,7 +3741,7 @@ open class ViewingActivity : Activity() {
             loading.search(attemptNote())
             cancelAction()
         }
-        val left = if (manual) emptySet() else lacking - failedFiles - preparingFiles
+        val left = if (manual) emptySet() else untried
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles + left
         val body = describing(resolverBody(id, from, choice, manual, excluded))
         if (tapped != null) body.put("expectedFile", tapped)
@@ -3735,9 +3755,7 @@ open class ViewingActivity : Activity() {
                 if (language.ranOut()) refreshLanguage(id, from, choice) else otherLanguage(id, from, choice)
                 return true
             }
-            if (left.isEmpty()) return false
-            takenBack = language.preferred
-            remaining = Int.MAX_VALUE
+            if (!takeBack()) return false
             resolve(id, 0, choice)
             return true
         }
@@ -3758,9 +3776,12 @@ open class ViewingActivity : Activity() {
                 else load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 // Another file than the one asked for is none.
+                val another = tapped != null && !response?.optString("fileId").isNullOrBlank()
                 if (picking != null) failPick(if (response == null) "app_error" else response.optString("error").ifEmpty { "no_source" },
-                    response?.optInt("status")?.takeIf { it > 0 })
+                    response?.optInt("status")?.takeIf { it > 0 }, if (another) PickEnding.LEFT_LIST else PickEnding.NOTHING_FOUND)
                 else if (controls.prepared == null) {
+                    // The answer has no file to try, and the ones left for last had no turn yet (#4865).
+                    if (response?.optString("error") in FILE_FAILURES && untried.isNotEmpty() && ranOut()) return
                     if (choice != null && response?.optString("error") == "no_source") {
                         remaining = Int.MAX_VALUE
                         return resolve(id, 0)
@@ -3794,11 +3815,11 @@ open class ViewingActivity : Activity() {
             }
             if (response?.has("error") == false) stages.mark("list")
             response?.let(::learnLanguage)
-            response?.let { store.lacking.listed(playedTitle(id), it) }
+            response?.let { store.setAside.listed(playedTitle(id), it) }
             // They are looked for while the first files are still being tried (#3359).
             if (response?.optBoolean("more") == true) lateFiles.ask(id)
             // The server answers with a file nobody knew the title had until now: it is not opened either (#4865).
-            val lacks = response?.optString("fileId")?.takeIf { !manual && it !in excluded && it in lacking }
+            val lacks = response?.optString("fileId")?.takeIf { !manual && it !in excluded && it in setAside }
             if (response != null && lacks != null) {
                 val next = response.getInt("next")
                 val step = { resolve(id, next, choice) }
@@ -3961,10 +3982,10 @@ open class ViewingActivity : Activity() {
             loading.search("Atualizando fontes para áudio em ${languageName(wanted)}")
             cancelAction()
         }
-        val body = resolverBody(id, from, choice, false, failedFiles + preparingFiles + lacking).put("refresh", true)
+        val body = resolverBody(id, from, choice, false, failedFiles + preparingFiles + setAside).put("refresh", true)
         requestSource(body) { response ->
             if (ended || request != resolution) return@requestSource
-            if (!language.refreshed(response?.optJSONArray("sourceDetails"), failedFiles + blockedFiles + lacking))
+            if (!language.refreshed(response?.optJSONArray("sourceDetails"), failedFiles + blockedFiles + setAside))
                 return@requestSource otherLanguage(id, from, choice)
             remaining = Int.MAX_VALUE
             resolve(id, from, choice)
@@ -3980,7 +4001,7 @@ open class ViewingActivity : Activity() {
         val code = language.picked.orEmpty()
         if (language.picked != null && controls.prepared != null) {
             val voice = picking?.pick?.kind == PickKind.VOICE
-            failPick("no_source")
+            failPick("no_source", ending = PickEnding.NO_LANGUAGE)
             if (voice) prepared?.let { seekLanguage(it, code) }
             return
         }
@@ -4360,9 +4381,9 @@ open class ViewingActivity : Activity() {
         for (field in listOf("preferredFile", "pickedFile", "avoidAudio")) body.remove(field)
         requestAlternative(body) { response ->
             if (!current()) return@requestAlternative done(null)
-            store.lacking.listed(playedTitle(id), response)
+            store.setAside.listed(playedTitle(id), response)
             val excluded = failedFiles - laterFiles + blockedFiles + source.data.optString("fileId") +
-                store.lacking.of(playedTitle(id), wanted)
+                store.setAside.of(playedTitle(id), wanted)
             raceBeside(id, raceCandidates(response, null, excluded, ceiling, wanted), cancel, done = done)
         }
     }
@@ -4655,6 +4676,8 @@ open class ViewingActivity : Activity() {
                     rememberFailure(source.data)
                     if (restore == null) gaveUp(hadPicture) else deviceTried++
                 }
+                val spent = plain == null && restore == null && !source.manual && remaining <= 0 && requestedAudio == null
+                val from = if (spent && takeBack()) 0 else next
                 if (plain != null) {
                     // The engine could not relay the link: the player reads it directly.
                     stopSource()
@@ -4674,7 +4697,7 @@ open class ViewingActivity : Activity() {
                     fellBack = true
                     trace.note("recovery", "next_file")
                     operation = "replacement"
-                    raceFiles(id, source.data, next, { resolve(id, next) })
+                    raceFiles(id, source.data, next, { resolve(id, from) })
                 } else if (cameFrom != null) giveBack(source, restore)
                 else {
                     val now = picking
@@ -4829,7 +4852,7 @@ open class ViewingActivity : Activity() {
                 // The next answer with more to come asks again.
                 if (response.optJSONArray("sourceDetails") == null) return@requestAlternative run { asked = null }
                 answer = response
-                store.lacking.listed(playedTitle(id), response)
+                store.setAside.listed(playedTitle(id), response)
                 val going = race?.takeIf { raceRequest == resolution }
                 going?.join(joining(beyond { file -> going.has { it.getString("fileId") == file } }))
                 val source = prepared ?: return@requestAlternative

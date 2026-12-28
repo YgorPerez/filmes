@@ -31,6 +31,7 @@ import {
   type Failure as PlayFailure,
   type FailureFile,
   type FailureStep,
+  type PickEnding,
 } from './failure-report'
 import { missedOf, missedWatch } from './missed-preference.ts'
 import { watchStutter } from './stutter-watch.ts'
@@ -89,6 +90,9 @@ import {
   type RecoveryAction,
 } from './playback-recovery'
 import {
+  conversionAttempt,
+  type ConversionProbe,
+  type ConversionFailures,
   convertedQuality,
   converterRests,
   converterWorked,
@@ -126,14 +130,14 @@ import {
 } from './kept-links'
 import { keepQuality, keptQuality } from './kept-quality'
 import {
-  addLacking,
+  setAside,
   filesOf,
-  lackingOf,
+  setAsideFor,
   lacksAudio,
   listFiles,
   otherLength,
   type FileTracks,
-} from './lacking-files'
+} from './set-aside-files'
 import { forgetFiles } from './forget-links'
 import {
   fallbackTiers,
@@ -1091,10 +1095,14 @@ class NoSource extends Error {
     readonly status?: number,
     /** With "Só estes": whether another language may play (#3940). */
     readonly asks?: AskedLanguage,
+    /** Why a pick found none, when it is known here (#4866). */
+    readonly ending?: PickEnding,
   ) {
     super('no_source')
   }
 }
+const endedIn = (ending: PickEnding) =>
+  new NoSource(undefined, undefined, undefined, ending)
 /** The resolver's error code, as the server answered it, or the transport
  * failure that stood for it (#2147), with the HTTP status. */
 class PlaybackProblem extends Error {
@@ -1748,6 +1756,8 @@ type Failure = {
    * not play. */
   code?: string
   status?: number
+  /** How a pick found no source (#4866). */
+  ending?: PickEnding
   /** The server refuses this play on purpose: nothing broke. */
   refused?: boolean
   message?: string
@@ -2112,19 +2122,11 @@ function useSource(
   function reportFailed(failed: Failure, chosen?: number) {
     if (failed.terms || failed.refused) return timer.drop()
     endPlay('failed')
-    tell(failed.code ?? lastMedia.current, { status: failed.status }, chosen)
+    const { status, ending } = failed
+    tell(failed.code ?? lastMedia.current, { status, ending }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
-  function described(
-    code: string,
-    said: {
-      status?: number
-      audio?: string
-      subtitle?: string
-      took?: number
-    } = {},
-    chosen?: number,
-  ) {
+  function described(code: string, said: SaidOfFailure = {}, chosen?: number) {
     const { film, episode } = props
     const place = source && playbackResume(source)
     const subtitles = place?.subtitles
@@ -2163,16 +2165,7 @@ function useSource(
   }
   /** Reports `code`, once for each file of a play. Only the report waits for
    * the link's test: the play goes on. */
-  function tell(
-    code: string,
-    said: {
-      status?: number
-      audio?: string
-      subtitle?: string
-      took?: number
-    } = {},
-    chosen?: number,
-  ) {
+  function tell(code: string, said: SaidOfFailure = {}, chosen?: number) {
     if (source?.supplied) return
     const failure = described(code, said, chosen)
     const { file } = failure
@@ -2316,7 +2309,7 @@ function useSource(
    * unreadable after a converter failure (#4050). */
   const proxyUnread = useRef(new Set<string>())
   /** Asks the converter again for the last film it did not give (#3391). */
-  const givesAgain = useRef<() => Promise<boolean>>(undefined)
+  const givesAgain = useRef<ConversionProbe>(undefined)
   /** She chose the file that plays, not only its language. */
   const onlyThis = useRef(false)
   /** What was prepared beside the source on the screen and would not play in
@@ -2328,14 +2321,14 @@ function useSource(
   /** The files of the title known since an earlier play to lack the language
    * this one looks for (#4891). One she picked is hers, and so is what plays
    * once she asked for any language. */
-  function lackingFiles(): string[] {
+  function asideFiles(): string[] {
     const { foreign, anyAudio } = exact.current ?? {}
     if (takenBack.current || avoided.current || foreign || anyAudio) return []
     const wanted = automaticLanguage(props, listed.current)
     if (!wanted) return []
-    const lacking = lackingOf(browserStorage(), wanted)
+    const aside = setAsideFor(browserStorage(), wanted)
     return filesOf(titleOf(props)).flatMap(({ fileId }) =>
-      lacking.has(fileId) &&
+      aside.has(fileId) &&
       !failedFiles.current.has(fileId) &&
       !blocked.current.has(fileId) &&
       !isPicked(fileId)
@@ -2348,15 +2341,15 @@ function useSource(
   function leavesKept(kept: KeptSource) {
     const wanted = automaticLanguage(props, kept)
     if (!wanted || takenBack.current || isPicked(kept.fileId)) return false
-    const lacking = lackingOf(browserStorage(), wanted)
-    if (!lacking.has(kept.fileId!)) return false
+    const aside = setAsideFor(browserStorage(), wanted)
+    if (!aside.has(kept.fileId!)) return false
     const files = filesOf(titleOf(props))
     const cap = capOf(maxResolution)
     if (
       files.length &&
       !files.some(
         (file) =>
-          !lacking.has(file.fileId) &&
+          !aside.has(file.fileId) &&
           eligibleChallenger(file, cap) &&
           (speaks(file.audio, wanted) || namesNone(file)),
       )
@@ -2368,7 +2361,7 @@ function useSource(
   /** The languages of `asked` that `shown` was to have, and that its tracks
    * lack, are kept for the next plays. A video of another length says nothing
    * of the film's. */
-  function keepLacking(
+  function keepAside(
     { fileId, audio, supplied }: Source,
     { tracks, duration }: FileTracks,
     asked: readonly (string | undefined)[],
@@ -2381,7 +2374,7 @@ function useSource(
         (speaks(audio, code) || namesNone({ audio })) &&
         lacksAudio(tracks, code),
     )
-    addLacking(browserStorage(), fileId, lacked)
+    setAside(browserStorage(), fileId, lacked)
   }
   /** Somebody read the tracks of `file`, on the screen or prepared beside it. */
   function tracksRead(file: string | undefined, read: FileTracks) {
@@ -2390,7 +2383,7 @@ function useSource(
     )
     if (!shown) return
     const hers = onlyAudio(props.profile) ?? []
-    keepLacking(shown, read, [
+    keepAside(shown, read, [
       selectedLanguage ?? automaticLanguage(props, listed.current),
       ...audioOrder(hers, listed.current.originalAudio),
     ])
@@ -2564,6 +2557,7 @@ function useSource(
     endAttempt()
     setLooking(undefined)
     setSelectedSource(undefined)
+    engine.newAttempt()
     failedFiles.current.clear()
     links.current = []
     blocked.current.clear()
@@ -2799,7 +2793,7 @@ function useSource(
     })
     signal.throwIfAborted()
     const seen = new Set([shown.fileId])
-    const lacking = lackingOf(browserStorage(), wanted)
+    const aside = setAsideFor(browserStorage(), wanted)
     const candidates = (fresh.sourceDetails ?? []).filter((d) => {
       const id = d.fileId
       if (!id || seen.has(id) || !fresh.sources.includes(d.next)) return false
@@ -2808,7 +2802,7 @@ function useSource(
         speaks(d.audio, wanted) &&
         eligibleChallenger(d, cap) &&
         !blocked.current.has(id) &&
-        !lacking.has(id) &&
+        !aside.has(id) &&
         (!failedFiles.current.has(id) || engine.peerless(id))
       )
     })
@@ -2931,7 +2925,7 @@ function useSource(
   ) {
     const cap = capOf(maxResolution)
     const exactHeight = exact.current?.height
-    const seen = new Set([first.fileId, ...lackingFiles()])
+    const seen = new Set([first.fileId, ...asideFiles()])
     const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
@@ -3372,6 +3366,7 @@ function useSource(
     }
     if (next) restartReplay.current?.()
     if (next !== 'again') return next
+    engine.newAttempt()
     converterWorked()
     if (picked) return next
     forgetLink(browserStorage(), key)
@@ -3627,6 +3622,7 @@ function useSource(
     setEndSearch(undefined)
     began.current = performance.now()
     // A switch from one that plays is no wait for a first frame.
+    if (failure && !mediaFailed) engine.newAttempt()
     if ((!source || failure) && !mediaFailed) timer.start()
     setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
@@ -3702,7 +3698,7 @@ function useSource(
     /** The files left out of this play's requests for lacking her language. */
     const leftOut = new Set<string>()
     function leaveOut() {
-      for (const id of lackingFiles()) {
+      for (const id of asideFiles()) {
         if (recovery.failedFiles.includes(id)) continue
         leftOut.add(id)
         recovery.failedFiles.push(id)
@@ -3744,7 +3740,7 @@ function useSource(
     const recovery: Omit<RecoveryOptions, 'trace'> = {
       requestedAudio,
       avoidAudio: avoided.current,
-      lacking: automatic ? lackingFiles : undefined,
+      aside: automatic ? asideFiles : undefined,
       exact: exact.current,
       listed: (found: Listing) => {
         timer.mark('list')
@@ -3803,14 +3799,16 @@ function useSource(
             exact.current ? undefined : checkedFile(checkOf(props)),
           )
         : undefined
-    if (
+    const opens =
       kept?.fileId &&
       !blocked.current.has(kept.fileId) &&
       mayStart(props, detailOf(kept) ?? kept, kept.originalAudio) &&
-      answersQuality(kept) &&
-      !leavesKept(kept)
-    )
-      return replay(kept, version, { ...recovery, lacking: undefined })
+      answersQuality(kept)
+        ? kept
+        : undefined
+    const replayKept = (link: KeptSource) =>
+      replay(link, version, { ...recovery, aside: undefined })
+    if (opens && !leavesKept(opens)) return replayKept(opens)
     setPending(true)
     setAgain(false)
     setFailure(undefined)
@@ -3902,7 +3900,7 @@ function useSource(
               if (candidate.fileId)
                 mismatches.current.add(requestedAudio + ':' + candidate.fileId)
               const tracks = nativeTracks(video, candidate)
-              if (tracks) keepLacking(candidate, tracks, [requestedAudio])
+              if (tracks) keepAside(candidate, tracks, [requestedAudio])
             },
             pick?.kind === 'quality' ? heightOf(candidate) : undefined,
           )
@@ -4023,11 +4021,11 @@ function useSource(
           ...inLanguage,
           trace: trace.begin('retry'),
         })
-        const lacking = lackingOf(browserStorage(), wanted)
+        const aside = setAsideFor(browserStorage(), wanted)
         const unseen = fresh.sourceDetails?.some(
           (d) =>
             d.fileId &&
-            !lacking.has(d.fileId) &&
+            !aside.has(d.fileId) &&
             !failedFiles.current.has(d.fileId) &&
             !blocked.current.has(d.fileId) &&
             speaks(d.audio, wanted),
@@ -4050,7 +4048,7 @@ function useSource(
       (listed.current.sourceDetails ?? []).some(
         (d) =>
           d.fileId &&
-          !lackingOf(browserStorage(), wanted).has(d.fileId) &&
+          !setAsideFor(browserStorage(), wanted).has(d.fileId) &&
           !blocked.current.has(d.fileId) &&
           (d.resolution ?? 0) <= cap &&
           speaks(d.audio, wanted),
@@ -4101,7 +4099,7 @@ function useSource(
       }
       function offer() {
         if (!source || !requestedAudio) return
-        const seen = new Set(lackingOf(browserStorage(), requestedAudio))
+        const seen = new Set(setAsideFor(browserStorage(), requestedAudio))
         const files = details.filter((d) => {
           const id = d.fileId
           if (
@@ -4204,7 +4202,7 @@ function useSource(
           offer()
         })
       /** A file the automatic recovery may prepare: any language. */
-      const left = new Set(automatic ? lackingFiles() : [])
+      const left = new Set(automatic ? asideFiles() : [])
       function automaticAlternative(d: SourceDetail) {
         return (
           eligibleChallenger(d, cap) &&
@@ -4220,7 +4218,7 @@ function useSource(
       const lacksPick = ({ fileId }: SourceDetail) =>
         requestedAudio !== undefined &&
         fileId !== undefined &&
-        lackingOf(browserStorage(), requestedAudio).has(fileId)
+        setAsideFor(browserStorage(), requestedAudio).has(fileId)
       function alternatives() {
         const files = details.filter(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
@@ -4304,7 +4302,7 @@ function useSource(
       function confirmPick(candidate: Source, next: number, fileId?: string) {
         if (matchesPick({ next, fileId }, candidate)) return
         tell('source_changed', {}, next)
-        throw new NoSource()
+        throw endedIn('left_list')
       }
       /** A file that failed while it prepared beside another. */
       function failedBeside(d: SourceDetail, error: unknown) {
@@ -4447,13 +4445,13 @@ function useSource(
         }
         if ((found.fileId ?? found.url) === (playing.fileId ?? playing.url)) {
           drop()
-          if (asked && asked !== heightOf(playing)) throw new NoSource()
+          if (asked && asked !== heightOf(playing)) throw endedIn('same_file')
           relist(playing, playing.sourceDetails ?? [], found, playing.fileId)
           return undefined
         }
         if (!takesOver(asked, heightOf(found), heightOf(playing))) {
           drop()
-          throw new NoSource()
+          throw endedIn('not_better')
         }
         try {
           await preview(found)
@@ -4521,6 +4519,14 @@ function useSource(
       window.clearTimeout(limit)
       if (version !== revision.current) return
       setRecovering('')
+      // No other file came: the link left for one still may play, as before
+      // (#4891). A link that fails is forgotten, so it is tried once.
+      if (opens && !refuses(error)) {
+        leaveOut()
+        takeBack()
+        setPending(false)
+        return replayKept(opens)
+      }
       if (
         (mediaFailed || failure?.mediaFailed) &&
         source &&
@@ -4565,6 +4571,9 @@ function useSource(
               refused: !tried.current && !error.tried,
             })
         }
+        if (pick && error instanceof NoSource)
+          failed.ending =
+            error.ending ?? (requestedAudio ? 'no_language' : 'nothing_found')
         if (pick) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
           keepsFilm('failed')
@@ -4695,7 +4704,10 @@ function useSource(
   function stalledVideo(video: HTMLVideoElement) {
     if (!source || pending || failure) return
     remember()
-    if (source.manual || (source.remaining === 0 && tried.current > 0)) {
+    const over = !source.manual && source.remaining === 0
+    // The files left for last are still to be tried (#4891).
+    const comeBack = over && asideFiles().some((id) => id !== source.fileId)
+    if (source.manual || (over && tried.current > 0 && !comeBack)) {
       mediaFailure('stalled')
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
@@ -4712,7 +4724,7 @@ function useSource(
       setRecovering('Sem progresso. Tentando a mesma fonte novamente.')
       video.dispatchEvent(new Event(STREAM_CHANGES))
       video.load()
-    } else if (attempt === 1 && source.remaining !== 0) {
+    } else if (comeBack || (attempt === 1 && !over)) {
       setRecovering('Tentando outra fonte compatível.')
       void play(source.next, true, 'stalled')
     } else {
@@ -4785,7 +4797,7 @@ function useSource(
     askedFirst: asking.asked,
     another,
     /** How to ask the converter again for what it did not give (#3391). */
-    converterFailed: (gives: () => Promise<boolean>) => {
+    converterFailed: (gives: ConversionProbe) => {
       givesAgain.current = gives
     },
     /** Records that the server video proxy refused or could not read `file` (#4050). */
@@ -5118,6 +5130,12 @@ function capOf(quality: number) {
   return Math.min(device, quality || device)
 }
 
+/** What a report says beside the play as it is. */
+type SaidOfFailure = Pick<
+  PlayFailure,
+  'status' | 'ending' | 'audio' | 'subtitle' | 'took'
+>
+
 type RecoveryOptions = {
   remaining?: number
   signal: AbortSignal
@@ -5135,7 +5153,7 @@ type RecoveryOptions = {
   exact?: ExactQuality
   listed: (found: Listing) => void
   /** The title's files a play by itself leaves for last. */
-  lacking?: () => string[]
+  aside?: () => string[]
   trace: ResolverAttempt
 }
 
@@ -5277,6 +5295,7 @@ function conversion(
   props: FilmPlayerProps,
   download: string,
   { next, audio, sourceDetails, debridRef }: KeptSource,
+  failures: ConversionFailures,
   note: Note,
 ): Conversion {
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
@@ -5284,11 +5303,14 @@ function conversion(
   const left = new AbortController()
   const { signal } = left
   const about = () => {
+    if (signal.aborted || !failures.mayAsk(download))
+      return Promise.resolve(undefined)
     const began = performance.now()
     const answered = (reason: string, status?: number) => {
       if (signal.aborted) return
       note({
         step: 'conversion',
+        origin: 'metadata',
         reason,
         status,
         duration: Math.round(performance.now() - began),
@@ -5309,7 +5331,9 @@ function conversion(
         return { ...file, download, quality: convertedQuality(resolution) }
       })
       .catch(({ cause }: Error) => {
-        answered('unavailable', typeof cause === 'number' ? cause : undefined)
+        const status = typeof cause === 'number' ? cause : undefined
+        if (!signal.aborted) failures.missing(download, status)
+        answered('unavailable', status)
         asked = undefined
         return undefined
       })
@@ -5317,6 +5341,17 @@ function conversion(
   }
   return {
     download,
+    failures,
+    trouble: (reason, { answer, stage, status }) => {
+      if (!signal.aborted)
+        note({
+          step: 'conversion',
+          format: 'server',
+          reason: reason + '/' + stage,
+          origin: 'converter/' + answer,
+          status,
+        })
+    },
     oneLanguage: audio?.length === 1,
     about,
     ask: async () => {
@@ -5333,6 +5368,7 @@ function conversion(
  * only torrents and this computer has an engine, a torrent in it. */
 function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const engine = useEngineService(reached)
+  const conversions = useRef(conversionAttempt())
   const [speed] = useState(() =>
     torrentSpeeds((status) =>
       note({ step: 'engine_speed', reason: 'refused', status }),
@@ -5387,7 +5423,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       preparingOnly,
       exclude,
       skipped,
-      lacking,
+      aside,
     }: RecoveryOptions,
   ) {
     signal.throwIfAborted()
@@ -5472,7 +5508,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       (failedFiles.includes(value.fileId) || blocked.has(value.fileId))
     )
       throw new NoSource()
-    if (!manual && value.fileId && lacking?.().includes(value.fileId))
+    if (!manual && value.fileId && aside?.().includes(value.fileId))
       throw new LacksLanguage()
     return value
   }
@@ -5543,7 +5579,15 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       rememberUnreadLinks(browserStorage(), props.household)
     return {
       ...link,
-      converted: download ? conversion(props, download, link, note) : undefined,
+      converted: download
+        ? conversion(
+            props,
+            download,
+            link,
+            conversions.current(link.debridRef),
+            note,
+          )
+        : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),
     }
   }
@@ -5584,7 +5628,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         recovery,
       )
       const { torrent, beside = [], ...found } = chosen
-      const left = recovery.lacking?.() ?? []
+      const left = recovery.aside?.() ?? []
       const others = beside.filter(({ fileId = '' }) => !left.includes(fileId))
       if (torrent)
         return inBrowser(
@@ -5812,7 +5856,15 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     return {
       ...kept,
       sources: [kept.next],
-      converted: download ? conversion(props, download, kept, note) : undefined,
+      converted: download
+        ? conversion(
+            props,
+            download,
+            kept,
+            conversions.current(kept.debridRef),
+            note,
+          )
+        : undefined,
     }
   }
   /** What the server says of the title while it plays from the kept link:
@@ -5873,6 +5925,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       !remux &&
       !torrentOnly.current &&
       !readsEveryLink(browserStorage(), props.household),
+    newAttempt: () => {
+      conversions.current = conversionAttempt()
+    },
     linked,
     resolve,
     refresh,
@@ -6505,7 +6560,7 @@ export function usePlayer(
         },
         besideOver: () => waits.current.besideOver(file),
         another: (own?: string) => waits.current.another(file, own, languages),
-        unconverted: (gives: () => Promise<boolean>) =>
+        unconverted: (gives: ConversionProbe) =>
           waits.current.converterFailed(gives),
         note: (step: Omit<FailureStep, 'ago'>) => {
           if (

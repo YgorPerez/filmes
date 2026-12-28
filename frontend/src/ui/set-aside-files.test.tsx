@@ -65,6 +65,9 @@ function answer(body: Body) {
   })
 }
 
+// happy-dom leaves the element's constants out.
+Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
+
 beforeEach(() => {
   localStorage.clear()
   asked = []
@@ -243,6 +246,68 @@ it('brings it back when the others fail in the same play', async () => {
   expect(again.player().failure).toBeUndefined()
 })
 
+it('brings it back when the last of the others stops for good, once', async () => {
+  files = files.slice(0, 2)
+  await found(['en'])
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  const again = await open(german())
+  /** The video stands still for longer than the player waits. */
+  const stalls = async () => {
+    const video = document.createElement('video')
+    video.load = () => {}
+    Object.defineProperties(video, {
+      readyState: { value: 2 },
+      duration: { value: 6000 },
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+    })
+    let detach: (() => void) | undefined
+    await act(async () => {
+      detach = again.player().attach(video)
+    })
+    await act(async () => void vi.advanceTimersByTime(16_000))
+    await act(async () => detach?.())
+  }
+  expect(again.file()).toBe(GERMAN)
+  await stalls()
+  expect(again.file()).toBe(GERMAN)
+  await stalls()
+  expect(again.file()).toBe(MISLABELED)
+  expect(again.player().failure).toBeUndefined()
+  // No other is left now: the play ends.
+  const before = asked.length
+  await stalls()
+  await stalls()
+  expect(again.player().failure).toBeDefined()
+  expect(asked).toHaveLength(before)
+})
+
+it.each([
+  { what: 'the network', fails: () => Promise.reject(new TypeError('off')) },
+  {
+    what: 'the gateway',
+    fails: () => Promise.resolve(new Response('<html>', { status: 502 })),
+  },
+])(
+  'plays its kept link when $what gives no other file, and shows no error',
+  async ({ fails }) => {
+    await found(['en'])
+    const site = fetch
+    let searches = 0
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('resolver')) return site(url, init)
+      searches++
+      return fails()
+    })
+    const again = await open(german())
+    expect(searches).toBeGreaterThan(0)
+    expect(again.file()).toBe(MISLABELED)
+    expect(again.player().failure).toBeUndefined()
+    expect(again.player().pending).toBe(false)
+    await again.leave()
+  },
+)
+
 it('starts at once from its kept link when no other can have the language', async () => {
   files = [files[0]!, files[2]!]
   await found(['en'], german({ film: 'tt9000780' }))
@@ -318,5 +383,5 @@ it.each([
 
 it('keeps only ids and languages', async () => {
   await found(['en'])
-  expect(localStorage.getItem('finder:lacking')).toBe(MISLABELED + ' de')
+  expect(localStorage.getItem('finder:set-aside')).toBe(MISLABELED + ' de')
 })

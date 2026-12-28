@@ -29,7 +29,7 @@ class FinderStore internal constructor(
     private val forgetVolumes = { TitleVolume.forget(context) }
     /** The quality she picked for each title (#3653). */
     internal val qualities = KeptQualities(context)
-    internal val lacking = LackingFiles(context)
+    internal val setAside = SetAsideFiles(context)
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
      * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
@@ -327,7 +327,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
             qualities.forget()
-            lacking.forget()
+            setAside.forget()
             forgetWholeTvs()
             preferences.write(DeviceRecord.GRANT, null)
             stopRevoked()
@@ -355,7 +355,7 @@ class FinderStore internal constructor(
         stopRevoked()
         forgetVolumes()
         qualities.forget()
-        lacking.forget()
+        setAside.forget()
         downloads.clear()
     }
 

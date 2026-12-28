@@ -457,6 +457,13 @@ test('a slow screen’s report says where its time went', async () => {
   expect(out).not.toContain('server=')
 })
 
+test('a pick with no source says which ending it had', async () => {
+  const p = await pc(useFixture())
+  const { id } = await p.keep({ code: 'no_source', ending: 'not_better' })
+  const { out } = await p.text('summary', String(id))
+  expect(out).toContain('- End of the pick: `not_better`')
+})
+
 test('a failure’s state changes; fixed names the version', async () => {
   const p = await pc(useFixture())
   const { failure } = await p.keep()

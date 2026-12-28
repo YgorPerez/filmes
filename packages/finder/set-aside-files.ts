@@ -1,9 +1,9 @@
 // The files whose tracks, read in this browser, lack a language a play asked
-// for (#4891), as `LackingFiles.kt` keeps them in the app (#4865): the next
+// for (#4891), as `SetAsideFiles.kt` keeps them in the app (#4865): the next
 // plays that ask for it leave them for last. The browser keeps only the file's
 // id and the language, and signing out deletes them.
 
-import { LACKING_KEY as KEY } from './forget-links.ts'
+import { SET_ASIDE_KEY as KEY } from './forget-links.ts'
 import { languageBase, namesLanguage } from './language-lists.ts'
 import type { SourceDetail } from './source-details.ts'
 
@@ -28,7 +28,7 @@ function entries(storage: BrowserStorage | undefined) {
   }
 }
 
-export function addLacking(
+export function setAside(
   storage: BrowserStorage | undefined,
   file: string,
   languages: readonly string[],
@@ -46,7 +46,7 @@ export function addLacking(
 }
 
 /** The files known to lack `language`. */
-export function lackingOf(
+export function setAsideFor(
   storage: BrowserStorage | undefined,
   language: string,
 ): ReadonlySet<string> {

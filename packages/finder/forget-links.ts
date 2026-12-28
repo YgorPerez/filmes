@@ -2,8 +2,8 @@
 // loads this, and only the player the rest.
 
 export const LINKS_KEY = 'finder:links'
-/** The files of `lacking-files.ts`. */
-export const LACKING_KEY = 'finder:lacking'
+/** The files of `set-aside-files.ts`. */
+export const SET_ASIDE_KEY = 'finder:set-aside'
 
 export function forgetLinks(storage: Pick<Storage, 'removeItem'> | undefined) {
   try {
@@ -18,7 +18,7 @@ export function forgetLinks(storage: Pick<Storage, 'removeItem'> | undefined) {
 export function forgetFiles(storage: Pick<Storage, 'removeItem'> | undefined) {
   forgetLinks(storage)
   try {
-    storage?.removeItem(LACKING_KEY)
+    storage?.removeItem(SET_ASIDE_KEY)
   } catch {
     /* A browser that refuses its storage kept none. */
   }

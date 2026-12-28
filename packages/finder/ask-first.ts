@@ -4,7 +4,7 @@
 // Motor or the Extension, which read any track of a file.
 
 import { useEffect, useRef, useState } from 'react'
-import { converterBack } from './converted-file.ts'
+import { converterBack, type ConversionProbe } from './converted-file.ts'
 import { inSentence } from './playback-recovery.ts'
 
 /** The film goes on in another language, or everything is tried again. */
@@ -64,7 +64,7 @@ export function useAskFirst() {
     /** From here the wait is hers. */
     waits: () => void
     /** Asks the converter for the same film again, once it gave nothing. */
-    gives: () => (() => Promise<boolean>) | undefined
+    gives: () => ConversionProbe | undefined
   }): Promise<LanguageChoice | undefined> {
     leave()
     const mine = new AbortController()
@@ -77,9 +77,11 @@ export function useAskFirst() {
     const choice = await new Promise<LanguageChoice>((choose) => {
       setAsked({ language, picked, waiting: again !== undefined, choose })
       if (again)
-        void converterBack(again, () => !signal.aborted).then(
-          (back) => back && choose('again'),
-        )
+        void converterBack(again, () => !signal.aborted).then((back) => {
+          if (signal.aborted) return
+          if (back) choose('again')
+          else setAsked({ language, picked, waiting: false, choose })
+        })
     })
     if (signal.aborted) return undefined
     leave()
