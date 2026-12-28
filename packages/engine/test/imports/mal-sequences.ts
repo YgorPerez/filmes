@@ -39,7 +39,8 @@ const PARTS = [
   { there: SHOW, show: NARUTO, id: naruto },
   { there: THIRD[1], show: 'tt2560140', id: (n: number) => titan(3, 12 + n) },
 ] as const
-const SIX = [1, 2, 3, 4, 5, 6]
+const EIGHT = [1, 2, 3, 4, 5, 6, 7, 8]
+const SIX = EIGHT.slice(0, 6)
 
 /** Plays the sequence of `seed`. Throws what of hers was lost or changed. */
 export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
@@ -190,11 +191,17 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
 
   const steps: Record<string, () => unknown> = {
     'marks episodes': () => {
-      const { show, id } = one(PARTS)
-      const from = one([1, 1, 2, 4])
+      const { there, show, id } = one(PARTS)
+      const next = Math.min(7, (site.list.get(there)?.progress ?? 0) + 1)
+      const from = one([1, 2, 4, next, next])
       return s.mark(show, [id(from), id(from + 1)], '2026-10-30')
     },
     'unmarks an episode': () => s.unmark(one(PARTS).id(one(SIX))),
+    'unmarks the last ones': () => {
+      const { id } = one(PARTS)
+      const from = one([1, 2, 3, 4])
+      return s.unmark(...EIGHT.slice(from - 1).map(id))
+    },
     'sees the film': () => s.see(SPIRITED),
     'rates the film': () => {
       rated.add(FILM)
@@ -233,6 +240,13 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       rated.add(SHOW)
       simkl.does(person, change)
     },
+    'Simkl: pauses': () =>
+      simkl.does(person, {
+        change: 'state',
+        title: simklTitle(SHOW),
+        state: 'paused',
+        at: now(),
+      }),
     'Simkl: leaves': async () => {
       await settle()
       simkl.disconnect(person)
@@ -321,9 +335,25 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       await settle()
       const { undo } = await summary()
       if (!undo) return
-      if (random() < 0.4) site.troubles.push(one(['lost', 'offline'] as const))
+      // It takes no write for a while, and the undo is asked for right then.
+      if (random() < 0.3) {
+        await steps['marks episodes']!()
+        for (const id of [SHOW, THIRD[1], FILM]) site.unknown.add(id)
+        await s.sync()
+        site.unknown.clear()
+      }
+      // A file comes while nothing of the undo got there: it is from before.
+      const isCut =
+        random() < 0.4 && [...site.list.keys()].every((id) => hers.has(id))
+      if (isCut) site.troubles.push('offline', 'offline', 'offline')
+      else if (random() < 0.4)
+        site.troubles.push(one(['lost', 'offline'] as const))
       await s.undo()
       site.troubles.length = 0
+      if (isCut) {
+        last = new Map(site.list)
+        await bring()
+      }
       await s.sync()
       if ((await summary()).undo?.running) fail('undo does not end')
       for (const id of new Set([...hers.keys(), ...site.list.keys()])) {
@@ -337,15 +367,20 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       said.clear()
       s.sent()
       await s.sync()
-      if (site.sent.length > 0) fail('sent after an undo', s.sent())
+      // A file from before may have brought back episodes she took out here.
+      if (!isCut && site.sent.length > 0) fail('sent after an undo', s.sent())
     },
   }
   await inFile(() => {
     if (random() < 0.6) onMal(SHOW, { progress: one([0, 2, 5]), score: 9 })
     if (random() < 0.4) onMal(THIRD[1], { progress: 3, status: 'on_hold' })
   })
+  // Some of the steps in each sequence: the same few meet more often.
+  const names = Object.keys(steps).filter(
+    (name) => name === 'answers' || random() < 0.35,
+  )
   for (let i = 0; i < 18; i++) {
-    const name = one(Object.keys(steps))
+    const name = one(names)
     done.push(name)
     await steps[name]!()
     vi.setSystemTime(Date.now() + one([2, 2, 5, 30]) * HOUR)
