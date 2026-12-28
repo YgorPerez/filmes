@@ -133,7 +133,9 @@ async function order(post: Post, observed?: object, more: object = {}) {
   const { sourceDetails } = (await answer.json()) as {
     sourceDetails: { fileId: string }[]
   }
-  const letters = new Map([...'abcdef'].map((one) => [idOf(one), one]))
+  const letters = new Map(
+    Array.from('abcdef', (one) => [idOf(one), one] as const),
+  )
   return sourceDetails.map(({ fileId }) => letters.get(fileId)).join('')
 }
 
@@ -319,7 +321,7 @@ function site(post: Post) {
   const asked: Record<string, unknown>[] = []
   return {
     asked,
-    async answer(action: string, body: Record<string, unknown>) {
+    answer: async (action: string, body: Record<string, unknown>) => {
       if (action === 'receber') return { status: 200, body: household }
       if (action === 'posicao')
         return { status: 200, body: { position: 60_000, revisions: [1] } }
