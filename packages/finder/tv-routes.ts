@@ -120,6 +120,19 @@ export const ROUTES: Record<string, Step[]> = {
     { kind: 'redirect', keys: ['select', 'left', 'down', 'select'], ...page },
     { kind: 'back', key: 'back', ...page },
   ],
+  // Changes her mind while a page opens: Explorar, then Para ver. Back returns
+  // to Explorar. Never from Início: when its page is late, the last OK lands
+  // on Continuar assistindo and plays it.
+  'menu-redirect': [
+    ...toHome,
+    ...Array.from({ length: 3 }, (): Step[] => [
+      { setup: ['left', 'down'], pause: 1500 },
+      { kind: 'redirect', keys: ['select', 'left', 'down', 'select'], ...page },
+      { kind: 'back', key: 'back', ...page },
+      { setup: ['left', 'up'], pause: 1500 },
+      { setup: ['select'], pause: 5000 },
+    ]).flat(),
+  ],
   'search-empty': [
     ...toPage(4),
     // Q X Z: no title. Then Limpar.
@@ -168,6 +181,27 @@ export const ROUTES: Record<string, Step[]> = {
       window: 5000,
     })),
   ],
+  // A A A A, Apagar four times, Limpar, then three visits to a result.
+  'search-results': [
+    ...toPage(4),
+    { setup: ['select', 'select', 'select', 'select'], pause: 900 },
+    { setup: ['down', 'down', 'down', 'down', 'down', 'down', 'right'] },
+    ...Array.from({ length: 4 }, () => ({ ...type, kind: 'erase' })),
+    { setup: ['select', 'left', 'up', 'select'], pause: 1500 },
+    { setup: ['down', 'right', 'right'] },
+    { ...type, kind: 'clear' },
+    ...Array.from({ length: 3 }, (): Step[] => [
+      {
+        kind: 'to-results',
+        key: 'right',
+        response: 'results',
+        ready: 'results',
+      },
+      { kind: 'open-title', key: 'select', ...page },
+      { kind: 'back', key: 'back', ...page },
+      { setup: ['left'] },
+    ]).flat(),
+  ],
   // OK over the stars would change a rating: each route goes past them to the
   // open section, whose right arrow comes back to the tabs, before any OK.
   'title-film': [
@@ -180,10 +214,28 @@ export const ROUTES: Record<string, Step[]> = {
     ...taps('button-move', 'down', 3),
     { kind: 'button-move', key: 'right' },
     ...['right', 'right', 'left', 'left'].flatMap((key): Step[] => [
-      { kind: 'tab-focus', key: key as KeyName, window: 2500 },
-      { kind: 'tab-open', key: 'select', window: 3500 },
+      {
+        kind: 'tab-focus',
+        key: key as KeyName,
+        window: 2500,
+        response: 'tabs',
+        ready: 'tabs',
+      },
+      {
+        kind: 'tab-open',
+        key: 'select',
+        window: 3500,
+        response: 'tabs',
+        ready: 'section',
+      },
     ]),
-    { kind: 'tab-reversal', keys: ['right', 'right', 'left'], window: 2500 },
+    {
+      kind: 'tab-reversal',
+      keys: ['right', 'right', 'left'],
+      window: 2500,
+      response: 'tabs',
+      ready: 'tabs',
+    },
     { kind: 'back', key: 'back', ...page },
   ],
   'title-series': [

@@ -180,14 +180,23 @@ export const BOXES: Record<string, Box[]> = {
   query: [{ x: 56, y: 14, w: 156, h: 26 }],
   letters: [{ x: 56, y: 44, w: 156, h: 200 }],
   results: [{ x: 218, y: 14, w: 262, h: 256 }],
+  /** A film's page, scrolled to its tabs: under where a trailer may play. */
+  tabs: [{ x: 56, y: 96, w: 150, h: 28 }],
+  section: [{ x: 56, y: 96, w: 424, h: 174 }],
 }
+
+/** Squares small enough that one thin letter is not lost in them. */
+const FINE_TILE = 8
+const TILE = 16
+const FINE = new Set(['query', 'tabs'])
 
 /** How far apart two frames are over a named region: its tiles' largest
  * mean difference. */
 export function regionDistance(a: Uint8Array, b: Uint8Array, region: string) {
   const boxes = BOXES[region]
   if (!boxes) throw new Error(`no region ${region}`)
-  return Math.max(...boxes.map((box) => tileDistance(a, b, FRAME, 16, box)))
+  const tile = FINE.has(region) ? FINE_TILE : TILE
+  return Math.max(...boxes.map((box) => tileDistance(a, b, FRAME, tile, box)))
 }
 
 /** One step of a route: keys or a shell command the trials do not measure,

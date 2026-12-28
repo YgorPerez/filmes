@@ -4,6 +4,7 @@ import {
   frameBudget,
   judgeScreen,
   readFrameStats,
+  regionDistance,
   screenPlan,
   tileDistance,
   type ScreenLook,
@@ -81,6 +82,32 @@ void test('a burst that passes its last item on the way is answered only when it
   assert.equal(trial.verdict, 'answered')
   assert.deepEqual(trial.firstChange, { presented: 1098, composed: 1100 })
   assert.deepEqual(trial.response, { presented: 1398, composed: 1400 })
+})
+
+// 480 x 270 gray frames; a mark is a bright block on a dark page.
+const page = (...marks: [x: number, y: number, w: number, h: number][]) => {
+  const bytes = new Uint8Array(480 * 270).fill(20)
+  for (const [x, y, w, h] of marks)
+    for (let row = y; row < y + h; row++)
+      bytes.fill(200, row * 480 + x, row * 480 + x + w)
+  return bytes
+}
+
+void test('a typed I, one faint pixel wide in the query, is a change', () => {
+  // Scaled down to this frame, the letter's stroke is blended with the page.
+  const typed = page()
+  for (let row = 24; row < 30; row++) typed[row * 480 + 100] = 80
+  assert.ok(regionDistance(page(), typed, 'query') > 3)
+})
+
+void test('a trailer over the tabs does not move them; the ring and the section do', () => {
+  const still = page()
+  const trailer = page([300, 14, 170, 70])
+  assert.equal(regionDistance(still, trailer, 'tabs'), 0)
+  assert.equal(regionDistance(still, trailer, 'section'), 0)
+  // The ring's top edge on Elenco, and a line of the open section.
+  assert.ok(regionDistance(still, page([98, 97, 36, 1]), 'tabs') > 3)
+  assert.ok(regionDistance(still, page([72, 150, 60, 4]), 'section') > 3)
 })
 
 void test('a small ring that moves is a large difference in its tile, not lost in the whole frame', () => {
