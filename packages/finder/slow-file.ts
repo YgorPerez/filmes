@@ -57,6 +57,35 @@ export function nextDown(
   return below.length ? Math.max(...below) : undefined
 }
 
+/** The first of `files` to try in the place of one of `height`: another of
+ * that quality, or of the next one down when it is to be `below`. */
+export const fileToTry = (
+  files: readonly SourceDetail[],
+  height: number | undefined,
+  voice: string | undefined,
+  below: boolean,
+) => ofQuality(files, below ? nextDown(files, height, voice) : height, voice)[0]
+
+type Listed = readonly Pick<SourceDetail, 'fileId'>[]
+
+/** A `file` as slow as the film whose place none of the `listed` ones could
+ * take: it stays while the list brings no other. */
+export class KeptFile {
+  private readonly file: string
+  private readonly known: ReadonlySet<string | undefined>
+
+  constructor(file: string, listed: Listed) {
+    this.file = file
+    this.known = new Set(listed.map(({ fileId }) => fileId))
+  }
+
+  stays(file: string, listed: Listed) {
+    return (
+      file === this.file && listed.every(({ fileId }) => this.known.has(fileId))
+    )
+  }
+}
+
 /** How fast a film arrives, by where what is held of it ends: ms of film a
  * ms. */
 class FilmPace {

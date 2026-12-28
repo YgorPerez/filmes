@@ -86,13 +86,6 @@ internal class FileTrial(
     /** It got ready at least once: the file opens, wherever the film is. */
     private var opened = false
     private val follow = Runnable { join() }
-    private val timed = object : Runnable {
-        override fun run() {
-            slow?.look(player)
-            if (slow?.keeps == false && film() != null) end(Result.failure(SlowTrial.TooSlow()))
-            else main.postDelayed(this, SlowTrial.LOOK_MS)
-        }
-    }
 
     init {
         player.addListener(object : Player.Listener {
@@ -120,7 +113,7 @@ internal class FileTrial(
         TitlePlayback(null).apply { restore(aim.toInt(), false) }.open(player, url)
         player.prepare()
         main.postDelayed(late, limitMs)
-        if (slow != null) main.postDelayed(timed, SlowTrial.LOOK_MS)
+        slow?.start(player, film) { end(Result.failure(SlowTrial.TooSlow())) }
     }
 
     override fun hurry(): Boolean {
@@ -154,7 +147,7 @@ internal class FileTrial(
     private fun join(first: Boolean = false) {
         if (over || !waiting) return
         val place = film() ?: return finish(null)
-        if (slow != null && slow.keeps != true) {
+        if (slow?.mayEnter(place) == false) {
             main.postDelayed(follow, LOOK_MS)
             return
         }
@@ -173,7 +166,7 @@ internal class FileTrial(
         }
     }
 
-    private fun finish(at: Long?) = end(if (slow != null && slow.keeps != true && film() != null) Result.failure(SlowTrial.TooSlow())
+    private fun finish(at: Long?) = end(if (slow?.mayEnter(film()) == false) Result.failure(SlowTrial.TooSlow())
         else Result.success(Ready(player.currentTracks, at)))
 
     private fun end(result: Result<Ready>) {
@@ -181,7 +174,7 @@ internal class FileTrial(
         over = true
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
-        main.removeCallbacks(timed)
+        slow?.stop()
         // Not from inside its own callback. Released first: what it was writing is kept for the next player.
         main.post {
             player.release()
@@ -196,7 +189,7 @@ internal class FileTrial(
         cancelled = true
         main.removeCallbacks(late)
         main.removeCallbacks(follow)
-        main.removeCallbacks(timed)
+        slow?.stop()
         if (!over) player.release()
         over = true
     }

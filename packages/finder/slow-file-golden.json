@@ -256,5 +256,40 @@
       "down": null,
       "lower": []
     }
+  ],
+  "aboutKept": "A file as slow as the film whose place none could take is not looked at again while the list is the same. file is the one that stayed, before what the list had then, playing the file on now and now what the list has: stays is whether it is still left alone. The files left for being slow stay out either way.",
+  "kept": [
+    {
+      "name": "the list is the same",
+      "file": "a",
+      "before": ["a", "b"],
+      "playing": "a",
+      "now": ["b", "a"],
+      "stays": true
+    },
+    {
+      "name": "an addon that was late brought another file",
+      "file": "a",
+      "before": ["a", "b"],
+      "playing": "a",
+      "now": ["a", "c", "b"],
+      "stays": false
+    },
+    {
+      "name": "the list only lost files",
+      "file": "a",
+      "before": ["a", "b", "c"],
+      "playing": "a",
+      "now": ["a", "c"],
+      "stays": true
+    },
+    {
+      "name": "another file plays",
+      "file": "a",
+      "before": ["a", "b"],
+      "playing": "b",
+      "now": ["a", "b"],
+      "stays": false
+    }
   ]
 }

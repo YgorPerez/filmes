@@ -1,5 +1,7 @@
 package cloud.temestudo.finder
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.Player
 import org.json.JSONObject
@@ -33,6 +35,13 @@ internal fun ofQuality(files: List<JSONObject>, height: Int?, voice: String?) =
 /** The next quality down from [height] that [files] have in her language; one of unknown quality is none. */
 internal fun nextDown(files: List<JSONObject>, height: Int?, voice: String?): Int? =
     files.filter { speaks(it, voice) }.map { it.optInt("resolution") }.filter { height != null && it in 1 until height }.maxOrNull()
+
+/** A [file] as slow as the film whose place none of the [listed] ones could take: it stays while the list brings no other. */
+internal class KeptFile(private val file: String, listed: Collection<String>) {
+    private val known = listed.toSet()
+
+    fun stays(file: String, listed: () -> Collection<String>) = file == this.file && known.containsAll(listed())
+}
 
 /** How fast a film arrives, by where what is held of it ends: seconds of film a second. */
 private class FilmPace(private val windowMs: Long) {
@@ -154,6 +163,28 @@ internal class SlowTrial(private val first: FilmFirst, private val speed: () -> 
     fun look(player: Player) = look(player.totalBufferedDuration, full = !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
 
     fun look(held: Long, full: Boolean) = pace.look(SystemClock.elapsedRealtime(), held, speed(), waits, full)
+
+    private val main = Handler(Looper.getMainLooper())
+    private var looks: Runnable? = null
+
+    /** Looks at [player] until [stop], and tells once that it would not keep up. With no [film] left, any that opens will do. */
+    fun start(player: Player, film: () -> FilmPlace?, tooSlow: () -> Unit) {
+        stop()
+        looks = object : Runnable {
+            override fun run() {
+                look(player)
+                if (keeps == false && film() != null) tooSlow() else main.postDelayed(this, LOOK_MS)
+            }
+        }.also { main.postDelayed(it, LOOK_MS) }
+    }
+
+    fun stop() {
+        looks?.let(main::removeCallbacks)
+        looks = null
+    }
+
+    /** Whether it may take the place of the film, or of one that is gone. */
+    fun mayEnter(film: FilmPlace?) = keeps == true || film == null
 
     companion object {
         const val LOOK_MS = 250L

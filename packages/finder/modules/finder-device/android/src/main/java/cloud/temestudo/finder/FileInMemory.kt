@@ -281,13 +281,13 @@ internal class FileInMemory(
     private fun read() {
         val period = period ?: return
         if (from < 0) return
-        val held = period.end() - maxOf(from, at)
+        val held = period.end() - maxOf(from, filmAt)
         if (full || held >= HELD_US || slow?.waits == true && held >= SlowTrial.LEAST_US) return
         period.continueLoading(LoadingInfo.Builder().setPlaybackPositionUs(from).build())
     }
 
     /** Where the film was last. */
-    private var at = 0L
+    private var filmAt = 0L
 
     /** The film is at [place]: is what is held enough to go on from there? */
     private fun follow(place: FilmPlace) {
@@ -300,7 +300,8 @@ internal class FileInMemory(
         }
         val period = period ?: return
         if (from < 0) return
-        at = place.at * 1000
+        val at = place.at * 1000
+        filmAt = at
         read()
         val end = period.end()
         held = Held(from, end, full)
@@ -327,8 +328,8 @@ internal class FileInMemory(
 
     /** Whether the film should first get to a whole picture that is near, for the decoder has much to take before its place. */
     private fun waits(last: Long, place: FilmPlace): Boolean {
-        val before = at - last
-        val next = whole(at, SeekParameters.NEXT_SYNC) - at
+        val before = filmAt - last
+        val next = whole(filmAt, SeekParameters.NEXT_SYNC) - filmAt
         return before > SHORT_US && next > 0 && (if (before > mostBefore) FAR_US else NEAR_US) * place.speed > next
     }
 
@@ -356,7 +357,7 @@ internal class FileInMemory(
     }
 
     /** With no film left, any that opens will do. */
-    private val keepsUp get() = slow == null || slow.keeps == true || film() == null
+    private val keepsUp get() = slow?.mayEnter(film()) != false
 
     /** [memory] goes on in the film's player, or with none the file opens again where the film is. */
     private fun finish(memory: FileInMemory?) {

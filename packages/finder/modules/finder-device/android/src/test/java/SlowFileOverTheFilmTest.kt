@@ -52,6 +52,8 @@ class PacedPlayer {
         var stood = 0L
         /** While another file reads too, the first film gets this much of its pace. */
         var shared = 1.0
+        /** Whether something else than a player reads, too. */
+        var others = { false }
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -61,6 +63,7 @@ class PacedPlayer {
             players.clear()
             stood = 0
             shared = 1.0
+            others = { false }
         }
     }
     @RealObject lateinit var real: ExoPlayer
@@ -110,7 +113,7 @@ class PacedPlayer {
         }
         val ms = now - last
         last = now
-        val rate = (rates[url] ?: 0.0) * if (this === players.first() && players.any { it !== this && it.loads }) shared else 1.0
+        val rate = (rates[url] ?: 0.0) * if (this === players.first() && (others() || players.any { it !== this && it.loads })) shared else 1.0
         loads = !full && at + held < ends && url in rates && reads()
         val came = if (loads) minOf(rate * ms, ends - at - held) else 0.0
         val moved = if (state == Player.STATE_READY && plays && real.playWhenReady) minOf(ms.toDouble(), held + came) else 0.0
@@ -164,7 +167,7 @@ class PacedPlayer {
 class SlowFileOverTheFilmTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String = "de") {
+    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false) {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
         /** Empty: nothing says which language it has. */
@@ -205,7 +208,10 @@ class SlowFileOverTheFilmTest {
     private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).put("linkId", "RD${file.n}")
         .put("audio", file.spoken()).put("sources", JSONArray(files.map { it.n }))
         .put("sourceDetails", JSONArray(files.map {
-            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", it.spoken()).apply { if (it in unshown) put("unshown", true) }
+            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", it.spoken()).apply {
+                if (it in unshown) put("unshown", true)
+                if (it.torrent) put("torrent", JSONObject().put("infoHash", "${it.n}".repeat(40)).put("fileIdx", 2))
+            }
         }))
 
     /** The time passes, in looks of a quarter of a second. */
@@ -248,9 +254,10 @@ class SlowFileOverTheFilmTest {
         beside -= asked.toSet()
         for ((body, answer) in asked) answer(source(files.single { it.id == body.getString("expectedFile") }))
     }
+    /** The pretend player has no sound, which is another reason to leave a file. */
+    private fun sounds(viewing: ViewingActivity) { ReflectionHelpers.getField<TitlePlayback>(viewing, "media").sounded = true }
     private fun PickOverTheFilmTest.Searching.goesOn(ms: Long) = repeat((ms / 500).toInt()) {
-        // The pretend player has no sound, which is another reason to leave a file.
-        ReflectionHelpers.getField<TitlePlayback>(this, "media").sounded = true
+        sounds(this)
         pass(500)
         gives()
     }
@@ -410,6 +417,82 @@ class SlowFileOverTheFilmTest {
         // Both reading at once, it would stand in seven seconds.
         viewing.goesOn(20_000)
         assertEquals(0, PacedPlayer.stood)
+    }
+
+    /** With an engine whose torrents are open from their check on. */
+    class Torrents : PickOverTheFilmTest.Searching() {
+        val fake = FakeEngine()
+        private val engine by lazy { TorrentEngine(fake, okhttp3.OkHttpClient()) }
+        /** The links of the film were to go by the engine too. */
+        var checks = false
+        override val torrentEngine get() = engine.takeIf { checks }
+        fun open() = fake.paths().fold(emptySet<String>()) { open, path ->
+            val hash = path.split("/")[1]
+            if (path.endsWith("/create")) open + hash else if (path.endsWith("/remove")) open - hash else open
+        }
+        var most = 0
+    }
+
+    /** Whether anyone shares them is asked of several at once, and each brings what its engine asks for (#4998). */
+    @Test fun withLittleHeldTheFilmReadsBeforeTheTorrentsThatAreChecked() {
+        files = listOf(playing) + (4..7).map { File(it, 1080, torrent = true) }
+        slow(playing, .9)
+        PacedPlayer.shared = .1
+        val viewing = watching(held = 7_500, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        PacedPlayer.others = { viewing.open().isNotEmpty().also { if (it) viewing.most = maxOf(viewing.most, viewing.open().size) } }
+        repeat(80) { if (viewing.most == 0) { sounds(viewing); pass(250) } }
+        assertTrue("They were checked", viewing.most > 0)
+        repeat(40) { sounds(viewing); pass(500) }
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+        assertTrue("${viewing.open()}", viewing.open().isEmpty())
+        // It has enough again: they have their turn.
+        viewing.film().held = 6_000.0
+        repeat(4) { sounds(viewing); pass(250) }
+        assertTrue(viewing.open().isNotEmpty())
+    }
+
+    @Test fun aFileThatDoesNotOpenIsOneOfTheThree() {
+        files = listOf(playing, second, third, fourth, fifth, lower)
+        slow(playing, .8)
+        good(fifth, lower)
+        val viewing = watching(held = 9_000)
+        val asked = mutableListOf<String>()
+        repeat(120) {
+            if (viewing.player().url != playing.url) return@repeat
+            sounds(viewing)
+            pass(500)
+            val now = viewing.opening()
+            viewing.beside -= now.toSet()
+            for ((body, answer) in now) {
+                val file = files.single { it.id == body.getString("expectedFile") }
+                asked += file.id
+                answer(if (file in listOf(second, third, fourth)) JSONObject().put("error", "no_source") else source(file))
+            }
+        }
+        assertEquals("Then the quality below", lower.url, viewing.player().url)
+        assertFalse(fifth.id in asked)
+    }
+
+    /** A late add-on brings more files: the site looks again too, by the shared golden file. */
+    @Test fun aFileThatStayedGivesWayToOneThatJoinsTheList() {
+        files = listOf(playing, second)
+        slow(playing, .95)
+        slow(second)
+        val viewing = watching(held = 7_000, open = { answer(source(playing).put("more", true)) })
+        fun list() = viewing.beside.single { it.first.optBoolean("list") }
+        viewing.goesOn(40_000)
+        assertEquals(listOf(playing.url, second.url), tried)
+        PacedPlayer.players.removeAll { it.opened == second.url }
+        val list = list()
+        files = files + fifth
+        good(fifth)
+        viewing.beside -= list
+        list.second(source(playing))
+        viewing.film().held = 7_000.0
+        repeat(80) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(fifth.url, viewing.player().url)
+        assertFalse("One left for slowness is not tried again", second.url in tried)
     }
 
     @Test fun aPlayChangesTwiceForSlownessAndNeverGoesBack() {
