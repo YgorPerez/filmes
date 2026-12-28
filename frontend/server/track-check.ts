@@ -28,7 +28,12 @@ import {
   type ReadyFile,
 } from './debrid-client'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
-import { addToCheck, inspectHeld, removeAdded } from './debrid-files'
+import {
+  addToCheck,
+  inspectHeld,
+  removeAdded,
+  unlessRefused,
+} from './debrid-files'
 import { playCandidates, type SourceOptions } from './debrid-playback'
 import { asRanked, type PlayKey } from './held-files'
 import { KeyFailed, throughPool } from './key-pool'
@@ -292,7 +297,9 @@ class KeyCheck {
    * not ready does not; a failure of the account ends its part. */
   async #checked(file: Judged, before: AccountContents) {
     try {
-      const opened = await this.#open(file.source, before)
+      const opened = await unlessRefused(this.client, file.source, () =>
+        this.#open(file.source, before),
+      )
       if (!opened?.url || !definiteFile(file.source, opened)) return false
       const { url, download } = opened
       await learnTracks(
