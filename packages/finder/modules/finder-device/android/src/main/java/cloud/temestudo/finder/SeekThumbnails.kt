@@ -366,16 +366,33 @@ internal class SeekThumbnails(
         decoded.evictAll()
     }
 
-    /** The frame at or before [positionMs], once read: this file's own, unless an earlier file has a closer one. */
-    fun frameAt(positionMs: Long): Bitmap? {
-        val plan = current ?: return null
+    /** The phone shows only the landing frame. */
+    fun frameAt(positionMs: Long): Bitmap? = stripAt(positionMs, 0).single()
+
+    /** The nearest saved places on either side of the landing frame, leaving missing places empty at the ends. */
+    fun stripAt(positionMs: Long, radius: Int = 2): List<Bitmap?> {
+        val frames = MutableList<Bitmap?>(2 * radius + 1) { null }
+        val plan = current ?: return frames
         // The last place runs to the end: an earlier file may have one more.
         val place = (positionMs / plan.intervalMs).toInt().coerceAtMost(plan.count - 1)
-        val own = plan.ready.floor(place)
-        // Files of the same cut have nearly the same places.
-        val kept = earlier.floorEntry(place)
-        val file = if (kept != null && (own == null || kept.key > own)) kept.value.file else plan.file(own ?: return null)
-        return decoded.get(file.path) ?: BitmapFactory.decodeFile(file.path)?.also { decoded.put(file.path, it) }
+        fun before(index: Int) = listOfNotNull(plan.ready.floor(index), earlier.floorKey(index)).maxOrNull()
+        fun after(index: Int) = listOfNotNull(plan.ready.higher(index), earlier.higherKey(index))
+            .minOrNull()?.takeIf { it < plan.count }
+        fun frame(index: Int): Bitmap? {
+            val file = if (index in plan.ready) plan.file(index) else earlier[index]?.file ?: return null
+            return decoded.get(file.path) ?: BitmapFactory.decodeFile(file.path)?.also { decoded.put(file.path, it) }
+        }
+        val landing = before(place) ?: return frames
+        frames[radius] = frame(landing)
+        var left: Int? = landing
+        var right: Int? = landing
+        for (step in 1..radius) {
+            left = left?.let { before(it - 1) }
+            right = right?.let { after(it) }
+            frames[radius - step] = left?.let(::frame)
+            frames[radius + step] = right?.let(::frame)
+        }
+        return frames
     }
 
     private fun read(run: Reading) {

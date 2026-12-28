@@ -12,6 +12,7 @@ import {
 import { SHADCN } from './shadcn-tokens.ts'
 import { lightVariables } from './theme.ts'
 import { cn } from './cn.ts'
+import { FACES_SHADE } from './faces-shade.ts'
 
 const here = new URL('.', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, here), 'utf8')
@@ -32,6 +33,24 @@ const staticBlock = declarations(
 const darkBlock = declarations(
   tokens.split('@variant theme-dark {')[1]!.split('}')[0]!,
 )
+
+await test('the quiet line under a face reads over a white picture (#3971)', () => {
+  const channels = (hex: string) =>
+    [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+  const luminance = (rgb: number[]) => {
+    const [r = 0, g = 0, b = 0] = rgb.map((channel) => {
+      const c = channel / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const ground = channels(theme.color.canvas).map(
+    (room) => room * FACES_SHADE + 255 * (1 - FACES_SHADE),
+  )
+  const contrast =
+    (luminance(channels(theme.color.fg2)) + 0.05) / (luminance(ground) + 0.05)
+  assert.ok(contrast >= 4.5, String(contrast))
+})
 
 await test('the viewer returns from the catalog to her own palette', () => {
   assert.equal(light.canvas, '#f6f3f4')
@@ -239,6 +258,8 @@ const SCREENS = [
   'title-screen.tsx',
   'title-actions.tsx',
   'title-header.tsx',
+  'tv-title-header.tsx',
+  'tv-title-list.tsx',
   'tv-you-screens.tsx',
   'you-screen.tsx',
   'platform.native.tsx',

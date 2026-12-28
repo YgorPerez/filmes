@@ -220,6 +220,21 @@ const series = {
     }),
 }
 
+test('the receiver shows the Brazilian rating once and gives way to the remote', async () => {
+  const { on, of } = await playing({
+    site: {
+      resolver: () =>
+        ok({ url: 'file-1', next: 1, details: { brazilianRating: '12' } }),
+    },
+  })
+  expect(of('resolver')[0]).toMatchObject({ details: true })
+  expect(on.shown().rating).toBe('12')
+  on.key('up')
+  expect(on.shown().rating).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(4100)
+  expect(on.shown().rating).toBeUndefined()
+})
+
 test('a title plays as whoever sent it, from where she stopped, with no question', async () => {
   const { video, answered, last, of, on } = await playing()
   expect(answered()).toEqual(['opening'])
