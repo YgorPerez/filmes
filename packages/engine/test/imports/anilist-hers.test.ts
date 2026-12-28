@@ -124,7 +124,7 @@ test.each(Object.entries(changes))(
     await sync(2)
     await here(scene)
     const asked: string[] = []
-    site.asks = (what) => {
+    site.beforeAnswer = (what) => {
       // After the list was read, before the Finder looks at the entry.
       if (what.startsWith('Viewer Page') && !asked.includes(what)) there(scene)
       asked.push(what)
@@ -145,7 +145,7 @@ test('a score she gives while a sync runs stays, and is her Nota then', async ()
   await rate(SPIRITED, 5)
   today('2026-11-21')
   let once = false
-  site.asks = (what) => {
+  site.beforeAnswer = (what) => {
     if (once || !what.startsWith('Viewer Page')) return
     once = true
     site.runUntil(Date.now() + 86_400_000)
@@ -154,7 +154,7 @@ test('a score she gives while a sync runs stays, and is her Nota then', async ()
   await sync()
   expect(once).toBe(true)
   expect(site.of(SPIRITED_THERE)?.score).toBe(34)
-  site.asks = null
+  site.beforeAnswer = null
   await sync(2)
   expect(site.of(SPIRITED_THERE)?.score).toBe(34)
   expect(await nota(SPIRITED)).toBe(3)
@@ -167,7 +167,7 @@ test('an entry the Finder is taking out stays once she gives it something', asyn
   expect(site.of(THIRD[1])?.progress).toBe(1)
   await unmark([titan(3, 13)])
   let once = false
-  site.asks = (what) => {
+  site.beforeAnswer = (what) => {
     if (once || !what.startsWith('Viewer Page')) return
     once = true
     site.put(THIRD[1], { score: 70 })

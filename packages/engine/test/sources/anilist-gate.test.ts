@@ -52,14 +52,16 @@ const progress = (id: number): ServiceChange => ({
 })
 
 test('a large list is read and written under the limit, with the wait it asks for', async () => {
-  const { site, live, run } = await aniListScene(useAnime(), {
+  const { site, live, logins, run } = await aniListScene(useAnime(), {
     gate: new AniListGate(),
   })
   clock()
+  // A write goes by what its own run has read.
+  const lease = (await logins.connection.startSync!(person, 60_000))!
   const all = ids(1300)
   for (const id of all) site.put(id, { status: 'PLANNING' })
   site.limit = 30
-  const { value: read } = await during(run(live.read!(person, null)))
+  const { value: read } = await during(run(live.read!(person, null, lease)))
   expect(read).toMatchObject({ whole: true })
   // Three parts, twice, after who she is.
   expect(site.asked).toHaveLength(7)
@@ -71,7 +73,7 @@ test('a large list is read and written under the limit, with the wait it asks fo
     aniError(429, 'Too Many Requests.', {}, { 'Retry-After': '45' }),
   )
   const { value, turns } = await during(
-    run(live.write(person, all.slice(0, 700).map(progress))),
+    run(live.write(person, all.slice(0, 700).map(progress), lease)),
   )
   expect(value).toEqual({ leftOut: [] })
   expect(site.sent).toHaveLength(700)

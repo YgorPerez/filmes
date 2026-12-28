@@ -179,7 +179,7 @@ export class AniListSite {
   private clock = Date.parse('2026-11-01T10:00:00Z') / 1000
 
   /** Told of each question right before it is answered. */
-  asks: ((what: string) => void) | null = null
+  beforeAnswer: ((what: string) => void) | null = null
   /** Told of each mutation that is done: the entry before and after it. */
   wrote: ((id: number, before?: AniEntry, after?: AniEntry) => void) | null =
     null
@@ -369,7 +369,7 @@ export class AniListSite {
     this.asked.push(
       fields.map(({ name }) => name.replace('MediaListEntry', '')).join(' '),
     )
-    this.asks?.(this.asked.at(-1)!)
+    this.beforeAnswer?.(this.asked.at(-1)!)
     const now = Date.now()
     this.times.push(now)
     const given = this.answers.shift()
