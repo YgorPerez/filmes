@@ -22,7 +22,9 @@ import { makeEngine, refreshReleases } from '../../packages/engine/src/index.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import endWithRunner from '../../scripts/end-with-runner.ts'
 import { machineTurn } from '../../scripts/machine-turn.ts'
+import { serverRequest } from './server-request.ts'
 import {
+  E2E_FILES,
   FIXTURE,
   FIXTURE_READ,
   GOOGLE_PORT,
@@ -274,13 +276,15 @@ export default async function run(config: FullConfig) {
   await google.ready
   const servers = fileServers(config.workers)
   const desk = createServer((request, response) => {
-    const { searchParams } = new URL(request.url ?? '/', 'http://localhost')
-    servers
-      .give(searchParams.get('file') ?? '', Number(searchParams.get('place')))
-      .then(
-        (origin) => response.end(origin),
-        (error: unknown) => response.writeHead(500).end(String(error)),
-      )
+    serverRequest(
+      request.url ?? '/',
+      E2E_FILES,
+      config.workers,
+      servers.give,
+    ).then(
+      ({ status, body }) => response.writeHead(status).end(body),
+      (error: unknown) => response.writeHead(500).end(String(error)),
+    )
   }).listen(0, '127.0.0.1')
   await once(desk, 'listening')
   const { port } = desk.address() as AddressInfo
