@@ -1076,7 +1076,6 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           staleMs: service.staleMs,
           places: service.states,
           kept: read?.kept,
-          first: started.get(id) == null,
           known: (row) =>
             plays !== undefined &&
             isKnown(row, id, plays.of(key(row), goneAt.get(row.id))),

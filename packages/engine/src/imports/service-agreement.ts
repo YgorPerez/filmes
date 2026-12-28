@@ -469,7 +469,6 @@ export function compare(
     places,
     kept,
     known,
-    first,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -481,10 +480,17 @@ export function compare(
     kept?: ServiceRead['kept'] | undefined
     /** Whether the watch it has is only the one that she took out here. */
     known?: ((row: Agreement) => boolean) | undefined
-    /** Nothing of this account was read before. */
-    first?: boolean
   } = {},
 ) {
+  const entryOf = ({ id, part }: Pick<Agreement, 'id' | 'part'>) =>
+    `${id} ${part ?? ''}`
+  /** The titles both already had an agreement on. Her saved list does not say
+   * it: a sync may end between that and the agreement. */
+  const met = new Set(
+    [...ledger.values()].flatMap((row) =>
+      row.observed[origin] == null ? [] : [entryOf(row)],
+    ),
+  )
   for (const [place, row] of ledger)
     if (
       (row.observed[origin] != null ||
@@ -575,15 +581,16 @@ export function compare(
     if (!stale || old?.observed[origin] !== change.value)
       delete awaiting[origin]
     // The date is of the last edit of the entry, and may be of anything but the
-    // Nota: as they meet, the one the Finder has stays (#4191).
+    // Nota: as they meet over the title, the one the Finder has stays (#4191).
     if (
-      first &&
       old &&
       origin !== 'finder' &&
       isEntryDated(origin, 'rated') &&
       change.field === 'rated' &&
       typeof old.value === 'number' &&
-      old.observed[origin] === undefined
+      old.observed[origin] === undefined &&
+      // With none there until now, she has just given it.
+      !met.has(entryOf(old))
     ) {
       ledger.set(place, {
         ...old,

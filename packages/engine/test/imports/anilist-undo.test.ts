@@ -1,6 +1,6 @@
 // The Notas on AniList's five scales, and the undo of what the Finder wrote there (#4198), over `AniListSite`.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { personSeen } from '../../src/index.ts'
+import { personRate, personSeen } from '../../src/index.ts'
 import { useAnime } from '../anime-shows.ts'
 import { aniDay, aniError, type AniEntry } from '../sources/anilist-site.ts'
 import {
@@ -316,6 +316,102 @@ test.each<[string, Partial<AniEntry>]>([
     expect(site.of(SECOND)).toMatchObject(edit)
   },
 )
+
+test('an undo does not touch how far she is as she sees it again', async () => {
+  const { site, sync, mark, undo } = await aniListScene(useAnime())
+  site.put(SECOND, { status: 'CURRENT' })
+  await sync(2)
+  await mark([titan(2, 1)])
+  await sync(2)
+  expect(site.of(SECOND)?.progress).toBe(1)
+  const again = { status: 'REPEATING', repeat: 1, progress: 1 } as const
+  site.put(SECOND, again)
+  const done = await undo()
+  expect('left' in done && done.left).toBeGreaterThan(0)
+  expect(site.of(SECOND)).toMatchObject(again)
+})
+
+test('episodes she took out here after she went back there return as far as she had them', async () => {
+  const { site, sync, mark, unmark, undo } = await aniListScene(useAnime())
+  site.put(SECOND, { progress: 1 })
+  await sync(2)
+  await mark([titan(2, 2), titan(2, 3)])
+  await sync(2)
+  expect(site.of(SECOND)?.progress).toBe(3)
+  site.put(SECOND, { progress: 2 })
+  await sync(2)
+  await unmark([titan(2, 1), titan(2, 2)])
+  await sync(2)
+  expect(site.of(SECOND)?.progress).toBe(0)
+  await undo()
+  expect(site.of(SECOND)?.progress).toBe(1)
+})
+
+test('her score comes back also where she has moved the rest', async () => {
+  const { site, sync, rate, undo, run } = await aniListScene(useAnime())
+  site.scoreFormat = 'POINT_100'
+  site.put(SPIRITED_THERE, { status: 'CURRENT', score: 87 })
+  await sync(2)
+  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+  await rate(SPIRITED, 5)
+  await sync(2)
+  expect(site.of(SPIRITED_THERE)).toMatchObject({ progress: 1, score: 50 })
+  site.put(SPIRITED_THERE, { status: 'PAUSED' })
+  const done = await undo()
+  expect('left' in done && done.left).toBeGreaterThan(0)
+  expect(site.of(SPIRITED_THERE)).toMatchObject({
+    status: 'PAUSED',
+    progress: 1,
+    score: 87,
+  })
+})
+
+test('a score she gives after an undo whose answer was lost is hers', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { site, sync, rate, run, undo, today } = await aniListScene(useAnime())
+  site.scoreFormat = 'POINT_100'
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1 })
+  await sync(2)
+  await rate(SPIRITED, 9)
+  await sync(2)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(90)
+  vi.setSystemTime(Date.now() + 3_600_000)
+  site.failsWrite(aniError(408, 'no'), true)
+  expect(await undo()).toMatchObject({ status: 'running' })
+  vi.setSystemTime(Date.now() + 3_600_000)
+  await sync(2)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(0)
+  // Just what the Finder had put there, and now hers.
+  site.runUntil(Date.now())
+  site.put(SPIRITED_THERE, { score: 90 })
+  await sync(2)
+  vi.setSystemTime(Date.now() + 86_400_000)
+  today('2026-12-05')
+  await run(personRate({ person, ratings: [{ film: SPIRITED, rating: 4 }] }))
+  await sync(2)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(40)
+  await undo()
+  expect(site.of(SPIRITED_THERE)?.score).toBe(90)
+})
+
+test('another score of hers stays, and the rest goes back', async () => {
+  const { site, sync, run, rate, undo } = await aniListScene(useAnime())
+  site.scoreFormat = 'POINT_100'
+  site.put(SPIRITED_THERE, { status: 'CURRENT', score: 87 })
+  await sync(2)
+  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+  await rate(SPIRITED, 5)
+  await sync(2)
+  expect(site.of(SPIRITED_THERE)).toMatchObject({ progress: 1, score: 50 })
+  site.put(SPIRITED_THERE, { score: 30 })
+  expect(await undo()).toMatchObject({ status: 'undone', left: 1 })
+  expect(site.of(SPIRITED_THERE)).toMatchObject({
+    status: 'CURRENT',
+    progress: 0,
+    score: 30,
+    completedAt: { year: null, month: null, day: null },
+  })
+})
 
 test('one she gave a score stays with it, and the episodes go', async () => {
   const { site, sync, mark, undo } = await aniListScene(useAnime())

@@ -10,6 +10,7 @@ import {
   watchlistRemove,
   type ServiceChange,
 } from '../../src/index.ts'
+import { ratingOf } from '../../src/sources/anilist-score.ts'
 import type { useAnime } from '../anime-shows.ts'
 import { aniError, type AniEntry } from '../sources/anilist-site.ts'
 import { FakeService } from '../sources/fake-service.ts'
@@ -47,6 +48,7 @@ const PARTS = [
 const SIX = [1, 2, 3, 4, 5, 6]
 /** What the Finder may write of an entry, and what it may not. */
 const OURS = ['score', 'progress', 'status', 'completedAt'] as const
+const NO_DAY = { year: null, month: null, day: null }
 const NEVER = ['notes', 'customLists', 'repeat', 'private'] as const
 /** Whether she has changed an entry between two states of it. */
 const isEdited = (from: AniEntry, to: AniEntry) =>
@@ -59,12 +61,16 @@ interface Written {
    * since. */
   had: Partial<AniEntry>
   readonly created: boolean
+  /** How far it was before the first one: she may have moved it since, and an
+   * episode the Finder marked is no longer there for the undo to mark. */
+  readonly first: number
+  /** One of hers, put there again: with no answer to that, one she has edited
+   * may be another one. */
+  readonly again?: true
   /** As the last one left it: what is not so by now is hers. */
   last: AniEntry
   /** She has put something of hers in it. */
   edited: boolean
-  /** An undo left something of it, so it no longer has to go back whole. */
-  left: boolean
 }
 /** What seeing one of them again says of it. */
 const ALL = Array.from({ length: 12 }, (_, n) => n + 1)
@@ -113,9 +119,10 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   /** What went wrong, after the steps that led to it. */
   const wrong: unknown[] = []
   const written = new Map<number, Written>()
-  /** Whether an entry of hers was taken out here, or any there, or edited
-   * under a sync. */
+  /** Whether she took one out there, or edited it under a sync. */
   let isOut = false
+  /** The entries of hers that the Finder took out, as she had them. */
+  const gone = new Map<number, AniEntry>()
   let undoes = false
   /** An entry she took out and added again just as it was, between two syncs.
    * No read tells that: of what goes there next, the undo goes by the first. */
@@ -130,8 +137,34 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     if (undoes) return
     const known = written.get(id)
     if (!after) {
-      isOut ||= !known?.created
+      // The one she swapped goes by the first: see above.
+      if (!known?.created && id !== swapped)
+        gone.set(id, { ...before!, ...known?.had })
       return void written.delete(id)
+    }
+    const out = before ? undefined : gone.get(id)
+    if (out) {
+      // Put there again, it is the one she had.
+      for (const field of ['startedAt', ...NEVER] as const)
+        if (
+          !isEqual(after[field], out[field]) &&
+          !(field === 'startedAt' && isEqual(out[field], NO_DAY))
+        )
+          wrong.push([id, 'put there again', field, after[field]])
+      gone.delete(id)
+      written.set(id, {
+        had: Object.fromEntries(
+          [...OURS, 'startedAt' as const].flatMap((field) =>
+            isEqual(out[field], after[field]) ? [] : [[field, out[field]]],
+          ),
+        ),
+        created: false,
+        first: out.progress,
+        again: true,
+        last: after,
+        edited: false,
+      })
+      return
     }
     // What a new one has is all the Finder's.
     const had = before
@@ -150,13 +183,29 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     written.set(id, {
       had,
       created: known?.created ?? !before,
+      first: known?.first ?? before?.progress ?? 0,
+      ...(known?.again && { again: true }),
       last: after,
       edited: !!known && (known.edited || isEdited(known.last, before!)),
-      left: known?.left ?? false,
     })
   }
   /** What is only hers there, by title. */
   const hers = new Map<number, Partial<AniEntry> & { floor: number }>()
+  /** The score of each entry as the Finder last knew it. */
+  const lastRead = new Map<number, number>()
+  /** Whether two scores are at one step of her scale. */
+  const isOneNota = (a: number, b: number | undefined) =>
+    b !== undefined &&
+    ratingOf(a, site.scoreFormat) === ratingOf(b, site.scoreFormat)
+  /** The last score she gave each one. */
+  const given = new Map<number, number>()
+  /** The titles that both had in the last read. */
+  const met = new Set<number>()
+  const scores = () =>
+    new Map([...site.entries.values()].map((one) => [one.mediaId, one.score]))
+  /** How far an entry was in the read of a sync, when she moved it before the
+   * same sync wrote there: the undo may go back to either. */
+  const asRead = new Map<number, number>()
   /** The titles whose Nota somebody gave outside AniList. */
   const ratedHere = new Set<number>()
   /** The episodes of each entry that she unmarked in the Finder. */
@@ -166,11 +215,29 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
   const onAniList = (id: number, change: Partial<AniEntry>) => {
     site.runUntil(Date.now())
     const known = hers.get(id)
-    const progress = change.progress ?? known?.floor ?? 0
     const before = site.of(id)
+    // The same count again is the Finder's still, and so is one that is back
+    // at what the Finder left there.
+    const mine = written.get(id)
+    const progress =
+      change.progress === undefined || change.progress === before?.progress
+        ? (known?.floor ?? 0)
+        : change.progress === mine?.last.progress
+          ? (mine.had.progress ?? change.progress)
+          : change.progress
+    // Added again, it is another one, and the undo leaves it.
+    if (!before && gone.delete(id)) isOut = true
     site.put(id, change)
-    // The same one again is no news.
-    if (change.score !== undefined && change.score !== before?.score)
+    if (change.score !== undefined) given.set(id, change.score)
+    // The same one again is no news, nor is the one that the last read had: no
+    // later read can tell that there was another one in between.
+    if (
+      change.score !== undefined &&
+      !isOneNota(change.score, before?.score) &&
+      !isOneNota(change.score, lastRead.get(id)) &&
+      // As they meet over a title, the Finder's Nota stays.
+      met.has(id)
+    )
       ratedHere.delete(id)
     hers.set(id, { ...known, ...change, floor: progress })
     const part = PARTS.find(({ there }) => there === id)
@@ -220,7 +287,10 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     'lists the film': () => run(watchlistAdd({ person, film })),
     'unlists the film': async () => {
       if ((await run(personWatchlistOf({ person, films: [film] })))[film])
-        await run(watchlistRemove({ person, film }))
+        // One that only her list there has is taken out there, and is refused.
+        await run(watchlistRemove({ person, film })).catch((error: unknown) => {
+          if (!String(error).includes('imported_watchlist')) throw error
+        })
     },
     'AniList: goes on': () => {
       const { there } = one(PARTS)
@@ -297,7 +367,20 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       if (last && last.progress === own.floor) own.floor = last.floor
     }
   }
-  const agreeAfter = () => {
+  const agreeAfter = (known = scores()) => {
+    // One that is waiting reads nothing.
+    if (site.asked.splice(0).includes('MediaListCollection')) {
+      for (const id of met)
+        if (!known.has(id)) {
+          met.delete(id)
+          lastRead.delete(id)
+        }
+      for (const [id, score] of known) {
+        if (site.media.get(id)!.isAdult) continue
+        lastRead.set(id, score)
+        met.add(id)
+      }
+    }
     agreed.clear()
     for (const { mediaId, progress } of site.entries.values())
       agreed.set(mediaId, { progress, floor: hers.get(mediaId)?.floor ?? 0 })
@@ -350,13 +433,15 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     site.failsNoMore()
     vi.setSystemTime(Date.now() + 8 * 60_000)
     const how = one(['', 'down', 'lost', 'limit'])
+    // Not a 400: that may be of an empty date, which then goes no more.
+    const down = aniError(408, 'no')
     done.push(`sync ${last}`, `undo ${how}`)
     const there = new Map(
       [...site.entries.values()].map((entry) => [entry.mediaId, entry]),
     )
     if (how === 'limit')
       site.failsWrite(aniError(429, 'no', {}, { 'Retry-After': '120' }))
-    else if (how) site.failsWrite(aniError(400, 'no'), how === 'lost')
+    else if (how) site.failsWrite(down, how === 'lost')
     undoes = true
     const first = await undo()
     for (let i = 0; i < 4 && (await scene.summary()).undo?.running; i++) {
@@ -385,9 +470,16 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       const names = OURS.filter(
         (field) => field in own.had && !(isMoved && field !== 'score'),
       )
+      // Another score of hers stays, and holds nothing else back.
+      const isMine =
+        names.some((field) => field !== 'score' && isHers(field)) ||
+        // Seeing it again, how far she is is hers.
+        (names.includes('progress') &&
+          (was.status === 'REPEATING' || was.repeat > 0))
+      const isScored = names.includes('score') && isHers('score')
       const isOver =
-        id === swapped || (own.created ? edited : names.some(isHers))
-      if (isOver || own.left) may = true
+        id === swapped || (own.created || own.again ? edited : isMine)
+      if (isOver || isScored) may = true
       if (!is) {
         if (!own.created || edited) wrong.push([id, 'taken out by the undo'])
         written.delete(id)
@@ -396,34 +488,63 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       for (const field of NEVER)
         if (!isEqual(is[field], was[field])) wrong.push([id, 'undo', field])
       // One she emptied here stays there, empty: an unmark takes no entry out.
-      if (own.created && !edited && !own.left && names.length > 0)
+      if (own.created && !edited && names.length > 0)
         wrong.push([id, 'not taken out'])
-      const isBack = names.every((field) => isEqual(is[field], own.had[field]))
-      if (!isBack && !isOver && !own.left)
-        wrong.push([id, 'not put back', own.had, is])
+      const isNear =
+        is.progress === asRead.get(id) ||
+        (is.progress === own.first && is.progress >= was.progress)
+      // One she gave just as another write of the Finder's, or as one that never
+      // got there, may be either.
+      const isGiven =
+        (is.score === given.get(id) && isHers('score') === false) ||
+        site.missedScores.has(`${id} ${own.had.score}`)
+      const isBack = names.every(
+        (field) =>
+          isEqual(
+            is[field],
+            field === 'score' && isScored ? was.score : own.had[field],
+          ) || (field === 'progress' ? isNear : field === 'score' && isGiven),
+      )
+      if (!isBack && !isOver) wrong.push([id, 'not put back', own.had, is])
       // One of hers that she changed since stays as it is, whole.
-      if (!own.created && !own.left && names.some(isHers) && isEdited(was, is))
+      if (!own.created && isMine && isEdited(was, { ...is, score: was.score }))
         wrong.push([id, 'undone in part', was, is])
       // What she had given it, and the Finder wrote over, is hers again.
-      if (!own.left && !names.some(isHers) && id !== swapped)
+      if (!names.some(isHers) && id !== swapped)
         for (const field of ['score', 'progress'] as const)
-          if (own.had[field] && is[field] !== own.had[field])
+          if (
+            own.had[field] &&
+            is[field] !== own.had[field] &&
+            !(field === 'progress' ? isNear : field === 'score' && isGiven)
+          )
             wrong.push([id, 'hers not back', field, own.had, is])
       for (const field of OURS)
         if (
           !isEqual(is[field], was[field]) &&
           !(own.created && !isHers(field)) &&
           !isEqual(is[field], own.had[field]) &&
+          !(field === 'progress' ? isNear : field === 'score' && isGiven) &&
           // She saw the film just as a send that never got there: see below.
           !(isMissed && field !== 'score')
         )
           wrong.push([id, 'undo', field, was[field], is[field]])
-      if (isBack && !own.created) written.delete(id)
-      else {
-        stayed ||= !isBack && !own.left && id !== swapped
-        own.left = true
-      }
+      stayed ||= !isBack && id !== swapped
     }
+    // It is over: what stayed is hers from here on.
+    written.clear()
+    for (const [id, had] of gone) {
+      const is = site.of(id)
+      const all = [...OURS, ...NEVER, 'startedAt'] as const
+      // Nothing goes to one that AniList calls adult by now.
+      if (site.media.get(id)?.isAdult) may = true
+      else if (!is) wrong.push([id, 'taken out, and not put back', had])
+      else
+        for (const field of all)
+          if (!isEqual(is[field], had[field]))
+            wrong.push([id, 'put back', field, is[field], had[field]])
+    }
+    gone.clear()
+    asRead.clear()
     if (first.status === 'undone') {
       if (stayed && first.left === 0) wrong.push('says all is undone')
       if (!may && first.left > 0) wrong.push(['says it left', first.left])
@@ -438,6 +559,50 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     swapped = null
     agreeAfter()
     await check()
+  }
+
+  // From 10,000 on, the film is taken out, finished with a day over a list of
+  // hers, or given a Nota here and a score there in one sync, more often.
+  const more = seed >= 10_000 ? randomOf(seed * 7) : () => 1
+  const onFilm = async () => {
+    const id = SPIRITED_THERE
+    const which = Math.floor(more() * 3)
+    done.push(`the film: ${['out', 'finished', 'scored'][which]}`)
+    if (which === 0) {
+      await steps['lists the film']!()
+      if (!site.of(id))
+        onAniList(id, {
+          status: 'PLANNING',
+          private: more() < 0.5,
+          startedAt: { year: 2025, month: 3, day: null },
+        })
+      await sync()
+      agreeAfter()
+      await steps['unlists the film']!()
+    } else if (which === 1) {
+      if (!site.of(id)) onAniList(id, { status: 'PLANNING' })
+      await sync()
+      agreeAfter()
+      await steps['sees the film']!()
+    } else {
+      await steps['rates the film']!()
+      site.beforeAnswer = (what) => {
+        const score = site.kept(40 + 10 * Math.floor(more() * 5))
+        if (!what.startsWith('Viewer Page') || meanwhile) return
+        const was = site.of(id)
+        if (!was || isOneNota(score, was.score)) return
+        onAniList(id, { score })
+        meanwhile = { id, name: 'score', is: site.of(id)! }
+        isOut = true
+      }
+    }
+    await sync()
+    site.beforeAnswer = null
+    checkMeanwhile()
+    await answer()
+    agreeAfter()
+    await check()
+    vi.setSystemTime(Date.now() + 8 * 60_000)
   }
 
   // From this seed on, AniList also calls a title adult now and then, and later
@@ -469,6 +634,7 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     const [name, edit] = one(last === SPIRITED_THERE ? edits.slice(2) : edits)
     onAniList(last, edit)
     const is = site.of(last)!
+    if (name === 'progress') asRead.set(last, was.progress)
     if (isEqual({ ...was, updatedAt: 0 }, { ...is, updatedAt: 0 })) return
     meanwhile = { id: last, name, is }
     isOut = true
@@ -529,6 +695,7 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
       done.push(`unmarks the last two of ${part.there}`)
       await unmark(last)
     }
+    if (more() < 0.25) await onFilm()
     const name = one(Object.keys(steps))
     done.push(name)
     await steps[name]!()
@@ -542,6 +709,8 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     if (how === 'refused') site.refuses.add(one([SECOND, THIRD[1]]))
     site.runUntil(Date.now())
     if (how !== 'down') agree()
+    const before = scores()
+    site.asked.length = 0
     if (aside() < 0.5)
       site.beforeAnswer = (what) => {
         if (what.startsWith('Viewer Page')) during()
@@ -550,7 +719,9 @@ export async function played(anime: ReturnType<typeof useAnime>, seed: number) {
     site.beforeAnswer = null
     checkMeanwhile()
     await answer()
-    if (how !== 'down') agreeAfter()
+    // Of a write that nobody answered, the Finder knows what was there before.
+    if (how !== 'down')
+      agreeAfter(how === 'lost' || how === 'fails' ? before : undefined)
     site.failsNoMore()
     site.answers.length = 0
     site.refuses.clear()

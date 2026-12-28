@@ -11,8 +11,11 @@ import { readBefore, writeBefore, type Before } from './anilist-before.ts'
 import { aniListGate, type AniListGate } from './anilist-gate.ts'
 import {
   confirmed,
+  emptied,
+  isOut,
   mediaTakeBack,
   mediaWrite,
+  undated,
   type Agreed,
   type Current,
   type Write,
@@ -425,6 +428,8 @@ const TYPES: Readonly<Record<string, string>> = {
   progress: 'Int',
   startedAt: 'FuzzyDateInput',
   completedAt: 'FuzzyDateInput',
+  private: 'Boolean',
+  hiddenFromStatusLists: 'Boolean',
 }
 
 /** Several entries in one question. What is not said of one stays as it is. */
@@ -440,7 +445,7 @@ const mutationOf = (writes: readonly Write[]) => {
       return `${name}: $${name}${i}`
     })
     return remove === undefined
-      ? `m${i}: SaveMediaListEntry(${args.join(', ')}) { id mediaId status progress score(format: POINT_100) }`
+      ? `m${i}: SaveMediaListEntry(${args.join(', ')}) { id mediaId status progress score(format: POINT_100) startedAt ${DAY} completedAt ${DAY} }`
       : `m${i}: DeleteMediaListEntry(${args.join(', ')}) { deleted }`
   })
   return {
@@ -477,6 +482,49 @@ const refusedOf = Effect.fnUntraced(function* (
   }
   return refused
 })
+
+const send = Effect.fnUntraced(function* (ask: Ask, writes: readonly Write[]) {
+  const { query, variables } = mutationOf(writes)
+  const answer = yield* ask(query, variables)
+  const refused = yield* refusedOf(writes, answer)
+  return writes.map((one, i) => ({
+    one,
+    saved: field(answer.data, `m${i}`),
+    isRefused: refused.includes(one),
+  }))
+})
+
+/** Sends the writes. An empty date may be what AniList does not take
+ * (`emptied`): then the rest goes without it, once, and the day stays. */
+const sendAll = Effect.fnUntraced(function* (
+  ask: Ask,
+  writes: readonly Write[],
+) {
+  const again = Effect.fnUntraced(function* (ones: readonly Write[]) {
+    yield* Effect.logWarning(
+      `connected service anilist: HTTP 400 to ${ones.length} with an empty date, sent again without it`,
+    )
+    const sent = yield* send(ask, ones.map(undated))
+    return sent.map((is, i) => ({ ...is, one: ones[i]! }))
+  })
+  const isBare = (one: Write) => emptied(one).length > 0
+  const sent = yield* send(ask, writes).pipe(
+    Effect.catchIf(
+      (error): error is SourceFailure =>
+        error instanceof SourceFailure &&
+        /^HTTP 400(?! invalid)/.test(error.reason) &&
+        writes.some(isBare),
+      () => again(writes),
+    ),
+  )
+  const bare = sent.filter(({ one, isRefused }) => isRefused && isBare(one))
+  if (bare.length === 0) return sent
+  const second = yield* again(bare.map(({ one }) => one))
+  return [...sent.filter((one) => !bare.includes(one)), ...second]
+})
+
+const hasDay = (saved: unknown, name: string) =>
+  field(field(saved, name), 'year') != null
 
 /** The entry as AniList says it is after a write. What it does not say is taken
  * for a change of hers, and stays. */
@@ -554,12 +602,30 @@ export const aniListService = (
     })
     return record !== null
   })
+  /** An entry the Finder took out and she has added again is hers from then
+   * on: taken out once more, it is by her. */
+  const forgetOut = Effect.fnUntraced(function* (
+    person: string,
+    lease: string | undefined,
+    entries: readonly Entry[],
+  ) {
+    const book = yield* readBefore(person)
+    const size = book.size
+    for (const { id, mediaId } of size > 0 ? entries : []) {
+      const known = book.get(String(mediaId))
+      if (known?.removed && known.id !== undefined && known.id !== id)
+        book.delete(String(mediaId))
+    }
+    if (book.size < size && (yield* isHeld(person, lease)))
+      yield* writeBefore(person, book)
+  })
   const writing =
     (isUndo: boolean) =>
     (person: string, changes: readonly ServiceChange[], lease?: string) =>
       asking(person, lease, (ask) =>
         Effect.gen(function* () {
           const leftOut: ServiceChange[] = []
+          let stayed = 0
           const first = firsts.get(person)
           const run =
             lease !== undefined && first?.lease === lease
@@ -598,9 +664,8 @@ export const aniListService = (
                   repeat: entry.repeat ?? 0,
                   started: dayOrPart(entry.startedAt),
                   finished: dayOrPart(entry.completedAt),
-                  hidden:
-                    entry.private === true ||
-                    entry.hiddenFromStatusLists === true,
+                  private: entry.private === true,
+                  hiddenFromStatusLists: entry.hiddenFromStatusLists === true,
                   hers:
                     !!entry.notes?.trim() ||
                     (entry.repeat ?? 0) > 0 ||
@@ -612,6 +677,7 @@ export const aniListService = (
                 ? mediaTakeBack(current, own, known, time)
                 : mediaWrite(current, own, known, scoreFormat, time)
               leftOut.push(...done.leftOut)
+              stayed += done.stayed ?? 0
               if (!done.write) continue
               writes.push(done.write)
               if (done.before) noted.set(id!, done.before)
@@ -624,18 +690,26 @@ export const aniListService = (
               yield* writeBefore(person, book)
             }
             if (writes.length === 0) continue
-            const { query, variables } = mutationOf(writes)
-            const answer = yield* ask(query, variables)
-            const refused = yield* refusedOf(writes, answer)
-            leftOut.push(...refused.flatMap(({ changes }) => changes))
-            for (const [i, one] of writes.entries()) {
+            for (const { one, saved, isRefused } of yield* sendAll(
+              ask,
+              writes,
+            )) {
               const id = String(one.media)
               const next = noted.get(id)
-              const saved = field(answer.data, `m${i}`)
-              const isRefused = refused.includes(one)
+              if (isRefused) leftOut.push(...one.changes)
+              else
+                stayed += emptied(one).filter((name) =>
+                  hasDay(saved, name),
+                ).length
               const is = isRefused
                 ? before.get(id)
-                : next && confirmed(next, Number(field(saved, 'id')))
+                : next &&
+                  (one.remove === undefined
+                    ? confirmed(next, Number(field(saved, 'id')))
+                    : // She took it out herself in between.
+                      field(saved, 'deleted') === true
+                      ? isOut(next)
+                      : null)
               if (is) book.set(id, is)
               else book.delete(id)
               if (isRefused) continue
@@ -645,7 +719,7 @@ export const aniListService = (
             if (!(yield* isHeld(person, lease))) return null
             yield* writeBefore(person, book)
           }
-          return { leftOut }
+          return { leftOut, ...(stayed > 0 && { stayed }) }
         }),
       )
   return {
@@ -671,21 +745,25 @@ export const aniListService = (
             const now = yield* readAll(ask, yield* viewer, cursor)
             for (const { mediaId } of now.entries.values())
               known.delete(String(mediaId))
+            let isAsked = true
             const hidden = yield* hiddenOf(ask, [...known]).pipe(
               // Nobody knows what became of them, so none has left in this run.
-              Effect.catchTag('SourceFailure', (failure) =>
-                Effect.as(logServiceFailure('anilist', 'read', failure), [
-                  ...known,
-                ]),
-              ),
+              Effect.catchTag('SourceFailure', (failure) => {
+                isAsked = false
+                return Effect.as(
+                  logServiceFailure('anilist', 'read', failure),
+                  [...known],
+                )
+              }),
             )
-            return { ...now, hidden }
+            return { ...now, hidden, isAsked }
           }),
         )
         if (list === null || typeof list === 'symbol') return list
         if (lease !== undefined && firsts.get(person)?.lease !== lease)
           firsts.set(person, { lease, entries: agreedIn(list.entries) })
         const entries = [...list.entries.values()]
+        yield* forgetOut(person, lease, entries)
         const unread = entries.filter(({ media }) => media?.isAdult == null)
         if (unread.length > 0)
           yield* Effect.logWarning(
@@ -699,6 +777,7 @@ export const aniListService = (
             ),
             ...list.hidden,
           ].map((id) => `anilist:${id}`),
+          ...(!list.isAsked && { unanswered: true as const }),
           cursor: list.cursor,
           whole: true,
           kept: (rating) => keptScore(rating, list.format),

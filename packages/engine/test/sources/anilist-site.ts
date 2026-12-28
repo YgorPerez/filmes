@@ -141,6 +141,10 @@ const pick = (value: unknown, fields: readonly Field[]): unknown => {
   )
 }
 
+const isNoDay = ([name, value]: readonly [string, unknown]) =>
+  name.endsWith('edAt') &&
+  Object.values(value as object).every((part) => part === null)
+
 export const aniError = (
   status: number,
   message: string,
@@ -177,6 +181,9 @@ export class AniListSite {
   readonly hides = new Set<number>()
   /** The titles whose mutation it refuses. */
   readonly refuses = new Set<number>()
+  /** What it does with a write that empties a date: empties it; refuses that
+   * entry, or the whole request; or takes the rest and leaves the day. */
+  emptyDays: 'emptied' | 'refused' | 'bad' | 'ignored' = 'emptied'
   private lastId = 70_000
   private clock = Date.parse('2026-11-01T10:00:00Z') / 1000
 
@@ -187,6 +194,8 @@ export class AniListSite {
     null
   /** The titles of the mutations that never got there. */
   readonly missed = new Set<number>()
+  /** The scores of those, each as `id score`. */
+  readonly missedScores = new Set<string>()
   private readonly failing: { answer: Response; lands: boolean }[] = []
 
   /** The next mutation gets this answer: it is not done, or it is and she is
@@ -315,7 +324,12 @@ export class AniListSite {
   }
 
   private save(args: Record<string, unknown>) {
-    const { mediaId, scoreRaw, ...change } = args
+    const { mediaId, scoreRaw, ...all } = args
+    const change = Object.fromEntries(
+      Object.entries(all).filter(
+        (one) => this.emptyDays !== 'ignored' || !isNoDay(one),
+      ),
+    )
     const before = this.of(Number(mediaId))
     this.put(Number(mediaId), {
       ...change,
@@ -395,9 +409,16 @@ export class AniListSite {
     const failure = query.startsWith('mutation') && this.failing.shift()
     if (failure && !failure.lands) {
       for (const { args } of fields)
-        if (typeof args.mediaId === 'number') this.missed.add(args.mediaId)
+        if (typeof args.mediaId === 'number') {
+          this.missed.add(args.mediaId)
+          if (typeof args.scoreRaw === 'number')
+            this.missedScores.add(`${args.mediaId} ${this.kept(args.scoreRaw)}`)
+        }
       return failure.answer
     }
+    const empties = ({ args }: Field) => Object.entries(args).some(isNoDay)
+    if (this.emptyDays === 'bad' && fields.some(empties))
+      return aniError(400, 'invalid value')
     const errors: object[] = []
     const data = Object.fromEntries(
       fields.map((one): [string, unknown] => {
@@ -412,7 +433,11 @@ export class AniListSite {
           this.sent.push(args)
           if (name.startsWith('Delete') && !this.entries.has(Number(args.id)))
             return fail(404, 'Not Found.')
-          if (name.startsWith('Save') && this.refuses.has(Number(args.mediaId)))
+          if (
+            name.startsWith('Save') &&
+            (this.refuses.has(Number(args.mediaId)) ||
+              (this.emptyDays === 'refused' && empties(one)))
+          )
             return fail(400, 'validation', { validation: { mediaId: ['no'] } })
         }
         return [alias, pick(this.run(one), one.fields)]

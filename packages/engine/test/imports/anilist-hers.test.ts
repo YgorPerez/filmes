@@ -295,3 +295,79 @@ test('a send of the Nota that fails as they meet does not bring hers in', async 
   expect(await nota(SPIRITED)).toBe(6)
   expect(site.of(SPIRITED_THERE)).toMatchObject({ score: 60, notes: 'mine' })
 })
+
+test('a title AniList kept back as they met meets the Finder later, by the same rule', async () => {
+  const { site, sync, rate, run, nota, undo } = await aniListScene(useAnime())
+  site.scoreFormat = 'POINT_100'
+  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+  await rate(SPIRITED, 6)
+  site.runUntil(Date.now() + 86_400_000)
+  site.put(SECOND, { progress: 1 })
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1, score: 87 })
+  const film = site.media.get(SPIRITED_THERE)!
+  site.knows({ ...film, isAdult: true })
+  await sync(2)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(87)
+  site.knows(film)
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(6)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(60)
+  expect(await undo()).toMatchObject({ status: 'undone' })
+  expect(site.of(SPIRITED_THERE)?.score).toBe(87)
+})
+
+test('a first sync cut before the agreement is written leaves the next one the first', async () => {
+  const simkl = new FakeService({
+    id: 'simkl',
+    numbers: ['mal'],
+    sinceCursor: false,
+  }).connect(person, [
+    {
+      change: 'watched',
+      title: { kind: 'show', ids: { mal: '25777' }, number: 1, anime: true },
+      at: '2026-10-02',
+    },
+  ])
+  const live = liveOf(simkl)
+  const anime = useAnime()
+  /** Simkl leaves right after both lists were kept. */
+  let cut: 'off' | 'on' | 'done' = 'on'
+  const kept = () =>
+    ['anilist', 'simkl'].every((id) =>
+      anime.fixture.docs
+        .list('connected-services')
+        .some((path) => path.endsWith(`/${id}.json`)),
+    )
+  const { site, sync, rate, run, nota, undo } = await aniListScene(anime, {
+    others: [
+      {
+        ...live,
+        connection: {
+          ...live.connection,
+          lastSync: async (who, lease) => {
+            if (cut === 'done' && lease) return null
+            if (cut === 'on' && kept()) cut = 'done'
+            return live.connection.lastSync!(who, lease)
+          },
+        },
+      },
+    ],
+  })
+  site.scoreFormat = 'POINT_100'
+  await run(personSeen({ person, film: SPIRITED, watched: '2026-10-02' }))
+  await rate(SPIRITED, 6)
+  site.runUntil(Date.now() + 86_400_000)
+  site.put(SPIRITED_THERE, { status: 'COMPLETED', progress: 1, score: 87 })
+  await sync()
+  expect(cut).toBe('done')
+  // Her list is kept, and nothing was agreed on.
+  const files = anime.fixture.docs.list('connected-services')
+  expect(files.filter((path) => path.includes('agree'))).toEqual([])
+  expect(site.of(SPIRITED_THERE)?.score).toBe(87)
+  cut = 'off'
+  await sync(2)
+  expect(await nota(SPIRITED)).toBe(6)
+  expect(site.of(SPIRITED_THERE)?.score).toBe(60)
+  expect(await undo()).toMatchObject({ status: 'undone' })
+  expect(site.of(SPIRITED_THERE)?.score).toBe(87)
+})

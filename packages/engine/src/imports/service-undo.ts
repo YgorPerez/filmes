@@ -172,6 +172,9 @@ const write = Effect.fnUntraced(function* (
       JSON.stringify(sent.length > 0 ? record : { until, stayed, sent }) + '\n',
     )
   else yield* store.remove(pathOf(slug, service))
+  // What an undo whose answer was lost has put back is no longer the Finder's.
+  if (sent.length === 0 && service === 'anilist')
+    yield* store.remove(beforePath(slug))
 })
 
 export const dropUndo = Effect.fnUntraced(function* (
@@ -402,13 +405,14 @@ function verdictOf(
     lately.has(title.ids['imdb'] ?? '')
   )
     return 'wait'
-  // The date is of the entry, which a later send of ours moved too. A show the
-  // Finder's own episodes ended is still as the Finder left it.
+  // The date is of the entry, which a later send of ours moved too. One that the
+  // Finder's own watch started or ended is still as the Finder left it.
   const ours = (told: Told) =>
     isEntryDated(id, field)
       ? wrote(tries, field, { ...told, at: null }) ||
-        (told.value === 'completed' &&
-          tries.at(-1)?.value === 'watching' &&
+        ((told.value === 'completed' || told.value === 'watching') &&
+          (tries.at(-1)?.value === 'watching' ||
+            tries.at(-1)?.value === null) &&
           told.at !== null &&
           Date.parse(told.at) <= lastSent + CLOCKS_APART_MS)
       : wrote(tries, field, told)
@@ -555,7 +559,13 @@ function entry(
     for (const one of reverts) if (!back.has(one.place)) undo(one, out)
     return done
   }
-  if (film && knows) {
+  // An entry the Finder took out goes back whole.
+  const isGone =
+    read !== null &&
+    !changesNear(read, first.title).some(({ title }) =>
+      shares(title, first.title),
+    )
+  if (knows && (film || isGone)) {
     for (const one of reverts) undo(one)
     return done
   }
@@ -575,6 +585,7 @@ function entry(
     else if (field === 'watched' && before.value !== null) undo(one)
     else if (field === 'state' && !film) {
       if (was === 'paused' || was === 'left' || was === 'watching') undo(one)
+      else if (knows && was === 'completed') undo(one)
       else if (was === 'planned' && !hasWatch) undo(one)
       else if (
         was === null &&
@@ -717,6 +728,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     if (there === null || there === ACCESS_REVOKED) return null
     // What did not come is not known to be gone.
     if (there && service.plays && !there.whole) return null
+    if (there?.unanswered) return null
     if (there && (yield* stops(there))) return null
     const record = yield* readUndo(slug, id)
     const lately = yield* playedLately(slug, id)
@@ -824,6 +836,7 @@ export const continueUndo = Effect.fnUntraced(function* (
           )
         : { leftOut: [] }
     if (answer === null || answer === ACCESS_REVOKED) return ended(false)
+    const { stayed: also = 0 } = answer
     const refused = new Set(
       answer.leftOut.flatMap((one) => changes.get(one) ?? []),
     )
@@ -854,7 +867,7 @@ export const continueUndo = Effect.fnUntraced(function* (
           if (now)
             yield* write(slug, id, {
               ...now,
-              stayed: (now.stayed ?? 0) + sent.length - undone.length,
+              stayed: (now.stayed ?? 0) + sent.length - undone.length + also,
               sent: now.sent.filter(({ place }) => !over.has(place)),
             })
         }),
@@ -862,7 +875,7 @@ export const continueUndo = Effect.fnUntraced(function* (
     )
     if (!kept) return ended(false)
     done += undone.length
-    left += sent.length - undone.length
+    left += sent.length - undone.length + also
   }
   if (seen === null) return ended(false)
   const { waits } = seen

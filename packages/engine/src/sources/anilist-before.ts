@@ -18,6 +18,17 @@ const Count = Schema.Struct({
   to: Schema.Int,
   was: Schema.optionalKey(Schema.Int),
 })
+const Removed = Schema.Struct({
+  status: Schema.String,
+  raw: Schema.Int,
+  progress: Schema.Int,
+  /** Each as `anilist-service.ts` reads it: a part of a date too. */
+  started: Schema.NullOr(Schema.String),
+  finished: Schema.NullOr(Schema.String),
+  private: Schema.Boolean,
+  hiddenFromStatusLists: Schema.Boolean,
+})
+export type Removed = typeof Removed.Type
 const Before = Schema.Struct({
   /** The entry's own number: one she took out and added again is another.
    * Absent until AniList answers that the Finder's is there. */
@@ -35,11 +46,11 @@ const Before = Schema.Struct({
       follows: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
-  /** The day the Finder gave an entry with no finish. */
+  /** The day it ended: the Finder gives one only to an entry with none. */
   finished: Schema.optionalKey(
     Schema.Struct({
-      from: Schema.Null,
-      to: Schema.String,
+      from: Schema.NullOr(Schema.String),
+      to: Schema.NullOr(Schema.String),
       was: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   ),
@@ -49,6 +60,10 @@ const Before = Schema.Struct({
    * now is not as it was sent: whose it is nobody knows. It stays, and the undo
    * counts it as left. */
   unsure: Schema.optionalKey(Schema.Literal(true)),
+  /** The Finder took the entry out: what she had in it, for the undo to put it
+   * there again. One with notes, rewatches or lists of hers never goes
+   * (`mediaWrite`). */
+  removed: Schema.optionalKey(Removed),
   time: Schema.Finite,
 })
 export type Before = typeof Before.Type

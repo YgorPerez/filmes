@@ -208,6 +208,9 @@ export interface ServiceRead {
    * service that keeps some back refuses their writes too, since a later read
    * of changes alone may not name them again. */
   readonly withheld?: readonly string[]
+  /** The service did not say what became of some of the `withheld`. A later
+   * read may tell, so an undo waits for it. */
+  readonly unanswered?: true
   /** What a Nota of the Finder's reads back as there, when her scale has fewer
    * steps than ten. Both are the same Nota. Absent: itself. */
   readonly kept?: (rating: number) => number
@@ -217,6 +220,9 @@ export interface ServiceRead {
  * place for the change. The rest was written. */
 export interface ServiceWritten {
   readonly leftOut: readonly ServiceChange[]
+  /** What else stayed there, in an undo, of changes that were made: a date the
+   * service does not empty. */
+  readonly stayed?: number
 }
 
 /** `null` without her consent, `ACCESS_REVOKED` when the service refused it. */

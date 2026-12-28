@@ -312,7 +312,7 @@ export const SERVICES_WORDS = {
       `Falta desfazer o que o Finder enviou ao ${name}. Isso só continua depois de ${at}. Você pode sair desta página.`,
     /** What the undo could not put back, or had no right to. */
     stayed: (n: number, name: string) =>
-      `O Finder desfez o que podia. ${plural(n, 'mudança continua', 'mudanças continuam')} no ${name}: você mexeu nesses títulos lá depois do envio, ou o ${name} não aceitou a volta.`,
+      `O Finder desfez o que podia. ${plural(n, 'mudança continua', 'mudanças continuam')} no ${name}: você mexeu nesses títulos lá depois do envio, o ${name} não aceitou a volta ou não deu para saber se a mudança era do Finder.`,
     button: 'Desfazer o envio',
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,
