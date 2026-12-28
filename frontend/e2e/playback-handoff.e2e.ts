@@ -4,6 +4,7 @@ import {
   keepPositionsInPage,
   stubAudioTracks,
   openPlayerPanel,
+  reportWholeEpisode,
   wholePlayer,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
@@ -595,6 +596,7 @@ async function openSeriesResult(page: Page) {
 test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
+  await reportWholeEpisode(page)
   await openSeriesResult(page)
   const html = await (await page.reload())!.text()
   await browseSeason(page, 2)
