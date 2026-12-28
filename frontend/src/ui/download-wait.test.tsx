@@ -60,6 +60,8 @@ let downloads: Set<string>
 /** What the server says of a download at each look; none gets no answer. */
 let look: { unsure?: true; unknown?: true } | undefined
 let asked: Body[]
+/** Where Continuar has the film, in ms, as the server keeps it. */
+let place: number
 
 /** The order of `placeIn`: her language, what is ready, down from the quality
  * she picked and then up. */
@@ -132,13 +134,17 @@ beforeEach(() => {
   downloads = new Set()
   look = {}
   asked = []
+  place = 0
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
-    url.endsWith('resolver')
-      ? resolve(JSON.parse(init!.body as string) as Body)
-      : Response.json({ position: 0, revisions: [1] }),
-  )
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = JSON.parse(init?.body as string) as Body & {
+      position?: number
+    }
+    if (url.endsWith('resolver')) return resolve(body)
+    if (url.endsWith('posicao')) place = body.position ?? place
+    return Response.json({ position: place, revisions: [1] })
+  })
 })
 afterEach(() => {
   cleanup()
@@ -472,6 +478,72 @@ it.each([true, false])(
     )
   },
 )
+
+it('an episode started over after the countdown opened it is her press, and so is the one after it', async () => {
+  const next = { episode: 'tt2', season: 1, number: 3, code: 'S1E3', title: '' }
+  const advance = vi.fn<(id: string) => void>()
+  const { unmount } = renderHook(() =>
+    useCountdown(next, true, { ...film, advance }),
+  )
+  for (let s = 0; s < 10; s++) await pass(1000)
+  expect(advance).toHaveBeenCalledWith('tt2')
+  unmount()
+  const episode = { episodeId: 'tt2', season: 1, episode: 3, code: 'S1E3' }
+  for (const restart of [1, undefined]) {
+    asked = []
+    open({ episode, restart })
+    await pass(0)
+    expect(asked[0]).toMatchObject({ pressed: true })
+    cleanup()
+  }
+})
+
+it.each([true, false])(
+  'started over while a download is waited for, the film asks for nothing more and opens at its start (with a picture: %s)',
+  async (picture) => {
+    place = 620_000
+    const { player, file } = open()
+    await begin(() => player().play(0))
+    await pass(0)
+    expect(player().recovering).toBe(preparingNote('opens'))
+    const looks = asked.length
+    await begin(() => player().restart())
+    await pass(0)
+    expect(asked).toHaveLength(looks)
+    expect(player().recovering).toBe(preparingNote('opens'))
+    ready('b')
+    await pass(10_000)
+    expect(file()).toBe('b')
+    const video = element()
+    await begin(() => player().attach(video))
+    await begin(() => player().loaded(video))
+    expect(video.currentTime).toBe(0)
+    if (picture) await begin(() => player().recovered())
+    video.currentTime = 12
+    await begin(() => player().leave())
+    // The old place stays until the film plays again.
+    expect(player().left?.position).toBe(picture ? 12_000 : 620_000)
+    expect(place).toBe(picture ? 12_000 : 620_000)
+  },
+)
+
+it('started over while another file is tried, the film goes to its start, and so does that file', async () => {
+  files = listing(row('a', 1080, 'pt-BR'), row('b', 720, 'pt-BR'))
+  const { player, video, said, beside, opens, file } = await playing()
+  video.play = async () => {}
+  await begin(() => player().chooseSource(2))
+  expect(beside()).toBe('b')
+  await begin(() => player().restart())
+  expect(video.currentTime).toBe(0)
+  expect(said()).toMatchObject({ changing: true })
+  expect(beside()).toBe('b')
+  await opens()
+  expect(file()).toBe('b')
+  const next = element(40)
+  await begin(() => player().attach(next))
+  await begin(() => player().loaded(next))
+  expect(next.currentTime).toBe(0)
+})
 
 /** An earlier play read the tracks of `letter`, with none in her language
  * (#4891). */
