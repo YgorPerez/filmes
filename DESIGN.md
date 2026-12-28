@@ -357,7 +357,9 @@ O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao vo
 
 Na TV, uma página se dissolve na seguinte (#3958): a que ela deixou some em 250ms por cima da nova, que já está inteira embaixo, e uma imagem que ainda não estava na memória termina de aparecer aos 400ms, depois das palavras. Uma seta corta o movimento.
 
-No Início da TV, um passo leva 250ms na mesma curva da casa (#3957): a fileira desliza para o alto da página, os pôsteres deslizam ao lado do cartão aberto, que não sai do lugar, e a imagem e as palavras dele passam de um título para o outro. Uma tecla acaba com o movimento, e com a seta segurada não há nenhum.
+No Início da TV, um passo leva 250ms na curva da casa (#3957). Para cima e Para baixo trazem a fileira para o alto da página. Para os lados, os pôsteres deslizam ao lado do cartão aberto, que fica no mesmo lugar. As palavras mudam na hora e a nova imagem aparece sobre a anterior. Ao mudar de fileira, a imagem aparece assim que chega.
+
+Outra seta interrompe o movimento. Dois toques rápidos abrem um cartão por vez, mesmo a menos de 250ms um do outro. Nesse intervalo, os pôsteres pulam direto para a nova posição. Se a seta fica pressionada, o primeiro passo abre o cartão. A partir da primeira repetição, a fileira acompanha o foco sem abrir os cartões do caminho. Ao soltar a seta, o cartão em foco abre na hora (#3963, #4316). Com as animações do sistema desligadas, as trocas são imediatas.
 
 Com `prefers-reduced-motion`, nada se move: a folha aparece, a página da TV troca de uma vez, o Início dela também, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam) e os spinners do player ficam parados.
 
@@ -544,6 +546,10 @@ O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Not
 Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. É o Carousel do shadcn (`shadcn/carousel.tsx`, sobre o Embla), como as outras fileiras de capas (o elenco, a Grade de sementes, as prateleiras e os serviços da Galeria): o dedo rola como sempre; com o mouse, a fileira se arrasta, as setas ao lado do título andam uma página (apagadas em cada ponta, sumidas quando tudo cabe) e as setas do teclado também. Carregando, o título e os cards em esqueleto. Cada página começa na borda da coluna, alinhada com o título: o primeiro card inteiro, a sobra só à direita. Uma Prateleira do Hoje que guarda mais que a fileira tem "Ver todos" ao lado das setas; perto do fim a fileira traz mais cards sozinha, com um card em esqueleto enquanto vêm, e termina no card "Ver todos", do tamanho de uma capa, com quantos filmes ela tem (#1479); se eles não vierem, no lugar dele fica um card igual com "Tentar novamente" (#3487).
 
 ### Continuar assistindo: `continue-row.tsx`
+
+No Início da TV (#3962), o cartão em foco mostra uma cena do Episódio que o OK vai tocar. Se ela terminou um, já vê o seguinte. No lugar dos fatos da série vêm o código, o nome e quanto falta ("T2E4 O forno a lenha · faltam 19min"). O leitor de tela também anuncia o Episódio e o tempo. Sem uma cena confirmada desse Episódio, fica a imagem larga da série ou, na falta dela, o pôster. Nas outras fileiras ficam a imagem e os fatos da série.
+
+O filme mantém a imagem do título e traz o tempo restante antes dos fatos. Tanto no filme quanto no Episódio, o cartão só mostra quanto falta se ela já começou e a duração é conhecida. O tempo é arredondado para cima em minutos.
 
 A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o `CardMenu`, com a ação extra "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
 
