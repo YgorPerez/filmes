@@ -639,7 +639,7 @@ function advanceRecovery(
   remaining: number,
 ) {
   // Each took its time, and no other file is left.
-  if (!failures.size) throw new DebridFailure('file_stalled')
+  if (!failures.size) throw new Tried(candidates.length, false)
   // Hosts take their terminal diagnosis from advance. Keep the reason
   // attached to the file that received it, regardless of response order.
   const primary =
@@ -709,8 +709,8 @@ function keepStalled(
 }
 
 /** Leaves a slow file for the first of `rest`, which opens in what is left of
- * the time of this request. Not for any other failure; with nothing left, the
- * slow file is why nothing plays. */
+ * the time of this request. Not for any other failure. With nothing left,
+ * another key refused it meanwhile, and no file opens. */
 function passOver(
   error: unknown,
   selected: Candidate,
@@ -718,7 +718,7 @@ function passOver(
   opening: Opening,
 ) {
   if (!keepStalled(error, selected, opening)) return false
-  if (!rest.length) throw error
+  if (!rest.length) throw new Tried(opening.stalled.size, false)
   return true
 }
 
@@ -1124,7 +1124,10 @@ function openBeside(opening: Opening, selected: Candidate) {
       { ways: waysOf(selected), rest: () => [] },
       opening,
       (way, until) => openFile(selected, way, until, attempted, true),
-    )
+    ).catch((error: unknown) => {
+      keepStalled(error, selected, opening)
+      throw error
+    })
     return { ...opened, skipped: 0, rejected }
   })
 }
@@ -1390,9 +1393,7 @@ async function resolveThrough(
       ? openBeside(opening, first)
       : openInLanguage(media, opening, compatible)
   ).catch((error: unknown) => {
-    // Slow, and nothing else to play: that is the service's failure, as when
-    // its one file takes all the time.
-    if (isStalled(error)) fail('provider_unavailable')
+    if (fileFailed(error)) tellStalled(opening, options)
     throw error
   })
   tellStalled(opening, options)

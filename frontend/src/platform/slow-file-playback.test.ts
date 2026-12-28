@@ -457,29 +457,58 @@ test('a slow file stays in the list, with its own reason', async () => {
   }
 })
 
+const bothKeys = { held: true, cached: true }
+/** Real-Debrid says nothing of the first file, and TorBox refuses it. */
+async function silentAndRefused(fixture: Fixture, files: Record<string, File>) {
+  const services: DebridService[] = ['real-debrid', 'torbox']
+  const made = await casa(fixture, files, { services })
+  made.silent.add('info a')
+  made.box.hooks.set('torrents/requestdl', refusedBy(403, 'ITEM_NOT_ALLOWED'))
+  return made
+}
+
 test.each([
   ['at first', stepped],
+  ['for an older client', {}],
   ['picked by hand', byHand('a')],
+  ['beside the peers of the device', { ...byHand('a'), readyDebrid: true }],
 ])(
-  'a file that one key is slow to open and the other refuses, %s, is no refusal',
+  'a file that one key is slow to open and the other refuses, %s, did not open, and is told as slow',
   async (_, body) => {
-    const { box, silent, device } = await casa(
-      useFixture(),
-      { a: { held: true, cached: true } },
-      { services: ['real-debrid', 'torbox'] },
-    )
-    silent.add('info a')
-    box.hooks.set('torrents/requestdl', refusedBy(403, 'ITEM_NOT_ALLOWED'))
-    const { asked, failures, ...answer } = await device(body)
-    expect(answer).toEqual({
-      status: 502,
+    const { device } = await silentAndRefused(useFixture(), { a: bothKeys })
+    const { asked, ...answer } = await device(body)
+    expect(answer).toMatchObject({
+      status: 404,
       ms: HALF,
-      error: 'provider_unavailable',
+      error: 'no_source',
+      failures: { [idOf('a')]: 'file_stalled' },
     })
     expect(asked).toContain('torbox requestdl')
-    expect(failures).toBeUndefined()
   },
 )
+
+test('another language plays once the last file in hers was slow with one key and refused by the other', async () => {
+  const english = { held: true, name: 'Film English 1080p' }
+  const { device } = await silentAndRefused(useFixture(), {
+    a: bothKeys,
+    b: english,
+  })
+  const hers = { ...stepped, requestedAudio: 'pt' }
+  expect(await device(hers)).toMatchObject({ status: 404, error: 'no_source' })
+  const any = { step: true, failedFiles: [idOf('a')] }
+  expect(await device(any)).toMatchObject({ ms: 0, url: urlOf('b') })
+})
+
+test('when no key answers about the last file, it is an outage', async () => {
+  const { silent, device } = await silentAndRefused(useFixture(), {
+    a: bothKeys,
+  })
+  silent.add('info').add('add').add('torbox')
+  expect(await device()).toMatchObject({
+    status: 502,
+    error: 'provider_unavailable',
+  })
+})
 
 const other = { held: true, name: 'Film English 1080p' }
 test.each<[string, Record<string, File>, object, string[]]>([

@@ -2265,6 +2265,8 @@ function useSource(
   const [copies, setCopies] = useState(NO_COPIES)
   const tellCopies = () => setCopies(learned.current.known())
   function failFile(fileId: string) {
+    // The server said that it was only slow, beside that none opened.
+    if (setAside.current.has(fileId)) return
     failedFiles.current.add(fileId)
     learned.current.failed({ fileId })
   }
@@ -2704,6 +2706,7 @@ function useSource(
     skipped: () => undefined,
     listed: () => undefined,
     exclude(id, reason) {
+      if (reason === 'file_stalled') setAside.current.add(id)
       if (reason !== 'file_restricted') return
       blocked.current.add(id)
       learned.current.failed({ fileId: id }, reason)
@@ -4254,7 +4257,9 @@ function useSource(
           const result = fileFailure(error)
           if (!manual || !source || !result) throw error
           if (id) gone.add(id)
-          const lost = error instanceof PreviewFailure && error.lost
+          const lost =
+            (error instanceof PreviewFailure && error.lost) ||
+            (id !== undefined && setAside.current.has(id))
           if (result === 'restricted') restrict(listing ?? source, number, id)
           else if (requestedAudio && !lost)
             setAudioResults((results) => ({ ...results, [number]: result }))
