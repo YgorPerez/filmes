@@ -82,14 +82,15 @@ import {
   type Withheld,
 } from './service-limits.ts'
 import {
+  holdsPlays,
   isKnown,
+  isSent,
   reading,
   knowing,
   knownAs,
   playedLately,
   playing,
   playsOf,
-  playsOnTheWay,
   writeTo,
   type Plays,
 } from './service-plays.ts'
@@ -1151,6 +1152,10 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
           known: (row) =>
             plays !== undefined &&
             isKnown(row, id, plays.of(key(row), goneAt.get(row.id))),
+          sent: (row) =>
+            plays !== undefined &&
+            row.kind === 'film' &&
+            isSent(row, plays.of(key(row), undefined)),
           // Trakt takes a title off the watchlist as its watch gets there. One
           // she keeps here with both did not leave by her hand.
           still: (row) =>
@@ -1314,7 +1319,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
         id,
         planned.plays.get(id) ?? null,
         (episode) => places.get(episode),
-        yield* playsOnTheWay(slug, id),
+        yield* holdsPlays(slug, id),
         yield* playedLately(slug, id),
       )
     if (service.states) going = going.map((one) => moved(one, id))

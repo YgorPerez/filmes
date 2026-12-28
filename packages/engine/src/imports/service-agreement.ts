@@ -111,6 +111,9 @@ const Row = Schema.Struct({
   counted: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Literal(true)),
   ),
+  /** The number of the play that a watch with no day became as the Finder sent
+   * it: she may leave that account and come back. */
+  given: Schema.optionalKey(Schema.String),
   /** The viewing each account has for this watch. */
   plays: Schema.optionalKey(Schema.Record(Schema.String, KnownPlay)),
   /** The other plays each account had of it while the watch was here, or may
@@ -495,6 +498,7 @@ export function compare(
     entryDates,
     known,
     listed,
+    sent,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -507,6 +511,8 @@ export function compare(
     known?: ((row: Agreement) => boolean) | undefined
     /** Whether the title was already agreed on with the service. */
     listed?: ((row: Agreement) => boolean) | undefined
+    /** Whether the watch it has is only the one the Finder sent. */
+    sent?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -750,10 +756,18 @@ export function compare(
       old.observed[origin] === undefined &&
       // With none there until now, she has just given it.
       !listed?.(old)
+    // The date the Finder's own play has there makes it no later watch.
+    const sameWatch =
+      old != null &&
+      change.field === 'watched' &&
+      change.value === 'watched' &&
+      old.value === 'watched' &&
+      sent?.(old) === true
     const wins =
       !old ||
       (!elsewhere &&
         !undated &&
+        !sameWatch &&
         (instant > old.instant ||
           (instant === old.instant &&
             (origin === 'finder' || old.origin === origin))))

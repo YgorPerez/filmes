@@ -18,7 +18,13 @@ import {
   readUnmatched,
   type ServiceEntry,
 } from './service-list.ts'
-import { limitsOf, readLimits, weigh, writeLimits } from './service-limits.ts'
+import {
+  limitsOf,
+  readLimits,
+  unrecorded,
+  weigh,
+  writeLimits,
+} from './service-limits.ts'
 import {
   agreements,
   coverage,
@@ -238,6 +244,7 @@ export const noteSnapshot = Effect.fnUntraced(function* (slug: string) {
   const kept = yield* readLimits(slug, 'trakt')
   yield* writeLimits(slug, 'trakt', {
     ...kept,
+    ...unrecorded(kept, now),
     since: kept?.since ?? now,
     snapshotAt: now,
   })
@@ -265,7 +272,10 @@ export const guardSnapshot = Effect.fnUntraced(function* (
       whole: true,
     }),
     yield* hadInSnapshot(person),
-    limitsOf(kept, { syncedAt: now }, now),
+    {
+      ...limitsOf(kept, { syncedAt: now }, now),
+      ...unrecorded(kept, now),
+    },
   )
   if (weighed.stop) {
     const { stop } = weighed

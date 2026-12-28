@@ -15,6 +15,11 @@ test.each(['episode history', 'write'])(
   async (step) => {
     const fixture = useFixture()
     const person = 'teo'
+    // One the Finder has no record of yet gets no play in the first hour.
+    fixture.docs.write(
+      `connected-services/${person}/trakt-limits.json`,
+      '{"since":0}\n',
+    )
     const { connection } = new FakeService({ id: 'trakt' }).connect(person)
     const engine = makeEngine(
       { ...fixture.vars, FILMES_GRAVACOES: undefined },
