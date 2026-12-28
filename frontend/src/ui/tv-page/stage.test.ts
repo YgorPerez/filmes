@@ -537,18 +537,18 @@ test('an episode proves it too, after one that was resumed', async () => {
 test('a file with no sound gives way at its place, and the last one plays on', async () => {
   const { player, video, of, settle, on } = await playing()
   video.position = 300_000
-  player.heard('silent')
+  player.heard({ failed: 'media_silent' })
   await settle()
   expect(video).toMatchObject({ url: 'file-2', position: 300_000 })
   expect(of('desfecho')).toContainEqual({
     trouble: 'file_stopped',
     reason: 'media_silent',
   })
-  player.heard('silent')
+  player.heard({ failed: 'media_silent' })
   await settle()
   expect(video.url).toBe('file-3')
   video.position = 400_000
-  player.heard('silent')
+  player.heard({ failed: 'media_silent' })
   await settle()
   expect(video).toMatchObject({
     url: 'file-3',

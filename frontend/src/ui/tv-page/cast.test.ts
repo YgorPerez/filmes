@@ -243,7 +243,7 @@ test('the sender switches a paused film using only the compatible file numbers',
   expect(state()).toMatchObject({ source: 2, playing: false })
   // The file she picked stays, even with no sound (#4599).
   const asked = of('resolver').length
-  player.heard('silent')
+  player.heard({ failed: 'media_silent' })
   await settle()
   expect(of('resolver')).toHaveLength(asked)
   expect(state()).toMatchObject({ source: 2 })

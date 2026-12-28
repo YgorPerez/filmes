@@ -11,8 +11,7 @@ export type Playing = {
   duration: number
   buffering: boolean
 }
-/** `silent`: it plays, and nothing of its sound was decoded. */
-export type PlayerEvent = 'changed' | 'ended' | 'silent' | { failed: string }
+export type PlayerEvent = 'changed' | 'ended' | { failed: string }
 /** A film that the page itself feeds to the `<video>` (#4026). */
 export type Film = {
   /** From `at`, in ms. `lost`: it gives nothing more. */
@@ -69,9 +68,8 @@ export class VideoPlayer implements Player {
   /** Some browser may count zero for every file, so a zero means silence only
    * after this one has counted some sound. */
   private _counts = false
-  /** Seconds played of this file, without the jumps, and where it was. */
-  private _played = 0
-  private _last = 0
+  /** The file was already found silent. */
+  private _silent = false
   heard: Player['heard'] = () => undefined
 
   constructor(video: HTMLVideoElement, line: HTMLElement) {
@@ -104,16 +102,14 @@ export class VideoPlayer implements Player {
     this._stall = undefined
   }
   private _listens() {
-    const { currentTime, webkitAudioDecodedByteCount: bytes } =
+    const { played, webkitAudioDecodedByteCount: bytes } =
       this._video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }
-    const step = currentTime - this._last
-    this._last = currentTime
-    if (this._opening) return
     if (bytes) this._counts = true
-    const before = this._played
-    if (step > 0 && step < 2) this._played += step
-    if (!this._counts || bytes !== 0) return
-    if (before <= SILENCE && this._played > SILENCE) this.heard('silent')
+    // A jump starts another range, so this is time played without one.
+    const last = played.length - 1
+    if (bytes !== 0 || !this._counts || this._silent || last < 0) return
+    this._silent = played.end(last) - played.start(last) > SILENCE
+    if (this._silent) this.heard({ failed: 'media_silent' })
   }
   private _waits() {
     if (this._opening || this._video.paused) return
@@ -158,7 +154,7 @@ export class VideoPlayer implements Player {
 
   open(url: string, at: number, film?: Film, limit = OPENS_MS) {
     this._reset()
-    this._played = 0
+    this._silent = false
     const video = this._video
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
