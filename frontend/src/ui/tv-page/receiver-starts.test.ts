@@ -299,6 +299,44 @@ test('the next episode begins on the TV, which tells both halves exactly', async
   expect(second!.startByMs).toBe(second!.startMs)
 })
 
+test('with only cinema recordings left there is no source, and the one she picks is a start of the TV', async () => {
+  const sourceDetails = [{ next: 1, camera: true, resolution: 1080 }]
+  let picked = false
+  const { send, run, starts, on, last } = casts({
+    resolver: () =>
+      picked
+        ? {
+            status: 200,
+            body: { url: 'https://link.example/1', next: 1, sourceDetails },
+          }
+        : {
+            status: 404,
+            body: { error: 'no_source', cameraOnly: true, sourceDetails },
+          },
+  })
+  send()
+  await run(3000)
+  expect(starts()).toMatchObject([
+    { trigger: 'tv-selected', verdict: 'missed', reason: 'no-source' },
+  ])
+  // She thinks for a while, which is no wait.
+  await run(20_000)
+  picked = true
+  const { loading } = last('idle') as unknown as {
+    loading: { choices: string[] }
+  }
+  on.hears({ type: 'choose', value: loading.choices[0] })
+  await run(13_000)
+  const [first, second, ...others] = starts()
+  expect(others).toEqual([])
+  expect(first).toMatchObject({ verdict: 'missed', reason: 'no-source' })
+  expect(second).toMatchObject({
+    trigger: 'file-confirmed',
+    verdict: 'passed',
+  })
+  expect(second!.startByMs).toBe(second!.startMs)
+})
+
 test('a title from a page of before is told by the TV alone, and never judged', async () => {
   const { run, starts, on } = casts()
   on.hears({ type: 'title', code: 'one-time', film: 'tt9000101', position: 0 })

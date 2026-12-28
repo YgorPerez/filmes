@@ -64,14 +64,14 @@ function controlledVideo(
     duration: { value: 900 },
     readyState: { value: 4 },
   })
-  let present: VideoFrameRequestCallback | undefined
+  // The start of the film is watched beside these measures (#4328).
+  const waiting = new Map<number, VideoFrameRequestCallback>()
+  let handles = 0
   video.requestVideoFrameCallback = (callback) => {
-    present = callback
-    return 1
+    waiting.set(++handles, callback)
+    return handles
   }
-  video.cancelVideoFrameCallback = () => {
-    present = undefined
-  }
+  video.cancelVideoFrameCallback = (handle) => void waiting.delete(handle)
   video.pause = () => {
     paused = true
   }
@@ -88,8 +88,12 @@ function controlledVideo(
     await wait(10)
     video.dispatchEvent(new Event('playing'))
   }
-  const frame = (mediaTime: number) =>
-    present?.(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  const frame = (mediaTime: number) => {
+    const due = [...waiting.values()]
+    waiting.clear()
+    for (const present of due)
+      present(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  }
   return { video, frame }
 }
 
