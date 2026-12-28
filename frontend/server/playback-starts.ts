@@ -13,6 +13,7 @@ import {
   keepPlaybackStart,
   type ClosedStart,
   type Engine,
+  type ErrorOutput,
   type ToldStart,
 } from '@filmes/engine'
 import {
@@ -222,7 +223,7 @@ export const closeStarts = (engine: Engine, now = Date.now()) =>
 /** Closes them from now on, those a stopped process left open among them. */
 export function startClosingStarts(
   engine: () => Engine,
-  failed: (outcome: Awaited<ReturnType<typeof closeStarts>>) => void,
+  failed: (outcome: { output: ErrorOutput }) => void,
 ) {
   const sweep = async () => {
     const outcome = await closeStarts(engine())
