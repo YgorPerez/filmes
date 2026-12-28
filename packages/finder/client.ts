@@ -1,6 +1,6 @@
 import type { CalendarPage, CalendarSearch } from './episode-calendar'
 import type { EpisodeDetails } from './episode-marks.ts'
-import type { EpisodeCalendar } from './play-labels.ts'
+import type { EpisodeCalendar } from './dates.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shelfRequest, shownSessions } from './home-sessions.ts'

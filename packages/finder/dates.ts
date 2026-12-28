@@ -64,6 +64,22 @@ export function shortDate(iso: string, currentYear?: number): string {
  * its season's calendar was read and has no day for it. */
 export type AirDate = { airDate?: string; today?: string }
 
+/** What a card says of when its Episódio airs. */
+export type EpisodeCalendar = AirDate & { year?: number | null }
+
+/** Both ISO days come from the engine, independent of the device's zone. With
+ * no calendar read there is only the year to say. */
+export function episodeAirDate({ airDate, today, year }: EpisodeCalendar) {
+  if (!today) return year ? String(year) : undefined
+  if (!airDate) return year ? `Data a confirmar · ${year}` : 'Data a confirmar'
+  const date = shortDate(airDate, Number(today.slice(0, 4)))
+  if (airDate === today) return `Estreia hoje · ${date}`
+  if (airDate < today) return `Estreou em ${date}`
+  if (Date.parse(airDate) - Date.parse(today) === 86_400_000)
+    return `Estreia amanhã · ${date}`
+  return `Estreia em ${date}`
+}
+
 /** Only a confirmed air date still to come stops automatic advance. */
 export function futureAirDate(
   episode?: AirDate | null,

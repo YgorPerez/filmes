@@ -359,7 +359,8 @@ export default defineConfig({
                   priority: 7,
                 },
                 // Keep episode-marks with show-parts in shared. Its PART_MARK reads MARK_WORDS
-                // at load time. A shared -> viewing -> profiles -> shared cycle breaks sign-in.
+                // at load time. A shared -> viewing -> profiles -> shared cycle breaks sign-in,
+                // so what episode-marks reads stays out of play-labels, which goes with the player.
                 // The title page, one file per part (#2974), and the player it
                 // opens: each reads the other's pieces, so a screen that loads
                 // one always loads both. Only the Temporadas read several queries at once. What the player's own

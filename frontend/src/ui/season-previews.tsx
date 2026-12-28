@@ -1,5 +1,6 @@
 import type { EpisodeDetails } from '@filmes/finder/episode-marks'
-import { upcomingStart, type EpisodeCalendar } from '@filmes/finder/play-labels'
+import type { EpisodeCalendar } from '@filmes/finder/dates'
+import { upcomingStart } from '@filmes/finder/play-labels'
 import {
   queryOptions,
   useQueries,

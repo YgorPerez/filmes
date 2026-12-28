@@ -1,6 +1,6 @@
 import type { savedPages } from './page-cache.ts'
 import type { PersonalClient } from './personal.ts'
-import { episodeAirDate, type EpisodeCalendar } from './play-labels.ts'
+import { episodeAirDate, type EpisodeCalendar } from './dates.ts'
 import { imdbText, runtimeText } from './title-card.ts'
 import type { Translated } from './use-translation'
 
