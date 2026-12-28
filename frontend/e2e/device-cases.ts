@@ -13,7 +13,8 @@
 //
 // At the fake Google's port: `/casos` lists the titles and the login, `/casos/cair` drops
 // every connection to a clip and refuses new ones, `/casos/voltar` ends that,
-// and `/casos/preparado` ends the preparing.
+// `/casos/preparado` ends the preparing, and `/casos/devagar` makes every
+// title take its time to open, until `/casos/depressa`.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -133,6 +134,9 @@ function record(pathname: string, range = '') {
 
 let prepared = false
 let offline = false
+/** Every link takes as long as a slow one: there is time to pick a quality while
+ * a title opens. */
+let slowly = false
 const indexer = 'https://indexer.test/'
 const hashOf = (link: string) => createHash('md5').update(link).digest('hex')
 /** Every file asked for so far, by the hash TorBox knows it by; its place is
@@ -178,7 +182,7 @@ async function linkOf(id: string | null, signal?: AbortSignal | null) {
   const { height, link = 'given', paced } = file
   console.log(`fixture: ${film} ${height}p, link ${link}`)
   if (link === 'restricted' || link === 'missing') return REFUSALS[link]()
-  if (link === 'slow')
+  if (link === 'slow' || slowly)
     await sleep(SLOW_MS, undefined, { signal: signal ?? undefined })
   const clip = CLIPS[paced ? 'paced' : height]
   givenFor.set(clip, titleOf(film))
@@ -354,6 +358,12 @@ const ACTIONS: Record<string, () => void> = {
   '/casos/preparado': () => {
     prepared = true
   },
+  '/casos/devagar': () => {
+    slowly = true
+  },
+  '/casos/depressa': () => {
+    slowly = false
+  },
 }
 
 function tell(response: ServerResponse, what: object) {
@@ -369,7 +379,7 @@ function told(act: () => void, response: ServerResponse) {
     title,
     says,
   }))
-  tell(response, { offline, prepared, login: LOGIN, cases })
+  tell(response, { offline, prepared, slowly, login: LOGIN, cases })
 }
 
 /** A clip, which `cair` may cut. */
