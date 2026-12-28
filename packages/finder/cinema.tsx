@@ -1330,9 +1330,11 @@ function ShelfTrack({
                 focus={(node) => {
                   page.rest(node)
                   if (index === focusIndex) bring()
+                  // Back from Ver todos it is open already (#5024).
+                  const wasOpen = isOpen(row.key, item.id)
                   here()
                   // With the arrow held it does not open, to say it (#3963).
-                  if (tv && place.passing()) bringToSpot(index)
+                  if (tv && (place.passing() || wasOpen)) bringToSpot(index)
                 }}
                 press={go(plays ? resume : select)}
               />
