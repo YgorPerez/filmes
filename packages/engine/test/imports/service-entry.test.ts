@@ -125,6 +125,27 @@ test('so does one that ends as she watches the next episode', async () => {
   expect(await history()).toEqual(EPISODES)
 })
 
+test('a pause that went with the Nota that put the show there ends as she goes on with it on Simkl', async () => {
+  const { site, sync, run, pause, there, sent } = useSimkl()
+  // Agreed on before, so that the pause goes ahead of the Nota.
+  await pause('paused')
+  await sync(2)
+  await pause(null)
+  await sync(2)
+  expect(there()).toBeUndefined()
+  await pause('paused')
+  await run(personRate({ person, ratings: [{ film: HARBOR, rating: 6 }] }))
+  await sync()
+  expect(there()).toMatchObject({ status: 'hold', rating: 6 })
+  sent()
+  // She goes on with it there before any read of what went.
+  site.put({ ...there()!, status: 'watching' })
+  await sync(3)
+  expect(sent()).toEqual([])
+  expect(there()).toMatchObject({ status: 'watching', rating: 6 })
+  expect(await run(showStates({ person }))).toMatchObject({ shows: [] })
+})
+
 test('an older episode marked during a pause does not end it', async () => {
   const { site, sync, mark, pause, run, there } = useSimkl()
   site.put(harbor)

@@ -7,6 +7,7 @@ import type {
 } from '../sources/connected-service.ts'
 import type { ServiceId } from '../sources/service-ids.ts'
 import {
+  isHeld,
   isNumbered,
   redated,
   type Agreement,
@@ -200,6 +201,8 @@ export function fitted(
     if (field === 'watched' && value === 'watched') {
       const going = asIs(one)
       if (state === undefined) return put(going)
+      // There without the state she undid, it gets one by itself.
+      if (has === null && isHeld(state.row, service)) return put(going)
       if (!isAway(has) || (dueState && !film)) return [going]
       const { value: agreed } = state.row
       if (!film && (agreed === 'paused' || agreed === 'left'))
