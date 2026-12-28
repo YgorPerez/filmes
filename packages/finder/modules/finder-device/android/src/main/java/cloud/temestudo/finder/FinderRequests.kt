@@ -10,9 +10,10 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-/** [asks]: the question before another language plays (#3940), which comes with the refusal. */
+/** [asks]: the question before another language plays (#3940), which comes with the refusal. [notAired]: what the server
+ * says of an Episódio that has not aired (#4920). */
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
-    val failures: JSONObject? = null, val asks: JSONObject? = null) :
+    val failures: JSONObject? = null, val asks: JSONObject? = null, val notAired: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -320,7 +321,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
             val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
-                (it.code in setOf(403, 429) && action == "desbloquear")
+                (it.code in setOf(403, 429) && action == "desbloquear") ||
+                // Why a Continuar no app is refused (#2571): the right profile can still take it.
+                (it.code in setOf(403, 404, 409) && action == "retomar")
             if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
                 val header = it.header("X-Finder-Error")
@@ -333,7 +336,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
                     header else PlaybackRecovery.httpFailure(it.code)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
-                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"))
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), answer?.optJSONObject("notAired"))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }

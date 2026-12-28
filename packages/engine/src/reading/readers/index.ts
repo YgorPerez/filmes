@@ -1,4 +1,5 @@
 import { Effect, Schema } from 'effect'
+import type { PlaceholderServices } from '../../catalog/placeholder-seasons.ts'
 import { nameAt, personFound } from '../names.ts'
 import {
   makeReader,
@@ -1284,7 +1285,11 @@ const title = (
   start: number,
   end: number,
   fillers: ReadonlySet<string>,
-): Effect.Effect<Search, EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<
+  Search,
+  EngineError | SqliteError,
+  Sqlite | PlaceholderServices
+> =>
   Effect.gen(function* () {
     const here = yield* search(words, start, end)
     if (here.clear || start + 1 >= end || !fillers.has(words.key(start)))
@@ -1335,7 +1340,11 @@ const betweenClaims = (
   and: ReadonlyArray<Phrase>,
   fillers: ReadonlySet<string>,
   span: { readonly i: number; readonly start: number; readonly end: number },
-): Effect.Effect<ReadonlyArray<Claim>, EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<
+  ReadonlyArray<Claim>,
+  EngineError | SqliteError,
+  Sqlite | PlaceholderServices
+> =>
   Effect.gen(function* () {
     const { i, start, end } = span
     const splits: Split[] = []

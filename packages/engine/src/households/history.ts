@@ -13,10 +13,11 @@ import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
   progressNow,
-  episodeCatalog,
   followsEpisode,
   episodeVisibility,
   orderedEpisodes,
+  isShown,
+  markedCatalog,
   showEpisodes,
   type EpisodeJson,
   type EpisodeViewer,
@@ -1255,7 +1256,7 @@ const unfinished = Effect.fnUntraced(function* (
       const titles = yield* namesOf(db, ids)
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
-      const read = yield* episodeCatalog(db, shows)
+      const read = yield* markedCatalog(db, shows, [person.slug])
       const visible = yield* episodeVisibility(db, shows, { attendees })
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
@@ -1273,9 +1274,10 @@ const unfinished = Effect.fnUntraced(function* (
           }),
         }
         if (!p.episode) return [card]
+        // The one she stopped in goes on, even in a season to come with nothing else (#4950).
         const episode = continueEpisode(
           p,
-          read(id),
+          read(id).filter((e) => isShown(e) || e.episode === p.episode),
           furthest?.get(id),
           person.audioProfile?.skipFiller?.includes(id),
           available,
@@ -2584,7 +2586,8 @@ export const seasonPreviews = Effect.fnUntraced(function* (
 ) {
   // First the names, which the list then has.
   const { details, failure } = yield* seasonWithNames(show, season)
-  const catalog = yield* showEpisodes({ show, viewer })
+  // Asked for by its number: a season to come is found (#4950).
+  const catalog = yield* showEpisodes({ show, viewer, whole: true })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   const facts = yield* seasonFacts(show, season)
   const dated = yield* episodeAirDates(show, [season])
@@ -2738,7 +2741,7 @@ export const castTitles = Effect.fnUntraced(function* (
          WHERE id IN (SELECT value FROM json_each(?)) ORDER BY title,id`,
         JSON.stringify(ids),
       )
-      const read = yield* episodeCatalog(db, ids)
+      const read = yield* markedCatalog(db, ids, attendees)
       const visible = yield* episodeVisibility(db, ids, { attendees })
       return rows.flatMap<CastEntry>((row) => {
         const film = text(row, 'id')

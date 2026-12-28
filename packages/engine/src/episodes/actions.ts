@@ -48,6 +48,7 @@ import {
   secondOf,
   namesOf,
 } from '../catalog/title.ts'
+import { placeholdersIn, seasonsIn } from '../catalog/placeholder-seasons.ts'
 import { currentEpisodes } from './move.ts'
 import { sendEpisodesToTrakt } from './trakt.ts'
 import { titleKindOf, titleKindSql } from '../catalog/title-kind.ts'
@@ -66,6 +67,9 @@ export interface EpisodeJson extends EpisodeAirDate {
   /** "T1E2", or null when the IMDb has no season or number. */
   readonly code: string | null
   readonly title: string
+  /** It only stands for a season to come (#4950): `showEpisodes` gives it to
+   * who asks for the `whole` show. */
+  readonly placeholder?: true
 }
 
 export interface ShowProgress extends FinishedShow {
@@ -122,8 +126,9 @@ const episodeKinds: Readonly<Record<string, EpisodeJson['episodeKind']>> = {
   F: 'filler',
 }
 
-/** One catalogue read per shelf. Episode zero and season zero are specials. */
-export const episodeCatalog = Effect.fnUntraced(function* (
+/** One catalogue read per shelf, the placeholders of seasons to come
+ * included: what finds an Episódio by its id. Episode zero and season zero are specials. */
+const episodeCatalog = Effect.fnUntraced(function* (
   db: Connection,
   shows: string[],
 ) {
@@ -144,6 +149,61 @@ export const episodeCatalog = Effect.fnUntraced(function* (
       return episodeKind ? { ...episode, episodeKind } : episode
     })
   }
+})
+
+/** `episodeCatalog` with what is only a placeholder marked (#4950), unless
+ * one of `people` marked it as watched. */
+export const markedCatalog = Effect.fnUntraced(function* (
+  db: Connection,
+  shows: string[],
+  people: readonly string[],
+) {
+  const read = yield* episodeCatalog(db, shows)
+  const lists = new Map(shows.map((show) => [show, read(show)]))
+  const hidden = yield* placeholdersIn(
+    db,
+    new Map([...lists].map(([show, list]) => [show, seasonsIn(list)])),
+    people,
+  )
+  return (show: string) =>
+    (lists.get(show) ?? []).map((e): EpisodeJson =>
+      hidden.has(e.episode) ? { ...e, placeholder: true } : e,
+    )
+})
+
+export const isShown = (e: EpisodeJson) => !e.placeholder
+
+/** What a screen lists of each show for `people`, and where a Progresso
+ * goes on: `episodeCatalog` without the placeholders. */
+const shownCatalog = (
+  db: Connection,
+  shows: string[],
+  people: readonly string[],
+) =>
+  Effect.map(
+    markedCatalog(db, shows, people),
+    (read) => (show: string) => read(show).filter(isShown),
+  )
+
+/** `shownCatalog` of one show. */
+export const shownEpisodes = (
+  db: Connection,
+  show: string,
+  people: readonly string[],
+) => Effect.map(shownCatalog(db, [show], people), (read) => read(show))
+
+/** The shown Episódios up to `end`, which counts even as a placeholder;
+ * undefined when it is not a numbered one of the show. */
+export const episodesUpTo = Effect.fnUntraced(function* (
+  db: Connection,
+  show: string,
+  end: string,
+  people: readonly string[],
+) {
+  const all = (yield* markedCatalog(db, [show], people))(show)
+  const at = all.findIndex((e) => e.episode === end)
+  if (at < 0) return undefined
+  return all.slice(0, at + 1).filter((e) => isShown(e) || e.episode === end)
 })
 
 export const orderedEpisodes = (db: Connection, show: string) =>
@@ -201,9 +261,10 @@ const progressIn = Effect.fnUntraced(function* (
     db,
     watched.map((w) => w.show),
   )
-  const catalog = yield* episodeCatalog(
+  const catalog = yield* shownCatalog(
     db,
     watched.map((w) => w.show),
+    [slug],
   )
   const shows: ShowProgress[] = []
   const finished: FinishedShow[] = []
@@ -374,17 +435,16 @@ export type EpisodeViewer = (
   readonly reveal?: string
 }
 
+const viewersOf = (viewer?: EpisodeViewer) =>
+  !viewer ? [] : 'person' in viewer ? [viewer.person] : viewer.attendees
+
 /** An explicit reveal lasts one read. A shared screen respects every viewer who opted in. */
 export const episodeVisibility = Effect.fnUntraced(function* (
   db: Connection,
   shows: readonly string[],
   viewer?: EpisodeViewer,
 ) {
-  const people = !viewer
-    ? []
-    : 'person' in viewer
-      ? [viewer.person]
-      : viewer.attendees
+  const people = viewersOf(viewer)
   const histories: Set<string>[] = []
   let skip = shows.length === 1 && people.length > 0
   for (const slug of new Set(people)) {
@@ -419,15 +479,19 @@ export const episodeVisibility = Effect.fnUntraced(function* (
  * other. */
 export const showEpisodes = Effect.fnUntraced(function* (input: {
   readonly show: string
+  /** Who it is for: a season to come that one of them marked is there. */
   readonly viewer?: EpisodeViewer
   /** With the air date of each. */
   readonly airDates?: boolean
+  /** The placeholders too, each saying so, to find one by its id. */
+  readonly whole?: boolean
 }) {
-  const { show, viewer } = input
+  const { show, viewer, whole } = input
   const catalog = yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
       const named = yield* showTitle(db, show)
-      const ordered = yield* orderedEpisodes(db, show)
+      const all = (yield* markedCatalog(db, [show], viewersOf(viewer)))(show)
+      const ordered = whole ? all : all.filter(isShown)
       const row = yield* db.get(
         `SELECT ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
         show,
@@ -524,7 +588,12 @@ const allEpisodes = (db: Connection, show: string) =>
   )
 
 /** The episodes the input names, in watching order for `upTo`. */
-const chosen = (db: Connection, input: MarkEpisodesInput, skipFiller = false) =>
+const chosen = (
+  db: Connection,
+  slug: string,
+  input: MarkEpisodesInput,
+  skipFiller = false,
+) =>
   Effect.gen(function* () {
     const all = yield* allEpisodes(db, input.show)
     const current = yield* currentEpisodes(
@@ -550,15 +619,15 @@ const chosen = (db: Connection, input: MarkEpisodesInput, skipFiller = false) =>
       )
     }
     const end = yield* find(input.upTo!)
-    const ordered = yield* orderedEpisodes(db, input.show)
-    const at = ordered.findIndex((e) => e.episode === end.episode)
-    return at === -1
-      ? [end]
-      : ordered
-          .slice(0, at + 1)
-          .filter(
-            (e, i) => i === at || !skipFiller || e.episodeKind !== 'filler',
-          )
+    const range = yield* episodesUpTo(db, input.show, end.episode, [slug])
+    return (
+      range?.filter(
+        (e) =>
+          e.episode === end.episode ||
+          !skipFiller ||
+          e.episodeKind !== 'filler',
+      ) ?? [end]
+    )
   })
 
 const ratingOf = (rating: number | undefined, count: number) => {
@@ -677,6 +746,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const showLabel = yield* targetLabel(db, input.show)
       const episodes = yield* chosen(
         db,
+        person.slug,
         input,
         person.audioProfile?.skipFiller?.includes(input.show),
       )

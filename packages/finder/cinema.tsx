@@ -742,8 +742,8 @@ function ShelfCard({
   attach: (node: ViewNode | null) => void
   /** It opened, or is open in another place of the shelf. */
   opened: (index: number) => void
-  /** What stood in the open card's place. */
-  before: () => Film | undefined
+  /** She stepped to it along the row, and its poster stood in the spot. */
+  before: () => boolean
   still: boolean
   /** What plays in it while it is open (#3956). */
   trailer?: ReactNode
@@ -1243,11 +1243,7 @@ function ShelfTrack({
   }
   /** The card she came from, while the row may still move from there. */
   const cameFrom = () => (tv && !still ? place.cameFrom() : undefined)
-  const before = () => {
-    const from = cameFrom()
-    if (from?.row !== row.key) return undefined
-    return films.find(({ id }) => id === from.id)
-  }
+  const before = () => cameFrom()?.row === row.key
   const list = tv && seeAll ? listOf(row.key) : undefined
   const end = cards.to === films.length
   const line = (
@@ -1367,9 +1363,11 @@ function ShelfTrack({
                 focus={(node) => {
                   page.rest(node)
                   if (index === focusIndex) bring()
+                  // Back from Ver todos it is open already (#5024).
+                  const wasOpen = isOpen(row.key, item.id)
                   here()
                   // With the arrow held it does not open, to say it (#3963).
-                  if (tv && place.passing()) bringToSpot(index)
+                  if (tv && (place.passing() || wasOpen)) bringToSpot(index)
                 }}
                 press={go(plays ? resume : select)}
               />

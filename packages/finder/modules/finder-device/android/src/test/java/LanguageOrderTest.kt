@@ -252,6 +252,41 @@ class LanguageOrderTest {
     private fun Viewing.message(text: String) = screen().allViews.filterIsInstance<TextView>()
         .first { it.isShown && it.text.contains(text) }.accessibilityLiveRegion
 
+    @Test fun anEpisodeThatHasNotAiredOffersTheLastOneOnThePhone() = lastAired(false)
+
+    @Test fun anEpisodeThatHasNotAiredOffersTheLastOneOnTheTv() = lastAired(true)
+
+    @Test fun aConfirmedTitleTakesThePlaceOfAnEpisodeThatHasNotAired() {
+        val message = "Este episódio ainda não estreou"
+        val viewing = openOnly("de", tv = true)
+        viewing.reply(nothing)
+        viewing.reply(JSONObject().put("error", "no_source").put("status", 404).put("notAired", JSONObject().put("message", message)
+            .put("last", JSONObject("""{"episode":"tt9050711","season":1,"number":1,"title":"Chegada","code":"T1E1","label":"Assistir"}"""))))
+        assertTrue(viewing.shown(message))
+        viewing.receive(JSONObject().put("type", "title").put("replace", true).put("film", "tt9000102").put("chooser", "bruno"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("tt9000102", viewing.asked.last().getString("film"))
+        assertFalse(viewing.shown(message))
+    }
+
+    /** The server's words and one press (#4920), and no Relatório de falha. */
+    private fun lastAired(tv: Boolean) {
+        val message = "Este episódio ainda não estreou · Estreia em 27 nov"
+        val label = "Assistir ao último que estreou · T1E1"
+        val viewing = openOnly("de", tv = tv, more = JSONObject("""{"film":"tt9050701",
+            "episode":{"episode":"tt9050712","season":1,"number":2,"title":"A Maré Volta","code":"T1E2"}}"""))
+        viewing.reply(nothing)
+        viewing.reply(JSONObject().put("error", "no_source").put("status", 404).put("notAired", JSONObject().put("message", message)
+            .put("last", JSONObject("""{"episode":"tt9050711","season":1,"number":1,"title":"Chegada","code":"T1E1"}""")
+                .put("label", label))))
+        assertTrue(viewing.shown(message))
+        assertTrue(viewing.shown("Tentar novamente"))
+        val button = viewing.button(label)!!
+        if (tv) assertTrue(button.hasFocus())
+        button.performClick()
+        assertEquals("tt9050711", viewing.asked.last().getString("episodeId"))
+    }
+
     @Test fun aFileThatNamesNoLanguagePlaysOnceSheTakesAny() {
         val viewing = openOnly("de")
         viewing.reply(nothing)

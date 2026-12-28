@@ -121,13 +121,20 @@ export function playerEpisodes(
  * tells us which of those TVs also support Cast (#4359). */
 export type PlayerTvChoice =
   | { route: 'finder'; id: string; label: string }
+  /** Finder is closed there: `service` is its name on this network. */
+  | { route: 'closed'; service: string; label: string }
   | { route: 'cast' | 'guide'; label: string }
+  /** On the site, in an Android phone's browser (#4937): the Finder app opens
+   * the TV. */
+  | { route: 'app'; label: string }
 
 export const CHROMECAST_LABEL = 'Chromecast pelo Chrome'
 
 export function tvChoices(
   open: readonly RemoteTv[] | undefined,
   cast: boolean,
+  /** The Android TVs of this network with Finder closed (#4924). */
+  closed: readonly { service: string; name: string }[] = [],
 ) {
   const choices: PlayerTvChoice[] = []
   for (const [index, tv] of (open ?? []).entries()) {
@@ -141,6 +148,12 @@ export function tvChoices(
       label: tv.name + ' · Finder' + suffix,
     })
   }
+  for (const { service, name } of closed)
+    choices.push({
+      route: 'closed',
+      service,
+      label: name + ' · abrir o Finder',
+    })
   if (cast) choices.push({ route: 'cast', label: CHROMECAST_LABEL })
   if (open?.length === 0)
     choices.push({ route: 'guide', label: optionRowLabel('guide') })

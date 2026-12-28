@@ -65,8 +65,9 @@ export const readRemoteTitle = createServerFn({ method: 'GET' })
     return {
       title: page.title,
       picture: page.details?.backdrop,
-      episodes: page.seasons?.flatMap(({ episodes }) =>
-        episodes.map(({ episode, title }) => ({ episode, title })),
+      episodes: [...(page.seasons ?? []), ...(page.placeholders ?? [])].flatMap(
+        ({ episodes }) =>
+          episodes.map(({ episode, title }) => ({ episode, title })),
       ),
     }
   })

@@ -46,7 +46,8 @@ import {
   sessionIds,
 } from './file.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
+import { shownEpisodes, type EpisodeJson } from '../episodes/actions.ts'
 import type { EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
@@ -57,6 +58,7 @@ import {
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import type { Run } from '../runtime/Run.ts'
 import type { RuleName } from '../recommendation/preferences.ts'
 
 // The Fatos a Session's Feedback gives, read from its frontmatter (`sessao/fatos.py`):
@@ -770,7 +772,7 @@ const episodesToTell = (
     const out: Record<string, ShowEpisodes> = {}
     for (const show of new Set(shows)) {
       if (!(yield* isShow(db, show))) continue
-      const episodes = yield* orderedEpisodes(db, show)
+      const episodes = yield* shownEpisodes(db, show, attendees)
       out[show] = {
         episodes,
         start: startOf(db.releases(), episodes, histories)?.episode ?? null,
@@ -850,7 +852,7 @@ export const writeNightEpisodes = (
     readonly due: ReadonlyMap<string, EpisodesDue>
   },
   EngineError | SqliteError,
-  DataStore
+  DataStore | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const { id, night, date } = input
@@ -869,7 +871,7 @@ export const writeNightEpisodes = (
     const { shownEpisode } = db.releases()
     let marked: readonly EpisodeJson[] = []
     if (night !== null) {
-      const ordered = yield* orderedEpisodes(db, night.show.id)
+      const ordered = yield* shownEpisodes(db, night.show.id, input.attendees)
       const start = startOf(
         db.releases(),
         ordered,
@@ -934,7 +936,7 @@ export const feedbackEpisodes = (input: {
 }): Effect.Effect<
   { readonly shows: Readonly<Record<string, ShowEpisodes>> },
   EngineError | SqliteError,
-  EngineServices
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(input.session)

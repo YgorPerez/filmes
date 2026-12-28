@@ -8,7 +8,7 @@ import { OwnActions, OwnPart, type OwnPartProps } from './film-own-part'
 import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
 import { playerOf } from './episode-player'
-import { ShowSeasons } from './film-seasons'
+import { ShowSeasons, useLinkedSeason } from './film-seasons'
 import { isRestored } from './kept-sheet'
 import { SimilarTitles } from './film-similar'
 import { useSimilarTitles } from './similar-titles'
@@ -136,7 +136,8 @@ export function FilmView({
     cinema: Boolean(cinema),
     similar: similar.titles.length,
   })
-  const show = usePageShowControls(page, view, () => parts.choose('episodes'))
+  const linked = useLinkedSeason(page, season)
+  const show = usePageShowControls(linked, view, () => parts.choose('episodes'))
   const [extras, mediaSlot] = useState<HTMLElement | null>(null)
   const column = paged ? PAGE : undefined
   const more = paged && hasMenu(page, address)
@@ -193,7 +194,7 @@ export function FilmView({
             >
               <ShowSeasons
                 show={show}
-                page={page}
+                page={linked}
                 done={done}
                 season={season}
                 viewerProgress={view?.progress}

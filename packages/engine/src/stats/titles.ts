@@ -551,6 +551,7 @@ const startedOn = (episodes: Episodes) => {
 /** The Séries she started and finished in the period, in the groups. */
 const groupShows = (
   db: Connection,
+  person: string,
   groups: Groups,
   episodes: Episodes,
   year: number | null,
@@ -560,7 +561,7 @@ const groupShows = (
     for (const [show, day] of startedOn(episodes))
       if (within(day)) add(groups, 'started', show, day)
     const shows = [...new Set(episodes.map((episode) => episode.show))]
-    for (const { show, seen } of yield* finishedOn(db, shows, episodes))
+    for (const { show, seen } of yield* finishedOn(db, person, shows, episodes))
       if (seen.undated ? year === null : within(seen.date))
         add(groups, 'finished', show, seen.undated ? null : seen.date)
   })
@@ -702,7 +703,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
     const crowd = groupCrowd(groups, titles)
     const decades = groupDecades(groups, titles)
     const linked = yield* groupLinks(db, groups, seen.titles)
-    yield* groupShows(db, groups, seen.episodes, year)
+    yield* groupShows(db, set.person, groups, seen.episodes, year)
     const { total = NOTHING, first = NOTHING, repeats = NOTHING } = groups
     const values: StatsValues = {
       ...timeSpent(seen.watches, minutes),

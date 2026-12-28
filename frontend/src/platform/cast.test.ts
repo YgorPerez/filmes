@@ -67,9 +67,10 @@ async function casting(fixture: Fixture, id = 'ABCD1234') {
     return browser.keep(reply)
   }
   /** What the site gets for the title it is playing. */
-  const code = async (from: Browser = it.vera) => {
+  const code = async (from: Browser = it.vera, more: object = {}) => {
     const drawnFor = { [PAGE_PROFILE]: await from.inUse() }
-    const answer = await ask(from, 'transmissao', TITLE, drawnFor)
+    const asked = { ...TITLE, ...more }
+    const answer = await ask(from, 'transmissao', asked, drawnFor)
     expect(answer.status).toBe(200)
     return ((await answer.json()) as { code: string }).code
   }

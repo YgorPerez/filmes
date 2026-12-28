@@ -38,6 +38,10 @@ import {
   rankOf,
 } from './title.ts'
 import {
+  placeholdersIn,
+  type PlaceholderServices,
+} from './placeholder-seasons.ts'
+import {
   byRank,
   entryKnownFor,
   type EntryMatch,
@@ -47,18 +51,43 @@ import {
 // What a Série de TV [show] has besides its row in `filmes` (#507, #512): its seasons, from its Episódios.
 
 /** Season counts for a Cartaz of shows, excluding specials. */
-export const seasonsByShow = (db: Connection, ids: readonly string[]) =>
+export const seasonsByShow = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<
+  ReadonlyMap<string, number>,
+  SqliteError,
+  PlaceholderServices
+> =>
   Effect.gen(function* () {
-    const counts = new Map<string, number>()
-    if (ids.length)
-      for (const row of yield* db.all(
-        `SELECT serie_id,count(DISTINCT temporada) AS n FROM episodios
-     WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0
-     GROUP BY serie_id`,
-        JSON.stringify(ids),
-      ))
-        counts.set(String(row['serie_id']), num(row, 'n'))
-    return counts
+    if (ids.length === 0) return new Map<string, number>()
+    const rows = yield* db.all(
+      `SELECT serie_id, temporada, sum(numero > 0) AS n,
+              coalesce(min(CASE WHEN numero > 0 THEN id END), '') AS id
+       FROM episodios
+       WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0
+       GROUP BY serie_id, temporada`,
+      JSON.stringify(ids),
+    )
+    const shows = new Map(
+      [...Map.groupBy(rows, (row) => text(row, 'serie_id'))].map(
+        ([show, seasons]) => [
+          show,
+          seasons.map((row) => ({
+            season: num(row, 'temporada'),
+            size: numOrNull(row, 'n') ?? 0,
+            episode: text(row, 'id'),
+          })),
+        ],
+      ),
+    )
+    const hidden = yield* placeholdersIn(db, shows, [])
+    return new Map(
+      [...shows].map(([show, seasons]) => [
+        show,
+        seasons.filter(({ episode }) => !hidden.has(episode)).length,
+      ]),
+    )
   })
 
 /** How many seasons show `id` has with episodes, the specials (season 0)
@@ -66,14 +95,8 @@ export const seasonsByShow = (db: Connection, ids: readonly string[]) =>
 const showSeasons = (
   db: Connection,
   id: string,
-): Effect.Effect<number, SqliteError> =>
-  db
-    .get(
-      `SELECT count(DISTINCT temporada) AS n FROM episodios
-       WHERE serie_id = ? AND temporada > 0`,
-      id,
-    )
-    .pipe(Effect.map((row) => (row === undefined ? 0 : num(row, 'n'))))
+): Effect.Effect<number, SqliteError, PlaceholderServices> =>
+  Effect.map(seasonsByShow(db, [id]), (counts) => counts.get(id) ?? 0)
 
 /** What a card says of a title's kind (#510): a show's last year and
  * seasons; a film has neither. */
@@ -102,7 +125,7 @@ export const titleSpan = (
   db: Connection,
   id: string,
   title: TitleKindMark,
-): Effect.Effect<TitleSpan, SqliteError> =>
+): Effect.Effect<TitleSpan, SqliteError, PlaceholderServices> =>
   title.kind === 'film'
     ? Effect.succeed({
         kind: 'film',
@@ -572,7 +595,7 @@ const searchShows = (
   query: string,
   limit: number,
   animeOnly: boolean,
-): Effect.Effect<ShowMatch[], SqliteError> =>
+): Effect.Effect<ShowMatch[], SqliteError, PlaceholderServices> =>
   Effect.gen(function* () {
     const test = titlesOf('show', animeOnly)
     const found = yield* findTitles(db, query, test, limit)
@@ -852,7 +875,11 @@ const checked = (request: { query: string; limit?: number }) =>
 export const searchTitles = (request: {
   readonly query: string
   readonly limit?: number
-}): Effect.Effect<TitleSearch, EngineError | SqliteError, Sqlite> =>
+}): Effect.Effect<
+  TitleSearch,
+  EngineError | SqliteError,
+  Sqlite | PlaceholderServices
+> =>
   Effect.gen(function* () {
     const { query, limit } = yield* checked(request)
     return yield* (yield* Sqlite).read((db) =>
@@ -877,7 +904,11 @@ export const searchTitles = (request: {
 export const searchStored = (
   request: CatalogSearchRequest,
   voices: Voices = new Map(),
-): Effect.Effect<CatalogSearch, EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<
+  CatalogSearch,
+  EngineError | SqliteError,
+  Sqlite | PlaceholderServices
+> =>
   Effect.gen(function* () {
     const { query, limit } = yield* checked(request)
     const kinds = new Set<SearchKind>(

@@ -16,6 +16,7 @@ import {
   useTvNotice,
 } from './app-remote'
 import { framed } from './app-pages'
+import { SendTitle } from './send-title-sheet'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { phoneShell } from './launch-shell'
@@ -308,6 +309,7 @@ function Finder({ children }: { children: ReactNode }) {
       </WaysOut>
       <Announcements />
       <Questions />
+      {!device.television && <SendTitle />}
     </Palette>
   )
 }

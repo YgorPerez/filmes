@@ -56,7 +56,17 @@ import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
 import { withPictures } from './reason-pictures.ts'
 import { cardsWithPosters, titleCard } from './same-work.ts'
-import { searchCatalog, titleSpan, type TitleSpan } from './search.ts'
+import {
+  placeholdersIn,
+  seasonsIn,
+  type PlaceholderServices,
+} from './placeholder-seasons.ts'
+import {
+  searchCatalog,
+  seasonsByShow,
+  titleSpan,
+  type TitleSpan,
+} from './search.ts'
 import {
   namesFor,
   shownNames,
@@ -197,7 +207,6 @@ const tileRow = (row: Row) => {
       year: numOrNull(row, 'ano'),
       runtimeMinutes:
         kind.kind === 'film' ? numOrNull(row, 'duracao_min') : null,
-      seasonCount: numOrNull(row, 'season_count'),
       ...kind,
       imdbRating: numOrNull(row, 'nota_imdb'),
     },
@@ -212,7 +221,7 @@ export const filmTileMeta = (
 ): Effect.Effect<
   ReadonlyArray<FilmTileMeta>,
   EngineError | SqliteError,
-  Sqlite | Tmdb | Run
+  Sqlite | PlaceholderServices
 > =>
   Effect.gen(function* () {
     if (ids.length === 0) return []
@@ -223,10 +232,7 @@ export const filmTileMeta = (
         chosen: db.titleNames,
         rows: db.all(
           `SELECT f.id, f.ano, ${titleKindSql('f')}, f.nota_imdb, f.duracao_min,
-                CASE WHEN f.kind = 'show' THEN
-                  (SELECT nullif(count(DISTINCT temporada), 0) FROM episodios
-                   WHERE serie_id = f.id AND temporada > 0)
-                END AS season_count, ${titleColumnsSql('f')}
+                ${titleColumnsSql('f')}
            FROM filmes f
           WHERE f.id IN (SELECT value FROM json_each(?))`,
           JSON.stringify(unique),
@@ -235,6 +241,14 @@ export const filmTileMeta = (
     )
     const rowsById = new Map(rows.map((row) => [text(row, 'id'), tileRow(row)]))
     if (rowsById.size === 0) return []
+    const seasons = yield* sqlite.read((db) =>
+      seasonsByShow(
+        db,
+        [...rowsById].flatMap(([id, { meta }]) =>
+          meta.kind === 'show' ? [id] : [],
+        ),
+      ),
+    )
     const cards = yield* cardsWithPosters([...rowsById.keys()])
     const tiles: FilmTileMeta[] = []
     for (const id of ids) {
@@ -245,6 +259,7 @@ export const filmTileMeta = (
         id,
         ...shownNames(filmTitles(row.names, chosen, card?.titlePt)),
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
+        seasonCount: seasons.get(id) || null,
         ...row.meta,
       })
     }
@@ -259,7 +274,7 @@ export const filmCards = (
 ): Effect.Effect<
   ReadonlyArray<PublicFilmCard>,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run
+  Sqlite | Environment | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -443,7 +458,7 @@ export const filmCard = (
 ): Effect.Effect<
   FilmCard,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run | DataStore
+  Sqlite | Environment | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -831,6 +846,9 @@ export interface FilmPage extends TitleKindMark, SecondTitle {
   readonly endYear: number | null
   /** A show's seasons with their episodes; empty for a film. */
   readonly seasons: ReadonlyArray<ShowSeason>
+  /** The seasons to come that are only a placeholder (#4950), out of `seasons`
+   * and of every count: for a link to one of their Episódios. */
+  readonly placeholders?: ReadonlyArray<ShowSeason>
   /** The Brazilian title (`titulo_br`), else TMDB's pt-BR title, else
    * the original. */
   readonly title: string
@@ -1417,17 +1435,48 @@ const withAnimeFacts = Effect.fnUntraced(function* (page: FilmPage) {
 
 /** The seasons with the day each episode airs. */
 const datedSeasons = Effect.fnUntraced(function* ({ id, seasons }: FilmPage) {
-  if (!seasons.length) return { seasons }
   const dated = yield* episodeAirDates(
     id,
     seasons.map((s) => s.number),
   )
+  return seasons.map((season) => ({
+    ...season,
+    episodes: season.episodes.map(dated),
+  }))
+})
+
+/** `page` with the seasons of `hidden` apart. Her next Episódio is none when
+ * it would be one of them: they are the last ones, and she is up to date with
+ * a show still on the air, as `progressNow` says. */
+const withoutPlaceholders = Effect.fnUntraced(function* (
+  page: FilmPage,
+  hidden: ReadonlySet<string>,
+) {
+  const isHidden = ({ episodes }: ShowSeason) =>
+    episodes.some(({ episode }) => hidden.has(episode))
+  const { viewer } = page
+  const { progress } = viewer ?? {}
+  const none = progress?.next && hidden.has(progress.next.episode)
+  const caughtUp =
+    none &&
+    progress.last !== null &&
+    (yield* stillAiring([page.id])).has(page.id)
   return {
-    seasons: seasons.map((season) => ({
-      ...season,
-      episodes: season.episodes.map(dated),
-    })),
-  }
+    ...page,
+    seasons: page.seasons.filter((season) => !isHidden(season)),
+    placeholders: page.seasons.filter(isHidden),
+    viewer:
+      viewer && none
+        ? {
+            ...viewer,
+            progress: {
+              ...progress,
+              ...(caughtUp && { caughtUp }),
+              next: null,
+            },
+          }
+        : viewer,
+  } satisfies FilmPage
 })
 
 /** The page of a film, from the cache of results when the data did not
@@ -1450,7 +1499,19 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       computeFilmPage(request),
     )
     // What the background reads keep may be newer than this page.
-    return { ...(yield* withAnimeFacts(page)), ...(yield* datedSeasons(page)) }
+    const told = yield* withAnimeFacts(page)
+    if (!page.seasons.length) return told
+    const hidden = yield* (yield* Sqlite).read((db) =>
+      placeholdersIn(
+        db,
+        new Map([
+          [page.id, seasonsIn(page.seasons.flatMap((s) => s.episodes))],
+        ]),
+        request.viewer === undefined ? [] : [request.viewer],
+      ),
+    )
+    const dated = { ...told, seasons: yield* datedSeasons(page) }
+    return hidden.size === 0 ? dated : yield* withoutPlaceholders(dated, hidden)
   })
 
 export const watchOrder = Effect.fnUntraced(function* (id: string) {

@@ -21,6 +21,7 @@ import { NOT_HERE } from './from-tv'
 import {
   playbackChooser,
   playbackDetails,
+  tvTitle,
   viewingSelection,
   viewingFromTv,
   type targetViewing,
@@ -30,6 +31,7 @@ import { returnToShelf, withoutContinue, withShowState } from './home'
 import type { TvTitle } from './live'
 import { withContinuing, withStop } from './newer-shelves'
 import { throughShelves } from './through-shelves'
+import { sender } from './app-remote'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
 import type { ToWatchCard } from './to-watch'
@@ -46,8 +48,27 @@ export function showViewing(
 ) {
   if (!opened.keep) spend()
   if (opened.notice) toast(opened.notice)
-  if (opened.viewing) watch(JSON.stringify(opened.viewing))
+  if (opened.viewing && opened.tv) void sendViewing(opened.viewing)
+  else if (opened.viewing) watch(JSON.stringify(opened.viewing))
   else if (!opened.notice) toast('Não foi possível encontrar esse episódio.')
+}
+
+/** Ver na TV from the site in this phone's browser (#4937). */
+async function sendViewing(
+  viewing: NonNullable<Awaited<ReturnType<typeof targetViewing>>['viewing']>,
+) {
+  const { film, chooser } = viewing
+  // Without its name the title goes all the same.
+  const name = await client.title(chooser, film).then(
+    ({ title }) => title,
+    () => undefined,
+  )
+  const { title, code } = tvTitle(viewing)
+  sender.open(
+    title,
+    [name ?? 'O título', code].filter(Boolean).join(' · '),
+    true,
+  )
 }
 
 /** Para ver, or the Você with its row, over other shelves: Início's, and

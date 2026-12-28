@@ -44,6 +44,7 @@ const meta = {
     details: { title: 'O Farol de Areia' },
     household: 'casa-do-bruno',
     episode: 'T1E2',
+    install: { stage: 'idle', begin: fn() },
     showOptions: fn(),
     close: fn(),
     failure: {
@@ -158,6 +159,34 @@ export const AppFirst: Story = {
   },
 }
 
+/** The Episódio has not aired (#4920): the last one that did, first. */
+export const NotAired: Story = {
+  args: {
+    advance: fn(),
+    failure: {
+      mediaFailed: false,
+      actions: ['retry'],
+      message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+      last: {
+        episode: 'tt9050711',
+        season: 1,
+        number: 1,
+        code: 'T1E1',
+        title: 'Chegada',
+        label: 'Assistir ao último que estreou · T1E1',
+      },
+    },
+  },
+  play: async (context) => {
+    const last = 'Assistir ao último que estreou · T1E1'
+    await offers(last, 'Tentar novamente')!(context)
+    await userEvent.click(
+      within(context.canvasElement).getByRole('button', { name: last }),
+    )
+    await expect(context.args.advance).toHaveBeenCalledWith('tt9050711')
+  },
+}
+
 export const Settings: Story = {
   args: {
     failure: {
@@ -223,6 +252,35 @@ export const WhereSheStopped: Story = {
     },
   },
   play: offers('Tentar de novo', 'Começar do início'),
+}
+
+/** A title that only the Motor plays here (#4919): it leads. */
+export const OnlyTheMotor: Story = {
+  beforeEach: hold('computer'),
+  args: {
+    width: 640,
+    failure: {
+      mediaFailed: false,
+      code: 'torrent_only',
+      links: [{ ...app, label: 'Abrir no app' }],
+      installers: [{ label: 'Baixar para Windows', href: '#windows' }],
+      message:
+        'Este título não abre direto neste navegador agora. Com o Motor do filmes neste computador, ele toca aqui.',
+    },
+  },
+  play: async (context) => {
+    await offers(
+      'Instalar o Motor do filmes',
+      'Abrir no app',
+      'Tentar novamente',
+    )!(context)
+    await userEvent.click(
+      within(context.canvasElement).getByRole('link', {
+        name: 'Instalar o Motor do filmes',
+      }),
+    )
+    await expect(context.args.install.begin).toHaveBeenCalledOnce()
+  },
 }
 
 /** On a computer the lists are right under it: no button leads to them. */

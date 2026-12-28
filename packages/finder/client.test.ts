@@ -1017,6 +1017,27 @@ await test('Ver aqui restores the anime identity when the chooser has an anime p
   assert.equal(offline?.resume.position, 10)
 })
 
+await test('a link to a season to come, which the list leaves out, asks for it by its number (#4950)', async () => {
+  const episode = {
+    episode: 'tt9000700',
+    season: 3,
+    number: 1,
+    code: 'T3E1',
+    title: '',
+  }
+  const film = 'tt9000102'
+  const viewing = await handoffViewing(
+    { film, season: 3, episode: 1 },
+    'casa',
+    [profile],
+    finderClient(async (_, body) => ({
+      show: film,
+      episodes: (body as { season?: number }).season === 3 ? [episode] : [],
+    })),
+  )
+  assert.deepEqual(viewing?.episode, episode)
+})
+
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
   const target = { film: 'tt9000102', season: 2, episode: 7 }
   const entry = {
@@ -1036,7 +1057,9 @@ await test('only a unique catalog episode for the selected profile reaches the p
       [profile],
       finderClient(async (action, body) => {
         assert.equal(action, 'episodios')
-        assert.deepEqual(body, { person: profile.person, show: target.film })
+        const { season, ...asked } = body as { season?: number }
+        assert.deepEqual(asked, { person: profile.person, show: target.film })
+        assert.ok(season === undefined || season === target.season)
         return { show: target.film, episodes }
       }),
     )
@@ -1846,7 +1869,7 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
   }
 })
 
-await test('confirmation survives a new sample but cannot replace a different generation', async () => {
+await test('a confirmed title takes the place of whatever the TV said last, once', async () => {
   const { liveController } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((m) => sent.push(m))
@@ -1865,16 +1888,11 @@ await test('confirmation survives a new sample but cannot replace a different ge
     episode: 1,
     episodeId: 'tt9050733',
   }
+  assert.equal(remote.cast(target), false)
   remote.receive(state)
-  const confirm = remote.cast(target)
-  assert.deepEqual(sent, [])
-  remote.receive({ ...state, generation: 3, nonce: 'b' })
-  confirm?.()
-  assert.deepEqual(sent, [])
-  const replace = remote.cast(target)
   remote.receive({ ...state, generation: 3, nonce: 'c' })
-  replace?.()
-  replace?.()
+  assert.equal(remote.cast(target), true)
+  assert.equal(remote.cast(target), false)
   assert.deepEqual(sent, [
     {
       type: 'replace',
@@ -1922,9 +1940,8 @@ await test('an episode replacement can be confirmed during the next offer', asyn
     duration: 60000,
   }
   remote.receive(first)
-  const confirm = remote.cast({ film: 'tt9000102' })
   remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
-  confirm?.()
+  remote.cast({ film: 'tt9000102' })
   assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
 })
 

@@ -1,11 +1,12 @@
 import type { EpisodeDetails } from '../sources/tmdb-season.ts'
 import { Effect } from 'effect'
+import { addDays } from '../compat/days.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import type { Run } from '../runtime/Run.ts'
+import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { type ListedEpisode, type SeasonSizes, Tmdb } from '../sources/Tmdb.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
-import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
 
 // Which of TMDB's episodes is each episode of a season, when TMDB splits the show in another way (#3397): Dragon Ball Z
@@ -36,26 +37,25 @@ type Language = 'pt-BR' | 'en-US'
 /** A name that only counts the episode says nothing of which one it is. */
 const COUNTED = /^((episode|episodio|chapter|capitulo) )?[\d ]*$/
 
-const wholeRun = (show: string) =>
-  Effect.flatMap(Sqlite, (sqlite) =>
-    sqlite.read((db) =>
-      Effect.map(
-        db.all(
-          `SELECT temporada, numero, titulo, ano FROM episodios
-           WHERE serie_id = ? AND temporada > 0 AND numero > 0
-           ORDER BY temporada, numero, id`,
-          show,
-        ),
-        (rows) =>
-          rows.map((row): Episode => ({
-            season: num(row, 'temporada'),
-            number: num(row, 'numero'),
-            name: searchKey(text(row, 'titulo')),
-            year: numOrNull(row, 'ano'),
-          })),
-      ),
+const runIn = (db: Connection, show: string) =>
+  Effect.map(
+    db.all(
+      `SELECT temporada, numero, titulo, ano FROM episodios
+       WHERE serie_id = ? AND temporada > 0 AND numero > 0
+       ORDER BY temporada, numero, id`,
+      show,
     ),
+    (rows) =>
+      rows.map((row): Episode => ({
+        season: num(row, 'temporada'),
+        number: num(row, 'numero'),
+        name: searchKey(text(row, 'titulo')),
+        year: numOrNull(row, 'ano'),
+      })),
   )
+
+const wholeRun = (show: string) =>
+  Effect.flatMap(Sqlite, (sqlite) => sqlite.read((db) => runIn(db, show)))
 
 const sizesOf = (run: ReadonlyArray<Episode>): SeasonSizes =>
   new Map(
@@ -346,3 +346,42 @@ export const seasonByPlace = (
         ),
     ),
   )
+
+/** How old TMDB's answer may be to speak for a season of this year. */
+const RECENT_DAYS = 7
+
+/** The last seasons of `show` that the IMDb lists before they air and TMDB does not have at all (#4920). It asks TMDB
+ * nothing: with no answer kept, as when TMDB failed, there is none. A season that TMDB only numbers differently is
+ * not one of them: its Episódios are in TMDB's total. Nor is one TMDB does not know that may have aired: of a past
+ * year, of this year when the answer is old, or of a show that ended. */
+export const unlistedSeasons = (show: string) =>
+  Effect.flatMap(Sqlite, (sqlite) => sqlite.read((db) => unlistedIn(db, show)))
+
+/** Has TMDB asked again which seasons it has, once a day at most, for
+ * `unlistedSeasons` to read. */
+export const refreshListedSeasons = (show: string) =>
+  Effect.flatMap(Tmdb, (tmdb) => tmdb.refreshAirings(show))
+
+/** `unlistedSeasons` over a connection already open. */
+export const unlistedIn = Effect.fnUntraced(function* (
+  db: Connection,
+  show: string,
+) {
+  const kept = yield* (yield* Tmdb).keptShow(show)
+  if (!kept || kept.ended) return []
+  const { today } = yield* Run
+  const run = yield* runIn(db, show)
+  const start = run.findIndex(({ season }) => !kept.sizes.has(season))
+  if (start < 0) return []
+  const listed = run.slice(0, start)
+  const unlisted = run.slice(start)
+  if (total(kept.sizes) > listed.length) return []
+  const thisYear = Number(today.slice(0, 4))
+  const recent = addDays(kept.fetchedOn, RECENT_DAYS) >= today
+  const toCome = unlisted.every(
+    ({ season, year }) =>
+      !kept.sizes.has(season) &&
+      (year === null || year > thisYear || (year === thisYear && recent)),
+  )
+  return toCome ? [...new Set(unlisted.map(({ season }) => season))] : []
+})

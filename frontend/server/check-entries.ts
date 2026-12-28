@@ -155,6 +155,11 @@ export function leftEntries(account: string) {
   return left
 }
 
+/** Whether a check added the torrent, and no play took it since. */
+export const ofCheck = (account: string, id: string) =>
+  isCheckEntry({ kind: 'torrents', id }) ||
+  leftEntries(account)?.some((one) => one.kind === 'torrents' && one.id === id)
+
 /** Deletes the entry with `work`, unless it is the Casa's. One that `work` could
  * not delete stays in the store, for the next check, and a play may use it. */
 export async function deleteEntry(entry: Entry, work: () => Promise<void>) {
