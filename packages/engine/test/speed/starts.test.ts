@@ -39,8 +39,12 @@ const judge = (reports: readonly string[]): ClosedStart => ({
   stages: {},
 })
 
-const keep = (f: Fixture, more: Partial<ToldStart>, now = T) =>
-  f.ok(keepPlaybackStart(told(more), now + QUIET))
+const keep = (
+  f: Fixture,
+  more: Partial<ToldStart>,
+  now = T,
+  today = '2026-11-20',
+) => f.ok(keepPlaybackStart(told(more), now + QUIET, 4), { FILMES_HOJE: today })
 const close = (f: Fixture, now: number, today = '2026-11-20') =>
   f.ok(closePlaybackStarts(judge, now), { FILMES_HOJE: today })
 const reasons = async (f: Fixture, today = '2026-11-20') =>
@@ -81,7 +85,8 @@ test('the two halves are judged together, and wait for the later of them', async
   expect(await reasons(f)).toEqual(['receiver+sender'])
 })
 
-test('a start told again after it was closed is not a second one, for two days at the most', async () => {
+// Closed at the end of the 20th, and told by a phone that kept it for 47 hours.
+test('a start told again after it was closed is not a second one, for as long as a phone may keep it', async () => {
   const f = useFixture()
   await keep(f, {})
   await close(f, T + QUIET)
@@ -89,8 +94,44 @@ test('a start told again after it was closed is not a second one, for two days a
   await close(f, T + 9 * QUIET)
   expect(await reasons(f)).toEqual(['first'])
   expect(onDisk(f)).toContain('one-start-of-somebody')
-  await close(f, T + 9 * QUIET, '2026-11-22')
+  await keep(f, { events: 9 }, T + 9 * QUIET, '2026-11-22')
+  await close(f, T + 99 * QUIET, '2026-11-22')
+  expect(await reasons(f, '2026-11-22')).toEqual(['first'])
+  await close(f, T + 99 * QUIET, '2026-11-23')
   expect(onDisk(f)).not.toContain('one-start-of-somebody')
+})
+
+test('only so many wait at once: one more is refused, and what is told of them is not', async () => {
+  const f = useFixture()
+  for (const id of ['a', 'b', 'c', 'd'])
+    expect(await keep(f, { id, report: id })).toBe(true)
+  expect(await keep(f, { id: 'e', report: 'e' })).toBe(false)
+  expect(await keep(f, { id: 'a', events: 2, report: 'more' })).toBe(true)
+  await close(f, T + QUIET)
+  expect(new Set(await reasons(f))).toEqual(new Set(['b', 'c', 'd', 'more']))
+  expect(await keep(f, { id: 'e', report: 'e' })).toBe(true)
+})
+
+test('they are closed a few at a time, the first to go quiet first', async () => {
+  const f = useFixture()
+  for (const [at, id] of ['c', 'a', 'd', 'b'].entries())
+    await keep(f, { id, report: id }, T + at)
+  const some = () => f.ok(closePlaybackStarts(judge, T + 2 * QUIET, 3))
+  expect(await some()).toBe(3)
+  expect(await reasons(f)).toEqual(['c', 'a', 'd'])
+  expect(await some()).toBe(1)
+  expect(await some()).toBe(0)
+  expect(await reasons(f)).toEqual(['c', 'a', 'd', 'b'])
+})
+
+test('one time closes less of the starts that told a lot', async () => {
+  const f = useFixture()
+  for (const id of ['a', 'b', 'c'])
+    await keep(f, { id, report: 'x'.repeat(300 * 1024) })
+  const some = () => f.ok(closePlaybackStarts(judge, T + QUIET))
+  expect(await some()).toBe(2)
+  expect(await some()).toBe(1)
+  expect(await some()).toBe(0)
 })
 
 test('the rows keep the order the starts ended in, and are gone after 30 days', async () => {

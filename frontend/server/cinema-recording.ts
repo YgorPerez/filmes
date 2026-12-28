@@ -13,19 +13,21 @@ export function mayOpen(
   file: Parameters<typeof playbackFile>[0] & { camera?: true },
   {
     manual,
-    pickedFile,
+    handPicked,
     preferredFile,
     recordings,
   }: {
     manual?: boolean
-    pickedFile?: boolean
+    /** `preferredFile` is the very file she picked: `pickedFile` may be only
+     * the language she chose. */
+    handPicked?: boolean
     preferredFile?: string
     recordings?: Set<string>
   },
 ) {
   if (!file.camera || manual === true) return true
   const id = playbackFile(file)
-  if (pickedFile === true && id === preferredFile) return true
+  if (handPicked === true && id === preferredFile) return true
   recordings?.add(id)
   return false
 }

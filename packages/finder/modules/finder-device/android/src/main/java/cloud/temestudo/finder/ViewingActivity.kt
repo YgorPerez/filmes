@@ -910,7 +910,7 @@ open class ViewingActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         starts.resume(savedInstanceState?.getString(STARTS))
-        startedBy = StartIntent.of(intent.getStringExtra("start")?.let(::JSONObject))
+        startedBy = StartIntent.read(intent.getStringExtra("start"))
         listenForBack()
         if (!offline) {
             // Keep the caller authorized while a temporary chooser is on screen.
@@ -1848,7 +1848,7 @@ open class ViewingActivity : Activity() {
         chosenSource = false
         fellBack = false
         changed(PlaybackRecovery.SourceChange())
-        now.last?.let { store.saveLastFile(chooser, playedTitle(titleId), it.file, it.picked) }
+        now.last?.let { store.saveLastFile(chooser, playedTitle(titleId), it.file, it.picked, it.byHand) }
         sourceAction(failed = false)
         report()
     }
@@ -2218,9 +2218,12 @@ open class ViewingActivity : Activity() {
         if (details.any { it.next == source.next && it.resolution == wanted.height }) HasQuality.MISLABELED
         else qualityHas(details, askedQuality(wanted))
 
-    /** She chose this very file, now or in another play. */
-    private fun isPicked(source: Source) =
-        store.lastFile(chooser, playedTitle(titleId))?.let { it.picked && it.file == source.data.optString("fileId") } == true
+    /** What was kept of [source] when it was the last file. */
+    private fun keptOf(source: Source) =
+        store.lastFile(chooser, playedTitle(titleId))?.takeIf { it.file == source.data.optString("fileId") }
+
+    /** She chose this very file, or its language, now or in another play. */
+    private fun isPicked(source: Source) = keptOf(source)?.picked == true
 
     private fun playbackSettings(): (() -> Unit)? = PlaybackSettingsLink.open?.let { open -> {
         open(chooser)
@@ -3827,8 +3830,8 @@ open class ViewingActivity : Activity() {
         val file = data.getString("fileId")
         val before = store.lastFile(chooser, playedTitle(id))
         if (before?.file != file || !language.accepts(data)) return false
-        // One that played by itself before #4331 does not any more.
-        if (!before.picked && isRecording(data)) return false
+        // Only the one she picked itself plays again: not one that played by itself before #4331, nor for its language.
+        if (!before.byHand && isRecording(data)) return false
         if (!before.picked && !answersQuality(data)) return false
         if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
         if (availableCopy(resolverBody(id, 0, null, false, emptySet())) != null) return false
@@ -4301,6 +4304,7 @@ open class ViewingActivity : Activity() {
             }?.let {
                 body.put("preferredFile", it.file)
                 if (it.picked) body.put("pickedFile", true)
+                if (it.byHand) body.put("handPicked", true)
             }
         val anyAudio = exact?.anyAudio == true
         language.write(body, asking = !manual && !anyAudio && !body.has("preferredFile"))
@@ -4752,7 +4756,7 @@ open class ViewingActivity : Activity() {
         val id = titleId
         fun current() = !ended && !cancel.cancelled
         val body = resolverBody(id, 0, null, false, emptySet()).put("refresh", true).put("requestedAudio", wanted)
-        for (field in listOf("preferredFile", "pickedFile", "avoidAudio")) body.remove(field)
+        for (field in listOf("preferredFile", "pickedFile", "handPicked", "avoidAudio")) body.remove(field)
         requestAlternative(body) { response ->
             if (!current()) return@requestAlternative done(null)
             store.setAside.listed(playedTitle(id), response)
@@ -5104,7 +5108,8 @@ open class ViewingActivity : Activity() {
                 ?.let {
                     // A file played in place of the quality she picked is not her choice, though the language was.
                     val spoken = language.picked != null && (exact == null || playingResolution(shown.data, shown.next) == exact?.height)
-                    store.saveLastFile(chooser, playedTitle(id), it, shown.manual || spoken || hers)
+                    store.saveLastFile(chooser, playedTitle(id), it, shown.manual || spoken || hers,
+                        byHand = shown.manual || keptOf(shown)?.byHand == true)
                 }
             if (episode == null && phone == null) announceFilm(id, shown)
             show(id, shown)

@@ -385,7 +385,9 @@ it('prints what the last starts of each mode say, and opens nothing that is not 
   const id = 'a'.repeat(32)
   const start = { id, mode: 'computer', sample: 'real', events }
   const engine = makeEngine({ ...fixture.vars, FILMES_SPEED_DB: path })
-  expect((await keepStart(engine, { start }))?.exitCode).toBe(0)
+  expect(await keepStart(engine, { start }, 'bruno')).toMatchObject({
+    exitCode: 0,
+  })
   await closeStarts(engine, Date.now() + QUIET_MS)
   await engine.dispose()
   expect(await run()).toBe(0)

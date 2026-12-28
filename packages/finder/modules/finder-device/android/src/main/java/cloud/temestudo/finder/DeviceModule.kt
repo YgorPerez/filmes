@@ -259,9 +259,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     private val starts by lazy { StartOutbox(context) }
 
     /** The playback starts the player could not tell, of an app that was closed too (#4327). */
-    private fun sendStarts() = starts.send { said ->
-        val token = store.deviceToken() ?: throw java.io.IOException("No access")
-        requests.request("desfecho", token, said.toString()).first
+    private fun sendStarts() {
+        StartGuard.measure {
+            starts.send { said ->
+                val token = store.deviceToken() ?: throw java.io.IOException("No access")
+                requests.request("desfecho", token, said.toString()).first
+            }
+        }
     }
 
     /** The failures that waited, once there is a network, with the login a change before them left. */
@@ -779,11 +783,13 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         if (action == "inicio-recusado") {
             // The Termos asked her before the player opened (#4327).
-            StartIntent.of(JSONObject(requireNotNull(body)))?.let { intent ->
-                val report = PlaybackStarts.refused(reactApplicationContext, intent)
-                failureWorker.execute {
-                    starts.keep(report)
-                    sendStarts()
+            StartGuard.measure {
+                StartIntent.read(body)?.let { intent ->
+                    val report = PlaybackStarts.refused(reactApplicationContext, intent)
+                    failureWorker.execute {
+                        StartGuard.measure { starts.keep(report) }
+                        sendStarts()
+                    }
                 }
             }
             promise.resolve("{}")

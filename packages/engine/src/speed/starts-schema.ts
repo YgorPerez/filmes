@@ -1,7 +1,9 @@
 // The tables of the playback starts in `speed.sqlite` (`starts.ts`; ADR 0010, "Playback starts").
 
-/** How many days the id of a start is known after the start was closed. */
-export const CLOSED_DAYS = 2
+/** How many days the id of a start is known, the day it was closed included:
+ * two whole ones at the least, and an app tells one for 47 hours
+ * (`StartOutbox.KEPT_MS`). */
+export const CLOSED_DAYS = 3
 
 /** `open_starts` has what was told of a start that may not be over: its id and
  * when it will have been quiet for long enough, for minutes. `closed_starts`

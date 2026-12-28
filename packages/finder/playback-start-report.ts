@@ -2,7 +2,9 @@
 // far, at the intent, each time what is known of it changes, and as the page
 // closes. The server keeps the fullest report of each id and closes the start
 // after five minutes with no news, so one report lost or sent twice changes
-// nothing (`frontend/server/playback-starts.ts`).
+// nothing (`frontend/server/playback-starts.ts`). The last one has none after
+// it to make up for it, so what decides a start is sent again for as long as
+// the server still waits.
 //
 // Any client sends `{ start: report }` and nothing beside it, by the
 // `desfecho` it already has:
@@ -17,12 +19,22 @@ import {
   type StartOutcome,
   type StartReport,
 } from './playback-start.ts'
+import { notMeasured } from './playback-start-guard.ts'
 import { siteFetch } from './web-profile.ts'
 
 /** The most events, and the most messages, the server takes of a start. */
 export const MOST_TOLD = 400
 /** Kept for how the start ends. */
 const SPARE = 40
+
+/** The waits before what decides a start is sent again, together less than the
+ * five minutes the server waits for news. */
+const AGAIN_MS = [2000, 10_000, 30_000, 60_000, 120_000]
+
+/** Whether the server has a report it answered with `status`, or will never
+ * take it. Not when nobody answered, it is down or it is too busy. */
+export const isTold = (status: number | undefined) =>
+  status !== undefined && status < 500 && status !== 429
 
 /** A new id. `crypto.randomUUID` came after the browsers of old TVs. */
 export const startId = () =>
@@ -49,8 +61,8 @@ export type StartTeller = {
   /** A message of a Cast that arrived. */
   got: (message: StartMessage) => void
   /** Sends what was not sent: as the page closes, after its `left`, and as the
-   * sender of a Cast is done with it. */
-  flush: () => void
+   * sender of a Cast is done with it. `whole`: even with nothing new. */
+  flush: (whole?: boolean) => void
   /** What this device knows of the start so far. For a Cast it is only its
    * half, and the times of the TV's count from the first thing it told. */
   outcome: () => StartOutcome
@@ -58,17 +70,20 @@ export type StartTeller = {
   report: () => StartReport
 }
 
+/** Gives `false`, or a promise of it, for a report worth sending again. */
+export type SendStart = (report: StartReport) => unknown
+
 /** Tells one start by `send`. `begun` has no events yet, or the ones another
  * page told. */
-export function tellStart(
-  begun: StartReport,
-  send: (report: StartReport) => unknown,
-): StartTeller {
+export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   const half: CastHalf = begun.mode === 'cast' ? begun.half : begun
   const events = [...half.events]
   const got = [...(half.got ?? [])]
   let outcome = outcomeOf(begun, events)
   let untold = false
+  /** Of the last report sent, which has all of those before it. */
+  let sends = 0
+  let again: ReturnType<typeof setTimeout> | undefined
 
   function report(): StartReport {
     if (begun.mode !== 'cast') return { ...begun, events: [...events] }
@@ -79,10 +94,26 @@ export function tellStart(
     }
     return { ...begun, half: told }
   }
-  function flush() {
-    if (!untold) return
+  /** Nothing waits for this, the film least of all. */
+  async function deliver(tries = 0) {
+    clearTimeout(again)
     untold = false
-    void send(report())
+    const mine = ++sends
+    let told: unknown = false
+    try {
+      told = await send(report())
+    } catch (error) {
+      notMeasured(error)
+    }
+    const wait = AGAIN_MS[tries]
+    if (told !== false || mine !== sends || wait === undefined) return
+    // One that decides nothing yet is told whole by the next. What a Cast got
+    // places the other half, and may have no next.
+    if (outcome.verdict === 'undecided' && got.length === 0) return
+    again = setTimeout(() => void deliver(tries + 1), wait)
+  }
+  function flush(whole = false) {
+    if (untold || whole) void deliver()
   }
   /** Whether the server has no use for `event`. */
   function useless({ type }: StartEvent) {
@@ -126,15 +157,17 @@ export function tellStart(
  * and never fails the film. */
 export const sendWebStart =
   ({ shared = false }: { shared?: boolean } = {}) =>
-  async (report: StartReport) => {
+  async (report: StartReport): Promise<boolean> => {
     const said = await siteFetch(`/api/${shared ? 'casa' : 'tv'}/desfecho`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ start: report }),
       keepalive: true,
     }).then(
-      ({ ok, status }) => (ok ? null : status),
+      ({ status }) => status,
       (error: Error) => error.name,
     )
-    if (said !== null) console.warn('playback start: not told:', said)
+    if (typeof said === 'string' || said >= 400)
+      console.warn('playback start: not told:', said)
+    return isTold(typeof said === 'number' ? said : undefined)
   }

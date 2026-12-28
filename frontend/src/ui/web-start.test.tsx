@@ -10,6 +10,7 @@ import {
 } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { BREAKS, PARTS, saidOfIt } from './breaking-start.fixture'
 import { film } from './film-props.fixture'
 import { filmingVideo, type Says } from './filming-video.fixture'
 
@@ -517,4 +518,39 @@ it('is one start through another mount of the video', async () => {
   await show()
   await run(9000)
   expect(starts()).toMatchObject([{ verdict: 'passed', retries: 0 }])
+})
+
+it.each(PARTS)(
+  'the film plays when the measuring breaks in %s, and no start is judged by it',
+  async (part) => {
+    const { play, show, run, video, film: shown, player, leave } = open()
+    BREAKS[part]!(video)
+    await play()
+    await show()
+    await run(12_000)
+    expect(player().source?.url).toBe('https://link.example/1')
+    expect(player().failure).toBeUndefined()
+    expect(shown.paused).toBe(false)
+    expect(video.currentTime).toBeGreaterThan(10)
+    await leave()
+    // One that broke once it was judged stays as it was.
+    const verdict = part === 'closing' ? 'passed' : 'inconclusive'
+    expect(starts()).toMatchObject([{ verdict }])
+    expect(saidOfIt().length).toBeLessThanOrEqual(1)
+    expect(JSON.stringify(saidOfIt())).not.toContain('secret')
+  },
+)
+
+it('the film plays when nothing can be sent of its start', async () => {
+  const site = globalThis.fetch
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url.endsWith('desfecho')) throw new Error('https://secret.test')
+    return site(url, init)
+  })
+  const { play, show, run, film: shown, player } = open()
+  await play()
+  await show()
+  await run(12_000)
+  expect(player().failure).toBeUndefined()
+  expect(shown.paused).toBe(false)
 })

@@ -285,9 +285,25 @@ it('a receiver from before says nothing of its clock: the start is not judged', 
   expect(outcome()).toMatchObject({ verdict: 'undecided' })
 })
 
-it('a session that ends before the film is a miss, and after it says nothing', async () => {
+it('a session lost once the TV has the title is no failure of the TV, whose half decides', async () => {
   const cast = fakeCast()
-  const { send } = page(cast)
+  const { send, films } = page(cast)
+  send()
+  await pass(3000)
+  cast.end()
+  await settle()
+  expect(outcome(films(5000))).toMatchObject({ verdict: 'passed' })
+  expect(outcome(films(9000))).toMatchObject({
+    verdict: 'missed',
+    reason: 'slow',
+  })
+  // The sender alone proves nothing.
+  expect(outcome()).toMatchObject({ verdict: 'undecided' })
+})
+
+it('a session that ends before the TV has the title is a miss', async () => {
+  const cast = fakeCast()
+  const { send } = page(cast, 'none')
   send()
   await pass(3000)
   cast.end()

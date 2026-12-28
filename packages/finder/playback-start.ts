@@ -405,14 +405,21 @@ export function castStartOutcome(start: CastStart): CastStartOutcome {
       startOutcome([...told, ...moved(rest, later)]),
       false,
     )
-  const earliest: Place = (at) =>
-    Math.max(...toReceiver.map((m) => m.sent + (at - m.received)))
-  const latest: Place = (at) =>
-    Math.min(...toSender.map((m) => m.received - (m.sent - at)))
+  // The closest message of each way tells how far apart the clocks may be.
+  const ahead = Math.max(...toReceiver.map((m) => m.sent - m.received))
+  const behind = Math.min(...toSender.map((m) => m.received - m.sent))
+  const earliest: Place = (at) => at + ahead
+  const latest: Place = (at) => at + behind
   const { at } = receiver[0]!
   if (toReceiver.length === 0 || earliest(at) > latest(at)) return unmeasured()
-  // Once the TV tells its half, only it knows whether the film goes on.
-  const own = rest.filter(({ type }) => type !== 'seen' && type !== 'lost')
+  // Once the TV tells its half, only it knows whether the film goes on: a
+  // session that the sender lost stops nothing there.
+  const own = rest.filter(
+    (event) =>
+      event.type !== 'seen' &&
+      event.type !== 'lost' &&
+      !(event.type === 'failed' && event.why === 'connection'),
+  )
   const theirs = receiver.filter(({ type }) => type !== 'started')
   return between(
     startOutcome([...told, ...own, ...moved(theirs, earliest)]),

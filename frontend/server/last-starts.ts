@@ -28,6 +28,10 @@ type Summary = {
   otherMisses: Record<string, number>
   /** Those among the conclusive ones in time, by reason: not of the 100. */
   inconclusive: Record<string, number>
+  /** Those of them that nobody measured whole: any may have been a miss. */
+  unmeasured: number
+  /** How many of the last 100 would have passed had they all been. */
+  passedAtWorst: number
   /** Until the film began, late ones included; for a Cast, at the least. */
   start?: Median
   /** For a Cast, at the most, where something bounds it. */
@@ -44,7 +48,8 @@ type Summary = {
 type Goal = {
   /** Fewer than 100 conclusive starts in the 30 days kept. */
   partial: boolean
-  /** Nobody can say while it is partial. */
+  /** Nobody can say while it is partial, nor while the unmeasured ones could
+   * take it back. */
   goalMet: boolean | null
 }
 
@@ -65,11 +70,18 @@ function byReason(starts: readonly KeptStart[]) {
   return counts
 }
 
+const isPass = ({ verdict }: KeptStart) => verdict === 'passed'
+const isMiss = ({ verdict }: KeptStart) => verdict === 'missed'
+const isConclusive = (start: KeptStart) => isPass(start) || isMiss(start)
+/** Of one that is not conclusive. */
+const isUnmeasured = ({ reason }: KeptStart) =>
+  reason === null || reason === 'unmeasured'
+
 /** From the oldest of the last 100 conclusive starts on; from the first one
  * when there are fewer. */
 function reached(starts: readonly KeptStart[]) {
-  const places = starts.flatMap(({ verdict }, place) =>
-    verdict === 'inconclusive' ? [] : [place],
+  const places = starts.flatMap((start, place) =>
+    isConclusive(start) ? [place] : [],
   )
   return places.length < WINDOW ? starts : starts.slice(places.at(-WINDOW))
 }
@@ -77,8 +89,10 @@ function reached(starts: readonly KeptStart[]) {
 /** `starts` are of one mode and one sample, the oldest first. */
 function summaryOf(starts: readonly KeptStart[]): Summary {
   const within = reached(starts)
-  const conclusive = within.filter((s) => s.verdict !== 'inconclusive')
-  const misses = conclusive.filter((s) => s.verdict === 'missed')
+  const conclusive = within.filter(isConclusive)
+  const misses = conclusive.filter(isMiss)
+  const inconclusive = within.filter((s) => !isConclusive(s))
+  const mayCount = within.filter((s) => isConclusive(s) || isUnmeasured(s))
   const gaveUp = misses.filter((s) => s.cancelled)
   const before8s = gaveUp.filter((s) => s.reason === 'cancelled').length
   const start = median(conclusive.map((s) => s.startMs))
@@ -93,7 +107,9 @@ function summaryOf(starts: readonly KeptStart[]): Summary {
     missed: misses.length,
     cancelled: { before8s, after8s: gaveUp.length - before8s },
     otherMisses: byReason(misses.filter((s) => !s.cancelled)),
-    inconclusive: byReason(within.filter((s) => s.verdict === 'inconclusive')),
+    inconclusive: byReason(inconclusive),
+    unmeasured: mayCount.length - conclusive.length,
+    passedAtWorst: mayCount.slice(-WINDOW).filter(isPass).length,
     ...(start && { start }),
     ...(startAtMost && { startAtMost }),
     neverStarted: conclusive.length - (start?.count ?? 0),
@@ -103,9 +119,10 @@ function summaryOf(starts: readonly KeptStart[]): Summary {
   }
 }
 
-function goalOf({ conclusive, passed }: Summary): Goal {
+function goalOf({ conclusive, passed, passedAtWorst }: Summary): Goal {
   const partial = conclusive < WINDOW
-  return { partial, goalMet: partial ? null : passed >= GOAL }
+  const sure = passed < GOAL || passedAtWorst >= GOAL
+  return { partial, goalMet: partial || !sure ? null : passed >= GOAL }
 }
 
 /** What the starts of the last 30 days, the oldest first, say of each mode. */

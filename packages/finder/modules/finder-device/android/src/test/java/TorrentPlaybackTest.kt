@@ -520,6 +520,19 @@ class TorrentPlaybackTest {
         }
     }
 
+    /** All that is known is that she chose it, or its language (#4323). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRecordingOnlyKnownAsPickedIsSearchedForAgain() {
+        val file = JSONObject().put("next", 1).put("fileId", "a".repeat(64)).put("camera", true)
+        playedLinkTo(17_000, debrid().put("sourceDetails", JSONArray().put(file)))
+        FinderStore(org.robolectric.RuntimeEnvironment.getApplication()) { key }
+            .saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true)
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1, phone.asked.size)
+        }
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aRefusalFromTheServerStopsWhatTheDevicePlays() {
         playedTo(17_000)

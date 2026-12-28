@@ -9,7 +9,7 @@ import type {
   StartReport,
   StartSample,
 } from '@filmes/finder/playback-start'
-import { startId } from '@filmes/finder/playback-start-report'
+import { type SendStart, startId } from '@filmes/finder/playback-start-report'
 
 /** The title as it came: whose start it is, and when it left there and got
  * here. */
@@ -18,10 +18,7 @@ export type Got = { id: string; message: StartMessage }
 /** What measures the starts of one title, from when it opens to its end.
  * Without `got`, from a page of before, nobody knows when she asked for the
  * first film: its half goes alone, which is never judged. */
-export function receiverStarts(
-  got: Got | undefined,
-  send: (report: StartReport) => unknown,
-) {
+export function receiverStarts(got: Got | undefined, send: SendStart) {
   let first = true
   /** The starts that began here. */
   const own = new Set<string>()
@@ -50,13 +47,16 @@ export function receiverStarts(
       const mine = { events: [], ...messages }
       return { id, sample, mode: 'cast', from: 'receiver', half: mine }
     },
-    (report) => {
+    async (report) => {
       const events = report.mode === 'cast' ? report.half.events : []
       const intent = events.find(({ type }) => type === 'started')
-      if (!own.has(report.id) || !intent) return void send(report)
+      if (!own.has(report.id) || !intent) return send(report)
       const here = { sent: intent.at, received: intent.at }
-      void send(half(report, 'sender', [intent], here))
-      void send(half(report, 'receiver', events, here))
+      const both = await Promise.all([
+        send(half(report, 'sender', [intent], here)),
+        send(half(report, 'receiver', events, here)),
+      ])
+      return !both.includes(false)
     },
   )
 }

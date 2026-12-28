@@ -19,7 +19,7 @@ type Body = {
   expectedFile?: string
   manual?: boolean
   preferredFile?: string
-  pickedFile?: boolean
+  handPicked?: boolean
 }
 const id = (next: number) => String(next).repeat(64)
 
@@ -40,7 +40,7 @@ function answer(body: Body) {
   const left = sourceDetails.filter((d) => !body.failedFiles.includes(d.fileId))
   const found = body.manual
     ? sourceDetails.find((d) => d.next === body.from + 1)
-    : (left.find((d) => body.pickedFile && d.fileId === body.preferredFile) ??
+    : (left.find((d) => body.handPicked && d.fileId === body.preferredFile) ??
       left.find((d) => !d.camera))
   if (!found)
     return Response.json(
@@ -112,11 +112,11 @@ it('stops at the recording after every copy failed', async () => {
   expect(asked.some((b) => b.expectedFile === id(1))).toBe(false)
 })
 
-/** She picked the recording, watched some of it and left; with `picked` false,
- * as a browser kept it when one still played by itself. */
-async function watched(picked: boolean) {
+/** She picked the recording, or only its `language`, watched some of it and
+ * left. `kept` is what this browser had kept of it in another version. */
+async function watched(kept: object = {}, language?: string) {
   const { result, unmount } = renderHook(() => usePlayer(film, () => {}))
-  await act(() => result.current.chooseSource(1))
+  await act(() => result.current.chooseSource(1, language))
   const video = document.createElement('video')
   Object.defineProperties(video, {
     readyState: { value: 0, writable: true },
@@ -137,20 +137,23 @@ async function watched(picked: boolean) {
   const key = Object.keys(localStorage).find((k) =>
     k.startsWith('finder:last:'),
   )!
-  const last = JSON.parse(localStorage.getItem(key)!) as { picked?: boolean }
-  expect(last.picked).toBe(true)
-  localStorage.setItem(key, JSON.stringify({ ...last, picked }))
+  const last = JSON.parse(localStorage.getItem(key)!) as object
+  expect(last).toMatchObject({ picked: true })
+  localStorage.setItem(key, JSON.stringify({ ...last, ...kept }))
   asked = []
 }
 
-it.each([
-  { picked: true, plays: 1 },
-  { picked: false, plays: 2 },
+it.each<[string, number, object, string?]>([
+  ['she picked', 1, {}],
+  ['that played by itself once', 2, { picked: undefined, byHand: undefined }],
+  // Kept before the two were told apart: it may be only the language.
+  ['kept as picked before this version', 2, { byHand: undefined }],
+  ['in a language she picked', 2, {}, 'pt-BR'],
 ])(
-  'opened again, a recording with picked=$picked gives file $plays',
-  async ({ picked, plays }) => {
+  'opened again, a recording %s gives file %i',
+  async (_, plays, kept, language) => {
     files = ['camera', 'copy']
-    await watched(picked)
+    await watched(kept, language)
     const { player } = await playing()
     expect(player().source?.next).toBe(plays)
   },

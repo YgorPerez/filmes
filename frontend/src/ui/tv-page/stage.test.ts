@@ -1379,8 +1379,8 @@ const cam = (next: number) => ({
 })
 /** A title of recordings alone: the server opens one only for her pick. */
 const recorded = {
-  resolver: ({ manual, from, pickedFile, episode: number }: Body) =>
-    manual || pickedFile
+  resolver: ({ manual, from, handPicked, episode: number }: Body) =>
+    manual || handPicked
       ? ok({
           ...cam(manual ? Number(from) + 1 : 2),
           url: manual ? `cam-${Number(from) + 1}` : 'cam-again',
@@ -1443,6 +1443,100 @@ test('a recording she picked plays again in the same page, and one that does not
   await settle()
   await hears(set.title)
   expect(video.url).toBe('cam-again')
+})
+
+/** The recordings, with `refused` in place of what she picks. */
+const refusing = (refused: (time: number) => Answer | undefined) => {
+  let time = 0
+  return {
+    resolver: (body: Body) => {
+      const said = body.manual ? refused(++time) : undefined
+      return said === undefined ? recorded.resolver(body) : said
+    },
+  }
+}
+const PREPARING = { status: 409, body: { error: 'preparing' } }
+
+test.each<[string, Answer, number]>([
+  ['being prepared', PREPARING, 20_000],
+  ['with no answer', null, 7000],
+  ['while the Finder is busy', { status: 503, body: {} }, 7000],
+])('a recording %s keeps its turn and then plays', async (_, no, takes) => {
+  const site = refusing((time) => (time < 3 ? no : undefined))
+  const { on, video, hears } = await playing({ site })
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(on.shown().view).toMatchObject({
+    at: 'loading',
+    preparing: no === PREPARING || undefined,
+  })
+  await vi.advanceTimersByTimeAsync(takes)
+  expect(video).toMatchObject({ url: 'cam-1', playing: true })
+})
+
+test.each<[string, Answer, RegExp]>([
+  ['never ready', PREPARING, /^A Fonte 1 ainda está sendo preparada/],
+  ['never answered', null, /^A Fonte 1 não respondeu/],
+  [
+    'of a debrid that is down',
+    { status: 503, body: { error: 'provider_unavailable' } },
+    /^A Fonte 1 não respondeu/,
+  ],
+])('a recording %s may be picked again', async (_, no, message) => {
+  let back = false
+  const site = refusing(() => (back ? undefined : no))
+  const { on, video, hears, of } = await playing({ site })
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  await vi.advanceTimersByTimeAsync(130_000)
+  expect(on.shown()).toMatchObject({
+    view: { at: 'ask', asks: { message: expect.stringMatching(message) } },
+    buttons: [...RECORDINGS, 'Cancelar'].map((label) => ({ label })),
+  })
+  expect(of('resolver').length).toBeLessThan(16)
+  back = true
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(video.url).toBe('cam-1')
+})
+
+test('Back stops the wait for a recording, and a final refusal drops its button', async () => {
+  const waiting = await playing({ site: refusing(() => PREPARING) })
+  await waiting.hears({ type: 'choose', value: RECORDINGS[0]! })
+  const asked = waiting.of('resolver').length
+  waiting.on.key('back')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(waiting.of('resolver')).toHaveLength(asked)
+
+  const no = { status: 451, body: { error: 'file_restricted' } }
+  const refused = await playing({ site: refusing(() => no) })
+  await refused.hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(refused.on.shown().buttons).toMatchObject([
+    { label: RECORDINGS[1] },
+    { label: 'Cancelar' },
+  ])
+})
+
+test('a clean copy that plays makes the page forget the recording she picked', async () => {
+  let clean = false
+  const { on, video, hears, title, settle, of } = await playing({
+    site: {
+      resolver: (body) =>
+        clean
+          ? ok({ url: 'clean', next: 1, fileId: 'f'.repeat(64) })
+          : recorded.resolver(body),
+    },
+  })
+  await hears({ type: 'choose', value: RECORDINGS[1]! })
+  expect(video.url).toBe('cam-2')
+  clean = true
+  // The recording is gone by the next time, and a clean one came.
+  const again = async () => {
+    on.key('back')
+    await settle()
+    await hears(title)
+    expect(video.url).toBe('clean')
+    return of('resolver').at(-1)
+  }
+  expect(await again()).toMatchObject({ pickedFile: true, handPicked: true })
+  expect(await again()).not.toHaveProperty('pickedFile')
 })
 
 test('a late play cannot undo a pause and the last seek wins across reconnect', async () => {

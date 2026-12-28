@@ -1,4 +1,6 @@
 import { type Receiver, receiver } from '@filmes/finder/receiver'
+import { measure } from '@filmes/finder/playback-start-guard'
+import { isTold } from '@filmes/finder/playback-start-report'
 import { startClock } from '@filmes/finder/start-intent'
 import {
   sameTitle,
@@ -284,8 +286,8 @@ export function castTv({
       readMessages,
       words: WORDS,
       named,
-      starts: receiverStarts(got, (start) =>
-        grant('desfecho', { body: { start } }),
+      starts: receiverStarts(got, async (start) =>
+        isTold((await grant('desfecho', { body: { start } }))?.status),
       ),
       changed: draw,
     })
@@ -315,9 +317,12 @@ export function castTv({
    * there (#4328). A page from before sends none. */
   function gets({ start }: Sent, sender?: string): Got | undefined {
     if (typeof start?.id !== 'string' || typeof start.sent !== 'number') return
-    const received = startClock()
-    tell({ type: 'start', id: start.id, sent: received }, sender)
-    return { id: start.id, message: { sent: start.sent, received } }
+    const { id, sent } = start
+    return measure(() => {
+      const received = startClock()
+      tell({ type: 'start', id, sent: received }, sender)
+      return { id, message: { sent, received } }
+    })
   }
   /** Whoever sent the old title hears that another took its place. */
   function gavePlace(
