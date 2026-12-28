@@ -3351,7 +3351,7 @@ open class ViewingActivity : Activity() {
      */
     private fun startReplay(id: String, wanted: Int): Boolean {
         val key = replayKey ?: return false
-        if (pickedAudio != null || session.has("resume") || sentPlace != null) return false
+        if (pickedAudio != null || handedOver != null || sentPlace != null) return false
         val last = lastPlays.of(key) ?: return false
         val data = last.source
         val file = data.getString("fileId")
@@ -4825,8 +4825,11 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    /** Where Continuar no app (#2571) left the browser: its position, pause and subtitles off. */
-    private val handedOver by lazy { session.optJSONObject("resume") }
+    /** A launch position belongs to one film or episode, even if a phone sends another before a source opens. */
+    private val handedOver: JSONObject?
+        get() = session.optJSONObject("resume")?.takeIf {
+            titleId == session.optString("film") && episode?.id == session.optJSONObject("episode")?.optString("episode")
+        }
     private var handedOverUsed = false
 
     /** The browser's place, or the other player's, once, over the saved position, on the first source found. */
