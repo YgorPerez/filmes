@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -15,13 +16,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.Timeline
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.PlayerView
 import java.time.Duration
+import java.util.concurrent.FutureTask
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -53,6 +54,7 @@ class PacedPlayer {
         var shared = 1.0
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
+        private val ASKING = PlayerId("asking")
         fun of(player: Player) = players.last { it.real === player }
         fun reset() {
             rates.clear()
@@ -77,14 +79,17 @@ class PacedPlayer {
     /** What the own load control of a file that gets ready beside the film says of what is held. */
     private fun reads(): Boolean {
         if (real.playWhenReady || this === players.first()) return true
-        val inside = ReflectionHelpers.getField<Any>(real, "internalPlayer")
-        val id = ReflectionHelpers.getField<PlayerId>(inside, "playerId")
-        val control = ReflectionHelpers.getField<LoadControl>(inside, "loadControl")
-        // The player gave it up as the address did not open, on its own thread.
-        ReflectionHelpers.setField(DefaultLoadControl::class.java, control, "threadId", C.INDEX_UNSET.toLong())
-        control.onPrepared(id)
-        return control.shouldContinueLoading(LoadControl.Parameters(id, Timeline.EMPTY, MediaSource.MediaPeriodId(Any()),
-            (at * 1000).toLong(), (held * 1000).toLong(), 1f, false, false, C.TIME_UNSET, C.TIME_UNSET))
+        val control = ReflectionHelpers.getField<LoadControl>(ReflectionHelpers.getField(real, "internalPlayer"), "loadControl")
+        // The control belongs to the player's thread, where the player leaves it once the address does not open. It is asked
+        // there too, and under another name, so neither undoes what the other told it (#5060).
+        val asked = FutureTask {
+            control.onPrepared(ASKING)
+            control.shouldContinueLoading(LoadControl.Parameters(ASKING, Timeline.EMPTY, MediaSource.MediaPeriodId(Any()),
+                (at * 1000).toLong(), (held * 1000).toLong(), 1f, false, false, C.TIME_UNSET, C.TIME_UNSET))
+                .also { control.onStopped(ASKING) }
+        }
+        check(Handler(real.playbackLooper).post(asked)) { "The player is gone" }
+        return asked.get()
     }
 
     @Implementation fun addListener(value: Player.Listener) {
