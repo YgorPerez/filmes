@@ -8,7 +8,6 @@
 import { addons as listed } from './addons/index'
 import {
   isCheckEntry,
-  leaveEntry,
   leftEntries,
   moment,
   recordEntry,
@@ -39,6 +38,7 @@ import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   addToCheck,
   inspectHeld,
+  isNewEntry,
   removeAdded,
   unlessRefused,
 } from './debrid-files'
@@ -388,8 +388,10 @@ class KeyCheck {
     const sent = moment()
     const opened = await this.client.open(ready, sending)
     const { download } = opened
-    if (download)
-      this.#record({ kind: 'downloads', id: download }, before, sent)
+    if (download) {
+      const entry: Entry = { kind: 'downloads', id: download }
+      if (this.#isRecorded(entry, before, sent)) this.#entries.push(entry)
+    }
     return opened
   }
 
@@ -415,17 +417,13 @@ class KeyCheck {
       throw error
     })
     const entry: Entry = { kind: 'torrents', id }
-    if (existed || !this.#record(entry, before, sent)) return undefined
+    if (existed || !this.#isRecorded(entry, before, sent)) return undefined
     // One that is not new was there, whatever the list said. What a service
     // has cached is ready as soon as it is added, and tells nothing: that one
     // says when the account had it (`existed`).
-    if (
-      !this.client.checksCache &&
-      !(await this.client.state(id, this.#signal)).isNew
-    ) {
-      leaveEntry(entry)
+    if (!this.client.checksCache && !(await isNewEntry(this.client, entry)))
       return undefined
-    }
+    this.#entries.push(entry)
     return this.client.ready(id, source, this.#signal, {
       mayPrepare: () => isCheckEntry(entry),
       // What a play would wait for is no file to begin with.
@@ -433,16 +431,12 @@ class KeyCheck {
     })
   }
 
-  /** Keeps the entry, asked for at `sent`, for `#cleanUp`, if it is new to the
-   * account. */
-  #record(entry: Entry, before: AccountContents, sent: number) {
-    if (
-      before.ids.has(entry.id) ||
-      !recordEntry(this.client.account, entry, sent)
+  /** Keeps the entry, asked for at `sent`, on the record, if the account's list
+   * does not have it. */
+  #isRecorded(entry: Entry, before: AccountContents, sent: number) {
+    return (
+      !before.ids.has(entry.id) && recordEntry(this.client.account, entry, sent)
     )
-      return false
-    this.#entries.push(entry)
-    return true
   }
 
   /** Deletes the entries. It has its own time: the check's is over. */
@@ -542,38 +536,45 @@ function unknownFiles(files: Judged[], { capabilities = {} }: SourceOptions) {
 
 type Candidates = Awaited<ReturnType<typeof playCandidates>>
 
+/** What to look for through the keys that whoever watches may use. */
+type GoalOf = (clients: readonly DebridClient[]) => Goal
+
 /** The website looks for a file that plays by itself in the browser. */
-function aloneGoal({ compatible }: Candidates, options: SourceOptions): Goal {
+function aloneGoal(
+  compatible: Candidates['compatible'],
+  options: SourceOptions,
+): GoalOf {
   const files = compatible
     .filter(mayBeDefinite)
     .map((source) => ({ source, fileId: playbackFile(source) }))
   const found = () => sufficientFile(files, options)
-  return {
+  return () => ({
     known: found,
     toLook: () => unknownFiles(files, options),
     ends: (file) => sufficientFile([file], options) !== undefined,
     found,
     ahead: false,
-  }
+  })
 }
 
 /** The app, for one that the next play may begin with (#5015). */
 function aheadGoal(
-  candidates: Candidates,
+  candidates: Pick<Candidates, 'compatible' | 'ranking'>,
   options: SourceOptions,
-  clients: readonly DebridClient[],
-): Goal {
+): GoalOf {
   const files = filesAhead(candidates, options)
-  const good = ({ fileId }: Judged) => serves(fileId, clients, options)
-  return {
-    known: () => files.slice(0, 1).find(good)?.fileId,
-    toLook: () => {
-      const known = files.findIndex(good)
-      return known < 0 ? files : files.slice(0, known)
-    },
-    ends: (_, looked) => looked.leads(good),
-    found: () => files.find(good)?.fileId,
-    ahead: true,
+  return (clients) => {
+    const good = ({ fileId }: Judged) => serves(fileId, clients, options)
+    return {
+      known: () => files.slice(0, 1).find(good)?.fileId,
+      toLook: () => {
+        const known = files.findIndex(good)
+        return known < 0 ? files : files.slice(0, known)
+      },
+      ends: (_, looked) => looked.leads(good),
+      found: () => files.find(good)?.fileId,
+      ahead: true,
+    }
   }
 }
 
@@ -609,13 +610,20 @@ async function checkThrough(
   leave: (failure: KeyFailed) => void,
 ): Promise<Response | Found> {
   const { signal, ahead } = options
-  const candidates = await playCandidates(media, usable, options, from)
+  const { compatible, ranking, keys } = await playCandidates(
+    media,
+    usable,
+    options,
+    from,
+  )
+  const goalOf = ahead
+    ? aheadGoal({ compatible, ranking }, options)
+    : aloneGoal(compatible, options)
+  // Only now: who watches may have left while the addons answered.
   const denied = await Promise.all(usable.map((client) => authorize(client)))
   const clients = usable.filter((_, i) => !denied[i])
   if (!clients.length) return denied[0]!
-  const goal = ahead
-    ? aheadGoal(candidates, options, clients)
-    : aloneGoal(candidates, options)
+  const goal = goalOf(clients)
   const known = goal.known()
   if (known) return { fileId: known }
   const accounts = clients.map(({ service, account }) => service + account)
@@ -623,7 +631,7 @@ async function checkThrough(
     // The two look for different files: neither may end the other's.
     `${accounts.sort().join(' ')} ${resource(media)}${ahead ? ' ahead' : ''}`,
     signal,
-    () => new Check(clients, candidates.keys, options, goal),
+    () => new Check(clients, keys, options, goal),
   )
   await check?.join(signal)
   const fileId = goal.found()

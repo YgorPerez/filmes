@@ -28,8 +28,10 @@ class SourceWarmupTest {
     /** What the server was asked to look at files for, and what happens while it does. */
     private val looks = mutableListOf<JSONObject>()
     private var duringLook = {}
+    /** The looks that were told to end. */
+    private var ended = 0
     private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ },
-        { looks += it; duringLook() }) {
+        { body, cancel -> looks += body; cancel.onCancel { ended++ }; duringLook() }) {
         asked += it
         meanwhile()
         list
@@ -188,7 +190,7 @@ class SourceWarmupTest {
         val last = "a".repeat(64)
         device.saveLastFile("bruno", "tt9000102", last, true)
         list = answer(file('a', 1, "de", torrent = false))
-        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, look = { looks += it }) { list }.prepare(viewing())
+        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, look = { body, _ -> looks += body }) { list }.prepare(viewing())
         run()
         val body = looks.single()
         assertEquals(last, body.getString("preferredFile"))
@@ -202,7 +204,7 @@ class SourceWarmupTest {
         warmup.prepare(viewing())
         run()
         assertEquals(1, looks.size)
-        assertEquals(1, stops)
+        assertEquals(1, ended)
     }
 
     @Test fun leavingThePageBeforeTheLookAsksForNone() {
@@ -220,13 +222,42 @@ class SourceWarmupTest {
         warmup.prepare(viewing())
         run()
         assertEquals(1, looks.size)
-        assertEquals(1, stops)
+        assertEquals(1, ended)
         // Once it is over there is nothing to stop.
         duringLook = {}
         warmup.prepare(viewing())
         run()
         warmup.handOver()
-        assertEquals(1, stops)
+        assertEquals(1, ended)
+        // The list and the torrents on their way go on.
+        assertEquals(0, stops)
+    }
+
+    /** Between the start of the look and its request, there is no request to cancel yet. */
+    @Test fun aLookThatEndsBeforeItsRequestBeginsAsksForNothing() {
+        var asked = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            // As the network does, which a cancelled call never reaches.
+            if (chain.call().isCanceled()) throw java.io.IOException("Canceled")
+            asked++
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body("{}".toResponseBody()).build()
+        }.build()
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        val requests = FinderRequests(client, device)
+        list = answer(file('a', 1, "de", torrent = false))
+        for (ends in listOf(SourceWarmup::handOver, SourceWarmup::leave, null)) {
+            lateinit var page: SourceWarmup
+            page = SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }, requests::cancelResolution,
+                look = { body, cancel -> ends?.invoke(page); requests.lookAhead("fixture.grant", body, cancel) }) { list }
+            page.prepare(viewing())
+            run()
+            assertEquals(if (ends == null) 1 else 0, asked)
+        }
     }
 
     private fun change(toWifi: Boolean) {

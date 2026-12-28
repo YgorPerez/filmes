@@ -25,11 +25,14 @@ export type Place = {
 const isDoubted = (file: Place, link: Place) =>
   file.unstated && !link.unstated && file.picture <= link.picture
 
+/** Whether nothing brings the file now, or what does refused it. */
+const isOut = ({ arrives }: Place) =>
+  arrives === 'never' || arrives === 'refused'
+
 /** Whether `file` goes after a link at `link`: never one that is ready and all
  * that was asked for. */
 const isBehind = (file: Place, link: Place) =>
-  file.arrives === 'never' ||
-  file.arrives === 'refused' ||
+  isOut(file) ||
   file.misses > link.misses ||
   (file.misses === link.misses &&
     (file.arrives === 'later' ||

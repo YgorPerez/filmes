@@ -13,18 +13,18 @@ import org.json.JSONObject
  * addons answered, and a play tapped meanwhile joins that search.
  *
  * After the list, [look] has the server look at a few files of the debrid, so that the play starts by one that serves
- * (#5015). It holds its request open while it looks: [stop] ends it when the page is left or she taps Assistir. This
+ * (#5015). It holds its request open while it looks: its own [RaceCancel] ends it when the page is left or she taps Assistir. This
  * device gets no link and asks for no byte of them, on any network.
  */
 internal class SourceWarmup(
     private val engine: TorrentEngine, private val store: FinderStore, private val worker: Executor,
     private val context: () -> JSONObject, private val onWifi: () -> Boolean, private val stop: () -> Unit = {},
-    private val look: ((JSONObject) -> Unit)? = null, private val ask: (JSONObject) -> JSONObject?,
+    private val look: ((JSONObject, RaceCancel) -> Unit)? = null, private val ask: (JSONObject) -> JSONObject?,
 ) {
     private var current: RaceCancel? = null
     /** What the page on screen shows, until its play starts, and whether it was prepared on Wi-Fi. */
     private var page: Pair<JSONObject, Boolean>? = null
-    /** The page whose files the server looks at now. */
+    /** Ends the look at the files of the page, while the server looks. */
     private var looking: RaceCancel? = null
 
     /** Gets ready for the play [viewing] would start, in the shape the app opens the player with. */
@@ -45,13 +45,11 @@ internal class SourceWarmup(
     }
 
     /** The play started: the list and the torrents on their way go on, the look at the files ends, and nothing else begins. */
-    @Synchronized fun handOver() {
+    fun handOver() = synchronized(this) {
         page = null
         next()
-        // The list came before the look: nothing else is there to stop.
-        if (looking != null) stop()
-        looking = null
-    }
+        looking.also { looking = null }
+    }?.cancel() ?: Unit
 
     /** Nobody is about to play it any more. */
     fun leave() {
@@ -89,14 +87,16 @@ internal class SourceWarmup(
     private fun lookAhead(viewing: JSONObject, chooser: String, language: PlaybackLanguage, cancel: RaceCancel) {
         val look = look ?: return
         val body = question(viewing, chooser, language, lastFile(viewing, chooser))
+        val end = RaceCancel()
         worker.execute {
             synchronized(this) {
                 if (cancel.cancelled || current !== cancel) return@execute
-                looking = cancel
+                looking = end
             }
+            cancel.onCancel(end::cancel)
             // Only the play needs to say why the server refuses.
-            runCatching { look(body) }
-            synchronized(this) { if (looking === cancel) looking = null }
+            runCatching { look(body, end) }
+            synchronized(this) { if (looking === end) looking = null }
         }
     }
 

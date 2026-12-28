@@ -47,7 +47,7 @@ import {
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
-import { stopSearches } from '../../server/side-search'
+import { keptPlace } from '../../server/side-search'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
@@ -2936,7 +2936,7 @@ async function addonPlayback(
     {
       ...sourceOptions(body),
       ...recovery,
-      playing: { player: recovery.from.player, title: playedTitle(body) },
+      playing: { player: recovery.from.player, title: titleOf(body) },
     },
     check,
   )
@@ -3593,11 +3593,12 @@ const playedFrom = (player: string, asking: Request): PlayedFrom => ({
   network: clientNetworkHash(asking),
 })
 
+const titleOf = ({ film, season, episode }: Record<string, unknown>) =>
+  JSON.stringify([film, season, episode])
+
 /** What the player plays, by which a place it saves is of the same play. */
-const playId = (
-  { player }: PlayedFrom,
-  { film, season, episode }: Record<string, unknown>,
-) => JSON.stringify([player, film, season, episode])
+const playId = ({ player }: PlayedFrom, body: Record<string, unknown>) =>
+  JSON.stringify([player, titleOf(body)])
 
 /** A device's name here, whatever profiles its token opens. */
 const devicePlayer = (token: string) =>
@@ -5172,8 +5173,8 @@ function positionAnswer(
   // Asking for the place alone plays nothing.
   if (saved.exitCode === 0 && body.position !== undefined) {
     playGoesOn(playId(from, body), from.network)
-    // It has a picture, or she left: nothing is to be searched for (#5012).
-    stopSearches(from.player)
+    // It has a picture, or she left: nothing more of it is searched for (#5012).
+    keptPlace(from.player, titleOf(body))
   }
   return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }

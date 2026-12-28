@@ -6,6 +6,7 @@
 // language plays all the same, and one that names none (#3778) waits behind the
 // files that may have hers.
 import type { DebridClient } from './debrid-client'
+import type { Read } from './debrid-look'
 import { isDirect, type DirectHttp } from './direct-http'
 import {
   askedLanguages,
@@ -74,6 +75,8 @@ type Opened = {
 export class ReconsiderFile<F> extends Error {
   /** The files tried before it that did not open. */
   failed: readonly F[] = []
+  /** The one that was to be opened. */
+  file?: F
   rejected: ReadonlySet<string> = new Set()
 }
 
@@ -295,14 +298,23 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** The file that the search beside the play found, before the first one that
    * is not known to have her language (#5012): not before her last file. */
   #foundFirst(files: readonly F[]) {
-    const id = this.search.beside()?.found
-    const found = files.find((file) => playbackFile(file) === id)
+    const found = this.#foundIn(files)
     if (!found) return files
     const rest = files.filter((file) => file !== found)
     const at = rest.findIndex((file) => !this.#leads(file))
     return at < 0
       ? [...rest, found]
       : [...rest.slice(0, at), found, ...rest.slice(at)]
+  }
+
+  /** The file among `files` that the search has open, when it serves this
+   * request: another one may have asked for another language. */
+  #foundIn(files: readonly F[]) {
+    const found = this.search.beside()?.found
+    const file = found && files.find((one) => playbackFile(one) === found.id)
+    return file && this.verdict(file, found.read) === 'proven'
+      ? file
+      : undefined
   }
 
   /** Whether no file that the search finds goes before this one. */
@@ -319,16 +331,30 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const beside = this.search.beside()
     if (!beside || !this.#languages) return
     for (const file of this.#files) {
-      const kind = beside.outcomeOf(playbackFile(file))?.kind
-      if (kind === 'unsupported') this.#unsupported.add(file)
-      else if (kind === 'lacks' && !this.#behind.has(file))
-        this.#behind.set(file, undefined)
-      else if (kind === 'unread' && !this.#unread.has(file))
-        this.#unread.set(file, undefined)
+      const outcome = beside.outcomeOf(playbackFile(file))
+      if (outcome?.kind === 'read')
+        this.#recall(file, this.verdict(file, outcome.read))
     }
-    const { found } = beside
-    for (const file of this.#files)
-      if (playbackFile(file) === found) this.#proven.add(file)
+    const found = this.#foundIn(this.#files)
+    if (found) this.#proven.add(found)
+  }
+
+  /** What is known of the file already stays: its tracks may have proved more
+   * than the key it was read through delivers. */
+  #recall(file: F, verdict: Verdict) {
+    if (verdict === 'unsupported') this.#unsupported.add(file)
+    else if (this.settled(file)) return
+    else if (verdict === 'proven') this.#proven.add(file)
+    else if (verdict === 'lacks') this.#behind.set(file, undefined)
+    else this.#unread.set(file, undefined)
+  }
+
+  /** Whether the file has its place in the list by what is known of its
+   * language: hearing it again changes nothing. */
+  settled(file: F) {
+    return (
+      this.#proven.has(file) || this.#behind.has(file) || this.#unread.has(file)
+    )
   }
 
   /** Whether the file is known to have her language. */
@@ -342,11 +368,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   /** What `tracks` say of the file for this play, through `client`. */
-  verdict(
-    file: F,
-    tracks: FileTracks | undefined,
-    client: DebridClient,
-  ): Verdict {
+  verdict(file: F, { tracks, client }: Read): Verdict {
     if (tracks && this.video) {
       const read = withTrackCodecs(file, tracks)
       if (!this.video.plays(read)) return 'unsupported'
@@ -362,16 +384,22 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     return this.#proves(tracks) ? 'proven' : 'unread'
   }
 
-  /** Whether the search found a file that goes before this one, which opened
-   * and nobody read: not one of a lower picture. */
+  /** The other file that the search found, when it goes before this one. */
+  #foundBefore(file: F) {
+    const found = this.#foundIn(this.#files)
+    return found === file || this.#leads(file) ? undefined : found
+  }
+
+  /** Whether the search found a file to open before this one. */
+  yields(file: F) {
+    return this.#foundBefore(file) !== undefined
+  }
+
+  /** The same for one that opened and nobody read: not for a lower picture. */
   gives(file: F) {
-    const id = this.search.beside()?.found
-    const found = this.#files.find((one) => playbackFile(one) === id)
+    const found = this.#foundBefore(file)
     return (
-      found !== undefined &&
-      found !== file &&
-      !this.#leads(file) &&
-      (found.resolution ?? 0) >= (file.resolution ?? 0)
+      found !== undefined && (found.resolution ?? 0) >= (file.resolution ?? 0)
     )
   }
 

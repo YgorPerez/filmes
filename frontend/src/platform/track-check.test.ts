@@ -327,6 +327,32 @@ test('an entry added elsewhere since the list was read is not taken for ours', a
   expect(rd.torrents.get('HERS')?.selected).toEqual([2])
 })
 
+test.each([
+  ['its state does not come', () => rejected(503, 25)],
+  ['the time ends meanwhile', undefined],
+])('and stays when %s', async (_, state) => {
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  rd.reuses = true
+  rd.hooks.set('torrents/addMagnet', () => {
+    rd.torrents.set('HERS', {
+      hash: hashOf('a'),
+      status: 'downloaded',
+      selected: [2],
+    })
+  })
+  const end = checkClock()
+  rd.hooks.set('torrents/info/HERS', () => {
+    if (state) return state()
+    end()
+  })
+  await check()
+  await accountIs(['HERS'])
+  expect(rd.torrents.get('HERS')?.selected).toEqual([2])
+})
+
 test('an entry a play came to use during the check stays', async () => {
   const { rd, over, check, post } = await website(useFixture(), [
     'a',
