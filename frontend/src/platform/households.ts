@@ -5,6 +5,7 @@ import {
   newcomerAdded,
 } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
+import { CODE_LIFETIME, tvCodes, type Reserved } from '../../server/tv-codes'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
   backTo,
@@ -153,7 +154,7 @@ import {
   badgeOf,
   browseRequestOf,
 } from '#/content/gallery-search'
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -1916,92 +1917,73 @@ const invalid = () => response({ error: 'invalid_request' }, 400)
 const outcomeAnswer = (body: unknown) =>
   recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
 const expired = () => response({ error: 'expired' }, 410)
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-const lifetime = 600
-type Pending = {
-  phone: boolean
-  target: boolean
-  client: string
-  expires: number
-  pollToken: string
-  confirming: boolean
-  installation: string | undefined
-  /** The name of a TV paired by its browser's page (#4024), whose grant only
-   * that page collects, in a cookie. */
-  webName: string | undefined
-  grant?: { deviceToken: string; id: string }
-}
 
 type Exchange = {
   readonly now: () => number
-  readonly pending: Map<string, Pending>
+  readonly codes: ReturnType<typeof tvCodes>
   readonly attempts: AttemptLimit
 }
 
-function prune({ now, pending }: Exchange) {
-  const time = now()
-  for (const [code, entry] of pending)
-    if (time >= entry.expires) pending.delete(code)
+type CodeStep = 'issue' | 'confirm' | 'approve' | 'release' | 'collect'
+
+/** Why a code did not work, for the log: never the code, a token or a name. */
+function codeFailed(step: CodeStep, reason: string) {
+  console.warn(`tv pairing: ${step}: ${reason}`)
 }
 
-function newCode(pending: Map<string, Pending>) {
-  let code: string
-  do {
-    code = Array.from(
-      { length: 8 },
-      () => alphabet[randomInt(alphabet.length)],
-    ).join('')
-  } while (pending.has(code))
-  return code
+/** `run` with the store, or `unavailable` when it cannot be used. */
+function withCodes<A>(step: CodeStep, run: () => A): A | 'unavailable' {
+  try {
+    return run()
+  } catch (error) {
+    // SQLite's number for what went wrong; its text may quote what was kept.
+    const { errcode } = error as { errcode?: number }
+    codeFailed(step, `unavailable ${errcode ?? (error as Error).name}`)
+    return 'unavailable'
+  }
 }
+
+/** The TV asks again later, and keeps the code it shows. */
+const codesOut = () => response({ error: 'unavailable' }, 503)
 
 function start(
-  exchange: Exchange,
+  { codes }: Exchange,
   origin: string,
   client: string,
   device: string | null,
   installation: string | undefined,
   webName: string | undefined,
 ) {
-  prune(exchange)
-  const { pending, now } = exchange
-  const mine = [...pending.values()].filter((e) => e.client === client)
-  if (pending.size >= 512 || mine.length >= 10)
-    return response({ error: 'busy' }, 429)
-  const code = newCode(pending)
-  const pollToken = randomBytes(32).toString('base64url')
   const phone = device === 'android-phone'
-  pending.set(code, {
-    phone,
-    target: device === 'android-tv' || webName !== undefined,
-    client,
-    expires: now() + lifetime * 1000,
-    pollToken,
-    confirming: false,
-    installation,
-    webName,
-  })
-  const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
+  const issued = withCodes('issue', () =>
+    codes.issue({
+      phone,
+      target: device === 'android-tv' || webName !== undefined,
+      client,
+      installation,
+      webName,
+    }),
+  )
+  if (issued === 'unavailable') return codesOut()
+  if (!issued) return response({ error: 'busy' }, 429)
+  const url =
+    origin + '/tv?codigo=' + issued.code + (phone ? '&celular=sim' : '')
   return response({
-    code,
-    pollToken,
+    ...issued,
     url,
     qrSvg: renderSVG(url),
-    expiresIn: lifetime,
+    expiresIn: CODE_LIFETIME,
     interval: 5,
   })
 }
 
-function poll(exchange: Exchange, token: string, web: boolean) {
-  prune(exchange)
-  for (const [code, entry] of exchange.pending) {
-    if (entry.pollToken !== token) continue
-    // The page's grant leaves the server only in its cookie.
-    if ((entry.webName !== undefined) !== web) return forbidden()
-    if (!entry.grant) return response({ status: 'pending' }, 202)
-    exchange.pending.delete(code)
-    return response(entry.grant)
-  }
+function poll({ codes }: Exchange, token: string, web: boolean) {
+  const collected = withCodes('collect', () => codes.collect(token, web))
+  if (typeof collected === 'object') return response(collected)
+  if (collected === 'forbidden') return forbidden()
+  if (collected === 'pending') return response({ status: 'pending' }, 202)
+  if (collected === 'unavailable') return codesOut()
+  codeFailed('collect', collected)
   return expired()
 }
 
@@ -2014,7 +1996,7 @@ type Confirming = TvApprover & { browser?: string | null; client?: string }
  * one the browser entered by (#4068). */
 const pairs = (
   household: string,
-  { target, installation, webName }: Pending,
+  { target, installation, webName }: Reserved,
   { access, account, person }: TvApprover,
   engine: Engine,
 ) => {
@@ -2054,18 +2036,19 @@ async function confirm(
   by: Confirming,
   engine: Engine,
 ) {
-  prune(exchange)
-  const { pending, attempts, now } = exchange
-  const entry = pending.get(code)
+  const { codes, attempts, now } = exchange
   // Everyone in the Casa may be on one profile there: a browser waits alone.
   const guesser = by.access ? 'casa ' + by.client : by.person
   if (attempts.waiting(guesser, now())) return destination('/tv?erro=limite')
-  if (!entry || entry.confirming || entry.grant) {
+  // Reserved before the Casa is written: nobody else confirms it meanwhile.
+  const entry = withCodes('confirm', () => codes.reserve(code))
+  if (entry === 'unavailable') return destination('/tv?erro=casa')
+  if (typeof entry === 'string') {
+    codeFailed('confirm', entry)
     attempts.wrong(guesser, now())
     return destination('/tv?erro=codigo')
   }
-  // Reserve synchronously before yielding to the Casa write.
-  entry.confirming = true
+  let approved = false
   try {
     const paired = await pairs(household, entry, by, engine)
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
@@ -2074,12 +2057,18 @@ async function confirm(
         browser: by.browser,
         person: by.person,
       })
-    entry.grant = paired.output
+    const kept = withCodes('approve', () => codes.approve(code, paired.output))
+    if (kept === 'unavailable') return destination('/tv?erro=casa')
+    approved = kept
+    if (!approved) {
+      codeFailed('approve', 'expired')
+      return destination('/tv?erro=codigo')
+    }
     return destination(
       await afterPairing(household, by, engine, entry.phone ? 'celular' : 'tv'),
     )
   } finally {
-    entry.confirming = false
+    if (!approved) withCodes('release', () => codes.release(code))
   }
 }
 
@@ -2103,8 +2092,9 @@ async function introduce(
       console.warn('TV page not introduced:', done.output.error.code)
 }
 
-/** One server process owns the short handshake. Only the Casa grant
- * survives a restart. Never put the poll token or device token in a URL. */
+/** One server's side of the handshake. The codes are in a store every server
+ * shares (`server/tv-codes.ts`); the rest is this process's. Never put the poll
+ * token or device token in a URL. */
 export function tvPairing(
   now: () => number = Date.now,
   secret?: () => Uint8Array,
@@ -2112,7 +2102,7 @@ export function tvPairing(
   const ephemeral = randomBytes(32)
   const exchange: Exchange = {
     now,
-    pending: new Map(),
+    codes: tvCodes(now),
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
@@ -2138,6 +2128,8 @@ export function tvPairing(
       by: Confirming,
       engine: Engine,
     ) => confirm(exchange, { code, household }, by, engine),
+    /** Lets go of the codes' store, as a server that stops does: for tests. */
+    close: exchange.codes.close,
   }
 }
 
