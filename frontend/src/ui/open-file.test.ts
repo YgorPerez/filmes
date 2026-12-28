@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
 import {
   beforeAll,
   beforeEach,
@@ -68,13 +69,13 @@ beforeAll(async () => {
 })
 
 /** The clip by the range asked for. */
-function ranged(init?: RequestInit) {
+function ranged(init?: RequestInit, bytes = clip) {
   const asked = new Headers(init?.headers).get('range') ?? ''
   const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(asked)!
-  const end = to ? Math.min(Number(to), clip.length - 1) : clip.length - 1
-  return new Response(clip.slice(Number(from), end + 1), {
+  const end = to ? Math.min(Number(to), bytes.length - 1) : bytes.length - 1
+  return new Response(bytes.slice(Number(from), end + 1), {
     status: 206,
-    headers: { 'content-range': `bytes ${from}-${end}/${clip.length}` },
+    headers: { 'content-range': `bytes ${from}-${end}/${bytes.length}` },
   })
 }
 
@@ -285,6 +286,7 @@ function mediaSource() {
     static isTypeSupported = (type: string) => !type.includes('ec-3')
     readyState = 'open'
     duration = 0
+    endOfStream() {}
     addSourceBuffer = () => new Buffer()
   }
   vi.stubGlobal('MediaSource', Media)
@@ -385,6 +387,133 @@ test('with the extension the page reads the link, then the converter, then the F
   file?.dispose()
 })
 
+function originalClip(): Host {
+  const bytes = new Uint8Array(readFileSync('e2e/audio-tracks.mkv'))
+  return (init) => ranged(init, bytes)
+}
+
+test('opening the audio list reads no original until the viewer chooses a track', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  const file = await listTracks(LINK, { converted: converter(), proxy: PROXY })
+  expect(asked).toEqual(['converter'])
+  const playback = await startsGerman(file!)
+  expect(file?.reader).toBe('page')
+  playback.stop()
+  file?.dispose()
+})
+
+test('a different language in the selected slot keeps the requested converter track', async () => {
+  mediaSource()
+  const reversed = new Uint8Array(readFileSync('e2e/audio-tracks-reversed.mkv'))
+  linkHosts(ranged, (init) => ranged(init, reversed))
+  const file = await listTracks(LINK, { converted: converter(), proxy: PROXY })
+  const lost = vi.fn<Lost>()
+  await startsGerman(file!, lost)
+  await soon(() => expect(lost).toHaveBeenCalled())
+  expect(asked.some((url) => url.includes('ger1'))).toBe(true)
+  expect(asked).not.toContain(own)
+  file?.dispose()
+})
+
+test('a supported first track leaves the original with the browser', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  vi.spyOn(MediaSource, 'isTypeSupported').mockReturnValue(true)
+  const video = document.createElement('video')
+  startFile(video, LINK, () => ({ time: 1, languages: ['en'] }), {
+    converted: converter(),
+    proxy: PROXY,
+  })
+  await soon(() => expect(video.getAttribute('src')).toBe(LINK))
+  expect(asked).toEqual(['converter'])
+})
+
+test('leaving during the original read cancels it without opening another reader', async () => {
+  mediaSource()
+  const reading = Promise.withResolvers<AbortSignal>()
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    asked.push(url)
+    reading.resolve(init.signal!)
+    return new Promise<Response>((_, reject) => {
+      init.signal!.addEventListener('abort', () =>
+        reject(new DOMException('Aborted', 'AbortError')),
+      )
+    })
+  })
+  const file = await listTracks(LINK, { converted: converter(), proxy: PROXY })
+  const playing = startsGerman(file!)
+  const signal = await reading.promise
+  file!.dispose()
+  await expect(playing).rejects.toMatchObject({ reason: 'connection' })
+  expect(signal.aborted).toBe(true)
+  expect(asked).toEqual(['converter', LINK])
+})
+
+test('a restricted original stops the file before the converter or proxy', async () => {
+  mediaSource()
+  linkHosts(ranged, () => new Response(null, { status: 451 }))
+  const video = document.createElement('video')
+  const failed = vi.fn<() => void>()
+  video.addEventListener('error', failed)
+  startFile(video, LINK, () => ({ time: 1, languages: ['de'] }), {
+    converted: converter(),
+    proxy: PROXY,
+  })
+  await soon(() => expect(failed).toHaveBeenCalled())
+  expect(asked).toEqual(['converter', LINK])
+  expect(video.hasAttribute('src')).toBe(false)
+})
+
+test('a converter restriction never opens the proxy or native fallback', async () => {
+  mediaSource()
+  vi.stubGlobal('fetch', async (url: string) => {
+    asked.push(url)
+    if (url === LINK) return cors()
+    return new Response(null, { status: 451 })
+  })
+  const video = document.createElement('video')
+  const failed = vi.fn<() => void>()
+  video.addEventListener('error', failed)
+  startFile(video, LINK, () => ({ time: 1, languages: ['de'] }), {
+    converted: converter(),
+    proxy: PROXY,
+  })
+  await soon(() => expect(failed).toHaveBeenCalled())
+  expect(asked).not.toContain(own)
+  expect(video.getAttribute('src')).not.toBe(LINK)
+})
+
+test('a readable original supplies the selected sound before any converted piece', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  const steps: object[] = []
+  const video = document.createElement('video')
+  startFile(
+    video,
+    LINK,
+    () => ({
+      time: 1,
+      languages: ['de'],
+      note: (step) => void steps.push(step),
+    }),
+    { converted: converter(), proxy: PROXY },
+  )
+  await soon(() =>
+    expect(steps).toContainEqual(
+      expect.objectContaining({
+        step: 'conversion',
+        reason: 'started',
+        format: 'device',
+      }),
+    ),
+  )
+  expect(video.dataset.audioTrack).toBe('2')
+  expect(asked).toContain(LINK)
+  expect(asked).not.toContain(own)
+  expect(asked.some((url) => url.includes('converter.example'))).toBe(false)
+})
+
 test('the steps of a play say that the converter failed and the Finder read the link', async () => {
   mediaSource()
   linkHosts()
@@ -399,9 +528,13 @@ test('the steps of a play say that the converter failed and the Finder read the 
     proxy: PROXY,
   })
   await soon(() =>
-    expect(steps).toContainEqual(expect.objectContaining({ step: 'link' })),
+    expect(steps).toContainEqual(
+      expect.objectContaining({ step: 'link', format: 'proxy' }),
+    ),
   )
-  expect(steps.slice(0, 3)).toEqual([
+  expect(asked.filter((url) => url === LINK)).toHaveLength(1)
+  expect(steps.slice(0, 4)).toEqual([
+    { step: 'link', reason: 'unread', format: 'device', origin: 'unreachable' },
     { step: 'conversion', reason: 'started', format: 'server' },
     {
       step: 'conversion',

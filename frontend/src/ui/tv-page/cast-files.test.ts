@@ -10,12 +10,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const plain: Partial<SourceDetail> = {
+const plain = {
   resolution: 1080,
   codec: 'H.264',
   release: 'Filme.2020.1080p.WEB.H264.AAC2.0',
   channels: '2.0',
-}
+} satisfies Partial<SourceDetail>
 const verdict = (more: Partial<SourceDetail>, packed = false) =>
   castPlays(
     { converts: { never: false, packed, original: [] } },

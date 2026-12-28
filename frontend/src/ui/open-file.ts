@@ -1,13 +1,15 @@
 // Who reads a file for the page: the page itself, or, for a Real-Debrid link,
-// which no page may read (#2879), its converter. With the Finder's extension
+// usually unreadable here (#2879), its converter. With the Finder's extension
 // the page reads the link too, and the converter is what is left when that
 // fails (#3116). What neither gives comes through the Finder's server, as does
 // a file of another host that lets no page read it (#3619, #3620).
 
+import { languageBase } from '@filmes/finder/source-details'
 import type { Conversion } from '@filmes/finder/converted-file'
 import { leaveLink, neutralLink, readsLink } from '@filmes/finder/extension'
 import {
   failureOf,
+  EmbeddedSwitchError,
   type ConverterAnswer,
   type EmbeddedFile,
   type EmbeddedPlayback,
@@ -26,6 +28,9 @@ export type Left = {
 
 /** What else gives the file when this page does not read it. */
 export type OtherReaders = {
+  /** Try the original only when a track actually needs a stream. */
+  preferOriginal?: boolean
+  originalUnread?: (why: Unread) => void
   /** A Real-Debrid link's converter. */
   converted?: Conversion
   /** The Finder's own path to a file no page may read. */
@@ -59,7 +64,8 @@ export async function openTracks(
   if (!converted) return readFile(url, others)
   const convert = () => convertFile(converted)
   const byFinder = proxy === undefined ? [] : [() => readLink(url, others)]
-  if (readsLink(url)) {
+  const extension = readsLink(url)
+  if (extension) {
     const file = await readFile(neutralLink(url))
     const leave = () => {
       leaveLink(url)
@@ -69,7 +75,45 @@ export async function openTracks(
     leaveLink(url)
   }
   const file = await convert()
-  return file ? new LinkFile(file, byFinder, moved) : readLink(url, others)
+  if (!file) return readLink(url, others)
+  const preferred =
+    !extension && others.preferOriginal && !file.pictureConverts
+      ? original(url, others, byFinder)
+      : undefined
+  return new LinkFile(file, byFinder, moved, preferred)
+}
+
+export class RestrictedFile extends EmbeddedSwitchError {
+  constructor() {
+    super('connection')
+  }
+}
+
+/** Only a readable host may precede the converter. The Finder still
+ * waits for a converter failure, and only follows a host refusal. */
+function original(url: string, others: OtherReaders, next: NextReader[]) {
+  return async (signal: AbortSignal) => {
+    const stream = await import('./embedded-audio-stream').catch(() => {
+      // The optional local reader failed to load. Keep the server reader.
+      others.originalUnread?.({ origin: 'unreachable' })
+      return undefined
+    })
+    if (!stream || signal.aborted) return
+    const { file, blocked, why } = await stream.originalFile(url, signal)
+    next.length = 0
+    if (file) return byPosition(file)
+    others.originalUnread?.(signal.aborted ? { origin: 'unreachable' } : why)
+    if (why.status === 451) throw new RestrictedFile()
+    const proxy = others.proxy
+    if (blocked && proxy)
+      next.push(async () => {
+        const read = await stream.openProxy(
+          new URL(proxy, location.href).href,
+          others.unread,
+        )
+        return read && byPosition(read)
+      })
+  }
 }
 
 /** The link without its converter: hardly ever from its host. */
@@ -86,6 +130,7 @@ export async function listTracks(
   { converted, proxy }: OtherReaders = {},
 ) {
   const file = await openTracks(url, {
+    preferOriginal: true,
     converted: converted && { ...converted, ask: converted.about },
     proxy,
   })
@@ -116,6 +161,7 @@ type NextReader = () => Promise<EmbeddedFile | undefined>
  * the same track and at the same place. */
 class LinkFile implements EmbeddedFile {
   private disposed = false
+  private readonly left = new AbortController()
   private changing?: Promise<boolean>
   /** What the page read of the link holds when the converter plays it. */
   wrongColours?: boolean
@@ -124,6 +170,7 @@ class LinkFile implements EmbeddedFile {
     private file: EmbeddedFile,
     private next: NextReader[],
     private readonly moved?: (left: Left) => void,
+    private prefer?: (signal: AbortSignal) => Promise<EmbeddedFile | undefined>,
   ) {
     this.wrongColours = file.wrongColours
   }
@@ -152,12 +199,14 @@ class LinkFile implements EmbeddedFile {
 
   dispose() {
     this.disposed = true
+    this.left.abort()
     this.file.dispose()
   }
 
   /** Leaves `file`, once whoever plays it. Whether another reader gives the
    * link now; one that does not is asked again the next time. */
   private async leave(file: EmbeddedFile, why: Omit<Left, 'reader'>) {
+    if (why.said?.status === 451) return false
     if (file === this.file) {
       this.changing ??= this.change(why).finally(
         () => (this.changing = undefined),
@@ -185,6 +234,38 @@ class LinkFile implements EmbeddedFile {
     return false
   }
 
+  private async choose(track: number, read: NonNullable<LinkFile['prefer']>) {
+    this.prefer = undefined
+    // Match the page's link probe limit. The player's startup watch keeps running.
+    const signal = AbortSignal.any([
+      this.left.signal,
+      AbortSignal.timeout(4000),
+    ])
+    const file = await read(signal).catch((error: unknown) => {
+      if (error instanceof RestrictedFile) this.dispose()
+      throw error
+    })
+    if (!file) return
+    const wanted = this.tracks.find((item) => item.id === track)
+    const actual = file.tracks.find((item) => item.id === track)
+    this.wrongColours ||= file.wrongColours
+    if (
+      signal.aborted ||
+      file.pictureConverts ||
+      !actual ||
+      !wanted ||
+      actual.role !== wanted.role ||
+      (wanted.language &&
+        languageBase(wanted.language) !== languageBase(actual.language ?? ''))
+    ) {
+      file.dispose()
+      return
+    }
+    const converted = this.file
+    this.next.unshift(async () => converted)
+    this.file = file
+  }
+
   private async run(
     way: Place['way'],
     element: HTMLVideoElement,
@@ -192,6 +273,8 @@ class LinkFile implements EmbeddedFile {
     time: number,
     lost: Lost = () => undefined,
   ): Promise<EmbeddedPlayback> {
+    if (this.prefer) await this.choose(track, this.prefer)
+    if (this.disposed) throw new EmbeddedSwitchError('connection')
     const { file } = this
     if (!this.next.length) return file[way](element, track, time, lost)
     let stopped = false
@@ -239,6 +322,8 @@ type Place = { way: 'play' | 'start'; at: number }
 /** Where the film goes on: before its first frame the element stands at 0,
  * wherever it starts; later, from where it is. */
 const placeOf = (element: HTMLVideoElement, start: Place): Place =>
-  element.readyState === HTMLMediaElement.HAVE_NOTHING
+  element.readyState === HTMLMediaElement.HAVE_NOTHING ||
+  (element.readyState === HTMLMediaElement.HAVE_METADATA &&
+    !element.currentTime)
     ? start
     : { way: 'play', at: element.currentTime }

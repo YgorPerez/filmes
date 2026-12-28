@@ -184,7 +184,11 @@ class Reader {
   /** The wait before what never read asks again, once, unless another reader
    * takes over. */
   private firstAgain(attempts: number) {
-    return attempts > 1 || (this.replaced && this.blocked) ? null : 1
+    return attempts > 1 ||
+      this.refusal?.status === 451 ||
+      (this.replaced && this.blocked)
+      ? null
+      : 1
   }
 
   async tracks() {
@@ -285,10 +289,28 @@ export async function openFile(
   const direct = new Reader(url, 'page', proxy !== undefined)
   const file = await readTracks(direct)
   if (file || proxy === undefined || !direct.blocked) return file
+  return openProxy(proxy, unread)
+}
+
+export async function openProxy(proxy: string, unread?: (why: Unread) => void) {
   const finder = new Reader(proxy, 'proxy')
   const read = await readTracks(finder)
   if (!read) unread?.(finder.why)
   return read
+}
+
+/** A single bounded look at the original before spending a conversion.
+ * Keep the host refusal for a later, authorized proxy read. */
+export async function originalFile(url: string, signal: AbortSignal) {
+  const reader = new Reader(url, 'page', true)
+  const stop = () => reader.dispose()
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    const file = await readTracks(reader)
+    return { file, blocked: reader.blocked, why: reader.why }
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
 }
 
 async function readTracks(reader: Reader): Promise<EmbeddedFile | undefined> {
