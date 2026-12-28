@@ -10,6 +10,7 @@
 // strips.
 
 import { readFileSync } from 'node:fs'
+import type { titleArrival } from '../e2e/title-probe.ts'
 import { commandTimes, frameWork } from './command-timing.ts'
 import { ms, table } from './timing-table.ts'
 
@@ -25,6 +26,7 @@ interface Command {
   readonly gap: number
   /** How long the tab of the Parecidos took, on a title just opened. */
   readonly similar?: number | false | null
+  readonly arrival?: Awaited<ReturnType<typeof titleArrival>>
   /** When the card she pressed showed it. */
   readonly held?: number | null
   readonly answered?: number | null
@@ -129,6 +131,35 @@ table(
       ms(similar.p95),
     ]
   },
+)
+table(
+  'From the press to the new document (cumulative ms, p50)',
+  [
+    'n',
+    'navigation',
+    'first byte',
+    'last byte',
+    'first contentful paint',
+    'ready',
+    'HTML bytes (encoded)',
+  ],
+  plain.flatMap((line) => (line.arrival ? [{ ...line, ...line.arrival }] : [])),
+  (line) => line.name,
+  (group) => [
+    group.length,
+    ...(
+      [
+        'navigation',
+        'firstByte',
+        'lastByte',
+        'paint',
+        'ready',
+        'bytes',
+      ] as const
+    ).map((key) =>
+      ms(commandTimes(group.flatMap((line) => line[key] ?? [])).p50),
+    ),
+  ],
 )
 table(
   'The machine: its load as each command ended',
