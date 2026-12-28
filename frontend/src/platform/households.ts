@@ -2364,16 +2364,11 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
-  if (body.seeds !== undefined) {
-    const seeds = await deviceSeeds(engine, token, body.seeds)
-    return seeds ? result(seeds) : invalid()
-  }
+  if (body.seeds !== undefined)
+    return seedsAnswer(await deviceSeeds(engine, token, body.seeds))
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
-  if ('prepare' in body) {
-    const asked = askedAhead(body.prepare)
-    return asked ? prepareGroupHome(engine, token, token, asked) : invalid()
-  }
+  if ('prepare' in body) return prepareDeviceGroup(engine, token, body.prepare)
   if (
     body.guide === undefined &&
     body.request === undefined &&
@@ -2384,6 +2379,14 @@ async function deviceFilmRequest(
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
+}
+
+const seedsAnswer = (seeds: Awaited<ReturnType<typeof deviceSeeds>>) =>
+  seeds ? result(seeds) : invalid()
+
+function prepareDeviceGroup(engine: Engine, token: string, prepare: unknown) {
+  const asked = askedAhead(prepare)
+  return asked ? prepareGroupHome(engine, token, token, asked) : invalid()
 }
 
 /** Opens a group's Sessão on a device: its home, and everyone's rows behind
@@ -5830,11 +5833,7 @@ const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const entryWaits = (client: string) =>
   attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
 const sharedLifetime = 86400
-type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
-  chooser: string
-  /** The chooser's rows as they were made ahead, for the first page. */
-  rows?: SharedRows
-}
+type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 // A single authorized home per live browser session. Never serialize this
 // into a cookie, service worker response or shared HTTP cache.
 type SharedSession = {
@@ -5863,7 +5862,8 @@ async function openGroup(
   access: BrowserAccess,
   attendees: string[],
   query: string | null,
-  chooser: string,
+  /** Her rows as they were made ahead, for the first page. */
+  { chooser, rows }: { chooser: string; rows: SharedRows | null },
 ) {
   const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -5889,7 +5889,7 @@ async function openGroup(
   // Her next choice drops the PINs of this one.
   const proofs = new Map(access.proofs)
   remakeBehind(appEngine(), { ...access, proofs }, { attendees, chooser })
-  return { ...opened, attendees, explore }
+  return { ...opened, attendees, explore, chooser, rows }
 }
 
 // POST once. Back, reload and preloading the resulting GET never open another Session.
@@ -5958,14 +5958,27 @@ async function filteredGroup(
   if (viewers.some((p) => p.locked)) {
     return sharedRedirect(profilePath(primary, explore, null, chooser))
   }
-  // The Sessão changes what the rows read, so the ones made ahead are taken
-  // before it opens. The page shows them and reads them again.
-  const ahead = explore === null && entry.ahead === groupKey(people, chooser)
-  delete entry.ahead
-  const rows = ahead && (await sharedRows(entry.access, chooser, people))
-  const group = await openGroup(entry.access, people, explore, chooser)
+  const rows = await rowsAhead(entry, people, explore, chooser)
+  const group = await openGroup(entry.access, people, explore, {
+    chooser,
+    rows,
+  })
   if (!group) return sharedRedirect('/perfis?erro=perfis')
-  return storeGroup(entry, { ...group, chooser, ...(rows && { rows }) })
+  return storeGroup(entry, group)
+}
+
+/** The rows made ahead for the group she goes in with. The Sessão changes what
+ * they read, so they are taken before it opens: the page shows them and reads
+ * them again. */
+async function rowsAhead(
+  entry: SharedSession,
+  people: string[],
+  explore: string | null,
+  chooser: string,
+) {
+  const made = explore === null && entry.ahead === groupKey(people, chooser)
+  delete entry.ahead
+  return made ? sharedRows(entry.access, chooser, people) : null
 }
 
 function storeGroup(entry: SharedSession, group: StoredGroup) {
@@ -6026,6 +6039,12 @@ async function casaIdentity(request: Request, action: string) {
     : actingIdentity(request)
 }
 
+/** What "Quem vai assistir?" asks for in a Casa's browser. */
+const PICKER_ACTIONS = new Map([
+  ['escolher', chooseProfiles],
+  ['preparar', prepareProfiles],
+])
+
 export async function serveHouseholdLogin(request: Request, action: string) {
   const { owner, origin } = await casaIdentity(request, action)
   if (
@@ -6044,8 +6063,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   }
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
-  if (!owner && action === 'escolher') return chooseProfiles(request)
-  if (!owner && action === 'preparar') return prepareProfiles(request)
+  const pick = owner ? undefined : PICKER_ACTIONS.get(action)
+  if (pick) return pick(request)
   if (!owner && action === 'trocar')
     return provenHere(request, await changeProfile(request), { secure })
   if (action === 'pin' || action === 'desbloquear')
@@ -6714,6 +6733,14 @@ export async function householdTitle(
   return updated === 'unknown' ? null : updated
 }
 
+/** The rows made ahead for `group`, which serve one page and no other. */
+function takeRows(group: StoredGroup | undefined, reuse: boolean) {
+  if (!group) return null
+  const { rows } = group
+  group.rows = null
+  return reuse ? rows : null
+}
+
 async function sessionHome(
   entry: SharedSession,
   {
@@ -6732,23 +6759,22 @@ async function sessionHome(
   const primary = entry.primary
   if (reuse && entry.savedHome?.scope === scope)
     return { own: entry.savedHome.value, cached: true }
-  const ahead = reuse ? group?.rows : undefined
-  if (group) delete group.rows
-  const own = await homeShelves(entry.access, chooser, enabled, group, ahead)
+  const ahead = takeRows(group, reuse)
+  const read =
+    ahead ?? (await sharedRows(entry.access, chooser, group?.attendees))
+  const own = await homeShelves(read, chooser, enabled, group)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
-  return { own, cached: ahead !== undefined }
+  return { own, cached: ahead !== null }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the
  * group's recommendation as its Para você. */
 async function homeShelves(
-  access: SharedSession['access'],
+  read: SharedRows | null,
   person: string,
   enabled: boolean,
   group: StoredGroup | undefined,
-  ahead: SharedRows | undefined,
 ) {
-  const read = ahead ?? (await sharedRows(access, person, group?.attendees))
   const own = read && (await personalRows(read, person, enabled))
   if (!group)
     return (
