@@ -10,7 +10,9 @@ import {
   type ConversionFailures,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
+import type { TvConversion } from '#/content/tv-conversion'
 import { errorCode } from '@filmes/finder/failure-report'
+import { conversionCount } from './conversion-count'
 import type { Answer, Asking } from './site'
 import { fileSources, type Found, type NoSource, type Sources } from './sources'
 import { requestFailure, type Troubles } from './trouble'
@@ -31,6 +33,7 @@ type Body = {
     nativeContainers?: string[]
     skipUnplayable?: boolean
     convertLinks?: boolean
+    cast?: boolean
   }
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
@@ -100,6 +103,8 @@ function converter(
   { fallback, acceptedAudio, ...body }: Body,
   film: () => Promise<ToFilm>,
   trouble: Troubles,
+  /** Whether another copy could already be converted in place of this one. */
+  waits: (first: Found) => boolean,
 ) {
   const attempt = conversionAttempt()
   const { remember, denied, restricted } = fileRestrictions(attempt)
@@ -107,7 +112,15 @@ function converter(
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
+  let count: ReturnType<typeof conversionCount> | undefined
+  /** For the server's anonymous counts; `ask` never throws. */
+  function say(ended: TvConversion['ended'], ms: number, of: Found) {
+    const mode = body.capabilities.cast ? 'cast' : 'browser'
+    const conversion: TvConversion = { mode, ended, ms, waiting: waits(of) }
+    void ask('desfecho', { conversion })
+  }
   return {
+    replaced: () => count?.replaced(),
     denied,
     restricted,
     asked: () => asked,
@@ -132,20 +145,27 @@ function converter(
       const patience = doubted ? DOUBTED_MS : undefined
       doubted = true
       try {
+        const counting = conversionCount((ended, ms) => say(ended, ms, opens))
         const play = (await film())(
           { ...(answer.body as ConvertedFile), download },
           {
             failures,
             languages: languages(wanted, original, language),
             resolution,
-            trouble,
+            trouble: (kind, why) => {
+              counting.trouble(kind, why)
+              trouble(kind, why)
+            },
             patience: () => (doubted ? patience : undefined),
             works: () => {
               doubted = false
+              counting.works()
             },
           },
         )
-        return play && { ...file, film: play }
+        count = counting
+        const opens: Found = { ...file, film: play && counting.of(play) }
+        return play && opens
       } catch (error) {
         // The part did not load: the file does not open, as any other.
         trouble('converted_part', { reason: errorCode((error as Error).name) })
@@ -179,7 +199,7 @@ export function titleSources(
     (file.detail.fileId && restricted?.has(file.detail.fileId))
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
-  const conversions = converter(ask, request, film, trouble)
+  const conversions = converter(ask, request, film, trouble, waits)
   /** The best first, as they came. */
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
@@ -248,22 +268,40 @@ export function titleSources(
   }
 
   function take(file: Found) {
+    conversions.replaced()
     const index = ahead.indexOf(file)
     if (index >= 0) ahead.splice(index, 1)
   }
 
   function direct(file: Found, first: Found) {
-    const detail = file.detail
-    if (
-      refused(file) ||
-      sameFile(first, detail) ||
-      !eligibleChallenger(detail, body.maxResolution) ||
-      detail.assumedAudio ||
-      file.converts.packed ||
-      verdict(file) !== 'plays'
+    return (
+      !file.converts.packed &&
+      verdict(file) === 'plays' &&
+      mayReplace(file, first)
     )
-      return false
-    return sameVoice(file, first)
+  }
+
+  function waits(first: Found) {
+    return (
+      !conversions.isOut() &&
+      ahead.some((file) => !('error' in file) && converts(file, first))
+    )
+  }
+  function converts(file: Found, first: Found) {
+    const { download, never, packed } = file.converts
+    if (!download || never || download === first.converts.download) return false
+    return (packed || verdict(file) !== 'plays') && mayReplace(file, first)
+  }
+
+  function mayReplace(file: Found, first: Found) {
+    const detail = file.detail
+    return (
+      !refused(file) &&
+      !sameFile(first, detail) &&
+      eligibleChallenger(detail, body.maxResolution) &&
+      !detail.assumedAudio &&
+      sameVoice(file, first)
+    )
   }
 
   function sameVoice(file: Found, first: Found) {

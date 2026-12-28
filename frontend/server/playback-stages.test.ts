@@ -9,6 +9,7 @@ import {
   recordPlay,
   serverStages,
 } from './playback-stages'
+import { recordConversion } from './conversion-counts'
 
 const day = 86_400_000
 const tv = { client: 'app', device: 'tv', route: 'torrent' }
@@ -55,6 +56,7 @@ test('the median of each stage and the plays of each client are read back by who
     ],
     resumes: [],
     copies: [],
+    conversions: [],
   })
 })
 
@@ -107,6 +109,7 @@ test('resumes are counted beside the stages, in a file from before them too (#49
       { mode: 'cast', status: 'camera', count: 1 },
       { mode: 'cast', status: 'tracks-unread', count: 2 },
     ],
+    conversions: [],
   })
   expect(stages.report('2026-11-21').copies).toHaveLength(1)
   now += 80 * day
@@ -225,4 +228,61 @@ test('a file that cannot be opened does not fail the play', () => {
   })
   expect(recordPlay(report)).toBe(true)
   expect(warned).toHaveBeenCalledOnce()
+})
+
+const conversion = { mode: 'cast', ended: 'answered', ms: 3000, waiting: false }
+
+test('a conversion is counted by how it ended, in the band of its time (#4758)', () => {
+  onTestFinished(closeServerStages)
+  for (const ms of [0, 2000, 2001, 8000, 8001, 12_000, 16_000, 16_001, 25_000])
+    expect(recordConversion({ conversion: { ...conversion, ms } })).toBe(true)
+  const silent = { mode: 'browser', ended: 'silent', ms: 20_004, waiting: true }
+  expect(recordConversion({ conversion: silent })).toBe(true)
+  const answered = { mode: 'cast', copy: 'none', ended: 'answered' }
+  expect(serverStages().report().conversions).toEqual([
+    { mode: 'browser', copy: 'waiting', ended: 'silent', upTo: 20, count: 1 },
+    { ...answered, upTo: 2, count: 2 },
+    { ...answered, upTo: 4, count: 1 },
+    { ...answered, upTo: 8, count: 1 },
+    { ...answered, upTo: 12, count: 2 },
+    { ...answered, upTo: 16, count: 1 },
+    { ...answered, upTo: 20, count: 2 },
+  ])
+})
+
+test('conversions are kept 90 days, and nothing but the fixed words and the band is written', () => {
+  const path = file()
+  vi.useFakeTimers({ now: Date.UTC(2026, 10, 20), toFake: ['Date'] })
+  vi.stubEnv('FILMES_PLAYBACK_STAGES', path)
+  onTestFinished(() => {
+    closeServerStages()
+    vi.unstubAllEnvs()
+    vi.useRealTimers()
+  })
+  const secrets = ['tt9000102', 'casa-secreta', 'Film.mkv']
+  const [film, household, release] = secrets
+  const body = { film, household, conversion: { ...conversion, release } }
+  expect(recordConversion(body)).toBe(true)
+  for (const wrong of [
+    { mode: household },
+    { ended: release },
+    { ms: -1 },
+    { ms: film },
+    { waiting: release },
+  ])
+    expect(recordConversion({ conversion: { ...conversion, ...wrong } })).toBe(
+      false,
+    )
+  expect(recordConversion({ film })).toBe(false)
+  expect(serverStages().report('2026-11-21').conversions).toEqual([])
+  expect(serverStages().report().conversions).toMatchObject([{ count: 1 }])
+  vi.setSystemTime(Date.UTC(2026, 10, 20) + 90 * day)
+  recordConversion({ conversion: { ...conversion, mode: 'browser' } })
+  expect(serverStages().report().conversions).toMatchObject([
+    { mode: 'browser', count: 1 },
+  ])
+  closeServerStages()
+  const bytes = readFileSync(path, 'latin1')
+  expect(bytes).toContain('answered')
+  for (const secret of secrets) expect(bytes).not.toContain(secret)
 })

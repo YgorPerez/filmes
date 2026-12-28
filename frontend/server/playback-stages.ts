@@ -63,6 +63,15 @@ const SCHEMA = `
     status TEXT NOT NULL,
     count INTEGER NOT NULL,
     PRIMARY KEY (day, mode, status)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS conversion_counts (
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    copy TEXT NOT NULL,
+    ended TEXT NOT NULL,
+    up_to INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, mode, copy, ended, up_to)
   ) STRICT, WITHOUT ROWID`
 
 /** One automatic resume on a TV, in the words of `resume-counts.ts`: how the
@@ -70,6 +79,9 @@ const SCHEMA = `
  * one that opened had. */
 type Resume = { mode: string; first: string; reason: string; opened: string }
 type Copies = { mode: string; status: string }
+/** One conversion on a TV, in the words of `conversion-counts.ts`: its time is
+ * kept as a band, `upTo` so many seconds. */
+type Conversion = { mode: string; copy: string; ended: string; upTo: number }
 
 type Counted = Labels & {
   stage: string
@@ -192,6 +204,17 @@ export function playbackStages(
       for (const status of statuses) addCopy.run(day, mode, status)
     })
   }
+  function recordConversion({ mode, copy, ended, upTo }: Conversion) {
+    together(() => {
+      db.prepare('DELETE FROM conversion_counts WHERE day <= ?').run(
+        dayOf(now() - KEPT_DAYS * DAY),
+      )
+      db.prepare(
+        `INSERT INTO conversion_counts VALUES (?, ?, ?, ?, ?, 1)
+         ON CONFLICT DO UPDATE SET count = count + 1`,
+      ).run(dayOf(now()), mode, copy, ended, upTo)
+    })
+  }
   /** The plays and each stage's median between two UTC days, both included. */
   function report(from = '0000-00-00', to = '9999-99-99') {
     const rows = db
@@ -216,9 +239,22 @@ export function playbackStages(
          FROM copy_counts WHERE day BETWEEN ? AND ? GROUP BY mode, status`,
       )
       .all(from, to) as (Copies & { count: number })[]
-    return { plays: playsOf(stages), stages, resumes, copies }
+    const conversions = db
+      .prepare(
+        `SELECT mode, copy, ended, up_to AS upTo, SUM(count) AS count
+         FROM conversion_counts WHERE day BETWEEN ? AND ?
+         GROUP BY mode, copy, ended, up_to`,
+      )
+      .all(from, to) as (Conversion & { count: number })[]
+    return { plays: playsOf(stages), stages, resumes, copies, conversions }
   }
-  return { record, recordResume, report, close: () => db.close() }
+  return {
+    record,
+    recordResume,
+    recordConversion,
+    report,
+    close: () => db.close(),
+  }
 }
 
 type Stages = ReturnType<typeof playbackStages>
@@ -255,6 +291,10 @@ export function keepResume(resume: Resume, statuses: readonly string[]) {
       ` copies=${statuses.join(',') || 'none'}`,
   )
 }
+
+/** Counts one conversion on a TV (#4758). */
+export const keepConversion = (conversion: Conversion) =>
+  counting((kept) => kept.recordConversion(conversion))
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
