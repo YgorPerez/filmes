@@ -3,7 +3,14 @@
 // with the site's sender at the other end.
 import { liveController } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
 import { readMessages } from './words'
@@ -1928,4 +1935,47 @@ test('the sender and receiver skip a dead end during recovery without asking for
   expect(of('resolver')[0]).toMatchObject({
     capabilities: { cast: true, convertLinks: true, skipUnplayable: true },
   })
+})
+
+test('the receiver does not retry a restricted file through the sender Motor or its direct link', async () => {
+  localStorage.setItem('finder-motor', '1')
+  onTestFinished(() => localStorage.removeItem('finder-motor'))
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ code: 'one-time' }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  const { cast, video, of, on } = chromecast({
+    resolver: (body) =>
+      body.from === 0
+        ? {
+            url: 'https://private.example/film',
+            next: 1,
+            sourceDetails: [
+              {
+                next: 1,
+                resolution: 720,
+                codec: 'H.264',
+                release: 'Film.x264',
+              },
+            ],
+            download: 'fixture',
+          }
+        : 404,
+    conversao: () => 451,
+  })
+  const { connection, connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => title.named,
+  )
+  const { link } = connection
+  link.follow(connection.viewer)
+  await connect()
+  link.control(link.state().tvs![0]!.id)
+  link.send({ type: 'title', film: title.film, position: title.position })
+  await settle()
+  expect(of('conversao')).toHaveLength(1)
+  expect(video.url).toBe('')
+  expect(JSON.stringify(fetcher.mock.calls)).not.toContain('127.0.0.1')
+  expect(JSON.stringify(on.said)).not.toMatch(/private|127\.0\.0\.1|fixture/)
 })
