@@ -70,6 +70,13 @@ const film = (
   ],
 })
 
+function comparisonTimes() {
+  if (!process.env.E2E_COMPARE) return []
+  return times.map((time, i) =>
+    film('As Horas Lentas', String(120 + i), '2026-11-23', time),
+  )
+}
+
 function moocaListing(catalog: boolean) {
   return Response.json({
     Sucesso: true,
@@ -109,11 +116,7 @@ function moocaListing(catalog: boolean) {
         filmes: [
           film('Navegantes', '106', '2026-11-23'),
           film('As Horas Lentas', '108', '2026-11-23'),
-          ...(process.env.E2E_COMPARE
-            ? times.map((time, i) =>
-                film('As Horas Lentas', String(120 + i), '2026-11-23', time),
-              )
-            : []),
+          ...comparisonTimes(),
           film('Reprise', '109', '2026-11-23'),
         ],
       },

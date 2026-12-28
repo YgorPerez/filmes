@@ -47,16 +47,8 @@ async function readMaps(
   }
 }
 
-export function useChecks(refresh: Refresh = async () => [], film = false) {
-  const active = useRef<AbortController | null>(null)
-  const [progress, setProgress] = useState<{
-    done: number
-    total: number
-    cancelled: boolean
-  } | null>(null)
-  useLayoutEffect(() => () => active.current?.abort(), [])
+function useExpiringChecks(film: boolean, pending: SeatRequest | null) {
   const [checks, setChecks] = useState(() => new Map<string, Check>())
-  const [pending, setPending] = useState<SeatRequest | null>(null)
   const buying = pending?.purchase ? pending.ids[0] : undefined
   // Don't remove the original suggestion while Comprar is comparing it
   // with a fresh map. Expiry never triggers a provider request.
@@ -85,6 +77,15 @@ export function useChecks(refresh: Refresh = async () => [], film = false) {
     return () => clearTimeout(timer)
   }, [checks, buying, film])
 
+  return { checks, setChecks }
+}
+
+function useSeatMaps(
+  refresh: Refresh,
+  film: boolean,
+  pending: SeatRequest | null,
+) {
+  const { checks, setChecks } = useExpiringChecks(film, pending)
   async function apply(request: SeatRequest, signal: AbortSignal) {
     const { ids } = request
     const start = Date.now()
@@ -111,6 +112,19 @@ export function useChecks(refresh: Refresh = async () => [], film = false) {
       return next
     })
   }
+  return { checks, setChecks, apply }
+}
+
+export function useChecks(refresh: Refresh = async () => [], film = false) {
+  const active = useRef<AbortController | null>(null)
+  const [progress, setProgress] = useState<{
+    done: number
+    total: number
+    cancelled: boolean
+  } | null>(null)
+  useLayoutEffect(() => () => active.current?.abort(), [])
+  const [pending, setPending] = useState<SeatRequest | null>(null)
+  const { checks, setChecks, apply } = useSeatMaps(refresh, film, pending)
   function cancel() {
     active.current?.abort()
     active.current = null

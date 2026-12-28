@@ -1,4 +1,55 @@
+import type { Locator, Page } from '@playwright/test'
 import { expect, loginAsBruno, snap, test } from './support'
+
+async function compareAndRetry(page: Page, panel: Locator) {
+  const button = (name: RegExp) => panel.getByRole('button', { name })
+  const compare = button(/Encontrar lugares juntos/)
+  const held = Promise.withResolvers<void>()
+  const lastPair = Promise.withResolvers<void>()
+  let calls = 0
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    calls++
+    if (calls <= 4) await held.promise
+    if (calls === 9 || calls === 10) await lastPair.promise
+    await route.continue()
+  })
+  await compare.click()
+  await expect.poll(() => calls).toBe(2)
+  await button(/Cancelar busca/).click()
+  await expect(panel.getByText(/Busca cancelada/)).toBeVisible()
+  await compare.click()
+  await expect.poll(() => calls).toBe(4)
+  await button(/Remover pessoa/).click()
+  held.resolve()
+  await expect(panel.getByText(/de 6 horários/)).toHaveCount(0)
+  await button(/Adicionar pessoa/).click()
+  await compare.click()
+  await expect(panel.getByText(/4 de 6/)).toBeVisible()
+  await expect(
+    panel.getByText(/C1, C2, C3, C4, C5, C6, C7.*3ª fileira/).first(),
+  ).toBeVisible()
+  await expect.poll(() => calls).toBe(10)
+  await expect(button(/Cancelar busca/)).toBeFocused()
+  await expect(button(/Comprar/).first()).toContainText('15:10')
+  const maps = panel.getByRole('img', {
+    name: /7 assentos juntos na 3ª fileira/,
+  })
+  await expect(maps.first()).toBeInViewport({ ratio: 1 })
+  await page.clock.fastForward(31_000)
+  await expect(panel.getByText(/Consulta expirada/)).toHaveCount(3)
+  lastPair.resolve()
+  await expect(panel.getByText(/6 de 6/)).toBeVisible()
+  await expect(panel.getByText(/Consulta expirada/)).toHaveCount(5)
+  await expect(button(/Comprar/)).toHaveCount(0)
+  expect(calls).toBe(10)
+  await expect(compare).toBeFocused()
+  await button(/Tentar de novo.*14:10/).click()
+  await expect(button(/Comprar|Tentar de novo/).first()).toHaveText(
+    /Comprar.*14:10/,
+  )
+  await page.clock.fastForward(31_000)
+}
 
 test(
   'compare six times in one search without moving the chosen time',
@@ -17,51 +68,7 @@ test(
     await button(/Ver horários/).click()
     const compare = button(/Encontrar lugares juntos/)
     await expect(compare).toBeVisible()
-    const held = Promise.withResolvers<void>()
-    const lastPair = Promise.withResolvers<void>()
-    let calls = 0
-    await page.route('**/_serverFn/**', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue()
-      calls++
-      if (calls <= 4) await held.promise
-      if (calls === 9 || calls === 10) await lastPair.promise
-      await route.continue()
-    })
-    await compare.click()
-    await expect.poll(() => calls).toBe(2)
-    await button(/Cancelar busca/).click()
-    await expect(panel.getByText(/Busca cancelada/)).toBeVisible()
-    await compare.click()
-    await expect.poll(() => calls).toBe(4)
-    await button(/Remover pessoa/).click()
-    held.resolve()
-    await expect(panel.getByText(/de 6 horários/)).toHaveCount(0)
-    await button(/Adicionar pessoa/).click()
-    await compare.click()
-    await expect(panel.getByText(/4 de 6/)).toBeVisible()
-    await expect(
-      panel.getByText(/C1, C2, C3, C4, C5, C6, C7.*3ª fileira/).first(),
-    ).toBeVisible()
-    await expect.poll(() => calls).toBe(10)
-    await expect(button(/Cancelar busca/)).toBeFocused()
-    await expect(button(/Comprar/).first()).toContainText('15:10')
-    const maps = panel.getByRole('img', {
-      name: /7 assentos juntos na 3ª fileira/,
-    })
-    await expect(maps.first()).toBeInViewport({ ratio: 1 })
-    await page.clock.fastForward(31_000)
-    await expect(panel.getByText(/Consulta expirada/)).toHaveCount(3)
-    lastPair.resolve()
-    await expect(panel.getByText(/6 de 6/)).toBeVisible()
-    await expect(panel.getByText(/Consulta expirada/)).toHaveCount(5)
-    await expect(button(/Comprar/)).toHaveCount(0)
-    expect(calls).toBe(10)
-    await expect(compare).toBeFocused()
-    await button(/Tentar de novo.*14:10/).click()
-    await expect(button(/Comprar|Tentar de novo/).first()).toHaveText(
-      /Comprar.*14:10/,
-    )
-    await page.clock.fastForward(31_000)
+    await compareAndRetry(page, panel)
     const failed = button(/13:10.*Verificar assentos/)
     await failed.click()
     await expect(
