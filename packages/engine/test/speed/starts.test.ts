@@ -1,0 +1,136 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, test } from 'vite-plus/test'
+import {
+  closePlaybackStarts,
+  keepPlaybackStart,
+  playbackStarts,
+  type ClosedStart,
+  type ToldStart,
+} from '../../src/index.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
+
+// The playback starts of real people (#4329): what waits for the rest of a
+// start, the row it becomes, and what of it is gone when.
+
+const T = 1_000_000
+const QUIET = 300_000
+
+const told = (more: Partial<ToldStart> = {}): ToldStart => ({
+  id: 'one-start-of-somebody',
+  part: 'whole',
+  events: 1,
+  last: 0,
+  report: 'first',
+  ...more,
+})
+
+/** Keeps in the row's reason what it was given to judge. */
+const judge = (reports: readonly string[]): ClosedStart => ({
+  mode: 'phone',
+  sample: 'real',
+  verdict: 'missed',
+  reason: [...reports].sort().join('+'),
+  startMs: null,
+  startByMs: null,
+  cancelled: false,
+  retries: 0,
+  stages: {},
+})
+
+const keep = (f: Fixture, more: Partial<ToldStart>, now = T) =>
+  f.ok(keepPlaybackStart(told(more), now + QUIET))
+const close = (f: Fixture, now: number, today = '2026-11-20') =>
+  f.ok(closePlaybackStarts(judge, now), { FILMES_HOJE: today })
+const reasons = async (f: Fixture, today = '2026-11-20') =>
+  (await f.ok(playbackStarts, { FILMES_HOJE: today })).map((row) => row.reason)
+
+const onDisk = (f: Fixture) =>
+  readdirSync(f.root)
+    .filter((name) => name.includes('-speed.sqlite'))
+    .map((name) => readFileSync(join(f.root, name), 'latin1'))
+    .join('')
+
+test('a start is a row once nobody said anything more of it, from the report that says the most', async () => {
+  const f = useFixture()
+  await keep(f, { events: 3, last: 900, report: 'whole' })
+  // Told before and arriving after.
+  await keep(f, { events: 2, last: 1200, report: 'older' }, T + 1000)
+  await close(f, T + QUIET - 1)
+  expect(await reasons(f)).toEqual([])
+  await close(f, T + QUIET)
+  expect(await reasons(f)).toEqual(['whole'])
+})
+
+test('of two reports that say as much, the one that goes further counts', async () => {
+  const f = useFixture()
+  await keep(f, { events: 3, last: 12_000, report: 'further' })
+  await keep(f, { events: 3, last: 9000, report: 'nearer' })
+  await close(f, T + QUIET)
+  expect(await reasons(f)).toEqual(['further'])
+})
+
+test('the two halves are judged together, and wait for the later of them', async () => {
+  const f = useFixture()
+  await keep(f, { part: 'sender', report: 'sender' })
+  await keep(f, { part: 'receiver', report: 'receiver' }, T + 60_000)
+  await close(f, T + QUIET)
+  expect(await reasons(f)).toEqual([])
+  await close(f, T + QUIET + 60_000)
+  expect(await reasons(f)).toEqual(['receiver+sender'])
+})
+
+test('a start told again after it was closed is not a second one, for two days at the most', async () => {
+  const f = useFixture()
+  await keep(f, {})
+  await close(f, T + QUIET)
+  await keep(f, { events: 9 }, T + QUIET)
+  await close(f, T + 9 * QUIET)
+  expect(await reasons(f)).toEqual(['first'])
+  expect(onDisk(f)).toContain('one-start-of-somebody')
+  await close(f, T + 9 * QUIET, '2026-11-22')
+  expect(onDisk(f)).not.toContain('one-start-of-somebody')
+})
+
+test('the rows keep the order the starts ended in, and are gone after 30 days', async () => {
+  const f = useFixture()
+  await keep(f, { id: 'z', report: 'old' })
+  await close(f, T + QUIET, '2026-10-22')
+  await keep(f, { id: 'y', report: 'second' }, T + 10)
+  await keep(f, { id: 'x', report: 'third' }, T + 20)
+  await keep(f, { id: 'w', report: 'first' }, T)
+  await close(f, T + 2 * QUIET)
+  expect(await reasons(f)).toEqual(['old', 'first', 'second', 'third'])
+  expect(await reasons(f, '2026-11-21')).toEqual(['first', 'second', 'third'])
+  expect(onDisk(f)).not.toContain('old')
+})
+
+test('a row has no id and no time of day', async () => {
+  const f = useFixture()
+  await keep(f, {})
+  await close(f, T + QUIET)
+  const db = new DatabaseSync(join(f.root, 'filmes-speed.sqlite'))
+  const rows = db.prepare('SELECT * FROM playback_starts').all()
+  const closed = db.prepare('SELECT * FROM closed_starts').all()
+  const open = db.prepare('SELECT * FROM open_starts').all()
+  db.close()
+  expect(rows).toEqual([
+    {
+      place: 1,
+      day: '2026-11-20',
+      mode: 'phone',
+      sample: 'real',
+      verdict: 'missed',
+      reason: 'first',
+      start_ms: null,
+      start_by_ms: null,
+      cancelled: 0,
+      retries: 0,
+      stages: '{}',
+    },
+  ])
+  // Which start was closed, and never when.
+  expect(closed).toEqual([{ id: 'one-start-of-somebody', day: '2026-11-20' }])
+  expect(open).toEqual([])
+})

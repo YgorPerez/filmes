@@ -4,11 +4,13 @@ import { requireAdmin } from '../households/playback-gate.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { expiringFile } from '../sqlite/expiring.ts'
+import { CLOSED_DAYS, STARTS_SCHEMA } from './starts-schema.ts'
 
 // How fast the site's pages are for real people (#3484, spec #3469 D20): four facts of each page a browser loaded,
 // and nothing else. A database of its own (`FILMES_SPEED_DB`; ADR 0010, "Page speeds"), with no row per visit: only how
 // many times each time was seen on a day. So nothing says that two times came from one visit, nor at what hour, and
-// the access log has nothing to be matched with. Nor can a flood fill the disk.
+// the access log has nothing to be matched with. Nor can a flood fill the disk. The films' starts are in the same file, by
+// rules of their own (`starts.ts`).
 
 /** The kinds of page, in the order an admin reads them. */
 const PAGES = [
@@ -56,10 +58,12 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
       PRIMARY KEY (day, page, device, measure, ms)
     ) STRICT, WITHOUT ROWID;
     `,
+    STARTS_SCHEMA,
   ],
-  tables: ['speeds'],
+  tables: ['speeds', 'playback_starts', 'closed_starts'],
+  sooner: { closed_starts: CLOSED_DAYS },
 })
-export { speedExpiryLayer }
+export { speedExpiryLayer, withSpeeds }
 
 const isTime = (value: unknown) =>
   value === undefined || (typeof value === 'number' && value >= 0)

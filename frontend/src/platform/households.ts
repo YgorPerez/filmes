@@ -91,6 +91,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { keepStart } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
@@ -1943,9 +1944,19 @@ export const runHouseholdAction = (
 // they watched (`/api/tv/<action>`).
 
 const invalid = () => response({ error: 'invalid_request' }, 400)
-/** A client's report of how a source played: kept, or no report at all. */
-const outcomeAnswer = (body: unknown) =>
-  recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
+const isStart = (body: unknown) =>
+  typeof body === 'object' && body !== null && 'start' in body
+/** A client's report of a playback start (#4329), or of how a source played:
+ * kept, or no report at all. */
+async function outcomeAnswer(engine: Engine, body: unknown) {
+  const done = new Response(null, { status: 204 })
+  if (!isStart(body)) return recordOutcome(body) ? done : invalid()
+  const kept = await keepStart(engine, body)
+  if (!kept) return invalid()
+  if (kept.exitCode === 0) return done
+  logEngineError(kept)
+  return result(kept)
+}
 const expired = () => response({ error: 'expired' }, 410)
 
 type Exchange = {
@@ -5624,7 +5635,7 @@ const PERSONAL_OWN = new Map<
   ) => Promise<Response>
 >([
   ['continuar', ownHandoff],
-  ['desfecho', async (_, body) => outcomeAnswer(body)],
+  ['desfecho', outcomeAnswer],
 ])
 
 async function personalPlayback(
@@ -5891,7 +5902,7 @@ export const appProvenTvKinds = async (): Promise<TestedTvKind[]> =>
  * of TV. */
 async function outcomeOrProof(engine: Engine, body: unknown) {
   if (typeof body !== 'object' || body === null || !('finished' in body))
-    return outcomeAnswer(body)
+    return outcomeAnswer(engine, body)
   const proof = await engine.run(proveTvKind(body.finished))
   return proof.exitCode === 0
     ? new Response(null, { status: 204 })
@@ -7237,6 +7248,9 @@ async function sharedPlayback(request: Request, action: string) {
   if (!entry) return response({ error: 'unauthorized' }, 401)
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
+  // It says nothing of what this browser plays, not even for whom.
+  if (action === 'desfecho' && isStart(body))
+    return outcomeAnswer(appEngine(), body)
   if (action === 'baixar') return sharedDownload(entry, body)
   if (action === 'termos-reproducao')
     return acceptTerms(appEngine(), entry.access, {
@@ -7259,7 +7273,7 @@ function playSelection(
   if (action === 'posicao')
     return sharedPosition(request, entry, body, selection)
   // It names no title, and a play that found no source reports too (#3236).
-  if (action === 'desfecho') return outcomeAnswer(body)
+  if (action === 'desfecho') return outcomeAnswer(appEngine(), body)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
   const bound = SHARED_BOUND.get(action)
   if (bound) return bound(entry, body, selection)
