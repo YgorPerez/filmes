@@ -92,15 +92,21 @@ export const FIXTURE = '.fixture'
 export const FIXTURE_READ = '.fixture-read'
 const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
+/** The timings that ask whose picture each card shows (`shelf-posters.ts`). */
+const OWN_POSTERS = new Set(['shelf-navigation', 'search-results'])
+
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
 const PREPARE = new Map<string, (copy: Copy) => void>([
   ['one-entry', addReleases],
-  [
-    'shelf-navigation',
-    ({ database, config }) =>
-      recordPosters(database, join(config, '../recordings')),
-  ],
+  ...[...OWN_POSTERS].map(
+    (name) =>
+      [
+        name,
+        ({ database, config }: Copy) =>
+          recordPosters(database, join(config, '../recordings')),
+      ] as const,
+  ),
 ])
 interface Copy {
   readonly database: string
@@ -191,10 +197,9 @@ export function appEnv(file: string): Record<string, string> {
     // Recorded answers, never the network: with a key, TMDB answers from the
     // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
     // child and trigger Restrições of a new Session).
-    FILMES_GRAVACOES:
-      file === 'shelf-navigation.e2e.ts'
-        ? `${engine}/recordings`
-        : '../tests/fixture/gravacoes',
+    FILMES_GRAVACOES: OWN_POSTERS.has(basename(file, '.e2e.ts'))
+      ? `${engine}/recordings`
+      : '../tests/fixture/gravacoes',
     FILMES_TMDB_CHAVE: 'e2e',
     FILMES_OMDB_CHAVE: 'e2e',
     FILMES_DDD_CHAVE: 'e2e',
