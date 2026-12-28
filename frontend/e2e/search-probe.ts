@@ -63,8 +63,10 @@ export const addSearchProbe = (
             document.querySelector('main h2') !== null,
           cards,
           sheet: width
-            ? (dialog!.querySelector('[data-sheet-body] article h2')
-                ?.textContent ?? '')
+            ? (dialog!.querySelector(
+                // The title's page, or its skeleton with the name on it.
+                '[data-sheet-body] :is(article, [aria-busy]) h2',
+              )?.textContent ?? '')
             : null,
           shown: Math.max(0, Math.round(shown)),
           blank,
