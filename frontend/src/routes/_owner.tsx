@@ -35,7 +35,9 @@ export const Route = createFileRoute('/_owner')({
           recusa: undefined,
           conta: undefined,
           voltar:
-            pathname === '/tv' || pathname === CAST_PAGE
+            pathname === '/tv' ||
+            pathname === CAST_PAGE ||
+            pathname === '/cinemas'
               ? (loginBack(pathname + searchStr) ?? loginBack(pathname))
               : (loginBack(pathname) ??
                 loginBack(pathname + searchStr + '#tvs') ??

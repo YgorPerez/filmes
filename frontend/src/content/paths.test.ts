@@ -10,6 +10,7 @@ import {
   askedLinkPage,
   pickedLinkPath,
   sessionLinkHome,
+  filmCinemaPath,
   googleLoginPath,
   loginBack,
   signInPath,
@@ -146,6 +147,18 @@ describe('paths', () => {
       )
     })
   })
+
+  it.each(['3.10', '"Quoted"', 'true'])(
+    'keeps the exact cinema title %s directly and through sign-in',
+    (title) => {
+      const path = filmCinemaPath(title)
+      expect(defaultParseSearch(path.slice('/cinemas'.length))).toEqual({
+        filme: title,
+        programacao: 'toda',
+      })
+      expect(loginBack(path)).toBe(path)
+    },
+  )
 
   // The way back of a login (#1175): only a title's own page.
 

@@ -6,5 +6,13 @@ export const readCinemaMatches = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { cinemaMatches } = await import('#/platform/cinema-matches')
-    return cinemaMatches()
+    return cinemaMatches('current')
+  })
+
+export const readFilmCinemaMatches = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  // Visitors can read the title matches. ownerMiddleware still refuses borrowed profiles.
+  .handler(async () => {
+    const { cinemaMatches } = await import('#/platform/cinema-matches')
+    return cinemaMatches('all')
   })

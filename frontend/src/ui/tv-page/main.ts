@@ -3,7 +3,7 @@ import { capabilities } from './capabilities'
 import type { CastReceiver } from './cast'
 import { followKeys } from './keys'
 import { liveLink } from './live-link'
-import { pairing } from './pairing'
+import { pairing, screenAwake } from './pairing'
 import { videoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
 import { type Casa, tvSite } from './site'
@@ -122,13 +122,14 @@ async function browses(page: Page) {
     confirmed =
       (await pairing(
         site,
-        { code: show.pairing, trouble: show.trouble },
+        { code: show.pairing, trouble: show.trouble, awake },
         wait,
       )) === 'confirmed'
   }
 }
 
 const readMessages = pageMessages(document.getElementById('messages')!)
+const awake = screenAwake()
 const root = document.getElementById('tv')!
 const show = screens(root)
 const shown = picture()
