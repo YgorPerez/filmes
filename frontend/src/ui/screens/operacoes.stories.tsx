@@ -164,7 +164,7 @@ const FAILED: KeptReport & { image: string | null } = {
         step: 'left_file',
         ago: 3900,
         duration: 6200,
-        status: 403,
+        status: 404,
         reason: 'refused',
         origin: 'media_io_bad_http_status',
         route: 'debrid',
