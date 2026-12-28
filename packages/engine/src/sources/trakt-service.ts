@@ -12,7 +12,6 @@ import {
   logServiceFailure,
   readTraktLists,
   SourceFailure,
-  TRAKT_PAGE,
   traktTimestamp,
   writeTrakt,
   type TraktItems,
@@ -92,10 +91,6 @@ const planned = (title: ServiceTitle, item: unknown): ServiceChange => ({
   at: dateOf(item, 'listed_at'),
 })
 
-/** Whether a paged list may have stopped at a page that did not come. */
-const cut = (items: Items = []) =>
-  items.length > 0 && items.length % TRAKT_PAGE === 0
-
 /** Her lists, by their keys in the kept snapshot (`imports/trakt.ts`). */
 export const traktChanges = (lists: object): readonly ServiceChange[] => {
   const of = (key: string) => list(field(lists, key))
@@ -119,12 +114,11 @@ const read = (connection: ServiceConnection, token: string) =>
         reason: lists === 'private' ? 'HTTP 401/403' : 'HTTP 404',
         transient: false,
       })
-    const { history, shows, showsFailed } = lists
+    const { shows, showsFailed, cut } = lists
     const brought: ServiceRead = {
       changes: traktChanges({ ...lists, ...shows }),
       cursor: null,
-      whole:
-        showsFailed === null && !cut(history) && !cut(shows.episodeHistory),
+      whole: showsFailed === null && cut.length === 0,
     }
     return brought
   })

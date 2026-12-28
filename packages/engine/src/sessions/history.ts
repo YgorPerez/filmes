@@ -257,10 +257,14 @@ const besidesSync = (connection: TraktConnection, person: string, due: Due) =>
         reason: 'o Trakt não deu o histórico',
         transient: false,
       })
-    return {
-      ...chosen,
-      history: chosen.history.filter((s) => !isThere(account.history, s)),
-    }
+    const history = chosen.history.filter((s) => !isThere(account.history, s))
+    // It may be in what did not come: sent again, it would be there twice.
+    if (history.length > 0 && !account.whole)
+      return yield* new SourceFailure({
+        reason: 'o Trakt não deu o histórico inteiro',
+        transient: false,
+      })
+    return { ...chosen, history }
   })
 
 /** Sends what is due of a Pessoa; the films Trakt does not know go into

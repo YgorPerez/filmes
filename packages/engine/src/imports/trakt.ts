@@ -62,9 +62,11 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { field } from '../sources/json.ts'
 import {
   logServiceFailure,
   readTraktLists,
+  type TraktList,
   TRAKT_REVOKED,
   TRAKT_SHOW_LISTS,
   TraktAccess,
@@ -1183,7 +1185,7 @@ export interface TraktSync extends TraktReport {
   readonly revoked?: true
   /** A list of her shows did not answer: they stay as they were. */
   readonly showsMissing?: true
-  /** Her reconnection, or the shows that did not come. */
+  /** Her reconnection, or the shows or the rest of a list that did not come. */
   readonly warnings?: readonly string[]
 }
 
@@ -1236,6 +1238,35 @@ const dropOlderSnapshots = (person: Person, kept: string) =>
 const showsFailedWarning = (name: string, reason: string) =>
   `As séries do Trakt de ${name} não vieram (o Trakt não respondeu: ${reason}); ficou o que já estava.`
 
+/** What she is told when a list did not come whole (#4779). */
+const cutWarning = (name: string) =>
+  `O Trakt não deu a lista inteira de ${name}; entrou o que veio, e ficou o que já estava.`
+
+/** What an item of a list is about: a new Nota of a film takes the place of
+ * the old one, and each play is one by itself. */
+const aboutOf = (list: string, item: unknown) => {
+  const play = field(item, 'id')
+  if (/history$/i.test(list) && play !== undefined) return JSON.stringify(play)
+  const titles = ['movie', 'show', 'season', 'episode'].map((kind) =>
+    field(field(item, kind), 'ids'),
+  )
+  return JSON.stringify(
+    /history$/i.test(list) ? [titles, field(item, 'watched_at')] : titles,
+  )
+}
+
+/** A list that did not come whole, with what the last read had besides: what
+ * it lacks may still be there. */
+const withEarlier = (
+  list: string,
+  items: ReadonlyArray<unknown>,
+  before: unknown,
+) => {
+  if (!Array.isArray(before)) return items
+  const has = new Set(items.map((item) => aboutOf(list, item)))
+  return [...items, ...before.filter((item) => !has.has(aboutOf(list, item)))]
+}
+
 /** The lists of her latest snapshot, or none. */
 const latestSnapshot = (person: Person) =>
   Effect.map(
@@ -1276,7 +1307,7 @@ const readTrakt = (
   input: TraktRead,
 ) =>
   Effect.gen(function* () {
-    const { user, content, showsFailed } = yield* fetchTraktSnapshot(
+    const { user, content, ...told } = yield* fetchTraktSnapshot(
       connection,
       person,
       input,
@@ -1294,7 +1325,7 @@ const readTrakt = (
       },
       (db) =>
         Effect.andThen(joinTitles(db, joining), () =>
-          storeTraktSnapshot(db, person, user, content, showsFailed),
+          storeTraktSnapshot(db, person, user, content, told),
         ),
     )
   })
@@ -1304,7 +1335,7 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
   person: Person,
   user: string,
   content: Buffer,
-  showsFailed: string | null,
+  told: { showsMissing: boolean; warnings: readonly string[] },
 ) {
   yield* requireImportTables(db)
   const before = yield* traktFactCounts(db, person.slug)
@@ -1344,10 +1375,8 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
     ...showFactChanges(showsAfter, showsBefore),
     episodes,
     attributions: [TRAKT_ATTRIBUTION],
-    ...(showsFailed !== null && {
-      showsMissing: true,
-      warnings: [showsFailedWarning(person.name, showsFailed)],
-    }),
+    ...(told.showsMissing && { showsMissing: true as const }),
+    ...(told.warnings.length > 0 && { warnings: told.warnings }),
   }
   return done
 })
@@ -1397,19 +1426,39 @@ const fetchTraktSnapshot = Effect.fnUntraced(function* (
       `o perfil ${user} do Trakt é privado`,
       'trakt_private',
     )
-  const { shows, showsFailed, ...films } = lists
+  const { shows, showsFailed, cut, history, ratings, watchlist } = lists
   // A list of the shows that did not answer: the one before, if any.
-  const before = showsFailed === null ? {} : yield* latestSnapshot(person)
+  const before =
+    showsFailed === null && cut.length === 0
+      ? {}
+      : yield* latestSnapshot(person)
+  const whole = (key: TraktList, items: ReadonlyArray<unknown>) =>
+    cut.includes(key) && before['user'] === user
+      ? withEarlier(key, items, before[key])
+      : items
   const kept = Object.fromEntries(
     TRAKT_SHOW_LISTS.flatMap((key) => {
-      const list = shows[key] ?? before[key]
+      const came = shows[key]
+      const list = came === undefined ? before[key] : whole(key, came)
       return Array.isArray(list) ? [[key, list]] : []
     }),
   )
   const content = Buffer.from(
-    `${JSON.stringify({ user, ...films, ...kept })}\n`,
+    `${JSON.stringify({
+      user,
+      history: whole('history', history),
+      ratings: whole('ratings', ratings),
+      watchlist: whole('watchlist', watchlist),
+      ...kept,
+    })}\n`,
   )
-  return { user, content, showsFailed }
+  const warnings = [
+    ...(showsFailed === null
+      ? []
+      : [showsFailedWarning(person.name, showsFailed)]),
+    ...(cut.length === 0 ? [] : [cutWarning(person.name)]),
+  ]
+  return { user, content, showsMissing: showsFailed !== null, warnings }
 })
 
 /** Reads the Pessoa's Trakt and keeps it (`sincronizar agora`). */
