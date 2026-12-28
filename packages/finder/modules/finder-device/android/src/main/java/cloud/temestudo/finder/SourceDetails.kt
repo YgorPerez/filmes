@@ -176,3 +176,14 @@ internal fun sourceSummary(details: JSONArray?, playing: Int): String? =
 /** The playing source whole, for the notice after a switch; none before one plays. */
 internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
+
+/**
+ * What the remotes say of each of [choices], without its number, which they say themselves. The list is read once:
+ * the player tells them every 2.5 s, on the thread of the keys, and a film may have 200 sources (#4955).
+ */
+internal fun sourceNames(details: JSONArray, choices: List<Int>): List<String> {
+    val read = SourceDetail.list(details).asReversed().associateBy { it.next }
+    return choices.map { next ->
+        sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+    }
+}
