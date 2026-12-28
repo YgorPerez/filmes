@@ -95,6 +95,7 @@ const READ_FILES = new Set(['gallery', 'link-preview', 'releases'])
 
 /** The timings that ask whose picture each card shows (`shelf-posters.ts`). */
 const OWN_POSTERS = new Set([
+  'flow-baselines',
   'shelf-navigation',
   'search-results',
   'title-pages',
@@ -252,6 +253,7 @@ function additionalSources(file: string) {
   if (file === 'webrtc-signaling.e2e.ts')
     return ['--import', './e2e/torrent-addons.ts']
   return [
+    'flow-baselines.e2e.ts',
     'live.e2e.ts',
     'remotes.e2e.ts',
     'tv-page.e2e.ts',
