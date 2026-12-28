@@ -1,0 +1,781 @@
+// Serviços conectados on the phone (#4231): the site's `/servicos` (`service-page.tsx`), with the same words, states and order,
+// as her own Conta. A service with a page of its own is connected on the site, which opens signed in and leads back here; one that
+// takes her password has the fields here, which forget it as they send it.
+import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { AppState, View } from 'react-native'
+import { Choice, Credential } from './access'
+import { shortDate } from './dates'
+import { NotOpened } from './not-opened'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import type { PersonalClient } from './personal'
+import { ask } from './question'
+import {
+  appServiceErrorWords,
+  APP_SERVICES_WORDS as APP,
+  CONSENTS,
+  isBusy,
+  isConnectable,
+  serviceErrorOf,
+  SERVICES_WORDS as COPY,
+  shownServices,
+  waitingWords,
+  type AppServiceError,
+  type AppServices,
+  type AppServiceView,
+  type ServiceAct,
+  type ServiceNotice,
+  type WaitingView,
+} from './service-connections'
+import { Checkbox } from './ui/checkbox'
+import { Text } from './ui/text'
+
+/** How often the page looks again while something of hers goes on, as the
+ * site's. */
+const AGAIN_MS = 4000
+
+const two = (n: number) => String(n).padStart(2, '0')
+/** "28 dez 2026, 14:05", on the phone's clock. */
+const at = (ms: number) => {
+  const when = new Date(ms)
+  const day = `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`
+  return `${shortDate(day)}, ${two(when.getHours())}:${two(when.getMinutes())}`
+}
+
+export type ServicesAccount = Pick<
+  PersonalClient,
+  'access' | 'services' | 'serviceAct'
+>
+
+type Shown =
+  | { state: 'busy' }
+  | { state: 'failed' }
+  /** Nobody, or someone else, is signed in on this phone. */
+  | { state: 'out' }
+  | { state: 'open'; page: AppServices }
+
+/** Her services as they are now, if this phone is hers. The device reports a
+ * read that failed; the page says only that it did not open. */
+const look = async (
+  account: ServicesAccount,
+  person: string,
+): Promise<Shown> => {
+  try {
+    const { signedIn, person: hers } = await account.access()
+    if (!signedIn || (hers !== undefined && hers !== person))
+      return { state: 'out' }
+    return { state: 'open', page: await account.services() }
+  } catch (error) {
+    return { state: serviceErrorOf(error) === 'conta' ? 'out' : 'failed' }
+  }
+}
+
+/** What the last step did, said in its service's panel. */
+type Said = { service: ServiceId } & (
+  | { notice: ServiceNotice }
+  | { error: AppServiceError }
+)
+
+type Links = {
+  /** The page of a service on the site, or of Importar for null. */
+  openSite: (service: ServiceId | null) => Promise<void>
+  openUrl: (url: string) => void
+  openTitle: (title: string, show: boolean) => void
+  find: (name: string) => void
+}
+
+type Run = (service: ServiceId, act: ServiceAct) => Promise<boolean>
+
+export function ServicesScreen({
+  account,
+  person,
+  back,
+  toAccount,
+  ...links
+}: Links & {
+  account: ServicesAccount
+  /** Whose profile is open: only her own Conta opens this. */
+  person: string
+  back: () => void
+  toAccount: () => void
+}) {
+  const [shown, setShown] = useState<Shown>({ state: 'busy' })
+  const [said, setSaid] = useState<Said>()
+  const [doing, setDoing] = useState<ServiceId>()
+  const read = useCallback(
+    () =>
+      look(account, person).then((next) =>
+        setShown((now) =>
+          // What she sees stays, until the next answer.
+          next.state === 'failed' && now.state === 'open' ? now : next,
+        ),
+      ),
+    [account, person],
+  )
+  useEffect(() => {
+    void read()
+    // She comes back from the browser, where she may have connected one.
+    const active = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void read()
+    })
+    return () => active.remove()
+  }, [read])
+  const busy = shown.state === 'open' && shown.page.services.some(isBusy)
+  useEffect(() => {
+    if (!busy) return
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void read()
+    }, AGAIN_MS)
+    return () => clearInterval(timer)
+  }, [busy, read])
+
+  const run: Run = async (service, act) => {
+    if (doing) return false
+    setDoing(service)
+    setSaid(undefined)
+    const done = await account
+      .serviceAct(service, act)
+      .catch((error: unknown) => serviceErrorOf(error))
+    setDoing(undefined)
+    if (typeof done === 'string') {
+      setSaid({ service, error: done })
+      // It may have gone through with only the answer lost.
+      void read()
+      return false
+    }
+    setShown({ state: 'open', page: done.page })
+    if (done.notice) setSaid({ service, notice: done.notice })
+    return true
+  }
+
+  const header = (
+    <>
+      <BackLink label="Ajustes" onPress={back} />
+      {shown.state !== 'failed' && <PageTitle>{COPY.title}</PageTitle>}
+    </>
+  )
+  if (shown.state === 'busy') return header
+  if (shown.state === 'failed')
+    return (
+      <>
+        {header}
+        <NotOpened again={() => void read()} />
+      </>
+    )
+  if (shown.state === 'out')
+    return (
+      <>
+        {header}
+        <Text className="text-body-m text-fg-2">{APP.login}</Text>
+        <Choice primary onPress={toAccount}>
+          <Text>{APP.toAccount}</Text>
+        </Choice>
+      </>
+    )
+  const { child, services: all } = shown.page
+  const { shown: services, newer } = shownServices(all)
+  const used = services.filter(({ way }) => way !== 'file')
+  return (
+    <>
+      {header}
+      <Text className="text-body-m text-fg-2">
+        {child ? COPY.child : COPY.lead}
+      </Text>
+      {services.map((view) => (
+        <Panel
+          key={view.service}
+          view={view}
+          child={child}
+          busy={doing !== undefined}
+          run={run}
+          said={said?.service === view.service ? said : undefined}
+          links={links}
+        />
+      ))}
+      {newer && <Text className="text-body-m">{APP.newer}</Text>}
+      {used.length > 0 && (
+        <Text className="text-caption text-fg-2">
+          {COPY.notEndorsed(used.map(({ service }) => SERVICE_NAMES[service]))}
+        </Text>
+      )}
+    </>
+  )
+}
+
+/** Something she has to see before she goes on, read out as it shows. */
+function Told({
+  children,
+  alert = false,
+}: {
+  children: ReactNode
+  alert?: boolean
+}) {
+  return (
+    <Text
+      accessibilityRole={alert ? 'alert' : undefined}
+      accessibilityLiveRegion={alert ? undefined : 'polite'}
+      className="rounded-md bg-sunken p-3 text-body-m"
+    >
+      {children}
+    </Text>
+  )
+}
+
+const quiet = 'text-body-m text-fg-2'
+
+function Panel({
+  view,
+  child,
+  busy,
+  run,
+  said,
+  links,
+}: {
+  view: AppServiceView
+  child: boolean
+  busy: boolean
+  run: Run
+  said: Said | undefined
+  links: Links
+}) {
+  const { service, way, connected, remains, waiting, undo } = view
+  const name = SERVICE_NAMES[service]
+  const act = (step: ServiceAct) => void run(service, step)
+  return (
+    <View className="gap-3 rounded-md border border-line bg-raised p-3">
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1">
+          <SectionTitle>{name}</SectionTitle>
+        </View>
+        {(connected || way === 'file') && (
+          <Text className={quiet}>
+            {connected ? COPY.connected : COPY.onlyFile}
+          </Text>
+        )}
+      </View>
+      {said && 'error' in said && (
+        <Told alert>{appServiceErrorWords(said.error, name)}</Told>
+      )}
+      {said &&
+        'notice' in said &&
+        // The panel says what it left there.
+        !(said.notice === 'desfeito' && undo?.stayed) && (
+          <Told>{COPY.notices[said.notice]}</Told>
+        )}
+      {connected && !child && way !== 'file' && (
+        <Connected view={view} way={way} busy={busy} act={act} />
+      )}
+      {remains && (
+        <>
+          <Told>{COPY.remains(name)}</Told>
+          <Choice
+            disabled={busy}
+            onPress={() => act({ action: 'desconectar' })}
+          >
+            <Text>{COPY.erase(name)}</Text>
+          </Choice>
+        </>
+      )}
+      {!connected && !child && isConnectable(service) && way !== 'file' && (
+        <>
+          <Text className="text-body-m">{COPY.offer(service)}</Text>
+          <Connect view={view} busy={busy} run={run} links={links} />
+        </>
+      )}
+      {way !== 'both' && !child && (
+        <FileWay view={view} open={() => links.openSite(null)} />
+      )}
+      {waiting.length > 0 && (
+        <Waiting view={view} busy={busy} act={act} links={links} />
+      )}
+      {connected && (
+        <Leave
+          view={view}
+          busy={busy}
+          leave={() => act({ action: 'desconectar' })}
+        />
+      )}
+    </View>
+  )
+}
+
+function Leave({
+  view: { service, undo },
+  busy,
+  leave,
+}: {
+  view: AppServiceView
+  busy: boolean
+  leave: () => void
+}) {
+  const name = SERVICE_NAMES[service]
+  return (
+    <View className="gap-2">
+      {undo && undo.changes > 0 && (
+        <Text className="text-body-m">{COPY.undoEnds(name)}</Text>
+      )}
+      <Choice disabled={busy} onPress={leave}>
+        <Text>{COPY.disconnect(name)}</Text>
+      </Choice>
+      {isConnectable(service) && (
+        <Text className="text-caption text-fg-2">
+          {CONSENTS[service].leaving}
+        </Text>
+      )}
+    </View>
+  )
+}
+
+function Connected({
+  view,
+  way,
+  busy,
+  act,
+}: {
+  view: AppServiceView
+  way: 'both' | 'write'
+  busy: boolean
+  act: (step: ServiceAct) => void
+}) {
+  const { service, titles, own, counted, syncing, syncedAt, failed } = view
+  const { waitUntil, slow, endsAt, stopped, undo } = view
+  const name = SERVICE_NAMES[service]
+  // While it waits for her or undoes, there is nothing to sync.
+  const still = stopped !== null || undo?.running === true
+  return (
+    <>
+      <View accessibilityLiveRegion="polite" className="gap-1">
+        <Text className="text-body-m">
+          {syncing && !still
+            ? COPY.syncing[way]
+            : syncedAt === null
+              ? COPY.never[way]
+              : COPY.last[way](at(syncedAt))}
+        </Text>
+        {titles > 0 && (
+          <Text className="text-body-m">{COPY.brought(titles, name)}</Text>
+        )}
+        {own > 0 && <Text className={quiet}>{COPY.own(own)}</Text>}
+        {counted > 0 && (
+          <Text className={quiet}>{COPY.counted(counted, name)}</Text>
+        )}
+      </View>
+      {stopped && (
+        <Stopped name={name} stopped={stopped} busy={busy} act={act} />
+      )}
+      {endsAt !== null && (
+        <Text className={quiet}>{COPY.endsAt(name, at(endsAt))}</Text>
+      )}
+      {waitUntil !== null && (
+        <Told>{(slow ? COPY.slow : COPY.wait)(name, at(waitUntil))}</Told>
+      )}
+      {failed && waitUntil === null && !syncing && !still && (
+        <Told alert>{COPY.failed(name)}</Told>
+      )}
+      {waitUntil === null && !syncing && !still && (
+        <Choice disabled={busy} onPress={() => act({ action: 'sincronizar' })}>
+          <Text>{COPY.now[way]}</Text>
+        </Choice>
+      )}
+      {undo && (
+        <Undo
+          name={name}
+          undo={undo}
+          waitUntil={waitUntil}
+          busy={busy}
+          act={act}
+        />
+      )}
+    </>
+  )
+}
+
+/** The deletion that stopped, with her two answers: the one that keeps goes at
+ * once, and the other asks first. */
+function Stopped({
+  name,
+  stopped: { id, titles, of },
+  busy,
+  act,
+}: {
+  name: string
+  stopped: NonNullable<AppServiceView['stopped']>
+  busy: boolean
+  act: (step: ServiceAct) => void
+}) {
+  const { stop } = COPY
+  const answer = (said: 'tirar' | 'devolver') =>
+    act({ action: 'responder', stop: id, answer: said })
+  return (
+    <View className="gap-3">
+      <View
+        accessibilityRole="alert"
+        className="gap-1 rounded-md bg-sunken p-3"
+      >
+        <Text className="text-title-s">{stop.title}</Text>
+        <Text className="text-body-m">{stop.text(name, titles, of)}</Text>
+      </View>
+      <Choice primary disabled={busy} onPress={() => answer('devolver')}>
+        <Text>{stop.keep(name)}</Text>
+      </Choice>
+      <Choice
+        disabled={busy}
+        onPress={() =>
+          ask({
+            title: stop.ask.title(titles),
+            text: stop.ask.text(name),
+            cancel: stop.ask.no,
+            answers: [
+              {
+                text: stop.ask.yes,
+                danger: true,
+                onPress: () => answer('tirar'),
+              },
+            ],
+          })
+        }
+      >
+        <Text>{stop.confirm}</Text>
+      </Choice>
+    </View>
+  )
+}
+
+/** What the Finder sent there, which she may take back for 30 days. */
+function Undo({
+  name,
+  undo: { until, changes, checks, running, stayed },
+  waitUntil,
+  busy,
+  act,
+}: {
+  name: string
+  undo: NonNullable<AppServiceView['undo']>
+  waitUntil: number | null
+  busy: boolean
+  act: (step: ServiceAct) => void
+}) {
+  const { undo } = COPY
+  if (running)
+    return (
+      <Told>
+        {waitUntil === null
+          ? undo.running(name)
+          : undo.waits(name, at(waitUntil))}
+      </Told>
+    )
+  const left = stayed > 0 && <Told>{undo.stayed(stayed, name)}</Told>
+  if (changes === 0) return left || null
+  return (
+    <View className="gap-2">
+      {left}
+      <Text accessibilityRole="header" className="text-title-s">
+        {undo.title}
+      </Text>
+      <Text className="text-body-m">{undo.text(changes, name, at(until))}</Text>
+      <Choice
+        disabled={busy}
+        onPress={() =>
+          ask({
+            title: undo.ask.title(name),
+            text: `${undo.ask.text(name)} ${checks ? undo.ask.checked : undo.ask.unchecked(name)}`,
+            cancel: undo.ask.no,
+            answers: [
+              {
+                text: undo.ask.yes,
+                onPress: () => act({ action: 'desfazer' }),
+              },
+            ],
+          })
+        }
+      >
+        <Text>{undo.button}</Text>
+      </Choice>
+    </View>
+  )
+}
+
+/** A button that opens the browser, and says when it could not. */
+function OpensSite({
+  words,
+  label,
+  open,
+}: {
+  words: string
+  label?: string
+  open: () => Promise<void>
+}) {
+  const [failed, setFailed] = useState(false)
+  const [opening, setOpening] = useState(false)
+  async function press() {
+    setFailed(false)
+    setOpening(true)
+    // The device says why in its own log; here only that it did not open.
+    await open().catch(() => setFailed(true))
+    setOpening(false)
+  }
+  return (
+    <>
+      <Choice
+        disabled={opening}
+        accessibilityLabel={label}
+        onPress={() => void press()}
+      >
+        <Text>{words}</Text>
+      </Choice>
+      {failed && <Told alert>{APP.page.failed}</Told>}
+    </>
+  )
+}
+
+/** What is read, kept and sent, folded, and the way to connect. */
+function Connect({
+  view: { service, login },
+  busy,
+  run,
+  links,
+}: {
+  view: AppServiceView
+  busy: boolean
+  run: Run
+  links: Links
+}) {
+  const [open, setOpen] = useState(false)
+  const name = SERVICE_NAMES[service]
+  return (
+    <>
+      <ListRow
+        title={COPY.connect(name)}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open && (
+        <View className="gap-3">
+          <ConsentWords service={service} />
+          {login === 'password' ? (
+            <Password service={service} busy={busy} run={run} />
+          ) : (
+            <>
+              <OpensSite
+                words={COPY.connect(name)}
+                open={() => links.openSite(service)}
+              />
+              <Text className="text-caption text-fg-2">
+                {APP.page.after(name)}
+              </Text>
+            </>
+          )}
+        </View>
+      )}
+    </>
+  )
+}
+
+export function ConsentWords({ service }: { service: ServiceId }) {
+  if (!isConnectable(service)) return null
+  return CONSENTS[service].does.map(({ title, items }) => (
+    <View key={title} className="gap-1">
+      <Text className="text-title-s">{title}</Text>
+      {items.map((item) => (
+        <Text key={item} className="text-body-m">
+          {`• ${item}`}
+        </Text>
+      ))}
+    </View>
+  ))
+}
+
+/** Her name and password at a service with no page to ask her. The fields hold
+ * them only until she sends: both are gone before the answer comes. */
+function Password({
+  service,
+  busy,
+  run,
+}: {
+  service: ServiceId
+  busy: boolean
+  run: Run
+}) {
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [missing, setMissing] = useState<'dados' | 'consentimento'>()
+  const name = SERVICE_NAMES[service]
+  const words = COPY.password
+  function send() {
+    if (busy) return
+    if (!username.trim() || !password) return setMissing('dados')
+    if (!consent) return setMissing('consentimento')
+    setMissing(undefined)
+    const typed = { username: username.trim(), password }
+    setPassword('')
+    void run(service, { action: 'entrar', consent: true, ...typed }).then(
+      (done) => {
+        if (done) setUsername('')
+      },
+    )
+  }
+  return (
+    <>
+      <Told>{words.warning(name)}</Told>
+      <Credential
+        named
+        title={words.username(name)}
+        value={username}
+        change={setUsername}
+        secret={false}
+        television={false}
+        limit={500}
+      />
+      <Credential
+        named
+        title={words.secret(name)}
+        value={password}
+        change={setPassword}
+        secret
+        television={false}
+        limit={500}
+        submit={send}
+      />
+      <Checkbox checked={consent} onCheckedChange={setConsent}>
+        <Text className="flex-1 text-body-m">{COPY.consent}</Text>
+      </Checkbox>
+      {missing && <Told alert>{COPY.errors[missing](name)}</Told>}
+      <Choice primary disabled={busy} onPress={send}>
+        <Text>{COPY.connect(name)}</Text>
+      </Choice>
+      <Text className="text-caption text-fg-2">{words.after}</Text>
+    </>
+  )
+}
+
+/** The file of her list there: the only way in from a service the Finder does
+ * not read. */
+function FileWay({
+  view: { service, way },
+  open,
+}: {
+  view: AppServiceView
+  open: () => Promise<void>
+}) {
+  const name = SERVICE_NAMES[service]
+  return (
+    <>
+      <Text className="text-body-m">
+        {way === 'write' ? COPY.oneWay(name) : COPY.file.text(name)}
+      </Text>
+      <OpensSite
+        words={COPY.file.link}
+        label={COPY.file.linkLabel(name)}
+        open={open}
+      />
+      <Text className="text-caption text-fg-2">{APP.file}</Text>
+    </>
+  )
+}
+
+/** What found no place, folded: a list may be long. */
+function Waiting({
+  view: { service, way, waiting },
+  busy,
+  act,
+  links,
+}: {
+  view: AppServiceView
+  busy: boolean
+  act: (step: ServiceAct) => void
+  links: Links
+}) {
+  const [open, setOpen] = useState(false)
+  const words = COPY.waiting
+  return (
+    <>
+      <ListRow
+        title={words.title(waiting.length)}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open && (
+        <View className="gap-3">
+          <Text className={quiet}>
+            {way === 'both' ? words.lead : words.leadFile}
+          </Text>
+          {waiting.map((title) => (
+            <WaitingRow
+              key={title.key}
+              service={service}
+              waiting={title}
+              busy={busy}
+              dismiss={() => act({ action: 'dispensar', key: title.key })}
+              links={links}
+            />
+          ))}
+        </View>
+      )}
+    </>
+  )
+}
+
+function WaitingRow({
+  service,
+  waiting,
+  busy,
+  dismiss,
+  links,
+}: {
+  service: ServiceId
+  waiting: WaitingView
+  busy: boolean
+  dismiss: () => void
+  links: Links
+}) {
+  const words = COPY.waiting
+  const { name, line, why } = waitingWords(service, waiting)
+  const site = SERVICE_NAMES[service]
+  const { title, page, reason, kind, name: known } = waiting
+  return (
+    <View className="gap-1 border-t border-line pt-3">
+      <Text className="text-title-s">{line}</Text>
+      <Text className="text-caption text-fg-2">{why}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {/* A title the Catálogo lacks has no page here. */}
+        {title !== null && reason !== 'not_in_catalog' ? (
+          <Choice
+            quiet
+            accessibilityLabel={words.openLabel(name)}
+            onPress={() => links.openTitle(title, kind === 'show')}
+          >
+            <Text>{words.open}</Text>
+          </Choice>
+        ) : (
+          known !== null && (
+            <Choice
+              quiet
+              accessibilityLabel={words.findLabel(name)}
+              onPress={() => links.find(known)}
+            >
+              <Text>{words.find}</Text>
+            </Choice>
+          )
+        )}
+        {page?.startsWith('https://') && (
+          <Choice
+            quiet
+            accessibilityLabel={words.thereLabel(name, site)}
+            onPress={() => links.openUrl(page)}
+          >
+            <Text>{words.there(site)}</Text>
+          </Choice>
+        )}
+        <Choice
+          quiet
+          disabled={busy}
+          accessibilityLabel={words.dismissLabel(name)}
+          onPress={dismiss}
+        >
+          <Text>{words.dismiss}</Text>
+        </Choice>
+      </View>
+    </View>
+  )
+}

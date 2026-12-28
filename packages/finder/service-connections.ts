@@ -129,6 +129,81 @@ export interface TvServiceCode {
 
 export type TvCodeState = 'waiting' | 'connected' | 'over'
 
+/** The services this version of the app can show. The site may offer one that
+ * came after it: it has no name and no words here, or the way she connects it
+ * is unknown, and the screen asks for an update instead. */
+export function shownServices<
+  V extends { service: ServiceId; way: ServiceWay; connected: boolean },
+>(services: readonly V[]): { shown: V[]; newer: boolean } {
+  const shown = services.filter(
+    ({ service, way, connected }) =>
+      Object.hasOwn(SERVICE_NAMES, service) &&
+      (way === 'file' || connected || isConnectable(service)),
+  )
+  return { shown, newer: shown.length < services.length }
+}
+
+/** Why a step of the app did not go through, by what the device gives of the
+ * answer: the site's own reasons, and the ones a page of the site never has. */
+export type AppServiceError =
+  | ServiceError
+  | 'offline'
+  /** Too many steps in a minute. */
+  | 'devagar'
+  /** Her Conta left this phone. */
+  | 'conta'
+  /** The site is older than the app. */
+  | 'antigo'
+export function serviceErrorOf(error: unknown): AppServiceError {
+  const { code, message } =
+    error instanceof Object
+      ? (error as { code?: unknown; message?: unknown })
+      : {}
+  if (code === 'pair') return 'conta'
+  if (code === 'missing') return 'antigo'
+  if (code !== 'refused') return 'offline'
+  if (message === 'busy') return 'devagar'
+  return isServiceError(message) ? message : 'falha'
+}
+
+/** Asks until she says yes to the code: `connected`, `over` when it ended, or
+ * `lost` when the answers stopped coming; null once she left the page. A
+ * question lost on the way is no answer, and the next one may bring it. */
+export async function followCode(
+  ask: () => Promise<{ state: TvCodeState; every: number }>,
+  { every, left }: Pick<TvServiceCode, 'every' | 'left'>,
+  {
+    wait,
+    here,
+    now = Date.now,
+  }: {
+    wait: (ms: number) => Promise<void>
+    here: () => boolean
+    now?: () => number
+  },
+): Promise<'connected' | 'over' | 'lost' | null> {
+  const until = now() + left
+  let pause = every
+  let lost = 0
+  for (;;) {
+    await wait(pause)
+    if (!here()) return null
+    if (now() >= until) return 'over'
+    try {
+      const answer = await ask()
+      lost = 0
+      pause = answer.every
+      if (answer.state !== 'waiting') return here() ? answer.state : null
+    } catch {
+      // The device reports a request that failed; here it only counts.
+      if (!here()) return null
+      if (++lost === LOST) return 'lost'
+    }
+  }
+}
+/** Questions in a row with no answer before the page gives up. */
+const LOST = 5
+
 /** What a form of the screen did, as it says when she comes back. */
 export const SERVICE_NOTICES = [
   'confirmada',
@@ -480,3 +555,63 @@ export function waitingWords(
     ].join(' '),
   }
 }
+
+/** What only the app says (#4231). */
+export const APP_SERVICES_WORDS = {
+  login: 'Entre com a sua Conta neste celular para conectar os seus serviços.',
+  toAccount: 'Ir para Conta',
+  /** The site has a service, or a way, that came after this version. */
+  newer: 'Há serviços que esta versão do Finder não mostra. Atualize o app.',
+  /** The one page to connect by. `after` stands with the button. */
+  page: {
+    after: (name: string) =>
+      `O site do Finder abre no navegador, já com a sua Conta. Lá você autoriza, e o ${name} pede que você entre e aprove. Depois, volte para o Finder.`,
+    failed: 'Não foi possível abrir o navegador.',
+  },
+  file: 'O arquivo entra pelo site do Finder, que abre no navegador, já com a sua Conta.',
+  errors: {
+    offline: 'O Finder não respondeu. Confira a conexão e tente de novo.',
+    devagar: 'Foram pedidos demais agora. Espere um minuto e tente de novo.',
+    conta: 'A sua Conta saiu deste celular. Entre de novo em Ajustes › Conta.',
+    antigo: 'O site do Finder ainda não faz isso pelo app. Use o site.',
+  } satisfies Record<Exclude<AppServiceError, ServiceError>, string>,
+  tv: {
+    lead: 'Leia o QR com o celular para conectar, sincronizar, desfazer o envio ou desconectar. Lá você entra com a sua Conta.',
+    leadNoQr: (address: string) =>
+      `No celular, abra ${address} para conectar, sincronizar, desfazer o envio ou desconectar. Lá você entra com a sua Conta.`,
+    qr: 'QR para abrir os Serviços conectados no celular',
+    here: 'Conectar com um código',
+    hereLead:
+      'Alguns serviços dão um código, e aí você conecta por esta TV, sem digitar senha.',
+    approve: (person: string) =>
+      `Para ver e conectar os serviços aqui, confirme que é você: leia o QR com o seu celular e autorize na Conta de @${person}.`,
+    refused:
+      'A autorização não chegou, ou não veio da sua própria Conta. Autorize no celular e tente de novo.',
+    noCode: (name: string) =>
+      `O ${name} não deu um código agora. Tente de novo daqui a pouco, ou conecte pelo celular.`,
+    connect: (name: string) => `Conectar o ${name} com um código`,
+    onPhone: 'No celular',
+    onPhoneLead: (name: string) =>
+      `O ${name} não dá um código para a TV. Leia o QR com o celular e conecte por lá.`,
+    managed:
+      'Para sincronizar, desfazer o envio ou desconectar, use o celular.',
+    agree: 'Autorizar e mostrar o código',
+    /** The address stands beside the code, for who has no camera at hand. */
+    code: (name: string, page: string) =>
+      `Leia o QR com o celular, ou abra ${page} em outro aparelho e digite este código. Entre no ${name} e aprove.`,
+    codeQr: (name: string) => `QR da página do ${name} que pede o código`,
+    waiting: (name: string) =>
+      `Esperando a sua aprovação no ${name}. Esta página muda sozinha.`,
+    connected: (name: string) =>
+      `${name} conectado. A sincronização já começou e continua se você sair daqui.`,
+    over: 'O código acabou antes da aprovação, ou outra conexão tomou o lugar dele. Peça outro.',
+    lost: 'O Finder parou de responder, e não deu para saber se você aprovou. Volte e veja se o serviço aparece como conectado.',
+    again: 'Pedir outro código',
+  },
+} as const
+
+/** What the app says of a step that did not go through. */
+export const appServiceErrorWords = (error: AppServiceError, name: string) =>
+  isServiceError(error)
+    ? SERVICES_WORDS.errors[error](name)
+    : APP_SERVICES_WORDS.errors[error]

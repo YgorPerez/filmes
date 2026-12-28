@@ -1,0 +1,408 @@
+import type { ComponentProps } from 'react'
+import { APP_SERVICES_WORDS, SERVICES_WORDS } from './service-connections'
+import type {
+  AppServices,
+  AppServiceView,
+  TvServices,
+} from './service-connections'
+import { ServicesScreen } from './services-screen'
+import { ServicesTvScreen, type TvSteps } from './services-tv-screen'
+import { QR } from './story-qr'
+import { framed, phone, tv } from './story-rooms'
+import { ScreenFrame } from './story-screen'
+import { ORIGIN } from './story-you'
+
+// Serviços conectados on the phone and the TV (#4231), beside the site's `/servicos` (`Screens/Servicos`): the same states, and
+// what is the TV's alone, its code.
+
+export default {
+  title: 'Screens/Servicos no app',
+  decorators: [framed],
+  parameters: { layout: 'fullscreen' },
+}
+
+const press = () => undefined
+
+const NONE: Omit<AppServiceView, 'service'> = {
+  way: 'both',
+  login: 'page',
+  connected: false,
+  remains: false,
+  titles: 0,
+  own: 0,
+  counted: 0,
+  waiting: [],
+  syncing: false,
+  syncedAt: null,
+  failed: false,
+  waitUntil: null,
+  slow: false,
+  endsAt: null,
+  stopped: null,
+  undo: null,
+}
+const TRAKT: AppServiceView = { ...NONE, service: 'trakt' }
+const KITSU: AppServiceView = { ...NONE, service: 'kitsu', login: 'password' }
+const FILE: AppServiceView = { ...NONE, service: 'myanimelist', way: 'file' }
+const SIMKL: AppServiceView = {
+  ...NONE,
+  service: 'simkl',
+  connected: true,
+  titles: 1284,
+  own: 3,
+  syncedAt: Date.UTC(2026, 10, 20, 21, 30),
+}
+const LATER = Date.UTC(2026, 11, 20, 21, 30)
+const UNDO = {
+  until: LATER,
+  changes: 87,
+  checks: true,
+  running: false,
+  stayed: 0,
+}
+const WAITING: AppServiceView['waiting'] = [
+  {
+    key: 'simkl:501',
+    kind: 'show',
+    name: 'Vila Serena',
+    year: 2019,
+    number: '501',
+    page: 'https://simkl.com/tv/501/vila-serena',
+    reason: 'no_episode',
+    title: 'tt9050701',
+    episodes: 2,
+  },
+  {
+    key: 'simkl:702',
+    kind: 'show',
+    name: 'Cidade de Papel: Especiais',
+    year: 2019,
+    number: '702',
+    page: 'https://simkl.com/anime/702/cidade-de-papel-especiais',
+    reason: 'special',
+    title: null,
+    episodes: 0,
+  },
+  {
+    key: 'simkl:602',
+    kind: 'film',
+    name: null,
+    year: 2001,
+    number: '602',
+    page: null,
+    reason: 'not_in_catalog',
+    title: 'tt9000999',
+    episodes: 0,
+  },
+]
+
+type Play = {
+  canvas: {
+    getByText: (text: string) => HTMLElement
+    getByLabelText: (text: string) => HTMLElement
+    findByText: (text: string | RegExp) => Promise<HTMLElement>
+    findAllByText: (text: string) => Promise<HTMLElement[]>
+    queryByDisplayValue: (text: string) => HTMLElement | null
+  }
+  userEvent: {
+    click: (element: HTMLElement) => Promise<void>
+    type: (element: HTMLElement, text: string) => Promise<void>
+  }
+}
+
+const refuse = (code: string, message = '') =>
+  Object.assign(new Error(message), { code })
+
+const onPhone = (
+  services: readonly AppServiceView[],
+  {
+    child = false,
+    act = async () => ({ notice: null, page: { child, services } }),
+    read = async (): Promise<AppServices> => ({ child, services }),
+    signedIn = true,
+  }: {
+    child?: boolean
+    act?: ComponentProps<typeof ServicesScreen>['account']['serviceAct']
+    read?: () => Promise<AppServices>
+    signedIn?: boolean
+  } = {},
+) => ({
+  ...phone,
+  render: () => (
+    <ScreenFrame television={false} tab="you">
+      <ServicesScreen
+        account={{
+          access: async () => ({ signedIn, alone: false, person: 'ana' }),
+          services: read,
+          serviceAct: act,
+        }}
+        person="ana"
+        back={press}
+        toAccount={press}
+        openSite={async () => undefined}
+        openUrl={press}
+        openTitle={press}
+        find={press}
+      />
+    </ScreenFrame>
+  ),
+})
+
+export const Phone = onPhone([
+  TRAKT,
+  { ...SIMKL, undo: UNDO, waiting: WAITING },
+  FILE,
+  KITSU,
+])
+
+/** What she says yes to, before the site opens to ask her. */
+export const PhoneConsent = {
+  ...onPhone([TRAKT]),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.connect('Trakt')),
+    )
+    await canvas.findByText('O Finder lê do seu Trakt')
+  },
+}
+
+/** Kitsu, whose password is typed here: the notice comes before the fields. */
+export const PhonePassword = {
+  ...onPhone([KITSU]),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.connect('Kitsu')),
+    )
+    await canvas.findByText(SERVICES_WORDS.password.warning('Kitsu'))
+  },
+}
+
+/** Kitsu did not take it: the password is gone from the field already. */
+export const PhoneWrongPassword = {
+  ...onPhone([KITSU], {
+    act: async () => {
+      throw refuse('refused', 'senha')
+    },
+  }),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.connect('Kitsu')),
+    )
+    const words = SERVICES_WORDS.password
+    await userEvent.type(
+      canvas.getByLabelText(words.username('Kitsu')),
+      'ana@example.org',
+    )
+    await userEvent.type(
+      canvas.getByLabelText(words.secret('Kitsu')),
+      'errada-42',
+    )
+    await userEvent.click(canvas.getByText(SERVICES_WORDS.consent))
+    const [, button] = await canvas.findAllByText(
+      SERVICES_WORDS.connect('Kitsu'),
+    )
+    await userEvent.click(button!)
+    await canvas.findByText(SERVICES_WORDS.errors.senha('Kitsu'))
+    if (canvas.queryByDisplayValue('errada-42'))
+      throw new Error('The password is still in the field')
+  },
+}
+
+export const PhoneSyncing = onPhone([
+  { ...SIMKL, syncing: true, syncedAt: null, titles: 0, own: 0 },
+])
+export const PhoneStopped = onPhone([
+  { ...SIMKL, stopped: { id: 'a', titles: 412, of: 1284 } },
+])
+export const PhoneFailed = onPhone([{ ...SIMKL, failed: true }])
+export const PhoneWaits = onPhone([{ ...SIMKL, waitUntil: LATER }])
+export const PhoneSlow = onPhone([{ ...SIMKL, waitUntil: LATER, slow: true }])
+export const PhoneEnds = onPhone([{ ...SIMKL, endsAt: LATER, counted: 2 }])
+export const PhoneUndoing = onPhone([
+  { ...SIMKL, undo: { ...UNDO, running: true } },
+])
+export const PhoneUndone = onPhone([
+  { ...SIMKL, undo: { ...UNDO, changes: 0, stayed: 4 } },
+])
+/** The connection ended, and what came is still here. */
+export const PhoneRemains = onPhone([
+  { ...SIMKL, connected: false, remains: true },
+])
+/** A service the Finder only sends to. */
+export const PhoneOneWay = onPhone([
+  { ...SIMKL, service: 'myanimelist', way: 'write', own: 0, titles: 0 },
+])
+
+/** The titles with no place, unfolded. */
+export const PhoneWithoutPlace = {
+  ...onPhone([{ ...SIMKL, waiting: WAITING }]),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByText(SERVICES_WORDS.waiting.title(3)),
+    )
+    await canvas.findByText('Vila Serena (2019) · 2 episódios')
+  },
+}
+
+/** A child's connects nothing, and may leave what she had. */
+export const PhoneChild = onPhone([SIMKL], { child: true })
+
+/** On this phone, nobody is signed in with her own Conta. */
+export const PhoneSignedOut = onPhone([], { signedIn: false })
+
+/** The site has a service this version of the app came before. */
+export const PhoneNewer = onPhone([
+  SIMKL,
+  { ...NONE, service: 'novo' as 'simkl' },
+])
+
+/** An older site, which has no such page for the app. */
+export const PhoneNotOpened = onPhone([], {
+  read: async () => {
+    throw refuse('missing')
+  },
+})
+
+const ON_TV: TvServices = {
+  child: false,
+  services: [
+    {
+      service: 'trakt',
+      way: 'both',
+      connected: true,
+      syncing: false,
+      code: false,
+    },
+    {
+      service: 'simkl',
+      way: 'both',
+      connected: false,
+      syncing: false,
+      code: true,
+    },
+    {
+      service: 'myanimelist',
+      way: 'file',
+      connected: false,
+      syncing: false,
+      code: false,
+    },
+    {
+      service: 'kitsu',
+      way: 'both',
+      connected: false,
+      syncing: false,
+      code: false,
+    },
+  ],
+}
+const CODE = {
+  code: 'BDWP-HQPK',
+  page: 'https://simkl.com/pin',
+  link: 'https://simkl.com/pin?user_code=BDWP-HQPK',
+  every: 5000,
+  left: 900_000,
+  qr: QR,
+}
+const APPROVAL = 'EU-0123ABCDEF'
+const STEPS: TvSteps = {
+  start: async () => ({
+    code: APPROVAL,
+    approval: {
+      url: `${ORIGIN}/casas/casa-moreira?aparelho=3f2a9c0d1e4b7f3a&aprovar=${APPROVAL}&perfil=ana#tvs`,
+      qr: QR,
+    },
+  }),
+  services: async () => ON_TV,
+  code: async () => ({ code: CODE }),
+  ask: async () => ({ state: 'waiting', every: 5000 }),
+  leave: press,
+}
+
+type Stage = NonNullable<ComponentProps<typeof ServicesTvScreen>['first']>
+const onTv = (first?: Stage, steps: Partial<TvSteps> | null = {}) => ({
+  ...tv,
+  render: () => (
+    <ScreenFrame television>
+      <ServicesTvScreen
+        id="3f2a9c0d1e4b7f3a"
+        person="ana"
+        qr={async () => ({ url: `${ORIGIN}/servicos`, qr: QR })}
+        steps={steps ? { ...STEPS, ...steps } : undefined}
+        back={press}
+        first={first}
+      />
+    </ScreenFrame>
+  ),
+})
+
+const { tv: TV_WORDS } = APP_SERVICES_WORDS
+
+/** From Ajustes to the code: the phone first, then her approval, what she may
+ * connect here, what her yes is to, and the code. */
+export const TV = onTv()
+export const TVApprove = {
+  ...onTv(),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(TV_WORDS.here))
+    await canvas.findByText(TV_WORDS.approve('ana'))
+  },
+}
+/** Já autorizei before she did. */
+export const TVRefused = {
+  ...onTv(undefined, {
+    services: async () => {
+      throw refuse('offline')
+    },
+  }),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(TV_WORDS.here))
+    await userEvent.click(await canvas.findByText('Já autorizei'))
+    await canvas.findByText(TV_WORDS.refused)
+  },
+}
+export const TVList = onTv({ at: 'list', page: ON_TV })
+export const TVConsent = onTv({ at: 'consent', service: 'simkl', page: ON_TV })
+export const TVCode = {
+  ...onTv({ at: 'consent', service: 'simkl', page: ON_TV }),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(TV_WORDS.agree))
+    await canvas.findByText('BDWP-HQPK')
+  },
+}
+/** She said yes on Simkl, and the list says so. */
+export const TVConnected = {
+  ...onTv(
+    {
+      at: 'code',
+      service: 'simkl',
+      page: ON_TV,
+      code: { ...CODE, every: 10 },
+    },
+    { ask: async () => ({ state: 'connected', every: 10 }) },
+  ),
+  play: ({ canvas }: Play) =>
+    canvas.findByText(TV_WORDS.connected('Simkl')).then(() => undefined),
+}
+export const TVOver = onTv({ at: 'over', service: 'simkl', page: ON_TV })
+export const TVLost = onTv({ at: 'lost', service: 'simkl', page: ON_TV })
+/** Simkl did not answer with a code. */
+export const TVNoCode = {
+  ...onTv(
+    { at: 'consent', service: 'simkl', page: ON_TV },
+    { code: async () => ({ code: null }) },
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(TV_WORDS.agree))
+    await canvas.findByText(TV_WORDS.noCode('Simkl'))
+  },
+}
+/** One without a code: her phone. */
+export const TVOnPhone = onTv({ at: 'onPhone', service: 'kitsu', page: ON_TV })
+/** A child's own Conta. */
+export const TVChild = onTv({
+  at: 'list',
+  page: { child: true, services: [] },
+})
+/** In no Casa, there is only the phone. */
+export const TVNoCasa = onTv(undefined, null)

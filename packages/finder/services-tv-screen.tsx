@@ -1,0 +1,469 @@
+// Serviços conectados on the TV (#4231). A TV is nobody's (ADR 0021): it leads her to the phone with a QR of the site's page, and
+// for a service that gives a code it connects here, once she confirmed on her own Conta that it is her. No password is typed here,
+// and what needs one, a sync, an undo or a title is the phone's.
+import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { AppState, BackHandler, View } from 'react-native'
+import { Choice } from './access'
+import { ApprovalQr, type Approval } from './approval-qr'
+import { Image } from './image'
+import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import {
+  APP_SERVICES_WORDS as APP,
+  CONSENTS,
+  followCode,
+  isConnectable,
+  SERVICES_WORDS as COPY,
+  shownServices,
+  type TvCodeState,
+  type TvServiceCode,
+  type TvServices,
+  type TvServiceView,
+} from './service-connections'
+import { Text } from './ui/text'
+
+const WORDS = APP.tv
+
+/** The code with its QR, which the native side draws. */
+type DrawnCode = TvServiceCode & { qr: string }
+
+/** What the TV asks of the server, all but the first by her approval. */
+export type TvSteps = {
+  start: () => Promise<{ code: string; approval?: Approval | undefined }>
+  services: () => Promise<TvServices>
+  code: (service: ServiceId) => Promise<{ code: DrawnCode | null }>
+  ask: () => Promise<{ state: TvCodeState; every: number }>
+  leave: () => void
+}
+
+type Asked = { code: string; approval?: Approval | undefined }
+type Stage =
+  | { at: 'phone'; failed?: true }
+  | { at: 'approve'; asked: Asked; refused?: true }
+  | {
+      at: 'list'
+      page: TvServices
+      said?: { service: ServiceId; what: 'connected' | 'noCode' }
+    }
+  | { at: 'consent' | 'onPhone'; service: ServiceId; page: TvServices }
+  | { at: 'code'; service: ServiceId; page: TvServices; code: DrawnCode }
+  | { at: 'over' | 'lost'; service: ServiceId; page: TvServices }
+
+type SiteQr = { url: string; qr: string }
+
+export function ServicesTvScreen({
+  id,
+  person,
+  qr,
+  steps,
+  back,
+  first = { at: 'phone' },
+}: {
+  /** This TV in its Casa. */
+  id: string | undefined
+  person: string
+  /** The QR of the site's page. */
+  qr: () => Promise<SiteQr>
+  /** None on a TV in no Casa. */
+  steps: TvSteps | undefined
+  back: () => void
+  /** Where a story opens. */
+  first?: Stage
+}) {
+  const [stage, setStage] = useState<Stage>(first)
+  const [busy, setBusy] = useState(false)
+  const [site, setSite] = useState<SiteQr | null>(null)
+  const here = useRef(true)
+  const readQr = useEffectEvent(() =>
+    qr().then(
+      (drawn) => here.current && setSite(drawn),
+      // The address stands in its place: the QR only spares the typing.
+      () => undefined,
+    ),
+  )
+  const approved = stage.at !== 'phone'
+  const leave = useEffectEvent(() => {
+    if (approved) steps?.leave()
+  })
+  useEffect(() => {
+    here.current = true
+    void readQr()
+    return () => {
+      here.current = false
+      leave()
+    }
+  }, [])
+  /** One question at a time; an answer after she left changes nothing. */
+  async function step<T>(
+    asks: Promise<T>,
+    done: (answer: T) => Stage,
+    failed: Stage,
+  ) {
+    setBusy(true)
+    // The device keeps why it failed; the page says what to do about it.
+    const next = await asks.then(done, () => failed)
+    if (!here.current) return
+    setBusy(false)
+    setStage(next)
+  }
+  function up() {
+    if ('page' in stage && stage.at !== 'list')
+      setStage({ at: 'list', page: stage.page })
+    else if (stage.at === 'phone') back()
+    else {
+      steps?.leave()
+      setStage({ at: 'phone' })
+    }
+  }
+  const pressed = useEffectEvent(up)
+  useEffect(() => {
+    const press = BackHandler.addEventListener('hardwareBackPress', () => {
+      pressed()
+      return true
+    })
+    // Another app over it: whoever takes the remote next is not her.
+    const state = AppState.addEventListener('change', (now) => {
+      if (now === 'background') {
+        leave()
+        setStage({ at: 'phone' })
+      }
+    })
+    return () => {
+      press.remove()
+      state.remove()
+    }
+  }, [])
+
+  // Without a Casa no stage past the first one opens.
+  const ask = steps?.ask
+  const showCode = (service: ServiceId, page: TvServices) => {
+    if (!steps) return
+    void step(
+      steps.code(service),
+      ({ code }): Stage =>
+        code
+          ? { at: 'code', service, page, code }
+          : { at: 'list', page, said: { service, what: 'noCode' } },
+      { at: 'list', page, said: { service, what: 'noCode' } },
+    )
+  }
+  const list = (failed: Stage, service?: ServiceId) => {
+    if (!steps) return
+    void step(
+      steps.services(),
+      (page): Stage => ({
+        at: 'list',
+        page,
+        ...(service && { said: { service, what: 'connected' } }),
+      }),
+      failed,
+    )
+  }
+
+  const title = 'service' in stage ? SERVICE_NAMES[stage.service] : COPY.title
+  return (
+    <>
+      <BackLink
+        label={
+          stage.at === 'phone'
+            ? 'Ajustes'
+            : 'page' in stage && stage.at !== 'list'
+              ? COPY.title
+              : 'Voltar'
+        }
+        preferred={
+          stage.at === 'onPhone' ||
+          stage.at === 'code' ||
+          (stage.at === 'phone' && !steps) ||
+          (stage.at === 'list' && !choices(stage.page).length)
+        }
+        onPress={up}
+      />
+      <PageTitle>{title}</PageTitle>
+      {stage.at === 'phone' && (
+        <OnPhone site={site}>
+          <Text className="text-body-l text-fg-2">
+            {site
+              ? WORDS.lead
+              : WORDS.leadNoQr('finder.temestudo.cloud/servicos')}
+          </Text>
+          {steps && (
+            <>
+              <Choice
+                preferred
+                disabled={busy}
+                onPress={() =>
+                  void step(
+                    steps.start(),
+                    (asked): Stage => ({ at: 'approve', asked }),
+                    { at: 'phone', failed: true },
+                  )
+                }
+              >
+                <Text>{WORDS.here}</Text>
+              </Choice>
+              <Text className="text-body-m text-fg-2">
+                {stage.failed ? APP.errors.offline : WORDS.hereLead}
+              </Text>
+            </>
+          )}
+        </OnPhone>
+      )}
+      {stage.at === 'approve' && (
+        <>
+          <Text
+            accessibilityRole={stage.refused && 'alert'}
+            className="text-body-m text-fg-2"
+          >
+            {stage.refused ? WORDS.refused : WORDS.approve(person)}
+          </Text>
+          <ApprovalQr
+            television
+            primary
+            device={id ?? ''}
+            code={stage.asked.code}
+            personal={person}
+            approval={stage.asked.approval}
+            openPage={() => undefined}
+            authorized={() => {
+              if (!busy) list({ ...stage, refused: true })
+            }}
+          />
+        </>
+      )}
+      {stage.at === 'list' && (
+        <List
+          stage={stage}
+          choose={(service, code) =>
+            setStage({
+              at: code ? 'consent' : 'onPhone',
+              service,
+              page: stage.page,
+            })
+          }
+        />
+      )}
+      {stage.at === 'consent' && isConnectable(stage.service) && (
+        <>
+          {CONSENTS[stage.service].does.map(({ title, items }) => (
+            <ReadingRow key={title} television className="gap-1 px-2 py-1">
+              <Text className="text-title-s">{title}</Text>
+              {items.map((item) => (
+                <Text key={item} className="text-body-m">{`• ${item}`}</Text>
+              ))}
+            </ReadingRow>
+          ))}
+          <Choice
+            primary
+            preferred
+            disabled={busy}
+            onPress={() => showCode(stage.service, stage.page)}
+          >
+            <Text>{WORDS.agree}</Text>
+          </Choice>
+        </>
+      )}
+      {stage.at === 'onPhone' && (
+        <OnPhone site={site}>
+          <Text className="text-body-l text-fg-2">
+            {WORDS.onPhoneLead(SERVICE_NAMES[stage.service])}
+          </Text>
+          <Text className="text-body-m text-fg-2">
+            finder.temestudo.cloud/servicos
+          </Text>
+        </OnPhone>
+      )}
+      {stage.at === 'code' && ask && (
+        <Code
+          key={stage.code.code}
+          name={title}
+          code={stage.code}
+          ask={ask}
+          done={(end) => {
+            const { service, page } = stage
+            if (end === 'connected')
+              // Connected all the same, with the list as it was.
+              list(
+                { at: 'list', page, said: { service, what: 'connected' } },
+                service,
+              )
+            else setStage({ at: end, service, page })
+          }}
+        />
+      )}
+      {(stage.at === 'over' || stage.at === 'lost') && (
+        <>
+          <Text accessibilityRole="alert" className="text-body-l">
+            {WORDS[stage.at]}
+          </Text>
+          <Choice
+            preferred
+            disabled={busy}
+            onPress={() =>
+              stage.at === 'over'
+                ? showCode(stage.service, stage.page)
+                : list({ at: 'phone', failed: true })
+            }
+          >
+            <Text>{stage.at === 'over' ? WORDS.again : COPY.title}</Text>
+          </Choice>
+        </>
+      )}
+    </>
+  )
+}
+
+/** The QR of the site's page, beside what to do with it. */
+function OnPhone({
+  site,
+  children,
+}: {
+  site: SiteQr | null
+  children: ReactNode
+}) {
+  return (
+    <View className="flex-row items-center gap-8">
+      {site && (
+        <Image
+          source={{ uri: site.qr }}
+          // The TV's focus has nothing to press on it (#3769).
+          accessible={false}
+          importantForAccessibility="yes"
+          accessibilityLabel={WORDS.qr}
+          style={{ width: 240, height: 240 }}
+        />
+      )}
+      <View className="flex-1 gap-4">{children}</View>
+    </View>
+  )
+}
+
+/** The services she may press: not connected, and with a way to connect. */
+const choices = ({ child, services }: TvServices) =>
+  child
+    ? []
+    : shownServices(services).shown.filter(({ connected }) => !connected)
+
+const stateOf = ({ connected, syncing, way }: TvServiceView) =>
+  connected
+    ? syncing
+      ? `${COPY.connected} · sincronizando`
+      : COPY.connected
+    : way === 'file'
+      ? COPY.onlyFile
+      : undefined
+
+function List({
+  stage: { page, said },
+  choose,
+}: {
+  stage: Extract<Stage, { at: 'list' }>
+  choose: (service: ServiceId, code: boolean) => void
+}) {
+  const { shown, newer } = shownServices(page.services)
+  const open = choices(page)
+  return (
+    <>
+      {said && (
+        <Text
+          accessibilityRole={said.what === 'noCode' ? 'alert' : undefined}
+          accessibilityLiveRegion="polite"
+          className="rounded-md bg-sunken p-3 text-body-m"
+        >
+          {WORDS[said.what](SERVICE_NAMES[said.service])}
+        </Text>
+      )}
+      {page.child && <Text className="text-body-l">{COPY.child}</Text>}
+      {shown.map((view) => {
+        const name = SERVICE_NAMES[view.service]
+        const state = stateOf(view)
+        return (
+          <View key={view.service} className="flex-row items-center gap-4">
+            <View className="flex-1">
+              <SectionTitle>{name}</SectionTitle>
+              {state && <Text className="text-body-m text-fg-2">{state}</Text>}
+            </View>
+            {open.includes(view) && (
+              <Choice
+                preferred={view === open[0]}
+                accessibilityLabel={
+                  view.code ? WORDS.connect(name) : `${name}, ${WORDS.onPhone}`
+                }
+                onPress={() => choose(view.service, view.code)}
+              >
+                <Text>{view.code ? WORDS.connect(name) : WORDS.onPhone}</Text>
+              </Choice>
+            )}
+          </View>
+        )
+      })}
+      {newer && <Text className="text-body-m">{APP.newer}</Text>}
+      {!page.child && (
+        <Text className="text-body-m text-fg-2">{WORDS.managed}</Text>
+      )}
+    </>
+  )
+}
+
+/** The code, the address and the QR of both, until she says yes there. */
+function Code({
+  name,
+  code,
+  ask,
+  done,
+}: {
+  name: string
+  code: DrawnCode
+  ask: TvSteps['ask']
+  done: (end: 'connected' | 'over' | 'lost') => void
+}) {
+  const finish = useEffectEvent(done)
+  const question = useEffectEvent(ask)
+  useEffect(() => {
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    void followCode(() => question(), code, {
+      here: () => live,
+      wait: (ms) =>
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, ms)
+        }),
+    }).then((end) => end && live && finish(end))
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [code])
+  return (
+    <View className="flex-row items-center gap-8">
+      <Image
+        source={{ uri: code.qr }}
+        accessible={false}
+        importantForAccessibility="yes"
+        accessibilityLabel={WORDS.codeQr(name)}
+        style={{ width: 240, height: 240 }}
+      />
+      <View className="flex-1 gap-4">
+        <Text className="text-body-l text-fg-2">
+          {WORDS.code(name, code.page.replace('https://', ''))}
+        </Text>
+        <Text
+          accessibilityLabel={code.code.split('').join(' ')}
+          className="text-display"
+          style={{ letterSpacing: 3 }}
+        >
+          {code.code}
+        </Text>
+        <Text accessibilityLiveRegion="polite" className="text-body-m">
+          {WORDS.waiting(name)}
+        </Text>
+      </View>
+    </View>
+  )
+}

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  appServiceErrorWords,
   asksPassword,
   CONSENTS,
+  followCode,
   isBusy,
+  serviceErrorOf,
   SERVICES_WORDS,
+  shownServices,
   waitingWords,
   type ServiceView,
 } from './service-connections.ts'
@@ -106,4 +110,92 @@ void test('a title with no place says what it is and why it waits', () => {
     hidden.why,
     `Nenhuma fonte diz qual título daqui é este. ${SERVICES_WORDS.waiting.hidden}`,
   )
+})
+
+void test('a service of a newer site is left out, and she is told to update (#4231)', () => {
+  const services = [VIEW, { ...VIEW, service: 'novo' as 'simkl' }]
+  assert.deepEqual(shownServices(services), { shown: [VIEW], newer: true })
+  // One with a name here and no way yet: only what is there already.
+  const later = { ...VIEW, service: 'letterboxd' as 'simkl' }
+  assert.equal(shownServices([later]).newer, true)
+  const file: ServiceView = {
+    ...VIEW,
+    service: 'myanimelist',
+    way: 'file',
+    connected: false,
+  }
+  assert.deepEqual(shownServices([VIEW, file]), {
+    shown: [VIEW, file],
+    newer: false,
+  })
+})
+
+void test('what the device says of a refusal has words, whatever the site sent', () => {
+  const refused = (message: string) =>
+    Object.assign(new Error(message), { code: 'refused' })
+  assert.equal(serviceErrorOf(refused('senha')), 'senha')
+  assert.equal(serviceErrorOf(refused('busy')), 'devagar')
+  // A code of a newer site.
+  assert.equal(serviceErrorOf(refused('outra')), 'falha')
+  // An older site has no such address.
+  assert.equal(
+    serviceErrorOf(Object.assign(new Error(''), { code: 'missing' })),
+    'antigo',
+  )
+  assert.equal(
+    serviceErrorOf(Object.assign(new Error(''), { code: 'pair' })),
+    'conta',
+  )
+  assert.equal(serviceErrorOf(new Error('x')), 'offline')
+  assert.equal(serviceErrorOf(null), 'offline')
+  assert.match(appServiceErrorWords('senha', 'Kitsu'), /Kitsu/)
+  assert.match(appServiceErrorWords('antigo', 'Kitsu'), /site/)
+})
+
+/** Follows a code over a clock that only `wait` moves. */
+const following = async (
+  answers: ({ state: string; every: number } | Error)[],
+  { left = 60_000, leaves = Infinity } = {},
+) => {
+  let time = 0
+  const waits: number[] = []
+  const end = await followCode(
+    async () => {
+      const answer = answers.shift() ?? { state: 'waiting', every: 5000 }
+      if (answer instanceof Error) throw answer
+      return answer as { state: 'waiting'; every: number }
+    },
+    { every: 5000, left },
+    {
+      now: () => time,
+      here: () => time < leaves,
+      wait: async (ms) => {
+        waits.push(ms)
+        time += ms
+      },
+    },
+  )
+  return { end, waits }
+}
+
+void test('the TV asks at the pace the service gives until she says yes, or the code ends', async () => {
+  const waiting = { state: 'waiting', every: 5000 }
+  assert.deepEqual(
+    await following([
+      waiting,
+      { state: 'waiting', every: 10_000 },
+      new Error('lost on the way'),
+      { state: 'connected', every: 10_000 },
+    ]),
+    { end: 'connected', waits: [5000, 5000, 10_000, 10_000] },
+  )
+  assert.equal((await following([{ state: 'over', every: 5000 }])).end, 'over')
+  assert.equal((await following([], { left: 12_000 })).end, 'over')
+  const gone = Array.from({ length: 5 }, () => new Error('offline'))
+  assert.equal((await following(gone)).end, 'lost')
+  // She left: nothing more is asked.
+  assert.deepEqual(await following([], { leaves: 5000 }), {
+    end: null,
+    waits: [5000],
+  })
 })

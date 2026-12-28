@@ -239,6 +239,19 @@ const YouSettingsPage = memo(function YouSettingsPage({
         ...(ownAccount && {
           account: () => setScreen({ kind: 'you', back: from('account') }),
         }),
+        // The TV leads to her phone, and connects by a code she approves. A
+        // child connects nothing: on the phone she may still take out what
+        // she had.
+        ...(shelf &&
+          (device.television ? !shelf.chooser.child : ownAccount) && {
+            services: () =>
+              setScreen({
+                kind: 'services',
+                person: shelf.chooser.person,
+                id: home.id,
+                menu: from('services'),
+              }),
+          }),
         ...(shelf && {
           reports: () =>
             setScreen(reportsOf(shelf.chooser.person, from('reports'))),

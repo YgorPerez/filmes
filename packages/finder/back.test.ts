@@ -242,6 +242,7 @@ void test('her other pages go back to where they opened, else to Início', () =>
     'import',
     'device',
     'reports',
+    'services',
     'social',
     'site',
     'household',
