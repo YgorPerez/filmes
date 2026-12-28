@@ -1,0 +1,77 @@
+name: The newest app against the server of the Redmi for 4669
+on:
+  push:
+    branches: [captures/4669-old-server]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [2f62e50cf745893a7996971c227c89a6954cb9d5, cee3de95fa398d9160873502cb5aa6c6e371d894]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: test
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          ref: ${{ matrix.app }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-88f991959-fixture-server-windows-x64
+          run-id: 52368852049
+          github-token: ${{ github.token }}
+          path: got
+      # The very files that run on the test PC; only Node is the one of Linux.
+      - run: |
+          echo "c12dae0a3698fea8f74ea550fd2285ec412737ac3c16c6f8206fd6e90923d182  got/finder-fixture-server-windows-x64.zip" | sha256sum -c
+          mkdir server; unzip -q got/finder-fixture-server-windows-x64.zip -d server; echo "server $(cat server/COMMIT)"; git -C app log -1 --format='app %H %s'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: |
+          cp ../test/real/RealFixtureTest.kt packages/finder/modules/finder-device/android/src/test/java/
+          cd packages/finder; pnpm run prebuild
+        working-directory: app
+      - working-directory: app/packages/finder/android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true -Dorg.gradle.internal.repository.max.retries=5
+        run: |
+          ./gradlew -PfinderNoEngine -PfinderFixture :finder-device:compileDebugUnitTestKotlin
+          (cd "$GITHUB_WORKSPACE/server/frontend"; node --import ./e2e/device-cases.ts .output/server/index.mjs > /tmp/fixture.log 2>&1 & echo $! > /tmp/server.pid)
+          for i in $(seq 120); do curl -sf -o /dev/null http://127.0.0.1:5182/saude && break; sleep 1; done
+          ./gradlew -PfinderNoEngine -PfinderFixture :finder-device:testDebugUnitTest --rerun --tests '*RealFixtureTest*'
+      - if: always()
+        working-directory: app
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('packages/finder/**/TEST-*RealFixture*.xml',recursive=True):
+              r=E.parse(f).getroot()
+              for c in r.iter('testcase'):
+                  x=c.find('failure')
+                  if x is not None: print('RED',c.get('name'),(x.text or '')[:1500])
+              for o in r.iter('system-out'):
+                  for l in (o.text or '').split('\n'):
+                      if 'REAL ' in l: print(l[:600])
+          P
+          grep -a "fixture: " /tmp/fixture.log | grep -v password | tail -150 | sed 's/^/SERVER /' || true
