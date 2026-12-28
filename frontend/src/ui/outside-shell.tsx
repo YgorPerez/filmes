@@ -14,11 +14,13 @@ type Props = ComponentProps<'a'> & {
   'data-route'?: boolean | string
   'data-back'?: boolean | string
   'data-reload'?: boolean | string
+  /** Its page is not read ahead: a tap opens something else. */
+  preload?: false
 }
 
 /** Use the browser for downloads, external links, and pages that reset their
  * local state on a new query. Standalone pieces also render outside a router. */
-export function AppLink(props: Props) {
+export function AppLink({ preload, ...props }: Props) {
   const router = useRouter({ warn: false })
   const { href, onClick, ...rest } = props
   if (
@@ -43,6 +45,7 @@ export function AppLink(props: Props) {
   return (
     <Link
       {...rest}
+      preload={preload}
       to={url.pathname}
       search={search}
       hash={url.hash.slice(1)}

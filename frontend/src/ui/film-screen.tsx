@@ -7,7 +7,9 @@ import { PostAnswers } from './post-form'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { FILM_PAGE } from './film-declared'
 import { EmptyState } from './ds/notice'
-import { FilmView, FilmViewSkeleton } from './film-view'
+import { FilmView } from './film-view'
+import { FilmViewSkeleton } from './film-view-skeleton'
+import { TitleTop } from './film-more'
 import { useContext } from 'react'
 import { QueryClientContext } from '@tanstack/react-query'
 import { answerOf } from './my-taste-queries'
@@ -105,7 +107,10 @@ export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
   const back = useTitleBack(visitor)
   return (
     <main className={MAIN}>
-      <FilmViewSkeleton paged back={back && <ScreenBackLink back={back} />} />
+      <FilmViewSkeleton
+        paged
+        top={back && <TitleTop back={<ScreenBackLink back={back} />} />}
+      />
     </main>
   )
 }
