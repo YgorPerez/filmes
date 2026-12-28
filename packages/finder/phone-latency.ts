@@ -81,6 +81,8 @@ export function readFrameStats(log: string) {
       flaggedAt.add(start)
       continue
     }
+    // Read while still being drawn, it keeps the end of an older frame.
+    if (at('FrameCompleted') < at('SyncStart')) continue
     const ui = at('SyncQueued') - at('HandleInputStart')
     const render =
       at('FrameCompleted') -

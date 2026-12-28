@@ -388,8 +388,10 @@ export const PHONE_ROUTES: Record<string, Route> = {
       { guard: { words: 'The Matrix' }, pause: 100 },
       { guard: { play: START }, pause: 1000 },
       { do: [tap(START)], pause: 25_000 },
+      // Over a moving picture: its first change may be the film's own, so it is
+      // no answer to count.
       {
-        kind: 'show',
+        kind: 'show-over-film',
         do: [tap(PICTURE)],
         response: 'player-play',
         ready: 'player',

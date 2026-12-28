@@ -421,3 +421,26 @@ void test('a film plays only from its start, or from where a run of the route le
   assert.ok(!plays('Continuar de 14:02 · 1080p'))
   assert.ok(!plays('Continuar de 1:02:03'))
 })
+
+void test('a frame still being drawn when it was read waits for the reading that has it whole', () => {
+  // Its row keeps the end of the frame that had the slot before, seconds ago.
+  const drawing = {
+    HandleInputStart: 1,
+    SyncQueued: 2,
+    SyncStart: 3,
+    SwapBuffers: 8,
+    FrameCompleted: -900,
+  }
+  const reading = (row: string) =>
+    ['---PROFILEDATA---', HEADER, row, '---PROFILEDATA---'].join('\n')
+  assert.deepEqual(readFrameStats(reading(frame(0, drawing))).frames, [])
+  const later = readFrameStats(
+    reading(frame(0, { ...drawing, FrameCompleted: 13 })) +
+      '\n' +
+      reading(frame(0, drawing)),
+  )
+  assert.deepEqual(
+    later.frames.map((each) => each.cost),
+    [11],
+  )
+})
