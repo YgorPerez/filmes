@@ -37,6 +37,8 @@ export interface ServiceView {
   /** Notas of the service that gave way to hers in the Finder. */
   readonly own: number
   readonly waiting: readonly WaitingView[]
+  /** Episódios she took out here that the service can only go on counting. */
+  readonly counted: number
   readonly syncing: boolean
   /** The last whole sync, in milliseconds; null before the first one. */
   readonly syncedAt: number | null
@@ -47,6 +49,8 @@ export interface ServiceView {
   readonly slow: boolean
   /** When she has to connect again, where the access cannot be renewed. */
   readonly endsAt: number | null
+  /** Little of it is left: she may connect again now, over the one she has. */
+  readonly endsSoon: boolean
   /** Too much of her list there is gone at once: it waits for her. */
   readonly stopped: {
     readonly id: string
@@ -101,6 +105,13 @@ export const isServiceNotice = (value: unknown): value is ServiceNotice =>
 export const SERVICE_ERRORS = [
   'servico',
   'consentimento',
+  // Of a login with a password: none came, the service did not take it, too
+  // many tries of hers or of everybody's, or no answer.
+  'dados',
+  'senha',
+  'tentativas',
+  'fila',
+  'indisponivel',
   'apagar',
   'mudou',
   'falha',
@@ -118,7 +129,9 @@ const WHEN =
 const GRANT = (name: string) =>
   `a autorização que o ${name} dá, cifrada. A sua senha nunca passa por aqui`
 
-interface Consent {
+export interface Consent {
+  /** She types her password of the service here: it has no page to ask her. */
+  readonly password?: true
   /** What is read, kept on the server and sent, before she says yes. */
   readonly does: readonly {
     readonly title: string
@@ -126,6 +139,8 @@ interface Consent {
   }[]
   /** What disconnecting takes and leaves. */
   readonly leaving: string
+  /** Where the two cannot say the same, for who is connected. */
+  readonly differs?: string
 }
 
 /** The services she can connect, each with what her yes is to. */
@@ -188,6 +203,74 @@ export const CONSENTS = {
     leaving:
       'Ao desconectar, o Finder apaga a autorização e o que veio só do Simkl. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Simkl continua como está, com o que o Finder enviou.',
   },
+  anilist: {
+    differs:
+      'O AniList só guarda até que episódio você foi. Um episódio que você desmarca aqui no meio continua contado lá, e um marcado depois de um que falta espera você marcar os do meio.',
+    does: [
+      {
+        title: 'O Finder lê do seu AniList',
+        items: [
+          'os animes da sua lista: até que episódio você viu, a nota, o estado (vendo, para ver, pausado, largado ou terminado), se está revendo e os dias em que começou e terminou',
+          'o AniList não diz em que dia você viu cada episódio: os do meio entram sem data',
+          'antes de mudar um anime lá, se ele tem anotações ou listas suas, só para não apagar nada disso. O texto não é guardado',
+          'mangás, favoritos, atividades e mensagens ficam de fora',
+          WHEN,
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'essa lista, com o nome, os números e as datas de cada anime, enquanto você estiver conectado',
+          'como estava cada anime que ele mudar lá, por 30 dias, para poder desfazer',
+          `${GRANT('AniList')}. Ela vale por um ano, e o Finder avisa aqui 30 dias antes do fim`,
+          'nada de título adulto, nem o nome',
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu AniList',
+        items: [
+          'ao conectar, os animes que já estão aqui: episódios vistos, notas, estados e lista para ver, inclusive o que veio de outros serviços. Filmes e séries que não são anime não vão',
+          'depois, o que mudar neles, inclusive o que você tirar',
+          'o AniList só guarda até que episódio você foi: um episódio marcado depois de um que falta espera aqui até você marcar os do meio',
+          'se você desmarcar aqui os últimos episódios vistos, o progresso de lá volta junto. Um episódio desmarcado no meio continua contado lá',
+          'as suas anotações, as suas listas e o que você está revendo ficam como estão',
+          'a nota vai na escala que você usa lá. Uma nota sua mais exata, como 87 de 100, só muda se você der outra aqui',
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder apaga a autorização e o que veio só do AniList. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no AniList continua como está, com o que o Finder enviou. O AniList não deixa o Finder cancelar a autorização de lá: se quiser, remova o Finder em Settings, Apps, no site dele.',
+  },
+  kitsu: {
+    password: true,
+    does: [
+      {
+        title: 'O Finder lê do seu Kitsu',
+        items: [
+          'os animes da sua lista, com os episódios vistos, a nota, o estado e as datas',
+          'das suas anotações, só se existem, para não apagar um anime que tem uma. Os mangás e os títulos adultos ficam de fora',
+          WHEN,
+        ],
+      },
+      {
+        title: 'O Finder guarda no servidor dele',
+        items: [
+          'essa lista, com o nome, os números e as datas de cada anime, enquanto você estiver conectado',
+          'a autorização que o Kitsu dá em troca da sua senha, cifrada. A senha não é guardada',
+        ],
+      },
+      {
+        title: 'O Finder envia ao seu Kitsu',
+        items: [
+          'ao conectar, os animes que já estão aqui, inclusive o que veio de outros serviços. Uma lista grande vai aos poucos, em mais de uma sincronização',
+          'depois, o que mudar nos episódios vistos, nas notas e nos estados. Um anime que você tirar daqui só sai de lá se não tiver anotações nem reprises',
+          'o Kitsu guarda só quantos episódios você viu. O que você desmarcar aqui sai dessa conta se forem os últimos e se o número de lá não tiver mudado. Um episódio do meio continua contado lá',
+        ],
+      },
+    ],
+    leaving:
+      'Ao desconectar, o Finder apaga a autorização e o que veio só do Kitsu. O que você marcou aqui ou trouxe de outro lugar fica, e a sua lista no Kitsu continua como está, com o que o Finder enviou.',
+  },
   myanimelist: {
     does: [
       {
@@ -231,6 +314,10 @@ export const isConnectable = (
   service: ServiceId,
 ): service is ConnectableService => service in CONSENTS
 
+/** Whether she connects it with her password there. */
+export const asksPassword = (service: ConnectableService) =>
+  'password' in CONSENTS[service]
+
 const count = (n: number) => n.toLocaleString('pt-BR')
 
 export const SERVICES_WORDS = {
@@ -249,7 +336,9 @@ export const SERVICES_WORDS = {
       ? 'Filmes e séries: histórico, notas, lista para ver e séries largadas.'
       : service === 'myanimelist'
         ? 'Animes: o Finder envia o que você viu, as notas e os estados.'
-        : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
+        : service === 'anilist' || service === 'kitsu'
+          ? 'Só animes: episódios vistos, notas, estados e lista para ver.'
+          : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
   connected: 'Conectado',
   onlyFile: 'Só por arquivo',
   before: 'O que é lido, guardado e enviado',
@@ -260,6 +349,14 @@ export const SERVICES_WORDS = {
     `O ${name} pede que você entre e aprove. Depois você volta para esta página, e a sincronização começa.`,
   afterWrite: (name: string) =>
     `O ${name} pede que você entre e aprove. Depois você volta para esta página. O envio começa com o arquivo da sua lista.`,
+  /** The login with her password there, before she types it. */
+  password: {
+    warning: (name: string) =>
+      `O ${name} não tem uma página de autorização: só dá para conectar com a sua senha de lá. Ela passa uma vez pelo servidor do Finder, que a troca por uma autorização no ${name} e a descarta. A senha não fica guardada nem aparece em registro nenhum.`,
+    username: (name: string) => `E-mail ou nome de usuário do ${name}`,
+    secret: (name: string) => `Senha do ${name}`,
+    after: 'A sincronização começa assim que você conectar.',
+  },
   syncing: {
     both: 'Lendo a sua lista e enviando o que falta lá. A primeira vez pode levar alguns minutos; você pode sair desta página.',
     write:
@@ -280,6 +377,8 @@ export const SERVICES_WORDS = {
     `${plural(n, 'título', 'títulos')} do ${name} no Finder`,
   own: (n: number) =>
     `${plural(n, 'título já tinha', 'títulos já tinham')} uma nota sua no Finder: vale a que você deu aqui.`,
+  counted: (n: number, name: string) =>
+    `${plural(n, 'episódio que você desmarcou aqui continua contado', 'episódios que você desmarcou aqui continuam contados')} no ${name}: lá só dá para tirar os últimos.`,
   now: { both: 'Sincronizar agora', write: 'Enviar agora' },
   failed: (name: string) =>
     `A última sincronização com o ${name} não deu certo. O que já entrou continua, e o Finder tenta de novo na sua próxima visita.`,
@@ -292,6 +391,10 @@ export const SERVICES_WORDS = {
     `A última leitura do seu ${name} não terminou em 4 minutos, e o Finder parou. Enquanto ela não terminar, nada entra nem sai. Ele tenta de novo depois de ${at}. Com uma lista muito grande, isso pode se repetir.`,
   endsAt: (name: string, at: string) =>
     `O ${name} pede uma nova autorização em ${at}. Até lá, nada muda.`,
+  /** The same, with little time left. */
+  endsSoon: (name: string, at: string) =>
+    `A autorização do ${name} acaba em ${at}, e ele não a renova sozinho. Conecte de novo antes disso para a sincronização não parar. Nada do que já está aqui ou lá se perde.`,
+  again: (name: string) => `Conectar o ${name} de novo`,
   disconnect: (name: string) => `Desconectar o ${name}`,
   /** Before she disconnects with something to undo. */
   undoEnds: (name: string) =>
@@ -351,9 +454,10 @@ export const SERVICES_WORDS = {
     /** Nothing goes there before then, and the undo neither. */
     waits: (name: string, at: string) =>
       `Falta desfazer o que o Finder enviou ao ${name}. Isso só continua depois de ${at}. Você pode sair desta página.`,
-    /** What the undo could not put back, or had no right to. */
+    /** What the undo could not put back, had no right to, or could not tell
+     * from hers. */
     stayed: (n: number, name: string) =>
-      `O Finder desfez o que podia. ${plural(n, 'mudança continua', 'mudanças continuam')} no ${name}: você mexeu nesses títulos lá depois do envio, ou o ${name} não aceitou a volta.`,
+      `O Finder desfez o que podia. ${plural(n, 'mudança continua', 'mudanças continuam')} no ${name}: você mexeu nesses títulos lá depois do envio, o ${name} não aceitou a volta ou não deu para saber se a mudança era do Finder.`,
     button: 'Desfazer o envio',
     ask: {
       title: (name: string) => `Desfazer o envio ao ${name}?`,
@@ -405,6 +509,15 @@ export const SERVICES_WORDS = {
     servico: (name: string) =>
       `O ${name} não concluiu a conexão. Tente de novo.`,
     consentimento: (name: string) => `Marque a caixa para conectar o ${name}.`,
+    dados: (name: string) => `Escreva o seu usuário e a sua senha do ${name}.`,
+    senha: (name: string) =>
+      `O ${name} não aceitou esse usuário com essa senha. Confira os dois e tente de novo.`,
+    tentativas: (name: string) =>
+      `Foram tentativas demais de entrar no ${name}. Espere 15 minutos e tente de novo.`,
+    fila: (name: string) =>
+      `Muita gente está entrando no ${name} pelo Finder agora. Espere um minuto e tente de novo.`,
+    indisponivel: (name: string) =>
+      `O ${name} não respondeu como devia, e a conexão não foi feita. Isso não quer dizer que a sua senha está errada. Tente de novo mais tarde.`,
     apagar: (name: string) =>
       `A conexão acabou, mas o que veio do ${name} ainda não foi apagado. Tente de novo daqui a pouco.`,
     mudou: () =>

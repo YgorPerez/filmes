@@ -244,6 +244,10 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * both, Simkl is not offered. */
   FILMES_SIMKL_CLIENT_ID: optional(env.FILMES_SIMKL_CLIENT_ID),
   FILMES_SIMKL_CLIENT_SECRET: optional(env.FILMES_SIMKL_CLIENT_SECRET),
+  /** The Finder's app at AniList (#4198). Without both, AniList is not
+   * offered. */
+  FILMES_ANILIST_CLIENT_ID: optional(env.FILMES_ANILIST_CLIENT_ID),
+  FILMES_ANILIST_CLIENT_SECRET: optional(env.FILMES_ANILIST_CLIENT_SECRET),
   /** The Finder's app at MyAnimeList (#4199). Its keys alone turn nothing on:
    * it is offered only with `FILMES_MAL_ON=on` too. */
   FILMES_MAL_CLIENT_ID: optional(env.FILMES_MAL_CLIENT_ID),

@@ -43,6 +43,12 @@ const Watch = Schema.Struct({
 })
 export type ListedWatch = typeof Watch.Type
 
+export const Dates = Schema.Struct({
+  started: Schema.NullOr(Schema.String),
+  progressed: Schema.NullOr(Schema.String),
+  finished: Schema.NullOr(Schema.String),
+})
+
 const VIA = Schema.Literals(['account', 'file'])
 export type Via = typeof VIA.Type
 
@@ -62,11 +68,15 @@ const FIELDS = {
   watched: Schema.Array(Watch),
   /** From 1 to 10. */
   rating: Schema.optionalKey(Schema.Int),
+  /** The service's own score, when it is finer than that. */
+  exact: Schema.optionalKey(Schema.Finite),
   ratedAt: Schema.optionalKey(Schema.String),
   state: Schema.optionalKey(
     Schema.Literals(['planned', 'watching', 'paused', 'left', 'completed']),
   ),
   stateAt: Schema.optionalKey(Schema.String),
+  /** The dates of the entry there, on a service that only `counts`. */
+  dates: Schema.optionalKey(Dates),
   /** The day it first came, for what has no other. */
   since: Schema.String,
   started: Schema.optionalKey(Schema.String),

@@ -74,13 +74,14 @@ export interface Account {
 }
 
 /** Which of her data's writes a sync record went with last. */
-const SUFFIX = '-sync.json'
 const markOf = (slug: string, service: ServiceId) =>
-  `connected-services/${slug}/${service}${SUFFIX}`
+  `connected-services/${slug}/${service}-sync.json`
 const markBy = (id: string) => JSON.stringify({ kept: id }) + '\n'
 
-/** Says nothing to her, and stays out of her export. */
-export const isMark = (path: string) => path.endsWith(SUFFIX)
+/** Says nothing to her, and stays out of her export. A slug may end in `-sync`
+ * too, and the files named after it are hers. */
+export const isMark = (path: string) =>
+  /^connected-services\/[^/]+\/[^/]+-sync\.json$/.test(path)
 
 export const dropMark = (slug: string, service: ServiceId) =>
   Effect.flatMap(DataStore, (store) => store.remove(markOf(slug, service)))

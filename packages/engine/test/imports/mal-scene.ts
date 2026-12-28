@@ -65,15 +65,18 @@ export const row = (
 
 /** The engine keeps the first `fetch` it finds, so it is one for the file. */
 let current: MalSite | undefined
-const network: typeof fetch = (address, init) =>
-  current!.answer(
-    String(address instanceof Request ? address.url : address),
-    init,
-  )
+/** The other services' sites, by host. */
+let besides: Readonly<Record<string, typeof fetch>> = {}
+const network: typeof fetch = (address, init) => {
+  const url = String(address instanceof Request ? address.url : address)
+  const other = besides[new URL(url).host]
+  return other ? other(address, init) : current!.answer(url, init)
+}
 
 /** `site` answers all of the engine's requests. */
-const installed = (site: MalSite) => {
+const installed = (site: MalSite, sites: typeof besides) => {
   current = site
+  besides = sites
   vi.stubGlobal('fetch', network)
   return site
 }
@@ -88,10 +91,12 @@ export const malScene = async (
   scene: ReturnType<typeof useAnime>,
   {
     others = [],
+    sites = {},
     connect = true,
     gap = 0,
   }: {
     others?: readonly LiveService[]
+    sites?: Readonly<Record<string, typeof fetch>>
     connect?: boolean
     gap?: number
   } = {},
@@ -100,7 +105,7 @@ export const malScene = async (
   scene.add(NARUTO, [220])
   scene.add(SPIRITED)
   await scene.update()
-  const site = installed(new MalSite())
+  const site = installed(new MalSite(), sites)
   const login = new FakeService({ id: 'myanimelist', writeOnly: true })
   if (connect) login.connect(person)
   const woken: string[] = []

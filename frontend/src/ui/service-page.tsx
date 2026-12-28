@@ -1,11 +1,13 @@
 import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
 import {
+  asksPassword,
   CONSENTS,
   isConnectable,
   SERVICES_WORDS as COPY,
   waitingWords,
   type AskedView,
   type ConnectableService,
+  type Consent as ServiceConsent,
   type ServiceError,
   type ServiceNotice,
   type ServiceView,
@@ -36,6 +38,8 @@ import { Panel } from './ds/panel'
 import { RowArrow } from './ds/row-arrow'
 import { ReportProblem } from './report-button'
 import { Checkbox } from './shadcn/checkbox'
+import { Input } from './shadcn/input'
+import { Label } from './shadcn/label'
 
 // `/servicos` (#4196): every connected service in one place. A panel each: what it gives and gets and the yes to it, the last
 // sync, a deletion that stopped and waits for her, what the Finder sent and may undo, what found no place, and the way out. The
@@ -91,10 +95,12 @@ export function ServicesScreen({
           view={view}
           child={page.status === 'open' && page.child}
           open={view.service === service}
-          unticked={view.service === service && error === 'consentimento'}
+          wrong={
+            view.service === service && isFormError(error) ? error : undefined
+          }
           dismissing={view.service === service && notice === 'dispensado'}
         >
-          {view.service === service && error && error !== 'consentimento' && (
+          {view.service === service && error && !isFormError(error) && (
             <Alert>{COPY.errors[error](SERVICE_NAMES[service])}</Alert>
           )}
           {view.service === service &&
@@ -122,19 +128,24 @@ export function ServicesScreen({
   )
 }
 
+/** What she left wrong in the form that connects, said by its own field. */
+const FORM_ERRORS = ['consentimento', 'dados', 'senha'] as const
+type FormError = (typeof FORM_ERRORS)[number]
+const isFormError = (error: ServiceError | undefined): error is FormError =>
+  (FORM_ERRORS as readonly unknown[]).includes(error)
+
 function ServicePanel({
   view,
   child,
   open,
-  unticked,
+  wrong,
   dismissing,
   children,
 }: {
   view: ServiceView
   child: boolean
   open: boolean
-  /** She sent the form with no yes in it. */
-  unticked: boolean
+  wrong: FormError | undefined
   /** She is going through the titles that wait. */
   dismissing: boolean
   /** What her last form about it did. */
@@ -142,6 +153,10 @@ function ServicePanel({
 }) {
   const { service, way, connected, remains, waiting, undo } = view
   const name = SERVICE_NAMES[service]
+  const consent: ServiceConsent | null = isConnectable(service)
+    ? CONSENTS[service]
+    : null
+  const differs = consent?.differs
   return (
     <Panel
       id={service}
@@ -154,7 +169,7 @@ function ServicePanel({
         {children}
         {/* A child's syncs nothing: only the way out is left. */}
         {connected && !child && way !== 'file' && (
-          <Connected view={view} way={way} />
+          <Connected view={view} way={way} wrong={wrong} />
         )}
         {remains && (
           <>
@@ -173,8 +188,9 @@ function ServicePanel({
             <Consent
               service={service}
               way={way}
+              label={COPY.connect(name)}
               open={open}
-              unticked={unticked}
+              wrong={wrong}
             />
           </>
         )}
@@ -183,6 +199,9 @@ function ServicePanel({
         {connected && isConnectable(service) && (
           <div className="flex flex-col items-start gap-2">
             {undo && undo.changes > 0 && <p>{COPY.undoEnds(name)}</p>}
+            {differs && !child && (
+              <p className="text-caption text-fg-2">{differs}</p>
+            )}
             <Post
               action={disconnectPath(service)}
               label={COPY.disconnect(name)}
@@ -220,12 +239,14 @@ function Post({
 function Connected({
   view,
   way,
+  wrong,
 }: {
   view: ServiceView
   way: 'both' | 'write'
+  wrong: FormError | undefined
 }) {
-  const { service, titles, own, syncing, syncedAt, failed } = view
-  const { waitUntil, slow, endsAt, stopped, undo, sends } = view
+  const { service, titles, own, counted, syncing, syncedAt, failed } = view
+  const { waitUntil, slow, endsAt, endsSoon, stopped, undo, sends } = view
   const name = SERVICE_NAMES[service]
   // While it waits for her or undoes, there is nothing to sync.
   const still = stopped !== null || undo?.running === true
@@ -242,13 +263,28 @@ function Connected({
         {titles > 0 && <p>{COPY.brought(titles, name)}</p>}
         {sends && sends.left > 0 && <p>{COPY.sends.left(sends.left)}</p>}
         {own > 0 && <p className="text-fg-2">{COPY.own(own)}</p>}
+        {counted > 0 && (
+          <p className="text-fg-2">{COPY.counted(counted, name)}</p>
+        )}
       </div>
       {sends?.needsFile && (
         <PlainNotice>{COPY.sends.needsFile(name)}</PlainNotice>
       )}
       {stopped && <Stopped service={service} stopped={stopped} />}
-      {endsAt !== null && (
+      {endsAt !== null && !endsSoon && (
         <p className="text-fg-2">{COPY.endsAt(name, at(endsAt))}</p>
+      )}
+      {endsAt !== null && endsSoon && isConnectable(service) && (
+        <>
+          <Notice tone="alert">{COPY.endsSoon(name, at(endsAt))}</Notice>
+          <Consent
+            service={service}
+            way={way}
+            label={COPY.again(name)}
+            open={wrong !== undefined}
+            wrong={wrong}
+          />
+        </>
       )}
       {waitUntil !== null && (
         <PlainNotice>
@@ -532,26 +568,30 @@ function Asked({
 function Consent({
   service,
   way,
+  label,
   open,
-  unticked,
+  wrong,
 }: {
   service: ConnectableService
   way: 'both' | 'write'
+  label: string
   open: boolean
-  unticked: boolean
+  wrong: FormError | undefined
 }) {
   const name = SERVICE_NAMES[service]
   const box = useRef<HTMLElement>(null)
   const missing = useId()
+  const unticked = wrong === 'consentimento'
+  const password = asksPassword(service)
   useEffect(() => {
     if (unticked) box.current?.focus()
   }, [unticked])
   return (
-    <FoldRow summary={COPY.connect(name)} open={open} className="w-full">
+    <FoldRow summary={label} open={open} className="w-full">
       <form
         action={connectPath(service)}
         method="post"
-        aria-label={COPY.connect(name)}
+        aria-label={label}
         className="flex w-full flex-col items-start gap-3"
       >
         {CONSENTS[service].does.map(({ title, items }) => (
@@ -564,6 +604,7 @@ function Consent({
             </ul>
           </div>
         ))}
+        {password && <Login name={name} wrong={unticked ? undefined : wrong} />}
         <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
           <Checkbox
             ref={box}
@@ -580,12 +621,62 @@ function Consent({
             <Alert>{COPY.errors.consentimento(name)}</Alert>
           </div>
         )}
-        <FormButton type="submit">{COPY.connect(name)}</FormButton>
+        <FormButton type="submit">{label}</FormButton>
         <p className="text-caption text-fg-2">
-          {(way === 'write' ? COPY.afterWrite : COPY.after)(name)}
+          {password
+            ? COPY.password.after
+            : (way === 'write' ? COPY.afterWrite : COPY.after)(name)}
         </p>
       </form>
     </FoldRow>
+  )
+}
+
+/** Her name and password at a service that has no page to ask her. The page
+ * never holds them: the browser sends them with the form, and the answer
+ * brings neither back. */
+function Login({
+  name,
+  wrong,
+}: {
+  name: string
+  wrong: Exclude<FormError, 'consentimento'> | undefined
+}) {
+  const { password: words, errors } = COPY
+  const id = useId()
+  const first = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (wrong) first.current?.focus()
+  }, [wrong])
+  const field = {
+    required: true,
+    // It is no login of the Finder's: the browser should not keep it as one.
+    autoComplete: 'off',
+    autoCapitalize: 'none',
+    spellCheck: false,
+    maxLength: 500,
+    'aria-invalid': wrong ? true : undefined,
+    'aria-describedby': wrong ? `${id}-wrong` : `${id}-warning`,
+  } as const
+  return (
+    <div className="flex w-full max-w-prose flex-col gap-3">
+      <div id={`${id}-warning`}>
+        <PlainNotice>{words.warning(name)}</PlainNotice>
+      </div>
+      {wrong && (
+        <div id={`${id}-wrong`}>
+          <Alert>{errors[wrong](name)}</Alert>
+        </div>
+      )}
+      <div>
+        <Label htmlFor={`${id}-name`}>{words.username(name)}</Label>
+        <Input ref={first} id={`${id}-name`} name="usuario" {...field} />
+      </div>
+      <div>
+        <Label htmlFor={`${id}-secret`}>{words.secret(name)}</Label>
+        <Input id={`${id}-secret`} name="senha" type="password" {...field} />
+      </div>
+    </div>
   )
 }
 
@@ -712,12 +803,20 @@ const ENTRY = {
 export function ServiceEntry({
   service,
   connected,
+  endsAt = null,
 }: {
   service: ServiceId
   connected: boolean
+  /** When she has to connect again, if that is soon. */
+  endsAt?: number | null | undefined
 }) {
   return (
     <div className="flex flex-col gap-2.5">
+      {endsAt !== null && (
+        <Notice tone="alert">
+          {COPY.endsSoon(SERVICE_NAMES[service], at(endsAt))}
+        </Notice>
+      )}
       <p className="text-body-m text-fg-2">
         {connected ? ENTRY.connected : COPY.offer(service)}
       </p>

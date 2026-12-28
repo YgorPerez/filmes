@@ -97,12 +97,22 @@ const Limits = Schema.Struct({
   /** When the last play went by the connection she ended, where a play counts:
    * a read of the next one may not have it for an hour. */
   lastPlay: Schema.optionalKey(Schema.Finite),
+  /** When the first thing was kept of a connection that already was there
+   * (`unrecorded`). Only what the sync adds by itself waits the hour: a Sessão
+   * sends its film once, and nothing sends it later. */
+  unrecordedAt: Schema.optionalKey(Schema.Finite),
   /** What she keeps and the service has not got back yet. */
   lacking: Schema.optionalKey(Facts),
 })
 export type Limits = typeof Limits.Type
 
 export type Withheld = NonNullable<Limits['withheld']>
+
+/** For the first thing kept of a connection where a play counts: the release
+ * before sent her watches with no record of them, so one may have gone just
+ * now, and nobody knows of which title. */
+export const unrecorded = (kept: Limits | null, now: number) =>
+  kept === null ? { unrecordedAt: now } : {}
 
 /** What tells one thing from another without keeping what it says. */
 export const digest = (text: string) =>
@@ -341,7 +351,9 @@ export const weigh = Effect.fnUntraced(function* (
     (read.complete ?? []).map((title) => keyOf(service, title)),
   )
   const partial = [
-    ...(read.whole ? [] : (kept.partial ?? [])),
+    ...(read.whole
+      ? (kept.partial ?? []).filter((key) => read.withheld?.includes(key))
+      : (kept.partial ?? [])),
     ...(read.whole && read.complete ? entries.map(({ key }) => key) : []),
   ].filter((key) => !complete.has(key))
   const { partial: _partial, ...known } = rest

@@ -3,6 +3,11 @@ import { onTestFinished, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import type { ServiceId } from '@filmes/engine/service-ids'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
+import { AniListSite } from '../../packages/engine/test/sources/anilist-site.ts'
+import {
+  KitsuSite,
+  LOGIN,
+} from '../../packages/engine/test/sources/kitsu-site.ts'
 import { MalSite } from '../../packages/engine/test/sources/mal-site.ts'
 import { SimklSite } from '../../packages/engine/test/sources/simkl-site.ts'
 import { TraktSite } from '../../packages/engine/test/sources/trakt-site.ts'
@@ -70,6 +75,12 @@ export async function appOver(
   const site = new SimklSite()
   let revoking: (() => Promise<void>) | undefined
   const trakt = new TraktSite()
+  // AniList: `answer` is what it gives for a code; null, its token alone.
+  const aniList = Object.assign(new AniListSite(), {
+    asks: [] as { headers: Headers; body: Record<string, string> }[],
+    answer: null as object | null,
+  })
+  const kitsu = new KitsuSite()
   // MyAnimeList: `answers` are what its token address says next, before the
   // usual tokens.
   const mal = Object.assign(new MalSite(), {
@@ -86,6 +97,16 @@ export async function appOver(
       })
     if (url === 'https://api.trakt.tv/oauth/revoke') return Response.json({})
     if (url.startsWith('https://api.trakt.tv/')) return trakt.fetch(url, init)
+    if (url === 'https://anilist.co/api/v2/oauth/token') {
+      aniList.asks.push({
+        headers: new Headers(init?.headers),
+        body: JSON.parse(init?.body as string) as Record<string, string>,
+      })
+      return Response.json(aniList.answer ?? { access_token: aniList.token })
+    }
+    if (url.startsWith('https://graphql.anilist.co'))
+      return aniList.fetch(url, init)
+    if (url.startsWith('https://kitsu.app/')) return kitsu.fetch(url, init)
     if (url === 'https://myanimelist.net/v1/oauth2/token') {
       mal.asks.push(
         Object.fromEntries(new URLSearchParams(init?.body as string)),
@@ -121,6 +142,8 @@ export async function appOver(
 
   const scoped = <A>(run: (request: Request) => Promise<A>, request: Request) =>
     withRequestScope(() => run(request))
+  /** All the browser gets of each answer: the status, the headers and the body. */
+  const answers: string[] = []
   const send = async (
     path: string,
     { origin = ORIGIN, ...init }: RequestInit & { origin?: string } = {},
@@ -132,6 +155,14 @@ export async function appOver(
         headers: { Cookie: cookie, Origin: origin },
       }),
     )
+    if (answer)
+      answers.push(
+        JSON.stringify([
+          answer.status,
+          [...answer.headers],
+          await answer.clone().text(),
+        ]),
+      )
     return answer?.headers.get('Location') ?? answer?.status ?? null
   }
   const post = (path: string, body: Record<string, string> = {}) =>
@@ -144,6 +175,10 @@ export async function appOver(
   return {
     site,
     trakt,
+    kitsu,
+    answers,
+    connectKitsu: (senha: string, usuario = LOGIN) =>
+      post('/kitsu/conectar', { consentir: 'sim', usuario, senha }),
     connectTrakt: async () => {
       const consent = await post('/trakt/conectar', { consentir: 'sim' })
       const { searchParams } = new URL(String(consent))
@@ -152,6 +187,18 @@ export async function appOver(
         state: searchParams.get('state')!,
       })
       return send(`/trakt/retorno?${query}`)
+    },
+    aniList,
+    connectAniList: async () => {
+      const consent = new URL(
+        String(await post('/anilist/conectar', { consentir: 'sim' })),
+      )
+      const query = new URLSearchParams({
+        code: 'anilist-code',
+        state: consent.searchParams.get('state')!,
+      })
+      const back = `/anilist/retorno?${query}`
+      return { consent, back, landed: await send(back) }
     },
     mal,
     connectMal: async () => {

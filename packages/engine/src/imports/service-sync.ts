@@ -43,6 +43,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   agreements,
+  isHeld,
   forgetAgreement,
   isOurs,
   dropHeld,
@@ -68,6 +69,7 @@ import {
   giveBack,
   limitsOf,
   readLimits,
+  unrecorded,
   weigh,
   writeLimits,
 } from './service-limits.ts'
@@ -91,8 +93,15 @@ import {
 } from './service-list.ts'
 import { matchEntries, type Match } from './service-match.ts'
 import { mappedOf } from './service-snapshot.ts'
-import { lastWatched, numbered, sameWatch } from './service-titles.ts'
-import { dropUndo, readUndo, undoIsDue, undoOf } from './service-undo.ts'
+import { keyOf, lastWatched, numbered, sameWatch } from './service-titles.ts'
+import {
+  dropUndo,
+  knownThere,
+  readRecord,
+  settleStep,
+  undoIsDue,
+  undoOf,
+} from './service-undo.ts'
 import { reloadPersonTrakt, requireImportTables } from './trakt.ts'
 
 // Bringing what a Pessoa has on a connected service [service sync] (#4197, spec #4191), and taking it out when she disconnects.
@@ -488,7 +497,7 @@ const waitingOf = (
       title,
       entry: {
         ...(match.placed !== null
-          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt')
+          ? without(entry, 'rating', 'ratedAt', 'state', 'stateAt', 'dates')
           : match.named
             ? entry
             : without(entry, 'name', 'slug')),
@@ -785,7 +794,12 @@ export const readAndBring = Effect.fnUntraced(function* (
   const saved = yield* readLimits(slug, id)
   // What was held back from the last one says nothing of this one.
   const kept = saved && fresh ? without(saved, 'withheld') : saved
-  const read = yield* service.read(slug, previous.cursor, lease)
+  const read = yield* service.read(
+    slug,
+    previous.cursor,
+    lease,
+    yield* knownThere(slug, service),
+  )
   if (read === null || read === ACCESS_REVOKED) return read
   const who = fresh ? yield* accountOf(service, slug, lease) : null
   if (who === ACCESS_REVOKED) return who
@@ -794,6 +808,9 @@ export const readAndBring = Effect.fnUntraced(function* (
   const other =
     who !== null && kept?.account !== undefined && kept.account !== who
   const stayed = kept?.left || other
+  // Reconnected in the middle of an undo.
+  if (same && !(yield* settleStep(slug, { service, lease, previous })))
+    return null
   // Her whole account is tens of thousands of things: between the steps the
   // rest of the server gets its turn.
   yield* Effect.yieldNow
@@ -817,6 +834,10 @@ export const readAndBring = Effect.fnUntraced(function* (
       ...(who !== null && { account: who }),
       // She may come back to that one within its hour.
       ...(kept?.lastPlay !== undefined && { lastPlay: kept.lastPlay }),
+      ...(kept?.unrecordedAt !== undefined && {
+        unrecordedAt: kept.unrecordedAt,
+      }),
+      ...(service.plays && unrecorded(saved, triedAt)),
     },
     sent,
   )
@@ -864,8 +885,25 @@ export const readAndBring = Effect.fnUntraced(function* (
       reason: 'mapping changed',
       transient: false,
     })
+  // One placed before that turns out to be adult is told no more, and that is
+  // no removal of hers: what was known of it stays.
+  const hidden = new Set(
+    asked.flatMap(({ key }, i) =>
+      matches[i]!.kind === 'adult' && placed.has(key) ? [key] : [],
+    ),
+  )
+  const withheld = hidden.size
+    ? placedRead.changes.flatMap(({ title }, i) =>
+        hidden.has(keyOf(service, title) ?? '')
+          ? [title, read.changes[i]!.title].flatMap(({ ids }) =>
+              Object.entries(ids).map(([base, id]) => `${base}:${id}`),
+            )
+          : [],
+      )
+    : []
   const placing = asked.flatMap((entry, i): Placing[] => {
     const match = matches[i]!
+    if (hidden.has(entry.key)) return []
     // Still with no place, and nothing new of it.
     const same =
       match.kind === 'kept' &&
@@ -941,7 +979,7 @@ export const readAndBring = Effect.fnUntraced(function* (
         )
       : null
   const done = yield* saveWith(slug, { service, lease }, record, data)
-  return done && { brought: done.value ?? nothingNew, placed }
+  return done && { brought: done.value ?? nothingNew, placed, withheld }
 })
 
 const childNow = (person: Person) =>
@@ -1012,9 +1050,11 @@ export const syncService = Effect.fnUntraced(function* (
           if (input.incrementalOnly && !before.cursor)
             return { status: 'recent' }
           // Its own removals there are no edits of hers (`service-undo.ts`).
+          const undo = yield* readRecord(slug, service.id)
+          const isOver = undo !== null && now >= undo.until
           if (
             before.syncedAt !== null &&
-            undoIsDue(yield* readUndo(slug, service.id), now)
+            ((!isOver && undoIsDue(undo, now)) || undo?.step !== undefined)
           )
             return { status: 'undoing' }
           const failed = (failure: string, waitUntil: number | null = null) => {
@@ -1173,6 +1213,9 @@ export interface ServiceSummary {
     readonly titles: number
     readonly of: number
   } | null
+  /** Episódios she took out here that the service still counts, since it can
+   * only take out the last ones. */
+  readonly counted: number
   /** What the Finder wrote there and she may still take back
    * (`undoServiceSends`). */
   readonly undo: {
@@ -1204,6 +1247,19 @@ export const serviceSummary = Effect.fnUntraced(function* (input: {
     stopped: stop
       ? { id: stop.id, at: stop.at, titles: stop.titles, of: stop.of }
       : null,
+    counted: service?.counts
+      ? [...(yield* agreements(person.slug)).values()].filter(
+          (row) =>
+            row.kind === 'episode' &&
+            row.field === 'watched' &&
+            row.value === null &&
+            row.observed[service.id] === 'watched' &&
+            // One that waits to be sent may still leave.
+            row.counted?.[service.id] &&
+            // An undo put it back there, as she asked.
+            !isHeld(row, service.id),
+        ).length
+      : 0,
     undo: yield* undoOf(person.slug, input.service),
     sends: service?.entries ? yield* sendsOf(person.slug) : null,
     child: yield* childNow(person),
@@ -1309,10 +1365,13 @@ export const forgetService = Effect.fnUntraced(function* (input: {
         if (service === 'trakt') {
           const since = yield* Clock.currentTimeMillis
           const lastPlay = yield* forgetPlays(person.slug, service)
+          const kept = yield* readLimits(person.slug, service)
+          const { unrecordedAt } = { ...kept, ...unrecorded(kept, since) }
           yield* writeLimits(person.slug, service, {
             since,
             left: true,
             ...(lastPlay !== null && { lastPlay }),
+            ...(unrecordedAt !== undefined && { unrecordedAt }),
           })
           return { titles: 0 }
         }
@@ -1336,15 +1395,30 @@ export const forgetService = Effect.fnUntraced(function* (input: {
             bringEntries(db, person, service, 'account', [], gone, { agreed }),
           )
           // A state that leaves with the service is no removal of hers: it
-          // stays wherever else it is.
+          // stays wherever else it is. One that a file still says goes to no
+          // account where she undid it.
           const left = new Set(
             (yield* readShowStates(person.slug)).map(({ show }) => show),
           )
           const ledger = yield* agreements(person.slug)
-          const lost = marks.filter(({ show }) => !left.has(show))
-          for (const { show } of lost)
-            ledger.delete('state ' + db.releases().shown(show))
-          if (lost.length > 0) yield* keep(person.slug, ledger)
+          for (const { show } of marks) {
+            const place = 'state ' + db.releases().shown(show)
+            const row = agreed.get(place)
+            if (!left.has(show)) ledger.delete(place)
+            else if (!ledger.has(place) && row?.held) {
+              const { observed, dates = {}, held, sent, awaiting } = row
+              ledger.set(place, {
+                ...row,
+                ...(sent && { sent: without(sent, service) }),
+                ...(awaiting && { awaiting: without(awaiting, service) }),
+                origin: 'finder',
+                observed: without(observed, service),
+                dates: without(dates, service),
+                held: without(held, service),
+              })
+            }
+          }
+          if (marks.length > 0) yield* keep(person.slug, ledger)
         }
         return { titles: gone.size }
       }),

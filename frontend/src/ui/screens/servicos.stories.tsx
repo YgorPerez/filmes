@@ -50,6 +50,7 @@ const NONE: Omit<ServiceView, 'service'> = {
   remains: false,
   titles: 0,
   own: 0,
+  counted: 0,
   waiting: [],
   syncing: false,
   syncedAt: null,
@@ -57,6 +58,7 @@ const NONE: Omit<ServiceView, 'service'> = {
   waitUntil: null,
   slow: false,
   endsAt: null,
+  endsSoon: false,
   stopped: null,
   undo: null,
 }
@@ -81,6 +83,7 @@ const SIMKL: ServiceView = {
   waiting: WAITING,
   undo: UNDO,
 }
+const KITSU: ServiceView = { ...NONE, service: 'kitsu' }
 const FILE: ServiceView = { ...NONE, service: 'myanimelist', way: 'file' }
 
 const open = (services: readonly ServiceView[], child = false) => ({
@@ -125,6 +128,64 @@ export const ConsentSimkl: Story = {
   args: {
     page: open([{ ...NONE, service: 'simkl' }]),
     service: 'simkl',
+  },
+}
+
+/** The same, for AniList: only anime, and what it never touches there. */
+export const ConsentAniList: Story = {
+  args: {
+    page: open([{ ...NONE, service: 'anilist' }]),
+    service: 'anilist',
+  },
+}
+
+const ANILIST: ServiceView = {
+  ...ON,
+  service: 'anilist',
+  titles: 214,
+  endsAt: Date.UTC(2027, 10, 20, 21, 30),
+}
+
+/** AniList does not renew its access: she reads until when it goes. */
+export const AniList: Story = {
+  args: { page: open([{ ...ANILIST, undo: UNDO }]) },
+}
+
+/** Its last 30 days: she connects again over the one that still works. */
+export const AniListEndsSoon: Story = {
+  args: { page: open([{ ...ANILIST, endsSoon: true }]) },
+}
+
+/** Kitsu, which has no page to ask her: where her password goes, before she
+ * types it. */
+export const ConsentKitsu: Story = {
+  args: { page: open([KITSU]), service: 'kitsu' },
+}
+
+/** Kitsu did not take what she typed, and the fields come back empty. */
+export const WrongPassword: Story = {
+  args: { page: open([KITSU]), service: 'kitsu', error: 'senha' },
+}
+
+/** Kitsu is down, which says nothing of her password. */
+export const LoginDown: Story = {
+  args: { page: open([KITSU]), service: 'kitsu', error: 'indisponivel' },
+}
+
+/** Kitsu only counts episodes, and an undo left there what she changed. */
+export const Counted: Story = {
+  args: {
+    page: open([
+      {
+        ...KITSU,
+        connected: true,
+        titles: 41,
+        syncedAt: ON.syncedAt,
+        counted: 2,
+        undo: { ...UNDO, changes: 0, stayed: 3 },
+      },
+    ]),
+    service: 'kitsu',
   },
 }
 

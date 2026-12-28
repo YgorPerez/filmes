@@ -3,7 +3,8 @@
 // what the Finder sent. `E2E_SCREENSHOTS=<folder>` saves each screen there.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { markEpisodes } from '@filmes/engine'
+import { DataStore, ENGINE_AUTHOR, markEpisodes } from '@filmes/engine'
+import { Effect } from 'effect'
 import type { TraktPlay } from '../../packages/engine/test/sources/trakt-site.ts'
 import { serverOf } from './servers'
 import {
@@ -48,6 +49,21 @@ test('she connects Trakt, answers a deletion that stopped, and undoes what went'
       }),
     ),
   )
+  // One the Finder has no record of yet gets no play in the first hour.
+  await engineRun((engine) =>
+    engine.run(
+      Effect.flatMap(DataStore, (store) =>
+        store.transaction(
+          { author: ENGINE_AUTHOR, message: 'an older connection' },
+          () =>
+            store.write(
+              'connected-services/bruno/trakt-limits.json',
+              '{"since":0}\n',
+            ),
+        ),
+      ),
+    ),
+  )
   // Trakt asks her and says yes: the browser never leaves for it.
   await page.route('**/trakt/conectar', async (route) => {
     const sent = await route.fetch({ maxRedirects: 0 })
@@ -70,10 +86,12 @@ test('she connects Trakt, answers a deletion that stopped, and undoes what went'
   const trakt = page.getByRole('region', { name: 'Trakt' })
   await expect(trakt.getByText('O Finder envia ao seu Trakt')).toBeVisible()
   await expect(trakt.getByText('O Finder guarda no servidor')).toBeVisible()
-  // Without Simkl's keys only MyAnimeList's file is beside it.
+  // Without Simkl's keys, MyAnimeList's file and Kitsu, which has none, are
+  // beside it.
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'Trakt',
     'MyAnimeList',
+    'Kitsu',
   ])
   await reactHydrated(trakt.getByRole('checkbox'))
   await snap(page, info, 'servicos-antes')

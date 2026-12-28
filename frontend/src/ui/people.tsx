@@ -2936,7 +2936,11 @@ export type PersonImportsView = PersonImports & {
   own: boolean
   traktLink?: Omit<TraktLinkView, 'user'>
   /** Her Simkl (#4197), when she may connect it. */
-  services?: readonly { service: ServiceId; connected: boolean }[]
+  services?: readonly {
+    service: ServiceId
+    connected: boolean
+    endsAt?: number | null
+  }[]
   /** Her Listas, on her own page: each one's Letterboxd CSV, on Levar
    * daqui (#1301, #1421). */
   lists?: readonly ExportList[]
@@ -3244,9 +3248,13 @@ function Sources({
             inFold
           />
         </FoldRow>
-        {page.services?.map(({ service, connected }) => (
+        {page.services?.map(({ service, connected, endsAt }) => (
           <FoldRow key={service} name="fonte" summary={SERVICE_NAMES[service]}>
-            <ServiceEntry service={service} connected={connected} />
+            <ServiceEntry
+              service={service}
+              connected={connected}
+              endsAt={endsAt}
+            />
           </FoldRow>
         ))}
         <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>

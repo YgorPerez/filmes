@@ -149,9 +149,40 @@ export type ServiceState =
  * title leaves with this change. It stays in the others, which may be hers. */
 type Leaves = readonly ServiceState[]
 
+/** The dates of an entry, on a service that `counts`: one for all that was
+ * watched last, and not one for each episode. */
+export interface EntryDates {
+  readonly started: string | null
+  readonly progressed: string | null
+  readonly finished: string | null
+}
+
+/** An entry as the Finder last read it, on a service that `counts`. */
+export interface AgreedEntry {
+  /** Its last episode seen; of a film, 1. */
+  readonly seen: number
+  readonly rating: number | null
+  readonly exact?: number | undefined
+  readonly state: ServiceState | null
+}
+
+/** What a write to a service that `counts` goes by, besides its change. */
+interface WriteBasis {
+  /** The entry as the Finder knows it, null for none. What is otherwise there
+   * by now she moved, and the write leaves it. Absent: nobody looked, and
+   * nothing is lowered. */
+  readonly agreed?: AgreedEntry | null
+  /** To or from the service: the dates of the entry. In an undo, the ones to
+   * put back, only those that the Finder moved. */
+  readonly dates?: Partial<EntryDates>
+  /** The day that the Finder itself gave there to a watch that leaves. */
+  readonly wrote?: string
+}
+
 /** One change of her list, to or from a service. `at` is when it happened, a
  * day or an instant in ISO 8601; null when nobody knows. */
-export type ServiceChange =
+export type ServiceChange = WriteBasis & Change
+type Change =
   | {
       readonly change: 'watched'
       readonly title: ServiceTitle
@@ -166,6 +197,9 @@ export type ServiceChange =
        * are the same ten steps): the service turns it from and to its own
        * scale. */
       readonly rating: number
+      /** The service's own score, when it is finer than `rating` tells: an
+       * undo puts that one back. */
+      readonly exact?: number
       readonly at: string | null
     }
   | {
@@ -189,7 +223,7 @@ export type ServiceChange =
 /** What a read brought. */
 export interface ServiceRead {
   readonly changes: readonly ServiceChange[]
-  /** The next read's cursor. */
+  /** The next read's cursor; null for it to be whole again. */
   readonly cursor: string | null
   /** The changes are her whole list there, all of it answered: what the last
    * one had and this one has not is a deletion. False when they are only what
@@ -201,12 +235,32 @@ export interface ServiceRead {
   /** Every title she has there now, by its own number, when the service can
    * only say that of what left: the ones not here are gone. */
   readonly listed?: readonly string[]
+  /** The titles she has there that this read does not tell, for being adult or
+   * impossible to read: each by the first of the service's own `numbers`, as
+   * `kitsu:66`, and with nothing else of it. They are not told, which is not
+   * the same as gone: what was known of them stays, nothing goes there, and an
+   * undo leaves them. A service that keeps some back refuses their writes too,
+   * since a later read of changes alone may not name them again. */
+  readonly withheld?: readonly string[]
+  /** What a Nota of the Finder's reads back as there, when her scale has fewer
+   * steps than ten. Both are the same Nota. Absent: itself. */
+  readonly kept?: (rating: number) => number
 }
 
 /** What a write left out: the title is not one the service knows, or it has no
  * place for the change. The rest was written. */
 export interface ServiceWritten {
   readonly leftOut: readonly ServiceChange[]
+  /** What else stayed there, in an undo, of changes that were made: a date the
+   * service does not empty. */
+  readonly stayed?: number
+  /** The Notas of an undo: what each title whose score it wrote has now, by the
+   * service's own number, null for none. The agreement takes them as they are,
+   * or the next read would take one for an edit of hers. */
+  readonly notas?: ReadonlyMap<string, number | null>
+  /** She has one of them there that no read told of, as one that was adult by
+   * then: the next read has to be of her whole list. */
+  readonly untold?: true
 }
 
 /** `null` without her consent, `ACCESS_REVOKED` when the service refused it. */
@@ -216,7 +270,8 @@ type OnHerAccount<A> = Effect.Effect<
   Environment | Run | Transport
 >
 
-/** What a write can meet besides: it keeps a record as it goes. */
+/** What a read or a write can meet besides: it goes by what the engine keeps
+ * of her account, and a write keeps a record as it goes. */
 type OnHerRecord<A> = Effect.Effect<
   A | null | typeof ACCESS_REVOKED,
   SourceFailure | EngineError | GitError | SqliteError,
@@ -264,7 +319,7 @@ export interface LiveService {
   /** The numbers it takes and gives. */
   readonly numbers: readonly NumberBase[]
   /** Its own scores: from `step` to `max`. One finer than ten steps loses
-   * detail in `rating`, so its own score comes back changed. */
+   * detail in `rating`, and says it in `exact`. */
   readonly scale: { readonly max: number; readonly step: number }
   readonly connection: ServiceConnection
   /** Accepts each episode by its own IMDb number. */
@@ -273,6 +328,16 @@ export interface LiveService {
    * and go together, and some writes move the state by themselves. What a write
    * may be for it is in `imports/service-entry.ts`. */
   readonly oneEntry?: true
+  /** It dates a Nota with the last change of its entry, whatever that was: the
+   * same Nota with a new date is no edit of hers, and one the Finder sent has
+   * the time it got there. */
+  readonly entryDates?: true
+  /** It keeps how many episodes of an entry she has seen, and not which: only
+   * the last ones can be taken out. */
+  readonly counts?: true
+  /** By a setting of hers, a title that turns adult leaves her list there as
+   * if she had taken it out. */
+  readonly hides?: true
   /** It counts every viewing: a watch sent twice is there twice, and only an
    * `unwatched` with its `plays` spares the others. What goes there is in
    * `imports/service-plays.ts`. */
@@ -299,7 +364,11 @@ export interface LiveService {
         person: string,
         cursor: string | null,
         lease?: string,
-      ) => OnHerAccount<ServiceRead>)
+        /** Where the service `hides`: the numbers of what the Finder knows
+         * there. One that a whole read finds missing is in `withheld`, unless
+         * the service shows its title and she just does not have it. */
+        known?: readonly string[],
+      ) => OnHerRecord<ServiceRead>)
     | null
   /** On a service with no `read` whose entries hold a count: what goes there is
    * decided entry by entry, and `write` is not used. */
@@ -320,6 +389,31 @@ export interface LiveService {
     lease?: string,
     notes?: NotePlays,
   ) => OnHerRecord<ServiceWritten>
+  /** The undo's write, for an account that keeps more than the agreement
+   * says: a count, or a finer score. It puts back what it had, only while it
+   * has just what the Finder put there, and leaves out the rest. Absent: the
+   * undo goes by `write`. */
+  readonly takeBack?: (
+    person: string,
+    changes: readonly ServiceChange[],
+    lease?: string,
+  ) => OnHerRecord<ServiceWritten>
+  /** Of a `takeBack` whose answer never got to the agreement, what it did all
+   * the same, by the service's own number: of the ones not here, nothing. */
+  readonly tookBack?: (
+    person: string,
+    numbers: readonly string[],
+    lease?: string,
+  ) => OnHerRecord<ReadonlyMap<string, TookBack>>
+}
+
+/** What an undo did to one title there. */
+export interface TookBack {
+  /** The changes it left out, by their order among the ones of the title. */
+  readonly left: readonly number[]
+  readonly stayed: number
+  /** As in `ServiceWritten.notas`; absent when it wrote no score. */
+  readonly nota?: number | null
 }
 
 /** The services that are on in this process, in the order they are sent to. */
