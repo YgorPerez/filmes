@@ -1057,12 +1057,9 @@ test.each([
           return finish.promise
         }).pipe(
           Effect.andThen(() => trakt.write(...args)),
-          Effect.flatMap((done) =>
-            answered
-              ? Effect.succeed(done)
-              : Effect.fail(
-                  new SourceFailure({ reason: 'timeout', transient: true }),
-                ),
+          Effect.filterOrFail(
+            () => answered,
+            () => new SourceFailure({ reason: 'timeout', transient: true }),
           ),
         )
       },
