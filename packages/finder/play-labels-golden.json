@@ -146,6 +146,22 @@
     },
     {
       "change": {
+        "kind": "slow-quality",
+        "from": 1080,
+        "to": 720
+      },
+      "notice": "A fonte de 1080p estava lenta. Tocando em 720p."
+    },
+    {
+      "change": {
+        "kind": "slow-quality",
+        "from": 2160,
+        "to": 1080
+      },
+      "notice": "A fonte de 4K estava lenta. Tocando em 1080p."
+    },
+    {
+      "change": {
         "kind": "audio",
         "label": "Alemão · comentário"
       },

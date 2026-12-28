@@ -99,12 +99,28 @@ class SlowFileTest {
         }
     }
 
+    @Test fun anotherFileIsOfTheSameQualityOrTheNextOneDownAndInHerLanguage() {
+        for (case in golden.objects("places")) {
+            val name = case.getString("name")
+            val files = case.objects("files")
+            val height = if (case.isNull("playing")) null else case.getInt("playing")
+            val voice = if (case.isNull("voice")) null else case.getString("voice")
+            fun of(quality: Int?) = ofQuality(files, quality, voice).map { it.getInt("next") }
+            fun numbers(key: String) = case.getJSONArray(key).let { list -> List(list.length()) { list.getInt(it) } }
+            val down = nextDown(files, height, voice)
+            assertEquals(name, numbers("same"), of(height))
+            assertEquals(name, if (case.isNull("down")) null else case.getInt("down"), down)
+            assertEquals(name, numbers("lower"), of(down))
+        }
+    }
+
     @Test fun theNumbersAreTheSites() {
         assertEquals(golden.getLong("windowMs"), SLOW_WINDOW_MS)
         assertEquals(golden.getLong("readyMs"), OTHER_READY_MS)
         assertEquals(golden.getLong("enoughMs"), CANDIDATE_HELD_MS)
         assertEquals("Counted with the changes for many short stops", golden.getInt("changes"), Stops.MOVES)
         assertEquals(golden.getInt("files"), SLOW_FILES_TRIED)
+        assertEquals(golden.getLong("limitMs"), SLOW_LIMIT_MS)
         val first = golden.getJSONObject("first")
         assertEquals(first.getLong("littleMs"), FILM_LITTLE_MS)
         assertEquals(first.getLong("windowMs"), FILM_FIRST_WINDOW_MS)

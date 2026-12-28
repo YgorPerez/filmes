@@ -978,8 +978,14 @@ class PickOverTheFilmTest {
         assertEquals(asked, viewing.asked.size)
         starved { repeat(20) { idle(1_000) } }
         assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
-        assertEquals(asked + 1, viewing.asked.size)
-        assertTrue(best.id in viewing.asked.last().getJSONArray("failedFiles").toString())
+        // The next quality down was on its way since the film got slow (#5000).
+        assertEquals(asked, viewing.asked.size)
+        val (next, answer) = viewing.beside.last { it.first.has("expectedFile") }
+        assertEquals(better.id, next.getString("expectedFile"))
+        answer(source(better))
+        idle()
+        ready()
+        assertEquals(better.url, viewing.player().url)
     }
 
     @Test fun aFilmOnItsWayBackAsTheMinuteEndsStillComes() {

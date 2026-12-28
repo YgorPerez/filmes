@@ -5,6 +5,7 @@
   "enoughMs": 4000,
   "changes": 2,
   "files": 3,
+  "limitMs": 60000,
   "first": { "littleMs": 5000, "windowMs": 3000, "share": 0.75 },
   "slow": [
     {
@@ -188,6 +189,72 @@
       "steps": [{ "forMs": 9000, "rate": 0.4 }],
       "waitsFromMs": 3500,
       "goesOnFromMs": 6500
+    }
+  ],
+  "aboutPlaces": "Which files may take the place of a slow one of the quality playing (#5000), by their numbers. The files are those that play here, in the server's order; one of unknown quality has no resolution. voice is the language she hears or, with nobody knowing it, the one she asked for: with neither the film stays. First, up to files of the same quality, for at most limitMs; then the next quality down that has a file in her language, with as many files and as much time, once. With down null the film stays on its file. The change counts in changes. The play then stays at down: no change of its own goes above it, unless nothing else plays. She may still pick the higher quality: files not found slow come first, then the slow ones, in her pick alone.",
+  "places": [
+    {
+      "name": "the same quality first, in her language, then the next one down",
+      "playing": 1080,
+      "voice": "pt-BR",
+      "files": [
+        { "next": 2, "resolution": 1080, "audio": ["en"] },
+        { "next": 3, "resolution": 1080, "audio": ["pt"] },
+        { "next": 4, "resolution": 2160, "audio": ["pt"] },
+        { "next": 5, "resolution": 480, "audio": ["pt"] },
+        { "next": 6, "resolution": 720, "audio": ["en"] },
+        { "next": 7, "resolution": 720, "audio": ["en", "pt"] }
+      ],
+      "same": [3],
+      "down": 720,
+      "lower": [7]
+    },
+    {
+      "name": "a quality below with nothing in her language is passed over",
+      "playing": 1080,
+      "voice": "pt-BR",
+      "files": [
+        { "next": 2, "resolution": 720, "audio": ["en"] },
+        { "next": 3, "resolution": 480, "audio": ["pt"] }
+      ],
+      "same": [],
+      "down": 480,
+      "lower": [3]
+    },
+    {
+      "name": "only in another language, higher or of unknown quality",
+      "playing": 1080,
+      "voice": "pt-BR",
+      "files": [
+        { "next": 2, "resolution": 1080, "audio": ["en"] },
+        { "next": 3, "resolution": 720, "audio": [] },
+        { "next": 4, "resolution": 2160, "audio": ["pt"] },
+        { "next": 5, "audio": ["pt"] }
+      ],
+      "same": [],
+      "down": null,
+      "lower": []
+    },
+    {
+      "name": "nobody knows her language",
+      "playing": 1080,
+      "voice": null,
+      "files": [
+        { "next": 2, "resolution": 1080, "audio": ["en"] },
+        { "next": 3, "resolution": 720, "audio": ["en"] }
+      ],
+      "same": [],
+      "down": null,
+      "lower": []
+    },
+    {
+      "name": "nobody knows the quality in play",
+      "playing": null,
+      "voice": "pt-BR",
+      "files": [{ "next": 2, "resolution": 720, "audio": ["pt"] }],
+      "same": [],
+      "down": null,
+      "lower": []
     }
   ]
 }

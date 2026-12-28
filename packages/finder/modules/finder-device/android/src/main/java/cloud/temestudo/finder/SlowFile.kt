@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.os.SystemClock
 import androidx.media3.common.Player
+import org.json.JSONObject
 
 // A file that arrives slower than it plays gives way to another before the film stops (#4999, spec #4998). The numbers
 // and the cases are the site's too: packages/finder/slow-file-golden.json, read by SlowFileTest.
@@ -12,14 +13,26 @@ internal const val SLOW_WINDOW_MS = 8_000L
 internal const val OTHER_READY_MS = 20_000L
 /** What the other file holds before it takes over. */
 internal const val CANDIDATE_HELD_MS = 4_000L
-/** How many files are tried in the place of one: after them the network is slow, not the file. */
+/** How many files of a quality are tried in the place of one, and for how long: then the next quality down has the same,
+ * once (#5000), and after it the network is slow, not the file. */
 internal const val SLOW_FILES_TRIED = 3
+internal const val SLOW_LIMIT_MS = 60_000L
 /** With less than this held, the film's own reading comes before the other file's: another is looked for in time to
  * leave it this much. */
 internal const val FILM_LITTLE_MS = 5_000L
 internal const val FILM_FIRST_WINDOW_MS = 3_000L
 /** Of the pace it had alone: with less, the other file takes the network from it. */
 internal const val FILM_FIRST_SHARE = .75
+
+private fun speaks(file: JSONObject, voice: String?) = voice != null && speaksLanguage(file.optJSONArray("audio"), voice)
+
+/** Those of [files] with the [height] of the slow one, in the language she hears: none when nobody knows one of the two. */
+internal fun ofQuality(files: List<JSONObject>, height: Int?, voice: String?) =
+    files.filter { height != null && it.optInt("resolution") == height && speaks(it, voice) }
+
+/** The next quality down from [height] that [files] have in her language; one of unknown quality is none. */
+internal fun nextDown(files: List<JSONObject>, height: Int?, voice: String?): Int? =
+    files.filter { speaks(it, voice) }.map { it.optInt("resolution") }.filter { height != null && it in 1 until height }.maxOrNull()
 
 /** How fast a film arrives, by where what is held of it ends: seconds of film a second. */
 private class FilmPace(private val windowMs: Long) {
