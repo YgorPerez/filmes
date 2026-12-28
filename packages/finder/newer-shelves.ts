@@ -3,9 +3,10 @@
 // comes to it. The phone takes them in place (`reread`, use-screen.ts).
 import { actionFailed } from './app-failure-report.ts'
 import type { Screen, ShelfScreen } from './app-screens.ts'
-import type { Film, PhonePlayback, Profile, ShelfData } from './client.ts'
+import type { PhonePlayback, Profile, ShelfData } from './client.ts'
 import { isOnline } from './connection.ts'
 import { pageKey, type PageEvent } from './page-cache.ts'
+import type { Film } from './screens'
 
 /** The client's reads (`finderClient`). */
 type Reads = {
@@ -71,7 +72,13 @@ export function withStop(
   const point = unfinished.find(({ id }) => id === film)
   if (!point)
     return page?.id === film && !episodeId
-      ? { ...shelf, unfinished: [{ ...page, position }, ...unfinished] }
+      ? {
+          ...shelf,
+          unfinished: [
+            { ...page, episode: undefined, position },
+            ...unfinished,
+          ],
+        }
       : shelf
   // Only the server knows the name of another episode, and which one is next.
   if (

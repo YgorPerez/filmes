@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import type { Screen, ShelfScreen } from './app-screens.ts'
 import {
   finderClient,
-  type Film,
   type PhonePlayback,
   type Profile,
   type ShelfData,
@@ -16,6 +15,7 @@ import {
   type PageEvent,
   type SavedPage,
 } from './page-cache.ts'
+import type { Film } from './screens'
 
 const PREFERENCES: Profile['playbackProfile'] = {
   preferredAudioLanguage: 'pt-BR',
