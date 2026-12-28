@@ -1,11 +1,15 @@
 // The tabs, their pages and the menus on the web (#4431): what a press asks
 // for is what comes, and the timings, which opt in with E2E_TRANSITION_LAUNCHES.
 
-import { appendFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Page } from '@playwright/test'
-import { readTrace } from '../scripts/command-timing'
+import type {
+  Browser,
+  BrowserContextOptions,
+  Locator,
+  Page,
+} from '@playwright/test'
+import { longestGap } from '../scripts/command-timing'
 import {
   transitionAnswer,
   type Sample,
@@ -13,16 +17,22 @@ import {
 } from '../scripts/transition-timing'
 import {
   CATEGORIES,
-  contextOptions,
   placeOf,
   pressAt,
   pressKey,
-  readiness,
   slowDown,
   type Box,
   type Input,
 } from './command-launch'
-import { compressedSite } from './compressed-site'
+import {
+  arrive,
+  endTrace,
+  inputsOf,
+  launchContext,
+  timedSite,
+  waitUntil,
+  writeLines,
+} from './timing-launch'
 import { addTransitionProbe, forget, goBack, seen } from './transition-probe'
 import { expect, loginAsBruno, reactHydrated, tab, test } from './support'
 
@@ -304,198 +314,199 @@ const steps = (samples: readonly Sample[]) => {
   return all.filter(({ says }, i) => says !== all[i - 1]?.says)
 }
 
+/** What the launches share. */
+interface Stage {
+  readonly browser: Browser
+  readonly origin: string
+  readonly context: BrowserContextOptions
+  readonly project: string
+}
+
+/** Início on the profile's network and processor. */
+async function openTabs({ browser, origin, ...stage }: Stage, by: Input) {
+  const context = await browser.newContext(stage.context)
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  const phone = stage.project === 'mobile'
+  await slowDown(cdp, phone)
+  await addTransitionProbe(page)
+  await arrive(page, origin)
+  await sleep(REST_MS)
+  if (traced) await browser.startTracing(page, { categories: CATEGORIES })
+  const places = {} as Record<Tab, Box>
+  for (const [id, name] of Object.entries(TABS))
+    places[id as Tab] = await placeOf(tab(page, name))
+  return {
+    page,
+    cdp,
+    by,
+    phone,
+    places,
+    about: {
+      project: stage.project,
+      build: process.env.E2E_TRANSITION_BUILD,
+      traced,
+      still,
+      by,
+    },
+    lines: [] as object[],
+  }
+}
+type Visit = Awaited<ReturnType<typeof openTabs>>
+
+/** What came so far of the last command. */
+async function outcome(page: Page, wanted: Wanted) {
+  const all = await seen(page)
+  const at = all.heard.findLast(({ type }) => type !== 'click')?.at
+  return {
+    ...all,
+    at,
+    answer: at ? transitionAnswer(all.samples, at, wanted) : undefined,
+  }
+}
+
+/** Gives a command and writes what came of its last press. */
+async function command(
+  { page, about, lines }: Visit,
+  name: string,
+  wanted: Wanted,
+  give: () => Promise<unknown>,
+) {
+  await forget(page)
+  await give()
+  await waitUntil(NEVER_MS, async () => {
+    const { answer } = await outcome(page, wanted)
+    return answer?.agree === true
+  })
+  await sleep(REST_MS)
+  const { samples, heard, cost, at, answer } = await outcome(page, wanted)
+  lines.push({
+    ...about,
+    name,
+    first: lines.length === 0,
+    wanted,
+    load: loadavg()[0],
+    at,
+    heard: heard.map(({ type }) => type),
+    clicked: heard.find((one) => at && one.type === 'click' && one.at > at)?.at,
+    gap: longestGap(samples),
+    frames: samples.length,
+    cost,
+    ...answer,
+    // What it showed one after the other, to tell why one failed.
+    seen: answer?.agree && !answer.strayed ? undefined : steps(samples),
+  })
+}
+
+const pageOf = ({ phone }: Visit, id: Tab, y?: number): Wanted => ({
+  kind: 'page',
+  tab: id,
+  // A phone's Você starts with its faces.
+  page: phone && id === 'you' ? 'Quem está assistindo' : HEADINGS[id],
+  y,
+})
+
+async function pressTab({ page, cdp, by, places }: Visit, id: Tab) {
+  if (by !== 'keyboard') return pressAt(page, cdp, places[id], by)
+  await tab(page, TABS[id]).focus()
+  return pressKey(page, 'Enter')
+}
+
+const visitTab = (visit: Visit, name: string, id: Tab) =>
+  command(visit, name, pageOf(visit, id), () => pressTab(visit, id))
+
+/** Down a page, to another, and back to that place. */
+async function leaveAndReturn(visit: Visit) {
+  const { page } = visit
+  for (const [id, away] of [
+    ['explore', 'friends'],
+    ['today', 'sessions'],
+  ] as const) {
+    await visitTab(visit, 'seen page', id)
+    await page.evaluate(() => scrollTo(0, 600))
+    await sleep(REST_MS)
+    await visitTab(visit, 'seen page', away)
+    await command(visit, 'back', pageOf(visit, id, 600), () => goBack(page))
+  }
+  await page.evaluate(() => scrollTo(0, 0))
+}
+
+/** Opens the menu of `button` and closes it, three times. */
+async function openMenu(visit: Visit, name: string, button: Locator) {
+  const { page, cdp, by } = visit
+  for (const turn of ['first', 'again', 'again']) {
+    await button.scrollIntoViewIfNeeded()
+    await sleep(REST_MS)
+    const box = await placeOf(button)
+    if (by === 'keyboard') await button.focus()
+    await command(visit, `${name} menu, ${turn}`, { kind: 'menu' }, () =>
+      by === 'keyboard' ? pressKey(page, 'Enter') : pressAt(page, cdp, box, by),
+    )
+    await command(visit, `close the ${name} menu`, { kind: 'closed' }, () =>
+      by === 'keyboard'
+        ? page.keyboard.press('Escape')
+        : pressAt(page, cdp, { x: 8, y: 80, width: 0, height: 0 }, by),
+    )
+  }
+}
+
+/** A page not opened yet, and another before it comes. */
+async function changeMind(visit: Visit, origin: string) {
+  await arrive(visit.page, origin)
+  for (const [one, other, gap] of CHANGES) {
+    await sleep(REST_MS)
+    await command(visit, 'change of mind', pageOf(visit, other), async () => {
+      await pressTab(visit, one)
+      await sleep(gap)
+      await pressTab(visit, other)
+    })
+  }
+}
+
+async function launch(stage: Stage, by: Input) {
+  const visit = await openTabs(stage, by)
+  const { page, phone, about, lines } = visit
+  // Each tab, new and then seen.
+  for (const id of ['explore', 'sessions', 'friends', 'you', 'today'] as const)
+    await visitTab(visit, 'new page', id)
+  for (const id of ['sessions', 'explore', 'friends', 'today'] as const)
+    await visitTab(visit, 'seen page', id)
+  await leaveAndReturn(visit)
+  // The menu of a card, or of her face on the wide bar.
+  await openMenu(
+    visit,
+    'card',
+    page.locator('main button[aria-label^="Opções"]').first(),
+  )
+  if (!phone) await openMenu(visit, 'face', page.locator('nav button').first())
+  if (traced) {
+    const { frames, drawn } = await endTrace(stage.browser, page)
+    lines.push({ ...about, name: 'trace', frames, drawn })
+  } else await changeMind(visit, stage.origin)
+  writeLines(out, lines)
+  await page.context().close()
+}
+
 test(
   'the time of a command on the tabs and on a menu',
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!launches, 'Set E2E_TRANSITION_LAUNCHES to time the tabs')
     test.setTimeout(60_000 + launches * 120_000)
-    const phone = info.project.name === 'mobile'
     await loginAsBruno(login)
     const storageState = await login.context().storageState()
-    using site = await compressedSite(baseURL!)
-    const origin = site.origin.replace('127.0.0.1', 'localhost')
-
-    async function launch(by: Input) {
-      const context = await browser.newContext({
-        ...contextOptions(info.project.use),
-        storageState,
+    using site = await timedSite(baseURL!)
+    const stage: Stage = {
+      browser,
+      origin: site.origin,
+      context: {
+        ...launchContext(info.project.use, storageState),
         reducedMotion: still ? 'reduce' : 'no-preference',
-        // Its reads are out of reach of the page's slow network.
-        serviceWorkers: 'block',
-      })
-      const page = await context.newPage()
-      const cdp = await context.newCDPSession(page)
-      await slowDown(cdp, phone)
-      await addTransitionProbe(page)
-      await page.goto(origin, { waitUntil: 'commit' })
-      await page.waitForSelector('nav a[data-tab]')
-      await readiness(page)
-      await sleep(REST_MS)
-      if (traced) await browser.startTracing(page, { categories: CATEGORIES })
-      const about = {
-        project: info.project.name,
-        build: process.env.E2E_TRANSITION_BUILD,
-        traced,
-        still,
-        by,
-      }
-      const lines: object[] = []
-      const places = {} as Record<Tab, Box>
-      for (const [id, name] of Object.entries(TABS))
-        places[id as Tab] = await placeOf(tab(page, name))
-
-      /** Gives a command and writes what came of its last press. */
-      async function command(
-        name: string,
-        wanted: Wanted,
-        give: () => Promise<unknown>,
-      ) {
-        await forget(page)
-        await give()
-        const until = Date.now() + NEVER_MS
-        const came = async () => {
-          const { samples, heard, cost } = await seen(page)
-          const at = heard.findLast(({ type }) => type !== 'click')?.at
-          return {
-            samples,
-            heard,
-            cost,
-            at,
-            answer: at ? transitionAnswer(samples, at, wanted) : undefined,
-          }
-        }
-        while (!(await came()).answer?.agree && Date.now() < until)
-          await sleep(50)
-        await sleep(REST_MS)
-        const { samples, heard, cost, at, answer } = await came()
-        lines.push({
-          ...about,
-          name,
-          first: lines.length === 0,
-          wanted,
-          load: loadavg()[0],
-          at,
-          heard: heard.map(({ type }) => type),
-          clicked: heard.find(
-            (one) => at && one.type === 'click' && one.at > at,
-          )?.at,
-          gap: Math.max(
-            0,
-            ...samples.slice(1).map((one, i) => one.at - samples[i]!.at),
-          ),
-          frames: samples.length,
-          cost,
-          ...answer,
-          // What it showed one after the other, to tell why one failed.
-          seen: answer?.agree && !answer.strayed ? undefined : steps(samples),
-        })
-      }
-
-      const pageOf = (id: Tab, y?: number): Wanted => ({
-        kind: 'page',
-        tab: id,
-        // A phone's Você starts with its faces.
-        page: phone && id === 'you' ? 'Quem está assistindo' : HEADINGS[id],
-        y,
-      })
-      const pressTab = async (id: Tab) => {
-        if (by !== 'keyboard') return pressAt(page, cdp, places[id], by)
-        await tab(page, TABS[id]).focus()
-        return pressKey(page, 'Enter')
-      }
-      const visit = (name: string, id: Tab) =>
-        command(name, pageOf(id), () => pressTab(id))
-
-      // Each tab, new and then seen.
-      for (const id of [
-        'explore',
-        'sessions',
-        'friends',
-        'you',
-        'today',
-      ] as const)
-        await visit('new page', id)
-      for (const id of ['sessions', 'explore', 'friends', 'today'] as const)
-        await visit('seen page', id)
-
-      // Down a page, to another, and back to that place.
-      for (const [id, away] of [
-        ['explore', 'friends'],
-        ['today', 'sessions'],
-      ] as const) {
-        await visit('seen page', id)
-        await page.evaluate(() => scrollTo(0, 600))
-        await sleep(REST_MS)
-        await visit('seen page', away)
-        await command('back', pageOf(id, 600), () => goBack(page))
-      }
-      await page.evaluate(() => scrollTo(0, 0))
-
-      // The menu of a card, or of her face on the wide bar.
-      const menus = {
-        card: page.locator('main button[aria-label^="Opções"]').first(),
-        ...(!phone && { face: page.locator('nav button').first() }),
-      }
-      for (const [name, button] of Object.entries(menus))
-        for (const turn of ['first', 'again', 'again']) {
-          await button.scrollIntoViewIfNeeded()
-          await sleep(REST_MS)
-          const box = await placeOf(button)
-          if (by === 'keyboard') await button.focus()
-          await command(`${name} menu, ${turn}`, { kind: 'menu' }, () =>
-            by === 'keyboard'
-              ? pressKey(page, 'Enter')
-              : pressAt(page, cdp, box, by),
-          )
-          await command(`close the ${name} menu`, { kind: 'closed' }, () =>
-            by === 'keyboard'
-              ? page.keyboard.press('Escape')
-              : pressAt(page, cdp, { x: 8, y: 80, width: 0, height: 0 }, by),
-          )
-        }
-
-      const clock = await page.evaluate(
-        () =>
-          performance.timeOrigin + performance.mark('command-clock').startTime,
-      )
-      if (traced) {
-        const { frames, drawn } = readTrace(
-          (
-            JSON.parse(String(await browser.stopTracing())) as {
-              traceEvents: Parameters<typeof readTrace>[0]
-            }
-          ).traceEvents,
-          { name: 'command-clock', at: clock },
-        )
-        lines.push({ ...about, name: 'trace', frames, drawn })
-      }
-
-      // A page not opened yet, and another before it comes.
-      if (!traced) {
-        await page.goto(origin, { waitUntil: 'commit' })
-        await page.waitForSelector('nav a[data-tab]')
-        await readiness(page)
-        for (const [one, other, gap] of CHANGES) {
-          await sleep(REST_MS)
-          await command('change of mind', pageOf(other), async () => {
-            await pressTab(one)
-            await sleep(gap)
-            await pressTab(other)
-          })
-        }
-      }
-      appendFileSync(
-        out,
-        lines.map((line) => JSON.stringify(line) + '\n').join(''),
-      )
-      await context.close()
+      },
+      project: info.project.name,
     }
-
     for (let turn = 0; turn < launches; turn++)
-      for (const by of phone
-        ? (['touch'] as const)
-        : (['pointer', 'keyboard'] as const))
-        await launch(by)
+      for (const by of inputsOf(info.project.name === 'mobile'))
+        await launch(stage, by)
   },
 )

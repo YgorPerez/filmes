@@ -94,11 +94,12 @@ export async function swipe(
   await touch('touchEnd', [])
 }
 
-/** A key, held as long as a press is. */
+/** A key, or several joined by `+`, held as long as a press is. */
 export async function pressKey(page: Page, key: string) {
-  await page.keyboard.down(key)
+  const keys = key.split('+')
+  for (const one of keys) await page.keyboard.down(one)
   await sleep(HOLD_MS)
-  await page.keyboard.up(key)
+  for (const one of keys.toReversed()) await page.keyboard.up(one)
 }
 
 export async function press(
@@ -112,30 +113,41 @@ export async function press(
   return pressKey(page, 'Enter')
 }
 
+/** Closes the open sheet of a title. */
+export const closeSheet = (page: Page, cdp: CDPSession, by: Input) =>
+  by === 'keyboard'
+    ? pressKey(page, 'Escape')
+    : press(
+        page,
+        cdp,
+        page.getByRole('dialog').getByRole('button', { name: 'Fechar' }),
+        by,
+      )
+
 /** When the page could be used and when everything in its window was there,
  * from the start of its load. */
 export const readiness = (page: Page) =>
   page.evaluate(async () => {
     const frame = () =>
       new Promise<void>((done) => requestAnimationFrame(() => done()))
-    const root = document.documentElement
     const tabs = document.querySelector('nav a[data-tab]')
+    const isUsable = () =>
+      Object.keys(tabs ?? {}).some((key) => key.startsWith('__reactProps$')) &&
+      !document.documentElement.hasAttribute('data-intro')
+    const isThere = (image: HTMLImageElement) => {
+      if (image.complete) return true
+      // A picture past the row's edge is asked for as it comes near. One
+      // above the window, on a page she comes back to, never is.
+      const { top, left, bottom } = image.getBoundingClientRect()
+      return top > innerHeight || left > innerWidth || bottom < 0
+    }
+    const isWhole = () =>
+      !document.querySelector('[aria-busy=true], [data-hero-skeleton]') &&
+      [...document.images].every(isThere)
     let usable = 0
     for (;;) {
-      const alive = Object.keys(tabs ?? {}).some((key) =>
-        key.startsWith('__reactProps$'),
-      )
-      if (!usable && alive && !root.hasAttribute('data-intro'))
-        usable = performance.now()
-      const whole =
-        !document.querySelector('[aria-busy=true], [data-hero-skeleton]') &&
-        [...document.images].every((image) => {
-          if (image.complete) return true
-          // A picture past the row's edge is asked for as it comes near.
-          // One above the window, on a page she comes back to, never is.
-          const { top, left, bottom } = image.getBoundingClientRect()
-          return top > innerHeight || left > innerWidth || bottom < 0
-        })
+      if (!usable && isUsable()) usable = performance.now()
+      const whole = isWhole()
       if (usable && whole) break
       await frame()
     }
