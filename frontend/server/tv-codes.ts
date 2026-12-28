@@ -2,8 +2,9 @@
 // (ADR 0014, #4634). Both containers of a deploy open this SQLite
 // (`FILMES_TV_CODES`, in the volume; in memory without it), so a code goes on
 // through the swap and only one of them lets it in. A copy of the file opens
-// nothing: it has a digest of the TV's secret, and a grant sealed to a key only
-// that secret gives. Every operation throws when the store cannot be used.
+// nothing: it has a digest of the TV's secret and of the phone's name for
+// itself, and a grant sealed to a key only that secret gives. Every operation
+// throws when the store cannot be used.
 import {
   createCipheriv,
   createDecipheriv,
@@ -26,6 +27,10 @@ export const CODE_LIFETIME = 600
  * confirms on the phone and wakes the TV later. More would leave the Casa
  * listing a TV that never signed in for longer. */
 const GRANT_GRACE = 3_600_000
+/** How long a confirmation holds its code while the Casa is written. One whose
+ * server could not give the code back loses it after this, and the code can be
+ * confirmed again (#4633). */
+const RESERVE_LEASE = 60_000
 const MAX_PENDING = 512
 const MAX_PER_CLIENT = 10
 /** How long the store can still say why a code ended, for the log. */
@@ -40,12 +45,20 @@ type Asked = {
    * that page collects, in a cookie. */
   webName: string | undefined
 }
-export type Reserved = Omit<Asked, 'client'>
+export type Reserved = Omit<Asked, 'client' | 'installation'> & {
+  /** The SHA-256 of what the phone said it is (`PhoneInstallation`). */
+  installation: { kept: string } | undefined
+  /** Which reservation holds the code: until when it does. */
+  lease: number
+}
 type Grant = { deviceToken: string; id: string }
 /** A device that a confirmed code put in a Casa. */
 type Device = { household: string; id: string }
 /** Why a code is no good. */
 export type Ended = 'expired' | 'used' | 'unknown'
+/** Why a code cannot be confirmed now: another confirmation holds it, and it
+ * may come back. Not a wrong guess. */
+export type Taken = Ended | 'reserved'
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS tv_codes (
@@ -58,7 +71,7 @@ const SCHEMA = `
     installation TEXT,
     web_name TEXT,
     expires INTEGER NOT NULL,
-    reserved INTEGER NOT NULL DEFAULT 0,
+    reserved_until INTEGER NOT NULL DEFAULT 0,
     sealed_grant BLOB,
     household TEXT,
     device TEXT
@@ -202,8 +215,10 @@ function issue(db: DatabaseSync, now: number, asked: Asked) {
   prune(db, now)
   const { pending, mine } = db
     .prepare(
+      // A confirmed code waits for its TV past its time, and no longer for
+      // anyone to type it.
       `SELECT count(*) AS pending, count(*) FILTER (WHERE client = ?) AS mine
-       FROM tv_codes`,
+       FROM tv_codes WHERE sealed_grant IS NULL`,
     )
     .get(asked.client) as { pending: number; mine: number }
   if (pending >= MAX_PENDING || mine >= MAX_PER_CLIENT) return null
@@ -224,7 +239,7 @@ function issue(db: DatabaseSync, now: number, asked: Asked) {
       asked.client,
       Number(asked.phone),
       Number(asked.target),
-      asked.installation ?? null,
+      asked.installation === undefined ? null : digestOf(asked.installation),
       asked.webName ?? null,
       now + CODE_LIFETIME * 1000,
     ).changes === 0
@@ -232,47 +247,59 @@ function issue(db: DatabaseSync, now: number, asked: Asked) {
   return { code, pollToken }
 }
 
-function reserve(db: DatabaseSync, now: number, code: string) {
+function reserve(
+  db: DatabaseSync,
+  now: number,
+  code: string,
+): Reserved | Taken {
   prune(db, now)
   const row = db
     .prepare(
-      `UPDATE tv_codes SET reserved = 1
-       WHERE code = ? AND reserved = 0 AND sealed_grant IS NULL AND expires > ?
-       RETURNING phone, target, installation, web_name`,
+      `UPDATE tv_codes SET reserved_until = ?
+       WHERE code = ? AND reserved_until <= ? AND sealed_grant IS NULL
+         AND expires > ?
+       RETURNING phone, target, installation, web_name, reserved_until`,
     )
-    .get(code, now)
-  if (row)
+    .get(now + RESERVE_LEASE, code, now, now)
+  if (row) {
+    const installation = row.installation as string | null
     return {
       phone: row.phone === 1,
       target: row.target === 1,
-      installation: (row.installation as string | null) ?? undefined,
+      installation: installation === null ? undefined : { kept: installation },
       webName: (row.web_name as string | null) ?? undefined,
-    } satisfies Reserved
-  return db.prepare('SELECT 1 FROM tv_codes WHERE code = ?').get(code)
-    ? 'used'
-    : endedAs(db, 'code', code)
+      lease: row.reserved_until as number,
+    }
+  }
+  const held = db
+    .prepare('SELECT sealed_grant IS NULL AS open FROM tv_codes WHERE code = ?')
+    .get(code)
+  if (held) return held.open === 1 ? 'reserved' : 'used'
+  return endedAs(db, 'code', code)
 }
 
-/** False when the code ended while the Casa was written. */
+/** False when the code ended, or its reservation passed to another, while the
+ * Casa was written. */
 function approve(
   db: DatabaseSync,
   now: number,
   code: string,
+  lease: number,
   household: string,
   grant: Grant,
 ) {
   const row = db
     .prepare(
       `SELECT public_key FROM tv_codes
-       WHERE code = ? AND reserved = 1 AND expires > ?`,
+       WHERE code = ? AND reserved_until = ? AND expires > ?`,
     )
-    .get(code, now)
+    .get(code, lease, now)
   if (!row) return false
   const { changes } = db
     .prepare(
       `UPDATE tv_codes SET sealed_grant = ?, household = ?, device = ?,
          expires = expires + ?
-       WHERE code = ? AND reserved = 1`,
+       WHERE code = ? AND reserved_until = ? AND sealed_grant IS NULL`,
     )
     .run(
       seal(grant, row.public_key as string),
@@ -280,6 +307,7 @@ function approve(
       grant.id,
       GRANT_GRACE,
       code,
+      lease,
     )
   return changes === 1
 }
@@ -330,17 +358,18 @@ export function tvCodes(now: () => number) {
     /** Takes the code before the Casa is written, for one caller alone, or says
      * why nobody can. */
     reserve: (code: string) => alone(db(), () => reserve(db(), now(), code)),
-    /** The Casa said no: the code can be confirmed again. */
-    release(code: string) {
+    /** The Casa said no: the code can be confirmed again. One this cannot
+     * give back is free once its lease passes. */
+    release(code: string, lease: number) {
       db()
         .prepare(
-          `UPDATE tv_codes SET reserved = 0
-           WHERE code = ? AND sealed_grant IS NULL`,
+          `UPDATE tv_codes SET reserved_until = 0
+           WHERE code = ? AND reserved_until = ? AND sealed_grant IS NULL`,
         )
-        .run(code)
+        .run(code, lease)
     },
-    approve: (code: string, household: string, grant: Grant) =>
-      approve(db(), now(), code, household, grant),
+    approve: (code: string, lease: number, household: string, grant: Grant) =>
+      approve(db(), now(), code, lease, household, grant),
     /** The grant, once, for who has the secret. */
     collect: (pollToken: string, web: boolean) =>
       collect(db(), now(), pollToken, web),
@@ -352,6 +381,13 @@ export function tvCodes(now: () => number) {
           .prepare('SELECT household, device AS id FROM tv_codes_uncollected')
           .all() as Device[]
       }),
+    /** A device the Casa could not take out when its code ended, for the
+     * sweep to try again. */
+    strand(device: Device) {
+      db()
+        .prepare('INSERT OR IGNORE INTO tv_codes_uncollected VALUES (?, ?)')
+        .run(device.id, device.household)
+    },
     /** The Casa no longer has the device. */
     removed(id: string) {
       db().prepare('DELETE FROM tv_codes_uncollected WHERE device = ?').run(id)

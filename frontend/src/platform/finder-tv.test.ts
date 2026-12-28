@@ -20,7 +20,7 @@ import {
   saveDebrid,
   point,
 } from '../../test/finder'
-import { tvRequest } from './households'
+import { tvConfirmAction, tvRequest } from './households'
 import { loginBack } from '#/content/paths'
 
 test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
@@ -193,9 +193,12 @@ test('Finder TV: a Casa that says no gives the code back, on either server', asy
   const old = tvPairingSetup(useFixture())
   const next = old.server()
   const { code } = await old.start()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
   expect(await old.act(code, { ...tvOwner, person: 'vera' })).toEqual({
     to: '/tv?erro=casa',
   })
+  expect(warn.mock.calls).toEqual([['tv pairing: approve: unknown_household']])
   expect(await next.act(code)).toEqual(connected)
 })
 
@@ -218,9 +221,16 @@ test('Finder TV: the limits on waiting codes count across servers and restarts',
 
 test('Finder TV: a copy of the store has neither the polling secret nor the device token', async () => {
   const path = sharedCodes()
-  const { api, start, act } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  expect(await act(code)).toEqual(connected)
+  const { act, pairing } = tvPairingSetup(useFixture())
+  const phone = 'c'.repeat(64)
+  const started = pairing.start(tvOrigin, 'network', 'android-phone', phone)
+  const { code, pollToken } = (await started.json()) as {
+    code: string
+    pollToken: string
+  }
+  expect(await act(code)).toMatchObject({
+    to: expect.stringContaining('feito=celular'),
+  })
 
   const db = new DatabaseSync(path, { readOnly: true })
   onTestFinished(() => db.close())
@@ -233,11 +243,17 @@ test('Finder TV: a copy of the store has neither the polling secret nor the devi
         : String(value),
     )
     .join('\n')
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+  const { deviceToken } = (await pairing.poll(pollToken).json()) as {
     deviceToken: string
   }
   expect(raw).toContain(code)
-  for (const secret of [pollToken, deviceToken, deviceToken.split('.')[1]!])
+  // The phone's name for itself would let a copy take its place in a Casa.
+  for (const secret of [
+    pollToken,
+    deviceToken,
+    deviceToken.split('.')[1]!,
+    phone,
+  ])
     expect(raw).not.toContain(secret)
 })
 
@@ -289,6 +305,41 @@ test('Finder TV: a code that runs out while the Casa is written does not say it 
   expect(await devicesIn(engine)).toEqual(before)
 })
 
+test('Finder TV: a TV the Casa could not take out after its code ran out is left for the sweep', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const { start, engine, expire, pairing } = tvPairingSetup(useFixture())
+  const before = await devicesIn(engine)
+  const { code } = await start()
+  // The engine writes the Casa, then cannot write it again.
+  let runs = 0
+  const failing: typeof engine = {
+    ...engine,
+    run: ((...args: Parameters<typeof engine.run>) =>
+      runs++ === 0
+        ? engine.run(...args)
+        : Promise.resolve({
+            exitCode: 1,
+            output: { error: { code: 'unavailable', message: '' } },
+          })) as typeof engine.run,
+  }
+  const confirming = tvConfirmAction(
+    {
+      headers: new Headers({ origin: tvOrigin }),
+      data: { household: tvCasa, code },
+    },
+    tvOwner,
+    tvOrigin,
+    failing,
+    pairing,
+  )
+  expire()
+  expect(await confirming).toEqual({ to: '/tv?erro=codigo' })
+  expect(await devicesIn(engine)).not.toEqual(before)
+  await pairing.sweep(engine)
+  expect(await devicesIn(engine)).toEqual(before)
+})
+
 test('Finder TV: a store that fails while the Casa is written leaves no TV there', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
@@ -308,6 +359,27 @@ test('Finder TV: a store that fails while the Casa is written leaves no TV there
     ['tv pairing: release: unavailable 5'],
   ])
   expect(await devicesIn(engine)).toEqual(before)
+})
+
+test('Finder TV: a code the busy store could not give back is confirmed again a minute later, and trying meanwhile is no wrong guess', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const path = sharedCodes()
+  const { start, act, advance, api } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  const db = new DatabaseSync(path)
+  onTestFinished(() => db.close())
+  const confirming = act(code)
+  db.exec('BEGIN IMMEDIATE')
+  expect(await confirming).toEqual({ to: '/tv?erro=casa' })
+  db.exec('ROLLBACK')
+
+  const meanwhile = []
+  for (let i = 0; i < 6; i++) meanwhile.push(await act(code))
+  expect(meanwhile).toEqual(Array(6).fill({ to: '/tv?erro=codigo' }))
+  advance(MINUTE)
+  expect(await act(code)).toEqual(connected)
+  expect((await api('token', pollToken)).status).toBe(200)
 })
 
 test('Finder TV: a store out of reach asks the TV to wait, and the log says so', async () => {
@@ -456,6 +528,13 @@ test('a TV viewing receipt survives another rating without changing authors', as
   expect(await title.json()).toMatchObject({ you: { watched: true } })
   const resume = await api('posicao', deviceToken, { film, person })
   expect(await resume.json()).toMatchObject(point(0, 0))
+})
+
+test('Finder TV: codes already confirmed do not count toward the limit while they wait to be collected', async () => {
+  const { start, act, api } = tvPairingSetup(useFixture())
+  for (let i = 0; i < 10; i++)
+    expect(await act((await start()).code)).toEqual(connected)
+  expect((await api('codigo')).status).toBe(200)
 })
 
 test('Finder TV: one client cannot keep requesting codes or guessing them', async () => {
