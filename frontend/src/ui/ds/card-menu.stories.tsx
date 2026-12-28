@@ -12,6 +12,7 @@ import { sameFacts, useCardMarks, type CardSends } from '../card-marks'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { CARD_ACTION } from './button-class'
 import { CardMenu } from './card-menu'
+import { CardNewList } from './card-new-list'
 import { CardOptions } from './card-options'
 import { CARD_LINK, FinderCard } from './finder-card'
 import type { HomeFilm } from './finder-home'
@@ -93,6 +94,26 @@ export const NewList: Story = {
       await dialog.findByText('Está na sua nova Lista “Portos”.'),
     ).toBeVisible()
     await expect(dialog.queryByRole('textbox')).toBeNull()
+  },
+}
+
+/** The form of a new Lista that was not saved: it says so, and keeps what she wrote. */
+export const NewListFailed: StoryObj = {
+  render: () => (
+    <CardNewList
+      film={CAIS}
+      create={async () => 'failed'}
+      back={() => undefined}
+      close={() => undefined}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const form = within(canvasElement)
+    const title = form.getByRole('textbox', { name: 'Título' })
+    await expect(title).toHaveFocus()
+    await userEvent.type(title, 'Portos{Enter}')
+    await expect(await form.findByRole('alert')).toBeVisible()
+    await expect(title).toHaveValue('Portos')
   },
 }
 
