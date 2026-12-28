@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from 'vite-plus/test'
+import { forgetKeptLists } from '../server/kept-list'
 import { forgetAddonAnswers } from '../server/sources'
 import { audioTrack, matroska, videoTrack } from './matroska'
 
@@ -213,6 +214,7 @@ export function realDebrid(listed: [string, Listed][]) {
       })),
     })
   forgetAddonAnswers()
+  forgetKeptLists()
   // The pause between two looks at a torrent passes at once, and so do the
   // waits after a request too many.
   const wait = setTimeout

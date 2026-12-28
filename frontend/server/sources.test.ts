@@ -4,6 +4,7 @@ import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
+import { forgetKeptLists } from './kept-list'
 import { forgetAddonAnswers, playsAsItIs, type Capabilities } from './sources'
 import { playbackAggregates } from './playback-aggregates'
 
@@ -14,6 +15,7 @@ const recorded = (name: string) =>
   )
 
 beforeEach(() => {
+  forgetKeptLists()
   forgetAddonAnswers()
 })
 
@@ -26,6 +28,8 @@ function stub(
   > = {},
   held: string[] = [],
 ) {
+  // Each stub is another account.
+  forgetKeptLists()
   const asked: string[] = []
   const file =
     (name: string, status = 200): Answer =>
@@ -365,6 +369,8 @@ test('A browser with the remux on its computer ranks an MKV like an MP4, and the
     { ...pt, cap: 1080, browser: true },
     allow,
   )
+  // The file it opened is in the account now, which would put it first.
+  forgetKeptLists()
   const relayed = await resolveAddon(
     film,
     'remux-key',
