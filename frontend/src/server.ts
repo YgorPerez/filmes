@@ -6,7 +6,13 @@ import {
 } from '#/platform/owners'
 import { startUncollectedSweep } from '#/platform/households'
 import { finishAsked } from '#/platform/google-wait'
-import { engineReady, warmEngine } from '#/platform/engine'
+import {
+  appEngine,
+  engineReady,
+  logEngineError,
+  warmEngine,
+} from '#/platform/engine'
+import { startClosingStarts } from '../server/playback-starts'
 import { approvalRequestRedirect } from '#/platform/approval-address'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -58,6 +64,9 @@ startSignUpSweep()
 // The TVs a Dono confirmed that never came for their grant, out of the Casa
 // (#4636, `platform/households.ts`).
 void ready.then(() => startUncollectedSweep())
+
+// The playback starts nobody tells more of, into their rows (#4329).
+void ready.then(() => startClosingStarts(appEngine, logEngineError))
 
 // The malls' listings, read before anyone opens Cinemas (#4791). A replay
 // (`FILMES_GRAVACOES`) reads them only when a page asks.

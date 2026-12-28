@@ -96,11 +96,8 @@ test('a slow file kept for want of an equivalent says what the others lack', asy
       'no-equivalent',
       ['not-direct'],
     ],
-    [
-      beside('Film.2021.CAM.1080p.H264.AAC.German.mp4'),
-      'no-equivalent',
-      ['camera'],
-    ],
+    // A resume may not open a recording by itself (#4331).
+    [beside('Film.2021.CAM.1080p.H264.AAC.German.mp4'), 'only-file', []],
     [beside(DUAL), 'no-equivalent', ['unsettled']],
     [
       beside('Film.2021.720p.H264.AAC.German.mp4'),

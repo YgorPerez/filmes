@@ -6,6 +6,7 @@ import type { SendStep, TvList } from '@filmes/finder/choose-tv'
 import { openTvs } from '@filmes/finder/hand-to-tv'
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
 import type { TvTitle } from '@filmes/finder/live'
+import type { StartFailure } from '@filmes/finder/playback-start'
 import type { OpenStep } from '@filmes/finder/open-tv'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import type { Connected } from './cast-sender'
@@ -111,6 +112,10 @@ export type Through = {
   connect: (title: () => TvTitle) => Promise<Connected>
   /** Nothing goes there after all: what `connect` asked for ahead ends. */
   gaveUp: () => void
+  /** For its start (#4328): she is asked something before the film, or why it
+   * does not go there. */
+  asked: () => void
+  failed: (why: StartFailure) => void
 }
 
 const listsHere = (): Lists =>
@@ -167,13 +172,19 @@ export function handing(
   function stay(words?: string, reason?: string) {
     if (state.is !== 'going') return
     end()
+    through?.gaveUp()
     link.leave()
     now().player.toTv.goOn(reason)
     if (words !== undefined) now().tell(words)
   }
+  function late() {
+    through?.failed('connection')
+    tvs.late()
+  }
   function step(next: SendStep) {
     if (next.step === 'refused') return stay(next.words, next.reason)
-    if (next.step !== 'accepted') return over.show(next, tvs.late)
+    if (next.step === 'ask') through?.asked()
+    if (next.step !== 'accepted') return over.show(next, late)
     end()
     now().player.toTv.handOver()
     now().tv?.accepted(connection)
@@ -196,7 +207,10 @@ export function handing(
     show({ step: 'wait', words: 'Guardando o ponto…' })
     const position = await now().player.toTv.hold()
     if (!going()) return
-    if (position === undefined) return stay(UNSAVED)
+    if (position === undefined) {
+      through?.failed('network')
+      return stay(UNSAVED)
+    }
     tvs.start(...titleOf(now(), position), picked)
   }
   /** The app on this phone takes it to the TV. The film waits here, paused,
@@ -260,6 +274,7 @@ export function handing(
       if (state.is === 'over' || ((going() || tvs.isOpen()) && !closing)) return
       tvs.cancel()
       end()
+      through?.gaveUp()
       link.leave()
     },
   }

@@ -3,6 +3,7 @@
 // its own (#4029).
 
 import { pictureHeight } from '@filmes/finder/player-pick'
+import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { applyDelay } from '@filmes/finder/subtitle-delay'
 
 /** In ms. */
@@ -43,6 +44,8 @@ export type Player = {
   delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
   heard: (event: PlayerEvent) => void
+  /** Whoever measures the start hears which element shows the film (#4326). */
+  watched?: (video: HTMLVideoElement) => void
   close: () => void
 }
 
@@ -76,6 +79,7 @@ export class VideoPlayer implements Player {
   /** The file was already found silent. */
   private _silent = false
   heard: Player['heard'] = () => undefined
+  watched: Player['watched']
 
   constructor(video: HTMLVideoElement, line: HTMLElement) {
     this._video = video
@@ -123,6 +127,7 @@ export class VideoPlayer implements Player {
     this._video = next
     this._listen(next)
     old.replaceWith(next)
+    this.watched?.(next)
   }
 
   private _quiet() {
@@ -194,9 +199,12 @@ export class VideoPlayer implements Player {
     this._reset()
     this._silent = false
     const video = this._video
+    this.watched?.(video)
     return new Promise<string | undefined>((resolve) => {
       const place = () => {
-        if (at > 0) video.currentTime = at / 1000
+        if (!(at > 0)) return
+        movesByItself(video)
+        video.currentTime = at / 1000
       }
       const late = setTimeout(() => this._opening?.('media_stalled'), limit)
       this._opening = (reason) => {

@@ -6,8 +6,8 @@ import { Environment, Today, type PathName } from '../runtime/EngineError.ts'
 import { migrate } from './migrate.ts'
 import { SqliteError } from './Sqlite.ts'
 
-// A database of its own whose rows live 30 days, out of the backup and the export (ADR 0010): the failure reports and
-// the speed of the site's pages. Each use deletes what expired before it reads or writes, and so does the process once
+// A database of its own whose rows live 30 days, out of the backup and the export (ADR 0010): the failure reports, and
+// the speed of the site's pages and of the films' starts. Each use deletes what expired before it reads or writes, and so does the process once
 // an hour. `secure_delete` zeroes the bytes.
 
 /** How many days a row is kept, its own day included. */
@@ -20,6 +20,7 @@ export function expiringFile({
   what,
   migrations,
   tables,
+  sooner = {},
 }: {
   readonly path: PathName
   /** What it holds, for the log. */
@@ -27,6 +28,8 @@ export function expiringFile({
   readonly migrations: readonly string[]
   /** The ones that expire, by their `day`. */
   readonly tables: readonly string[]
+  /** The ones that live less than the rest, and for how many days. */
+  readonly sooner?: Readonly<Record<string, number>>
 }) {
   const open = (path: string) => {
     const db = new DatabaseSync(path, { timeout: 5000 })
@@ -44,7 +47,7 @@ export function expiringFile({
     for (const table of tables)
       db.prepare(`DELETE FROM ${table} WHERE day <= date(?, ?)`).run(
         today,
-        `-${KEPT_DAYS} days`,
+        `-${sooner[table] ?? KEPT_DAYS} days`,
       )
   }
 

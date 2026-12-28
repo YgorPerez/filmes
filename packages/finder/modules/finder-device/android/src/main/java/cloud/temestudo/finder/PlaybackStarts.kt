@@ -1,0 +1,390 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.os.Handler
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import java.util.concurrent.Executor
+import org.json.JSONObject
+
+/** How she asked for the film, and when, by `SystemClock.elapsedRealtime()`. */
+internal class StartIntent(val trigger: StartTrigger, val at: Long) {
+    companion object {
+        /** More than she waits between a tap and the player. The device's clock was set meanwhile. */
+        private const val LONGEST_MS = 120_000L
+
+        /** What `app-start-intent.ts` says of a tap, on the clock of the player. */
+        fun of(said: JSONObject?, now: Long = SystemClock.elapsedRealtime(), date: Long = System.currentTimeMillis()): StartIntent? {
+            val trigger = StartTrigger.entries.find { it.key == said?.optString("trigger") } ?: return null
+            val waited = date - (said?.optLong("pressed") ?: 0)
+            return StartIntent(trigger, now - (if (waited in 0..LONGEST_MS) waited else 0))
+        }
+
+        /** The same of [said] as it was written. One nobody can read opens the film as if nothing was said. */
+        fun read(said: String?) = StartGuard.measure { of(said?.let(::JSONObject)) }
+    }
+}
+
+/**
+ * The playback starts of one player (#4327, spec #4323), by the rules at the head of packages/finder/playback-start.ts.
+ * The player says what happens; whether the film moves and is heard comes from [FilmEye]. Nothing here changes what plays,
+ * nor throws at it: what breaks ends that start as unmeasured. Main thread, but [stage].
+ */
+internal class PlaybackStarts(
+    private val mode: () -> String,
+    private val controlled: () -> Boolean,
+    private val main: Handler,
+    private val clock: () -> Long,
+    /** Keeps a report on the device; `leaves`: and sends it. */
+    private val keep: (report: JSONObject, leaves: Boolean) -> Unit,
+    /** It was no start after all. */
+    private val forget: (id: String) -> Unit,
+) {
+    private inner class Start(val id: String, var title: String, val events: MutableList<StartEvent>) {
+        var outcome = startOutcome(events)
+        /** A copy on the device waits for no server. */
+        var own = false
+        var files = 0
+        var openedAt: Long? = null
+        val eye = FilmEye(::tell)
+        val intent get() = events.first() as StartEvent.Started
+        val over get() = outcome.verdict != StartVerdict.UNDECIDED && !outcome.waiting
+        fun report() = startReport(id, if (controlled()) "controlled" else if (own) "own-copy" else "real", mode(), events)
+
+        fun tell(event: StartEvent) {
+            if (over) return
+            // The last one vouches for those before it.
+            if (event is StartEvent.Seen && events.last() is StartEvent.Seen) events.removeAt(events.lastIndex)
+            val often = event is StartEvent.Seen || event is StartEvent.Stage || event is StartEvent.Retry
+            if (events.size >= MOST_TOLD - if (often) SPARE else 0) return
+            val before = outcome
+            events += event
+            outcome = startOutcome(events)
+            if (before.waiting && !outcome.waiting) opened(clock())
+            // A download plays with no request of its own: the app's next opening sends it.
+            if (outcome.verdict != before.verdict || outcome.waiting != before.waiting) keep(report(), !own)
+        }
+
+        /** The file on its way got to the film, or gave way to another. */
+        fun opened(at: Long) {
+            val from = openedAt ?: return
+            openedAt = null
+            events += StartEvent.Stage(at, from, StartStage.BUFFERING)
+            outcome = startOutcome(events)
+        }
+    }
+
+    private var start: Start? = null
+    /** Android made the player again: what it opens first is no new intent. */
+    private var resumed = false
+    /** She is asked something before the film: the start is her answer. */
+    private var asked: StartTrigger? = null
+    private var title = ""
+
+    /**
+     * The measuring broke. What was told until then stays, with nobody to tell the rest; each step may be the one that
+     * breaks.
+     */
+    private fun broke(error: Throwable) {
+        StartGuard.say(error)
+        val current = start
+        val before = watched
+        start = null
+        watched = null
+        asked = null
+        StartGuard.measure { current?.tell(StartEvent.Lost(clock())) }
+        StartGuard.measure { before?.stop() }
+    }
+
+    private inline fun guarded(what: () -> Unit) {
+        StartGuard.measure(::broke, what)
+    }
+
+    /** [guarded] for the threads of the player, where nothing of a start may be touched. */
+    private inline fun guardedAnywhere(what: () -> Unit) {
+        StartGuard.measure({ error -> StartGuard.measure { main.post { broke(error) } } }, what)
+    }
+
+    /** She asked for [title], a film or an episode. */
+    fun begin(title: String, intent: StartIntent, own: Boolean = false) = guarded {
+        val now = clock()
+        val before = start
+        this.title = title
+        if (resumed) {
+            resumed = false
+            before?.title = title
+            return
+        }
+        // Another tap on the same title while it waits.
+        if (before?.outcome?.waiting == true && before.title == title) return before.tell(StartEvent.Retry(now))
+        left()
+        val at = minOf(intent.at, now)
+        val next = Start(StartOutbox.newId(), title, mutableListOf(StartEvent.Started(at, intent.trigger)))
+        next.own = own
+        asked = null
+        start = next
+        if (now > at) next.tell(StartEvent.Stage(now, at, StartStage.PLAYER))
+        keep(next.report(), false)
+    }
+
+    /** She asked again for the title already here: a new start, unless she still waits. */
+    fun again(trigger: StartTrigger) = guarded {
+        val before = start
+        if (before?.outcome?.waiting == true) return
+        begin(title, StartIntent(trigger, clock()))
+    }
+
+    /** She picked another file, voice or quality, with the film [playing] or not. */
+    fun picked(playing: Boolean) = if (playing) interrupted(StartInterruption.CHANGE) else again(StartTrigger.FILE_CONFIRMED)
+
+    /** She is asked before the film can play. A wait that already missed goes on. */
+    fun asked() = guarded {
+        val current = start ?: return
+        if (!current.outcome.waiting || current.outcome.verdict != StartVerdict.UNDECIDED) return
+        asked = current.intent.trigger
+        drop()
+        forget(current.id)
+    }
+
+    fun answered() = asked?.let(::again) ?: Unit
+
+    fun interrupted(how: StartInterruption) = guarded {
+        val current = start ?: return
+        val now = clock()
+        // At its end the picture stands still by right.
+        if (how != StartInterruption.ENDED) current.eye.settle(now)
+        current.tell(StartEvent.Interrupted(now, how))
+        rest()
+    }
+
+    fun failed(why: StartFailure) = guarded {
+        start?.tell(StartEvent.Failed(clock(), why))
+        rest()
+    }
+
+    fun left() = guarded {
+        start?.eye?.settle(clock())
+        start?.tell(StartEvent.Left(clock()))
+        rest()
+        asked = null
+    }
+
+    /** The file on its way is a copy of the device, or not. */
+    fun local(own: Boolean) {
+        start?.own = own
+    }
+
+    /** What was waited for since [from], until now. Any thread. */
+    fun stage(stage: StartStage, from: Long) = guardedAnywhere {
+        val at = clock()
+        main.post {
+            guarded {
+                // What an earlier title still waited for is not of this one.
+                start?.takeIf { it.outcome.waiting && it.intent.at <= from }?.tell(StartEvent.Stage(at, from, stage))
+            }
+        }
+    }
+
+    /** The same file opens again in its player. */
+    fun reopened() = guarded {
+        val current = start ?: return
+        val now = clock()
+        if (current.outcome.waiting) {
+            current.eye.reopen()
+            current.opened(now)
+            current.openedAt = now
+        }
+        current.tell(StartEvent.Retry(now))
+    }
+
+    private var watched: Watched? = null
+
+    /** [player] is the title's from here on. */
+    fun watch(player: ExoPlayer, playback: TitlePlayback) = guarded {
+        drop(keepStart = true)
+        val current = start?.takeUnless { it.over } ?: return
+        if (current.files++ > 0) reopened() else current.openedAt = clock()
+        // A film that began goes on: it only stops if the new picture does not come in time.
+        current.eye.jumped()
+        watched = Watched(player, playback, current.eye)
+    }
+
+    /** Twice a second. */
+    fun look() = guarded {
+        val current = start?.takeUnless { it.over } ?: return
+        val now = clock()
+        watched?.let {
+            if (it.playback.soundedAt > it.since) current.eye.heard(it.playback.soundedAt)
+            current.eye.look(now, it.silent)
+        } ?: current.eye.look(now, false)
+        // Without it an app that is closed by the system never says that eight seconds went by. A film that began just
+        // before has half a second to be told.
+        val late = current.intent.at + SlowStartWatch.SLOW_START_MS + 1
+        if (current.outcome.verdict == StartVerdict.UNDECIDED && current.outcome.waiting && now >= late + HELD_MS)
+            current.tell(StartEvent.Seen(late))
+        rest()
+    }
+
+    /** Nothing listens to a player whose start is judged. */
+    private fun rest() {
+        if (start?.over != false) drop(keepStart = true)
+    }
+
+    private fun drop(keepStart: Boolean = false) {
+        val before = watched
+        watched = null
+        if (!keepStart) start = null
+        before?.stop()
+    }
+
+    /** For the player Android makes in the place of this one, and for the app's next opening if it does not. */
+    fun save(): String? = StartGuard.measure(::broke) {
+        val saved = JSONObject()
+        start?.takeUnless { it.over }?.let {
+            keep(it.report(), false)
+            saved.put("report", it.report()).put("title", it.title).put("files", it.files).put("frame", it.eye.lastFrame)
+        }
+        drop(keepStart = true)
+        saved.toString()
+    }
+
+    /** What the player before this one saved. */
+    fun resume(saved: String?) = guarded {
+        if (saved == null) return
+        resumed = true
+        val said = JSONObject(saved)
+        val report = said.optJSONObject("report") ?: return
+        val told = report.getJSONArray("events").let { all -> List(all.length()) { startEvent(all.getJSONObject(it)) } }
+        // The device started again: its clock is another one.
+        if (told.maxOf { it.at } > clock() + HELD_MS) return
+        start = Start(report.getString("id"), said.getString("title"), told.toMutableList()).also {
+            it.own = report.getString("sample") == "own-copy"
+            it.files = said.getInt("files")
+            if (!it.outcome.waiting) it.eye.goOn(said.getLong("frame"))
+        }
+    }
+
+    /** What Media3 says of one player. */
+    private inner class Watched(val player: ExoPlayer, val playback: TitlePlayback, val eye: FilmEye) :
+        AnalyticsListener, VideoFrameMetadataListener {
+        val since = clock()
+        /** It has tracks, and none of sound. */
+        val silent get() = player.currentTracks.let { !it.isEmpty && !it.containsType(C.TRACK_TYPE_AUDIO) }
+
+        init {
+            try {
+                player.addAnalyticsListener(this)
+                player.setVideoFrameMetadataListener(this)
+            } catch (error: Throwable) {
+                stop()
+                throw error
+            }
+        }
+
+        /** Each by itself: one that throws leaves the other behind no more. */
+        fun stop() {
+            StartGuard.measure { player.removeAnalyticsListener(this) }
+            StartGuard.measure { player.clearVideoFrameMetadataListener(this) }
+        }
+
+        private fun look() {
+            if (watched === this) this@PlaybackStarts.look()
+        }
+
+        /** On the player's thread, once a frame: it only takes the time. */
+        override fun onVideoFrameAboutToBeRendered(presentationTimeUs: Long, releaseTimeNs: Long,
+                                                   format: androidx.media3.common.Format, mediaFormat: android.media.MediaFormat?) =
+            guardedAnywhere {
+            val ahead = ((releaseTimeNs - System.nanoTime()) / 1_000_000).coerceIn(0, HELD_MS)
+            if (eye.frame(presentationTimeUs, clock() + ahead)) main.post(::look)
+        }
+
+        /** The device's own word that the speaker plays, with the date it began. */
+        override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) = guarded {
+            val ago = (System.currentTimeMillis() - playoutStartSystemTimeMs).coerceIn(0, HELD_MS)
+            eye.playing(maxOf(clock() - ago, since))
+            look()
+        }
+
+        override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) stopped(StartInterruption.PAUSE)
+        }
+
+        /** Another app has the sound for a moment. */
+        override fun onPlaybackSuppressionReasonChanged(eventTime: AnalyticsListener.EventTime, reason: Int) {
+            if (reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) stopped(StartInterruption.PAUSE)
+        }
+
+        /** Hers is told by [interrupted] before; this is also the player's own. */
+        override fun onPositionDiscontinuity(eventTime: AnalyticsListener.EventTime, old: Player.PositionInfo,
+                                             new: Player.PositionInfo, reason: Int) = guarded {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) eye.jumped()
+        }
+
+        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+            if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
+        }
+
+        private fun stopped(how: StartInterruption) {
+            if (watched === this) interrupted(how)
+        }
+    }
+
+    companion object {
+        /** `MOST_TOLD` and `SPARE` of packages/finder/playback-start-report.ts. */
+        const val MOST_TOLD = 400
+        private const val SPARE = 40
+        /** How late the main thread may hear of what happened. */
+        private const val HELD_MS = 500L
+
+        /** The starts of the player in [context], told by [post] on [worker]. */
+        fun of(context: Context, main: Handler, worker: Executor, post: (JSONObject) -> Int): PlaybackStarts {
+            // The player makes this one: whatever may break waits for a start.
+            val outbox by lazy { StartOutbox(context.applicationContext) }
+            val disk = InOrder(worker)
+            val mode by lazy { context.startMode() }
+            val controlled by lazy { context.controlledStarts() }
+            return PlaybackStarts({ mode }, { controlled }, main, SystemClock::elapsedRealtime,
+                keep = { report, leaves ->
+                    disk.execute {
+                        outbox.keep(report)
+                        // The disk does not wait for the network.
+                        if (leaves) worker.execute { StartGuard.measure { outbox.send(report.getString("id"), post = post) } }
+                    }
+                }, forget = { id -> disk.execute { outbox.forget(id) } })
+        }
+
+        /** The Termos asked her before the player opened: the film she asked for did not start. */
+        fun refused(context: Context, intent: StartIntent): JSONObject = startReport(StartOutbox.newId(),
+            if (context.controlledStarts()) "controlled" else "real", context.startMode(),
+            listOf(StartEvent.Started(intent.at, intent.trigger),
+                StartEvent.Failed(maxOf(intent.at, SystemClock.elapsedRealtime()), StartFailure.REFUSED)))
+    }
+}
+
+/** One at a time on [worker], in the order they came. */
+private class InOrder(private val worker: Executor) : Executor {
+    private val waiting = ArrayDeque<Runnable>()
+    private var busy = false
+
+    override fun execute(run: Runnable) {
+        synchronized(waiting) {
+            waiting += run
+            if (busy) return
+            busy = true
+        }
+        worker.execute(::drain)
+    }
+
+    private fun drain() {
+        while (true) {
+            val next = synchronized(waiting) { waiting.removeFirstOrNull().also { if (it == null) busy = false } } ?: return
+            // One that throws neither stops the ones after it nor the thread, which has the player's work too.
+            StartGuard.measure { next.run() }
+        }
+    }
+}
