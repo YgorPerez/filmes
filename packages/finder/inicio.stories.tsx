@@ -15,7 +15,7 @@ import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
-import { homePlace, type HomeCard } from './home-place'
+import { CARD_REST_MS, homePlace, type HomeCard } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
 import { PageSkeleton } from './page-skeleton'
@@ -610,6 +610,45 @@ export const TVBackFromAll = {
   ),
   play: ({ canvasElement }: Room) => {
     opensOn(canvasElement, 'poster/1/' + SEE_ALL.id)
+  },
+}
+
+/** Left from Ver todos, which a held Right brought to the spot: the last title
+ * comes back there. It was still the open one, and the row stayed (#5024). */
+export const TVLeftFromAll = {
+  ...tv,
+  render: () => <ShowsThatOpen television />,
+  play: async ({ canvasElement }: Room) => {
+    const all = canvasElement.querySelector<HTMLElement>(
+      `[data-testid="poster/1/${SEE_ALL.id}"]`,
+    )!
+    const last = [
+      ...canvasElement.querySelectorAll<HTMLElement>(
+        '[data-testid^="poster/1/"]',
+      ),
+    ].at(-2)!
+    const left = () => Math.round(last.getBoundingClientRect().left)
+    // A step sooner than this is of an arrow held.
+    const rest = () =>
+      new Promise((rested) => setTimeout(rested, CARD_REST_MS + 50))
+    await rest()
+    last.focus({ preventScroll: true })
+    await comes(
+      'The last title did not open',
+      () =>
+        canvasElement.querySelector('[data-testid="wide-card"]') &&
+        openIn(canvasElement).card === last,
+    )
+    const row = scrollerOf(last, false)
+    const spot = Math.round(row.getBoundingClientRect().left)
+    await comes('The last title is not in the spot', () => left() === spot)
+    await rest()
+    all.focus({ preventScroll: true })
+    row.scrollLeft += all.getBoundingClientRect().left - spot
+    await comes('Ver todos is not in the spot', () => left() < spot)
+    await rest()
+    last.focus({ preventScroll: true })
+    await comes('The last title did not come back', () => left() === spot)
   },
 }
 

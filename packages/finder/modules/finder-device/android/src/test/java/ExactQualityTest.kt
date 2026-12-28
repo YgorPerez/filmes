@@ -587,25 +587,43 @@ class ExactQualityTest {
     }
 
     /**
-     * The film plays in English for [how] it was asked for, and she leaves. How the title is opened again: by Continuar or
-     * from the start, with nothing playing before the server answers, or at once from what the device kept.
+     * The film plays in English for [how] it was asked for, by itself without it, and she leaves. The title is opened again
+     * by Continuar and from the start, each with the height of that play, as the app says it, and without.
      */
-    private fun leavesInEnglish(tv: Boolean, how: LanguageOrderTest.Viewing.(List<File>) -> Unit, next: (LanguageOrderTest.Viewing, String) -> Unit) {
+    private fun leavesInEnglish(tv: Boolean, how: (LanguageOrderTest.Viewing.(List<File>) -> Unit)?, next: (LanguageOrderTest.Viewing, String) -> Unit) {
         val listed = listOf(File(1, 1080), File(2, 720, "en"), File(3, 480))
         val viewing = open(tv)
-        viewing.plays(listed[0], listed)
-        viewing.how(listed)
+        viewing.plays(listed[if (how == null) 1 else 0], listed)
+        how?.invoke(viewing, listed)
         assertEquals(listed[1].url, viewing.player().url)
         PlayerEvents.listener.onRenderedFirstFrame()
         viewing.player().seekTo(17_000)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
         screens.close(viewing)
-        for (more in listOf("", ""","resume":{"position":0,"paused":false}""")) open(tv, more = more).let {
+        val height = ""","resolution":720"""
+        val start = ""","resume":{"position":0,"paused":false}"""
+        for (more in listOf("", height, start, start + height)) open(tv, more = more).let {
             next(it, more)
+            assertEquals(more, if (height in more) 720 else 0, it.asked.first().optInt("resolution"))
             screens.close(it)
         }
     }
     private fun LanguageOrderTest.Viewing.shown() = screen().allViews.filterIsInstance<PlayerView>().singleOrNull()?.player?.url
+
+    /** Neither what the device kept nor the height that played goes before her language (#4669). */
+    private fun afterEnglishByItself(tv: Boolean) = leavesInEnglish(tv, null) { next, more ->
+        assertNull(more, next.shown())
+        val asked = next.asked.single()
+        assertEquals("de", asked.getString("audio"))
+        assertEquals("2".repeat(64), asked.getString("preferredFile"))
+        assertFalse(asked.has("pickedFile"))
+        assertFalse("nobody picked that height", asked.getBoolean("pickedQuality"))
+        next.answer(source(File(1, 1080)))
+        idle()
+        assertEquals(more, "https://fixture.test/1", next.shown())
+    }
+    @Test fun onThePhoneTheNextPlayAfterEnglishByItselfAsksForHersFirst() = afterEnglishByItself(false)
+    @Test fun onTheTvTheNextPlayAfterEnglishByItselfAsksForHersFirst() = afterEnglishByItself(true)
 
     /** The row marked "só em inglês" is for one playback: the next one is in her language (#4669). */
     private fun afterTheMarkedRow(tv: Boolean) = leavesInEnglish(tv, { listed ->
@@ -625,7 +643,7 @@ class ExactQualityTest {
 
     /** By Continuar it starts at once, as it did; from the start the server is asked for that file. */
     private fun comesBack(next: LanguageOrderTest.Viewing, more: String) {
-        if (more.isEmpty()) assertEquals("https://fixture.test/2", next.shown())
+        if ("resume" !in more) assertEquals("https://fixture.test/2", next.shown())
         val asked = next.asked.single()
         assertTrue(asked.getBoolean("pickedFile"))
         assertEquals("2".repeat(64), asked.getString("preferredFile"))

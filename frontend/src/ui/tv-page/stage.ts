@@ -51,6 +51,8 @@ type Given = {
   words?: Words
   /** The title's name, when whoever sent it said it. */
   named?: Named
+  /** Of its first play, when the server gave one (#4334). */
+  play?: string
   changed: () => void
 }
 

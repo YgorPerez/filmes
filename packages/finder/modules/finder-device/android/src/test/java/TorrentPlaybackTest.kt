@@ -531,7 +531,7 @@ class TorrentPlaybackTest {
                 at.performClick()
                 idle()
             }
-            for (start in listOf("Qualidade: ", "Ver todas as fontes", "Fonte 1")) tap(start)
+            for (start in listOf("Qualidade: ", "Ver todas as fontes", "1080p, áudio em inglês")) tap(start)
             assertTrue(phone.asked.last().getBoolean("manual"))
             phone.answer(JSONObject().put("error", "network_offline"))
             idle()

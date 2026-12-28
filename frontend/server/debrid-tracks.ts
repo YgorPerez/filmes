@@ -33,6 +33,8 @@ const WAIT_MS = 2500
 /** The files whose tracks one request waits for, with the unstated ones that did
  * not open to be read. */
 const MOST_READ = 6
+/** Its tracks were read, and name none. */
+const NO_LANGUAGE = 'no language'
 
 /** What is read here of a file of a play, link or not. */
 type Listed = StatedRelease & {
@@ -57,6 +59,9 @@ type Asked = AskedAudio & {
   preferredFile?: string
   /** She picked `preferredFile` by hand in an earlier play. */
   pickedFile?: boolean
+  /** Nobody asked for the play yet: what was not read in time, or at all, may be
+   * read by the play itself, and is no reason for another file (#4334). */
+  ahead?: { giveUp: (why: string) => void }
 }
 
 type Opened = {
@@ -312,6 +317,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   leave(file: F, why: string, opened?: O) {
     console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
+    if (why !== NO_LANGUAGE) this.asked.ahead?.giveUp(`tracks ${why}`)
     if (opened) this.search.unread.add(playbackFile(file))
     return new ReconsiderFile<F>('unproven')
   }
@@ -368,7 +374,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     throw new ReconsiderFile<F>('unsupported')
   }
 
-  #deferForKnownVideo(file: F, opened: O) {
+  #deferForKnownVideo(file: F, opened: O, read: boolean) {
     if (this.asked.preferredFile) return
     const next = this.#files[this.#files.indexOf(file) + 1]
     if (
@@ -378,6 +384,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       knownAlternative(file, next, this.#languages)
     ) {
       this.#deferred.set(file, { next, opened })
+      if (!read) this.asked.ahead?.giveUp('tracks unread')
       throw new ReconsiderFile<F>('unknown video')
     }
   }
@@ -412,7 +419,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const tracks = await this.#readTracks(fileId, opened.url, opened, signal)
     if (fileId && tracks) this.#checkCodecs(file, tracks, opened.client)
     if (language) this.#checkLanguage(file, opened, tracks)
-    else if (checkVideo) this.#deferForKnownVideo(file, opened)
+    else if (checkVideo)
+      this.#deferForKnownVideo(file, opened, tracks !== undefined)
   }
 
   #checkLanguage(file: F, opened: O, tracks: FileTracks | undefined) {
@@ -423,6 +431,6 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     }
     if (this.#proves(tracks)) this.#proven.add(file)
     else if (this.#givesWay(file))
-      throw this.leave(file, tracks ? 'no language' : 'unread', opened)
+      throw this.leave(file, tracks ? NO_LANGUAGE : 'unread', opened)
   }
 }
