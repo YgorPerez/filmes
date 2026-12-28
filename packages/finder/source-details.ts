@@ -42,6 +42,9 @@ export type SourceDetail = {
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
    * offered for its sake, and automatic recovery skips it. */
   unplayable?: true
+  /** The debrid has to download it before it plays (#4669): the server asks for
+   * that, for one file at a time, and no player prepares it beside others. */
+  toFetch?: true
   /** Whether this file's route offers link conversion, independent of the playing one. */
   converts?: boolean
   /** Recorded in a cinema: CAM, telesync or telecine (#3598). */

@@ -45,7 +45,12 @@ const OWN = 'fake-own-key'
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 const website = { browser: true, independent: true }
 /** What the players send: one file at a time. */
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
 

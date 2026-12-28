@@ -28,7 +28,7 @@ export function acceptedAudio(body: Body) {
 }
 
 /** The answers that say only that this language has nothing to play now. */
-const NOTHING = ['no_source', 'preparing', 'file_restricted', 'torrent_only']
+const NOTHING = ['no_source', 'file_restricted', 'torrent_only']
 
 /** Files the lists name no language for, that an answer may bring unproven
  * before the next language has its turn. */
@@ -40,13 +40,19 @@ type Answer = {
   left?: unknown
   audio?: unknown
   fileId?: unknown
+  /** How many files did not open; none when there was none to try. */
+  tried?: unknown
   remaining?: unknown
-  advance?: { remaining?: unknown }
+  advance?: { remaining?: unknown; reason?: unknown }
 }
 
 const speaks = (audio: unknown, code: string) =>
   strings(audio) &&
   audio.some((tag) => languageBase(tag) === languageBase(code))
+
+/** A press covers one file (#4669): what comes after it is asked for by the play. */
+const goesOnByItself = ({ pressed, ...body }: Body): Body =>
+  pressed === true ? body : { ...body, pressed }
 
 /** The answer in one language: undefined with a file that is not proven to
  * have it, which is left out and the language asked again. */
@@ -60,7 +66,7 @@ async function inLanguage(
   const blocked = strings(body.blocked) ? [...body.blocked] : []
   for (let turn = 0; turn < MOST_UNPROVEN; turn++) {
     const answer = await play({
-      ...body,
+      ...(turn ? goesOnByItself(body) : body),
       requestedAudio: code,
       blocked,
       othersLeft,
@@ -79,6 +85,8 @@ async function inLanguage(
 function goingOn(answer: Response, said: Answer, languages: number) {
   const more = toCome(languages)
   const { advance, remaining } = said
+  // It waits for the file that the debrid downloads in this one (#4669).
+  if (advance?.reason === 'preparing' && advance.remaining === 0) return answer
   if (!more || (!advance && typeof remaining !== 'number')) return answer
   const left = (count: unknown) =>
     (typeof count === 'number' ? count : 0) + more
@@ -96,7 +104,8 @@ function asksOf(body: Body, codes: readonly string[]) {
   const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
   return [
     ...(pickedFile === true && preferredFile && !expectedFile
-      ? inEach({ expectedFile: preferredFile })
+      ? // It is downloaded only once nothing else of hers is ready.
+        inEach({ expectedFile: preferredFile, onlyReady: true })
       : []),
     ...inEach({}),
   ]
@@ -113,9 +122,11 @@ export async function throughAccepted(
     return withQuestion(body, codes, nothingLeft(), play)
   const asks = asksOf(body, codes)
   let first: Response | undefined
+  let asking = body
   for (const [i, { code, ask }] of asks.entries()) {
     const left = asks.length - 1 - i
-    const found = await inLanguage({ ...body, ...ask }, code, play, left > 0)
+    const found = await inLanguage({ ...asking, ...ask }, code, play, left > 0)
+    if (!found || found.said.tried) asking = goesOnByItself(asking)
     if (!found) continue
     const { answer, said } = found
     // In a quality she picked, no other language has its turn before all of

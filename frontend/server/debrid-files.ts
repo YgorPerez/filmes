@@ -9,6 +9,7 @@ import {
   moment,
   recordEntry,
   takeEntry,
+  takeTurn,
   type Entry,
 } from './check-entries'
 import {
@@ -19,13 +20,22 @@ import {
   patiently,
   refusedFile,
   rejectedAdd,
+  type AccountContents,
   type DebridClient,
   type DebridSource,
   type ReadyFile,
 } from './debrid-client'
+import { isFollowed } from './preparation'
 import { playbackFile } from './playback-file'
 
-type Job = { expires: number; id: Promise<string>; signal: AbortSignal }
+type Job = {
+  expires: number
+  id: Promise<string>
+  signal: AbortSignal
+  /** Whether a file may be chosen in the entry by who did not press Play. */
+  mayChoose: () => Promise<boolean>
+}
+const JOB_MS = 3600000
 const jobs = new Map<string, Job>()
 const REFUSAL_MS = 6 * 3600000
 /** What a service refused as restricted or rejected on add: a torrent it does
@@ -144,7 +154,7 @@ export const add = (
 
 /** Adds a source only to look at a file of it (#3316). Once sent, the request
  * is not cancelled: the service could add an entry nobody has the id of. */
-export async function addToCheck(
+async function addToCheck(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
@@ -186,28 +196,90 @@ async function job(
   source: DebridSource,
   signal: AbortSignal,
   fetches: boolean,
-): Promise<{ id: string; forget?: () => void }> {
+  pressed: boolean,
+): Promise<{
+  id: string
+  mayChoose: () => Promise<boolean>
+  forget?: () => void
+}> {
   const torrent = torrentOf(client, source)
   // What is fetched is the whole torrent, whichever of its files is asked for.
   const ref = fetches ? torrent : fileOf(client, source)
   const now = Date.now()
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
-  if (active)
-    return (
-      (await joined(ref, active, signal)) ??
-      job(client, source, signal, fetches)
-    )
+  if (active) {
+    // It may take longer than that, and is not to be added again.
+    active.expires = now + JOB_MS
+    const entry = await joined(ref, active, signal)
+    return entry
+      ? { ...entry, mayChoose: active.mayChoose }
+      : job(client, source, signal, fetches, pressed)
+  }
   if (jobs.size >= 1024) fail('provider_unavailable')
-  const id = addOnce(client, source, signal, fetches)
-  jobs.set(ref, { id, signal, expires: now + 3600000 })
+  // Only what she pressed is added with no look at what the account has.
+  const added = pressed
+    ? addOnce(client, source, signal, fetches).then((id) => ({
+        id,
+        ours: true,
+      }))
+    : addBeside(client, source, signal, fetches)
+  const id = added.then((entry) => entry.id)
+  const mayChoose = async () => (await added).ours
+  jobs.set(ref, { id, signal, mayChoose, expires: now + JOB_MS })
   try {
-    return { id: await id }
+    return { id: await id, mayChoose }
   } catch (error) {
     jobs.delete(ref)
     rememberRefusal([torrent], error)
     throw error
   }
+}
+
+/** Adds a source for a play that nobody pressed: only once the whole list of the
+ * account came, and nothing without it, as for a check (`addProven`). Its answer
+ * may be an entry that was there, which is used as it is. `ours`: whether a file
+ * may be chosen in it. The account may have the torrent in another entry too, which
+ * did not play (`openFile`), and is left alone. */
+async function addBeside(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+  fetches: boolean,
+) {
+  // The others say in the answer that the account had it.
+  if (!client.torrents)
+    return { id: await addOnce(client, source, signal, fetches), ours: true }
+  const before = await torrentsNow(client, signal)
+  if (!before) throw notCached()
+  const id = await addOnce(client, source, signal, fetches)
+  return { id, ours: !before.ids.has(id) }
+}
+
+/** Whether an account downloads the file already: this server asked for it, or
+ * the account has it so, as after a restart. A play goes on with that one. */
+export async function isGoing(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+) {
+  const ref = client.fetch ? torrentOf(client, source) : fileOf(client, source)
+  if (jobs.has(ref)) return true
+  const id = await client.going?.(source, signal).catch((error: unknown) => {
+    // It is only not known, and the play goes on by itself.
+    const why = error instanceof DebridFailure ? error.kind : 'unknown'
+    console.warn('debrid download not looked for', client.service, why)
+    return undefined
+  })
+  if (id === undefined || jobs.has(ref)) return id !== undefined
+  jobs.set(ref, {
+    id: Promise.resolve(id),
+    signal,
+    // Somebody chose the file in it.
+    mayChoose: async () => false,
+    expires: Date.now() + JOB_MS,
+  })
+  return true
 }
 
 /** Opens a ready file for a play, unless the link behind it is one of those
@@ -238,9 +310,9 @@ export async function openEntry(
   source: DebridSource,
   signal: AbortSignal,
   attempted = new Set<string>(),
-  atOnce = false,
+  options: Parameters<DebridClient['ready']>[3] = {},
 ) {
-  const ready = await client.ready(id, source, signal, { atOnce })
+  const ready = await client.ready(id, source, signal, options)
   return openReady(client, signal, ready, attempted)
 }
 
@@ -267,30 +339,86 @@ export async function removeAdded(
 const notCached = () =>
   new DebridFailure('file_not_ready', { reason: 'no_source' })
 
+/** The list without what a check of ours is taking out of the account: it may show
+ * that still, and nobody else has it. */
+function withoutDeleted({ ids, entries }: AccountContents): AccountContents {
+  const gone = (id: unknown) => isDeleted({ kind: 'torrents', id: String(id) })
+  return {
+    ids: new Set([...ids].filter((id) => !gone(id))),
+    entries: new Map([...entries].filter(([, id]) => !gone(id))),
+  }
+}
+
+/** Every torrent the account has now; undefined when nobody can tell. What the
+ * answer says of the account itself is thrown, as when anything else is asked. */
+async function torrentsNow(client: DebridClient, signal: AbortSignal) {
+  try {
+    const all = await client.torrents?.(signal)
+    if (!all) console.warn('debrid check: list not whole', client.service)
+    return all && withoutDeleted(all)
+  } catch (error) {
+    return noList(client, error)
+  }
+}
+function noList({ service }: DebridClient, error: unknown) {
+  const failed = error instanceof DebridFailure ? error : undefined
+  console.warn('debrid check: no list', service, failed?.kind ?? 'unknown')
+  if (failed?.kind.startsWith('account_') && !failed.inconclusive) throw failed
+  return undefined
+}
+
+/** Whether the account had the torrent, by its hash or by the id of its entry. */
+const isThere = (
+  { ids, entries }: AccountContents,
+  { hash }: DebridSource,
+  id: string,
+) => ids.has(id) || entries.has(hash.toLowerCase())
+
+/** What a check adds to an account, to look at a file of it (#4669). Decision of
+ * the Owner: the whole list of the account is read before the add, and only an
+ * entry it lacks is touched or removed. Somebody else may still add the same
+ * torrent between the two, which he accepted. Undefined without a list to go by:
+ * then nothing is added. */
+export async function addProven(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+): Promise<{ entry: Entry; ours: boolean } | undefined> {
+  // The others say in the answer that the account had it.
+  const listing = client.torrents !== undefined
+  const before = listing ? await torrentsNow(client, signal) : undefined
+  if (listing && !before) return undefined
+  const had = before?.entries.get(source.hash.toLowerCase())
+  if (had !== undefined)
+    return { entry: { kind: 'torrents', id: had }, ours: false }
+  const sent = moment()
+  const { id, existed } = await addToCheck(client, source, signal)
+  const entry: Entry = { kind: 'torrents', id }
+  if (existed || (before && isThere(before, source, id)))
+    return { entry, ours: false }
+  return { entry, ours: recordEntry(client.account, entry, sent) }
+}
+
 /** The entry of a source added to see whether the service has it ready, and
- * whether this made it: one with anything done to it was there. */
+ * whether this made it. */
 async function addedEntry(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
 ) {
-  const sent = moment()
-  const { id, existed } = await addToCheck(client, source, signal)
-  const entry: Entry = { kind: 'torrents', id }
-  // Its state may look new: one that TorBox still downloads does.
-  if (existed) return { entry, ours: false }
-  if (!recordEntry(client.account, entry, sent)) return { entry, ours: false }
+  const added = await addProven(client, source, signal)
+  if (!added) throw notCached()
+  const { entry, ours } = added
+  if (!ours) return added
   try {
     // Not cancelled, as the add is not: nobody else knows of the entry.
     const time = AbortSignal.timeout(10_000)
-    const { isNew } = await patiently(time, () => client.state(id, time))
+    const { isNew } = await patiently(time, () => client.state(entry.id, time))
     if (!isNew) leaveEntry(entry)
     return { entry, ours: isNew }
   } catch (error) {
-    // Only its state says whether the add made the entry or answered one that
-    // was there, which another Casa may be playing. So it stays, off the
-    // record that a check deletes from. If it is new, nothing was selected in
-    // it: the service fetches nothing, and the next play of it finds it so.
+    // In doubt it stays, off the record that a check deletes from. Nothing was
+    // selected in it: the service fetches nothing.
     leaveEntry(entry)
     throw error
   }
@@ -307,8 +435,40 @@ async function readyIn(
   return (await heldForPlay(held, id)) ?? Promise.reject(notCached())
 }
 
+const aborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) resolve()
+    signal.addEventListener('abort', () => resolve(), { once: true })
+  })
+
 /** The last look asked for at each torrent, by account and hash. */
 const looking = new Map<string, Promise<void>>()
+
+/** Waits for the turn to look at a torrent of an account, which a check has from
+ * the list to the removal. What ends it, or undefined when another process has
+ * it. */
+export async function turnToCheck(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+) {
+  const torrent = torrentOf(client, source)
+  const before = looking.get(torrent)
+  const { promise, resolve: over } = Promise.withResolvers<void>()
+  looking.set(torrent, promise)
+  let giveBack: (() => void) | undefined
+  const end = () => {
+    giveBack?.()
+    if (looking.get(torrent) === promise) looking.delete(torrent)
+    over()
+  }
+  await Promise.race([before, aborted(signal)])
+  if (!signal.aborted) giveBack = takeTurn(torrent)
+  if (giveBack) return end
+  end()
+  signal.throwIfAborted()
+  return undefined
+}
 
 /** Opens a file only when the service has it ready (ADR 0020). A service that
  * tells no cache is asked by adding the source, and what was added goes again
@@ -320,18 +480,11 @@ async function openCached(
   signal: AbortSignal,
   attempted: Set<string>,
 ) {
-  const torrent = torrentOf(client, source)
-  const before = looking.get(torrent)
-  const { promise, resolve: over } = Promise.withResolvers<void>()
-  looking.set(torrent, promise)
-  const end = () => {
-    if (looking.get(torrent) === promise) looking.delete(torrent)
-    over()
-  }
+  const end = await turnToCheck(client, source, signal)
+  // Another process looks at it.
+  if (!end) throw notCached()
   let added: Entry | undefined
   try {
-    await before
-    signal.throwIfAborted()
     const { entry, ours } = await addedEntry(client, source, signal)
     if (ours) added = entry
     const file = ours
@@ -356,7 +509,8 @@ async function openCached(
 
 /** Adds the source, or joins who did, and opens its file. With `fetches`, the
  * service does not have it cached and is asked to fetch it; with `readyOnly`,
- * only a file the service has ready opens. Only a `patient` play waits when
+ * only a file the service has ready opens. Only for one she `pressed` Play on is a
+ * file chosen in an entry that was there with none (#4669). Only a `patient` play waits when
  * the service asks for fewer requests: another key may open the file
  * meanwhile (#3455). */
 export async function addAndOpen(
@@ -368,13 +522,18 @@ export async function addAndOpen(
     patient = true,
     fetches = false,
     readyOnly = client.cachedOnly ?? false,
+    pressed = false,
   } = {},
 ) {
   if (readyOnly) return openCached(client, source, signal, attempted)
-  const adding = () => job(client, source, signal, fetches)
+  const adding = () => job(client, source, signal, fetches, pressed)
   const added = () => (patient ? patiently(signal, adding) : adding())
-  const opening = ({ id }: { id: string }) =>
-    openEntry(client, id, source, signal, attempted, fetches)
+  const opening = ({ id, mayChoose }: Awaited<ReturnType<typeof job>>) =>
+    openEntry(client, id, source, signal, attempted, {
+      // One look tells of a download that a play waits for already.
+      atOnce: fetches || isFollowed(client, source.hash),
+      mayPrepare: pressed ? undefined : mayChoose,
+    })
   const first = await added()
   try {
     return await opening(first)

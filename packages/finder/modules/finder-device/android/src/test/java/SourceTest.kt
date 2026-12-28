@@ -744,12 +744,15 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun preparingWaitsForTheViewer() {
+    @Test fun preparingIsWaitedFor() {
         val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
-        assertTrue("O serviço de debrid está preparando o arquivo. Tente novamente em instantes." in texts)
+        assertTrue("$texts", preparingNote(WaitsOver.STARTS) in texts)
         assertNoCode(texts)
-        assertTrue("Tentar novamente" in texts)
+        assertTrue("Cancelar" in texts)
         assertEquals(1, phone.posts.size)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LOOK_MS))
+        phone.worker.runAll()
+        assertEquals(2, phone.posts.size)
         phone.finish()
     }
 

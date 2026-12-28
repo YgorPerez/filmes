@@ -337,7 +337,6 @@ it('offers a fresh search after episode restrictions without retrying refused fi
 
 it.each([
   ['provider_unavailable', 502, 1],
-  ['preparing', 409, 1],
   ['provider_denied', 502, 1],
   ['gateway_error', 502, 2],
   ['network_timeout', 0, 2],

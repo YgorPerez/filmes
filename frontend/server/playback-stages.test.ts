@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder'
 import {
@@ -52,6 +53,8 @@ test('the median of each stage and the plays of each client are read back by who
         medianMs: 1000,
       },
     ],
+    resumes: [],
+    copies: [],
   })
 })
 
@@ -72,6 +75,44 @@ test('a report covers the days asked for, and 90 days are kept', () => {
   play()
   expect(counted('2026-11-01', '2026-11-20')).toBe(0)
   expect(counted()).toBe(2)
+})
+
+test('resumes are counted beside the stages, in a file from before them too (#4962)', () => {
+  let now = Date.UTC(2026, 10, 20)
+  const day = 86_400_000
+  const path = file()
+  const old = new DatabaseSync(path)
+  old.exec(`CREATE TABLE stage_counts (
+    day TEXT NOT NULL, client TEXT NOT NULL, device TEXT NOT NULL,
+    route TEXT NOT NULL, stage TEXT NOT NULL, ended TEXT NOT NULL,
+    step INTEGER NOT NULL, count INTEGER NOT NULL,
+    PRIMARY KEY (day, client, device, route, stage, ended, step)
+  ) STRICT, WITHOUT ROWID`)
+  old.close()
+  const stages = playbackStages(path, () => now)
+  onTestFinished(() => stages.close())
+  const kept = { first: 'slow', reason: 'tracks-unread', opened: 'slow' }
+  stages.recordResume({ mode: 'cast', ...kept }, ['tracks-unread', 'camera'])
+  now += 10 * day
+  stages.recordResume({ mode: 'cast', ...kept }, ['tracks-unread'])
+  stages.recordResume({ mode: 'browser', ...kept }, [])
+  expect(stages.report()).toEqual({
+    plays: [],
+    stages: [],
+    resumes: [
+      { mode: 'browser', ...kept, count: 1 },
+      { mode: 'cast', ...kept, count: 2 },
+    ],
+    copies: [
+      { mode: 'cast', status: 'camera', count: 1 },
+      { mode: 'cast', status: 'tracks-unread', count: 2 },
+    ],
+  })
+  expect(stages.report('2026-11-21').copies).toHaveLength(1)
+  now += 80 * day
+  stages.recordResume({ mode: 'browser', ...kept }, [])
+  expect(stages.report().copies).toHaveLength(1)
+  expect(stages.report().resumes).toMatchObject([{ count: 2 }, { count: 1 }])
 })
 
 const report = {

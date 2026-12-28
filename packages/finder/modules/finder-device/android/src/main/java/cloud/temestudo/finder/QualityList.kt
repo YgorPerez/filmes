@@ -128,15 +128,16 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
  * below (#4669). What she picked is still what the next play asks for. */
 internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && playing != null && playing > picked) playing else picked
 
-/** Where [detail] is in the order of a play with a quality picked, part by part: her language, the height from the picked
- * one down, then up. All the same in Automática. */
+/** Where [detail] is in the order of a play with a quality picked, part by part: her language, whether it is ready, the
+ * height from the picked one down, then up. All the same in Automática. */
 private fun AskedQuality.place(detail: SourceDetail): List<Int> {
     if (picked == null) return listOf(0)
     if (detail.unplayable) return listOf(Int.MAX_VALUE)
     val height = detail.resolution ?: 0
     val away = distance(detail)
     val above = height > picked
-    return listOf(away / 2, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
+    // What the debrid has to download comes after what is ready in its language, and before any other language (#4669).
+    return listOf(away / 2, if (detail.toFetch) 1 else 0, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
 }
 
 private val inTurn = Comparator<List<Int>> { a, b ->
@@ -149,11 +150,13 @@ private val inTurn = Comparator<List<Int>> { a, b ->
 internal fun replacesFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): Boolean {
     val picked = asked.picked ?: return true
     val order = asked.copy(anyAudio = false)
-    val place = order.place(opened)
-    val film = order.place(playing)
+    // The film is there, however it came to be, and the quality she picked herself is waited for over it.
+    val waited = opened.resolution == picked
+    val place = order.place(if (waited) opened.copy(toFetch = false) else opened)
+    val film = order.place(playing.copy(toFetch = false))
     val turn = inTurn.compare(place, film)
     val above = (opened.resolution ?: 0) > picked
-    return turn <= 0 && (opened.resolution == picked || turn < 0 && !(above && place.first() == film.first()))
+    return turn <= 0 && (waited || turn < 0 && !(above && place.first() == film.first()))
 }
 
 /** Whether the list says enough of a file to leave it out unseen: its height, and a language that is no guess. */

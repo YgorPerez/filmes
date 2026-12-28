@@ -113,7 +113,13 @@ const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
 
 /** What the app says of itself: it sends a link's headers. */
 const app = { torrents: true, capabilities: { linkHeaders: true } }
-const stepped = { step: true, failedFiles: [] as string[], sources: true }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+  sources: true,
+}
 
 /** Bruno's Casa, where Torrentio lists `streams`, with TorBox when there are
  * `files`, or Real-Debrid when there are `held` ones. MediaFusion lists
@@ -1950,7 +1956,12 @@ test('the six unstated files are those of the whole play, however many requests 
     held: [...unready, ['9', lower]],
   })
   const failedFiles: string[] = []
-  const play = { play: 'unstated-requests', capabilities: reader, failedFiles }
+  const play = {
+    play: 'unstated-requests',
+    waits: true,
+    capabilities: reader,
+    failedFiles,
+  }
   /** Goes on from each file that the debrid does not have ready. */
   async function untilOneOpens() {
     for (;;) {

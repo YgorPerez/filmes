@@ -31,6 +31,11 @@ export class QualitySearch {
     if (passing) this.aside.add(file)
     else this.aside.delete(file)
   }
+  /** The debrid downloads it: it had no turn yet. */
+  waits(file = '') {
+    this.tried.delete(file)
+    this.aside.delete(file)
+  }
   known = () => [...this.tried]
 
   /** She tries again. */

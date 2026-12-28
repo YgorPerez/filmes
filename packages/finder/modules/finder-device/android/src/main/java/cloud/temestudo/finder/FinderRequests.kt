@@ -10,9 +10,10 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-/** [asks]: the question before another language plays (#3940), which comes with the refusal. */
+/** [asks]: the question before another language plays (#3940), which comes with the refusal; [look]: what it says of the
+ * file that the debrid downloads (#4669). */
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
-    val failures: JSONObject? = null, val asks: JSONObject? = null) :
+    val failures: JSONObject? = null, val asks: JSONObject? = null, val look: Preparing? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -326,7 +327,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                     reason
                 else PlaybackRecovery.unnamedFailure(it.code, header)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
-                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"))
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), lookOf(answer))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }

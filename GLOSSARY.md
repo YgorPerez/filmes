@@ -412,6 +412,9 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
 
+**Contagem das retomadas** [resume count, `resumeCount`]:
+Por que uma retomada automática numa TV (navegador ou Chromecast) ficou no primeiro arquivo da lista ou foi para uma cópia equivalente, e o que faltava às outras. São só palavras de listas fixas e números por dia, ao lado das Etapas da reprodução e com as mesmas proibições; o operador as lê com `data:playback` (#4962).
+
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110). As de um MKV de Direct HTTP saem do começo do arquivo antes de ele tocar e ficam só na memória, por 2 horas (#3661); as de uma lista HLS são as que ela declara (#3662).
 
@@ -477,6 +480,14 @@ O tempo em que o servidor deixa por último uma chave de Serviço de debrid que 
 **Arquivo lento** [`file_stalled`, `isStalled`]:
 Um arquivo que o Serviço de debrid não abriu na metade do tempo que restava da reprodução, quando outro arquivo ou outra chave podia tocar no lugar dele. O próximo entra, a busca automática não volta a ele, e a qualidade dele continua na lista: ninguém o recusou. Sozinho, ele nunca descansa a chave (#4673).
 _Evitar_: arquivo recusado, arquivo parado
+
+**Arquivo a baixar** [`toFetch`]:
+Um arquivo que o Serviço de debrid não tem pronto e baixaria para esta reprodução. Vem depois do que está pronto no mesmo idioma e antes de qualquer outro idioma (#4669).
+_Evitar_: arquivo sem cache
+
+**Preparação do arquivo** [`preparing`, `Preparation`]:
+O tempo em que o Serviço de debrid baixa o arquivo que a reprodução espera. Vale enquanto o serviço a confirma. `unsure` é uma consulta que não disse nada, e `unknown`, o ponto em que ninguém sabe e ela escolhe (#4669).
+_Evitar_: arquivo lento, carregando
 
 **Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
 O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).

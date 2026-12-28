@@ -69,6 +69,7 @@ function listOf(
   const search = new QualitySearch()
   const converted: string[] = []
   let asked = 0
+  const bodies: { failedFiles: string[]; pressed?: unknown }[] = []
   const details = files.map((fileId, index) => ({
     next: index + 1,
     fileId,
@@ -81,10 +82,15 @@ function listOf(
   })) satisfies SourceDetail[]
   function opens(body: object) {
     asked += 1
+    bodies.push(body as (typeof bodies)[number])
     if (asked <= prepares)
       return {
         status: 409,
-        body: { error: 'preparing', failures: { [files[0]!]: 'preparing' } },
+        body: {
+          error: 'preparing',
+          fileId: files[0],
+          failures: { [files[0]!]: 'preparing' },
+        },
       }
     const { from, failedFiles } = body as {
       from: number
@@ -122,6 +128,7 @@ function listOf(
       audio: 'de',
       fallback: 'en',
       capabilities,
+      pressed: true,
       ...(held && { held: { quality: 720, failed: [], search } }),
     },
     async () => () => film,
@@ -131,6 +138,8 @@ function listOf(
     search,
     converted,
     asked: () => asked,
+    bodies,
+    again: (skip?: string) => sources.again!(skip),
     next: () => sources.next(),
     /** What opens, each time the one before did not play. */
     async all() {
@@ -238,6 +247,29 @@ test.each(
       expect(await list.next()).toMatchObject({ error: 'preparing' })
     const { opened } = await list.all()
     expect(opened).toEqual(held ? [...german, 'en-1'] : german.slice(0, 8))
+  },
+)
+
+test.each(DEVICES)(
+  'her press covers a copy for as long as it is waited for, on %s, and "Próxima fonte" leaves it for the next try',
+  async (_, device) => {
+    const list = listOf(device, { prepares: 3 })
+    for (let wait = 0; wait < 3; wait++) await list.next()
+    expect(list.bodies.map(({ pressed }) => pressed)).toEqual([
+      true,
+      'de-1',
+      'de-1',
+    ])
+    expect(list.bodies.flatMap(({ failedFiles }) => failedFiles)).toEqual([])
+    list.again('de-1')
+    const { opened } = await list.all()
+    expect(opened).toEqual([...german.slice(1), 'en-1'])
+    expect(list.bodies.slice(3, 5)).toMatchObject([
+      { failedFiles: ['de-1'], pressed: true },
+      { failedFiles: ['de-1', 'de-2'], pressed: undefined },
+    ])
+    list.search.again()
+    expect(list.search.back()).toEqual(['de-1'])
   },
 )
 

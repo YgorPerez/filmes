@@ -1,5 +1,6 @@
 import type { Source, usePlayer } from '@filmes/finder/web-player'
 import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
+import { PREPARATION_CHOICES } from '@filmes/finder/preparation-words'
 import { LoadingScreen } from './finder-player-panel'
 import { frameClass, reveal, tap } from './player-frame'
 import { episodeLine, type Wait } from './player-loading'
@@ -30,6 +31,7 @@ function RecoveryActions({
           : 'flex flex-wrap items-center justify-center gap-2'
       }
     >
+      <PreparationAnswers preparation={player.preparation} way={way} />
       <button
         className={way}
         type="button"
@@ -37,27 +39,56 @@ function RecoveryActions({
       >
         Cancelar
       </button>
-      {player.watchAnotherLanguage && (
-        <button
-          type="button"
-          className={way}
-          onClick={player.watchAnotherLanguage}
-        >
-          {OTHER_LANGUAGE}
-        </button>
-      )}
-      {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
-        <button
-          type="button"
-          className={way}
-          onClick={() => player.stopRecovery(true)}
-        >
-          Escolher fonte
-        </button>
-      )}
+      {!player.preparation && <OtherWays player={player} way={way} />}
     </div>
   )
 }
+
+/** What to do with a download that nobody can tell of (#4669). */
+const PreparationAnswers = ({
+  preparation,
+  way,
+}: Pick<ReturnType<typeof usePlayer>, 'preparation'> & { way: string }) =>
+  preparation &&
+  (['again', 'next'] as const).map((choice) => (
+    <button
+      key={choice}
+      type="button"
+      className={way}
+      onClick={() => preparation.choose(choice)}
+    >
+      {PREPARATION_CHOICES[choice]}
+    </button>
+  ))
+
+const OtherWays = ({
+  player,
+  way,
+}: {
+  player: ReturnType<typeof usePlayer>
+  way: string
+}) => (
+  <>
+    {player.watchAnotherLanguage && (
+      <button
+        type="button"
+        className={way}
+        onClick={player.watchAnotherLanguage}
+      >
+        {OTHER_LANGUAGE}
+      </button>
+    )}
+    {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
+      <button
+        type="button"
+        className={way}
+        onClick={() => player.stopRecovery(true)}
+      >
+        Escolher fonte
+      </button>
+    )}
+  </>
+)
 
 /** The loading screen at `status`, with the ways out of a recovery, and the
  * buttons and the panel the player already has (#3466). */
@@ -90,6 +121,7 @@ export function PlayerLoading({
         paused={wait.panel !== undefined}
         step={status}
         recovering={Boolean(ways)}
+        still={player.preparation !== undefined}
       >
         {!small && ways}
       </LoadingScreen>

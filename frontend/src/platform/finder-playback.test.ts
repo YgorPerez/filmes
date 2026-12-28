@@ -3408,6 +3408,7 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
     film: 'tt9000102',
     attendees: ['bruno'],
     sources: true,
+    pressed: true,
   })
   expect(calls.filter((path) => path.includes('/torrents'))).toEqual([
     '/rest/1.0/torrents',

@@ -504,6 +504,9 @@ private fun throughDebrid(file: JSONObject) =
 
 /** What the resolver says when the Casa's debrid may be asked for a torrent too, and the app when it asks. */
 internal const val READY_DEBRID = "readyDebrid"
+
+/** Marks a file of the list that the debrid has to download before it plays (#4669). */
+internal const val TO_FETCH = "toFetch"
 /** Torrents of one race asked of the debrid: it allows 250 requests a minute, and each takes up to nine. */
 internal const val DEBRID_ASKED = 6
 

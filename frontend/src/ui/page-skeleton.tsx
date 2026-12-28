@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useContext } from 'react'
 import { OPENING, type PageShape } from '@filmes/finder/page-shape'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { UntilOpen } from './lost-page'
+import { InShell, waitingShell } from './waiting-shell'
 
 // The page while its data comes (#995): the router shows it in the app shell, in the place of the page, when opening
 // takes longer than a blink (`router.tsx`). Each shape is the screen it stands for, its title and its blocks where
@@ -165,6 +166,21 @@ export function PageSkeleton({ shape }: { shape?: PageShape }) {
     <UntilOpen>
       <PageShapes shape={shape} />
     </UntilOpen>
+  )
+}
+
+/** The router's own pending page, for a page whose code, its skeleton
+ * included, is still on its way. A page with a shell of its own (Explorar) or
+ * the first one under `_owner` would take the tab bar away meanwhile, and a
+ * press on a tab with it (#4431). */
+export function WaitingPage() {
+  const inside = useContext(InShell)
+  const { Frame } = waitingShell
+  if (inside || !Frame) return <PageSkeleton />
+  return (
+    <Frame>
+      <PageSkeleton />
+    </Frame>
   )
 }
 

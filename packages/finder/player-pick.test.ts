@@ -4,7 +4,9 @@ import { test } from 'node:test'
 import {
   PICK_FILE_LIMIT_MS,
   PICK_LIMIT_MS,
+  PICK_SILENT_LIMIT_MS,
   choiceAfter,
+  pickClock,
   pickTold,
   type OpenedPick,
   type PickStage,
@@ -18,6 +20,7 @@ const golden = JSON.parse(
 ) as {
   limitMs: number
   fileLimitMs: number
+  silentLimitMs: number
   told: {
     name: string
     pick: PlayerPick
@@ -35,6 +38,8 @@ const golden = JSON.parse(
     languages?: string[]
     openedAudio?: string[]
     playingAudio?: string[]
+    openedToFetch?: true
+    playingToFetch?: true
     takes: boolean
   }[]
   choice: {
@@ -56,11 +61,20 @@ for (const { name, pick, stage, opened, ...told } of golden.told)
 for (const { name, asked, opened, playing, ...more } of golden.takesOver)
   void test('takes the place of what plays: ' + name, () => {
     const { languages = [], openedAudio, playingAudio, takes } = more
+    const { openedToFetch, playingToFetch } = more
     assert.equal(
       replacesFilm(
         { picked: asked ?? undefined, languages },
-        { resolution: opened ?? undefined, audio: openedAudio },
-        { resolution: playing ?? undefined, audio: playingAudio },
+        {
+          resolution: opened ?? undefined,
+          audio: openedAudio,
+          toFetch: openedToFetch,
+        },
+        {
+          resolution: playing ?? undefined,
+          audio: playingAudio,
+          toFetch: playingToFetch,
+        },
       ),
       takes,
     )
@@ -74,4 +88,27 @@ for (const { name, stage, asked, before, opened, choice } of golden.choice)
 void test('a pick has as long on the site as in the app', () => {
   assert.equal(PICK_LIMIT_MS, golden.limitMs)
   assert.equal(PICK_FILE_LIMIT_MS, golden.fileLimitMs)
+  assert.equal(PICK_SILENT_LIMIT_MS, golden.silentLimitMs)
+})
+
+void test('a pick whose minute went by asleep still ends, once, and not after its end', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 0
+  t.mock.method(Date, 'now', () => now)
+  let ended = 0
+  const clock = pickClock(PICK_LIMIT_MS, () => ended++)
+  const left = pickClock(PICK_LIMIT_MS, () => assert.fail('she left this one'))
+  // A look is read before what was due.
+  now += 3 * 60 * 60_000
+  clock.hold()
+  clock.go()
+  t.mock.timers.tick(0)
+  assert.equal(ended, 1)
+  clock.hold()
+  clock.go()
+  left.hold()
+  left.end()
+  left.go()
+  t.mock.timers.tick(PICK_LIMIT_MS)
+  assert.equal(ended, 1)
 })

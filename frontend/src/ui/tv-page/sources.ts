@@ -2,6 +2,7 @@ import { matchesPick } from '@filmes/finder/player-pick'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
+import type { Preparing } from '@filmes/finder/preparation-words'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { passes, type QualitySearch } from './quality-search'
 import { requestFailure, type Troubles, troubles } from './trouble'
@@ -77,6 +78,8 @@ export type NoSource = {
   tried: number
   /** With "Só estes": whether another language may play (#3940). */
   asks?: AskedLanguage
+  /** The debrid downloads the file that plays next (#4669). */
+  preparing?: Preparing
 }
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
@@ -97,7 +100,13 @@ export type Sources = {
     detail: SourceDetail,
     language: string | undefined,
     cancel: AbortController,
+    /** She pressed for this very file. */
+    pressed?: boolean,
   ) => Promise<PickResult>
+  /** What the last look said of the file that is picked. */
+  look?: () => Preparing | undefined
+  /** She presses again: for the same file, or for what comes after `skip`. */
+  again?: (skip?: string) => void
   /** The same file in the way that it did not come in. */
   besidesThis?: (
     file: Found,
@@ -133,7 +142,7 @@ type Resolved = {
    * open them. */
   failures?: Record<string, string>
 }
-type Refused = {
+type Refused = Preparing & {
   error?: unknown
   debrid?: string
   asks?: AskedLanguage
@@ -182,6 +191,17 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     stillToAir,
   }
 }
+/** Why a request got nothing to go by, which the next one may well get. */
+export const isPassing = (error: string) =>
+  [
+    'network_timeout',
+    'network_error',
+    'network_offline',
+    'gateway_error',
+    'provider_unavailable',
+    'unavailable',
+  ].includes(error)
+
 /** Whether the server wrote it: a gateway answers in words, or in a shape of its
  * own. */
 const isReason = (error: unknown): error is string =>
@@ -190,7 +210,15 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   const { debrid, error, asks } = (answer?.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
   const said = debrid ?? (isReason(error) ? error : failureOf(answer))
-  return { error: said, asks }
+  return {
+    error: said,
+    asks,
+    ...(said === 'preparing' && { preparing: preparingIn(answer) }),
+  }
+}
+function preparingIn(answer: Answer): Preparing {
+  const { fileId, unsure, unknown } = (answer?.body ?? {}) as Refused
+  return { fileId, unsure, unknown }
 }
 
 /** Whether no file is left, and not only no time or no service. */
@@ -287,9 +315,12 @@ function heldList(
     for (const file of back) leftOut.delete(file)
     return back.length > 0
   }
-  return async function next(
-    cancel?: AbortController,
-  ): Promise<Found | NoSource> {
+  /** She asked for what comes after `file`: it may be there for the next try. */
+  function skip(file: string) {
+    search.had(file, true)
+    leftOut.add(file)
+  }
+  async function next(cancel?: AbortController): Promise<Found | NoSource> {
     const answer = await ask([...leftOut], cancel)
     if (cancel?.signal.aborted) return { error: 'cancelled', tried }
     passOver(answer)
@@ -301,12 +332,17 @@ function heldList(
       ? { ...(await end(cancel)), tried }
       : { ...refusalOf(answer), tried }
   }
+  return { next, skip }
 }
 
 /** `body`: the title, who watches and what this TV plays. */
 export function fileSources(
   ask: Asking,
-  { audio, ...body }: { audio: string } & Record<string, unknown>,
+  {
+    audio,
+    pressed: starts,
+    ...body
+  }: { audio: string; pressed?: boolean } & Record<string, unknown>,
   restricted?: ReadonlySet<string>,
   held?: HeldQuality,
 ): Files {
@@ -314,6 +350,16 @@ export function fileSources(
   const only = Boolean(body.acceptedAudio)
   /** Not asked for again. */
   let leftOut: string[] = []
+  /** The file her press covers: the first one it leads to, and that one alone while
+   * it is waited for (#4669). */
+  let pressed: true | string | undefined = starts || undefined
+  /** She asked for what comes after some file: the list goes on by what it left
+   * out. */
+  let skips = false
+  let looked: Preparing | undefined
+  /** The last answer was of a file that is waited for, or none while it is: the
+   * server counts the one that ends the wait (#4962). */
+  let waiting = false
   /** The ones this queue gave. */
   const opened = new Set<string>()
   let from = 0
@@ -328,13 +374,28 @@ export function fileSources(
         // Ask for the stable file ID. Each of her languages starts from the
         // first file, less these: the ones that opened, and the ones it was
         // too slow for.
-        failedFiles: only ? leftOut : [],
+        failedFiles: only || skips ? leftOut : [],
+        waits: true,
+        waiting: waiting || undefined,
+        pressed,
         blocked: restricted?.size ? [...restricted] : undefined,
         ...(held && holding(held)),
         ...more,
       },
       cancel,
     )
+  /** The next of the list. Her press covers it, and it alone while it is waited
+   * for. */
+  async function listed(more?: object, cancel?: AbortController) {
+    const answer = await resolve(more, cancel)
+    if (cancel?.signal.aborted) return answer
+    const { preparing, error } = isRead(answer)
+      ? { preparing: undefined, error: '' }
+      : refusalOf(answer)
+    pressed &&= preparing?.fileId
+    waiting = Boolean(preparing) || (waiting && isPassing(error))
+    return answer
+  }
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
@@ -346,7 +407,7 @@ export function fileSources(
   const list =
     held &&
     heldList(held, {
-      ask: (failedFiles, cancel) => resolve({ failedFiles }, cancel),
+      ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
       fileIn: (answer) => fileOf(answer.body as Resolved, audio, only),
       end,
     })
@@ -364,21 +425,33 @@ export function fileSources(
         late.signal.aborted ? { reason: 'late' } : requestFailure(answer),
       )
     },
-    async pick({ next, fileId }, _, cancel) {
+    look: () => looked,
+    again(skip) {
+      pressed = true
+      if (!skip) return
+      list?.skip(skip)
+      skips = true
+      leftOut = leftOut.concat(skip)
+    },
+    async pick({ next, fileId }, _, cancel, hers) {
       // A manual choice may go back to a file we opened. An empty list
       // asks the resolver for the file ID without excluding earlier picks.
-      const answer = await resolve(manualPick(next, fileId), cancel)
+      const answer = await resolve(
+        { ...manualPick(next, fileId), pressed: hers || undefined },
+        cancel,
+      )
       if (cancel.signal.aborted) return
+      looked = isRead(answer) ? undefined : refusalOf(answer).preparing
       const said = picked(trouble, answer, next, fileId)
       if (typeof said !== 'object') return said
       return fileOf(said, audio, only)
     },
     async next(cancel, speculative) {
-      if (list) return list(cancel)
+      if (list) return list.next(cancel)
       // One row per file in the automatic queue. A row keeps its own
       // direct and converted routes, including a borrowed probe's retry.
       while (tried < MOST) {
-        const answer = await resolve(undefined, cancel)
+        const answer = await listed(undefined, cancel)
         if (cancel?.signal.aborted) return { error: 'cancelled', tried }
         if (!isRead(answer)) {
           if (speculative) trouble('source', requestFailure(answer))

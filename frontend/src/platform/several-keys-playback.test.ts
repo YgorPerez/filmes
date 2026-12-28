@@ -1,16 +1,10 @@
 import { join } from 'node:path'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import {
-  orderHouseholdDebrid,
-  removeHouseholdDebrid,
-  setHouseholdPlatformKey,
-  setPlatformKey,
-} from '@filmes/engine'
+import { removeHouseholdDebrid } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { forgetKeptLists } from '../../server/kept-list'
 import { closeCheckEntries } from '../../server/check-entries'
@@ -18,34 +12,21 @@ import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
-import {
-  pairedDevice,
-  saveDebrid,
-  tvCasa,
-  tvOrigin,
-  tvOwner,
-} from '../../test/finder'
-import {
-  hashOf,
-  realDebrid,
-  rejected,
-  type Listed,
-} from '../../test/real-debrid'
-import {
-  fakeTorBox,
-  nzbHashOf,
-  refusedBy,
-  type TorBoxFile,
-} from '../../test/torbox'
-import { tvPairing, tvRequest } from './households'
-import { playbackHouseholdsPage } from './operations'
+import { debridCasa, type File, type Service } from '../../test/debrid-casa'
+import { saveDebrid, tvCasa } from '../../test/finder'
+import { hashOf, rejected } from '../../test/real-debrid'
+import { nzbHashOf, refusedBy } from '../../test/torbox'
 
 // A Casa with Real-Debrid and TorBox (#3455, ADR 0020): one ranking over what
 // both hold, and each file through a key that has it.
 
-const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 /** What the players send: one file at a time. */
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
 const nzb = (letter: string) =>
@@ -53,17 +34,6 @@ const nzb = (letter: string) =>
 /** The link of the first file of each torrent, by who opened it. */
 const viaTorBox = (letter: string) => `https://cdn.example/${letter}/film/0`
 const viaRealDebrid = (letter: string) => `https://cdn.example/${letter}1.mkv`
-
-type Answer = {
-  status: number
-  url?: string
-  error?: string
-  fileId?: string
-  torrent?: { infoHash: string }
-  debridRef?: string
-  download?: string
-  advance?: { fileId: string; reason: string }
-}
 
 let logged: string[]
 /** Keys of their own for each test: the server remembers what it added. */
@@ -92,106 +62,10 @@ beforeEach(() => {
 const MINUTE = 60_000
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
 
-type Service = 'real-debrid' | 'torbox'
-/** A file as the addon lists it, and which service has it. */
-type File = TorBoxFile & Listed & { held?: boolean }
-
 /** Bruno's Casa with a key of each service, in the order of `services`. */
-async function casa(
-  fixture: Fixture,
-  services: Service[],
-  files: [string, File][],
-) {
-  const { api, engine, deviceToken } = await pairedDevice(fixture)
-  const keys = {
-    'real-debrid': `fake-rd-${made}`,
-    torbox: `fake-tb-${made}`,
-  }
-  for (const service of services)
-    await saveDebrid(engine, service, keys[service])
-  const box = fakeTorBox(files)
-  const toTorBox = fetch
-  const rd = realDebrid(files)
-  const toRealDebrid = fetch
-  vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) => {
-    const { host } = new URL(input)
-    const real = host === 'api.real-debrid.com' || host === 'cdn.example'
-    return (real ? toRealDebrid : toTorBox)(input, init)
-  })
-  for (const [letter, { held }] of files)
-    if (held)
-      rd.torrents.set(`KEPT${letter}`, {
-        hash: hashOf(letter),
-        status: 'downloaded',
-        selected: [1],
-      })
-  const read = async (answer: Response): Promise<Answer> => {
-    const body = await answer.text()
-    expect(body + JSON.stringify([...answer.headers])).not.toMatch(
-      /fake-|SECRET|requestdl|api\.torbox/,
-    )
-    return {
-      status: answer.status,
-      ...(body ? (JSON.parse(body) as object) : {}),
-    }
-  }
-  return {
-    box,
-    rd,
-    engine,
-    keys,
-    /** An admin lets the Casa use a Chave do Finder. */
-    lend: async (service: Service = 'real-debrid') => {
-      const as = await asAdmin(fixture)
-      const lent = `fake-lent-${made}`
-      const saved = await engine.run(setPlatformKey({ service, key: lent }), as)
-      const allowed = await engine.run(
-        setHouseholdPlatformKey({ household: tvCasa, enabled: true }),
-        as,
-      )
-      expect([saved.exitCode, allowed.exitCode]).toEqual([0, 0])
-      return lent
-    },
-    /** What Operações shows of the Chave do Finder of the Casa. */
-    opens: async () => {
-      const as = await asAdmin(fixture)
-      const households = await playbackHouseholdsPage({
-        run: (action) => engine.run(action, as),
-      })
-      return households!.find((c) => c.household === tvCasa)!.platformOpens
-    },
-    /** Which services were asked for anything by `play`. */
-    asking: async (play: () => Promise<Answer>) => {
-      rd.keys.clear()
-      box.keys.clear()
-      const answer = await play()
-      return { answer, keys: [...rd.keys, ...box.keys] }
-    },
-    reorder: (...order: Service[]) =>
-      engine.run(orderHouseholdDebrid({ household: tvCasa, services: order }), {
-        owner: 'bruno',
-      }),
-    /** The phone or the TV. */
-    device: async (body: object = stepped) =>
-      read(await api('resolver', deviceToken, { ...film, ...body })),
-    /** Bruno's browser. */
-    site: async (body: object = stepped, action = 'resolver') =>
-      read(
-        await tvRequest(
-          new Request(`${tvOrigin}/api/tv/${action}`, {
-            method: 'POST',
-            headers: { origin: tvOrigin },
-            body: JSON.stringify({ ...film, browser: true, ...body }),
-          }),
-          action,
-          engine,
-          tvPairing(),
-          tvOrigin,
-          tvOwner,
-        ),
-      ),
-  }
-}
+const casa = (fixture: Fixture, services: Service[], files: [string, File][]) =>
+  debridCasa(fixture, services, files, String(made))
+
 const BOTH: Service[] = ['real-debrid', 'torbox']
 
 test('a better file only the second key holds beats a worse one the first holds', async () => {
@@ -206,12 +80,35 @@ test('a better file only the second key holds beats a worse one the first holds'
   expect(rd.log).toEqual(['torrents'])
 })
 
+test('a slow open gives way only to an equivalent the same key holds (#4960)', async () => {
+  const filename = 'Filme.2021.1080p.H264.AAC.Dublado.mp4'
+  const { site } = await casa(useFixture(), BOTH, [
+    ['a', { name: filename, filename, held: true }],
+    ['b', { name: filename, filename, cached: true }],
+    ['c', { name: filename, filename, held: true }],
+  ])
+  // The equivalent TorBox holds comes first, and would open through its key.
+  const answer = await site({
+    ...stepped,
+    context: { device: 'tv', network: 'unknown' },
+    capabilities: {
+      video: ['H.264'],
+      nativeContainers: ['mp4'],
+      extension: false,
+      convertLinks: true,
+      skipUnplayable: true,
+    },
+    observed: { [idOf('a')]: { slowDirect: true } },
+  })
+  expect(answer).toMatchObject({ fileId: idOf('c'), url: viaRealDebrid('c') })
+})
+
 test('a file both hold opens through the first in the order; one nobody holds is fetched by the first', async () => {
   const { box, rd, device, reorder } = await casa(useFixture(), BOTH, [
     ['a', { held: true, cached: true }],
     ['b', { name: 'Filme Dublado 720p' }],
   ])
-  const nobodyHolds = { step: true, failedFiles: [idOf('a')] }
+  const nobodyHolds = { ...stepped, failedFiles: [idOf('a')] }
   const added = () => rd.log.filter((path) => path === 'torrents/addMagnet')
   expect(await device()).toMatchObject({ url: viaRealDebrid('a') })
   expect(await device(nobodyHolds)).toMatchObject({ url: viaRealDebrid('b') })
@@ -233,7 +130,7 @@ test('TorBox, first in the order, fetches what nobody holds, and only once nothi
   // A worse file that Real-Debrid holds plays now.
   expect(await device()).toMatchObject({ url: viaRealDebrid('b') })
   expect(box.fetched).toEqual([])
-  expect(await device({ step: true, failedFiles: [idOf('b')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('b')] })).toMatchObject({
     status: 202,
     advance: { fileId: idOf('a'), reason: 'preparing', remaining: 0 },
   })
@@ -261,11 +158,11 @@ test('after a failure, a file TorBox would have to fetch is still fetched once t
     }),
   )
   const failed = [idOf('c')]
-  const next = await device({ step: true, failedFiles: failed })
+  const next = await device({ ...stepped, failedFiles: failed })
   expect(next).toMatchObject({ advance: { fileId: idOf('b') } })
   expect(box.fetched).toEqual([])
   failed.push(idOf('b'))
-  expect(await device({ step: true, failedFiles: failed })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: failed })).toMatchObject({
     advance: { fileId: idOf('a'), reason: 'preparing' },
   })
   expect(box.fetched).toEqual(['a'])
@@ -332,7 +229,7 @@ test('a file the first key refuses opens through the other that holds it, and is
   expect(asked()).toBe(1)
   // Only that file: the key opens the others.
   rd.hooks.clear()
-  expect(await device({ step: true, failedFiles: [idOf('a')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
     url: viaRealDebrid('b'),
   })
   later(1)
@@ -355,7 +252,7 @@ test.each([
     )
     box.hooks.set('torrents/createtorrent', refusedBy(status, code))
     // One at a time, after a failure, and in one request.
-    for (const body of [stepped, { step: true, failedFiles: [idOf('b')] }, {}])
+    for (const body of [stepped, { ...stepped, failedFiles: [idOf('b')] }, {}])
       expect(await device(body)).toMatchObject({ url: viaRealDebrid('a') })
   },
 )
@@ -373,7 +270,7 @@ test('a file every key that holds it refuses gives way to the next', async () =>
       advance: { fileId: idOf('a'), reason: 'file_restricted' },
     })
   box.hooks.clear()
-  expect(await device({ step: true, failedFiles: [idOf('a')] })).toMatchObject({
+  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
     url: viaTorBox('b'),
   })
 })
@@ -471,7 +368,7 @@ test('a key slow to say what it holds does not hold back a file the other has', 
   })
   expect(graces).toBe(1)
   // One that has nothing to open waits for it.
-  const waiting = device({ step: true, failedFiles: [idOf('a')] })
+  const waiting = device({ ...stepped, failedFiles: [idOf('a')] })
   release()
   expect(await waiting).toMatchObject({ url: viaRealDebrid('b') })
 })
@@ -576,7 +473,7 @@ test('on the website, a file both hold opens through the one whose link the page
       url: media.modelUrl,
     })
   // TorBox opens what the browser plays by itself, and converts nothing.
-  const other = await site({ step: true, failedFiles: [idOf('a')], ...page })
+  const other = await site({ ...stepped, failedFiles: [idOf('a')], ...page })
   expect(other).toMatchObject({ url: viaTorBox('b') })
   expect(other.debridRef).not.toBe(debridRef)
   expect(await converts(other.debridRef)).toMatchObject({ status: 404 })
@@ -1176,7 +1073,7 @@ test('a failed first file leaves no automatic request for a file with no playabl
       ],
     ],
   )
-  const failed = { step: true, failedFiles: [idOf('a')] }
+  const failed = { ...stepped, failedFiles: [idOf('a')] }
   const limited = {
     ...failed,
     capabilities: { video: ['H.264'], audio: [], skipUnplayable: true },

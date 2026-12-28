@@ -29,6 +29,9 @@ internal data class SourceDetail(
     val selfSufficient: Boolean = false,
     /** Nothing of the Casa or the device plays it here: no quality is offered for its sake, and it is tried last. */
     val unplayable: Boolean = false,
+    /** The debrid has to download it before it plays (#4669): the server asks for that, for one file at a time, and
+     * nothing here prepares it beside others. */
+    val toFetch: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -57,6 +60,7 @@ internal data class SourceDetail(
                 assumedAudio = item.optBoolean("assumedAudio"),
                 selfSufficient = item.optBoolean("selfSufficient"),
                 unplayable = item.optBoolean("unplayable"),
+                toFetch = item.optBoolean("toFetch"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")
@@ -176,3 +180,14 @@ internal fun sourceSummary(details: JSONArray?, playing: Int): String? =
 /** The playing source whole, for the notice after a switch; none before one plays. */
 internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
+
+/**
+ * What the remotes say of each of [choices], without its number, which they say themselves. The list is read once:
+ * the player tells them every 2.5 s, on the thread of the keys, and a film may have 200 sources (#4955).
+ */
+internal fun sourceNames(details: JSONArray, choices: List<Int>): List<String> {
+    val read = SourceDetail.list(details).asReversed().associateBy { it.next }
+    return choices.map { next ->
+        sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+    }
+}

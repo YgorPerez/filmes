@@ -40,6 +40,7 @@ class PlayerPickTest {
     @Test fun aPickHasAsLongAsOnTheWeb() {
         assertEquals(golden.getLong("limitMs"), PICK_LIMIT_MS)
         assertEquals(golden.getLong("fileLimitMs"), PICK_FILE_LIMIT_MS)
+        assertEquals(golden.getLong("silentLimitMs"), PICK_SILENT_LIMIT_MS)
     }
 
     @Test fun onlyABetterAnswerTakesThePlaceOfWhatPlays() {
@@ -47,8 +48,10 @@ class PlayerPickTest {
             assertEquals(case.getString("name"),
                 case.getBoolean("takes"),
                 replacesFilm(AskedQuality(case.number("asked"), case.optJSONArray("languages").strings()),
-                    SourceDetail(1, resolution = case.number("opened"), audio = case.optJSONArray("openedAudio").strings()),
-                    SourceDetail(2, resolution = case.number("playing"), audio = case.optJSONArray("playingAudio").strings())))
+                    SourceDetail(1, resolution = case.number("opened"), audio = case.optJSONArray("openedAudio").strings(),
+                        toFetch = case.optBoolean("openedToFetch")),
+                    SourceDetail(2, resolution = case.number("playing"), audio = case.optJSONArray("playingAudio").strings(),
+                        toFetch = case.optBoolean("playingToFetch"))))
     }
 
     @Test fun aQualityThatDidNotOpenIsNotKept() {

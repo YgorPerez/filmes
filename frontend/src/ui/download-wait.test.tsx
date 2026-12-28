@@ -1,0 +1,474 @@
+// @vitest-environment happy-dom
+// A file in her language that the debrid has to download (#4669): the player on
+// the site waits for it, says so, and never starts another language by itself.
+import {
+  PREPARATION_CHOICES,
+  preparingNote,
+  UNKNOWN_PREPARATION,
+} from '@filmes/finder/preparation-words'
+import {
+  useCountdown,
+  usePlayer,
+  type FilmPlayerProps,
+} from '@filmes/finder/web-player'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+import { FilmPlayer } from './film-watch'
+
+type Body = {
+  waits?: boolean
+  pressed?: true | string
+  list?: boolean
+  step?: boolean
+  manual?: boolean
+  from: number
+  failedFiles: string[]
+  audio: string
+  requestedAudio?: string
+  exactQuality?: number
+  expectedFile?: string
+}
+type File = {
+  next: number
+  fileId: string
+  resolution: number
+  audio: string[]
+  toFetch?: true
+}
+const id = (letter: string) => letter.repeat(64)
+const row = (
+  letter: string,
+  resolution: number,
+  audio: 'pt-BR' | 'en',
+  toFetch?: true,
+) => ({ fileId: id(letter), resolution, audio: [audio], toFetch })
+/** The files as the server numbers them. */
+const listing = (...rows: ReturnType<typeof row>[]): File[] =>
+  rows.map((file, index) => ({ ...file, next: index + 1 }))
+
+let files: File[]
+/** What the debrid began to download, by letter. */
+let downloads: Set<string>
+/** What the server says of a download at each look; none gets no answer. */
+let look: { unsure?: true; unknown?: true } | undefined
+let asked: Body[]
+
+/** The order of `placeIn`: her language, what is ready, down from the quality
+ * she picked and then up. */
+function ranked({ exactQuality: exact, requestedAudio, ...body }: Body) {
+  const place = ({ audio, toFetch, resolution, next }: File) => {
+    const height =
+      !exact || resolution <= exact
+        ? (exact ?? 0) - resolution
+        : 9999 + resolution
+    return [
+      Number(audio[0] !== body.audio),
+      Number(toFetch === true),
+      exact ? height : 0,
+      next,
+    ]
+  }
+  return files
+    .filter(({ audio }) => !requestedAudio || audio[0] === requestedAudio)
+    .toSorted((a, b) => {
+      const [one, other] = [place(a), place(b)]
+      const at = one.findIndex((part, i) => part !== other[i])
+      return at < 0 ? 0 : one[at]! - other[at]!
+    })
+}
+
+function resolve(body: Body) {
+  asked.push(body)
+  const found = body.manual
+    ? files[body.from]
+    : ranked(body).find(({ fileId }) => !body.failedFiles.includes(fileId))
+  const list = {
+    sources: files.map(({ next }) => next),
+    sourceDetails: files,
+  }
+  if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+  const { fileId, next, toFetch, ...rest } = found
+  if (!toFetch)
+    return Response.json({
+      ...rest,
+      ...list,
+      fileId,
+      next,
+      url: 'https://link.example/' + fileId[0],
+    })
+  downloads.add(fileId[0]!)
+  if (!look) throw new TypeError('Failed to fetch')
+  if (body.manual)
+    return Response.json(
+      {
+        error: 'preparing',
+        fileId,
+        failures: { [fileId]: 'preparing' },
+        ...look,
+      },
+      { status: 409 },
+    )
+  const advance = { fileId, next, reason: 'preparing', remaining: 0, ...look }
+  return Response.json({ advance, ...list }, { status: 202 })
+}
+/** The download of `letter` is over. */
+function ready(letter: string) {
+  files = files.map((file) =>
+    file.fileId === id(letter) ? { ...file, toFetch: undefined } : file,
+  )
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  files = listing(row('b', 1080, 'pt-BR', true), row('a', 1080, 'en'))
+  downloads = new Set()
+  look = {}
+  asked = []
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.endsWith('resolver')
+      ? resolve(JSON.parse(init!.body as string) as Body)
+      : Response.json({ position: 0, revisions: [1] }),
+  )
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const MINUTE = 60_000
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const begin = (what: () => unknown) => act(async () => void what())
+
+function element(time = 0, paused = false) {
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { value: 4 },
+    paused: { value: paused, configurable: true },
+    currentTime: { value: time, writable: true },
+    textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+  })
+  return video
+}
+
+function open(more: Partial<FilmPlayerProps> = {}) {
+  const profile = { ...film.profile, maxResolution: 2160 }
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile, ...more }, () => {}),
+  )
+  const player = () => result.current
+  return {
+    player,
+    file: () => player().source?.fileId?.[0],
+    choose: (choice: 'again' | 'next') =>
+      begin(() => player().preparation!.choose(choice)),
+  }
+}
+
+/** The film plays, 40 s in. */
+async function playing(paused = false) {
+  const page = open()
+  const { player } = page
+  await begin(() => player().play(0))
+  const video = element(0, paused)
+  await begin(() => player().attach(video))
+  await begin(() => player().loaded(video))
+  await begin(() => player().recovered())
+  video.currentTime = 40
+  asked = []
+  return {
+    ...page,
+    video,
+    said: () => player().pick?.told,
+    beside: () => player().replacement?.source.fileId?.[0],
+    opens: () => begin(() => player().replacement!.check(element())),
+  }
+}
+
+it.each([undefined, { episodeId: 'tt1', season: 1, episode: 2, code: 'S1E2' }])(
+  'the first start waits for as long as it takes, asks every 10 s, and plays in her language by itself (%o)',
+  async (episode) => {
+    const { player, file } = open({ episode })
+    // An episode starts as its player opens.
+    if (!episode) await begin(() => player().play(0))
+    await pass(0)
+    expect(player().recovering).toBe(preparingNote('opens', !!episode))
+    await pass(30 * MINUTE)
+    expect(player().recovering).toBe(preparingNote('opens', !!episode))
+    expect(player().pending).toBe(true)
+    expect(player().failure).toBeUndefined()
+    expect(asked).toHaveLength(181)
+    expect(asked.every(({ waits }) => waits === true)).toBe(true)
+    // Nothing is left out while it is waited for, so nothing takes its turn.
+    expect(asked.flatMap(({ failedFiles }) => failedFiles)).toEqual([])
+    // Her press covers the one file it led to.
+    expect(asked.map(({ pressed }) => pressed)).toEqual([
+      true,
+      ...Array.from({ length: 180 }, () => id('b')),
+    ])
+    ready('b')
+    await pass(10_000)
+    expect(file()).toBe('b')
+    expect(player().recovering).toBe('')
+    expect(downloads).toEqual(new Set('b'))
+  },
+)
+
+it('leaving the wait ends the looks', async () => {
+  const { player } = open()
+  await begin(() => player().play(0))
+  await pass(20_000)
+  expect(asked).toHaveLength(3)
+  await begin(() => player().stopRecovery(false))
+  await pass(5 * MINUTE)
+  expect(asked).toHaveLength(3)
+  expect(player().pending).toBe(false)
+  expect(player().source).toBeUndefined()
+})
+
+it.each(['the server says so', 'no look gets an answer'])(
+  'once nobody can tell, as %s, she chooses, and no language changes by itself',
+  async (why) => {
+    const { player, file, choose } = open()
+    const lost = why === 'no look gets an answer'
+    await begin(() => player().play(0))
+    look = lost ? undefined : { unsure: true }
+    // As long as it may still come, she is not asked.
+    await pass(MINUTE)
+    expect(player().preparation).toBeUndefined()
+    expect(player().recovering).toBe(preparingNote('opens'))
+    if (!lost) look = { unknown: true }
+    await pass(MINUTE)
+    expect(player().preparation).toBeDefined()
+    expect(player().recovering).toBe(UNKNOWN_PREPARATION)
+    const looks = asked.length
+    await pass(10 * MINUTE)
+    expect(asked).toHaveLength(looks)
+    expect(file()).toBeUndefined()
+    // "Tentar novamente" looks again, for the same download.
+    look = {}
+    await choose('again')
+    await pass(0)
+    expect(asked).toHaveLength(looks + 1)
+    expect(asked.at(-1)).toMatchObject({ failedFiles: [], pressed: true })
+    expect(player().preparation).toBeUndefined()
+    expect(player().recovering).toBe(preparingNote('opens'))
+    look = { unknown: true }
+    await pass(10_000)
+    // "Próxima fonte" may be in another language: she asks for it.
+    await choose('next')
+    await pass(0)
+    expect(asked.at(-1)).toMatchObject({
+      failedFiles: [id('b')],
+      pressed: true,
+    })
+    expect(file()).toBe('a')
+    expect(PREPARATION_CHOICES.next).toBe('Próxima fonte')
+  },
+)
+
+it('after a file of hers breaks, one download is waited for: no other starts, nor the one in English', async () => {
+  files = listing(
+    row('c', 720, 'pt-BR'),
+    row('b', 1080, 'pt-BR', true),
+    row('d', 2160, 'pt-BR', true),
+    row('a', 1080, 'en'),
+    row('e', 720, 'en'),
+  )
+  const { player, file } = open()
+  await begin(() => player().play(0))
+  await pass(0)
+  expect(file()).toBe('c')
+  asked = []
+  await begin(() => player().play(1, true))
+  await pass(MINUTE)
+  expect(player().recovering).toBe(preparingNote('opens'))
+  expect([...downloads]).toEqual(['b'])
+  // The play goes on to it by itself: she did not press for it.
+  expect(asked.filter(({ pressed }) => pressed !== undefined)).toEqual([])
+  expect(
+    asked.filter(
+      ({ manual, from }) => manual && files[from]!.audio[0] === 'en',
+    ),
+  ).toEqual([])
+  ready('b')
+  await pass(10_000)
+  expect(file()).toBe('b')
+})
+
+it.each([false, true])(
+  'a quality that has to be downloaded is waited for past the minute, over the film, and takes its place (paused: %s)',
+  async (paused) => {
+    files = listing(
+      row('c', 720, 'pt-BR'),
+      row('b', 1080, 'pt-BR', true),
+      row('a', 1080, 'en'),
+    )
+    const { player, video, said, beside, opens, file } = await playing(paused)
+    const before = player().source
+    await begin(() => player().chooseQuality(1080))
+    await pass(20 * MINUTE)
+    expect(said()).toEqual({
+      button: '1080p',
+      changing: true,
+      notice: preparingNote(paused ? 'paused' : 'playing'),
+    })
+    expect(player().source).toBe(before)
+    expect(player().recovering).toBe('')
+    expect([video.currentTime, video.paused]).toEqual([40, paused])
+    expect([...downloads]).toEqual(['b'])
+    ready('b')
+    await pass(10_000)
+    expect(beside()).toBe('b')
+    await opens()
+    expect(file()).toBe('b')
+    expect(player().source?.told).toBe('Tocando em 1080p.')
+  },
+)
+
+it('a cancelled pick ends the looks, and the film stays', async () => {
+  files = listing(row('c', 720, 'pt-BR'), row('b', 1080, 'pt-BR', true))
+  const { player, said, file } = await playing()
+  await begin(() => player().chooseQuality(1080))
+  await pass(30_000)
+  const looks = asked.length
+  await begin(() => player().stopRecovery(false))
+  ready('b')
+  await pass(5 * MINUTE)
+  expect(asked).toHaveLength(looks)
+  expect(file()).toBe('c')
+  expect(said()).toMatchObject({ changing: false, button: '720p' })
+})
+
+it('looks that tell nothing count in the minute of a pick', async () => {
+  files = listing(row('c', 720, 'pt-BR'), row('b', 1080, 'pt-BR', true))
+  const { player, said, file } = await playing()
+  await begin(() => player().chooseQuality(1080))
+  await pass(5 * MINUTE)
+  look = { unsure: true }
+  await pass(50_000)
+  expect(said()?.changing).toBe(true)
+  await pass(30_000)
+  expect(said()).toMatchObject({
+    changing: false,
+    notice: '1080p não abriu. Continua em 720p.',
+  })
+  expect(file()).toBe('c')
+})
+
+it.each(['a quality', 'a source'])(
+  'when nobody can tell how %s she picked goes, the film stays and it is said',
+  async (what) => {
+    files = listing(row('c', 720, 'pt-BR'), row('b', 1080, 'pt-BR', true))
+    const { player, said, file } = await playing()
+    look = { unknown: true }
+    const quality = what === 'a quality'
+    await begin(() =>
+      quality ? player().chooseQuality(1080) : player().chooseSource(2),
+    )
+    await pass(5 * MINUTE)
+    // In a quality the film itself has its turn first, which is no answer to her
+    // press.
+    expect(asked.map(({ pressed }) => pressed)).toEqual(
+      quality ? [true, true] : [true],
+    )
+    expect(file()).toBe('c')
+    const told = quality ? said()?.notice : player().failure?.message
+    expect(told).toBe(
+      UNKNOWN_PREPARATION +
+        (quality
+          ? ' 1080p não abriu. Continua em 720p.'
+          : ' Fonte 2 não abriu. Continua na Fonte 1.'),
+    )
+    expect(player().pending).toBe(false)
+  },
+)
+
+it.each(['en', undefined])(
+  'a source she picked, or its voice (%s), is waited for as the film plays on',
+  async (language) => {
+    files = listing(row('c', 720, 'pt-BR'), row('b', 1080, 'en', true))
+    const { player, said, beside } = await playing()
+    await begin(() => player().chooseSource(2, language))
+    await pass(10 * MINUTE)
+    expect(said()?.notice).toBe(preparingNote('playing'))
+    expect(new Set(asked.map(({ from }) => from))).toEqual(new Set([1]))
+    // It is the file she tapped, at every look.
+    expect(asked.map(({ pressed }) => pressed).slice(0, 2)).toEqual([
+      true,
+      id('b'),
+    ])
+    ready('b')
+    await pass(10_000)
+    expect(beside()).toBe('b')
+  },
+)
+
+it('nothing is downloaded that would not take the place of the film', async () => {
+  files = listing(
+    row('c', 1080, 'pt-BR'),
+    row('b', 480, 'pt-BR', true),
+    row('a', 720, 'en'),
+  )
+  const { player, said, file } = await playing()
+  await begin(() => player().chooseQuality(720))
+  await pass(10_000)
+  expect([...downloads]).toEqual([])
+  expect(said()).toMatchObject({ changing: false })
+  expect(file()).toBe('c')
+})
+
+it('the screen asks in words, and its buttons are the answers', async () => {
+  render(<FilmPlayer {...film} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Assistir filme' }))
+  await pass(0)
+  expect(screen.getByRole('status').textContent).toBe(preparingNote('opens'))
+  expect(screen.queryByRole('button', { name: 'Próxima fonte' })).toBeNull()
+  look = { unknown: true }
+  await pass(10_000)
+  expect(screen.getByRole('status').textContent).toBe(UNKNOWN_PREPARATION)
+  const again = screen.getByRole('button', { name: PREPARATION_CHOICES.again })
+  expect(
+    [...again.parentElement!.children].map(({ textContent }) => textContent),
+  ).toEqual(['Tentar novamente', 'Próxima fonte', 'Cancelar'])
+  look = {}
+  fireEvent.click(again)
+  await pass(0)
+  expect(screen.getByRole('status').textContent).toBe(preparingNote('opens'))
+  const looks = asked.length
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  await pass(MINUTE)
+  expect(asked).toHaveLength(looks)
+})
+
+it.each([true, false])(
+  'the next episode by the countdown is none that she pressed for (%s)',
+  async (byItself) => {
+    const next = { episode: 'tt2', season: 1, number: 3, code: 'S1E3' }
+    const advance = vi.fn<(id: string) => void>()
+    const { result, unmount } = renderHook(() =>
+      useCountdown({ ...next, title: '' }, true, { ...film, advance }),
+    )
+    if (byItself) for (let s = 0; s < 10; s++) await pass(1000)
+    else await begin(() => result.current.start())
+    expect(advance).toHaveBeenCalledWith('tt2')
+    unmount()
+    asked = []
+    open({ episode: { episodeId: 'tt2', season: 1, episode: 3, code: 'S1E3' } })
+    await pass(10_000)
+    expect(asked.map(({ pressed }) => pressed)).toEqual(
+      byItself ? [undefined, undefined] : [true, id('b')],
+    )
+  },
+)
