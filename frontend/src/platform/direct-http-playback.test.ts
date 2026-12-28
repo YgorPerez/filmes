@@ -365,6 +365,22 @@ test('what Real-Debrid refuses with 451 file_restricted gives way to a link', as
   )
 })
 
+test('a file the debrid refused goes after a link in another language in the next play (#5011)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('en.mp4', { title: 'Film English' })],
+    {
+      key: 'fake-key-direct-refused',
+      held: [['b', { ...dubbed, refused: true }]],
+    },
+  )
+  const alone = { torrents: undefined }
+  expect(await device(alone)).toMatchObject({
+    advance: { reason: 'file_restricted' },
+  })
+  expect(await device(alone)).toMatchObject({ status: 200, url: at('en.mp4') })
+})
+
 test("a file Real-Debrid still has to fetch gives way to a link, and to the device's own peers without one", async () => {
   const { device, asked } = await casa(
     useFixture(),
@@ -2195,6 +2211,8 @@ test.each([
 
 test('an unstated file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
   const { device } = await casa(useFixture(), [], {
+    // No other test had a file refused to this account.
+    key: 'fake-key-direct-unstated',
     files: [
       ['a', { name: 'Filme 2160p' }],
       ['b', { name: 'Filme Dublado 720p' }],

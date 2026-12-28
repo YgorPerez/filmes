@@ -947,7 +947,8 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
 const playsWithout = (s: Ranked, ranking: Ranking) =>
   isDirect(s)
     ? !ranking.debrid
-    : s.selfSufficient === true || playsHere(s, ranking)
+    : !refusedByAll(s, ranking) &&
+      (s.selfSufficient === true || playsHere(s, ranking))
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
  * at the exact quality she picked for this play it may be in another language,
@@ -994,6 +995,19 @@ function refusedByAll(s: Ranked, { keys = [] }: Ranking) {
   return taking.length > 0 && taking.every((key) => key.refuses?.(s))
 }
 
+/** Whether the debrid is not expected to open the file now: a key refused it
+ * lately, and no other one says it holds it (#5011). It goes after all that may
+ * open, and is still tried when nothing else is left. */
+export function refusedNow(s: Ranked, { keys = [] }: Ranking) {
+  if (s.route === 'torrent' || isDirect(s)) return false
+  const taking = keys.filter((key) => takes(key, s))
+  const willing = taking.filter((key) => !key.refuses?.(s))
+  return (
+    willing.length < taking.length &&
+    !willing.some(({ cached }) => cached?.has(s.hash))
+  )
+}
+
 /** Whether the debrid tells its cache, and the file is not in it. */
 function fetchedFirst(s: Ranked, asked: Ranking) {
   const { debrid, cached } = throughKey(s, asked)
@@ -1010,6 +1024,7 @@ function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
   if (isDirect(s)) return 'ready'
   if (!playsHere(s, asked)) return 'never'
   if (!asked.debrid || !debridPlays(s, asked)) return 'later'
+  if (refusedNow(s, asked)) return 'refused'
   return refusedByAll(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
 }
 
@@ -1176,9 +1191,7 @@ const aboveSeeds = (key: readonly number[]) => key.slice(0, -2)
 /** Why the file could not play in place of another, whatever that one is. */
 function unfitOf({ stream, route }: FileRank, ranking: Ranking): Copy['unfit'] {
   const ready =
-    route === 'debrid' &&
-    held(stream, ranking) &&
-    !refusedByAll(stream, ranking)
+    route === 'debrid' && held(stream, ranking) && !refusedNow(stream, ranking)
   if (!ready) return 'not-ready'
   if (stream.camera) return 'camera'
   if (isUnstated(stream)) return 'unsettled'
@@ -1247,7 +1260,8 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
   ).map(({ file }) => file)
 }
 
-/** The order source choice follows (#2575): plays on this device > not one a
+/** The order source choice follows (#2575): plays on this device > not one the
+ * debrid refused lately (`refusedNow`, #5011) > not one a
  * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > no camera recording
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
@@ -1282,6 +1296,7 @@ function rankFiles(
     route: PlaybackRoute,
     ranking: Ranking,
     compared = true,
+    refused = false,
   ) => {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
@@ -1293,6 +1308,7 @@ function rankFiles(
       (unstated && (s.resolution ?? 0) > inLanguage)
     return [
       last(way === undefined),
+      last(refused),
       last(mustWait(s, ranking, route)),
       last(!wanted(s, language, ranking) && !unstated),
       last(s.camera === true),
@@ -1346,13 +1362,21 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
+      // It has no say in the route: the device's peers get no refused file.
+      const refused = route === 'debrid' && refusedNow(stream, asked)
       return {
         stream,
         route,
         converts,
-        key: key(stream, route, ranking),
+        key: key(stream, route, ranking, true, refused),
         unproven: () =>
-          key({ ...stream, selfSufficient: undefined }, route, ranking),
+          key(
+            { ...stream, selfSufficient: undefined },
+            route,
+            ranking,
+            true,
+            refused,
+          ),
       }
     })
   keyed.sort((a, b) => before(a.key, b.key))
@@ -1467,10 +1491,12 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       ),
     )
   const late = (s: Ranked) => {
-    if (arrivalOf(s, asked) === 'never') return 2
+    const arrives = arrivalOf(s, asked)
+    if (arrives === 'never') return 3
+    if (arrives === 'refused') return 2
     return last(!isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid'))
   }
-  return [0, 1, 2].flatMap((n) => ranked.filter((s) => late(s) === n))
+  return [0, 1, 2, 3].flatMap((n) => ranked.filter((s) => late(s) === n))
 }
 
 export function rank(streams: readonly Stream[], asked: Ranking) {
