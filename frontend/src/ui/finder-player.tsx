@@ -2034,7 +2034,11 @@ function Media({
           player.placed(event.currentTarget),
         onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
           preview.check(event.currentTarget),
-        onError: () => preview.check(),
+        onError: ({
+          currentTarget: video,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => preview.check(video.error ? video : undefined),
       }
     : {
         ...media,

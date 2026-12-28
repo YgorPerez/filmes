@@ -27,7 +27,7 @@ import {
   rejected,
   type Listed,
 } from '../../test/real-debrid'
-import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
+import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
 /** A link's host is public. */
@@ -208,6 +208,7 @@ async function casa(
     skipped?: number
     remaining?: number
     rejectedFiles?: string[]
+    sourceDetails?: { fileId?: string }[]
     failures?: Record<string, string>
     advance?: { fileId: string; reason: string; remaining: number }
   }
@@ -334,7 +335,7 @@ test('a player learns which file was slow, and asks for it no more in the play',
   const played = await device()
   expect(played).toMatchObject({
     fileId: idOf('b'),
-    rejectedFiles: [idOf('a')],
+    failures: { [idOf('a')]: 'file_stalled' },
     remaining: 1,
   })
   const next = { step: true, failedFiles: [idOf('a'), idOf('b')] }
@@ -357,7 +358,7 @@ test.each([
     expect(await device(body)).toMatchObject({
       status: 202,
       advance: { fileId: idOf('b'), reason: 'file_restricted', remaining: 1 },
-      failures: { [idOf('a')]: 'no_source' },
+      failures: { [idOf('a')]: 'file_stalled' },
     })
   },
 )
@@ -368,7 +369,7 @@ test('of three files after a failure, the two read together may both be slow', a
   expect(await device(recovering)).toMatchObject({
     ms: HALF,
     url: urlOf('c'),
-    rejectedFiles: [idOf('a'), idOf('b')],
+    failures: { [idOf('a')]: 'file_stalled', [idOf('b')]: 'file_stalled' },
     asked: ['torrents', 'info a', 'info b', 'info c', 'link c'],
   })
 })
@@ -389,6 +390,85 @@ test('the next file has all the time that is left', async () => {
   slow.set('info b', 7000)
   expect(await device()).toMatchObject({ ms: HALF + 7000, url: urlOf('b') })
 })
+
+/** Her pick in Qualidade, over a film that plays. */
+const picks4K = { ...stepped, exactQuality: 2160, anyAudio: true }
+const uhd = { held: true, quality: '2160p' }
+
+test.each([
+  ['whatever its language', picks4K],
+  ['in her language', { ...stepped, exactQuality: 2160 }],
+])(
+  'no lower quality takes the place of a slow file of the quality she picked, %s',
+  async (_, pick) => {
+    const { slow, device } = await casa(useFixture(), { a: uhd, b: held })
+    slow.set('info a', 9000)
+    expect(await device(pick)).toMatchObject({
+      ms: 9000,
+      url: urlOf('a'),
+      asked: ['torrents', 'info a', 'link a'],
+    })
+  },
+)
+
+test('another file of the quality she picked takes the place of a silent one', async () => {
+  const files = { a: uhd, b: uhd, c: held }
+  const { silent, device } = await casa(useFixture(), files)
+  silent.add('info a')
+  expect(await device(picks4K)).toMatchObject({
+    ms: HALF,
+    url: urlOf('b'),
+    fileId: idOf('b'),
+    failures: { [idOf('a')]: 'file_stalled' },
+  })
+  // After it, what is left is only lower: the last one keeps its time.
+  silent.add('info b')
+  const left = { ...picks4K, failedFiles: [idOf('a')] }
+  expect(await device(left)).toMatchObject({ status: 502, ms: ALL })
+})
+
+test('a slow file stays in the list, with its own reason', async () => {
+  const { silent, device } = await casa(useFixture(), { a: uhd, b: held })
+  silent.add('info a')
+  for (const body of [stepped, recovering]) {
+    const { rejectedFiles, sourceDetails, failures, remaining } = await device({
+      ...body,
+      sources: true,
+    })
+    expect(rejectedFiles).toBeUndefined()
+    expect(failures).toEqual({ [idOf('a')]: 'file_stalled' })
+    expect(sourceDetails!.map(({ fileId }) => fileId)).toEqual([
+      idOf('a'),
+      idOf('b'),
+    ])
+    // The search goes on without it.
+    expect(remaining).toBe(0)
+  }
+})
+
+test.each([
+  ['at first', stepped],
+  ['picked by hand', byHand('a')],
+])(
+  'a file that one key is slow to open and the other refuses, %s, is no refusal',
+  async (_, body) => {
+    const { box, silent, device } = await casa(
+      useFixture(),
+      { a: { held: true, cached: true } },
+      { services: ['real-debrid', 'torbox'] },
+    )
+    silent.add('info a')
+    box.hooks.set('torrents/requestdl', refusedBy(403, 'ITEM_NOT_ALLOWED'))
+    const { asked, failures, ...answer } = await device(body)
+    expect(answer).toEqual({
+      status: 502,
+      ms: HALF,
+      error: 'provider_unavailable',
+    })
+    expect(asked).toContain('torbox requestdl')
+    expect(failures).toBeUndefined()
+  },
+)
 
 const other = { held: true, name: 'Film English 1080p' }
 test.each<[string, Record<string, File>, object, string[]]>([
@@ -544,7 +624,7 @@ test('a link and the peers of the device take the place of a slow file too', asy
     expect(await device(body)).toMatchObject({
       ms: HALF,
       url: at,
-      rejectedFiles: [idOf('a')],
+      failures: { [idOf('a')]: 'file_stalled' },
     })
     made++
     const peers = await casa(useFixture(), { a: held, b: { quality: '720p' } })
@@ -552,7 +632,7 @@ test('a link and the peers of the device take the place of a slow file too', asy
     expect(await peers.device({ ...body, torrents: true })).toMatchObject({
       ms: HALF,
       torrent: { infoHash: hashOf('b') },
-      rejectedFiles: [idOf('a')],
+      failures: { [idOf('a')]: 'file_stalled' },
     })
   }
 })

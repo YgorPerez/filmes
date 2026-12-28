@@ -5,7 +5,13 @@ import { titleSources } from './converted-sources'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
 import type { Player } from './player'
-import type { Answer, Casa, Profile, Unlocked } from './site'
+import {
+  type Answer,
+  type Casa,
+  type Profile,
+  tvSite,
+  type Unlocked,
+} from './site'
 import { readMessages } from './words'
 import { Stage } from './stage'
 
@@ -57,7 +63,7 @@ function tv(
     site?: Record<string, (body: Body) => Answer | Promise<Answer>>
     opens?: (url: string) => string | undefined
     sound?: () => boolean
-    unlock?: (pin: string) => Unlocked
+    unlock?: (pin: string) => Unlocked | Promise<Unlocked>
     /** What the converter's pieces play as, here: nothing by itself. */
     film?: ToFilm
     kind?: TestedTvKind
@@ -290,6 +296,27 @@ test('the phone types the PIN: a wrong one says so, and leaving locks the profil
   expect(lock).toHaveBeenCalledOnce()
 })
 
+test('a gateway that answers in the place of the PIN leaves the keypad working', async () => {
+  const replies = [
+    () => new Response('<h1>Too many</h1>', { status: 429 }),
+    () => Response.json({ confirmed: true }),
+  ]
+  const site = tvSite(async () => replies.shift()!())
+  const { on, hears, video, settle } = await playing(
+    { unlock: (pin) => site.unlock('ana', pin) },
+    { chooser: 'ana' },
+  )
+  await hears({ type: 'text', value: '0482' })
+  await settle()
+  expect(on.shown().question).toMatchObject({
+    typed: 0,
+    trouble: 'Muitas tentativas. Tente de novo em 1 minuto.',
+  })
+  await hears({ type: 'text', value: '0482' })
+  await settle()
+  expect(video.playing).toBe(true)
+})
+
 test('Back at the PIN refuses the title', async () => {
   const { on, answered } = await playing({}, { chooser: 'ana' })
   expect(on.key('back')).toBe(true)
@@ -454,6 +481,21 @@ test('a film past 90% is recorded once, and starts over the next time', async ()
   expect(on.shown().view).toBeUndefined()
 })
 
+test('a film is recorded only by a reply of the site', async () => {
+  let answer: Answer = { status: 200, body: null }
+  const { player, video, of, settle } = await playing({
+    site: { assistida: () => answer },
+  })
+  video.position = 950_000
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(of('assistida')).toHaveLength(1)
+  answer = ok({ updated: 1 })
+  player.heard('ended')
+  await settle()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(of('assistida')).toHaveLength(2)
+})
+
 test('an episode that ends is completed and the next one comes, counted down', async () => {
   const { player, on, video, saves, of, last } = await playing(
     { site: series },
@@ -574,7 +616,7 @@ test('an episode withheld at the start counts down once its day arrives', async 
   expect(slow.video.url).toBe('')
   expect(slow.of('desfecho')).toContainEqual({
     trouble: 'source',
-    reason: 'no_answer',
+    reason: 'late',
   })
 
   const again = await waiting(async () => {

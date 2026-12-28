@@ -1,9 +1,11 @@
 // A file that its debrid is slow to open, told from a service that is down
 // (#4673). While another file may play, or another key opens this one, it gets
 // half of the time that is left, so that what comes after it has the other
-// half. One such file says nothing of the key (`keySilent`). What is asked after that has no half
-// long enough to divide again: a service that goes on silent takes the rest of
-// the time once, and is down as always.
+// half. One such file says nothing of the key; a second one, with no answer of
+// any kind between them, says that the service is down, and the key rests
+// (`keySilent`). What is asked after that has no half long enough to divide
+// again: a service that goes on silent takes the rest of the time once, and is
+// down as always.
 import { DebridFailure, SILENCE_MS, type DebridClient } from './debrid-client'
 import { keySilent } from './key-rests'
 

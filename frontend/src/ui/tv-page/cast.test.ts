@@ -512,6 +512,120 @@ test('a quality that played leaves with the file of it that stopped, when it was
   ])
 })
 
+test.each(['media_error_2', 'media_stalled'])(
+  'a file lost to the connection gives way, and its quality stays (%s)',
+  async (reason) => {
+    const { proofs, says, player, video, of } = await proving(() => undefined)
+    await says('quality', 480)
+    player.heard({ failed: reason })
+    await settle()
+    expect(video.url).toBe('https://private.example/1')
+    expect(proofs()).toEqual([
+      [1080, 'played'],
+      [720, 'played'],
+      [480, 'played'],
+    ])
+    // The search does not go back to it, and she may.
+    expect(of('resolver').map((body) => body.from)).toEqual([0, 3, 1])
+    await says('quality', 480)
+    expect(video.url).toBe('https://private.example/3')
+  },
+)
+
+test.each([
+  ['media_error_2', true],
+  ['media_stalled', true],
+  ['media_decoding', false],
+])(
+  'a picked file that did not open for %s: its quality stays, %s',
+  async (reason, stays) => {
+    const { proofs, says, player, video } = await proving(() => undefined)
+    const open = player.open.bind(player)
+    player.open = async (url, ...rest) =>
+      url.endsWith('/3') ? reason : open(url, ...rest)
+    await says('quality', 480)
+    expect(video.url).toBe('https://private.example/0')
+    expect(proofs()).toEqual(stays ? UNTRIED : UNTRIED.slice(0, 2))
+  },
+)
+
+test('the first file lost as it opened gives way, and its quality stays', async () => {
+  const { on, last, video, player, proofs } = await proving(() => undefined)
+  const open = player.open.bind(player)
+  player.open = async (url, ...rest) =>
+    url.endsWith('/0') ? 'media_stalled' : open(url, ...rest)
+  on.hears({ ...title, code: 'again' })
+  await settle()
+  expect(video.url).toBe('https://private.example/1')
+  expect(last('state')).toMatchObject({ source: 2 })
+  expect(proofs()).toEqual([
+    [1080, 'announced'],
+    [720, 'played'],
+    [480, 'announced'],
+  ])
+})
+
+test('a file the debrid was slow to open keeps its quality, and is not asked for again by itself', async () => {
+  const rows = [1080, 720, 480].map((resolution, index) => ({
+    ...files[0],
+    resolution,
+    next: index + 1,
+    fileId: 'abc'[index]!,
+    audio: ['en'],
+  }))
+  const { on, last, of, player } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: {
+            ...tastes,
+            preferredAudioLanguage: 'en',
+            onlyAudioLanguages: true,
+            audioLanguages: ['en'],
+          },
+        },
+      ],
+    }),
+    // The server passes over the first, which is slow, until it is told to.
+    resolver: ({ failedFiles, manual, from }) => {
+      const gone = new Set(failedFiles as string[])
+      const slow = !manual && !gone.has('a')
+      const row = manual
+        ? rows[Number(from)]
+        : rows.slice(1).find(({ fileId }) => !gone.has(fileId))
+      return row
+        ? {
+            ...listed({ from: row.next - 1 }),
+            fileId: row.fileId,
+            sourceDetails: rows,
+            ...(slow && { failures: { a: 'file_stalled' } }),
+          }
+        : 404
+    },
+  })
+  on.hears(title)
+  await settle()
+  const state = () => last('state')!
+  expect(state()).toMatchObject({
+    source: 2,
+    qualities: [1080, 720, 480],
+    qualityProofs: ['announced', 'played', 'announced'],
+  })
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(of('resolver').at(-1)).toMatchObject({ failedFiles: ['b', 'a'] })
+  expect(state()).toMatchObject({ source: 3, qualities: [1080, 480] })
+  await vi.advanceTimersByTimeAsync(2500)
+  on.hears({ ...state(), type: 'quality', value: 1080 })
+  await settle()
+  expect(state()).toMatchObject({ source: 1, quality: 1080 })
+})
+
 test('a file that stops on pause gives way paused, and the picture of the next one counts', async () => {
   const { last, proofs, says, player, video } = await proving(() => undefined)
   await says('pause')

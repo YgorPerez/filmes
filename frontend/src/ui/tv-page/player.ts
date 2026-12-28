@@ -60,6 +60,13 @@ const wordsOf = (cues: TextTrackCueList | null) =>
     .map((cue) => (cue as VTTCue).getCueAsHTML().textContent)
     .join('\n')
 
+/** What the browser says of a file, when it says more than that it failed. A
+ * dropped connection has the name the site's player gives it. */
+const FAILURES: Partial<Record<number, string>> = {
+  2: 'media_error_2',
+  3: 'media_decoding',
+}
+
 export class VideoPlayer implements Player {
   private _video: HTMLVideoElement
   /** Where the subtitles go, drawn by the page. */
@@ -169,8 +176,7 @@ export class VideoPlayer implements Player {
     // Taking the file out says an error too.
     if (!this._video.getAttribute('src')) return
     this._moves()
-    const decoding = this._video.error?.code === 3
-    this._fails(decoding ? 'media_decoding' : 'media_error')
+    this._fails(FAILURES[this._video.error?.code ?? 0] ?? 'media_error')
   }
   private _fails(failed: string) {
     this._leaveFilm()

@@ -15,7 +15,7 @@ import {
   matchesQuality,
   pickQueue,
 } from '@filmes/finder/player-pick'
-import { TriedCopies } from '@filmes/finder/quality-proof'
+import { lostMedia, TriedCopies } from '@filmes/finder/quality-proof'
 import type { Messages } from './words'
 import { recoveryFallback } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
@@ -489,7 +489,6 @@ export class Viewing {
         this._useFile(opened, mine)
         return this._begin()
       }
-      this._tried.failed(next.detail)
     }
   }
   private _offer(next: NoSource, position: number) {
@@ -505,6 +504,7 @@ export class Viewing {
     const files = this._files!
     const asked = Date.now()
     const deadline = asked + FIRST_MS
+    let why: string | undefined
     const winner = await new Promise<Found | undefined>((resolve) => {
       const attempt = playbackAttempt<Found, Prepared, string>({
         next: async (stop) => {
@@ -537,12 +537,14 @@ export class Viewing {
       void openAt(this._player, first, position).then((reason) => {
         if (mine !== this._turn || !this._cancelOpening) return
         this._tell(first, asked, reason)
+        why = reason
         if (reason) void attempt.failed(reason, () => resolve(undefined))
         else attempt.ready()
       })
     })
     if (mine !== this._turn) return
     this._cancelOpening = undefined
+    if (!winner) this._tried.failed(first.detail, why)
     return winner
   }
 
@@ -563,7 +565,7 @@ export class Viewing {
       if (signal.aborted) return
       if (reason) {
         this._files!.trouble('source', { reason })
-        this._tried.failed(file.detail)
+        this._tried.failed(file.detail, reason)
         return
       }
       prepared = true
@@ -657,17 +659,17 @@ export class Viewing {
       return this._replaceSilent(this._turn)
     }
     this._cancelOpening?.()
-    this._recover()
+    this._recover(reason)
   }
   private async _replaceSilent(mine: number) {
     const next = await this._nextFile()
     if (!next || 'error' in next || mine !== this._turn) return
     if (this._pending || this._view.at !== 'playing') return
     this._spare = next
-    this._recover()
+    this._recover('media_silent')
   }
-  private _recover() {
-    this._tried.failed(this._found!.detail)
+  private _recover(reason: string) {
+    this._tried.failed(this._found!.detail, reason)
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
@@ -849,6 +851,7 @@ export class Viewing {
     wanted?: string,
     quality?: number,
   ) {
+    this._failure = undefined
     const file = await this._files!.pick(detail, language, this._pending!)
     if (!current()) return
     this._pending!.waiting = false
@@ -886,10 +889,15 @@ export class Viewing {
       if (!detail || !current()) return result
       result = await pick(detail)
       if (!current() || typeof result === 'object') return result
-      this._tried.failed(detail, result)
+      this._failedPick(detail, result)
       if (!retry.refused(detail, result)) return result
       if (result === 'file_restricted') this._invalidateChoices()
     }
+  }
+
+  /** With no word of the server, the player may have one. */
+  private _failedPick(detail: SourceDetail, said?: string) {
+    if (said || !lostMedia(this._failure)) this._tried.failed(detail, said)
   }
 
   /** A voice or quality pick must confirm the language before replacing the
@@ -1066,6 +1074,7 @@ export class Viewing {
   private _reportSwitch(file: Found, asked: number, reason?: string) {
     this._tell(file, asked, reason)
     if (reason) this._files!.trouble('source', { reason })
+    this._failure = reason
     return !reason
   }
 

@@ -385,7 +385,8 @@ function orLeftUnread(
 
 /** Whether another file may play in the place of one that is slow: not of one
  * she picked, in this play or the last, nor when it is further from her
- * language or the service would first have to download it. */
+ * language, of another height than the quality she picked, or the service would
+ * first have to download it. */
 function givesWay(
   selected: Candidate,
   rest: readonly Candidate[],
@@ -400,6 +401,8 @@ function givesWay(
     rest.some(
       (other) =>
         opening.languages.mayReplace(selected, other) &&
+        (options.exactQuality === undefined ||
+          other.resolution === selected.resolution) &&
         !(viaDebrid(other) && mustFetch(waysOf(other))),
     )
   )
@@ -503,7 +506,7 @@ async function openInspected(
 const mustFetch = ({ now }: Ways) => now[0]?.fetches === true
 
 /** The files of one recovery: what was read of each, and which did not open. */
-class HeldFiles {
+class RecoveredFiles {
   readonly rejected = new Set<string>()
   readonly failures: Map<string, string>
   readonly attempted: Set<string>
@@ -537,7 +540,7 @@ class HeldFiles {
 
   /** Keeps why the file did not open; an outage goes on as it is. */
   fail(error: unknown, file: Candidate) {
-    if (!leftStalled(error, file, this.opening))
+    if (!keepStalled(error, file, this.opening))
       this.failures.set(
         playbackFile(file),
         candidateFailure(error, file, this.rejected, 'no_source'),
@@ -588,7 +591,7 @@ async function recoveryOpening(
   }: Record<'candidates' | 'files' | 'all', Candidate[]>,
 ): Promise<OpenedRanked | Advanced> {
   const { signal, stalled } = opening
-  const held = new HeldFiles(opening, all)
+  const held = new RecoveredFiles(opening, all)
   let selected = candidates[0]!
   for (let slow = true; slow;) {
     const { candidate, result } = await rankedRecovery(
@@ -619,7 +622,7 @@ async function recoveryOpening(
 
 /** The rest of `files` once a slow one was the last that is held; none when
  * nothing is left. A link comes after them. */
-function afterHeld(held: HeldFiles, files: Candidate[], all: Candidate[]) {
+function afterHeld(held: RecoveredFiles, files: Candidate[], all: Candidate[]) {
   const others = held.left(files)
   if (others.length) return others
   if (all.some(isDirect)) throw new Tried(held.rejected.size, false)
@@ -633,6 +636,8 @@ function advanceRecovery(
   attempted: Set<string>,
   remaining: number,
 ) {
+  // Each took its time, and no other file is left.
+  if (!failures.size) throw new DebridFailure('file_stalled')
   // Hosts take their terminal diagnosis from advance. Keep the reason
   // attached to the file that received it, regardless of response order.
   const primary =
@@ -640,6 +645,7 @@ function advanceRecovery(
     candidates.find(
       (c) => failures.get(playbackFile(c)) === 'file_restricted',
     ) ??
+    [selected, ...candidates].find((c) => failures.has(playbackFile(c))) ??
     selected
   const fileId = playbackFile(primary)
   const failure = failures.get(fileId) ?? 'no_source'
@@ -688,8 +694,9 @@ function afterFailure(
     : undefined
 }
 
-/** Whether the file took its share of the time, which is kept. */
-function leftStalled(
+/** Keeps the file among the slow ones when that is why it did not open, and
+ * says whether it is. */
+function keepStalled(
   error: unknown,
   selected: Candidate,
   { stalled }: Opening,
@@ -699,13 +706,19 @@ function leftStalled(
   return true
 }
 
-/** Whether one of `rest` takes the place of a file that was slow. */
-const goesOn = (
+/** Leaves a slow file for the first of `rest`, which opens in what is left of
+ * the time of this request. Not for any other failure; with nothing left, the
+ * slow file is why nothing plays. */
+function passOver(
   error: unknown,
   selected: Candidate,
   rest: readonly Candidate[],
   opening: Opening,
-) => leftStalled(error, selected, opening) && rest.length > 0
+) {
+  if (!keepStalled(error, selected, opening)) return false
+  if (!rest.length) throw error
+  return true
+}
 
 /** How many files are left besides the one answered: not the ones that took
  * their time. */
@@ -753,8 +766,7 @@ async function firstOpening(
       return { ...opened, skipped, rejected }
     } catch (error) {
       leftForLanguage(error, candidates.slice(0, skipped), rejected)
-      // The next one opens in what is left of the time of this request.
-      if (goesOn(error, selected, rest, opening)) continue
+      if (passOver(error, selected, rest, opening)) continue
       failure = candidateFailure(error, selected, rejected, failure)
       const fetching = isFetching(error, ways)
       const answer = afterFailure(error, failure, selected, options, {
@@ -1145,29 +1157,32 @@ const advancing = <A extends { remaining: number }>(
   waiting: number,
 ) => ({ ...advance, remaining: advance.remaining + toCome(waiting) })
 
-/** The files that took their time did not open either: the player asks for
- * none of them again. */
+/** Tells the player which files took their time. It goes on without them, but
+ * nothing refused them: she may still ask for one. An older player leaves them
+ * out as it does any file that failed. */
 function tellStalled(
-  stalled: readonly string[],
-  { fileId }: { fileId: string },
-  { failures }: SourceOptions,
+  { stalled }: Opening,
+  { failures }: Pick<SourceOptions, 'failures'>,
 ) {
-  for (const id of stalled) if (id !== fileId) failures?.set(id, 'no_source')
+  for (const file of stalled) failures?.set(playbackFile(file), 'file_stalled')
 }
 
 /** What the answer says of the files besides the one it opens. */
 function whatIsLeft(
-  rejected: Set<string>,
-  options: SourceOptions,
+  opened: ReadonlySet<string>,
+  { options, stalled }: Opening,
   compatible: Candidate[],
   allowed: Candidate[],
   waiting: number,
 ) {
+  const slow = new Set([...stalled].map(playbackFile))
+  const rejected = new Set([...opened].filter((id) => !slow.has(id)))
   return {
     remaining:
       options.step || waiting > 0
         ? remainingFiles(options.step ? compatible : allowed, toCome(waiting)) -
-          rejected.size
+          rejected.size -
+          slow.size
         : undefined,
     choices: rejected.size
       ? allowed.filter((c) => !rejected.has(playbackFile(c)))
@@ -1357,7 +1372,7 @@ async function resolveThrough(
     options,
     enough,
   )
-  const opening = {
+  const opening: Opening = {
     waysOf,
     signal,
     enough,
@@ -1368,17 +1383,23 @@ async function resolveThrough(
     languages,
     stalled: new Set<Candidate>(),
   }
-  const opened = options.readyDebrid
-    ? await openBeside(opening, first)
-    : await openInLanguage(media, opening, compatible)
-  const stalled = [...opening.stalled].map(playbackFile)
+  const opened = await (
+    options.readyDebrid
+      ? openBeside(opening, first)
+      : openInLanguage(media, opening, compatible)
+  ).catch((error: unknown) => {
+    // Slow, and nothing else to play: that is the service's failure, as when
+    // its one file takes all the time.
+    if (isStalled(error)) fail('provider_unavailable')
+    throw error
+  })
+  tellStalled(opening, options)
   if ('advance' in opened) {
-    tellStalled(stalled, opened.advance, options)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
   const left = whatIsLeft(
-    new Set([...opened.rejected, ...stalled]),
-    options,
+    opened.rejected,
+    opening,
     compatible,
     allowed,
     waiting,

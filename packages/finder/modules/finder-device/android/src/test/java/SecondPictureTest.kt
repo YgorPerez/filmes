@@ -54,10 +54,17 @@ class SecondPictureTest {
     private val surfaces = mutableListOf<Surface>()
 
     private val file = File(checkNotNull(javaClass.classLoader!!.getResource("keyframes.mkv")).toURI()).readBytes()
+    /** The same film with a picture 240 lines tall, as the second file is listed. */
+    private val small = file.copyOf().also { bytes ->
+        val size = listOf(0xb0, 0x81, 0x20, 0xba, 0x81, 0x20).map { it.toByte() }
+        val at = (0..bytes.size - size.size).first { from -> size.indices.all { bytes[from + it] == size[it] } }
+        bytes[at + size.lastIndex] = 0xf0.toByte()
+    }
     /** The files' host, on this machine: it gives the film from the byte it is asked for. */
     private val host = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                val file = if (request.path == "/2.mkv") small else file
                 val from = request.getHeader("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
                 return MockResponse().setResponseCode(206).setHeader("Accept-Ranges", "bytes")
                     .setHeader("Content-Range", "bytes $from-${file.size - 1}/${file.size}")
@@ -70,7 +77,7 @@ class SecondPictureTest {
     private fun id(n: Int) = "$n".repeat(64)
     private fun source(n: Int) = JSONObject().put("url", host.url("/$n.mkv").toString()).put("next", n).put("fileId", id(n))
         .put("audio", JSONArray().put("de")).put("sources", JSONArray(listOf(1, 2)))
-        .put("sourceDetails", JSONArray(listOf(1 to 1080, 2 to 480).map { (next, height) ->
+        .put("sourceDetails", JSONArray(listOf(1 to 1080, 2 to 240).map { (next, height) ->
             JSONObject().put("next", next).put("fileId", id(next)).put("resolution", height).put("audio", JSONArray().put("de"))
         }))
 
@@ -78,6 +85,10 @@ class SecondPictureTest {
     private fun ViewingActivity.pictures() = screen().allViews.filterIsInstance<PlayerView>().toList()
     private fun ViewingActivity.quality() =
         screen().allViews.filterIsInstance<Button>().first { it.contentDescription?.startsWith("Qualidade: ") == true }
+
+    /** The second file's quality, in the open panel. */
+    private fun ViewingActivity.row() = screen().allViews.filterIsInstance<Button>()
+        .first { (it.tag as? String)?.startsWith("quality:") == true && it.text.contains("240p") }
 
     /** Until [what], giving each player a surface as a screen would. */
     private fun ViewingActivity.until(step: String, what: () -> Boolean) {
@@ -109,7 +120,8 @@ class SecondPictureTest {
 
         viewing.quality().performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        viewing.screen().allViews.first { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.contains("480p") }.performClick()
+        assertTrue(viewing.row().text.endsWith("a confirmar"))
+        viewing.row().performClick()
         viewing.answer(source(2))
         shadowOf(Looper.getMainLooper()).idle()
         val (next) = viewing.pictures().filter { it !== film }
@@ -121,6 +133,10 @@ class SecondPictureTest {
         assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, next.layoutParams.width)
         assertEquals(Player.STATE_READY, next.player!!.playbackState)
         assertEquals(5_000L, next.player!!.currentPosition)
+        // The picture it showed beside the film counts (#4672).
+        viewing.quality().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(viewing.row().text.toString(), viewing.row().text.endsWith("já tocou"))
         surfaces.forEach(Surface::release)
     }
 

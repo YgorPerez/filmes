@@ -1,5 +1,5 @@
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
-import type { Asking } from './site'
+import { answered, type Asking } from './site'
 
 /** A title that begins later than this was resumed. */
 const BEGINS_MS = 60_000
@@ -43,6 +43,6 @@ export class Proof {
     const answer = await this._ask('desfecho', { finished: this._kind })
     if (answer?.status === 204) return
     this._told = false
-    console.warn('TV page: kind not told', answer?.status || 'no answer')
+    console.warn('TV page: kind not told', answered(answer))
   }
 }

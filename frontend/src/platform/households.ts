@@ -24,7 +24,10 @@ import {
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
-import { resolverOrigin } from '@filmes/finder/playback-recovery'
+import {
+  NAMED_FAILURES,
+  resolverOrigin,
+} from '@filmes/finder/playback-recovery'
 import {
   preferFile,
   preferLastFile,
@@ -2721,18 +2724,12 @@ function addonFailure(
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
   const answer = response({ error, tried }, status)
   if (status === 502) {
-    const known = [
-      'provider_unavailable',
-      'invalid_key',
-      'provider_denied',
-      'addon_unavailable',
-      'addon_throttled',
-    ]
+    const known = NAMED_FAILURES.includes(error)
     // Keep the legacy body and status. A gateway may replace a 502 body.
-    if (known.includes(error)) answer.headers.set('X-Finder-Error', error)
+    if (known) answer.headers.set('X-Finder-Error', error)
     console.warn(
       'Finder resolver 502',
-      known.includes(error) ? error : 'other',
+      known ? error : 'other',
       ...providerLog(diagnostic, details),
     )
   }

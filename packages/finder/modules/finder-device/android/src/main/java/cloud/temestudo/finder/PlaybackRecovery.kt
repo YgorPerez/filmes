@@ -125,6 +125,13 @@ internal object PlaybackRecovery {
     /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
     fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"
 
+    /**
+     * The code of an answer whose body gives no reason: the one [named] in its header, which a gateway leaves, or else
+     * its status. Only a provider's or an account's own reason comes that way.
+     */
+    fun unnamedFailure(status: Int, named: String?) =
+        if (status == 502 && named != null && kind(named) in setOf("provider", "account")) named else httpFailure(status)
+
     private fun noun(episode: Boolean) = if (episode) "episódio" else "título"
     private fun sources(n: Int) = if (n == 1) "1 fonte" else "$n fontes"
 

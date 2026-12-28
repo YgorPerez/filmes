@@ -79,10 +79,11 @@ function unlocked(answer: Answer): Unlocked {
   switch (answer?.status) {
     case 200:
       return 'opened'
+    // A gateway may refuse as well: only the site knows the PIN.
     case 403:
-      return { code: 'pin' }
+      return answer.body ? { code: 'pin' } : null
     case 429: {
-      const { wait = 60 } = answer.body as { wait?: number }
+      const { wait = 60 } = (answer.body ?? {}) as { wait?: number }
       return { code: 'wait', message: String(wait) }
     }
     default:
@@ -96,7 +97,7 @@ function read(said: string): unknown {
     const body: unknown = JSON.parse(said)
     return typeof body === 'object' ? body : null
   } catch {
-    // The status of the reply is the reason, and whoever asked has it.
+    // `asker` logs the status of a reply with nothing in it to read.
     return null
   }
 }
@@ -105,6 +106,10 @@ export const isRead = (
   answer: Answer,
 ): answer is { status: 200; body: object } =>
   answer?.status === 200 && Boolean(answer.body)
+/** What there is to log of one that is not: its status, or that none came, or
+ * none in time. */
+export const answered = (answer: Answer) =>
+  answer?.status || (answer ? 'late' : 'no answer')
 /** Why a reply that is not of use is not. */
 export function failureOf(answer: Answer) {
   if (!answer) return 'network_error'
@@ -158,14 +163,19 @@ export function asker(device: string, request: Request = pageFetch) {
         // A refusal that was cut short still has its status.
         return ''
       })
+      const { status } = answer
+      const readable = read(said)
+      // Nobody else may tell of it: before a title there is no one to ask.
+      if (status >= 500 || (!readable && status !== 204))
+        console.warn('TV page:', action, status)
       return {
-        status: answer.status,
-        body: read(said),
+        status,
+        body: readable,
         named: answer.headers.get('X-Finder-Error'),
       }
     } catch (error) {
       // The screen says that no reply came, or none in time.
-      console.warn('TV page:', action, (error as Error).name)
+      console.warn('TV page:', action, late ? 'late' : (error as Error).name)
       return late ? { status: 0, body: null } : null
     } finally {
       cancel?.signal.removeEventListener('abort', abort)
@@ -206,7 +216,7 @@ export function tvSite(request?: Request) {
       pollToken,
     }: Code): Promise<'confirmed' | 'waiting' | 'expired'> {
       const answer = await ask('token', { bearer: pollToken })
-      if (answer?.status === 200) return 'confirmed'
+      if (isRead(answer)) return 'confirmed'
       return answer?.status === 410 ? 'expired' : 'waiting'
     },
     /** Whether the PIN opened the profile, or why not, as `pinRefusal` takes

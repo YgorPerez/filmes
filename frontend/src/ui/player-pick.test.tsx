@@ -34,6 +34,8 @@ const file = (
 let files: File[]
 /** The files the server does not open. */
 let refused: Set<string>
+/** The files the debrid is slow to open: another one plays in their place. */
+let slow: Set<string>
 let asked: Body[]
 let preparing: string | undefined
 /** The server says what it passed over before its answer, as it does for a
@@ -62,7 +64,10 @@ function ranked({ exactQuality: exact }: Body) {
 function wanted(body: Body) {
   if (body.manual) return files[body.from]
   return ranked(body).find(
-    (f) => !body.failedFiles.includes(f.fileId) && !refused.has(f.fileId),
+    (f) =>
+      !body.failedFiles.includes(f.fileId) &&
+      !refused.has(f.fileId) &&
+      !slow.has(f.fileId),
   )
 }
 
@@ -71,7 +76,8 @@ function passed(body: Body) {
   if (!tells || body.manual) return
   const failures: Record<string, string> = {}
   for (const { fileId } of ranked(body))
-    if (refused.has(fileId)) failures[fileId] = 'no_source'
+    if (slow.has(fileId)) failures[fileId] = 'file_stalled'
+    else if (refused.has(fileId)) failures[fileId] = 'no_source'
     else if (fileId === preparing) failures[fileId] = 'preparing'
   return { failures }
 }
@@ -109,6 +115,7 @@ beforeEach(() => {
     file(6, 'f', 480),
   ]
   refused = new Set()
+  slow = new Set()
   restricted = undefined
   preparing = undefined
   tells = false
@@ -327,6 +334,84 @@ it('says which quality played, and takes one away once its last copy failed', as
   expect(video).toMatchObject({ paused: true, currentTime: 40 })
   expect(player().failure).toBeUndefined()
   expect(asked).toHaveLength(3)
+})
+
+it('a quality whose copy was only slow is still offered, and opens when asked again', async () => {
+  tells = true
+  slow = new Set([id('b')])
+  const { player, quality, opens, breaks, beside, rows, file } =
+    await playing(true)
+  await quality(1080)
+  expect(beside()).toBe('c')
+  await breaks()
+  // The search of this pick goes on without it.
+  expect(asked.at(-1)!.failedFiles).toEqual([id('b'), id('c')])
+  expect(asked).toHaveLength(2)
+  expect(file()).toBe('a')
+  expect(rows()).toEqual(UNTRIED)
+  slow.clear()
+  await quality(1080)
+  expect(asked.at(-1)!.failedFiles).toEqual([id('c')])
+  expect(beside()).toBe('b')
+  await opens()
+  expect(file()).toBe('b')
+  expect(player().failure).toBeUndefined()
+})
+
+/** An element that failed as the browser says: 2 is the network. */
+function broken(code: number) {
+  const video = element()
+  Object.defineProperty(video, 'error', { value: { code } })
+  return video
+}
+
+it.each([
+  ['the connection drops', 2, true],
+  ['the picture is not decoded', 3, false],
+])(
+  'when %s, the play goes on and only a broken file takes its quality away',
+  async (_, code, stays) => {
+    const { player, quality, opens, rows, file } = await playing(true)
+    await quality(2160)
+    await opens()
+    await act(async () => player().recovered())
+    const offered = () => rows().some(([label]) => label === '4K')
+    expect(offered()).toBe(true)
+    await act(async () => void player().attach(broken(code)))
+    asked = []
+    await act(async () => void player().play(4, true))
+    expect(asked[0]!.failedFiles).toContain(id('d'))
+    expect(file()).not.toBe('d')
+    expect(offered()).toBe(stays)
+    asked = []
+    await quality(2160)
+    if (!stays) return
+    // Her own pick may go back to it.
+    expect(asked[0]!.failedFiles).not.toContain(id('d'))
+  },
+)
+
+it.each([
+  ['the time is over', undefined, true],
+  ['the connection drops', 2, true],
+  ['the picture is not decoded', 3, false],
+])('a quality on its way when %s', async (_, code, stays) => {
+  const { player, quality, rows, file, beside } = await playing(true)
+  vi.useFakeTimers()
+  try {
+    await quality(2160)
+    expect(beside()).toBe('d')
+    if (code) await act(async () => player().replacement!.check(broken(code)))
+    else await pass(20_000)
+    // The others have their turn, and it has no second one.
+    expect(beside()).toBe('b')
+    expect(asked.at(-1)!.failedFiles).toEqual([id('d')])
+    await quality(720)
+    expect(file()).toBe('a')
+    expect(rows().some(([label]) => label === '4K')).toBe(stays)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('a quality she left is known to have played', async () => {
