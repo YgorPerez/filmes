@@ -80,7 +80,7 @@ function player(cast: ReturnType<typeof fakeCast>) {
     },
     cast.context,
   )
-  return { hand, film, told, seen, accepted, offers }
+  return { hand, film, told, seen, accepted, offers, given }
 }
 
 /** The film is on the Chromecast, and the remote here. */
@@ -103,8 +103,109 @@ async function playing(cast = fakeCast()) {
   return { ...set, cast, link, remote, now }
 }
 
+const EARLY = {
+  household: 'casa-do-bruno',
+  film: 'tt9000101',
+  early: { position: 754_000 },
+}
+
+it('asks for the code once a device was chosen, and sends the title with that one', async () => {
+  const cast = fakeCast()
+  const boot = Promise.withResolvers<void>()
+  cast.device.boots = boot.promise
+  const { hand, film } = player(cast)
+  await settle()
+  expect(asked).toEqual([])
+  void hand.start()
+  await settle()
+  // The receiver is still starting, and the film still plays here.
+  expect(asked).toEqual([EARLY])
+  expect(film.stopped).toBe(false)
+  boot.resolve()
+  await settle()
+  cast.says({ type: 'idle' })
+  await settle()
+  expect(asked).toHaveLength(1)
+  expect(cast.last('title')).toMatchObject({
+    code: 'code-1',
+    position: 60_000,
+  })
+  cast.says({ type: 'title', controller: 'site', answer: 'opening' })
+  cast.end()
+  await settle()
+  expect(asked.at(-1)).toEqual({ end: 'code-1' })
+})
+
+it('the code asked for early ends when no session comes of it', async () => {
+  const failing = fakeCast()
+  failing.device.refuses = 'timeout'
+  await player(failing).hand.start()
+  await settle()
+  expect(asked).toEqual([EARLY, { end: 'code-1' }])
+
+  // Closed while the receiver starts.
+  asked = []
+  const cast = fakeCast()
+  const boot = Promise.withResolvers<void>()
+  cast.device.boots = boot.promise
+  const { hand } = player(cast)
+  void hand.start()
+  await settle()
+  hand.rest(true)
+  await settle()
+  expect(asked).toEqual([EARLY, { end: 'code-1' }])
+  boot.resolve()
+  await settle()
+  expect(asked).toHaveLength(2)
+})
+
+it('another title, an old code or one the site refused is asked for again', async () => {
+  const titled = async (cast: ReturnType<typeof fakeCast>) => {
+    cast.says({ type: 'idle' })
+    await settle()
+    return cast.last('title')
+  }
+  const other = fakeCast()
+  const boot = Promise.withResolvers<void>()
+  other.device.boots = boot.promise
+  const went = player(other)
+  void went.hand.start()
+  await settle()
+  went.given.film = 'tt9000102'
+  boot.resolve()
+  await settle()
+  expect(await titled(other)).toMatchObject({
+    film: 'tt9000102',
+    code: 'code-2',
+  })
+  expect(asked.at(-1)).toEqual({
+    household: 'casa-do-bruno',
+    film: 'tt9000102',
+  })
+  other.says({ type: 'title', controller: 'site', answer: 'opening' })
+
+  asked = []
+  const late = fakeCast()
+  late.device.boots = new Promise((done) => setTimeout(done, 100_000))
+  void player(late).hand.start()
+  await vi.advanceTimersByTimeAsync(100_000)
+  expect(await titled(late)).toMatchObject({ code: 'code-2' })
+
+  asked = []
+  refuses = true
+  const refused = fakeCast()
+  const { hand, told } = player(refused)
+  void hand.start()
+  await settle()
+  refuses = false
+  expect(await titled(refused)).toMatchObject({ code: 'code-2' })
+  expect(told).toEqual([])
+})
+
 it('goes on on the Chromecast from the same place, with a code and nothing else of the person', async () => {
   const cast = fakeCast()
+  // Chrome may not say that a device was chosen.
+  cast.device.tells = false
   const { hand, film, accepted, offers } = player(cast)
   expect(offers.at(-1)).toBe('tv')
   void hand.start()

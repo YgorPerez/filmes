@@ -18,6 +18,7 @@ import {
   waitsFor,
   type Waiter,
 } from './preparation'
+import { atLastHeight } from './last-height'
 import { rankedRecovery } from './ranked-recovery'
 import {
   definiteFile,
@@ -50,6 +51,8 @@ import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   isUnlisted,
   addAndOpen,
+  openAhead,
+  type Ahead,
   heldForPlay,
   inspectHeld,
   isGoing,
@@ -122,6 +125,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   pickedFile?: boolean
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
+  /** The height that played last, which nobody picked (`atLastHeight`). */
+  lastHeight?: number
   /** Another of her languages has its turn after this one (`accepted-audio.ts`). */
   othersLeft?: boolean
   /** The time of this request for the lists of its accounts. */
@@ -142,6 +147,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
    * the debrid has it ready (#3245): it opens at once or not at all, and
    * nothing the debrid would have to fetch stays in the account. */
   readyDebrid?: boolean
+  /** Nobody asked for the play yet (#4334). */
+  ahead?: Ahead
 }
 
 /** The file the debrid downloads for the play. `unsure`: this look said nothing of
@@ -215,7 +222,9 @@ async function numberedList(
 ) {
   const numbers = sourceNumbers(options.play, !whole && begins(media, options))
   const { blocked, preferredFile, expectedFile, manual } = options
-  const limit = Number(options.resolution ?? media.quality ?? Infinity)
+  // A play that comes back looks for the last height until every addon answered.
+  const resolution = options.resolution ?? options.lastHeight
+  const limit = Number(resolution ?? media.quality ?? Infinity)
   function enough(streams: Stream[], late: boolean) {
     const good = late ? goodEnoughLate : goodEnough
     const files = numbers
@@ -230,7 +239,7 @@ async function numberedList(
       return false
     return files.some(
       (c) =>
-        compatibleTorrent(c, media, options) &&
+        compatibleTorrent(c, media, { ...options, resolution }) &&
         (expectedFile !== undefined ||
           (manual ? numbers.sent(c.hash) : good(c, options, limit))),
     )
@@ -392,11 +401,18 @@ async function openFile(
   signal: AbortSignal,
   attempted: Set<string>,
   {
+    ahead,
     readyOnly,
     pressed,
     lists,
-  }: { readyOnly?: true; pressed?: boolean; lists?: ListTime } = {},
+  }: {
+    ahead: Ahead | undefined
+    readyOnly?: true
+    pressed?: boolean
+    lists?: ListTime
+  },
 ) {
+  if (ahead) return openAhead(client, selected, id, signal, ahead)
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
     .catch((error: unknown) => {
@@ -561,6 +577,8 @@ const throughShares = <A>(
             // What the service began to fetch is the one file it fetches (#3454). The
             // list of its account has its own time, however long the file took.
             givesWay: () =>
+              // Its silence would count against the key, for the play as well.
+              !opening.options.ahead &&
               !opening.lists.reading(client.account) &&
               !fetches &&
               (otherKey() || givesWay(selected, rest(), opening, answered)),
@@ -720,7 +738,11 @@ async function openInspected(
     const pressed = opening.covers(selected)
     const { lists } = opening
     if (client !== way.client)
-      return openFile(selected, one, signal, attempted, { pressed, lists })
+      return openFile(selected, one, signal, attempted, {
+        ahead: opening.options.ahead,
+        pressed,
+        lists,
+      })
     const held = await heldForPlay(got, id)
     return held
       ? openReady(client, signal, held, attempted)
@@ -1052,6 +1074,7 @@ function openReadyNow(
     { ...opening, signal, ends: Date.now() + SILENCE_MS },
     (one, until) =>
       openFile(file, one, until, attempted, {
+        ahead: opening.options.ahead,
         readyOnly: readyOnly || undefined,
       }),
   )
@@ -1181,6 +1204,7 @@ async function openAlone(
       { ...opening, signal, ends: Date.now() + SILENCE_MS },
       (way, end) =>
         openFile(file, way, end, attempted, {
+          ahead: options.ahead,
           pressed: opening.covers(file),
           lists: opening.lists,
         }),
@@ -1314,6 +1338,7 @@ async function firstOpening(
         opening,
         (way, until) =>
           openFile(selected, way, until, attempted, {
+            ahead: options.ahead,
             pressed: opening.covers(selected),
             lists: opening.lists,
           }),
@@ -1378,7 +1403,10 @@ async function rankedCandidates(
   from: readonly Addon[],
   whole = false,
   time = searchTime(),
-  search = unstatedSearch(options),
+  // What a search ahead spends is not taken from the play's own.
+  search = unstatedSearch(
+    options.ahead ? { ...options, play: undefined } : options,
+  ),
 ) {
   const { deadline } = time
   const signal = options.signal
@@ -1400,8 +1428,9 @@ async function rankedCandidates(
     const ranking = { ...options, debrid, keys }
     const files = list.choices(rank(streams, ranking))
     const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
-    const compatible = allowed.filter((s) =>
-      compatibleTorrent(s, media, options),
+    const compatible = atLastHeight(
+      allowed.filter((s) => compatibleTorrent(s, media, options)),
+      options,
     )
     const known = (file: Candidate, some = keys) =>
       debridWays(file, ranking, some).map(({ client, held }) => ({
@@ -1434,7 +1463,8 @@ async function rankedCandidates(
     }
     const waysOf = (file: Candidate): Ways => ({
       now: known(file),
-      going: () => going(file),
+      // It is asked only of a file that no account has ready, and is remembered.
+      going: options.ahead ? undefined : () => going(file),
       refused: keys.some((key) => key.refuses?.(file)),
       later: async () => {
         await others()
@@ -1470,7 +1500,12 @@ async function rankedCandidates(
   const holdings = await timed('debrid-list', () =>
     heldByKeys(
       clients,
-      { signal, cancelled: options.signal, listing },
+      {
+        signal,
+        // How a key fails counts for no other play, late ones too.
+        cancelled: options.ahead ? AbortSignal.abort() : options.signal,
+        listing,
+      },
       (list, known) => {
         const [first] = arrange(list.streams, known, list).compatible
         if (!first || !viaDebrid(first)) return undefined
@@ -1751,7 +1786,10 @@ function openBeside(opening: Opening, selected: Candidate) {
       },
       opening,
       (way, until) =>
-        openFile(selected, way, until, attempted, { readyOnly: true }),
+        openFile(selected, way, until, attempted, {
+          ahead: options.ahead,
+          readyOnly: true,
+        }),
     ).catch((error: unknown) => {
       keepStalled(error, selected, opening)
       throw error
@@ -1768,6 +1806,8 @@ const heldRecovery = (
   waysOf: Opening['waysOf'],
 ) =>
   Boolean(
+    // That one looks at several at once, and opens what it looked at.
+    !options.ahead &&
     options.step &&
     !options.preparingOnly &&
     options.failedFiles?.size &&
@@ -1876,7 +1916,11 @@ export async function resolveAddon(
         { options, turn, lists },
         authorize,
         from,
-      )
+      ).catch((error: unknown) => {
+        // The play asks the key itself, and it rests for that one alone.
+        if (error instanceof KeyFailed) options.ahead?.giveUp('a key failed')
+        throw error
+      })
     },
   ).finally(() => turn.end())
   if ('answer' in played) return played.answer

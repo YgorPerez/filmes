@@ -2,7 +2,7 @@
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
 import { preparingNote } from '@filmes/finder/preparation-words'
-import { liveController } from '@filmes/finder/live'
+import { liveController, type TvTitle } from '@filmes/finder/live'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
   afterEach,
@@ -18,6 +18,7 @@ import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
 import { castTv } from './cast'
 import { type Player, VideoPlayer } from './player'
+import { firstCastRequest } from './request'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -221,6 +222,47 @@ const listed = ({ from }: Body) => ({
   sourceDetails: files,
   converts: false,
 })
+
+test.each<[string, object, object]>([
+  ['a film', { position: 60_000 }, {}],
+  ['a film from its beginning', { position: 0 }, { maxResolution: 720 }],
+  [
+    'an episode in some languages',
+    { position: 5000, episodeId: 'tt9050704', season: 2, episode: 1 },
+    { onlyAudioLanguages: true, audioLanguages: ['en', 'fr'] },
+  ],
+  ['a film above 1080p', { position: 1 }, { maxResolution: 2160 }],
+])(
+  'the server knows what a receiver asks first for %s (#4334)',
+  async (_, sent, more) => {
+    const playbackProfile = { ...tastes, autoSkip: false, ...more }
+    const play = 'a'.repeat(32)
+    const { on, of } = chromecast({
+      receber: () => ({
+        household: 'casa-do-bruno',
+        name: 'Casa do Bruno',
+        playback: true,
+        profiles: [{ person: 'bruno', name: 'Bruno', playbackProfile }],
+        play,
+      }),
+    })
+    const target = { film: 'tt9000101', ...sent } as TvTitle
+    on.hears({ ...target, type: 'title', code: 'one-time' })
+    await settle()
+    const [first] = of('resolver')
+    // Strictly, as the server compares them: an undefined field would differ.
+    expect(first).toStrictEqual(
+      firstCastRequest({
+        household: 'casa-do-bruno',
+        person: 'bruno',
+        title: target,
+        tastes: playbackProfile,
+        resumed: Number(target.position) > 0,
+        play,
+      }),
+    )
+  },
+)
 
 test('a slow direct Cast open survives a new grant and keeps manual numbers (#4929)', async () => {
   const slow = 'a'.repeat(64)
