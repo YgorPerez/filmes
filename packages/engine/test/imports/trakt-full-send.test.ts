@@ -12,7 +12,7 @@ import {
   unmarkEpisodes,
   watchlistAdd,
 } from '../../src/index.ts'
-import { RELEASED, TraktSite } from '../sources/trakt-site.ts'
+import { TraktSite } from '../sources/trakt-site.ts'
 import { traktPage } from '../sources/trakt-paging.ts'
 import {
   FILM,
@@ -207,7 +207,7 @@ test('an undo takes out only the plays the Finder wrote', async () => {
   await sees(undated, null)
   for (const film of [dated, replaced, twice, hers]) await sees(film)
   await sync()
-  expect(site.of(undated)).toMatchObject([{ at: RELEASED }])
+  expect(site.of(undated)).toMatchObject([{ at: site.releaseOf(undated) }])
   later(60)
   // She changed two of them there since.
   site.plays = site.plays.filter(({ imdb }) => imdb !== replaced)
@@ -233,7 +233,7 @@ test('a play with no day that she put there herself is not undone', async () => 
   later(60)
   // Hers, of the day the film came out, as Trakt offers.
   site.plays = []
-  const own = site.watch('movies', FILM, RELEASED)
+  const own = site.watch('movies', FILM, site.releaseOf(FILM))
   expect(await undo()).toMatchObject({ status: 'undone', undone: 0, left: 1 })
   expect(site.of(FILM)).toEqual([own])
 })

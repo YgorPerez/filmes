@@ -12,24 +12,133 @@ import {
 import type { ServiceId } from '../sources/service-ids.ts'
 import { SourceFailure } from '../sources/Source.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
-import { LEASE_MS, second, type Agreement } from './service-agreement.ts'
+import {
+  LEASE_MS,
+  second,
+  type Agreement,
+  type KnownPlay,
+} from './service-agreement.ts'
 import type { Going } from './service-entry.ts'
 import { promised } from './service-lease.ts'
 import { readLimits } from './service-limits.ts'
 import type { PlacedEntry } from './service-list.ts'
 import { keyOf, sameWatch } from './service-titles.ts'
 
-// A service that counts every viewing [play] (#4196): on Trakt a watch sent twice is there twice, and taking a title's watch
-// out takes every one of them. So a watch goes there only when her whole history, read in the same run, has none of the
-// title, and is taken out only by its own number, when it is the only one and still the one the Finder knew. In doubt
-// nothing goes: a watch too many there is one click of hers, and a lost history is gone.
+// A service that counts every viewing [play] (#4196): on Trakt a watch sent twice is there twice, taking a title's watch out
+// takes every one of them, and for an hour (`staleMs`) a list may be as before a write. In doubt nothing goes: a watch too
+// many there is one click of hers, and a lost history is gone. What always holds:
 //
-// A send whose answer was lost may still arrive. `connected-services/<slug>/<service>-plays.json` has when the last one
-// went, until the service answers: before `LEASE_MS` no other play goes to that account, whoever sends it. It also has the
-// titles of the last hour (`staleMs`), since a history read in that time may not have them yet: they do not go again.
+// - Whose it is. A play is the Finder's only when it went out from here and is told from any other (`isThat`): by its number,
+//   or, before a read gave it one, by the date it went with. One with no day gets the title's release date, so it goes by
+//   the year of that, and only once the service took it. Every other play is hers.
+// - Adding. A watch goes there only when her whole history, read in the same run, has none of the title, no earlier send is
+//   without an answer (it may land until `LEASE_MS`), and none of the title went there within the hour. `sendingPlays` keeps
+//   both in `connected-services/<slug>/<service>-plays.json`, whoever sends; of a connection she ended, only when the last
+//   one went stays (`lastPlay` in the limits), and it holds back every title for the hour.
+// - Removing. Only by its number, when it is the only one of the title and the one the Finder knew as this watch (`plays` in
+//   the agreement). It is known from a whole read made while the Finder has the watch (`learnt`): what a read brings after
+//   she took the watch out here was never part of it. The other plays read by then (`others`) stay, and are no new watch.
+// - Undoing. The undo takes out the Finder's own and gives back hers once, by the same two rules, waits while a list may be
+//   from before a send, and counts for her what stays (`service-undo.ts`).
 
-type Watched = Extract<ServiceChange, { readonly change: 'watched' }>
+export type Watched = Extract<ServiceChange, { readonly change: 'watched' }>
 
+/** Whether a play there is the known one. */
+export const isThat = (known: KnownPlay, { play, at }: Watched) => {
+  if ('id' in known) return play === known.id
+  if (at === null) return false
+  if ('at' in known) return second(at) === second(known.at)
+  // The IMDb and the service may differ on when it came out.
+  const years = new Date(at).getUTCFullYear() - known.released
+  return Math.abs(years) <= 1 && Date.parse(at) < known.time
+}
+
+/** How a watch that goes there now is known until a read has it: `released`
+ * is the year the title came out. */
+export const knownAs = (
+  at: string | null,
+  released: number | undefined,
+  time: number,
+): KnownPlay | null =>
+  at !== null ? { at } : released === undefined ? null : { released, time }
+
+/** What the Finder knows of the play of a watch, once a whole read has `there`
+ * of its title. */
+export function learnt(
+  row: Pick<Agreement, 'value' | 'plays'>,
+  service: ServiceId,
+  there: readonly Watched[],
+): KnownPlay | null {
+  const known = row.plays?.[service] ?? null
+  const same = known && there.filter((play) => isThat(known, play))
+  // Taken out here, what else is there was never the Finder's to know.
+  const [only, ...others] =
+    same?.length || row.value !== 'watched' ? (same ?? []) : there
+  if (only === undefined) return known
+  return only.play !== undefined && others.length === 0
+    ? { id: only.play }
+    : null
+}
+
+/** Whether what is there of its title is only what the Finder read while it
+ * had the watch. */
+export const isKnown = (
+  { plays, others }: Pick<Agreement, 'plays' | 'others'>,
+  service: ServiceId,
+  there: readonly Watched[],
+) => {
+  const known = plays?.[service]
+  const all = [...(known ? [known] : []), ...(others?.[service] ?? [])]
+  return (
+    there.length > 0 &&
+    there.every((one) => all.some((play) => isThat(play, one)))
+  )
+}
+
+/** The row with what a read of its title has `there`. */
+export function reading(
+  row: Agreement,
+  service: ServiceId,
+  there: readonly Watched[],
+): Agreement {
+  const next = knowing(row, service, learnt(row, service, there))
+  const known = next.plays?.[service]
+  const last = row.plays?.[service]
+  const had = next.others?.[service] ?? []
+  // A read had only one of hers, and what we sent may still get there.
+  const ours =
+    last &&
+    !('id' in last) &&
+    last !== known &&
+    !there.some((one) => isThat(last, one))
+      ? [last]
+      : []
+  const all = [...(known ? [known] : []), ...ours, ...had]
+  const more = [
+    ...ours,
+    ...there.flatMap((one) =>
+      one.play === undefined || all.some((play) => isThat(play, one))
+        ? []
+        : [{ id: one.play }],
+    ),
+  ]
+  return next.value !== 'watched' || more.length === 0
+    ? next
+    : { ...next, others: { ...next.others, [service]: [...had, ...more] } }
+}
+
+/** The row with the play that the account has for it. */
+export function knowing(
+  row: Agreement,
+  service: ServiceId,
+  known: KnownPlay | null,
+): Agreement {
+  if (known === null && row.plays?.[service] === undefined) return row
+  const { [service]: _before, ...plays } = row.plays ?? {}
+  return { ...row, plays: { ...plays, ...(known && { [service]: known }) } }
+}
+
+/** For how long a history may not have a play that went. */
 const PLAYS_MS = 60 * 60_000
 
 const PlaysFile = Schema.Struct({
@@ -119,16 +228,14 @@ export const sendingPlays = <A, E, R>(
     const time = yield* Clock.currentTimeMillis
     const before = yield* readPlays(slug, service)
     const write = (file: typeof PlaysFile.Type) =>
-      store.transactionFiles(commit, () =>
-        Object.keys(file.sent).length > 0
-          ? store.write(path, JSON.stringify(file) + '\n')
-          : store.remove(path),
-      )
+      Object.keys(file.sent).length > 0
+        ? store.write(path, JSON.stringify(file) + '\n')
+        : store.remove(path)
     const sent = {
       ...before.sent,
       ...Object.fromEntries(titles.map((title) => [title, time])),
     }
-    yield* write({ sent, open: time })
+    yield* store.transactionFiles(commit, () => write({ sent, open: time }))
     const done = yield* Effect.exit(send)
     const taken = Exit.isSuccess(done)
       ? // With no access left, it never went.
@@ -138,7 +245,14 @@ export const sendingPlays = <A, E, R>(
           )
         ? false
         : null
-    if (taken !== null) yield* write({ sent: taken ? sent : before.sent })
+    if (taken !== null)
+      yield* store.transactionFiles(commit, () =>
+        Effect.gen(function* () {
+          // She disconnected meanwhile, and none of it stays on the record.
+          if ((yield* readPlays(slug, service)).open !== time) return
+          yield* write({ sent: taken ? sent : before.sent })
+        }),
+      )
     return yield* done
   })
 
@@ -162,7 +276,9 @@ export const forgetPlays = Effect.fnUntraced(function* (
 ) {
   const { open, sent } = yield* readPlays(slug, service)
   yield* (yield* DataStore).remove(pathOf(slug, service))
-  const last = Math.max(open ?? 0, ...Object.values(sent))
+  // With none since, the one of an earlier connection still counts.
+  const before = (yield* readLimits(slug, service))?.lastPlay ?? 0
+  const last = Math.max(before, open ?? 0, ...Object.values(sent))
   return last > 0 ? last : null
 })
 
@@ -233,8 +349,6 @@ export function playing(
   service: ServiceId,
   plays: Plays | null,
   position: (id: string) => ServiceTitle | undefined,
-  /** The agreement before this read. */
-  baseline: ReadonlyMap<string, Agreement>,
   onTheWay: boolean,
   /** The titles that went there and may not be in this read yet. */
   lately: ReadonlySet<string>,
@@ -252,11 +366,10 @@ export function playing(
         : []
     const [only] = there
     if (there.length !== 1 || only?.play === undefined) return []
-    // With no date to tell it by, the only one there may be one of hers.
-    const known = baseline.get(place)?.dates?.[service] ?? null
-    const same =
-      known !== null && only.at !== null && second(only.at) === second(known)
-    return same ? [{ ...one, change: { ...change, plays: [only.play] } }] : []
+    const known = row.plays?.[service]
+    return known && isThat(known, only)
+      ? [{ ...one, change: { ...change, plays: [only.play] } }]
+      : []
   })
 }
 

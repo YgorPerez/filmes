@@ -352,7 +352,7 @@ test('an entry nobody knows whose it is stays, and is counted as left', async ()
 })
 
 test('a film she edited since stays as she has it, and the page can say so', async () => {
-  const { site, sync, run, undo } = await aniListScene(useAnime())
+  const { site, sync, run, undo, summary } = await aniListScene(useAnime())
   site.scoreFormat = 'POINT_100'
   site.put(SPIRITED_THERE, { status: 'PLANNING', score: 77 })
   await sync(2)
@@ -370,6 +370,7 @@ test('a film she edited since stays as she has it, and the page can say so', asy
     progress: 1,
     completedAt: aniDay('2026-11-01'),
   })
+  expect((await summary()).undo).toMatchObject({ changes: 0, stayed: left })
 })
 
 test('a film she finishes herself, after a send of it that never got there, stays', async () => {

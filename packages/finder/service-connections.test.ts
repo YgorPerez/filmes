@@ -52,7 +52,7 @@ void test('before AniList, she reads what the Finder never touches there (#4198)
 })
 
 void test('the screen looks again while a sync or an undo goes on', () => {
-  const undo = { until: 1, changes: 2, checks: true, running: true }
+  const undo = { until: 1, changes: 2, checks: true, running: true, stayed: 0 }
   assert.equal(isBusy(VIEW), false)
   assert.equal(isBusy({ ...VIEW, syncing: true }), true)
   assert.equal(isBusy({ ...VIEW, undo }), true)

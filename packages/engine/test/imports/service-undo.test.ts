@@ -61,8 +61,10 @@ describe.each([
 ])('on %s', (_, one) => {
   test('undoing reverts only what the Finder wrote, leaves her later changes, and it does not go again', async () => {
     const films = FILMS.slice(0, 6)
-    const { simkl, kitsu, sync, undo, summary, seen, engine, fixture } =
-      beforeSend(useTwo(undefined, one), films)
+    const { simkl, kitsu, sync, undo, summary, seen, engine } = beforeSend(
+      useTwo(undefined, one),
+      films,
+    )
     // Of one title, the Finder changes a Nota that was there.
     simkl.does(person, rated(films[0]!, 9))
     const had = kitsu.list(person)
@@ -74,6 +76,7 @@ describe.each([
       changes: one ? 6 : 13,
       checks: true,
       running: false,
+      stayed: 0,
     })
     // Since then she rated one there, and watched another one again.
     kitsu.does(
@@ -101,8 +104,12 @@ describe.each([
     undone()
     // There a film with a Nota is a watched one.
     expect(kitsu.list(person)).toHaveLength(one ? 5 : 3)
-    expect((await summary('kitsu')).undo).toBeNull()
-    expect(fixture.docs.exists(RECORD)).toBe(false)
+    // Nothing more to undo, and only how much stayed is kept.
+    expect((await summary('kitsu')).undo).toMatchObject({
+      changes: 0,
+      running: false,
+      stayed: one ? 2 : 1,
+    })
     expect(await undo()).toEqual({ status: 'nothing' })
 
     // Nothing goes back there, and nothing leaves the Finder or the other one.

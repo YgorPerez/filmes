@@ -106,12 +106,24 @@ test('before she disconnects, she reads that the undo ends then', async () => {
     changes: 3,
     checks: true,
     running: false,
+    stayed: 0,
   }
   await show([{ ...VIEW, undo }])
   expect(text()).toContain('não dá mais para desfazer')
   cleanup()
   await show([VIEW])
   expect(text()).not.toContain('não dá mais para desfazer')
+})
+
+test('an undo says what it left there, also once it ended by itself', async () => {
+  const undo = { until: 1, changes: 0, checks: true, running: false, stayed: 5 }
+  await show([{ ...VIEW, undo }])
+  expect(document.body.textContent).toContain('5 mudanças continuam no')
+  // What went since may be undone too.
+  await show([{ ...VIEW, undo: { ...undo, changes: 2, stayed: 1 } }])
+  expect(document.body.textContent).toContain('1 mudança continua no')
+  await show([{ ...VIEW, undo: { ...undo, running: true, stayed: 3 } }])
+  expect(document.body.textContent).not.toContain('3 mudanças continuam no')
 })
 
 test('a service only written to says its last send, and how its changes come in', async () => {
@@ -128,7 +140,13 @@ test('a service only written to says its last send, and how its changes come in'
 
 test('a reading that does not end in time says so, and what an undo waits for', async () => {
   const waitUntil = Date.UTC(2026, 10, 21, 5)
-  const undo = { until: waitUntil, changes: 2, checks: true, running: true }
+  const undo = {
+    until: waitUntil,
+    changes: 2,
+    checks: true,
+    running: true,
+    stayed: 0,
+  }
   const late = { ...VIEW, failed: true, waitUntil, undo }
   await show([{ ...late, slow: true }])
   expect(text()).toContain('não terminou em 4 minutos')
@@ -179,7 +197,7 @@ test.each([
   'the undo asks first, and says whether it sees her later changes (%s)',
   async (checks, said) => {
     const undo = { until: Date.UTC(2026, 11, 20), changes: 3, checks }
-    await show([{ ...VIEW, undo: { ...undo, running: false } }])
+    await show([{ ...VIEW, undo: { ...undo, running: false, stayed: 0 } }])
     expect(formTo('/servicos/desfazer')).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Desfazer o envio' }))
     const dialog = await screen.findByRole('dialog')
