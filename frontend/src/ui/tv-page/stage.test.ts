@@ -328,7 +328,7 @@ test('a locked profile asks for the PIN, typed on the TV with the arrows and OK'
     'ok',
   ] as const)
     on.key(key)
-  expect(on.shown().question).toMatchObject({ pin: true, typed: 3 })
+  expect(on.shown().question).toMatchObject({ typed: 3 })
   for (const key of ['up', 'up', 'ok'] as const) on.key(key)
   await settle()
   expect(answered()).toEqual(['asking', 'opening'])
@@ -362,8 +362,8 @@ test('Back at the PIN refuses the title', async () => {
   expect(on.key('back')).toBe(false)
 })
 
-test("another profile's title waits for a yes on the TV, and then takes the place of the first", async () => {
-  const { on, hears, last, video, settle, saves } = await playing()
+test("another profile's title takes the place of the first with nothing asked on the TV", async () => {
+  const { on, hears, last, video, saves } = await playing()
   const { generation, sample } = last('state')!
   video.position = 300_000
   await hears({
@@ -375,27 +375,84 @@ test("another profile's title waits for a yes on the TV, and then takes the plac
     generation,
     sample,
   })
-  expect(on.shown()).toMatchObject({
-    question: { name: 'Caio', pin: false, replaces: true },
-    buttons: [{ label: 'Assistir' }, { label: 'Agora não' }],
-  })
-  expect(video.playing).toBe(true)
-  on.key('ok')
-  await settle()
+  expect(on.shown().question).toBeUndefined()
   expect(saves()).toMatchObject([{ film: 'tt1', position: 300_000 }])
   expect(video).toMatchObject({ playing: true, position: 5000 })
   expect(last('viewing')?.attendees).toEqual(['caio'])
 })
 
-test('a title whose place cannot be saved stays on', async () => {
-  let up = true
-  const { hears, last, video, answered } = await playing({
+test('a title stuck as it opens gives its place, and its late answer takes nothing over (#4921)', async () => {
+  let late: (answer: Answer) => void = () => undefined
+  const { hears, opened, title, video, said, last, settle } = tv({
     site: {
-      posicao: () => (up ? ok({ position: 0, revisions: [1] }) : null),
+      resolver: ({ film }) =>
+        film === 'tt1'
+          ? new Promise((answer) => (late = answer))
+          : ok({ url: 'second', next: 1 }),
+    },
+  })
+  await opened()
+  await hears(title)
+  expect(last('idle')).toMatchObject({ loading: { film: 'tt1' } })
+  await hears({ ...title, film: 'tt2', controller: 'cc', replace: true })
+  expect(said).toContainEqual({
+    type: 'replaced',
+    controller: 'bb',
+    film: 'tt1',
+  })
+  expect(video).toMatchObject({ url: 'second', playing: true })
+  late(ok({ url: 'first', next: 1 }))
+  await settle()
+  expect(video.url).toBe('second')
+  expect(last('state')).toMatchObject({ film: 'tt2' })
+})
+
+test('of two titles sent in a row the last one plays, whatever was asked for the first', async () => {
+  const { hears, opened, title, video, on, answered } = tv()
+  await opened()
+  await Promise.all([
+    hears({ ...title, chooser: 'ana' }),
+    hears({ ...title, film: 'tt2', chooser: 'caio', replace: true }),
+  ])
+  // Ana's profile has a PIN, which is not asked for Caio's title.
+  expect(on.shown().question).toBeUndefined()
+  expect(video.playing).toBe(true)
+  expect(answered()).toEqual(['opening'])
+})
+
+/** One that plays, whose place the site takes no more, with `status`. */
+async function unsaved(status?: number) {
+  let up = true
+  const set = await playing({
+    site: {
+      posicao: ({ position }) => {
+        if (up || position === undefined)
+          return ok({ position: 0, revisions: [1] })
+        return status === undefined ? null : { status, body: null }
+      },
     },
   })
   up = false
-  video.position = 300_000
+  set.video.position = 300_000
+  return set
+}
+
+test('a title its sender confirmed comes in though the place of the first cannot be saved', async () => {
+  for (const status of [undefined, 403, 503]) {
+    const { hears, title, video, answered } = await unsaved(status)
+    await hears({ ...title, film: 'tt3', controller: 'cc', replace: true })
+    expect(answered()).toEqual(['opening', 'opening'])
+    expect(video).toMatchObject({ playing: true, position: 0 })
+    // It was tried first, and the log says why it was not kept.
+    expect(console.warn).toHaveBeenCalledWith(
+      'TV page: place not saved',
+      status ?? 'no answer',
+    )
+  }
+})
+
+test('one a remote from before sent, over a place that cannot be saved, does not', async () => {
+  const { hears, last, video, answered } = await unsaved()
   const { generation, sample } = last('state')!
   await hears({
     type: 'replace',
@@ -820,6 +877,78 @@ test('when none opens the screen says so, and the TV is free for another title',
   expect(last('viewing')?.attendees).toEqual([])
   await hears(title)
   expect(answered()).toEqual(['opening', 'opening'])
+})
+
+const notAired = {
+  message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+  last: {
+    episode: 'tt21',
+    season: 1,
+    number: 1,
+    code: 'T1E1',
+    title: 'Chegada',
+    label: 'Assistir ao último que estreou · T1E1',
+  },
+}
+const unaired = { ...episode, episodeId: 'tt22', episode: 2 }
+const search = (said: object) => ({
+  resolver: (body: Body) =>
+    body.episode === 1
+      ? series.resolver(body)
+      : { status: 404, body: { error: 'no_source', ...said } },
+})
+
+test('an Episódio that has not aired says so on the TV and on the phone, and OK starts the last one that did (#4920)', async () => {
+  const { on, last, video, settle } = await playing(
+    { site: search({ notAired }) },
+    unaired,
+  )
+  expect(on.shown()).toMatchObject({
+    view: { at: 'ask', asks: { message: notAired.message } },
+    buttons: [{ label: notAired.last.label }, { label: 'Cancelar' }],
+  })
+  on.report()
+  expect(last('idle')?.loading).toMatchObject({
+    pick: notAired.message,
+    choices: [notAired.last.label, 'Cancelar'],
+  })
+  on.key('ok')
+  await settle()
+  expect(video).toMatchObject({ url: 'episode-1', playing: true })
+  expect(last('state')).toMatchObject({ episodeId: 'tt21', episode: 1 })
+})
+
+test('a confirmed title takes the place of an Episódio that has not aired (#4921)', async () => {
+  const { on, hears, title, said, last, video } = await playing(
+    {
+      site: {
+        resolver: ({ film }) =>
+          film === 'tt3'
+            ? { status: 200, body: { url: 'other', next: 1 } }
+            : { status: 404, body: { error: 'no_source', notAired } },
+      },
+    },
+    unaired,
+  )
+  expect(on.shown()).toMatchObject({ view: { at: 'ask' } })
+  await hears({ ...title, film: 'tt3', controller: 'cc', replace: true })
+  expect(said).toContainEqual(
+    expect.objectContaining({ type: 'replaced', episodeId: 'tt22' }),
+  )
+  expect(video).toMatchObject({ url: 'other', playing: true })
+  expect(last('state')).toMatchObject({ film: 'tt3' })
+})
+
+test('with no other to offer it only says that it has not aired', async () => {
+  const { message } = notAired
+  const { on } = await playing(
+    { site: search({ notAired: { message } }) },
+    unaired,
+  )
+  expect(on.shown()).toMatchObject({
+    failure: message,
+    buttons: [{ label: 'Voltar' }],
+  })
 })
 
 /** Files with a converted version, which this TV does not open. */

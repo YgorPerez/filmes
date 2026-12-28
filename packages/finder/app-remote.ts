@@ -5,14 +5,16 @@ import { AppState, DeviceEventEmitter } from 'react-native'
 import { device, openChrome, openWeb } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type SentTitle } from './live'
+import { tvOpener } from './open-tv'
 import { playerToTv, type PlayerAsks } from './player-to-tv'
 import { ask } from './question'
 import { remoteLink } from './remote-link'
 import { wholeTv, type WholeTvFrame } from './whole-tv'
 import { toast } from './toast'
+import { titleSender } from './send-title'
 import { TV_GUIDE_PATH } from './tv-guide'
 import { tvPath, tvRoute } from './tv-path'
-import { titleFromPhone, tvBar, watchOnTv } from './watch-on-tv'
+import { titleFromPhone, watchOnTv } from './watch-on-tv'
 
 const send = (action: string) => (message: object) =>
   device.control(action, JSON.stringify(message))
@@ -35,6 +37,11 @@ const missed = () => toast('A TV não recebeu o último toque.')
 export const wholeLink = wholeTv(
   (action, body) => device.wholeTv(action, JSON.stringify(body)),
   missed,
+)
+
+/** Ver na TV on a TV with Finder closed (#4924). */
+const opener = tvOpener(tvLink, (action, body) =>
+  device.wholeTv(action, JSON.stringify(body)),
 )
 
 export const useWholeTv = () =>
@@ -95,17 +102,28 @@ export const useTvLink = () =>
 /** Assistir na TV (#3037), from a title's page. */
 export const playOnTv = watchOnTv(tvLink, { ask, say: toast })
 
-/** Whether Finder is open on a TV that remembers this phone. */
-export const useTvOpen = () =>
-  useSyncExternalStore(tvLink.subscribe, () => !!tvBar(tvLink.state()))
+/** The remote is what she sees once a title the site sent is on the TV. */
+let openRemote = () => {}
+
+/** The TVs a title may go to (#4937), open or not, over the app's pages. */
+export const sender = titleSender(tvLink, playOnTv, opener, {
+  list: () => device.wholeTv('list', '{}'),
+  accepted: (direct) => (direct ? openRemote() : toast('Abrindo na TV.')),
+  chrome: openChrome,
+  after: (run, ms) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+})
 
 /** Ver na TV (#3768), from the player over these pages. `openRemote`: the
  * film goes on there, and the remote is what she sees as the player closes. */
-export function usePlayerToTv(openRemote: () => void) {
-  const accepted = useEffectEvent(openRemote)
+export function usePlayerToTv(remote: () => void) {
+  const accepted = useEffectEvent(remote)
   useEffect(() => {
     if (device.television) return
-    const player = playerToTv(tvLink, playOnTv, {
+    openRemote = () => accepted()
+    const player = playerToTv(tvLink, playOnTv, opener, {
       tell: send('hand'),
       accepted: () => accepted(),
       guide: () => openWeb(TV_GUIDE_PATH),
@@ -116,8 +134,17 @@ export function usePlayerToTv(openRemote: () => void) {
       'FinderHandToTv',
       (data: string) => player.receive(JSON.parse(data) as PlayerAsks),
     )
+    const near = DeviceEventEmitter.addListener(
+      'FinderWholeTv',
+      (data: string) => {
+        const frame = JSON.parse(data) as WholeTvFrame
+        opener.receive(frame)
+        sender.receive(frame)
+      },
+    )
     return () => {
       frames.remove()
+      near.remove()
       player.end()
     }
   }, [])
@@ -162,6 +189,13 @@ export function useTitlesFromPhones(
     )
     return () => frames.remove()
   }, [])
+  // After the listener above: a title that waited for this comes at once
+  // (#4924).
+  const chosen = shell !== undefined
+  useEffect(() => {
+    if (!device.television) return
+    device.control('chosen', chosen ? 'yes' : '')
+  }, [chosen])
 }
 
 /** Follows her TVs while she is in, whatever page she is on (#3036): the

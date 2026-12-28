@@ -411,7 +411,9 @@ function Taken({
       {loading && (
         <View>
           {title && <Text variant="h3">{title.title}</Text>}
-          <Text className="text-fg-2">{whereItPlays(tv, true)}</Text>
+          <Text className="text-fg-2">
+            {loading.pick ?? whereItPlays(tv, true)}
+          </Text>
         </View>
       )}
       <LoadingChoices choices={loading?.choices} choose={choose} overKeys />

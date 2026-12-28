@@ -133,11 +133,11 @@ async function drawing(page: ReactNode, tvs: (typeof sala)[]) {
     say,
     socket,
     heard: () => socket.heard.splice(0),
-    takes: (tv = sala, on: Frame = { type: 'idle' }) =>
-      say(
-        { type: 'connected', tv: tv.id, name: tv.name, accepts: ['place'] },
-        on,
-      ),
+    takes: (
+      tv = sala,
+      on: Frame = { type: 'idle' },
+      accepts: string[] = ['place'],
+    ) => say({ type: 'connected', tv: tv.id, name: tv.name, accepts }, on),
   }
 }
 const press = async (
@@ -224,6 +224,31 @@ it('asks before it replaces what is on', async () => {
   expect(heard()).toEqual([
     expect.objectContaining({ type: 'replace', film: FILM_PAGE.id }),
   ])
+})
+
+it('asks while the TV still opens another title, and says when this one lost its place', async () => {
+  const { heard, takes, say } = await opened(playable(FILM_PAGE), sala)
+  await press(SEND)
+  heard()
+  await takes(sala, { type: 'idle', loading: { film: 'tt9000109' } }, [
+    'place',
+    'replace',
+  ])
+  const replace = await screen.findByRole('dialog', {
+    name: 'Substituir o que está passando na TV?',
+  })
+  expect(heard()).toEqual([])
+  await press('Substituir na TV', replace)
+  expect(heard()).toEqual([
+    { type: 'title', replace: true, film: FILM_PAGE.id },
+  ])
+  await say(
+    { type: 'title', answer: 'opening' },
+    { type: 'tvs', tvs: [sala], replaced: { film: FILM_PAGE.id } },
+  )
+  await screen.findByText(
+    'O título que você mandou para a TV foi substituído por outro.',
+  )
 })
 
 it('says in words what the TV refuses, and that it closed', async () => {

@@ -1,8 +1,8 @@
 // A TV that opens direct files again (#4960, #4961, #4962): the addon and the
 // debrid, the public playback API over the fixture, and a Cast receiver and a
 // TV browser in front of it. Only how long an open takes is made up.
-import { liveController } from '@filmes/finder/live'
-import { CANCEL, receiver } from '@filmes/finder/receiver'
+import { CANCEL, liveController } from '@filmes/finder/live'
+import { receiver } from '@filmes/finder/receiver'
 import { expect, vi } from 'vite-plus/test'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { forgetKeptLists } from '../server/kept-list'
@@ -288,7 +288,9 @@ export async function chromecast(post: Post, acts: Acts = {}) {
     opens,
     video,
     asked,
-    send: (position = 60_000) => link.send({ type: 'title', film, position }),
+    /** With her yes to replacing what is on (#4921). */
+    send: (position = 60_000) =>
+      link.send({ type: 'title', film, position, replace: true }),
     /** The file on now, by its number. */
     source: () => state().source,
     pick: (next: number) => remote.command(state(), 'source', next),

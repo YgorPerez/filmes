@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import type { PlaceholderServices } from './placeholder-seasons.ts'
 import { searchCatalog, SEARCH_MIN_LENGTH } from './search.ts'
 import { searchKey } from './title.ts'
 import { isTmdbEntry, oneNamed } from './tmdb-choices.ts'
@@ -23,7 +24,7 @@ export const personNamed = (
 ): Effect.Effect<
   NamedPerson | null | undefined,
   EngineError | SqliteError,
-  Sqlite
+  Sqlite | PlaceholderServices
 > =>
   Effect.gen(function* () {
     if (searchKey(name).length < SEARCH_MIN_LENGTH) return null
@@ -45,7 +46,11 @@ export const personNamed = (
  * `unknown_target`; one of several is `invalid_usage`, naming them. */
 export const personIds = (
   items: ReadonlyArray<string>,
-): Effect.Effect<string[], EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<
+  string[],
+  EngineError | SqliteError,
+  Sqlite | PlaceholderServices
+> =>
   Effect.forEach(items, (item) =>
     Effect.gen(function* () {
       const name = item.trim()

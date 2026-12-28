@@ -290,3 +290,25 @@ await test('a play link uses the confirmed account and leaves paired-only viewer
   assert.equal(paired.screen.kind, 'profiles')
   assert.equal(paired.viewing, undefined)
 })
+
+await test("another profile's place asks who is watching, and stays for her (#4937)", async () => {
+  const client = finderClient(async (action) =>
+    action === 'retomar'
+      ? { error: 'other_profile', person: 'bruno' }
+      : { household: 'casa', profiles: people },
+  )
+  const account = {
+    access: async () => ({ signedIn: true }),
+    profile: async () => ({ profile: { handle: 'iara' } }),
+  }
+  const { screen, opened } = await launchPhoneViewing(
+    client,
+    account,
+    undefined,
+    { film: 'tt9000102', handoff: 'h'.repeat(32), tv: true },
+  )
+  assert.equal(opened?.viewing, null)
+  assert.equal(opened?.keep, true)
+  assert.equal(screen.kind, 'profiles')
+  assert.ok(!('start' in screen && screen.start))
+})

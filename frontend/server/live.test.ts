@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import { serveWebTv } from '#/platform/web-tv'
@@ -17,6 +18,8 @@ let unanswered: number
 let removed: boolean
 /** The site's login, which a sign-out ends. */
 let signedIn: boolean
+/** The Casa the TV is in, when not this one. */
+let otherCasa: string | undefined
 
 const SITE = 'http://finder.test'
 const PAGE_TOKEN = 'casa-do-bruno.' + 'a'.repeat(43)
@@ -79,7 +82,7 @@ function controls(body: string) {
   remotes = remotes.filter((r) => r.id !== forget)
   return Response.json({
     id: 'tv-da-sala',
-    household,
+    household: otherCasa ?? household,
     deviceName: 'TV da sala',
     members,
     remotes,
@@ -173,6 +176,7 @@ beforeEach(() => {
   unanswered = 0
   removed = false
   signedIn = true
+  otherCasa = undefined
 })
 
 test('an app that cannot answer tells the device to try again, not that it was removed', async () => {
@@ -692,10 +696,11 @@ test('the phone hears what the TV loads, and that what plays waits for its file'
   expect(await phone.next('idle')).toEqual({ type: 'idle', loading })
   // Its loading screen's buttons (#3999), which the phone presses by words.
   const choices = ['Assistir em outro idioma', 'Cancelar']
-  tv.say({ type: 'idle', loading: { ...film, choices } })
+  const pick = 'Quer assistir em outro idioma?'
+  tv.say({ type: 'idle', loading: { ...film, choices, pick } })
   expect(await phone.next('idle')).toEqual({
     type: 'idle',
-    loading: { ...film, choices },
+    loading: { ...film, choices, pick },
   })
   // A title of many languages (#3940) still has the way out.
   const many = Array.from({ length: 14 }, (_, at) => `Idioma ${at + 1}`)
@@ -907,6 +912,96 @@ test('the place goes with a title, a start and a replacement, and only as a time
   tv.leave()
 })
 
+test('a confirmed title goes over what the TV has, only to a TV that takes it so (#4921)', async () => {
+  const older = await controlled()
+  older.phone.say({ type: 'title', replace: true, ...seaside })
+  expect(await older.tv.next('title')).not.toHaveProperty('replace')
+  older.phone.leave()
+  older.tv.leave()
+  remotes = []
+  const { tv, phone } = await controlled(['replace'])
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say({ type: 'idle', loading: { film: 'tt9000101' } })
+  phone.say({ type: 'title', replace: true, ...seaside })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    replace: true,
+    ...seaside,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  phone.say({ type: 'title', replace: 'yes', ...seaside })
+  expect(await tv.next('title')).not.toHaveProperty('replace')
+  phone.leave()
+  tv.leave()
+})
+
+test('whoever sent the title that gave its place hears it, in every page of that browser and later too', async () => {
+  const { tv, page } = await controlledByBrowser()
+  page.say({ type: 'title', ...seaside })
+  await tv.next('title')
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const other = connect('celular')
+  other.say(claim(code, 'bruno'))
+  await other.next('connected')
+  await other.next('tvs')
+  const tab = browser('browser-1')
+  tab.say({ type: 'watch', household, person: 'iara' })
+  await tab.next('tvs')
+  const list = other.heard().length
+  tv.say({ type: 'replaced', controller: 'browser-1', ...seaside, extra: 1 })
+  for (const each of [page, tab])
+    await vi.waitFor(async () =>
+      expect(await each.next('tvs')).toMatchObject({
+        tvs: [{ id: 'tv-da-sala' }],
+        replaced: seaside,
+      }),
+    )
+  // Nobody else hears what someone sent.
+  expect(other.heard().slice(list)).not.toContain('tvs')
+  tab.leave()
+  // A page that was away as it happened.
+  const back = browser('browser-1')
+  back.say({ type: 'watch', household, person: 'iara' })
+  expect(await back.next('tvs')).toMatchObject({ replaced: seaside })
+  // The next title of that browser is not the one replaced.
+  page.say({ type: 'title', ...seaside })
+  await tv.next('title')
+  back.say({ type: 'watch', household, person: 'iara' })
+  expect(await back.next('tvs')).not.toHaveProperty('replaced')
+  for (const each of [tv, page, other, back]) each.leave()
+})
+
+test('every sender of the titles replaced in one pass hears of theirs, now and after coming back (#4921)', async () => {
+  const { tv, page } = await controlledByBrowser()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const other = connect('celular')
+  other.say(claim(code, 'bruno'))
+  await other.next('connected')
+  const told = async (who: typeof page, count = 1) => {
+    const titles: unknown[] = []
+    while (titles.length < count) {
+      const { replaced } = await who.next('tvs')
+      if (replaced) titles.push(replaced)
+    }
+    return titles
+  }
+  // One played, another opened and the last still asked on the TV.
+  const pier = { film: 'tt9000103' }
+  const cove = { film: 'tt9000104' }
+  tv.say({ type: 'replaced', controller: 'browser-1', ...seaside })
+  tv.say({ type: 'replaced', controller: 'celular', ...pier })
+  tv.say({ type: 'replaced', controller: 'browser-1', ...cove })
+  expect(await told(page, 2)).toEqual(expect.arrayContaining([seaside]))
+  expect(await told(other)).toEqual([pier])
+  const back = browser('browser-1')
+  back.say({ type: 'watch', household, person: 'iara' })
+  expect(await told(back, 2)).toEqual([seaside, cove])
+  for (const each of [tv, page, other, back]) each.leave()
+})
+
 test('a report that crosses a press leaves it good, and one press spends every report (#4138)', async () => {
   const { tv, phone } = await controlled()
   tv.say({ type: 'viewing', attendees: ['iara'] })
@@ -1111,4 +1206,171 @@ test('the page open twice keeps the newer one, and tells the other why', async (
   // As revoked it would come back, and the two would take turns.
   expect(await first.closed()).toBe(LIVE_CLOSE.taken)
   second.leave()
+})
+
+// A TV whose Finder a phone opened (#4924): the TV gives the code of the link
+// back, and that alone says which TV it is.
+
+/** What the app and the Motor do filmes take for a code and give as a mark. */
+const opening = JSON.parse(
+  readFileSync(
+    new URL('../../packages/finder/open-tv-golden.json', import.meta.url),
+    'utf8',
+  ),
+) as { code: { pattern: string }; marks: { mark: string }[] }
+
+/** A phone that asked for the code it opens a TV with. `tv`: the one it says
+ * it opens, by what an earlier code told it. */
+async function calling(from = connect('celular'), tv?: string) {
+  from.say({ type: 'watch', household, person: 'iara' })
+  await from.next('tvs')
+  from.say({ type: 'call', tv })
+  const { code, expiresIn } = await from.next('call')
+  return { phone: from, code, expiresIn }
+}
+
+test('the code a TV gives back tells the phone which one it opened, and connects both', async () => {
+  const { phone, code, expiresIn } = await calling()
+  expect(code).toMatch(new RegExp(opening.code.pattern))
+  expect(expiresIn).toBe(60)
+  const tv = await openTv(['wait'])
+  tv.say({ type: 'called', code })
+  expect(await phone.next('called')).toEqual({
+    type: 'called',
+    tv: 'tv-da-sala',
+    name: 'TV da sala',
+  })
+  expect(await phone.next('connected')).toMatchObject({
+    tv: 'tv-da-sala',
+    accepts: ['wait'],
+  })
+  // The phone is remembered from here on, as one that read the TV's QR.
+  expect(remotes).toMatchObject([{ id: 'celular', person: 'iara' }])
+  phone.say({ type: 'title', film: 'tt9000102', wait: true })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    film: 'tt9000102',
+    wait: true,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  tv.say({ type: 'title', controller: 'celular', answer: 'waiting' })
+  expect(await phone.next('title')).toEqual({
+    type: 'title',
+    answer: 'waiting',
+  })
+  tv.leave()
+  phone.leave()
+})
+
+test('a browser of the Casa calls a TV as a phone does', async () => {
+  const { phone: page, code } = await calling(browser('navegador'))
+  const tv = await openTv()
+  tv.say({ type: 'called', code })
+  expect(await page.next('called')).toMatchObject({ tv: 'tv-da-sala' })
+  await page.next('connected')
+  tv.leave()
+  page.leave()
+})
+
+test('a code is good once, and only the last one asked for', async () => {
+  const first = await calling()
+  first.phone.say({ type: 'call' })
+  const { code } = await first.phone.next('call')
+  const tv = await openTv()
+  tv.say({ type: 'called', code: first.code })
+  tv.say({ type: 'called', code })
+  await first.phone.next('called')
+  await first.phone.next('connected')
+  tv.say({ type: 'called', code })
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(first.phone.heard().filter((type) => type === 'called')).toHaveLength(
+    1,
+  )
+  tv.leave()
+  first.phone.leave()
+})
+
+test.for(['hangUp', 'late', 'leave'] as const)(
+  'a code connects nobody after its phone gave up, waited too long or left (%s)',
+  async (end) => {
+    const { phone, code } = await calling()
+    const tv = await openTv()
+    if (end === 'hangUp') {
+      phone.say({ type: 'hangUp' })
+      phone.say({ type: 'watch', household, person: 'iara' })
+      await phone.next('tvs')
+    } else if (end === 'leave') phone.leave()
+    const later = Date.now() + 60_000
+    const time = vi.spyOn(Date, 'now')
+    if (end === 'late') time.mockReturnValue(later)
+    try {
+      tv.say({ type: 'called', code })
+      tv.say({ type: 'invite' })
+      await tv.next('invite')
+    } finally {
+      time.mockRestore()
+    }
+    expect(phone.heard()).not.toContain('called')
+    expect(remotes).toEqual([])
+    tv.leave()
+    phone.leave()
+  },
+)
+
+test('a TV of another Casa spends the code, and the phone hears only that', async () => {
+  const { phone, code } = await calling()
+  otherCasa = 'outra-casa'
+  const other = connect('tv')
+  other.say({ type: 'open', household: 'outra-casa' })
+  await other.next('opened')
+  other.say({ type: 'called', code })
+  expect(await phone.next('uncalled')).toEqual({
+    type: 'uncalled',
+    reason: 'household',
+  })
+  other.leave()
+  otherCasa = undefined
+  const tv = await openTv()
+  tv.say({ type: 'called', code })
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(phone.heard()).not.toContain('called')
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone the TV removed does not come back by opening it', async () => {
+  const { phone, code } = await calling(undefined, 'tv-da-sala')
+  const tv = await openTv()
+  tv.say({ type: 'called', code })
+  expect(await phone.next('uncalled')).toEqual({
+    type: 'uncalled',
+    reason: 'forgotten',
+  })
+  expect(remotes).toEqual([])
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone hears where on the network its open TVs are, and only marks of it', async () => {
+  const [{ mark }] = opening.marks as [{ mark: string }]
+  const { tv, phone } = await controlled()
+  tv.leave()
+  await phone.next('tvs')
+  const back = connect('tv')
+  back.say({
+    type: 'open',
+    household,
+    near: [mark, '192.0.2.7', 7, mark.toUpperCase()],
+  })
+  await back.next('opened')
+  await vi.waitFor(async () =>
+    expect(await phone.next('tvs')).toMatchObject({
+      tvs: [{ id: 'tv-da-sala', near: [mark] }],
+    }),
+  )
+  back.leave()
+  phone.leave()
 })

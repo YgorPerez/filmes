@@ -351,6 +351,7 @@ const WAYS = {
     'GET /tv',
     'GET /receptor',
     '/saude',
+    '/abrir-na-tv',
     '/apk',
     '/.well-known/assetlinks.json',
     '/app/atualizacao',

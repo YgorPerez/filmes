@@ -30,7 +30,11 @@ import {
   type RemoteTitle,
   type remoteKeys,
 } from '@filmes/finder/remote-control'
-import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
+import {
+  connectCode,
+  type RemoteLinkState,
+  type RemoteTv,
+} from '@filmes/finder/remote-link'
 import type { PanelAsk } from '@filmes/finder/remote-panels'
 import { TV_GUIDE, tvGuidePath } from '@filmes/finder/tv-guide'
 import { useRemoteFace } from '@filmes/finder/use-remote-face'
@@ -54,6 +58,11 @@ export type TvRemoteViewProps = Pick<
   RemoteLinkState,
   'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame' | 'panel' | 'accepts'
 > & {
+  /** The TVs this computer opens Finder on, by the Motor (#4937). */
+  opensHere?: {
+    tvs: readonly RemoteTv[]
+    forget: (id: string) => void
+  }
   /** The title it plays, once this browser read it. */
   title?: RemoteTitle
   playback: ReturnType<typeof liveController>
@@ -257,7 +266,7 @@ function Top({
   )
 }
 
-function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
+function Picker({ tvs, lost, control, claim, opensHere }: TvRemoteViewProps) {
   const [typed, setTyped] = useState('')
   const field = useId()
   const code = connectCode(typed)
@@ -328,6 +337,24 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
           Conectar
         </Button>
       </form>
+      {!!opensHere?.tvs.length && (
+        <>
+          <p className="text-body-m text-pretty text-fg-2">
+            Este computador abre o Finder nas TVs abaixo. Depois de desfazer,
+            abrir de novo pede outro código.
+          </p>
+          {opensHere.tvs.map(({ id, name }) => (
+            <Button
+              key={id}
+              variant="quiet"
+              className="-ml-2 self-start"
+              onClick={() => opensHere.forget(id)}
+            >
+              Não abrir mais o Finder em {name}
+            </Button>
+          ))}
+        </>
+      )}
     </div>
   )
 }
@@ -475,6 +502,35 @@ function Failed({
   )
 }
 
+/** The title the TV is opening, with the choices it waits for. */
+function Opening({
+  tv,
+  title,
+  loading,
+  face,
+  choose,
+}: Pick<TvRemoteViewProps, 'title' | 'choose'> & {
+  tv: string
+  loading: NonNullable<Face['loading']>
+  face: Face['face']
+}) {
+  const offers = <LoadingChoices choices={loading.choices} choose={choose} />
+  return (
+    <Faces
+      face={face}
+      line={
+        <Line title={title} more={offers}>
+          {loading.pick ?? whereItPlays(tv, true)}
+        </Line>
+      }
+    >
+      <RemoteLoading tv={tv} playing={loading} title={title}>
+        {offers}
+      </RemoteLoading>
+    </Faces>
+  )
+}
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
@@ -488,7 +544,6 @@ function Now({
   tv: NonNullable<TvRemoteViewProps['tv']>
   now: Face
 }) {
-  const offers = <LoadingChoices choices={loading?.choices} choose={choose} />
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -510,18 +565,13 @@ function Now({
         <Playing {...props} tv={tv.name} playing={playing} face={face} />
       )}
       {loading && (
-        <Faces
+        <Opening
+          tv={tv.name}
+          title={props.title}
+          loading={loading}
           face={face}
-          line={
-            <Line title={props.title} more={offers}>
-              {whereItPlays(tv.name, true)}
-            </Line>
-          }
-        >
-          <RemoteLoading tv={tv.name} playing={loading} title={props.title}>
-            {offers}
-          </RemoteLoading>
-        </Faces>
+          choose={choose}
+        />
       )}
       <Failed failed={failed} again={again} />
       {idle && (

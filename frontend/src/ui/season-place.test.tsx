@@ -16,14 +16,21 @@ import {
   within,
 } from '@testing-library/react'
 import type { FilmPage } from '@filmes/engine'
-import { afterEach, expect, test } from 'vite-plus/test'
-import { ShowSeasons } from './film-seasons'
+import { afterEach, expect, onTestFinished, test } from 'vite-plus/test'
+import { ShowSeasons, useLinkedSeason } from './film-seasons'
 import { LONG_SHOW } from './screens/title-samples.fixture'
 import { useShowControls } from './show-controls'
 
 afterEach(cleanup)
 
-function Seasons({ page, returns }: { page: FilmPage; returns?: boolean }) {
+function Seasons({
+  page: given,
+  returns,
+}: {
+  page: FilmPage
+  returns?: boolean
+}) {
+  const page = useLinkedSeason(given)
   const show = useShowControls(
     page.seasons.flatMap((s) => s.episodes),
     () => undefined,
@@ -37,7 +44,7 @@ function Seasons({ page, returns }: { page: FilmPage; returns?: boolean }) {
 }
 
 /** The page of a visitor, at an entry of the history of its own. */
-function visit() {
+function visit(shown: FilmPage = LONG_SHOW) {
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createMemoryHistory(),
@@ -48,7 +55,7 @@ function visit() {
   return (returns = true) =>
     render(
       <RouterContextProvider router={router}>
-        <Seasons page={{ ...LONG_SHOW, viewer: null }} returns={returns} />
+        <Seasons page={{ ...shown, viewer: null }} returns={returns} />
       </RouterContextProvider>,
     )
 }
@@ -128,4 +135,24 @@ test('the focus comes back to the selector from a long Temporada to a short one'
       'Escolher temporada. Temporada 2',
     ),
   )
+})
+
+test('a season to come is listed only for who comes by a link to its Episódio (#4950)', async () => {
+  const [season, ...rest] = LONG_SHOW.seasons.toReversed()
+  const page = {
+    ...LONG_SHOW,
+    seasons: rest.toReversed(),
+    placeholders: [season!],
+  }
+  const name = `Temporada ${season!.number}`
+  visit(page)()
+  expect(document.body.textContent).not.toMatch(name)
+  cleanup()
+
+  window.location.hash = season!.episodes[0]!.episode
+  onTestFinished(() => {
+    window.location.hash = ''
+  })
+  visit(page)()
+  expect(first(name)).toMatch(new RegExp(`T${season!.number}E1 `))
 })

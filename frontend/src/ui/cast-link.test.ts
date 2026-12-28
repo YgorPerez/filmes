@@ -13,7 +13,7 @@ import {
 } from 'vite-plus/test'
 import { fakeCast } from '../../test/fake-cast'
 import type { BrowserLink } from './browser-link'
-import { casting } from './cast-link'
+import { casting, castLink } from './cast-link'
 import type { Shown } from './handing'
 import { storyPlayer } from './player.fixture'
 
@@ -55,6 +55,7 @@ function player(cast: ReturnType<typeof fakeCast>) {
   const offers: unknown[] = []
   const given = {
     player: {
+      video: () => null,
       toTv: {
         ...storyPlayer.toTv,
         ready: () => true,
@@ -178,10 +179,12 @@ it('another title, an old code or one the site refused is asked for again', asyn
     film: 'tt9000102',
     code: 'code-2',
   })
-  expect(asked.at(-1)).toEqual({
-    household: 'casa-do-bruno',
-    film: 'tt9000102',
-  })
+  // The first one was good for nothing else.
+  expect(asked).toEqual([
+    EARLY,
+    { household: 'casa-do-bruno', film: 'tt9000102' },
+    { end: 'code-1' },
+  ])
   other.says({ type: 'title', controller: 'site', answer: 'opening' })
 
   asked = []
@@ -202,6 +205,70 @@ it('another title, an old code or one the site refused is asked for again', asyn
   expect(told).toEqual([])
 })
 
+/** Codes that the site gives only when the test says so. */
+function slowCodes() {
+  const codes: ((answer: Response) => void)[] = []
+  vi.stubGlobal('fetch', (_: string, { body }: { body: string }) => {
+    asked.push(JSON.parse(body) as object)
+    return new Promise<Response>((answer) => codes.push(answer))
+  })
+  return (nth: number, code: string) => codes[nth]!(Response.json({ code }))
+}
+
+it('the code asked for early replaces what is on only with her yes (#4921)', async () => {
+  const cast = fakeCast()
+  const { hand, seen } = player(cast)
+  void hand.start()
+  await settle()
+  expect(asked).toEqual([EARLY])
+  cast.says({ type: 'screen', at: 'player' })
+  cast.says({ type: 'idle', loading: { film: 'tt9000102' } })
+  await settle()
+  expect(seen.at(-1)).toMatchObject({ step: 'ask' })
+  expect(cast.last('title')).toBeUndefined()
+  hand.answer(0)
+  await settle()
+  expect(cast.last('title')).toMatchObject({ code: 'code-1', replace: true })
+  expect(asked).toHaveLength(1)
+
+  // Another Chromecast, and she says no.
+  asked = []
+  const busy = fakeCast()
+  const refused = player(busy)
+  void refused.hand.start()
+  await settle()
+  busy.says({ type: 'screen', at: 'player' })
+  busy.says({ type: 'idle', loading: { film: 'tt9000102' } })
+  await settle()
+  refused.hand.cancel()
+  await settle()
+  expect(busy.last('title')).toBeUndefined()
+  expect(refused.film).toEqual({ stopped: false, gone: false })
+  expect(asked).toEqual([EARLY, { end: 'code-1' }])
+})
+
+it('another title sent while the early code comes ends that code, which plays nothing', async () => {
+  const gives = slowCodes()
+  const cast = fakeCast()
+  const through = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(through.connection.watch())
+  const film = { film: 'tt9000101', position: 754_000 }
+  await through.connect(() => film)
+  expect(asked).toEqual([EARLY])
+  const { link } = through.connection
+  link.send({ type: 'title', ...film, replace: true })
+  link.send({ type: 'title', film: 'tt9000102', replace: true })
+  await settle()
+  gives(1, 'second')
+  await settle()
+  gives(0, 'early')
+  await settle()
+  expect(
+    cast.device.messages.filter(({ type }) => type === 'title'),
+  ).toMatchObject([{ film: 'tt9000102', code: 'second' }])
+  expect(asked.at(-1)).toEqual({ end: 'early' })
+})
+
 it('goes on on the Chromecast from the same place, with a code and nothing else of the person', async () => {
   const cast = fakeCast()
   // Chrome may not say that a device was chosen.
@@ -220,6 +287,7 @@ it('goes on on the Chromecast from the same place, with a code and nothing else 
     code: 'code-1',
     film: 'tt9000101',
     position: 60_000,
+    replace: false,
   })
   expect(film.gone).toBe(false)
   cast.says({ type: 'title', controller: 'site', answer: 'opening' })
@@ -299,6 +367,50 @@ it('a page that comes back to a session has its remote again', async () => {
   expect(cast.last('title')).toMatchObject({ code: 'code-1' })
   cast.says({ type: 'title', controller: 'site', answer: 'opening' })
   expect(accepted).toHaveLength(1)
+})
+
+it('a Chromecast that is opening another title asks here, and one yes replaces it (#4921)', async () => {
+  const cast = fakeCast()
+  cast.resume()
+  const { hand, accepted, seen, film } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'screen', at: 'player' })
+  cast.says({ type: 'idle', loading: { film: 'tt9000102' } })
+  await settle()
+  expect(seen.at(-1)).toMatchObject({
+    step: 'ask',
+    title: 'Substituir o que está passando na TV?',
+  })
+  expect(cast.last('title')).toBeUndefined()
+  hand.answer(0)
+  await settle()
+  expect(cast.last('title')).toMatchObject({ code: 'code-1', replace: true })
+  cast.says({ type: 'title', controller: 'site', answer: 'opening' })
+  expect(film.gone).toBe(true)
+  // Another page put its own title there.
+  const { link } = accepted[0]!
+  expect(link.state().notice).toBeUndefined()
+  cast.says({ type: 'replaced', controller: 'site', film: 'tt9000101' })
+  expect(link.state().notice).toMatch(/substituído/)
+  expect(link.state().tv?.name).toBe('Chromecast da sala')
+})
+
+it('a code that comes late sends nothing over the title asked for after it', async () => {
+  const { cast, link } = await playing()
+  const gives = slowCodes()
+  link.send({ type: 'title', film: 'tt9000102', replace: true })
+  link.send({ type: 'title', film: 'tt9000103', replace: true })
+  gives(1, 'second')
+  await settle()
+  gives(0, 'first')
+  await settle()
+  expect(cast.last('title')).toMatchObject({
+    film: 'tt9000103',
+    code: 'second',
+  })
+  // What it was good for is over.
+  expect(asked.at(-1)).toEqual({ end: 'first' })
 })
 
 it('the film stays here when no device is chosen, or none answers', async () => {
