@@ -3,6 +3,8 @@
 // is not trusted to clean what it sends. No field takes a link, a key, a cookie or an address, and the one free text,
 // the file's name, loses whatever looks like one. A new field goes in this list with the narrowest form it has.
 
+import { LEFT_FILE, LEFT_FILE_WORDS } from './words.ts'
+
 /** A value in the field's form, or undefined. */
 type Read<A> = (value: unknown) => A | undefined
 
@@ -163,7 +165,7 @@ const versionOf = (
 const DAY_MS = 86_400_000
 
 /** One of the last steps before the failure, oldest first. */
-const step = shape({
+const anyStep = shape({
   step: code,
   /** Milliseconds before the failure. */
   ago: upTo(DAY_MS),
@@ -180,6 +182,16 @@ const step = shape({
   /** In seconds. */
   position: upTo(1_000_000),
 })
+
+/** A file left before its picture (#5013) says why from a closed list, and a
+ * reason that only a later client knows is `unknown`. */
+const step: typeof anyStep = (value) => {
+  const kept = anyStep(value)
+  if (kept?.step !== LEFT_FILE) return kept
+  const { reason = 'unknown' } = kept
+  const known = Object.hasOwn(LEFT_FILE_WORDS, reason)
+  return { ...kept, reason: known ? reason : 'unknown' }
+}
 
 /** A line of ours, or of a package or a built file with no source map. The
  * edge writes it from the build's own maps, never from what a client says. */
