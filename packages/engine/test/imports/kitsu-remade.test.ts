@@ -280,3 +280,27 @@ test('a removal that never got there and that nobody answered is undone, and is 
   expect(await undo()).toMatchObject({ status: 'undone', left: 0 })
   expect(site.of(KITSU_NARUTO)).toEqual(has)
 })
+
+test('a planned one whose send to the other service she undid stays planned as she scores it', async () => {
+  const { site, simkl, run, sync } = await sceneOf(true)
+  site.runUntil(Date.now() - 30_000)
+  site.put(KITSU_NARUTO, { status: 'planned' })
+  await sync(2)
+  expect(simkl.list(person)).toHaveLength(1)
+  await run(undoServiceSends({ person, service: 'simkl' }))
+  await sync()
+  expect(simkl.list(person)).toEqual([])
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.now() + 3_600_000)
+  site.runUntil(Date.now() - 1000)
+  site.put(KITSU_NARUTO, { ratingTwenty: 8 })
+  for (let i = 0; i < 4; i++) {
+    await sync()
+    expect(site.of(KITSU_NARUTO)).toMatchObject({
+      status: 'planned',
+      progress: 0,
+      ratingTwenty: 8,
+    })
+  }
+  expect(simkl.list(person).map(({ change }) => change)).toContain('rated')
+})

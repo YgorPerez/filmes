@@ -172,11 +172,18 @@ export function fitted(
   const put = (going: Going): readonly Going[] => {
     if (!state)
       return unstated ? [going, givenState(unstated, service, going)] : [going]
-    // Agreed to be in no list, as after an undo: the one it gets there by
-    // itself is no news of hers either.
-    return state.row.value === null && has === null
-      ? [going, { ...state, ...givenBy(going, film) }]
-      : [going]
+    // Hers goes too.
+    if (dueState) return [going]
+    // The one it gets there by itself is no news of hers either: she has
+    // another, or none, as after an undo.
+    return [
+      going,
+      {
+        ...state,
+        ...givenBy(going, film),
+        row: { ...state.row, byItself: true },
+      },
+    ]
   }
   return due.flatMap((one): readonly Going[] => {
     const { field, value, kind } = one.row
