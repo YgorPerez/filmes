@@ -96,7 +96,7 @@ function FilmRoute() {
   const listings = useQuery({
     queryKey: ['film-cinema-matches'],
     queryFn: () => readFilmCinemaMatches().catch(readFailed),
-    enabled: !!owner && !owner.borrowed && page?.kind === 'film',
+    enabled: !owner?.borrowed && page?.kind === 'film',
     staleTime: 60_000,
     retry: false,
   })
