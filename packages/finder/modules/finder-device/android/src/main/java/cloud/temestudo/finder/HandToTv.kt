@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
@@ -69,7 +71,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
 
     /** The rows never change places under her finger: a TV found goes last, and one that is there twice by now leaves. */
     private class TvList(dialog: Context, private val choices: () -> List<JSONObject>) :
-        ArrayAdapter<String>(dialog, android.R.layout.select_dialog_item) {
+        ArrayAdapter<String>(dialog, android.R.layout.simple_list_item_1) {
         private val rows = mutableListOf<JSONObject>()
         fun row(at: Int) = rows[at]
         fun update() {
@@ -80,6 +82,11 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
             clear()
             addAll(rows.map { it.getString("label") })
         }
+
+        /** Each row starts where the title and the note of the dialog do. */
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+            super.getView(position, convertView, parent).apply { setPadding(dp(24), paddingTop, dp(24), paddingBottom) }
+
         private fun JSONObject.key() = getString("route") + "/" + optString("id") + optString("service")
     }
     private var note: TextView? = null
@@ -90,7 +97,6 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         if (going) return
         close()
         val builder = AlertDialog.Builder(screen, android.R.style.Theme_Material_Dialog_Alert)
-        // In the dialog's own theme, its rows line up with the title.
         val list = TvList(builder.context) { choices }.also { list = it; it.update() }
         val note = TextView(screen).apply {
             setPadding(dp(24), dp(12), dp(24), 0)

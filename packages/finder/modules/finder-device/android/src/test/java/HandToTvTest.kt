@@ -278,7 +278,9 @@ class HandToTvTest {
             {"route":"closed","service":"Quarto","label":"Quarto · abrir o Finder"},
             {"route":"cast","label":"Chromecast pelo Chrome"}]}""")
         assertEquals(listOf("TV da sala · Finder", "Quarto · abrir o Finder", "Chromecast pelo Chrome"), rows())
-        assertTrue(question().window!!.decorView.allViews.filterIsInstance<TextView>().any { it.text.toString() == "Procurando…" })
+        val note = question().window!!.decorView.allViews.filterIsInstance<TextView>().single { it.text.toString() == "Procurando…" }
+        val list = question().listView
+        assertEquals(note.paddingLeft, list.adapter.getView(1, null, list).paddingLeft)
         // It turned out to be one that is open: it is there once, and nothing else moves.
         pages("""{"step":"tvs","open":true,"choices":[
             {"route":"finder","id":"aabbccdd","label":"TV da sala · Finder"},
