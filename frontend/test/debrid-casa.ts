@@ -36,6 +36,7 @@ export type Answer = {
     reason: string
     remaining?: number
     next?: number
+    links?: string[]
     slow?: true
     unknown?: true
   }

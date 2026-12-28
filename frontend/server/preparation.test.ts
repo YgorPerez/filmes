@@ -26,7 +26,8 @@ function watch(read: (look: number) => Reading | undefined, ms = HOUR) {
   forgetPreparations()
   for (let look = 0; look * LOOK_MS <= ms; look++) {
     const verdict = follow(account('one'), 'AB', read(look))
-    if (verdict !== 'waiting') return { verdict, after: look * LOOK_MS }
+    if (verdict !== 'waiting' && verdict !== 'unsure')
+      return { verdict, after: look * LOOK_MS }
     vi.setSystemTime(Date.now() + LOOK_MS)
   }
   return 'waiting'
@@ -85,7 +86,7 @@ test.each([
     after: LIMITS.unknownMs,
   })
   // She asks for it again.
-  expect(follow(account('one'), 'ab', reading)).toBe('waiting')
+  expect(follow(account('one'), 'ab', reading)).toBe('unsure')
 })
 
 test('a look that fails between two good ones changes nothing', () => {

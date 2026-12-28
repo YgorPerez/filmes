@@ -2912,7 +2912,11 @@ async function addonPlayback(
   if (resolved.advance)
     return response(
       {
-        advance: { ...resolved.advance, unknown: recovery.preparation.unknown },
+        advance: {
+          ...resolved.advance,
+          unsure: recovery.preparation.unsure,
+          unknown: recovery.preparation.unknown,
+        },
         readyDebrid,
         // A device that checks files side by side goes on by itself (#2699).
         ...(body.check === true &&

@@ -34,9 +34,10 @@ export type Reading = {
 export const measured = (value: unknown, most = Infinity) =>
   typeof value === 'number' && value >= 0 && value <= most ? value : undefined
 
-/** `waiting`: it moves, or did until a moment ago. `stopped`: the next file has
- * its turn. `unknown`: nobody can tell, for long enough that she is asked. */
-export type Verdict = 'waiting' | 'stopped' | 'unknown'
+/** `waiting`: it moves, or did until a moment ago. `unsure`: the same, but this
+ * look said nothing. `stopped`: the next file has its turn. `unknown`: nobody can
+ * tell, for long enough that she is asked. */
+export type Verdict = 'waiting' | 'unsure' | 'stopped' | 'unknown'
 
 type Followed = {
   looked: number
@@ -131,7 +132,8 @@ export function follow(
     downloads.delete(downloads.keys().next().value!)
   downloads.set(name, known)
   if (known.stopped || past(known.queued, LIMITS.queuedMs)) return 'stopped'
-  if (!past(known.unclear, LIMITS.unknownMs)) return 'waiting'
+  if (!past(known.unclear, LIMITS.unknownMs))
+    return what === 'unclear' ? 'unsure' : 'waiting'
   // Asked for again, it has all of the time again.
   downloads.set(name, { looked: known.looked, progress: known.progress })
   return 'unknown'

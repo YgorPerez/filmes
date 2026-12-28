@@ -132,9 +132,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   readyDebrid?: boolean
 }
 
-/** The file the debrid downloads for the play. `unknown`: for a while nobody could
- * tell how it is going, and she is asked what to do. */
-export type Preparation = { fileId?: string; unknown?: true }
+/** The file the debrid downloads for the play. `unsure`: this look said nothing of
+ * it, which counts in the time of a pick. `unknown`: for a while none did, and she
+ * is asked what to do. */
+export type Preparation = { fileId?: string; unsure?: true; unknown?: true }
 
 /** Whether the file may have the language she picked in the player: its listing
  * names it, or the server found it in the file. A link that says "Multi" is
@@ -566,6 +567,7 @@ function afterLook(
   if (options.preparation) {
     options.preparation.fileId = playbackFile(file)
     options.preparation.unknown = verdict === 'unknown' || undefined
+    options.preparation.unsure = verdict === 'unsure' || undefined
   }
   return waits ? error : new DebridFailure('file_not_ready')
 }
@@ -922,7 +924,10 @@ function afterFailure(
     return { independent: selected, skipped, rejected }
   if (options.manual && failure === 'file_restricted')
     options.failures?.set(playbackFile(selected), failure)
-  if (stopped) options.failures?.set(playbackFile(selected), 'file_stalled')
+  // A stepped answer names it already, and a player takes a file named twice for
+  // the last one.
+  if (stopped && !options.step)
+    options.failures?.set(playbackFile(selected), 'file_stalled')
   return options.step
     ? advanceFile(selected, failure, attempted, remaining, stopped)
     : undefined
