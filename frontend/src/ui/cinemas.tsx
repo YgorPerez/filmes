@@ -343,6 +343,14 @@ function Coverage({
             : 'Programação parcial'}
         </p>
       )}
+      {schedules.map(
+        ({ cinema, loading }) =>
+          loading && (
+            <p key={cinema.id} role="status">
+              {cinema.name} · Carregando horários…
+            </p>
+          ),
+      )}
       {missing.map(({ cinema, failedDays, unavailable }) => (
         <p key={cinema.id}>
           {cinema.name} ·{' '}
@@ -421,7 +429,10 @@ function showResults(
 ) {
   if (filters.invalid || filters.seats.invalid) return false
   if (schedules.every((schedule) => schedule.unavailable)) return false
-  return matches.results.length > 0 || !matches.excluded.length
+  if (matches.results.length > 0) return true
+  // Nothing found is only true once every cinema has answered.
+  if (schedules.some((schedule) => schedule.loading)) return false
+  return !matches.excluded.length
 }
 
 function matches(title: string | null, query: string) {
