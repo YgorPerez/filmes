@@ -13,7 +13,7 @@ pnpm failures:routine run       # uma execução agora
 pnpm failures:routine update    # o que o master tem e ela ainda não roda; com o sha, passa a rodar
 ```
 
-A pausa vale no meio de uma execução: nada novo começa, e nada é mesclado nem publicado. O diário é `journalctl --user -u filmes-failures`. O erro inteiro fica em `error-<falha>.txt`, na pasta do estado (`~/.local/state/filmes/routine/`), porque pode citar um relatório.
+A pausa vale no meio de uma execução: nada novo começa, e nada é mesclado nem publicado. O diário é `journalctl --user -u filmes-failures`. O erro inteiro fica em `error-<falha>.txt`, na pasta do estado (`~/.local/state/filmes/routine/`), porque pode citar um relatório. Quando o agente não responde, ele diz como o processo acabou e o último status da API do modelo: 429 é o limite de uso da conta, que não gasta tentativa nem começo do dia. O agente só volta a ser chamado na execução seguinte.
 
 **O código dela só você move.** Ela tem dois checkouts na pasta do estado. Em `repo/` ela trabalha, e cada execução o leva para o `master`, com o que ela mesma mesclou. De `own/` o systemd a roda, e nenhuma execução mexe ali. O `status` diz em `behind` quantos commits mudaram os scripts dela desde então, e o `run` também avisa. Para atualizar, rode `update`, leia a lista (os merges da própria rotina vêm marcados) e rode `update <sha>` com o `tip` que ele mostrou. Atualize quando um job do CI mudar de nome ou um script dela for corrigido.
 

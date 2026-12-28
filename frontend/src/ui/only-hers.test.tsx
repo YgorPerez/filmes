@@ -5,6 +5,7 @@ import { askLanguage } from '@filmes/finder/ask-language'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { SLOW_FILE, SLOW_LAST_FILE } from '../../test/slow-last-file'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown> & {
@@ -189,4 +190,96 @@ it('a source or a language she picks herself is not limited', async () => {
   await act(() => result.current.play(1, false, 'error', true))
   expect(result.current.source?.next).toBe(2)
   expect(asked.at(-1)).not.toHaveProperty('acceptedAudio')
+})
+
+/** The server gives `answer` first, which is what it says of her last file when
+ * one key was slow with it and another refused it. Then the English file. */
+async function afterASlowLastFile(props: FilmPlayerProps, answer: Response) {
+  const english = { next: 2, fileId: id(2), audio: ['en'] }
+  const answers = [answer]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1] })
+    asked.push(JSON.parse(init!.body as string) as Body)
+    return (
+      answers.shift() ??
+      Response.json({
+        ...english,
+        url: 'https://link.example/2',
+        sources: [1, 2],
+        sourceDetails: [
+          { next: 1, fileId: SLOW_FILE, resolution: 1080, audio: ['pt-BR'] },
+          { ...english, resolution: 1080 },
+        ],
+      })
+    )
+  })
+  return playing(props)
+}
+const lastFile = () => Response.json(SLOW_LAST_FILE, { status: 404 })
+
+it('asks for another language after a last file that was only slow, and requests none before she takes it', async () => {
+  const { player } = await afterASlowLastFile(propsOf(['pt-BR']), lastFile())
+  expect(player().failure?.message).toBe(SLOW_LAST_FILE.asks.message)
+  expect(offered(player())).toEqual(['Inglês'])
+  expect(asked).toHaveLength(1)
+  expect(player().source).toBeUndefined()
+  await act(async () => player().acceptLanguage('en'))
+  expect(asked).toHaveLength(2)
+  expect(asked[1]).toMatchObject({ acceptedAudio: ['en', 'pt-BR'] })
+  expect(player().source).toMatchObject({ next: 2, audio: ['en'] })
+})
+
+it('requests nothing more once she declines another language', async () => {
+  const { player } = await afterASlowLastFile(propsOf(['pt-BR']), lastFile())
+  await act(async () => player().dismissFailure())
+  act(() => player().leave())
+  expect(asked).toHaveLength(1)
+  expect(player().source).toBeUndefined()
+})
+
+it('off, goes on by itself, and leaves the slow file out of the rest of the search', async () => {
+  const { player, fails } = await afterASlowLastFile(
+    propsOf(['pt-BR'], false),
+    Response.json({
+      next: 2,
+      fileId: id(2),
+      audio: ['en'],
+      url: 'https://link.example/2',
+      sources: [1, 2, 3],
+      remaining: 1,
+      failures: SLOW_LAST_FILE.failures,
+    }),
+  )
+  expect(player().source?.next).toBe(2)
+  expect(player().failure).toBeUndefined()
+  await fails()
+  expect(asked[1]!.failedFiles).toEqual([id(2), SLOW_FILE])
+})
+
+it('a source she picked is not replaced when it was only slow', async () => {
+  const { asks: _, ...answer } = SLOW_LAST_FILE
+  const { player } = await afterASlowLastFile(
+    propsOf(['pt-BR'], false),
+    Response.json({
+      next: 2,
+      fileId: id(2),
+      audio: ['en'],
+      url: 'https://link.example/2',
+      sources: [1, 2],
+      sourceDetails: [{ next: 1, fileId: SLOW_FILE, audio: ['pt-BR'] }],
+    }),
+  )
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1] })
+    asked.push(JSON.parse(init!.body as string) as Body)
+    return Response.json(answer, { status: 404 })
+  })
+  asked = []
+  await act(() => player().play(0, false, 'error', true))
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toMatchObject({ manual: true, from: 0 })
+  expect(player().source?.next).toBe(2)
+  expect(player().failure?.message).toMatch(/^Fonte 1 não abriu./)
 })

@@ -1,21 +1,30 @@
-import { seatBatchSize, type SeatRequest } from './seat-checks'
+import {
+  seatBatchSize,
+  seatRequestTimeout,
+  type SeatRequest,
+} from './seat-checks'
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner } from './owner'
 
 export const readCinemaSchedules = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((all: boolean) => all === true)
+  // Film tabs opened before the split into prompt and full reads send a boolean.
+  .validator((asked: boolean | { all: boolean; prompt: boolean }) =>
+    typeof asked === 'boolean'
+      ? { all: asked, prompt: false }
+      : { all: asked?.all === true, prompt: asked?.prompt === true },
+  )
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { cinemaSchedules } = await import('#/platform/cinema-schedules')
-    const schedules = await cinemaSchedules()
-    if (!data) return { schedules, titles: undefined }
+    const schedules = await cinemaSchedules({ prompt: data.prompt })
+    if (!data.all) return { schedules, titles: undefined }
     const { cinemaTitles } = await import('#/platform/cinema-matches')
     const groups = await cinemaTitles(schedules, 'all')
-    return { schedules, titles: [...groups.values()] }
+    return { schedules, titles: Object.fromEntries(groups) }
   })
 
-export const refreshSeats = createServerFn({ method: 'POST' })
+const refreshSeats = createServerFn({ method: 'POST' })
   .middleware([ownerMiddleware])
   .validator((request: SeatRequest): SeatRequest => {
     const { ids, purchase } = request ?? {}
@@ -34,3 +43,11 @@ export const refreshSeats = createServerFn({ method: 'POST' })
     const { freshSeatMaps } = await import('#/platform/cinema-schedules')
     return freshSeatMaps(data)
   })
+
+export const requestCinemaSeats = (data: SeatRequest, cancel?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(seatRequestTimeout)
+  return refreshSeats({
+    data,
+    signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
+  })
+}

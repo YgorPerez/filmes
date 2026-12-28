@@ -3,7 +3,7 @@
 
 import type { FailureLack, FailureReport } from '@filmes/engine'
 import { publicSummary } from '../failure-case.ts'
-import type { AgentRun, Outcome } from './agent.ts'
+import type { AgentRun, NoAnswer, Outcome } from './agent.ts'
 import {
   changeProblems,
   checksState,
@@ -39,7 +39,7 @@ export type World = {
   failures: (...argv: string[]) => Promise<{ exit: number; out: string }>
   workspace: Repository
   github: Omit<GitHub, 'token'>
-  agent: (run: Omit<AgentRun, 'login'>) => Promise<Outcome | null>
+  agent: (run: Omit<AgentRun, 'login'>) => Promise<Outcome | NoAnswer>
   prove: (
     workspace: Repository,
     folder: string,
@@ -276,6 +276,9 @@ async function layerFor({ state, workspace }: World, job: Job) {
   return sandbox
 }
 
+/** The account is over its usage limit: no Falha can use the agent now. */
+export class UsageLimit extends Error {}
+
 /** The agent once; null when its answer goes back to it. */
 async function round(
   world: World,
@@ -290,7 +293,15 @@ async function round(
     report: job.report,
     feedback: job.feedback,
   })
-  if (outcome === null) throw new Error('the agent gave no answer')
+  if ('noAnswer' in outcome) {
+    const why = `the agent gave no answer: ${outcome.noAnswer}`
+    if (!outcome.limited) throw new Error(why)
+    // The Falha had no part in it: the next run tries as if for the first time.
+    world.state.giveBack(today(world), job.vouched)
+    job.tries -= 1
+    world.state.save(job)
+    throw new UsageLimit(why)
+  }
   if (outcome.outcome === 'not_repeated' && job.pr === null)
     return notRepeated(world, job.failure, outcome.lacking)
   if (outcome.outcome !== 'fixed') return toOwner(world, job)

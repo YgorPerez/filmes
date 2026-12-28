@@ -11,6 +11,7 @@ Recomendador de filmes com evidência, online em `finder.temestudo.cloud` (o `ci
 
 Depois abra o PR: formato, lint, tipos, histórias, build, code health e os testes afetados rodam nele, e o e2e inteiro, depois do merge. Rode um deles aqui só para repetir uma falha que o CI mostrou, e por `pnpm check:static` ou `pnpm typecheck`, que esperam a vez na máquina: `vp check` usa 6,5 GB. Decisão do Dono de 2026-12-26 (#3864), no lugar da parte do #3001 que mandava rodar na máquina os specs da tela.
 
+- **App Android: o aparelho vem antes do merge.** Uma mudança que só o aparelho comprova (player, decodificador, foco, desempenho) se mede num APK do ramo: `pnpm --filter @filmes/finder run apk`, instalado por `adb` como `cloud.temestudo.finder.debug`, ao lado do Finder oficial e sem a trava de lançamento. O PR traz o resultado; só então mescle e publique em `teste`, que serve para conferir o APK oficial. Decisão do Dono de 2026-12-28.
 - Quem faz o merge no `master` acompanha a execução do `master.yml` e conserta o que quebrou. Não rode a suíte completa antes de um merge, nem peça ao Dono para rodar.
 - Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR.
 - Uma supressão nova leva o motivo no mesmo comentário. Prefira consertar: o código não tem nenhuma.
@@ -94,5 +95,5 @@ Uma decisão que é do usuário (qual ticket, qual opção, se segue em frente) 
 - `docs/agents/engine.md`: rodar um script de operação ou uma fonte sob demanda, e mudar o schema.
 - `docs/agents/operations.md`: mexer na VPS, no `db:pull`, no `users.sqlite` ou no backup da noite.
 - `docs/agents/failure-routine.md`: ligar, pausar ou ler a rotina das Falhas, e antes de todo lançamento de APK, que toma a trava dela.
-- `docs/agents/finder-login.md`: antes de entrar no Finder para um teste, no site, no app ou no MCP. **Todo login é por código, nunca por QR:** mande ao Dono o link com o código e espere ele autorizar; nunca peça que ele entre numa página. Encerre o acesso no fim.
+- `docs/agents/finder-login.md`: antes de entrar no Finder para um teste, no site, no app ou no MCP. **Todo login é por código, nunca por QR:** use o acesso permanente da máquina ou, sem ele, mande ao Dono o link com o código e espere ele autorizar; nunca peça que ele entre numa página. No fim, encerre o acesso do teste, nunca o permanente.
 - `docs/agents/mcp-login.md`: o servidor MCP `filmes` não conecta, ou a máquina é nova.

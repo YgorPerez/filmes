@@ -158,6 +158,7 @@ it('counts to a withheld episode once the site says that it airs today', async (
         }}
       />,
     )
+    await act(() => vi.dynamicImportSettled())
     const video = await screen.findByLabelText<HTMLVideoElement>(/^Reprodução/)
     Object.defineProperty(video, 'readyState', { value: 4 })
     await act(async () => fireEvent.loadedMetadata(video))
@@ -967,7 +968,7 @@ it('tries every file in the original language before another plays, and says so 
 })
 
 /** An English file plays for want of a German one, and the list then has one. */
-async function fellBack(connection?: string) {
+async function fellBack(connection?: string, slow = false) {
   const connected = Object.assign(new EventTarget(), { type: connection })
   vi.stubGlobal(
     'navigator',
@@ -1000,6 +1001,8 @@ async function fellBack(connection?: string) {
       sources: [1],
       sourceDetails: body.expectedFile ? listed : [files[0]],
       originalAudio: ['de'],
+      // The server was slow to open it, and gave the English one.
+      ...(slow && { failures: { [ids[1]!]: 'file_stalled' } }),
     })
   })
   const hook = renderHook(() =>
@@ -1098,6 +1101,15 @@ it('looks for her language once when she asks, and switches only when she accept
   )
   expect(player().source?.fileId).toBe(ids[1])
   expect(player().languageOffer).toBeUndefined()
+})
+
+it('does not ask again for a file it set aside while it looks for her language', async () => {
+  const { asked, player } = await fellBack(undefined, true)
+  await act(async () => player().languageOffer?.accept())
+  expect(asked.slice(1)).toMatchObject([
+    { refresh: true, requestedAudio: 'de' },
+  ])
+  expect(player().languageOffer?.status).not.toBe('ready')
 })
 
 it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async () => {
@@ -1915,4 +1927,24 @@ it('a revision refusal ends progress ownership even when the browser reconnects'
   expect(result.current.toTv.ready()).toBe(false)
   await act(async () => detach?.())
   expect(refuse).toHaveBeenCalledOnce()
+})
+
+it('never prepares a known dead end beside the next file after a player failure', async () => {
+  const asked = germanFiles((from) => ({
+    ...opened(from + 1, 'de'),
+    sourceDetails: [1, 2, 3].map((next) => ({
+      next,
+      fileId: String(next),
+      audio: ['de'],
+      unplayable: next === 2,
+    })),
+  }))
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  expect(asked[0]).toMatchObject({ capabilities: { skipUnplayable: true } })
+  expect(asked.map((body) => body.expectedFile)).not.toContain('2')
+  expect(result.current.source?.fileId).toBe('3')
 })

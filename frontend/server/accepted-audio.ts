@@ -36,6 +36,8 @@ const MOST_UNPROVEN = 5
 
 type Answer = {
   error?: unknown
+  /** The time ended with files of this language still to try. */
+  left?: unknown
   audio?: unknown
   fileId?: unknown
   remaining?: unknown
@@ -52,10 +54,17 @@ async function inLanguage(
   body: Body,
   code: string,
   play: (body: Body) => Promise<Response>,
+  /** Another language has its turn after this one. */
+  othersLeft: boolean,
 ) {
   const blocked = strings(body.blocked) ? [...body.blocked] : []
   for (let turn = 0; turn < MOST_UNPROVEN; turn++) {
-    const answer = await play({ ...body, requestedAudio: code, blocked })
+    const answer = await play({
+      ...body,
+      requestedAudio: code,
+      blocked,
+      othersLeft,
+    })
     const said = (await answer.clone().json()) as Answer
     if (answer.status !== 200 || speaks(said.audio, code))
       return { answer, said }
@@ -80,17 +89,14 @@ function goingOn(answer: Response, said: Answer, languages: number) {
 }
 
 /** What `play` is asked for, in turn: the file she picked by hand, when it
- * speaks one of her languages; then all of a quality she picked, in any of
- * them, before a lower one (#3652); then each language. */
+ * speaks one of her languages; then each language, with all of its qualities
+ * before the next one, as "sempre priorize o audio" says (#4669). */
 function asksOf(body: Body, codes: readonly string[]) {
-  const { preferredFile, pickedFile, expectedFile, anyAudio } = body
+  const { preferredFile, pickedFile, expectedFile } = body
   const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
   return [
     ...(pickedFile === true && preferredFile && !expectedFile
       ? inEach({ expectedFile: preferredFile })
-      : []),
-    ...(anyAudio === true && body.exactQuality && !body.resolution
-      ? inEach({ resolution: body.exactQuality })
       : []),
     ...inEach({}),
   ]
@@ -108,11 +114,18 @@ export async function throughAccepted(
   const asks = asksOf(body, codes)
   let first: Response | undefined
   for (const [i, { code, ask }] of asks.entries()) {
-    const found = await inLanguage({ ...body, ...ask }, code, play)
+    const left = asks.length - 1 - i
+    const found = await inLanguage({ ...body, ...ask }, code, play, left > 0)
     if (!found) continue
     const { answer, said } = found
-    if (typeof said.error !== 'string' || !NOTHING.includes(said.error))
-      return goingOn(answer, said, asks.length - 1 - i)
+    // In a quality she picked, no other language has its turn before all of
+    // these did: the next request goes on with them.
+    if (
+      said.left === true ||
+      typeof said.error !== 'string' ||
+      !NOTHING.includes(said.error)
+    )
+      return goingOn(answer, said, left)
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }

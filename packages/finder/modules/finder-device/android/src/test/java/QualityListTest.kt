@@ -27,7 +27,7 @@ class QualityListTest {
     private fun JSONArray?.numbers() = List(this?.length() ?: 0) { this!!.getInt(it) }
     private fun cases(key: String) = golden.getJSONArray(key).let { list -> List(list.length()) { list.getJSONObject(it) } }
     private fun JSONObject.lines() = getJSONArray("lines").let { list -> List(list.length()) { list.getJSONObject(it) } }
-        .map { QualityLine(it.number("quality"), it.getString("label"), it.text("size"), it.text("note"), it.proof()) }
+        .map { QualityLine(it.number("quality"), it.getString("label"), it.text("size"), it.text("note"), it.text("language"), it.proof()) }
     private fun JSONObject.proof() = text("proof")?.let { QualityProof.valueOf(it.uppercase()) }
     private fun JSONObject.asked() = AskedQuality(number("picked"), optJSONArray("languages").texts(), optJSONArray("original").texts(),
         optBoolean("anyAudio"))

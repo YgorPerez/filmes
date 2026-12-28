@@ -263,6 +263,50 @@ class LanguageOrderTest {
         assertEquals("de", asked.getString("avoidAudio"))
     }
 
+    /** What the server says when one key was slow with the last file of hers and another refused it. */
+    private fun JSONObject.slow() = put("tried", 1).put("failures", JSONObject().put(german, "file_stalled"))
+    private val Viewing.leftOut get() = asked.last().getJSONArray("failedFiles").toString()
+
+    @Test fun afterALastFileThatWasOnlySlowSheIsAskedAndTheOneSheTakesPlays() {
+        val viewing = openOnly("de")
+        viewing.reply(nothing.slow())
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        assertEquals("""["$german"]""", viewing.leftOut)
+        viewing.reply(question.slow())
+        val before = viewing.asked.size
+        idle()
+        assertEquals(before, viewing.asked.size)
+        assertTrue(viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
+        viewing.button("Inglês")!!.performClick()
+        assertEquals("en", viewing.asked.last().getString("requestedAudio"))
+        viewing.reply(source(2, english, "en"))
+        ready()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+    }
+
+    @Test fun afterALastFileThatWasOnlySlowSheMayLeaveAndNothingIsRequested() {
+        val viewing = openOnly("de")
+        viewing.reply(nothing.slow())
+        viewing.reply(question.slow())
+        assertNotNull(viewing.button("Inglês"))
+        val before = viewing.asked.size
+        viewing.screen().allViews.filterIsInstance<Button>().first { "Voltar" in listOf(it.text.toString(), it.contentDescription?.toString()) }.performClick()
+        idle()
+        assertTrue(viewing.isFinishing)
+        assertEquals(before, viewing.asked.size)
+    }
+
+    @Test fun afterALastFileThatWasOnlySlowAnotherLanguagePlaysWhereItMay() {
+        val viewing = open()
+        viewing.reply(nothing.slow())
+        val other = viewing.asked.last()
+        assertFalse(other.has("requestedAudio"))
+        assertEquals("""["$german"]""", viewing.leftOut)
+        viewing.reply(source(2, english, "en"))
+        ready()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+    }
+
     /** The last file of hers broke here, so the server has not said yet what else the title has. */
     @Test fun afterHerLastFileBreaksTheServerSaysWhatToAsk() {
         val viewing = openOnly("de", "it")

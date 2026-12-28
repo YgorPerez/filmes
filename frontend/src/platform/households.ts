@@ -24,7 +24,10 @@ import {
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
-import { resolverOrigin } from '@filmes/finder/playback-recovery'
+import {
+  NAMED_FAILURES,
+  resolverOrigin,
+} from '@filmes/finder/playback-recovery'
 import {
   preferFile,
   preferLastFile,
@@ -2714,25 +2717,19 @@ function providerLog(
 function addonFailure(
   error: string,
   tried?: number,
-  details: ProviderDiagnostic = {},
+  { left, ...details }: ProviderDiagnostic & { left?: true } = {},
 ) {
   const diagnostic = resolverOrigin(details.diagnostic)
-  if (error === 'file_restricted') return response({ error, tried }, 451)
+  if (error === 'file_restricted') return response({ error, tried, left }, 451)
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
-  const answer = response({ error, tried }, status)
+  const answer = response({ error, tried, left }, status)
   if (status === 502) {
-    const known = [
-      'provider_unavailable',
-      'invalid_key',
-      'provider_denied',
-      'addon_unavailable',
-      'addon_throttled',
-    ]
+    const known = NAMED_FAILURES.includes(error)
     // Keep the legacy body and status. A gateway may replace a 502 body.
-    if (known.includes(error)) answer.headers.set('X-Finder-Error', error)
+    if (known) answer.headers.set('X-Finder-Error', error)
     console.warn(
       'Finder resolver 502',
-      known.includes(error) ? error : 'other',
+      known ? error : 'other',
       ...providerLog(diagnostic, details),
     )
   }
@@ -2800,6 +2797,9 @@ type OpenDebrids = { own: OpenDebrid[]; fallback?: OpenDebrid }
 /** What the keys answered, and how their accounts failed if all did
  * (#3451). */
 type KeyAnswer = { answer: Response; failure?: DebridFailureKind }
+
+const stalledIn = (failures: ReadonlyMap<string, string>) =>
+  [...failures].flatMap(([file, why]) => (why === 'file_stalled' ? [file] : []))
 
 type PlaybackRecovery = {
   failures: Map<string, string>
@@ -3069,6 +3069,7 @@ function playOf(body: Record<string, unknown>) {
     Boolean(pickedQuality),
     exactQuality,
     Boolean(body.anyAudio),
+    body.marksAudio === true && body.audio,
   ])
 }
 
@@ -3132,10 +3133,12 @@ function sourceOptions(body: Record<string, unknown>) {
       : undefined,
     blocked: strings(body.blocked) ? new Set(body.blocked) : undefined,
     manual: body.manual === true,
+    othersLeft: body.othersLeft === true,
     failedFiles: strings(body.failedFiles)
       ? new Set(body.failedFiles)
       : undefined,
     resolution: body.resolution,
+    passed: strings(body.passed) ? new Set(body.passed) : undefined,
     play: playOf(body),
     readyDebrid: asksReadyDebrid(body),
     language:
@@ -3148,6 +3151,7 @@ function sourceOptions(body: Record<string, unknown>) {
     pickedQuality: qualityPicked(body),
     exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
     anyAudio: body.anyAudio === true,
+    marksAudio: body.marksAudio === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,
@@ -3875,7 +3879,8 @@ async function sourceAnswer(
       dynamicPlayback(
         engine,
         request,
-        asking,
+        // One request gives each file its time once, in however many turns.
+        { ...asking, passed: stalledIn(recovery.failures) },
         access.output,
         authorizePlayback,
         recovery,
@@ -4178,19 +4183,21 @@ function curatedAuthorization(
 }
 
 /** The choices of the quality she picked first, then the next ones down
- * (`groupOf`); as they came when she picked none. */
+ * (`groupOf`), and above one picked for this very play the nearest first; as
+ * they came when she picked none. */
 function byQuality<T extends { resolution?: unknown }>(
   choices: readonly T[],
-  exactQuality: number | undefined,
+  { exactQuality, anyAudio }: { exactQuality?: number; anyAudio: boolean },
 ): T[] {
   if (exactQuality === undefined) return [...choices]
-  const place = ({ resolution }: T) =>
-    groupOf(
-      { resolution: validResolution(resolution) ? resolution : undefined },
-      exactQuality,
-    )
+  const height = ({ resolution }: T) =>
+    validResolution(resolution) ? resolution : 0
+  const place = (choice: T) =>
+    groupOf({ resolution: height(choice) }, exactQuality)
   // Two above it are Infinity both, whose difference is no number.
-  return choices.toSorted((a, b) => place(a) - place(b) || 0)
+  return choices.toSorted(
+    (a, b) => place(a) - place(b) || (anyAudio ? height(a) - height(b) : 0),
+  )
 }
 
 async function curatedPlayback(
@@ -4204,8 +4211,8 @@ async function curatedPlayback(
   recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap, failedFiles, step, preparingOnly, preferredFile, exactQuality } =
-    sourceOptions(body)
+  const asked = sourceOptions(body)
+  const { cap, failedFiles, step, preparingOnly, preferredFile } = asked
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
       cap === undefined ||
@@ -4213,7 +4220,7 @@ async function curatedPlayback(
       (validResolution(resolution) && resolution <= cap),
   )
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  const ranked = byQuality(choices, exactQuality)
+  const ranked = byQuality(choices, asked)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
@@ -4307,6 +4314,7 @@ const sourceDetail = (
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
     unplayable: stream.unplayable,
+    converts: stream.converts,
     camera: stream.camera,
   }) satisfies SourceDetail
 
@@ -5708,7 +5716,7 @@ export async function serveTv(request: Request, action: string) {
       play:
         action === 'desfecho'
           ? (body) => outcomeOrProof(appEngine(), body)
-          : castPlay(request, action),
+          : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
   if (action === 'transmissao') return serveCastSender(request, castCasas)
   if (action === 'administrar')

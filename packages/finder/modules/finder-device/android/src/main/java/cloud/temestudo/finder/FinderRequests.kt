@@ -322,11 +322,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
                 val answer = runCatching { JSONObject(raw) }.getOrNull()
                 val reason = answer?.opt("error") as? String
-                // A gateway may replace the body. Only accept known provider or account codes here.
                 val error = if (reason != null && (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only"))
                     reason
-                else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
-                    header else PlaybackRecovery.httpFailure(it.code)
+                else PlaybackRecovery.unnamedFailure(it.code, header)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
                     answer?.optJSONObject("failures"), answer?.optJSONObject("asks"))
             }

@@ -510,6 +510,7 @@ const askedAudio = (source: Source, player: PlayerControls) =>
 function chooseFileTrack(
   value: string,
   audio: AudioOptions,
+  listed: ListedAudio,
   video: HTMLVideoElement | null,
   embedded: EmbeddedAudio,
   heard: PlayerControls['audioChosen'],
@@ -518,6 +519,7 @@ function chooseFileTrack(
     return embedded.choose(Number(value.slice(EMBEDDED.length)), heard)
   if ((audio?.options.length ?? 0) <= 1) return
   audio?.setValue(value)
+  heard(listed.find(({ id }) => id === value)?.language)
   const list = (video as { audioTracks?: EventTarget } | null)?.audioTracks
   list?.dispatchEvent(new Event('change'))
 }
@@ -606,7 +608,7 @@ function useAudioGroup(
       // Her own track goes back to what plays; it is no word on a quality.
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
         player.stopRecovery(false)
-      chooseFileTrack(value, audio, video, embedded, player.audioChosen)
+      chooseFileTrack(value, audio, listed, video, embedded, player.audioChosen)
     },
   }
 }
@@ -755,7 +757,7 @@ function QualityMenu({
   const group = qualityGroup(
     player,
     source,
-    (quality, foreign) => void player.chooseQuality(quality, foreign),
+    (quality, language) => void player.chooseQuality(quality, language),
   )
   return (
     <PlayerMenu
@@ -2034,7 +2036,11 @@ function Media({
           player.placed(event.currentTarget),
         onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
           preview.check(event.currentTarget),
-        onError: () => preview.check(),
+        onError: ({
+          currentTarget: video,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => preview.check(video.error ? video : undefined),
       }
     : {
         ...media,

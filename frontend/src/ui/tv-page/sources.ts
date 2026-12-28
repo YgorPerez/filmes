@@ -3,6 +3,7 @@ import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import type { SourceDetail } from '@filmes/finder/source-details'
+import { passes, type QualitySearch } from './quality-search'
 import { requestFailure, type Troubles, troubles } from './trouble'
 import type { AirDate, AtTheEnd } from '@filmes/finder/dates'
 import type { Film } from './player'
@@ -97,6 +98,12 @@ export type Sources = {
     language: string | undefined,
     cancel: AbortController,
   ) => Promise<PickResult>
+  /** The same file in the way that it did not come in. */
+  besidesThis?: (
+    file: Found,
+    language: string | undefined,
+    cancel: AbortController,
+  ) => Promise<PickResult>
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & {
@@ -122,8 +129,18 @@ type Resolved = {
   nextEpisode?: Episode
   /** The Episódio that follows, when it has not aired yet. */
   stillToAir?: string
+  /** Files passed over on the way to this one, by why: the debrid was slow to
+   * open them. */
+  failures?: Record<string, string>
 }
-type Refused = { error?: unknown; debrid?: string; asks?: AskedLanguage }
+type Refused = {
+  error?: unknown
+  debrid?: string
+  asks?: AskedLanguage
+  failures?: Record<string, string>
+  /** The time ended with files still to try. */
+  left?: true
+}
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
@@ -156,7 +173,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
-    detail: { ...detail, next },
+    detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
     ...heard(said, detail, wanted, only),
     release: detail.release,
@@ -176,6 +193,16 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   return { error: said, asks }
 }
 
+/** Whether no file is left, and not only no time or no service. */
+function ranOut(answer: Answer) {
+  const { error, left } = (answer?.body ?? {}) as Refused
+  return !left && (error === 'no_source' || error === 'file_restricted')
+}
+
+/** The file of the answer, and the ones it passed over. */
+const givenBy = ({ fileId = '', failures = {} }: Resolved) =>
+  [fileId, ...Object.keys(failures)].filter(Boolean)
+
 function picked(
   trouble: Troubles,
   answer: Answer,
@@ -184,7 +211,9 @@ function picked(
 ) {
   if (!isRead(answer)) {
     trouble('source', requestFailure(answer))
-    return refusalOf(answer).error
+    const { failures = {} } = (answer?.body ?? {}) as Refused
+    // Of the file itself, when the server says more than that none opened.
+    return failures[fileId ?? ''] ?? refusalOf(answer).error
   }
   const said = answer.body as Resolved
   if (!said.url || said.next !== next || !matchesPick({ next, fileId }, said)) {
@@ -194,8 +223,84 @@ function picked(
   return said
 }
 
+/** The quality she picked on Cast, once its file broke (#4669): its copies,
+ * then lower ones, then the nearest above. With a `voice` she picked, no other
+ * plays, and `failed` are not asked for again. */
+export type HeldQuality = {
+  quality: number
+  voice?: string
+  failed: readonly string[]
+  search: QualitySearch
+}
+const holding = ({ quality, voice }: HeldQuality) => ({
+  exactQuality: quality,
+  anyAudio: true,
+  // `audio` says the language of a row marked "só em".
+  marksAudio: true,
+  requestedAudio: voice,
+})
+
 function manualPick(next: number, expectedFile?: string) {
   return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
+}
+
+/** The files of a quality she picked, one after another. It has no limit of its
+ * own (#4669): the files are, and one that comes twice says that no new one is
+ * left. */
+function heldList(
+  { failed, search }: HeldQuality,
+  {
+    ask,
+    fileIn,
+    end,
+  }: {
+    ask: (failedFiles: string[], cancel?: AbortController) => Promise<Answer>
+    fileIn: (answer: NonNullable<Answer>) => Found
+    end: (cancel?: AbortController) => Promise<NoSource>
+  },
+) {
+  const leftOut = new Set(failed)
+  let tried = failed.length
+  /** What the answer passed over. A file being prepared still has its turn. */
+  function passOver(answer: Answer) {
+    const { failures = {} } = (answer?.body ?? {}) as Refused
+    for (const [file, why] of Object.entries(failures)) {
+      if (why === 'preparing') continue
+      search.had(file, passes(why))
+      leftOut.add(file)
+    }
+  }
+  /** The file of the answer, when it had no turn yet. */
+  function fresh(answer: Answer) {
+    const file = isRead(answer) ? fileIn(answer) : undefined
+    const fileId = file?.detail.fileId
+    if (!fileId || leftOut.has(fileId)) return
+    search.had(fileId)
+    leftOut.add(fileId)
+    tried += 1
+    return file
+  }
+  /** Whether files that an earlier try set aside have one more turn. */
+  function hasMore() {
+    if (search.unfinished) return false
+    const back = search.back()
+    for (const file of back) leftOut.delete(file)
+    return back.length > 0
+  }
+  return async function next(
+    cancel?: AbortController,
+  ): Promise<Found | NoSource> {
+    const answer = await ask([...leftOut], cancel)
+    if (cancel?.signal.aborted) return { error: 'cancelled', tried }
+    passOver(answer)
+    const file = fresh(answer)
+    if (file) return file
+    search.unfinished = !isRead(answer) && !ranOut(answer)
+    if (hasMore()) return next(cancel)
+    return isRead(answer)
+      ? { ...(await end(cancel)), tried }
+      : { ...refusalOf(answer), tried }
+  }
 }
 
 /** `body`: the title, who watches and what this TV plays. */
@@ -203,10 +308,14 @@ export function fileSources(
   ask: Asking,
   { audio, ...body }: { audio: string } & Record<string, unknown>,
   restricted?: ReadonlySet<string>,
+  held?: HeldQuality,
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
-  let opened: string[] = []
+  /** Not asked for again. */
+  let leftOut: string[] = []
+  /** The ones this queue gave. */
+  const opened = new Set<string>()
   let from = 0
   let tried = 0
   const resolve = (more?: object, cancel?: AbortController) =>
@@ -216,9 +325,12 @@ export function fileSources(
         ...body,
         audio,
         from,
-        // Each of her languages starts from the first file, less these.
-        failedFiles: only ? opened : undefined,
+        // Ask for the stable file ID. Each of her languages starts from the
+        // first file, less these: the ones that opened, and the ones it was
+        // too slow for.
+        failedFiles: only ? leftOut : [],
         blocked: restricted?.size ? [...restricted] : undefined,
+        ...(held && holding(held)),
         ...more,
       },
       cancel,
@@ -231,6 +343,13 @@ export function fileSources(
       : {}
     return { error: 'no_source', tried, asks }
   }
+  const list =
+    held &&
+    heldList(held, {
+      ask: (failedFiles, cancel) => resolve({ failedFiles }, cancel),
+      fileIn: (answer) => fileOf(answer.body as Resolved, audio, only),
+      end,
+    })
   return {
     end,
     trouble,
@@ -240,7 +359,10 @@ export function fileSources(
       const answer = await resolve({ navigationOnly: true }, late)
       clearTimeout(timer)
       if (isRead(answer)) return answer.body as AtTheEnd<Episode>
-      trouble('source', requestFailure(answer))
+      trouble(
+        'source',
+        late.signal.aborted ? { reason: 'late' } : requestFailure(answer),
+      )
     },
     async pick({ next, fileId }, _, cancel) {
       // A manual choice may go back to a file we opened. An empty list
@@ -252,18 +374,29 @@ export function fileSources(
       return fileOf(said, audio, only)
     },
     async next(cancel, speculative) {
-      if (tried >= MOST) return end(cancel)
-      const answer = await resolve(undefined, cancel)
-      if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-      if (!isRead(answer)) {
-        if (speculative) trouble('source', requestFailure(answer))
-        return { ...refusalOf(answer), tried }
+      if (list) return list(cancel)
+      // One row per file in the automatic queue. A row keeps its own
+      // direct and converted routes, including a borrowed probe's retry.
+      while (tried < MOST) {
+        const answer = await resolve(undefined, cancel)
+        if (cancel?.signal.aborted) return { error: 'cancelled', tried }
+        if (!isRead(answer)) {
+          if (speculative) trouble('source', requestFailure(answer))
+          return { ...refusalOf(answer), tried }
+        }
+        const said = answer.body as Resolved
+        const file = fileOf(said, audio, only)
+        const { fileId } = file.detail
+        // The slow ones did not open: another row of theirs has its turn.
+        leftOut = leftOut.concat(givenBy(said))
+        from = said.next
+        tried += 1
+        if (!fileId) return file
+        if (opened.has(fileId)) continue
+        opened.add(fileId)
+        return file
       }
-      const said = answer.body as Resolved
-      opened = opened.concat(said.fileId || [])
-      from = said.next
-      tried += 1
-      return fileOf(said, audio, only)
+      return end(cancel)
     },
   }
 }

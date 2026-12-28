@@ -1,11 +1,11 @@
-// An agent's login on the site for one test (#4069), against the app's own login (`test/mcp-app.ts`).
+// An agent's login on the site (#4069), against the app's own login (`test/mcp-app.ts`).
 
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { App, ORIGIN } from '../test/mcp-app'
-import { load } from './mcp-token.ts'
+import { deviceLogin, load } from './mcp-token.ts'
 import { siteLogin } from './site-login.ts'
 
 function terminal(app: App) {
@@ -48,6 +48,36 @@ it('signs a browser in once the Dono confirms the code, and leaves nothing after
   await expect(
     app.auth.oauth!.verifyAccessToken(tokens.access_token),
   ).rejects.toThrow(/invalid or expired/)
+})
+
+it('confirms a code this agent asked for, and only for the app it names', async () => {
+  const { app, file, run } = terminal(new App(useFixture()))
+  await run('login', file)
+  let shown = (_code: string) => {}
+  const code = new Promise<string>((resolve) => (shown = resolve))
+  const io = app.io(async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+  const asked = deviceLogin(
+    {
+      ...io,
+      print: (line) => shown(/^Código: (\S+)/m.exec(line)![1]!),
+    },
+    { client: 'Celular de teste', scope: 'finder' },
+  )
+
+  const { err } = await run('approve', file, await code, 'Outro aplicativo')
+  expect(err).toContain('not confirmed')
+  expect(process.exitCode).toBe(1)
+
+  const { out } = await run('approve', file, await code, 'Celular de teste')
+  expect(out).toBe('Confirmado.')
+  expect((await asked).access_token).toBeTruthy()
+
+  expect(
+    (await run('approve', file, 'BBBB-BBBB', 'Celular de teste')).err,
+  ).toContain('no code BBBB-BBBB waiting')
+  expect((await run('approve', file, 'BBBB-BBBB')).err).toContain('Usage')
 })
 
 it('keeps one login a file, outside the repository, and the file until the site ended it', async () => {

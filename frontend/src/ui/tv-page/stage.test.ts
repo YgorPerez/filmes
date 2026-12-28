@@ -4,8 +4,15 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { titleSources } from './converted-sources'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
+import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import type { Player } from './player'
-import type { Answer, Casa, Profile, Unlocked } from './site'
+import {
+  type Answer,
+  type Casa,
+  type Profile,
+  tvSite,
+  type Unlocked,
+} from './site'
 import { readMessages } from './words'
 import { Stage } from './stage'
 
@@ -57,7 +64,7 @@ function tv(
     site?: Record<string, (body: Body) => Answer | Promise<Answer>>
     opens?: (url: string) => string | undefined
     sound?: () => boolean
-    unlock?: (pin: string) => Unlocked
+    unlock?: (pin: string) => Unlocked | Promise<Unlocked>
     /** What the converter's pieces play as, here: nothing by itself. */
     film?: ToFilm
     kind?: TestedTvKind
@@ -242,6 +249,53 @@ test('a title plays as whoever sent it, from where she stopped, with no question
   })
 })
 
+test('a slow direct open changes only a later resume on this receiver (#4929)', async () => {
+  const slow = 'a'.repeat(64)
+  const fast = 'b'.repeat(64)
+  const observed = { [slow]: { slowDirect: true } }
+  let position = 120_000
+  const set = await playing({
+    opens(url) {
+      vi.setSystemTime(Date.now() + (url === 'slow' ? 9500 : 300))
+      return undefined
+    },
+    site: {
+      posicao: () => ok({ position, revisions: [1] }),
+      resolver: (body) =>
+        body.observed || body.from
+          ? ok({ url: 'fast', fileId: fast, next: body.from ? 2 : 1 })
+          : ok({ url: 'slow', fileId: slow, next: 1 }),
+    },
+  })
+  const { on, video, of, player, settle, hears, title } = set
+  expect(video.url).toBe('slow')
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(of('resolver').map((body) => body.observed)).toEqual([
+    undefined,
+    undefined,
+  ])
+  async function reopen(more: object = {}) {
+    on.key('back')
+    await settle()
+    await hears({ ...title, ...more })
+    return of('resolver').at(-1)?.observed
+  }
+  expect(await reopen()).toEqual(observed)
+  expect(video.url).toBe('fast')
+  expect(
+    of('desfecho')
+      .filter((body) => body.played)
+      .map((body) => body.firstFrame),
+  ).toEqual([9500, 300, 300])
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(await reopen()).toBeUndefined()
+  position = 0
+  expect(await reopen()).toBeUndefined()
+  position = 120_000
+  expect(await reopen(episode)).toBeUndefined()
+})
+
 test('Ver na TV starts where the phone stopped, not where the server knows', async () => {
   const { video } = await playing({}, { position: 700_000 })
   expect(video.position).toBe(700_000)
@@ -288,6 +342,27 @@ test('the phone types the PIN: a wrong one says so, and leaving locks the profil
   on.key('back')
   await settle()
   expect(lock).toHaveBeenCalledOnce()
+})
+
+test('a gateway that answers in the place of the PIN leaves the keypad working', async () => {
+  const replies = [
+    () => new Response('<h1>Too many</h1>', { status: 429 }),
+    () => Response.json({ confirmed: true }),
+  ]
+  const site = tvSite(async () => replies.shift()!())
+  const { on, hears, video, settle } = await playing(
+    { unlock: (pin) => site.unlock('ana', pin) },
+    { chooser: 'ana' },
+  )
+  await hears({ type: 'text', value: '0482' })
+  await settle()
+  expect(on.shown().question).toMatchObject({
+    typed: 0,
+    trouble: 'Muitas tentativas. Tente de novo em 1 minuto.',
+  })
+  await hears({ type: 'text', value: '0482' })
+  await settle()
+  expect(video.playing).toBe(true)
 })
 
 test('Back at the PIN refuses the title', async () => {
@@ -454,6 +529,21 @@ test('a film past 90% is recorded once, and starts over the next time', async ()
   expect(on.shown().view).toBeUndefined()
 })
 
+test('a film is recorded only by a reply of the site', async () => {
+  let answer: Answer = { status: 200, body: null }
+  const { player, video, of, settle } = await playing({
+    site: { assistida: () => answer },
+  })
+  video.position = 950_000
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(of('assistida')).toHaveLength(1)
+  answer = ok({ updated: 1 })
+  player.heard('ended')
+  await settle()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(of('assistida')).toHaveLength(2)
+})
+
 test('an episode that ends is completed and the next one comes, counted down', async () => {
   const { player, on, video, saves, of, last } = await playing(
     { site: series },
@@ -574,7 +664,7 @@ test('an episode withheld at the start counts down once its day arrives', async 
   expect(slow.video.url).toBe('')
   expect(slow.of('desfecho')).toContainEqual({
     trouble: 'source',
-    reason: 'no_answer',
+    reason: 'late',
   })
 
   const again = await waiting(async () => {
@@ -1054,6 +1144,36 @@ test('with "Só estes" it asks also when the debrid blocked all of hers (#3940)'
   expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
 })
 
+test('with "Só estes" it asks after a last file that was only slow, and requests nothing until she answers', async () => {
+  const site = {
+    resolver: ({ acceptedAudio }: Body) =>
+      (acceptedAudio as string[]).includes('en')
+        ? ok({ url: 'english', next: 2, fileId: 'b', audio: ['en'] })
+        : { status: 404, body: SLOW_LAST_FILE },
+  }
+  const tastes = { ...HERS, audioLanguages: ['pt-BR'] }
+  const declined = await playing({ site, tastes })
+  expect(declined.on.shown()).toMatchObject({
+    view: { at: 'ask', asks: SLOW_LAST_FILE.asks },
+    buttons: [{ label: 'Inglês' }, { label: 'Cancelar' }],
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(declined.of('resolver')).toHaveLength(1)
+  // It never gets the answer in steps, whose `advance` names a slow file.
+  expect(declined.of('resolver')[0]).not.toHaveProperty('step')
+  declined.on.key('back')
+  await declined.settle()
+  expect(declined.of('resolver')).toHaveLength(1)
+  expect(declined.video.url).toBe('')
+
+  const accepted = await playing({ site, tastes })
+  await accepted.hears({ type: 'choose', value: 'Inglês' })
+  expect(accepted.of('resolver').at(-1)).toMatchObject({
+    acceptedAudio: ['en', 'pt-BR'],
+  })
+  expect(accepted.video.url).toBe('english')
+})
+
 test('with "Só estes" it asks once it stops trying hers, and says why without it (#3940)', async () => {
   const site = {
     resolver: ({ failedFiles, from, askOnly }: Body) => {
@@ -1254,4 +1374,58 @@ test('an overdue play cannot dismiss the next episode countdown', async () => {
   await settle()
   expect(on.shown().view).toMatchObject({ at: 'next', seconds: 10 })
   expect(saves().filter((sample) => sample.completed)).toHaveLength(1)
+})
+
+test('the TV browser resumes past an unsupported file without opening it or converting it', async () => {
+  const opened: string[] = []
+  const { video, player, settle, of } = await playing({
+    opens: (url) => {
+      opened.push(url)
+      return undefined
+    },
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: 'file-' + (Number(from) + 1),
+          next: Number(from) + 1,
+          download: 'fixture',
+          sourceDetails: [
+            { next: 1 },
+            { next: 2, unplayable: true },
+            { next: 3 },
+          ],
+        }),
+    },
+  })
+  expect(of('resolver')[0]).toMatchObject({
+    capabilities: { skipUnplayable: true, convertLinks: true },
+  })
+  video.position = 400_000
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({ url: 'file-3', position: 400_000 })
+  expect(of('conversao')).toEqual([])
+  expect(opened).toEqual(['file-1', 'file-3'])
+})
+
+// Qualidade is of the Chromecast and of the app (#4669).
+test('the page of a TV offers no quality, and one that a remote sends changes nothing', async () => {
+  const { hears, last, of, video } = await playing({
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: `file-${Number(from) + 1}`,
+          next: Number(from) + 1,
+          sourceDetails: [1080, 720].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+          })),
+        }),
+    },
+  })
+  const state = last('state')!
+  expect(state).not.toHaveProperty('qualities')
+  await hears({ ...state, type: 'quality', value: 720 } as TvReply)
+  expect(video).toMatchObject({ url: 'file-1', playing: true })
+  expect(of('resolver')).toHaveLength(1)
 })

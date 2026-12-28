@@ -388,7 +388,7 @@ O caminho do próprio Finder por onde a página lê um arquivo que o servidor de
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
 **Qualidade escolhida** [picked quality, `exactQuality`]:
-A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
+A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Ela é procurada toda no idioma pedido antes de outro (#4669). [`anyAudio`] diz que ela a escolheu nesta mesma reprodução, e [`marksAudio`] que o cliente diz em `audio` o idioma de uma linha "só em", que vale só nela. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
 **Prova da qualidade** [quality proof, `QualityProof`; cópia esgotada [`spent`]]:
@@ -472,7 +472,11 @@ Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. 
 _Evitar_: uso, play, acesso
 
 **Descanso da chave** [key rest, `KeyFailure`]:
-O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451).
+O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451). Também descansa 1 minuto a chave que ficou em silêncio sobre dois arquivos seguidos [`keySilent`]; esse descanso acaba na primeira resposta do serviço, qualquer que seja (#4673).
+
+**Arquivo lento** [`file_stalled`, `isStalled`]:
+Um arquivo que o Serviço de debrid não abriu na metade do tempo que restava da reprodução, quando outro arquivo ou outra chave podia tocar no lugar dele. O próximo entra, a busca automática não volta a ele, e a qualidade dele continua na lista: ninguém o recusou. Sozinho, ele nunca descansa a chave (#4673).
+_Evitar_: arquivo recusado, arquivo parado
 
 **Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
 O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).

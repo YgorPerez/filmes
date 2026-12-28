@@ -1,5 +1,5 @@
 import type { TvTrouble } from '#/content/tv-trouble'
-import type { Answer, Asking } from './site'
+import { type Answer, answered, type Asking } from './site'
 
 /** Tells the server's log what went wrong while a title plays, since nobody
  * reads the console of a TV: the kind and why, once each, and nothing of the
@@ -18,6 +18,10 @@ export function troubles(ask: Asking) {
 }
 export type Troubles = ReturnType<typeof troubles>
 
-/** A failed request reports only its status or the absence of one in time. */
-export const requestFailure = (answer: Answer) =>
-  answer?.status ? { status: answer.status } : { reason: 'no_answer' as const }
+/** A failed request reports only its status, that no reply came, or that none
+ * came in its time. */
+export function requestFailure(answer: Answer) {
+  const said = answered(answer)
+  if (typeof said === 'number') return { status: said }
+  return { reason: said === 'late' ? said : 'no_answer' }
+}

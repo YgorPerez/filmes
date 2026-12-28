@@ -51,6 +51,7 @@ import {
   attach,
   covers,
   EmbeddedSwitchError,
+  RestrictedFile,
   failureOf,
   playable,
   type EmbeddedFile,
@@ -119,13 +120,14 @@ class Reader {
   read = false
   /** A read failed, and nothing came since. */
   failing = false
+  private readonly left = new AbortController()
   /** How the last read failed, when the host gave no bytes. */
   private refusal?: Unread
   input: Input
 
   constructor(
     private readonly url: string,
-    readonly by: 'page' | 'proxy',
+    readonly by: 'page' | 'proxy' | 'motor',
     /** Another reader takes over at the first refusal. */
     private readonly replaced = false,
   ) {
@@ -147,13 +149,23 @@ class Reader {
   /** A read as the browser makes it, and how the host refuses the page. */
   private async fetched(...asked: Parameters<typeof fetch>) {
     try {
-      const response = await fetch(...asked)
+      const response =
+        this.by === 'motor'
+          ? await fetch(asked[0], {
+              ...asked[1],
+              redirect: 'error',
+              credentials: 'omit',
+              referrerPolicy: 'no-referrer',
+            })
+          : await fetch(...asked)
       const { ok, status } = response
-      this.refusal = ok ? undefined : { origin: 'refused', status }
+      if (this.refusal?.status !== 451)
+        this.refusal = ok ? undefined : { origin: 'refused', status }
       return response
     } catch (error) {
-      this.refusal =
-        error instanceof TypeError ? { origin: 'unreachable' } : undefined
+      if (this.refusal?.status !== 451)
+        this.refusal =
+          error instanceof TypeError ? { origin: 'unreachable' } : undefined
       throw error
     }
   }
@@ -168,6 +180,7 @@ class Reader {
           return response
         },
         getRetryDelay: (attempts, error) => {
+          if (this.refusal?.status === 451) return null
           if (input === this.input && error instanceof TypeError)
             this.failing = true
           return this.read && error instanceof TypeError
@@ -238,13 +251,17 @@ class Reader {
    * that would send all of it. */
   private async bytes(from: number, size: number) {
     const headers = { range: `bytes=${from}-${from + size - 1}` }
-    const answer = await fetch(this.url, { headers })
+    const answer = await this.fetched(this.url, {
+      headers,
+      signal: this.left.signal,
+    })
     if (answer.status === 206) return new Uint8Array(await answer.arrayBuffer())
     await answer.body?.cancel()
     return undefined
   }
 
   dispose() {
+    this.left.abort()
     this.input.dispose()
   }
 }
@@ -281,14 +298,54 @@ export async function openFile(
   url: string,
   proxy?: string,
   unread?: (why: Unread) => void,
+  signal?: AbortSignal,
 ): Promise<EmbeddedFile | undefined> {
   const direct = new Reader(url, 'page', proxy !== undefined)
-  const file = await readTracks(direct)
+  const file = await probe(direct, signal)
   if (file || proxy === undefined || !direct.blocked) return file
+  return openProxy(proxy, unread, signal)
+}
+
+export async function openProxy(
+  proxy: string,
+  unread?: (why: Unread) => void,
+  signal?: AbortSignal,
+) {
   const finder = new Reader(proxy, 'proxy')
-  const read = await readTracks(finder)
+  const read = await probe(finder, signal)
   if (!read) unread?.(finder.why)
   return read
+}
+
+/** A single bounded look at the original before spending a conversion.
+ * Keep the host refusal for a later, authorized proxy read. */
+export async function originalFile(
+  url: string,
+  signal: AbortSignal,
+  by: 'page' | 'motor' = 'page',
+) {
+  const reader = new Reader(url, by, true)
+  const file = await probe(reader, signal)
+  return { file, blocked: reader.blocked, why: reader.why }
+}
+
+async function probe(reader: Reader, signal?: AbortSignal) {
+  if (signal?.aborted) {
+    reader.dispose()
+    return
+  }
+  const stop = () => reader.dispose()
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const file = await readTracks(reader)
+    if (reader.why.status === 451) {
+      file?.dispose()
+      throw new RestrictedFile()
+    }
+    return file
+  } finally {
+    signal?.removeEventListener('abort', stop)
+  }
 }
 
 async function readTracks(reader: Reader): Promise<EmbeddedFile | undefined> {
@@ -344,12 +401,12 @@ async function readTracks(reader: Reader): Promise<EmbeddedFile | undefined> {
           stream.stop()
           throw failureOf(error, 'format')
         }
-        stream.lost = (error) => lost?.(error.reason)
+        stream.lost = (error) => lost?.(error.reason, error.converter)
         return stream
       },
       start: async (element, id, time, lost) => {
         const stream = await begin(element, reader, await chosen(id), length)
-        stream.lost = (error) => lost(error.reason)
+        stream.lost = (error) => lost(error.reason, error.converter)
         stream.seek(time)
         return stream
       },
@@ -795,7 +852,11 @@ class Stream {
     }
     void this.copy(time, run.signal).catch((error: unknown) => {
       if (run.signal.aborted) return
-      this.fail(this.refused ?? failureOf(error, 'connection'))
+      this.fail(
+        this.reader.why.status === 451
+          ? new RestrictedFile()
+          : (this.refused ?? failureOf(error, 'connection')),
+      )
     })
   }
 

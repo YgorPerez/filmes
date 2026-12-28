@@ -155,6 +155,16 @@ export class State {
     })
   }
 
+  /** A start that did no work. */
+  giveBack(today: string, vouched: boolean) {
+    const { day, all, strangers } = this.starts(today)
+    this.write(this.at('starts.json'), {
+      day,
+      all: Math.max(0, all - 1),
+      strangers: Math.max(0, strangers - (vouched ? 0 : 1)),
+    })
+  }
+
   private job = (failure: number) => this.at('jobs', `${failure}.json`)
   jobs = (): Job[] =>
     readdirSync(this.at('jobs'))

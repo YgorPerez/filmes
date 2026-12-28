@@ -10,6 +10,7 @@ export const TV_TROUBLES = [
   'file_stopped',
   /** The debrid gave no converted version. */
   'conversion',
+  'metadata',
   /** What plays a converted version did not load. */
   'converted_part',
   /** A converted version gave nothing more. */
@@ -18,9 +19,15 @@ export const TV_TROUBLES = [
   'converter',
   /** A piece ended before it brought anything. */
   'piece',
+  'first_byte',
+  'fragment',
+  'playback',
 ] as const
 export const TV_REASONS = [
   'no_answer',
+  /** None in the time for it. */
+  'late',
+  'empty',
   'source_changed',
   'source_unsupported',
   'voice_unavailable',
@@ -30,6 +37,8 @@ export const TV_REASONS = [
   'media_decoding',
   'media_decoder',
   'media_error',
+  /** The connection dropped. */
+  'media_error_2',
   'abort_error',
   'error',
   'invalid_state_error',

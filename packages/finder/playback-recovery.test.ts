@@ -9,6 +9,7 @@ import {
   OTHER_LANGUAGE,
   stallWatch,
   httpFailure,
+  NAMED_FAILURES,
   unnamedFailure,
   RESOLVER_TIMEOUT_MS,
   POSITION_FAILURE,
@@ -65,6 +66,21 @@ const CASES: Case[] = [
   { error: 'network_error' },
 ]
 
+/** Answers with no reason in the body, and what their header says. */
+const HEADERS: [number, string | null][] = [
+  [502, 'provider_unavailable'],
+  [502, 'addon_unavailable'],
+  [502, 'addon_throttled'],
+  [502, 'provider_denied'],
+  [502, 'invalid_key'],
+  [502, null],
+  [502, 'other'],
+  [502, 'file_restricted'],
+  [503, 'provider_unavailable'],
+  [451, null],
+  [404, 'invalid_key'],
+]
+
 const golden = new URL('./playback-recovery-golden.json', import.meta.url)
 
 function current() {
@@ -99,6 +115,11 @@ function current() {
         code: httpFailure(status),
       }),
     ),
+    named: HEADERS.map(([status, named]) => ({
+      status,
+      named,
+      code: unnamedFailure(status, named),
+    })),
     cases: CASES.map(({ error, ...context }) => ({
       error: error ?? null,
       ...context,
@@ -173,6 +194,13 @@ void test('Only the header of a 502 names a provider, never its status (#4671)',
   assert.equal(unnamedFailure(502, 'file_restricted'), 'gateway_error')
   assert.equal(unnamedFailure(503, 'provider_unavailable'), 'gateway_error')
   assert.equal(unnamedFailure(451, null), 'file_restricted')
+  // Both players are held to each reason the server names.
+  assert.deepEqual(
+    HEADERS.flatMap(([status, named]) =>
+      named && unnamedFailure(status, named) === named ? named : [],
+    ),
+    NAMED_FAILURES,
+  )
 })
 
 void test('A Casa without playback says who can free it, and no code (#3373)', () => {

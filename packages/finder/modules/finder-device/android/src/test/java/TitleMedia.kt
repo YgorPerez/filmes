@@ -13,13 +13,15 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /** Opens a test's screens and destroys them with it, as Android does. One left open stays whole in memory for the
  * rest of the run, held by the store's authorizations and by what its parked worker never ran (#3236). */
 class Screens : ExternalResource() {
     private val opened = mutableListOf<ActivityController<*>>()
-    fun <T : Activity> open(type: Class<T>, intent: Intent): ActivityController<T> =
-        Robolectric.buildActivity(type, intent).also { opened += it }.setup()
+    /** `ready` gives the screen what it needs before it starts. */
+    fun <T : Activity> open(type: Class<T>, intent: Intent, ready: (T) -> Unit = {}): ActivityController<T> =
+        Robolectric.buildActivity(type, intent).also { opened += it; ready(it.get()) }.setup()
     /** Leaves a screen before the test ends. */
     fun close(screen: Activity) = opened.single { it.get() === screen }.close()
     override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
@@ -33,11 +35,14 @@ internal fun offline(store: FinderStore) = FinderRequests(okhttp3.OkHttpClient.B
 var openedSubtitles: List<ExternalSubtitle> = emptyList()
 /** The playback of the last title opened. */
 var openedPlayback: TitlePlayback? = null
+/** Where its player was told to start. */
+var openedAt: Long? = null
 
 /** A minute of silence in place of the source, opened where the title would open it. */
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
     openedPlayback = real
+    openedAt = real.positionMs
     val minuteUs = 60_000_000L
     val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
     // Tests can send READY before the playback thread publishes the silence's seekable timeline.
@@ -89,16 +94,31 @@ class PlayerEvents {
         var held: Held? = null
         /** Where it says the film is, in place of the simulated sound's clock, which may run a playing film to its end. */
         var at: Long? = null
+        /** The seeks of every player, while a test keeps them. No listener hears of them: this shadow keeps the last one
+         * added, and calls none. */
+        var seeks: MutableList<Pair<ExoPlayer, Long>>? = null
+        /** By URL ([url]), the tracks a file has, in place of the ones of the simulated source. */
+        var tracks: Map<String, androidx.media3.common.Tracks> = emptyMap()
     }
     class Held(val aheadMs: Long, val loading: Boolean = true, val state: Int = Player.STATE_READY)
     @RealObject lateinit var real: ExoPlayer
     @Implementation fun addListener(value: Player.Listener) { listener = value }
+    @Implementation fun seekTo(item: Int, positionMs: Long, command: Int, repeats: Boolean) {
+        seeks?.add(real to positionMs)
+        org.robolectric.shadow.api.Shadow.directlyOn<Any?>(real, "androidx.media3.exoplayer.ExoPlayerImpl", "seekTo",
+            ClassParameter.from(Int::class.javaPrimitiveType!!, item), ClassParameter.from(Long::class.javaPrimitiveType!!, positionMs),
+            ClassParameter.from(Int::class.javaPrimitiveType!!, command), ClassParameter.from(Boolean::class.javaPrimitiveType!!, repeats))
+    }
     @Implementation fun getTotalBufferedDuration(): Long = held?.aheadMs ?: itself("getTotalBufferedDuration")
     @Implementation fun getBufferedPosition(): Long =
         held?.let { real.currentPosition + it.aheadMs } ?: itself("getBufferedPosition")
     @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
     @Implementation fun getCurrentPosition(): Long = at ?: itself("getCurrentPosition")
     @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")
+    @Implementation fun getCurrentTracks(): androidx.media3.common.Tracks {
+        val file = if (tracks.isEmpty()) null else real.url
+        return tracks[file] ?: itself("getCurrentTracks")
+    }
     private fun <T> itself(method: String): T =
         org.robolectric.shadow.api.Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", method)
 }

@@ -3,7 +3,11 @@
 // `<video>` and the converter's answers: what it asks for, and how much it
 // holds.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { convertedFilm } from './converted-film'
+import { titleSources } from './converted-sources'
+import { QualitySearch } from './quality-search'
+import { VideoPlayer } from './player'
 import type { Troubles } from './trouble'
 
 const LENGTH = 400
@@ -140,7 +144,7 @@ const trouble = vi.fn<Troubles>()
 const passes = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 async function started(languages: string[], at = 0) {
   const film = convertedFilm(about, { languages, trouble })!
-  const lost = vi.fn<() => void>()
+  const lost = vi.fn<(reason: string) => void>()
   film.start(video, at * 1000, lost)
   await passes(0)
   // The player puts it at its place once it knows the film.
@@ -246,7 +250,13 @@ test('a language that does not come gives the one before back', async () => {
 })
 
 test('a converter that gives nothing is over in 20 seconds, and one that fails once is asked again', async () => {
-  gives = () => pieces.length > 1
+  const send = fetch
+  let first = true
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!first) return send(url)
+    first = false
+    return new Response(null)
+  })
   const { lost } = await started(['en'])
   await passes(5000)
   expect(until).toBeGreaterThan(0)
@@ -255,7 +265,7 @@ test('a converter that gives nothing is over in 20 seconds, and one that fails o
   gives = () => false
   const other = await started(['de'], 200)
   await passes(20_000)
-  expect(other.lost).toHaveBeenCalledOnce()
+  expect(other.lost.mock.calls).toEqual([['media_error']])
   expect(trouble.mock.lastCall).toEqual(['converted_film', { reason: 'error' }])
 })
 
@@ -284,7 +294,25 @@ test('a piece that is cut counts as trouble only when it brought nothing', async
   vi.stubGlobal('fetch', async () => answers.shift() ?? piece(1))
   await started(['en'])
   await passes(5000)
-  expect(trouble.mock.calls).toEqual([['piece', { reason: 'type_error' }]])
+  expect(trouble.mock.calls).toEqual([['first_byte', { reason: 'type_error' }]])
+})
+
+test.each([
+  ['the connection drops', () => Promise.reject(new TypeError('network'))],
+  [
+    'nothing comes in time',
+    (signal: AbortSignal) =>
+      new Promise<never>((_done, fails) => {
+        signal.addEventListener('abort', () => fails(signal.reason as Error))
+      }),
+  ],
+])('a film that ends because %s is not a broken one', async (_, gone) => {
+  vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) =>
+    gone(signal!),
+  )
+  const { lost } = await started(['en'])
+  await passes(60_000)
+  expect(lost.mock.calls).toEqual([['media_stalled']])
 })
 
 test('a converter that says nothing is told apart from one that refuses (#4173)', async () => {
@@ -297,5 +325,281 @@ test('a converter that says nothing is told apart from one that refuses (#4173)'
   )
   await started(['en'])
   await passes(20_000)
-  expect(trouble.mock.calls[0]).toEqual(['piece', { reason: 'no_answer' }])
+  expect(trouble.mock.calls[0]).toEqual(['first_byte', { reason: 'no_answer' }])
+})
+
+test('a truncated fragment is not requested again on rollback to the same second', async () => {
+  const { film, voices } = await started(['en'])
+  const fetchPiece = fetch
+  const truncated = vi.fn<() => Promise<Response>>(
+    async () => new Response(new Blob([box('moov'), box('moof')])),
+  )
+  vi.stubGlobal('fetch', (url: string) =>
+    url.includes('ger1') ? truncated() : fetchPiece(url),
+  )
+  voices.hear(1)
+  await passes(8000)
+  expect(trouble).toHaveBeenCalledWith('fragment', { reason: 'empty' })
+  const count = truncated.mock.calls.length
+  const applied = vi.fn<(ok: boolean) => void>()
+  voices.hear(1, applied)
+  await passes(8000)
+  expect(applied).toHaveBeenCalledWith(false)
+  expect(truncated).toHaveBeenCalledTimes(count)
+  await plays(2)
+  voices.hear(1)
+  await passes(100)
+  expect(truncated.mock.calls.length).toBeGreaterThan(count)
+  film.stop()
+})
+
+test('a decoder error belongs to the visible second, not the next piece already buffering', async () => {
+  const { film, lost } = await started(['en'], 40)
+  Object.defineProperty(video, 'error', {
+    value: { code: 3, message: about.url },
+  })
+  video.dispatchEvent(new Event('error'))
+  film.stop()
+  expect(trouble).toHaveBeenCalledExactlyOnceWith('playback', {
+    reason: 'media_decoding',
+  })
+  const count = pieces.length
+  film.start(video, 40000, lost)
+  await passes(1000)
+  expect(pieces).toHaveLength(count)
+  expect(lost).toHaveBeenCalledOnce()
+  film.stop()
+})
+
+test('an invalid box reports only the fragment stage and cannot replay on the same receiver', async () => {
+  const invalid = vi.fn<() => Promise<Response>>(
+    async () => new Response(new Uint8Array(8)),
+  )
+  vi.stubGlobal('fetch', invalid)
+  const { film, lost } = await started(['en'])
+  expect(trouble).toHaveBeenCalledWith('fragment', { reason: 'media_error' })
+  film.stop()
+  film.start(video, 0, lost)
+  await passes(100)
+  expect(invalid).toHaveBeenCalledOnce()
+  expect(lost).toHaveBeenCalledTimes(2)
+  film.stop()
+})
+
+test('the last empty retry starts earlier, keeping the requested voice and fractional resume point', async () => {
+  const send = fetch
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    const address = new URL(url)
+    requests.push(address.pathname + address.search)
+    return url.endsWith('?t=2') ? new Response(null) : send(url)
+  })
+  const { lost, film } = await started(['de'], 2.75)
+  await passes(6000)
+  expect(requests.slice(0, 4)).toEqual([
+    '/ger1/full.mp4?t=2',
+    '/ger1/full.mp4?t=2',
+    '/ger1/full.mp4?t=2',
+    '/ger1/full.mp4?t=0',
+  ])
+  expect(video.currentTime).toBe(2.75)
+  await plays(2)
+  expect(video.currentTime).toBe(4.75)
+  expect(lost).not.toHaveBeenCalled()
+  film.stop()
+})
+
+test('a refused resume does not retry at the same or an earlier point', async () => {
+  gives = () => false
+  const { lost } = await started(['de'], 60)
+  await passes(8000)
+  expect(pieces).toEqual(['ger1 60'])
+  expect(lost).toHaveBeenCalledOnce()
+  expect(trouble).toHaveBeenCalledWith('first_byte', { status: 503 })
+})
+
+test('the earlier fragment alone cannot confirm a voice or extend a shortened receiver deadline', async () => {
+  const works = vi.fn<() => void>()
+  const lost = vi.fn<() => void>()
+  const film = convertedFilm(about, {
+    languages: ['de'],
+    trouble,
+    works,
+    patience: () => 8000,
+  })!
+  vi.stubGlobal('fetch', async (url: string, { signal }: RequestInit) => {
+    if (url.endsWith('?t=10')) return new Response(null)
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const bytes of [
+            box('moov'),
+            box('moof'),
+            box('mdat', weight - 8),
+            box('moof'),
+          ])
+            controller.enqueue(bytes)
+          signal!.addEventListener('abort', () =>
+            controller.error(new TypeError('closed')),
+          )
+        },
+      }),
+    )
+  })
+  film.start(video, 10_500, lost)
+  video.currentTime = 10.5
+  await passes(7000)
+  expect(from).toBe(7)
+  expect(works).not.toHaveBeenCalled()
+  expect(lost).not.toHaveBeenCalled()
+  await passes(1000)
+  expect(lost).toHaveBeenCalledOnce()
+  film.stop()
+})
+
+test('a receiver cannot treat a restricted last piece as the end and reopen it', async () => {
+  let requests = 0
+  vi.stubGlobal('fetch', async () =>
+    ++requests === 1 ? piece(366) : new Response(null, { status: 451 }),
+  )
+  const { film, lost } = await started(['de'], 366)
+  expect(trouble).toHaveBeenCalledWith('first_byte', { status: 451 })
+  expect(lost).toHaveBeenCalledOnce()
+  film.stop()
+  film.start(video, 0, lost)
+  await passes(1000)
+  expect(requests).toBe(2)
+  film.stop()
+})
+
+/** This DOM opens any address at once. */
+const opensNothing = () =>
+  Object.defineProperty(video, 'src', {
+    set(url: string) {
+      video.setAttribute('src', url)
+    },
+  })
+
+// One <video> holds the film and the file that opens (#4839).
+test('a file that does not decode leaves nothing against the converted film it replaced, which comes back at its place', async () => {
+  opensNothing()
+  const player = new VideoPlayer(video, document.createElement('p'))
+  Object.defineProperty(video, 'videoWidth', { value: 1920 })
+  const film = convertedFilm(about, { languages: ['de'], trouble })!
+  async function opens() {
+    from = until = readyState = 0
+    const opened = player.open('film', 40_500, film)
+    await passes(0)
+    video.dispatchEvent(new Event('loadedmetadata'))
+    await passes(1000)
+    video.dispatchEvent(new Event('canplay'))
+    return opened
+  }
+  expect(await opens()).toBeUndefined()
+  const picked = player.open('https://debrid.example/other', 40_500)
+  Object.defineProperty(video, 'error', {
+    configurable: true,
+    value: { code: 3 },
+  })
+  video.dispatchEvent(new Event('error'))
+  expect(await picked).toBe('media_decoding')
+  Object.defineProperty(video, 'error', { value: null })
+  pieces = []
+  expect(await opens()).toBeUndefined()
+  expect(pieces[0]).toBe('ger1 40')
+  expect(video.currentTime).toBe(40.5)
+  expect(film.voices.language()).toBe('de')
+  expect(trouble).not.toHaveBeenCalled()
+  player.close()
+})
+
+test('a converted film says that the connection dropped, also when it is asked again at that place', async () => {
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('network')
+  })
+  const { film, lost } = await started(['en'], 40)
+  await passes(20_000)
+  film.stop()
+  film.start(video, 40_000, lost)
+  await passes(100)
+  expect(lost.mock.calls).toEqual([['media_stalled'], ['media_stalled']])
+  film.stop()
+})
+
+test('a converter that answers a refusal after a cut piece is no dropped connection', async () => {
+  const answers = [
+    () => Promise.reject(new TypeError('network')),
+    async () => new Response(null, { status: 503 }),
+  ]
+  vi.stubGlobal('fetch', async () => answers.shift()!())
+  const { lost } = await started(['en'], 40)
+  await passes(5000)
+  expect(lost.mock.calls).toEqual([['media_error']])
+})
+
+// A picked quality converts as many files as it takes (#4669).
+test('each conversion of a picked quality is stopped before the next one begins', async () => {
+  let now = 0
+  let largest = 0
+  const answered: string[] = []
+  vi.stubGlobal('fetch', async (url: string, { signal }: RequestInit) => {
+    answered.push(new URL(url).hostname)
+    largest = Math.max(largest, ++now)
+    return new Promise<Response>((_, fail) =>
+      signal!.addEventListener('abort', () => {
+        now -= 1
+        fail(new DOMException('', 'AbortError'))
+      }),
+    )
+  })
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') {
+        const { download } = body as { download: string }
+        const url = `https://${download}.example/{audio}/{quality}.{format}`
+        return { status: 200, body: { ...about, url } }
+      }
+      if (action !== 'resolver') return { status: 204, body: null }
+      const { failedFiles } = body as { failedFiles: string[] }
+      const fileId = ids.find((id) => !failedFiles.includes(id))
+      if (!fileId) return { status: 404, body: { error: 'no_source' } }
+      const detail = { next: 1, fileId, resolution: 720, codec: 'HEVC' }
+      return {
+        status: 200,
+        body: {
+          url: fileId,
+          fileId,
+          next: 1,
+          download: fileId,
+          sourceDetails: [detail],
+        },
+      }
+    },
+    {
+      audio: 'de',
+      fallback: 'en',
+      capabilities: CAST_CAPABILITIES,
+      held: { quality: 720, failed: [], search: new QualitySearch() },
+    },
+    async () => convertedFilm,
+    castPlays,
+  )
+  opensNothing()
+  const player = new VideoPlayer(video, document.createElement('p'))
+  const waits: number[] = []
+  for (;;) {
+    const file = await sources.next()
+    if ('error' in file) break
+    const began = Date.now()
+    const opened = player.open(file.url, 0, file.film)
+    await passes(20_000)
+    expect(await opened).toBe('media_stalled')
+    waits.push(now)
+    expect(Date.now() - began).toBe(20_000)
+  }
+  expect([...new Set(answered)]).toEqual(ids.map((id) => id + '.example'))
+  expect(largest).toBe(1)
+  expect(waits).toEqual(ids.map(() => 0))
+  player.close()
 })
