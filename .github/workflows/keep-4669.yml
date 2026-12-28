@@ -1,4 +1,4 @@
-name: The changeover of the fixture servers
+name: The isolated third fixture server
 'on':
   push:
     branches: [captures/4669-keep]
@@ -17,22 +17,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - id: runs
-        shell: bash
-        # keep/RUNS: the old one, the new one: the run and the prefix of its artifacts.
-        run: |
-          { read -r old po; read -r new pn; } < keep/RUNS
-          printf 'old=%s\nnew=%s\npo=%s\npn=%s\n' "$old" "$new" "$po" "$pn" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ steps.runs.outputs.po }}fixture-server-windows-x64
-          run-id: ${{ steps.runs.outputs.old }}
+          name: candidate-2811faad1-fixture-server-windows-x64
+          run-id: 52342432260
           github-token: ${{ github.token }}
           path: got/old
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ steps.runs.outputs.pn }}fixture-server-windows-x64
-          run-id: ${{ steps.runs.outputs.new }}
+          name: candidate-88f991959-fixture-server-windows-x64
+          run-id: 52368852049
           github-token: ${{ github.token }}
           path: got/new
       - uses: actions/download-artifact@v4
@@ -45,49 +39,58 @@ jobs:
         shell: bash
         env:
           SHELL_NAME: ${{ matrix.shell }}
+          PYTHONUTF8: '1'
         run: |
-          python keep/blocks.py keep/swap.md blocks
+          echo "c12dae0a3698fea8f74ea550fd2285ec412737ac3c16c6f8206fd6e90923d182  got/new/finder-fixture-server-windows-x64.zip" | sha256sum -c
           for n in old new other; do 7z x -bso0 -y "got/$n/finder-fixture-server-windows-x64.zip" "-oC:\\Finder $n"; done
           python - <<'PY'
           import re
-          f = open('blocks/keep-data.mjs', encoding='utf8').read()
-          # As a browser and an editor of Windows may save it.
-          open('C:/Finder new/frontend/keep-data.mjs', 'w', encoding='utf8', newline='\r\n').write(f)
-          b = [open(f'blocks/{i}.ps1', encoding='utf8').read() for i in range(6)]
-          b[0] = re.sub(r"\$novo   = .*", r"$novo   = 'C:\\Finder new'", re.sub(r'\$velho = .*', '$velho = $a.Id; $outro = $b.Id', b[0]))
-          ask = lambda phase, ports, name: f'& "C:\\Finder new\\node\\node.exe" keep/client.mjs {phase} {ports} {name}'
-          start = lambda folder: f'''Start-Process -FilePath "C:\\Finder {folder}\\node\\node.exe" -WorkingDirectory "C:\\Finder {folder}\\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "C:\\Finder {folder}\\fixture.log" -RedirectStandardError "C:\\Finder {folder}\\fixture-errors.log"'''
+          b = re.findall(r'```powershell\n(.*?)```', open('third/text.md', encoding='utf8').read(), re.S)
+          assert len(b) == 8, len(b)
+          b[0], n = re.subn(r"\$novo = '.*?'", r"$novo = 'C:\\Finder new'", b[0]); assert n == 1
+          node = '& "C:\\Finder other\\node\\node.exe" third/client.mjs '
+          ask = lambda phase, ports, name, pid='': f'{node}{phase} {ports} {name} {pid}'
+          start = lambda folder, log='fixture': f'''Start-Process -FilePath "C:\\Finder {folder}\\node\\node.exe" -WorkingDirectory "C:\\Finder {folder}\\frontend" -ArgumentList '--import','./e2e/device-cases.ts','.output/server/index.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput "C:\\Finder {folder}\\{log}.log" -RedirectStandardError "C:\\Finder {folder}\\{log}-errors.log"'''
           wait = lambda port: f'foreach ($i in 1..120) {{ if ((curl.exe -s http://127.0.0.1:{port}/saude) -eq "ok") {{ break }}; Start-Sleep 1 }}'
-          out = [
+          ports = lambda p: f"$env:FINDER_FIXTURE_PORT = '{p}2'; $env:FINDER_FIXTURE_GOOGLE_PORT = '{p}1'"
+          clear = 'Remove-Item env:FINDER_FIXTURE_PORT, env:FINDER_FIXTURE_GOOGLE_PORT'
+          first, second, third = '5182 5181', '15182 15181', '25182 25181'
+          both = [ask('same', first, 'first', '$a.Id'), ask('same', second, 'second', '$b.Id')]
+          is_ = lambda what, test: f'if ({test}) {{ "OK   {what}" }} else {{ "BAD  {what}" }}'
+          open('all.ps1', 'w', encoding='utf-8-sig').write('\n'.join([
             '[Console]::OutputEncoding = [Text.Encoding]::UTF8; "PowerShell $($PSVersionTable.PSVersion)"',
-            '$a = ' + start('old'), wait(5182),
-            "$env:FINDER_FIXTURE_PORT = '15182'; $env:FINDER_FIXTURE_GOOGLE_PORT = '15181'",
-            '$b = ' + start('other'), wait(15182),
-            ask('old', '5182 5181', 'state'), ask('old', '15182 15181', 'second') + ' | Out-Null',
-            '"##### 0 and 1"', b[0], b[1], '"##### 2"', b[2],
-            '"##### 3, while the app writes"',
-            '$w = Start-Process "C:\\Finder new\\node\\node.exe" -ArgumentList "keep/client.mjs","writes","5182","5181","state" -NoNewWindow -PassThru; Start-Sleep 1',
-            b[3 - 0], '$w.WaitForExit()',
-          ]
-          open('all.ps1', 'w', encoding='utf-8-sig').write('\n'.join(out + [
-            '"##### 4"', open('blocks/4.ps1', encoding='utf8').read(),
-            '"##### 5"', open('blocks/5.ps1', encoding='utf8').read(),
-            '"##### the app on the new one"', ask('new', '5182 5181', 'state'),
-            '"##### 7, the log"', open('blocks/6.ps1', encoding='utf8').read(),
-            '"##### the other one, untouched"', ask('new', '15182 15181', 'second') + '',
-            '(Get-ChildItem $env:TEMP -Directory -Filter "e2e-run-*").Name',
-            '"##### back"', open('blocks/7.ps1', encoding='utf8').read(),
-            '"##### the app on the old one again"', ask('new', '5182 5181', 'state'),
-            'Get-Process -Id $b.Id | Format-Table Id, ProcessName',
-            'Stop-Process -Id $servidor.Id, $b.Id -ErrorAction SilentlyContinue; Get-Process -Id $a.Id -ErrorAction SilentlyContinue | Stop-Process',
+            '$a = ' + start('old'), wait(5182), ports('1518'), '$b = ' + start('other'), wait(15182), clear,
+            '"##### the two older ones, each with a device and a place"',
+            ask('signin', first, 'first'), ask('signin', second, 'second'),
+            ask('keep', first, 'first', '$a.Id'), ask('keep', second, 'second', '$b.Id'),
+            '"##### 1, the third one starts"', b[0], b[1], *both,
+            is_('the TEMP of this window is back', '$env:TEMP -ne "$novo\\dados" -and $env:TMP -ne "$novo\\dados"'),
+            is_('its data is in its own folder', '@(Get-ChildItem "$novo\\dados" -Directory -Filter "e2e-run-$($servidor.Id)-*").Count -eq 1'),
+            '"##### 2"', ask('stranger', third, 'first'), ask('signin', third, 'redmi'),
+            '"##### 3"', 'limpo', ask('a4', third, 'redmi'),
+            '"##### 4"', b[4], ask('again', third, 'redmi'), b[5], ask('ready', third, 'redmi'), *both,
+            '"##### 6, the third one stops"', b[7], *both,
+            is_('its data is gone', '-not (Test-Path "$novo\\dados")'),
+            '"##### the sweep at a start, with every folder in one TEMP"',
+            '$dead = Start-Process cmd.exe -ArgumentList "/c","exit" -WindowStyle Hidden -PassThru; $dead.WaitForExit(); $deadId = $dead.Id; $dead.Dispose(); [GC]::Collect(); Start-Sleep 2',
+            'New-Item -ItemType Directory "$env:TEMP\\e2e-run-$deadId-gone\\live", "$env:TEMP\\e2e-run-$PID-reused\\live" | Out-Null',
+            ports('2518'), '$c = ' + start('new', 'sweep'), wait(25182), clear,
+            is_('the folder of a dead process is gone', '-not (Test-Path "$env:TEMP\\e2e-run-$deadId-gone")'),
+            is_('a folder whose number another program has now stays', 'Test-Path "$env:TEMP\\e2e-run-$PID-reused"'),
+            *both,
+            'Stop-Process -Id $c.Id; Wait-Process -Id $c.Id -ErrorAction SilentlyContinue', *both,
+            '"##### end"', '$a.Id, $b.Id | ForEach-Object { Stop-Process -Id $_ -ErrorAction SilentlyContinue }',
           ]))
           PY
           "$SHELL_NAME" -NoProfile -ExecutionPolicy Bypass -File all.ps1 2>&1 | tee out.txt
-          ! grep -a 'PARE' out.txt
-          [ "$(grep -ac 'A cópia está inteira' out.txt)" = 2 ]
-          grep -aq 'play asked: tt9000201, remembered height 480' out.txt
-          grep -a 'play, height 480 202' out.txt
-          grep -a 'play, height 480 and its file 202' out.txt
-          # Nothing private in what the person may paste back.
-          for f in 'C:/Finder old/fixture.log' 'C:/Finder other/fixture.log' 'C:/Finder new/troca.log'; do P=$(sed -n 's/.*enter the app as .*, password //p' "$f" | tr -d '\r'); [ -n "$P" ]; ! grep -aqF "$P" out.txt; done
-          ! grep -aiE 'token|@[a-z]+\.|runneradmin' out.txt
+          echo '##### judged'
+          if grep -aE '^BAD|PARE|FullyQualifiedErrorId|Exception|responde: False' out.txt; then exit 1; fi
+          grep -aq '##### end' out.txt
+          echo "$(grep -ac '^OK' out.txt) checks"; test "$(grep -ac '^OK' out.txt)" = 47
+          grep -aq 'play asked: tt9000201, remembered height 480, device phone' out.txt
+          for f in 'C:/Finder old/fixture.log' 'C:/Finder other/fixture.log' 'C:/Finder new/fixture.log' 'C:/Finder new/sweep.log'; do
+            P=$(sed -n 's/.*enter the app as .*password //p' "$f" | tr -d '\r '); test -n "$P"
+            if grep -aqF -- "$P" out.txt; then echo 'a password was printed'; exit 1; fi
+          done
+          if grep -aiE 'token|bearer|runneradmin' out.txt; then echo 'something private was printed'; exit 1; fi
+          echo PASSED
