@@ -7,7 +7,7 @@ import type { Filters } from './discovery'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PageSeen } from './page-seen'
-import { PlayLabel, TvPlay } from './play-action'
+import { PhonePlay, TvPlay } from './play-action'
 import { PlayRow } from './play-row'
 import { PREVIEW } from './preview-words'
 import { phoneDestination } from './send-to-phone'
@@ -223,9 +223,17 @@ function Filme({
                       <PlayRow
                         tv={tvOpen && <TvAction play={press} />}
                         play={
-                          <Choice primary preferred onPress={press}>
-                            <PlayLabel>Assistir</PlayLabel>
-                          </Choice>
+                          <PhonePlay
+                            preferred
+                            action={{
+                              label: stopped
+                                ? 'Continuar de 42:10'
+                                : 'Assistir',
+                              stopped,
+                            }}
+                            play={press}
+                            restart={startOver}
+                          />
                         }
                       />
                     }
@@ -350,6 +358,21 @@ export const Phone = {
   ...phone,
   render: () => <Filme television={false} />,
   play: firstScreen,
+}
+
+let startedOver = 0
+
+export const PhoneResume = {
+  ...phone,
+  render: () => (
+    <Filme television={false} stopped startOver={() => startedOver++} />
+  ),
+  play: async (play: Play) => {
+    startedOver = 0
+    await play.canvas.findByText('Continuar de 42:10')
+    await play.userEvent.click(button('Começar do início'))
+    if (startedOver !== 1) throw new Error('It did not start over')
+  },
 }
 
 export const PhoneResenhas = {
@@ -1255,8 +1278,6 @@ export const TVLargeText = {
     })
   },
 }
-
-let startedOver = 0
 
 /** Stopped in the middle (#3965): the remote starts on Continuar, and Começar
  * do início is the line right under it. */

@@ -124,7 +124,11 @@ export function ViewerRating({
   )
 }
 
-type EpisodeSelection = { id: string; household?: string }
+export type EpisodeSelection = {
+  id: string
+  household?: string
+  restart?: number
+}
 
 export function EpisodePicker<
   S extends {
@@ -148,6 +152,7 @@ export function EpisodePicker<
     select: () => void,
     advance: (id: string, household: string) => void,
     household?: string,
+    restart?: number,
   ) => ReactNode
 }) {
   const local = useState<EpisodeSelection>()
@@ -163,6 +168,7 @@ export function EpisodePicker<
           () => select({ id: item.episode }),
           (id, household) => select({ id, household }),
           selected?.id === item.episode ? selected.household : undefined,
+          selected?.id === item.episode ? selected.restart : undefined,
         ),
       ),
       shown,

@@ -9,7 +9,7 @@ import type { PhoneTranslator } from './phone-translator'
 import type { Season, ShelfData } from './client'
 import type { ShowProgress } from './personal'
 import { SeasonSelector } from './phone-episodes'
-import { PlayLabel, TvPlay } from './play-action'
+import { PhonePlay, TvPlay } from './play-action'
 import { phoneDestination } from './send-to-phone'
 import type { Film } from './screens'
 import {
@@ -338,9 +338,7 @@ function Episodes({
     ) : (
       <View className="flex-row flex-wrap items-center gap-2">
         {primary && (
-          <Choice primary preferred onPress={press}>
-            <PlayLabel>{primary.label}</PlayLabel>
-          </Choice>
+          <PhonePlay action={primary} preferred play={press} restart={press} />
         )}
         {tvOpen && <TvAction play={press} />}
         <Choice onPress={choose}>
@@ -504,6 +502,7 @@ type Page = Play & {
  * fewer in the season, nothing offers its ranges (#3475). */
 const episodes = async ({ canvas }: Page) => {
   await canvas.findByText('Continuar T2:E4')
+  await canvas.findByText('Começar do início')
   if (document.querySelector('[aria-label^="Escolher faixa"]'))
     throw new Error('A short season has ranges')
 }
