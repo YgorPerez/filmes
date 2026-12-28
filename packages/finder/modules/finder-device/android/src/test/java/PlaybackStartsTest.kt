@@ -212,7 +212,7 @@ class PlaybackStartsTest {
         run(12, picture = false, sound = false)
         val outcome = outcome()
         assertEquals(StartVerdict.MISSED, outcome.verdict)
-        assertEquals(StartReason.STOPPED, outcome.reason)
+        assertEquals(StartReason.STALLED, outcome.reason)
     }
 
     @Test fun aSingleFrameIsNoFilm() {
@@ -261,17 +261,37 @@ class PlaybackStartsTest {
         wait(1)
         screen.finish()
         assertTrue(outcome().cancelled)
-        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
     }
 
-    @Test fun aPauseOrASeekWhileItIsWatchedIsHers() {
+    @Test fun aPauseWhileItIsWatchedIsHers() {
         screen
         begins()
         run(3)
         analytics { onPlayWhenReadyChanged(time, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
         wait(12)
         assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
-        assertEquals(StartReason.INTERRUPTED, outcome().reason)
+        assertEquals(StartReason.PAUSED, outcome().reason)
+    }
+
+    @Test fun aSeekWhileItIsWatchedIsHers() {
+        screen
+        begins()
+        run(3)
+        screen.window.decorView.allViews.first { it.contentDescription == "Avançar 10 segundos" }.performClick()
+        run(12)
+        assertEquals(StartReason.SOUGHT, outcome().reason)
+    }
+
+    @Test fun aJumpOfThePlayerItselfIsNotHers() {
+        screen
+        begins()
+        run(3)
+        val place = Player.PositionInfo(null, 0, null, null, 0, Played.position, Played.position, -1, -1)
+        analytics { onPositionDiscontinuity(time, place, place, Player.DISCONTINUITY_REASON_SEEK) }
+        Played.position += 60_000
+        run(12)
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
     }
 
     @Test fun aFileThatDoesNotPlayGoesOnToTheNextInTheSameStart() {

@@ -62,7 +62,8 @@ internal class PlaybackStarts(
             events += event
             outcome = startOutcome(events)
             if (before.waiting && !outcome.waiting) opened(clock())
-            if (outcome.verdict != before.verdict || outcome.waiting != before.waiting) keep(report(), true)
+            // A download plays with no request of its own: the app's next opening sends it.
+            if (outcome.verdict != before.verdict || outcome.waiting != before.waiting) keep(report(), !own)
         }
 
         /** The file on its way got to the film, or gave way to another. */
