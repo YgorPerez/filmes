@@ -175,13 +175,16 @@ export function ServicesScreen({
   const { child, services: all } = shown.page
   const { shown: services, newer } = shownServices(all)
   const used = services.filter(({ way }) => way !== 'file')
-  const both = used.length === 0 || used.some(({ way }) => way === 'both')
+  const writes = used.find(({ way }) => way === 'write')
+  const lead = !writes
+    ? COPY.lead
+    : used.some(({ way }) => way === 'both')
+      ? COPY.leadBut(SERVICE_NAMES[writes.service])
+      : COPY.leadWrite
   return (
     <>
       {header}
-      <Text className="text-body-m text-fg-2">
-        {child ? COPY.child : both ? COPY.lead : COPY.leadWrite}
-      </Text>
+      <Text className="text-body-m text-fg-2">{child ? COPY.child : lead}</Text>
       {services.map((view) => (
         <Panel
           key={view.service}

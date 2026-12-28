@@ -408,8 +408,9 @@ export const PhoneAsks = {
       throw new Error('It answered for another title')
   },
 }
-/** The same, as it waits for her. */
+/** The same, as it waits for her, beside a service that is read too. */
 export const PhoneAsksFolded = onPhone([
+  SIMKL,
   {
     ...MAL,
     sends: {

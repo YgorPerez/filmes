@@ -500,6 +500,9 @@ export const SERVICES_WORDS = {
   /** With only services the Finder does not read. */
   leadWrite:
     'O que você marca no Finder vai para os serviços que você conectar.',
+  /** With one the Finder does not read among the others. */
+  leadBut: (name: string) =>
+    `O que você marca no Finder e nos outros serviços fica igual dos dois lados, menos no ${name}, que só recebe.`,
   login: 'Entre com a sua conta Google para conectar os seus serviços.',
   google: 'Entrar com Google',
   child:
@@ -508,10 +511,10 @@ export const SERVICES_WORDS = {
   offer: (service: ServiceId) =>
     service === 'trakt'
       ? 'Filmes e séries: histórico, notas, lista para ver e séries largadas.'
-      : service === 'anilist' || service === 'kitsu'
-        ? 'Só animes: episódios vistos, notas, estados e lista para ver.'
-        : service === 'myanimelist'
-          ? 'Animes: o Finder envia o que você viu, as notas e os estados.'
+      : service === 'myanimelist'
+        ? 'Animes: o Finder envia o que você viu, as notas e os estados.'
+        : service === 'anilist' || service === 'kitsu'
+          ? 'Só animes: episódios vistos, notas, estados e lista para ver.'
           : 'Filmes, séries e animes: histórico, notas, estados e lista para ver.',
   connected: 'Conectado',
   onlyFile: 'Só por arquivo',
