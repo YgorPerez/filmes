@@ -79,7 +79,8 @@ class DownloadWaitTest {
             "subtitleStyle":"white"}}""")).get()
     }
     /** The film is 17 s in, with its picture on the screen. */
-    private fun watching(tv: Boolean = false, start: File = playing, plays: Boolean = false) = open(tv).apply {
+    private fun watching(tv: Boolean = false, start: File = playing, plays: Boolean = false,
+                         film: String = "tt9050701") = open(tv, film).apply {
         answers(source(start))
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
@@ -338,11 +339,12 @@ class DownloadWaitTest {
 
     @Test fun aQualityShePicksWaitsForThatFileToo() {
         knownToLack(download)
-        val viewing = watching()
-        val before = viewing.asked.size
+        // A title of its own: nobody knows its files yet, and the first request leaves none out.
+        val viewing = watching(film = "tt9050704")
         viewing.quality("1080p")
         viewing.looks(3) { preparing(download) }
         assertEquals(preparingNote(WaitsOver.PAUSED), viewing.notice())
-        assertFalse(viewing.asked.drop(before).any { download.id in it.failed() })
+        // Of the pick, only the download that comes after the film.
+        assertEquals(listOf(emptyList<String>()) + List(4) { listOf(other.id) }, viewing.asked.map { it.failed() })
     }
 }

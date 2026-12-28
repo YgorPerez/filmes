@@ -1618,6 +1618,18 @@ class PickOverTheFilmTest {
         return report.optString("ending")
     }
 
+    /** [file], in a list with none left that goes before the film: the pick ends at once. */
+    private fun Searching.findsOnly(file: File) {
+        val before = asked.size
+        val left = listOf(playing, lower).map { it.n }
+        answers(source(file).apply {
+            val details = getJSONArray("sourceDetails")
+            put("sources", JSONArray(left))
+            put("sourceDetails", JSONArray(List(details.length(), details::getJSONObject).filter { it.getInt("next") in left }))
+        })
+        assertEquals("nothing else is asked", before, asked.size)
+    }
+
     /** One that goes before the film is left: the pick asks for it, without [file] (#4669), and nothing comes. */
     private fun Searching.goesPast(file: File) {
         val before = asked.size
@@ -1628,12 +1640,28 @@ class PickOverTheFilmTest {
         answers(nothing)
     }
 
-    @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() = assertEquals("same_file", ending {
-        quality("1080p")
-        goesPast(playing)
-    })
+    @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() {
+        for (tv in listOf(false, true)) assertEquals("same_file", ending(tv) {
+            quality("1080p")
+            findsOnly(playing)
+        })
+    }
 
     @Test fun aQualityThatOnlyFindsAWorseFileSaysSo() {
+        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
+            quality("1080p")
+            findsOnly(lower)
+        })
+    }
+
+    @Test fun aQualityThatPassedTheFileInPlayByAndFoundNothingElseSaysItWasTheSame() {
+        for (tv in listOf(false, true)) assertEquals("same_file", ending(tv) {
+            quality("1080p")
+            goesPast(playing)
+        })
+    }
+
+    @Test fun aQualityThatPassedAWorseFileByAndFoundNothingElseSaysSo() {
         for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
             quality("1080p")
             goesPast(lower)
