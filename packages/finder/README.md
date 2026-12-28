@@ -39,6 +39,8 @@ Instale o mesmo `packages/finder/android/app/build/outputs/apk/debug/Finder-debu
 5. Recarregue a página do filme no navegador autenticado. Clique em “Continuar de …” e confira o tempo. Celular e TV salvam a posição ao pausar, mudar de posição em pausa, sair e trocar de título. Confira Continuar assistindo com o mesmo perfil em outro aparelho. Ao concluir, o filme sai da lista. Um envio antigo não pode sobrescrever o progresso mais recente. O envio após reconexão faz parte do #1865.
 6. Para testar com o Chrome como receptor, rode na raiz `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Rode à parte `pnpm --filter @filmes/finder apk` para gerar o APK ARM de depuração e executar os testes do Robolectric.
 
+Num teste de reprodução com o APK de lançamento, rode antes `adb shell settings put global finder_controlled_starts 1` no aparelho: os inícios dele deixam de contar entre os 100 (#4327). No fim, `adb shell settings delete global finder_controlled_starts`. A depuração nunca conta.
+
 Você › Ler QR lê com a câmera dentro do app, com o CameraX e o ZXing, sem o Google Play Services (#3038). O app pede a câmera só nesse toque. Para testar as recusas, `adb shell pm reset-permissions` volta à primeira pergunta; a segunda recusa seguida é a definitiva, e o aviso passa a abrir os ajustes do app. O emulador mostra um QR na câmera de trás pela cena virtual. A fixture lê só os QRs de `http://localhost:5182`. A câmera do celular abre o app só na versão assinada com a chave de lançamento, que o `assetlinks.json` do site confirma.
 
 ## Torrent sem debrid (#1937)
