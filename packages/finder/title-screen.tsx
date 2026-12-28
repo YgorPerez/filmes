@@ -365,7 +365,7 @@ function Title({
                 screen.film?.lookupCode,
                 screen.film?.newSeason,
                 ...attendees,
-                page?.you?.actions.some((a) => a.kind === 'includeFiller'),
+                page?.you?.skipsFiller,
               ].join(':')}
               show={film.id}
               title={film.title}

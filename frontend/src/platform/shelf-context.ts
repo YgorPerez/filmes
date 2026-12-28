@@ -111,7 +111,8 @@ export async function homeRows<Row extends ShelfRow, Film>(
   rows: readonly Row[],
   present: (film: Row['films'][number], card?: TitleCard) => Film[],
   attendees?: readonly string[],
-  timeZone?: string,
+  /** Null leaves Próximos episódios out. */
+  timeZone?: string | null,
 ) {
   const films = new Map<string, CardSource>()
   for (const row of rows)
@@ -120,7 +121,10 @@ export async function homeRows<Row extends ShelfRow, Film>(
       if (!first || (!first.predicted && film.predicted))
         films.set(film.id, film)
     }
-  const upcoming = await upcomingEpisodes(engine, person, timeZone, attendees)
+  const upcoming =
+    timeZone === null
+      ? []
+      : await upcomingEpisodes(engine, person, timeZone, attendees)
   for (const film of upcoming) if (!films.has(film.id)) films.set(film.id, film)
   const [context, cards] = await Promise.all([
     shelfContext(engine, person),

@@ -1627,7 +1627,9 @@ export function finderClient(request: Request) {
         throw new Error('Invalid episode response')
       // The resolver only receives season and number. Never guess between catalog IDs.
       const ordinals = new Map<string, Episode | null>()
-      for (const item of result.episodes) {
+      for (const listed of result.episodes) {
+        // The name a hidden one has here is for an older app.
+        const item = listed.hidden ? { ...listed, title: '' } : listed
         const key = item.season + '/' + item.number
         const previous = ordinals.get(key)
         if (previous === undefined) ordinals.set(key, item)

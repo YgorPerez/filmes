@@ -430,7 +430,10 @@ export type TitleYou = {
   readonly rating?: number
   /** Her facts on the title, in words: "Você já viu · 20 nov". */
   readonly facts?: readonly string[]
+  /** What an app from before #4225 knows; `titleActions` has all of them. */
   readonly actions: readonly TitleAction[]
+  /** Only on a show with fillers (#4201): whether they are passed. */
+  readonly skipsFiller?: boolean
   /** Only on a série (#4190): the one she said, or null. Its buttons are
    * `showStateChoices`. */
   readonly showState?: ShowState | null
@@ -803,6 +806,15 @@ const ACTIONS = {
   veto: 'Nunca mais',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
 } as const
+
+/** What she may do from the page, Pular fillers with it. */
+export const titleActions = ({
+  actions,
+  skipsFiller,
+}: Pick<TitleYou, 'actions' | 'skipsFiller'>): readonly TitleAction[] =>
+  skipsFiller === undefined
+    ? actions
+    : [{ kind: skipsFiller ? 'includeFiller' : 'skipFiller' }, ...actions]
 
 export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto' ? ACTIONS.unveto(action.text) : ACTIONS[action.kind]

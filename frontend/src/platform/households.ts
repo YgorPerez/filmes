@@ -126,7 +126,7 @@ import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
-import { episodeMarkers } from '../../server/introdb'
+import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
   decodePoints,
@@ -389,7 +389,7 @@ import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import { titleLine } from '@filmes/finder/title-card'
-import type { TitlePage } from '@filmes/finder/title-page'
+import { titleActions, type TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
@@ -3722,10 +3722,24 @@ async function episodeExtras(
   return { ...episodes, markers: aniSkip ? { ...markers, aniSkip } : markers }
 }
 
+type SourceMarkers = EpisodeMarkers & { aniSkip?: unknown }
+
+/** The sources' markers with the Impressão's under a name of its own, which a
+ * client asks last. The installed app (#4225) reads only the top level: with
+ * no marker of IntroDB's there, the Impressão's go there too. */
+function withFingerprint(
+  markers: SourceMarkers | undefined,
+  fingerprint: EpisodeMarkers | undefined,
+) {
+  if (!markers) return fingerprint
+  const introDb = markers.recap ?? markers.intro ?? markers.credits
+  return { ...(!introDb && fingerprint), ...markers, fingerprint }
+}
+
 /** Without IntroDB's markers, an episode's source names its file
  * (`audioFile`), for the device to upload the Impressão do áudio of it
  * (#1947), and brings the markers the season's fingerprints show. */
-function audioExtras<T extends { markers?: unknown }>(
+function audioExtras<T extends { markers?: SourceMarkers | undefined }>(
   extras: T,
   request: PlaybackRequest,
   key: string | undefined,
@@ -3740,7 +3754,7 @@ function audioExtras<T extends { markers?: unknown }>(
   return {
     ...extras,
     audioFile: key,
-    markers: extras.markers ? { ...extras.markers, fingerprint } : fingerprint,
+    markers: withFingerprint(extras.markers, fingerprint),
   }
 }
 
@@ -4785,6 +4799,9 @@ async function pairedEpisodes(
     ...catalog.output,
     episodes: catalog.output.episodes.map((item) => ({
       ...item,
+      // An app from before #4225 names a download by this alone; the client
+      // takes it out again (`seasons`).
+      ...(item.hidden && { title: `Episódio ${item.number}` }),
       // The phone's downloads move from these ids to this one (#4137).
       ...(former?.has(item.episode) && { former: former.get(item.episode) }),
       playable:
@@ -4997,7 +5014,9 @@ const PLAY: Readonly<Record<string, Play>> = {
             tvShelves(token, person, episodeAvailability(), attendees),
           ),
           attendees,
-          typeof timeZone === 'string' ? timeZone : undefined,
+          // An app from before #4225 sends none, and shows no day on a card of
+          // Próximos episódios: it goes on without that row.
+          typeof timeZone === 'string' ? timeZone : null,
         )
       : invalid(),
   sessao: deviceFilmRequest,
@@ -5075,7 +5094,7 @@ function cardedRows<Row extends ShelfRow>(
   person: string,
   rows: readonly Row[],
   attendees?: readonly string[],
-  timeZone?: string,
+  timeZone?: string | null,
 ) {
   return homeRows(
     engine,
@@ -5096,7 +5115,7 @@ async function cardedShelves<Row extends ShelfRow>(
     unfinished: readonly { id: string }[]
   }>,
   attendees?: readonly string[],
-  timeZone?: string,
+  timeZone?: string | null,
 ) {
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
@@ -6803,7 +6822,7 @@ async function householdTitleAction(
     return page.you.showState === undefined
       ? null
       : { kind: 'showState' as const, state: SHOW_STATE_ACTIONS[action] }
-  return selectedTitleAction(page.you.actions, action)
+  return selectedTitleAction(titleActions(page.you), action)
 }
 
 /** Já vi without a Nota, Não vi and its Desfazer, from a card's sheet
