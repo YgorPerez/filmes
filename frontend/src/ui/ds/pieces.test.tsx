@@ -160,6 +160,61 @@ describe('pieces', () => {
       render(<FinderCardSkeleton />)
     })
 
+    it('keeps the sheet title while its logo loads and when it fails', () => {
+      const film = { title: 'A Ilha', facts: '2001', logo: '/island.png' }
+      render(<FilmHeader as="h2" film={film} />)
+      const heading = screen.getByRole('heading', {
+        level: 2,
+        name: film.title,
+      })
+      const image = heading.querySelector('img')!
+      expect(image?.hidden).toBe(true)
+      fireEvent.error(image)
+      expect(heading.textContent).toBe(film.title)
+      expect(image.hidden).toBe(true)
+    })
+
+    it('shows only readable art and keeps the Portuguese heading across titles', () => {
+      const pixels = new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 0])
+      const context = {
+        drawImage: () => {},
+        getImageData: () => ({ data: pixels }),
+      } as unknown as CanvasRenderingContext2D
+      const canvas = vi
+        .spyOn(HTMLCanvasElement.prototype, 'getContext')
+        .mockReturnValue(context)
+      try {
+        const header = (logo: string) => (
+          <FilmHeader film={{ title: 'A Ilha', facts: '2001', logo }} />
+        )
+        const view = render(header('/dark.png'))
+        const load = (width: number) => {
+          const image = screen.getByRole('heading').querySelector('img')!
+          Object.defineProperties(image, {
+            naturalWidth: { value: width },
+            naturalHeight: { value: 100 },
+          })
+          fireEvent.load(image)
+          return image
+        }
+        expect(load(300).hidden).toBe(true)
+        pixels.fill(255, 0, 3)
+        view.rerender(header('/tall.png'))
+        expect(load(90).hidden).toBe(true)
+        view.rerender(header('/wide.png'))
+        expect(load(300).hidden).toBe(false)
+        expect(
+          screen.getByRole('heading', { name: 'A Ilha' }).textContent,
+        ).toBe('A Ilha')
+        view.rerender(header('/next.png'))
+        expect(screen.getByRole('heading').querySelector('img')?.hidden).toBe(
+          true,
+        )
+      } finally {
+        canvas.mockRestore()
+      }
+    })
+
     it('heads a film page with both Notas and the original title', () => {
       render(
         <FilmHeader

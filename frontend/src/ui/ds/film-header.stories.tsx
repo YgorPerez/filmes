@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within, userEvent } from 'storybook/test'
+import { expect, within, userEvent, waitFor } from 'storybook/test'
 import backdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import poster from '../fixture-posters/tt9000101.svg?url'
 import { Button } from './button'
@@ -111,6 +111,29 @@ export const FilmHeaderBackdrop: FilmHeaderStory = {
       'href',
       'https://www.imdb.com/title/tt9000101/',
     )
+  },
+}
+
+/** A locally drawn title so the browser samples real pixels without TMDB. */
+export const FilmHeaderLogo: FilmHeaderStory = {
+  ...FilmHeaderBackdrop,
+  args: {
+    ...filmHeaderMeta.args,
+    film: {
+      ...WITH_BACKDROP,
+      logo:
+        'data:image/svg+xml,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="100"><text x="250" y="70" fill="white" font-family="serif" font-size="48" text-anchor="middle">O FAROL DE AREIA</text></svg>',
+        ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const heading = within(canvasElement).getByRole('heading', {
+      name: WITH_BACKDROP.title,
+    })
+    const image = heading.querySelector('img')!
+    await waitFor(() => expect(image).toBeVisible())
   },
 }
 
