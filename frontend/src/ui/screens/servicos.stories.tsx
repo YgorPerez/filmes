@@ -207,6 +207,14 @@ export const Undoing: Story = {
   args: { page: simkl({ undo: { ...UNDO, running: true } }) },
 }
 
+/** The undo ended, and left there what it could not tell from hers. */
+export const UndoneInPart: Story = {
+  args: {
+    page: simkl({ undo: { ...UNDO, changes: 0, stayed: 5 } }),
+    service: 'simkl',
+  },
+}
+
 /** Simkl took the access back: what came stays until she says. */
 export const Ended: Story = {
   args: {

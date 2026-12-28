@@ -64,6 +64,15 @@ export const Try = Schema.Struct({
   time: Schema.Finite,
 })
 export type Try = typeof Try.Type
+/** How the Finder knows a viewing of hers, where each one counts: by its
+ * number; as it went out, by its date; or, with no day, by the year the title
+ * came out and when it went. `service-plays.ts` says what it is for. */
+export const KnownPlay = Schema.Union([
+  Schema.Struct({ id: Schema.String }),
+  Schema.Struct({ at: Schema.String }),
+  Schema.Struct({ released: Schema.Int, time: Schema.Finite }),
+])
+export type KnownPlay = typeof KnownPlay.Type
 const Row = Schema.Struct({
   /** The diary viewing whose score was cleared by a service. */
   diaryTarget: Schema.optionalKey(Schema.String),
@@ -101,6 +110,14 @@ const Row = Schema.Struct({
   /** The accounts that did not take a watch out, for only having a count. */
   counted: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Literal(true)),
+  ),
+  /** The viewing each account has for this watch. */
+  plays: Schema.optionalKey(Schema.Record(Schema.String, KnownPlay)),
+  /** The other plays each account had of it while the watch was here, or may
+   * still get from us: found there once she took it out, they are no new
+   * watch. */
+  others: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Array(KnownPlay)),
   ),
   /** The value she undid on each account: it is not sent there again. */
   held: Schema.optionalKey(Schema.Record(Schema.String, Value)),
@@ -148,22 +165,22 @@ const prior = (pending: typeof Pending.Type) =>
 const dateBefore = (pending: typeof Pending.Type) =>
   pending !== null && typeof pending === 'object' ? pending.at : undefined
 
+/** When our last write went there, whether or not it was answered. */
+const lastSent = (row: Agreement, service: ServiceId) => {
+  const waits = row.awaiting?.[service]
+  return Math.max(
+    (typeof waits === 'object' && waits?.time) || 0,
+    ...(row.sent?.[service]?.tries ?? []).map(({ time }) => time),
+  )
+}
+
 /** Whether a read may still tell of the time before the last write of ours. */
 export const mayBeStale = (
   row: Agreement,
   service: ServiceId,
   staleMs: number | undefined,
   now: number,
-) => {
-  const waits = row.awaiting?.[service]
-  return (
-    staleMs !== undefined &&
-    typeof waits === 'object' &&
-    waits !== null &&
-    waits.time !== undefined &&
-    now < waits.time + staleMs
-  )
-}
+) => staleMs !== undefined && now < lastSent(row, service) + staleMs
 
 const placeOf = (title: ServiceTitle, ids: ServiceTitle['ids']) => ({
   ids: { ...ids, ...title.ids },
@@ -399,6 +416,8 @@ const datedAfter = (
   row: Agreement,
   service: ServiceId,
   { kind, field, value, at }: Observation,
+  /** Its lists may be from before our last write. */
+  lags: boolean,
 ) =>
   row.value === null &&
   value !== null &&
@@ -409,7 +428,7 @@ const datedAfter = (
   row.observed[service] === value &&
   // Episodes marked in one go get theirs once another one is watched.
   (kind === 'film' || row.dates?.[service] != null) &&
-  row.awaiting?.[service] === undefined &&
+  (lags || row.awaiting?.[service] === undefined) &&
   redated(row.dates?.[service], at) &&
   !isOurs(row, service, { value, at })
 
@@ -474,6 +493,7 @@ export function compare(
     staleMs,
     places,
     entryDates,
+    known,
   }: {
     covered?: ((row: Agreement) => boolean) | undefined
     still?: ((row: Agreement) => boolean) | undefined
@@ -482,6 +502,8 @@ export function compare(
     /** The states the service has a place for; absent, all of them. */
     places?: LiveService['states'] | undefined
     entryDates?: LiveService['entryDates'] | undefined
+    /** Whether the watch it has is only the one that she took out here. */
+    known?: ((row: Agreement) => boolean) | undefined
   } = {},
 ) {
   for (const [place, row] of ledger)
@@ -501,12 +523,11 @@ export function compare(
         at: null,
       })
   for (const [place, change] of snapshot) {
-    const known = ledger.get(place)
-    const day =
-      known && origin !== 'finder' && dayWritten(known, origin, change)
+    const row = ledger.get(place)
+    const day = row && origin !== 'finder' && dayWritten(row, origin, change)
     const saved = day
-      ? { ...known!, wrote: { ...known!.wrote, [origin]: day } }
-      : known
+      ? { ...row!, wrote: { ...row!.wrote, [origin]: day } }
+      : row
     const attempt = origin === 'finder' ? undefined : saved?.sent?.[origin]
     // Whatever a read says of the title settles the attempt.
     const old = saved && origin !== 'finder' ? settled(saved, origin) : saved
@@ -517,11 +538,26 @@ export function compare(
       old && origin !== 'finder' && change.at !== null
         ? { dates: { ...old.dates, [origin]: change.at } }
         : {}
+    // After a write of ours to one that may answer as before it, only a whole
+    // read once that time is over settles what is there: a list that did not
+    // come still has what the last one that did said.
+    const stale =
+      saved !== undefined &&
+      origin !== 'finder' &&
+      staleMs !== undefined &&
+      lastSent(saved, origin) > 0 &&
+      (mayBeStale(saved, origin, staleMs, now) || covered?.(saved) !== true)
+    const settles =
+      saved !== undefined &&
+      staleMs !== undefined &&
+      !stale &&
+      covered?.(saved) === true
     // With another date it is no stale image of what we replaced.
     const pending =
-      waits !== undefined &&
-      prior(waits) === change.value &&
-      redated(dateBefore(waits), change.at)
+      settles ||
+      (waits !== undefined &&
+        prior(waits) === change.value &&
+        redated(dateBefore(waits), change.at))
         ? undefined
         : waits
     if (
@@ -536,24 +572,40 @@ export function compare(
     // answers from a cache has not deleted what has just gone there.
     if (
       old &&
-      origin !== 'finder' &&
-      mayBeStale(old, origin, staleMs, now) &&
+      stale &&
       old.observed[origin] !== change.value &&
+      // What the last write was to put there is there, by it or by her.
       !(
-        change.at !== null &&
-        typeof waits === 'object' &&
-        Date.parse(change.at) > waits!.time!
-      )
+        attempt?.tries.at(-1)?.value === change.value &&
+        saved.value === change.value
+      ) &&
+      !(attempt && isOurs(saved, origin, change)) &&
+      !(change.at !== null && Date.parse(change.at) > lastSent(saved, origin))
     )
       continue
     // The date of a Nota there may be of anything else in its entry.
     const dates = change.field !== 'rated' || !entryDates
+    // It had not left there yet as she took it out, and is no new one.
+    const before =
+      old?.value === null && change.value === 'watched' && known?.(old) === true
+    if (old && before && old.observed[origin] !== 'watched') {
+      const { [origin]: _over, ...awaiting } = old.awaiting ?? {}
+      ledger.set(place, {
+        ...old,
+        awaiting,
+        ...observing(old, origin as ServiceId, change),
+      })
+      continue
+    }
     const awaiting = { ...old?.awaiting }
-    delete awaiting[origin]
+    // Until then the next list may be older than this one.
+    if (!stale || old?.observed[origin] !== change.value)
+      delete awaiting[origin]
     // The Finder took it out, she put it back there, and has now watched or
     // rated it again: the date says so.
     const anew =
       dates &&
+      !before &&
       origin !== 'finder' &&
       old?.held !== undefined &&
       origin in old.held &&
@@ -563,9 +615,10 @@ export function compare(
       redated(old.dates[origin], change.at)
     const given =
       dates &&
+      !before &&
       origin !== 'finder' &&
       saved !== undefined &&
-      datedAfter(saved, origin, change)
+      datedAfter(saved, origin, change, staleMs !== undefined)
     let again = anew || given
     if (saved && old && attempt) {
       const last = Math.max(...attempt.tries.map(({ time }) => time))
@@ -585,7 +638,8 @@ export function compare(
       if (same && !again) {
         // Without news of the title the attempt stays, and is sent again. A
         // read after its last chance to land would have told of it.
-        const over = covered?.(saved) || now >= last + LEASE_MS
+        const over =
+          !stale && (covered?.(saved) === true || now >= last + LEASE_MS)
         const observed = { ...old.observed, [origin]: change.value }
         ledger.set(
           place,
@@ -602,9 +656,19 @@ export function compare(
         origin !== 'finder' &&
         isOurs(saved, origin, change, entryDates)
       ) {
+        const { tries: _tries, ...of } = attempt
         ledger.set(place, {
           ...old,
-          awaiting,
+          awaiting: {
+            ...awaiting,
+            ...(stale && {
+              [origin]: {
+                before: old.observed[origin] ?? null,
+                time: last,
+                ...of,
+              },
+            }),
+          },
           ...observing(old, origin, change),
         })
         continue
@@ -629,7 +693,8 @@ export function compare(
         (old?.value === null &&
           pending !== undefined &&
           prior(pending) !== null &&
-          prior(pending) !== change.value))
+          prior(pending) !== change.value) ||
+        (settles && old?.value === null && old.observed[origin] === null))
     // An account that had no watch, or confirmed the removal, and now reports one
     // recorded a new edit, even when the viewing itself was years ago.
     const restored =
@@ -644,13 +709,17 @@ export function compare(
     // as new as the agreement it changed. For edits seen under the write
     // lock we also know they happened during this read.
     let instant = Number.isFinite(recorded) ? recorded : 0
-    if (restored) instant = Math.max(instant, now)
+    // What she does here comes after what was agreed, though the clock stepped
+    // back meanwhile.
+    const present = origin === 'finder' ? Math.max(now, old?.instant ?? 0) : now
+    if (restored) instant = Math.max(instant, present)
     else if (change.value === null || changedList)
       // An account is newer than what it said itself, though its clock be ahead.
-      instant = Math.max(now, old?.origin === origin ? old.instant : 0)
+      instant =
+        old?.origin === origin ? Math.max(present, old.instant) : present
     else if (origin === 'finder' && (old || duringRead)) {
       if (!Number.isFinite(recorded) || change.field === 'watched')
-        instant = now
+        instant = present
       else if (change.at?.length === 10) {
         // An invalidated account observation cannot date a Finder edit.
         // Its replacement competes on its own timestamp below.
@@ -689,6 +758,8 @@ export function compare(
             awaiting,
             ...(old?.sent && { sent: old.sent }),
             ...(old?.wrote && { wrote: old.wrote }),
+            ...(old?.plays && { plays: old.plays }),
+            ...(old?.others && { others: old.others }),
             // What she undid is held only until its value changes.
             ...(old?.held && old.value === change.value && { held: old.held }),
             // Simkl may choose another one than we took it for.
@@ -733,6 +804,8 @@ export const forgetAgreement = Effect.fnUntraced(function* (
     delete awaiting[id]
     const { sent } = settled(row, id)
     const { [id]: _date, ...dates } = row.dates ?? {}
+    const { [id]: _play, ...plays } = row.plays ?? {}
+    const { [id]: _others, ...others } = row.others ?? {}
     const { [id]: _undone, ...held } = row.held ?? {}
     const { [id]: _day, ...wrote } = row.wrote ?? {}
     const origin =
@@ -750,6 +823,8 @@ export const forgetAgreement = Effect.fnUntraced(function* (
         ...(sent && { sent }),
         observed,
         dates,
+        ...(row.plays && { plays }),
+        ...(row.others && { others }),
         ...(row.held && { held }),
         ...(row.wrote && { wrote }),
         ...(id === 'myanimelist' && { pending: false }),

@@ -172,6 +172,17 @@ test('before she disconnects, she reads that the undo ends then', async () => {
   expect(text()).not.toContain('não dá mais para desfazer')
 })
 
+test('an undo says what it left there, also once it ended by itself', async () => {
+  const undo = { until: 1, changes: 0, checks: true, running: false, stayed: 5 }
+  await show([{ ...VIEW, undo }])
+  expect(document.body.textContent).toContain('5 mudanças continuam no')
+  // What went since may be undone too.
+  await show([{ ...VIEW, undo: { ...undo, changes: 2, stayed: 1 } }])
+  expect(document.body.textContent).toContain('1 mudança continua no')
+  await show([{ ...VIEW, undo: { ...undo, running: true, stayed: 3 } }])
+  expect(document.body.textContent).not.toContain('3 mudanças continuam no')
+})
+
 test('a service only written to says its last send, and how its changes come in', async () => {
   await show([{ ...VIEW, service: 'myanimelist', way: 'write' }])
   expect(text()).toContain('Último envio')

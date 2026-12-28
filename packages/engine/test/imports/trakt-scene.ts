@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -31,7 +32,8 @@ export const useTrakt = () => {
   const fixture = useFixture()
   const site = new TraktSite()
   for (const id of [FIRST, SECOND]) site.showOf.set(id, HARBOR)
-  const { connection, running } = traktConnectionOf([person])
+  const app = traktConnectionOf([person])
+  const { connection, running } = app
   const simkl = new FakeService({ id: 'simkl', oneEntry: false })
   const engine = makeEngine(
     { ...fixture.vars, FILMES_GRAVACOES: undefined },
@@ -54,15 +56,27 @@ export const useTrakt = () => {
         personSeen({ person, film, ...(on === null ? {} : { watched: on }) }),
       ),
     unsees: (film: string) => run(unseeFilm({ person, film, undoMs: 0 })),
-    marks: (episodes: readonly string[]) =>
+    marks: (episodes: readonly string[], on: string | null = '2026-10-02') =>
       run(
         markEpisodes({
           person,
           show: HARBOR,
           episodes: [...episodes],
-          date: '2026-10-02',
+          ...(on !== null && { date: on }),
         }),
       ),
+    /** The films and Episódios she has seen, by what the Finder has here. */
+    here: () => {
+      using db = new DatabaseSync(fixture.database, { readOnly: true })
+      return new Set(
+        db
+          .prepare(
+            'SELECT filme_id AS id FROM ja_vistos WHERE pessoa = ? UNION SELECT episodio_id FROM episodios_vistos WHERE pessoa = ?',
+          )
+          .all(person, person)
+          .map(({ id }) => String(id)),
+      )
+    },
     /** What she says of the show here; null takes it back. */
     sets: (state: 'paused' | 'left' | null) =>
       run(setShowState({ person, show: HARBOR, state })),
@@ -74,6 +88,12 @@ export const useTrakt = () => {
     },
     undo: () => run(undoServiceSends({ person, service: 'trakt' })),
     leaves: () => run(forgetService({ person, service: 'trakt' })),
+    /** She disconnects on the site, with the access gone first. */
+    disconnects: () => {
+      app.disconnects(person)
+      return run(forgetService({ person, service: 'trakt' }))
+    },
+    connects: () => app.connects(person),
     summary: () => run(serviceSummary({ person, service: 'trakt' })),
   }
 }
