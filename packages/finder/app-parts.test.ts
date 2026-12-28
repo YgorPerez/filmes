@@ -125,6 +125,7 @@ const SHOWS: Record<Page, Change[]> = {
   login: ['target'],
   pair: [],
   reports: [],
+  services: [],
   error: [],
   about: ['phone'],
   remote: ['viewer'],

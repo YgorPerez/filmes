@@ -19,6 +19,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
@@ -114,6 +115,19 @@ class FileInMemoryTest {
         assertEquals("https://fixture.test/next.mkv", player.reads)
         assertEquals(5_000L, player.currentPosition)
         assertTrue("$held ms", held >= 4_000)
+    }
+
+    /** The lines and the fonts are each file's own, and the player is the same. */
+    @Test fun theDrawnSubtitlesAreThoseOfTheFileItGoesOnWith() {
+        plays = { FilmPlace(1_000, moving = false) }
+        open("https://fixture.test/styled.mkv", from = DataSource.Factory { ByteArrayDataSource(File("../../../../../frontend/e2e/styled.mkv").readBytes()) })
+        answer().goesOn(1_000)
+        assertNull(playback.overlay)
+        val drawn = player.currentTracks.groups.single { it.type == C.TRACK_TYPE_TEXT }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(drawn.mediaTrackGroup, 0)).build()
+        until("they are drawn") { playback.overlay != null }
+        assertEquals(setOf("square.ttf"), playback.file!!.styled!!.fonts.keys.toSet())
     }
 
     /** The host is asked once for the seconds held, though the player took them from another place than they began. */

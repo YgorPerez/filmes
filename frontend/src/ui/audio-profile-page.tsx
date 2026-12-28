@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
 import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
+  ANIME_AUDIO,
   PLAYBACK_LABELS,
   LANGUAGES,
   PREFERRED_AUDIO,
@@ -146,6 +147,9 @@ function EpisodeSection({ values }: { values: PlaybackProfile }) {
       <CheckField name="pular-aberturas" checked={values.autoSkip}>
         {PLAYBACK_LABELS.autoSkip}
       </CheckField>
+      <CheckField name="ocultar-spoilers" checked={!!values.hideSpoilers}>
+        {PLAYBACK_LABELS.hideSpoilers}
+      </CheckField>
     </Panel>
   )
 }
@@ -174,6 +178,12 @@ function AudioSection({
       <CheckField name="audio-so-estes" checked={values.onlyAudioLanguages}>
         {PLAYBACK_LABELS.onlyAudioLanguages}
       </CheckField>
+      <PreferenceSelect
+        name="audio-animes"
+        label={PLAYBACK_LABELS.animeAudio}
+        options={ANIME_AUDIO}
+        defaultValue={values.animeAudio ?? 'default'}
+      />
     </Panel>
   )
 }

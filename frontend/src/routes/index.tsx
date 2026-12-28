@@ -1,5 +1,6 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
-import { lazy, Suspense } from 'react'
+import { homeTimeZone } from '@filmes/finder/home-sessions'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { lazy, Suspense, useEffect } from 'react'
 import { readHomeLanding } from '#/content/sessions'
 import { readShowDone } from '#/content/show-done'
 import { showSearch, type ShowSearch } from '#/content/show-search'
@@ -52,13 +53,18 @@ export const Route = createFileRoute('/')({
   // The shelves are not awaited: the counter renders first, and they
   // stream in when the engine has ranked them (#654). The retry after
   // none came, `?prateleiras=agora`, waits for them (#1280).
-  loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
+  // Keep the SSR match independent of the browser zone. Shelf keys include it.
+  gcTime: 0,
+  loaderDeps: ({ search }) => ({
+    now: search.prateleiras === 'agora',
+  }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()
     // A Casa's browser starts at the Casa's page of who watches (#3679).
     if (owner.casa) throw redirect({ href: owner.casa, reloadDocument: true })
     // A reread that fails keeps the ones she had (#2877).
-    const shelves = readHomeShelves()
+    const timeZone = homeTimeZone()
+    const shelves = readHomeShelves({ data: timeZone })
       .catch(() => ({ failed: true, shelves: [] }))
       .then((came) =>
         came.failed ? (keptShelves(queryClient, owner.person) ?? came) : came,
@@ -69,6 +75,7 @@ export const Route = createFileRoute('/')({
     ])
     return {
       visitor: null,
+      timeZone,
       alert,
       ...landing,
       shelves: deps.now ? await shelves : shelves,
@@ -106,8 +113,18 @@ function HomePage() {
   const data = Route.useLoaderData()
   const { owner, queryClient } = Route.useRouteContext()
   const search = Route.useSearch()
+  const router = useRouter()
+  const timeZone = data.visitor === null ? data.timeZone : undefined
+  // The initial request ran on the server, before the browser could tell us its zone.
+  useEffect(() => {
+    if (timeZone && timeZone !== homeTimeZone()) void router.invalidate()
+  }, [router, timeZone])
   const coming = data.visitor === null ? data.shelves : undefined
-  const lastShelves = useLastShelves(queryClient, owner?.person ?? '', coming)
+  const lastShelves = useLastShelves(
+    queryClient,
+    owner?.person ?? '',
+    timeZone === homeTimeZone() ? coming : undefined,
+  )
   const shelves = useTimelyShelves(coming)
   if (data.visitor !== null || !owner) return null
   const { home, shows, unfinished, fractions } = data

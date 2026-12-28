@@ -1,8 +1,8 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { titleWord } from '@filmes/engine/title-word'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink } from './continue-in-app'
-import { useQuery } from '@tanstack/react-query'
 import { ratingAtStart } from './opening-rating'
 import { fadeControls } from './player-fade'
 import { episodeLine, watchLoading, type Wait } from './player-loading'
@@ -155,7 +155,6 @@ import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
-import { followDrawn } from './drawn-picture/drawn-cues'
 import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
@@ -181,7 +180,6 @@ import {
 } from './player-keys'
 import { covered } from './panel-dismiss'
 import type { Look } from './finder-player-appearance'
-import { restyle } from './styled-look'
 import {
   SubtitlesMenu,
   type SubtitleGroup,
@@ -250,130 +248,7 @@ type Props = FinderPlayerProps & {
   source: Source
   ratingStart: ReturnType<typeof ratingAtStart>
 }
-/** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
- * shows. */
-async function loadScript(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal })
-  if (!response.ok) throw new Error('Subtitle unavailable')
-  return response.text()
-}
-
-type Renderer = import('jassub').default
-function styledRenderer(
-  video: HTMLVideoElement,
-  canvas: HTMLCanvasElement,
-  subContent: string,
-  drawn: boolean,
-) {
-  return import('jassub').then(({ default: JASSUB }) => {
-    if (!canvas.isConnected) return undefined
-    // An element with no picture tells JASSUB neither its size nor its frames.
-    return new JASSUB(
-      drawn ? { canvas, subContent } : { video, canvas, subContent },
-    )
-  })
-}
-
-/** Out of the controls' way, as the plain cues (`CueArea`). */
-const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
-  // Beside a side panel, the canvas is as small as the film: only a window
-  // moves it.
-  `-${(room.right ?? 0) / 2}px ` +
-  (appearance.subtitlePosition === 'top'
-    ? `${room.top}px`
-    : `-${room.bottom}px`)
-
-/** Draws an ASS subtitle over the picture with JASSUB, on a canvas of its own
- * (a new one per file: a canvas hands its drawing to the worker once). */
-/** Keeps the renderer in the latest look, and the look for the next one. */
-function useRestyle(
-  renderer: { current: Renderer | undefined },
-  video: HTMLVideoElement,
-  script: string | undefined,
-  appearance: SubtitleAppearance,
-) {
-  const look = useRef(appearance)
-  useEffect(() => {
-    look.current = appearance
-    if (renderer.current && script)
-      void restyle(renderer.current, video, script, appearance)
-  }, [renderer, video, script, appearance])
-  return look
-}
-
-function useSubtitleScript(url: string) {
-  return useQuery({
-    queryKey: ['subtitle-script', url],
-    queryFn: ({ signal }) => loadScript(url, signal),
-    gcTime: 0,
-    staleTime: Infinity,
-    retry: false,
-  }).data
-}
-
-function StyledSubtitles({
-  video,
-  subtitle,
-  delay,
-  appearance,
-  room,
-  drawn,
-}: {
-  video: HTMLVideoElement
-  subtitle: StyledSubtitle
-  /** The subtitle delay, in ms (#1943). */
-  delay: number
-  appearance: SubtitleAppearance
-  room: CueRoom
-  /** The page draws the picture: the element has none (#3159). */
-  drawn: boolean
-}) {
-  const script = useSubtitleScript(subtitle.url)
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
-  const renderer = useRef<Renderer>(undefined)
-  const look = useRestyle(renderer, video, script, appearance)
-  // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
-  const offset = -delay / 1000
-  const latest = useRef(offset)
-  useEffect(() => {
-    latest.current = offset
-    if (renderer.current) renderer.current.timeOffset = offset
-  }, [offset])
-  useEffect(() => {
-    if (!canvas || !script) return
-    // A JASSUB that fails to load draws nothing: the player plays on.
-    const made = styledRenderer(video, canvas, script, drawn).catch(
-      () => undefined,
-    )
-    const stop = new AbortController()
-    const attach = async () => {
-      const r = await made
-      if (stop.signal.aborted) return
-      renderer.current = r
-      if (!r) return
-      r.timeOffset = latest.current
-      if (drawn) followDrawn(r, video, canvas, stop.signal)
-      await restyle(r, video, script, look.current)
-    }
-    void attach()
-    return () => {
-      stop.abort()
-      renderer.current = undefined
-      void made.then((r) => r?.destroy())
-    }
-  }, [video, canvas, script, look, drawn])
-  return (
-    <canvas
-      ref={setCanvas}
-      aria-hidden="true"
-      style={{
-        translate: lift(appearance, room),
-        visibility: room.covered ? 'hidden' : undefined,
-      }}
-      className="pointer-events-none absolute inset-0 z-[1] size-full object-contain transition-[translate] duration-200"
-    />
-  )
-}
+const StyledSubtitles = lazy(() => import('./styled-subtitles'))
 
 const languages = new Intl.DisplayNames(['pt-BR'], { type: 'language' })
 
@@ -429,7 +304,9 @@ function useStyledChoice(
     (styled.find((track) => track === manual) ??
       styled.find(
         (track) =>
-          languageBase(track.language) === languageBase(manual.language),
+          languageBase(track.language) === languageBase(manual.language) &&
+          (!profile.animeAudio ||
+            (track.label === manual.label && track.forced === manual.forced)),
       ))
   return {
     styled,
@@ -615,6 +492,8 @@ function useAudioGroup(
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
         player.stopRecovery(false)
       chooseFileTrack(value, audio, video, embedded, player.audioChosen)
+      if (native && player.viewing.profile.animeAudio)
+        player.audioChosen(listed.find((track) => track.id === value)?.language)
     },
   }
 }
@@ -1456,7 +1335,7 @@ function Pause({
   if (!rested || !details || small || (inline && upright)) return null
   return (
     <PauseScreen
-      title={details.title}
+      title={titleLine(details)}
       episode={episodeLine({ details, episode })}
       facts={[details.year, details.duration]}
       ageRating={details.ageRating}
@@ -1483,7 +1362,7 @@ function FilmTop({
   const line = episodeLine({ details, episode })
   const title = (
     <>
-      {details.title}
+      {titleLine(details)}
       {line && <span className="text-fg-2">{' · ' + line}</span>}
     </>
   )
@@ -1918,7 +1797,9 @@ function Chrome({
           <Progress {...frames} />
           <Row
             {...row}
-            title={[episode?.code, details?.title].filter(Boolean).join(' · ')}
+            title={[episode?.code, details && titleLine(details)]
+              .filter(Boolean)
+              .join(' · ')}
           />
         </div>
       </Controls.Content>
@@ -2687,6 +2568,7 @@ function Skin(
                 video={video}
                 frame={frame}
                 subtitle={styled.styled[styled.chosen ?? -1]}
+                failed={player.styledFailed}
                 delay={player.subtitleDelay.value}
                 look={look}
               />
@@ -2968,12 +2850,14 @@ function Subtitles({
   video,
   frame,
   subtitle,
+  failed,
   delay,
   look,
 }: {
   video: HTMLVideoElement | null
   frame: HTMLElement | null
   subtitle?: StyledSubtitle
+  failed: PlayerControls['styledFailed']
   delay: number
   look: ReturnType<typeof useLook>
 }) {
@@ -2982,15 +2866,17 @@ function Subtitles({
   const drawn = Boolean(useDrawing(video))
   if (video && subtitle)
     return (
-      <StyledSubtitles
-        key={subtitle.url + drawn}
-        drawn={drawn}
-        video={video}
-        subtitle={subtitle}
-        delay={delay}
-        appearance={appearance}
-        room={room}
-      />
+      <Suspense fallback={null}>
+        <StyledSubtitles
+          key={subtitle.url + drawn}
+          failed={failed}
+          video={video}
+          subtitle={subtitle}
+          delay={delay}
+          appearance={appearance}
+          room={room}
+        />
+      </Suspense>
     )
   return (
     <SubtitleCues

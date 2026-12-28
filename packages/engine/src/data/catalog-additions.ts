@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Extras, TmdbCredit } from '../sources/Tmdb.ts'
 
-// The list of the Títulos acrescentados (#2459, ADR 0018): the Lançamentos and the show premieres (#4082) that joined
+// The list of the Títulos acrescentados (#2459, ADR 0018): the Lançamentos and the show premieres (#4082) and imported titles (#4185) that joined
 // the Catálogo when the list was read, under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
 // year, the poster), so a rebuild or a database swapped in by a deploy gives the title back its row with no network.
 // users.sqlite keeps it in `catalog_additions`; the git store and the export keep it as JSON Lines at

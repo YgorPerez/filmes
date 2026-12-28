@@ -91,7 +91,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/fila': 'Filmes para confirmar',
   '/_owner/meu-gosto/dados': 'Dados',
   '/_owner/meu-gosto/conta': 'Conta',
-  '/trakt': 'Trakt',
+  '/servicos': 'Serviços conectados',
   '/creditos': 'Créditos',
   '/na-tv': 'Finder na sua TV',
   '/_owner/transmitir': (data) => {

@@ -4,6 +4,7 @@
 
 export const TASTE_PATH = '/meu-gosto'
 export const REVIEW_PATH = '/voce?abrir=retrospectiva'
+export const SERVICES_PATH = '/servicos'
 export type SitePath =
   | '/estatisticas'
   | typeof TASTE_PATH
@@ -12,6 +13,16 @@ export type SitePath =
   | '/meu-gosto/levar'
   | '/casas'
   | '/meu-gosto/dados'
+  | typeof SERVICES_PATH
+
+/** One connected service on its page (#4231), where she connects it. `app`: the
+ * page leads back here. */
+export type ServiceSitePath = `${typeof SERVICES_PATH}?servico=${string}&app=1`
+export const serviceSitePath = (service: string): ServiceSitePath =>
+  `${SERVICES_PATH}?servico=${service}&app=1`
+
+/** What the browser opens signed in as her. */
+export type SignedPath = SitePath | ServiceSitePath
 
 /** A page a Finder QR names, with its code (`finder-qr.ts`, #3038): the TV
  * sign-in and an approval. */

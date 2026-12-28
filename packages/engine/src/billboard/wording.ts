@@ -10,8 +10,9 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import {
+  type SecondTitle,
   tagLabels,
-  displayTitleSql,
+  namesOf,
   genreLabels,
   type GenreLabel,
 } from '../catalog/title.ts'
@@ -113,7 +114,7 @@ export const withSeenComments = (
 // `config/tag_labels.toml` (#560); a hidden or unlabelled tag is not shown at all (#934).
 
 /** A film a tag Restrição took out. */
-export interface BillboardRemovedFilm {
+export interface BillboardRemovedFilm extends SecondTitle {
   readonly id: string
   readonly title: string
   /** The pt-BR label of the tag that took it ("deprimente"), or null
@@ -171,19 +172,16 @@ export const removedStrip = (
     const removals = removalsOf(front)
     if (!removals.length) return []
     const { labels } = yield* tagLabels
-    const titles = new Map(
-      (yield* db.all(
-        `SELECT f.id, ${displayTitleSql('f')} AS titulo FROM filmes f
-       WHERE f.id IN (SELECT value FROM json_each(?))`,
-        JSON.stringify(removals.map((item) => item.filmId)),
-      )).map((row) => [String(row['id']), String(row['titulo'])]),
+    const titles = yield* namesOf(
+      db,
+      removals.map((item) => item.filmId),
     )
     const groups = new Map<string, BillboardRemovedFilm[]>()
     for (const { filmId, constraint, tag } of removals) {
       const films = groups.get(constraint) ?? []
       films.push({
         id: filmId,
-        title: titles.get(filmId) ?? filmId,
+        ...(titles.get(filmId) ?? { title: filmId }),
         tag: labels.get(tag.toLowerCase()) ?? null,
       })
       groups.set(constraint, films)

@@ -16,6 +16,7 @@ import { deadline, PAGE_LIMIT_MS } from './page-read'
 import {
   opening,
   screenTab,
+  shellAfter,
   shownAfter,
   freshScreen,
   type AppScreen,
@@ -54,6 +55,19 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       }),
     )
   }, [])
+  /** Changes the page she is on and the shelves behind it in place: what she
+   * said of a title is so on both (#4230). */
+  const setShelves = useCallback(
+    (change: <S extends Screen>(screen: S) => S) =>
+      setState((before) => {
+        const screen = change(before.screen)
+        const shell = shellAfter(before.shell && change(before.shell), screen)
+        return screen === before.screen && shell === before.shell
+          ? before
+          : { screen, shell }
+      }),
+    [],
+  )
   const [navigation] = useState(screenNavigation)
   const reading = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(
     undefined,
@@ -135,6 +149,7 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
     returned: !!left,
     shelfShell: shell?.kind === 'shelf' ? shell : undefined,
     setScreen,
+    setShelves,
     open,
     interrupt,
     reread,

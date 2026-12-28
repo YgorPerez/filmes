@@ -23,6 +23,7 @@ import { writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
+  pushSubscriptions,
   recommendSession,
   REQUEST_READING_MAX_LENGTH,
   type ErrorCode,
@@ -89,11 +90,10 @@ import { attemptLimit } from './attempt-limit'
 import { Auth, type Owner } from './owners'
 import { appEngine } from './engine'
 import { peopleDirectory } from './people-directory'
+import { handleServiceRequest, servicesPage } from './service-pages'
 import { Trakt, traktConnection } from './trakt'
 import {
-  handleTraktRequest,
   traktLink,
-  traktPage,
   guestImportAction,
   guestJoinAction,
   quickReactionAction,
@@ -1443,7 +1443,7 @@ describe('trakt', () => {
       trakt.accessToken(identity, new AbortController().signal)
     expect(await access()).toBeNull()
     expect((await post('/trakt/conectar')).headers.get('Location')).toBe(
-      '/trakt?erro=consentimento',
+      '/servicos?servico=trakt&erro=consentimento',
     )
     expect(
       (
@@ -1463,16 +1463,16 @@ describe('trakt', () => {
           sessionHash: 'different-browser',
         })
       ).headers.get('Location'),
-    ).toBe('/trakt?erro=trakt')
+    ).toBe('/servicos?servico=trakt&erro=servico')
     expect(fetchToken).not.toHaveBeenCalled()
     fetchToken.mockResolvedValueOnce(issued('original'))
     expect(
       (await trakt.handle(callback, identity)).headers.get('Location'),
-    ).toBe('/trakt')
+    ).toBe('/servicos?servico=trakt')
     expectCodeExchange(fetchToken, challenge)
     expect(
       (await trakt.handle(callback, identity)).headers.get('Location'),
-    ).toBe('/trakt?erro=trakt')
+    ).toBe('/servicos?servico=trakt&erro=servico')
     expect(await access()).toBe('trakt-access-original')
     expect(
       await trakt.accessToken(
@@ -1510,7 +1510,7 @@ describe('trakt', () => {
     await trakt.handle(callback, identity)
     fetchToken.mockRejectedValueOnce(new Error('no network'))
     expect((await post('/trakt/desconectar')).headers.get('Location')).toBe(
-      '/trakt',
+      '/servicos?servico=trakt',
     )
     expect(fetchToken).toHaveBeenCalledTimes(2)
     expect(trakt.connected(identity)).toBe(false)
@@ -1585,7 +1585,9 @@ describe('trakt', () => {
     expect(fetchToken).toHaveBeenCalledOnce()
     await post('/trakt/desconectar')
     token.resolve(issued('late'))
-    expect((await pending).headers.get('Location')).toBe('/trakt?erro=trakt')
+    expect((await pending).headers.get('Location')).toBe(
+      '/servicos?servico=trakt&erro=servico',
+    )
     expect(trakt.connected(identity)).toBe(false)
   })
 
@@ -1603,7 +1605,7 @@ describe('trakt', () => {
       body: new URLSearchParams({ consentir: 'sim' }),
     })
     expect((await trakt.handle(connect, null)).headers.get('Location')).toBe(
-      '/trakt',
+      '/servicos?servico=trakt',
     )
     expect(
       (await trakt.handle(new Request(`${ORIGIN}/trakt/conectar`), identity))
@@ -1618,7 +1620,7 @@ describe('trakt', () => {
           identity,
         )
       ).headers.get('Location'),
-    ).toBe('/trakt?erro=trakt')
+    ).toBe('/servicos?servico=trakt&erro=servico')
     expect(fetchToken).not.toHaveBeenCalled()
     expect(trakt.connected(identity)).toBe(false)
   })
@@ -1643,7 +1645,7 @@ describe('trakt', () => {
       fetchToken.mockResolvedValueOnce(answer())
       expect(
         (await trakt.handle(callback, identity)).headers.get('Location'),
-      ).toBe('/trakt?erro=trakt')
+      ).toBe('/servicos?servico=trakt&erro=servico')
       expect(trakt.connected(identity)).toBe(false)
     },
   )
@@ -1699,9 +1701,16 @@ describe('trakt', () => {
         vi.stubEnv(name, value)
     }
     const page = (headers: HeadersInit = { Cookie: cookie }) =>
-      traktPage(new Request(`${ORIGIN}/trakt`, { headers }))
+      servicesPage(new Request(`${ORIGIN}/servicos`, { headers }))
+    /** Whether Trakt is on the page, and connected. */
+    const shown = async () => {
+      const found = await page()
+      if (found.status !== 'open') return found.status
+      const view = found.services.find(({ service }) => service === 'trakt')
+      return view?.connected
+    }
     const connect = (headers: Record<string, string> = { Cookie: cookie }) =>
-      handleTraktRequest(
+      handleServiceRequest(
         new Request(`${ORIGIN}/trakt/conectar`, {
           method: 'POST',
           headers: { Origin: ORIGIN, ...headers },
@@ -1716,16 +1725,22 @@ describe('trakt', () => {
       { GOOGLE_CLIENT_ID: '' },
     ]) {
       stub(off)
-      expect(await page()).toEqual({ status: 'unavailable' })
-      expect((await connect())?.headers.get('Location')).toBe('/trakt')
+      expect(await shown()).toBe(
+        'GOOGLE_CLIENT_ID' in off || 'APP_ORIGIN' in off ? 'off' : undefined,
+      )
+      expect(await connect()).toBeNull()
       await expectNoToken({ ...env, ...off }, 'FILMES_TRAKT_CLIENT_ID' in off)
     }
 
     stub({})
-    expect(await handleTraktRequest(new Request(`${ORIGIN}/trakt`))).toBeNull()
+    expect(
+      await handleServiceRequest(new Request(`${ORIGIN}/trakt`)),
+    ).toBeNull()
     expect(await page({})).toEqual({ status: 'login' })
-    expect((await connect({}))?.headers.get('Location')).toBe('/trakt')
-    expect(await page()).toEqual({ status: 'disconnected', name: 'Vera' })
+    expect((await connect({}))?.headers.get('Location')).toBe(
+      '/servicos?servico=trakt',
+    )
+    expect(await shown()).toBe(false)
     expect(new URL((await connect())!.headers.get('Location')!).origin).toBe(
       'https://auth.trakt.tv',
     )
@@ -1733,7 +1748,7 @@ describe('trakt', () => {
     const { callback } = await begin()
     fetchToken.mockResolvedValueOnce(issued('original'))
     await trakt.handle(callback, identity)
-    expect(await page()).toEqual({ status: 'connected', name: 'Vera' })
+    expect(await shown()).toBe(true)
 
     await expectTokens(env)
 
@@ -1908,6 +1923,14 @@ describe('session-link', () => {
         left: { no: [], seen: [] },
         questions: 0,
       })
+    }),
+  )
+
+  test(
+    'with Trakt turned off, the link says so to whoever draws it',
+    withLink(['dono', 'iara'], 2, async ({ read }) => {
+      vi.stubEnv('FILMES_CONNECTIONS_OFF', 'trakt')
+      expect(await read({})).toMatchObject({ traktOff: true })
     }),
   )
 
@@ -3737,9 +3760,12 @@ describe('join-code', () => {
     const on = await act({
       action: 'subscribe',
       presente: 'teo',
-      subscription: PHONE,
+      subscription: { ...PHONE, timeZone: 'Asia/Tokyo' },
     })
     expect(on.status).toBe(200)
+    expect(await fixture.ok(pushSubscriptions('teo'))).toMatchObject([
+      { timeZone: 'Asia/Tokyo' },
+    ])
     expect(await on.json()).toEqual({ subscribed: true })
     expect((await pushSettings('teo', engine))?.devices).toEqual([
       {

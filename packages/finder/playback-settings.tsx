@@ -8,6 +8,7 @@ import { audioList, subtitleList } from './language-lists'
 import { SectionTitle } from './page-parts'
 import { appearanceOf } from './subtitle-appearance'
 import {
+  ANIME_AUDIO,
   PLAYBACK_LABELS,
   LANGUAGES,
   PLAYBACK_QUALITIES,
@@ -110,6 +111,12 @@ export function PlaybackSettings({
             update({ onlyAudioLanguages: !playback.onlyAudioLanguages })
           }
         />
+        <ChoiceField
+          title={PLAYBACK_LABELS.animeAudio}
+          options={ANIME_AUDIO}
+          value={playback.animeAudio ?? 'default'}
+          choose={(animeAudio) => update({ animeAudio })}
+        />
       </Group>
       <Group title="Legendas">
         <LanguageOrder
@@ -166,6 +173,11 @@ export function PlaybackSettings({
           title={PLAYBACK_LABELS.autoplay}
           on={playback.autoplay}
           toggle={() => update({ autoplay: !playback.autoplay })}
+        />
+        <PreferenceSwitch
+          title={PLAYBACK_LABELS.hideSpoilers}
+          on={!!playback.hideSpoilers}
+          toggle={() => update({ hideSpoilers: !playback.hideSpoilers })}
         />
       </Group>
     </View>

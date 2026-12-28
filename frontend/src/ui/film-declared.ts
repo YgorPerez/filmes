@@ -1,11 +1,12 @@
 import { plural } from '@filmes/finder/words'
-import { starsLabel, predictedLabel } from '@filmes/finder/stars'
+import { ratingNow, predictedLabel } from '@filmes/finder/stars'
 import { type StatementSide, REWATCH_STATEMENT } from '#/content/person-action'
 import { type FilmNotice } from '#/content/film-search'
 import { CARD_MENU } from '@filmes/finder/card-menu-words'
+import { showStateNotice } from '@filmes/finder/show-state'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
-import type { FilmPageViewer } from '@filmes/engine'
+import type { FilmPageViewer, ShowState } from '@filmes/engine'
 import { reasonSections } from '@filmes/finder/title-reasons'
 import { onOwnList, seenBy } from './film-marks'
 import { ownSourceText } from './account-labels'
@@ -19,8 +20,7 @@ export const FILM_ACTIONS = {
   yourRating: 'Sua nota',
   /** Her Nota now and its day, the scale's name over the cells that
    * change it (#923, #1087): the one line that says it. */
-  ratingNow: (value: number, date: string) =>
-    `Sua nota: ${starsLabel(value)} · ${date}`,
+  ratingNow,
   list: CARD_MENU.list,
   seen: CARD_MENU.seen,
   /** After a Nota (#1542): the sheet's name, and the field's under the
@@ -65,6 +65,11 @@ export const FILM_ACTIONS = {
     vez: 'Salvo no seu Diário.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
+    'sem-fillers': 'Próximo episódio vai pular os fillers desta série.',
+    'com-fillers': 'Próximo episódio volta a incluir os fillers desta série.',
+    pausada: showStateNotice('paused'),
+    largada: showStateNotice('left'),
+    retomada: showStateNotice(null),
     igual: 'Isso já estava salvo.',
     'nao-vi': 'Não vi: o Já visto, a nota e o que você registrou saíram.',
     desfeito: 'Desfeito: voltou tudo como estava.',
@@ -102,6 +107,10 @@ export const FILM_PAGE = {
    * card. */
   backToVote: 'Voltar à votação',
   seen: (date: string) => `Você já viu · ${date}`,
+  showState: {
+    paused: (date: string) => `Você pausou esta série · ${date}`,
+    left: (date: string) => `Você largou esta série · ${date}`,
+  } satisfies Record<ShowState, (date: string) => string>,
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,
   veto: (text: string, target: string) => `Seu Veto: “${text}” (${target})`,
   statement: (text: string) => `Você disse: “${text}”`,
@@ -144,7 +153,11 @@ export function viewerFacts(viewer: FilmPageViewer): string[] {
     : viewer.seen
       ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
       : []
+  const { showState } = viewer
   return [
+    ...(showState
+      ? [FILM_PAGE.showState[showState.state](shortDate(showState.date))]
+      : []),
     ...seen,
     // On her own Lista, Minha lista pressed says it.
     ...(viewer.watchlist && !onOwnList(viewer)

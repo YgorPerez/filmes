@@ -1,8 +1,9 @@
+import type { CalendarPage, CalendarSearch } from './episode-calendar'
 import type { EpisodeDetails } from './episode-marks.ts'
-import type { EpisodeCalendar } from './play-labels.ts'
+import type { EpisodeCalendar } from './dates.ts'
 import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
-import { shownSessions } from './home-sessions.ts'
+import { shelfRequest, shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
@@ -18,8 +19,10 @@ import type { OutsideReviewView } from './outside-reviews.ts'
 import type { OtherVideo } from './other-videos.ts'
 import type { FilmRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
+import { showStateAction, type ShowState } from './show-state.ts'
 import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
+import type { Part } from './show-parts.ts'
 import type { CrewSection } from './full-crew.ts'
 import type {
   SimilarThemeRow,
@@ -254,11 +257,16 @@ export function downloading(
 
 export type Episode = EpisodeCalendar &
   EpisodeDetails & {
+    episodeKind?: 'mixed' | 'canon' | 'filler'
+    skipFiller?: boolean
+    hidden?: boolean
     successorCode?: string
     playable?: boolean
     still?: string
     /** In minutes; a page kept from before it came has none. */
     runtime?: number | null
+    /** Its number in the whole show, on an anime alone (#4228). */
+    absolute?: number
     episode: string
     season: number
     number: number
@@ -968,7 +976,7 @@ export function finderClient(request: Request) {
             id: episode,
             season,
             number,
-            title: [show.title, code, title].join(' · '),
+            title: [show.title, code, title].filter(Boolean).join(' · '),
           }),
         ),
       }
@@ -1170,6 +1178,17 @@ export function finderClient(request: Request) {
       })) as ListView
       if (!Array.isArray(page?.list?.items))
         throw new Error('Invalid list response')
+      return page
+    },
+    async calendar(person: string, calendar: CalendarSearch) {
+      const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+      const page = (await request('explorar', {
+        person,
+        calendar,
+        timeZone,
+      })) as CalendarPage
+      if (!Array.isArray(page?.items))
+        throw new Error('Invalid calendar response')
       return page
     },
     async explore(person: string, filters: Filters) {
@@ -1388,8 +1407,14 @@ export function finderClient(request: Request) {
     },
     tasteView,
     /** Her title page (#2153), the view model the web's `/filme` reads. */
-    async title(person: string, film: string) {
-      const page = (await request('titulo', { person, film })) as TitlePage
+    async title(person: string, film: string, attendees?: readonly string[]) {
+      // The chooser can leave the playback group while her profile still owns the page.
+      const viewers = attendees && [...new Set([person, ...attendees])]
+      const page = (await request('titulo', {
+        person,
+        film,
+        ...(viewers && viewers.length > 1 && { attendees: viewers }),
+      })) as TitlePage
       if (page.id !== film) throw new Error('Invalid title response')
       return page
     },
@@ -1504,6 +1529,30 @@ export function finderClient(request: Request) {
       if (!titles) throw new Error('Invalid titles response')
       return titles
     },
+    /** The parts of a show with her Notas of them (#4228), read once its page
+     * is there. A server from before them answers with the page, which has
+     * none. */
+    async showParts(person: string, film: string) {
+      const body = { person, film, part: 'parts' }
+      const { parts = [] } = (await request('titulo', body)) as {
+        parts?: Part[]
+      }
+      return parts
+    },
+    /** Her Nota of a part, 1 to 10; null takes it out. Answers with the parts
+     * as they are now. */
+    async ratePart(
+      person: string,
+      film: string,
+      episodes: readonly string[],
+      rating: number | null,
+    ) {
+      const acao = 'nota-da-parte'
+      const body = { person, film, acao, episodes, rating }
+      const { parts } = (await request('acao', body)) as { parts?: Part[] }
+      if (!parts) throw new Error('Invalid parts response')
+      return parts
+    },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(
       person: string,
@@ -1511,6 +1560,8 @@ export function finderClient(request: Request) {
       action: TitleAction,
     ): Promise<TitleActionDone> {
       const fields = {
+        skipFiller: { acao: 'pular-fillers' },
+        includeFiller: { acao: 'incluir-fillers' },
         want: { acao: 'quero-ver' },
         unwant: { acao: 'tirar-da-lista' },
         veto: { acao: 'vetar' },
@@ -1520,6 +1571,14 @@ export function finderClient(request: Request) {
         person,
         film,
         ...fields,
+      })) as TitleActionDone
+    },
+    /** Pausado, Larguei, or neither any more (#4230). */
+    async showState(person: string, film: string, state: ShowState | null) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: showStateAction(state),
       })) as TitleActionDone
     },
     async rateTitle(person: string, film: string, rating: number) {
@@ -1548,13 +1607,17 @@ export function finderClient(request: Request) {
       })) as TitleActionDone
     },
     async seasons(
-      person: string,
+      viewer: string | string[],
       show: string,
       season?: number,
+      reveal?: string,
     ): Promise<Season[]> {
       const result = (await request('episodios', {
-        person,
+        ...(reveal && { reveal }),
+        person: typeof viewer === 'string' ? viewer : viewer[0],
         show,
+        ...(Array.isArray(viewer) &&
+          viewer.length > 1 && { attendees: viewer }),
         ...(season !== undefined && { season }),
       })) as {
         show: string
@@ -1564,7 +1627,9 @@ export function finderClient(request: Request) {
         throw new Error('Invalid episode response')
       // The resolver only receives season and number. Never guess between catalog IDs.
       const ordinals = new Map<string, Episode | null>()
-      for (const item of result.episodes) {
+      for (const listed of result.episodes) {
+        // The name a hidden one has here is for an older app.
+        const item = listed.hidden ? { ...listed, title: '' } : listed
         const key = item.season + '/' + item.number
         const previous = ordinals.get(key)
         if (previous === undefined) ordinals.set(key, item)
@@ -1572,10 +1637,14 @@ export function finderClient(request: Request) {
       }
       const seasons = new Map<number, Episode[]>()
       const catalog = Array.from(ordinals.values())
+      let next = 0
       for (const [index, item] of catalog.entries()) {
         if (!item) continue
+        // Pass opted-in fillers but stop at an ambiguous catalog entry.
+        next = Math.max(next, index + 1)
+        while (catalog[next]?.skipFiller) next++
         const successorCode =
-          season === undefined ? catalog[index + 1]?.code : undefined
+          season === undefined ? catalog[next]?.code : undefined
         const entries = seasons.get(item.season) ?? []
         entries.push(successorCode ? { ...item, successorCode } : item)
         seasons.set(item.season, entries)
@@ -1598,10 +1667,10 @@ export function finderClient(request: Request) {
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
     async shelf(person: string, attendees?: readonly string[]) {
-      const { shelves, unfinished, invite } = (await request('prateleiras', {
-        person,
-        ...(attendees && { attendees }),
-      })) as {
+      const { shelves, unfinished, invite } = (await request(
+        'prateleiras',
+        shelfRequest(person, attendees),
+      )) as {
         invite?: boolean
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']

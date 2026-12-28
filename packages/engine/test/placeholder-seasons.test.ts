@@ -2,7 +2,7 @@
 // and 3x1 in the Catálogo; here TMDB has the first two seasons, and the third is the placeholder.
 
 import { DatabaseSync } from 'node:sqlite'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -15,6 +15,7 @@ import {
   nameEpisodes,
   personStats,
   progress,
+  refreshReleases,
   recommendSession,
   searchTitles,
   seasonPreviews,
@@ -94,7 +95,7 @@ const renewed = async (
 const codes = async (fixture: Fixture, person?: string) =>
   (
     await fixture.ok(
-      showEpisodes({ show: SHOW, people: person ? [person] : [] }),
+      showEpisodes({ show: SHOW, viewer: person ? { person } : undefined }),
     )
   ).episodes.map((e) => e.code)
 
@@ -181,6 +182,32 @@ test('she is up to date with the show: it is finished, and there is nothing to c
     personStats({ person: 'bruno', period: 'all' }),
   )
   expect(stats?.finished).toMatchObject([{ showId: SHOW }])
+})
+
+test('while TMDB says the show goes on, she is up to date with it and has not finished it', async () => {
+  const fixture = await renewed(useFixture())
+  const recordings = join(fixture.root, 'recordings')
+  const sheet = join(recordings, 'tmdb', 'temporadas-tv-9501.json')
+  writeFileSync(
+    sheet,
+    JSON.stringify({
+      ...(JSON.parse(readFileSync(sheet, 'utf8')) as object),
+      status: 'Returning Series',
+    }),
+  )
+  await fixture.ok(refreshReleases, {
+    ...RECORDED,
+    FILMES_GRAVACOES: recordings,
+  })
+  await fixture.ok(
+    markEpisodes({ person: 'bruno', show: SHOW, upTo: 'tt9050714' }),
+  )
+  const page = await fixture.ok(filmPage({ id: SHOW, viewer: 'bruno' }))
+  expect(page.viewer?.progress).toMatchObject({ next: null, caughtUp: true })
+  expect(await fixture.ok(progress({ person: 'bruno' }))).toMatchObject({
+    shows: [],
+    finished: [],
+  })
 })
 
 test('the season of an Episódio she marked stays for her, and only for her', async () => {

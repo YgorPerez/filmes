@@ -30,7 +30,7 @@ const WAYS = {
     'POST /auth/aceite',
     'POST /auth/perfil',
     'POST /auth/pin',
-    // Outside apps: codes, connections, Trakt (its three addresses), a device.
+    // Outside apps: codes, connections, the connected services (their addresses), a device.
     'GET /oauth/authorize',
     'POST /oauth/authorize',
     'GET /oauth/device',
@@ -42,10 +42,15 @@ const WAYS = {
     'refreshSeats',
     'readConnections',
     'disconnectMutation',
-    'readTraktPage',
-    'CONNECT',
-    'CALLBACK',
-    'DISCONNECT',
+    'readServicesPage',
+    'connectPath',
+    'callbackPath',
+    'disconnectPath',
+    'SERVICES_SYNC',
+    'SERVICES_ANSWER',
+    'SERVICES_UNDO',
+    'SERVICES_DISMISS',
+    'SERVICES_CREATE',
     'tvMutation',
     '/api/tv/aprovar',
     // Handing a Pessoa over by a link.
@@ -129,6 +134,10 @@ const WAYS = {
     'cancelFriendInvite',
     'readInviter',
     'acceptOpenedInvite',
+    // content/calendar.ts
+    'readCalendar',
+    // content/show-action.ts
+    'showActionMutation',
     // content/gallery.ts
     'readGallery',
     'readExploreLanding',
@@ -144,7 +153,6 @@ const WAYS = {
     'readReleases',
     'filmActionMutation',
     'nominateFromGalleryMutation',
-    'showActionMutation',
     // content/household-collection.ts
     'readHouseholdSeen',
     'readHouseholdShows',
@@ -157,6 +165,7 @@ const WAYS = {
     'readReactions',
     // content/import-actions.ts
     'queueActionMutation',
+    'animeListMutation',
     'importActionMutation',
     // content/lists.ts
     'readMyLists',
@@ -193,6 +202,7 @@ const WAYS = {
     'choiceSettingsMutation',
     'audioProfileMutation',
     'avatarMutation',
+    'titleNamesMutation',
     'programsMutation',
     'rateMutation',
     'ownerSagaMutation',
@@ -218,9 +228,12 @@ const WAYS = {
     'readPosterMark',
     // content/reactions.ts
     'reactionsMutation',
+    'readEpisodeComments',
     // content/season-previews.ts
     'readRemoteTitle',
     'readSeason',
+    // content/show-parts.ts
+    'readShowParts',
     // content/session-link.ts
     'readSessionLink',
     'readLinkSeenCheck',
@@ -513,7 +526,7 @@ const STRICT = [
   `${OWNERS}#currentOwner`,
   `${OWNERS}#currentRightsHolder`,
   `${OWNERS}#currentConsent`,
-  'platform/imports.ts#browserTrakt',
+  'platform/service-pages.ts#visitorOf',
 ]
 const OPENED = [
   'content/owner.ts#profileMiddleware',
@@ -581,7 +594,16 @@ const actions = () => {
 const OWN_ROUTES = {
   handleAuthRequest: () =>
     every(source(OWNERS), /^ +'(\w+ \/auth\/[^']+)': /gm),
-  handleTraktRequest: () => ['CONNECT', 'CALLBACK', 'DISCONNECT'],
+  handleServiceRequest: () => [
+    'connectPath',
+    'callbackPath',
+    'disconnectPath',
+    'SERVICES_SYNC',
+    'SERVICES_ANSWER',
+    'SERVICES_UNDO',
+    'SERVICES_DISMISS',
+    'SERVICES_CREATE',
+  ],
   handleMcpRequest: () => [
     '/mcp',
     ...every(source(OWNERS), /^ +'(\w+ \/(?:oauth|\.well-known)\/[^']+)': /gm),
@@ -608,12 +630,14 @@ test('every way in is listed once, as acting, signed, login or public', () => {
   expect(
     every(bodyOf('server.ts', 'ownRoute'), /=>\s+(\w+)\(r|^ {4}(\w+),$/gm),
   ).toEqual(Object.keys(OWN_ROUTES))
-  expect(
-    every(
-      bodyOf('platform/imports.ts', 'handleTraktRequest'),
-      /pathname !== (\w+)/g,
+  const services = source('platform/service-pages.ts')
+  expect([
+    ...every(
+      bodyOf('platform/service-pages.ts', 'handleServiceRequest'),
+      /[[ ](\w+Path)\(id\)/g,
     ),
-  ).toEqual(OWN_ROUTES.handleTraktRequest())
+    ...every(every(services, /^const FORMS = \[([^\]]+)\]/gm)[0]!, /(\w+)/g),
+  ]).toEqual(OWN_ROUTES.handleServiceRequest())
 
   const there = new Set([
     ...[...found.keys()].filter((name) => !families.has(name)),
@@ -650,6 +674,50 @@ test('what is signed never opens to another profile, and what is public asks no 
   expect(asks(WAYS.public, [...STRICT, ...OPENED, ...LOGIN])).toEqual([])
 })
 
+test('what the phone does as her own Conta alone, and what a TV does with her approval, are listed', () => {
+  // `/api/pessoal/<action>`, closed to a profile that a device opened.
+  const SIGNED_IN_THE_APP = [
+    'autorizar-perfil',
+    'casa',
+    'exportar',
+    'pacote',
+    'relatorios',
+    'servico',
+    'servicos',
+    'site',
+  ]
+  const personal = 'platform/finder-personal.ts'
+  const named = new Map(
+    [...source(personal).matchAll(/^const ([A-Z_]+) = '([^']+)'$/gm)].map(
+      ([, name, value]) => [name!, value!],
+    ),
+  )
+  const writes = every(
+    bodyOf(personal, 'isWrite'),
+    /^\s+(?:'([^']+)'|([A-Z_]+)),$/gm,
+  ).map((name) => named.get(name) ?? name)
+  const open = every(bodyOf(personal, 'OPEN_TO_CASA'), /'([^']+)'/g)
+  const closedReads = every(
+    bodyOf(personal, 'opensToCasa'),
+    /action !== ([A-Z_]+)/g,
+  ).map((name) => named.get(name)!)
+  expect(
+    [
+      ...writes.filter((action) => !open.includes(action)),
+      ...closedReads,
+    ].toSorted(),
+  ).toEqual(SIGNED_IN_THE_APP)
+  // `/api/tv/administrar`: her connected services (#4231).
+  expect(
+    every(
+      readFileSync(join(SOURCE, '../server/tv-services.ts'), 'utf8').match(
+        /const STEPS = \[[^\]]+\]/,
+      )![0],
+      /'([^']+)'/g,
+    ),
+  ).toEqual(['servico-lista', 'servico-codigo', 'servico-espera'])
+})
+
 test('one place reads what the session keeps of the profile', () => {
   const having = (pattern: RegExp) =>
     [...sources].filter(([, text]) => pattern.test(text)).map(([file]) => file)
@@ -664,8 +732,8 @@ test('one place reads what the session keeps of the profile', () => {
   // The login alone says nothing of the profile: only what names its hash, and
   // the TV's page, which asks if there is one.
   expect(having(/\.verifiedSession\(/).toSorted()).toEqual([
-    'platform/imports.ts',
     OWNERS,
+    'platform/service-pages.ts',
     'platform/tv-page.ts',
   ])
 })

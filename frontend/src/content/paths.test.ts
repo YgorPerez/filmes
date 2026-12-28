@@ -1,9 +1,11 @@
+import { calendarSearch, releaseViews } from '@filmes/finder/episode-calendar'
 import { PRESENT_CHILD } from '@filmes/finder/ask-fields'
 import { castPath } from '@filmes/finder/cast-address'
 import { tvGuidePath } from '@filmes/finder/tv-guide'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   CAST_PAGE,
+  episodeNoticePath,
   guestImportPostPath,
   guestJoinSearch,
   guestImportSearch,
@@ -1669,4 +1671,45 @@ describe('profile', () => {
 it('the pages the app also leads to are the same ones here', () => {
   expect(castPath({ film: 'tt9000101' })).toBe(CAST_PAGE + '?titulo=tt9000101')
   expect(tvGuidePath()).toBe(TV_GUIDE_PATH)
+})
+
+it('keeps calendar links public and discards impossible dates and list-only filters', () => {
+  const week = releasesSearch({
+    vista: 'semana',
+    data: '2026-11-16',
+    tipo: 'serie',
+    todas: 'sim',
+    lista: 'sim',
+  })
+  expect(releasesHref(visitorReleasesSearch(week))).toBe(
+    '/explorar?destaque=lancamentos&vista=semana&data=2026-11-16&todas=sim&tipo=serie',
+  )
+  expect(
+    releasesSearch({ vista: 'temporada', data: '2026-02-30', todas: 'sim' }),
+  ).toEqual({ vista: 'temporada' })
+})
+
+it('episode notices only link to a season and episode when matched', () => {
+  expect(episodeNoticePath('tt2560140', null, null)).toBe('/serie/tt2560140')
+  expect(episodeNoticePath('tt2560140', 3, 'tt9000001')).toBe(
+    '/serie/tt2560140?temporada=3#tt9000001',
+  )
+})
+
+it('a TMDB-only week returns to the original list URL', () => {
+  for (const list of [
+    {},
+    { tipo: 'serie' },
+    { tipo: 'anime' },
+    { tipo: 'filme,anime' },
+    { 'sem-tipo': 'anime' },
+  ]) {
+    const href = releasesHref(releaseViews(list).week)
+    const week = releasesSearch(
+      Object.fromEntries(new URL(href, 'https://example.org').searchParams),
+    )
+    expect(week.vista).toBe('semana')
+    const shown = calendarSearch(week, false)
+    expect(releasesHref(releaseViews(shown).list)).toBe(releasesHref(list))
+  }
 })

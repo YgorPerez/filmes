@@ -33,6 +33,8 @@ import {
   programRemove,
   programSave,
   restoreMyData,
+  titleNames,
+  titleNamesSet,
   listCreate,
   signIn,
   type RunOptions,
@@ -727,6 +729,7 @@ describe('restore', () => {
         social: 0,
         households: 0,
         devices: 0,
+        services: 0,
       })
     })
 
@@ -791,6 +794,35 @@ describe('restore', () => {
       expect(
         (await fixture.ok(presets(), {}, caio.as)).map((p) => p.name),
       ).toEqual(['Noite com as crianças'])
+    })
+
+    test('the names of a title come in for who chose none (#4187)', async () => {
+      const fixture = useFixture()
+      const ana = await signUp(fixture, 'Ana')
+      const beto = await signUp(fixture, 'Beto')
+      const caio = await signUp(fixture, 'Caio')
+      const hers = { main: 'english', second: 'romaji' }
+      const his = { main: 'original', second: 'none' }
+      const choose = (conta: Conta, names: object) =>
+        fixture.ok(
+          titleNamesSet({ person: conta.person, titleNames: names }),
+          {},
+          conta.as,
+        )
+      await choose(ana, hers)
+      await choose(caio, his)
+      const zip = await packageOf(fixture, ana)
+      const restored = async (conta: Conta) => {
+        await fixture.ok(
+          restoreMyData({ account: conta.account, zip }),
+          {},
+          conta.as,
+        )
+        return fixture.ok(titleNames({ person: conta.person }), {}, conta.as)
+      }
+
+      expect(await restored(beto)).toMatchObject({ titleNames: hers })
+      expect(await restored(caio)).toMatchObject({ titleNames: his })
     })
 
     test('her own package restores into her, and the Pessoas she kept stay out', async () => {
@@ -1370,6 +1402,56 @@ describe('trakt', () => {
       expect(farol(items)).toBeUndefined()
       // Maré Baixa stays.
       expect(items.length).toBeGreaterThan(0)
+    })
+
+    // By its title every play of the film would go, one the Finder never read
+    // among them.
+    test.each([
+      ['a new day', '2025-03-01'],
+      ['a delete', null],
+    ])('%s of a play with no number leaves the plays there', async (_, day) => {
+      const fixture = useFixture()
+      const file = 'watched-history-1.json'
+      const rows = JSON.parse(
+        readFileSync(join(ROOT, 'tests/fixture/trakt', file), 'utf8'),
+      ) as { id?: number }[]
+      for (const row of rows) delete row.id
+      await fixture.ok(
+        importTrakt({
+          person: 'teo',
+          original: 'trakt.zip',
+          content: zipOf([[file, JSON.stringify(rows)]]),
+          author: AUTHOR,
+        }),
+      )
+      // Any post of the history would find no recording, and warn of it.
+      const dir = recordings([
+        {
+          path: '/sync/ratings/remove',
+          body: { movies: [{ ids: { imdb: 'tt9000101' } }] },
+          response: { deleted: { movies: 0 }, ...NONE_MISSING },
+        },
+      ])
+      const { result, after } = await using(
+        engineFor(fixture, dir),
+        async (engine) => {
+          const { id } = farol(await traktItems(engine))!
+          const by = { person: 'teo', id, author: AUTHOR }
+          const result = await ok(
+            engine.run(
+              day === null
+                ? traktWatchRemove(by)
+                : traktWatchEdit({ ...by, watched: day }),
+            ),
+          )
+          return { result, after: farol(await traktItems(engine)) }
+        },
+      )
+      expect(result).toMatchObject({
+        sent: false,
+        warnings: [expect.stringContaining('não deu o número desta vez')],
+      })
+      expect(after?.day ?? null).toBe(day)
     })
 
     test('when Trakt fails, the change stays here with a warning', async () => {

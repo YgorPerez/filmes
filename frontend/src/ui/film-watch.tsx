@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import { pacedSave } from './paced-save'
@@ -320,7 +321,7 @@ export function AfterFilm(props: FilmPlayerProps) {
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
     <section className="grid gap-2">
-      <p>{details?.title}</p>
+      <p>{details && titleLine(details)}</p>
       {responseSession ? (
         <a
           className={buttonClass({ variant: 'secondary' })}
@@ -414,6 +415,7 @@ const Extras = ({
 type Still = (play?: () => void) => ReactNode
 
 export type FilmPlayerSlots = {
+  discuss?: () => void
   /** Where her own media and the download go (`Extras`). */
   extras?: HTMLElement | null
   /** How that place draws them. */
@@ -651,6 +653,7 @@ export function FilmPlayer({
   extrasLook: look = still ? 'sheet' : 'menu',
   outcome,
   onSupplied,
+  discuss,
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
@@ -697,7 +700,7 @@ export function FilmPlayer({
           advance={props.advance}
           ended={player.ended}
           markers={markers}
-          overlay={nextOffer(player, profile.autoplay, props)}
+          overlay={nextOffer(player, profile.autoplay, props, discuss)}
           onRefused={refused.hear}
           refused={refused.over}
           failed={
@@ -1040,25 +1043,64 @@ function EpisodeGap({
   )
 }
 
-/** What comes after the episode, when there is one to go to. */
+type Discussion = { episode: string; discuss: () => void }
+
+/** Alone, with no next episode over the picture, it leaves a small picture to
+ * the controls: the page has Comentários right under it. */
+function Discuss({
+  discussion,
+  cancel,
+}: {
+  discussion: Discussion
+  cancel?: () => void
+}) {
+  return (
+    <Button
+      className="mb-2 @max-lg:only:hidden"
+      variant="secondary"
+      icon="comment"
+      onClick={() => {
+        cancel?.()
+        discussion.discuss()
+      }}
+    >
+      Comentar {discussion.episode}
+    </Button>
+  )
+}
+
+/** What comes after the episode, when there is one to go to. Comments are
+ * there even on the final episode. */
 function nextOffer(
   { source, ended, aired }: ReturnType<typeof usePlayer>,
   autoplay: boolean,
   props: FilmPlayerProps,
+  discuss?: Discussion['discuss'],
 ) {
-  if (!source || !props.advance) return null
-  const { nextEpisode, stillToAir } = source
+  const episode = props.episode?.code
+  const discussion = discuss && episode ? { episode, discuss } : undefined
+  const { nextEpisode, stillToAir } = (props.advance && source) || {}
   if (nextEpisode)
-    return <NextEpisode next={nextEpisode} autoplay={autoplay} player={props} />
-  return (
-    stillToAir && (
-      <WithheldEpisode
-        key={stillToAir + (ended ? ' ended' : ' credits')}
-        episode={stillToAir}
-        aired={aired}
+    return (
+      <NextEpisode
+        discussion={discussion}
+        next={nextEpisode}
+        autoplay={autoplay}
         player={props}
       />
     )
+  return (
+    <>
+      {discussion && <Discuss discussion={discussion} />}
+      {stillToAir && (
+        <WithheldEpisode
+          key={stillToAir + (ended ? ' ended' : ' credits')}
+          episode={stillToAir}
+          aired={aired}
+          player={props}
+        />
+      )}
+    </>
   )
 }
 
@@ -1078,10 +1120,12 @@ function WithheldEpisode({
 }
 
 function NextEpisode({
+  discussion,
   next,
   autoplay,
   player,
 }: {
+  discussion?: Discussion
   next: Next
   autoplay: boolean
   player: FilmPlayerProps
@@ -1092,16 +1136,25 @@ function NextEpisode({
     player,
   )
   const [closed, setClosed] = useState(false)
-  if (next.missing)
-    return <EpisodeGap missing={next.missing} next={next} start={start} />
-  return closed ? null : (
-    <NextEpisodeCard
-      code={next.code}
-      title={next.title}
-      seconds={seconds}
-      onPlay={start}
-      onCancel={cancel}
-      onClose={() => setClosed(true)}
-    />
+  return (
+    <>
+      {discussion && <Discuss discussion={discussion} cancel={cancel} />}
+      {next.missing ? (
+        <EpisodeGap missing={next.missing} next={next} start={start} />
+      ) : (
+        !closed && (
+          <div className="relative">
+            <NextEpisodeCard
+              code={next.code}
+              title={next.title}
+              seconds={seconds}
+              onPlay={start}
+              onCancel={cancel}
+              onClose={() => setClosed(true)}
+            />
+          </div>
+        )
+      )}
+    </>
   )
 }

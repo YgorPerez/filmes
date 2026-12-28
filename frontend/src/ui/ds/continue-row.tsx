@@ -30,22 +30,26 @@ export function ContinueRow({
   labels,
   marks,
   onRemove,
+  onRemoved,
 }: {
+  onRemoved?: (film: HomeFilm) => void
   unfinished: readonly HomeFilm[]
   marks?: CardMarks
   href: (film: HomeFilm) => string
   labels: ContinueRowLabels
   onRemove?: (film: HomeFilm) => Promise<boolean>
 }) {
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
+  const [removed, setRemoved] = useState<ReadonlySet<HomeFilm>>(new Set())
   const [failed, setFailed] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
+  const focusNext = useRef(false)
   // The removed card took the focus with it: the row's first card has it.
   useEffect(() => {
-    if (removed.size) wrap.current?.querySelector('a')?.focus()
-  }, [removed])
+    if (focusNext.current) wrap.current?.querySelector('a')?.focus()
+    focusNext.current = false
+  })
   const shown = unfinished.map((film) =>
-    removed.has(film.id) ? { ...film, dismissed: true } : film,
+    removed.has(film) ? { ...film, dismissed: true } : film,
   )
   const [row] = homeRows<HomeFilm>({ shelves: [], unfinished: shown })
   if (!row) return null
@@ -53,8 +57,15 @@ export function ContinueRow({
     onRemove &&
     (async (film: HomeFilm) => {
       setFailed(false)
-      if (await onRemove(film)) setRemoved((ids) => new Set(ids).add(film.id))
-      else setFailed(true)
+      if (await onRemove(film)) {
+        // homeRows decorates each card. Keep the original progress record
+        // so a later play of this title can bring it back.
+        const point = unfinished.find((item) => item.id === film.id)
+        if (!point) return
+        focusNext.current = true
+        if (onRemoved) onRemoved(point)
+        else setRemoved((films) => new Set(films).add(point))
+      } else setFailed(true)
     })
   return (
     <div ref={wrap} className="flex flex-col gap-2">
@@ -144,7 +155,10 @@ function RemoveButton({
       disabled={busy}
       onClick={() => {
         setBusy(true)
-        void onRemove().finally(close)
+        void onRemove().finally(() => {
+          setBusy(false)
+          close()
+        })
       }}
       className={CARD_ACTION}
     >

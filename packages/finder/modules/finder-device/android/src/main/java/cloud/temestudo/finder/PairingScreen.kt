@@ -70,6 +70,20 @@ internal fun finderQr(url: String, context: Context): JSONObject {
     return JSONObject().put("qr", qrImage(url, context))
 }
 
+/** The page of a connected service where she types the code on the TV (#4231), with it already there. */
+private val SERVICE_CODE = Regex("https://simkl[.]com/pin[?]user_code=[A-Za-z0-9-]{4,16}")
+
+/**
+ * The code of a connected service on the TV (#4231) with its QR, for the service's own page only: the code and the
+ * address typed by hand are enough without one.
+ */
+internal fun serviceCode(view: JSONObject, context: Context): JSONObject {
+    val code = view.optJSONObject("code") ?: return view
+    val link = code.optString("link")
+    if (link.matches(SERVICE_CODE)) code.put("qr", qrImage(link, context))
+    return view
+}
+
 internal fun membershipUrl(household: String, television: Boolean): String? =
     if (!television && household.matches(Regex("[a-z0-9-]+")))
         "$ORIGIN/casas/$household#membros"

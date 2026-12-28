@@ -31,6 +31,18 @@ data class Download(val person: String, val name: String, val id: String, val ti
         }
 }
 
+private val CODE = Regex("T(\\d+)E(\\d+)")
+
+/** The Episódio of [library] to offer after this one. The site said which one follows, past the fillers she skips
+ * (#4206): one of those that is here too is not offered. */
+internal fun Download.next(library: List<Download>): Download? {
+    val order = compareBy<Download>({ it.season }, { it.number })
+    val follows = CODE.matchEntire(successorCode)?.destructured
+        ?.let { (season, number) -> copy(season = season.toInt(), number = number.toInt()) }
+    return library.filter { it.show == show && order.compare(it, this) > 0 && (follows == null || order.compare(it, follows) >= 0) }
+        .minWithOrNull(order)
+}
+
 internal fun storageSize(bytes: Long) = if (bytes < 1_000_000) "$bytes B" else
     java.lang.String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f MB", bytes / 1_000_000.0)
 

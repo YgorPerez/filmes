@@ -115,7 +115,9 @@ const NAMES: Readonly<
       : []
   },
   tags: async (engine, name) => {
-    const found = await engine.run(searchTags({ query: name, limit: 8 }))
+    const found = await engine.run(
+      searchTags({ recommendation: true, query: name, limit: 8 }),
+    )
     return found.exitCode === 0
       ? found.output.tags.map((t) => [t.name, t.label ?? t.name] as const)
       : []

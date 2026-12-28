@@ -52,7 +52,9 @@ import {
   shelfRows,
   trailerStart,
   withoutContinue,
+  withShowState,
 } from './home.ts'
+import type { ShelfData } from './client.ts'
 import { phoneAction } from './client.ts'
 
 void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {
@@ -550,6 +552,7 @@ void test('TV narrows popular titles and releases locally, then searches and res
     id: 'r',
     title: 'O Corpo',
     originalTitle: 'The Body',
+    secondTitle: 'Niku',
     kind: 'show' as const,
   }
   const reads: string[] = []
@@ -568,6 +571,7 @@ void test('TV narrows popular titles and releases locally, then searches and res
   assert.deepEqual(await live(''), [popular, recent])
   const initialReads = reads.length
   assert.deepEqual(await live(' b!'), [recent])
+  assert.deepEqual(await live('k'), [recent])
   assert.deepEqual(await live('𐐀!'), [])
   assert.equal(galleryText({}, '𐐀!').q, undefined)
   assert.equal(galleryText({}, 'áB').q, 'áB')
@@ -1062,6 +1066,41 @@ await test('the focus follows its card only when the new rows moved it (#3422)',
   assert.equal(moved(row('continuar', 'b'), row('leve', 'c')), true)
 })
 
+void test('a série put aside leaves Continuar assistindo, and comes back where it was (#4230)', () => {
+  const shelf = {
+    title: '',
+    films: [],
+    unfinished: [
+      { id: 'a', title: 'A', position: 60_000, lengthMs: 90_000 },
+      { id: 'b', title: 'B', position: 60_000, lengthMs: 90_000 },
+      { id: 'c', title: 'C', position: 60_000, lengthMs: 90_000 },
+    ],
+  }
+  const going = (now: ShelfData) =>
+    shelfRows(now, 'Ana')
+      .find(({ key }) => key === 'continuar')
+      ?.films.map(({ id }) => id)
+      .join('')
+  const paused = withShowState(shelf, 'b', 'paused')
+  assert.equal(going(paused), 'ac')
+  // Where she stopped is kept, for the page of the série.
+  assert.equal(paused.unfinished[1]?.position, 60_000)
+  assert.equal(going(withShowState(paused, 'b', null)), 'abc')
+  assert.equal(withShowState(shelf, 'x', 'left'), shelf)
+})
+
+void test('a série she went back to shows, whatever an older row says of it (#4230)', () => {
+  const [row] = shelfRows(
+    {
+      title: '',
+      films: [{ id: 'a', title: 'A', state: 'paused' }],
+      unfinished: [{ id: 'a', title: 'A', position: 60_000, lengthMs: 90_000 }],
+    },
+    'Ana',
+  )
+  assert.equal(row?.key, 'continuar')
+})
+
 await test('the remote on Ver todos keeps its place, with the last card behind it (#4086)', () => {
   const row = (key: string, ...ids: string[]) => ({
     key,
@@ -1086,4 +1125,165 @@ await test('a Lançamento’s card says its opening after the title (#4086)', ()
   const release = { date: '25 dez', place: 'Temporada 2' }
   const card = { title: 'Vila', kind: 'show', newSeason: 2, release }
   assert.equal(cardLabel(card), 'Vila, 25 dez, Temporada 2')
+  const listed = { ...card, release: { ...release, originalTitle: 'Village' } }
+  assert.equal(cardLabel(listed), 'Vila, 25 dez, Temporada 2')
+  assert.equal(
+    cardLabel({ ...listed, secondTitle: 'Mura' }),
+    'Vila, Mura, 25 dez, Temporada 2',
+  )
+})
+
+void test('upcoming shows yield only to a playable episode in Continue', () => {
+  const airing = { date: '2026-11-22', season: null, number: 7, airsAt: null }
+  const upcoming = {
+    slug: 'proximos-episodios',
+    title: 'Próximos episódios',
+    films: ['a', 'b'].map((id) => ({ ...film(id), airing })),
+  }
+  const episode = {
+    code: 'T1:E1',
+    season: 1,
+    number: 1,
+    title: 'Começo',
+    episode: 'tt1',
+  }
+  const rows = (dismissed: boolean) =>
+    shelfRows(
+      {
+        ...upcoming,
+        home: { shelves: [upcoming] },
+        unfinished: [
+          { ...film('a'), episode, position: 0 },
+          { ...film('b'), episode, position: 0, dismissed },
+        ],
+      },
+      'Ana',
+    )
+  assert.deepEqual(
+    rows(false).map((row) => row.key),
+    ['continuar'],
+  )
+  const next = rows(true)[1]!.films
+  assert.deepEqual(
+    next.map(({ id }) => id),
+    ['b'],
+  )
+  assert.equal(cardLabel(next[0]!), 'b, Episódio 7, 22 nov')
+})
+
+void test('a broadcast has a local time and no playback of an earlier episode', () => {
+  const show = {
+    id: 'tt1',
+    title: 'Norte',
+    kind: 'show',
+    progress: 0.4,
+    airing: {
+      date: '2026-11-21',
+      season: 1,
+      number: 2,
+      airsAt: '2026-11-21T01:30:00Z',
+    },
+  }
+  assert.equal(cardInfo(show).percent, 0)
+  assert.equal(cardActions(show, 'proximos-episodios').play, null)
+  assert.match(cardLabel(show), /T1:E2, \d+ nov · \d\d:\d\d, Exibição no Japão/)
+})
+
+void test('pausing or leaving a show hides its broadcast until undo', () => {
+  const show = film('a')
+  const episode = {
+    code: 'T1:E1',
+    season: 1,
+    number: 1,
+    title: 'Começo',
+    episode: 'tt1',
+  }
+  const shelf = {
+    title: '',
+    films: [],
+    home: {
+      shelves: [
+        {
+          slug: 'proximos-episodios',
+          title: 'Próximos episódios',
+          films: [show],
+        },
+      ],
+    },
+    unfinished: [{ ...show, episode, position: 0 }],
+  }
+  const keys = (data: ShelfData) => shelfRows(data, 'Ana').map((row) => row.key)
+  for (const state of ['paused', 'left'] as const) {
+    for (const dismissed of [false, true]) {
+      const before = {
+        ...shelf,
+        unfinished: shelf.unfinished.map((point) => ({ ...point, dismissed })),
+      }
+      const expected = [dismissed ? 'proximos-episodios' : 'continuar']
+      assert.deepEqual(keys(before), expected)
+      const changed = withShowState(before, show.id, state)
+      assert.deepEqual(keys(changed), [])
+      assert.deepEqual(keys(withShowState(changed, show.id, null)), expected)
+    }
+  }
+})
+
+void test('a listed show needs no progress to leave Upcoming and return on undo or rollback', () => {
+  const shelf: ShelfData = {
+    title: '',
+    films: [],
+    unfinished: [],
+    home: {
+      shelves: [
+        {
+          slug: 'proximos-episodios',
+          title: 'Próximos episódios',
+          films: [film('a'), film('b')],
+        },
+      ],
+    },
+  }
+  const ids = (data: ShelfData) =>
+    shelfRows(data, 'Ana').flatMap((row) => row.films.map((item) => item.id))
+  for (const state of ['paused', 'left'] as const) {
+    const changed = withShowState(shelf, 'a', state)
+    assert.deepEqual(ids(changed), ['b'])
+    assert.deepEqual(changed.unfinished, [])
+    assert.deepEqual(ids(withShowState(changed, 'a', null)), ['a', 'b'])
+    assert.deepEqual(ids(shelf), ['a', 'b'])
+  }
+})
+
+void test('a late Lista settles behind Semana or Temporada without moving the selected broadcast', () => {
+  const input = { query: '', filters: { destaque: 'lancamentos' } }
+  const list = { ...input, films: [{ id: 'tt1', title: 'Mar' }] }
+  for (const vista of ['semana', 'temporada'] as const) {
+    const read = searchRequest({ person: 'bruno' }, input)
+    const calendar = { vista, data: '2026-11-16' }
+    const broadcast = 'simkl:931899:2'
+    const opened = {
+      ...read.pending,
+      search: { ...read.pending.search, calendar, broadcast },
+    }
+    assert.deepEqual(read.finish(opened, list).search, {
+      ...list,
+      calendar,
+      broadcast,
+    })
+    const failed = { ...input, status: 'failed' as const }
+    assert.deepEqual(read.finish(opened, failed).search, {
+      ...failed,
+      calendar,
+      broadcast,
+    })
+    // Returning to Lista before the answer must not reopen the calendar.
+    const returned = {
+      ...opened,
+      search: { ...opened.search, calendar: undefined, broadcast: undefined },
+    }
+    assert.deepEqual(read.finish(returned, list).search, list)
+    const child = searchRequest({ person: 'teo' }, input).pending
+    const switched = { ...child, search: { ...child.search, calendar } }
+    assert.equal(read.finish(switched, list), switched)
+  }
 })

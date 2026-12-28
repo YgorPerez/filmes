@@ -11,6 +11,7 @@
 import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
+import type { CardMarks } from './card-marks'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   type ComponentProps,
@@ -24,6 +25,7 @@ import {
 import { cn } from './cn'
 import { Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Filters } from './discovery'
 import type { Facet } from './facet-page.ts'
 import { Credits } from './credits'
 import { fichaParts } from './ficha.ts'
@@ -78,6 +80,10 @@ import type { TitleRow } from './title-rows'
 import {
   APP_TITLE_PAGE,
   TITLE_PAGE,
+  themeLinks,
+  themeFilters,
+  type AnimeTheme,
+  type AnimeScores,
   TV_SECTIONS,
   reasonsOn,
   titleTabs,
@@ -112,7 +118,11 @@ type TitleClient = ActionClient &
   OtherTitlesClient &
   NewsClient &
   OutsideClient & {
-    title(person: string, film: string): Promise<TitlePage>
+    title(
+      person: string,
+      film: string,
+      attendees?: readonly string[],
+    ): Promise<TitlePage>
   }
 
 /** The page's sections under the header, for the profile `person`;
@@ -121,6 +131,7 @@ export function TitleSections({
   attendees,
   title,
   rare,
+  marks,
   watched,
   registration,
   revision = 0,
@@ -149,6 +160,8 @@ export function TitleSections({
   title: string
   /** What the host seldom offers: the downloads, her own file or link. */
   rare: RareActions
+  /** What she says on a card's sheet too: Pausado and Larguei. */
+  marks?: CardMarks
   /** Logs that she saw the film today, in this Casa. */
   watched?: () => Promise<unknown>
   /** A Casa of two or more: Registrar que vimos, in place of Já vi. */
@@ -167,6 +180,8 @@ export function TitleSections({
    * (`actions`) and the ⋯ (`more`), drawn by `draw` over the tabs, with a
    * series' episodes. */
   children: (read: {
+    audience: string[]
+    setAudience: (people: string[]) => void
     page: TitlePage | undefined
     actions: ReactNode
     more: ReactNode
@@ -205,8 +220,8 @@ export function TitleSections({
   openFacet?: OpenFacet
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
-  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
-  explore: (tags: readonly string[]) => void
+  /** Opens Explorar with an anime tag or a theme of its Parecidos (#3842). */
+  explore: (filters: Filters) => void
   /** Its Parecidos past the first ones (#3841). */
   similarList: SimilarList
   /** Reads the Resenhas after the first few, and opens one's page. */
@@ -222,6 +237,15 @@ export function TitleSections({
         () => setPersonal(false),
       )
   }, [account, person, television])
+  // The screen is keyed by the participants, including the chooser.
+  const [audience, setAudience] = useState<string[]>(() => [...attendees])
+  const viewers =
+    audience.length === 1 && audience[0] === person ? undefined : audience
+  // Only the read for this audience can supply songs. Actions return the chooser's page.
+  const [songs, setSongs] = useState<{
+    viewers?: string[]
+    themes?: TitlePage['about']['animeThemes']
+  }>()
   const [shown, setShown] = useState<{ page: TitlePage; notice?: string }>()
   const [attempt, retry] = useState(0)
   const [readRevision, setReadRevision] = useState(revision)
@@ -231,12 +255,15 @@ export function TitleSections({
   }
   const [failedAttempt, setFailedAttempt] = useState<number>()
   const [savedAt, setSavedAt] = useState<string>()
+  const learn = useEffectEvent(({ you }: TitlePage) => {
+    if (you?.showState !== undefined) marks?.learned(film, you.showState)
+  })
   useEffect(() => {
     let active = true
     const stop = listen((event) => {
       if (
         !('key' in event) ||
-        event.key !== pageKey('titulo', { person, film })
+        event.key !== pageKey('titulo', { person, film, attendees: viewers })
       )
         return
       if (event.kind === 'saved') setSavedAt(event.savedAt)
@@ -249,9 +276,12 @@ export function TitleSections({
     const fail = () => {
       if (active) setFailedAttempt(attempt)
     }
-    const load = client.title(person, film)
+    const load = client.title(person, film, viewers)
     void load.then((page) => {
-      if (active) setShown({ page })
+      if (!active) return
+      setSongs({ viewers, themes: page.about.animeThemes })
+      setShown({ page })
+      learn(page)
     }, fail)
     const leave = listRead(load)
     return () => {
@@ -259,7 +289,7 @@ export function TitleSections({
       leave()
       stop()
     }
-  }, [client, person, film, attempt, listen])
+  }, [client, person, film, viewers, attempt, listen])
   const [place, clearPlace] = useState(returned)
   const land = useEffectEvent(() => {
     if (place) arrived?.()
@@ -287,7 +317,14 @@ export function TitleSections({
   }
   const unfolded = useUnfolded()
   const [previews] = useState(() => new Map())
-  const page = shown?.page
+  const page = shown && {
+    ...shown.page,
+    about: {
+      ...shown.page.about,
+      animeThemes:
+        songs && songs.viewers === viewers ? songs.themes : undefined,
+    },
+  }
   const writeups = useTitleWriteups(film, page?.writeups, reader)
   const similar = useSimilarTitles({
     client,
@@ -305,6 +342,7 @@ export function TitleSections({
     person,
     film,
     title,
+    marks,
     watched,
     show: setShown,
     again: () => retry((n) => n + 1),
@@ -314,7 +352,7 @@ export function TitleSections({
   // Until the page is read, what she seldom does waits in the ⋯, where most
   // titles have it: buttons there would go from under the remote.
   const reading = !page && failedAttempt !== attempt
-  const menu = rareInMenu(rare, you, reading)
+  const menu = rareInMenu(rare, you, reading, !!act.aside)
   const actions = (
     <View className="gap-3">
       {you && (
@@ -365,6 +403,7 @@ export function TitleSections({
             television={television}
             open={open}
             openFacet={openFacet}
+            explore={explore}
             unfolded={unfolded}
             crew={crew}
             reads={{ client, person, film }}
@@ -414,7 +453,7 @@ export function TitleSections({
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
-            explore={explore}
+            explore={(tags) => explore(themeFilters(tags))}
             open={open}
           />
         )
@@ -508,6 +547,8 @@ export function TitleSections({
     <Credits value={credits}>
       <PreviewReads value={previews}>
         {children({
+          audience,
+          setAudience,
           page,
           actions,
           more,
@@ -555,6 +596,7 @@ function AboutPart({
   television,
   open,
   openFacet,
+  explore,
   unfolded,
   crew,
   reads,
@@ -569,6 +611,7 @@ function AboutPart({
   open: (card: TitleCard) => void
   openFacet?: OpenFacet
   unfolded: Unfolded
+  explore: (filters: Filters) => void
   crew: ReturnType<typeof useCrewSheet>
   /** What reads the lists of the page's own: the crew, the videos, and the
    * dates and the names in other countries. */
@@ -606,6 +649,9 @@ function AboutPart({
           </Text>
         </ReadingRow>
       )}
+      {page?.about.animeScores && (
+        <PublicScores scores={page.about.animeScores} />
+      )}
       {page?.you && !television && (
         <Why you={page.you} television={television} unfolded={unfolded} />
       )}
@@ -640,18 +686,21 @@ function AboutPart({
       {news}
       {page && (
         <>
+          <WatchOrder order={page.about.watchOrder} open={open} />
           <TitleSagas
             sagas={page.about.sagas}
             mark={page.you && seenOf(page.you)}
             television={television}
             open={open}
           />
+
           <Social page={page} />
           <Ficha
             page={page}
             television={television}
             unfolded={unfolded}
             open={openFacet}
+            explore={explore}
           >
             {page.about.fullCrew && (
               <FullCrew {...reads} {...crew} television={television} />
@@ -663,7 +712,13 @@ function AboutPart({
           {page.about.otherTitles && (
             <OtherTitles {...reads} television={television} />
           )}
-          {!television && <ImdbLink page={page} />}
+          {page.about.animeThemes && (
+            <AnimeThemes
+              themes={page.about.animeThemes}
+              television={television}
+            />
+          )}
+          {!television && <OutsideLinks page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
       )}
@@ -671,18 +726,101 @@ function AboutPart({
   )
 }
 
-/** The IMDb, as the web's foot of the page; a phone opens it in its browser,
- * and a TV has none. */
-function ImdbLink({ page }: { page: Pick<TitlePage, 'about'> }) {
-  const { imdbUrl } = page.about
+/** The order to watch an anime's titles in, with the page of each. */
+function WatchOrder({
+  order,
+  open,
+}: {
+  order: TitlePage['about']['watchOrder']
+  open: (card: TitleCard) => void
+}) {
+  if (!order) return null
   return (
-    <View className="flex-row">
+    <Section title={TITLE_PAGE.watchOrder}>
+      {order.map(({ card, label, next, simkl }) => (
+        <View key={card.id} className="gap-1">
+          <Choice quiet onPress={() => open(card)} accessibilityLabel={label}>
+            <Text
+              className={next ? 'text-body-m font-bold text-brand-ink' : text}
+            >
+              {label}
+            </Text>
+          </Choice>
+          {simkl && (
+            <Choice
+              quiet
+              accessibilityLabel={'Simkl · ' + card.title}
+              onPress={() => openOutside(simkl, APP_TITLE_PAGE.notOpened.link)}
+            >
+              <Text className={link}>Simkl</Text>
+            </Choice>
+          )}
+        </View>
+      ))}
+    </Section>
+  )
+}
+
+/** An anime's openings and endings; a TV has no browser for their links. */
+function AnimeThemes({
+  themes,
+  television,
+}: {
+  themes: readonly AnimeTheme[]
+  television: boolean
+}) {
+  return (
+    <Section title={TITLE_PAGE.animeThemes}>
+      {themes.map((theme) => (
+        <View key={theme.video ?? theme.label} className="gap-1">
+          <ReadingRow television={television} className="gap-1">
+            <Text className={small}>{theme.label}</Text>
+            <Text className={text}>{theme.name}</Text>
+            {!!theme.artist && <Text className={quiet}>{theme.artist}</Text>}
+          </ReadingRow>
+          {!television && (
+            <View className="flex-row flex-wrap gap-3">
+              {themeLinks(theme).map(({ label: words, url }) => (
+                <Choice
+                  key={url}
+                  quiet
+                  accessibilityLabel={words + ' · ' + theme.name}
+                  onPress={() =>
+                    openOutside(url, APP_TITLE_PAGE.notOpened.link)
+                  }
+                >
+                  <Text className={link}>{words}</Text>
+                </Choice>
+              ))}
+            </View>
+          )}
+        </View>
+      ))}
+    </Section>
+  )
+}
+
+/** The IMDb and the services that brought it to her, as the web's foot of the
+ * page; a phone opens them in its browser, and a TV has none. */
+function OutsideLinks({ page }: { page: Pick<TitlePage, 'about'> }) {
+  const { imdbUrl, services = [] } = page.about
+  return (
+    <View className="flex-row flex-wrap">
       <Choice
         quiet
         onPress={() => openOutside(imdbUrl, APP_TITLE_PAGE.notOpened.imdb)}
       >
         <Text className={link}>{APP_TITLE_PAGE.imdb}</Text>
       </Choice>
+      {services.map(({ name, page: url }) => (
+        <Choice
+          key={name}
+          quiet
+          onPress={() => openOutside(url, APP_TITLE_PAGE.notOpened.link)}
+        >
+          <Text className={link}>{name}</Text>
+        </Choice>
+      ))}
     </View>
   )
 }
@@ -1057,18 +1195,35 @@ function Ficha({
   television,
   unfolded,
   open,
+  explore,
   children,
 }: SectionProps & {
   unfolded: Unfolded
   open?: OpenFacet
+  explore?: (filters: Filters) => void
   /** Under its rows: the way to the whole crew. */
   children?: ReactNode
 }) {
-  const rows = page.about.ficha
-  if (!rows) return null
-  const { list, ...pictures } = fichaParts(rows)
+  const nav = use(Credits)
+  const { ficha: rows, sourceWorks, voices, animeTags } = page.about
+  if (!rows && !sourceWorks && !voices && !animeTags) return null
+  const { list, ...pictures } = fichaParts(rows ?? [])
+  const spoilers = unfolded.has('animeTags')
+  const tags = (spoiler: boolean) =>
+    animeTags
+      ?.filter((t) => t.spoiler === spoiler)
+      .map(({ tag, label }) => (
+        <Choice key={tag} quiet onPress={() => explore?.({ 'tag-anime': tag })}>
+          <Text className={link}>{label}</Text>
+        </Choice>
+      ))
   return (
     <Section title={TITLE_PAGE.ficha}>
+      {sourceWorks?.map((work) => (
+        <ReadingRow key={work} television={television}>
+          <Text className={text}>{work}</Text>
+        </ReadingRow>
+      ))}
       <FichaPictures
         {...pictures}
         television={television}
@@ -1088,7 +1243,58 @@ function Ficha({
           />
         ))}
       </View>
+      {voices && nav && (
+        <View className="flex-row gap-4 border-b border-line">
+          <Text className="w-28 pt-3.5 text-caption text-fg-2">
+            {TITLE_PAGE.voices}
+          </Text>
+          <View className="min-w-0 flex-1 items-start">
+            {voices.map(({ id, name, character }) => {
+              const suffix = character ? ' · ' + character : ''
+              return (
+                <Choice
+                  key={id}
+                  quiet
+                  accessibilityLabel={name + suffix}
+                  accessibilityHint="Abrir a página"
+                  preferred={
+                    television &&
+                    nav.returned?.role === TITLE_PAGE.voices &&
+                    nav.returned.id === id
+                  }
+                  onPress={() =>
+                    nav.choose({ id, name, role: TITLE_PAGE.voices })
+                  }
+                >
+                  <Text className={link}>
+                    {name}
+                    <Text className={quiet}>{suffix}</Text>
+                  </Text>
+                </Choice>
+              )
+            })}
+          </View>
+        </View>
+      )}
       {children}
+      {animeTags && explore && (
+        <View className="items-start pt-3">
+          <Text className={small}>{TITLE_PAGE.animeTags}</Text>
+          <View className="flex-row flex-wrap gap-x-3">{tags(false)}</View>
+          {animeTags.some((tag) => tag.spoiler) && (
+            <Choice
+              quiet
+              expanded={spoilers}
+              onPress={() => unfolded.turn('animeTags')}
+            >
+              <Text className={link}>{TITLE_PAGE.spoilerTags}</Text>
+            </Choice>
+          )}
+          {spoilers && (
+            <View className="flex-row flex-wrap gap-x-3">{tags(true)}</View>
+          )}
+        </View>
+      )}
     </Section>
   )
 }
@@ -1165,8 +1371,36 @@ export function GroupDetails({
         </Section>
       )}
       <Ficha page={page} television={television} unfolded={unfolded} />
-      {!television && <ImdbLink page={page} />}
+      {!television && <OutsideLinks page={page} />}
     </>
+  )
+}
+
+function PublicScores({ scores }: { scores: AnimeScores }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? [...scores.visible, ...scores.more] : scores.visible
+  return (
+    <Section title={TITLE_PAGE.animeScores}>
+      <View className="flex-row flex-wrap gap-3">
+        {shown.map(({ label, url }) => (
+          <Choice
+            key={url}
+            quiet
+            accessibilityLabel={label}
+            onPress={() => openOutside(url, APP_TITLE_PAGE.notOpened.link)}
+          >
+            <Text className={link}>{label}</Text>
+          </Choice>
+        ))}
+        {scores.more.length > 0 && (
+          <Choice onPress={() => setExpanded(!expanded)}>
+            <Text className={text}>
+              {expanded ? TITLE_PAGE.fewerScores : TITLE_PAGE.moreScores}
+            </Text>
+          </Choice>
+        )}
+      </View>
+    </Section>
   )
 }
 

@@ -323,6 +323,7 @@ export const voteLines = (votes?: NamedVotes) =>
 /** Hoje é este (#398): the confirmed film, or the suggestion while the
  * Votos are open. */
 export type SessionTonight = {
+  secondTitle?: string
   film: string
   title: string
   poster?: string

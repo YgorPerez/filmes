@@ -22,6 +22,7 @@ import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
 import { ABOUT } from '@filmes/finder/about-words'
 import { SITE_VERSION } from '@filmes/finder/release-notes'
+import { SERVICES_PATH } from '#/content/connected-services'
 import { HISTORY_PATH } from '#/content/history-paths'
 import {
   ABOUT_PATH,
@@ -320,6 +321,7 @@ export function SettingsLanding({
     ...(!borrowed && {
       notifications: { href: `${ACCOUNT_PAGE}#avisos` },
       account: { href: ACCOUNT_PAGE },
+      services: { href: SERVICES_PATH },
       reports: { href: `${ACCOUNT_PAGE}#relatorios` },
       data: { href: MY_DATA_PAGE },
     }),

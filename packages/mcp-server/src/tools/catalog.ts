@@ -13,11 +13,11 @@ import {
   type BrowseOptions,
   type BrowseRequest,
   contentNotes,
-  filmDetails,
+  filmDetailsWithFacts,
+  watchOrder,
   searchCatalog,
-  type Attribution,
-  type FilmDetails,
   releases,
+  episodeCalendar,
   RELEASE_MIN_PREDICTED,
   RELEASES_AFTER,
   RELEASES_BEFORE,
@@ -53,6 +53,25 @@ interface Named {
 /** One side of the Galeria's filters: the kinds too, which a Recomendação
  * takes as its own `kind`, and the year shortcuts. */
 const browseFilterInput = listFilterInput.extend({
+  animeSources: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      'tipo da obra original do anime (manga, novel, light novel, video game)',
+    ),
+  demographics: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe('público do anime (seinen, shonen, shojo, josei, kodomo)'),
+  animeTags: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      'tags pelo campo tag de film_details, entre os animes consultados no AniList',
+    ),
   kinds: z
     .array(z.enum(FILTER_KINDS))
     .min(1)
@@ -104,7 +123,7 @@ export const browseCatalogTool = defineTool({
     'Navega pelo Catálogo inteiro por critério, como a Galeria do app: "terror dos anos 80 que eu não vi", "drama ' +
     'francês com nota 8". Todo filtro é opcional e eles se somam (E); a nota mínima 7 da Recomendação não vale aqui. ' +
     'Uma página é só de filmes; com `kind: "show"`, só de Séries de TV; com `kind: "all"`, de todo título; com `kind: "anime"`, ' +
-    'das animações japonesas, filmes e séries. Para juntar ou tirar tipos ("séries sem anime"), use `kinds` em `include` e ' +
+    'das animações japonesas, chinesas e coreanas, filmes e séries. Para juntar ou tirar tipos ("séries sem anime"), use `kinds` em `include` e ' +
     '`exclude`, sem `kind`. ' +
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
@@ -128,7 +147,7 @@ export const browseCatalogTool = defineTool({
       .enum(['film', 'show', 'all', 'anime'])
       .optional()
       .describe(
-        'film (o padrão): filmes; show: Séries de TV ("uma série"); all: filmes e séries juntos; anime: animação japonesa, filmes e séries',
+        'film (o padrão): filmes; show: Séries de TV ("uma série"); all: filmes e séries juntos; anime: animação japonesa, chinesa ou coreana, filmes e séries',
       ),
     genres: z
       .array(name)
@@ -321,52 +340,6 @@ export const contentNotesTool = defineTool({
 
 const FILMS_MAX = 10
 
-/** The ClassInd badge in words: "Livre", "14 anos". */
-const ageRatingText = (rating: FilmDetails['ageRating']) =>
-  rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`
-
-const names = (list: ReadonlyArray<{ readonly name: string }>) =>
-  list.map((e) => e.name).join(', ')
-
-/** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
- * part only when the Ficha has it. */
-const summary = (
-  details: Omit<FilmDetails, 'attributions'>,
-  year: number | null,
-): string => {
-  const origin = [names(details.countries), year === null ? '' : `${year}`]
-    .filter(Boolean)
-    .join(', ')
-  const { director } = details.crew
-  return [
-    origin,
-    details.runtime,
-    ageRatingText(details.ageRating),
-    director.length > 0 && `Direção: ${names(director)}`,
-    details.cast.length > 0 && `Elenco: ${names(details.cast.slice(0, 3))}`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
-/** Each source's notice once, from every Ficha that used it. */
-const attributionsOf = (fichas: ReadonlyArray<FilmDetails>) => {
-  const bySource = new Map<string, Attribution>()
-  for (const ficha of fichas)
-    for (const notice of ficha.attributions) bySource.set(notice.source, notice)
-  return [...bySource.values()]
-}
-
-/** The Catálogo's title and year of a film the Ficha already found. */
-const titleOf = (film: string) =>
-  Effect.map(
-    searchCatalog({ query: film, kinds: ['film'], limit: 1 }),
-    ({ films: [found] }) => ({
-      title: found?.title ?? null,
-      year: found?.year ?? null,
-    }),
-  )
-
 export const filmDetailsTool = defineTool({
   name: 'film_details',
   annotations: {
@@ -384,33 +357,23 @@ export const filmDetailsTool = defineTool({
     'cada pessoa, estúdio e lugar vem como {id Q..., name}; quem só o TMDB conhece vem com o ID dele (`tmdb-person-7`, `tmdb-company-7`), ' +
     'que `recommend`, `browse_catalog` e `people` aceitam como um Q..., e um lugar que só ele dá vem com `id` null. `text` resume a Ficha numa linha ' +
     '("Brasil, 2002 · 2h10 · 16 anos · Direção: Fernando Meirelles · Elenco: ..."), que você pode citar como está. ' +
+    'Em animes, animeFacts traz a obra e autores, o público, os estúdios e as vozes com os personagens. Filtre por voz com o id em people de browse_catalog. animeTags omite spoilers por padrão. ' +
     'O que o Catálogo não sabe fica de fora: nunca diga "desconhecido". ' +
     'Use quando o Dono perguntar do elenco, do país, do idioma ou da classificação de um filme; a Recomendação (`recommend`) ' +
     'e o Cartaz (`billboard`) já trazem a classificação e os 3 primeiros do elenco. Um ID fora do Catálogo responde `unknown_target`. ' +
     'As `attributions` ficam fora da resposta.',
   input: z.object({
+    spoilers: z
+      .boolean()
+      .optional()
+      .describe('Incluir tags com spoilers apenas se a pessoa pedir'),
     films: z
       .array(imdbId)
       .min(1)
       .max(FILMS_MAX)
       .describe('IDs do IMDb (tt...), de 1 a 10'),
   }),
-  run: ({ films }) =>
-    Effect.gen(function* () {
-      const fichas = yield* filmDetails({ films })
-      const withText = yield* Effect.forEach(fichas, (ficha) =>
-        Effect.map(titleOf(ficha.id), ({ title, year }) => {
-          const { attributions: _, pictures: _pictures, ...details } = ficha
-          return {
-            ...details,
-            title,
-            year,
-            text: summary(details, year),
-          }
-        }),
-      )
-      return { films: withText, attributions: attributionsOf(fichas) }
-    }),
+  run: ({ films, spoilers }) => filmDetailsWithFacts(films, spoilers),
 })
 
 const day = (description: string) =>
@@ -434,7 +397,7 @@ export const releasesTool = defineTool({
     'Quando o TMDB informa o ID do IMDb, o título entra no Catálogo e o ' +
     '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId (o número do TMDB, que só vale junto com o `kind`), filmId, ' +
     'kind (film, show ou season, uma temporada nova, que entra com as séries em `kinds`), season (o número da temporada, só com kind season; o título, o tmdbId e o filmId são os da série), anime (true só no anime), where (cinema para um filme; para uma série, o serviço {id, name, logo} que a tem no Brasil, ou null quando o TMDB não diz), ' +
-    'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
+    'title, secondTitle (quando houver), originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 filmes mais populares, ' +
     'senão a da lista; a de uma série é a do TMDB, que não a tem por país), poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
     'títulos do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
     'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Título sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
@@ -529,9 +492,10 @@ export const searchCatalogTool = defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou o de outro país. ' +
-    '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
-    '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
+    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original (que num título japonês é o romaji), ' +
+    'o nome em inglês ou o de outro país; um anime, também pela sigla do nome, como SNK. ' +
+    '`films` ({id tt..., title (o do IMDb), mainTitle e secondTitle (os nomes que quem pede escolheu; secondTitle ausente quando é igual), brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
+    '({id tt..., title, mainTitle, secondTitle, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
     'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
     'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`; ' +
@@ -624,7 +588,8 @@ export const searchTagsTool = defineTool({
     'as do MovieLens com usuários bastantes, as palavras-chave do TMDB, os gêneros do Wikidata e os do IMDb, cada nome uma vez. Sem ligar para acento ' +
     'nem maiúscula, acha pelo nome em inglês ou pelo rótulo em português, quando há um ("inimigos" acha "enemies to lovers"). ' +
     'Devolve `tags` ({name, label, sources}): o nome inteiro vem antes, depois o começo do nome, depois o começo de uma palavra. ' +
-    'Passe o `name` (ou o `label`) a `recommend`.',
+    'Também encontra tags exclusivas do AniList. Quando filter for animeTags, passe name em include.animeTags ou exclude.animeTags de browse_catalog (kind anime). ' +
+    'Só passe a recommend o name ou label de uma tag sem filter.',
   input: z.object({
     query: z
       .string()
@@ -645,4 +610,56 @@ export const searchTagsTool = defineTool({
   }),
   run: ({ query, limit }) =>
     searchTags({ query, ...(limit === undefined ? {} : { limit }) }),
+})
+
+export const watchOrderTool = defineTool({
+  name: 'watch_order',
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
+  description:
+    'A ordem para assistir a um anime, pelo ID do IMDb. Em watchOrder, role distingue história principal (main), paralela (side) e resumo (recap). ' +
+    'seen indica o que a Pessoa já viu e next marca o próximo da história principal. Inclua o link simkl de cada título que o trouxer. Sem ordem conhecida, a lista vem vazia.',
+  input: z.object({ id: imdbId }),
+  run: ({ id }) => asRequestOwner(watchOrder(id)),
+})
+
+export const episodeCalendarTool = defineTool({
+  name: 'episode_calendar',
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  description:
+    'Calendário de episódios de séries e animes. week traz a semana de segunda a domingo e season o trimestre de anime do Japão. ' +
+    'Cada item traz a série (show), o nome principal (title) e o segundo (secondTitle, quando houver), o episódio (episode, null se ainda não consta no Catálogo), temporada, número, dia (date), hora local (time), instante UTC (airsAt), fonte (source), link (url), se a Pessoa acompanha (followed) e se viu (watched). ' +
+    'Com time e airsAt nulos, informe apenas o dia. Para o Simkl, inclua o link do título e diga que é a exibição no Japão. A data do TMDB é a original. Nenhuma indica disponibilidade em um serviço no Brasil.',
+  input: z.object({
+    view: z.enum(['week', 'season']),
+    date: day('um dia da semana ou temporada, hoje se omitido'),
+    timeZone: z
+      .string()
+      .optional()
+      .describe('fuso IANA, por padrão America/Sao_Paulo'),
+    viewer: personName(
+      'de quem são as marcações, por padrão quem está logado',
+    ).optional(),
+    followed: z.boolean().optional().describe('só as séries que acompanha'),
+    kinds: z
+      .array(z.enum(['anime', 'show']))
+      .optional()
+      .describe('anime ou demais séries'),
+  }),
+  run: ({ view, date, timeZone, viewer, followed, kinds }) =>
+    episodeCalendar({
+      view,
+      viewer: viewer ?? 'dono',
+      ...(date !== undefined && { date }),
+      ...(timeZone !== undefined && { timeZone }),
+      ...(followed !== undefined && { followed }),
+      ...(kinds !== undefined && { kinds }),
+    }),
 })

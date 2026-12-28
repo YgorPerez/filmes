@@ -262,6 +262,7 @@ export const FILM_PAGE: FilmPage = {
       'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
     reasons: REASONS_FOR,
     progress: null,
+    showState: null,
   },
 }
 
@@ -341,6 +342,45 @@ export const LONG_SHOW: FilmPage = {
         number: 150,
         code: 'T1E150',
         title: 'Maré 150',
+      },
+    },
+  },
+}
+
+/** An anime whose Temporadas the anime sites split (#4189): its Episódios
+ * count from the first to the last. */
+export const ANIME_SHOW: FilmPage = {
+  ...SHOW_PAGE,
+  anime: true,
+  id: 'tt9000703',
+  title: 'Guardas do Farol',
+  seasons: [12, 14, 10].map((length, at, sizes) => ({
+    number: at + 1,
+    episodes: Array.from({ length }, (_, i) => ({
+      episode: `tt8${at + 1}${String(i + 1).padStart(5, '0')}`,
+      season: at + 1,
+      number: i + 1,
+      code: `T${at + 1}E${i + 1}`,
+      title: `Vigia ${i + 1}`,
+      year: 2019 + at,
+      runtime: 24,
+      absolute: sizes.slice(0, at).reduce((sum, n) => sum + n, i + 1),
+    })),
+  })),
+  viewer: {
+    ...SHOW_PAGE.viewer!,
+    progress: {
+      watched: Array.from(
+        { length: 12 },
+        (_, i) => `tt81${String(i + 1).padStart(5, '0')}`,
+      ).concat('tt8200001', 'tt8200002'),
+      last: 'T2E2',
+      next: {
+        episode: 'tt8200003',
+        season: 2,
+        number: 3,
+        code: 'T2E3',
+        title: 'Vigia 3',
       },
     },
   },

@@ -389,21 +389,6 @@ export type NominateFromGalleryInput = ReturnType<
 >
 export type NominateFromGalleryCommand = Command<NominateFromGalleryInput>
 
-export const showActionInput = input(
-  {
-    requestId: 'operacao',
-    action: 'acao',
-    now: 'agora',
-    upTo: 'ate',
-    person: 'pessoa',
-    show: 'serie',
-    back: 'voltar',
-  },
-  { episodes: 'episodio' },
-)
-export type ShowActionInput = ReturnType<typeof showActionInput.read>
-export type ShowActionCommand = Command<ShowActionInput>
-
 const filmActionMutation = createServerFn({ method: 'POST' })
   .validator(
     (data: {
@@ -458,11 +443,3 @@ export const nominateFromGallerySubmit = submit(
   nominateFromGalleryMutation,
   nominateFromGalleryInput.read,
 )
-
-const showActionMutation = createServerFn({ method: 'POST' })
-  .validator(showActionInput.decode)
-  .handler(async ({ data }) => {
-    const { serveShowAction } = await import('#/platform/film-page')
-    return serveShowAction({ ...requestContext(), data })
-  })
-export const showActionSubmit = submit(showActionMutation, showActionInput.read)

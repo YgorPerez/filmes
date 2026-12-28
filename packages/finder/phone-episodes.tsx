@@ -45,6 +45,7 @@ import {
   type DetailsButton,
   episodeCredits,
   episodeFacts,
+  episodeLabel,
   episodeOffer,
   inEnglish,
 } from './episode-marks'
@@ -105,9 +106,11 @@ function useRangeRead({ chosen, ranges, first, reading }: SelectorProps) {
  * the seasons have a column of their own (#3967). */
 export function SeasonSelector({
   download,
+  parts,
   ...selector
 }: SelectorProps & {
   /** Beside them, where they stand on the page. */
+  parts?: ReactNode
   download?: ReactNode
 }) {
   const {
@@ -172,7 +175,7 @@ export function SeasonSelector({
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
-        {(!alone || range) && (
+        {(!alone || range || parts) && (
           <View
             className="grow flex-row flex-wrap gap-2"
             onLayout={({ nativeEvent }) =>
@@ -187,6 +190,7 @@ export function SeasonSelector({
                 press={turn('season')}
               />
             )}
+            {parts}
             {range && (
               <SelectorButton
                 label={rangeLabel(range)}
@@ -402,6 +406,7 @@ function useKeptCard(
  * nothing itself (#3471): a list draws another Episódio in its views. */
 export function PhoneEpisode({
   row,
+  reveal,
   cards,
   translation,
   preferred,
@@ -414,6 +419,7 @@ export function PhoneEpisode({
   television = Platform.isTV,
 }: {
   row: EpisodeRow
+  reveal?: () => void
   /** What the page keeps of each card. */
   cards: KeptCards
   translation: SynopsisTranslation
@@ -457,10 +463,8 @@ export function PhoneEpisode({
   )
   const name = (
     <View className="min-w-0 shrink grow basis-0 gap-1">
-      <Text className={label}>
-        {[item.code, item.title].filter(Boolean).join(' · ')}
-      </Text>
-      <Facts {...{ item, position, next, watched }} />
+      <Text className={label}>{episodeLabel(item)}</Text>
+      <Facts {...{ item, position, next, watched }} absolute={row.absolute} />
       {futureAirDate(item) && (
         <Text className="text-body-m text-brand-ink">{UPCOMING_WARNING}</Text>
       )}
@@ -557,6 +561,11 @@ export function PhoneEpisode({
       ) : (
         !beside && preview
       )}
+      {item.hidden && reveal && (
+        <Choice quiet onPress={reveal}>
+          <Text className={link}>{'Mostrar detalhes de ' + item.code}</Text>
+        </Choice>
+      )}
     </View>
   )
 }
@@ -624,18 +633,20 @@ const ELSEWHERE = APP_TITLE_PAGE.translateElsewhere
 
 /** "A seguir · 45min · Já visto", under the name. */
 function Facts({
+  absolute,
   item,
   position,
   next,
   watched,
 }: {
+  absolute: string | null
   item: Episode
   position?: number
   next: boolean
   watched?: boolean
 }) {
   const status = episodeStatus(position, next)
-  const facts = episodeFacts(item, watched && watchedLabel)
+  const facts = episodeFacts({ ...item, absolute }, watched && watchedLabel)
   if (!status && !facts) return null
   return (
     <View className="flex-row flex-wrap items-baseline gap-x-2">

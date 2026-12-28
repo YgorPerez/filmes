@@ -37,14 +37,17 @@ import {
   titledKey,
 } from './stored.ts'
 import { basename } from 'node:path'
-import { DataStore, type Author } from '../data/DataStore.ts'
+import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import type { GitError } from '../data/git.ts'
-import { resolvePerson } from '../people/people.ts'
+import { readPeople, resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import {
   ensureLetterboxdTables,
   letterboxdReport,
   factDifference,
+  letterboxdTconsts,
+  loadJoining,
   loadLetterboxd,
   recordTmdbAnswers,
   type FactCounts,
@@ -60,9 +63,15 @@ import {
   type NetflixHistory,
   simklFactCounts,
   simklLeftOut,
+  simklTconsts,
+  reloadPersonSimkl,
   type SimklFactCounts,
 } from './backups.ts'
-import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
+import {
+  type SecondTitle,
+  titleColumnsSql,
+  titlesOfRow,
+} from '../catalog/title.ts'
 import {
   CSV_KIND,
   csvText,
@@ -76,6 +85,8 @@ import {
   type CsvMapping,
   imdbFactCounts,
   imdbLeftOut,
+  imdbTconsts,
+  reloadPersonImdb,
   type ImdbFactCounts,
 } from './ratings.ts'
 import { isMapping, pyStrValue, type YamlValue } from '../data/yaml.ts'
@@ -83,6 +94,8 @@ import {
   requireImportTables,
   traktFactCounts,
   traktLeftOut,
+  traktTconsts,
+  reloadPersonTrakt,
   type TraktFactCounts,
 } from './trakt.ts'
 
@@ -126,7 +139,7 @@ const isShow = (db: Connection, tconst: string | null) =>
       )
 
 /** The one show of the Catálogo Wikidata gives the TheTVDB id. */
-const byP4835 = (db: Connection, tvdb: string) =>
+export const byP4835 = (db: Connection, tvdb: string) =>
   Effect.map(
     db.all(
       `SELECT DISTINCT f.id FROM metadados_wikidata t
@@ -141,14 +154,21 @@ const byP4835 = (db: Connection, tvdb: string) =>
 const resolveShow = (
   db: Connection,
   show: TvTimeShow,
-): Effect.Effect<string | null, EngineError | SqliteError, Tmdb | Run> =>
+): Effect.Effect<
+  string | null,
+  EngineError | SqliteError,
+  Sqlite | DataStore | Tmdb | Run
+> =>
   Effect.gen(function* () {
     for (const tconst of [show.resolved, show.imdb])
       if (yield* isShow(db, tconst)) return tconst
-    if (show.tvdb === null) return null
-    const wikidata = yield* byP4835(db, show.tvdb)
+    const wikidata = show.tvdb === null ? null : yield* byP4835(db, show.tvdb)
     if (wikidata !== null) return wikidata
-    const tmdb = (yield* (yield* Tmdb).showImdbId(show.tvdb)) ?? null
+    const tmdb =
+      show.tvdb === null
+        ? show.imdb
+        : ((yield* (yield* Tmdb).showImdbId(show.tvdb)) ?? show.imdb)
+    if (tmdb !== null) yield* joinTitles(db, yield* titlesToJoin([tmdb]))
     return (yield* isShow(db, tmdb)) ? tmdb : null
   })
 
@@ -162,7 +182,7 @@ const resolveTvTimeShows = (
 ): Effect.Effect<
   TvTimeShowsResolved & { readonly byKey: ReadonlyMap<string, string> },
   EngineError | SqliteError,
-  Tmdb | Run
+  Sqlite | DataStore | Tmdb | Run
 > =>
   Effect.gen(function* () {
     const byKey = new Map<string, string | null>()
@@ -498,7 +518,7 @@ export const importTvTime = (
             kept,
             'zip',
           )
-          yield* loadLetterboxd(db, resolutions)
+          yield* loadJoining(db, person.slug, resolutions)
           const episodes = yield* resolveTvTimeEpisodes(
             db,
             shows.episodes,
@@ -564,14 +584,16 @@ export type PreviewStatus = 'resolved' | 'queued' | 'outside'
 
 export interface PreviewRow extends CsvMappedRow {
   /** The Catálogo's film; null when it waits for the queue or is outside. */
-  readonly film: {
-    readonly id: string
-    /** The Brazilian title, else the original. */
-    readonly title: string
-    /** The original title when it differs from `title`. */
-    readonly originalTitle: string | null
-    readonly year: number | null
-  } | null
+  readonly film:
+    | ({
+        readonly id: string
+        /** The main name its reader chose. */
+        readonly title: string
+        /** The original title when it differs from `title`. */
+        readonly originalTitle: string | null
+        readonly year: number | null
+      } & SecondTitle)
+    | null
   /** `queued`: no film yet by its title; Wikidata, TMDB or the Dono may
    * still find it. `outside`: an IMDb id the Catálogo does not have. */
   readonly status: PreviewStatus
@@ -633,14 +655,17 @@ export interface CsvImportInput {
  * title, and the original when it differs. */
 const filmOf = (db: Connection, id: string) =>
   Effect.map(
-    db.get(
-      `SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
-      id,
-    ),
-    (row) =>
+    Effect.all([
+      db.get(
+        `SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
+        id,
+      ),
+      db.titleNames,
+    ]),
+    ([row, names]) =>
       row && {
         id: String(row.id),
-        ...titlesOfRow(row),
+        ...titlesOfRow(row, names),
         year: row.ano === null ? null : Number(row.ano),
       },
   )
@@ -738,7 +763,7 @@ const write = (
             encodeCsvDocument(document),
             'json',
           )
-          yield* loadLetterboxd(db, resolutions)
+          yield* loadJoining(db, person.slug, resolutions)
           const after = yield* countFacts(db, person.slug, CSV_KIND)
           const ids = new Set(fresh.filter((r) => !r.imdb).map(rowKey))
           const outside = yield* outsideOf(db, rows)
@@ -912,7 +937,7 @@ export const importNetflix = (
             input.content,
             'csv',
           )
-          yield* loadLetterboxd(db, resolutions)
+          yield* loadJoining(db, person.slug, resolutions)
           const after = yield* countFacts(db, person.slug, NETFLIX_KIND)
           const ids = new Set(history.rows.map(rowKey))
           return {
@@ -1096,3 +1121,70 @@ export const personImports = (
       }),
     )
   })
+
+/** Every tconst the Pessoa's stored imports name. */
+const importedTconsts = (db: Connection, person: Person) =>
+  Effect.map(
+    Effect.all([
+      traktTconsts(person),
+      imdbTconsts(person),
+      simklTconsts(person),
+      letterboxdTconsts(db, person),
+    ]),
+    (lists) => lists.flat(),
+  )
+
+/** `joinImported` for one Pessoa. */
+const joinImportedOf = (person: Person) =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const store = yield* DataStore
+    const titles = yield* titlesToJoin(
+      yield* sqlite.read((db) => importedTconsts(db, person)),
+      Infinity,
+    )
+    if (titles.length === 0) return 0
+    return yield* store.transaction(
+      {
+        author: ENGINE_AUTHOR,
+        message: `catalog add from imports of ${person.slug}`,
+      },
+      (db) =>
+        Effect.gen(function* () {
+          const added = yield* joinTitles(db, titles)
+          if (added === 0) return 0
+          // As her file is now: TMDB's answers took their time.
+          const current = yield* resolvePerson(person.slug)
+          yield* reloadPersonTrakt(db, current)
+          yield* reloadPersonImdb(db, current)
+          yield* reloadPersonSimkl(db, current)
+          yield* loadLetterboxd(db)
+          return added
+        }),
+    )
+  })
+
+/** Joins to the Catálogo what the imports of every Pessoa name and it still
+ * lacks (#4185): the ones of before, and what an import left for later. The
+ * app runs it each day; what TMDB did not know is answered by the cache. How
+ * many titles joined. A Pessoa whose imports fail goes to the log, and the
+ * others go on. */
+export const joinImported: Effect.Effect<
+  number,
+  EngineError | SqliteError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> = Effect.gen(function* () {
+  let joined = 0
+  for (const person of yield* readPeople)
+    joined += yield* joinImportedOf(person).pipe(
+      Effect.catch((error) =>
+        Effect.as(
+          Effect.logWarning(
+            `imports: no title joined the Catálogo (${error._tag})`,
+          ),
+          0,
+        ),
+      ),
+    )
+  return joined
+})

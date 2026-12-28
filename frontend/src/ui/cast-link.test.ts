@@ -47,7 +47,10 @@ const report = {
   sample: 4,
 }
 
-function player(cast: ReturnType<typeof fakeCast>) {
+function player(
+  cast: ReturnType<typeof fakeCast>,
+  details?: { title: string; secondTitle?: string },
+) {
   const film = { stopped: false, gone: false }
   const told: string[] = []
   const seen: (Shown | undefined)[] = []
@@ -68,7 +71,7 @@ function player(cast: ReturnType<typeof fakeCast>) {
       },
     },
     film: 'tt9000101',
-    details: undefined,
+    details,
     tv: { viewer, accepted: (link: BrowserLink) => void accepted.push(link) },
     tell: (words: string) => void told.push(words),
   }
@@ -293,6 +296,18 @@ it('goes on on the Chromecast from the same place, with a code and nothing else 
   cast.says({ type: 'title', controller: 'site', answer: 'opening' })
   expect(film.gone).toBe(true)
   expect(accepted[0]!.link.state().tv?.name).toBe('Chromecast da sala')
+})
+
+it('sends the chosen pair from the player as a single Cast title', async () => {
+  const cast = fakeCast()
+  const { hand } = player(cast, { title: 'O Farol', secondTitle: 'Toudai' })
+  void hand.start()
+  await settle()
+  cast.says({ type: 'idle' })
+  await settle()
+  expect(cast.last('title')).toMatchObject({
+    named: { title: 'O Farol · Toudai' },
+  })
 })
 
 it('the remote pauses, seeks and turns the volume of what plays there', async () => {

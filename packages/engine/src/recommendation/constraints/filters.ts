@@ -40,6 +40,7 @@ import {
 import { Run } from '../../runtime/Run.ts'
 import type { TagMinimums } from '../vetoes.ts'
 import {
+  ADULT_TITLES_SQL,
   AGE_SCALE,
   CLASSIND_PROPERTIES,
   type ClassIndRating,
@@ -1073,16 +1074,15 @@ const child = (age: number): Constraint => {
     result: () => ({}),
     evaluate: (context, films) =>
       Effect.gen(function* () {
-        // `adultos` is a few hundred rows: read whole, it costs less than
-        // building the `json_each` list.
+        const ids = [...films.keys()]
         const adults = new Set(
-          (yield* context.db.all('SELECT filme_id FROM adultos')).map((row) =>
-            text(row, 'filme_id'),
+          (yield* context.db.all(ADULT_TITLES_SQL, JSON.stringify(ids))).map(
+            (row) => text(row, 'filme_id'),
           ),
         )
-        const ratings = yield* readRatings(context.db, [...films.keys()])
+        const ratings = yield* readRatings(context.db, ids)
         return new Map<string, Verdict>(
-          [...films.keys()].map((filmId) => {
+          ids.map((filmId) => {
             if (adults.has(filmId)) return [filmId, drop()]
             const row = ratings.get(filmId)
             if (row === undefined) return [filmId, 'pending']

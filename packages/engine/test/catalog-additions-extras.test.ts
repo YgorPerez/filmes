@@ -144,7 +144,7 @@ test.skipIf(!onSqlite)(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
     // The Pedidos da Chave do Finder (#4022) and the proven kinds of TV (#4028)
-    // came after it.
+    // came after it, along with the title kind (#4082) and episodes (#4083).
     db.exec('DROP TABLE platform_key_requests; DROP TABLE proven_tv_kinds')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN extras')
     db.exec('ALTER TABLE catalog_additions DROP COLUMN kind')

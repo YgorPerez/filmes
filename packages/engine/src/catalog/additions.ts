@@ -19,10 +19,20 @@ import {
   type TmdbMovie,
 } from '../sources/Tmdb.ts'
 import { afterAnswer } from '../episodes/added.ts'
-import { daysSince, isItsDay, serveEpisodes } from './added-episodes.ts'
-import { CLASSIND_PROPERTIES, insertAgeRating } from './credits.ts'
+import {
+  daysSince,
+  isItsDay,
+  lacksEpisodes,
+  serveEpisodes,
+} from './added-episodes.ts'
+import {
+  ADULT_TITLES_SQL,
+  CLASSIND_PROPERTIES,
+  insertAgeRating,
+} from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 import { indexEntryNames } from './tmdb-choices.ts'
+import { hasEveryAdultFlag } from './adult-flags.ts'
 import { writeTmdbCredits } from './tmdb-credits.ts'
 
 // The Títulos acrescentados (#2459, ADR 0018): a Lançamento, or a show premiere (#4082), with a tconst that the
@@ -35,6 +45,11 @@ import { writeTmdbCredits } from './tmdb-credits.ts'
 // a child profile's limit applies to it like any film; a film TMDB gives none stays out of her rows, as any film
 // with no rating. The same answer has its cast, crew and studios, which put it on their pages (#3819). The entry on
 // the list keeps both, so a rebuild with no TMDB key (`db:publish --build`) writes the same Fatos.
+//
+// What an import names by its tconst joins the same way (#4185), a film or a Série de TV, whatever its votes, when TMDB
+// knows it (`titlesToJoin`, `joinTitles`). A premiere read fills in its Episódios without slowing the import. An adult title
+// never joins: neither one of `adultos` nor one TMDB flags, and a rebuild leaves out one on the list that the IMDb
+// flags since.
 
 /** Says in the `Run` that the Catálogo took no write, so what was read is not
  * kept as if it had joined. */
@@ -233,13 +248,15 @@ const serveAddedTitle = (
     return true
   })
 
-const missingFrom = <F extends TitleToAdd>(
+/** The films the Catálogo lacks and may have: no adult one. */
+const missingFrom = <F extends Pick<TitleToAdd, 'tconst'>>(
   db: Connection,
   films: ReadonlyArray<F>,
 ) =>
   Effect.map(
     db.all(
-      'SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM filmes)',
+      `SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM filmes)
+         AND value NOT IN (SELECT filme_id FROM adultos)`,
       JSON.stringify(films.map((film) => film.tconst)),
     ),
     (rows) => {
@@ -451,19 +468,32 @@ export const joinCatalog = (
     const store = yield* DataStore
     const listed = yield* store.keptAdditions
     yield* restoreFrom(listed)
+    const premieres = new Set(
+      titles.filter((t) => t.kind === 'show').map((t) => t.tconst),
+    )
+    const pending = listed.filter(
+      (entry) => premieres.has(entry.tconst) && lacksEpisodes(entry),
+    )
     const known = new Set(listed.map((film) => film.tconst))
     const fresh = titles.filter((title) => !known.has(title.tconst))
-    if (fresh.length === 0) return
-    const missing = yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
-    if (missing.length === 0) return
+    const missing =
+      fresh.length === 0
+        ? []
+        : yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
+    if (missing.length === 0 && pending.length === 0) return
     const extras = yield* extrasOfAll(missing)
-    const episodes = yield* episodesOfAll(missing)
+    const episodes = yield* episodesOfAll([...missing, ...pending])
+    const answered = pending.flatMap(({ tconst }) => {
+      const list = episodes.get(tconst)
+      return list ? [{ tconst, episodes: list }] : []
+    })
+    if (missing.length === 0 && answered.length === 0) return
     const { today } = yield* Run
     yield* store
       .transaction(
         {
           author: ENGINE_AUTHOR,
-          message: `catalog add ${missing.map((film) => film.tconst).join(' ')}`,
+          message: `catalog add ${[...missing, ...answered].map((film) => film.tconst).join(' ')}`,
         },
         (db) =>
           Effect.gen(function* () {
@@ -478,8 +508,23 @@ export const joinCatalog = (
                   episodes: episodes.get(film.tconst) ?? null,
                 })
             }
-            yield* serveEpisodes(db, added)
-            yield* store.addToCatalog(added)
+            // A concurrent refresh may already have resolved provisional ids.
+            const awaiting = new Set(
+              answered.length === 0
+                ? []
+                : (yield* store.keptAdditions)
+                    .filter(lacksEpisodes)
+                    .map((entry) => entry.tconst),
+            )
+            const filled = answered.filter(({ tconst }) => awaiting.has(tconst))
+            yield* serveEpisodes(db, [...added, ...filled])
+            if (added.length > 0) yield* store.addToCatalog(added)
+            if (filled.length > 0)
+              yield* store.keepEpisodes(
+                new Map(
+                  filled.map(({ tconst, episodes }) => [tconst, episodes]),
+                ),
+              )
           }),
       )
       .pipe(Effect.provideService(AccountAccess, null))
@@ -491,6 +536,87 @@ export const joinCatalog = (
       ),
     ),
   )
+
+/** Writes the titles the Catálogo still lacks and puts them on the list,
+ * inside a `DataStore` transaction. How many joined. */
+export const joinTitles = (
+  db: Connection,
+  titles: ReadonlyArray<KeptAddition>,
+): Effect.Effect<number, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const missing = yield* missingFrom(db, titles)
+    if (missing.length === 0) return 0
+    for (const title of missing)
+      yield* serveAddedTitle(db, title, title.extras, title.addedOn)
+    yield* (yield* DataStore).addToCatalog(missing)
+    return missing.length
+  })
+
+/** How many titles one import asks TMDB about; the daily pass
+ * (`joinImported`) asks for the rest. */
+const IMPORT_JOINS = 200
+
+/** What TMDB says of the tconst, as an entry of the list; null for an adult
+ * title, one TMDB does not know, or with no answer. */
+const askedTitle = (tconst: string, today: string) =>
+  Effect.gen(function* () {
+    const found = yield* (yield* Tmdb).found(tconst)
+    if (found === null || found.adult) return null
+    const { adult: _adult, kind, ...title } = found
+    return {
+      tconst,
+      ...title,
+      kind,
+      episodes: null,
+      addedOn: today,
+      extras: toKeep(yield* extrasOf({ tconst, kind, tmdbId: title.tmdbId })),
+    } satisfies KeptAddition
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logWarning(`TMDB: ${tconst} did not join the Catálogo`, error),
+        null,
+      ),
+    ),
+  )
+
+/** The titles among the first `limit` of `tconsts` the Catálogo lacks that
+ * may join it, as `joinTitles` takes them. None before the rebuild that brings
+ * every adult flag of the IMDb's (`adult-flags.ts`): the daily pass asks again. */
+export const titlesToJoin = (
+  tconsts: ReadonlyArray<string>,
+  limit = IMPORT_JOINS,
+): Effect.Effect<
+  ReadonlyArray<KeptAddition>,
+  EngineError | SqliteError,
+  Sqlite | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    if (tconsts.length === 0) return []
+    const { missing, mayJoin } = yield* (yield* Sqlite).read((db) =>
+      Effect.all({
+        missing: missingFrom(
+          db,
+          [...new Set(tconsts)].map((tconst) => ({ tconst })),
+        ),
+        mayJoin: hasEveryAdultFlag(db),
+      }),
+    )
+    if (missing.length === 0) return []
+    if (!mayJoin) {
+      yield* Effect.logInfo(
+        `imports: ${missing.length} titles wait for a rebuild, which brings the IMDb's adult flags`,
+      )
+      return []
+    }
+    const { today } = yield* Run
+    const asked = yield* Effect.forEach(
+      missing.slice(0, limit),
+      ({ tconst }) => askedTitle(tconst, today),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    return asked.filter((title) => title !== null)
+  })
 
 // `21_filmes_acrescentados` (#2460): a rebuild keeps every film on the list. `11_catalogo_real` already loaded the
 // ones the pinned IMDb dump has, under its vote floor (`loadImdb`'s `kept`), with the dump's data; this step gives
@@ -555,7 +681,14 @@ export const keepAddedTitles = (
   db: Connection,
 ): Effect.Effect<void, EngineError | SqliteError, DataStore | Tmdb | Run> =>
   Effect.gen(function* () {
-    const additions = yield* (yield* DataStore).keptAdditions
+    const kept = yield* (yield* DataStore).keptAdditions
+    const adults = new Set(
+      (yield* db.all(
+        ADULT_TITLES_SQL,
+        JSON.stringify(kept.map((addition) => addition.tconst)),
+      )).map((row) => String(row['filme_id'])),
+    )
+    const additions = kept.filter((addition) => !adults.has(addition.tconst))
     if (additions.length === 0) return
     const sheets = yield* tmdbSheets(additions)
     for (const addition of additions)
