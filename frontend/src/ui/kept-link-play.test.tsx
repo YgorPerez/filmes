@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // A title that played from a Real-Debrid link starts from it again (#2889).
+import { setAside } from '@filmes/finder/set-aside-files'
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -618,6 +619,42 @@ it.each([
     await again.play()
     expect(again.player().source?.fileId).toBe(HERS)
     expect(asked[0]).toMatchObject({ preferredFile: FILE })
+  },
+)
+
+/** The page is loaded again: of the title, only what the browser stored is left,
+ * here under another name, of which this page listed nothing. */
+function loadedAgain(from: string, to: string) {
+  const stored = Object.entries({ ...localStorage })
+  localStorage.clear()
+  for (const [key, value] of stored)
+    localStorage.setItem(
+      key.replaceAll(from, to),
+      String(value).replaceAll(from, to),
+    )
+}
+
+it.each([
+  { what: 'one in hers is ready', others: [hers] },
+  {
+    what: 'one in hers has to be downloaded',
+    others: [{ ...hers, toFetch: true as const }],
+  },
+  { what: 'one names no language', others: [{ fileId: HERS, audio: [] }] },
+  // Its tracks were read, and lack hers (#4891).
+  { what: 'the file said hers and lacks it', others: [hers], says: ['pt-BR'] },
+])(
+  'after the page is loaded again, the server is asked first: $what',
+  async ({ others, says }) => {
+    const [before, after] = [another(), another()]
+    resolver = () => Response.json(played(others, says))
+    await watchedUntil(40, asking('pt-BR', before))
+    if (says) setAside(localStorage, FILE, ['pt'])
+    loadedAgain(before, after)
+    resolver = () => Response.json(foundHers())
+    const again = open(asking('pt-BR', after))
+    await again.play()
+    expect(again.player().source?.fileId).toBe(HERS)
   },
 )
 

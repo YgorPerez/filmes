@@ -74,6 +74,8 @@ class TorrentPlaybackTest {
         var ready = emptyMap<String, JSONObject>()
         var torrents = emptyMap<String, JSONObject>()
         override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            // The addon that had still to answer never does.
+            if (!body.has("expectedFile")) return
             val file = body.getString("expectedFile")
             if (body.optBoolean("readyDebrid")) {
                 debrid += file
@@ -436,8 +438,10 @@ class TorrentPlaybackTest {
         phone.answer(debrid().put("url", "https://cdn.example/hers.mkv").put("fileId", "b".repeat(64)).put("next", 2)
             .put("audio", JSONArray(listOf("pt-BR"))))
         idle()
-        assertEquals("https://cdn.example/hers.mkv", player()!!.url)
+        assertEquals("https://cdn.example/hers.mkv", player()!!.file)
     }
+    /** What it plays, which may come through the relay on this device. */
+    private val Player.file get() = url.let { android.net.Uri.parse(it).takeIf { at -> at.path == "/proxy/stream" }?.getQueryParameter("d") ?: it }
     private fun startsAtOnce() = again { _, player ->
         assertEquals(link, player()!!.url)
         assertEquals(17_000L, player()!!.currentPosition)
@@ -504,6 +508,34 @@ class TorrentPlaybackTest {
             idle()
             assertEquals(link, player()!!.url)
             assertEquals(17_000L, player()!!.currentPosition)
+        }
+    }
+
+    /** The server answered: from then on, nothing goes back to what was kept. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aSourceShePicksWithTheNetworkGoneLeavesTheFilmAsItIs() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers))
+        again { phone, player ->
+            phone.answer(debrid().among(hers).put("url", "https://cdn.example/hers.mkv").put("fileId", "b".repeat(64))
+                .put("next", 2).put("audio", JSONArray(listOf("pt-BR"))))
+            idle()
+            PlayerEvents.listener.onRenderedFirstFrame()
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            val film = player()!!
+            assertEquals("https://cdn.example/hers.mkv", film.file)
+            val screen = phone.findViewById<ViewGroup>(android.R.id.content)
+            for (start in listOf("Qualidade: ", "Ver todas as fontes"))
+                screen.allViews.single { it.isShown && it.contentDescription?.startsWith(start) == true }.performClick()
+            screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 1") }.performClick()
+            idle()
+            assertTrue(phone.asked.last().getBoolean("manual"))
+            phone.answer(JSONObject().put("error", "network_offline"))
+            idle()
+            assertSame(film, player())
+            assertEquals("https://cdn.example/hers.mkv", film.file)
+            val told = screen.allViews.filterIsInstance<PickNotice>().single().text.toString()
+            assertTrue(told, told.startsWith("Fonte 1 não abriu"))
         }
     }
 
