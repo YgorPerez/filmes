@@ -1033,4 +1033,81 @@ class PickOverTheFilmTest {
         assertEquals(720, kept())
         assertEquals("720p", viewing.ticked())
     }
+
+    /** A torrent engine that is still looking for who shares a file while [searching], and the reports sent. */
+    class Searching : LanguageOrderTest.Viewing() {
+        var searching = false
+        val waiting = mutableListOf<Runnable>()
+        val sent = mutableListOf<JSONObject>()
+        private val fake = FakeEngine()
+        private val engine = TorrentEngine(fake, okhttp3.OkHttpClient())
+        override val torrentEngine get() = engine.takeIf { searching }
+        override val torrentWorker = java.util.concurrent.Executor { if (searching) waiting += it else it.run() }
+        override val requests by lazy {
+            FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val asked = chain.request()
+                if (asked.url.encodedPath != "/api/falhas") throw java.io.IOException("No network in a test")
+                if (asked.method == "POST")
+                    sent += JSONObject(okio.Buffer().also { asked.body!!.writeTo(it) }.readUtf8()).getJSONObject("report")
+                okhttp3.Response.Builder().request(asked).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture").code(200)
+                    .body(okhttp3.ResponseBody.create(null, """{"automatic":true,"words":true}""")).build()
+            }.build(), store)
+        }
+        /** What the player hands over from here on is done at once; the engine still answers nothing. */
+        fun tells() { searching = false }
+    }
+
+    private fun torrent(file: File) = source(file).apply {
+        remove("url")
+        put("torrent", JSONObject().put("infoHash", "${file.n}".repeat(40)).put("fileIdx", 0))
+    }
+
+    /** Reported failure 631: the server had answered, and what took the whole minute was the file. */
+    @Test fun aTorrentThatTakesTheWholeMinuteIsNotAServerThatDidNotAnswer() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.source(2)
+        viewing.searching = true
+        viewing.answers(torrent(better))
+        assertEquals(1, viewing.waiting.size)
+        idle(58_000)
+        assertEquals("Mudando para a Fonte 2…", viewing.notice())
+        viewing.tells()
+        idle(3_000)
+        assertEquals("Fonte 2 não abriu. Continua na Fonte 3.", viewing.notice())
+        assertEquals(playing.url, viewing.player().url)
+        val report = viewing.sent.single()
+        assertEquals("media_stalled", report.getString("code"))
+        assertEquals(better.id, report.getJSONObject("file").getString("id"))
+    }
+
+    @Test fun aServerThatDoesNotAnswerInTheMinuteIsReportedAsThat() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.source(2)
+        idle(61_000)
+        assertEquals("network_timeout", viewing.sent.single().getString("code"))
+    }
+
+    /** Reported failure 631: one torrent nobody sends does not keep the minute from the files after it. */
+    @Test fun aTorrentThatDoesNotOpenInItsTimeGivesWayToTheNextFile() {
+        val viewing = watching(tv = true, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        viewing.searching = true
+        val asked = viewing.asked.size
+        viewing.answers(torrent(best))
+        idle(PICK_FILE_LIMIT_MS - 1_000)
+        assertEquals(asked, viewing.asked.size)
+        idle(2_000)
+        assertEquals(asked + 1, viewing.asked.size)
+        assertEquals("""["${best.id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        assertEquals("Mudando para 4K…", viewing.notice())
+        assertEquals(playing.url, viewing.player().url)
+        // The engine's late answer changes nothing.
+        viewing.waiting.toList().forEach(Runnable::run)
+        idle()
+        assertEquals(asked + 1, viewing.asked.size)
+        viewing.tells()
+        viewing.finds(better)
+        ready()
+        assertEquals(better.url, viewing.player().url)
+    }
 }

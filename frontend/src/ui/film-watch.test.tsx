@@ -1498,48 +1498,61 @@ it('keeps VLC alone for a chosen language that is missing, not unplayable here',
   expect(result.current.preferredInApp).toBeUndefined()
 })
 
-it('after a file in the chosen language fails, prepares the next two in that language side by side', async () => {
-  const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
-    next: i + 1,
-    fileId: String(i + 1),
-    audio: [tag],
-  }))
-  const waiting: number[] = []
-  let open!: () => void
-  const gate = new Promise<void>((done) => (open = done))
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
-    if (typeof init.body !== 'string')
-      throw new Error('Expected a resolver body')
-    const { from } = JSON.parse(init.body) as { from: number }
-    if (from === 1)
-      return Response.json({ error: 'no_source' }, { status: 404 })
-    if (from) {
-      waiting.push(from + 1)
-      await gate
+it.each([4, 5])(
+  'prepares both German replacements and plays file %i after the language grace period',
+  async (winner) => {
+    vi.useFakeTimers()
+    try {
+      const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+      }))
+      const waiting: number[] = []
+      let open!: () => void
+      const gate = new Promise<void>((done) => (open = done))
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+        if (typeof init.body !== 'string')
+          throw new Error('Expected a resolver body')
+        const { from } = JSON.parse(init.body) as { from: number }
+        if (from === 1)
+          return Response.json({ error: 'no_source' }, { status: 404 })
+        if (from) {
+          waiting.push(from + 1)
+          if (from === 3) await gate
+        }
+        return Response.json({
+          ...sourceDetails[from],
+          url: 'https://fixture.test/' + from,
+          sources: [1, 2, 3, 4, 5],
+          sourceDetails,
+        })
+      })
+      const { result } = renderHook(() => usePlayer(film, () => {}))
+      await act(() => result.current.play(0))
+      await act(async () => {
+        void result.current.chooseSource(2, 'de')
+      })
+      // Neither English file is prepared, and both German ones are at once.
+      expect(waiting).toEqual([4, 5])
+      expect(result.current.replacement).toBeUndefined()
+      if (winner === 4) await act(async () => open())
+      else
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000)
+        })
+      expect(result.current.replacement?.source.next).toBe(winner)
+      await act(async () =>
+        result.current.replacement?.check(document.createElement('video')),
+      )
+      expect(result.current.source?.next).toBe(winner)
+      expect(result.current.audioResults[2]).toBe('missing')
+    } finally {
+      vi.useRealTimers()
     }
-    return Response.json({
-      ...sourceDetails[from],
-      url: 'https://fixture.test/' + from,
-      sources: [1, 2, 3, 4, 5],
-      sourceDetails,
-    })
-  })
-  const { result } = renderHook(() => usePlayer(film, () => {}))
-  await act(() => result.current.play(0))
-  await act(async () => {
-    void result.current.chooseSource(2, 'de')
-  })
-  // Neither English file is prepared, and both German ones are at once.
-  expect(waiting).toEqual([4, 5])
-  await act(async () => open())
-  expect(result.current.replacement?.source.next).toBe(4)
-  await act(async () =>
-    result.current.replacement?.check(document.createElement('video')),
-  )
-  expect(result.current.source?.next).toBe(4)
-  expect(result.current.audioResults[2]).toBe('missing')
-})
+  },
+)
 
 it('without Real-Debrid, says this browser cannot reach the sources in the language asked for, and offers the app (#2638)', async () => {
   vi.stubGlobal('fetch', async (url: string) => {
@@ -1741,4 +1754,13 @@ it('goes back without playing when she declines the Termos de reprodução', asy
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('button', { name: 'Assistir filme' })).toBeTruthy()
   expect(posted.map((p) => p.url)).toEqual(['/api/tv/resolver'])
+})
+
+it('a revision refusal ends progress ownership even when the browser reconnects', async () => {
+  const refuse = vi.fn<() => Response>(() => Response.json({}, { status: 400 }))
+  const { result, detach } = await savesWith(refuse, false)
+  await act(async () => window.dispatchEvent(new Event('online')))
+  expect(result.current.toTv.ready()).toBe(false)
+  await act(async () => detach?.())
+  expect(refuse).toHaveBeenCalledOnce()
 })

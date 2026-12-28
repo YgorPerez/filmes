@@ -7,6 +7,7 @@ import type { Player } from './player'
 import { asker, askingBy, type Casa } from './site'
 import { Stage } from './stage'
 import type { Named } from './viewing'
+import type { Messages } from './words'
 import { wait } from './wait'
 
 // Finder's receiver on a Chromecast (#4029): the page of a TV with the Cast
@@ -66,6 +67,7 @@ type Show = {
   stage: (shown: ReturnType<Stage['shown']>) => void
 }
 type Given = {
+  readMessages: Messages
   context: CastReceiver
   player: Player
   show: Show
@@ -87,7 +89,15 @@ function forDevice(casa: Casa) {
   return casa
 }
 
-export function castTv({ context, show, dress, request, player, film }: Given) {
+export function castTv({
+  readMessages,
+  context,
+  show,
+  dress,
+  request,
+  player,
+  film,
+}: Given) {
   const grant = asker(CAST_RECEIVER, request)
   const ask = askingBy(grant)
   const noAnswer = () => Promise.resolve(null)
@@ -212,6 +222,7 @@ export function castTv({ context, show, dress, request, player, film }: Given) {
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
       sources: (asking, body) => titleSources(asking, body, film, castPlays),
       kind: CAST_RECEIVER,
+      readMessages,
       words: WORDS,
       named,
       changed: draw,
@@ -219,7 +230,8 @@ export function castTv({ context, show, dress, request, player, film }: Given) {
   }
 
   function replay() {
-    say(screen ? [screen, frame] : [frame])
+    if (screen) say([screen])
+    if (!on?.stage.report()) say([frame])
   }
   function heard(data: unknown) {
     const message = data as { type: string }

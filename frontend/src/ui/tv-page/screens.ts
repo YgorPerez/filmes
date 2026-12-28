@@ -238,8 +238,15 @@ export function dressLine(line: HTMLElement, profile: PlaybackPreferences) {
   document.body.classList.toggle('high-cues', height + 1.5 * LINE * scale > 50)
 }
 
-/** The screens, all in `root`. `site`: the address a phone opens. */
-export function screens(root: HTMLElement, site: string) {
+// Only the document of the receiver that uses a panel carries its markup.
+function panelText(id: string) {
+  return (document.getElementById(id) as HTMLTemplateElement).content.cloneNode(
+    true,
+  )
+}
+
+/** The screens, all in `root`. */
+export function screens(root: HTMLElement) {
   function show(at: string, ...children: Child[]) {
     document.body.dataset['at'] = at
     document.body.classList.remove('film')
@@ -253,40 +260,13 @@ export function screens(root: HTMLElement, site: string) {
         text('h1', 'Conecte esta TV à sua Casa'),
         panel(
           qr(qrSvg, 'QR para conectar esta TV'),
-          text('p', 'Aponte a câmera do celular para o QR e escolha a Casa.'),
-          text(
-            'p',
-            `Sem câmera? No celular, entre no Finder em ${site}/tv e digite:`,
-          ),
+          panelText('pairing'),
           codeText(code),
         ),
       ),
-    trouble: (why: 'busy' | 'offline') =>
-      show(
-        'trouble',
-        text(
-          'h1',
-          why === 'busy'
-            ? 'Muitos códigos pedidos'
-            : 'Sem conexão com o Finder',
-        ),
-        text(
-          'p',
-          why === 'busy'
-            ? 'Esta rede pediu muitos códigos. Um novo aparece aqui em alguns minutos.'
-            : 'Confira a internet da TV. A tela volta sozinha.',
-        ),
-      ),
+    trouble: (why: 'busy' | 'offline') => show('trouble', panelText(why)),
     /** The browser did not keep the cookie: it would pair for ever. */
-    forgetful: () =>
-      show(
-        'trouble',
-        text('h1', 'Este navegador não guarda a conexão'),
-        text(
-          'p',
-          'Permita cookies nas configurações do navegador da TV, saia da navegação privada e abra esta página de novo.',
-        ),
-      ),
+    forgetful: () => show('trouble', panelText('forgetful')),
     waiting: ({ name }: Casa, state: ReceiverState) =>
       show(
         'waiting',
@@ -303,27 +283,14 @@ export function screens(root: HTMLElement, site: string) {
             state.invite.qrSvg
               ? qr(state.invite.qrSvg, 'QR para conectar um celular')
               : undefined,
-            text('h2', 'Conectar celular'),
-            text(
-              'p',
-              'Leia o QR com um celular da Casa, ou digite o código em Controlar TV, na página da Casa.',
-            ),
+            panelText('invite'),
             codeText(state.invite.code),
           ),
         remotesLine(state),
       ),
     /** On a Chromecast (#4029), with nothing playing. */
     casting: (opening = false) =>
-      show(
-        'waiting',
-        text('h1', opening ? 'Abrindo o título…' : 'Pronto para transmitir'),
-        text(
-          'p',
-          opening
-            ? 'Ele começa de onde você parou.'
-            : 'No Chrome, abra um título no Finder e escolha Transmitir em Opções.',
-        ),
-      ),
+      show('waiting', panelText(opening ? 'opening' : 'casting')),
     /** What the stage has on: a question, a title or why it did not play. */
     stage(shown: Shown) {
       const [at, words] = stageOf(shown)
@@ -349,12 +316,7 @@ export function screens(root: HTMLElement, site: string) {
         const button = text('button', 'Usar aqui') as HTMLButtonElement
         button.type = 'button'
         button.onclick = () => resume()
-        show(
-          'taken',
-          text('h1', 'O Finder está aberto em outra aba'),
-          text('p', 'Só uma delas recebe os títulos desta TV.'),
-          button,
-        )
+        show('taken', panelText('taken'), button)
         button.focus()
       }),
   }

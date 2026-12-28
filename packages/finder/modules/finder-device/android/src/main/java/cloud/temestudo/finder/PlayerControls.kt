@@ -203,6 +203,29 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val mute = Button(context)
     private var quality: Button? = null
     private var voice: Button? = null
+    private val presets = Row(context).apply { visibility = GONE }
+
+    fun showPresets(choices: List<PanelChoice>, others: () -> Unit) {
+        val buttons = if (choices.isEmpty()) emptyList() else choices + PanelChoice("Outros", choices.none { it.selected }, pick = others)
+        if (presets.hasFocus() && buttons.isEmpty()) focusToggle()
+        while (presets.childCount > buttons.size) presets.removeViewAt(presets.childCount - 1)
+        buttons.forEachIndexed { i, choice ->
+            val button = presets.getChildAt(i) as? Button ?: Button(context).also { presets.addView(it) }
+            button.apply {
+                cinemaStyle()
+                setSingleLine(false)
+                maxLines = 2
+                textToken(R.dimen.finder_text_control_s)
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), if (i == buttons.lastIndex) .6f else 1f).apply { marginStart = dp(6) }
+                text = if (choice.selected) "✓  ${choice.label}" else choice.label
+                isSelected = choice.selected
+                contentDescription = choice.label
+                setOnClickListener { if (prepared) choice.pick() }
+            }
+        }
+        presets.visibility = if (prepared && buttons.isNotEmpty()) VISIBLE else GONE
+    }
+
     private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
     /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
     private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
@@ -383,6 +406,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             addView(bar, LinearLayout.LayoutParams(0, dp(40), 1f))
             addView(remaining)
         })
+        if (television) bottom.addView(presets, LinearLayout.LayoutParams(-1, -2))
         actions.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -772,6 +796,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val usable = if (prepared || opening) VISIBLE else INVISIBLE
         transport.visibility = ready
         seekRow.visibility = ready
+        presets.visibility = if (prepared && presets.childCount > 0) VISIBLE else GONE
         // The loading screen says the title.
         heading.visibility = ready
         moves.forEach { it.visibility = ready }

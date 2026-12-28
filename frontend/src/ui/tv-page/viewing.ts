@@ -1,9 +1,21 @@
-import { requestFailure } from './trouble'
-import { PICK_LIMIT_MS, PICK_FILE_LIMIT_MS } from '@filmes/finder/player-pick'
+import { errorCode } from '@filmes/finder/failure-report'
 import {
-  CONVERSION_MS,
-  recoveryMessage,
-} from '@filmes/finder/playback-recovery'
+  PlaybackLifecycle,
+  speaks,
+  subtitleTrack,
+} from '@filmes/finder/playback-lifecycle'
+import { playbackAttempt } from '@filmes/finder/playback-attempt'
+import { requestFailure } from './trouble'
+import {
+  PICK_LIMIT_MS,
+  PICK_FILE_LIMIT_MS,
+  PickRecovery,
+  RestrictedFiles,
+  matchesQuality,
+  pickQueue,
+} from '@filmes/finder/player-pick'
+import type { Messages } from './words'
+import { recoveryFallback } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
@@ -13,11 +25,7 @@ import type {
   OfferedLanguage,
 } from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
-import {
-  chooseSubtitle,
-  languageName,
-  type ExternalSubtitle,
-} from '@filmes/finder/subtitles'
+import { languageName, type ExternalSubtitle } from '@filmes/finder/subtitles'
 import {
   resolutionLabel,
   type SourceDetail,
@@ -27,12 +35,14 @@ import {
   languageBase,
   namesLanguage,
 } from '@filmes/finder/language-lists'
-import { castSources, fileKey, sameFile } from './cast-files'
+import { castSources, sameFile } from './cast-files'
 import { type Listing, titleSources } from './converted-sources'
 import type { TvKey } from './keys'
 import { passing, Place } from './place'
 import {
+  FIRST_MS,
   videoPlayer,
+  type VideoPlayer,
   type Player,
   type PlayerEvent,
   type Playing,
@@ -67,9 +77,12 @@ export type View = { name?: string; pick?: string } & Now
 /** The title as its sender names it, and which episode. */
 export type Named = { title: string; code?: string }
 
+type Prepared = { file: Found; probe: VideoPlayer; began: number }
+
 type VoicePick = { name: string; language: string }
 
 type Given = {
+  readMessages: Messages
   ask: Asking
   household: string
   profile: Profile
@@ -156,14 +169,11 @@ export class Viewing {
   /** What she took in this title when it had none of her languages. */
   private _accepted: OfferedLanguage | undefined
   private _found: Found | undefined
-  get brazilianRating() {
-    return this._found?.brazilianRating
-  }
+  private readonly _blocked = new RestrictedFiles()
   /** The file she picked by hand. */
   private _chosen: Found | undefined
   /** The file that takes over from a silent one, already asked for. */
   private _spare: Found | undefined
-  private readonly _blocked = new Set<string | SourceDetail>()
   // A cancelled pick must not complete over a new one on the same file.
   private _pending?: AbortController & { waiting?: boolean }
   private _pick: string | undefined
@@ -179,7 +189,7 @@ export class Viewing {
   /** Undefined follows the profile, null is explicitly off. */
   private _choice: Pick<ExternalSubtitle, 'language' | 'id'> | null | undefined
   private _spoken: string | undefined
-  private _ended = false
+  private _life = new PlaybackLifecycle()
   /** Past the end already saved, so that it is not said each time. */
   private _crossed = false
   private readonly _proof: Proof
@@ -217,6 +227,10 @@ export class Viewing {
     void this._open()
   }
 
+  get brazilianRating() {
+    return this._found?.brazilianRating
+  }
+
   private _notice = 0
   view = () =>
     this._notice > Date.now() ? { ...this._view, pick: this._pick } : this._view
@@ -237,7 +251,7 @@ export class Viewing {
   }
   private _completed() {
     const { position, duration } = this.now()
-    return this._ended || (duration > 0 && position > duration * 0.9)
+    return this._life.hasFinished(position, duration)
   }
 
   /** Whether nothing is left to save. */
@@ -301,28 +315,14 @@ export class Viewing {
   private _subtitle() {
     this._invalidateChoices()
     this._spoken = this._language()
-    const choice = this._choice
-    if (choice === null) return this._applySubtitle(0)
-    if (choice) {
-      const matches = (track: ExternalSubtitle) =>
-        track.language === choice.language
-      const exact = this._listed.findIndex(
-        (track) => matches(track) && track.id === choice.id,
-      )
-      const compatible = exact < 0 ? this._listed.findIndex(matches) : exact
-      if (compatible >= 0) return this._applySubtitle(compatible + 1)
-    }
-    const tastes = this._tastes
-    const at = chooseSubtitle(
-      this._listed.map(({ language, match }) => ({ language, origin: match })),
-      {
-        audio: this._spoken,
-        subtitleLanguage: tastes.subtitleLanguage,
-        subtitleFallbacks: tastes.subtitleFallbacks,
-        onlyWhenAudioDiffers: tastes.subtitlesOnlyWhenAudioDiffers,
-      },
+    const track = subtitleTrack(
+      this._listed,
+      this._choice,
+      this._spoken,
+      this._tastes,
+      ({ language, match }) => ({ language, origin: match }),
     )
-    this._applySubtitle(at === null ? 0 : at + 1)
+    this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
   }
   private _applySubtitle(value: number, explicit = false) {
     const track = this._listed[value - 1]
@@ -403,7 +403,7 @@ export class Viewing {
 
   private async _open() {
     const mine = ++this._turn
-    this._ended = false
+    this._life = new PlaybackLifecycle()
     this._crossed = false
     this._found = undefined
     this._show({ at: 'loading', tried: 0 })
@@ -464,6 +464,7 @@ export class Viewing {
           : undefined,
       avoidAudio: any ? first : undefined,
       maxResolution: tastes.maxResolution,
+      restricted: this._blocked,
       pickedQuality: false,
       play: playId(),
       context: CONTEXT,
@@ -473,6 +474,7 @@ export class Viewing {
   /** The files from the next one on, until one opens at `position`. */
   private async _play(position: number) {
     const mine = ++this._turn
+    this._life.replace()
     this._found = undefined
     this._abortPick()
     this._pick = undefined
@@ -481,11 +483,10 @@ export class Viewing {
       const next = await this._ready(tried, mine)
       if (!next || mine !== this._turn) return
       if ('error' in next) return this._offer(next, position)
-      if (this._casting && next.detail.camera) continue
-      const opened = await this._startFile(next, position, mine, tried)
+      const opened = await this._startFile(next, position, mine)
       if (mine !== this._turn) return
       if (opened) {
-        this._useFile(next, mine)
+        this._useFile(opened, mine)
         return this._begin()
       }
     }
@@ -497,55 +498,78 @@ export class Viewing {
     this._title = { ...this._title, position }
     return this._show({ at: 'ask', asks })
   }
-  private async _startFile(
-    file: Found,
-    position: number,
-    mine: number,
-    tried: number,
-  ) {
-    const { camera } = file.detail
-    if (camera) this._show({ at: 'loading', tried, camera })
+  private _cancelOpening?: () => void
+
+  private async _startFile(first: Found, position: number, mine: number) {
+    const files = this._files!
     const asked = Date.now()
-    const opening = openAt(this._player, file, position)
-    const result =
-      this._casting && !tried && file.film
-        ? await this._race(opening, file, position)
-        : await opening
-    if (mine !== this._turn || typeof result === 'object') return
-    this._tell(file, asked, result)
-    return !result
+    const deadline = asked + FIRST_MS
+    const winner = await new Promise<Found | undefined>((resolve) => {
+      const attempt = playbackAttempt<Found, Prepared, string>({
+        next: async (stop) => {
+          if (Date.now() >= deadline) return
+          const file = await files.beside?.(first, stop)
+          return file ? [file] : file
+        },
+        key: (file) => file.detail.fileId ?? file.detail.next!,
+        prepare: (file, signal) =>
+          this._probe(file, position, signal, deadline),
+        rejected: (_, error) => {
+          files.trouble('source', { reason: errorCode((error as Error).name) })
+          return true
+        },
+        discard: ({ probe }) => probe.close(),
+        won: ({ file, probe, began }) => {
+          this._cancelOpening = undefined
+          files.take?.(file)
+          this._player.promote!(probe)
+          this._tell(file, began)
+          resolve(file)
+        },
+        playing: () => resolve(first),
+      })
+      this._cancelOpening = () => {
+        attempt.cancel()
+        resolve(undefined)
+      }
+      attempt.converting(Boolean(first.film && this._player.promote))
+      void openAt(this._player, first, position).then((reason) => {
+        if (mine !== this._turn || !this._cancelOpening) return
+        this._tell(first, asked, reason)
+        if (reason) void attempt.failed(reason, () => resolve(undefined))
+        else attempt.ready()
+      })
+    })
+    if (mine !== this._turn) return
+    this._cancelOpening = undefined
+    return winner
   }
 
-  /** Only the foreground element ever plays or saves progress. A paused
-   * probe must decode at the resume point before we leave the conversion. */
-  private async _race(
-    opening: Promise<string | undefined>,
-    first: Found,
+  private async _probe(
+    file: Found,
     position: number,
+    signal: AbortSignal,
+    deadline: number,
   ) {
-    const stop = new AbortController()
-    const { signal } = stop
-    const files = this._files!
-    let probe: Player | undefined
-    const ready = async () => {
-      await wait(CONVERSION_MS)
-      if (signal.aborted) return opening
-      const file = await files.beside?.(first, stop)
-      if (!file || signal.aborted) return opening
-      probe = videoPlayer().player
-      // Leave the original deadline intact if the alternative also stalls.
-      const reason = await openAt(probe, file, position, 5000)
-      if (signal.aborted) return opening
-      if (!reason) return file
-      probe.close()
-      probe = undefined
-      files.trouble('source', { reason })
-      return opening
+    const began = Date.now()
+    if (began >= deadline) return
+    const probe = videoPlayer().player
+    const close = () => probe.close()
+    signal.addEventListener('abort', close)
+    let prepared = false
+    try {
+      const reason = await openAt(probe, file, position, deadline - began)
+      if (signal.aborted) return
+      if (reason) {
+        this._files!.trouble('source', { reason })
+        return
+      }
+      prepared = true
+      return { file, probe, began }
+    } finally {
+      signal.removeEventListener('abort', close)
+      if (!prepared && !signal.aborted) close()
     }
-    const result = await Promise.race([opening, ready()])
-    stop.abort()
-    probe?.close()
-    return result
   }
 
   /** Her answer, by the words of the button. */
@@ -555,13 +579,22 @@ export class Viewing {
     this._accepted = view.asks.languages.find((each) => each.label === label)
     void this._open()
   }
+  private async _nextFile() {
+    const stop = new AbortController()
+    const cancel = () => stop.abort()
+    this._cancelOpening = cancel
+    const next = await this._files!.next(stop)
+    if (this._cancelOpening === cancel) this._cancelOpening = undefined
+    if (!stop.signal.aborted) return next
+  }
+
   /** The next file, waited for while the debrid prepares it; none when
    * something else is on by then. */
   private async _ready(tried: number, mine: number) {
     for (let asked = 0; ; asked++) {
-      const next = this._spare || (await this._files!.next())
+      const next = this._spare ?? (await this._nextFile())
+      if (!next || mine !== this._turn) return
       this._spare = undefined
-      if (mine !== this._turn) return undefined
       const waits = 'error' in next && next.error === 'preparing'
       if (!waits || asked >= PREPARING_TIMES) return next
       this._show({ at: 'loading', tried, preparing: true })
@@ -569,14 +602,23 @@ export class Viewing {
       if (mine !== this._turn) return undefined
     }
   }
+  private _resumePlay() {
+    return this._life.resume(
+      () => this._player.play(),
+      () => this._player.pause(),
+    )
+  }
   private async _begin() {
     const mine = this._turn
-    const sounds = await this._player.play()
-    if (mine !== this._turn) return
+    const result = await this._resumePlay()
+    if (!result || mine !== this._turn) return
+    const sounds = result.paused || result.answer
     if (sounds === 'media_error') return this._stopped(sounds)
     const camera = this._found!.detail.camera
     this._show(
-      sounds ? { at: 'playing', ...(camera && { camera }) } : { at: 'sound' },
+      sounds !== false
+        ? { at: 'playing', ...(camera && { camera }) }
+        : { at: 'sound' },
     )
   }
 
@@ -586,6 +628,15 @@ export class Viewing {
       return
     }
     if (!this._found || this._view.at === 'loading') return
+    this._playingEvent(event)
+  }
+
+  private _playingEvent(event: PlayerEvent) {
+    if (event === 'seeked') {
+      if (this._life.settle(this.now().position, (at) => this._player.seek(at)))
+        this._changed()
+      return
+    }
     if (event === 'changed') {
       // The other language may not have come, and the one before is back.
       if (this._spoken !== this._language()) this._subtitle()
@@ -594,31 +645,37 @@ export class Viewing {
     else if (this._view.at !== 'next') this._finish()
   }
   /** It played, and then the file failed: the next one goes on from there. */
-  private async _stopped(reason: string) {
+  private _stopped(reason: string) {
     this._files!.trouble('file_stopped', { reason })
-    if (reason === 'media_silent' && !(await this._replaces())) return
+    if (reason === 'media_silent') {
+      // Keep a manual choice or the last available picture (#4599).
+      if (this._chosen === this._found || this._pending || this._cancelOpening)
+        return
+      return this._replaceSilent(this._turn)
+    }
+    this._cancelOpening?.()
+    this._recover()
+  }
+  private async _replaceSilent(mine: number) {
+    const next = await this._nextFile()
+    if (!next || 'error' in next || mine !== this._turn) return
+    if (this._pending || this._view.at !== 'playing') return
+    this._spare = next
+    this._recover()
+  }
+  private _recover() {
     const { position } = this.now()
     this._proof.spoil()
     void this.save()
     this._opening = undefined
     void this._play(position)
   }
-  /** Another file takes over from one with no sound, unless she chose this one
-   * or no other is left (#4599). */
-  private async _replaces() {
-    const mine = this._turn
-    if (this._chosen === this._found || this._pending) return
-    const next = await this._files!.next()
-    const stays = mine !== this._turn || this._pending || 'error' in next
-    if (stays || this._view.at !== 'playing') return
-    return (this._spare = next)
-  }
   private _next() {
     const episode = this._found?.nextEpisode
     return episode?.season && episode.number ? episode : undefined
   }
   private _finish() {
-    this._ended = true
+    this._life.finish()
     const episode = this._next()
     if (!episode) return this._given.over()
     void this.save()
@@ -649,7 +706,10 @@ export class Viewing {
   }
   private async _goOn({ episode, season, number, code }: Episode) {
     this._stopCount()
+    this._cancelOpening?.()
+    this._spare = this._chosen = undefined
     const mine = ++this._turn
+    this._life.replace()
     this._player.pause()
     const saved = this.save()
     this._opening = undefined
@@ -674,6 +734,7 @@ export class Viewing {
   }
 
   play = () => {
+    this._life.intend(true)
     if (this._opening) {
       this._opening.playing = true
       return this._changed()
@@ -683,6 +744,7 @@ export class Viewing {
   }
   pause = () => {
     if (this._view.at !== 'playing') return
+    this._life.intend(false)
     if (this._opening) {
       this._opening.playing = false
       this._changed()
@@ -702,7 +764,7 @@ export class Viewing {
   cancel = () => {
     if (this._pending?.waiting && this._view.at === 'playing') {
       this._abortPick()
-      return this._notify('Troca cancelada.')
+      return void this._finishSwitch(undefined, 'Troca cancelada.')
     }
     this._stopCount()
     if (this._view.at === 'next')
@@ -711,7 +773,7 @@ export class Viewing {
   seek(position: number) {
     if (this._view.at !== 'playing') return
     const { position: from, duration } = this.now()
-    const to = Math.max(0, Math.min(position, duration || position))
+    const to = this._life.seek(position, duration)
     this._proof.jumps(to - from)
     if (this._opening) this._opening.position = to
     else this._player.seek(to)
@@ -745,25 +807,7 @@ export class Viewing {
       : file.detail.assumedAudio
         ? ''
         : file.audio
-    if (languageBase(heard || '') !== wanted) return 'voice_unavailable'
-  }
-
-  private _queue(choices: SourceDetail[], wanted?: string) {
-    const incompatible = 2
-    const rank = ({ audio = [] }: SourceDetail) =>
-      audio.some((tag) => languageBase(tag) === wanted)
-        ? 0
-        : audio.some(namesLanguage)
-          ? incompatible
-          : 1
-    if (wanted) choices.sort((a, b) => rank(a) - rank(b))
-    const seen = new Set<string | SourceDetail>()
-    return choices.filter((detail) => {
-      const id = fileKey(detail)
-      if (seen.has(id)) return false
-      seen.add(id)
-      return !wanted || rank(detail) !== incompatible
-    })
+    if (!heard || !speaks([heard], wanted)) return 'voice_unavailable'
   }
 
   private async _tryChoice(
@@ -776,10 +820,6 @@ export class Viewing {
     const file = await this._files!.pick(detail, language, this._pending!)
     if (!current()) return
     this._pending!.waiting = false
-    if (file === 'file_restricted') {
-      this._blocked.add(fileKey(detail))
-      this._invalidateChoices()
-    }
     if (typeof file !== 'object') return file
     const reason = this._mismatch(file, wanted, quality)
     if (reason) {
@@ -790,6 +830,7 @@ export class Viewing {
     // position for the sender and progress writes until one takes over.
     if (!this._opening) {
       this._opening = { ...this.now() }
+      this._life.intend(this._opening.playing)
       this._turn++
     }
     if (await this._replace(file, this._turn, quality))
@@ -801,43 +842,34 @@ export class Viewing {
     queue: SourceDetail[],
     pick: (detail: SourceDetail) => Promise<PickResult>,
   ): Promise<PickResult> {
+    const retry = new PickRecovery(this._pending!.signal, this._blocked)
     let result: PickResult = 'voice_unavailable'
-    let preparing: SourceDetail | undefined
-    for (const detail of queue) {
+    const recheck = () =>
+      retry.recheck((file) => {
+        this._pending!.waiting = true
+        this._notify('Preparando a Fonte ' + file.next + '…')
+      })
+    while (current()) {
+      const detail = queue.shift() ?? (await recheck())
+      if (!detail || !current()) return result
       result = await pick(detail)
       if (!current() || typeof result === 'object') return result
-      if (result === 'preparing') preparing ??= detail
-      else if (
-        result &&
-        !['file_restricted', 'no_source', 'voice_unavailable'].includes(result)
-      )
-        return result
+      if (!retry.refused(detail, result)) return result
+      if (result === 'file_restricted') this._invalidateChoices()
     }
-    // Recheck a preparing file only after trying the other eligible copies,
-    // and only while the original film still plays.
-    if (preparing) return this._recheck(preparing, current, pick)
-    return result
-  }
-
-  private async _recheck(
-    preparing: SourceDetail,
-    current: () => boolean,
-    pick: (detail: SourceDetail) => Promise<PickResult>,
-  ) {
-    if (this._opening) return
-    let result
-    do {
-      this._pending!.waiting = true
-      this._notify('Preparando a Fonte ' + preparing.next + '…')
-      await wait(PREPARING_MS)
-      if (!current()) return
-      result = await pick(preparing)
-    } while (result === 'preparing')
-    return result
   }
 
   /** A voice or quality pick must confirm the language before replacing the
    * picture. An explicit source can instead change what is heard. */
+  private _switchLanguage(quality?: number, voice?: VoicePick) {
+    const language = voice ? voice.language : this._language()
+    const wanted =
+      (voice || quality) && namesLanguage(language)
+        ? languageBase(language!)
+        : undefined
+    return { language, wanted }
+  }
+
   private async _switchFile(
     choices: SourceDetail[],
     quality?: number,
@@ -845,14 +877,11 @@ export class Viewing {
   ) {
     const first = choices[0]
     if (!first || this._pending || this._view.at !== 'playing') return
+    this._cancelOpening?.()
     const attempt = new AbortController()
     this._pending = attempt
     const failed = this._announceSwitch(first, quality, voice)
-    const language = voice ? voice.language : this._language()
-    const wanted =
-      (voice || quality) && namesLanguage(language)
-        ? languageBase(language!)
-        : undefined
+    const { language, wanted } = this._switchLanguage(quality, voice)
     const current = () =>
       attempt === this._pending && this._view.at === 'playing'
     const timer = setTimeout(() => {
@@ -867,7 +896,7 @@ export class Viewing {
     }, PICK_LIMIT_MS)
     const next = await this._resolvePick(
       current,
-      this._queue(choices, wanted),
+      pickQueue(choices, this._blocked, wanted),
       (detail) => this._tryChoice(detail, current, language, wanted, quality),
     )
     clearTimeout(timer)
@@ -881,7 +910,10 @@ export class Viewing {
   ) {
     if (reason === 'no_source')
       return 'Esta fonte não está disponível. Escolha outra.'
-    if (reason && reason !== 'voice_unavailable') return recoveryMessage(reason)
+    if (reason && reason !== 'voice_unavailable')
+      return (
+        this._given.readMessages().shared[reason] ?? recoveryFallback(reason)
+      )
     return quality && reason
       ? 'Não dá para manter a voz atual em ' + resolutionLabel(quality) + '.'
       : failed
@@ -949,6 +981,7 @@ export class Viewing {
   }
 
   private async _replace(file: Found, turn: number, quality?: number) {
+    this._life.replace()
     const player = this._player
     const opening = this._opening!
     const { position } = opening
@@ -962,7 +995,11 @@ export class Viewing {
     )
     if (turn !== this._turn) return false
     this._failure ||= failure
-    if (quality && this._height(file) !== quality && !this._failure)
+    if (
+      quality &&
+      !matchesQuality(quality, this._height(file)) &&
+      !this._failure
+    )
       this._failure = 'source_changed'
     const reason = await this._resume(opening, position)
     if (turn !== this._turn) return false
@@ -973,12 +1010,15 @@ export class Viewing {
     if (this._failure) return
     const player = this._player
     const resume = () => {
-      if (position !== opening.position) player.seek(opening.position)
+      if (position !== opening.position)
+        player.seek(this._life.seek(opening.position, opening.duration))
       position = opening.position
       return resumes(player.now(), position)
     }
     if (!resume()) return 'media_seek'
-    if (opening.playing && (await player.play()) !== true) return 'media_error'
+    const result = await this._resumePlay()
+    if (!result) return
+    if (!result.paused && result.answer !== true) return 'media_error'
     if (opening === this._opening && position !== opening.position && !resume())
       return 'media_seek'
   }
@@ -1074,12 +1114,17 @@ export class Viewing {
   }
   /** Pauses and says whether the place is kept. */
   leave() {
+    this._life.intend(false)
+    this._cancelOpening?.()
     this._stopCount()
     this._player.pause()
     return this.save()
   }
   /** Ends it, and resolves once nothing of it is left to say. */
   async close() {
+    this._life.replace()
+    this._cancelOpening?.()
+    this._cancelOpening = undefined
     this._turn += 1
     this._abortPick()
     this._stopCount()

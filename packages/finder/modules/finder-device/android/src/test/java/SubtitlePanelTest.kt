@@ -76,6 +76,29 @@ class SubtitlePanelTest {
 
     private fun legendas() = sections().single { it.key == "subtitles" }
 
+    @Test fun tvPairsTheOriginalVoiceWithHerAvailableSubtitleAndFollowsChangesElsewhere() {
+        val profile = FinderPlaybackPlan(LanguageLists(listOf("pt-BR", ORIGINAL), subtitles = listOf("de", "pt-BR")), true)
+        val title = TitlePlayback(profile).apply { originalAudio = listOf("en") }
+        val audio = text(*listOf("en", "pt").map {
+            Format.Builder().setSampleMimeType("audio/ac3").setLanguage(it).build()
+        }.toTypedArray(), selected = 1)
+        fun presets() = languagePresets(trackSections(media, title) {}, profile, title.originalAudio)
+        tracks = Tracks(audio.groups + text(*formats).groups)
+        val shown = presets()
+        assertEquals(listOf("Português", "Inglês com legenda", "Português com legenda"), shown.map { it.label })
+        assertTrue(shown.first().selected)
+        shown[1].pick()
+        val overrides = media.trackSelectionParameters.overrides
+        assertEquals(listOf(0), overrides[audio.groups.single().mediaTrackGroup]?.trackIndices)
+        assertEquals(listOf(3), overrides[tracks.groups.last().mediaTrackGroup]?.trackIndices)
+        tracks = Tracks(audio.groups + text(*formats, selected = 1).groups)
+        assertEquals("Português com legenda", presets().single { it.selected }.label)
+        tracks = text(Format.Builder().setSampleMimeType("audio/ac3").setLanguage("pt").build(), selected = 0)
+        assertTrue(presets().isEmpty())
+        tracks = Tracks.EMPTY
+        assertTrue(presets().isEmpty())
+    }
+
     /** The phone's remote (#3036) names an audio as Voz does on the TV (#3185). */
     @Test fun theRemoteNamesEachAudioAsVoz() {
         fun audio(language: String, label: String) = Format.Builder().setSampleMimeType("audio/ac3")

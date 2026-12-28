@@ -87,7 +87,11 @@ function Explore({
   function submit(query: string) {
     if (search.live) {
       if (search.status === 'failed' || query !== search.query.trim())
-        liveSearch(screen, query)
+        liveSearch(
+          screen,
+          query,
+          query === search.query.trim() ? search.suggestion : undefined,
+        )
       return
     }
     setSelected(undefined)
@@ -211,7 +215,15 @@ function Explore({
           <TvSearch
             field={field}
             selected={selected}
-            scope={searchScope(search.query)}
+            scope={
+              search.suggestion
+                ? search.suggestion.tag
+                  ? 'Por tema'
+                  : 'Por pessoa'
+                : searchScope(search.query)
+            }
+            suggestions={search.suggestions}
+            choose={(text, filters) => liveSearch(screen, text, filters)}
             films={films.map((item) =>
               withProgress(item, shelf.unfinished ?? []),
             )}

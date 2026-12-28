@@ -5,7 +5,11 @@ import { estimateProgress } from './page-shape.ts'
 import type { Filters } from './discovery.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
+import {
+  tvTitleSearch,
+  searchRequest,
+  suggestedSearches,
+} from './tv-title-search.ts'
 import {
   canExpand,
   catalogSearch,
@@ -569,6 +573,25 @@ void test('TV narrows popular titles and releases locally, then searches and res
   assert.deepEqual(await live('z'), [])
   assert.deepEqual(await live(''), [popular, recent])
   assert.deepEqual(reads.slice(initialReads), ['teo bo'])
+})
+
+void test('TV suggests themes before typing, then a title and a matching name', () => {
+  const films = [
+    { id: '1', title: 'Lua' },
+    { id: '2', title: 'Luar' },
+  ]
+  const theme = { label: 'escritores', filters: { tag: 'writers' } }
+  const name = { label: 'Luana', filters: { com: 'Q1' } }
+  assert.deepEqual(suggestedSearches('', films, [theme]), [theme])
+  assert.deepEqual(suggestedSearches('L', films, []), [
+    { label: 'Lua' },
+    { label: 'Luar' },
+  ])
+  assert.deepEqual(suggestedSearches('Lu', films, [name]), [
+    { label: 'Lua' },
+    name,
+  ])
+  assert.deepEqual(suggestedSearches('Luan', [], [name]), [name])
 })
 
 void test('TV ignores late results after edits, deletion and switching profiles', () => {

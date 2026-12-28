@@ -4,11 +4,13 @@ import {
   useEffect,
   useEffectEvent,
   useState,
+  useRef,
   type ReactNode,
 } from 'react'
 import {
   DeviceEventEmitter,
   Keyboard,
+  Platform,
   ScrollView,
   Text,
   TVFocusGuideView,
@@ -25,6 +27,10 @@ import { cardInfo, cardLabel } from './home'
 import { Stars } from './star-scale'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
+import { suggestedSearches, type TvSuggestion } from './tv-title-search'
+import type { Filters } from './discovery'
+import type { ViewNode } from './native-refs'
+import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { pageWidth, searchGrid } from './viewport'
@@ -46,15 +52,69 @@ const rows = [
   [deviceKey, 'submit'],
 ]
 
+type Suggestions = {
+  films: readonly Film[]
+  suggestions?: Promise<readonly TvSuggestion[]>
+  choose: (text: string, filters?: Filters) => void
+}
+
+function SuggestedSearches({
+  films,
+  suggestions,
+  choose,
+  query,
+}: Suggestions & { query: string }) {
+  const [answer, setAnswer] = useState<{
+    read: Promise<readonly TvSuggestion[]>
+    options: readonly TvSuggestion[]
+  }>()
+  useEffect(() => {
+    if (!suggestions) return
+    let current = true
+    void suggestions.then((options) => {
+      if (current) setAnswer({ read: suggestions, options })
+    })
+    return () => {
+      current = false
+    }
+  }, [suggestions])
+  // Do not replace a second title under the remote when a name arrives.
+  const waiting = suggestions && answer?.read !== suggestions
+  const options = answer && answer.read === suggestions ? answer.options : []
+  return suggestedSearches(query, films, options)
+    .slice(0, waiting ? 1 : 2)
+    .map(({ label: text, filters }, slot) => (
+      <Button
+        key={
+          filters ? 'filter/' + (filters.tag ?? filters.com) : 'title/' + text
+        }
+        testID={'keyboard/edge/suggestion/' + slot}
+        variant="quiet"
+        focusable
+        accessibilityLabel={'Buscar ' + text}
+        onPress={() => choose(text, filters)}
+        className="m-0 h-9 min-h-0 justify-center px-2 py-0 focus:bg-brand active:bg-brand"
+      >
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className={label}>
+          {text}
+        </Text>
+      </Button>
+    ))
+}
+
 function FinderKeyboard({
   field,
   restore,
   width,
-}: {
+  films,
+  suggestions,
+  choose,
+}: Suggestions & {
   field: TitleSearchField
   restore: boolean
   width: number
 }) {
+  const submit = useRef<ViewNode>(null)
   const [editing, setEditing] = useState(false)
   const [initial, setInitial] = useState(restore ? '' : 'A')
   // Android can dismiss the IME with Back without blurring the field.
@@ -127,6 +187,7 @@ function FinderKeyboard({
               {row.map((key, index) => (
                 <Button
                   key={key}
+                  ref={key === 'submit' ? submit : undefined}
                   variant="quiet"
                   focusable
                   testID={
@@ -155,6 +216,15 @@ function FinderKeyboard({
               ))}
             </View>
           ))}
+          <SuggestedSearches
+            query={field.value}
+            films={films}
+            suggestions={suggestions}
+            choose={(text, filters) => {
+              landFocus(Platform.isTV, submit.current)
+              choose(text, filters)
+            }}
+          />
         </>
       )}
     </View>
@@ -247,13 +317,14 @@ export function TvSearch({
   field,
   films,
   selected,
+  suggestions,
+  choose,
   scope,
   open,
   menu,
   children,
-}: {
+}: Suggestions & {
   field: TitleSearchField
-  films: readonly Film[]
   selected?: string
   /** What the posters come from, in the line's place while no poster has the
    * focus. */
@@ -287,6 +358,9 @@ export function TvSearch({
             field={field}
             restore={!!restore}
             width={grid.keyboard}
+            films={films}
+            suggestions={suggestions}
+            choose={choose}
           />
         </View>
       </TVFocusGuideView>

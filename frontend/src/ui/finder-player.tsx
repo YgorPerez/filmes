@@ -2050,16 +2050,17 @@ function Media({
         }) => player.loaded(video, video.currentTime),
         onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
           player.track(event.currentTarget),
-        onPlay: player.started,
+        onPlay: (event: { currentTarget: HTMLVideoElement }) =>
+          player.started(event.currentTarget),
         onPlaying: begins(player.recovered),
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
-        onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
-          if (event.currentTarget.paused) player.save(event.currentTarget)
-        },
+        onSeeked: (event: { currentTarget: HTMLVideoElement }) =>
+          player.seeked(event.currentTarget),
         onEnded: (event: { currentTarget: HTMLVideoElement }) =>
           player.end(event.currentTarget),
-        onSeeking: player.seeking,
+        onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
+          player.seeking(event.currentTarget),
         onError: () => void player.play(source.next, true),
       }
   return hls ? (
