@@ -1546,6 +1546,125 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeCountsDownOnceItsDayArrives() {
+        endWithheld(aired)
+        assertTrue(phone.state().getBoolean("countdown"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals(2, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvCountsDownToAWithheldEpisodeOnceItsDayArrives() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        aWithheldEpisodeCountsDownOnceItsDayArrives()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeStillToAirStaysWithheld() {
+        endWithheld(future)
+        staysWithheld()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeStaysSoWhenTheSiteFails() {
+        intent.putExtra("status", 500)
+        endWithheld(aired)
+        staysWithheld()
+        assertTrue(phone.trace.steps().toString().contains("next_day"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeStaysSoWhenTheAnswerIsSlow() {
+        endWithheld(aired, answers = false)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        phone.worker.runAll()
+        staysWithheld()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aReplayDropsTheAnswerAboutTheWithheldEpisode() {
+        endWithheld(aired, answers = false)
+        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Reproduzir" }.performClick()
+        phone.worker.runAll()
+        staysWithheld()
+    }
+
+    // She has a panel open, or opens it while the site is asked: the offer comes all the same.
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeIsOfferedOverAnOpenPanel() {
+        endWithheld(aired, answers = false)
+        bar("Legenda").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(phone.state().getBoolean("countdown"))
+    }
+
+    // Media3 tells the end twice, and the second is a report: an idle there takes the title from the remote.
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aRemoteKeepsTheTitleWhileTheSiteIsAsked() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        endWithheld(future, answers = false)
+        val asking = phone.state()
+        assertEquals("state", asking.getString("type"))
+        assertFalse(asking.getBoolean("playing"))
+        assertFalse(asking.getBoolean("countdown"))
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(phone.state().has("countdown"))
+    }
+
+    // The day turns between the credits and the end: each asks once.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aWithheldEpisodeIsAskedAtTheCreditsAndAgainAtTheEnd() {
+        intent.putExtra("navigation", future)
+        openEpisode()
+        phone.answer(source(1).put("stillToAir", "tt9050714").put("markers", JSONObject("""{"credits":{"start":50,"end":60}}""")))
+        ready()
+        at(player, 12000, playing = true)
+        phone.worker.runAll()
+        assertEquals(0, navigations())
+        repeat(3) { at(player, 51000L + it * 1000, playing = true) }
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, navigations())
+        assertFalse(phone.state().has("countdown"))
+        intent.putExtra("navigation", aired)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, navigations())
+        assertTrue(phone.state().getBoolean("countdown"))
+    }
+
+    private val future = """{"stillToAir":"tt9050714"}"""
+    private val aired = """{"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2","airDate":"2026-11-21","today":"2026-11-21"}}"""
+    private fun navigations() = phone.posts.count { it.second.optBoolean("navigationOnly") }
+
+    /** The episode ends with the next one withheld as it opened; the site then says [navigation]. */
+    private fun endWithheld(navigation: String, answers: Boolean = true) {
+        intent.putExtra("navigation", navigation)
+        openEpisode()
+        phone.answer(source(1).put("stillToAir", "tt9050714"))
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        phone.worker.runAll()
+        assertEquals(0, navigations())
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        if (!answers) return
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, navigations())
+    }
+
+    private fun staysWithheld() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        assertFalse(phone.state().has("countdown"))
+        assertEquals(1, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun gapRequiresExplicitSkipEvenAfterTheTimerAndMediaNext() {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050716","season":2,"number":4,"title":"Fim","code":"T2E4","missing":{"episode":"tt9050714","season":2,"number":2,"code":"T2E2","title":"O Farol"}}""")
