@@ -344,7 +344,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
         bar.progress = maxOf(bar.progress, (100 * done / maxOf(1, done + left)).toInt().coerceAtMost(99))
     }
 
-    fun search(note: String? = null) = progress(0, "Procurando fonte", note)
+    /** A search does not keep the screen on: only a preparation does, and who shows it says so (#4669). */
+    fun search(note: String? = null) {
+        keepScreenOn = false
+        progress(0, "Procurando fonte", note)
+    }
     fun connect(note: String? = null) = progress(1, "Conectando", note)
     fun buffer(note: String? = null) = progress(2, "Preparando vídeo", note)
 
@@ -388,6 +392,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
 
     private fun say(text: String, detail: String?, asks: Boolean) {
         visibility = VISIBLE
+        keepScreenOn = false
         val was = loading
         game.end()
         chosen = null
@@ -476,6 +481,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
         phase = -1
         dropQuestion()
         visibility = GONE
+        keepScreenOn = false
         if (was) onHidden()
     }
 

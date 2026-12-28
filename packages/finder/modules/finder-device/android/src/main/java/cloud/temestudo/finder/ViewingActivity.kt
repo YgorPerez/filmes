@@ -3954,20 +3954,26 @@ open class ViewingActivity : Activity() {
             }
         } else if (first) sayWait()
         else loading.note(preparingNote(WaitsOver.STARTS, episode != null))
+        // Nobody touches the device meanwhile, and the title is to start on a screen that is on. A look that tells
+        // nothing does not hold it.
+        if (now != null) overlay.holdScreen(!look.unsure) else loading.keepScreenOn = !look.unsure
         main.postDelayed(again, LOOK_MS)
+    }
+
+    /** Nothing that is prepared is shown any more: the screen turns off when the device says so (#4669). */
+    private fun letScreenGo() {
+        loading.keepScreenOn = false
+        overlay.holdScreen(false)
     }
 
     private fun sayWait() {
         loading.search(preparingNote(WaitsOver.STARTS, episode != null))
-        // Nobody touches the remote meanwhile, and the title is to start on a screen that is on.
-        loading.keepScreenOn = isTelevision()
         waitActions()
     }
 
     /** Nobody can tell how the download goes: she looks again, cancels, or asks for what comes after it, in any language
      * that may play (#4669). */
     private fun askPreparation(again: () -> Unit, after: () -> Unit) {
-        loading.keepScreenOn = false
         fun answer(then: () -> Unit) = {
             loadingChoice = null
             pressed = true
@@ -3991,7 +3997,7 @@ open class ViewingActivity : Activity() {
         val tapped = if (!manual) null
             else SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == from + 1 }?.fileId
         endReplay()
-        loading.keepScreenOn = false
+        letScreenGo()
         race?.cancel()
         picking?.let {
             endTrial(it)
@@ -4103,6 +4109,8 @@ open class ViewingActivity : Activity() {
             val first = !looks.waiting
             val said = looks.after(look, unanswered)
             if (said == null) {
+                // The file that got ready opens with the screen on; anything else is a search again.
+                if (response?.has("url") != true) letScreenGo()
                 picking?.clock?.go()
                 return false
             }
@@ -5415,6 +5423,8 @@ open class ViewingActivity : Activity() {
         stopLanguageSearch()
         stopImproving()
         if (::loading.isInitialized) {
+            // A phone that opened without a title leaves before it has its controls.
+            if (::overlay.isInitialized) letScreenGo()
             cancelOpening()
             // The TV shows it until the page is there: hidden now, she saw half a second of dark (#3327).
             if (!isTelevision()) loading.cancel()
