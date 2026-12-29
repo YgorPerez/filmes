@@ -876,8 +876,19 @@ test('only newer offline playback restores a hidden series', async () => {
     f.ok(tvSync(token, { ...offline(VILA), at: time, target, position: 8900 }))
   const shelf = async () => (await f.ok(tvShelves(token, 'iara'))).unfinished
   await play(at)
-  await f.ok(dismissPlayback(token, 'iara', VILA))
+  await f.ok(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(at + 500)
+      yield* dismissPlayback(token, 'iara', VILA)
+    }).pipe(Effect.provide(TestClock.layer())),
+  )
   await play(at - 1000)
+  expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
+  await play(at + 250)
+  expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
+  const read = tvPosition(token, ['iara'], VILA, undefined, undefined, target)
+  expect(await f.ok(read)).toMatchObject({ revisions: [2] })
+  await play(at + 500)
   expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
   await play(at + 1000)
   const resumed = await shelf()

@@ -46,18 +46,22 @@ export async function toWatchPage(
   whose: Whose,
   asked: Readonly<Record<string, unknown>>,
   log: (outcome: { output: ErrorOutput }) => void,
+  available: Parameters<typeof toWatch>[1],
 ): Promise<Outcome<ToWatchView>> {
   const { person } = whose
   const { situacao, ordem, ...kinds } = toWatchFields(asked)
   const { cursor } = asked
   const read = await engine.run(
-    toWatch({
-      ...('access' in whose && { profile: whose }),
-      ...(situacao && { situation: SITUATION[situacao] }),
-      ...(ordem && { sort: SORT[ordem] }),
-      kinds: kindSides(kinds),
-      ...(typeof cursor === 'string' && cursor !== '' && { cursor }),
-    }),
+    toWatch(
+      {
+        ...('access' in whose && { profile: whose }),
+        ...(situacao && { situation: SITUATION[situacao] }),
+        ...(ordem && { sort: SORT[ordem] }),
+        kinds: kindSides(kinds),
+        ...(typeof cursor === 'string' && cursor !== '' && { cursor }),
+      },
+      available,
+    ),
     { owner: person },
   )
   if (read.exitCode !== 0) {

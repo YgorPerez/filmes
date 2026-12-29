@@ -123,6 +123,7 @@ export const START_TASTE = {
 }
 
 export const GROUP_TITLE = 'Para vocês'
+export const CONTINUE_ALL = 'Ver todas'
 export const CONTINUE_TITLE = 'Continuar assistindo'
 
 /** The shelves once she removed `film` from Continuar assistindo: it is

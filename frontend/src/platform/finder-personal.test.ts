@@ -7,7 +7,7 @@ import { listVersion, newList, type Answer } from '@filmes/finder/edits'
 import { listSaveBody, personalClient } from '@filmes/finder/personal'
 import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import { randomBytes } from 'node:crypto'
-import { expect, test, onTestFinished } from 'vite-plus/test'
+import { expect, test, onTestFinished, vi } from 'vite-plus/test'
 import {
   exportRatings,
   importLetterboxd,
@@ -1521,6 +1521,23 @@ function openPhone(
     return response.json()
   })
 }
+
+test('a refused hide logs only the engine code', async () => {
+  const { ask, bearer, viewer } = await showWithPositionAndRating(useFixture())
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => {
+    errors.mockRestore()
+  })
+  const response = await ask('marcar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body: JSON.stringify({ person: viewer, hide: 'tt9999999999' }),
+  })
+  expect(response.status).toBe(400)
+  expect(errors.mock.calls).toEqual([
+    ['engine: dismissPlayback: unknown_target'],
+  ])
+})
 
 test('a malformed title cannot hide progress for the signed-in person', async () => {
   const { ask, bearer, viewer } = await showWithPositionAndRating(useFixture())

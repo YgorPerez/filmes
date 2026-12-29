@@ -1,4 +1,9 @@
-import { CONTINUE_TITLE, cardLabel, homeRows } from '@filmes/finder/home'
+import {
+  CONTINUE_ALL,
+  CONTINUE_TITLE,
+  cardLabel,
+  homeRows,
+} from '@filmes/finder/home'
 import { useEffect, useRef, useState } from 'react'
 import type { CardMarks } from '../card-marks'
 import { AppLink } from './button'
@@ -78,7 +83,7 @@ export function ContinueRow({
             href={toWatchHref({ situacao: 'comecados' })}
             className="inline-flex min-h-11 items-center whitespace-nowrap px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
           >
-            Ver todas
+            {CONTINUE_ALL}
           </AppLink>
         }
       >
