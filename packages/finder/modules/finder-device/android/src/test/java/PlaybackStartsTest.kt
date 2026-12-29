@@ -14,8 +14,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import androidx.media3.ui.PlayerView
 import java.io.File
 import java.time.Duration
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -32,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.util.ReflectionHelpers
 
 /** What the player tells of each playback start (#4327), on the phone, on Android TV and on a Fire TV. */
 @RunWith(RobolectricTestRunner::class)
@@ -355,6 +358,34 @@ class PlaybackStartsTest {
         val outcome = outcome()
         assertEquals(StartVerdict.PASSED, outcome.verdict)
         assertEquals(1, outcome.retries)
+    }
+
+    /** The film's own player goes on to a file that waited in its memory, as with one decoder (#5003). */
+    private fun changesInItsPlayer(still: Long): StartOutcome {
+        screen
+        begins()
+        run(4)
+        val player = screen.window.decorView.allViews.filterIsInstance<PlayerView>().first { it.player != null }.player as ExoPlayer
+        ReflectionHelpers.getField<Lazy<PlaybackStarts>>(screen, "starts\$delegate").value.watch(player, openedPlayback!!)
+        val place = Player.PositionInfo(null, 0, null, null, 0, Played.position, Played.position, -1, -1)
+        analytics { onPositionDiscontinuity(time, place, place, Player.DISCONTINUITY_REASON_REMOVE) }
+        become(Player.STATE_BUFFERING)
+        idle(still)
+        become(Player.STATE_READY)
+        run(12)
+        return outcome()
+    }
+
+    @Test fun anotherFileInTheSamePlayerIsTheSameStartWithNoStop() {
+        val outcome = changesInItsPlayer(still = 250)
+        assertEquals(StartVerdict.PASSED, outcome.verdict)
+        assertEquals(1, outcome.retries)
+    }
+
+    @Test fun anotherFileWhosePictureIsLateIsAStop() {
+        val outcome = changesInItsPlayer(still = 2_000)
+        assertEquals(StartVerdict.MISSED, outcome.verdict)
+        assertEquals(StartReason.STALLED, outcome.reason)
     }
 
     @Test fun askingAgainAfterItFailedIsAnotherStart() {

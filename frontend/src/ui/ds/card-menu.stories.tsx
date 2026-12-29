@@ -16,6 +16,7 @@ import { CardNewList } from './card-new-list'
 import { CardOptions } from './card-options'
 import { CARD_LINK, FinderCard } from './finder-card'
 import type { HomeFilm } from './finder-home'
+import { preloadSheet } from './sheet'
 import { dark } from './theme-decorators'
 
 const CAIS: HomeFilm = { id: '1', title: 'Cais', year: 2024 }
@@ -135,7 +136,22 @@ const names = (elements: HTMLElement[]) =>
 /** What plays, her marks, then the row's own (#2968). */
 export const Options: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(options(canvasElement))
+    const trigger = options(canvasElement)
+    const touch = { pointerType: 'touch', isPrimary: true, button: 0 }
+    await fireEvent.pointerDown(trigger, touch)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await fireEvent.pointerCancel(trigger, touch)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    // A closed sheet is in the page but hidden: none is mounted, even once the
+    // press has brought its module.
+    await preloadSheet()
+    await new Promise((drawn) => setTimeout(drawn, 50))
+    await expect(
+      within(canvasElement.ownerDocument.body).queryByRole('dialog', {
+        hidden: true,
+      }),
+    ).toBeNull()
+    await userEvent.click(trigger)
     const dialog = within(await sheet(canvasElement))
     await expect(names(dialog.getAllByRole('link'))).toEqual([
       'Assistir',

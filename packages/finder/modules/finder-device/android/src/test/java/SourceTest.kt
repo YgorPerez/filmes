@@ -313,6 +313,18 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aDubAloneNeverStartsWhenOnlyOriginalAudioWasRequested() {
+        openOriginal()
+        val dubbed = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("pt").build()
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(dubbed), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        assertFalse(player.playWhenReady)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.resolutions)
+        assertEquals("first", phone.request.getJSONArray("failedFiles").getString(0))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun originalOnlyWaitsForTheSelectedOriginalAtTheSavedPositionWithoutSubtitles() {
         openOriginal()
         val media = player

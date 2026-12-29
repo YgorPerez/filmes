@@ -7,7 +7,7 @@ import { type LayoutChangeEvent, Text, View } from 'react-native'
 import { reportFailure } from './failure-report'
 import { FilmLogo } from './film-logo'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
-import { large } from './home-hero'
+import { large } from './asset'
 import { Image } from './image'
 import { useRoom } from './palette'
 // The app's pieces by name: a story would take the site's (`platform.tsx`).

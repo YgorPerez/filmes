@@ -167,6 +167,7 @@ test('the stops and the changes of source of films that started are counted, and
     { switched: 31_000 },
     { switched: 90_000 },
     { stalled: 17_000 },
+    { slow: 60_000 },
   ])
     expect(recordPlay({ ...report, stages })).toBe(true)
   for (const stages of [{ stalled: -1 }, { stalled: 1, switched: 1 }, {}])
@@ -175,9 +176,10 @@ test('the stops and the changes of source of films that started are counted, and
   expect(plays).toMatchObject([{ started: 1, failed: 0, left: 0 }])
   expect(
     stages
-      .filter((s) => ['stalled', 'switched'].includes(s.stage))
+      .filter((s) => ['slow', 'stalled', 'switched'].includes(s.stage))
       .map(({ stage, count, medianMs }) => [stage, count, medianMs]),
   ).toEqual([
+    ['slow', 1, 60_000],
     ['stalled', 1, 17_000],
     ['switched', 2, 31_000],
   ])

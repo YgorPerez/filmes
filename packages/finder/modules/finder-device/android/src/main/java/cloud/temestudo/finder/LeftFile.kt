@@ -40,6 +40,9 @@ internal enum class LeftFile(val code: String, val words: String) {
             }
             is FileBeside.Silent -> NO_ANSWER
             is FileTrial.Stuck -> LATE
+            // With time left it opens in another way.
+            is FileBeside.NoRoom -> LATE
+            is SlowTrial.WrongLength -> WRONG_FILE
             is FileTrial.CannotResume -> UNPLAYABLE
             is PlaybackException -> byPlayer(error, came)
             else -> UNKNOWN

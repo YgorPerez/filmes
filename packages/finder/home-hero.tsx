@@ -6,12 +6,12 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { Image } from './image'
-import { asset } from './asset'
+import { asset, large } from './asset'
 import type { CardMarks } from './card-marks'
 import { heroShade } from './hero-shade'
 import { PlayLabel } from './play-action'
 import type { Film } from './screens'
-import { theme } from './theme'
+import { dark, theme } from './theme'
 import { heroAction, HERO_LIST, titleFacts } from './title-facts'
 import { titleLine } from './title-card'
 import { TITLE_PAGE } from './title-page'
@@ -21,12 +21,6 @@ import { Text } from './ui/text'
 import { heroBox } from './viewport'
 import { useViewport } from './viewport-root'
 
-/** The dark room over the picture, `alpha` of it. */
-export const dark = (alpha: number) =>
-  theme.color.canvas +
-  Math.round(alpha * 255)
-    .toString(16)
-    .padStart(2, '0')
 const SHADE = (
   <View
     className="absolute inset-0"
@@ -35,13 +29,6 @@ const SHADE = (
 )
 /** The way up from the words' room on the phone. */
 const FOOT = `linear-gradient(to top, ${dark(1)} 0%, ${dark(0)} 100%)`
-
-/** TMDB's poster at the width the hero needs: a card's is 185px wide. */
-export const large = (poster: string) =>
-  poster.replace(
-    /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+\//,
-    (_, host: string) => host + 'w780/',
-  )
 
 /** Where the picture goes, as on the site: a backdrop alone fills the top of
  * the phone's poster, and a poster alone stands whole at the right of the

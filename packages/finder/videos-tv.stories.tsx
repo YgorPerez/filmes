@@ -149,8 +149,11 @@ export const Tocando = {
     key('keyup', 'ArrowRight')
     await says('0:101:35')
     key('keydown', 'ArrowRight', true)
-    await says('0:301:35')
+    // Release on the first repeat. While held, the clock keeps advancing
+    // during the frames that says() checks for a stable reading.
+    await find('[role="dialog"] *', '0:30')
     key('keyup', 'ArrowRight')
+    await says('0:301:35')
     key('keyup', 'ArrowLeft')
     await find('[role=button]', 'Pausar')
     await back(from)

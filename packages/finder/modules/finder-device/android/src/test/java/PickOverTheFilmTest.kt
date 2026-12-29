@@ -1391,6 +1391,40 @@ class PickOverTheFilmTest {
         assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
     }
 
+    /** The file was ready ahead of the film as the minute ended, which then went elsewhere: nothing opens after it, by its link either. */
+    @Test fun aFileThatWasOnlyWaitedForIsTheLastOneToo() {
+        for (why in listOf(FileTrial.Stuck(), FileBeside.NoRoom())) {
+            val viewing = watching(player = Searching::class.java) as Searching
+            val before = viewing.player()
+            viewing.source(2)
+            viewing.answers(relayed())
+            val now = org.robolectric.util.ReflectionHelpers.getField<Any>(viewing, "picking")
+            val trial = org.robolectric.util.ReflectionHelpers.getField<FileTrial>(now, "trial")
+            val done = org.robolectric.util.ReflectionHelpers.getField<(Result<FileTrial.Ready>) -> Unit>(trial, "done")
+            trial.cancel()
+            org.robolectric.util.ReflectionHelpers.setField(now, "trial", object : Trial {
+                override fun hurry() = true
+                override fun cancel() = Unit
+            })
+            idle(61_000)
+            assertEquals("Mudando para a Fonte 2…", viewing.notice())
+            val opened = PlayerEvents.listener
+            val asked = viewing.asked.size
+            done(Result.failure(why))
+            idle()
+            assertSame("Nothing else opens", opened, PlayerEvents.listener)
+            assertEquals(asked, viewing.asked.size)
+            assertSame(before, viewing.player())
+            assertEquals("Fonte 2 não abriu. Continua na Fonte 3.", viewing.notice())
+            val report = viewing.sent.single()
+            assertEquals("media_stalled", report.getString("code"))
+            val steps = report.getJSONArray("steps").let { all -> List(all.length(), all::getJSONObject) }
+            assertEquals("late", steps.single { it.getString("step") == "left_file" }.getString("reason"))
+            assertEquals("Why it waited", why is FileBeside.NoRoom, steps.any { it.optString("reason") == "no_room" })
+            screens.close(viewing)
+        }
+    }
+
     /** The file is almost there as the minute ends: it takes over, and if it does not play nothing else is tried. */
     @Test fun aFileReadyAsTheMinuteEndsIsTheLastOne() {
         val viewing = watching()
@@ -1517,8 +1551,14 @@ class PickOverTheFilmTest {
         assertEquals(asked, viewing.asked.size)
         starved { repeat(20) { idle(1_000) } }
         assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
-        assertEquals(asked + 1, viewing.asked.size)
-        assertTrue(best.id in viewing.asked.last().getJSONArray("failedFiles").toString())
+        // The next quality down was on its way since the film got slow (#5000).
+        assertEquals(asked, viewing.asked.size)
+        val (next, answer) = viewing.beside.last { it.first.has("expectedFile") }
+        assertEquals(better.id, next.getString("expectedFile"))
+        answer(source(better))
+        idle()
+        ready()
+        assertEquals(better.url, viewing.player().url)
     }
 
     @Test fun aFilmOnItsWayBackAsTheMinuteEndsStillComes() {

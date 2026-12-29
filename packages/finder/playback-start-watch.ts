@@ -58,6 +58,14 @@ export type Heard = {
   counts: boolean
 }
 
+/** What an element showed of the film until another took its place. */
+type Shown = {
+  /** When its picture last moved. */
+  at: number
+  sound: 'playing' | 'stopped' | 'none' | 'unknown' | undefined
+  heardAt: number
+}
+
 export function watchFilm(
   element: HTMLVideoElement,
   /** `earliest`: where only a look every `LOOK_MS` finds the film, when what
@@ -66,6 +74,8 @@ export function watchFilm(
   heard: Heard,
   /** What hears of a throw in what the browser calls here. */
   broke: (error: unknown) => void,
+  /** The film went on until now in the element whose place this one takes. */
+  before?: Shown,
 ) {
   const video: Video = element
   const byFrame = typeof video.requestVideoFrameCallback === 'function'
@@ -98,6 +108,15 @@ export function watchFilm(
     since: undefined as number | undefined,
     /** For how long it went on, added up. */
     ran: 0,
+  }
+  /** It has yet to show the film that `before` showed: until then, still
+   * getting to the place is a picture that stands still too. */
+  let taking = before !== undefined
+  if (before) {
+    picture.moving = true
+    picture.since = picture.at = clock.at = before.at
+    sound.state = before.sound
+    sound.at = before.heardAt
   }
   let looked = startClock()
   let callback: number | undefined
@@ -158,6 +177,7 @@ export function watchFilm(
 
   function moves(now: number, earliest?: number) {
     picture.at = now
+    taking = false
     clock.since ??= now
     listen(now, true, earliest)
     if (picture.moving) return
@@ -282,7 +302,7 @@ export function watchFilm(
       looked = now
       if (!byFrame) countFrames(now, from)
       listen(now, from !== undefined, byFrame ? undefined : from)
-      if (late || !runs()) return
+      if (late || !(runs() || taking)) return
       stands(now)
       if (!over) silences(now)
     },
@@ -302,6 +322,11 @@ export function watchFilm(
     ran: () => clock.ran,
     /** When its picture last moved, while it does. */
     moving: () => (picture.moving ? picture.at : undefined),
+    /** For the element that takes its place, while the picture moves. */
+    shown: (): Shown | undefined =>
+      picture.moving
+        ? { at: picture.at, sound: sound.state, heardAt: sound.at }
+        : undefined,
     end,
   }
 }

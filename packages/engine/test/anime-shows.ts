@@ -27,6 +27,7 @@ export const animeOn = (fixture: Fixture) => {
   const vars = { ...RECORDED, FILMES_GRAVACOES: recordings }
   const add = (id: string, seasons?: ReadonlyArray<number>) => {
     using db = new DatabaseSync(fixture.database)
+    db.exec('BEGIN')
     db.prepare(
       'INSERT INTO filmes (id, titulo, ano, votos, kind) VALUES (?, ?, 2001, 900, ?)',
     ).run(id, id, seasons ? 'show' : 'film')
@@ -44,6 +45,7 @@ export const animeOn = (fixture: Fixture) => {
           `Chapter of ${name(++run)}`,
         )
     })
+    db.exec('COMMIT')
   }
   return {
     add,

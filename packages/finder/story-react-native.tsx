@@ -184,13 +184,15 @@ export function ScrollView(props: ComponentProps<typeof WebScrollView>) {
 export function useTVEventHandler(
   hear: (event: { eventType: string; eventKeyAction: number }) => void,
 ) {
+  // Keep the same press across renders, including the one caused by keydown.
+  const notify = useEffectEvent(hear)
   useEffect(() => {
     let held = false
     const tell = (event: KeyboardEvent) => {
       const side = /^Arrow(Left|Right)$/.exec(event.key)?.[1]
       const down = event.type === 'keydown'
       if (!side || (down && (held || !event.repeat))) return
-      hear({
+      notify({
         eventType: down || held ? 'long' + side : side.toLowerCase(),
         eventKeyAction: down ? 0 : 1,
       })
@@ -202,7 +204,7 @@ export function useTVEventHandler(
       window.removeEventListener('keydown', tell)
       window.removeEventListener('keyup', tell)
     }
-  }, [hear])
+  }, [])
 }
 
 /** What took the focus behind an open Modal. Each Android window keeps a focus

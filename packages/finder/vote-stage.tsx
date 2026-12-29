@@ -10,7 +10,7 @@ import { ScopedVariables } from 'uniwind'
 import { Icon, IconButton, type AppIcon } from './app-icon'
 import { Artwork } from './cinema'
 import { cn } from './cn'
-import { dark, large } from './home-hero'
+import { large } from './asset'
 import { useColors } from './palette'
 import { PersonMark } from './person-mark'
 import type { Film } from './screens'
@@ -35,7 +35,7 @@ import {
   type Swipe,
   type Swiping,
 } from './swipe-card'
-import { theme } from './theme'
+import { dark, theme } from './theme'
 import { titleFacts } from './title-facts'
 import { Button } from './ui/button'
 import { Text } from './ui/text'

@@ -4,7 +4,6 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -62,7 +61,7 @@ internal class StyledFile {
     val fonts = ConcurrentHashMap<String, ByteArray>()
 
     fun factory(): ExtractorsFactory = object : ExtractorsFactory {
-        private val defaults = DefaultExtractorsFactory()
+        private val defaults = PictureExtractors()
         override fun createExtractors() = createExtractors(android.net.Uri.EMPTY, emptyMap())
         override fun createExtractors(uri: android.net.Uri, headers: Map<String, List<String>>): Array<Extractor> =
             defaults.createExtractors(uri, headers).map { if (it is MatroskaExtractor) extractor() else it }.toTypedArray()
@@ -113,7 +112,7 @@ private const val NAME = 0x466e
 private const val DATA = 0x465c
 
 private class FontExtractor(private val fonts: MutableMap<String, ByteArray>) :
-    MatroskaExtractor(DefaultSubtitleParserFactory(), FLAG_EMIT_RAW_SUBTITLE_DATA) {
+    PictureIndex(DefaultSubtitleParserFactory(), FLAG_EMIT_RAW_SUBTITLE_DATA) {
     private var name = ""
     private var remaining = 16 * 1024 * 1024
     override fun getElementType(id: Int) = when (id) {

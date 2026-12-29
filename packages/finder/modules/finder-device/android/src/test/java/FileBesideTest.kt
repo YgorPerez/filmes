@@ -13,11 +13,14 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -43,6 +46,7 @@ class FileBesideTest {
     private var plays: () -> FilmPlace? = { film }
     private val surface = Surface(SurfaceTexture(0))
     private var beside: FileBeside? = null
+    private val clock = FilmClock()
 
     @Before fun chip() = decoders.have(true, 1920, 1080, "video/avc" to CodecProfileLevel.AVCProfileHigh)
     @After fun close() {
@@ -53,24 +57,39 @@ class FileBesideTest {
 
     private fun file(name: String) = checkNotNull(javaClass.classLoader!!.getResource(name)).toExternalForm()
 
-    private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000): PlayerView {
+    private fun open(name: String = "keyframes.mkv", silentMs: Long = 60_000, slow: SlowTrial? = null,
+                     from: DataSource.Factory = FileDataSource.Factory()): PlayerView {
         val view = titleView(activity, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        beside = FileBeside(playback, view, file(name), FileDataSource.Factory(), emptyList(), null, { plays() }, 60_000, silentMs) { said = it }
+        beside = FileBeside(playback, view, file(name), from, emptyList(), null, { plays() }, 60_000, silentMs, slow) { said = it }
         view.player?.setVideoSurface(surface)
         return view
     }
 
     private fun pass(ms: Long) {
         val end = System.currentTimeMillis() + ms
-        while (said == null && System.currentTimeMillis() < end) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
-            Thread.sleep(5)
-        }
+        while (said == null && System.currentTimeMillis() < end) step()
     }
+    private fun step() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+        clock.passed()
+        Thread.sleep(5)
+    }
+    /** However slow the machine is: the file has 60 s by the test's clock, and by then it says something. */
+    private fun ends(what: () -> Boolean = { said != null }) {
+        val from = now()
+        while (!what() && now() - from < 70_000) step()
+    }
+    /** The same, for [what] comes before the file says anything. */
+    private fun until(step: String, what: () -> Boolean) {
+        ends { said != null || what() }
+        assertNull(step, said)
+        assertTrue(step, what())
+    }
+    private fun opens() = until("It opens, and the film is not there yet") { beside!!.opened }
 
     private fun answer(): FileTrial.Ready {
-        pass(8_000)
+        ends()
         return checkNotNull(said) { "It said nothing" }.getOrThrow()
     }
 
@@ -89,8 +108,7 @@ class FileBesideTest {
     @Test fun aFilmThatPlaysChangesPictureAsItGetsThereWithNoWholePictureNear() {
         film = FilmPlace(4_200, moving = true)
         val view = open()
-        pass(1_500)
-        assertNull("The film is not there yet", said)
+        opens()
         val aim = view.player!!.currentPosition
         assertTrue("$aim", aim in 4_201..7_999)
         film = FilmPlace(aim - 20, moving = true)
@@ -102,7 +120,7 @@ class FileBesideTest {
     @Test fun aPictureThatWaitsForTheFilmIsNotLeftForBeingSlow() {
         film = FilmPlace(4_200, moving = true)
         val view = open(silentMs = 10_000)
-        pass(1_500)
+        opens()
         val aim = view.player!!.currentPosition
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(12_000))
         assertNull("The film is not there yet", said)
@@ -162,17 +180,15 @@ class FileBesideTest {
     @Test fun aFilmThatOutranItIsJoinedFurtherOn() {
         film = FilmPlace(4_200, moving = true)
         val view = open()
-        pass(1_500)
+        opens()
         film = FilmPlace(12_000, moving = true)
-        pass(1_500)
-        assertNull("At the old place", said)
-        assertTrue(view.player!!.currentPosition > 12_000)
+        until("At the film's new place") { view.player!!.currentPosition > 12_000 }
     }
 
     @Test fun aFilmPausedMeanwhileIsJoinedWhereItStopped() {
         film = FilmPlace(4_200, moving = true)
         open()
-        pass(1_500)
+        opens()
         film = FilmPlace(5_100, moving = false)
         // It may already have been there, but for less than the eye sees.
         assertEquals(5_100.0, answer().at!!.toDouble(), 50.0)
@@ -181,17 +197,30 @@ class FileBesideTest {
     @Test fun withNoFilmLeftItIsGivenAtOnce() {
         film = FilmPlace(4_200, moving = true)
         open()
-        pass(1_500)
+        opens()
         film = null
         assertNotNull(answer().player)
     }
 
     @Test fun aPictureTheChipDoesNotReadHasNoRoom() {
         val view = open("main10.mkv")
-        pass(8_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
         assertNull("Its view is gone", view.parent)
     }
+
+    /** Not for want of room, which would have it opened once more in another way. */
+    private fun ofAnotherLength(name: String) {
+        val asked = mutableListOf<Long>()
+        film = FilmPlace(5_000, moving = false)
+        val view = open(name, slow = SlowTrial(FilmFirst(.5), { asked += it; true }) { 1f })
+        ends()
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.WrongLength)
+        assertTrue("$asked", asked.first() > 0)
+        assertNull("Its view is gone", view.parent)
+    }
+    @Test fun aFileOfAnotherLengthDoesNotTakeTheSlowOnesPlace() = ofAnotherLength("keyframes.mkv")
+    @Test fun aFileOfAnotherLengthThatHasNoRoomEitherIsOfAnotherLength() = ofAnotherLength("main10.mkv")
 
     /** As on a TV with 192 MB for each app, where the film holds 64 MB at most. */
     private fun openFar(megabytes: Int) {
@@ -214,7 +243,7 @@ class FileBesideTest {
 
     @Test fun aFileWhoseFirstPictureIsTooFarEndsAtOnceAndSaysSo() {
         openFar(megabytes = 40)
-        pass(8_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.TooFar)
     }
 
@@ -222,7 +251,7 @@ class FileBesideTest {
         val view = titleView(activity, playback)
         stage.addView(view)
         beside = FileBeside(playback, view, "/nowhere.mkv", FileDataSource.Factory(), emptyList(), null, { film }, 10_000) { said = it }
-        pass(8_000)
+        ends()
         assertNotNull(said?.exceptionOrNull())
         assertFalse("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
     }
@@ -234,7 +263,7 @@ class FileBesideTest {
         open()
         val ready = answer()
         assertEquals(before, Triple(playback.ahead, playback.cues, playback.subtitles))
-        ready.player!!.backstage.enter()
+        ready.player!!.backstage!!.enter()
         assertNotSame(before.first, playback.ahead)
         assertNotSame(before.second, playback.cues)
         own.release()
@@ -247,5 +276,111 @@ class FileBesideTest {
         assertFalse(SecondPicture.fits(activity, null))
         decoders.only("video/avc" to CodecProfileLevel.AVCProfileHigh)
         assertFalse("In software", SecondPicture.fits(activity, of(1280, 720)))
+    }
+
+    /** What opens the file comes at once, and the rest at a ninth of what it plays, by the test's clock. */
+    private inner class Dripping(private val file: DataSource) : DataSource by file {
+        private var began = 0L
+        private var given = 0
+        override fun open(spec: DataSpec): Long {
+            began = SystemClock.elapsedRealtime()
+            return file.open(spec)
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            clock.until { given < 1_500 + (SystemClock.elapsedRealtime() - began) * 100 / 1_000 }
+            return file.read(buffer, offset, minOf(length, 100)).also { given += it }
+        }
+    }
+
+    /** In the place of a slow file (#4999), it shows its picture as any other once it proved that it keeps up. */
+    @Test fun aFileThatKeepsUpTakesTheSlowOnesPlace() {
+        film = FilmPlace(5_000, moving = false)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(slow = slow)
+        val ready = answer()
+        assertEquals(true, slow.keeps)
+        assertEquals(5_000L, ready.at)
+        assertSame(view, ready.player?.view)
+    }
+
+    @Test fun aFileThatDoesNotKeepUpSaysSo() {
+        film = FilmPlace(5_000, moving = false)
+        open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Dripping(FileDataSource()) })
+        ends()
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
+    }
+
+    /**
+     * Each source that is open, of a file of which nothing [after] that byte arrives but its index, at the end. It is by
+     * place and not by how much was read: what the player reads ahead before it goes to the film's place is not always the
+     * same, most of all in the first test of a process (#5401).
+     */
+    private inner class Open(private val file: DataSource, private val after: Long = 11_500) : DataSource by file {
+        private var at = 0L
+        override fun open(spec: DataSpec) = file.open(spec).also {
+            at = spec.position
+            open.incrementAndGet()
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            clock.until { at !in after until INDEX }
+            return file.read(buffer, offset, minOf(length, 100)).also { at += it }
+        }
+        override fun close() {
+            file.close()
+            open.decrementAndGet()
+            clock.passed()
+        }
+    }
+    private val open = AtomicInteger()
+
+    private fun closes() {
+        assertTrue("Its file is still open", clock.within(8_000) { open.get() == 0 })
+    }
+
+    /** What it holds stays for the next decoder only when there is one to come (#5004). */
+    @Test fun aFileNobodyWaitsForAnyMoreIsClosed() {
+        film = FilmPlace(5_000, moving = false)
+        val view = open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Open(FileDataSource()) })
+        until("Some of it arrives") { view.player!!.totalBufferedDuration > 0 }
+        assertEquals(1, open.get())
+        beside!!.cancel()
+        closes()
+    }
+
+    @Test fun aFileThatWasTooSlowIsClosed() {
+        film = FilmPlace(5_000, moving = false)
+        open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Open(FileDataSource()) })
+        ends()
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
+        closes()
+    }
+
+    /** It says its tracks, and nothing of the film's place comes: with no pace to look at, it has the time of a silent file. */
+    @Test fun aFileThatOpensAndGivesNothingIsClosedInItsTime() {
+        film = FilmPlace(5_000, moving = false)
+        val began = now()
+        val view = open(silentMs = 10_000, slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Open(FileDataSource(), after = 6_000) })
+        until("It says its tracks") { !view.player!!.currentTracks.groups.isEmpty() }
+        ends()
+        assertTrue("$said", said?.exceptionOrNull() is FileBeside.Silent)
+        assertEquals(10_000.0, (now() - began).toDouble(), 100.0)
+        closes()
+    }
+
+    @Test fun whileTheFilmReadsFirstItHoldsASecondAndNoMore() {
+        val first = FilmFirst(1.0)
+        val backstage = Backstage(activity, SlowTrial(first) { 1f })
+        assertTrue(backstage.reads(2_000_000, 0))
+        // Nothing more came of the film in three seconds.
+        for (now in 0L..3_500 step 500) first.look(now, now, 4_500 - now, stands = false)
+        assertFalse(backstage.reads(2_000_000, 0))
+        assertTrue("With nothing held and nothing read the player would take itself for broken", backstage.reads(500_000, 0))
+        first.look(4_000, 4_000, 0, stands = true)
+        assertTrue("Only this one helps a film that stands", backstage.reads(2_000_000, 0))
+    }
+
+    private companion object {
+        /** Where the index of keyframes.mkv begins; the film's place, 5 s, is at the byte 6 423. */
+        const val INDEX = 38_000L
     }
 }

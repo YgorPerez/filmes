@@ -17,6 +17,10 @@ import {
   test,
 } from './support'
 
+// These tests pair LG browsers in the same Casa. Disconnect the first one
+// before another test adds a second match to the device list.
+test.describe.configure({ mode: 'default' })
+
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
   'One grant on the shared Casa of one fixture run',

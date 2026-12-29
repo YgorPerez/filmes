@@ -20,6 +20,10 @@ import {
   test,
 } from './support'
 
+// Both Trakt flows write Bruno's grant and history. Let the first disconnect
+// before the next starts its own authorization.
+test.describe.configure({ mode: 'default' })
+
 const file = () => join(serverOf(import.meta.filename).engine, 'trakt.json')
 const plays = () =>
   existsSync(file())

@@ -58,6 +58,7 @@ class PlayLabelsTest {
             val switch = when (change.getString("kind")) {
                 "source" -> Switch.Source(change.getString("label"), 
                     change.text("previous")?.let { PlaybackRecovery.LeftSource.valueOf(it.uppercase()) })
+                "slow-quality" -> Switch.SlowQuality(change.getInt("from"), change.getInt("to"))
                 "audio" -> Switch.Audio(change.getString("label"))
                 else -> Switch.Subtitle(change.text("label"))
             }
