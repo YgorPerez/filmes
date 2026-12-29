@@ -157,6 +157,22 @@ export async function syncedSubtitles<T extends Listed>(
   })
 }
 
+/** The set of `reference` for lines moved by the file's own times. */
+const BY_FILE = 'file'
+
+/** Keeps `vtt`, the subtitle served as `id` with its lines moved by the file's
+ * own times (#5449), and gives its address. It goes with the found one. */
+export function keepMoved(id: string, vtt: string) {
+  const own = store().sync(id)?.subtitle ?? id
+  const moved = createHash('sha256')
+    .update(`moved ${own} ${vtt}`)
+    .digest('hex')
+    .slice(0, 32)
+  store().offer(moved, own, BY_FILE)
+  store().keep(moved, vtt)
+  return `/api/legendas/${moved}.vtt`
+}
+
 /** The WebVTT served under `id`, aligned or as found, without a download: the
  * lines a player shows, which the sync by the audio fits. */
 export function keptServed(id: string) {
@@ -199,8 +215,8 @@ export async function servedSubtitle(
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
   if (!sync) return subtitleOrNext(id).then(servedAs)
-  if (sync.vtt !== null && from === undefined)
-    return { vtt: sync.vtt, final: true }
+  const settled = from === undefined || sync.reference === BY_FILE
+  if (sync.vtt !== null && settled) return { vtt: sync.vtt, final: true }
   // The reference is the file's own or none: another source's has no known
   // timing.
   const [found, reference] = await Promise.all([

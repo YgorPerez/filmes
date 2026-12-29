@@ -135,7 +135,9 @@ import {
   withLocalReading,
 } from '../../server/subtitles/local'
 import {
+  isByOpenedFile,
   isByReference,
+  openedAlignment,
   referenceAlignment,
 } from '../../server/subtitles/file-reference'
 import { subtitleProviders } from '../../server/subtitles/sources'
@@ -164,7 +166,12 @@ import {
   type ForHousehold,
 } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
-import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
+import {
+  keepMoved,
+  keptServed,
+  subtitleAnswer,
+} from '../../server/subtitles/sync'
+import { openedEnds, rememberOpened } from '../../server/subtitles/opened-files'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
 import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
@@ -3182,6 +3189,11 @@ async function addonPlayback(
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
+    // What it may ask `legendas` by, to have the file's own times (#5449).
+    fileLines:
+      body.browser === true
+        ? rememberOpened(request.household, { url, ours: true })
+        : undefined,
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
@@ -3278,6 +3290,10 @@ async function linkAnswer(
     ...step,
     ...addonSource({ ...step, choices, skipped, native }, body),
     selfSufficient: (body.browser === true && native) || undefined,
+    fileLines:
+      body.browser === true
+        ? rememberOpened(request.household, { url, headers })
+        : undefined,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(url)),
   })
@@ -4740,6 +4756,21 @@ function subtitleListing(
   }
 }
 
+/** How long the subtitles wait for the file's hash. */
+const ENDS_MS = 2500
+
+/** What a page that cannot read its file asks for, with the hash that the
+ * server reads in its place (#5449). */
+async function knownFile<T extends { query: SubtitleQuery }>(
+  wanted: T,
+  household: string,
+  fileLines: unknown,
+): Promise<T> {
+  if (fileLines === undefined || wanted.query.hash) return wanted
+  const ends = await openedEnds(household, fileLines, ENDS_MS)
+  return ends ? { ...wanted, query: { ...wanted.query, ...ends } } : wanted
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -4747,7 +4778,7 @@ function subtitleListing(
  * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
-  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
 ) {
@@ -4755,11 +4786,21 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
+    if (isByOpenedFile(body.alignment)) {
+      const answer = await openedAlignment(body.alignment, {
+        household,
+        autosync,
+        kept: keptServed,
+        serve: keepMoved,
+      })
+      return answer ? response(answer) : invalid()
+    }
     const result = isByReference(body.alignment)
       ? await referenceAlignment(body.alignment, autosync, keptServed)
       : liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
+  const wanted = await knownFile(title, household, body.fileLines)
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()

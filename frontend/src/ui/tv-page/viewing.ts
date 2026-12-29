@@ -495,7 +495,7 @@ export class Viewing {
     if (told) this._view = { ...this._view, name: nameOf(told) }
     this._changed()
   }
-  private async _subtitles({ release }: Found, mine: number) {
+  private async _subtitles({ release, fileLines }: Found, mine: number) {
     const tastes = this._tastes
     const { subtitleLanguage, subtitleFallbacks } = tastes
     const answer = await this._given.ask('legendas', {
@@ -505,6 +505,7 @@ export class Viewing {
       subtitleFallbacks,
       autosync: tastes.subtitleAutosync,
       release,
+      fileLines,
     })
     if (mine !== this._turn) return
     if (!isRead(answer))

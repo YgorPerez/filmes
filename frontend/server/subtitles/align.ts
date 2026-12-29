@@ -1,4 +1,4 @@
-import { fitTimes, placed } from './fit'
+import { fitTimes, placed, type Placement } from './fit'
 import { FILM } from './frame-rate'
 
 // Text-to-text subtitle sync (#1943): a subtitle found only by the title's
@@ -265,20 +265,30 @@ async function fitOf(theirs: Span[], own: Span[], from?: number) {
   return agree ? whole : near
 }
 
-/** `incoming` moved onto `reference`'s timing, each part of another cut by
- * its own shift (#5459), or as it was when it is right or no fit is sure;
- * with `from`, fitted around that time (#2048). */
-export async function synced(
-  reference: string,
+/** The file with every line where `placement` shows it. */
+export const placedLines = (vtt: string, placement: Placement) =>
+  retimed(vtt, ({ start, end }) => {
+    const at = placed(placement, start)
+    return at === null
+      ? null
+      : { start: at, end: at + (end - start) * placement.ratio }
+  })
+
+/** `incoming` moved onto the timing of `reference`, each part of another cut
+ * by its own shift (#5459), or as it was when it is right or no fit is sure;
+ * with `from`, fitted around that time (#2048). And the fit. */
+export async function fittedTo(
+  reference: Span[],
   incoming: string,
   from?: number,
 ) {
-  const fit = await fitOf(spans(reference), spans(incoming), from)
-  if (fit.answer !== 'fitted') return incoming
-  return retimed(incoming, ({ start, end }) => {
-    const at = placed(fit, start)
-    return at === null
-      ? null
-      : { start: at, end: at + (end - start) * fit.ratio }
-  })
+  const fit = await fitOf(reference, spans(incoming), from)
+  const vtt = fit.answer === 'fitted' ? placedLines(incoming, fit) : incoming
+  return { vtt, fit }
 }
+
+export const synced = async (
+  reference: string,
+  incoming: string,
+  from?: number,
+) => (await fittedTo(spans(reference), incoming, from)).vtt
