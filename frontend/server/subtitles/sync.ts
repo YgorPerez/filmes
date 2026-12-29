@@ -120,8 +120,9 @@ export async function syncedSubtitles<T extends Listed>(
   return listed.map((subtitle) => {
     if (subtitle.match !== 'imdb' || subtitle.id === reference.id)
       return subtitle
+    // The 2: what was kept before #5459 had one shift for every cut.
     const id = createHash('sha256')
-      .update(`sync ${subtitle.id} ${reference.id}`)
+      .update(`sync 2 ${subtitle.id} ${reference.id}`)
       .digest('hex')
       .slice(0, 32)
     store().offer(id, subtitle.id, reference.id)
@@ -164,7 +165,7 @@ export async function servedSubtitle(
   const incoming = servedAs(found)
   if (incoming === null || reference === null)
     return incoming && { ...incoming, final: false }
-  const vtt = synced(reference, incoming.vtt, from)
+  const vtt = await synced(reference, incoming.vtt, from)
   if (from === undefined && incoming.final) store().keep(id, vtt)
   return { ...incoming, vtt }
 }
