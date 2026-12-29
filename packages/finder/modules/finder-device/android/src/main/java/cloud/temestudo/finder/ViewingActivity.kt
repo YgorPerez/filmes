@@ -109,6 +109,8 @@ open class ViewingActivity : Activity() {
         /** Whether the file says which languages it has, and [code] is none of them. */
         fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
         val audioHint: String? get() = audioTag?.let(::language)
+        /** What is told of it when its [tracks] lack the languages [wanted]. */
+        fun leftFor(wanted: List<String>, tracks: Tracks) = LeftAudio(wanted, saidAudio.strings(), tracks.spokenAudio())
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles")) +
             ExternalSubtitle.list(data.optJSONArray("askedSubtitles")).map { it.asAsked() }
         /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
@@ -2079,7 +2081,7 @@ open class ViewingActivity : Activity() {
             val had = SystemClock.elapsedRealtime() - began
             LinkSource.left(source.route, lastMedia.first, had)
             trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had,
-                lastMedia.first, lastMedia.second)
+                lastMedia.first, lastMedia.second, audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
             testLink(source)
             endTrial(now)
             now.ending = lastMedia
@@ -3891,7 +3893,8 @@ open class ViewingActivity : Activity() {
             LinkSource.left(source.route, reason, had)
             // One that only did not keep up says so in the step above: nothing kept its picture from her (#5013).
             if (error is SlowTrial.TooSlow) slowFiles.add(source.data.optString("fileId"))
-            else trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had, reason)
+            else trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had, reason,
+                audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
             dropSlowTry(now, source, reason)
         }
         val silent = if (slowOnes(slow).size > 1 || below(slow) != null) PICK_SILENT_LIMIT_MS
@@ -4041,7 +4044,8 @@ open class ViewingActivity : Activity() {
         // The reason is of this file, not of one that broke before it.
         if (lastFailed != null) lastFailed = source.data
         trace.note("recovery", reason)
-        fileStart.leave(LeftFile.WRONG_FILE, reason)
+        fileStart.leave(LeftFile.WRONG_FILE, reason, audio = if (another) null
+            else source.leftFor(if (refused && held == null) language.order else listOfNotNull(wanted), tracks))
         titleView?.player?.playWhenReady = false
         val version = generation
         main.post {
@@ -4527,8 +4531,8 @@ open class ViewingActivity : Activity() {
         // Only the one she picked itself plays again: not one that played by itself before #4331, nor for its language.
         if (!before.byHand && isRecording(data)) return false
         if (!before.picked && !answersQuality(data)) return false
-        // In another language, the files in hers go first (#2705): the server is asked, and only without its answer does
-        // this one start.
+        // In another language, or set aside for hers, the files in hers go first (#2705, #5256): the server is asked, and
+        // only without its answer does this one start.
         withoutHers = !before.picked && !alone && othersMayHaveHers(data)
         if (withoutHers) return false
         if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
@@ -4575,20 +4579,37 @@ open class ViewingActivity : Activity() {
     private var withoutHers = false
 
     /**
-     * Whether the file kept says its languages, hers is none of them, and another file of the title may have it. Only the
-     * list kept with it can say that none does: a file to download, or one that names no language, still may.
+     * Whether the file kept lacks hers, by what it says or by what an earlier play read of it ([SetAsideFiles]), and
+     * another file of the title may have it. Only the list kept with it can say that none does: a file to download, or
+     * one that names no language, still may. With "Só estes", one that has none of hers never starts by itself.
      */
     private fun othersMayHaveHers(data: JSONObject): Boolean {
         val originals = data.optJSONArray("originalAudio").strings()
         val wanted = language.preferred ?: originals.firstOrNull { language.spokenBy(data.optJSONArray("sourceDetails"), it) }
-            ?: originals.firstOrNull() ?: return false
+            ?: originals.firstOrNull()
+        val hers = language.orderWith(originals)
+        val needed = wanted?.let(::listOf) ?: if (onlyHers) hers else return false
         val kept = runCatching { parseSource(data) }.getOrNull() ?: return false
-        if (kept.guessedAudio || !kept.lacks(wanted)) return false
+        val title = playedTitle(titleId)
+        store.setAside.listed(title, data)
+        val aside = if (exact?.anyAudio == true) emptySet() else store.setAside.ofAll(title, needed)
+        val file = data.optString("fileId")
+        if (file in aside) {
+            val may = onlyHers && file in store.setAside.ofAll(title, hers) || othersMayHave(data, needed, aside)
+            // The first request says which language it looks for, and leaves this file out.
+            if (may) learnLanguage(data, told = false)
+            return may
+        }
+        return wanted != null && !kept.guessedAudio && kept.lacks(wanted) && othersMayHave(data, needed, aside)
+    }
+
+    /** Whether a file of the list kept with [data], but it and those [aside], may have one of the languages [needed]. */
+    private fun othersMayHave(data: JSONObject, needed: List<String>, aside: Set<String>): Boolean {
         val listed = SourceDetail.list(data.optJSONArray("sourceDetails"))
         // An addon had still to answer.
         return listed.isEmpty() || data.optBoolean("more") || listed.any {
-            it.fileId != data.optString("fileId") && !it.unplayable && (it.resolution ?: 0) <= ceiling &&
-                (it.audio.none(::namesLanguage) || it.ambiguousAudio || it.assumedAudio || speaksLanguage(JSONArray(it.audio), wanted))
+            it.fileId != data.optString("fileId") && it.fileId !in aside && !it.unplayable && (it.resolution ?: 0) <= ceiling &&
+                (it.audio.none(::namesLanguage) || it.ambiguousAudio || it.assumedAudio || needed.any { code -> speaksLanguage(JSONArray(it.audio), code) })
         }
     }
 
@@ -4626,6 +4647,8 @@ open class ViewingActivity : Activity() {
 
     /** Leaves the stage to [last], at the place it stopped. */
     private fun clearFor(last: LastPlays.Play) {
+        // Its tracks may be read before the server answers.
+        learnLanguage(last.source, told = false)
         last.delay?.let { last.source.optJSONObject("subtitleFile")?.put("delay", it) }
         race?.cancel()
         stopLanguageSearch()
@@ -4658,6 +4681,8 @@ open class ViewingActivity : Activity() {
                 main.postDelayed({ if (!ended && replay === self) confirmReplay(id, self) }, CONFIRM_AGAIN_MS)
                 return@requestSource
             }
+            // From here on its tracks are looked at as those of any other file.
+            learnLanguage(response, told = false)
             self.confirmed = true
             if (same) {
                 val fresh = JSONObject(response.toString())
@@ -5046,7 +5071,7 @@ open class ViewingActivity : Activity() {
                 return@requestSource
             }
             if (response?.has("error") == false) stages.mark("list")
-            response?.let(::learnLanguage)
+            response?.let { learnLanguage(it) }
             response?.let { listed(id, it) }
             // They are looked for while the first files are still being tried (#3359).
             if (response?.optBoolean("more") == true) lateFiles.ask(id)
@@ -5150,13 +5175,16 @@ open class ViewingActivity : Activity() {
         return body
     }
 
-    /** A play in the original learns which language that is, and whether any file speaks it (#2703). */
-    private fun learnLanguage(response: JSONObject) {
+    /**
+     * A play in the original learns which language that is, and whether any file speaks it (#2703): she is [told] only by
+     * a search, and not by a file that starts from the device (#5256).
+     */
+    private fun learnLanguage(response: JSONObject, told: Boolean = true) {
         val details = response.optJSONArray("sourceDetails")
         if (!language.learn(response.optJSONArray("originalAudio"), details)) return
         val wanted = language.preferred ?: return
         if (details == null || language.spokenBy(details, wanted) || language.speaks(response.optJSONArray("audio"))) return
-        if (exact?.marked == null) missedLanguage = wanted
+        if (told && exact?.marked == null) missedLanguage = wanted
         language.giveUp()
     }
 
@@ -6676,7 +6704,8 @@ open class ViewingActivity : Activity() {
         // Its sound alone would play, over a black screen.
         var dark = false
         // Keep the player paused until Media3 confirms the override, even on replacement.
-        var checking = language.originalOnly && !source.manual && !playback.audioPicked
+        // One she picked stays, also when it opens again (#5256).
+        var checking = language.originalOnly && !source.manual && !isPicked(source) && !playback.audioPicked
         val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {

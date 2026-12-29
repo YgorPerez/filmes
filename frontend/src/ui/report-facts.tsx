@@ -79,6 +79,9 @@ export function FileFacts({
   )
 }
 
+const audioTold = (name: string, codes?: readonly string[]) =>
+  codes?.length ? `${name}: ${codes.join(', ')}` : undefined
+
 export function Steps({
   steps,
 }: {
@@ -112,6 +115,9 @@ export function Steps({
               step.origin,
               step.route,
               step.language,
+              audioTold('pedido', step.wanted),
+              audioTold('anunciado', step.advertised),
+              audioTold('no arquivo', step.actual),
               step.position === undefined ? undefined : clock(step.position),
             ]
               .filter(Boolean)

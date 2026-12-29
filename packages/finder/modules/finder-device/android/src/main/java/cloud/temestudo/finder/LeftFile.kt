@@ -65,6 +65,26 @@ internal enum class LeftFile(val code: String, val words: String) {
 }
 
 /**
+ * The languages of a file left for its audio (#5256), as codes: those the play [wanted], none when nobody knew the
+ * original; those the listing [advertised]; and the [actual] ones of its tracks, `und` for one that names none.
+ */
+internal class LeftAudio(wanted: List<String>, advertised: List<String>, actual: List<String>) {
+    val wanted = codes(wanted)
+    val advertised = codes(advertised)
+    val actual = codes(actual)
+
+    override fun toString() = "wanted ${said(wanted)}, advertised ${said(advertised)}, actual ${said(actual)}"
+
+    private companion object {
+        const val MOST = 8
+        /** A tag comes from the file: only what is a code is told. */
+        val CODE = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
+        fun codes(tags: List<String>) = tags.map { if (CODE.matches(it)) it else "und" }.distinct().take(MOST)
+        fun said(codes: List<String>) = codes.joinToString("+").ifEmpty { "-" }
+    }
+}
+
+/**
  * The file the player is opening, from its start to its first picture (#5013). What takes it away says why, once, to the
  * [trace] of the play, and a file that showed its picture says nothing. It decides nothing. Runs on the main thread.
  */
@@ -118,11 +138,11 @@ internal class FileStart(private val clock: () -> Long, private val trace: () ->
     fun failed(error: PlaybackException) =
         leave(LeftFile.by(error, came = opening?.cameAt != null), mediaCode(error), mediaStatus(error))
 
-    fun leave(why: LeftFile, origin: String? = null, status: Int? = null) {
+    fun leave(why: LeftFile, origin: String? = null, status: Int? = null, audio: LeftAudio? = null) {
         val left = opening ?: return
         opening = null
         again = false
-        trace().left(why, left.route, clock() - left.since, origin, status)
+        trace().left(why, left.route, clock() - left.since, origin, status, audio = audio)
     }
 
     /** The player lets go of its file, whoever asked: nobody said why before. */
