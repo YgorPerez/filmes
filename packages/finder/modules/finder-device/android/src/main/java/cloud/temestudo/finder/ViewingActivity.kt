@@ -799,6 +799,7 @@ open class ViewingActivity : Activity() {
         var dark = false
         val picture = PictureWatch()
         fun broken(error: PlaybackException) {
+            localReady = false
             tellDownload(error)
             starts.failed(StartFailure.MEDIA)
             loading.message("Não foi possível reproduzir o título baixado.")
@@ -2354,9 +2355,9 @@ open class ViewingActivity : Activity() {
         // From the end too: Media3 goes on from there, and the title counts as playing again.
         val online = controls.prepared
         if (online != null) online.seekTo(value)
-        else titleView?.player?.takeIf { download != null }?.let {
+        else titleView?.player?.takeIf { download != null && localReady }?.let {
             starts.interrupted(StartInterruption.SEEK)
-            it.seekTo(value.toLong())
+            it.seekTo(seekPosition(value, it.duration.coerceAtLeast(0).toInt()).toLong())
         }
         // The bar goes there in the press, and not up to 500 ms later with the clock (#5053).
         refreshControls()
@@ -2373,12 +2374,17 @@ open class ViewingActivity : Activity() {
 
     private fun seek(delta: Int) {
         if (replacing) return
-        broughtToEnd = null
-        val online = controls.prepared ?: return
+        val online = controls.prepared
         // Past the end there is nothing to skip to, and ending twice would count twice.
-        if (controls.player == null && delta > 0) return
-        online.seekTo(online.currentPosition + delta)
-        refreshControls()
+        val position = if (online != null) {
+            if (controls.player == null && delta > 0) return
+            online.currentPosition
+        } else {
+            if (download == null || !localReady || (localEnded && delta > 0)) return
+            titleView?.player?.currentPosition?.toInt() ?: return
+        }
+        broughtToEnd = null
+        seekTo(position + delta)
     }
 
     private fun connectPhone(tv: LiveHost) {
