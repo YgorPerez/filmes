@@ -237,14 +237,12 @@ export class SlowSource {
     return this._of.files().pick(detail, voice, cancel)
   }
 
-  /** `detail` with its first picture, in another `<video>`, paused. */
-  private async _open(
+  /** The file with its link, the one asked for ahead when it is this. */
+  private async _found(
     detail: SourceDetail,
     voice: string,
     signal: AbortSignal,
-    placed: (video: HTMLVideoElement) => void,
-  ): Promise<SlowReady> {
-    const { now } = this._of
+  ) {
     const ahead = this._ahead
     const asked = ahead?.file.fileId === detail.fileId
     if (asked) this._ahead = undefined
@@ -254,6 +252,18 @@ export class SlowSource {
     if (signal.aborted) throw new Unopened()
     if (typeof file !== 'object')
       throw new Unopened(undefined, file !== undefined && passes(file))
+    return file
+  }
+
+  /** `detail` with its first picture, in another `<video>`, paused. */
+  private async _open(
+    detail: SourceDetail,
+    voice: string,
+    signal: AbortSignal,
+    placed: (video: HTMLVideoElement) => void,
+  ): Promise<SlowReady> {
+    const { now } = this._of
+    const file = await this._found(detail, voice, signal)
     const { player: probe, video } = videoPlayer()
     signal.addEventListener('abort', () => probe.close())
     const opening = probe.open(file.url, now().position, file.film)
