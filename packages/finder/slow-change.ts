@@ -125,6 +125,8 @@ export class SlowChange<F, S> {
   /** The next one, whose link was asked for while another is on trial. */
   private ahead?: Turn<F> & { stop: AbortController }
   private tried = 0
+  /** No other of the film's quality has a turn. */
+  private spent = false
   private below = false
   private began: number
   private done = false
@@ -214,7 +216,8 @@ export class SlowChange<F, S> {
    * the film lasts for a whole try, or one of the quality below. */
   private turn(after = 0, onTrial?: F): Turn<F> | undefined {
     const { below, tried, time } = this
-    const same = tried < FILES ? this.of.next(below, onTrial) : undefined
+    const more = tried < FILES && (below || !this.spent)
+    const same = more ? this.of.next(below, onTrial) : undefined
     const other = same !== undefined && { file: same, below }
     if (below) return other || undefined
     // The first has its turn whatever is held, unless the film stopped.
@@ -332,7 +335,7 @@ export class SlowChange<F, S> {
     this.trial?.stop.abort()
     this.trial = undefined
     if (this.below) return this.end()
-    this.tried = FILES
+    this.spent = true
     this.tryNext()
   }
 

@@ -30,6 +30,8 @@ let rates: Record<string, number>
 /** How many seconds a file has, when it is not as long as the film. */
 let lasts: Record<string, number>
 let asked: [string, Body][]
+/** How long the server takes to answer about a file, by its letter, in ms. */
+let takes: Record<string, number>
 let viewing: Viewing | undefined
 /** What the server hears of each playback start. */
 let started: Map<string, StartReport>
@@ -82,6 +84,7 @@ beforeEach(() => {
   lasts = {}
   refused = {}
   asked = []
+  takes = {}
   started = new Map()
   blind = undefined
   const create = document.createElement.bind(document)
@@ -126,6 +129,9 @@ async function playing(held = 20, kind?: 'chromecast') {
     readMessages,
     ask: async (action, body) => {
       asked.push([action, body as Body])
+      const { expectedFile } = body as Body
+      const wait = takes[(expectedFile as string | undefined)?.[0] ?? '']
+      if (wait) await new Promise((done) => setTimeout(done, wait))
       return answers[action]?.(body as Body) ?? { status: 204, body: null }
     },
     household: 'casa',
@@ -449,4 +455,70 @@ test('asks for the next file while one is on trial, once', async () => {
   await runs(12)
   expect(on()).toBe('d')
   expect(picked()).toEqual(['b', 'd'])
+})
+
+test.each([
+  ['on its way', 3000],
+  ['there', 0],
+])(
+  'a link %s as the change is dropped is asked for again, and its file still plays',
+  async (_, wait) => {
+    // With none below, all of them have their turn.
+    files = fourAndOneBelow().slice(0, 4)
+    Object.assign(rates, { a: 0.85, b: 0.5 })
+    takes.d = wait
+    const { on, runs, reel, viewing } = await playing(8)
+    while (!picked().includes('d')) await runs(0.5)
+    // Her jump drops the change, with the link nobody opened yet.
+    viewing.seek(50_000)
+    await runs(4)
+    // The turn comes at once now, with nothing asked for ahead of it.
+    refused.b = { error: 'no_source' }
+    reel().end = reel().at + 8
+    await runs(60)
+    expect(on()).toBe('d')
+    expect(picked().filter((letter) => letter === 'd')).toHaveLength(2)
+  },
+)
+
+test('a link that broke with nobody left to open it still says why', async () => {
+  const change = vi.fn<(kind: string, why: object) => void>()
+  const film = {
+    detail: file(1, 'a', 1080),
+    listed: [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'd', 1080)],
+  } as unknown as Found
+  const reel = new Reel(0)
+  let lost = 0
+  const slow = new SlowSource({
+    files: () =>
+      ({
+        pick: ({ fileId }: { fileId: string }) =>
+          fileId.startsWith('d')
+            ? (lost++, Promise.reject(new RangeError('never told')))
+            : new Promise(() => {}),
+        trouble: change,
+      }) as unknown as Sources,
+    blocked: new RestrictedFiles(),
+    maxResolution: 1080,
+    now: () =>
+      ({
+        position: reel.at * 1000,
+        duration: 5400_000,
+        playing: true,
+      }) as Playing,
+    takes: () => {},
+  })
+  reel.rate = 0.5
+  reel.end = 20
+  for (let look = 0; look < 80 && !lost; look++) {
+    reel.goes(true)
+    await vi.advanceTimersByTimeAsync(500)
+    slow.look(reel.video, film, 'pt-BR', true)
+  }
+  expect(lost).toBe(1)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(change).not.toHaveBeenCalled()
+  slow.cancel()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(change).toHaveBeenCalledWith('source', { reason: 'range_error' })
 })
