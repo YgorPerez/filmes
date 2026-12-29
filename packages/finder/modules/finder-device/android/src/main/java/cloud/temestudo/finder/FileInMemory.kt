@@ -190,13 +190,14 @@ internal class FileInMemory(
             if (!window.isSeekable || window.durationUs <= 0) return@post fail(FileTrial.CannotResume())
             val place = film() ?: return@post lost()
             tracks = read
-            large = read.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.any { !SecondPicture.small(it.getTrackFormat(0)) }
+            large = Measure.deadlineProbe || read.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.any { !SecondPicture.small(it.getTrackFormat(0)) }
             val choice = playback.choiceBeside(player, read, audioHint)
             loader.post { if (!gone) choose(choice, place) }
         }
     }
 
     private fun choose(choice: DefaultTrackSelector.Parameters, place: FilmPlace) {
+        Measure.say("memory opened film=${place.at} large=$large")
         val period = checkNotNull(period)
         val chooser = DefaultTrackSelector(view.context).also {
             it.init(object : TrackSelector.InvalidationListener { override fun onTrackSelectionsInvalidated() = Unit }, meter)
@@ -217,6 +218,7 @@ internal class FileInMemory(
 
     /** How long it should take to hold enough: by what came so far, or as the last file of its size. */
     private fun needs(): Long {
+        if (Measure.deadlineProbe && large) return 10_000_000L
         val usual = (if (large) usualLargeMs else usualMs) * 1000
         // The film was faster than what came: a little more this time.
         return if (aims > 0 && came() > 0) maxOf(usual, took() * READY_US / came()) * 5 / 4 else usual
@@ -261,6 +263,7 @@ internal class FileInMemory(
         val period = checkNotNull(period)
         // What it holds of another place may already have it.
         val here = to > from && to < period.end() && !period.cut
+        Measure.say("memory sent to=${to / 1000} here=$here aims=$aims film=${filmAt / 1000}")
         from = to
         slow?.sent()
         if (!here) {
@@ -308,6 +311,7 @@ internal class FileInMemory(
         if (flowsAt == 0L && end > began) flowsAt = SystemClock.elapsedRealtime()
         if (!measured && end - began >= READY_US) {
             measured = true
+            Measure.say("memory holds=${(end - from) / 1000} in=${SystemClock.elapsedRealtime() - sentAt} from=${from / 1000} bytes=${bytes shr 20} pool=${file.control.allocator.totalBytesAllocated shr 20} ${Measure.memory()}")
             val took = SystemClock.elapsedRealtime() - sentAt
             if (large) usualLargeMs = took else usualMs = took
             Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
@@ -371,6 +375,7 @@ internal class FileInMemory(
 
     private fun fail(error: Throwable) {
         if (over) return
+        Measure.say("memory FAILED ${error.javaClass.simpleName}")
         over = true
         stop()
         release()
@@ -403,7 +408,10 @@ internal class FileInMemory(
         kept?.close()
     }
 
-    override fun hurry() = !over && (awaits || gives() || comes())
+    override fun hurry(): Boolean {
+        Measure.say("HURRY ready=$ready from=${(held?.from ?: -1) / 1000} to=${(held?.to ?: -1) / 1000} film=${filmAt / 1000}")
+        return !over && (awaits || gives() || comes())
+    }
 
     /** It takes over where the film is, if it can. One in play is never closed to open this file again. */
     private fun gives(): Boolean {
@@ -442,6 +450,7 @@ internal class FileInMemory(
     /** The player goes on with this file, from where the title is. On the main thread. */
     fun take(waiting: Boolean) {
         taken = true
+        Measure.say("memory swap at=${playback.positionMs} begins=${(held?.from ?: 0) / 1000} holds=${(held?.to ?: 0) / 1000 - playback.positionMs} kept=${kept != null} bytes=${bytes shr 20} pool=${file.control.allocator.totalBytesAllocated shr 20} ${Measure.memory()}")
         if (kept == null) {
             view.setKeepContentOnPlayerReset(true)
             playback.turnTo(player, playback.choiceBeside(player, tracks, audioHint))
