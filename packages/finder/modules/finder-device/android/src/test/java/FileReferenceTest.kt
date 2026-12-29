@@ -51,7 +51,7 @@ class FileReferenceTest {
                 val request = chain.request()
                 val last = request.url.pathSegments.last()
                 val response = when {
-                    last.endsWith(".vtt") -> "WEBVTT\n\n" + lines.withIndex().joinToString("\n\n") { (i, at) -> "${stamp(at)} --> ${stamp(at + 1000)}\n$i" }
+                    last.endsWith(".vtt") -> "WEBVTT\n\n" + (if (last.startsWith("b")) lines.map { it + 40_000 } else lines).withIndex().joinToString("\n\n") { (i, at) -> "${stamp(at)} --> ${stamp(at + 1000)}\n$i" }
                     last == "resolver" -> """{"url":"https://download.test/$cut.mkv","next":$cut,"sources":[1,2]}"""
                     else -> """{"position":10000,"revisions":[2]}"""
                 }
@@ -60,12 +60,18 @@ class FileReferenceTest {
             }.build(), store)
         }
         private fun stamp(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+        /** The server moved it by a time one Casa found (#5463); its original is 40 s later. */
+        var moved = false
+        internal var file: SubtitleFile? = null
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(listOf(ExternalSubtitle(PT, "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB)))
+            FoundSubtitles(listOf(ExternalSubtitle(PT, "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB,
+                raw = "$ORIGIN/api/legendas/${"b".repeat(32)}.vtt".takeIf { moved })), file)
+        val questions = mutableListOf<JSONObject>()
         /** What was asked by the file's own times. */
         val asked = mutableListOf<JSONObject>()
         var answer: (JSONObject) -> String = { """{"answer":"unsure","alignment":null,"why":"no clear fit"}""" }
         override fun alignSpeech(device: String, body: JSONObject): JSONObject {
+            questions += body
             val alignment = body.getJSONObject("alignment")
             if (!alignment.has("reference")) return JSONObject("""{"alignment":{"ratio":1,"offset":-9000}}""")
             asked += alignment
@@ -80,7 +86,7 @@ class FileReferenceTest {
         PlayerEvents.at = null
     }
 
-    private fun viewing(tv: Boolean = false, autosync: Boolean = true, run: Screen.() -> Unit) {
+    private fun viewing(tv: Boolean = false, autosync: Boolean = true, found: Screen.() -> Unit = {}, run: Screen.() -> Unit) {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val intent = Intent().putExtra("viewing", """{"film":"tt9000102","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR","subtitleAutosync":$autosync,
@@ -88,6 +94,7 @@ class FileReferenceTest {
         PlayerEvents.at = 1_000
         val controller = Robolectric.buildActivity(Screen::class.java, intent).setup()
         try {
+            controller.get().found()
             controller.get().open()
             controller.get().run()
         } finally {
@@ -231,6 +238,39 @@ class FileReferenceTest {
         assertEquals(2, asked.size)
         assertInTime(5)
         assertEquals(listOf("no fit", "fitted"), logged().map { it.substringBefore(" by") })
+    }
+
+    private val right = """{"answer":"right","alignment":{"ratio":1,"offset":0},"evidence":900,"share":0.9,"covers":[0,1],"drift":0}"""
+
+    /** The time one Casa found (#5463): in place from the first line, checked in silence, and Desfazer goes to the original. */
+    @Test fun aKeptTimeShowsFromTheFirstLineAndIsConfirmedForItsFile() = viewing(found = {
+        moved = true
+        file = SubtitleFile(JSONObject("""{"hash":"8e245d9679d31e12","size":300000,"language":"pt-BR"}"""), 0)
+        answer = { right }
+    }) {
+        assertEquals("0", said(lines[0] + 500))
+        reads(subtitledFilm(100, Said(full)))
+        val question = questions.single()
+        assertEquals("8e245d9679d31e12", question.getString("hash"))
+        assertEquals(300_000, question.getInt("size"))
+        assertEquals(setOf("subtitle", "reference"), question.getJSONObject("alignment").keys().asSequence().toSet())
+        assertEquals("", notice())
+        assertEquals("5", said(lines[5] + 500))
+        val player = window.decorView.allViews.filterIsInstance<PlayerView>().single().player!!
+        playback.undoSync(player, PT)
+        main.idle()
+        assertEquals(SyncState.RAW, playback.syncState(PT))
+        assertEquals("5", said(lines[5] + 40_500))
+        assertEquals(1, asked.size)
+        playback.syncAgain(player, PT)
+        main.idle()
+        assertEquals("5", said(lines[5] + 500))
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun aFileWithoutAHashIsNotNamed() = viewing {
+        reads(subtitledFilm(100, Said(full)))
+        assertFalse(questions.first().has("hash"))
     }
 
     @Test fun aSubtitleThatIsRightStaysAndEndsTheListeningInSilence() = viewing {

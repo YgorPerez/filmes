@@ -149,6 +149,10 @@ Um início entra na conta uns 5 minutos depois do último relatório dele. O som
 
 O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_FILE_TRACKS` (na imagem, `/data/file-tracks.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor aprender de novo. Guarda até 50 mil arquivos, e os primeiros aprendidos saem primeiro.
 
+## Tempo das Legendas de cada arquivo (#5463)
+
+O tempo que uma referência forte confirmou para uma Legenda num arquivo, e os tempos das falas do próprio arquivo, ficam na tabela `file_times` do `subtitles.sqlite`, ao lado do `users.sqlite`. Não é dado de usuário: não diz pessoa, Casa, título nem dia. Não tem backup nem prazo, porque um arquivo não muda e, perdido, o tempo se aprende de novo. Guarda 10 mil arquivos (uns 6 KB cada), com até 60 Legendas em cada um; os primeiros aprendidos saem primeiro. Para esquecer um arquivo com tempo errado, apague a linha dele (`file` é `<hash>-<tamanho>`).
+
 ## Conferência do arquivo (#3316)
 
 O que a conferência acrescentou às contas de debrid de uma Casa, ou à da Chave do Finder, fica em `FILMES_CHECK_ENTRIES` (na imagem, `/data/check-entries.sqlite`) até ser removido: o número da entrada e um resumo da chave, nunca a chave. Apagar esse arquivo deixa na conta o que uma queda não removeu, porque a próxima conferência só remove o que está nele. Um `track check: entry left` no log é uma entrada que o serviço não removeu; ela sai na próxima conferência por aquela chave.

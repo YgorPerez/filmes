@@ -134,6 +134,7 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import { keepConfirmed } from '../../server/subtitles/confirmed-times'
 import {
   isByReference,
   referenceAlignment,
@@ -4758,7 +4759,9 @@ async function translatedSubtitles(
     const result = isByReference(body.alignment)
       ? await referenceAlignment(body.alignment, autosync, keptServed)
       : liveAlignment(body.alignment, autosync, keptServed)
-    return result ? response(result) : invalid()
+    if (!result) return invalid()
+    await keepConfirmed(wanted.query, body.alignment, result, { household })
+    return response(result)
   }
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.

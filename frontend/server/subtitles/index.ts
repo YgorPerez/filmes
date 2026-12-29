@@ -374,5 +374,20 @@ export function keepSubtitle(id: string, origin: string, vtt: string) {
   store().keepFile(id, vtt)
 }
 
+/** What names a subtitle for every Casa, by the id a player got: the file of
+ * its source, also for a copy kept per Casa. Null for an unknown id. */
+export function subtitleKey(id: string): string | null {
+  const source = store().file(id)?.source
+  if (source === undefined) return null
+  if (source.startsWith('v3:')) return source.slice(3)
+  return keptPerCasa(source) ? fileId(source) : id
+}
+
+/** What names the file that plays, for what is kept of it: the OpenSubtitles
+ * hash of its first and last 64 KiB, with its size. Null without them: a title,
+ * a release name or a place in a torrent may be of another file. */
+export const fileKey = ({ hash, size }: SubtitleQuery) =>
+  hash && size ? `${hash}-${size}` : null
+
 /** The id of a file the server makes from `origin`. */
 export const madeSubtitleId = fileId
