@@ -115,13 +115,33 @@ export const profileLook = () => {
       firstVisible('nav a[data-tab][data-going]') ??
       firstVisible('nav a[data-tab][aria-current=page]')
     )?.dataset.tab ?? ''
+  let release = 0
+  let transition = 0
+  const released = (event: Event) => {
+    release = performance.timeOrigin + event.timeStamp
+  }
+  addEventListener('pointerup', released, true)
+  addEventListener('keyup', released, true)
+  addEventListener(
+    'transitionstart',
+    (event) => {
+      if (
+        event.propertyName === 'opacity' &&
+        event.target instanceof Element &&
+        event.target.matches('[data-slot=popover-content]')
+      )
+        transition = performance.timeOrigin + event.timeStamp
+    },
+    true,
+  )
   const menuNow = () => {
     const dialog = [...document.querySelectorAll('[role=dialog]')].find((one) =>
       one.checkVisibility({ opacityProperty: true }),
     )
-    if (!dialog) return { menu: false, moving: '0 ' }
+    if (!dialog) return { menu: false, opacity: 0, moving: '0 ' }
     const top = Math.round(dialog.getBoundingClientRect().top)
-    return { menu: true, moving: `${top} ${getComputedStyle(dialog).opacity}` }
+    const opacity = Number(getComputedStyle(dialog).opacity)
+    return { menu: true, opacity, moving: `${top} ${opacity}` }
   }
   return () => {
     const picked = document.querySelector('li button[aria-busy=true]')
@@ -129,6 +149,8 @@ export const profileLook = () => {
       who: document.documentElement.dataset.profile ?? '',
       shown: namesShown(),
       ...menuNow(),
+      release,
+      transition,
       faces: document.querySelectorAll('[role=dialog] li button').length,
       picked: picked !== null && getComputedStyle(picked).opacity !== '1',
       tab: tabNow(),
