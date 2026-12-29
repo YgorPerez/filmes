@@ -178,6 +178,19 @@ class FileReferenceTest {
         assertTrue("${logged()}", logged().single().let { "fitted by the file's index, text, 999 starts, ratio 1.0427" in it && "shift 12000 ms, 1 pieces" in it })
     }
 
+    @Test fun anMp4IsComparedByTheTimesInItsHeader() = viewing {
+        answer = { fitted }
+        val file = playback.file!!.styled!!
+        file.read(mp4Film(100, Said(full, "tx3g")), whole = false, extractor = file.mp4())
+        main.idle()
+        val reference = asked.single().getJSONObject("reference")
+        assertTrue(reference.getBoolean("whole"))
+        assertEquals(full, reference.getJSONArray("starts").let { all -> List(all.length(), all::getInt) })
+        assertNull(playback.speech)
+        said(11_100)
+        assertInTime(0, 450, 940)
+    }
+
     @Test fun theManualDelayCountsOnTopAndDesfazerMovesNothingAnyMore() = viewing {
         answer = { fitted }
         reads(subtitledFilm(100, Said(full)))

@@ -2,8 +2,8 @@ package cloud.temestudo.finder
 
 /**
  * When the lines of the file's own subtitles start (#5460), to lay a subtitle found by the title on. The index of a
- * Matroska file has them for the whole film ([index]); of one that has not, they are known as the player reads by them
- * ([read]). Only the times are kept, never a word.
+ * Matroska file and the header of an MP4 have them for the whole film ([index]); of a Matroska one that has not, they are
+ * known as the player reads by them ([read]). Only the times are kept, never a word.
  */
 internal class FileLines(private val grew: () -> Unit = {}) {
     /** What the file says of a subtitle track. */

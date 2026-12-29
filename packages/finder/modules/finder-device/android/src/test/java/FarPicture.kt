@@ -143,7 +143,7 @@ private fun cluster(ms: Int, fill: Blocks.() -> Unit) =
     element(0x1F43B675, element(0xE7, number(ms)), *Blocks().apply(fill).made.toTypedArray())
 
 /** What an H.264 decoder needs to begin, from a real file. */
-private val avc by lazy {
+internal val avc by lazy {
     val file = checkNotNull(Decoders::class.java.classLoader!!.getResource("keyframes.mkv")).readBytes()
     val at = (0 until file.size - 2).first { file[it] == 0x63.toByte() && file[it + 1] == 0xA2.toByte() }
     val first = file[at + 2].toInt() and 0xFF
