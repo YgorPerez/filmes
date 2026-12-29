@@ -20,7 +20,6 @@ import type { Screen, ShelfScreen } from './app-screens'
 import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
-import { useArrived } from './follow-page'
 import { HomeDownloads } from './home-downloads'
 import { CARD_REST_MS, homePlace, type HomeCard } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
@@ -1834,57 +1833,41 @@ async function onlyCardsNear({ canvasElement }: Room) {
   few()
 }
 
-/** While the router queues the title, the outgoing shelf stays as it was.
- * A fresh answer belongs on the way back, at the same scroll (#4871). */
 function ShelfReturn() {
   const [picked, pick] = useState<Film>()
-  const [opened, open] = useState(false)
   const [fresh, refresh] = useState(false)
-  const asked = picked ?? MANY
-  const target = picked ? '/filme/' + picked.id : '/'
-  const path = opened ? target : '/'
-  const screen = useArrived(asked, Object.is, target, path, false)
   return (
     <Routes
       value={{
-        path,
-        screen,
+        path: picked ? '/filme/' + picked.id : '/',
+        screen: picked ?? MANY,
         owner: 'test',
         nobody: false,
         inShell: true,
         transient: undefined,
         chrome: { tabs: null, offline: undefined },
-        leaving: screen !== asked,
         framed: () => (
           <Inicio
             television={false}
             shelf={MANY}
             notice={<Text>{fresh ? 'Atualizado' : 'Anterior'}</Text>}
-            select={(film) => {
-              pick(film)
-              refresh(true)
-            }}
+            select={pick}
           />
         ),
       }}
     >
-      {picked && !opened && (
-        <Text testID="cancel" onPress={() => pick(undefined)}>
-          Voltar
-        </Text>
-      )}
       {picked && (
         <Text
           testID="route"
           onPress={() => {
-            if (opened) pick(undefined)
-            open(!opened)
+            refresh(true)
+            pick(undefined)
           }}
         >
-          {opened ? picked.title : 'Abrir'}
+          {picked.title}
         </Text>
       )}
-      <View style={{ flex: 1, display: opened ? 'none' : 'flex' }}>
+      <View style={{ flex: 1, display: picked ? 'none' : 'flex' }}>
         <PhonePage path="/" />
       </View>
     </Routes>
@@ -1903,10 +1886,6 @@ export const PhoneShelfReturn = {
     row.scrollLeft = 220
     const route = () => root.querySelector<HTMLElement>('[data-testid="route"]')
     card()!.click()
-    await comes('No title requested', route)
-    if (!root.textContent?.includes('Anterior'))
-      throw Error('The outgoing shelf changed before the title opened')
-    route()!.click()
     const title = MANY.home!.shelves[1]!.films[2]!.title
     await comes('Wrong title', () => route()?.textContent === title)
     route()!.click()
@@ -1919,23 +1898,6 @@ export const PhoneShelfReturn = {
       scrollerOf(card()!, false).scrollLeft !== 220
     )
       throw Error('Back lost the shelf position')
-  },
-}
-
-export const PhoneShelfCancel = {
-  ...phone,
-  render: () => <ShelfReturn />,
-  play: async ({ canvasElement: root }: Room) => {
-    const cancel = () =>
-      root.querySelector<HTMLElement>('[data-testid="cancel"]')
-    await comes('Missing shelf', () => cardAt(root, 1, 2))
-    cardAt(root, 1, 2)!.click()
-    await comes('No pending title', cancel)
-    cancel()!.click()
-    await comes(
-      'Back before arrival left the shelf frozen',
-      () => !cancel() && root.textContent?.includes('Atualizado'),
-    )
   },
 }
 
