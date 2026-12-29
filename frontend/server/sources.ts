@@ -26,7 +26,7 @@ import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
-import { timed } from './playback-stages'
+import { observed, timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
   PlaybackContext,
@@ -300,6 +300,8 @@ async function discoverListing(
   enough?: (streams: Stream[], late: boolean) => boolean,
   mapping?: ReturnType<typeof episodeMapping>,
 ) {
+  const began = performance.now()
+  if (mapping) observed('mapped')
   const replies: Replies = from.map(() => undefined)
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
@@ -317,8 +319,13 @@ async function discoverListing(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh, others)
       const [reply] = await Promise.allSettled([work])
-      if (reply.status === 'fulfilled')
+      if (reply.status === 'fulfilled') {
+        const count = reply.value.length
+        if (!count) observed('empty')
         reply.value = matchedFiles(media, reply.value, mapping)
+        if (count !== reply.value.length)
+          observed('conflicts', count - reply.value.length)
+      } else observed('failed')
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
       // Answers already here come in together.
@@ -341,9 +348,11 @@ async function discoverListing(
       // An addon failed as none should: `every` fails with it.
     }
   }, PATIENCE_MS)
-  const found = await Promise.race([early.promise, every]).finally(() =>
-    clearTimeout(patience),
-  )
+  const found = await Promise.race([early.promise, every]).finally(() => {
+    clearTimeout(patience)
+    observed('listMs', performance.now() - began)
+  })
+  observed('listed', found.streams.length)
   over = true
   rememberListing(media.film, found.streams)
   return found

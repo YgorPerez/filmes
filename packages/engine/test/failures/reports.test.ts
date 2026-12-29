@@ -50,8 +50,21 @@ const REPORT = {
     system: 'android',
     systemVersion: '16',
   },
+  playbackStart: {
+    id: 'd'.repeat(32),
+    movingAudioMs: 3200,
+    cues: 'unavailable',
+    captions: 'selected',
+  },
   steps: [
-    { step: 'start', ago: 5200, duration: 812, status: 200, reason: 'success' },
+    {
+      step: 'start',
+      ago: 5200,
+      duration: 812,
+      status: 200,
+      reason: 'success',
+      discovery: { mapped: 1, conflicts: 2, empty: 3, failed: 1, exhausted: 1 },
+    },
     { step: 'track', ago: 900, reason: 'subtitle', language: 'off' },
     { step: 'seek', ago: 400, reason: 'landed', position: 754 },
     { step: 'pick', ago: 200, reason: 'media_stalled', route: 'link' },
@@ -72,7 +85,21 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
   const { as } = await signUp(f, 'lia-sub', 'Lia Nova')
 
   const { id } = await f.ok(
-    keepFailureReport({ watchers: [], report: REPORT }),
+    keepFailureReport({
+      watchers: [],
+      report: {
+        ...REPORT,
+        playbackStart: { ...REPORT.playbackStart, dialogue: 'private words' },
+        steps: REPORT.steps.map((step) =>
+          step.discovery
+            ? {
+                ...step,
+                discovery: { ...step.discovery, opened: 'https://private' },
+              }
+            : step,
+        ),
+      },
+    }),
     {},
     as,
   )
@@ -84,6 +111,7 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
     title: { title: 'Maré Baixa' },
     report: { ...REPORT, position: 755 },
   })
+  expect(JSON.stringify(kept)).not.toContain('private')
   // Only the one read by its number brings its image.
   const { image, titles, ...listed } = kept!
   expect(image).toBeNull()

@@ -2526,6 +2526,7 @@ function useSource(
         source ?? listed.current,
         audioCodecs.current,
       ),
+      playbackStart: trace.playbackStart(subtitles),
       steps: trace.steps(),
       ...said,
     }
@@ -2650,7 +2651,9 @@ function useSource(
   const [timer] = useState(playTimer)
   /** The same wait, for the goal of its mode (#4326): on to ten steady seconds
    * of film. */
-  const [starts] = useState(() => webStarts(Boolean(props.shared)))
+  const [starts] = useState(() =>
+    webStarts(Boolean(props.shared), trace.observe),
+  )
   const attached = useRef<HTMLVideoElement>(undefined)
   /** What the file on its way still has to go through. */
   const opens = useRef<{ player: () => void; buffering: () => void }>(undefined)

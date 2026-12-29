@@ -1,3 +1,4 @@
+import { timeResolver } from './playback-stages'
 import { chooseFile } from './debrid-client'
 import { beforeEach, expect, test } from 'vite-plus/test'
 import type { Addon, Media } from './addons/stremio'
@@ -26,6 +27,29 @@ function provider(...names: string[]) {
 }
 
 beforeEach(() => forgetAddonAnswers())
+
+test('simultaneous lists keep mapping conflicts apart from empty replies', async () => {
+  const ask = async (media: Media) => {
+    const signal = new AbortController().signal
+    const { addon } = provider('Black Clover S02E13 2018.mkv')
+    const reply = await timeResolver({}, 'list', signal, async () =>
+      Response.json(await discoverUntil(media, signal, [addon])),
+    )
+    const evidence = reply.headers.get('Finder-Discovery')
+    return JSON.parse(evidence ?? 'null') as unknown
+  }
+  const [mapped, empty] = await Promise.all([
+    ask(chosen),
+    ask({ ...chosen, season: 1 }),
+  ])
+  expect(mapped).toMatchObject({ mapped: 1, conflicts: 1, listed: 0, empty: 1 })
+  expect(empty).toEqual({
+    empty: 1,
+    listed: 0,
+    listMs: expect.any(Number),
+    resolveMs: expect.any(Number),
+  })
+})
 
 test('An empty Finder listing finds Final Declaration at the provider and keeps the selected episode', async () => {
   const { calls, addon } = provider(file)

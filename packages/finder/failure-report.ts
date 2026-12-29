@@ -3,10 +3,12 @@
 // server keeps only the fields it knows (`packages/engine/src/failures/fields.ts`), so a new one is added there too. The
 // codes are one list for both (`packages/engine/src/failures/codes.ts`).
 
+import type { FailureReport } from '@filmes/engine/failure-fields'
 import type { ErrorCode, FailureCode } from '@filmes/engine/failure-codes'
 
 /** One of the last steps before the failure, oldest first. */
 export type FailureStep = {
+  discovery?: NonNullable<FailureReport['steps']>[number]['discovery']
   step: string
   /** Milliseconds before the failure. */
   ago: number
@@ -104,6 +106,7 @@ type FailedPlay = {
   audio?: string
   /** `off` for no subtitle. */
   subtitle?: string
+  playbackStart?: FailureReport['playbackStart']
   steps?: FailureStep[]
   stutter?: Stutter
   missed?: Missed
