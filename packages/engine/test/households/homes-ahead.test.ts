@@ -86,7 +86,7 @@ test('the taste neighbours read after the start serve the first title page (#316
         const prepare = db.prepare.bind(db)
         db.prepare = (sql) => {
           const statement = prepare(sql)
-          if (!sql.includes('WHERE g.filme_id IN')) return statement
+          if (!sql.includes('WHERE g.filme_id = ?1')) return statement
           const all = statement.all.bind(statement)
           return Object.assign(statement, {
             all: (...params: never[]) => {
