@@ -638,9 +638,10 @@ it.each([
 
 it('a file that shows no picture in its time was not refused either', async () => {
   files.splice(2, 0, file(4, 'd', 1080))
-  const { player, runs, rates, file: current } = await playing(0.5, 60)
+  // The film lasts for longer than that.
+  const { player, runs, rates, file: current } = await playing(0.85, 10)
   rates.b = 0
-  await runs(120)
+  await runs(60)
   expect(current()).toBe('d')
   expect(expected()).toEqual(['b', 'd'])
   expect(player().copies.spent).toEqual([])
@@ -676,4 +677,124 @@ it('the quality it went down from is still one that she may pick', async () => {
   expect(current()).toBe('c')
   expect(player().copies.spent).toEqual([])
   expect(player().copies.shown).toEqual(expect.arrayContaining([1080, 720]))
+})
+
+/** Links take three seconds from here on. */
+function linksTakeTime() {
+  const answer = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const said = await answer(url, init)
+    if (url.endsWith('resolver'))
+      await new Promise((go) => setTimeout(go, 3000))
+    return said
+  })
+}
+/** Goes on until the film leaves its file: for how long it stood by then. */
+async function standsFor({
+  runs,
+  reel,
+  file: current,
+}: Awaited<ReturnType<typeof playing>>) {
+  let stood = 0
+  for (let look = 0; look < 240 && current() === 'a'; look++) {
+    const { at } = reel()
+    await runs(0.5)
+    if (current() === 'a') stood += 0.5 - (reel().at - at)
+  }
+  return stood
+}
+/** Four files of the film's quality, and one below it. */
+const fourAndOneBelow = () => [
+  ...'abde'.split('').map((letter, n) => file(n + 1, letter, 1080)),
+  file(5, 'c', 720),
+]
+
+it('with every file of the quality slow, it goes one down before the film stands (#5304)', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.5, 15)
+  for (const letter of 'bde') film.rates[letter] = 0.5
+  linksTakeTime()
+  expect(await standsFor(film)).toBe(0)
+  expect(film.file()).toBe('c')
+  expect(film.player().source?.told).toBe(
+    'A fonte de 1080p estava lenta. Tocando em 720p.',
+  )
+  expect(names()).toEqual(['b', 'c'])
+})
+
+it('while the film holds enough, the same quality has its three tries', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.85, 8)
+  for (const letter of 'bde') film.rates[letter] = 0.5
+  // It arrives better from here on, and holds what it had.
+  while (!asked.length) await film.runs(0.5)
+  film.reel().rate = 1
+  linksTakeTime()
+  await standsFor(film)
+  expect(names()).toEqual(['b', 'd', 'e', 'c'])
+  expect(film.file()).toBe('c')
+})
+
+it('asks for the next file while the one on trial falls behind, and for one at a time', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.85, 8)
+  film.rates.b = 0.5
+  while (!film.beside()) await film.runs(0.5)
+  film.reel().rate = 1
+  expect(names()).toEqual(['b'])
+  await film.runs(4)
+  expect(film.beside()).toBe('b')
+  expect(names()).toEqual(['b', 'd'])
+  linksTakeTime()
+  while (film.beside() === 'b') await film.runs(0.5)
+  await film.runs(0.5)
+  // Its link had come: nothing is waited for between the two.
+  expect(film.beside()).toBe('d')
+  expect(names()).toEqual(['b', 'd'])
+})
+
+it('a film that recovers keeps its quality, and the link from below waits for its turn', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.7, 8)
+  for (const letter of 'bde') film.rates[letter] = 0.5
+  while (!film.beside()) await film.runs(0.5)
+  film.reel().rate = 1
+  await standsFor(film)
+  // The one below was asked for early, and only once.
+  expect(names()).toEqual(['b', 'c', 'd', 'e'])
+  expect(film.file()).toBe('c')
+})
+
+it('goes down as soon as the film stands, though the file on trial is not over', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.5, 15)
+  film.rates.b = 0
+  while (film.beside() !== 'b') await film.runs(0.5)
+  film.breaks()
+  film.reel().rate = 0.1
+  await film.runs(1.5)
+  expect(film.beside()).toBe('c')
+})
+
+it('with nothing below, the same quality goes on being tried though the film stands', async () => {
+  files = fourAndOneBelow().slice(0, 4)
+  const film = await playing(0.5, 12)
+  film.rates.b = film.rates.d = 0.5
+  expect(await standsFor(film)).toBeLessThan(10)
+  expect(film.file()).toBe('e')
+})
+
+it('a file asked for early is not asked for again once the film breaks', async () => {
+  files = [...fourAndOneBelow(), file(6, 'f', 1080)]
+  const film = await playing(0.85, 8)
+  film.rates.b = 0.5
+  while (!film.beside()) await film.runs(0.5)
+  const letGo = holds()
+  await film.runs(4)
+  expect(names()).toEqual(['b', 'd'])
+  film.breaks()
+  await act(async () => void film.player().play(1, true))
+  await act(async () => letGo())
+  await pass()
+  expect(names().filter((name) => name === 'd')).toHaveLength(1)
 })

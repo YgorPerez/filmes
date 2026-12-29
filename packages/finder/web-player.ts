@@ -1278,6 +1278,8 @@ type Beside = {
 type SlowChanging = Pick<Beside, 'loading'> & {
   /** The link of the file that gets ready. */
   link?: GoingLink
+  /** The one of the file whose turn is next (#5304). */
+  ahead?: GoingLink
   change: SlowChange<SourceDetail, Source>
   /** What she heard as it began. */
   voice?: string
@@ -1310,6 +1312,9 @@ class GoingLink {
   get isFree() {
     return this.free
   }
+  get isGone() {
+    return this.stop.signal.aborted
+  }
   /** It is of the race with this `signal` from here on. */
   takes(signal: AbortSignal) {
     if (signal.aborted) this.drop()
@@ -1327,6 +1332,22 @@ class GoingLink {
       (found) => found.converted?.leave(),
       () => undefined,
     )
+  }
+}
+/** The links that go on without their slow film, for the search after it. */
+class GoingLinks {
+  private readonly links: readonly GoingLink[]
+  constructor(links: readonly GoingLink[] = []) {
+    this.links = links
+  }
+  get any() {
+    return this.links.length > 0
+  }
+  of(fileId: string | undefined) {
+    return this.links.find((link) => link.fileId === fileId)
+  }
+  drop() {
+    for (const link of this.links) link.drop()
   }
 }
 /** What a failure of a play may be called. */
@@ -2864,10 +2885,10 @@ function useSource(
   const slow = useRef(new SlowFiles())
   const slowChange = useRef<SlowChanging>(undefined)
   /** What was on its way for a slow film that is gone, until a search takes it. */
-  const goingLink = useRef<GoingLink>(undefined)
+  const goingLinks = useRef(new GoingLinks())
   /** A file that was not looked at beside the slow film, which was `length`
    * ms long. */
-  const afterSlow = useRef<{ fileId: string; length?: number }>(undefined)
+  const afterSlow = useRef<{ fileIds: string[]; length?: number }>(undefined)
   /** When this play began, for what is told of a film that had started. */
   const filmBegan = useRef(0)
   const asking = useAskFirst()
@@ -3120,7 +3141,7 @@ function useSource(
       seeking.current?.stop()
       startup.current?.cancel()
       slowChange.current?.change.cancel()
-      goingLink.current?.drop()
+      goingLinks.current.drop()
     },
     [],
   )
@@ -3721,15 +3742,12 @@ function useSource(
   function prepares<T>(answer: Promise<T>) {
     return answer.finally(starts.stage('preparation'))
   }
-  /** The file, once its hidden player has a picture. */
-  async function openBeside(
-    mine: Pick<SlowChanging, 'loading' | 'link'>,
-    { next, fileId, resolution }: SourceDetail,
-    wanted: string | undefined,
+  /** Asks for the link of a file that gets ready beside the film. */
+  const linkBeside = (
+    { next, fileId }: SourceDetail,
     signal: AbortSignal,
-    placed?: (video: HTMLVideoElement) => void,
-  ) {
-    const link = new GoingLink(
+  ): GoingLink =>
+    new GoingLink(
       fileId!,
       (going) =>
         prepares(
@@ -3741,6 +3759,19 @@ function useSource(
         ),
       signal,
     )
+  /** The file, once its hidden player has a picture. */
+  async function openBeside(
+    mine: Pick<SlowChanging, 'loading' | 'link' | 'ahead'>,
+    detail: SourceDetail,
+    wanted: string | undefined,
+    signal: AbortSignal,
+    placed?: (video: HTMLVideoElement) => void,
+  ) {
+    const { fileId, resolution } = detail
+    const { ahead } = mine
+    const asked = ahead?.fileId === fileId
+    const link = asked ? ahead! : linkBeside(detail, signal)
+    if (asked) mine.ahead = undefined
     mine.link = link
     const answer = await link.found
     signal.throwIfAborted()
@@ -3824,11 +3855,12 @@ function useSource(
   function isNotTheFilm({ at, left }: FilmLook) {
     const { current } = afterSlow
     if (!source || !current || left === undefined) return false
-    if (source.fileId !== current.fileId) return false
+    const { fileId } = source
+    if (!fileId || !current.fileIds.includes(fileId)) return false
     afterSlow.current = undefined
     if (!lastsOther(at + left, current.length, at)) return false
     trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
-    failFile(current.fileId)
+    failFile(fileId)
     // It did not break: nothing is told of it.
     stopped.current = 'error'
     void play(source.next, true)
@@ -3871,10 +3903,28 @@ function useSource(
     const change = new SlowChange<SourceDetail, Source>(
       {
         length: props.episode ? undefined : props.details?.duration,
-        next: (below) =>
-          fileToTry(besidesSlow(from, wanted), height, wanted, below),
-        open: (file, signal, placed) =>
-          openBeside(mine, file, wanted, signal, placed),
+        next: (below, onTrial) =>
+          fileToTry(
+            besidesSlow(from, wanted).filter(
+              (d) => d.fileId !== onTrial?.fileId,
+            ),
+            height,
+            wanted,
+            below,
+          ),
+        ask: (file, signal) => {
+          mine.ahead = linkBeside(file, signal)
+          tells('next_asked')
+        },
+        open(file, signal, placed) {
+          // One that lost its turn reads no more while the next one's link comes.
+          signal.addEventListener('abort', () => {
+            if (slowChange.current !== mine) return
+            setReplacement(undefined)
+            engine.activate(from.url)
+          })
+          return openBeside(mine, file, wanted, signal, placed)
+        },
         failed(file, error) {
           tells(besideFailure(error))
           return rejectBeside(from, file, error)
@@ -3925,9 +3975,10 @@ function useSource(
   function loseSlow(trigger: MediaTrigger) {
     const mine = slowChange.current
     if (!mine) return false
-    const { link } = mine
-    // Before the change lets go of it.
+    const { link, ahead } = mine
+    // Before the change lets go of them.
     link?.outlives()
+    ahead?.outlives()
     const { file, opened, length, began: since, another } = mine.change.lose()
     if (another) {
       trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
@@ -3936,13 +3987,19 @@ function useSource(
     if (opened) {
       mediaFailure(trigger)
       slowChange.current = undefined
+      ahead?.drop()
       takeSlow(mine.from, opened, since!)
       return true
     }
-    if (link && link.fileId === file?.fileId) {
-      goingLink.current = link
-      afterSlow.current = { fileId: link.fileId, length }
-    } else link?.drop()
+    const waits = link !== undefined && link.fileId === file?.fileId
+    if (!waits) link?.drop()
+    const going = [waits ? link : undefined, ahead].filter(
+      (each) => each !== undefined && !each.isGone,
+    )
+    if (going.length) {
+      goingLinks.current = new GoingLinks(going)
+      afterSlow.current = { fileIds: going.map(({ fileId }) => fileId), length }
+    }
     dropSlow()
     return false
   }
@@ -3978,8 +4035,8 @@ function useSource(
     failed?: MediaTrigger,
   ) {
     beside.current = undefined
-    goingLink.current?.drop()
-    goingLink.current = undefined
+    goingLinks.current.drop()
+    goingLinks.current = new GoingLinks()
     if (failed) {
       mediaFailure(failed)
       recover('next_file')
@@ -4641,8 +4698,8 @@ function useSource(
     } = request
     dropBeside()
     /** What was on its way as a slow film broke: this search has it. */
-    const going = goingLink.current
-    goingLink.current = undefined
+    const going = goingLinks.current
+    goingLinks.current = new GoingLinks()
     if (mediaFailed && replaying.current) return leaveReplay(source)
     replaying.current = false
     stopSeeking()
@@ -4918,7 +4975,7 @@ function useSource(
     }
     const last =
       source?.manual || (over && !(automatic && lackingOut.size + above.size))
-    if (mediaFailed && source && last && !going && !comeBack.current.size) {
+    if (mediaFailed && source && last && !going.any && !comeBack.current.size) {
       await ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
@@ -4981,7 +5038,7 @@ function useSource(
     }
     async function asks(cursor: number, fileId?: string, wanted = only()) {
       // The server may give the very file.
-      going?.drop()
+      going.drop()
       const detail = source?.sourceDetails?.find((d) => d.next === cursor + 1)
       // Another copy with the voice may be ready: they go first.
       const waits =
@@ -5114,10 +5171,10 @@ function useSource(
             speaks(a.audio, wanted) === speaks(b.audio, wanted),
           signal: work.signal,
           waiting: () => setRecovering(READY_WAIT),
-          underWay: (d) => d.fileId === going?.fileId,
+          underWay: (d) => going.of(d.fileId) !== undefined,
           prepare: async (d, signal) => {
-            if (going && d.fileId === going.fileId)
-              return going.takes(AbortSignal.any([signal, work.signal]))
+            const own = going.of(d.fileId)
+            if (own) return own.takes(AbortSignal.any([signal, work.signal]))
             const found = await prepares(
               engine.resolve(d.next - 1, maxResolution, {
                 ...recovery,
@@ -5152,7 +5209,7 @@ function useSource(
             recovery.progress()
           },
         })
-        if (value.fileId === going?.fileId) going?.wins()
+        going.of(value.fileId)?.wins()
         return value
       } catch (error) {
         // A dropped connection goes back to the server's step, which retries.
@@ -5747,8 +5804,8 @@ function useSource(
             })
       // One that no race came to goes with the search.
       void opens.then(
-        (found) => found?.fileId !== going?.fileId && going?.drop(),
-        () => going?.drop(),
+        () => going.drop(),
+        () => going.drop(),
       )
       // Not everything it waits for hears of the abort.
       const found = await (pick
