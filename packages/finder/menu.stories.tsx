@@ -16,7 +16,6 @@ import { TvShell } from './tv-shell'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { HoldHintContext, useHoldHint } from './use-hold-hint'
-import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
 
 // The TV's shell on the move (#3327): one menu and one page on every frame,
@@ -131,21 +130,20 @@ function Shell({
             </Button>
           )
         return (
-          <PageFrameContext value={frame}>
-            <Catalog
-              place={place}
-              chooser={ANA.name}
-              attendees={[ANA.name]}
-              openSession={press}
-              ask={press}
-              repeatSession={async () => undefined}
-              resume={press}
-              select={press}
-              explore={press}
-              shelf={home}
-              tv
-            />
-          </PageFrameContext>
+          <Catalog
+            frame={frame}
+            place={place}
+            chooser={ANA.name}
+            attendees={[ANA.name]}
+            openSession={press}
+            ask={press}
+            repeatSession={async () => undefined}
+            resume={press}
+            select={press}
+            explore={press}
+            shelf={home}
+            tv
+          />
         )
       }}
       menu={

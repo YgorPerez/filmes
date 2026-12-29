@@ -4,15 +4,24 @@
 // and the screen reader are the new page's from its first frame. The fade is
 // Android's, by React Native's own driver, with nothing of JavaScript per
 // frame and without Reanimated, which the TV does not load.
-import { use, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import {
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Animated,
   AppState,
   DeviceEventEmitter,
   Easing,
   StyleSheet,
+  type LayoutChangeEvent,
   type ViewStyle,
 } from 'react-native'
+import { landShown } from './page-frame'
 import { LeavingContext } from './page-modal'
 import { pictureArrival, PictureArrival } from './picture-arrival'
 
@@ -75,6 +84,28 @@ export function Dissolve({
   useEffect(() => {
     if (!over) arrival.done()
   }, [over, arrival])
+  // Kept for Back (#4877), the page takes the remote where she left it as this
+  // view has a size again: Android gives no focus to what is hidden, and nothing
+  // inside a hidden view hears of a new layout. React Native may still run the
+  // first request before it shows the page, so it asks again two frames later.
+  const unseen = useRef(false)
+  const asking = useRef<number>(undefined)
+  // `Activity` cleans up the effects of the page it hides.
+  useEffect(
+    () => () => {
+      unseen.current = true
+      if (asking.current !== undefined) cancelAnimationFrame(asking.current)
+    },
+    [],
+  )
+  const landAsItShows = ({ nativeEvent }: LayoutChangeEvent) => {
+    if (!unseen.current || !nativeEvent.layout.height) return
+    unseen.current = false
+    landShown()
+    asking.current = requestAnimationFrame(() => {
+      asking.current = requestAnimationFrame(() => landShown())
+    })
+  }
   const ended = useEffectEvent(gone)
   useEffect(() => {
     if (!leaving) return
@@ -92,6 +123,7 @@ export function Dissolve({
     <Animated.View
       testID={leaving ? 'leaving' : undefined}
       collapsable={false}
+      onLayout={landAsItShows}
       style={[StyleSheet.absoluteFill, leaving && styles.leaving, { opacity }]}
       // One picture of the whole page, which the graphics chip fades.
       renderToHardwareTextureAndroid={leaving}
