@@ -72,6 +72,12 @@ export function shelfAnswer(
       since((now) => inPlace(now) && !now.blank.length && !now.wrong.length),
     ),
     blank: shown('blank'),
+    // Each blank contributes until the next sample. Nothing is known past
+    // the last frame, so a blank still there contributes no further time.
+    blankCardMs: after.reduce((sum, { blank, at }, index) => {
+      const next = after[index + 1]
+      return next ? sum + blank.length * (next.at - at) : sum
+    }, 0),
     wrong: shown('wrong'),
   }
 }

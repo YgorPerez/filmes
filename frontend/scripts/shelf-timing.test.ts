@@ -31,8 +31,19 @@ describe('a command that pages the row', () => {
       landed: 200,
       ready: 300,
       blank: 1,
+      blankCardMs: 100,
       wrong: 0,
     })
+  })
+
+  it('counts each visible blank until the next sample, including overlapping blanks', () => {
+    const samples = [
+      sample(90, { blank: ['a'] }),
+      sample(110, { blank: ['c', 'd'] }),
+      sample(130, { blank: ['d'] }),
+      sample(180),
+    ]
+    expect(shelfAnswer(samples, 100, wanted).blankCardMs).toBe(90)
   })
 
   it('takes no movement the other way for an answer, nor a stop short of the card', () => {
