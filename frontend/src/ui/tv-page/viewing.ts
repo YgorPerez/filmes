@@ -1561,7 +1561,12 @@ export class Viewing {
   ) {
     const open = (way: Found) => this._openChoice(way, wanted, quality)
     const opened = await open(file)
-    if (opened || !quality || this._failure === 'source_changed' || !current())
+    if (
+      opened ||
+      (!quality && !file.adapted) ||
+      this._failure === 'source_changed' ||
+      !current()
+    )
       return opened
     const { besidesThis } = this._files!
     const other = await besidesThis?.(file, language, this._pending!)

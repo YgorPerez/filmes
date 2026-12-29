@@ -11,7 +11,10 @@ import type {
 } from '@filmes/finder/live'
 import type { StartFailure } from '@filmes/finder/playback-start'
 import { siteFetch } from '@filmes/finder/web-profile'
-import { CAST_CHANNEL } from '#/content/cast'
+import { metLocalService } from '@filmes/finder/local-service'
+import { openStorage } from './open-storage'
+import { castMotor } from './cast-motor'
+import { CAST_CHANNEL, type MotorRequest } from '#/content/cast'
 import {
   browserLink,
   type BrowserLink,
@@ -103,6 +106,7 @@ class CastWire {
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
+  #motor: ReturnType<typeof castMotor> | undefined
   /** How many titles this page sent. */
   #titles = 0
   /** The title of whoever is choosing a device now. */
@@ -141,7 +145,8 @@ class CastWire {
   }
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
-    const frame = JSON.parse(message) as TvFrame | Got
+    const frame = JSON.parse(message) as TvFrame | Got | MotorRequest
+    if (frame.type === 'motor') return this.#motor?.hear(frame)
     if (frame.type === 'start') return this.#starts.got(frame)
     this.#starts.greeted()
     this.#follows(frame)
@@ -171,6 +176,8 @@ class CastWire {
   }
 
   #leave() {
+    this.#motor?.close()
+    this.#motor = undefined
     this.#session?.removeMessageListener(CAST_CHANNEL, this.#hears)
     this.#session?.removeEventListener('volumechanged', this.#shows)
     this.#session = undefined
@@ -235,11 +242,17 @@ class CastWire {
     // What it was good for is over.
     if (!stands()) return endGrant(code)
     this.#code = code
+    this.#motor?.close()
+    this.#motor =
+      to && metLocalService(openStorage() ?? undefined)
+        ? castMotor(to, code)
+        : undefined
     this.#say({
       ...title,
       type: 'title',
       // Without her yes, the receiver answers that it is busy (#4921).
       replace: yes,
+      ...(this.#motor && { motor: true }),
       code,
       named: this.#ears.named(),
       start: stamp(),
