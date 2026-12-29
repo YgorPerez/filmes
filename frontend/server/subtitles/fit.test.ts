@@ -185,3 +185,9 @@ test('other requests go on while a long film is fitted', async () => {
   fitting = false
   expect(turns).toBeGreaterThan(3)
 })
+
+test('a broken time no film reaches is left out', async () => {
+  const lines = film(5001)
+  const broken = [...lines, { start: 99_999 * 60 * MINUTE }]
+  expect((await fitTimes(broken, lines)).answer).toBe('right')
+})

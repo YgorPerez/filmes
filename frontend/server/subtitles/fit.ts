@@ -62,6 +62,8 @@ const RATES: [ratio: number, prior: number][] = [
 /** The furthest a line goes: a cut with this much more or less before it. */
 const REACH = 20 * 60_000
 const HOUR = 3_600_000
+/** No film is this long: a later time is a broken one. */
+const LONGEST = 8 * HOUR
 /** Fewer starts than this say nothing; no film has more than MOST. */
 const FEWEST = 20
 const MOST = 6000
@@ -109,12 +111,13 @@ function breather() {
 }
 type Breather = ReturnType<typeof breather>
 
-/** When lines start, in order; lines shown together count once. */
+/** When lines start, in order; lines shown together count once, and a broken
+ * time does not count. */
 function startsOf(lines: Start[]) {
   const sorted = lines.map((l) => l.start).sort((a, b) => a - b)
   let last = -Infinity
   return sorted.filter((at) => {
-    if (at - last < BIN) return false
+    if (at - last < BIN || at < 0 || at > LONGEST) return false
     last = at
     return true
   })
