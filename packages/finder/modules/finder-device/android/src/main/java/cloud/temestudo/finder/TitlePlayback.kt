@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.datasource.DataSource
+import androidx.media3.decoder.ffmpeg.SpeechFfmpeg
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -60,8 +61,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** The file whose Impressão do áudio (#1947) the audio played feeds; none when IntroDB has markers. */
     @Volatile internal var heard: HeardAudio? = null
-    /** The speech heard of the file, when the server asked for it (#1945). */
-    @Volatile internal var speech: HeardSpeech? = null
+    /** What listens to the speech of the file: for the server (#1945), or to put the subtitle in its time ([SpeechSync]). */
+    @Volatile internal var speech: Heard? = null
     /** Some audio of the source in play was decoded; [PlayWatch] starts it over with each. */
     internal var sounded
         get() = soundedAt > 0
@@ -460,8 +461,8 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             .setAudioProcessors(arrayOf(LoudSound { playback.volume.boost })).build())
             ?.let { sink -> RoutedSink(sink) { format -> backstage.told { playback?.volume?.heard(format) } } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
-            // And the speech the server aligns subtitles to (#1945).
-            ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
+            // And the speech a subtitle is put in time by (#1945), also of a sound passed on undecoded (#5438).
+            ?.let { sink -> HeardAudioSink(sink, ::SpeechFfmpeg) { playback?.speech } }
             // And whether there is any (#2930).
             ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
             ?.let { sink -> if (backstage == null) sink else HeldSink(sink, backstage) }

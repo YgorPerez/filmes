@@ -93,13 +93,14 @@ class SpeechPlaybackTest {
             repeat(count) { ms -> speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
             main.idle()
         }
-        hear(28_000)
+        hear(84_000)
         assertNull(playback.syncState(id))
-        hear(14_000)
+        assertTrue(screen.sent.isEmpty())
+        hear(28_000)
         val evidence = screen.sent.last().getJSONObject("alignment")
         assertEquals(25.0, evidence.getDouble("subtitleFps"), 0.0)
         assertEquals(23.976, evidence.getDouble("videoFps"), 0.0001)
-        assertEquals(setOf("subtitle", "speech", "subtitleFps", "videoFps"), evidence.keys().asSequence().toSet())
+        assertEquals(setOf("subtitle", "speech", "heard", "subtitleFps", "videoFps"), evidence.keys().asSequence().toSet())
         assertEquals(500L, evidence.getJSONArray("speech").getJSONArray(0).getLong(0))
         assertEquals(SyncState.SYNCED, playback.syncState(id))
         playback.shiftSubtitles(200)
@@ -109,7 +110,8 @@ class SpeechPlaybackTest {
         playback.undoSync(player, id)
         assertNotEquals("Oi", dialogue.at(45_020_000))
         assertEquals(SyncState.RAW, playback.syncState(id))
-        assertEquals(position, player.currentPosition)
+        // The notice takes a frame.
+        assertEquals(position.toDouble(), player.currentPosition.toDouble(), 100.0)
         assertSame(item, player.currentMediaItem)
         assertEquals(playing, player.playWhenReady)
         controller.pause().stop().destroy()

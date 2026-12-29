@@ -22,6 +22,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
+import androidx.media3.decoder.ffmpeg.SpeechFfmpeg
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -411,7 +412,7 @@ open class ViewingActivity : Activity() {
         playback.heard = file?.let(::HeardAudio)
     }
 
-    private var reading: Pair<Source, FileReading>? = null
+    @Volatile private var reading: Pair<Source, FileReading>? = null
 
     /** Reads of the source's file what the server asked for its subtitles (#1945), once per source. */
     private fun readFile(source: Source) {
@@ -433,6 +434,15 @@ open class ViewingActivity : Activity() {
 
     /** A file she picked gets ready beside the film, and goes before the text of the one in play (#3915). */
     internal open fun mayRead(wifi: WifiCheck) = picking == null && wifi.now()
+
+    /** Reads parts of the file for their speech (#5438), as [readFile] does its text, and never beside it. */
+    private fun speechAhead(source: Source, playback: TitlePlayback, audio: String, cancelled: () -> Boolean): SpeechAhead {
+        val wifi = WifiCheck(this)
+        // What is read here is not kept: it would take the place of the film on the disk. A link that asks for headers keeps nothing.
+        val files = source.video?.takeIf { it.did == null } ?: androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        return SpeechAhead(files.createDataSource(), android.net.Uri.parse(source.url), audio, ::SpeechFfmpeg, cancelled,
+            { playback.wantsMore || reading?.second?.busy == true || !mayRead(wifi) })
+    }
 
     private fun stopReading() {
         val (_, read) = reading ?: return
@@ -6701,7 +6711,8 @@ open class ViewingActivity : Activity() {
         val device = token
         playback.speechSync = if (query == null || device == null) null else
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
-                { alignSpeech(device, it) }, { refreshPanels() }, { playback.file?.styled?.takeIf { it.url == source.url }?.lines }) {
+                { alignSpeech(device, it) }, { refreshPanels() }, { playback.file?.styled?.takeIf { it.url == source.url }?.lines },
+                { audio, cancelled -> speechAhead(source, playback, audio, cancelled) }) {
                 if (picking == null) overlay.tellPick(switchNotice(Switch.Synced))
             }
         val journey = trace

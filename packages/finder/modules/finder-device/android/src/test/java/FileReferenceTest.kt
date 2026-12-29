@@ -126,7 +126,7 @@ class FileReferenceTest {
     }
 
     private fun Screen.notice() = window.decorView.allViews.filterIsInstance<PickNotice>().single().text.toString()
-    private fun logged() = ShadowLog.getLogsForTag("FinderSubtitle").map { it.msg }
+    private fun logged() = ShadowLog.getLogsForTag("FinderSubtitle").map { it.msg }.filter { "listening ended" !in it }
 
     /** A subtitle made for 25 fps, 12 s early: each line shows at its time × 1.0427 + 12 s. */
     private val fast = 25 / 23.976
@@ -250,8 +250,10 @@ class FileReferenceTest {
         assertEquals(1, asked.size)
         val speech = playback.speech!!
         speech.start(0, 1000)
-        repeat(28_000) { ms -> speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
+        repeat(126_000) { ms -> speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
         main.idle()
+        // It is not sure, and what is read ahead may take a minute to say more.
+        main.idleFor(Duration.ofSeconds(65))
         assertEquals("5", said(lines[5] - 9_000 + 500))
         assertTrue("${logged()}", logged().any { "not compared" in it && "400" in it })
     }

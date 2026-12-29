@@ -20,7 +20,8 @@ internal class FileReference(
     private val lines: () -> FileLines?,
     /** The time is known, and in place. */
     private val answered: () -> Unit,
-    private val told: () -> Unit,
+    /** Puts the subtitle in a time, as no line shows, if it is still wanted by then. */
+    private val move: (SpeechFit?, wanted: () -> Boolean) -> Unit,
 ) {
     /** One subtitle, by its [id] on the server and in the player ([track]). */
     private class Search(val id: String, val track: String?) {
@@ -32,7 +33,6 @@ internal class FileReference(
         /** How many lines there have to be to ask again, while the film is being read. */
         var next = 0
         var failures = 0
-        var moved = false
     }
     private var search: Search? = null
     /** The file's own lines said the time of the subtitle. */
@@ -47,6 +47,9 @@ internal class FileReference(
         }
         ask()
     }
+
+    /** Its answer is awaited. */
+    val asking get() = search?.pending == true
 
     fun end() {
         search = null
@@ -98,24 +101,13 @@ internal class FileReference(
             "covers ${said.optJSONArray("covers")}, drift ${said.optInt("drift")} ms/h, $took")
         val next = fit.takeUnless { it.ratio == 1.0 && it.offset == 0L && it.pieces.isEmpty() }
         sure = true
-        playback.betweenLines {
-            if (search === mine) {
-                val before = playback.fit
-                playback.fit = next
-                val at = playback.late?.player?.currentPosition ?: playback.positionMs
-                val by = Math.abs((next?.shows(at) ?: at.toDouble()) - (before?.shows(at) ?: at.toDouble()))
-                if (next != before && (!mine.moved && next != null || by > SMALL_MS)) told()
-                mine.moved = true
-            }
-        }
+        move(next) { search === mine }
         answered()
     }
 
     private companion object {
         const val TRIES = 3
         const val AGAIN_MS = 5_000L
-        /** A change of less than this is not told. */
-        const val SMALL_MS = 500
     }
 }
 

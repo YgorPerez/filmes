@@ -116,7 +116,7 @@ class ManualSyncTest {
     private fun TitlePlayback.hear(atMs: Long) {
         val detector = speech!!
         detector.start(atMs * 1000, 1000)
-        repeat(28_000) { ms -> detector.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
+        repeat(126_000) { ms -> detector.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
         main.idle()
     }
 
@@ -136,9 +136,9 @@ class ManualSyncTest {
             }
             main.idle()
         }
-        more(30)
+        more(15)
         assertTrue(jobs.isEmpty())
-        more(30)
+        more(15)
         offset = 0
         reply()
         assertEquals("Oi", dialogue.at(265_900_000))
@@ -203,12 +203,13 @@ class ManualSyncTest {
             PlayerEvents.listener.onPositionDiscontinuity(place(10_000), place(30_000), Player.DISCONTINUITY_REASON_SEEK)
             offset = -2200
             reply()
-            playback.assertLineAt(45_200)
+            // A jump keeps what was heard before it, and the question about it.
+            playback.assertLineAt(46_200)
             playback.hear(30_000)
             offset = -1200
             reply()
             val speech = sent.last().getJSONObject("alignment").getJSONArray("speech")
-            assertEquals(30_500L, speech.getJSONArray(0).getLong(0))
+            assertEquals(10_500L, speech.getJSONArray(0).getLong(0))
             playback.assertLineAt(47_200)
             val step = saved.single()
             assertEquals("8e245d9679d31e12", step.getString("hash"))

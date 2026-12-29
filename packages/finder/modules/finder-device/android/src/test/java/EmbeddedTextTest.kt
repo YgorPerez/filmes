@@ -134,7 +134,7 @@ class EmbeddedTextTest {
 private fun fixture(name: String) = Uri.fromFile(File(EmbeddedTextTest::class.java.classLoader!!.getResource(name).toURI()))
 
 /** Time passes only when the reading sleeps. */
-private class SteppedClock : ReadingClock() {
+internal class SteppedClock : ReadingClock() {
     private var ms = 0L
     override fun nowMs() = ms
     override fun sleep(ms: Long) {
