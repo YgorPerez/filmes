@@ -30,7 +30,7 @@ function configuration(source: string, port: number, upstream: number) {
     .slice(start, source.indexOf('\n}', start))
     .replaceAll(
       'include /etc/nginx/filmes/filmes-app.conf;',
-      `proxy_pass http://127.0.0.1:${upstream};`,
+      `set $filmes_version test; proxy_pass http://127.0.0.1:${upstream};`,
     )
   return `
 daemon off; worker_processes 2; pid nginx.pid; error_log stderr warn;

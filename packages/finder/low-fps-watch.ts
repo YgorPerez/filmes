@@ -14,6 +14,9 @@ export const MIN_WINDOW_MS = 2_000
 export const MAX_GAP_MS = 500
 /** How long rAF keeps sampling after each interaction or navigation event. */
 export const ACTIVE_MS = 1_500
+/** A frame that comes later than this after the one before it is late: one and
+ * a half of a 60 Hz screen, as no browser says its own rate. */
+const LATE_MS = 25
 
 const INTERACTION_EVENTS = [
   'wheel',
@@ -27,7 +30,10 @@ const INTERACTION_EVENTS = [
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 /** Computes 1% low FPS, mean FPS, worst frame time (ms), and window ms. */
-function computeFps(frames: readonly number[], windowMs: number): LowFps {
+function computeFps(
+  frames: readonly number[],
+  windowMs: number,
+): Omit<LowFps, 'launch' | 'open'> {
   const sorted = [...frames].sort((a, b) => a - b)
   const p99Index = Math.max(0, Math.ceil(sorted.length * 0.99) - 1)
   const p99 = sorted[p99Index]!
@@ -38,14 +44,19 @@ function computeFps(frames: readonly number[], windowMs: number): LowFps {
     mean: totalMs > 0 ? Math.round((frames.length * 1000) / totalMs) : 0,
     worst: Math.round(worst),
     ms: Math.round(windowMs),
+    frames: frames.length,
+    late: frames.filter((dt) => dt > LATE_MS).length,
   }
 }
 
 /** Pure active-window frame monitor. Feeds frame timestamps while active and
- * emits `page/low_fps` at most once per route per session. */
+ * emits `page/low_fps` at most once per route per session. Its clock begins as
+ * the page is launched, and the first screen was `opened` at that time. */
 export function lowFpsWatch({
+  opened,
   tell,
 }: {
+  opened: number
   tell: (failure: PageFailure) => void
 }) {
   const reported = new Set<string>()
@@ -53,20 +64,28 @@ export function lowFpsWatch({
   let frames: number[] = []
   let windowMs = 0
   let last: number | undefined
+  let openedAt = opened
 
   function resetWindow() {
     frames = []
     windowMs = 0
   }
 
-  function evaluate() {
+  function evaluate(now: number) {
     if (!currentRoute || windowMs < MIN_WINDOW_MS || frames.length === 0) return
     const fps = computeFps(frames, windowMs)
     const route = currentRoute
     resetWindow()
     if (fps.low < LOW_FPS_THRESHOLD && !reported.has(route)) {
       reported.add(route)
-      tell({ operation: 'page', code: 'low_fps', route, fps })
+      const launch = Math.round(now)
+      const open = Math.round(now - openedAt)
+      tell({
+        operation: 'page',
+        code: 'low_fps',
+        route,
+        fps: { ...fps, launch, open },
+      })
     }
   }
 
@@ -76,7 +95,7 @@ export function lowFpsWatch({
   }
 
   function leave() {
-    evaluate()
+    evaluate(last ?? 0)
     resetWindow()
     last = undefined
   }
@@ -85,6 +104,7 @@ export function lowFpsWatch({
     if (!active || !route) return pause()
     if (route !== currentRoute) {
       leave()
+      if (currentRoute) openedAt = now
       currentRoute = route
     }
     if (reported.has(route)) return pause()
@@ -97,10 +117,18 @@ export function lowFpsWatch({
     if (dt <= 0 || dt > MAX_GAP_MS) return
     frames.push(dt)
     windowMs += dt
-    if (windowMs >= MIN_WINDOW_MS) evaluate()
+    if (windowMs >= MIN_WINDOW_MS) evaluate(now)
   }
 
-  return { frame, pause, leave }
+  return {
+    frame,
+    pause,
+    leave,
+    /** A screen opened at `now`, of the same route or of another. */
+    opened(now: number) {
+      openedAt = now
+    },
+  }
 }
 
 /** Drives `lowFpsWatch` from browser interaction events via rAF, stopping rAF
@@ -116,7 +144,7 @@ export function watchLowFps({
   tell: (failure: PageFailure) => void
   activeMs?: number
 }) {
-  const watch = lowFpsWatch({ tell })
+  const watch = lowFpsWatch({ opened: performance.now(), tell })
   let activeUntil = 0
   let rafId: number | undefined
 
@@ -165,6 +193,8 @@ export function watchLowFps({
   return {
     /** Marks a navigation or programmatic animation window as active. */
     active,
+    /** Another screen is there from now on. */
+    opened: () => watch.opened(performance.now()),
     stop() {
       leave()
       window.removeEventListener('scroll', active, true)

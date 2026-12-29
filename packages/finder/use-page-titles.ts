@@ -23,7 +23,9 @@ import {
 import { PageSeen } from './page-seen'
 
 /** Asks the site, whatever the device keeps. */
-export const live = limited((action, body) => pages.request(action, body, true))
+export const live = limited((action, body, wait) =>
+  pages.request(action, body, wait, true),
+)
 
 /** Where a read takes its answer from. */
 export type ReadFrom = 'kept' | 'live'

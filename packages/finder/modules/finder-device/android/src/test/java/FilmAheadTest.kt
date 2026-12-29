@@ -11,6 +11,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -200,6 +201,27 @@ class FilmAheadTest {
         media.seekTo(70_000)
         media.until("the jump") { media.playbackState == ExoPlayer.STATE_READY && media.bufferedPosition > 75_000 }
         assertTrue(film.asked.none { it in 70L * FilmServer.SECOND..100L * FilmServer.SECOND })
+    }
+
+    /** What the measure of a stop counts on (#5290): the player holds its second as it is let start, and says that the
+     * film was set again before it says that it waits. */
+    @Test fun aSubtitleThatComesLateSetsTheFilmAgainBeforeThePlayerWaits() {
+        connected(TRANSPORT_WIFI)
+        val media = open(heap = 24)
+        val said = mutableListOf<String>()
+        media.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) { said += "item $reason" }
+            override fun onPlaybackStateChanged(state: Int) {
+                said += "state $state"
+            }
+        })
+        media.until("the opening") { media.playbackState == Player.STATE_READY }
+        assertTrue("${playback.startedWith} ms", playback.startedWith >= 1_000)
+        said.clear()
+        playback.adopt(film.url, emptyList())
+        playback.join(media, emptyList())
+        media.settle()
+        assertEquals(listOf("item ${Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED}", "state ${Player.STATE_BUFFERING}"), said.take(2))
     }
 
     /** Told each time the reading ahead comes to rest: a rest is over at once, and another follows while there is nothing to read. */

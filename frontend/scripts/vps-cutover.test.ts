@@ -35,7 +35,7 @@ describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
 
     vps.store('maintenance')
     expect(vps.envFile('filmes-app')).toContain('FILMES_MAINTENANCE=1\n')
-    expect(vps.live().include).toBe(proxyTo(3092))
+    expect(vps.live().include).toBe(proxyTo(3092, SHA_1))
 
     vps.store('pull')
     vps.store('import')

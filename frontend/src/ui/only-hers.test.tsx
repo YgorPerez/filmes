@@ -155,6 +155,23 @@ it('asks before another language plays, and plays the one she accepts for this v
   expect(props.profile.audioLanguages).toEqual(['pt-BR'])
 })
 
+it('the server says once which other languages there are: the end does not ask it again (#5287)', async () => {
+  files = ['pt-BR', 'hi']
+  const { player, fails } = await playing(propsOf(['pt-BR']))
+  await fails()
+  expect(offered(player())).toEqual(['Hindi'])
+  expect(asked).toHaveLength(2)
+})
+
+it('a list that ends here still asks the server for the other languages (#5287)', async () => {
+  files = ['hi', 'pt-BR']
+  const { player, fails } = await playing(propsOf(['pt-BR']))
+  Object.assign(player().source!, { remaining: 0 })
+  await fails()
+  expect(offered(player())).toEqual(['Hindi'])
+  expect(asked).toHaveLength(2)
+})
+
 it('files that name no language play once she accepts any', async () => {
   files = ['']
   const { player } = await playing(propsOf(['pt-BR']))

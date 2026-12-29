@@ -92,9 +92,9 @@ class DeviceClipsTest {
         for (at in 0L..seconds * 1000L step 500) {
             val drawn = frames.count { it <= at }
             if (picture.crawling(1_000 + at, drawn) != null) left = true
-            stutter.look(1_000 + at, at, waiting = false, playing = true, drawn = drawn, late = 0)
+            stutter.look(1_000 + at, at, held = seconds * 1000L - at, waiting = false, playing = true, drawn = drawn, late = 0)
         }
-        stutter.end()
+        stutter.end(1_000 + seconds * 1000L)
         return left to told
     }
 
