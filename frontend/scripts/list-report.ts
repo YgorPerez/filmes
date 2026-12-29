@@ -87,6 +87,8 @@ const spread = (times: readonly (number | null)[]) => {
   const { p50, p95, max } = commandTimes(times)
   return [ms(p50), ms(p95), ms(max)].join(' / ')
 }
+const withinPixel = (actual: number | null | undefined, expected: number) =>
+  actual != null && Math.abs(actual - expected) <= 1
 const most = (values: readonly number[]) => ms(Math.max(...values))
 
 for (const [title, of] of [
@@ -188,14 +190,14 @@ table(
     group.length,
     group.filter(
       ({ wanted, kept, cards }) =>
-        Math.abs((kept ?? NaN) - wanted.y) <= 1 && cards?.includes(wanted.card),
+        withinPixel(kept, wanted.y) && cards?.includes(wanted.card),
     ).length,
     group.filter(({ wanted }) => wanted.top !== undefined).length,
     group.filter(
       ({ wanted, kept, top }) =>
         wanted.top !== undefined &&
-        Math.abs((kept ?? NaN) - wanted.y) <= 1 &&
-        Math.abs((top ?? NaN) - wanted.top) <= 1,
+        withinPixel(kept, wanted.y) &&
+        withinPixel(top, wanted.top),
     ).length,
   ],
 )
