@@ -571,7 +571,8 @@ function playbackTracks(
       ),
     )
   }
-  function reject(track: TextTrack) {
+  function show(track?: TextTrack) {
+    if (!track) return subtitles()
     if (
       selection.subtitles !== undefined ||
       track !== selection.lastShown ||
@@ -656,7 +657,7 @@ function playbackTracks(
     audio?.removeEventListener('removetrack', subtitles)
     text.removeEventListener('change', changed)
   }
-  return { detach, subtitles, reject }
+  return { detach, subtitles: show }
 }
 
 /** How a text track came: the external ones carry the server's match in
@@ -7153,8 +7154,7 @@ export function usePlayer(
   const reading = { ...given, profile: readProfile }
   /** The same, for the tracks, until the film shows. */
   const pickedTracks = useRef<Pick<Selection, 'audio' | 'subtitles'>>({})
-  const rejectSubtitle = useRef<(track: TextTrack) => void>(undefined)
-  const showSubtitles = useRef<() => void>(undefined)
+  const showSubtitles = useRef<(failed?: TextTrack) => void>(undefined)
   /** Whether the next time may start from what plays now: not with what she
    * picked for this viewing alone. */
   const keeps = useRef(true)
@@ -7350,7 +7350,7 @@ export function usePlayer(
       if (code === 'seek_elsewhere') return tell(code)
       note({ step: 'track', reason: code, language: track?.language })
       tell('wrong_subtitle', { subtitle: track?.language })
-      if (track) rejectSubtitle.current?.(track)
+      if (track) showSubtitles.current?.(track)
     },
   )
   useEffect(
@@ -7610,12 +7610,11 @@ export function usePlayer(
               ? { subtitles: initialTracks.subtitles }
               : {}
       Object.assign(selection.current, pickedTracks.current)
-      const { detach, subtitles, reject } = playbackTracks(
+      const { detach, subtitles } = playbackTracks(
         video,
         profile,
         selection.current,
       )
-      rejectSubtitle.current = reject
       showSubtitles.current = subtitles
       const forget = keepDials(video, dials)
       // Until this element plays, its tracks must not replace the last working pair.
@@ -7659,7 +7658,6 @@ export function usePlayer(
         setOpened()
         life.replace()
         current.current = null
-        rejectSubtitle.current = undefined
         showSubtitles.current = undefined
         setVideo(null)
       }
@@ -7675,6 +7673,7 @@ export function usePlayer(
       life,
       reached,
       setOpened,
+      setVideo,
       shows,
     ],
   )
