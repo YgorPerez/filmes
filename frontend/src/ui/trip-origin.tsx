@@ -55,7 +55,7 @@ async function addresses(query: string) {
     signal: AbortSignal.timeout(10000),
   })
   if (!response.ok) {
-    reportFailure({ operation: 'action', code: 'photon_' + response.status })
+    reportFailure({ operation: 'action', code: `photon_${response.status}` })
     return null
   }
   const { features } = record(await response.json())
@@ -133,7 +133,7 @@ function useTripOrigin({
     location.locate(select, (code) => {
       setBusy(false)
       if (code !== 1)
-        reportFailure({ operation: 'action', code: 'geolocation_' + code })
+        reportFailure({ operation: 'action', code: `geolocation_${code}` })
       setMessage(
         code === 1
           ? 'Localização negada. Digite um endereço.'

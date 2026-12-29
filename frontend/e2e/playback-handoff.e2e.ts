@@ -1278,12 +1278,16 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
   })
   await reactHydrated(start)
   await start.click()
-  // The outcome and what plays it here (#4919), with no word on debrid or
-  // torrent (#2567).
-  const outcome = page.getByText(/Este título não abre direto neste navegador/)
+  // An explicit refusal explains what she can check in the Casa (#4669).
+  // The Motor is still offered as another way to play the film.
+  const outcome = page.getByRole('alert').filter({
+    hasText: 'O serviço de debrid recusou o acesso da conta ou da rede.',
+  })
   await expect(outcome).toBeVisible()
-  await expect(outcome).toContainText('Com o Motor do filmes')
-  await expect(outcome).not.toContainText(/debrid|torrent/i)
+  await expect(outcome).toContainText('Confira a conta na Casa.')
+  await expect(
+    page.getByRole('link', { name: 'Instalar o Motor do filmes' }),
+  ).toBeVisible()
   expect(asked[0]?.independent).toBe(true)
 })
 

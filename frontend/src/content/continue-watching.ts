@@ -1,4 +1,4 @@
-import { reportFailure } from '@filmes/finder/failure-report'
+import { answerCode, reportFailure } from '@filmes/finder/failure-report'
 import type { CardProgress } from '@filmes/finder/home'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { titlePath } from './paths'
@@ -38,9 +38,6 @@ export async function removeFromContinue({
     keepalive: true,
   }).catch(() => null)
   if (response?.ok) return true
-  reportFailure({
-    operation: 'action',
-    code: response ? 'http_' + response.status : 'network_error',
-  })
+  reportFailure({ operation: 'action', code: answerCode(response) })
   return false
 }

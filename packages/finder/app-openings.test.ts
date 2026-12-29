@@ -95,19 +95,21 @@ void test('time behind another app or without a connection is not the screen’s
   assert.deepEqual(said, [])
 })
 
-void test('a page’s read asks for the server’s own time, says it in the report and gives the page without it', async (t) => {
+void test('a page’s read asks for the server’s own time and the wait before it, says them in the report and gives the page without them', async (t) => {
   const { said, pass } = app(t)
   const asked: (string | null)[] = []
   const read = timedReads((_, body) => {
     asked.push(body)
     pass(3200)
-    return Promise.resolve('{"serverMs":2900,"rows":[]}')
+    return Promise.resolve('{"serverMs":239,"serverWaitMs":2700,"rows":[]}')
   })
   const opened = screenOpening()
   assert.deepEqual(await read('prateleiras', { person: 'ana' }), { rows: [] })
   pass(400)
   opened('/')
-  assert.deepEqual(asked, ['{"person":"ana","serverTime":true}'])
+  assert.deepEqual(asked, [
+    '{"person":"ana","serverTime":true,"serverWait":true}',
+  ])
   assert.deepEqual(said, [
     [
       {
@@ -117,7 +119,8 @@ void test('a page’s read asks for the server’s own time, says it in the repo
         film: undefined,
         took: 3600,
         answer: 3200,
-        server: 2900,
+        server: 239,
+        serverWait: 2700,
         after: 400,
       },
       ['ana'],
@@ -179,6 +182,7 @@ void test('a page failure never sends an arbitrary error code (#4972)', (t) => {
         return '{}'
       },
       () => false,
+      'finder-1146.js',
     ),
   )
   const secret = 'private@example.test'

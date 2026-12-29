@@ -15,7 +15,7 @@ const TITLES = 8
 /** What was read of a file: every audio track, and how long it is, in
  * seconds. */
 export type FileTracks = {
-  tracks: readonly { language?: string }[]
+  tracks: readonly { language?: string; codec?: string }[]
   duration?: number
 }
 

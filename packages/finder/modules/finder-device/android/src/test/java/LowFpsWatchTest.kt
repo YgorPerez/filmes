@@ -11,8 +11,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = android.app.Application::class)
 class LowFpsWatchTest {
     private val reports = mutableListOf<FpsReport>()
-    private val watch = LowFpsWatch { reports += it }
     private var now = 1_000L
+    private var refresh: Float? = 60f
+    private val watch = LowFpsWatch(launchedAt = 400, clock = { now }, refresh = { refresh }) { reports += it }
 
     private fun tick(count: Int, stepMs: Long, durationMs: Double? = null) {
         repeat(count) {
@@ -64,6 +65,61 @@ class LowFpsWatchTest {
         assertEquals(12.5, fps.getDouble("low"), 0.1)
         assertEquals(80L, fps.getLong("worst"))
         assertEquals(2_000L, fps.getLong("ms"))
+        assertEquals(109, fps.getInt("frames"))
+        assertEquals(4, fps.getInt("late"))
+        assertEquals(2_600L, fps.getLong("launch"))
+        assertEquals(2_000L, fps.getLong("open"))
+        assertEquals(60, fps.getInt("refresh"))
+    }
+
+    /** Each frame takes 40 ms from its beginning to the screen, and one gets there every 16 ms. */
+    @Test fun aLongPipelineThatDeliversOnTimeHasNoLateFrame() {
+        watch.route("/voce")
+        watch.frame(now, 40.0)
+        tick(125, 16L, durationMs = 40.0)
+        val report = reports.single()
+        assertEquals(125, report.frames)
+        assertEquals(0, report.late)
+    }
+
+    @Test fun aSlowFrameAfterARestIsLateAndTheRestIsNot() {
+        watch.route("/voce")
+        watch.frame(now, 5.0)
+        tick(4, 400L, durationMs = 5.0)
+        tick(1, 400L, durationMs = 45.0)
+        val report = reports.single()
+        assertEquals(5, report.frames)
+        assertEquals(1, report.late)
+    }
+
+    @Test fun aFrameIsLateByTheScreensOwnRate() {
+        refresh = 24f
+        watch.route("/voce")
+        watch.frame(now, 40.0)
+        tick(50, 42L, durationMs = 40.0)
+        assertEquals(0, reports.single().late)
+
+        refresh = null
+        watch.route("/explorar")
+        watch.frame(now, 40.0)
+        tick(50, 42L, durationMs = 40.0)
+        assertEquals(48, reports.last().late)
+        assertFalse(reports.last().toJson().getJSONObject("fps").has("refresh"))
+    }
+
+    @Test fun aReportSaysHowLongTheAppAndTheScreenWereOpen() {
+        watch.route("/")
+        now += 60_000
+        watch.route("/voce")
+        now += 3_000
+        // The same screen, told again.
+        watch.route("/voce")
+        watch.frame(now, 90.0)
+        tick(23, 90L, durationMs = 90.0)
+        val report = reports.single()
+        assertEquals(23, report.late)
+        assertEquals(3_000L + 23 * 90, report.open)
+        assertEquals(600L + 60_000 + 3_000 + 23 * 90, report.launch)
     }
 
     @Test fun slowIntentionalTimerWithFastFrameWorkDoesNotFalsePositive() {

@@ -71,6 +71,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var ahead: FilmAhead? = null
     /** What of the film's player goes with its file. */
     @Volatile internal var file: PlayerFile? = null
+    /** How much film was held as its player was last let start (#5290), in ms. */
+    @Volatile internal var startedWith = 0L
     /** Another file gets ready beside the film, and needs the network more than what is far ahead (#4616). */
     @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
@@ -547,7 +549,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
     val ahead = file?.let { filmAhead(it, url, playback) }
     val styled = playback?.let { StyledFile() }
     val player = PlayerFile(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
-        backstage = backstage), titleSources(context, ahead, styled), styled)
+        backstage = backstage, starts = { held -> if (backstage?.live != false) playback?.startedWith = held }), titleSources(context, ahead, styled), styled)
     backstage?.file = player
     backstage.told {
         playback?.ahead = ahead

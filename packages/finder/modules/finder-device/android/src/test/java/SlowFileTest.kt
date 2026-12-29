@@ -63,6 +63,16 @@ class SlowFileTest {
         }
     }
 
+    /** Media3 guesses the place between two answers of its own, so what is held may seem to end a little sooner (#5290). */
+    @Test fun aFileThatStoppedArrivingIsSlowThoughItsPlaceIsAGuess() {
+        val watch = SlowFileWatch()
+        val slowAt = (0L..12_000 step LOOK_MS).firstOrNull { now ->
+            val guess = if (now / LOOK_MS % 2 == 0L) 60 else 0
+            watch.slow(now, now + guess, 24_000 - now, 7_200_000 - now, 1f, counts = true)
+        }
+        assertEquals(SLOW_WINDOW_MS, slowAt)
+    }
+
     @Test fun theOtherFileTakesOverOnlyIfItKeepsUp() {
         for (case in golden.objects("candidates")) {
             val pace = CandidatePace()

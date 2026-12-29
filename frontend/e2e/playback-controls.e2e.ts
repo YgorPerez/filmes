@@ -1578,13 +1578,10 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     page.getByRole('heading', { name: /Sugestões para/ }),
   ).toBeVisible()
   const session = new URL(page.url()).searchParams.get('sessao')!
-  const shelf = page.getByRole('heading', { name: 'Séries disponíveis' })
+  const shelf = page.getByRole('region', { name: 'Séries disponíveis' })
   await snap(page, info, 'casa-shelf')
   await expect(shelf).toBeVisible()
-  await shelf
-    .locator('..')
-    .getByRole('link', { name: /Estação Norte/ })
-    .click()
+  await shelf.getByRole('link', { name: /Estação Norte/ }).click()
   const start = await casaEpisodeControls(page)
   await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')

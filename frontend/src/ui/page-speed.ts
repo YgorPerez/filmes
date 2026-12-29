@@ -1,6 +1,5 @@
 import type { AnyRouter } from '@tanstack/react-router'
 import type { PageSpeedReport, SpeedPage } from '@filmes/engine'
-import { pageFailed } from './page-failures'
 import { wasHidden } from './page-openings'
 
 // How fast the page the browser loaded was, for real people (#3484, spec #3469 D20). Four facts leave, once, as she
@@ -51,7 +50,7 @@ function hear(see: Partial<Record<string, Seen>>) {
   return () => stops.forEach((stop) => stop?.())
 }
 
-/** A refusal is in the server's log; with no answer, only this page knows. */
+/** A refusal is in the server's log. */
 const send = (report: PageSpeedReport) =>
   void fetch('/api/velocidade', {
     method: 'POST',
@@ -62,7 +61,10 @@ const send = (report: PageSpeedReport) =>
     referrerPolicy: 'no-referrer',
     // She may be closing it.
     keepalive: true,
-  }).catch(pageFailed)
+  }).catch(() => {
+    // No answer is no failure: it always leaves from a page being hidden, when
+    // the phone may drop the network, and nothing she sees depends on it.
+  })
 
 let watching = false
 

@@ -21,6 +21,9 @@ export type SourceDetail = {
   resolution?: number
   release?: string
   codec?: string
+  /** The audio's, when the listing names it: only a Relatório de falha says it
+   * (#5287). */
+  audioCodec?: string
   /** Dolby Vision (`DV`) and the HDR format. */
   hdr?: string[]
   /** In bytes. */

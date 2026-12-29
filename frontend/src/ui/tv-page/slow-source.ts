@@ -9,6 +9,7 @@ import {
   TooSlow,
   WrongLength,
 } from '@filmes/finder/slow-change'
+import { lostMedia } from '@filmes/finder/quality-proof'
 import { fileToTry } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
 import { errorCode } from '@filmes/finder/failure-report'
@@ -103,7 +104,7 @@ export class SlowSource {
       watch.again()
       if (!goes || this._change.voice !== voice) return this.cancel()
       const { stands } = look
-      return this._change.change.look(now, look.film, { stands, lost: false })
+      return this._change.change.look(now, look.film, stands)
     }
     const mayLeave = !this._off && this._slow.mayLeave(playingOf(film))
     if (watch.slow(now, look.film, goes && look.reads && mayLeave))
@@ -116,9 +117,9 @@ export class SlowSource {
   }
 
   /** The film broke. Whether another `<video>` may be why, and then none opens
-   * beside it again. */
+   * beside it again: not for a connection that dropped (#4998). */
   broke(film: Found, reason: string) {
-    const again = this._change !== undefined && reason !== 'media_stalled'
+    const again = this._change !== undefined && !lostMedia(reason)
     this.cancel()
     if (again) this._off = true
     else if (film.detail.fileId) {
