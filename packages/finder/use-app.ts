@@ -12,7 +12,6 @@ import {
   useColorScheme,
   AppState,
   Linking,
-  BackHandler,
   DeviceEventEmitter,
 } from 'react-native'
 import {
@@ -101,7 +100,7 @@ import {
   type Tab,
 } from './loading'
 import { deviceDestinations } from './navigation'
-import { backShown, landShown, toTop } from './page-frame'
+import { landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
@@ -130,7 +129,7 @@ import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
 import { toWatchList } from './to-watch-list'
 import { openServices } from './services-page'
-import { useExitHint } from './use-exit-hint'
+import { useHardwareBack } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { throughShelves } from './through-shelves'
@@ -1174,8 +1173,6 @@ export function useApp() {
       toWatch.forget()
     }
   }, [screen, lastShelf, place, toWatch])
-  const atRoot = backStep(screen, !!shelfShell).step === 'exit'
-  const { exiting, atHome } = useExitHint(atRoot)
   function leave() {
     const shelf = lastShelf.last()
     if (shelf) showShelf(shelf)
@@ -1241,7 +1238,7 @@ export function useApp() {
   const waitingPlace = useRef<Place>(undefined)
   /** How many times she pressed Back, for the page the TV keeps (#4877). */
   const [backs, countBack] = useState(0)
-  function back() {
+  function back(): boolean {
     const step = backStep(screen, !!shelfShell)
     if (device.television && !['exit', 'system'].includes(step.step))
       countBack((n) => n + 1)
@@ -1282,14 +1279,13 @@ export function useApp() {
       }
     }
   }
-  useEffect(() => {
-    // A page's own Voltar comes to `back` too, which only leaves it: what is
-    // open inside it is asked here (#3202).
-    const listener = BackHandler.addEventListener(
-      'hardwareBackPress',
-      () => backShown() || back(),
-    )
-    return () => listener.remove()
+  const { exiting, atHome } = useHardwareBack({
+    screen,
+    next: nextScreen,
+    setScreen,
+    back,
+    television: device.television,
+    hasShell: !!shelfShell,
   })
   const { liveSearch, openSearch, changeGroup, discoverFilms, returnToSearch } =
     exploreSearch({
