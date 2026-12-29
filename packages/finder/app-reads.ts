@@ -1,6 +1,6 @@
 // The page limit on what the app reads (#3170): one place, for the pages, their lists and what they read once open.
 import { isOnline } from './connection.ts'
-import { readPage } from './page-read.ts'
+import { readPage, type Wait } from './page-read.ts'
 
 /** What the app asks the server to draw a page; the ones with a test are a
  * change too. */
@@ -49,10 +49,28 @@ const passing = (error: unknown) =>
   isOnline()
 
 type Body = Record<string, unknown>
-/** `request`, with each page's read inside the limit. */
+type Request = (action: string, body?: Body, wait?: Wait) => Promise<unknown>
+
+/** `request`, with each page's read inside the limit, but one that waits. */
 export const limited =
-  (request: (action: string, body?: Body) => Promise<unknown>) =>
-  (action: string, body?: Body) =>
+  (request: Request): Request =>
+  (action, body, wait) =>
     isPageRead(action, body)
-      ? readPage(() => request(action, body), passing)
-      : request(action, body)
+      ? readPage(() => request(action, body, wait), passing, wait)
+      : request(action, body, wait)
+
+/** `request`, where someone who enters her profile again while the first
+ * request still runs waits for that one: a second slows the server further.
+ * Only then, since nothing of hers changes here before she is in. */
+export function joined(request: Request): Request {
+  const running = new Map<string, Promise<unknown>>()
+  return (action, body, wait) => {
+    if (wait !== 'entering') return request(action, body, wait)
+    const key = action + ':' + JSON.stringify(body)
+    const last = running.get(key)
+    if (last) return last
+    const read = request(action, body, wait).finally(() => running.delete(key))
+    running.set(key, read)
+    return read
+  }
+}
