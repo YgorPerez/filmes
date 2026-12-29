@@ -4,7 +4,24 @@ import { screen, within } from 'storybook/test'
 import { expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { ProfileMenu } from '../../ui/ds/profile-menu'
-import type { MenuRead } from '../../ui/ds/profile-menu-props'
+import { facesKey, type MenuRead } from '../../ui/ds/profile-menu-props'
+
+// Hold the real panel until the first reply is cached, even on a warm Vite server.
+const panel = vi.hoisted(() => Promise.withResolvers<void>())
+vi.mock(import('../../ui/ds/profile-menu-panel'), async (original) => {
+  await panel.promise
+  return original()
+})
+
+async function firstDialog() {
+  panel.resolve()
+  // Start the DOM lookup only once both lazy imports have settled.
+  await Promise.all([
+    import('../../ui/ds/overlay-parts'),
+    import('../../ui/ds/profile-menu-panel'),
+  ])
+  return screen.findByRole('dialog')
+}
 
 async function renderMenu() {
   const client = new QueryClient()
@@ -32,17 +49,20 @@ async function renderMenu() {
     { title: 'Profile menu activation' },
   )
   await story.run()
-  return { load, pending }
+  return { client, load, pending }
 }
 
 it('reads faces on activation, once per opening even when the first reply beats the menu', async () => {
-  const { load, pending } = await renderMenu()
+  const { client, load, pending } = await renderMenu()
   const trigger = screen.getByRole('button')
   trigger.focus()
   expect(load).not.toHaveBeenCalled()
   trigger.click()
   expect(load).toHaveBeenCalledTimes(1)
-  const menu = await screen.findByRole('dialog')
+  await expect.poll(() => client.getQueryData(facesKey())).toBeDefined()
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  const menu = await firstDialog()
   await within(menu).findByRole('button', { name: /^Ana/ })
   expect(load).toHaveBeenCalledTimes(1)
   await userEvent.keyboard('{Escape}')
@@ -70,7 +90,7 @@ it('reads faces on activation, once per opening even when the first reply beats 
 it('reopening during exit keeps the pending refresh and displays its reply once', async () => {
   const { load, pending } = await renderMenu()
   screen.getByRole('button').click()
-  const first = await screen.findByRole('dialog')
+  const first = await firstDialog()
   await within(first).findByRole('button', { name: /^Ana/ })
   await userEvent.keyboard('{Escape}')
   await expect.poll(() => first.isConnected).toBe(false)
