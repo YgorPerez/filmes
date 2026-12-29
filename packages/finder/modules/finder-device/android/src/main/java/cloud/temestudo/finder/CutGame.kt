@@ -5,6 +5,7 @@ import cloud.temestudo.finder.device.R
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -58,7 +59,7 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
         visibility = GONE
         // It takes the remote's OK, so it holds the TV's focus; the prompt says so, with no ring (#2918).
         isFocusable = tv
-        defaultFocusHighlightEnabled = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
         typeface = cinemaFont("archivo-strong")
         setTextColor(token(R.color.finder_fg))
         setPadding(0, (20 * unit).toInt(), 0, (36 * unit).toInt())
