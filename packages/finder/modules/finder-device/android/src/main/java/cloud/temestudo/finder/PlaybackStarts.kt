@@ -278,7 +278,7 @@ internal class PlaybackStarts(
         init {
             try {
                 player.addAnalyticsListener(this)
-                player.setVideoFrameMetadataListener(this)
+                Measure.watch(player, this)
             } catch (error: Throwable) {
                 stop()
                 throw error
@@ -288,7 +288,7 @@ internal class PlaybackStarts(
         /** Each by itself: one that throws leaves the other behind no more. */
         fun stop() {
             StartGuard.measure { player.removeAnalyticsListener(this) }
-            StartGuard.measure { player.clearVideoFrameMetadataListener(this) }
+            StartGuard.measure { Measure.unwatch(player, this) }
         }
 
         private fun look() {
