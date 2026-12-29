@@ -87,12 +87,11 @@ void test('a change waits for the line on the screen to go', () => {
   })
   let changes = 0
   const change = () => void changes++
-  const wait = (signal?: AbortSignal) =>
+  const wait = () =>
     betweenLines(
       video as unknown as HTMLVideoElement,
       track as unknown as TextTrack,
       change,
-      signal,
     )
   wait()
   video.dispatchEvent(new Event('timeupdate'))
@@ -102,9 +101,8 @@ void test('a change waits for the line on the screen to go', () => {
   track.dispatchEvent(new Event('cuechange'))
   assert.equal(changes, 1)
   video.currentTime = 7
-  const left = new AbortController()
-  wait(left.signal)
-  left.abort()
+  const giveUp = wait()
+  giveUp()
   video.currentTime = 10
   video.dispatchEvent(new Event('timeupdate'))
   assert.equal(changes, 1)
