@@ -6834,6 +6834,7 @@ open class ViewingActivity : Activity() {
             trace.note("track", reason)
             tellFailure("wrong_subtitle")
         }
+        playback.resounded = { trace.note("track", "sound_restarted") }
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = shown?.player ?: view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
         attach(view, placed = shown != null, same = shown?.memory != null && shown.backstage == null)
