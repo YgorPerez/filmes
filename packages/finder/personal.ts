@@ -26,8 +26,15 @@ import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
-import type { QrPath, SitePath } from './site-pages.ts'
+import type { QrPath, SignedPath } from './site-pages.ts'
 import type {
+  AppServices,
+  ServiceAct,
+  ServiceActDone,
+} from './service-connections.ts'
+import type { ServiceId } from '@filmes/engine/service-ids'
+import type {
+  EpisodeConversation,
   FeedItemView,
   BlockView,
   CompanyView,
@@ -98,6 +105,11 @@ function shaped<T>(value: unknown, what: string, valid: (v: T) => boolean): T {
   return typed
 }
 
+const isServices = ({ child, services }: AppServices) =>
+  typeof child === 'boolean' &&
+  Array.isArray(services) &&
+  services.every(({ service }) => typeof service === 'string')
+
 const isPage = (page: { items: unknown; next: unknown }) =>
   Array.isArray(page.items) &&
   (page.next === null || typeof page.next === 'string')
@@ -147,6 +159,19 @@ export function personalClient(
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
+  /** Marks Episódios of a show: what takes it back, or null when she had them all. */
+  const mark = async (body: {
+    show: string
+    person: string
+    upTo?: string
+    episodes?: readonly string[]
+    requestId?: string
+  }) =>
+    shaped<{ ok: boolean; undo: string | null }>(
+      await request('conta', { op: 'agir', path: 'marcar', body }),
+      'mark',
+      (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),
+    ).undo
   /** Where her Favoritos are read and saved, as her own Conta (#3197). */
   const favoritos = favoriteSaves((films) =>
     request('conta', { op: 'agir', path: 'favoritos', body: { films } }),
@@ -258,15 +283,17 @@ export function personalClient(
       upTo: string,
       requestId?: string,
     ) {
-      return shaped<{ ok: boolean; undo: string | null }>(
-        await request('conta', {
-          op: 'agir',
-          path: 'marcar',
-          body: { show, person, upTo, requestId },
-        }),
-        'mark',
-        (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),
-      ).undo
+      return mark({ show, person, upTo, requestId })
+    },
+    /** Vi esta parte (#4228): the Episódios of a part. */
+    async markPart(
+      this: void,
+      show: string,
+      person: string,
+      episodes: readonly string[],
+      requestId?: string,
+    ) {
+      return mark({ show, person, episodes, requestId })
     },
     async undoMark(this: void, show: string, person: string, undo: string) {
       shaped<{ ok: boolean }>(
@@ -485,6 +512,23 @@ export function personalClient(
       )
     },
     /** An item's Curtidas and comments. */
+    async conversation(
+      this: void,
+      target: string,
+      reveal: boolean,
+      page: number,
+    ) {
+      return shaped<EpisodeConversation>(
+        await read('conversa', {
+          alvo: target,
+          mostrar: reveal && 'sim',
+          pag: String(page),
+        }),
+        'conversation',
+        (view) =>
+          typeof view.watched === 'boolean' && Array.isArray(view.comments),
+      )
+    },
     async reactions(this: void, target: string) {
       return shaped<ReactionsView>(
         await read('reacoes', { alvo: target }),
@@ -539,7 +583,10 @@ export function personalClient(
       if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
     },
-    importFile(person: string, input: Record<string, unknown>) {
+    async importFile(person: string, input: Record<string, unknown>) {
+      // The device refuses her file until the site said whose Conta this is,
+      // which a start without connection has not read yet (#5146).
+      if ((await this.reader()) !== person) await read('perfil')
       return request('conta', {
         op: 'agir',
         path: 'importar',
@@ -549,8 +596,25 @@ export function personalClient(
     /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
      * one-use link with her token and opens it, so the link never reaches JS. `person`: whose profile is open, which
      * a QR's page needs to open as her in a Casa. */
-    async openSite(this: void, path: SitePath | QrPath, person?: string) {
+    async openSite(this: void, path: SignedPath | QrPath, person?: string) {
       await request('conta', { op: 'site', path, person })
+    },
+    /** Her connected services (#4231). */
+    async services(this: void) {
+      return shaped<AppServices>(await read('servicos'), 'services', isServices)
+    },
+    /** One step on one of them. A password in `act` goes to the site once, and
+     * is kept nowhere on the way. */
+    async serviceAct(this: void, service: ServiceId, act: ServiceAct) {
+      return shaped<ServiceActDone>(
+        await request('conta', {
+          op: 'agir',
+          path: 'servico',
+          body: { service, ...act },
+        }),
+        'service',
+        ({ page }) => !!page && isServices(page),
+      )
     },
     async signOut(this: void) {
       await request('conta', { op: 'sair' })

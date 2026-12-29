@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  actionFailed,
   appFailures,
+  reportImportFailure,
   failureReports,
   pageBeforeYou,
   reportPage,
@@ -11,6 +13,29 @@ import {
   reportFailure,
   reportsLeave,
 } from './failure-report.ts'
+
+void test('picker reports only fixed failure codes without input or parser diagnostics', () => {
+  const reports: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => {
+      reports.push(failure)
+    },
+  })
+  try {
+    for (const code of ['anime_gzip', 'anime_xml', 'anime_json', 'private.csv'])
+      reportImportFailure({ code, message: 'private' })
+    assert.deepEqual(
+      reports,
+      ['anime_gzip', 'anime_xml', 'anime_json'].map((code) => ({
+        operation: 'action',
+        code,
+      })),
+    )
+  } finally {
+    stop()
+  }
+})
 
 const FAILURE = { operation: 'playback', code: 'no_source' } as const
 
@@ -24,6 +49,29 @@ function native(automatic: boolean) {
   }
   return { asked, call }
 }
+
+void test('save_settings sends only known device reasons across the bridge', (t) => {
+  const { asked, call } = native(true)
+  t.after(receiveFailures(appFailures(call, () => false)))
+  const secret = 'private@example.test'
+  const known = ['timeout', 'offline', 'refused', 'locked', 'pair', 'missing']
+  for (const code of [...known, secret, 'private_token', undefined])
+    actionFailed(
+      'save_settings',
+      Object.assign(new Error(secret), { code }),
+      [],
+    )
+
+  assert.ok(!JSON.stringify(asked).includes(secret))
+  assert.deepEqual(
+    asked.map(
+      (input) => (input as { report: { steps: unknown } }).report.steps,
+    ),
+    [...known, 'unknown', 'unknown', 'unknown'].map((reason) => [
+      { step: 'save_settings', ago: 0, reason },
+    ]),
+  )
+})
 
 const settled = () => new Promise((done) => setImmediate(done))
 

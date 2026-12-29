@@ -242,6 +242,24 @@ A segunda rodada do computador teve a CPU cheia na mediana, e os números dela f
 - **Toque na imagem:** mostrar ou esconder os controles leva cerca de 250 ms no celular, contra 184 a 218 de um toque em pausar ou continuar.
 - **Barra no celular:** nos ensaios, tocar na barra fez os controles sumirem e voltarem com o filme à espera. Não foi medido. O `tapped` de `frontend/src/ui/player-fade.ts` só reconhece como controle o botão, o `[role=slider]`, o `[data-volume-slider]` e o `dialog`.
 
+### Abertura e barra de avanço (#4827, 28/12)
+
+A [revelação em etapas do React](https://react.dev/reference/react/Suspense#revealing-nested-content-as-it-loads) deixa uma segunda espera dentro da primeira. Aqui o retângulo vazio podia ficar até o player chegar, mesmo com a tela de procura pronta. Repeti no Chrome headless com React de produção e módulos entregues em 55 e 135 ms. Em dez pares alternados, a primeira troca do retângulo passou de 314 para 82 ms na mediana. Antes, nas dez vezes, já entrou o player. Depois, nas dez entrou primeiro a procura. É o momento em que o React muda a página, não o primeiro quadro do vídeo.
+
+No fluxo real da fixture, com o vídeo de teste de 131 s, alternei base, mudança, base e mudança no mesmo PC. Foram cinco aberturas por entrada a cada rodada. A primeira dupla percorreu os controles, a segunda terminou após iniciar o vídeo. A base já tinha a correção da barra e ainda usava os dois fallbacks. O primeiro sinal é a tela do player no quadro observado após o comando. O vídeo precisa ter avançado e ter dados para continuar. Medianas em ms, incluindo os 50 ms do toque ou clique.
+
+| Entrada       | Primeiro sinal, dupla 1 | Primeiro sinal, dupla 2 | Primeiro sinal, dez aberturas | Vídeo, dez aberturas |
+| ------------- | ----------------------: | ----------------------: | ----------------------------: | -------------------: |
+| Mouse         |               353 → 193 |               344 → 191 |                     347 → 192 |            517 → 507 |
+| Teclado       |               311 → 134 |               294 → 124 |                     299 → 126 |            462 → 454 |
+| Toque emulado |               811 → 696 |               721 → 666 |                     761 → 670 |        2.310 → 2.149 |
+
+O primeiro sinal veio antes nas duas duplas e ainda passa de 100 ms. Não atribuo a mesma melhora ao vídeo. Com teclado, por exemplo, a segunda dupla passou de 429 para 462 ms até o vídeo avançar. No celular emulado, a base variou 90 ms entre rodadas. Nos cinco toques da primeira rodada com a mudança, tocar na trilha a 60% do vídeo levou à posição pedida, sem ocultar os controles nem por um instante durante a espera. Os demais botões oscilaram nas duas direções, sem prova de ganho.
+
+A abertura usa a mesma espera das folhas do site, com o espaço reservado fora do Suspense. Os dois módulos continuam sob demanda. Passar o mouse, mudar o foco ou cancelar o toque não baixa o player. O custo de manutenção é manter o espaço reservado e propagar a falha da importação à página. O jogo e o painel ficam no mesmo dono durante a troca.
+
+Na imagem, o próprio pointerup alterna os controles, sem prazo para um segundo toque. A medição inclui os 50 ms com o dedo na tela e o começo da transição de 300 ms até cruzar o limiar de opacidade. Na barra, tocar na trilha fora do controle deslizante também disparava essa troca. A trilha inteira agora conta como controle. Pausa, continuação e saltos pelos botões continuam esperando o clique para permitir cancelar. A espera pela rede, os quadros caros da transição e o custo de atualizar os controles não foram alvo da troca da tela inicial.
+
 ## Perfil e Conta ([#4449](https://github.com/YgorPerez/filmes/issues/4449))
 
 **No computador, escolher um perfil responde dentro da meta, e nenhum quadro mostrou o nome de um perfil com a página de outro. O menu é o que demora: 244 ms com o mouse para abrir na primeira vez e 229 para fechar.** O que falta está em [#4841](https://github.com/YgorPerez/filmes/issues/4841).
@@ -475,6 +493,16 @@ O medidor custou no máximo 0,15 ms por quadro no computador e 0,60 no celular.
 - **Mouse contra teclado:** votar leva 95 ms com o mouse e 27 pelo teclado. O botão age ao soltar, e só isso são 50 ms.
 - **Celular:** arrastar responde em 41 ms e soltar em 87, contra 187 de um toque no botão.
 - **Dois votos seguidos:** a imagem do segundo cartão ficou pronta em até 662 ms com o mouse e 652 no celular. Parece que só a do cartão seguinte é adiantada.
+
+### Dois votos rápidos (#4846, 28/12)
+
+O botão chama a mesma operação que soltar o cartão. Como na [decomposição da latência de interação](https://web.dev/articles/optimize-inp), importa de onde começa a conta. No arrasto ela começa no pointerup. No botão inclui segurar 50 ms e chegar ao click. O Não grava em paralelo. Desfazer, Já vi e voltar à votação também esperam o clique. Mantivemos a possibilidade de cancelar. O custo de redesenhar a pergunta e os quadros lentos do arrasto continuam em aberto. A perda de votos ao recarregar foi tratada em #4995.
+
+Testei [adiantar a imagem responsiva](https://web.dev/articles/preload-responsive-images) com o mesmo seletor de tamanho do cartão. No Chrome headless, em dez pares alternados com os JPEGs gerados pela fixture e rede móvel simulada, o tempo residual para decodificar a terceira imagem passou de 255 para 3 ms na mediana. O primeiro cartaz levou 689 ms nas duas versões. Na rede do computador o terceiro já estava pronto (0,3 ms nos dois casos), por isso só se adianta em telas abaixo de 540 px.
+
+Repeti com o componente e o TmdbImage em React de produção, isolados do restante da Sessão. Após um segundo de leitura e dois votos separados por 170 ms, medi do segundo comando até o primeiro quadro com a imagem completa. Em dez pares alternados, a mediana passou de 351 para 6 ms e o pior de 367 para 12 ms. O primeiro cartão passou de 755 para 753 ms (pior de 894 para 866). A máquina estava ocupada. A prova mais direta é que nos dez pares o terceiro pedido começou só depois de os outros dois terminarem, com 10 a 19 ms de intervalo. Uma rodada anterior na mesma máquina oscilou de 747 para 757 ms no primeiro cartão.
+
+Se a votação parar ali, sobra um pedido de prioridade baixa, 56.182 bytes no exemplo de 780 px. Em tela larga saíram só dois pedidos. Alternar de larga para estreita, voltar e estreitar de novo não repetiu a transferência. O componente acompanha o tamanho da tela e o fim das duas imagens enquanto o cartão está na frente. A imagem adiantada fica oculta, sem acrescentar um cartão ao leitor de tela. Esses tempos isolam o carregamento, não medem toda a reação ao voto.
 
 ## O que falta
 

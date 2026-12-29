@@ -12,6 +12,7 @@ import {
   FilmRow,
   EvidenceText,
 } from './film-header'
+import { cardLabel } from '@filmes/finder/title-card'
 import { Poster } from './poster'
 import { FinderCard } from './finder-card'
 import { FinderCardSkeleton } from './finder-card-skeleton'
@@ -136,6 +137,19 @@ describe('pieces', () => {
   })
 
   describe('design system pieces, second part', () => {
+    it('shows both chosen names in the caption and announces each once', () => {
+      const film = { id: 'f', title: 'O Farol', secondTitle: 'Toudai' }
+      render(
+        <a href="/f" aria-label={cardLabel(film)}>
+          <FinderCard film={film} />
+        </a>,
+      )
+      expect(screen.getByText('Toudai')).toBeTruthy()
+      expect(screen.getByRole('link').getAttribute('aria-label')).toBe(
+        'O Farol, Toudai',
+      )
+    })
+
     it('shows a card with its seal, and its skeleton', () => {
       render(
         <FinderCard
@@ -225,7 +239,7 @@ describe('pieces', () => {
           badge={<span>14</span>}
           film={{
             title: 'Amélie',
-            originalTitle: 'Le Fabuleux Destin',
+            secondTitle: 'Le Fabuleux Destin',
             facts: '2001',
             imdb: 8.3,
             imdbVotes: '800 mil votos',

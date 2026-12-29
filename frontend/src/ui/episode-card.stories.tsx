@@ -129,7 +129,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The server of a story: `answer` is what every playback read gets. */
+/** The server accepts the start report even when the source lookup fails. */
 const server = (answer: () => Promise<Response>) => () => {
   const real = window.fetch
   const warn = console.warn
@@ -139,6 +139,8 @@ const server = (answer: () => Promise<Response>) => () => {
   }
   window.fetch = (input, init) => {
     const url = input instanceof Request ? input.url : String(input)
+    if (url.endsWith('/api/tv/desfecho'))
+      return Promise.resolve(new Response(null, { status: 204 }))
     return url.includes('/api/') ? answer() : real(input, init)
   }
   return () => {
@@ -178,6 +180,34 @@ async function pressPlay({
 }
 
 export const Stills: Story = {}
+
+export const Hidden: Story = {
+  render: () => (
+    <ul>
+      <EpisodeCard
+        show="Vila Serena"
+        item={{
+          ...first,
+          title: '',
+          hidden: true,
+          reveal: async () => ({
+            ...first,
+            title: 'Chegada',
+            still,
+            synopsis: SYNOPSIS,
+          }),
+        }}
+      />
+    </ul>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText(SYNOPSIS)).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Mostrar detalhes de T1E1' }),
+    )
+    await expect(await canvas.findByText(SYNOPSIS)).toBeVisible()
+  },
+}
 
 /** The show's own picture, held down, under the episode's number. */
 export const WithoutStill: Story = { args: { stills: false, art: still } }

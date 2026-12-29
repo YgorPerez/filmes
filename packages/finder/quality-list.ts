@@ -130,9 +130,11 @@ export function qualityLines({
   const distanceOf = distance({ picked, ...asked })
   const groups = new Map<number, { opens: SourceDetail; copies: number[] }>()
   for (const detail of [...details].sort((a, b) => a.next - b.next)) {
-    const { next, resolution, unplayable } = detail
+    const { next, resolution, unplayable, camera } = detail
     if (resolution === undefined || resolution > ceiling) continue
-    if ((unplayable || blocked.includes(next)) && next !== playing) continue
+    // A recording plays only when she picks it in Fonte (#4331).
+    const out = unplayable || camera || blocked.includes(next)
+    if (out && next !== playing) continue
     const group = groups.get(resolution)
     if (!group) groups.set(resolution, { opens: detail, copies: [next] })
     else {
@@ -172,7 +174,9 @@ export function qualityLines({
  * only in others, or not at all. One of a source that names no language is not
  * only in another. */
 export function qualityHas(details: readonly SourceDetail[], asked: Asked) {
-  const files = details.filter((d) => d.resolution === asked.picked)
+  const files = details.filter(
+    (d) => d.resolution === asked.picked && !d.camera,
+  )
   if (!files.length) return 'none'
   const distanceOf = distance(asked)
   return files.some((d) => distanceOf(d) < 2) ? 'hers' : 'other'

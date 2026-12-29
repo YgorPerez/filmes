@@ -95,8 +95,9 @@ class PhoneDownloads(
             it.json().put("position", store.place(person, it.id))
         } ?: return null
         val rows = pending.filter { it.getString("person") == person }.map { job ->
-            if (paused && job.optString("progress") == "queued") Download(job).json().put("progress", "failed")
-            else progress?.takeIf { same(it, job) } ?: job
+            val row = if (paused && job.optString("progress") == "queued") Download(job).json().put("progress", "failed")
+                else progress?.takeIf { same(it, job) } ?: job
+            JSONObject(row.toString()).put("title", device.visibleDownload(Download(job)).title)
         }
         return JSONArray((ready + rows).distinctBy { it.getString("id") }
             .sortedWith(compareBy({ it.optString("show") }, { it.optInt("season") }, { it.optInt("number") })))
@@ -286,7 +287,7 @@ class PhoneDownloads(
                     val entry = jobs.firstOrNull { same(it, job) } ?: return@synchronized
                     broke?.let { (code, error) -> tell(token, film, code, error, file) }
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
-                    val event = Download(entry).json().put("progress", failure)
+                    val event = device.visibleDownload(Download(entry)).json().put("progress", failure)
                     try {
                         store.saveJobs(jobs)
                     } catch (error: IOException) {
@@ -332,7 +333,7 @@ class PhoneDownloads(
 
     private fun report(client: OkHttpClient, film: Download, label: String) = synchronized(lock) {
         check(active === client)
-        val event = store.current(film).json().put("progress", label)
+        val event = device.visibleDownload(store.current(film)).json().put("progress", label)
         progress = event
         if (!device.locked(film.person)) notifyDownload(event)
     }

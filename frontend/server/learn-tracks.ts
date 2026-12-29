@@ -4,7 +4,7 @@
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
-import { HEADER_REQUEST, headerBytes } from './public-fetch'
+import { fetchPublic, HEADER_REQUEST, headerBytes } from './public-fetch'
 import { clientOf, type DebridAccess } from './debrid-clients'
 
 /** For each of the two readings. */
@@ -14,10 +14,12 @@ async function headerTracks(
   url: string,
   signal: AbortSignal,
 ): Promise<FileTracks | undefined> {
-  const reply = await fetch(url, {
+  // A debrid link sometimes leads to another host (#5044).
+  const { reply } = await fetchPublic(url, {
+    method: 'GET',
     signal,
-    redirect: 'error',
     headers: HEADER_REQUEST,
+    ours: true,
   })
   const start = await headerBytes(reply)
   if (!start) throw new AnswerError(reply.status)
@@ -30,37 +32,57 @@ async function headerTracks(
  * and tells `learned` of them. */
 export function learnBeside(
   {
-    tracksId,
+    tracksIds,
     download,
     checkedTracks,
-  }: { tracksId?: string; download?: string; checkedTracks?: boolean },
+  }: {
+    tracksIds?: readonly string[]
+    download?: string
+    checkedTracks?: boolean
+  },
   url: string,
   access: DebridAccess,
   learned?: (tracks: FileTracks) => void,
 ) {
-  if (tracksId && !checkedTracks)
-    void learnTracks({ fileId: tracksId, url, download }, access).then(
+  if (tracksIds && !checkedTracks)
+    void learnTracks({ fileIds: tracksIds, url, download }, access).then(
       (tracks) => tracks && learned?.(tracks),
     )
 }
 
+/** What is known of a file under any of its ids, a header first. */
+function knownOf(fileIds: readonly string[]) {
+  const known = [...knownTracks(fileIds).values()]
+  return known.find(({ source }) => source === 'header') ?? known[0]
+}
+
+/** Keeps `tracks` under each of the ids that does not have them yet. */
+function keep(fileIds: readonly string[], tracks: FileTracks) {
+  const known = knownTracks(fileIds)
+  for (const id of fileIds)
+    if (known.get(id)?.source !== tracks.source) recordTracks(id, tracks)
+}
+
 /** Learns and keeps the tracks of a file the debrid opened: from its start,
- * else from the service's list, when it has one. `fileId` is a
+ * else from the service's list, when it has one. `fileIds` is its
  * `definiteFile`, and `url` and `download` are the `OpenedFile`'s.
  * Answers what is known in the end; a header read before is not read again.
  * It never throws. */
 export async function learnTracks(
   {
-    fileId,
+    fileIds = [],
     url,
     download,
-  }: { fileId?: string; url: string; download?: string },
+  }: { fileIds?: readonly string[]; url: string; download?: string },
   access: DebridAccess,
   signal?: AbortSignal,
 ): Promise<FileTracks | undefined> {
   const client = clientOf(access)
-  const known = fileId ? knownTracks([fileId]).get(fileId) : undefined
-  if (known?.source === 'header') return known
+  const known = knownOf(fileIds)
+  if (known?.source === 'header') {
+    keep(fileIds, known)
+    return known
+  }
   const reading = async (
     operation: string,
     read: (signal: AbortSignal) => Promise<FileTracks | undefined>,
@@ -84,7 +106,7 @@ export async function learnTracks(
         )
       : undefined)
   if (!learned) return undefined
-  if (fileId && learned !== known) recordTracks(fileId, learned)
+  keep(fileIds, learned)
   // Someone else may have read the header meanwhile.
-  return (fileId ? knownTracks([fileId]).get(fileId) : undefined) ?? learned
+  return knownOf(fileIds) ?? learned
 }

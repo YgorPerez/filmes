@@ -29,7 +29,7 @@ import {
 } from './visibility.ts'
 import { wholeHistory, type HistoryItem } from './history.ts'
 import { Run, type ResultCache } from '../runtime/Run.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { type SecondTitle, secondOf, titlesSql } from '../catalog/title.ts'
 import { watchedTarget } from './target-names.ts'
 import { countOf } from './comments.ts'
 import { addDays } from '../compat/days.ts'
@@ -271,7 +271,7 @@ export interface PublicWriteupsInput {
 }
 
 /** A watch with what she wrote of it. */
-export interface WriteupWatch extends TitleKindMark {
+export interface WriteupWatch extends TitleKindMark, SecondTitle {
   /** The Diário entry's id for a former entry (#1744), else the watch's Fato: what its page names. */
   readonly id: string
   readonly film: string
@@ -393,7 +393,7 @@ const WRITTEN_SQL = `
     SELECT fato_id, pessoa, filme_id, data, assistida, nota FROM notas
   )
   SELECT x.fato_id, w.entry, x.pessoa AS person, x.filme_id AS film,
-         ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')},
+         ${titlesSql('f', 'title')}, f.ano AS year, ${titleKindSql('f')},
          x.assistida AS watched, x.nota AS rating, w.rewatched, w.writeup,
          w.spoiler, x.data AS created
     FROM watch_notes w JOIN fatos x ON x.fato_id = w.fato_id
@@ -459,6 +459,7 @@ const visibleRows = (
               id,
               film: String(row['film']),
               title: String(row['title'] ?? row['film']),
+              ...secondOf(row, 'title'),
               year: typeof row['year'] === 'number' ? row['year'] : null,
               ...titleKindOf(row),
               watched: text(row['watched']),

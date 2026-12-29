@@ -4,11 +4,14 @@
 // her Já vi and the list of hers it is on (#2841).
 import { useEffect, useMemo, useState } from 'react'
 import { NOT_SAVED, type Told } from './announce'
+import { actionFailed } from './app-failure-report'
 import { CARD_MENU, importedFrom } from './card-menu-words'
 import { NEW_LIST } from './new-list-words'
 import type { finderClient, Profile } from './client'
+import { isOnline } from './connection'
 import { optimisticWrites } from './optimistic'
 import type { Film } from './screens'
+import { showStateNotice, type ShowState } from './show-state'
 import type { SeenMark } from './title-card'
 import { UNDO_MS, type TitleActionDone } from './title-page'
 
@@ -18,8 +21,22 @@ const LIST_ROW = 'da-sua-lista'
 
 type Client = Pick<
   ReturnType<typeof finderClient>,
-  'rateTitle' | 'seenTitle' | 'unseeTitle' | 'titleAction' | 'createList'
+  | 'rateTitle'
+  | 'seenTitle'
+  | 'unseeTitle'
+  | 'titleAction'
+  | 'showState'
+  | 'createList'
 >
+
+/** The app's shelves, whose Continuar assistindo follows a Pausado or a
+ * Larguei (#4230). */
+export type StatedShelves = {
+  /** What to show now: what she said, or what is so once it was not saved. */
+  say: (person: string, film: string, state: ShowState | null) => void
+  /** The server has it. */
+  saved: (person: string, state: ShowState | null) => void
+}
 
 /** Her Já vi as a card says it: `null` is Não vi. */
 type Said = {
@@ -36,6 +53,9 @@ type Mark = Partial<Said> & {
   over?: readonly (SeenMark | null)[]
   listed?: boolean
   from?: string | null
+  /** Pausado, Larguei or neither, over what the cards said of it. */
+  state?: ShowState | null
+  stateOver?: readonly (ShowState | null)[]
 }
 
 export type CardMarks = {
@@ -51,10 +71,37 @@ export type CardMarks = {
   /** A Nota, Já vi without one, or Não vi (null). The card says it at once,
    * and goes back if it is not saved (#3789). */
   see: (film: Film, said: SeenMark | null) => Promise<Told>
+  /** Pausado, Larguei or neither, as far as the app knows (#4230). */
+  aside: (film: Stated) => ShowState | null
+  /** Says it, or takes it off with null: at once, on every card and in
+   * Continuar assistindo, and back if it is not saved. `now`: how it is, for
+   * a press that comes later, as Desfazer's. */
+  putAside: (
+    film: Stated,
+    state: ShowState | null,
+    now?: ShowState | null,
+  ) => Promise<Told>
+  /** What a page of the série has just said of it: she may have watched
+   * another episode since. */
+  learned: (film: string, state: ShowState | null) => void
   /** Brings back what a Não vi took (`before`). */
   restore: (film: Film, before: SeenMark) => Promise<Told>
   /** `restore`, while the site can still do it. */
   undo: (film: Film) => (() => Promise<Told>) | undefined
+}
+
+/** A série, as what says it is Pausado or Larguei knows it. */
+export type Stated = { id: string; state?: ShowState | null }
+
+/** The titles whose Pausado or Larguei is on its way: a page read before it
+ * does not say how it is. */
+function onTheWay() {
+  const count = new Map<string, number>()
+  return {
+    has: (key: string) => !!count.get(key),
+    add: (key: string, by: 1 | -1) =>
+      void count.set(key, (count.get(key) ?? 0) + by),
+  }
 }
 
 type Writes = ReturnType<typeof optimisticWrites<Said>>
@@ -108,10 +155,64 @@ function sayer(
   return say
 }
 
+/** Says a série is Pausado, Larguei or neither: the cards and Continuar
+ * assistindo have it at once, and then what the site says. */
+function stater({
+  client,
+  person,
+  key,
+  mark,
+  write,
+  sending,
+  shelves,
+}: {
+  client: Pick<Client, 'showState'>
+  person: string
+  key: (id: string) => string
+  mark: (id: string, next: (mark?: Mark) => Mark) => void
+  write: ReturnType<typeof optimisticWrites<ShowState | null>>
+  sending: ReturnType<typeof onTheWay>
+  shelves?: StatedShelves
+}) {
+  const send = (film: string, state: ShowState | null) =>
+    client.showState(person, film, state).then(
+      ({ page }) => page.you?.showState ?? null,
+      (error: unknown) => {
+        // With no connection there is nothing wrong to report.
+        if (isOnline()) actionFailed('show_state', error, [person])
+        throw error
+      },
+    )
+  async function put(
+    film: Stated,
+    state: ShowState | null,
+    now: ShowState | null,
+  ): Promise<Told> {
+    const at = key(film.id)
+    mark(film.id, (kept) => ({
+      stateOver: [...(kept?.stateOver ?? []), film.state ?? null],
+    }))
+    shelves?.say(person, film.id, state)
+    sending.add(at, 1)
+    const { saved, passed, sure } = await write(at, now, state, () =>
+      send(film.id, state),
+    )
+    sending.add(at, -1)
+    if (passed) return { notice: '' }
+    shelves?.say(person, film.id, sure)
+    if (!saved)
+      return { notice: NOT_SAVED, retry: () => put(film, state, sure) }
+    shelves?.saved(person, sure)
+    return { notice: showStateNotice(sure) }
+  }
+  return put
+}
+
 /** None without a profile, or with one still locked by its PIN. */
 export function useCardMarks(
   client: Client,
   profile?: Profile,
+  shelves?: StatedShelves,
 ): CardMarks | undefined {
   const [all, setAll] = useState<Record<string, Mark>>({})
   const [write] = useState(() =>
@@ -122,6 +223,12 @@ export function useCardMarks(
       })),
     ),
   )
+  const [writeState] = useState(() =>
+    optimisticWrites<ShowState | null>((at, state) =>
+      setAll((marks) => ({ ...marks, [at]: { ...marks[at], state } })),
+    ),
+  )
+  const [sending] = useState(onTheWay)
   // Desfazer goes when the site lets the removal go.
   useEffect(() => {
     const held = Object.entries(all).filter(([, mark]) => mark.undoUntil)
@@ -153,7 +260,35 @@ export function useCardMarks(
       say(film, { seen: null }, before, () =>
         client.unseeTitle(person, film.id, true),
       )
+    const aside = (film: Stated) => {
+      const said = film.state ?? null
+      const kept = all[key(film.id)]
+      return kept?.state !== undefined && kept.stateOver?.includes(said)
+        ? kept.state
+        : said
+    }
+    const put = stater({
+      client,
+      person,
+      key,
+      mark,
+      write: writeState,
+      sending,
+      shelves,
+    })
     return {
+      aside,
+      putAside: (film, state, now = aside(film)) => put(film, state, now),
+      learned: (film, state) => {
+        const at = key(film)
+        if (sending.has(at)) return
+        setAll((marks) => {
+          const kept = marks[at]
+          return kept?.state === undefined || kept.state === state
+            ? marks
+            : { ...marks, [at]: { ...kept, state } }
+        })
+      },
       film: (film) => {
         const kept = all[key(film.id)]
         return kept?.seen !== undefined &&
@@ -205,5 +340,5 @@ export function useCardMarks(
           : undefined
       },
     }
-  }, [all, client, profile, write])
+  }, [all, client, profile, sending, shelves, write, writeState])
 }

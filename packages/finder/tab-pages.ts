@@ -118,6 +118,7 @@ export const withProfile = <H extends EditedHome>(
  * shows of it. `changed` hears each page of hers. */
 export function profileVisit(changed: (page: ProfilePage) => void) {
   let page: ProfilePage | undefined
+  let first: ProfilePage | undefined
   let pin = false
   return {
     /** Before the answer: one that never comes may have changed it too. */
@@ -126,9 +127,13 @@ export function profileVisit(changed: (page: ProfilePage) => void) {
     },
     answered(next: AccountPage) {
       if ('keeper' in next) return
+      first ??= next
       page = next
       changed(next)
     },
+    namesChanged: () =>
+      first?.titleNames?.main !== page?.titleNames?.main ||
+      first?.titleNames?.second !== page?.titleNames?.second,
     /** The player takes its preferences from the shelf, even when the menu
      * reads the profiles again. Search can rebuild the group from its roster. */
     shelf(back: ShelfScreen): ShelfScreen {

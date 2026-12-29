@@ -1582,6 +1582,18 @@ describe('taste', () => {
     })
   })
 
+  test('hiding spoilers can be turned off as well as on', async () => {
+    const fixture = useFixture()
+    const person = 'iara'
+    for (const hideSpoilers of [true, false]) {
+      const profile = { ...DEFAULT_AUDIO_PROFILE, hideSpoilers }
+      const saved = await fixture.ok(audioProfileSet({ person, profile }))
+      expect(saved.new).toBe(true)
+      const read = await fixture.ok(audioProfile({ person }))
+      expect(!!read.profile.hideSpoilers).toBe(hideSpoilers)
+    }
+  })
+
   test('subtitle fallbacks keep their order across older clients and reject duplicate languages', async () => {
     const fixture = useFixture()
     const person = 'iara'
@@ -2008,6 +2020,35 @@ describe('taste', () => {
       ...LOOK.standard,
       subtitleLanguage: 'es',
     })
+  })
+
+  test('an anime audio choice survives older clients and can follow the usual audio again', async () => {
+    const fixture = useFixture()
+    const save = (animeAudio?: string) =>
+      fixture.run(
+        audioProfileSet({
+          person: 'iara',
+          profile: {
+            ...DEFAULT_AUDIO_PROFILE,
+            audioLanguages: ['es', 'en'],
+            preferredAudioLanguage: 'es',
+            animeAudio,
+          },
+        }),
+      )
+    const read = async () =>
+      (await fixture.ok(audioProfile({ person: 'iara' }))).profile
+    await save('dubbed')
+    await save()
+    expect(await read()).toMatchObject({
+      preferredAudioLanguage: 'es',
+      animeAudio: 'dubbed',
+    })
+    await save('subtitled')
+    expect((await read()).animeAudio).toBe('subtitled')
+    expect((await save('bad')).exitCode).toBe(2)
+    await save('default')
+    expect((await read()).animeAudio).toBeUndefined()
   })
 
   test('a look out of its range or with no real colour is refused', async () => {

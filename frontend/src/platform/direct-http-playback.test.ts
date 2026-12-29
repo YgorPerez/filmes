@@ -8,6 +8,7 @@ import { stremioAddon } from '../../server/addons/stremio'
 import { forgetDirectLinks } from '../../server/direct-probe'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
+import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
 import {
   pairedDevice,
@@ -393,6 +394,89 @@ test('a file the debrid refused goes after a link in another language in the nex
     advance: { reason: 'file_restricted' },
   })
   expect(await device(alone)).toMatchObject({ status: 200, url: at('en.mp4') })
+})
+
+/** One play that goes on past `refused` files of the title; how it ended. */
+async function pastRefusals(
+  fixture: Fixture,
+  refused: number,
+  links: object[],
+) {
+  const letters = ['a', 'b', 'c', 'd'].slice(0, refused)
+  const { device, rd } = await casa(fixture, links, {
+    key: `fake-key-direct-title-${refused}-${links.length}`,
+    held: [
+      ...letters.map((l): [string, Listed] => [
+        l,
+        { ...dubbed, refused: true },
+      ]),
+      ['e', dubbed],
+    ],
+  })
+  const failedFiles: string[] = []
+  // Files of the same rank come in the order the addon lists them.
+  for (const _ of letters) {
+    const step = (await device({ torrents: undefined, failedFiles })) as Answer
+    expect(step).toMatchObject({ advance: { reason: 'file_restricted' } })
+    failedFiles.push(step.advance!.fileId)
+  }
+  const added = () => rd!.log.filter((p) => p === 'torrents/addMagnet').length
+  expect(added()).toBe(refused)
+  return { ended: await device({ torrents: undefined, failedFiles }), added }
+}
+
+test('after three refusals of a title, a link goes before the files Real-Debrid was not asked for (#5112)', async () => {
+  const { ended, added } = await pastRefusals(useFixture(), 3, [
+    link('one.mp4'),
+  ])
+  expect(ended).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(added()).toBe(3)
+})
+
+test.each([
+  [
+    'whose add was not answered in time',
+    'torrents/addMagnet',
+    () => {
+      throw new DOMException('late', 'TimeoutError')
+    },
+  ],
+  [
+    'whose link met an outage',
+    'unrestrict/link',
+    () => Response.json({ error_code: 25 }, { status: 503 }),
+  ],
+])(
+  'files of a title %s are no refusals of it, and the next play asks for them before a link (#4669, #5112)',
+  async (_, path, fails) => {
+    const letters = ['a', 'b', 'c', 'd']
+    const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
+      key: `fake-key-direct-late-${path.length}`,
+      held: letters.map((l): [string, Listed] => [l, dubbed]),
+    })
+    rd!.hooks.set(path, fails)
+    const ids = letters.map((l) => playbackFile({ hash: hashOf(l), index: 0 }))
+    for (const at of ids.keys()) {
+      await device({ torrents: undefined, failedFiles: ids.slice(0, at) })
+      // How the key rests after an outage is another rule.
+      forgetKeyFailures()
+    }
+    expect(rd!.log.filter((one) => one === path).length).toBeGreaterThan(2)
+    rd!.hooks.clear()
+    expect(await device({ torrents: undefined })).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/a1.mkv',
+    })
+  },
+)
+
+test('two refusals say nothing of the title, and neither do three without a link in her language', async () => {
+  const opened = { status: 200, url: 'https://cdn.example/e1.mkv' }
+  const two = await pastRefusals(useFixture(), 2, [link('one.mp4')])
+  expect(two.ended).toMatchObject(opened)
+  const other = link('en.mp4', { title: 'Film English' })
+  const three = await pastRefusals(useFixture(), 3, [other, other])
+  expect(three.ended).toMatchObject(opened)
 })
 
 test("a file Real-Debrid still has to fetch gives way to a link, and to the device's own peers without one", async () => {
@@ -1198,6 +1282,36 @@ const playlists =
       headers: { 'content-type': 'application/vnd.apple.mpegurl' },
     })
   }
+
+const pieces = (count: number, end = '#EXT-X-ENDLIST') =>
+  [
+    '#EXTM3U',
+    '#EXT-X-TARGETDURATION:6',
+    ...Array.from({ length: count }, (_, i) => `#EXTINF:6.0,\n${i}.ts`),
+    end,
+  ].join('\n')
+
+test("an addon's one-minute notice in place of the title gives way to the next link (#5130)", async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('notice.m3u8'), link('title.m3u8')],
+    {
+      probe: playlists({
+        'notice.m3u8': pieces(10),
+        'title.m3u8': pieces(400),
+      }),
+    },
+  )
+  const played = await device({})
+  expect(played).toMatchObject({ status: 200, url: at('title.m3u8') })
+})
+
+test('a short list that goes on is not a notice (#5130)', async () => {
+  const { device } = await casa(useFixture(), [link('open.m3u8')], {
+    probe: playlists({ 'open.m3u8': pieces(3, '') }),
+  })
+  expect(await device({})).toMatchObject({ status: 200, url: at('open.m3u8') })
+})
 
 test('a playlist that does not declare the original language gives way to one that does (#3662)', async () => {
   const { device, asked } = await casa(

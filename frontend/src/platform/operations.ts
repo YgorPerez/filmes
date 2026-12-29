@@ -79,7 +79,12 @@ import {
   type WatchedMarkPage,
 } from '@filmes/engine'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
-import { failurePath, filmPath, feedbackPath } from '#/content/paths'
+import {
+  failurePath,
+  filmPath,
+  feedbackPath,
+  episodeNoticePath,
+} from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
 import { signedSessionLink } from './session-link'
@@ -380,6 +385,10 @@ async function addressOf(
     return new URL(MY_PROFILE_PATH + '#pin', origin).href
   if (notification.target === 'keyRequests')
     return new URL('/operacoes#reproducao', origin).href
+  if (notification.target === 'episode') {
+    const { show, season, episode } = notification
+    return new URL(episodeNoticePath(show, season, episode), origin).href
+  }
   if (notification.target === 'film')
     return new URL(filmPath(notification.film), origin).href
   if (notification.target === 'sessionLink')
@@ -1956,6 +1965,10 @@ export const appVisitorHome = visitorHomeReader(
   () => appEngine(),
   logEngineError,
 )
+
+/** Makes it before anyone opens it, its art however long it takes: a page
+ * without its art is not kept. */
+export const warmVisitorHome = () => appVisitorHome(() => new Promise(() => {}))
 
 // The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
 // (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and

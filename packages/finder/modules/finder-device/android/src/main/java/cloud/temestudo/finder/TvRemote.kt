@@ -176,6 +176,7 @@ internal class TvRemote(
         val window = focusedWindow() ?: return
         if (window !== activity?.window?.decorView) back()
         if (activity is ViewingActivity) activity.finish()
+        FinderHost.rail?.get()?.letGo()
         tell("FinderRemoteHome", null)
     }
 

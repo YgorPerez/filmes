@@ -1,3 +1,4 @@
+import { showStateChoices } from '@filmes/finder/show-state'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
@@ -14,6 +15,7 @@ import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
   TITLE_PAGE,
+  titleActions,
   type TitlePage,
 } from '@filmes/finder/title-page'
 import { useEarlySources } from '@filmes/finder/web-player'
@@ -83,7 +85,7 @@ function CasaTitle({
           <p className="text-body-m">{you.predicted.caption}</p>
         )}
         <div className="flex flex-wrap gap-2">
-          {you?.actions.map((item) => {
+          {(you ? titleActions(you) : []).map((item) => {
             const key =
               item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind
             return (
@@ -97,6 +99,19 @@ function CasaTitle({
               </Button>
             )
           })}
+          {you?.showState !== undefined &&
+            showStateChoices(you.showState).map(({ label, on, action }) => (
+              <Button
+                key={label}
+                variant="choice"
+                icon={on ? 'check' : undefined}
+                aria-pressed={on}
+                disabled={status === 'Salvando…'}
+                onClick={() => void save(action)}
+              >
+                {label}
+              </Button>
+            ))}
         </div>
         {status && <p role="status">{status}</p>}
       </div>

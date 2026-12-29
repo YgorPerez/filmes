@@ -39,11 +39,11 @@ const FULL = [
   {
     ...FILM,
     title: 'O Farol de Areia e a Última Noite de Verão na Ilha dos Afogados',
-    originalTitle: 'The Sand Lighthouse and the Last Night of Summer',
+    secondTitle: 'The Sand Lighthouse and the Last Night of Summer',
   },
   {
     ...SHOW,
-    originalTitle: 'The Quiet Village at the End of the World',
+    secondTitle: 'The Quiet Village at the End of the World',
     predicted: { value: 9, confidence: 0.7 },
     imdbRating: 9.5,
   },
@@ -213,7 +213,7 @@ export const TVFacts = {
     ]
     for (const word of words)
       if (!line.textContent.includes(word)) throw new Error('No ' + word)
-    // A short title is whole, whatever the original one takes.
+    // A short title is whole, whatever the second one takes.
     const title = [...line.querySelectorAll('[dir="auto"]')].find(
       (piece) => piece.textContent === SHOW.title,
     )!

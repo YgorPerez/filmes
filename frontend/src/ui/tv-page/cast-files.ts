@@ -1,3 +1,4 @@
+import { RECORDING } from '@filmes/finder/cinema-recording'
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import type { TriedCopies } from '@filmes/finder/quality-proof'
 import { onlyIn, onlyInWords, type Asked } from '@filmes/finder/quality-list'
@@ -53,9 +54,10 @@ export function castSources(
       offersConversion(file, detail)
     )
   })
-  const copies = qualityCopies(file, choices, quality, tried)
+  const automatic = choices.filter((detail) => !detail.camera)
+  const copies = qualityCopies(file, automatic, quality, tried)
   const qualities = [...copies.keys()].sort((a, b) => b - a)
-  const voices = castVoices(file, choices, profile)
+  const voices = castVoices(file, automatic, profile)
   const heard = voices.find(({ selected }) => selected)?.language
   const marks = new Map(
     qualities.map((height) => {
@@ -69,6 +71,7 @@ export function castSources(
   })
   return {
     choices,
+    copies,
     voices,
     /** The language each quality is only in, when it is not hers. */
     marks,
@@ -83,9 +86,10 @@ export function castSources(
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(
-        ({ next, resolution }) =>
+        ({ next, resolution, camera }) =>
           sourceNumber(next) +
-          (resolution ? ' · ' + resolutionLabel(resolution) : ''),
+          (resolution ? ' · ' + resolutionLabel(resolution) : '') +
+          (camera ? ' · ' + RECORDING : ''),
       ),
     },
   }

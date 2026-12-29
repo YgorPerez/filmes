@@ -116,9 +116,7 @@ export function TitleHeader({
           <Title as="h1" logo={film.logo ?? page?.about.logo}>
             {film.title}
           </Title>
-          {film.originalTitle && film.originalTitle !== film.title && (
-            <Original>{film.originalTitle}</Original>
-          )}
+          {film.secondTitle && <Original>{film.secondTitle}</Original>}
           <Facts badge={null}>{headerFacts(film, page)}</Facts>
           {page?.about.brazil && (
             <Text className={small}>{page.about.brazil}</Text>

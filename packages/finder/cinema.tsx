@@ -56,6 +56,7 @@ import {
   heroRow,
   listOf,
   SEE_ALL,
+  UPCOMING,
   behindHero,
   homeFeature,
   openCheck,
@@ -77,7 +78,12 @@ import type { CardMarks } from './card-marks'
 import { CardMenu, DotsBeside, type Hold } from './card-menu'
 import { Stars } from './star-scale'
 import { AT_TMDB } from './release-list'
-import { newSeasonText, type CardRelease, type SeenMark } from './title-card'
+import {
+  airingText,
+  newSeasonText,
+  type CardRelease,
+  type SeenMark,
+} from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -479,7 +485,9 @@ function SeenSoFar({ film }: { film: Film }) {
 function CardFacts({ film, release }: { film: Film; release?: CardRelease }) {
   const { fontScale } = useWindowDimensions()
   const { prediction, imdb } = cardInfo(film)
-  const when = release ? release.date : (newSeasonText(film) ?? film.year)
+  const when = film.airing
+    ? airingText(film.airing).when
+    : (release?.date ?? newSeasonText(film) ?? film.year)
   const half = prediction !== undefined && nearestHalf(prediction) % 2 === 1
   return (
     <View
@@ -532,21 +540,29 @@ export function SeenSeal({ mark }: { mark: SeenMark }) {
   )
 }
 
-/** What stands over a title's picture: the episode she is on and her Já vi. */
+/** What stands over a title's picture: where an anime's date comes from, the
+ * episode she is on or the one that airs, and her Já vi. */
 function PictureMarks({ film, className }: { film: Film; className?: string }) {
-  if (!film.episode && film.seen == null) return null
+  const airing = film.airing && airingText(film.airing)
+  const { episodeLabel } = cardInfo(film)
+  if (!airing?.source && !episodeLabel && film.seen == null) return null
   return (
     <View
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
       className={cn('items-start gap-1', className)}
     >
-      {film.episode && (
+      {airing?.source && (
+        <Text className="rounded-xs bg-canvas px-1.5 text-caption text-fg">
+          {airing.source}
+        </Text>
+      )}
+      {episodeLabel && (
         <Text
           maxFontSizeMultiplier={1.2}
           className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
         >
-          {cardInfo(film).episodeLabel}
+          {episodeLabel}
         </Text>
       )}
       {film.seen != null && <SeenSeal mark={film.seen} />}
@@ -574,7 +590,7 @@ export function TitleCard({
    * the posters stand alone (#2942). */
   lettering?: boolean
   /** A Lançamento's opening (#1971, #4086): its date where the year goes,
-   * then where it opens and the original title. */
+   * then where it opens. */
   release?: CardRelease
   /** It opens at TMDB, and says so. */
   outside?: boolean
@@ -605,21 +621,29 @@ export function TitleCard({
       </Artwork>
       {caption && (
         <View className="gap-0.5">
-          <Text
-            numberOfLines={1}
-            className={'text-title-s text-fg ' + (dots ? 'pr-6' : '')}
-          >
-            {film.title}
-          </Text>
+          <View className={'flex-row items-baseline ' + (dots ? 'pr-6' : '')}>
+            <Text
+              numberOfLines={1}
+              className={cn(
+                'text-title-s text-fg',
+                film.secondTitle ? 'shrink' : 'flex-1',
+              )}
+            >
+              {film.title}
+            </Text>
+            {!!film.secondTitle && (
+              <Text
+                numberOfLines={1}
+                className="max-w-[48%] shrink text-caption text-fg-2"
+              >
+                {' · ' + film.secondTitle}
+              </Text>
+            )}
+          </View>
           <CardFacts film={film} release={release} />
           {!!release && (
             <Text numberOfLines={1} className="text-caption text-fg-2">
               {release.place}
-            </Text>
-          )}
-          {!!release?.originalTitle && (
-            <Text numberOfLines={1} className="text-caption text-fg-2">
-              {release.originalTitle}
             </Text>
           )}
           {outside && (
@@ -1292,6 +1316,15 @@ function ShelfTrack({
             resume={go(resume)}
             remove={
               remove && row.key === 'continuar' ? () => remove(item) : undefined
+            }
+            asideRow={
+              row.key === 'continuar' || row.key === UPCOMING
+                ? {
+                    back: { requestTVFocus: () => place.land() },
+                    // Its card is back: the remote goes to it.
+                    undone: here,
+                  }
+                : undefined
             }
           >
             {(hold) => (

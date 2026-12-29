@@ -1,3 +1,4 @@
+import { refreshAniSkip } from '../../server/aniskip'
 import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { dirname, join } from 'node:path'
 import {
@@ -14,11 +15,17 @@ import {
   warmTastes,
   type AdminJobs,
   type Engine,
+  syncServices,
+  updateAnimeMap,
+  updateAnimeFacts,
+  joinImported,
   type Outcome,
   type Vars,
   normalizeEmail,
 } from '@filmes/engine'
-import { logEngineError } from './engine-log'
+import { aniListServices } from './anilist'
+import { logEngineError, valueOrCode } from './engine-log'
+import { malServices } from './mal'
 import { peopleDirectory } from './people-directory'
 import {
   borrowedProfile,
@@ -27,6 +34,9 @@ import {
   serverEnv,
   timedEngine,
 } from './server-env'
+import { serviceWakes } from './service-wakes'
+import { kitsuServices } from './kitsu'
+import { simklServices } from './simkl'
 import { traktConnection } from './trakt'
 
 export { logEngineError, normalizeEmail }
@@ -51,11 +61,36 @@ export function engineVars(env: NodeJS.ProcessEnv): Vars {
 
 let engine: Engine | undefined
 
+/** Syncs the connected services of a Pessoa (#4232), as nobody's request: its
+ * writes are not hers to be limited (#527), and an episode the TV ends in her
+ * profile goes too. Never rejects: what fails stays in the sync record of each
+ * service and in the log. */
+export async function syncServicesOf(
+  input: Parameters<typeof syncServices>[0],
+): Promise<{ readonly busy: boolean }> {
+  return (
+    valueOrCode(
+      'services sync',
+      await processEngine().run(syncServices(input)),
+    ) ?? { busy: false }
+  )
+}
+
+/** The same a little later, for whoever changed something of hers. */
+export const syncServicesSoon = serviceWakes(syncServicesOf)
+
 /** The process's one engine. A broken environment (no `FILMES_CONFIG`) is
  * not a crash: every run answers with that error. */
 const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
+    services: [
+      simklServices,
+      aniListServices,
+      kitsuServices,
+      malServices,
+    ].flatMap((of) => of(process.env, () => peopleDirectory(appEngine()))),
+    wake: syncServicesSoon,
     // A Pessoa's stored Notas previstas (#1703) are computed in the admin
     // worker, and the page that asked goes on with what it has.
     predictions: (person) => {
@@ -214,11 +249,14 @@ async function warmStep<A>(
  * (#1557) and her taste neighbours (#3168), once after the start-up reload,
  * so the first Dono to open Explorar, a title or O que assistir? after a
  * restart does not wait; then the homes of the Pessoas most active (#2795),
- * in the worker thread. Never rejects: a failure goes to the log, and the
- * page computes as before. */
+ * in the worker thread. Last, the visitor's Hoje, which is kept 10 minutes: it
+ * is the first page the weekly publish opens after the swap, and made then,
+ * beside the homes left, it took over 8 s and undid the publish (#5181).
+ * Never rejects: a failure goes to the log, and the page computes as before. */
 export async function warmOnStart(
   engine: Engine,
   log: (line: string) => void,
+  visitorHome: () => Promise<unknown>,
 ): Promise<void> {
   await warmStep(
     () => engine.run(warmGallery),
@@ -240,6 +278,16 @@ export async function warmOnStart(
     (homes) => `${homes} homes`,
     log,
   )
+  const started = performance.now()
+  try {
+    await visitorHome()
+    const ms = Math.round(performance.now() - started)
+    log(`engine: warmed the visitor's home in ${ms}ms`)
+  } catch (error) {
+    log(
+      `engine: warm: the visitor's home: ${error instanceof Error ? error.name : 'unknown'}`,
+    )
+  }
 }
 
 const DAY_MS = 86_400_000
@@ -261,33 +309,94 @@ async function readShowsDaily(log: (line: string) => void) {
   setTimeout(() => void readShowsDaily(log), DAY_MS).unref()
 }
 
-/** What is made ahead while the app already serves: the homes left (#3168),
- * then each day's, before anyone is up. It never ends. */
-async function warmWhileServing(log: (line: string) => void) {
-  // Beside the homes: it waits for TMDB, not for the processor.
-  void readShowsDaily(log)
+const HOUR_MS = 3_600_000
+
+async function updateSkipsWeekly() {
+  const ok = await refreshAniSkip()
+  setTimeout(() => void updateSkipsWeekly(), ok ? 7 * DAY_MS : HOUR_MS).unref()
+}
+
+/** The anime id map (#4184), now and each day; sooner after a day whose
+ * files did not come, which leaves the last map and the reason in the log. */
+async function updateAnimeDaily(log: (line: string) => void) {
+  const outcome = await appEngine().run(updateAnimeMap)
+  const failed = outcome.exitCode !== 0
+  if (failed) {
+    const { code, message } = outcome.output.error
+    // Only the map download formats its own message from safe categories.
+    const detail = code === 'source_unavailable' ? `: ${message}` : ''
+    log(`engine: anime map: ${code}${detail}`)
+  } else if (outcome.output.updated)
+    log(`engine: anime map: ${outcome.output.entries} entries`)
   await warmStep(
-    () => appEngine().run(warmOtherHomes),
+    () => appEngine().run(updateAnimeFacts),
+    ({ titles, sourceWorks, demographics, studios, voices, failure }) =>
+      `anime facts for ${titles} titles (works ${sourceWorks}, demographics ${demographics}, studios ${studios}, voices ${voices})` +
+      (failure ? `, source failure: ${failure}` : ''),
+    log,
+  )
+  setTimeout(
+    () => void updateAnimeDaily(log),
+    failed ? HOUR_MS : DAY_MS,
+  ).unref()
+}
+
+/** What the imports name and the Catálogo lacks (#4185), now and each day:
+ * the imports of before, and what one left for later. */
+async function joinImportedDaily(engine: Engine, log: (line: string) => void) {
+  await warmStep(
+    () => engine.run(joinImported),
+    (titles) => `${titles} imported titles into the Catálogo`,
+    log,
+  )
+  setTimeout(() => void joinImportedDaily(engine, log), DAY_MS).unref()
+}
+
+/** What is made ahead while the app already serves: the homes left (#3168),
+ * then what the app reads each day, then each day's homes, before anyone is
+ * up. The homes go alone: the daily reads share the VPS's one vCPU, and
+ * beside them a home someone opened took 20 to 36 s (#5151). The imported
+ * titles join after them too: beside them, 109 took over 2 minutes, and the
+ * pages with them (#5179). It never ends. */
+export async function warmWhileServing(
+  engine: Engine,
+  log: (line: string) => void,
+) {
+  await warmStep(
+    () => engine.run(warmOtherHomes),
     (homes) => `${homes} other homes`,
     log,
   )
-  await appEngine().run(
+  void joinImportedDaily(engine, log).then(() => readDaily(log))
+  await engine.run(
     warmHomesDaily((homes) => log(`engine: warmed ${homes} homes of the day`)),
   )
+}
+
+/** The first of each daily read, one after another; each sets its own next. */
+async function readDaily(log: (line: string) => void) {
+  await readShowsDaily(log)
+  await updateAnimeDaily(log)
 }
 
 let warm: Promise<void> | undefined
 let warmed = false
 
 /** The warm-up of the process's engine, started on the first call, once
- * `engineReady` is done. */
-export const warmEngine = (): Promise<void> => {
+ * `engineReady` is done; the server gives the visitor's home, whose module the
+ * browser's build may not reach from here. */
+export const warmEngine = (
+  visitorHome: () => Promise<unknown>,
+): Promise<void> => {
   const log = (line: string) => console.log(line)
   return (warm ??= engineReady()
-    .then(() => warmOnStart(appEngine(), log))
+    .then(() => warmOnStart(appEngine(), log, visitorHome))
     .then(() => {
       warmed = true
-      void warmWhileServing(log)
+      // Not after the homes: a short file, kept nowhere, and the player has
+      // no skips without it.
+      void updateSkipsWeekly()
+      void warmWhileServing(appEngine(), log)
     }))
 }
 

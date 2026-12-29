@@ -1,8 +1,11 @@
+import { titleLine } from '@filmes/finder/title-card'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import { pacedSave } from './paced-save'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
+import type { Searching } from './player-loading-screen'
+import { onDemand, useArrived } from './ds/on-demand'
 import type { BrowserLink } from './browser-link'
 import { comingTo, takesEpisode } from './from-tv'
 import { SendToTv } from './send-to-tv'
@@ -197,11 +200,27 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
   )
 }
 
-// The skin (#1939) and its engines load only when a source arrives to play.
-const FinderPlayer = lazy(() => import('./finder-player'))
-const Searching = lazy(async () => ({
-  default: (await import('./player-loading-screen')).Searching,
-}))
+// The skin (#1939) and its engines load only when a play is on its way.
+const wholePlayer = onDemand<FinderPlayerProps>(
+  async () => (await import('./finder-player')).default,
+)
+const searching = onDemand<ComponentProps<typeof Searching>>(
+  async () => (await import('./player-loading-screen')).Searching,
+)
+
+/** The loading screen's place, empty until its chunk arrives. */
+function LoadingPlace(props: ComponentProps<typeof Searching>) {
+  const arrived = useArrived(searching)
+  const empty = <div className="aspect-video w-full rounded-md bg-sunken" />
+  return arrived ? searching.draw(arrived === 'now', props, empty) : empty
+}
+
+/** The player, or its loading screen until its chunk arrives. */
+function PlayerPlace(props: FinderPlayerProps) {
+  const arrived = useArrived(wholePlayer)
+  const loading = <LoadingPlace {...props} />
+  return arrived ? wholePlayer.draw(arrived === 'now', props, loading) : loading
+}
 
 /** The player from the tap on (#3237): its loading screen while its chunk
  * arrives, then the player, which goes on with the same game and panel. */
@@ -235,21 +254,7 @@ function OpenedPlayer({
       plays={(opening) => (opening ? resumes() : video()?.paused === false)}
       covered={over || wait.panel !== undefined}
     >
-      {failed ?? (
-        <Suspense
-          fallback={
-            <Suspense
-              fallback={
-                <div className="aspect-video w-full rounded-md bg-sunken" />
-              }
-            >
-              <Searching {...props} wait={wait} />
-            </Suspense>
-          }
-        >
-          <FinderPlayer key={props.film} {...props} wait={wait} />
-        </Suspense>
-      )}
+      {failed ?? <PlayerPlace key={props.film} {...props} wait={wait} />}
     </WholePlayer>
   )
 }
@@ -320,7 +325,7 @@ export function AfterFilm(props: FilmPlayerProps) {
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
     <section className="grid gap-2">
-      <p>{details?.title}</p>
+      <p>{details && titleLine(details)}</p>
       {responseSession ? (
         <a
           className={buttonClass({ variant: 'secondary' })}
@@ -414,6 +419,7 @@ const Extras = ({
 type Still = (play?: () => void) => ReactNode
 
 export type FilmPlayerSlots = {
+  discuss?: () => void
   /** Where her own media and the download go (`Extras`). */
   extras?: HTMLElement | null
   /** How that place draws them. */
@@ -651,6 +657,7 @@ export function FilmPlayer({
   extrasLook: look = still ? 'sheet' : 'menu',
   outcome,
   onSupplied,
+  discuss,
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
@@ -697,7 +704,7 @@ export function FilmPlayer({
           advance={props.advance}
           ended={player.ended}
           markers={markers}
-          overlay={nextOffer(player, profile.autoplay, props)}
+          overlay={nextOffer(player, profile.autoplay, props, discuss)}
           onRefused={refused.hear}
           refused={refused.over}
           failed={
@@ -1040,25 +1047,64 @@ function EpisodeGap({
   )
 }
 
-/** What comes after the episode, when there is one to go to. */
+type Discussion = { episode: string; discuss: () => void }
+
+/** Alone, with no next episode over the picture, it leaves a small picture to
+ * the controls: the page has Comentários right under it. */
+function Discuss({
+  discussion,
+  cancel,
+}: {
+  discussion: Discussion
+  cancel?: () => void
+}) {
+  return (
+    <Button
+      className="mb-2 @max-lg:only:hidden"
+      variant="secondary"
+      icon="comment"
+      onClick={() => {
+        cancel?.()
+        discussion.discuss()
+      }}
+    >
+      Comentar {discussion.episode}
+    </Button>
+  )
+}
+
+/** What comes after the episode, when there is one to go to. Comments are
+ * there even on the final episode. */
 function nextOffer(
   { source, ended, aired }: ReturnType<typeof usePlayer>,
   autoplay: boolean,
   props: FilmPlayerProps,
+  discuss?: Discussion['discuss'],
 ) {
-  if (!source || !props.advance) return null
-  const { nextEpisode, stillToAir } = source
+  const episode = props.episode?.code
+  const discussion = discuss && episode ? { episode, discuss } : undefined
+  const { nextEpisode, stillToAir } = (props.advance && source) || {}
   if (nextEpisode)
-    return <NextEpisode next={nextEpisode} autoplay={autoplay} player={props} />
-  return (
-    stillToAir && (
-      <WithheldEpisode
-        key={stillToAir + (ended ? ' ended' : ' credits')}
-        episode={stillToAir}
-        aired={aired}
+    return (
+      <NextEpisode
+        discussion={discussion}
+        next={nextEpisode}
+        autoplay={autoplay}
         player={props}
       />
     )
+  return (
+    <>
+      {discussion && <Discuss discussion={discussion} />}
+      {stillToAir && (
+        <WithheldEpisode
+          key={stillToAir + (ended ? ' ended' : ' credits')}
+          episode={stillToAir}
+          aired={aired}
+          player={props}
+        />
+      )}
+    </>
   )
 }
 
@@ -1078,10 +1124,12 @@ function WithheldEpisode({
 }
 
 function NextEpisode({
+  discussion,
   next,
   autoplay,
   player,
 }: {
+  discussion?: Discussion
   next: Next
   autoplay: boolean
   player: FilmPlayerProps
@@ -1092,16 +1140,25 @@ function NextEpisode({
     player,
   )
   const [closed, setClosed] = useState(false)
-  if (next.missing)
-    return <EpisodeGap missing={next.missing} next={next} start={start} />
-  return closed ? null : (
-    <NextEpisodeCard
-      code={next.code}
-      title={next.title}
-      seconds={seconds}
-      onPlay={start}
-      onCancel={cancel}
-      onClose={() => setClosed(true)}
-    />
+  return (
+    <>
+      {discussion && <Discuss discussion={discussion} cancel={cancel} />}
+      {next.missing ? (
+        <EpisodeGap missing={next.missing} next={next} start={start} />
+      ) : (
+        !closed && (
+          <div className="relative">
+            <NextEpisodeCard
+              code={next.code}
+              title={next.title}
+              seconds={seconds}
+              onPlay={start}
+              onCancel={cancel}
+              onClose={() => setClosed(true)}
+            />
+          </div>
+        )
+      )}
+    </>
   )
 }

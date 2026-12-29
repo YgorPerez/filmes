@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 // The site's connection to Finder's receiver on a Chromecast (#4029), in the
 // frames of the live connection, so that Ver na TV and the remote take it as
 // one more TV. What the server does for those is done here: it numbers the
@@ -8,6 +9,7 @@ import type {
   TvScreen,
   TvTitle,
 } from '@filmes/finder/live'
+import type { StartFailure } from '@filmes/finder/playback-start'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { CAST_CHANNEL } from '#/content/cast'
 import {
@@ -23,8 +25,13 @@ import {
   codeOf,
   connectCast,
   refusalOf,
+  hasDevice,
 } from './cast-sender'
+import { castStarts, type CastStartsHere, type StartStamp } from './cast-start'
 import { handing } from './handing'
+
+/** What the receiver says of a title it got (#4328). One from before does not. */
+type Got = { type: 'start' } & StartStamp
 
 const VOLUME_STEPS = 20
 const sender = '/api/tv/transmissao'
@@ -91,6 +98,7 @@ class CastWire {
   readonly #context: CastContext
   readonly #household: string
   readonly #ears: Ears
+  readonly #starts: CastStartsHere
   #session: CastSession | undefined
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
@@ -101,7 +109,13 @@ class CastWire {
   #choosing: (() => TvTitle) | undefined
   #early: Early | undefined
 
-  constructor(context: CastContext, { household }: Viewer, ears: Ears) {
+  constructor(
+    context: CastContext,
+    { household }: Viewer,
+    ears: Ears,
+    starts: CastStartsHere,
+  ) {
+    this.#starts = starts
     this.#context = context
     this.#household = household
     this.#ears = ears
@@ -127,7 +141,10 @@ class CastWire {
   }
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
-    const frame = JSON.parse(message) as TvFrame
+    const frame = JSON.parse(message) as TvFrame | Got
+    if (frame.type === 'start') return this.#starts.got(frame)
+    this.#starts.greeted()
+    this.#follows(frame)
     if (frame.type === 'screen') {
       this.#screen = frame
       this.#shows()
@@ -141,6 +158,16 @@ class CastWire {
       const { type: _, controller: __, ...replaced } = frame
       receive({ type: 'tvs', tvs: [tvOf(this.#session)], replaced })
     }
+  }
+
+  /** What of a start a receiver from before `start` says too. */
+  #follows(frame: TvFrame) {
+    if (frame.type === 'state') this.#starts.shown()
+    else if (frame.type === 'replaced') this.#starts.replaced()
+    else if (frame.type !== 'title') return
+    else if (frame.answer === 'opening') this.#starts.taken()
+    else if (frame.answer === 'busy') this.#starts.asked()
+    else if (frame.answer === 'declined') this.#starts.failed('refused')
   }
 
   #leave() {
@@ -159,9 +186,10 @@ class CastWire {
     this.#ears.receive({ type: 'tvs', tvs: session ? [tvOf(session)] : [] })
   }
   readonly #changed = ({ sessionState }: { sessionState?: string }) => {
-    // She chose a device. Google does not promise to say so: without it, the
-    // title asks for its code.
+    // The TV she chose has answered. Google does not promise to say so: without
+    // it, the title asks for its code.
     if (sessionState === 'SESSION_STARTING' && this.#choosing) {
+      this.#starts.chosen()
       this.#early = askEarly(this.#household, this.#choosing())
       this.#choosing = undefined
     }
@@ -175,6 +203,7 @@ class CastWire {
     this.#dropEarly()
     if (this.#code !== undefined) void endGrant(this.#code)
     this.#code = undefined
+    this.#starts.ended()
     this.#ears.receive({ type: 'closed' })
     this.#ears.ended()
   }
@@ -191,6 +220,8 @@ class CastWire {
 
   /** The receiver takes the title with a code of its own, for this one alone. */
   async #play(sent: Sent) {
+    const yes = sent.type === 'replace' || sent.replace === true
+    const stamp = this.#starts.title(yes)
     const title = { ...sent }
     delete title.nonce
     const to = this.#session
@@ -208,9 +239,10 @@ class CastWire {
       ...title,
       type: 'title',
       // Without her yes, the receiver answers that it is busy (#4921).
-      replace: sent.type === 'replace' || sent.replace === true,
+      replace: yes,
       code,
       named: this.#ears.named(),
+      start: stamp(),
     })
   }
   /** The code asked for early, when it is for this title. One for another
@@ -236,8 +268,9 @@ class CastWire {
     if (this.#session !== to) return undefined
     castFailed('code', refusalOf(answer))
     // Of one she replaced meanwhile, nobody waits for an answer.
-    if (turn === this.#titles)
-      this.#ears.receive({ type: 'title', answer: 'declined' })
+    if (turn !== this.#titles) return undefined
+    this.#starts.failed(answer && answer.status < 500 ? 'refused' : 'network')
+    this.#ears.receive({ type: 'title', answer: 'declined' })
     return undefined
   }
   #control(id: unknown) {
@@ -249,6 +282,7 @@ class CastWire {
       name: tv.name,
       accepts: ['place', 'replace', 'lists'],
     } satisfies PhoneReply)
+    this.#starts.greets()
     this.#say({ type: 'hello' })
   }
 
@@ -283,6 +317,7 @@ class CastWire {
       case 'control':
         return this.#control(sent.id)
       case 'release':
+        this.#starts.left()
         // The receiver saves the place, and closes.
         return this.#context.getCurrentSession()?.endSession(true)
       case 'title':
@@ -323,15 +358,17 @@ export function castLink(
   named: () => CastName | undefined,
 ) {
   const over = new Set<() => void>()
+  const starts = castStarts()
   let wire: CastWire
   const link = browserLink(viewer, (receive) => {
-    const made = new CastWire(context, viewer, {
+    const heard = {
       named,
       receive,
       ended: () => {
         for (const hear of over) hear()
       },
-    })
+    }
+    const made = new CastWire(context, viewer, heard, starts)
     wire = made
     return {
       open: () => made.open(),
@@ -350,13 +387,25 @@ export function castLink(
     connection,
     /** `title`: what goes there, as it is once she chose a device. */
     connect: async (title?: () => TvTitle) => {
+      starts.tapped(context.getCurrentSession() !== null)
       wire.choosing(title)
       const there = await connectCast(context)
-      if (there.is === 'connected') wire.connected()
-      else wire.gaveUp()
+      if (there.is === 'connected') {
+        starts.connected()
+        wire.connected()
+        return there
+      }
+      if (there.is === 'cancelled') starts.cancelled()
+      else starts.notConnected(hasDevice(context))
+      wire.gaveUp()
       return there
     },
-    gaveUp: () => wire.gaveUp(),
+    gaveUp() {
+      starts.closed()
+      wire.gaveUp()
+    },
+    asked: () => starts.asked(),
+    failed: (why: StartFailure) => starts.failed(why),
   }
 }
 
@@ -371,6 +420,6 @@ export const casting = (
     around,
     castLink(viewer, context, () => {
       const { details, episode } = around.now()
-      return details && { title: details.title, code: episode?.code }
+      return details && { title: titleLine(details), code: episode?.code }
     }),
   )

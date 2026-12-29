@@ -406,6 +406,7 @@ const CLIPS = new Set([
   '/fixture-wide-720.webm',
   '/long.webm',
   '/720.mkv',
+  '/styled.mkv',
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',

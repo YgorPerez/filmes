@@ -145,7 +145,7 @@ O #4698 testou estas pistas. O resultado está na seção seguinte.
 - **Nome na ficha.** A ficha abre com o nome que o cartão já sabe, no lugar da barra do esqueleto. Isso muda a tela enquanto o título carrega.
 - **Deslize da ficha.** Com o código adiantado, a página do título chegava no meio do deslize e travava um quadro. O `useDeferredValue` em `film-sheet.tsx` deixa o React desenhá-la em partes. Em 8 aberturas de cada versão no celular, o pior 1% caiu de 122 para 28 ms.
 - **Limpar pelo ×.** A caixa e a lista inteira mudavam na mesma atualização. Agora a caixa esvazia primeiro, e a lista vem depois que ela aparece.
-- **Primeiro toque no celular (sem conserto).** O toque cai enquanto o React hidrata a página, e o React termina a hidratação antes de responder.
+- **Primeiro toque no celular (sem conserto).** O toque chega durante a hidratação da página. O React executa parte desse trabalho de forma síncrona antes de responder.
 - **Fechar no celular (sem conserto).** Voltar no histórico custa cerca de 1 ms. O redesenho leva perto de 28 ms, 12 deles no `focus()`, que força o layout. O resto é o toque abaixado e o atraso do toque emulado.
 
 A pausa de 300 ms da digitação não mudou, por decisão do Dono.
@@ -246,3 +246,125 @@ node scripts/search-report.ts /tmp/search-results.jsonl
 - `E2E_SEARCH_TRACE=1` grava o trace, para o trabalho dos quadros. Os tempos vêm só das aberturas sem ele.
 - Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_SEARCH_BUILD`.
 - O arquivo só tem dados da fixture. Não o commite.
+
+## Investigação do [#4913](https://github.com/YgorPerez/filmes/issues/4913) · 28/12/2026
+
+**A página do título disputa a rede com os pôsteres.** A busca por “farol” encontra um título. Mesmo depois de limpar a caixa, os arquivos pedidos por esse resultado continuam vindo durante a busca por “casa”. Adiar o pedido ajudou os pôsteres, mas custou mais de um segundo na primeira ficha completa.
+
+Medi no build de produção de `fdc4cd036`, com o mesmo roteiro, rede e CPU acima, Chrome headless e só a fixture. Cada letra de uma sequência abaixo é uma abertura em contexto novo. Alternei a constante `FOUND_REST` do módulo servido, mantendo o resto do build, inclusive a compressão. A máquina estava compartilhada e mais lenta que no #4698. Não registrei a carga por rodada. Só comparo alternativas intercaladas aqui, sem atribuir a diferença para o #4698 a uma mudança no site.
+
+### Pôsteres depois do Enter · parcial
+
+A é a espera atual de 500 ms e B, 950 ms. Em ABBA ABBA, as medianas do Enter aos títulos foram 379 e 407 ms, e até os pôsteres, **950 e 858 ms**. Nenhuma troca de imagem entre títulos. A referência de 727 ms segue aberta.
+
+Antes do primeiro toque num cartão, consultei `performance.getEntriesByType('resource')` e comparei o intervalo de cada arquivo do título com o do primeiro pedido ao último pôster de “casa”. Em A, um dos arquivos da página ainda baixava em três das quatro aberturas. Os pôsteres levaram 573, 564 e 562 ms nessas três e 462 ms na outra. Em B, sem esse download simultâneo, levaram 467, 471, 468 e 456 ms.
+
+Repeti ABBA esperando o primeiro `dialog [data-sheet-body] article` antes de fechar. Um `MutationObserver` marcou quando o artigo entrou no DOM, a partir do toque no cartão. É uma aproximação da ficha completa, sem medir pintura. O teste habitual pode fechar a ficha assim que o nome aparece no esqueleto.
+
+| Espera | Pôsteres de “casa” desde Enter (ms) | Artigo desde o toque (ms) |
+| ------ | ----------------------------------- | ------------------------- |
+| 500 ms | 969 e 934                           | 1.133 e 1.245             |
+| 950 ms | 863 e 840                           | 2.233 e 2.391             |
+
+Testei ainda 250 ms em AEEA. Em E o arquivo começou 23 e 13 ms antes do fim do download de “farol”. Depois de Enter os pôsteres vieram em 4.479 e 1.578 ms, contra 992 e 956 ms em A. Só a espera pela resposta da busca em E levou 3.048 e 857 ms, contra 200 e 207 em A. A rodada não separa o efeito de antecipar o pedido da lentidão do servidor local. Não há ganho demonstrado para manter.
+
+### Comandos e quadros
+
+Em CDDC, C é o site atual e D acrescenta `contain: layout style` à grade e `touch-action: manipulation` ao formulário, aos links da grade e aos botões da ficha. A hipótese era reduzir o trabalho de layout ao mudar o foco e a espera do toque. Duas aberturas de cada por entrada, quatro fechamentos por versão. A amostra é exploratória. Nenhum dos cinco comandos ficou em 100 ms. A alternativa piorou o pior caso do × e o trabalho da busca, por isso saiu.
+
+| Toque no celular       | C p50 / máximo (ms) | D p50 / máximo (ms) | Estado no site                |
+| ---------------------- | ------------------- | ------------------- | ----------------------------- |
+| Foco na caixa          | 434 / 759           | 267 / 564           | Aberta                        |
+| Limpar                 | 137 / 367           | 123 / 548           | Parcial no #4698, aberta aqui |
+| Abrir a primeira ficha | 430 / 755           | 335 / 427           | Parcial desde o #4698         |
+| Abrir a segunda        | 269 / 369           | 254 / 268           | Parcial desde o #4698         |
+| Fechar                 | 311 / 1.067         | 210 / 361           | Aberta                        |
+
+Repeti CDDC com trace à parte. Média / pior 1% em ms, metas de 6,06 / 16,67 ms. Estado da média e do pior 1% em C, nessa amostra. Na animação, o pior 1% é um quadro por célula.
+
+| Entrada | Trecho   | C          | D            | Média / pior 1%   |
+| ------- | -------- | ---------- | ------------ | ----------------- |
+| Mouse   | Busca    | 2,55 / 26  | 2,68 / 30    | Cumprida / aberta |
+| Teclado | Busca    | 2,38 / 31  | 2,26 / 30    | Cumprida / aberta |
+| Toque   | Busca    | 21 / 479   | 40 / 562     | Aberta / aberta   |
+| Mouse   | Animação | 2,61 / 25  | 2,20 / 14,94 | Cumprida / aberta |
+| Teclado | Animação | 3,70 / 36  | 3,15 / 30    | Cumprida / aberta |
+| Toque   | Animação | 11,99 / 69 | 11,69 / 40   | Aberta / aberta   |
+
+**Aparelho físico continua aberto.** O perfil móvel do Chrome não mede teclado virtual, GPU ou cadência na tela do aparelho. Nenhuma execução usou Android ou dados reais.
+
+### Prioridade das imagens e devolução do foco · #4913
+
+Repeti o roteiro com o build da investigação acima, Chrome 159.0.8154.113 headless, perfil móvel emulado e um contexto novo por abertura. Um proxy na própria máquina serviu a fixture e os JPEGs da mesma origem, com gzip para texto. Esperei o artigo da ficha antes de fechar. Compare só dentro de cada série, pois a origem das imagens mudou e a máquina era compartilhada. Uso o posto mais próximo, inclusive para a mediana.
+
+- **Prioridade dos pôsteres, ACCA ACCA.** A é o site atual. Em C, o navegador recebeu `fetchpriority=high` para os seis pôsteres de “casa”, sem mudar a espera de 500 ms. Conferi a prioridade no DOM. Do Enter às imagens, em ms, A teve 930, 951, 964 e 934 e C teve 937, 854, 794 e 953. A mediana caiu de 934 para 854, mas C ganhou só dois dos quatro pares adjacentes. Do toque ao artigo da primeira ficha, a mediana subiu de 733 para 781 ms. Nenhuma imagem trocada. Não mantive a mudança.
+- **Devolver o foco depois de desenhar, ADDA.** Em D, só para o link do resultado, agendei o `focus({ preventScroll: true })` para depois do próximo quadro, se o foco ainda estivesse no corpo da página. Confirmei duas devoluções adiadas por abertura e o foco na grade ao final. Nos quatro fechamentos por versão, a mediana foi de 142 para 134 ms, o pior de 155 para 200 ms e a mediana do clique à resposta de 47 para 53 ms. Nenhum fechamento em até 100 ms. Descartei a alternativa.
+
+### Redmi Note 11 Pro · #4913 · 28/12/2026
+
+**As cinco metas de 100 ms seguem abertas no aparelho.** No foco, o intervalo entre levantar o dedo e o navegador entregar o clique foi de 225 ms na mediana. Já na primeira ficha, mesmo contando só a partir do clique, foram 141 ms até aparecer o nome.
+
+O keeper executou o pedido devq 48 no Chrome 159.0.8154.112. O 38 expirou no carregamento, sem amostra. Na primeira série do 48 a tela começou a apagar e um fechamento teve sequência de eventos inválida. Repetiu a série inteira com a tela acordada. Uso as 14 aberturas dessa repetição, com os 84 toques válidos. Na série inicial, as medianas da versão atual, na ordem da tabela, foram 365, 149, 250, 201 e 166 ms.
+
+Usei o roteiro acima, com toques enviados pelo protocolo do Chrome no aparelho, sem reduzir a CPU. O pedido de soltar sai 50 ms depois de o Chrome confirmar o início do toque. O intervalo efetivo inclui a comunicação com a máquina. A digitação usou inserção de texto. Não medi o tempo de um dedo humano, a digitação no teclado virtual nem a apresentação física dos quadros.
+
+O servidor local reproduziu as respostas gravadas do build da lane 19, só com a fixture, gzip e imagens sintéticas da mesma origem. Sem cache HTTP nem service worker, uma aba nova por abertura. Carreguei Explorar e toquei na caixa na rede local. A partir daí apliquei 150 ms e 1,6 Mbps. A reprodução tira o processamento do motor da conta. Pedidos sem gravação receberam 404, inclusive de manifesto, API e funções do servidor. Não identifiquei cada função ausente. A caixa, os seis resultados, suas imagens, os dois nomes nas fichas e o retorno à lista passaram na conferência. O artigo entrou no DOM antes de cada fechamento, sem garantia de que cada seção carregou. Esses tempos não são diretamente comparáveis aos 727 ms do perfil emulado.
+
+Na versão atual (A), do início do toque à resposta, em ms. As três últimas colunas de tempo são medianas independentes. Medi o toque entre os carimbos de `pointerdown` e `pointerup`, a espera até o início do ouvinte de `click` em captura e o restante até o quadro de resposta da sonda. O último trecho inclui tratamento do evento e desenho. Fechar mede o primeiro recuo visível de pelo menos 2 px e exige a volta à mesma lista.
+
+| Comando        | Até 100 ms | p50 / p95 / máximo | Toque | Até o clique | Após o clique | Meta   |
+| -------------- | ---------- | ------------------ | ----- | ------------ | ------------- | ------ |
+| Foco           | 0 de 6     | 366 / 372 / 372    | 95    | 225          | 45            | Aberta |
+| Limpar         | 0 de 6     | 143 / 249 / 249    | 77    | 25           | 34            | Aberta |
+| Primeira ficha | 0 de 6     | 250 / 276 / 276    | 88    | 20           | 141           | Aberta |
+| Outra ficha    | 0 de 6     | 210 / 259 / 259    | 83    | 24           | 99            | Aberta |
+| Fechar         | 0 de 12    | 175 / 201 / 201    | 87    | 19           | 62            | Aberta |
+
+#### Comparações no aparelho
+
+A ordem foi **ABBACCA ABBACCA**. Em cada bloco a quarta abertura é controle dos dois ensaios. Comparei B com os extremos de ABBA e C com os de ACCA. São quatro aberturas por coluna, oito fechamentos. B aplicou `content-visibility: auto` aos itens da grade e estimou em 245 px a altura ainda desconhecida, para poupar layout fora da tela. Isso não reduz o número de componentes que o React hidrata. C elevou a prioridade das imagens como no ensaio emulado. Conferi o estilo e a prioridade no navegador. Medianas em ms.
+
+| Comando                           | A de ABBA | B     | A de ACCA | C     |
+| --------------------------------- | --------- | ----- | --------- | ----- |
+| Foco                              | 361       | 361   | 366       | 370   |
+| Limpar                            | 140       | 156   | 143       | 134   |
+| Primeira ficha                    | 241       | 252   | 257       | 238   |
+| Outra ficha                       | 210       | 201   | 210       | 201   |
+| Fechar                            | 170       | 173   | 177       | 167   |
+| Enter aos títulos                 | 464       | 364   | 462       | 953   |
+| Enter aos pôsteres                | 1.457     | 1.191 | 1.457     | 1.683 |
+| Toque ao artigo da primeira ficha | 491       | 496   | 493       | 488   |
+
+**Descartei as duas alternativas.** B antecipou os pôsteres nos quatro pares (3.081 → 1.010, 1.457 → 1.191, 1.340 → 1.313 e 1.558 → 1.245 ms), mas limpar e abrir a primeira ficha pioraram em três dos quatro pares cada. C atrasou os pôsteres nos quatro pares. Mesmo com o intervalo das imagens menor, os títulos chegaram mais tarde. Nenhum toque em B ou C atingiu 100 ms. A recuperação dos pôsteres continua parcial na emulação e aberta no aparelho. Não medi trabalho por quadro nesta rodada.
+
+### O primeiro toque durante a hidratação · #4913 · 28/12/2026
+
+**O React executa trabalho síncrono de hidratação durante o `pointerdown`.** No perfil móvel emulado, a maior tarefa que cruzou o toque durou 165 ms na mediana de 14 aberturas sem trace. Em cada uma houve uma tarefa de pelo menos 117 ms entre apertar e soltar. Medi com `PerformanceObserver` em `longtask`. O roteiro espera o Chrome confirmar o início do toque antes de contar os 50 ms para soltar. Por isso o trabalho ao apertar pode alongar o próprio toque medido.
+
+Gravei à parte quatro aberturas do mesmo build de `416a5fd6c`, com as sondas temporárias e as duas variantes desligadas. Usei o trace do Chrome e o perfil de CPU pelo CDP (intervalo pedido de 500 µs), só em torno do foco. Localizei as funções pelos mapas do build de e2e. Nas quatro, o despacho do `pointerdown` ocupou 276 de 287, 271 de 280, 361 de 373 e 464 de 481 ms da tarefa. O perfil encarece a execução. Uso esses tempos para localizar o trabalho, sem compará-los com a meta.
+
+No React DOM 19.3.1, a pilha passou por `dispatchDiscreteEvent`, `dispatchEvent`, `flushSyncWork$1`, `flushSyncWorkAcrossRoots_impl`, `performSyncWorkOnRoot` e `performWorkOnRoot`. Dali vieram a renderização síncrona (`renderRootSync` e `workLoopSync`) e o commit. Depois de `flushSyncWork$1`, o React chama `markRetryLaneIfNotHydrated` e volta a verificar com `findInstanceBlockingEvent` se o evento continua bloqueado. A pilha não mostra se a hidratação terminou durante o toque. No código do site, a função com mais amostras contando as chamadas internas nas quatro aberturas foi `GalleryQuickFilters` (39, 41, 63 e 73 de 519, 516, 628 e 733 amostras da tarefa). Uma das pilhas passa por `listOf`, `listChoices` e `cycled`, que monta a próxima consulta de cada opção de menu. O custo se reparte entre muitos componentes.
+
+**O que a gravação do Redmi permite concluir.** Revisei as seis aberturas A válidas do pedido 48. Do carimbo de `pointerup` ao início do ouvinte de captura de `click` foram 214, 250, 230, 202, 225 e 238 ms. A sonda observava a entrada no ouvinte de `pointerup`, mas só guardou os intervalos agregados. Não dá para separar a espera pela entrega de `pointerup` da espera posterior pelo clique, nem atribuir esses 225 ms à mesma pilha. Nas seis A emuladas o mesmo intervalo foi de 15 a 24 ms.
+
+#### Foco ao soltar e carregamento dos pôsteres
+
+No mesmo build, sem trace, rodei **ABBACCA ABBACCA** com a fixture, Chrome headless, um worker e contexto novo por abertura. Comparei os pares vizinhos de ABBA e de ACCA, com a quarta abertura de cada bloco servindo às duas comparações. Medianas pelo posto mais próximo, em ms. A ficha precisava ter o artigo no DOM antes de fechar.
+
+- **B, foco no `pointerup` do toque primário**, sem cancelar o clique. O foco passou de 274 para 255 ms. Ganhou três dos quatro pares, mas o pior tempo passou de 334 para 458 ms. Da entrega de `pointerup` ao quadro com foco foram 24 e 23 ms. Limpar passou de 100 para 123 ms e piorou em três pares. Descartei.
+- **C, carregar logo os seis pôsteres de “casa”**, mantendo a prioridade alta só no primeiro. Conferi o atributo `loading` das seis imagens. Do Enter aos pôsteres foram 886 e 964 ms, com piora nos quatro pares. Do toque ao artigo foram 611 e 659 ms. Descartei.
+
+Em cada abertura houve três novos pedidos de imagem entre o Enter e o toque na ficha, sem troca de imagem. Em 11 das 14, dois arquivos JavaScript de 174.041 e 97.975 bytes transferidos ainda baixavam durante esses pedidos. Do início do primeiro pedido de imagem ao fim do último foram 559 a 658 ms com a sobreposição e 457 a 463 ms nas outras três. A associação reforça a hipótese de disputa de rede. A recuperação para 727 ms continua aberta.
+
+#### Calcular o destino só ao ler a opção
+
+Em `3d886f90c`, repeti o roteiro sem trace em **ABBA ABBA**. B calculava `next` de cada opção de lista e da fileira de serviços só quando alguém lia a propriedade. Rótulos e seleção continuavam imediatos. Até a medição do foco, o navegador chamou `cycled` 108 vezes em cada A e seis em cada B. São cálculos locais, sem pedido ao servidor.
+
+| Par | Foco A → B (ms) | Maior tarefa durante o foco A → B (ms) | Enter aos pôsteres A → B (ms) | Primeira ficha A → B (ms) | Artigo A → B (ms) |
+| --- | --------------- | -------------------------------------- | ----------------------------- | ------------------------- | ----------------- |
+| 1   | 401 → 242       | 221 → 116                              | 983 → 968                     | 259 → 219                 | 676 → 592         |
+| 2   | 234 → 323       | 124 → 205                              | 978 → 944                     | 242 → 274                 | 581 → 694         |
+| 3   | 249 → 227       | 134 → 111                              | 975 → 962                     | 302 → 222                 | 729 → 571         |
+| 4   | 349 → 216       | 183 → 112                              | 722 → 965                     | 223 → 353                 | 1.928 → 956       |
+
+**Descartei B.** A mediana do foco caiu de 249 para 227 ms, com melhora em três pares e nenhuma resposta até 100 ms. A primeira ficha demorou mais nos pares 2 e 4. O artigo demorou mais só no par 2, de 581 para 694 ms. No quarto par, a antecipação do artigo veio junto com 243 ms a mais para os pôsteres. As oito aberturas tiveram seis imagens nos resultados de “casa”, sem troca. A amostra não demonstra ganho repetível sem regressão. Retirei as sondas e as variantes.

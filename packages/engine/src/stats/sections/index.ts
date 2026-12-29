@@ -1,5 +1,5 @@
+import { stillAiring } from '../../catalog/episode-calendar.ts'
 import { Effect } from 'effect'
-import type { PlaceholderServices } from '../../catalog/placeholder-seasons.ts'
 import type { Connection, SqliteError, Row } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
 import {
@@ -19,6 +19,9 @@ import {
   seriesProgress,
 } from '../film-set.ts'
 import {
+  type SecondTitle,
+  titlesSql,
+  secondOf,
   displayTitleSql,
   genreInPortuguese,
   tagLabels,
@@ -35,7 +38,7 @@ import { moodFilms } from '../../recommendation/constraints/filters.ts'
 import { readMoods } from '../../recommendation/preferences.ts'
 import { pyRound } from '../../compat/text.ts'
 import { shownEpisodes } from '../../episodes/actions.ts'
-import { timedPart } from '../../runtime/Engine.ts'
+import { timedPart } from '../../runtime/timing.ts'
 
 // Ratings spread (#610): her Notas on the films of the set, on 1 to 10 in steps of 1, with their count and mean.
 // Only the Notas of her Escala (Tipo nota, in force, not pairwise), as the Análise do gosto reads them.
@@ -147,7 +150,7 @@ export const ratings = (
 // the items with at least `[stats] min_films_highest_rated` rated films. Each item keeps the films behind it.
 
 /** A film of the set behind an item. */
-export interface StatsFilm {
+export interface StatsFilm extends SecondTitle {
   readonly filmId: string
   readonly title: string | null
   readonly year: number | null
@@ -183,7 +186,7 @@ export type RankingTuning = Weights['stats']
 type Links = string
 
 const linked = (set: FilmSet, links: Links) => `
-SELECT l.filme_id, l.chave, l.rotulo, ${displayTitleSql('f')} AS titulo, f.ano,
+SELECT l.filme_id, l.chave, l.rotulo, ${titlesSql('f')}, f.ano,
        ${scaleRatingOf(set, 'l.filme_id')} AS nota
 FROM (${links}) l
 LEFT JOIN filmes f ON f.id = l.filme_id
@@ -201,6 +204,7 @@ export const statsFilm = (row: Row): StatsFilm => {
   return {
     filmId: text(row, 'filme_id'),
     title: textOrNull(row, 'titulo'),
+    ...secondOf(row),
     year: numOrNull(row, 'ano'),
     rating: rating === null ? null : rating * 2,
   }
@@ -863,7 +867,7 @@ export interface WatchedFilm extends StatsFilm {
 }
 
 const MOST_WATCHED = (set: FilmSet) => `
-SELECT j.value AS filme_id, ${displayTitleSql('f')} AS titulo, f.ano,
+SELECT j.value AS filme_id, ${titlesSql('f')}, f.ano,
        ${scaleRatingOf(set, 'j.value')} AS nota, 1 + count(*) AS vezes
 FROM json_each(?3) j
 LEFT JOIN filmes f ON f.id = j.value
@@ -893,7 +897,7 @@ const mostWatchedFilms = (
 // Her Notas against the crowd (#616): each Nota of her Escala on 1 to 10 minus the film's IMDb rating, the
 // community average of Letterboxd's "rated higher / lower". A film without an IMDb rating is out.
 
-export interface CrowdFilm {
+export interface CrowdFilm extends SecondTitle {
   readonly film: string
   readonly title: string
   readonly year: number | null
@@ -918,7 +922,7 @@ export interface StatsCrowd {
 }
 
 const CROWD = (set: FilmSet) => `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.nota_imdb, r.nota
+SELECT f.id, ${titlesSql('f')}, f.ano, f.nota_imdb, r.nota
 FROM (${scaleRatings(set)}) r JOIN filmes f ON f.id = r.filme_id
 WHERE f.nota_imdb IS NOT NULL
 `
@@ -929,6 +933,7 @@ const crowdFilm = (row: Row): CrowdFilm => {
   return {
     film: text(row, 'id'),
     title: text(row, 'titulo'),
+    ...secondOf(row),
     year: numOrNull(row, 'ano'),
     rating,
     imdb,
@@ -1009,7 +1014,7 @@ const progress = (
 // the year of her first dated episode of it, and finished it on the day she watched its last numbered episode
 // (specials out).
 
-export interface StatsShow {
+export interface StatsShow extends SecondTitle {
   readonly showId: string
   readonly title: string | null
   /** Its first and last years; `endYear` null while it runs. */
@@ -1022,7 +1027,7 @@ export interface StatsShow {
   readonly rating: number | null
 }
 
-export interface FinishedShowStat {
+export interface FinishedShowStat extends SecondTitle {
   readonly showId: string
   readonly title: string | null
   /** The day she watched its last episode, `YYYY-MM-DD`; null on a Perfil
@@ -1079,7 +1084,7 @@ const SEEN_SHOWS = `SELECT filme_id FROM watch_facts WHERE pessoa = ?1
   UNION SELECT serie_id FROM episodios_vistos WHERE pessoa = ?1`
 
 const showsOf = (set: FilmSet) => `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.ano_fim,
+SELECT f.id, ${titlesSql('f')}, f.ano, f.ano_fim,
        ${scaleRatingOf(set, 'f.id')} AS nota
 FROM json_each(?2) j JOIN filmes f ON f.id = j.value
 `
@@ -1135,7 +1140,7 @@ export const finishedOn = (
   shows: ReadonlyArray<string>,
   mine: ReadonlyArray<Episode>,
 ) =>
-  Effect.map(
+  Effect.flatMap(
     Effect.forEach(shows, (show) =>
       Effect.map(shownEpisodes(db, show, [person]), (episodes) => {
         const last = episodes.at(-1)
@@ -1145,7 +1150,13 @@ export const finishedOn = (
         return seen === undefined ? [] : [{ show, seen }]
       }),
     ),
-    (found) => found.flat(),
+    (found) => {
+      const candidates = found.flat()
+      return Effect.map(
+        stillAiring(candidates.map(({ show }) => show)),
+        (active) => candidates.filter(({ show }) => !active.has(show)),
+      )
+    },
   )
 
 /** Her episodes and shows of the period, kept to the set's Lista. */
@@ -1227,11 +1238,7 @@ export const noShows = (set: FilmSet): StatsShows => ({
   genres: { mostWatched: [], highestRated: [] },
 })
 
-export const shows = (
-  db: Connection,
-  set: FilmSet,
-  tuning: RankingTuning,
-): Effect.Effect<StatsShows, SqliteError, PlaceholderServices> =>
+export const shows = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
   Effect.gen(function* () {
     const { all, episodes, ids } = yield* herShows(db, set)
     const showSet = { ...set, films: ids.toSorted(), repeats: [] }
@@ -1268,7 +1275,9 @@ export const shows = (
     const info = new Map(rows.map((row) => [text(row, 'id'), row] as const))
     const titleOf = (show: string) => {
       const row = info.get(show)
-      return row === undefined ? null : text(row, 'titulo')
+      return row === undefined
+        ? { title: null }
+        : { title: text(row, 'titulo'), ...secondOf(row) }
     }
     const mostWatched = [...perShow]
       .map(([showId, n]): StatsShow => {
@@ -1276,7 +1285,7 @@ export const shows = (
         const rating = row === undefined ? null : numOrNull(row, 'nota')
         return {
           showId,
-          title: titleOf(showId),
+          ...titleOf(showId),
           year: row === undefined ? null : numOrNull(row, 'ano'),
           endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
           episodes: n,
@@ -1300,7 +1309,7 @@ export const shows = (
       started,
       finished: finished.map(({ show, seen }) => ({
         showId: show,
-        title: titleOf(show),
+        ...titleOf(show),
         date: seen.date,
       })),
       months:

@@ -233,7 +233,8 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
-                posts.add(action to body)
+                // PlaybackStartsTest has what a start tells.
+                if (!body.has("start")) posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
@@ -1833,6 +1834,41 @@ class SourceTest {
         action("Pular para T2E4").performClick()
         phone.worker.runAll()
         assertEquals("tt9050716", phone.request.getString("episodeId"))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun conversationKeepsTheNextEpisodeAvailable() {
+        val opened = mutableListOf<JSONObject>()
+        PlaybackSettingsLink.details = { opened += JSONObject(it) }
+        try {
+            finishEpisode()
+            val buttons = phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>().filter { it.isShown }
+            assertTrue(buttons.any { it.text == "Reproduzir agora T2E2" })
+            buttons.single { it.text == "Comentários" }.performClick()
+            assertEquals("T2E1", opened.single().getString("code"))
+            assertEquals("tt9050701", opened.single().getString("film"))
+            assertTrue(opened.single().getBoolean("conversation"))
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun conversationIsAvailableBeforeTheCreditsCountdownAdvances() {
+        PlaybackSettingsLink.details = {}
+        try {
+            val media = markedEpisode("""{"credits":{"start":50,"end":60}}""")
+            at(media, 51000, playing = true)
+            assertTrue(phone.state().getBoolean("countdown"))
+            val buttons = phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>().filter { it.isShown }
+            assertTrue(buttons.any { it.text == "Comentários" })
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+            assertEquals(1, buttons.count { it.text == "Comentários" })
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+            assertEquals("tt9050714", phone.request.getString("episodeId"))
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
     }
 
     private fun finishEpisode(paused: Boolean = false): Player.Listener {

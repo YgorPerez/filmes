@@ -5,6 +5,9 @@ type BrowseOption = {
   variants?: readonly { id: string; label: string }[]
 }
 export type ListOptions = {
+  animeSources?: readonly BrowseOption[]
+  demographics?: readonly BrowseOption[]
+  animeTags?: readonly BrowseOption[]
   genres: readonly BrowseOption[]
   moods: readonly string[]
   countries: readonly BrowseOption[]
@@ -35,6 +38,9 @@ export const LIST_FILTERS = {
     awards: 'Prêmio',
     curatedLists: 'Lista curada',
     tags: 'Tag',
+    animeSources: 'Obra original',
+    demographics: 'Público',
+    animeTags: 'Tags do AniList',
     people: 'Diretor ou ator',
     sagas: 'Saga ou franquia',
     composers: 'Compositor',
@@ -172,6 +178,9 @@ export function offered(
     tags: options.tags
       .map((t) => ({ value: t.name, label: t.label ?? t.name }))
       .filter((t) => !taken.has(keyOf(t.label))),
+    animeSources: browse(options.animeSources ?? []),
+    demographics: browse(options.demographics ?? []),
+    animeTags: browse(options.animeTags ?? []),
     people: [],
     sagas: [],
     composers: [],

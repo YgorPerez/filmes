@@ -22,7 +22,10 @@ internal object EntersCasa
 internal const val RETURN_URL = "$ORIGIN/oauth/app"
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
-internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
+internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados", "/servicos")
+
+/** The connected services at one of them (#4231): she signs in to it on the site and comes back to the app. */
+private val SERVICE_PAGE = Regex("/servicos\\?servico=[a-z]{1,20}&app=1")
 
 /** And the pages of a Finder QR she read (#3038, `finder-qr.ts`), each with its code: the TV sign-in and an approval. */
 private val QR_ADDRESSES = listOf(
@@ -294,7 +297,7 @@ internal class PersonalAccount(
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {
-        require(path in SITE_PATHS || isQrPath(path))
+        require(path in SITE_PATHS || SERVICE_PAGE.matches(path) || isQrPath(path))
         val (status, body) = authorized { access ->
             post("site", JSONObject().put("path", path).toString(), access)
         }

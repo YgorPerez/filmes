@@ -117,6 +117,12 @@ const readOwner = createServerFn({ method: 'GET' }).handler(async () => {
   const session = await currentProfile(getRequest())
   if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
   if (session.state === 'none') return null
+  const { person, borrowed } = session.actor
+  // She opened the Finder: what changed on her connected services (#4197).
+  if (!borrowed)
+    void import('#/platform/service-pages').then((services) =>
+      services.readServicesSoon(person),
+    )
   const view = ownerView(session.actor)
   const { FILMES_CAST_RECEIVER: cast } = serverEnv()
   return view && cast ? { ...view, cast } : view

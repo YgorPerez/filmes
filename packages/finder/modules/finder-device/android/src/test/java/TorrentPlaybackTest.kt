@@ -337,7 +337,7 @@ class TorrentPlaybackTest {
         synchronized(fake.requests) { fake.requests.clear() }
     }
 
-    private fun again(server: ((String) -> JSONObject)? = null, test: (TorrentPhone, () -> Player?) -> Unit) {
+    private fun again(server: ((String) -> JSONObject)? = null, keepCache: Boolean = false, test: (TorrentPhone, () -> Player?) -> Unit) {
         val next = Robolectric.buildActivity(TorrentPhone::class.java, intent)
         next.get().server = server
         next.setup()
@@ -345,7 +345,7 @@ class TorrentPlaybackTest {
         val stage = (next.get().findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0) as PhoneVideo
         test(next.get()) { stage.view?.player }
         next.pause().stop().destroy()
-        VideoCache.clear(org.robolectric.RuntimeEnvironment.getApplication())
+        if (!keepCache) VideoCache.clear(org.robolectric.RuntimeEnvironment.getApplication())
     }
 
     private val onDevice = "http://127.0.0.1:1/" + "a".repeat(40) + "/2"
@@ -571,6 +571,45 @@ class TorrentPlaybackTest {
         startsAtOnce()
     }
 
+    /** An episode of an anime (#4203): with subtitles its voice is the original, and films stay in Spanish. */
+    private fun anime(mode: String, number: Int = 1) {
+        hashes = false
+        intent = Intent().putExtra("viewing", """{"film":"tt9050703","household":"home","attendees":["bruno"],
+            "details":{"title":"Anime","anime":true},
+            "episode":{"episode":"tt905073$number","season":1,"number":$number,"code":"T1E$number","title":"Dia $number"},
+            "playbackProfile":{"preferredAudioLanguage":"es","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "animeAudio":"$mode","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anAnimeWithSubtitlesWhoseLastPlayWasADubAsksForTheOriginalFirst() {
+        anime("subtitled")
+        playedLinkTo(17_000, debrid().among(listed(2, "b", "ja").put("toFetch", true)).put("originalAudio", JSONArray(listOf("ja"))))
+        asksFirst()
+    }
+
+    private fun ownLink(mode: String, asks: String, mine: String) {
+        anime(mode)
+        playedLinkTo(17_000, debrid().among(listed(2, "b", "es"), audio = listOf(mine)).put("originalAudio", JSONArray(listOf("ja"))))
+        anime(mode, number = 2)
+        // Return to episode one on the same device, with its saved link still there.
+        again(keepCache = true) { phone, player ->
+            assertNull("the link is of the other episode", player())
+            val asked = phone.asked.single()
+            assertEquals("tt9050732", asked.getString("episodeId"))
+            assertEquals(asks, asked.getString("audio"))
+            assertFalse(asked.has("preferredFile"))
+        }
+        anime(mode)
+        startsAtOnce()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anEpisodeWithTheOriginalVoiceStartsFromItsOwnLinkAndTheNextOneAsks() = ownLink("subtitled", "original", "ja")
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aDubbedEpisodeStartsFromItsOwnLinkAndTheNextOneAsks() = ownLink("dubbed", "pt-BR", "pt-BR")
+
     /** #2846: what was kept says that nobody has hers. */
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun oneOfATitleWithNoneInHersStartsAtOnce() {
@@ -686,6 +725,30 @@ class TorrentPlaybackTest {
             idle()
             assertNull(player())
             assertEquals(2, phone.asked.size)
+        }
+    }
+
+    /** #4331: she did not pick this gravação de cinema, so it does not come back by itself. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRecordingThatPlayedByItselfBeforeIsSearchedForAgain() {
+        val file = JSONObject().put("next", 1).put("fileId", "a".repeat(64)).put("camera", true)
+        playedLinkTo(17_000, debrid().put("sourceDetails", JSONArray().put(file)))
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1, phone.asked.size)
+        }
+    }
+
+    /** All that is known is that she chose it, or its language (#4323). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRecordingOnlyKnownAsPickedIsSearchedForAgain() {
+        val file = JSONObject().put("next", 1).put("fileId", "a".repeat(64)).put("camera", true)
+        playedLinkTo(17_000, debrid().put("sourceDetails", JSONArray().put(file)))
+        FinderStore(org.robolectric.RuntimeEnvironment.getApplication()) { key }
+            .saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true)
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1, phone.asked.size)
         }
     }
 

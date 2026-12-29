@@ -1,20 +1,22 @@
 import { Input } from './shadcn/input'
 import { Checkbox } from './shadcn/checkbox'
-import { type ImportRefusal, TRAKT_PATH } from '#/content/gallery-search'
+import { servicePath } from '#/content/connected-services'
+import type { ImportRefusal } from '#/content/gallery-search'
 import {
   type CsvKindField,
   type CsvColumn,
   CSV_COLUMNS,
   CSV_KINDS,
+  MAX_UPLOAD_BYTES,
   csvColumnsOf,
-  csvTextOf,
+  csvUpload,
   guessColumn,
   type CsvPreviewAnswer,
   type CsvPreviewer,
 } from '#/content/import-form'
 import type { PreviewRow } from '@filmes/engine'
 import { guestImportSubmit, importActionSubmit } from '#/content/import-actions'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { FilmTitle } from './ds/film-cover'
@@ -189,14 +191,14 @@ const TRAKT_SYNC = {
   title: 'Do Trakt',
   /** Her own page, her account connected. */
   connected:
-    'Sua conta do Trakt está conectada. O Finder lê o histórico, as notas e a watchlist a cada Sessão nova.',
+    'Sua conta do Trakt está conectada. O Finder lê o histórico, as notas e a watchlist quando você abre o Finder ou uma Sessão, e envia o que você marca aqui.',
   /** Her own page, not connected yet (#274): what connecting does, with
    * no ranking against the Letterboxd guide above it (#348). */
   connect:
-    'Conecte a sua conta do Trakt e o Finder lê sozinho o histórico e as notas, mesmo de perfil privado, a cada Sessão nova.',
+    'Conecte a sua conta do Trakt e o Finder lê sozinho o histórico e as notas, mesmo de perfil privado, e envia o que você marca aqui.',
   /** Her own page, a public profile read, no account connected. */
   linkedOwn:
-    'O Finder lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
+    'O Finder lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o que você marca aqui.',
   /** A server with no Trakt client id: the ZIP is the way. */
   zipOnly:
     'Baixe o ZIP dos dados no Trakt, pelo navegador do celular ou do computador, e envie aqui como veio.',
@@ -254,6 +256,7 @@ const optional = (value: string) => (value === '' ? undefined : value)
 
 /** The mapper's state and what changes it. */
 function useMapping(slug: string, preview: CsvPreviewer) {
+  const selection = useRef(0)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [kind, setKind] = useState<CsvKindField>('notas')
   const [columns, setColumns] = useState<Columns>(NO_COLUMNS)
@@ -267,9 +270,22 @@ function useMapping(slug: string, preview: CsvPreviewer) {
       setAnswer(null)
     }
   const pick = async (file: File | null) => {
+    const current = ++selection.current
+    setPicked(null)
+    setAsking(false)
     setAnswer(null)
-    if (file === null) return setPicked(null)
-    const text = csvTextOf(new Uint8Array(await file.arrayBuffer()))
+    if (file === null) return
+    if (file.size > MAX_UPLOAD_BYTES)
+      return setAnswer({
+        ok: false,
+        message: 'Escolha um arquivo de até 20 MB.',
+      })
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (current !== selection.current) return
+    // The CSV preview sends text directly, outside the upload form.
+    const text = csvUpload(bytes)
+    if (text === null)
+      return setAnswer({ ok: false, message: CSV_MAPPER.wrongType })
     const found = csvColumnsOf(text)
     setPicked({ original: file.name, text, columns: found })
     setColumns(guessAll(found))
@@ -277,23 +293,24 @@ function useMapping(slug: string, preview: CsvPreviewer) {
   const rated = kind !== 'lista' && columns.rating !== ''
   const ask = async () => {
     if (picked === null) return
+    const current = selection.current
     setAsking(true)
-    setAnswer(
-      await preview({
-        person: slug,
-        original: picked.original,
-        text: picked.text,
-        mapping: {
-          kind: CSV_KINDS[kind],
-          imdb: optional(columns.imdb),
-          title: optional(columns.title),
-          year: optional(columns.year),
-          date: optional(columns.date),
-          rating: rated ? columns.rating : undefined,
-          scale: rated ? (Number(scale) as 5 | 10 | 100) : undefined,
-        },
-      }),
-    )
+    const result = await preview({
+      person: slug,
+      original: picked.original,
+      text: picked.text,
+      mapping: {
+        kind: CSV_KINDS[kind],
+        imdb: optional(columns.imdb),
+        title: optional(columns.title),
+        year: optional(columns.year),
+        date: optional(columns.date),
+        rating: rated ? columns.rating : undefined,
+        scale: rated ? (Number(scale) as 5 | 10 | 100) : undefined,
+      },
+    })
+    if (current !== selection.current) return
+    setAnswer(result)
     setAsking(false)
   }
   return {
@@ -749,7 +766,7 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
         <div className="flex flex-col gap-2.5">
           <p className="text-body-m text-fg-2">{trakt.connect}</p>
           <AppLink
-            href={TRAKT_PATH}
+            href={servicePath('trakt')}
             aria-label={trakt.connectLabel}
             className={buttonClass({
               variant: 'secondary',
@@ -789,9 +806,10 @@ function ImdbExport({ slug }: { slug: string }) {
 }
 
 /** What Levar daqui reads of her import page: her name, whether she is the
- * Dono looking, her Listas and whether her Trakt is connected. */
+ * Dono looking, her Listas and whether her Trakt is connected or
+ * turned off for all (#4193). */
 type ExportView = Pick<PersonImportsView, 'name' | 'own' | 'lists'> & {
-  traktLink?: { connected: boolean }
+  traktLink?: { connected: boolean; off?: true }
 }
 
 /** Levar daqui (#1421): her Notas and Já vistos for other apps, apart
@@ -828,7 +846,7 @@ export function PersonExportScreen({
             </Notice>
           )}
           <LetterboxdExport slug={slug} lists={own ? (page.lists ?? []) : []} />
-          {own && (
+          {own && !page.traktLink?.off && (
             <TraktSend
               slug={slug}
               connected={page.traktLink?.connected === true}
@@ -870,8 +888,10 @@ export function ImportsFrame({
 export type TraktLinkView = {
   /** The server reads Trakt (it has a client id). */
   available: boolean
-  /** She connected her own account at `/trakt`. */
+  /** She connected her own account, in Serviços conectados. */
   connected: boolean
+  /** The Dono turned Trakt off (#4193): only the ZIP comes in. */
+  off?: true
   /** The public username her last read used, `@nome`, if any. */
   user: string | null
 }
@@ -893,11 +913,10 @@ type TraktSyncProps = {
 }
 
 /** The one Trakt slip of a Pessoa's import page (#269, #274), with one
- * way recommended. On her own page: connect her account (`/trakt`), read
- * then at each new Session; once connected or linked to a public profile,
+ * way recommended. On her own page: connect her account (`/servicos`); once connected or linked to a public profile,
  * "Ler agora". The profile by its name is folded under it, and so
  * is the ZIP (`zip`). On another Pessoa's page, only she can connect hers:
- * her public profile with her yes, and no way to `/trakt`. On a server
+ * her public profile with her yes, and no way to connect it. On a server
  * with no Trakt client id, the ZIP is the way, unfolded. */
 export function TraktSync({
   slug,
@@ -943,7 +962,7 @@ export function TraktSync({
       )}
       {own && (
         <AppLink
-          href={TRAKT_PATH}
+          href={servicePath('trakt')}
           className={buttonClass({
             // The Letterboxd upload is the page's one velvet button.
             variant: 'secondary',

@@ -19,6 +19,9 @@ import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
+import { episodeCommentTarget } from './social-views'
+import { viewingSelection } from './handoff'
+import { ConversationButton } from './episode-comments'
 import { EPISODE_MENU } from './episode-marks'
 import { cardInfo, withProgress } from './home'
 import { Brand } from './cinema'
@@ -36,7 +39,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm, themeFilters, type CreditVisit } from './title-page'
+import { filledFilm, type CreditVisit } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvTitleHeader } from './tv-title-header'
 import { type EpisodesLine, StartOver } from './tv-title-list'
@@ -203,6 +206,7 @@ function Title({
         title={film.title}
         attendees={attendees}
         rare={rare}
+        marks={app.marks}
         watched={film.kind === 'show' ? undefined : () => watched({})}
         registration={
           viewers.length > 1 && (
@@ -230,7 +234,7 @@ function Title({
           origin: device.origin,
           go: (route) => setScreen({ kind: 'friends', back: screen, route }),
         }}
-        key={JSON.stringify([chooser.person, film.id])}
+        key={JSON.stringify([chooser.person, film.id, ...attendees])}
         revision={viewingRevision}
         name={chooser.name}
         listen={pages.listen}
@@ -260,9 +264,20 @@ function Title({
         }
         askSimilar={() => askSimilar(screen, film)}
         similarList={similarList}
-        explore={(tags) => exploreFrom(screen, themeFilters(tags))}
+        explore={(filters) => exploreFrom(screen, filters)}
       >
-        {({ page, actions, more, draw, openTab, cutSynopsis, list, away }) => {
+        {({
+          page,
+          actions,
+          more,
+          draw,
+          openTab,
+          cutSynopsis,
+          list,
+          away,
+          audience,
+          setAudience,
+        }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
           const wide = {
             ...filledFilm(film, page),
@@ -339,13 +354,19 @@ function Title({
             )
           return film.kind === 'show' ? (
             <ShowEpisodes
+              anime={page?.anime}
+              saved={() => setViewingRevision((r) => r + 1)}
               lookupCode={screen.film?.lookupCode}
               newSeason={screen.film?.newSeason}
-              // Another episode asked for opens its season anew.
-              key={
-                film.id +
-                (screen.film?.lookupCode ?? screen.film?.newSeason ?? '')
-              }
+              // Re-read the episodes and their successor when the profile or choice changes.
+              key={[
+                film.id,
+                chooser.person,
+                screen.film?.lookupCode,
+                screen.film?.newSeason,
+                ...attendees,
+                page?.you?.skipsFiller,
+              ].join(':')}
               show={film.id}
               title={film.title}
               seriesImage={wide.backdrop || wide.poster}
@@ -367,9 +388,27 @@ function Title({
                   </>
                 )
               }
-              more={
-                plays
-                  ? (item, { close, first }) => (
+              more={(present) => {
+                const { noConversation, chooser: reader } = viewingSelection(
+                  viewers,
+                  chooser,
+                  undefined,
+                  present,
+                  profiles,
+                )
+                if (!plays && noConversation) return undefined
+                return (item, { close, first }) => (
+                  <>
+                    {!noConversation && (
+                      <ConversationButton
+                        account={accountOf(reader, app.verifiedPerson)}
+                        viewer={reader}
+                        code={item.code}
+                        target={episodeCommentTarget(film.id, item)}
+                        television={device.television}
+                      />
+                    )}
+                    {plays && (
                       <>
                         {onTv?.(item, close)}
                         <EpisodesDownload
@@ -386,9 +425,10 @@ function Title({
                           <SuppliedChoice inSheet />
                         )}
                       </>
-                    )
-                  : undefined
-              }
+                    )}
+                  </>
+                )
+              }}
               profiles={profiles}
               viewerProgress={page?.viewerProgress}
               chooser={chooser}
@@ -403,7 +443,8 @@ function Title({
                   episodes,
                 )
               }
-              initialAttendees={attendees}
+              attendees={audience}
+              setAttendees={setAudience}
               onTv={onTv}
               play={(episode, attendees, startOver) =>
                 view(film.id, episode, attendees, wide, startOver)
@@ -616,6 +657,7 @@ function PlaybackResponse({ shelf, film }: { shelf: ShelfScreen; film: Film }) {
       film={{
         id: film.id,
         title: film.title,
+        ...(film.secondTitle && { secondTitle: film.secondTitle }),
         ...(film.year && { year: film.year }),
         ...(film.poster && { poster: film.poster }),
       }}

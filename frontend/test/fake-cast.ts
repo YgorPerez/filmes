@@ -6,6 +6,11 @@ import type { CastReceiver } from '../src/ui/tv-page/cast'
 
 type Message = { type: string; [field: string]: unknown }
 
+/** The start of a playback, told to the server (#4328): no part of a test about
+ * what else the page asks. */
+export const isStart = (body: unknown) =>
+  typeof body === 'string' && body.startsWith('{"start":')
+
 export function fakeCast() {
   const heard = new Map<
     string,
@@ -25,11 +30,13 @@ export function fakeCast() {
     there: true,
     level: 0.5,
     muted: false,
-    /** Why Chrome's window ended without a device. */
+    /** Why no session came: `cancel` when she chose no device, and
+     * `session_error` for all else, a launch that timed out too. */
     refuses: undefined as string | undefined,
-    /** Chrome says when a device was chosen. Google does not promise it. */
+    /** Chrome says `SESSION_STARTING`. Google does not promise it. */
     tells: true,
-    /** What the start of the receiver waits for, once a device was chosen. */
+    /** How long she takes to choose and the receiver to start: the page hears
+     * nothing of either until both are over. */
     boots: undefined as Promise<void> | undefined,
     /** All that was said to the receiver. */
     messages: [] as Message[],
@@ -86,13 +93,15 @@ export function fakeCast() {
       const { refuses, tells, boots } = device
       const say = (sessionState: string) =>
         tell('sessionstatechanged', { sessionState })
-      if (tells && refuses !== 'cancel') say('SESSION_STARTING')
       if (boots) await boots
       if (refuses !== undefined) {
         say('SESSION_START_FAILED')
         // Google rejects with a word.
         return Promise.reject(refuses)
       }
+      // Chrome 159 says it once the TV answered the launch, and not of one
+      // that failed (measured for #4325).
+      if (tells) say('SESSION_STARTING')
       begin('SESSION_STARTED')
     },
     addEventListener: (type, hear) => void of(type).add(hear),

@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import type { Source, usePlayer } from '@filmes/finder/web-player'
 import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
 import { PREPARATION_CHOICES } from '@filmes/finder/preparation-words'
@@ -114,7 +115,7 @@ export function PlayerLoading({
       <LoadingScreen
         game={!small}
         local={local}
-        title={episodeLine(about) ?? details?.title}
+        title={episodeLine(about) ?? (details && titleLine(details))}
         backdrop={details?.backdrop}
         cut={wait.cut}
         onCut={wait.setCut}

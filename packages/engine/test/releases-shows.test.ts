@@ -6,6 +6,7 @@ import {
   Fetch,
   makeEngine,
   releases,
+  titleNamesSet,
   watchlistAdd,
   type Releases,
   type ReleasesRequest,
@@ -76,6 +77,25 @@ describe('the Lançamentos have films and shows', () => {
       title: 'Luzes do Porto',
       originalTitle: 'Harbour Lights',
       genres: ['Drama'],
+    })
+  })
+
+  test('a show opens under the names the reader chose', async () => {
+    const fixture = useFixture()
+    const options = { owner: 'bruno' }
+    await fixture.ok(
+      titleNamesSet({
+        person: 'bruno',
+        titleNames: { main: 'original', second: 'brazilian' },
+      }),
+      RECORDED,
+      options,
+    )
+    const { items } = await fixture.ok(releasesOfTheDay({}), RECORDED, options)
+    expect(items.find((item) => item.tmdbId === 65001)).toMatchObject({
+      title: 'Harbour Lights',
+      secondTitle: 'Luzes do Porto',
+      originalTitle: null,
     })
   })
 

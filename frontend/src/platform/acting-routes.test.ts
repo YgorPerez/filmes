@@ -231,6 +231,48 @@ test('a form writes for the profile in use, and a stale page writes nothing', as
   expect(await ratings('iara')).toEqual(before)
 })
 
+test('the names of a title are chosen for the profile in use, and its page says the pair (#4187)', async () => {
+  const fixture = useFixture()
+  const { engine, form, scope, read } = await site('teo', fixture)
+  const db = new DatabaseSync(`${fixture.root}/filmes.sqlite`)
+  db.prepare(
+    `UPDATE filmes SET titulo_br = titulo, titulo_en = 'Small Miracles', titulo_original = 'Pequeños milagros'
+     WHERE id = 'tt9000601'`,
+  ).run()
+  db.close()
+  const { serveTitleNames, appAudioProfile } = await import('./people')
+  const { titlePage } = await import('./title-page')
+  const names = async (person: string) => {
+    const page = await titlePage(engine, 'tt9000601', person, {
+      log: () => {},
+    })
+    if (page === null || page === 'unknown') throw new Error('no page')
+    return { title: page.title, secondTitle: page.header?.secondTitle }
+  }
+  const choose = (main: string, second: string) =>
+    scope.withRequestScope(() =>
+      serveTitleNames(form({ person: '', main, second })),
+    )
+  const asToday = {
+    title: 'Pequenos Milagres',
+    secondTitle: 'Pequeños milagros',
+  }
+  expect(await names('teo')).toEqual(asToday)
+  expect(await choose('english', 'brazilian')).toMatchObject({
+    to: expect.stringContaining('salvo'),
+  })
+  expect(await names('teo')).toEqual({
+    title: 'Small Miracles',
+    secondTitle: 'Pequenos Milagres',
+  })
+  expect(await names('iara')).toEqual(asToday)
+  expect(await read(null, appAudioProfile)).toMatchObject({
+    titleNames: { main: 'english', second: 'brazilian' },
+  })
+  await choose('klingon', 'none')
+  expect((await names('teo')).title).toBe('Small Miracles')
+})
+
 test('what of an ordinary form needs Google is refused before Google', async () => {
   const { route, form, fixture } = await site('bruno', useFixture())
   const [people, households] = await Promise.all([
@@ -462,7 +504,7 @@ test("a child's profile shows and opens nothing over her limit", async () => {
     const page = await read(null, (owner) =>
       appNamePage('tmdb-person-502', owner),
     )
-    if (page === 'unknown') throw new Error('no page')
+    if (page === null || page === 'unknown') throw new Error('no page')
     return page.page!.roles.flatMap(({ films }) => films.map(({ id }) => id))
   }
   const northlight = { kind: 'studio', id: 'tmdb-company-601' } as const

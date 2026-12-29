@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
-// Whether the screen shows the Casa's password or its link (#3206): "Relatar
+// Whether the screen shows the Casa's password or its link (#3206), or the
+// field of her password at a service (#4231): "Relatar
 // problema" then sends no picture of it, and the native side
 // (`SecretScreen.kt`) keeps it out of the ones Android takes.
 

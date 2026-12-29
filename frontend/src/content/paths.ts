@@ -1,9 +1,5 @@
-import {
-  anyKind,
-  kindFields,
-  type KindFields,
-  kindSides,
-} from '@filmes/finder/kind-choices'
+import type { CalendarSearch } from '@filmes/finder/episode-calendar'
+import { anyKind, kindFields, kindSides } from '@filmes/finder/kind-choices'
 import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
@@ -340,6 +336,7 @@ const NOT_ON_LINK = [
   'item',
   'trakt-sem',
   'trakt-fonte',
+  'trakt-parado',
   // The link runs with no Conta, so no quota (#527).
   'limite-imports',
   // Importar e exportar only (#1301): the link neither sends nor exports.
@@ -573,6 +570,15 @@ export const seasonPath = (
   kind: 'film' | 'show',
   season: number | undefined,
 ) => titlePath(id, kind) + (season === undefined ? '' : `?temporada=${season}`)
+/** An announcement without a catalog match has only a show destination. */
+export const episodeNoticePath = (
+  show: string,
+  season: number | null,
+  episode: string | null,
+) =>
+  seasonPath(show, 'show', season ?? undefined) +
+  (episode ? '#' + slug(episode) : '')
+
 /** Every public Lista a title is in (#1174); with a page after the first. */
 export const titleListsPath = (id: string, kind: 'film' | 'show', page = 1) =>
   `${titlePath(id, kind)}/listas${page > 1 ? `?pagina=${page}` : ''}`
@@ -671,7 +677,7 @@ export const isClaimKey = (value: unknown): value is string =>
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|cinemas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/(?:Q|tmdb-person-))\d{1,12}|u\/[a-z0-9-]{1,64}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar(?:\?fonte=myanimelist)?|dados)|\?reivindicada=1)|servicos(?:\?servico=[a-z]{1,20}(?:&app=1)?)?|casas|cinemas|transmitir\?titulo=tt\d{7,10}(?:&episodio=tt\d{7,10}&temporada=\d{1,5}&numero=\d{1,5})?(?:&ponto=\d{1,5})?|(?:explorar|lancamentos|para-ver|oauth\/(?:authorize|device)|(?:estudio|pais|idioma)\/(?:Q|tmdb-company-)\d{1,12})(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 export const CINEMA_ANCHOR = 'no-cinema'
 
@@ -860,7 +866,7 @@ export const GRID_PAGE = 24
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
 export type ReleaseMinimum = (typeof RELEASE_MINIMUMS)[number]
 
-export type ReleasesSearch = KindFields & {
+export type ReleasesSearch = CalendarSearch & {
   readonly ordem?: 'data' | 'nota'
   readonly genero?: string
   readonly onde?: string
@@ -870,6 +876,9 @@ export type ReleasesSearch = KindFields & {
 }
 
 const KEYS = [
+  'vista',
+  'data',
+  'todas',
   'tipo',
   'sem-tipo',
   'ordem',
@@ -903,6 +912,21 @@ const joined = (values: readonly string[]) =>
 export function releasesSearch(
   search: Record<string, unknown>,
 ): ReleasesSearch {
+  const { vista, data } = search
+  if (vista === 'semana' || vista === 'temporada') {
+    const valid =
+      typeof data === 'string' &&
+      /^[12]\d{3}-\d{2}-\d{2}$/.test(data) &&
+      Number.isFinite(Date.parse(data)) &&
+      new Date(data).toISOString().startsWith(data)
+    return {
+      vista,
+      ...(valid && { data }),
+      ...(vista === 'semana' &&
+        search.todas === 'sim' && { todas: 'sim' as const }),
+      ...kindFields(search),
+    }
+  }
   const minimum = Number(search.prevista)
   const read: Record<string, unknown> = {
     ...kindFields(search),
@@ -959,6 +983,9 @@ export const ARRIVALS_HREF = `${EXPLORE_PATH}?destaque=chegou`
 // assistir's services) are dropped, so the read is the same for every visitor.
 
 const VISITOR_RELEASE_KEYS: ReadonlySet<string> = new Set([
+  'vista',
+  'data',
+  'todas',
   'tipo',
   'sem-tipo',
   'genero',
@@ -979,7 +1006,7 @@ export const visitorReleasesSearch = ({
   onde,
   ...others
 }: ReleasesSearch): ReleasesSearch => ({
-  ...kindFields(others),
+  ...(others.vista ? releasesSearch(others) : kindFields(others)),
   ...(genero !== undefined && { genero }),
   ...(ordem === 'data' && { ordem }),
   ...(listOf(onde).includes('cinema') && { onde: 'cinema' }),

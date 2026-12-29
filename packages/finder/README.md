@@ -43,6 +43,8 @@ Para ver num aparelho uma cópia lenta, recusada ou em preparo, uma conexão que
 5. Recarregue a página do filme no navegador autenticado. Clique em “Continuar de …” e confira o tempo. Celular e TV salvam a posição ao pausar, mudar de posição em pausa, sair e trocar de título. Confira Continuar assistindo com o mesmo perfil em outro aparelho. Ao concluir, o filme sai da lista. Um envio antigo não pode sobrescrever o progresso mais recente. O envio após reconexão faz parte do #1865.
 6. Para testar com o Chrome como receptor, rode na raiz `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Rode à parte `pnpm --filter @filmes/finder apk` para gerar o APK ARM de depuração e executar os testes do Robolectric.
 
+Num teste de reprodução com o APK de lançamento, rode antes `adb shell settings put global finder_controlled_starts 1` no aparelho: os inícios dele deixam de contar entre os 100 (#4327). No fim, `adb shell settings delete global finder_controlled_starts`. A depuração nunca conta.
+
 Você › Ler QR lê com a câmera dentro do app, com o CameraX e o ZXing, sem o Google Play Services (#3038). O app pede a câmera só nesse toque. Para testar as recusas, `adb shell pm reset-permissions` volta à primeira pergunta; a segunda recusa seguida é a definitiva, e o aviso passa a abrir os ajustes do app. O emulador mostra um QR na câmera de trás pela cena virtual. A fixture lê só os QRs de `http://localhost:5182`. A câmera do celular abre o app só na versão assinada com a chave de lançamento, que o `assetlinks.json` do site confirma.
 
 ## Torrent sem debrid (#1937)
@@ -75,7 +77,7 @@ Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licen
 
 ## Canais Android (#1866)
 
-Um lançamento toma antes a trava deste PC (`pnpm finder:release lock <quem>`), que a rotina das Falhas também usa: `docs/agents/failure-routine.md`. O `pnpm finder:release publish` compila num sandbox sem rede e sem as chaves, e assina depois.
+Um lançamento é um pedido à fila dos aparelhos (`devq`), e quem pede toma antes a trava da `IT-LT-87`: "Lançar um APK", em `docs/agents/failure-routine.md`. O `pnpm finder:release publish` compila num sandbox sem rede e sem as chaves, e assina depois.
 
 O [APK estável](https://finder.temestudo.cloud/android/estavel/Finder.apk) e o [APK de teste](https://finder.temestudo.cloud/android/teste/Finder.apk) têm páginas permanentes com o histórico [estável](https://finder.temestudo.cloud/android/estavel/) e [de teste](https://finder.temestudo.cloud/android/teste/). Cada canal começa vazio (404). As páginas listam também as versões anteriores, inclusive as de teste, mas só a versão da própria página tem o link do APK e o do código correspondente. Os canais compartilham pacote, certificado e sequência crescente de códigos de versão. Para voltar ao estável, espere uma versão mais nova.
 

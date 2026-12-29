@@ -78,6 +78,7 @@ async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
   if (!link.selected) return { view }
   view.selected = link.selected.name
   view.guest = link.selected.guest
+  if (link.traktOff) view.traktOff = true
   view.child = link.selected.child
   if (link.tonight?.confirmed) {
     view.confirmed = link.tonight.title

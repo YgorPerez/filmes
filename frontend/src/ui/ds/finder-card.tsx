@@ -1,5 +1,6 @@
 import { STAR_SCALE } from '@filmes/finder/stars'
 import {
+  airingText,
   cardInfo,
   newSeasonText,
   type SeenMark,
@@ -18,7 +19,6 @@ type ReleaseCaption = {
   date: string
   /** Where it opens: the cinema, a service, or what it is (#4084). */
   place?: string
-  originalTitle?: string | null
 }
 
 type FinderCardProps = {
@@ -53,6 +53,7 @@ export function FinderCard({
   seal,
 }: FinderCardProps) {
   const facts = cardInfo(film)
+  const airing = film.airing && airingText(film.airing)
   const { percent } = facts
   return (
     <div className="@container title-card flex min-w-0 flex-col gap-1.5">
@@ -78,7 +79,7 @@ export function FinderCard({
           </span>
         )}
         <span className="absolute right-1.5 bottom-1.5 left-1.5 flex flex-col items-start gap-1">
-          {film.episode && (
+          {facts.episodeLabel && (
             <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
               {facts.episodeLabel}
             </span>
@@ -89,11 +90,14 @@ export function FinderCard({
       {caption && (
         <CardCaption
           title={film.title}
+          secondTitle={film.secondTitle}
           year={newSeasonText(film) ?? film.year}
           menu={menu}
           heading={heading}
           facts={facts}
-          release={release}
+          release={
+            airing ? { date: airing.when, place: airing.source } : release
+          }
         />
       )}
     </div>
@@ -122,13 +126,14 @@ export function SeenSeal({ mark }: { mark: SeenMark }) {
   )
 }
 
-/** The title on one line, then the year and one score (#2940): the Nota
- * prevista, or the IMDb rating where there is none. Both lines are there on
- * every card, so a shelf keeps one height. A narrow card leaves "pra você"
+/** Each chosen name takes at most one line, then the year and one score (#2940):
+ * the Nota prevista, or the IMDb rating where there is none.
+ * A narrow card leaves "pra você"
  * out, and the narrowest the year; a score that still does not fit drops off
  * the line whole. */
 function CardCaption({
   title,
+  secondTitle,
   year,
   heading,
   facts,
@@ -136,6 +141,7 @@ function CardCaption({
   menu,
 }: {
   title: string
+  secondTitle?: string
   /** Or the season the card stands for. */
   year?: number | string | null
   heading?: 'h2' | 'h3'
@@ -156,6 +162,14 @@ function CardCaption({
       >
         {title}
       </Title>
+      {secondTitle && (
+        <span
+          aria-hidden={Title === 'span'}
+          className="truncate text-caption text-fg-2"
+        >
+          {secondTitle}
+        </span>
+      )}
       <span
         aria-hidden="true"
         data-card-fact
@@ -177,20 +191,11 @@ function CardCaption({
           </span>
         )}
       </span>
-      {release && <ReleaseLines {...release} />}
+      {release?.place && (
+        <span aria-hidden="true" className="truncate text-caption text-fg-2">
+          {release.place}
+        </span>
+      )}
     </div>
   )
-}
-
-/** Under a release's date, each on a line of its own. */
-function ReleaseLines({ place, originalTitle }: ReleaseCaption) {
-  return [place, originalTitle].filter(Boolean).map((line) => (
-    <span
-      key={line}
-      aria-hidden="true"
-      className="truncate text-caption text-fg-2"
-    >
-      {line}
-    </span>
-  ))
 }

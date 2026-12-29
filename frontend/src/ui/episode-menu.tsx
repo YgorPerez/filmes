@@ -72,10 +72,13 @@ export function MarkAction({
   state,
   label,
   question,
+  words,
   onPress,
 }: {
   at: MarkPlace
   state: EpisodeMark
+  /** What it says, when it is not up to an episode. */
+  words?: Record<EpisodeMark, string>
   label: string
   /** Asked first: the mark takes in more than this episode. */
   question?: string
@@ -112,7 +115,7 @@ export function MarkAction({
       aria-label={state === 'saving' ? undefined : label}
       onClick={onPress}
     >
-      {(at.compact ? MARK_SHORT : MARK_WORDS)[state]}
+      {(words ?? (at.compact ? MARK_SHORT : MARK_WORDS))[state]}
     </Button>
   )
 }

@@ -9,6 +9,8 @@ import { framed, framedNarrowLargeText, phone, tv } from './story-rooms'
 import { OwnProfile } from './tv-social'
 import { FavoritesScreen } from './favorites-screen'
 import { ProfileScreen } from './social-screens'
+import type { FavoriteView } from './social-views'
+import { onTv, settles } from './story-press'
 import { ACCOUNT, ORIGIN, TV_CLIENT, VOTED } from './story-you'
 
 // Ana's own Perfil on the phone and the TV (#2723, #2984), which her face over
@@ -66,6 +68,67 @@ export const PhoneWithoutFavorites = {
       }}
     />
   ),
+}
+
+const SERIES = [
+  ['Vila Serena', 2021],
+  ['O Menino e a Maré', 2016],
+  ['Porto Velho', 2019],
+  ['Fronteira', 2010],
+  ['Os Meninos do Cais', 2008],
+  ['Quarto 12', 2015],
+] as const
+
+const asideOf = (count: number, from: number): readonly FavoriteView[] =>
+  SERIES.slice(0, count).map(([title, year], i) => ({
+    film: 'tt920' + from + '00' + i,
+    kind: 'show',
+    title,
+    year,
+    poster: null,
+  }))
+
+/** The séries she paused and the ones she left (#4230): four of each, and the
+ * way to the rest. */
+const WITH_ASIDE: typeof TV_CLIENT = {
+  ...TV_CLIENT,
+  socialProfile: async (...of) => {
+    const page = await TV_CLIENT.socialProfile(...of)
+    const aside = { paused: asideOf(6, 1), left: asideOf(2, 2) }
+    return { ...page, profile: { ...page.profile, aside } }
+  },
+}
+
+const seesAll = async ({ canvas, userEvent }: Play) => {
+  await canvas.findByText('Séries que larguei')
+  if (document.querySelector('[aria-label^="Quarto 12"]'))
+    throw new Error('It shows more than four')
+  await userEvent.click(await canvas.findByText('Ver as 6 séries'))
+  const more = await canvas.findByLabelText('Os Meninos do Cais (2008)')
+  more.scrollIntoView({ block: 'center' })
+  return more
+}
+
+export const PhoneAside = {
+  ...phone,
+  render: () => <Perfil television={false} client={WITH_ASIDE} />,
+  play: async (page: Play) => void (await seesAll(page)),
+}
+
+/** The button is gone, and the remote is on the first poster it brought. */
+export const TVAside = {
+  ...tv,
+  render: () => <Perfil television client={WITH_ASIDE} />,
+  play: (page: Play) =>
+    onTv(async () => {
+      const more = await seesAll(page)
+      await settles(() => {
+        if (document.activeElement !== more)
+          throw new Error(
+            'The remote is on ' + document.activeElement?.ariaLabel,
+          )
+      })
+    }),
 }
 
 function Picker({
@@ -173,7 +236,9 @@ export const FavoritesPhoneAccount = {
   ),
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(await canvas.findByLabelText('Editar Favoritos'))
-    await canvas.findByLabelText('O Farol de Areia (2012), lugar 1')
+    await canvas.findByLabelText(
+      'O Farol de Areia (2012) · Suna no Tōdai, lugar 1',
+    )
   },
 }
 

@@ -1,7 +1,10 @@
+import type { ShowPartsView } from '@filmes/finder/show-parts'
+import type { TitleCard } from '@filmes/finder/title-card'
 import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
+  animeTagsOf,
   audioProfile,
   favoritedBy,
   filmPage,
@@ -10,6 +13,7 @@ import {
   listsWithFilm,
   outsideReviewsOffered,
   predictionBreakdown,
+  showParts,
   titleWriteups,
   watchProviders,
   type Engine,
@@ -84,6 +88,19 @@ function withOwner(
   if (progress) return { person, name, ...progress }
 }
 
+/** The parts with the profile's own ratings, after the host checks access. */
+export async function readShowPartsView(
+  engine: Engine,
+  show: string,
+  person: string,
+  log: Log,
+): Promise<ShowPartsView | null> {
+  return outputOf(
+    await engine.run(showParts({ show, person }), { owner: person }),
+    log,
+  )
+}
+
 export async function readShowProgressView(
   engine: Engine,
   id: string,
@@ -105,6 +122,7 @@ export async function personalShowProgress(
 }
 
 type Options = {
+  readonly attendees?: readonly string[]
   readonly owner?: Reader | null
   /** "Amigos que viram": the web's film page and the app's film ask. */
   readonly friends: boolean
@@ -452,6 +470,43 @@ async function relatedOf(
   }
 }
 
+/** Every part gets a say: one spoiler warning hides the tag everywhere on this page. */
+function animeFicha(
+  details: FilmDetails,
+  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
+) {
+  const facts = anime?.animeFacts
+  const tags = animeTagsOf(anime?.aniList ?? [])
+  const extra =
+    facts?.studios.filter(
+      (studio) => !details.studios.some((other) => other.id === studio.id),
+    ) ?? []
+  return {
+    studios: [...details.studios, ...extra],
+    animeTags: tags.map(({ tag, label, spoiler }) => ({
+      tag,
+      label,
+      spoiler,
+    })),
+    sourceWorks: facts?.sourceWorks.map(({ kind, name, authors }) => {
+      const prefix =
+        kind === 'manga'
+          ? 'Do mangá'
+          : kind === 'novel'
+            ? 'Do romance'
+            : kind === 'light novel'
+              ? 'Da light novel'
+              : 'Da obra'
+      return (
+        prefix +
+        ' ' +
+        name +
+        (authors?.length ? ', de ' + authors.join(', ') : '')
+      )
+    }),
+  }
+}
+
 type Films = readonly { readonly id: string }[]
 
 const sameFilms = (some: Films, others: Films) =>
@@ -459,13 +514,31 @@ const sameFilms = (some: Films, others: Films) =>
   some.every(({ id }) => others.some((film) => film.id === id))
 
 /** The Catálogo's part of the page, the same for anyone who looks. */
-export function catalogDetails(details: FilmDetails) {
+export function catalogDetails(
+  details: FilmDetails,
+  anime?: Pick<FilmPage, 'animeFacts' | 'aniList'>,
+) {
+  const { studios, sourceWorks, animeTags } = animeFicha(details, anime)
+  const facts = anime?.animeFacts
   return present({
     ageRating: ageRatingOf(details),
     brazilianRating: details.ageRating,
     backdrop: details.backdrop,
     logo: details.logo,
-    ficha: fichaOf(details),
+    sourceWorks,
+    animeTags,
+    voices: facts?.voices.map(({ id, name, characters }) => ({
+      id,
+      name,
+      character: characters.join(', '),
+    })),
+    ficha: [
+      ...fichaOf({ ...details, studios }),
+      ...row(
+        [TITLE_PAGE.demographic, TITLE_PAGE.demographic],
+        facts?.demographics ?? [],
+      ),
+    ],
     cast: details.cast.map((member) =>
       present({
         id: member.id,
@@ -501,6 +574,76 @@ async function otherReleaseOf(
   return card && { words: TITLE_PAGE.otherRelease(other), card }
 }
 
+function scoresOf(page: FilmPage) {
+  if (!page.animeScores?.length) return
+  const visible = page.imdbRatingText
+    ? [{ label: 'IMDb · ' + page.imdbRatingText + '/10', url: page.imdbUrl }]
+    : []
+  const more = []
+  const shown = new Set<string>()
+  for (const { source, value, scale, url, part } of page.animeScores) {
+    const label =
+      source +
+      ' · ' +
+      value.toLocaleString('pt-BR') +
+      '/' +
+      scale +
+      (part ? ' · ' + part : '')
+    if (visible.length < 3 && !shown.has(source)) {
+      visible.push({ label, url })
+      shown.add(source)
+    } else more.push({ label, url })
+  }
+  return { visible, more }
+}
+
+function themesOf(themes: FilmPage['animeThemes']) {
+  const several = new Set(themes?.map((theme) => theme.part)).size > 1
+  return themes?.map(
+    ({ part, type, title, artists, episodes, video, song }) => ({
+      label: [
+        several && part,
+        type === 'OP' ? 'Abertura' : 'Encerramento',
+        episodes && 'Ep. ' + episodes,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      name:
+        title === null
+          ? 'Música oculta para evitar spoilers'
+          : title || 'Música sem título',
+      artist: artists.join(', '),
+      video,
+      song,
+    }),
+  )
+}
+
+async function watchOrderOf(page: FilmPage, allowed: Allowed | undefined) {
+  if (!page.watchOrder) return []
+  const ids = page.watchOrder.map(({ id }) => id)
+  const kept = new Set(allowed ? await allowed(ids) : ids)
+  const steps = page.watchOrder.filter(({ id }) => kept.has(id))
+  if (steps.length < 2) return []
+  const first = steps.find((step) => !step.seen && step.role === 'main')
+  return steps.map((step, index) => {
+    const { id, title, role, kind, seen, simkl } = step
+    const next = step === first
+    const card: TitleCard = { id, title, anime: true }
+    if (kind === 'show') card.kind = kind
+    const label = [
+      String(index + 1) + '. ' + title,
+      next && 'Próximo',
+      seen && 'Já vi',
+      role === 'side' && 'História paralela',
+      role === 'recap' && 'Resumo',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    return { card, label, next, ...(simkl && { simkl }) }
+  })
+}
+
 async function aboutOf(
   engine: Engine,
   page: FilmPage,
@@ -517,11 +660,15 @@ async function aboutOf(
   return {
     imdbUrl: page.imdbUrl,
     ...present({
-      ...catalogDetails(details),
+      ...catalogDetails(details, page),
       originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
+      services: page.viewer?.services,
       otherVideos: page.otherVideos,
+      animeScores: scoresOf(page),
+      watchOrder: await watchOrderOf(page, allowed),
+      animeThemes: themesOf(page.animeThemes),
       ...releases,
       otherTitles:
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
@@ -578,6 +725,13 @@ function youOf(
     })),
     reasons: viewerReasons(viewer),
     actions: actionsOf(viewer),
+    // Not in `actions`: an app from before #4225 draws a blank button for a
+    // kind it does not know, and the site refuses it.
+    ...(viewer.progress?.skipFiller !== undefined && {
+      skipsFiller: viewer.progress.skipFiller,
+    }),
+    // No place in a film.
+    ...(viewer.progress && { showState: viewer.showState?.state ?? null }),
     ...present({
       seenElsewhere: seenElsewhereText(viewer.seenElsewhere),
       predicted: predicted && {
@@ -653,6 +807,7 @@ const headerOf = (page: FilmPage): TitleHeaderFacts =>
   present({
     poster: page.poster,
     originalTitle: page.originalTitle,
+    secondTitle: page.secondTitle,
     seasons: page.seasons.length || null,
     runtimeMinutes: page.runtime,
     imdbRating: page.imdbRating,
@@ -667,13 +822,16 @@ export async function titlePage(
   engine: Engine,
   id: string,
   person: string,
-  options: Pick<Options, 'log' | 'allowed'>,
+  options: Pick<Options, 'log' | 'allowed' | 'attendees'>,
 ): Promise<TitlePage | 'unknown' | null> {
   if (options.allowed && !(await options.allowed([id])).includes(id))
     return 'unknown'
-  const outcome = await engine.run(filmPage({ id, viewer: person }), {
-    owner: person,
-  })
+  const outcome = await engine.run(
+    filmPage({ id, viewer: person, attendees: options.attendees }),
+    {
+      owner: person,
+    },
+  )
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_target') return 'unknown'
     options.log(outcome)

@@ -7,7 +7,7 @@
 // licenses ask for notices the minifier strips, so this plugin:
 //
 // - builds `virtual:third-party-notices`, the data of `/creditos/bibliotecas`,
-//   from `OPTIONAL_MEDIA` and the license files the installed packages ship
+//   from `ON_DEMAND` and the license files the installed packages ship
 //   (and the source maps of prebuilt bundles, for what they bundle), with what
 //   was copied or ported from a project that is no package here (`COPIED`);
 // - checks the client chunks after the build: every third-party package a
@@ -37,6 +37,7 @@ export type Notice = {
 
 type Entry = {
   readonly use: string
+  readonly via?: string
   readonly embedded?: (dir: string, version: string) => readonly Notice[]
 }
 
@@ -236,6 +237,18 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
   },
 }
 
+/** The XML reader loads only when importing an anime list. Keep it under
+ * the same chunk isolation rules as the optional media libraries. */
+export const XML_READER = {
+  saxes: { use: 'Lê o arquivo XML ao importar uma lista de animes.' },
+  xmlchars: {
+    via: 'saxes',
+    use: 'Verifica quais caracteres são válidos no XML da lista de animes.',
+  },
+}
+
+const ON_DEMAND = { ...OPTIONAL_MEDIA, ...XML_READER }
+
 /** Work of others in our own files, not from a package. */
 const COPIED: readonly Notice[] = [
   {
@@ -423,6 +436,11 @@ function licenseTexts(
     .filter((file) => LICENSE_FILE.test(file))
     .toSorted()
     .map((file) => ({ title: file, text: read(join(dir, file)) }))
+  // npm omits https://github.com/lddubeau/saxes/blob/v6.0.0/LICENSE.
+  if (texts.length === 0 && pkg.name === 'saxes' && pkg.version === '6.0.0')
+    return [
+      { title: 'LICENSE', text: read(join(VENDORED, 'saxes-LICENSE.txt')) },
+    ]
   if (texts.length > 0 || license !== 'MIT' || !pkg.author) return texts
   return [{ title: 'MIT', text: mit(authorOf(pkg.author)) }]
 }
@@ -461,15 +479,25 @@ function packageNotice(dir: string, entry?: Entry): Notice {
   }
 }
 
-/** The notices of every optional media library installed for the app. One
+const root = resolve(import.meta.dirname, '..')
+const packagesDir = resolve(root, '..', 'packages')
+
+/** The notices of every on-demand library installed for the app. One
  * that is not installed cannot ship, so it is left out. */
 export function readNotices(
-  from: readonly string[],
-  registry: Readonly<Record<string, Entry>> = OPTIONAL_MEDIA,
+  from: readonly string[] = [
+    root,
+    join(packagesDir, 'finder'),
+    join(packagesDir, 'engine'),
+  ],
+  registry: Readonly<Record<string, Entry>> = ON_DEMAND,
 ): Notice[] {
   return Object.entries(registry).flatMap(([name, entry]) => {
     const dir = from
-      .map((start) => findPackage(name, start))
+      .map((start) => {
+        const parent = entry.via ? findPackage(entry.via, start) : start
+        return parent && findPackage(name, parent)
+      })
       .find((found) => found !== undefined)
     return dir ? [packageNotice(dir, entry)] : []
   })
@@ -501,7 +529,7 @@ const packagesIn = (chunk: ChunkFacts) => [
  * load with the catalog or direct play. */
 export function auditChunks(
   chunks: readonly ChunkFacts[],
-  registry: Readonly<Record<string, Entry>> = OPTIONAL_MEDIA,
+  registry: Readonly<Record<string, Entry>> = ON_DEMAND,
   others: ReadonlySet<string> = NOT_OPTIONAL_MEDIA,
 ): string[] {
   const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
@@ -549,7 +577,7 @@ export function auditChunks(
     for (const name of packages)
       if (!(name in registry) && !others.has(name))
         problems.push(
-          `${name} loads on demand in ${chunk.fileName} and has no notices entry: add it to OPTIONAL_MEDIA in frontend/scripts/third-party-notices.ts.`,
+          `${name} loads on demand in ${chunk.fileName} and has no notices entry: add it to ON_DEMAND in frontend/scripts/third-party-notices.ts.`,
         )
   }
   return problems
@@ -574,14 +602,12 @@ const MODULE = 'virtual:third-party-notices'
 
 /** The notices page's data, and the check of the client chunks. */
 export function thirdPartyNotices(): Plugin {
-  const root = resolve(import.meta.dirname, '..')
-  const from = [root, resolve(root, '..', 'packages', 'finder')]
   return {
     name: 'third-party-notices',
     resolveId: (id) => (id === MODULE ? `\0${MODULE}` : undefined),
     load(id) {
       if (id !== `\0${MODULE}`) return undefined
-      return `export const NOTICES = ${JSON.stringify([...readNotices(from), ...COPIED])}`
+      return `export const NOTICES = ${JSON.stringify([...readNotices(), ...COPIED])}`
     },
     generateBundle(_, bundle) {
       const chunks = Object.values(bundle).filter(

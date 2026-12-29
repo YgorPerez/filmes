@@ -1,4 +1,5 @@
 // What a long read of her Trakt, and a send to it, may do to what she has here and there (#4779).
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
 import { Effect, Logger } from 'effect'
 import {
@@ -188,6 +189,29 @@ test('an owed episode mark that may have arrived is not sent later by itself', a
   expect(JSON.parse(fixture.docs.read(due))).toEqual({
     history: [],
     ratings: [EPISODE],
+  })
+})
+
+test('of two requests of owed marks, only what the refused one had is still owed', async () => {
+  const { run, site, sent, fixture } = useTrakt({})
+  const episodes = Array.from({ length: 130 }, (_, n) => `tt${7_000_000 + n}`)
+  {
+    using db = new DatabaseSync(fixture.database)
+    const add = db.prepare(
+      'INSERT INTO episodios (id, serie_id, temporada, numero, titulo) VALUES (?, ?, 9, ?, ?)',
+    )
+    for (const [n, id] of episodes.entries()) add.run(id, VILA, n, `Parte ${n}`)
+  }
+  await run(markEpisodes({ person: 'teo', show: VILA, episodes }))
+  sent.length = 0
+  const due = 'trakt-due/teo.json'
+  fixture.docs.write(due, JSON.stringify({ history: episodes, ratings: [] }))
+  site.posts = () =>
+    history(sent).length === 2 ? new Response(null, { status: 403 }) : undefined
+  await run(sendTraktDue)
+  expect(JSON.parse(fixture.docs.read(due))).toEqual({
+    history: episodes.slice(100),
+    ratings: [],
   })
 })
 

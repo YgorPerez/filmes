@@ -28,6 +28,8 @@ export type Invitation = {
   /** A child, or someone who may be one: her "Relatar problema" takes no
    * text (#2931). */
   child?: boolean
+  /** Trakt is turned off (#4193): no way to bring her Notas from it. */
+  traktOff?: boolean
   films: LinkFilm[]
   version: number
   confirmed?: string

@@ -1,3 +1,5 @@
+import { reportFailure, TOLD } from '@filmes/finder/failure-report'
+import { MAL_EXPORT, SERVICES_WORDS } from '@filmes/finder/service-connections'
 import { Input } from './shadcn/input'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
@@ -37,15 +39,22 @@ import {
   type PeopleRefusal,
   rateFromHref,
   ratingModeFor,
-  TRAKT_PATH,
   refusedForm,
   type ChangedRating,
   type ImportForm as FormName,
   type ImportNotice,
   type ImportRefusal,
-  type ImportSource,
+  type OpenedSource,
 } from '#/content/gallery-search'
-import { type CsvPreviewer } from '#/content/import-form'
+import { servicePath } from '#/content/connected-services'
+import { scoreScales } from '@filmes/finder/transfer'
+import {
+  animeNumbers,
+  isGzip,
+  unpackAnimeXml,
+  MAX_UPLOAD_BYTES,
+  type CsvPreviewer,
+} from '#/content/import-form'
 import {
   personPath,
   myTastePath,
@@ -109,6 +118,8 @@ import type {
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow } from './ds/fold-row'
+import { SERVICE_NAMES, type ServiceId } from '@filmes/engine/service-ids'
+import { ServiceEntry } from './service-page'
 import { LinkList, LinkRow } from './ds/link-list'
 import {
   Rated,
@@ -128,11 +139,12 @@ import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
 import { SETTINGS_BACK, YOU_BACK, shortDate, weekdayDate } from './dates'
 import { TAB_LANDINGS } from './tab-landings'
+import { DERIVED_RATING } from '@filmes/finder/show-parts'
 import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { FilmCover, FilmTitle } from './ds/film-cover'
-import { importActionSubmit } from '#/content/import-actions'
+import { importActionSubmit, animeListMutation } from '#/content/import-actions'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { useBack } from './came-from'
@@ -1712,7 +1724,7 @@ function NoteRow({
               <Rated key="nota" rating={r.rating} />,
               shortDate(r.date),
               (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
-                ? 'Nota calculada pelos episódios'
+                ? DERIVED_RATING
                 : PERSON.ratingSource(r.source, name),
             ]}
           />
@@ -2924,6 +2936,12 @@ function SeenFields({ s }: { s: SeenItem }) {
 export type PersonImportsView = PersonImports & {
   own: boolean
   traktLink?: Omit<TraktLinkView, 'user'>
+  /** Her Simkl (#4197), when she may connect it. */
+  services?: readonly {
+    service: ServiceId
+    connected: boolean
+    endsAt?: number | null
+  }[]
   /** Her Listas, on her own page: each one's Letterboxd CSV, on Levar
    * daqui (#1301, #1421). */
   lists?: readonly ExportList[]
@@ -2938,6 +2956,11 @@ const traktUser = (page: PersonImports) =>
 
 /** What the last action did: the notice and its counts. */
 export type ImportDoneView = {
+  adult?: number
+  unresolvedShows?: number
+  unresolvedEpisodes?: number
+  shows?: number
+  episodes?: number
   notice: ImportNotice
   /** Fatos in (or out, for a removal). */
   facts: number
@@ -2983,7 +3006,7 @@ export function PersonImportsScreen({
   refusal?: ImportRefusal
   refusedIn?: FormName
   /** The source row a card of the Guia de início opens (#1512). */
-  opened?: ImportSource
+  opened?: OpenedSource
   /** "Outro CSV"'s preview (#645); without it, the page has no mapper. */
   previewCsv?: CsvPreviewer
   sagas?: ReactNode
@@ -2996,6 +3019,7 @@ export function PersonImportsScreen({
     href: personPath(slug, own),
     label: COPY.back(name, own),
   })
+  if (opened === 'myanimelist' && own) return <MyAnimeListStep slug={slug} />
   return (
     <PostAnswers onAnswer={onAnswer}>
       <Screen
@@ -3034,7 +3058,7 @@ type ImportsPageProps = {
   done?: ImportDoneView
   refusal?: ImportRefusal
   refusedIn?: FormName
-  opened?: ImportSource
+  opened?: OpenedSource
   feedback: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
   sagas?: ReactNode
@@ -3152,7 +3176,7 @@ const SOURCE_OF: Readonly<Record<FormName, Row>> = {
 
 /** Which source row a card of the Guia de início opens (#1512), and the
  * site whose "Como baixar" opens in it. */
-const ROW_OF: Readonly<Record<ImportSource, { row: Row; service?: string }>> = {
+const ROW_OF: Readonly<Record<OpenedSource, { row: Row; service?: string }>> = {
   letterboxd: { row: 'letterboxd' },
   trakt: { row: 'trakt' },
   imdb: { row: 'outro', service: 'IMDb' },
@@ -3160,13 +3184,15 @@ const ROW_OF: Readonly<Record<ImportSource, { row: Row; service?: string }>> = {
   tvtime: { row: 'outro', service: 'TV Time' },
   simkl: { row: 'outro', service: 'Simkl' },
   csv: { row: 'outro' },
+  anime: { row: 'outro' },
+  myanimelist: { row: 'outro' },
 }
 
 type SourcesProps = {
   slug: string
   page: PersonImportsView
   refusedOf: Refused
-  opened?: ImportSource
+  opened?: OpenedSource
   feedback?: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
 }
@@ -3225,6 +3251,15 @@ function Sources({
             inFold
           />
         </FoldRow>
+        {page.services?.map(({ service, connected, endsAt }) => (
+          <FoldRow key={service} name="fonte" summary={SERVICE_NAMES[service]}>
+            <ServiceEntry
+              service={service}
+              connected={connected}
+              endsAt={endsAt}
+            />
+          </FoldRow>
+        ))}
         <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>
           <OtherSites
             slug={slug}
@@ -3581,7 +3616,7 @@ function TraktOff() {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Meta parts={[results.traktOff]} />
       <AppLink
-        href={TRAKT_PATH}
+        href={servicePath('trakt')}
         className={buttonClass({
           variant: 'secondary',
           className: 'self-start',
@@ -3634,6 +3669,60 @@ function RssSync({
   )
 }
 
+/** One line per site that gave something, after Letterboxd's own. */
+function SiteResults({
+  lines,
+  after,
+}: {
+  lines: ReturnType<typeof resultLines>
+  after: boolean
+}) {
+  const { results } = COPY
+  return (
+    <div
+      className={`flex flex-col gap-1.5 ${after ? 'border-t border-line pt-3' : ''}`}
+    >
+      <p className="text-body-m text-fg-2">{results.siteLead}</p>
+      <ul className="flex flex-col gap-1.5">
+        {lines.map(({ line, leftOut }) => (
+          <li key={line} className="flex flex-col gap-1.5">
+            <span className="text-title-s">{line}</span>
+            <LeftOut films={leftOut} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** When Trakt was last read, and the way to read it now. */
+function TraktRead({
+  slug,
+  link,
+  read,
+}: {
+  slug: string
+  link: PersonImportsView['traktLink']
+  read: NonNullable<ReturnType<typeof latest>>
+}) {
+  const { results } = COPY
+  return (
+    <SyncStatus
+      who={read.original}
+      how={link?.connected ? results.sync.traktAccount : results.sync.trakt}
+      date={read.date}
+    >
+      {link?.available && (
+        <TraktReadNow
+          slug={slug}
+          label={results.sync.now}
+          name={results.sync.traktLabel}
+        />
+      )}
+    </SyncStatus>
+  )
+}
+
 /** What the imports gave, first on the page once there is any: Letterboxd
  * with its queue, then one line per other site that gave something; the
  * sources kept in sync say when they were read (#274). */
@@ -3660,35 +3749,9 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
         />
       )}
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
-      {lines.length > 0 && (
-        <div
-          className={`flex flex-col gap-1.5 ${letterboxd ? 'border-t border-line pt-3' : ''}`}
-        >
-          <p className="text-body-m text-fg-2">{results.siteLead}</p>
-          <ul className="flex flex-col gap-1.5">
-            {lines.map(({ line, leftOut }) => (
-              <li key={line} className="flex flex-col gap-1.5">
-                <span className="text-title-s">{line}</span>
-                <LeftOut films={leftOut} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {traktApi && (
-        <SyncStatus
-          who={traktApi.original}
-          how={results.sync.trakt}
-          date={traktApi.date}
-        >
-          {page.traktLink?.available && (
-            <TraktReadNow
-              slug={slug}
-              label={results.sync.now}
-              name={results.sync.traktLabel}
-            />
-          )}
-        </SyncStatus>
+      {lines.length > 0 && <SiteResults lines={lines} after={letterboxd} />}
+      {traktApi && !page.traktLink?.off && (
+        <TraktRead slug={slug} link={page.traktLink} read={traktApi} />
       )}
       {traktOff && <TraktOff />}
     </Panel>
@@ -3934,7 +3997,341 @@ function OtherSites({
           </>
         )}
       </ImportForm>
+      <AnimeList key={slug} slug={slug} />
     </Section>
+  )
+}
+
+/** Send only a known action code. A rejection can include private file data. */
+function animeRequestFailure(error: unknown) {
+  const name =
+    error instanceof Error || error instanceof DOMException ? error.name : ''
+  if (name === 'TimeoutError') return 'timeout_error'
+  if (name === 'AbortError') return 'operation_error'
+  if (
+    name === 'NetworkError' ||
+    (error instanceof TypeError && TOLD.test(error.message))
+  )
+    return 'network_error'
+  return 'unknown_error'
+}
+
+async function submitAnimeList(data: FormData, file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const text = isGzip(bytes) ? '' : new TextDecoder().decode(bytes)
+  if (
+    text.trimStart().startsWith('{') ||
+    (!isGzip(bytes) &&
+      !text.trimStart().startsWith('<') &&
+      file.name.toLowerCase().endsWith('.json'))
+  ) {
+    const clean = animeNumbers(text)
+    if (clean === null)
+      reportFailure({ operation: 'action', code: 'anime_json' })
+    if (typeof clean !== 'string')
+      return {
+        error: 'anime_json',
+        message: 'O JSON não é uma lista válida do AniList.',
+      } as const
+    data.set(
+      'arquivo',
+      new Blob([clean], { type: 'application/json' }),
+      'lista.json',
+    )
+  } else {
+    const xml = await unpackAnimeXml(bytes)
+    if (typeof xml !== 'string') {
+      reportFailure({ operation: 'action', code: xml.reason })
+      return {
+        error: xml.reason,
+        message:
+          xml.reason === 'anime_manga'
+            ? 'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.'
+            : 'Escolha o XML ou XML.gz do MyAnimeList ou do Kitsu.',
+      } as const
+    }
+    data.set(
+      'arquivo',
+      new Blob([xml], { type: 'application/xml' }),
+      'lista.xml',
+    )
+  }
+  return animeListMutation({ data })
+}
+
+type AnimeAnswer = Awaited<ReturnType<typeof animeListMutation>>
+type AnimeSource = Exclude<AnimeAnswer, { error: unknown }>['source']
+/** What follows a list of `source` once it is in. */
+type AnimeAfter = (source: AnimeSource) => ReactNode
+
+/** What the file has, before she confirms and after. */
+function AnimePreview({
+  preview,
+  done,
+  after,
+}: {
+  preview: Exclude<AnimeAnswer, { error: unknown }>
+  done: boolean
+  after: AnimeAfter | undefined
+}) {
+  return (
+    <>
+      <div role="status">
+        <p className="text-title-s">
+          {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
+        </p>
+        <p>
+          Títulos identificados: {preview.matched} · Novos episódios:{' '}
+          {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
+          {preview.rewatching}
+        </p>
+        <p>
+          Sem correspondência total ou parcial: {preview.outside} · Mangás
+          ignorados: {preview.manga} · Títulos adultos ignorados:{' '}
+          {preview.adult}
+        </p>
+      </div>
+      {done && after?.(preview.source)}
+    </>
+  )
+}
+
+/** The question of a list that does not say how far its Notas go. */
+function ScoreScales({
+  busy,
+  onChoose,
+}: {
+  busy: boolean
+  onChoose: (scale: string) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {scoreScales.map((value) => (
+        <Button
+          key={value}
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onChoose(value)}
+        >
+          {value} pontos
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+/** The endings, and the types Android gives such a file: its picker goes by
+ * the type alone, and greys out a `.gz` saved under another one (#5146). */
+const ANIME_FILES = [
+  '.xml',
+  '.gz',
+  '.json',
+  'application/xml',
+  'text/xml',
+  'application/gzip',
+  'application/x-gzip',
+  'application/octet-stream',
+].join()
+
+/** The preview of the file, then the yes to it. */
+function AnimeSend({
+  lead,
+  ready,
+  busy,
+  seen,
+  send,
+}: {
+  lead: boolean
+  ready: boolean
+  busy: boolean
+  /** She saw the preview. */
+  seen: boolean
+  send: () => void
+}) {
+  const label = seen ? 'Confirmar importação' : 'Ver prévia da lista'
+  return (
+    <Button
+      variant={lead ? 'primary' : 'secondary'}
+      disabled={!ready || busy}
+      onClick={send}
+    >
+      {busy ? 'Aguarde…' : label}
+    </Button>
+  )
+}
+
+/** An anime list, from the file to what came of it. */
+function AnimeFile({
+  slug,
+  label,
+  lead = false,
+  after,
+}: {
+  slug: string
+  label: string
+  /** The page is for this alone: until she picks the file, that is the only
+   * button. */
+  lead?: boolean
+  /** Where she goes once it is in. */
+  after?: AnimeAfter
+}) {
+  const router = useRouter()
+  const [file, pick] = useState<File | null>(null)
+  const [result, show] = useState<AnimeAnswer>()
+  const [busy, wait] = useState(false)
+  const [done, finish] = useState(false)
+  const [failed, fail] = useState(false)
+  const preview = result && !('error' in result) ? result : null
+  const [scale, choose] = useState<string>()
+  const asking = result && 'error' in result && result.error === 'anime_scale'
+  async function send(choice = scale) {
+    if (!file || busy) return
+    if (file.size > MAX_UPLOAD_BYTES) {
+      show({
+        error: 'invalid_file',
+        message: 'Escolha um arquivo de até 20 MB.',
+      })
+      return
+    }
+    const data = new FormData()
+    data.set('_person', slug)
+    data.set('_search', '')
+    if (choice) data.set('escala', choice)
+    if (preview) data.set('confirmar', 'sim')
+    wait(true)
+    fail(false)
+    let answer
+    try {
+      answer = await submitAnimeList(data, file)
+    } catch (error) {
+      reportFailure({ operation: 'action', code: animeRequestFailure(error) })
+      fail(true)
+      wait(false)
+      return
+    }
+    wait(false)
+    show(answer)
+    if (preview && !('error' in answer)) {
+      finish(true)
+      void router.invalidate()
+    }
+  }
+  return (
+    <>
+      <fieldset className="min-w-0" disabled={busy}>
+        <FilePicker
+          name="anime"
+          label={label}
+          pickedLabel="Lista selecionada"
+          accept={ANIME_FILES}
+          extensions={['.xml', '.gz', '.json']}
+          wrongType="Escolha o JSON, XML ou XML.gz da lista."
+          copy={COPY.picker}
+          onPick={(next) => {
+            pick(next)
+            choose(undefined)
+            show(undefined)
+            finish(false)
+            fail(false)
+          }}
+        />
+      </fieldset>
+      {failed ? (
+        <Alert>
+          O servidor não respondeu. Confira seu histórico antes de tentar de
+          novo.
+        </Alert>
+      ) : result && 'error' in result ? (
+        <Alert>{result.message}</Alert>
+      ) : null}
+      {preview && <AnimePreview preview={preview} done={done} after={after} />}
+      {asking && (
+        <ScoreScales
+          busy={busy}
+          onChoose={(value) => {
+            choose(value)
+            void send(value)
+          }}
+        />
+      )}
+      {!done && !asking && (file || !lead) && (
+        <AnimeSend
+          lead={lead}
+          ready={file !== null}
+          busy={busy}
+          seen={preview !== null}
+          send={() => void send()}
+        />
+      )}
+    </>
+  )
+}
+
+function AnimeList({ slug }: { slug: string }) {
+  return (
+    <div id="anime" className="flex scroll-mt-4 flex-col gap-3.5">
+      <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
+      <p>
+        Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
+        O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
+        Finder ficam como estão. Um episódio já visto no Finder continua visto,
+        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
+        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
+        você deu aqui.
+      </p>
+      <AnimeFile slug={slug} label="Lista de anime" />
+    </div>
+  )
+}
+
+/** The page that waits for MyAnimeList's file while she gets it there, in
+ * another tab (#5146): only what she needs as she comes back. */
+function MyAnimeListStep({ slug }: { slug: string }) {
+  const { step } = SERVICES_WORDS.file
+  const name = SERVICE_NAMES.myanimelist
+  const services = `${servicePath('myanimelist')}#myanimelist`
+  return (
+    <Screen
+      title={step.title(name)}
+      back={{ href: services, label: SERVICES_WORDS.title }}
+    >
+      <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
+        {step.steps(name).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ol>
+      <a
+        href={MAL_EXPORT}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        {step.open(name)}
+      </a>
+      <AnimeFile
+        slug={slug}
+        label={`Arquivo do ${name}`}
+        lead
+        after={(source) => (
+          <>
+            <p>
+              {source === 'myanimelist'
+                ? step.done(name)
+                : step.other(name, SERVICE_NAMES[source])}
+            </p>
+            <AppLink
+              href={services}
+              className={buttonClass({ className: 'self-start' })}
+            >
+              {step.back}
+            </AppLink>
+          </>
+        )}
+      />
+    </Screen>
   )
 }
 

@@ -28,6 +28,10 @@ export type Listed = {
   /** How Real-Debrid takes it. */
   refused?: boolean
   neverReady?: boolean
+  /** The addon does not say which file of the torrent it is. */
+  unplaced?: true
+  /** The torrent has no other video. */
+  alone?: true
 }
 
 export const hashOf = (letter: string) => letter.repeat(40)
@@ -190,7 +194,7 @@ export function realDebrid(listed: [string, Listed][]) {
       status,
       progress,
       speed,
-      files: [1, 2].map((file) => ({
+      files: (files[letterOf(hash)]?.alone ? [1] : [1, 2]).map((file) => ({
         id: file,
         path: `/${letterOf(hash)}${file}.mkv`,
         selected: selected.includes(file) ? 1 : 0,
@@ -296,13 +300,15 @@ export function realDebrid(listed: [string, Listed][]) {
   }
   const listing = () =>
     Response.json({
-      streams: rd.listed.map(([letter, { name, quality = '1080p' }]) => ({
-        name: `Torrentio ${quality}`,
-        title: name ?? 'Filme Dublado 1080p',
-        infoHash: hashOf(letter),
-        fileIdx: 0,
-        behaviorHints: { filename: `${letter}1.mkv` },
-      })),
+      streams: rd.listed.map(
+        ([letter, { name, quality = '1080p', unplaced }]) => ({
+          name: `Torrentio ${quality}`,
+          title: name ?? 'Filme Dublado 1080p',
+          infoHash: hashOf(letter),
+          ...(!unplaced && { fileIdx: 0 }),
+          behaviorHints: { filename: `${letter}1.mkv` },
+        }),
+      ),
     })
   forgetAddonAnswers()
   forgetKeptLists()

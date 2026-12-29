@@ -18,6 +18,25 @@ export default {
 
 export const Web: StoryObj<typeof MyProfile> = {}
 
+/** The names of a title she reads (#4187): her choice, and all she can pick. */
+export const TitleNames: StoryObj<typeof MyProfile> = {
+  args: {
+    profile: {
+      person: 'bruno',
+      name: 'Bruno',
+      profile: PLAYBACK_PROFILE,
+      titleNames: { main: 'romaji', second: 'none' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const main = await canvas.findByLabelText('Nome principal')
+    await expect(main).toHaveValue('romaji')
+    await expect(canvas.getByLabelText('Segundo nome')).toHaveValue('none')
+    await expect(within(main).getAllByRole('option')).toHaveLength(4)
+  },
+}
+
 /** A keeper on the page of who she keeps, whose profile has a PIN. */
 export const Kept: StoryObj<typeof MyProfile> = {
   args: {

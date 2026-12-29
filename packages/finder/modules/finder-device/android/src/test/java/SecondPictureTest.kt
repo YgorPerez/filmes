@@ -584,13 +584,32 @@ class SecondPictureTest {
         viewing.answer(source(2).inBoth())
         idle()
         assertEquals(if (twoPictures) 2 else 1, viewing.pictures().size)
+        // Read the decoder's last position and the replacement's seek before it starts moving at 1.5x.
+        var stoppedAt: Long? = null
+        var resumedAt: Long? = null
+        if (plays) {
+            val original = film.player!!
+            original.addListener(object : Player.Listener {
+                override fun onPlayerErrorChanged(error: PlaybackException?) {
+                    if (error != null) stoppedAt = original.currentPosition
+                }
+            })
+            viewing.pictures().single { it !== film }.player!!.addListener(object : Player.Listener {
+                override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK) resumedAt = new.positionMs
+                }
+            })
+        }
         viewing.breaks(film, plays)
         answers.countDown()
         viewing.until("the file takes over") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
         val player = viewing.pictures().single().player!!
         assertEquals(host.url("/2.mkv").toString(), player.currentMediaItem!!.localConfiguration!!.uri.toString())
-        // One that plays has moved on a little by now.
-        assertTrue("${player.currentPosition}", player.currentPosition in 12_000L..(if (plays && twoPictures) 14_000L else 12_000L))
+        if (plays) {
+            val from = checkNotNull(stoppedAt)
+            assertTrue("The film reached the requested position", from >= 12_000L)
+            assertEquals("The replacement seeks to the point of failure", from, resumedAt)
+        } else assertEquals(12_000L, player.currentPosition)
         // [PausedFile] opens a file of its own paused.
         if (twoPictures) assertEquals(plays, player.playWhenReady)
         assertEquals(1.5f, player.playbackParameters.speed)

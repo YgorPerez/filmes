@@ -15,10 +15,11 @@ import { PersonalArea } from './personal-screens'
 import { ACCOUNT } from './story-you'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { hardwareBack } from './story-react-native'
-import { framed, phone, tv } from './story-rooms'
+import { framed, framedNarrowLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { FILMS } from './story-films'
-import { ANA, FILM_PAGE, titleClient } from './story-titles'
+import { ANA, FILM_PAGE, SHOW, titleClient } from './story-titles'
+import type { ShowState } from './show-state'
 import type { ToWatchCard, ToWatchFields, ToWatchView } from './to-watch'
 import { toWatchList } from './to-watch-list'
 import { TO_WATCH } from './to-watch-words'
@@ -57,23 +58,50 @@ const MANY = Array.from({ length: 40 }, (_, i) => ({
 
 const NEVER = new Promise<never>(press)
 
+/** What each filter has: a série she put aside is in its own alone. */
+const SITUATION: Record<
+  NonNullable<ToWatchFields['situacao']> | 'todos',
+  (film: ToWatchCard) => boolean
+> = {
+  todos: ({ state }) => !state,
+  comecados: ({ state, started }) => !state && !!started,
+  'minha-lista': ({ state, started }) => !state && !started,
+  pausadas: ({ state }) => state === 'paused',
+  larguei: ({ state }) => state === 'left',
+}
+
 /** The site, which takes a title out of the page with her list. */
 function siteOf(titles: readonly ToWatchCard[]) {
   const out = new Set<string>()
+  const states = new Map<string, ShowState | null>()
   return {
     remove: (film: string) => void out.add(film),
     async read(this: void, fields: ToWatchFields): Promise<ToWatchView> {
-      const films = titles.filter(
-        ({ id, started }) =>
-          !out.has(id) &&
-          (fields.situacao === 'comecados' ? started : true) &&
-          (fields.situacao === 'minha-lista' ? !started : true),
+      const stated = titles.map((film) => ({
+        ...film,
+        state: states.has(film.id)
+          ? (states.get(film.id) ?? undefined)
+          : film.state,
+      }))
+      const situation = SITUATION[fields.situacao ?? 'todos']
+      const films = stated.filter(
+        (film) => !out.has(film.id) && situation(film),
       )
-      return { films, total: films.length, next: null }
+      const aside = stated.filter(({ state }) => state).length
+      return {
+        films,
+        total: films.length,
+        next: null,
+        ...(aside && { aside }),
+      }
     },
     client: {
       ...titleClient(FILM_PAGE),
-      createList: async () => 'a1b2c3d4e5',
+      async showState(_person: string, film: string, state: ShowState | null) {
+        states.set(film, state)
+        const you = FILM_PAGE.you && { ...FILM_PAGE.you, showState: state }
+        return { notice: '', page: { ...FILM_PAGE, you } }
+      },
       async titleAction(
         _person: string,
         film: string,
@@ -432,4 +460,101 @@ export const PhoneNoCasaPage = {
     await userEvent.click(cardOf(room, milagres.title!)!)
     await says(room, 'Abre ' + milagres.title)
   },
+}
+
+const PAUSED: readonly ToWatchCard[] = [
+  ...TITLES,
+  {
+    id: SHOW.id,
+    kind: 'show',
+    title: SHOW.title,
+    poster: SHOW.poster ?? undefined,
+    state: 'paused',
+  },
+]
+
+/** The five filters of what to show, each whole on the screen. */
+function fiveChoices(room: HTMLElement) {
+  const words = Object.values(TO_WATCH.situations)
+  const chips = words.map((name) => cardOf(room, name)!)
+  if (chips.length !== 5) throw new Error('There are ' + chips.length)
+  for (const chip of chips) {
+    const { left, right } = chip.getBoundingClientRect()
+    if (left < 0 || right > innerWidth)
+      throw new Error(chip.textContent + ' is cut at ' + right)
+  }
+}
+
+/** Pausadas has the série she paused (#4230), which no other filter has;
+ * taken off, it leaves as the sheet closes. */
+const resumes = async (
+  { canvasElement: room, userEvent }: Room & Play,
+  close: () => void | Promise<void>,
+) => {
+  await says(room, TO_WATCH.count(4))
+  fiveChoices(room)
+  const click = pressOn(userEvent)
+  await click(TO_WATCH.situations.pausadas)
+  await until('the série', () => !!cardOf(room, SHOW.title))
+  const card = cardOf(room, SHOW.title)!
+  card.focus()
+  await holdOk(card)
+  await click('✓ Pausado')
+  await until('neither', () => !!inSheet('Pausado'))
+  if (!cardOf(room, SHOW.title)) throw new Error('It left too soon')
+  await close()
+  await until('card gone', () => !cardOf(room, SHOW.title))
+  await says(room, TO_WATCH.filtered.title)
+}
+
+export const PhonePaused = {
+  ...phone,
+  render: () => <ParaVer titles={PAUSED} fields={{ situacao: 'pausadas' }} />,
+  play: async ({ canvasElement: room }: Room) => {
+    await until('the série', () => !!cardOf(room, SHOW.title))
+    fiveChoices(room)
+  },
+}
+
+export const TVPaused = {
+  ...tv,
+  render: () => (
+    <ParaVer television titles={PAUSED} fields={{ situacao: 'pausadas' }} />
+  ),
+  play: PhonePaused.play,
+}
+
+/** The narrowest phone, with the largest font: the filters go on in more
+ * lines, and none is cut. */
+export const PhonePausedNarrow = {
+  ...PhonePaused,
+  decorators: [framedNarrowLargeText],
+}
+
+export const PhoneResumed = {
+  ...phone,
+  render: () => <ParaVer titles={PAUSED} />,
+  play: (page: Room & Play) =>
+    resumes(page, () => pressOn(page.userEvent)('Fechar')),
+}
+
+/** With no card left, the remote goes to the way out of the filters. */
+export const TVResumed = {
+  ...tv,
+  render: () => <ParaVer television titles={PAUSED} />,
+  play: (page: Room & Play) =>
+    onTv(async () => {
+      await resumes(page, () => void hardwareBack())
+      await until(
+        'focus on the way out',
+        () => document.activeElement?.textContent === TO_WATCH.filtered.clear,
+      )
+    }),
+}
+
+/** Every title she has is a série she put aside. */
+export const PhoneOnlyAside = {
+  ...phone,
+  render: () => <ParaVer titles={PAUSED.slice(-1)} />,
+  play: ({ canvasElement }: Room) => says(canvasElement, TO_WATCH.onlyAside),
 }

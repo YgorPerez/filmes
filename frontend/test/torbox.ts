@@ -16,6 +16,9 @@ export type TorBoxFile = {
   usenet?: true
   /** The addon does not say which file of it: few do of an NZB. */
   unplaced?: true
+  /** The other addon lists it too, once `late` lets it answer, and says that
+   * it is in this place. */
+  placedLate?: number
   /** What the torrent holds, by TorBox's ids; its only file without it. */
   files?: Record<number, string>
 }
@@ -279,7 +282,18 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         title: 'Filme 480p',
         nzbUrl: nzbOf(name),
       }))
-      return [...streams(true), ...others, ...nzbs]
+      const placed = listed.flatMap(([letter, { name, placedLate }]) =>
+        placedLate === undefined
+          ? []
+          : {
+              name: 'Brazuca',
+              title: name ?? 'Filme Dublado 1080p',
+              infoHash: hashOf(letter),
+              fileIdx: placedLate,
+              behaviorHints: { filename: nameOf(letter) },
+            },
+      )
+      return [...streams(true), ...placed, ...others, ...nzbs]
     },
   }
   forgetAddonAnswers()

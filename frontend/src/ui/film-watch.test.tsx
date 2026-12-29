@@ -104,6 +104,9 @@ const notAired = {
     label: 'Assistir ao último que estreou · T1E1',
   },
 }
+/** Whether it tells of a playback start (#4326): `web-start.test.tsx`. */
+const tellsStart = (init?: RequestInit) =>
+  typeof init?.body === 'string' && 'start' in (JSON.parse(init.body) as object)
 /** An Episódio nobody has a source for, whose search answers `answer`. */
 async function searched(answer: () => Response | Promise<Response>) {
   const reports: object[] = []
@@ -128,7 +131,9 @@ async function searched(answer: () => Response | Promise<Response>) {
     />,
   )
   const { textContent } = await screen.findByRole('alert')
-  const counted = asked.mock.calls.filter(([url]) => url === '/api/tv/desfecho')
+  const counted = asked.mock.calls.filter(
+    ([url, init]) => url === '/api/tv/desfecho' && !tellsStart(init),
+  )
   return { said: textContent, reports, advance, counted }
 }
 
@@ -330,7 +335,14 @@ it('offers the chosen film without submitting and lets the viewer dismiss it', a
   const send = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', send)
   const user = userEvent.setup()
-  render(<AfterFilm {...film} responseSession="evening" />)
+  render(
+    <AfterFilm
+      {...film}
+      details={{ ...film.details, secondTitle: 'The Irishman' }}
+      responseSession="evening"
+    />,
+  )
+  expect(screen.getByText('O Irlandês · The Irishman')).toBeTruthy()
   const link = screen.getByRole('link', { name: 'Contar como foi' })
   expect(link.getAttribute('href')).toBe('/sessoes/evening/contar')
   await user.click(screen.getByRole('button', { name: 'Agora não' }))
@@ -512,7 +524,8 @@ it('gives the resolver request a timeout', async () => {
     .setup()
     .click(screen.getByRole('button', { name: 'Assistir filme' }))
   await screen.findByRole('alert')
-  expect(resolve.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
+  const [, init] = resolve.mock.calls.find(([url]) => url.endsWith('resolver'))!
+  expect(init.signal).toBeInstanceOf(AbortSignal)
 })
 
 it.each([
@@ -1976,7 +1989,7 @@ function termsServer() {
   const posted: { url: string; body: unknown }[] = []
   let accepted = false
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (asksForList(url, init)) return Response.json({})
+    if (asksForList(url, init) || tellsStart(init)) return Response.json({})
     const body: unknown =
       typeof init.body === 'string' ? JSON.parse(init.body) : null
     posted.push({ url, body })

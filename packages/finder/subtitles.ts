@@ -15,6 +15,7 @@ export type SubtitleCandidate = {
   origin: SubtitleOrigin
   /** A forced track: only the foreign lines of a dubbed film. */
   forced?: boolean
+  label?: string
 }
 
 export type SubtitleWish = {
@@ -25,6 +26,8 @@ export type SubtitleWish = {
   /** The profile's default: subtitles only when the audio is in another
    * language. Off, the profile asks for them always. */
   onlyWhenAudioDiffers: boolean
+  /** Present only for a title with its own anime audio preference. */
+  animeAudio?: string
 }
 
 const ORDER: Record<SubtitleOrigin, number> = {
@@ -41,6 +44,20 @@ const STYLED = 4
 export const subtitleRank = ({ origin, forced }: Partial<SubtitleCandidate>) =>
   (origin ? ORDER[origin] : STYLED) + (forced ? STYLED + 1 : 0)
 
+/** Fansubs often leave the forced flag unset on signs and lyrics. */
+export function signs(track: SubtitleCandidate) {
+  return (
+    track.forced ||
+    (track.origin === 'embedded' &&
+      !/\b(?:full|dialogues?|di[aá]logos?|complet[ao]s?)\b/i.test(
+        track.label ?? '',
+      ) &&
+      /\b(?:signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b/i.test(
+        track.label ?? '',
+      ))
+  )
+}
+
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for
  * subtitles always. Otherwise, in that language: embedded > external by the
@@ -52,30 +69,34 @@ export function chooseSubtitle(
     subtitleLanguage,
     subtitleFallbacks = [],
     onlyWhenAudioDiffers,
+    animeAudio,
   }: SubtitleWish,
 ): number | null {
   const primary = languageBase(subtitleLanguage)
   const dubbed = Boolean(audio) && languageBase(audio!) === primary
+  const anime = animeAudio === 'dubbed' || animeAudio === 'subtitled'
+  const partial = (track: SubtitleCandidate) =>
+    anime ? signs(track) : track.forced
+  const onlySigns = dubbed && (anime || onlyWhenAudioDiffers)
   const languages = [primary, ...subtitleFallbacks.map(languageBase)]
   const firstLanguage = (full: boolean) =>
     languages.find((code) =>
       candidates.some(
         (track) =>
-          (!full || !track.forced) && languageBase(track.language) === code,
+          (!full || !partial(track)) && languageBase(track.language) === code,
       ),
     )
-  const wanted =
-    dubbed && onlyWhenAudioDiffers
-      ? primary
-      : (firstLanguage(true) ?? firstLanguage(false))
+  const wanted = onlySigns
+    ? primary
+    : (firstLanguage(true) ?? (anime ? undefined : firstLanguage(false)))
   if (!wanted) return null
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => languageBase(candidate.language) === wanted)
-  const forced = inLanguage.find(({ candidate }) => candidate.forced)
-  if (dubbed && onlyWhenAudioDiffers) return forced?.index ?? null
+  const forced = inLanguage.find(({ candidate }) => partial(candidate))
+  if (onlySigns) return forced?.index ?? null
   const full = inLanguage
-    .filter(({ candidate }) => !candidate.forced)
+    .filter(({ candidate }) => !partial(candidate))
     .sort(
       (a, b) =>
         subtitleRank(a.candidate) - subtitleRank(b.candidate) ||
@@ -237,6 +258,17 @@ export function subtitleCredit(tracks: readonly ListedTrack[]) {
   return listed ? OPENSUBTITLES_CREDIT : null
 }
 
+/** Only the web player receives this. A link or any of its bytes must never
+ * be included with the hash sent to the server. */
+export type FileEnds = {
+  url: string
+  head: Uint8Array
+  tail: Uint8Array
+  size: number
+  fetcher: typeof fetch
+}
+type InspectFile = (file: FileEnds) => void
+
 const CHUNK = 65536
 
 async function range(
@@ -264,7 +296,11 @@ function sum(bytes: Uint8Array) {
 /** The OpenSubtitles hash of the file at `url`, read in two ranges (its
  * first and last 64 KiB) from where the player reads it: the local engine's
  * URL for a torrent or a relayed Real-Debrid link, or the link itself. */
-export async function fileHash(url: string, fetcher: typeof fetch = fetch) {
+export async function fileHash(
+  url: string,
+  fetcher: typeof fetch = fetch,
+  inspect?: InspectFile,
+) {
   const head = await range(url, 0, CHUNK - 1, fetcher)
   const size = Number(
     /\/(\d+)$/.exec(head.reply.headers.get('content-range') ?? '')?.[1],
@@ -274,6 +310,9 @@ export async function fileHash(url: string, fetcher: typeof fetch = fetch) {
   // readers do.
   const chunk = Math.min(CHUNK, size)
   const tail = await range(url, size - chunk, size - 1, fetcher)
+  // Inspect Matroska chapters and ASS locally, never send file bytes.
+  if (inspect && head.bytes[0] === 0x1a)
+    inspect({ url, head: head.bytes, tail: tail.bytes, size, fetcher })
   const total =
     BigInt(size) + sum(head.bytes.subarray(0, chunk)) + sum(tail.bytes)
   const hash = total & 0xffffffffffffffffn
@@ -288,13 +327,14 @@ export async function sourceHash(
   url: string,
   motor: () => Promise<LocalService | null>,
   fetcher: typeof fetch = fetch,
+  inspect?: InspectFile,
 ) {
   const service = /^https?:/.test(url) ? await motor().catch(() => null) : null
   if (service) {
     const relayed = await openLocal(service, { url })
-      .then((local) => fileHash(local, fetcher))
+      .then((local) => fileHash(local, fetcher, inspect))
       .catch(() => undefined)
     if (relayed) return relayed
   }
-  return fileHash(url, fetcher)
+  return fileHash(url, fetcher, inspect)
 }

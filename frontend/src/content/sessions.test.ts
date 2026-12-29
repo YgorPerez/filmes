@@ -53,8 +53,9 @@ import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
 import { countRequestOf, parseRestrictions } from './request-form'
 import { requestGuideOf } from './request-fields'
 import { startingTags } from '../ui/request-summary'
-import { showActionInput } from '#/content/gallery'
+import { showActionInput } from '#/content/show-action'
 import {
+  parseShowAction,
   parseShowMarking,
   showDoneQuery,
   type ShowDone,
@@ -724,6 +725,36 @@ describe('sessions', () => {
     })
   })
 
+  describe('what a part of a show asks (#4189)', () => {
+    const asked = (fields: Record<string, string | string[]>) =>
+      parseShowAction(
+        showProgressForm({
+          pessoa: 'iara',
+          serie: 'tt1',
+          episodio: ['tt11', 'tt12'],
+          ...fields,
+        }),
+      )
+    const part = { person: 'iara', show: 'tt1', episodes: ['tt11', 'tt12'] }
+
+    it('marks its episodes, or gives it a Nota or takes it out', () => {
+      expect(asked({ acao: 'parte' })).toEqual({ kind: 'markPart', ...part })
+      const rate = { acao: 'nota-da-parte' }
+      expect(asked({ ...rate, nota: '9' })).toEqual({
+        kind: 'ratePart',
+        rating: 9,
+        ...part,
+      })
+      expect(asked(rate)).toEqual({ kind: 'ratePart', rating: null, ...part })
+    })
+
+    it('refuses a Nota out of the scale, and what names no episode', () => {
+      expect(asked({ acao: 'nota-da-parte', nota: '11' })).toBeNull()
+      expect(asked({ acao: 'parte', episodio: ['T1E1'] })).toBeNull()
+      expect(asked({ acao: 'parte', episodio: [] })).toBeNull()
+    })
+  })
+
   describe('the query a marking comes back with', () => {
     it('keeps what it can read and drops the rest', () => {
       expect(
@@ -758,6 +789,7 @@ describe('sessions', () => {
         { kind: 'marked', show: 'tt1', episodes: ['tt11', 'tt12'] },
         { kind: 'undone', show: 'tt1' },
         { kind: 'refused', show: 'tt1' },
+        { kind: 'rated', show: 'tt1' },
       ]
       for (const one of done) expect(back(one)).toEqual(one)
       expect(readShowDone({ serie: 'tt1', resultado: 'marcado' })).toEqual({

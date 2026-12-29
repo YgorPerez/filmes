@@ -96,8 +96,7 @@ function stateWords({ playing, buffering }: OnView['playing']) {
   if (buffering) return 'Carregando…'
   return playing ? '' : 'Pausado'
 }
-const CAMERA =
-  'Só abriu uma gravação feita no cinema: a imagem e o som são piores.'
+const CAMERA = 'Gravação de cinema: a imagem e o som são piores.'
 function barOf({ name, playing }: OnView, camera?: true) {
   const { position, duration } = playing
   const done = element('div', 'done')

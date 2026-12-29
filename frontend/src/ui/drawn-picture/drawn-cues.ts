@@ -1,5 +1,5 @@
-// The styled subtitle over a drawn picture (#3159). JASSUB follows an element
-// by its frames, and this one has none: each draw is asked for here.
+// Drive JASSUB from the player's clock. A drawn picture has no video frames
+// (#3159), and a paused one has no new frame after a track change (#4204).
 
 import type JASSUB from 'jassub'
 import { drawingOf } from './drawing'
@@ -21,14 +21,6 @@ async function draw(renderer: JASSUB, video: HTMLVideoElement, again: boolean) {
   await renderer.manualRender({ ...frame, width, height }, again)
 }
 
-/** Shows a new look on a film that stands, whose frames ask for no draw. */
-export async function redraw(renderer: JASSUB, video: HTMLVideoElement) {
-  for (let drawn = 0; drawn < DRAWS; drawn++) {
-    await draw(renderer, video, true)
-    await new Promise(requestAnimationFrame)
-  }
-}
-
 /** Has `renderer` draw the cue of each moment of a film whose picture the page
  * draws, until `signal`. */
 export function followDrawn(
@@ -36,6 +28,7 @@ export function followDrawn(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   signal: AbortSignal,
+  failed: () => void,
 ) {
   let last = ''
   let draws = 0
@@ -44,17 +37,16 @@ export function followDrawn(
     if (signal.aborted) return
     requestAnimationFrame(follow)
     // JASSUB forgets a second draw is one when the first is still under way.
-    if (busy || !drawingOf(video)) return
+    if (busy || (!drawingOf(video) && !video.videoWidth)) return
     const time = video.currentTime + renderer.timeOffset
     const now = [time, canvas.clientWidth, canvas.clientHeight].join()
     draws = now === last ? draws + 1 : 1
     if (draws > DRAWS) return
     last = now
-    // One that fails draws nothing: the film plays on.
     busy = true
     void draw(renderer, video, draws > 1)
-      .catch(() => undefined)
+      .catch(failed)
       .finally(() => (busy = false))
   }
-  void renderer.ready.then(follow, () => undefined)
+  void renderer.ready.then(follow, failed)
 }

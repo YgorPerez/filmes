@@ -1,0 +1,469 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Button
+import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import java.io.File
+import java.time.Duration
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+
+/** What the player tells of each playback start (#4327), on the phone, on Android TV and on a Fire TV. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlaybackStartsTest.Played::class])
+class PlaybackStartsTest {
+    @get:Rule val screens = Screens()
+
+    /** A player the test moves by hand. */
+    @Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class Played {
+        companion object {
+            lateinit var listener: Player.Listener
+            var frames: VideoFrameMetadataListener? = null
+            val analytics = mutableListOf<AnalyticsListener>()
+            var position = 0L
+            var state = Player.STATE_IDLE
+            var tracks: Tracks = Tracks.EMPTY
+            /** What of the player throws at who measures. */
+            var breaks: String? = null
+            private fun breaks(what: String) { if (breaks == what) throw IllegalStateException("https://private.test") }
+        }
+        @Implementation fun addListener(value: Player.Listener) { listener = value }
+        @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { breaks("attaching"); frames = value }
+        @Implementation fun clearVideoFrameMetadataListener(value: VideoFrameMetadataListener) { if (frames === value) frames = null }
+        @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
+        @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { breaks("closing"); analytics -= value }
+        @Implementation fun prepare() = Unit
+        @Implementation fun getCurrentPosition() = position
+        @Implementation fun getPlaybackState() = state
+        @Implementation fun getPlayWhenReady() = true
+        @Implementation fun getCurrentTracks(): Tracks {
+            // The player's screen reads them too.
+            if (Throwable().stackTrace.any { "PlaybackStarts" in it.className && "Test" !in it.className }) breaks("watching")
+            return tracks
+        }
+        @Implementation fun getDuration() = 3_600_000L
+    }
+
+    class Screen : ViewingActivity() {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+            FoundSubtitles(emptyList())
+        override val torrentEngine: TorrentEngine? = null
+        override val torrentWorker = java.util.concurrent.Executor { keeps(it) }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        override val store by lazy { FinderStore(this) { FailureReportTest.Screen.key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
+        override val requests by lazy {
+            FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                val said = if (req.url.encodedPath.endsWith("/desfecho")) okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8() else "{}"
+                JSONObject(said).optJSONObject("start")?.let(told::add)
+                okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture")
+                    .code(if (said != "{}") 204 else 503).body("".toResponseBody()).build()
+            }.build(), store)
+        }
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
+    }
+
+    companion object {
+        /** What the server was told, by every screen of a test. */
+        val told = mutableListOf<JSONObject>()
+        /** The thread that keeps and sends them. */
+        var keeps: (Runnable) -> Unit = { it.run() }
+    }
+
+    @Before fun reset() {
+        told.clear()
+        Played.frames = null
+        Played.analytics.clear()
+        Played.position = 0
+        Played.state = Player.STATE_IDLE
+        Played.tracks = Tracks.EMPTY
+        Played.breaks = null
+        keeps = { it.run() }
+    }
+
+    private val episode = """,
+        "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}"""
+    private var more = ""
+    /** The tap, two seconds before the player opens. */
+    private var tap = "play"
+    private val opened by lazy {
+        val pressed = System.currentTimeMillis() - 2_000
+        screens.open(Screen::class.java, Intent()
+            .putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"chooser":"bruno"$more}""")
+            .putExtra("start", """{"trigger":"$tap","pressed":$pressed}"""))
+    }
+    private val screen get() = opened.get()
+    private val time = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
+
+    private fun file(n: Int = 1) {
+        screen.answer(JSONObject().put("url", "https://fixture.test/$n").put("next", n).put("fileId", "$n".repeat(64))
+            .put("linkId", "link-$n").put("sources", JSONArray("[1,2]")))
+        idle(0)
+        become(Player.STATE_READY)
+        Played.listener.onRenderedFirstFrame()
+    }
+    private fun become(state: Int) {
+        Played.state = state
+        Played.listener.onPlaybackStateChanged(state)
+        analytics { onPlaybackStateChanged(time, state) }
+    }
+    private fun analytics(say: AnalyticsListener.() -> Unit) = Played.analytics.toList().forEach(say)
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun speaker() = analytics { onAudioPositionAdvancing(time, System.currentTimeMillis()) }
+    private fun frame() {
+        Played.frames?.onVideoFrameAboutToBeRendered(Played.position * 1000, System.nanoTime(), Format.Builder().build(), null)
+    }
+    private fun wait(seconds: Int) = repeat(seconds * 4) { idle(250) }
+    /** The film runs: [picture] and [sound] say what of it does. */
+    private fun run(seconds: Int, picture: Boolean = true, sound: Boolean = true) = repeat(seconds * 4) {
+        if (picture) {
+            Played.position += 250
+            frame()
+        }
+        if (sound) openedPlayback!!.sounded = true
+        idle(250)
+    }
+    private fun begins() {
+        file()
+        frame()
+        speaker()
+    }
+
+    private fun events(report: JSONObject) = report.getJSONArray("events").let { all -> List(all.length()) { startEvent(all.getJSONObject(it)) } }
+    private fun ids() = told.map { it.getString("id") }.distinct()
+    /** What the server would keep of the only start. */
+    private fun outcome(): StartOutcome {
+        assertEquals(1, ids().size)
+        return startOutcome(events(told.last()))
+    }
+    private fun trigger(report: JSONObject = told.last()) = (events(report).first() as StartEvent.Started).trigger
+    private fun near(expected: Long, actual: Long?) = assertTrue("$actual, not $expected", actual != null && actual in expected - 300..expected + 600)
+    private fun press(label: String) {
+        screen.window.decorView.allViews.filterIsInstance<Button>().first { it.isShown && "${it.text}" == label }.performClick()
+        idle(0)
+    }
+
+    private fun passes(mode: String) {
+        screen
+        wait(1)
+        begins()
+        run(12)
+        val outcome = outcome()
+        assertEquals(StartVerdict.PASSED, outcome.verdict)
+        // From the tap, with the two seconds before the player.
+        near(3_000, outcome.startMs)
+        assertEquals(mode, told.last().getString("mode"))
+        assertEquals("controlled", told.last().getString("sample"))
+        val said = told.toString()
+        for (secret in listOf("tt9000101", "bruno", "fixture", "link")) assertFalse(secret, secret in said)
+        // Judged, it listens to nothing more.
+        assertNull(Played.frames)
+        val before = told.size
+        run(5)
+        screen.finish()
+        assertEquals(before, told.size)
+    }
+
+    @Test fun onAPhone() = passes("phone")
+    @Test @Config(qualifiers = "sw800dp-w1280dp-h800dp-land") fun aTabletIsAPhone() = passes("phone")
+    @Test fun onAFireTv() {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        passes("fire-tv")
+    }
+    @Test fun onAnAndroidTv() {
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.UiModeManager::class.java))
+            .setCurrentModeType(Configuration.UI_MODE_TYPE_TELEVISION)
+        passes("android-tv")
+    }
+
+    /** Measuring never stops a film (#4323). */
+    private fun playsThough(part: String) {
+        // The player has work of its own on that thread.
+        if (part == "telling") keeps = {
+            if (Throwable().stackTrace.any { call -> "InOrder" in call.className })
+                throw java.util.concurrent.RejectedExecutionException("https://private.test")
+            it.run()
+        }
+        else Played.breaks = part
+        screen
+        wait(1)
+        begins()
+        run(12)
+        assertTrue(screen.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().any { it.player != null })
+        assertTrue(screen.window.decorView.allViews.filterIsInstance<Button>().none { it.isShown && "${it.text}" == "Tentar novamente" })
+        assertFalse(screen.isFinishing)
+        screen.finish()
+        idle(0)
+        val said = org.robolectric.shadows.ShadowLog.getLogsForTag("Finder").map { it.msg }.filter { "not measured" in it }
+        assertTrue("$said", said.size <= 1 && said.none { "private" in it })
+        if (part != "telling") assertEquals(
+            if (part == "closing") StartVerdict.PASSED else StartVerdict.INCONCLUSIVE, outcome().verdict)
+    }
+
+    @Test fun theFilmPlaysThoughItsPlayerCannotBeWatched() = playsThough("attaching")
+    @Test fun theFilmPlaysThoughLookingAtItBreaks() = playsThough("watching")
+    @Test fun theFilmPlaysThoughNothingCanBeToldOfIt() = playsThough("telling")
+    @Test fun theFilmPlaysThoughTheMeasuringCannotStop() = playsThough("closing")
+    @Test fun theFilmPlaysThoughNobodyCanReadHowSheAskedForIt() {
+        val broken = screens.open(Screen::class.java, Intent()
+            .putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"chooser":"bruno"}""")
+            .putExtra("start", "{")).get()
+        idle(0)
+        broken.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("sources", JSONArray("[1]")))
+        idle(0)
+        assertTrue(broken.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().any { it.player != null })
+    }
+
+    @Test fun nothingIsSentBeforeSomethingIsDecided() {
+        screen
+        wait(5)
+        assertEquals(emptyList<JSONObject>(), told)
+        // Late by one half second and more: an app the system closes now has said it.
+        wait(3)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+        begins()
+        run(12)
+        near(10_000, outcome().startMs)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+    }
+
+    @Test fun aFirstFrameThatFreezesIsNoStart() {
+        screen
+        begins()
+        run(1)
+        run(12, picture = false, sound = false)
+        val outcome = outcome()
+        assertEquals(StartVerdict.MISSED, outcome.verdict)
+        assertEquals(StartReason.STALLED, outcome.reason)
+    }
+
+    @Test fun aSingleFrameIsNoFilm() {
+        screen
+        file()
+        frame()
+        speaker()
+        wait(8)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+        assertNull(outcome().startMs)
+    }
+
+    @Test fun lateSoundIsWhenTheFilmStarts() {
+        screen
+        file()
+        frame()
+        run(3, sound = false)
+        speaker()
+        run(12)
+        near(5_000, outcome().startMs)
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+    }
+
+    /** No device says that a file without sound is heard, and the one that never says it is not guessed. */
+    @Test fun aSilentFilmAndADeviceThatDoesNotSayAreToldApart() {
+        Played.tracks = Tracks(listOf(Tracks.Group(TrackGroup(Format.Builder().setSampleMimeType("video/hevc").build()), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+        screen
+        file()
+        run(12, sound = false)
+        assertEquals(StartSound.NONE, sounds().single())
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+    }
+
+    @Test fun aSpeakerThatNeverSaysItPlaysIsUnknown() {
+        screen
+        file()
+        run(14)
+        assertEquals(StartSound.UNKNOWN, sounds().single())
+        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+    }
+    private fun sounds() = events(told.last()).filterIsInstance<StartEvent.Sound>().map { it.state }
+
+    @Test fun closedBeforeTheFilmIsCancelled() {
+        screen
+        wait(1)
+        screen.finish()
+        assertTrue(outcome().cancelled)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+    }
+
+    @Test fun aPauseWhileItIsWatchedIsHers() {
+        screen
+        begins()
+        run(3)
+        analytics { onPlayWhenReadyChanged(time, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        wait(12)
+        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+        assertEquals(StartReason.PAUSED, outcome().reason)
+    }
+
+    @Test fun aSeekWhileItIsWatchedIsHers() {
+        screen
+        begins()
+        run(3)
+        screen.window.decorView.allViews.first { it.contentDescription == "Avançar 10 segundos" }.performClick()
+        run(12)
+        assertEquals(StartReason.SOUGHT, outcome().reason)
+    }
+
+    @Test fun aJumpOfThePlayerItselfIsNotHers() {
+        screen
+        begins()
+        run(3)
+        val place = Player.PositionInfo(null, 0, null, null, 0, Played.position, Played.position, -1, -1)
+        analytics { onPositionDiscontinuity(time, place, place, Player.DISCONTINUITY_REASON_SEEK) }
+        Played.position += 60_000
+        run(12)
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+    }
+
+    @Test fun aFileThatDoesNotPlayGoesOnToTheNextInTheSameStart() {
+        screen
+        file()
+        Played.listener.onPlayerError(PlaybackException("https://private.test", null, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED))
+        idle(500)
+        file(2)
+        frame()
+        speaker()
+        run(12)
+        val outcome = outcome()
+        assertEquals(StartVerdict.PASSED, outcome.verdict)
+        assertEquals(1, outcome.retries)
+    }
+
+    @Test fun askingAgainAfterItFailedIsAnotherStart() {
+        screen
+        val nothing = JSONObject("""{"error":"network_offline","status":0}""")
+        screen.answer(nothing)
+        idle(0)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+        press("Tentar novamente")
+        begins()
+        run(12)
+        assertEquals(2, ids().size)
+        assertEquals(StartVerdict.PASSED, startOutcome(events(told.last())).verdict)
+    }
+
+    /** #4331: nothing plays by itself there, and the recording is hers to pick. */
+    @Test fun onlyRecordingsLeftIsNoSourceAndHerPickIsAnotherStart() {
+        screen
+        screen.answer(JSONObject().put("error", "no_source").put("status", 404).put("cameraOnly", true)
+            .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", "1".repeat(64))
+                .put("release", "Farol.2026.1080p.CAM.mkv").put("resolution", 1080).put("camera", true))))
+        idle(0)
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+        assertEquals(StartReason.NO_SOURCE, outcome().reason)
+        wait(20)
+        assertEquals(1, ids().size)
+        screen.window.decorView.allViews.filterIsInstance<Button>().first { it.isShown && RECORDING in it.text }.performClick()
+        idle(0)
+        begins()
+        run(12)
+        assertEquals(2, ids().size)
+        assertEquals(StartTrigger.FILE_CONFIRMED, trigger())
+        val second = startOutcome(events(told.last()))
+        assertEquals(StartVerdict.PASSED, second.verdict)
+        near(0, second.startMs)
+    }
+
+    @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {
+        screen
+        screen.answer(JSONObject("""{"error":"no_source","status":404,"asks":{"message":"Em qual idioma?","languages":[{"code":"en","label":"Inglês"}]}}"""))
+        idle(0)
+        wait(20)
+        assertEquals(emptyList<JSONObject>(), told)
+        press("Inglês")
+        wait(1)
+        begins()
+        run(12)
+        near(1_000, outcome().startMs)
+        assertEquals(StartTrigger.PLAY, trigger())
+    }
+
+    @Test fun thePlayerMadeAgainByAndroidGoesOnWithTheSameStart() {
+        screen
+        wait(1)
+        opened.recreate()
+        wait(1)
+        begins()
+        run(12)
+        near(4_000, outcome().startMs)
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+        assertFalse(outcome().cancelled)
+    }
+
+    @Test fun whatTheSystemClosedIsToldOnceAtTheNextOpening() {
+        screen
+        wait(2)
+        // No callback runs in an app that is killed: only the disk has it.
+        val outbox = StartOutbox(RuntimeEnvironment.getApplication())
+        val sent = mutableListOf<JSONObject>()
+        repeat(2) { outbox.send { sent += it.getJSONObject("start"); 204 } }
+        assertEquals(StartTrigger.PLAY, trigger(sent.single()))
+    }
+
+    @Test fun eachWayOfAskingIsTold() {
+        tap = "resume"
+        screen
+        begins()
+        run(12)
+        assertEquals(StartTrigger.RESUME, trigger())
+        near(2_000, outcome().startMs)
+    }
+
+    @Test fun theNextEpisodeByItselfAndByHer() {
+        for ((way, wait) in listOf(StartTrigger.COUNTDOWN_ENDED to 11, StartTrigger.WAIT_SKIPPED to 1, StartTrigger.PLAY to 0)) {
+            var got: StartTrigger? = null
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            lateinit var next: NextEpisode
+            next = NextEpisode(activity, android.os.Handler(Looper.getMainLooper())) {}
+            next.show("T2E2", autoplay = wait > 0) { got = next.trigger }
+            idle(wait * 1000L)
+            if (got == null) next.start()
+            assertEquals(way, got)
+        }
+    }
+
+    @Test fun aTvToldSoIsATestRun() {
+        val app = RuntimeEnvironment.getApplication()
+        app.applicationInfo.flags = app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE.inv()
+        assertFalse(app.controlledStarts())
+        Settings.Global.putInt(app.contentResolver, "finder_controlled_starts", 1)
+        assertTrue(app.controlledStarts())
+    }
+
+    @Test fun aTapIsReadOnTheClockOfThePlayer() {
+        val said = JSONObject("""{"trigger":"file-confirmed","pressed":7000}""")
+        assertEquals(97_000, StartIntent.of(said, now = 100_000, date = 10_000)!!.at)
+        // The date was set back, or hours ahead, between the two.
+        for (date in listOf(1_000L, 9_000_000L)) assertEquals(100_000, StartIntent.of(said, now = 100_000, date = date)!!.at)
+        assertNull(StartIntent.of(null))
+        assertNull(StartIntent.of(JSONObject("""{"trigger":"other"}""")))
+    }
+}

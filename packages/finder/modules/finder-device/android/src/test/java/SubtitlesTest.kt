@@ -66,6 +66,33 @@ class SubtitlesTest {
 
     private val plan = FinderPlaybackPlan(LanguageLists(listOf("en"), subtitles = listOf("pt-br")), true)
 
+    @Test fun animeFollowsTheVoiceAndKeepsAnExceptionForOneShow() {
+        val profile = JSONObject("""{"preferredAudioLanguage":"es","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":false,"animeAudio":"dubbed"}""")
+        val context = RuntimeEnvironment.getApplication()
+        val show = AnimeAudio(context, "bruno", "tt1")
+        val dub = FinderPlaybackPlan.of(show.profile(profile))
+        assertEquals(listOf("pt-BR", "es", "en"), dub.lists.audio)
+        val signs = Caption("pt", label = "Signs & Songs")
+        val dialogue = Caption("pt", label = "Full (Dialogue, Signs & Songs)")
+        assertEquals(1, dub.subtitleIndex("por", listOf(dialogue, signs)))
+        assertEquals(1, dub.subtitleIndex("jpn", listOf(signs, dialogue)))
+        assertNull(dub.subtitleIndex("pt", listOf(dialogue)))
+        assertNull(dub.subtitleIndex("ja", listOf(signs)))
+        assertEquals(1, dub.subtitleIndex("pt", listOf(dialogue, Caption("pt", forced = true))))
+        show.keep("ja")
+        assertEquals("ja", AnimeAudio(context, "bruno", "tt1").profile(profile).getString("preferredAudioLanguage"))
+        assertEquals("pt-BR", AnimeAudio(context, "bruno", "tt2").profile(profile).getString("preferredAudioLanguage"))
+        assertEquals("pt-BR", AnimeAudio(context, "iara", "tt1").profile(profile).getString("preferredAudioLanguage"))
+        assertEquals("es", profile.getString("preferredAudioLanguage"))
+        profile.put("animeVoices", JSONObject().put("tt1", "en"))
+        val next = AnimeAudio(context, "bruno", "tt1")
+        assertEquals("en", next.profile(profile).getString("preferredAudioLanguage"))
+        next.keep("pt")
+        next.synced("pt")
+        assertEquals("en", AnimeAudio(context, "bruno", "tt1").profile(profile).getString("preferredAudioLanguage"))
+    }
+
     @Test fun theLookupSendsTheReleaseOfTheSourceThatPlays() {
         val release = "Estacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv"
         val resolved = JSONObject().put("next", 2).put("sourceDetails", JSONArray()

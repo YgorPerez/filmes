@@ -86,6 +86,8 @@ export type NoSource = {
   preparing?: Preparing
   /** The Episódio has not aired (#4920). */
   notAired?: NotAired
+  /** With nothing else left, the gravações de cinema she may pick (#4331). */
+  recordings?: SourceDetail[]
 }
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
@@ -153,6 +155,8 @@ type Resolved = {
   failures?: Record<string, string>
 }
 type Refused = Preparing & {
+  cameraOnly?: boolean
+  sourceDetails?: SourceDetail[]
   error?: unknown
   debrid?: string
   asks?: AskedLanguage
@@ -220,7 +224,14 @@ export const isPassing = (error: string) =>
 const isReason = (error: unknown): error is string =>
   typeof error === 'string' && /^[a-z_]+$/.test(error)
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
-  const { debrid, error, asks, notAired } = (answer?.body ?? {}) as Refused
+  const {
+    debrid,
+    error,
+    asks,
+    notAired,
+    cameraOnly,
+    sourceDetails = [],
+  } = (answer?.body ?? {}) as Refused
   // With `debrid`, the Casa has one, and it refused the account.
   const said = debrid ?? (isReason(error) ? error : failureOf(answer))
   return {
@@ -228,6 +239,9 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
     asks,
     notAired,
     ...(said === 'preparing' && { preparing: preparingIn(answer) }),
+    ...(cameraOnly && {
+      recordings: sourceDetails.filter(({ camera }) => camera),
+    }),
   }
 }
 function preparingIn(answer: Answer): Preparing {

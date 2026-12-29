@@ -1432,6 +1432,11 @@ test(
   'a film in a poster’s sheet has her own file and the download in the ⋯ (#3186)',
   { tag: '@layout' },
   async ({ page }, info) => {
+    // Keep the diary below the fold even without a saved playback position.
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: 540,
+    })
     await loginAsBruno(page)
     await page.goto('/explorar')
     const poster = page.getByRole('link', { name: /^O Farol de Areia/ }).first()
@@ -1441,6 +1446,14 @@ test(
     await expect(
       sheet.getByRole('button', { name: /Assistir filme|Continuar de/ }),
     ).toBeVisible()
+    // A fully visible trigger at the lower edge needs no scrolling to click (#5049).
+    const trigger = sheet.getByRole('button', { name: 'Mais opções' })
+    await trigger.evaluate((button) => {
+      button.scrollIntoView({ block: 'end' })
+      // Leave room for fractional pixels so the click cannot recenter the button.
+      button.closest('[data-sheet-body]')!.scrollBy(0, 8)
+    })
+    await expect(trigger).toBeInViewport({ ratio: 1 })
     await mediaInMore(sheet)
     await snap(page, info, 'sheet-more')
   },

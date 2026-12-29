@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
   OPTIONAL_MEDIA,
+  XML_READER,
   auditChunks,
   auditDevelopment,
   bundledBy,
@@ -68,6 +69,19 @@ const lazy: ChunkFacts = {
 describe('auditChunks', () => {
   it('passes optional media loaded on demand beside direct play', () => {
     expect(auditChunks([entry, route, player, audio, stub])).toEqual([])
+  })
+
+  it('passes the XML reader only when loaded on demand', () => {
+    const xml = {
+      ...lazy,
+      fileName: 'assets/anime-xml.js',
+      moduleIds: [nm('saxes/saxes.js'), nm('xmlchars/xml/1.0/ed5.js')],
+    }
+    expect(auditChunks([entry, route, xml])).toEqual([])
+    expect(auditChunks([{ ...route, imports: [xml.fileName] }, xml])).toEqual([
+      expect.stringMatching(/^saxes .*imports statically/),
+      expect.stringMatching(/^xmlchars .*imports statically/),
+    ])
   })
 
   it('names an on-demand package that has no notices entry', () => {
@@ -196,6 +210,30 @@ function prebuiltBundle() {
 
 describe('readNotices', () => {
   const app = resolve(import.meta.dirname, '..')
+
+  it('credits the anime XML reader and its character tables', () => {
+    const notices = readNotices(undefined, XML_READER)
+    expect(notices.find(({ name }) => name === 'saxes')).toMatchObject({
+      license: 'ISC',
+      texts: [
+        {
+          text: expect.stringContaining(
+            'Copyright (c) Isaac Z. Schlueter and Contributors',
+          ),
+        },
+      ],
+    })
+    expect(notices.find(({ name }) => name === 'xmlchars')).toMatchObject({
+      license: 'MIT',
+      texts: [
+        {
+          text: expect.stringContaining(
+            'Copyright Louis-Dominique Dubeau and contributors to xmlchars',
+          ),
+        },
+      ],
+    })
+  })
 
   it('links the AC-3 decoder to the exact FFmpeg source and build recipe', () => {
     const [ac3] = readNotices([app], {

@@ -7,6 +7,7 @@ import {
   recommend,
   recommendSession,
   seedGrid,
+  setShowState,
   sessionRedoRequest,
   sessionRequestEditDraft,
 } from '../src/index.ts'
@@ -33,6 +34,26 @@ test('the list is only anime, all Séries or all films, and films with no kind',
 
   expect(idsOf(shows.films)).toEqual([SHOW])
   expect(idsOf(films.films)).toEqual([FILM])
+})
+
+test('leaving an anime excludes it without penalizing another by the same creator', async () => {
+  const fixture = useFixture()
+  const sameCreator = 'tt9050703'
+  makeAnime(fixture, OTHER_SHOW, sameCreator)
+  const request = recommend({ attendees: ['teo'], kind: 'show', anime: true })
+  const off = { FILMES_CONNECTIONS_OFF: 'anilist' }
+  const before = await fixture.ok(request, off)
+  expect(idsOf(before.films)).toContain(OTHER_SHOW)
+  const related = before.films.find((film) => film.id === sameCreator)
+  expect(related).toBeDefined()
+
+  await fixture.ok(
+    setShowState({ person: 'teo', show: OTHER_SHOW, state: 'left' }),
+  )
+  const after = await fixture.ok(request, off)
+  expect(idsOf(after.films)).toEqual([sameCreator])
+  expect(after.films[0]?.utility).toEqual(related?.utility)
+  expect(after.films[0]?.evidence).toEqual(related?.evidence)
 })
 
 test('too few anime says so, on the Cartaz too', async () => {

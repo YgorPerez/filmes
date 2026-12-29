@@ -48,11 +48,14 @@ export function sourceNumbers(play?: string, starts = false) {
   return {
     sent: (hash: string) => sent()?.has(hash) === true,
     /** `streams` with the file of each torrent that was sent: another
-     * addon may name another, and the file's id would change with it. */
+     * addon may name another, and the file's id would change with it. One sent
+     * without a place gets a late one beside its id (#5229). */
     files: (streams: Stream[]) =>
       streams.map((s) => {
         const known = sent()?.get(s.hash)
-        return known ? { ...s, index: known.index } : s
+        if (!known) return s
+        const { index } = known
+        return { ...s, index, place: index ?? s.index }
       }),
     number,
     /** Keeps the numbers of the files about to be sent, once an addon, the

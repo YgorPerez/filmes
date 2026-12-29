@@ -1,3 +1,10 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  TITAN,
+  TITAN_SEASONS,
+  useAnime,
+} from '../../../packages/engine/test/anime-shows.ts'
 import {
   afterAll,
   afterEach,
@@ -9,11 +16,14 @@ import {
 } from 'vite-plus/test'
 import { makeEngine, refreshReleases, type Engine } from '@filmes/engine'
 import { suiteFixture } from '../../../packages/engine/test/fixture.ts'
-import { RECORDINGS } from '../../../packages/engine/test/sources/support'
+import {
+  RECORDINGS,
+  recordFailure,
+} from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
 import type { ReleasesSearch } from '#/content/paths'
 import { releasesPage } from '#/content/gallery'
-import type { ReleasesPage } from './open-releases'
+import { releaseCalendar, type ReleasesPage } from './open-releases'
 
 // The Lançamentos for a visitor (#2062, map #2059): Nos cinemas and Chegando by popularity or by date, with no Nota
 // prevista and nothing of a Pessoa; a Dono's page as before. Through the engine over the fixture and its TMDB
@@ -59,6 +69,7 @@ test('a visitor reads the Lançamentos by popularity, with no taste of anyone', 
   const page = await appVisitorReleases({})
   expect(page).not.toBeNull()
   expect(page!.today).toBe('2026-11-20')
+  expect(page!.animeCalendar).toBe(false)
   expect(ids(page)).toEqual(BY_POPULARITY)
   for (const item of page!.items)
     expect(item).toMatchObject({
@@ -141,4 +152,40 @@ test('a Dono’s Lançamentos still read her marks', async () => {
   expect(unseen!.outside).toBeGreaterThan(0)
   for (const item of unseen!.items) expect(item.filmId).not.toBeNull()
   expect(ids(await appReleases('bruno', {}))).toEqual(BY_POPULARITY)
+})
+
+test('an outage keeps the visitor’s anime controls and schedule until Simkl is switched off', async () => {
+  const { fixture, vars, recordings, add, update } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  writeFileSync(
+    join(recordings, 'anime', 'calendar-2026-11.json'),
+    JSON.stringify({
+      calendar: [
+        {
+          simkl_id: 931899,
+          date: '2026-11-19T16:30:00Z',
+          has_time: true,
+          episode: { episode: 1 },
+        },
+      ],
+      metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+    }),
+  )
+  const read = releaseCalendar(
+    { vista: 'semana', data: '2026-11-19', tipo: 'anime' },
+    'Europe/Lisbon',
+  )
+  const configured = { ...vars, FILMES_SIMKL_CLIENT_ID: 'fixture' }
+  const page = await fixture.ok(read, configured)
+  expect(page).toMatchObject({
+    animeCalendar: true,
+    items: [{ show: TITAN, source: 'simkl' }],
+  })
+  recordFailure(recordings, 'anime', 'calendar-2026-11', { motivo: 'HTTP 503' })
+  const tomorrow = { ...configured, FILMES_HOJE: '2026-11-21' }
+  expect(await fixture.ok(read, tomorrow)).toEqual(page)
+  expect(
+    await fixture.ok(read, { ...tomorrow, FILMES_CONNECTIONS_OFF: 'simkl' }),
+  ).toMatchObject({ animeCalendar: false, items: [] })
 })

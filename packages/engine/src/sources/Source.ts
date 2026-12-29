@@ -1,9 +1,19 @@
+import {
+  failureKind,
+  Fetch,
+  logServiceFailure,
+  networkReason,
+  NO_CONNECTION,
+  SourceFailure,
+} from './failure.ts'
 import { field, jsonText, list, truthy } from './json.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  Clock,
   Context,
+  type Duration,
   Effect,
   Layer,
   Redacted,
@@ -22,6 +32,7 @@ import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { createHash } from 'node:crypto'
+import { ACCESS_REVOKED, type ServiceConnection } from './connected-service.ts'
 
 // An on-demand source: the cache first, then the API, and a warning instead of a failure
 // (`filmes/sob_demanda/fonte.py`). OMDb, Does the Dog Die and TMDB each say how to ask their API; the rules they
@@ -50,17 +61,6 @@ const TIMEOUT = '10 seconds'
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */
 const PAUSE = '2 seconds'
-
-/** The source did not answer as it should: the network, a refused key, a
- * usage limit. Only a transient one is tried again. */
-export class SourceFailure extends Schema.TaggedError<
-  SourceFailure,
-  { readonly brand: unique symbol }
->()('SourceFailure', {
-  /** Shown in the warning: "HTTP 503", "Request limit reached!". */
-  reason: Schema.String,
-  transient: Schema.Boolean,
-}) {}
 
 /** What the shared rules need to know about a source. */
 export interface SourceProfile {
@@ -111,7 +111,8 @@ export class Transport extends Context.Service<
           Effect.retry(live, {
             schedule: Schedule.exponential(PAUSE),
             times: tries - 1,
-            while: (failure) => failure.transient,
+            while: (failure) =>
+              failure.transient && failure.retryAfter === undefined,
           }),
         ),
     }),
@@ -184,15 +185,6 @@ const readRecording = (
     return post ? field(answer, 'response') : read()
   })
 
-/** The `fetch` the sources call: the global one, unless an effect provides another (tests do, so no test reaches the
- * network). Plain `fetch`, not `effect/http`'s HttpClient: that module is flagged unstable, and the lint denies the warning. */
-export const Fetch = Context.Reference<typeof globalThis.fetch>(
-  '@filmes/engine/sources/Fetch',
-  {
-    defaultValue: () => globalThis.fetch,
-  },
-)
-
 /** Whether the sources answer only from what the cache keeps: what it lacks
  * is no answer, with no request and no warning (#3962). */
 export const KeptAnswersOnly = Context.Reference<boolean>(
@@ -203,18 +195,6 @@ export const KeptAnswersOnly = Context.Reference<boolean>(
 const transient = (reason: string) =>
   new SourceFailure({ reason, transient: true })
 
-/** What failed on the way: the deepest cause's message ("connect
- * ECONNREFUSED ..."), as Python shows the `URLError`'s reason. */
-export const networkReason = (error: unknown): string => {
-  let message = String(error)
-  let cause = error
-  while (cause instanceof Error) {
-    message = cause.message
-    cause = cause.cause
-  }
-  return message
-}
-
 const NOT_JSON = 'resposta não é JSON'
 
 /** Reads JSON within `TIMEOUT`, with the answer's headers. A 404 has a null
@@ -223,6 +203,7 @@ const requestAnswer = (
   url: string,
   headers: Readonly<Record<string, string>>,
   postBody?: string,
+  timeout: Duration.Input = TIMEOUT,
 ): Effect.Effect<{ body: unknown; headers: Headers }, SourceFailure> =>
   Effect.gen(function* () {
     const fetch = yield* Fetch
@@ -243,21 +224,33 @@ const requestAnswer = (
         }),
       catch: (error) =>
         transient(
-          postBody === undefined ? networkReason(error) : 'erro de conexão',
+          postBody === undefined ? networkReason(error) : NO_CONNECTION,
         ),
     })
     if (response.status === 404)
       return { body: null, headers: response.headers }
-    if (response.status >= 400)
+    if (response.status >= 400) {
+      const header = response.headers.get('retry-after')
+      const delay =
+        response.status === 429 && header !== null
+          ? /^\d+$/.test(header)
+            ? Number(header)
+            : Math.ceil(
+                (Date.parse(header) - (yield* Clock.currentTimeMillis)) / 1000,
+              )
+          : 0
       return yield* new SourceFailure({
+        ...(Number.isSafeInteger(delay * 1000) &&
+          delay > 0 && { retryAfter: delay }),
         reason: `HTTP ${response.status}`,
         transient: response.status === 429 || response.status >= 500,
       })
+    }
     const body = yield* Effect.tryPromise({
       try: () => response.text(),
       catch: (error) =>
         transient(
-          postBody === undefined ? networkReason(error) : 'erro de conexão',
+          postBody === undefined ? networkReason(error) : NO_CONNECTION,
         ),
     })
     const json = yield* Effect.try({
@@ -267,7 +260,7 @@ const requestAnswer = (
     return { body: json, headers: response.headers }
   }).pipe(
     Effect.timeoutOrElse({
-      duration: TIMEOUT,
+      duration: timeout,
       orElse: () => Effect.fail(transient('timed out')),
     }),
   )
@@ -279,6 +272,11 @@ export const getJson = (
   url: string,
   headers: Readonly<Record<string, string>> = {},
 ) => requestJson(url, headers)
+
+/** `getJson` for a file of megabytes, which a slow line takes longer to
+ * bring. */
+export const getJsonFile = (url: string) =>
+  requestJson(url, {}, undefined, '3 minutes')
 
 const countOf = (header: string | null) =>
   header !== null && /^\d+$/.test(header) ? Number(header) : null
@@ -296,16 +294,11 @@ export const getPage = (
     count: countOf(answer.headers.get('x-pagination-item-count')),
   }))
 
-const postJson = (
+export const postJson = (
   url: string,
   headers: Readonly<Record<string, string>>,
   body: string,
 ) => requestJson(url, { ...headers, 'Content-Type': 'application/json' }, body)
-
-/** What the log may say of a failure: its status, the network's code or that
- * the time ran out. The rest of a reason can quote an address. */
-export const failureKind = ({ reason }: SourceFailure) =>
-  /^(?:HTTP \d{3}|timed out)$|\bE[A-Z_]{4,}\b/.exec(reason)?.[0] ?? 'failed'
 
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
@@ -383,187 +376,6 @@ export const makeObtain: Effect.Effect<
       )
     })
 })
-
-// Where to watch a film in Brazil (#478): TMDB's `/movie/<id>/watch/providers`, whose data is JustWatch's. Only
-// `results.BR` counts. The offers keep TMDB's kinds (`flatrate` is a subscription, `free`, `ads` free with ads,
-// `rent`, `buy`), each in TMDB's `display_priority` order. The link is the TMDB watch page, which sends to
-// JustWatch: TMDB gives no deep link to the provider. JustWatch's terms ask for `JUSTWATCH_ATTRIBUTION` wherever
-// this shows, beside TMDB's.
-
-export const JUSTWATCH_NAME = 'JustWatch'
-export const JUSTWATCH_ATTRIBUTION = {
-  source: JUSTWATCH_NAME,
-  text: 'Dados de onde assistir: JustWatch.',
-} as const
-
-const LOGOS = 'https://image.tmdb.org/t/p/w92'
-
-export const WATCH_PROVIDER_KINDS = [
-  'flatrate',
-  'free',
-  'ads',
-  'rent',
-  'buy',
-] as const
-
-export type WatchProviderKind = (typeof WATCH_PROVIDER_KINDS)[number]
-
-/** One service that offers the film. */
-export interface WatchProvider {
-  /** TMDB's provider id. */
-  readonly id: number
-  readonly name: string
-  /** The logo's URL, at w92; null when TMDB has none. */
-  readonly logo: string | null
-}
-
-/** Where to watch a film in Brazil. Every kind is there, empty with no
- * offer of it; a film TMDB has with no entry for Brazil has them all
- * empty and no link. */
-export type WatchProviders = {
-  /** TMDB's watch page for Brazil. */
-  readonly link: string | null
-  /** `YYYY-MM-DD`: the day TMDB gave this answer, the cache's (#1175). */
-  readonly checkedOn: string
-} & { readonly [K in WatchProviderKind]: ReadonlyArray<WatchProvider> }
-
-const priority = (offer: unknown) => {
-  const value = field(offer, 'display_priority')
-  return typeof value === 'number' ? value : Number.POSITIVE_INFINITY
-}
-
-/** TMDB's names that are not what the service calls itself in Brazil
- * (#938): one name per service, so "Disney Plus" on one list and
- * "Disney+" on another read the same. Apple TV+ became Apple TV in 2025,
- * which TMDB lists apart from Apple's store under the same name: on the
- * Casa's list the two are one service (`streamingServicesOf`). */
-const SERVICE_NAMES: Readonly<Record<string, string>> = {
-  'Disney Plus': 'Disney+',
-  'Paramount Plus': 'Paramount+',
-  'Star Plus': 'Star+',
-  'Apple TV Plus': 'Apple TV',
-  'Apple TV+': 'Apple TV',
-  'Apple iTunes': 'Apple TV',
-  'Claro tv+': 'Claro TV+',
-  'Google Play Movies': 'Google Play Filmes',
-}
-
-/** The name the service goes by. */
-const serviceName = (tmdb: string) => SERVICE_NAMES[tmdb] ?? tmdb
-
-/** Two names of one service: case and spacing aside. */
-const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')
-
-/** The first of each name, in the order given. */
-const onePerName = <T extends WatchProvider>(
-  providers: ReadonlyArray<T>,
-): T[] =>
-  providers.filter(
-    (provider, i) =>
-      providers.findIndex((p) => nameKey(p.name) === nameKey(provider.name)) ===
-      i,
-  )
-
-const providerOf = (offer: unknown): WatchProvider | undefined => {
-  const id = field(offer, 'provider_id')
-  const name = serviceName(jsonText(field(offer, 'provider_name')))
-  if (!Number.isSafeInteger(id) || name === '') return undefined
-  const logo = jsonText(field(offer, 'logo_path'))
-  return {
-    id: id as number,
-    name,
-    logo: logo.startsWith('/') ? `${LOGOS}${logo}` : null,
-  }
-}
-
-const offersOf = (country: unknown, kind: WatchProviderKind) =>
-  onePerName(
-    [...list(field(country, kind))]
-      .sort((a, b) => priority(a) - priority(b))
-      .map(providerOf)
-      .filter((provider) => provider !== undefined),
-  )
-
-/** The Brazilian offers of a watch/providers answer, fetched on
- * `checkedOn`. */
-export const watchProvidersOf = (
-  body: unknown,
-  checkedOn: string,
-): WatchProviders => {
-  const brazil = field(field(body, 'results'), 'BR')
-  const link = jsonText(field(brazil, 'link'))
-  return {
-    link: link.startsWith('https://') ? link : null,
-    checkedOn,
-    flatrate: offersOf(brazil, 'flatrate'),
-    free: offersOf(brazil, 'free'),
-    ads: offersOf(brazil, 'ads'),
-    rent: offersOf(brazil, 'rent'),
-    buy: offersOf(brazil, 'buy'),
-  }
-}
-
-/** A streaming service of Brazil, as a Casa says it has one (#494). */
-export interface StreamingService extends WatchProvider {
-  /** TMDB's other ids under the same name (#938), the least common
-   * first: one a Casa stored before is this service. */
-  readonly aliases: ReadonlyArray<number>
-}
-
-const brazilPriority = (offer: unknown) => {
-  const value = field(field(offer, 'display_priorities'), 'BR')
-  return typeof value === 'number' ? value : priority(offer)
-}
-
-/** The services of a `/watch/providers/movie?watch_region=BR` answer, the most common in Brazil first (TMDB's Brazilian
- * display priority), each once: the ids under one name are one service, the most common's id with the others as its aliases. */
-export const streamingServicesOf = (
-  body: unknown,
-): ReadonlyArray<StreamingService> => {
-  const all = [...list(field(body, 'results'))]
-    .sort((a, b) => brazilPriority(a) - brazilPriority(b))
-    .map(providerOf)
-    .filter((provider) => provider !== undefined)
-    .filter(
-      (provider, i, all) => all.findIndex((p) => p.id === provider.id) === i,
-    )
-  return onePerName(all).map((service) => ({
-    ...service,
-    aliases: all
-      .filter(
-        (p) => p.id !== service.id && nameKey(p.name) === nameKey(service.name),
-      )
-      .map((p) => p.id),
-  }))
-}
-
-/** The service of `id`, by its own id or an alias. */
-export const serviceWithId = <T extends StreamingService>(
-  services: ReadonlyArray<T>,
-  id: number,
-): T | undefined => services.find((s) => s.id === id || s.aliases.includes(id))
-
-/** The ids that are the same service as each of `ids` (#1186): its own id
- * and its aliases, so Apple's store (2) is the Apple TV (350) asked. An id
- * no service has stays as it is. */
-export const sameServiceIds = (
-  services: ReadonlyArray<StreamingService>,
-  ids: ReadonlySet<number>,
-): ReadonlySet<number> =>
-  new Set(
-    [...ids].flatMap((id) => {
-      const service = serviceWithId(services, id)
-      return service === undefined ? [id] : [id, service.id, ...service.aliases]
-    }),
-  )
-
-/** All the TMDB ids of the service a Casa stored as `id` (#1696); without
- * TMDB's list of services (`known` null), just `id`. */
-export const serviceIds = (
-  known: ReadonlyArray<StreamingService> | null,
-  id: number,
-): ReadonlySet<number> =>
-  known === null ? new Set([id]) : sameServiceIds(known, new Set([id]))
 
 // OMDb: the `Rated` field, for the child Restrição when no local source has an age rating
 // (`filmes/sob_demanda/omdb.py`), and the critics' score (Rotten Tomatoes, Metacritic) of the same answer (#282).
@@ -872,26 +684,16 @@ export class DoesTheDogDie extends Context.Service<
   )
 }
 
-/** What the app answers when Trakt refused the Pessoa's refresh token
- * (`invalid_grant`): it dropped the grant, and she has to connect again. */
-export const TRAKT_REVOKED: unique symbol = Symbol('Trakt grant revoked')
+/** Trakt refused the Pessoa's refresh token (`invalid_grant`): the app dropped
+ * the grant, and she has to connect again. */
+export const TRAKT_REVOKED: typeof ACCESS_REVOKED = ACCESS_REVOKED
 
 /** What she is told when Trakt refused her grant, on a read or a send. */
 export const traktRevokedWarning = (name: string) =>
   `O Trakt de ${name} recusou a conexão; reconecte o Trakt para voltar a ler e enviar o histórico.`
 
-/** The app supplies consented credentials from its server-only store: the
- * token, `null` without consent, or `TRAKT_REVOKED`. */
-export interface TraktConnection {
-  readonly clientId: string
-  readonly accessToken: (
-    person: string,
-    signal: AbortSignal,
-  ) => Promise<string | null | typeof TRAKT_REVOKED>
-  /** Whether she has her own account connected, without asking Trakt
-   * (#1741: her Trakt watches are hers to edit). Absent: never. */
-  readonly connected?: (person: string) => Promise<boolean>
-}
+/** Her Trakt, as the app supplies it. */
+export type TraktConnection = ServiceConnection
 
 export const TraktAccess = Context.Reference<TraktConnection | null>(
   '@filmes/engine/sources/TraktAccess',
@@ -917,10 +719,14 @@ export interface TraktItems {
 
 /** Where a send posts: an addition, or a removal (#1745). */
 export type TraktSyncPath =
+  | 'watchlist'
+  | 'watchlist/remove'
   | 'history'
   | 'ratings'
   | 'history/remove'
   | 'ratings/remove'
+  | 'hidden/dropped'
+  | 'hidden/dropped/remove'
 
 /** The IMDb ids in Trakt's `not_found.movies`, `not_found.shows` and `not_found.episodes`, or `null` when the answer has
  * none of the lists (a removal's `not_found.ids` counts as one). */
@@ -938,8 +744,8 @@ const notFound = (response: unknown): ReadonlyArray<string> | null => {
   })
 }
 
-// Only the date is known: noon UTC keeps it in the app's time zone. Trakt does not look for duplicates, so the same play
-// posted twice is two plays, whatever its time.
+// Only the date is known: noon UTC keeps it in the app's time zone, and tells a play the Finder sent. Trakt does not look
+// for duplicates, so the same play posted twice is two plays, whatever its time.
 export const traktTimestamp = (date: string) => `${date}T12:00:00.000Z`
 
 /** What she is told of plays that Trakt may have taken without saying so. */
@@ -973,8 +779,18 @@ export const guardTraktSend = <E, R>(
     // Leave room for the write under the web proxy's timeout.
     Effect.timeoutOrElse({
       duration: '45 seconds',
-      orElse: () => Effect.sync(ended),
+      orElse: () =>
+        logServiceFailure('trakt', 'send', transient('timed out')).pipe(
+          Effect.map(ended),
+        ),
     }),
+    Effect.tapError((error) =>
+      error instanceof SourceFailure
+        ? logServiceFailure('trakt', 'send', error)
+        : Effect.logWarning(
+            'connected service trakt: send failed: not at the service',
+          ),
+    ),
     // A bug, not Trakt: logged without the tokens or the request, and the
     // write still answers with the warning.
     Effect.catchDefect((defect) =>
@@ -1022,7 +838,7 @@ export const writeTrakt = (
       if (!token) return null
       if (token === TRAKT_REVOKED) return TRAKT_REVOKED
     }
-    const path = `/sync/${kind}`
+    const path = kind.startsWith('hidden/') ? `/users/${kind}` : `/sync/${kind}`
     const json = JSON.stringify(body)
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
     const out = yield* PlaysOut
@@ -1031,7 +847,7 @@ export const writeTrakt = (
     const response = yield* transport
       .answer(
         TraktPROFILE,
-        `post-${kind.replace('/', '-')}-${hash}`,
+        `post-${kind.replaceAll('/', '-')}-${hash}`,
         Effect.gen(function* () {
           // Recheck consent before each attempt, including retries.
           const token = yield* tokenFor
@@ -1095,6 +911,7 @@ export const TRAKT_SHOW_LISTS = [
   'showRatings',
   'episodeRatings',
   'showWatchlist',
+  'droppedShows',
 ] as const
 
 type TraktShowList = (typeof TRAKT_SHOW_LISTS)[number]
@@ -1146,7 +963,8 @@ const traktPages = (user: string, clientId: string, token: string | null) => {
     'trakt-api-version': '2',
     ...(token !== null && { Authorization: `Bearer ${token}` }),
   }
-  const base = `https://api.trakt.tv/users/${encodeURIComponent(user)}`
+  const base = 'https://api.trakt.tv/users'
+  const own = `${base}/${encodeURIComponent(user)}`
   const name = recordingUser(user)
   const read = (path: string, key: string, page: number) =>
     Effect.gen(function* () {
@@ -1154,7 +972,10 @@ const traktPages = (user: string, clientId: string, token: string | null) => {
       const answer = yield* transport.answer(
         TraktPROFILE,
         `get-${name}-${key}-${page}`,
-        getPage(`${base}${path}?page=${page}&limit=${PAGE}`, headers),
+        getPage(
+          `${path === DROPPED ? base : own}${path}?page=${page}&limit=${PAGE}`,
+          headers,
+        ),
       )
       const items = field(answer, 'items')
       const count = field(answer, 'count')
@@ -1195,6 +1016,8 @@ const uncounted = Effect.fnUntraced(function* (
     all.push(page)
   }
   const items = joined(all)
+  // Trakt counts every list of hers: an empty one with no count is no answer.
+  if (items.length === 0) return { items, cut: 'uncounted' }
   const moved =
     items.length !== all.reduce((n, page) => n + page.items.length, 0) ||
     (all.length > 1 && !isSamePage(first, yield* next(path, key, 1)))
@@ -1271,17 +1094,21 @@ export const readOwnTraktFilms = (clientId: string, token: string) =>
     }
   })
 
+/** Only the account itself reads what it dropped, and under no user. */
+const DROPPED = '/hidden/dropped'
 const SHOW_LISTS: Record<TraktShowList, readonly [path: string, key: string]> =
   {
     episodeHistory: ['/history/episodes', 'history-episodes'],
     showRatings: ['/ratings/shows', 'ratings-shows'],
     episodeRatings: ['/ratings/episodes', 'ratings-episodes'],
     showWatchlist: ['/watchlist/shows', 'watchlist-shows'],
+    droppedShows: [DROPPED, 'dropped-shows'],
   }
 
 /** Reads the films of a Trakt profile (#269): its history, its ratings and
  * its watchlist; and its Séries de TV (#515): the episode history, the show
- * and episode ratings and the show watchlist, each page by page (#4779).
+ * and episode ratings, the show watchlist and, of her own account, the shows
+ * she dropped (#4196), each page by page (#4779).
  * `user` is `me` with the Pessoa's `token` (her own account, private or
  * not), or a public username with the client id alone. A 404 is `missing`,
  * a 401 or 403 `private`; the rest is a `SourceFailure`. A list of the shows
@@ -1312,8 +1139,11 @@ export const readTraktLists = (
     const shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>> = {}
     let showsFailed: string | null = null
     for (const key of TRAKT_SHOW_LISTS) {
+      if (key === 'droppedShows' && token === null) continue
       const read = yield* Effect.result(traktList(pages, ...SHOW_LISTS[key]))
       if (Result.isFailure(read)) {
+        if (read.failure.retryAfter !== undefined) return yield* read.failure
+        yield* logServiceFailure('trakt', 'read', read.failure)
         showsFailed ??= read.failure.reason
         continue
       }

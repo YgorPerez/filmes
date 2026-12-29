@@ -43,14 +43,17 @@ const operations = {
   },
 }
 
-/** Whether each title is an anime (#3188), looked up by its id. */
+/** Whether each title is an anime (#3188), looked up by its id. The items of
+ * the rule are `anime.test.ts`'s to prove (#4186), so `…` stands for them. */
 const ANIME = (films: string) =>
-  `(EXISTS (SELECT 1 FROM generos_imdb WHERE filme_id = ${films}.id AND genero = 'Animation') AND (EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ${films}.id AND idioma_id = 'Q5287') OR EXISTS (SELECT 1 FROM main_countries WHERE film_id = ${films}.id AND country_id = 'Q17'))) AS anime`
+  `(EXISTS (SELECT 1 FROM generos_imdb WHERE filme_id = ${films}.id AND genero = 'Animation') AND (EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ${films}.id AND idioma_id IN (…)) OR EXISTS (SELECT 1 FROM main_countries WHERE film_id = ${films}.id AND country_id IN (…)))) AS anime`
 
 /** Only the entries shown (#3377). */
 const SHOWN = (id: string) =>
   `${id} NOT IN (SELECT value FROM json_each(other_releases()))`
 
+// The names of a title (#4187) are `title-names.test.ts`'s to prove, so `…`
+// stands for them too.
 // The fixture already scans the candidate pool, gallery count/page and
 // top-rated films. Allow each exact query once, only on its own path.
 const knownScans: Record<string, string[]> = {
@@ -59,7 +62,7 @@ const knownScans: Record<string, string[]> = {
   ],
   gallery: [
     `SELECT count(*) AS n FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')}`,
-    `SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')} ORDER BY chave DESC, f.id LIMIT ?`,
+    `SELECT f.id, … AS titulo, … AS segundo_titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')} ORDER BY chave DESC, f.id LIMIT ?`,
   ],
   personStats: [
     `SELECT id FROM filmes WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL AND ${SHOWN('id')} ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?2`,
@@ -101,7 +104,14 @@ function checkScans(name: string) {
         scan &&
         tables.some(([, table, alias]) => scan === table || scan === alias)
       ) {
-        const query = sql.trim().replace(/\s+/g, ' ')
+        const query = sql
+          .trim()
+          .replace(/\s+/g, ' ')
+          .replace(
+            /CASE title_main\(\) .*? AS titulo, .*? AS segundo_titulo/,
+            '… AS titulo, … AS segundo_titulo',
+          )
+          .replace(/IN \('Q\d+'(?:, 'Q\d+')*\)/g, 'IN (…)')
         if (!allowed.delete(query)) scans.push(`${detail}: ${query}`)
       }
     }

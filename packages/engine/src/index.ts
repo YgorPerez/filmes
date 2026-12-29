@@ -1,3 +1,4 @@
+export { importAnimeFile } from './imports/anime-file.ts'
 export {
   compareTuple,
   type PyOrderable,
@@ -74,6 +75,15 @@ export {
   tagLabelsPlan,
   type TagLabels,
 } from './catalog/title.ts'
+export {
+  DEFAULT_TITLE_NAMES,
+  SECOND_NAMES,
+  TITLE_NAMES,
+  type SecondName,
+  type TitleName,
+  type TitleNames,
+} from './catalog/title-names.ts'
+export type { FilmTitles, Named, SecondTitle } from './catalog/title.ts'
 export {
   SEARCH_KINDS,
   SEARCH_LIMIT,
@@ -153,6 +163,10 @@ export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
 export { reasonImage, type ReasonImageRequest } from './catalog/reason-image.ts'
 export { RELEASES_AFTER, RELEASES_BEFORE } from './catalog/release-window.ts'
+export {
+  episodeCalendar,
+  type EpisodeCalendarRequest,
+} from './catalog/episode-calendar.ts'
 export { refreshReleases } from './catalog/daily-releases.ts'
 export { refreshAgeRatings } from './catalog/additions.ts'
 export {
@@ -794,6 +808,14 @@ export {
   type SpeedPage,
   type SpeedTimes,
 } from './speed/speed.ts'
+export {
+  closePlaybackStarts,
+  keepPlaybackStart,
+  playbackStarts,
+  type ClosedStart,
+  type KeptStart,
+  type ToldStart,
+} from './speed/starts.ts'
 export * from './households/history.ts'
 export { refreshFollowedShows } from './households/new-episodes.ts'
 export * from './households/to-watch.ts'
@@ -918,6 +940,46 @@ export {
 } from './runtime/Engine.ts'
 export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
+  ACCESS_REVOKED,
+  LiveServices,
+  type LiveService,
+  type NumberBase,
+  type ServiceAccess,
+  type AgreedEntry,
+  type ServiceChange,
+  type ServiceConnection,
+  type ServiceRead,
+  type ServiceState,
+  type ServiceTitle,
+  type ServiceWritten,
+  type StagedSync,
+  type SyncRecord,
+} from './sources/connected-service.ts'
+export { syncServices } from './imports/service-transfer.ts'
+export { answerSends, type EntrySends } from './imports/mal-send.ts'
+export { malService } from './sources/mal-service.ts'
+export { answerServiceStop } from './imports/service-limits.ts'
+export {
+  expireUndos,
+  undoServiceSends,
+  type ServiceUndo,
+} from './imports/service-undo.ts'
+export type { WakeReason } from './runtime/ServiceWake.ts'
+export { aniListService } from './sources/anilist-service.ts'
+export { AniListGate } from './sources/anilist-gate.ts'
+export { kitsuService } from './sources/kitsu-service.ts'
+export { simklService } from './sources/simkl-service.ts'
+export {
+  forgetService,
+  dismissWaiting,
+  serviceSummary,
+  syncService,
+  type ServiceSummary,
+  type ServiceSync,
+  type WaitingTitle,
+} from './imports/service-sync.ts'
+export type { ServiceId } from './sources/service-ids.ts'
+export {
   TRAKT_REVOKED,
   type TraktConnection,
   DDD_ATTRIBUTION,
@@ -929,10 +991,11 @@ export {
   OMDB_NAME,
   type OmdbRating,
   Omdb,
-  Fetch,
-  SourceFailure,
   Transport,
   type SourceProfile,
+} from './sources/Source.ts'
+export { Fetch, SourceFailure } from './sources/failure.ts'
+export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
   serviceWithId,
@@ -941,7 +1004,7 @@ export {
   type WatchProvider,
   type WatchProviderKind,
   type WatchProviders,
-} from './sources/Source.ts'
+} from './sources/watch-providers.ts'
 export { Owner, ownerOf, Run, requestToday } from './runtime/Run.ts'
 export {
   ERROR_CODES,
@@ -1078,8 +1141,13 @@ export {
   type PlaybackProfileSetInput,
   audioProfile,
   audioProfileSet,
+  setSkipFiller,
   subtitleAppearanceSet,
   type SubtitleAppearanceSetInput,
+  titleNames,
+  type TitleNamesJson,
+  titleNamesSet,
+  type TitleNamesSetInput,
   type AvatarSetInput,
   avatarSet,
   type ChoiceSettingsJson,
@@ -1307,13 +1375,13 @@ export {
   readLetterboxdRss,
   type ExportSource,
   exportSource,
-  importSimkl,
   type SimklFactCounts,
   type SimklImport,
   type SimklImportInput,
   type SimklReport,
   type SimklUnresolved,
 } from './imports/backups.ts'
+export { importSimkl } from './imports/simkl-file.ts'
 export * from './imports/preview.ts'
 export * from './imports/history.ts'
 export {
@@ -1511,6 +1579,36 @@ export { currentEpisode, formerEpisodes } from './episodes/move.ts'
 export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export { unlistedSeasons } from './catalog/season-places.ts'
 export {
+  ANIME_SITES,
+  updateAnimeMap,
+  type AnimeMapState,
+  type AnimeSite,
+} from './catalog/anime-map.ts'
+export {
+  aniListOf,
+  type AniListMedia,
+  type AniListTag,
+} from './sources/AniList.ts'
+export {
+  animeFacts,
+  animeFactIndex,
+  updateAnimeFacts,
+  type AnimeFact,
+  type AnimeFacts,
+} from './catalog/anime-facts.ts'
+export {
+  outsideEntriesOf,
+  outsideOfEpisode,
+  resolveOutsideEntries,
+  type AnimeEpisode,
+  type AnimeUnresolved,
+  type OutsideEntry,
+  type OutsideEpisode,
+  type OutsideRange,
+  type OutsideSite,
+  type ResolvedOutside,
+} from './catalog/anime-entries.ts'
+export {
   correctEpisode,
   episodeHistory,
   markEpisodes,
@@ -1519,6 +1617,7 @@ export {
   unmarkEpisode,
   unmarkEpisodes,
   type EpisodeJson,
+  type EpisodeViewer,
   type FinishedShow,
   type MarkEpisodesInput,
   type MarkEpisodesResult,
@@ -1530,6 +1629,29 @@ export {
   type UnmarkEpisodesInput,
   type UnmarkEpisodesResult,
 } from './episodes/actions.ts'
+export { SHOW_STATES, type ShowState } from './episodes/show-states.ts'
+export {
+  setShowState,
+  showStates,
+  type SetShowStateInput,
+  type SetShowStateResult,
+  type ShowStatesResult,
+  type StatedShow,
+} from './episodes/show-state-actions.ts'
+export {
+  ratePart,
+  showParts,
+  type RatePartInput,
+  type RatePartResult,
+  type ShowPart,
+  type ShowPartsInput,
+  type ShowPartsResult,
+} from './episodes/show-parts.ts'
+export {
+  profileShowStates,
+  type ProfileShowStates,
+  type ProfileStatedShow,
+} from './social/profile-show-states.ts'
 export {
   canSee,
   isPublic,

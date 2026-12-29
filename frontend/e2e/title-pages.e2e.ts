@@ -36,6 +36,7 @@ import {
   goBack,
   keptPage,
   seen,
+  titleArrival,
   watchCard,
 } from './title-probe'
 
@@ -117,12 +118,52 @@ test(
 )
 
 test(
+  'No cinema as the first tab takes her straight to showtimes',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000104')
+    const cinema = page.getByRole('tab', { name: 'No cinema' })
+    await reactHydrated(cinema)
+    await cinema.scrollIntoViewIfNeeded()
+    const about = tabOf(page, 'sobre')
+    const before = await placeOf(about)
+    const by = info.project.name === 'mobile' ? 'touch' : 'pointer'
+    const cdp = await page.context().newCDPSession(page)
+    await pressAt(page, cdp, await placeOf(cinema), by)
+    const after = await placeOf(about)
+    expect(after.y).toBeLessThan(before.y)
+    await expect(
+      page.getByRole('link', { name: /13:10.*As Horas Lentas/ }),
+    ).toBeInViewport()
+    await pressAt(page, cdp, after, by)
+    await expect(about).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('#sobre')).toBeInViewport()
+  },
+)
+
+test('a link to a part the title does not have leaves the next tab where it is', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  // A show has no showtimes.
+  await page.goto(SHOW.path + '#no-cinema')
+  const cast = tabOf(page, 'elenco')
+  await reactHydrated(cast)
+  await expect(page.locator('#no-cinema-aba')).toHaveCount(0)
+  await cast.click()
+  await expect(page.locator('#elenco')).toBeVisible()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
+test(
   'a tab of a title is marked as she presses it, and gives it back when she lets go elsewhere',
   { tag: '@layout' },
   async ({ page }) => {
     await loginAsBruno(page)
     await page.goto(FILM.path)
-    await reactHydrated(tabOf(page, 'elenco'))
+    const cast = tabOf(page, 'elenco')
+    await reactHydrated(cast)
     /** The words with the line of the open tab under them. */
     const marked = () =>
       page
@@ -136,22 +177,64 @@ test(
             )
             .map((tab) => tab.textContent),
         )
-    const box = await placeOf(tabOf(page, 'elenco'))
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-    await page.mouse.move(x, y)
+    await cast.hover()
     await page.mouse.down()
     await expect.poll(marked).toEqual(['Elenco'])
     await expect(page.locator('#sobre')).toBeVisible()
-    await page.mouse.move(x, y - 150)
+    await page.mouse.move(0, 0)
     await page.mouse.up()
     await expect.poll(marked).toEqual(['Sobre'])
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.up()
+    await expect(page.locator('#elenco')).toBeHidden()
+    await cast.click()
     await expect(page.locator('#elenco')).toBeVisible()
     expect(await marked()).toEqual(['Elenco'])
   },
 )
+
+test.describe('late TV control', () => {
+  // The service worker could serve the remote past the gate.
+  test.use({ serviceWorkers: 'block' })
+  for (const kind of ['film', 'show'] as const)
+    test(
+      `the ${kind} keeps Elenco under the pointer while the TV action loads`,
+      { tag: '@layout' },
+      async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Only Android phones always offer the app')
+        await loginAsBruno(page)
+        const gate = Promise.withResolvers<void>()
+        await page.route('**/assets/tv-remote-*.js', async (route) => {
+          await gate.promise
+          await route.continue()
+        })
+        const cast = tabOf(page, 'elenco')
+        const send = page.getByRole('button', { name: 'Assistir na TV' })
+        const episode = page.locator('#episodios li[id]').first()
+        const positions = async () => [
+          (await cast.boundingBox())?.y,
+          kind === 'show' && (await episode.boundingBox())?.y,
+        ]
+        const aim = async () => {
+          await page.goto(TITLES[kind].path, { waitUntil: 'domcontentloaded' })
+          await reactHydrated(cast)
+          await page.evaluate(async () => {
+            await document.fonts.ready
+          })
+          if (kind === 'show') await expect(episode).toBeVisible()
+          await expect(send).toHaveCount(0)
+          await cast.hover()
+          return positions()
+        }
+        const before = await aim().finally(() => gate.resolve())
+        await expect(send).toBeVisible()
+        await expect(send).toBeEnabled()
+        expect(await positions()).toEqual(before)
+        // A locator click would aim again, hiding a missed first press.
+        await page.mouse.down()
+        await page.mouse.up()
+        await expect(page.locator('#elenco')).toBeVisible()
+      },
+    )
+})
 
 test.describe('a pressed card', () => {
   // A page it opens is out of reach of `route`.
@@ -469,8 +552,29 @@ function around({ samples, heard, similar, at }: Outcome, wanted: Wanted) {
   return {
     /** The card she pressed showed it. */
     held: held && at && held - at,
-    gap: longestGap([...(left ? [{ at: left }] : []), ...samples]),
+    // A restored document still has the frames from before she left it.
+    // The time spent on the title is not a stall on the way back.
+    gap:
+      wanted.kind === 'card' && at
+        ? longestGap([{ at }, ...samples], at)
+        : longestGap([...(left ? [{ at: left }] : []), ...samples]),
     similar: wanted.kind === 'title' && similar && at && similar - at,
+  }
+}
+
+/** What the destination document saw on opening a title or going back. */
+async function navigationTiming(
+  page: Page,
+  name: string,
+  wanted: Wanted,
+  { at, answer }: Outcome,
+) {
+  return {
+    arrival:
+      wanted.kind === 'title' && at && answer?.agree
+        ? await titleArrival(page, at)
+        : undefined,
+    ...(name === 'back' && (await keptPage(page))),
   }
 }
 
@@ -505,7 +609,7 @@ async function command(
     cost,
     similar,
     ...answer,
-    ...(name === 'back' && (await keptPage(page))),
+    ...(await navigationTiming(page, name, wanted, came)),
     seen: answer?.agree && !answer.stale ? undefined : steps(samples),
   }
   lines.push(line)

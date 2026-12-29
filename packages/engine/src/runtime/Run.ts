@@ -13,34 +13,14 @@ import {
 } from './EngineError.ts'
 import { openingStage } from './OpeningClock.ts'
 import { makeRankingTurns } from './RankingTurns.ts'
+import { type Access, AccountAccess, Owner } from './Owner.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
 // (`engine.run(op, { account })`), or the logged-in Pessoa (`owner`), whose own Conta it is. Without either (a
 // script, the tests, the Session link, which its HMAC already scopes), or a Dono of before sign-up who has no Conta
 // yet, the request sees everything, as before accounts.
 
-/** What the request's Conta sees: the Pessoas it is `self` or `keeper` of,
- * and those of the Sessions it opened in this request. Mutable for the run
- * only: a Pessoa it creates, or the Presentes of a Session it sees, join it. */
-export interface Access {
-  /** '' for a profile someone else opened that has no Conta. */
-  readonly account: string
-  /** Her own Pessoa (`self`). */
-  readonly self: string
-  readonly people: Set<string>
-  /** Someone else opened her profile (`RunOptions.borrowed`, #3676). */
-  readonly borrowed?: true
-  /** Who did (`RunOptions.openedBy`), by her slug. */
-  readonly openedBy?: string
-}
-
-/** The request's Acesso, or `null` when it sees everything. */
-export const AccountAccess = Context.Reference<Access | null>(
-  '@filmes/engine/runtime/AccountAccess',
-  {
-    defaultValue: () => null,
-  },
-)
+export { AccountAccess, type Access, Owner }
 
 /** The request's Acesso when a Conta is behind it, or `null`: with none, or
  * in a profile that has no Conta. What takes one asks this. */
@@ -70,12 +50,6 @@ const viewerKey = (owner: string | null, access: Access | null) => [
 // "Você" on the Cartaz. Several Pessoas may be Donos (#131): it is the one logged in to the app or the MCP, which
 // the edge passes to `engine.run(op, { owner })`. Without one (a script, the tests), the first slug with `dono = 1`
 // stands in, as Python's single Dono did.
-
-/** The logged-in Pessoa's slug, or `null` when the request has none. */
-export const Owner = Context.Reference<string | null>(
-  '@filmes/engine/runtime/Owner',
-  { defaultValue: () => null },
-)
 
 /** The request's Dono: the logged-in Pessoa, or else the database's first
  * Pessoa with `dono = 1`, or `null` when there is none. */
@@ -459,6 +433,18 @@ export const sharedRead = <A, E, R>(
     }
   })
 
+/** What `sharedRead` would reuse now, if anything; it starts nothing and waits
+ * for nobody. */
+export const readyRead = <A>(
+  name: string,
+  input: unknown,
+  options: Pick<SharedOptions, 'scope' | 'perViewer'>,
+) =>
+  Effect.gen(function* () {
+    const key = yield* sharedKey(name, input, options)
+    return (yield* ResultCache).get(key) as { readonly value: A } | undefined
+  })
+
 /** Waits for a computation of another request, which is told of it. */
 const waitFor = ({ done, joined }: Running) =>
   openingStage(
@@ -471,7 +457,11 @@ const waitFor = ({ done, joined }: Running) =>
 
 /** The key of `sharedRead`: the operation, its input, the database's
  * scoped version, Hoje and (when `perViewer`) who asks. */
-const sharedKey = (name: string, input: unknown, options: SharedOptions) =>
+export const sharedKey = (
+  name: string,
+  input: unknown,
+  options: Pick<SharedOptions, 'scope' | 'perViewer'>,
+) =>
   Effect.gen(function* () {
     const run = yield* Run
     const owner = yield* Owner

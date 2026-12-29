@@ -30,6 +30,7 @@ import {
   withDatabaseFile,
 } from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
+import { loadTitleNames } from './title-names.ts'
 
 /** One migration step from `from` to `to`: either SQL statements or a
  * TypeScript Effect over the engine's SQLite `Connection`. */
@@ -46,6 +47,12 @@ export type SchemaMigration =
         db: Connection,
       ) => Effect.Effect<void, EngineError | SqliteError>
     }
+
+const EPISODES_IMDB = `CREATE TABLE episodios_imdb (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo_original TEXT,
+    nota_imdb REAL
+) WITHOUT ROWID;`
 
 /** Hand-written migrations for the derived database. Keep each `from` unique
  * so every live version has at most one deterministic path to
@@ -106,11 +113,32 @@ FROM dias;`,
     // until then a card leaves both out (#4413).
     from: 69262597,
     to: 153115146,
-    sql: `CREATE TABLE episodios_imdb (
-    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id) ON DELETE CASCADE,
-    titulo_original TEXT,
-    nota_imdb REAL
-) WITHOUT ROWID;`,
+    sql: EPISODES_IMDB,
+  },
+  {
+    // The other names of a title and the pair each Pessoa reads (#4187), from what the Catálogo already has. Nobody has
+    // chosen yet. Only a rebuild from title.basics recovers the adult flags left out before #4185.
+    from: 153115146,
+    to: 232850209,
+    run: (db) =>
+      Effect.andThen(
+        db.exec(`ALTER TABLE filmes ADD COLUMN titulo_en TEXT;
+ALTER TABLE filmes ADD COLUMN titulo_romaji TEXT;
+ALTER TABLE pessoas ADD COLUMN nomes TEXT;
+CREATE TABLE siglas_de_titulos (
+    sigla    TEXT NOT NULL,
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    PRIMARY KEY (sigla, filme_id)
+) WITHOUT ROWID;
+CREATE INDEX adultos_por_filme ON adultos(filme_id);`),
+        loadTitleNames(db),
+      ),
+  },
+  {
+    // The anime branch before the episode calendar joined it: databases of development only.
+    from: 224498604,
+    to: 232850209,
+    sql: EPISODES_IMDB,
   },
 ]
 

@@ -153,7 +153,7 @@ export const Web: Story = {
   },
 }
 
-/** The situation is one of three, the kinds and the order combine with it,
+/** The situation is one of five, the kinds and the order combine with it,
  * and each choice is an address. */
 export const Filters: Story = {
   args: { start: { situacao: 'comecados', tipo: 'serie', ordem: 'curtos' } },
@@ -287,6 +287,16 @@ export const Empty: Story = {
     await expect(
       canvas.queryByRole('navigation', { name: TO_WATCH.situation }),
     ).toBeNull()
+  },
+}
+
+/** Only séries she put aside: the filters are there, as the way to them (#4190). */
+export const OnlyAside: Story = {
+  args: { page: { films: [], total: 0, next: null, aside: 1 } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Pausadas' }),
+    ).toHaveAttribute('href', '/para-ver?situacao=pausadas')
   },
 }
 

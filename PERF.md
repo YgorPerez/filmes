@@ -124,7 +124,8 @@ How to measure #3481's row, on the owner's TV: the builds, the shelves and the
 Perfetto trace of the first row, at f2f9a50ae and at the ticket's branch, 3 cold runs
 of each, alternating. The first card of Para você has a trailer, nothing is in
 Continuar assistindo, the TV reaches YouTube and does not ask for less motion. The
-trace starts before the app:
+trace starts before the app. The TCL, the Redmi and the Fire Stick are measured through
+`devq` (`devq help request`), so there this command is a step of the request:
 
 ```sh
 adb shell perfetto -o /data/misc/perfetto-traces/inicio.pftrace -t 20s -b 64mb -a <package> gfx view webview sched

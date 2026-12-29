@@ -108,6 +108,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     audioLanguages: ['ja', 'en'],
     onlyAudioLanguages: true,
     onlySubtitleLanguages: false,
+    animeAudio: 'dubbed',
     preferredAudioLanguage: 'ja',
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'es',
@@ -144,6 +145,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     await second.goto('/reproducao')
     await expect(audioItems(second)).toHaveText(AUDIO)
     await expect(onlyThese(second)).toBeChecked()
+    await expect(second.getByLabel('Áudio de animes')).toHaveValue('dubbed')
     await expect(second.getByText('1. Espanhol')).toBeVisible()
     await expect(browserQuality(second)).toHaveValue('2160')
     await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
@@ -181,6 +183,7 @@ async function chooseLanguages(page: Page) {
   await expect(skip).not.toBeChecked()
   await skip.check()
   await chooseAudio(page)
+  await page.getByLabel('Áudio de animes').selectOption('dubbed')
   await setLanguages(page)
   await page
     .getByRole('checkbox', {
