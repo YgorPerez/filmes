@@ -77,7 +77,27 @@ class LeftFileTest {
         start.shown()
         start.stalled()
         start.released()
-        assertEquals(1, steps().size)
+        assertEquals(1, steps().count { it.getString("step") == LeftFile.STEP })
+    }
+
+    @Test fun aFileInPlayIsNeverLeftInSilence() {
+        fun leftFor(why: String?): JSONObject {
+            start.begin("debrid", 0)
+            start.shown()
+            now += 7_000
+            // The picture comes again, as after a seek.
+            start.shown()
+            why?.let(start::because)
+            start.released()
+            return steps().last()
+        }
+        val named = leftFor("better_picture")
+        assertEquals(listOf("file_change", "better_picture", "debrid"), listOf("step", "reason", "route").map(named::getString))
+        assertEquals(7_000, named.getLong("duration"))
+        // The reason was of that file alone.
+        assertEquals("unnamed", leftFor(null).getString("reason"))
+        assertEquals("step file_change, unnamed, route debrid, duration 7000",
+            org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").last().msg)
     }
 
     @Test fun aRaceNeitherHidesTheFileThePlayerOpenedNorFillsTheReport() {
