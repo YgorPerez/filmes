@@ -7,6 +7,7 @@ import type { CDPSession, Page } from '@playwright/test'
 import { longestGap } from '../scripts/command-timing'
 import {
   listAnswer,
+  listIdle,
   listMotion,
   type ListPlace,
   type ListWanted,
@@ -122,6 +123,7 @@ test(
 const launches = Number(process.env.E2E_LISTS_LAUNCHES ?? 0)
 const out = process.env.E2E_LISTS_OUT ?? 'test-results/long-lists.jsonl'
 const traced = process.env.E2E_LISTS_TRACE === '1'
+const idleRun = process.env.E2E_LISTS_IDLE === '1'
 /** The trips from one end to the other and back: more of them, for the
  * memory. */
 const trips = Number(process.env.E2E_LISTS_TRIPS ?? 1)
@@ -179,6 +181,28 @@ async function wholeList(page: Page, enough: number) {
   }
 }
 
+/** CDP reuses the request id over redirects. Count even a short request
+ * between samples, so it restarts the quiet interval. */
+function imageTraffic(cdp: CDPSession) {
+  const pending = new Set<string>()
+  let started = 0
+  if (!traced) {
+    cdp.on('Network.requestWillBeSent', ({ requestId, type }) => {
+      if (type === 'Image') {
+        pending.add(requestId)
+        started++
+      }
+    })
+    cdp.on('Network.loadingFinished', ({ requestId }) =>
+      pending.delete(requestId),
+    )
+    cdp.on('Network.loadingFailed', ({ requestId }) =>
+      pending.delete(requestId),
+    )
+  }
+  return () => ({ pending: pending.size, started })
+}
+
 /** What the page holds once its garbage is gone. */
 async function memoryOf(page: Page, cdp: CDPSession) {
   await cdp.send('HeapProfiler.collectGarbage')
@@ -216,12 +240,14 @@ async function explore(page: Page, origin: string) {
 async function openList(stage: Stage, titles: readonly Title[], by: Input) {
   const page = await openPage(stage)
   const cdp = await page.context().newCDPSession(page)
+  const images = imageTraffic(cdp)
   await slowDown(cdp, stage.project === 'mobile')
   await explore(page, stage.origin)
   const { width, height } = stage.context.viewport!
   return {
     page,
     cdp,
+    images,
     by,
     onset: ONSET[by],
     height,
@@ -240,11 +266,30 @@ async function openList(stage: Stage, titles: readonly Title[], by: Input) {
 }
 type List = Awaited<ReturnType<typeof openList>>
 
-async function memory({ page, cdp, line, lines }: List, when: string) {
+async function memory(list: List, when: string) {
+  const { page, cdp, line, lines, images } = list
   if (traced) return
   await forget(page)
+  const pendingBefore = images().pending
   const held = await memoryOf(page, cdp)
-  lines.push({ ...line, name: 'memory', when, ...held })
+  const base = { ...line, name: 'memory', when }
+  lines.push({
+    ...base,
+    phase: idleRun ? 'immediate' : 'regular',
+    pendingBefore,
+    pending: images().pending,
+    ...held,
+  })
+  if (!idleRun || when === 'ready') return
+  const result = await listIdle(
+    images,
+    async () => {
+      await forget(page)
+      return memoryOf(page, cdp)
+    },
+    sleep,
+  )
+  lines.push({ ...base, ...result })
 }
 
 /** One turn of the wheel, one swipe, or a page by its key. */
@@ -627,6 +672,7 @@ async function walkTheList(list: List) {
     )
   await severalScreens(list)
   await endToEnd(list)
+  if (idleRun) return
   await toTheMiddle(page)
   if (by === 'keyboard') {
     await walkTitles(list)
@@ -644,6 +690,15 @@ async function launch(stage: Stage, titles: readonly Title[], by: Input) {
   if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
   if (titlesOnly) await downTheList(page)
   else await walkTheList(list)
+  if (idleRun) {
+    // Waiting between trips changes the next command's starting conditions.
+    writeLines(
+      out,
+      lines.filter((row) => 'name' in row && row.name === 'memory'),
+    )
+    await page.context().close()
+    return
+  }
   await comeBack(list, await openTitle(list))
   if (traced) {
     const { frames, drawn } = await endTrace(stage.chrome, page)
@@ -659,6 +714,8 @@ test(
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!launches, 'Set E2E_LISTS_LAUNCHES to time the long list')
+    if (idleRun && (traced || titlesOnly))
+      throw new Error('E2E_LISTS_IDLE requires full trips without a trace')
     test.setTimeout(300_000 + launches * trips * 300_000)
     await loginAsBruno(login)
     const painter = await browser.newPage()
