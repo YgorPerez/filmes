@@ -656,6 +656,7 @@ internal class PlacedCues(private val output: TextOutput, private val live: () -
         placed = current?.dress(visible) ?: visible
         // The age rating also keeps off the lines the styled drawing took over.
         if (live()) current?.captioned?.invoke(if (visible.size == cues.size) placed else current.dress(cues))
+        if (live()) MeasureProbe.shown(current?.late?.player?.currentPosition, visible)
         output.onCues(CueGroup(placed, group.presentationTimeUs))
     }
 

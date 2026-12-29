@@ -1073,6 +1073,7 @@ open class ViewingActivity : Activity() {
                 starts.look()
                 lookForPicture(android.os.SystemClock.elapsedRealtime())
                 lookForStutters(android.os.SystemClock.elapsedRealtime())
+                MeasureProbe.look(this@ViewingActivity, titleView?.player as? androidx.media3.exoplayer.ExoPlayer)
                 if (playingSource != null) watch?.look()
                 thumbnails.pace(networkToSpare(), android.os.SystemClock.elapsedRealtime())
             }
