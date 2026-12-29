@@ -377,6 +377,15 @@ test('started pages follow viewing, keeping the unfinished episode even when new
   })
 })
 
+test('manual tracking keeps the indicated episode even when only a later one plays', async () => {
+  const b = await toWatchCasa(useFixture())
+  await b.watch(VILA, ['tt9050711'], '2026-11-18')
+  const home = unfinishedFilms((_household, _id, season) => season === 2)
+  expect(await asBruno(b.f, home)).toMatchObject([
+    { id: VILA, episode: { code: 'T1E2' }, unavailable: true },
+  ])
+})
+
 test('episode marks belong to their viewer even without a Casa', async () => {
   const b = await toWatchCasa(useFixture())
   await b.f.ok(

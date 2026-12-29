@@ -1189,6 +1189,7 @@ function continueEpisode(
   catalog: readonly EpisodeJson[],
   last: string | undefined,
   skipFiller: boolean | undefined,
+  playable: (episode: EpisodeJson) => boolean,
 ) {
   const list = unambiguousEpisodes(catalog)
   const at = list.findIndex((e) => e.episode === point.episode)
@@ -1200,7 +1201,9 @@ function continueEpisode(
       )
     : at
   return list.find((e, i) =>
-    point.completed ? followsEpisode(e, i, through, skipFiller) : i === at,
+    point.completed
+      ? followsEpisode(e, i, through, skipFiller) && playable(e)
+      : i === at,
   )
 }
 
@@ -1270,23 +1273,27 @@ const unfinished = Effect.fnUntraced(function* (
         }
         if (!p.episode) return [card]
         // The one she stopped in goes on, even in a season to come with nothing else (#4950).
+        const playable = (e: EpisodeJson) =>
+          !available ||
+          available(
+            household,
+            id,
+            e.season!,
+            e.number!,
+            credentials.get(household) ?? null,
+          )
+        // Only completed playback advances to the next playable episode.
+        // Manual marks and pauses keep their exact target for details.
+        const advance = p.completed && p.day === undefined
         const episode = continueEpisode(
           p,
           read(id).filter((e) => isShown(e) || e.episode === p.episode),
           furthest?.get(id),
           person.audioProfile?.skipFiller?.includes(id),
+          (e) => !advance || playable(e),
         )
         if (!episode?.code) return []
-        // Availability changes the action, never the episode she stopped on.
-        const unavailable =
-          available &&
-          !available(
-            household,
-            id,
-            episode.season!,
-            episode.number!,
-            credentials.get(household) ?? null,
-          )
+        const unavailable = !advance && !playable(episode)
         const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
         return [

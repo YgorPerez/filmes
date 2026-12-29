@@ -2,6 +2,7 @@ import { homeTimeZone } from '@filmes/finder/home-sessions'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect } from 'react'
 import { readHomeLanding } from '#/content/sessions'
+import { showSearch, type ShowSearch } from '#/content/show-search'
 import { nameSearch, readProblemParam } from '#/content/person-search'
 import { ROW_PAGE } from '#/content/paths'
 import { readHomeShelves, readShelfPage } from '#/content/home-shelves'
@@ -39,9 +40,11 @@ const VisitorHome = import.meta.env.SSR
 export const Route = createFileRoute('/')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): {
+  ): ShowSearch & {
     prateleiras?: 'agora'
   } & ReturnType<typeof nameSearch> => ({
+    // Existing marking redirects still carry their result back to Home.
+    ...showSearch(search),
     prateleiras: search.prateleiras === 'agora' ? 'agora' : undefined,
     ...nameSearch(search),
   }),
