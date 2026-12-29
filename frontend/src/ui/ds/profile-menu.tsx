@@ -1,10 +1,12 @@
 import { faceLabel, menuTitle } from '@filmes/finder/profile-menu'
+import { QueryClientContext } from '@tanstack/react-query'
+import { useContext, useState } from 'react'
 import { HERO_FOCUS } from './button-class'
 import { cx } from './cx'
 import { Icon } from './icons'
 import { onDemand } from './on-demand'
 import { Popover } from './popover'
-import type { ProfileMenuProps } from './profile-menu-props'
+import { facesKey, type ProfileMenuProps } from './profile-menu-props'
 import { WatcherFaces } from './watcher-face'
 
 // Her face in the bar, and the menu it opens (#3674, spec #3671): the faces of the Casa, a PIN typed right there, a
@@ -17,7 +19,17 @@ const panel = onDemand(
 )
 
 export function ProfileMenu(props: ProfileMenuProps) {
-  const { viewers } = props
+  const { viewers, load, readAs } = props
+  const client = useContext(QueryClientContext)
+  const [started, setStarted] = useState(false)
+  const start = () => {
+    if (!client || !load) return
+    const queryKey = facesKey(readAs)
+    // With faces already on the page (You), the panel can draw at once.
+    if (client.getQueryData(queryKey)) return
+    setStarted(true)
+    void client.prefetchQuery({ queryKey, queryFn: load })
+  }
   return (
     <Popover
       label={faceLabel(viewers)}
@@ -40,9 +52,19 @@ export function ProfileMenu(props: ProfileMenuProps) {
       }
       popupClassName="w-72 p-3"
       preload={panel.preload}
+      onFirstOpen={start}
     >
       {(close) =>
-        panel.draw(panel.isLoaded(), { ...props, close, focus: true }, null)
+        panel.draw(
+          panel.isLoaded(),
+          {
+            ...props,
+            close,
+            focus: true,
+            ...(started && { onRead: () => setStarted(false) }),
+          },
+          null,
+        )
       }
     </Popover>
   )

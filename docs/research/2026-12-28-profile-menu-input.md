@@ -92,3 +92,44 @@ Medianas de três aberturas por entrada em ms, desde a pressão até o primeiro 
 Ensaio local temporário com a medição do #5238, Chrome desktop sem janela, fixture, pôsteres locais, um worker, latência de 40 ms, 10.240 kbps e pressão de 50 ms. Cada contexto novo abriu diretamente `/voce`, esperou a página ficar pronta, abriu, fechou, reabriu e fechou. Escape devolveu o foco ao botão. O trace de cada sequência usou as categorias de `command-launch` e uma marca final para alinhar os relógios. Contamos a maior RunTask da thread principal iniciada entre a pressão e 5 ms depois do primeiro sinal. Nenhuma variante antecipou dados ou mudou os 120 ms.
 
 Comparamos B1 e B2 com A1 e A2. Para C1 e C2 usamos A2 e A3, com B2 entre A2 e C1. A amostra pequena, o índice variável e a leitura por quadro limitam a comparação. Não medimos a navegação completa, a busca, outros clientes nem a apresentação física. Continua aberto o #4841.
+
+## Ler os rostos enquanto o menu carrega (29/12, após #5430)
+
+A primeira abertura tem duas esperas. A página baixa o código do painel quando o ponteiro ou o foco chega ao botão. Se ainda não há rostos no cache, só depois de montar o painel ela começa a buscá-los. A comparação do #5430 fornecia os rostos em memória. Aqui um GET local sem cache devolve 74 bytes de dados inventados.
+
+A candidata usa a [leitura antecipada por evento do TanStack Query](https://tanstack.com/query/latest/docs/framework/react/guides/prefetching) no clique confirmado. Foco, aproximação e pressão cancelada continuam sem ler perfis. A primeira montagem [aproveita a resposta ou a falha](https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery), mesmo quando o pedido termina antes do código. A reabertura volta a atualizar os rostos. Com dados já presentes, como em Você, o painel mantém a leitura de antes.
+
+Chrome desktop sem janela, 1280 × 840, rede local a 40 ms e 10.240 kbps, sem redução de CPU. Entrada isolada com React Compiler, CSS do site, FinderHome com 28 cartões e ProfileMenu, sobre `dbade31af`. Contexto novo a cada sequência. Mouse chega, aperta e solta. Teclado foca e usa Enter. Pressão de 50 ms, fechamento pelo botão ou Escape, reabertura e novo fechamento. Para cada entrada, 20 pares AB/BA sem dados, 10 pares AB/BA com dados e mais 20 sem dados começando por BA. A repetição aumentou a pausa após o movimento de 60 para 90 ms. Índices no início e fim de cada série de 1746 a 2019, 2005 a 1955 e 1768 a 3372.
+
+Tempos em ms desde o evento, p50/p95/máximo pelo posto mais próximo. Primeiro sinal é o primeiro quadro observado com painel visível ou início da saída. Perfil utilizável exige que o centro do botão receba o toque. A amostragem por quadro não mede apresentação física. A coluna de atrasos conta comandos acima de 100 ms.
+
+| Série e comando   | Base              | Candidata         | Atrasos |
+| ----------------- | ----------------- | ----------------- | ------- |
+| 1, mouse, sinal   | 148,4/171,9/185,9 | 147,6/166,9/176,4 | 20 → 20 |
+| 1, mouse, perfil  | 206,5/224,0/248,3 | 162,4/183,7/197,0 | 20 → 20 |
+| 1, mouse, reabrir | 97,4/106,0/106,5  | 98,2/104,9/106,1  | 3 → 6   |
+| 1, mouse, fechar  | 80,8/89,7/97,3    | 80,9/89,8/96,9    | 0 → 0   |
+| 1, Enter, sinal   | 147,7/158,1/161,8 | 150,4/171,9/226,2 | 20 → 20 |
+| 1, Enter, perfil  | 207,4/216,0/217,9 | 151,0/172,4/226,9 | 20 → 20 |
+| 1, Enter, reabrir | 31,8/40,4/41,2    | 32,4/39,6/40,5    | 0 → 0   |
+| 1, Escape         | 16,2/23,7/203,6   | 16,7/24,4/193,8   | 1 → 1   |
+| 2, mouse, sinal   | 137,0/153,3/153,4 | 140,6/153,2/158,7 | 20 → 19 |
+| 2, mouse, perfil  | 196,9/205,2/207,7 | 148,3/177,4/177,7 | 20 → 20 |
+| 2, mouse, reabrir | 80,9/96,8/98,1    | 80,8/98,0/99,1    | 0 → 0   |
+| 2, mouse, fechar  | 66,8/84,0/154,2   | 67,7/83,1/95,5    | 1 → 0   |
+| 2, Enter, sinal   | 138,7/156,4/156,9 | 141,3/162,9/164,1 | 20 → 20 |
+| 2, Enter, perfil  | 197,1/213,8/216,8 | 141,6/163,7/164,3 | 20 → 20 |
+| 2, Enter, reabrir | 23,3/32,4/39,0    | 23,6/31,7/32,8    | 0 → 0   |
+| 2, Escape         | 15,5/22,8/365,7   | 15,4/16,7/27,5    | 1 → 0   |
+
+Na primeira série o GET começou aos 129,4 → 62,0 ms com mouse e 129,9 → 4,5 ms com Enter nas medianas. O último JS chegou aos 101,6 → 103,8 e 104,3 → 102,8 ms respectivamente. Em uma passagem da base na primeira série e uma da candidata na segunda, o ponteiro chegou mais de 40 ms antes da pressão e os quatro arquivos ficaram fora da janela de atribuição. Mantivemos ambas. O JS inicial em Brotli passou de 95.738 para 96.004 bytes e o da abertura de 65.622 para 65.706. Um arquivo inicial, quatro ao alcançar o botão e uma leitura por abertura nas duas versões.
+
+Com cache, o perfil ficou utilizável em 149,9/186,9/186,9 → 150,6/165,5/165,5 ms com mouse e 153,1/163,7/163,7 → 152,5/170,0/170,0 com Enter. Com cache, nenhuma primeira abertura atingiu 100 ms. O teste com cache reproduz o estado da consulta de Você, sem montar a rota inteira.
+
+Sem dados, o perfil respondeu mais cedo em 39 de 40 pares por entrada. O ganho mediano pareado foi de 42,9 e 45,5 ms com mouse e 56,3 e 58,3 ms com Enter. A primeira resposta visual não melhorou de forma consistente. Com Enter, o p95 do sinal subiu 13,8 e 6,5 ms. A piora na contagem de reaberturas com mouse acima de 100 ms não se repetiu na segunda série. O fim do fechamento com mouse teve p95 de 208,4 → 207,9 e 277,6 → 234,5 ms. Com Escape, 143,6 → 196,2 e 142,8 → 139,5 ms.
+
+Os intervalos entre callbacks de animação da pressão até a conclusão incluem a espera pelo código. Com Enter na primeira abertura, a média passou de 9,0 para 10,4 ms e de 8,1 para 9,3 ms. A média do pior 1% passou de 47,7 para 107,4 ms e de 42,8 para 86,0 ms. A candidata teve pausas de 201 e 157 ms no 16º par, começando antes do fim da transferência. Com mouse, o pior 1% passou de 53,4 para 48,8 ms e de 45,7 para 45,9 ms. As sequências mais curtas têm menos intervalos. Os números não isolam o custo de renderização.
+
+Controle adicional com Enter, 20 pares alternados reiniciando o Chrome a cada par, índices 2707 e 3156. O pedido começou mais cedo nos 20. O perfil respondeu em 199,9/327,4/334,0 → 143,6/288,9/318,9 ms, com ganho em 12 pares. A ordem pesou na diferença mediana, −137,9 ms em AB e +26,8 ms em BA. O p95 do primeiro sinal passou de 273,2 para 288,6 ms. Houve pausas nas duas versões. Não atribuímos a causa das pausas nem concluímos que houve ganho de fluidez.
+
+O perfil em uso recebeu foco. Escape e Voltar devolveram o foco ao botão. Voltar preservou a página. Uma resposta inválida permitiu tentar de novo e a abertura seguinte mostrou dados novos. Nas capturas após estabilizar, Enter ficou idêntico e com mouse a maior diferença foi de um nível por canal na borda inferior. A transição de 120 ms continua. As medidas cobrem a entrada isolada, sem estimar o custo do site completo, do servidor real ou de um celular. Continuam abertos no #4841 o primeiro sinal, os atrasos na reabertura, a fluidez e os fluxos de navegação e troca de perfil.
