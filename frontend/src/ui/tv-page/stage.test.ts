@@ -4,8 +4,15 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { titleSources } from './converted-sources'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import { tvKey } from './keys'
+import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import type { Player } from './player'
-import type { Answer, Casa, Profile, Unlocked } from './site'
+import {
+  type Answer,
+  type Casa,
+  type Profile,
+  tvSite,
+  type Unlocked,
+} from './site'
 import { readMessages } from './words'
 import { Stage } from './stage'
 
@@ -51,11 +58,13 @@ const ok = (body: unknown): Answer => ({ status: 200, body })
 function tv(
   given: {
     casa?: Partial<Casa>
+    /** The site could not say which Casa it is. */
+    noCasa?: string
     tastes?: Partial<Profile['playbackProfile']>
     site?: Record<string, (body: Body) => Answer | Promise<Answer>>
     opens?: (url: string) => string | undefined
     sound?: () => boolean
-    unlock?: (pin: string) => Unlocked
+    unlock?: (pin: string) => Unlocked | Promise<Unlocked>
     /** What the converter's pieces play as, here: nothing by itself. */
     film?: ToFilm
     kind?: TestedTvKind
@@ -135,7 +144,7 @@ function tv(
     receiver: machine,
     say: (frames) => void said.push(...frames),
     site: {
-      casa: async () => casa,
+      casa: async () => (given.noCasa ? { error: given.noCasa } : casa),
       unlock: async (_, pin) => (given.unlock ?? (() => 'opened'))(pin),
       lock,
       asking: async (action, body, cancel) => {
@@ -353,6 +362,27 @@ test('the phone types the PIN: a wrong one says so, and leaving locks the profil
   expect(lock).toHaveBeenCalledOnce()
 })
 
+test('a gateway that answers in the place of the PIN leaves the keypad working', async () => {
+  const replies = [
+    () => new Response('<h1>Too many</h1>', { status: 429 }),
+    () => Response.json({ confirmed: true }),
+  ]
+  const site = tvSite(async () => replies.shift()!())
+  const { on, hears, video, settle } = await playing(
+    { unlock: (pin) => site.unlock('ana', pin) },
+    { chooser: 'ana' },
+  )
+  await hears({ type: 'text', value: '0482' })
+  await settle()
+  expect(on.shown().question).toMatchObject({
+    typed: 0,
+    trouble: 'Muitas tentativas. Tente de novo em 1 minuto.',
+  })
+  await hears({ type: 'text', value: '0482' })
+  await settle()
+  expect(video.playing).toBe(true)
+})
+
 test('Back at the PIN refuses the title', async () => {
   const { on, answered } = await playing({}, { chooser: 'ana' })
   expect(on.key('back')).toBe(true)
@@ -380,6 +410,21 @@ test("another profile's title takes the place of the first with nothing asked on
   expect(video).toMatchObject({ playing: true, position: 5000 })
   expect(last('viewing')?.attendees).toEqual(['caio'])
 })
+
+test.each([
+  [
+    'gateway_error',
+    'O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.',
+  ],
+  ['network_error', 'A conexão com o Finder caiu. Tente novamente.'],
+])(
+  'with no word on the Casa, the TV says whose failure it was: %s (#4671)',
+  async (noCasa, failure) => {
+    const { on, video } = await playing({ noCasa })
+    expect(on.shown()).toMatchObject({ failure })
+    expect(video.playing).toBe(false)
+  },
+)
 
 test('a title stuck as it opens gives its place, and its late answer takes nothing over (#4921)', async () => {
   let late: (answer: Answer) => void = () => undefined
@@ -504,7 +549,12 @@ test('a place that another device took is not written over', async () => {
   expect(saves()).toHaveLength(1)
 })
 
-test('a place that did not reach the server is tried again after leaving', async () => {
+test.each<[string, Answer]>([
+  ['no reply', null],
+  ['none in time', { status: 0, body: null }],
+  ['the page of a gateway', { status: 502, body: null }],
+  ['a success nobody can read', { status: 200, body: null }],
+])('a place met by %s is tried again after leaving', async (_, answer) => {
   let up = false
   const { on, video, saves } = await playing({
     site: {
@@ -513,7 +563,7 @@ test('a place that did not reach the server is tried again after leaving', async
           ? ok({ position: 0, revisions: [1] })
           : up
             ? ok({ position, revisions: [2] })
-            : null,
+            : answer,
     },
   })
   video.position = 200_000
@@ -552,6 +602,21 @@ test('a film past 90% is recorded once, and starts over the next time', async ()
   expect(saves().map((sample) => sample.position)).toEqual([0])
   expect(last('viewing')?.attendees).toEqual([])
   expect(on.shown().view).toBeUndefined()
+})
+
+test('a film is recorded only by a reply of the site', async () => {
+  let answer: Answer = { status: 200, body: null }
+  const { player, video, of, settle } = await playing({
+    site: { assistida: () => answer },
+  })
+  video.position = 950_000
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(of('assistida')).toHaveLength(1)
+  answer = ok({ updated: 1 })
+  player.heard('ended')
+  await settle()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(of('assistida')).toHaveLength(2)
 })
 
 test('an episode that ends is completed and the next one comes, counted down', async () => {
@@ -600,6 +665,24 @@ test('the count stops when the site by then says that the next episode is still 
   unknown.player.heard('ended')
   await vi.advanceTimersByTimeAsync(10_000)
   expect(unknown.video.url).toBe('episode-2')
+})
+
+test('the count goes on when nobody can read whether the next episode is still to air', async () => {
+  const { player, video, of } = await playing(
+    {
+      site: {
+        resolver: (body) =>
+          body.navigationOnly
+            ? { status: 200, body: null }
+            : series.resolver(body),
+      },
+    },
+    episode,
+  )
+  player.heard('ended')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(video.url).toBe('episode-2')
+  expect(of('desfecho')).toContainEqual({ trouble: 'source', status: 200 })
 })
 
 test('an episode withheld at the start counts down once its day arrives', async () => {
@@ -656,7 +739,7 @@ test('an episode withheld at the start counts down once its day arrives', async 
   expect(slow.video.url).toBe('')
   expect(slow.of('desfecho')).toContainEqual({
     trouble: 'source',
-    reason: 'no_answer',
+    reason: 'late',
   })
 
   const again = await waiting(async () => {
@@ -1208,6 +1291,36 @@ test('with "Só estes" it asks also when the debrid blocked all of hers (#3940)'
   expect(on.shown()).toMatchObject({ view: { at: 'ask', asks: question } })
 })
 
+test('with "Só estes" it asks after a last file that was only slow, and requests nothing until she answers', async () => {
+  const site = {
+    resolver: ({ acceptedAudio }: Body) =>
+      (acceptedAudio as string[]).includes('en')
+        ? ok({ url: 'english', next: 2, fileId: 'b', audio: ['en'] })
+        : { status: 404, body: SLOW_LAST_FILE },
+  }
+  const tastes = { ...HERS, audioLanguages: ['pt-BR'] }
+  const declined = await playing({ site, tastes })
+  expect(declined.on.shown()).toMatchObject({
+    view: { at: 'ask', asks: SLOW_LAST_FILE.asks },
+    buttons: [{ label: 'Inglês' }, { label: 'Cancelar' }],
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(declined.of('resolver')).toHaveLength(1)
+  // It never gets the answer in steps, whose `advance` names a slow file.
+  expect(declined.of('resolver')[0]).not.toHaveProperty('step')
+  declined.on.key('back')
+  await declined.settle()
+  expect(declined.of('resolver')).toHaveLength(1)
+  expect(declined.video.url).toBe('')
+
+  const accepted = await playing({ site, tastes })
+  await accepted.hears({ type: 'choose', value: 'Inglês' })
+  expect(accepted.of('resolver').at(-1)).toMatchObject({
+    acceptedAudio: ['en', 'pt-BR'],
+  })
+  expect(accepted.video.url).toBe('english')
+})
+
 test('with "Só estes" it asks once it stops trying hers, and says why without it (#3940)', async () => {
   const site = {
     resolver: ({ failedFiles, from, askOnly }: Body) => {
@@ -1321,35 +1434,145 @@ test.each([
     expect(tvKey({ key: 'Unidentified', keyCode })).toBe(meant)
 })
 
-/** A debrid that has nothing ready until it was asked `times` times. */
-const preparing = (times: number) => {
+/** A debrid that downloads the file until it was asked `times` times; `look` is
+ * what it says meanwhile. */
+const preparing = (times: number, look: object = {}) => {
   let asked = 0
   return () =>
     (asked += 1) > times
       ? ok({ url: 'file', next: 1 })
-      : { status: 409, body: { error: 'preparing' } }
+      : { status: 409, body: { error: 'preparing', fileId: 'de', ...look } }
 }
+const WAITS = { at: 'loading', preparing: 'film' }
 
-test('a file the debrid is preparing is waited for, and then plays (#4174)', async () => {
-  const { on, video, of } = await playing({ site: { resolver: preparing(3) } })
-  expect(on.shown().view).toMatchObject({ at: 'loading', preparing: true })
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(of('resolver').map(({ from }) => from)).toEqual([0, 0, 0, 0])
+test('a file the debrid downloads is waited for as long as it takes, and then plays by itself (#4174, #4669)', async () => {
+  const { on, video, of } = await playing({ site: { resolver: preparing(90) } })
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(890_000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(10_000)
   expect(video).toMatchObject({ url: 'file', playing: true })
+  const asked = of('resolver')
+  expect(asked).toHaveLength(91)
+  // Her press covers that one file, by its id once it is known, and no wait leaves
+  // it out.
+  expect(asked[0]).toMatchObject({ pressed: true, waits: true })
+  for (const body of asked.slice(1))
+    expect(body).toMatchObject({ from: 0, failedFiles: [], pressed: 'de' })
 })
 
-test('one never ready is given up on after two minutes, and Back stops the wait (#4174)', async () => {
+test('Back stops the wait', async () => {
   const { on, of } = await playing({ site: { resolver: preparing(Infinity) } })
-  await vi.advanceTimersByTimeAsync(119_000)
-  expect(on.shown().failure).toBeUndefined()
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(on.shown().failure).toMatch(/preparando o arquivo/)
-
-  const left = await playing({ site: { resolver: preparing(Infinity) } })
-  left.on.key('back')
+  on.key('back')
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(left.of('resolver')).toHaveLength(1)
+  expect(of('resolver')).toHaveLength(1)
+})
+
+/** The buttons of the TV, which are the choices on a phone and in the Cast sender. */
+const labels = (on: { shown: () => { buttons: { label: string }[] } }) =>
+  on.shown().buttons.map(({ label }) => label)
+
+test.each([
+  ['Tentar novamente', { failedFiles: [], pressed: true }],
+  ['Próxima fonte', { failedFiles: ['de'], pressed: true }],
+])(
+  'when nobody can tell how the download goes she chooses, and "%s" does what it says',
+  async (label, asks) => {
+    let unknown = true
+    const { on, video, of } = await playing({
+      site: {
+        resolver: () =>
+          unknown
+            ? {
+                status: 409,
+                body: { error: 'preparing', fileId: 'de', unknown: true },
+              }
+            : ok({ url: 'file', next: 1 }),
+      },
+    })
+    expect(on.shown().view).toMatchObject({
+      at: 'ask',
+      asks: { message: 'O serviço de debrid não diz como está o arquivo.' },
+    })
+    expect(labels(on)).toEqual([
+      'Tentar novamente',
+      'Próxima fonte',
+      'Cancelar',
+    ])
+    // Nothing goes on until she says so.
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(of('resolver')).toHaveLength(1)
+    unknown = false
+    on.shown()
+      .buttons.find((button) => button.label === label)!
+      .press()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(of('resolver')).toHaveLength(2)
+    expect(of('resolver')[1]).toMatchObject(asks)
+    expect(video).toMatchObject({ url: 'file', playing: true })
+  },
+)
+
+test('looks that get no answer are a wait too, for 2 minutes, and then she chooses', async () => {
+  let asked = 0
+  const { on, of } = await playing({
+    site: {
+      resolver: () =>
+        asked++
+          ? null
+          : { status: 409, body: { error: 'preparing', fileId: 'de' } },
+    },
+  })
+  await vi.advanceTimersByTimeAsync(110_000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(on.shown().view).toMatchObject({ at: 'ask' })
   expect(of('resolver')).toHaveLength(13)
+})
+
+/** What a TV's page waits for a request before it is lost. */
+const ANSWER_MS = 90_000
+/** The debrid downloads the file, and then no look gets an answer until `ends`. */
+const silence = (ends = Infinity) => {
+  let asked = 0
+  const late = () =>
+    new Promise<null>((resolve) => setTimeout(resolve, ANSWER_MS, null))
+  return () => {
+    const at = asked++
+    if (at >= ends) return ok({ url: 'file', next: 1 })
+    return at
+      ? late()
+      : { status: 409, body: { error: 'preparing', fileId: 'de' } }
+  }
+}
+
+test('looks that take all of their time have her asked once 2 minutes went by with no answer', async () => {
+  const { on, of } = await playing({ site: { resolver: silence() } })
+  // The first two of them, each 10 s after what came before.
+  await vi.advanceTimersByTimeAsync(2 * (10_000 + ANSWER_MS) - 1000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(on.shown().view).toMatchObject({ at: 'ask' })
+  expect(of('resolver')).toHaveLength(3)
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  expect(of('resolver')).toHaveLength(3)
+  // "Tentar novamente" has the same from her press.
+  on.shown().buttons[0]!.press()
+  await vi.advanceTimersByTimeAsync(ANSWER_MS + 10_000 + ANSWER_MS - 1000)
+  expect(on.shown().view).toMatchObject(WAITS)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(on.shown().view).toMatchObject({ at: 'ask' })
+  expect(of('resolver')).toHaveLength(5)
+})
+
+test('Back during a look ends the wait: nothing starts by what comes of it', async () => {
+  const { on, of, video } = await playing({ site: { resolver: silence(2) } })
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(of('resolver')).toHaveLength(2)
+  on.key('back')
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(of('resolver')).toHaveLength(2)
+  expect(video.url).toBe('')
 })
 
 test('the TV skips a cinema recording and resumes on the next automatic file', async () => {
@@ -1369,6 +1592,185 @@ test('the TV skips a cinema recording and resumes on the next automatic file', a
     position: 120_000,
   })
   expect(of('desfecho')).toHaveLength(1)
+})
+
+const cam = (next: number) => ({
+  next,
+  fileId: String(next).repeat(64),
+  resolution: 1080,
+  camera: true,
+})
+/** A title of recordings alone: the server opens one only for her pick. */
+const recorded = {
+  resolver: ({ manual, from, handPicked, episode: number }: Body) =>
+    manual || handPicked
+      ? ok({
+          ...cam(manual ? Number(from) + 1 : 2),
+          url: manual ? `cam-${Number(from) + 1}` : 'cam-again',
+          sourceDetails: [cam(1), cam(2)],
+          nextEpisode: number === 1 ? second : undefined,
+        })
+      : {
+          status: 404,
+          body: {
+            error: 'no_source',
+            cameraOnly: true,
+            sourceDetails: [cam(1), cam(2)],
+          },
+        },
+}
+const RECORDINGS = [
+  'Fonte 1 · 1080p · gravação de cinema',
+  'Fonte 2 · 1080p · gravação de cinema',
+]
+
+test('a title of cinema recordings alone plays only the one she picks, on the TV or from the phone, and the next episode asks again (#4331)', async () => {
+  const set = await playing({ site: recorded }, episode)
+  const { on, video, last, hears, player } = set
+  expect(video.url).toBe('')
+  expect(on.shown()).toMatchObject({
+    view: {
+      at: 'ask',
+      asks: {
+        message:
+          'Só achamos gravação de cinema deste episódio, com imagem e som piores. Ela só toca se você escolher.',
+      },
+    },
+    buttons: [...RECORDINGS, 'Cancelar'].map((label) => ({ label })),
+  })
+  expect(last('idle')?.loading?.choices).toEqual([...RECORDINGS, 'Cancelar'])
+  await hears({ type: 'choose', value: RECORDINGS[1]! })
+  expect(video).toMatchObject({ url: 'cam-2', position: 120_000 })
+  expect(on.shown().view).toMatchObject({ at: 'playing', camera: true })
+  player.heard('ended')
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(on.shown().view?.at).toBe('ask')
+})
+
+test('a recording she picked plays again in the same page, and one that does not open leaves the others (#4331)', async () => {
+  const opens = (url: string) => (url === 'cam-1' ? 'media_error' : undefined)
+  const set = await playing({ site: recorded, opens })
+  const { on, video, hears, settle } = set
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(on.shown()).toMatchObject({
+    view: {
+      at: 'ask',
+      asks: { message: expect.stringMatching(/^Tentamos 1/) },
+    },
+    buttons: [{ label: RECORDINGS[1] }, { label: 'Cancelar' }],
+  })
+  on.key('ok')
+  await settle()
+  expect(video.url).toBe('cam-2')
+  on.key('back')
+  await settle()
+  await hears(set.title)
+  expect(video.url).toBe('cam-again')
+})
+
+/** The recordings, with `refused` in place of what she picks. */
+const refusing = (refused: (time: number) => Answer | undefined) => {
+  let time = 0
+  return {
+    resolver: (body: Body) => {
+      const said = body.manual ? refused(++time) : undefined
+      return said === undefined ? recorded.resolver(body) : said
+    },
+  }
+}
+const PREPARING = { status: 409, body: { error: 'preparing' } }
+
+test.each<[string, Answer, number]>([
+  ['being prepared', PREPARING, 20_000],
+  ['with no answer', null, 7000],
+  ['while the Finder is busy', { status: 503, body: {} }, 7000],
+])('a recording %s keeps its turn and then plays', async (_, no, takes) => {
+  const site = refusing((time) => (time < 3 ? no : undefined))
+  const { on, video, hears } = await playing({ site })
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(on.shown().view).toMatchObject({
+    at: 'loading',
+    preparing: no === PREPARING ? 'film' : undefined,
+  })
+  await vi.advanceTimersByTimeAsync(takes)
+  expect(video).toMatchObject({ url: 'cam-1', playing: true })
+})
+
+test('a recording still identified after two minutes keeps its turn', async () => {
+  const ongoing = { status: 409, body: { error: 'preparing', fileId: 'cam-1' } }
+  const site = refusing((time) => (time < 15 ? ongoing : undefined))
+  const { on, video, hears } = await playing({ site })
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  await vi.advanceTimersByTimeAsync(130_000)
+  expect(on.shown().view).toMatchObject({ at: 'loading', preparing: 'film' })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(video).toMatchObject({ url: 'cam-1', playing: true })
+})
+
+test.each<[string, Answer, RegExp]>([
+  ['never ready', PREPARING, /^A Fonte 1 ainda está sendo preparada/],
+  ['never answered', null, /^A Fonte 1 não respondeu/],
+  [
+    'of a debrid that is down',
+    { status: 503, body: { error: 'provider_unavailable' } },
+    /^A Fonte 1 não respondeu/,
+  ],
+])('a recording %s may be picked again', async (_, no, message) => {
+  let back = false
+  const site = refusing(() => (back ? undefined : no))
+  const { on, video, hears, of } = await playing({ site })
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  await vi.advanceTimersByTimeAsync(130_000)
+  expect(on.shown()).toMatchObject({
+    view: { at: 'ask', asks: { message: expect.stringMatching(message) } },
+    buttons: [...RECORDINGS, 'Cancelar'].map((label) => ({ label })),
+  })
+  expect(of('resolver').length).toBeLessThan(16)
+  back = true
+  await hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(video.url).toBe('cam-1')
+})
+
+test('Back stops the wait for a recording, and a final refusal drops its button', async () => {
+  const waiting = await playing({ site: refusing(() => PREPARING) })
+  await waiting.hears({ type: 'choose', value: RECORDINGS[0]! })
+  const asked = waiting.of('resolver').length
+  waiting.on.key('back')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(waiting.of('resolver')).toHaveLength(asked)
+
+  const no = { status: 451, body: { error: 'file_restricted' } }
+  const refused = await playing({ site: refusing(() => no) })
+  await refused.hears({ type: 'choose', value: RECORDINGS[0]! })
+  expect(refused.on.shown().buttons).toMatchObject([
+    { label: RECORDINGS[1] },
+    { label: 'Cancelar' },
+  ])
+})
+
+test('a clean copy that plays makes the page forget the recording she picked', async () => {
+  let clean = false
+  const { on, video, hears, title, settle, of } = await playing({
+    site: {
+      resolver: (body) =>
+        clean
+          ? ok({ url: 'clean', next: 1, fileId: 'f'.repeat(64) })
+          : recorded.resolver(body),
+    },
+  })
+  await hears({ type: 'choose', value: RECORDINGS[1]! })
+  expect(video.url).toBe('cam-2')
+  clean = true
+  // The recording is gone by the next time, and a clean one came.
+  const again = async () => {
+    on.key('back')
+    await settle()
+    await hears(title)
+    expect(video.url).toBe('clean')
+    return of('resolver').at(-1)
+  }
+  expect(await again()).toMatchObject({ pickedFile: true, handPicked: true })
+  expect(await again()).not.toHaveProperty('pickedFile')
 })
 
 test('a late play cannot undo a pause and the last seek wins across reconnect', async () => {
@@ -1440,4 +1842,26 @@ test('the TV browser resumes past an unsupported file without opening it or conv
   expect(video).toMatchObject({ url: 'file-3', position: 400_000 })
   expect(of('conversao')).toEqual([])
   expect(opened).toEqual(['file-1', 'file-3'])
+})
+
+// Qualidade is of the Chromecast and of the app (#4669).
+test('the page of a TV offers no quality, and one that a remote sends changes nothing', async () => {
+  const { hears, last, of, video } = await playing({
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: `file-${Number(from) + 1}`,
+          next: Number(from) + 1,
+          sourceDetails: [1080, 720].map((resolution, index) => ({
+            next: index + 1,
+            resolution,
+          })),
+        }),
+    },
+  })
+  const state = last('state')!
+  expect(state).not.toHaveProperty('qualities')
+  await hears({ ...state, type: 'quality', value: 720 } as TvReply)
+  expect(video).toMatchObject({ url: 'file-1', playing: true })
+  expect(of('resolver')).toHaveLength(1)
 })

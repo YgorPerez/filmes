@@ -18,8 +18,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import java.util.concurrent.FutureTask
@@ -56,6 +58,8 @@ class PacedPlayer {
         var shared = 1.0
         /** Whether something else than a player reads, too. */
         var others = { false }
+        /** For how long the first film plays before its picture moves. */
+        var dark = 0L
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -65,12 +69,29 @@ class PacedPlayer {
             lasts.clear()
             players.clear()
             stood = 0
+            dark = 0
             shared = 1.0
             others = { false }
         }
     }
     @RealObject lateinit var real: ExoPlayer
     private val listeners = mutableListOf<Player.Listener>()
+    /** Whoever measures how the film starts. */
+    private val analytics = mutableListOf<AnalyticsListener>()
+    private var frames: VideoFrameMetadataListener? = null
+    private var ran = 0L
+    @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
+    @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { analytics -= value }
+    @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { frames = value }
+    @Implementation fun clearVideoFrameMetadataListener(value: VideoFrameMetadataListener) { if (frames === value) frames = null }
+    private fun shows(ms: Long) {
+        ran += ms
+        // A film shows more than one frame in each look.
+        if (this !== players.first() || ran > dark) for (place in listOf(at - ms / 2.0, at))
+            frames?.onVideoFrameAboutToBeRendered((place * 1000).toLong(), System.nanoTime(), Format.Builder().build(), null)
+        val time = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
+        analytics.toList().forEach { it.onAudioPositionAdvancing(time, System.currentTimeMillis()) }
+    }
     private var file: String? = null
     private var at = 0.0
     var held = 0.0
@@ -124,6 +145,7 @@ class PacedPlayer {
         if (state == Player.STATE_READY && plays && moved < ms) stood += ms - moved.toLong()
         at += moved
         held += came - moved
+        if (moved > 0) shows(moved.toLong())
         val next = if (held >= START_MS || state == Player.STATE_READY && held > 0 || at + held >= ends) Player.STATE_READY else Player.STATE_BUFFERING
         if (next == state) return
         state = next
@@ -171,7 +193,7 @@ class PacedPlayer {
 class SlowFileOverTheFilmTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false) {
+    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false, val camera: Boolean = false) {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
         /** Empty: nothing says which language it has. */
@@ -214,6 +236,7 @@ class SlowFileOverTheFilmTest {
         .put("sourceDetails", JSONArray(files.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", it.spoken()).apply {
                 if (it in unshown) put("unshown", true)
+                if (it.camera) put("camera", true)
                 if (it.torrent) put("torrent", JSONObject().put("infoHash", "${it.n}".repeat(40)).put("fileIdx", 2))
             }
         }))
@@ -697,6 +720,39 @@ class SlowFileOverTheFilmTest {
         assertFalse("It played", told.any { it.has("played") && !it.getBoolean("played") })
     }
 
+    /** The picture comes late, and the start (#4327) counts from there: the slow file goes within its ten seconds. */
+    private fun changesWithinTheStart(tv: Boolean, other: File) {
+        files = listOf(playing, other)
+        slow(playing)
+        PacedPlayer.rates[other.url] = 40.0
+        PacedPlayer.dark = 5_500
+        val viewing = watching(tv, held = 7_000, player = Told::class.java) as Told
+        viewing.goesOn(30_000)
+        assertEquals(other.url, viewing.player().url)
+        val starts = viewing.told().mapNotNull { it.optJSONObject("start") }
+        assertEquals("One start", 1, starts.map { it.getString("id") }.distinct().size)
+        val outcome = startOutcome(starts.last().getJSONArray("events").let { all -> List(all.length()) { startEvent(all.getJSONObject(it)) } })
+        assertEquals("$outcome", StartVerdict.PASSED, outcome.verdict)
+        assertEquals("The file that took over", 1, outcome.retries)
+    }
+
+    @Test fun onTheTvAChangeWithinTheStartIsNoStopNorAnotherStart() = changesWithinTheStart(tv = true, second)
+    @Test fun onThePhoneAChangeWithinTheStartIsNoStopNorAnotherStart() = changesWithinTheStart(tv = false, second)
+    @Test fun aQualityBelowWithinTheStartIsNoStopNorAnotherStart() = changesWithinTheStart(tv = true, lower)
+
+    /** #4331: only she picks one. */
+    @Test fun aRecordingNeverTakesThePlaceOfTheSlowFile() {
+        val recording = File(4, 1080, camera = true)
+        val below = File(3, 720, camera = true)
+        files = listOf(playing, recording, below)
+        slow(playing)
+        good(recording, below)
+        val viewing = watching()
+        viewing.goesOn(30_000)
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals(emptyList<Any>(), viewing.opening())
+    }
+
     /** What plays, one after the other, while it passes [ms]. */
     private fun PickOverTheFilmTest.Searching.plays(ms: Long): List<String?> {
         val played = mutableListOf(player().url)
@@ -863,6 +919,116 @@ class SlowFileOverTheFilmTest {
             if (played.size == 3) viewing.film().held = maxOf(viewing.film().held, 2_000.0)
         }
         assertEquals("Another of the lower quality comes first", listOf(playing, lower, lowerToo).map { it.url }, played)
+    }
+
+    /** The files asked for beside the film, one after the other, when the server [says] something of [of] and opens the others. */
+    private fun PickOverTheFilmTest.Searching.asksFor(of: File, says: JSONObject): List<String> {
+        val asked = mutableListOf<String>()
+        repeat(120) {
+            if (player().url != playing.url) return@repeat
+            sounds(this)
+            pass(500)
+            val now = opening()
+            beside -= now.toSet()
+            for ((body, answer) in now) {
+                val file = files.single { it.id == body.getString("expectedFile") }
+                asked += file.id
+                answer(if (file === of) says else source(file))
+            }
+        }
+        return asked
+    }
+
+    /** Where this rule meets the one of a file that its provider is slow to open (#4673), or still prepares (#4669): the next
+     * one has its turn, and the file was not refused. */
+    private fun givesTheTurn(says: JSONObject): PickOverTheFilmTest.Searching {
+        files = listOf(playing, second, third)
+        slow(playing, .8)
+        good(second, third)
+        val viewing = watching(held = 9_000)
+        assertEquals("Each once", listOf(second.id, third.id), viewing.asksFor(second, says))
+        assertEquals(third.url, viewing.player().url)
+        assertEquals("Nothing broke", emptyList<JSONObject>(), viewing.sent)
+        viewing.goesOn(1_000)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("The slow one", viewing.asked.last().leavesOut(playing))
+        return viewing
+    }
+
+    @Test fun aFileItsProviderIsSlowWithIsSetAside() {
+        val viewing = givesTheTurn(JSONObject().put("error", "no_source").put("failures", JSONObject().put(second.id, "file_stalled")))
+        assertTrue("Not again by itself", viewing.asked.last().leavesOut(second))
+    }
+
+    @Test fun aFileBeingPreparedWaitsForThePlay() {
+        val viewing = givesTheTurn(JSONObject().put("error", "preparing"))
+        assertFalse("The server's own step waits for it", viewing.asked.last().leavesOut(second))
+    }
+
+    /** The one after it is slow too, which has the others gathered again. */
+    @Test fun aFileBeingPreparedIsAskedForOnceInAChange() {
+        files = listOf(playing, second, third, lower)
+        slow(playing, .8)
+        slow(third)
+        good(second, lower)
+        val viewing = watching(held = 9_000)
+        assertEquals(listOf(second.id, third.id, lower.id), viewing.asksFor(second, JSONObject().put("error", "preparing")))
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    @Test fun nothingIsDownloadedBesideASlowFilm() {
+        files = listOf(playing, second, lower)
+        slow(playing, .8)
+        good(second, lower)
+        val viewing = watching(held = 9_000, open = {
+            answer(source(playing).apply { getJSONArray("sourceDetails").getJSONObject(1).put("toFetch", true) })
+        })
+        assertEquals(listOf(lower.id), viewing.asksFor(second, JSONObject().put("error", "preparing")))
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    /** One that shows no picture in its time was not refused: its quality is still offered, and she may ask for it (#4672). */
+    @Test fun aQualityWhoseFileOnlyTookTooLongIsStillOffered() {
+        files = listOf(playing, lower)
+        slow(playing, .95)
+        val viewing = watching(held = 7_000)
+        repeat(100) { if (viewing.reasons().lastOrNull() != "kept") viewing.goesOn(500) }
+        assertEquals(listOf("down", "media_stalled", "kept"), viewing.reasons())
+        assertEquals(playing.url, viewing.player().url)
+        good(lower)
+        viewing.quality("720p")
+        assertFalse(viewing.asked.last().leavesOut(lower))
+        viewing.answer(source(lower))
+        viewing.goesOn(8_000)
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    /** With no other left, "Tentar de novo" brings back the one that only arrived slowly. */
+    @Test fun herNewTryGoesBackToASlowFileWhenNoOtherIsLeft() {
+        files = listOf(playing, second)
+        slow(playing)
+        good(second)
+        val viewing = watching()
+        viewing.goesOn(20_000)
+        assertEquals(second.url, viewing.player().url)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(viewing.asked.last().leavesOut(playing))
+        viewing.answer(JSONObject().put("error", "network_error"))
+        shadowOf(Looper.getMainLooper()).idle()
+        viewing.tap { it is Button && it.text.toString() == "Tentar novamente" }
+        assertTrue("Another one first", viewing.asked.last().leavesOut(playing))
+        // Its language may have the list read again first.
+        repeat(5) {
+            if (!viewing.asked.last().leavesOut(playing)) return@repeat
+            viewing.answer(JSONObject().put("error", "no_source"))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertFalse(viewing.asked.last().leavesOut(playing))
+        viewing.answer(source(playing))
+        viewing.goesOn(4_000)
+        assertEquals(playing.url, viewing.player().url)
     }
 
     /** One change for many short stops leaves one for slowness (#4999). */

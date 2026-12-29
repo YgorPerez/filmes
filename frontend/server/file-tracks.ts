@@ -84,9 +84,9 @@ type Row = {
   audio: string
 }
 
-/** What is known of the tracks of `fileIds`, by id; the others are absent. A
- * file without a definite id (`definiteFile`) is not to be looked up: its id
- * may be another file's. */
+/** What is known of the tracks of `fileIds`, by id; the others are absent. The
+ * id of a listed file is its `tracksFile`, never its `playbackFile`: that one may
+ * be another file's. */
 export function knownTracks(fileIds: readonly string[]) {
   return withStore((db) => {
     const rows = db

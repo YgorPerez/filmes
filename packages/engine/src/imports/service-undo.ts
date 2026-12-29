@@ -1458,7 +1458,7 @@ export const continueUndo = Effect.fnUntraced(function* (
       service.episodeIds ? yield* numbered(there) : there,
       had,
       limitsOf(yield* readLimits(slug, id), previous, now),
-      yield* sentThere(person, service, there, had),
+      yield* sentThere(person, service, there, had, true),
     )
     if (stop)
       yield* saveResult(

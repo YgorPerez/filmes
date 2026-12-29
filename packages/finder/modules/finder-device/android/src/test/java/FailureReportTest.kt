@@ -534,6 +534,12 @@ class FailureReportTest {
         for (minutes in listOf(100, 155, 300)) assertFalse(notAsLongAs("2h35", minutes * 60_000L))
     }
 
+    /** What a device plays from `frontend/e2e/device-cases.ts`: a clip of 60 s for a film it says lasts a minute (#4669). */
+    @Test fun aClipOfTheDeviceFixtureIsAsLongAsItsFilm() {
+        assertFalse(notAsLongAs(durationLabel(1), 60_000))
+        assertTrue(notAsLongAs(durationLabel(101), 60_000))
+    }
+
     @Test fun aFileThatDoesNotSayItsLanguageIsNotPassedOver() {
         twoSources()
         val asked = screen.bodies.size

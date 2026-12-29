@@ -76,12 +76,12 @@ void test('a started card stays off the list, and out of Continuar assistindo st
   const card = { started: true, watchlist: 'filmes' } as const
   const removed = { ...NOTHING, removed: true }
   assert.equal(afterSheet(card, { ...NOTHING, watchlist: null }), 'stays')
-  assert.equal(afterSheet(card, removed), 'read')
-  assert.equal(afterSheet(card, removed, { situacao: 'comecados' }), 'leaves')
-  assert.equal(afterSheet(card, { ...removed, watchlist: null }), 'leaves')
+  assert.equal(afterSheet(card, removed), 'stays')
+  assert.equal(afterSheet(card, removed, { situacao: 'comecados' }), 'stays')
+  assert.equal(afterSheet(card, { ...removed, watchlist: null }), 'stays')
   assert.equal(
     afterSheet({ started: true }, { seen: false, removed: true }),
-    'leaves',
+    'stays',
   )
 })
 

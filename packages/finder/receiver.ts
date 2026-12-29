@@ -83,6 +83,8 @@ export type PlayerReport =
       selectedAudio?: number
       qualities?: number[]
       quality?: number
+      qualityProofs?: Playback['qualityProofs']
+      qualityNotes?: string[]
       sources?: number[]
       sourceNames?: string[]
       source?: number

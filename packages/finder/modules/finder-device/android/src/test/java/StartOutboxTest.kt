@@ -1,0 +1,90 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import java.io.File
+import java.io.IOException
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A start outlives the app until the server has it (#4327), and what it says is what the site takes. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class StartOutboxTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val sent = mutableListOf<JSONObject>()
+    /** As each opening of the app has it. */
+    private val outbox get() = StartOutbox(File(folder.root, "starts"))
+    private fun shared(name: String) = JSONObject(listOf("../../../$name", "packages/finder/$name").map(::File).first { it.exists() }.readText())
+    private fun post(status: Int = 204): (JSONObject) -> Int = { sent += it; status }
+    private fun report(at: Long) = startReport("0123456789abcdef", "real", "fire-tv", listOf(StartEvent.Started(at, StartTrigger.PLAY)))
+
+    @Test fun whatAClosedAppHadToSayIsSentAtTheNextOpeningAndOnce() {
+        outbox.keep(report(5))
+        outbox.send(post = post())
+        outbox.send(post = post())
+        assertEquals(report(5).toString(), sent.single().getJSONObject("start").toString())
+    }
+
+    @Test fun withNoNetworkItWaitsAndOnlyTheLastOfItIsSent() {
+        outbox.keep(report(5))
+        outbox.send { throw IOException() }
+        outbox.keep(report(6))
+        outbox.send(post = post(503))
+        sent.clear()
+        outbox.send(post = post())
+        assertEquals(report(6).toString(), sent.single().getJSONObject("start").toString())
+    }
+
+    @Test fun whatIsToldWhileItIsSentIsNotLost() {
+        outbox.keep(report(5))
+        outbox.send { outbox.keep(report(6)); 204 }
+        outbox.send(post = post())
+        assertEquals(report(6).toString(), sent.single().getJSONObject("start").toString())
+    }
+
+    @Test fun aSiteThatDoesNotTakeItIsNotAskedAgainAndNorIsOneAfterTwoDays() {
+        outbox.keep(report(5))
+        outbox.send(post = post(400))
+        outbox.keep(report(5))
+        outbox.send(now = System.currentTimeMillis() + 48 * 3_600_000L, post = post())
+        outbox.send(post = post())
+        assertEquals(1, sent.size)
+    }
+
+    @Test fun everyEventIsWrittenAndReadAsOnTheWeb() {
+        val examples = shared("playback-start-golden.json").getJSONArray("examples")
+        for (i in 0 until examples.length()) {
+            val events = examples.getJSONObject(i).getJSONArray("events")
+            for (j in 0 until events.length()) {
+                val event = events.getJSONObject(j)
+                assertEquals(event.keys().asSequence().associateWith { "${event.get(it)}" },
+                    startEvent(event).json().let { said -> said.keys().asSequence().associateWith { "${said.get(it)}" } })
+            }
+        }
+    }
+
+    /** frontend/src/platform/playback-starts.test.ts posts the same file to the site. */
+    @Test fun aReportIsTheOneTheSiteIsTestedWith() = assertEquals(
+        shared("playback-start-native.json").toString(2),
+        JSONObject().put("start", startReport("3f0c1b9e-6a57-4f0e-9d53-0c5f6f1f2a10", "real", "fire-tv", listOf(
+            StartEvent.Started(1_000, StartTrigger.COUNTDOWN_ENDED),
+            StartEvent.Stage(1_800, 1_000, StartStage.LIST),
+            StartEvent.Retry(2_000),
+            StartEvent.Picture(3_000, true),
+            StartEvent.Sound(3_100, StartSound.PLAYING),
+            StartEvent.Stage(3_100, 2_000, StartStage.BUFFERING),
+            StartEvent.Seen(13_100),
+        ))).toString(2))
+
+    @Test fun whyTheSearchEnded() {
+        val said = listOf("no_source", "playback_terms", "invalid_key", "forbidden", "network_offline", "gateway_error", null)
+        assertEquals(listOf("no-source", "refused", "refused", "refused", "network", "network", "network"), said.map { startFailure(it, false).key })
+        assertEquals("media", startFailure("no_source", true).key)
+    }
+}

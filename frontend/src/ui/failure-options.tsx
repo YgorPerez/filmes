@@ -5,6 +5,8 @@ import {
   type Torrent,
   type TorrentChoice,
 } from '@filmes/finder/web-player'
+import { RECORDING } from '@filmes/finder/cinema-recording'
+import { sourceSummary, type SourceDetail } from '@filmes/finder/source-details'
 import { InstallFinder } from './continue-in-app'
 import { AppLink, BusyLabel, Button, FormButton } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -66,6 +68,7 @@ export function FailureOptions({
       )}
       {blocked && <p>{blockedLine(blocked)}</p>}
       {!torrents && <OtherFiles player={player} />}
+      <Recordings player={player} files={failure.recordings} />
       {!leads && motor}
     </div>
   )
@@ -75,6 +78,8 @@ export function FailureOptions({
 function OtherFiles({ player }: { player: Player }) {
   const files = filesOf(player)
   if (!files.length) return null
+  const details = player.source?.sourceDetails ?? []
+  const recorded = new Set(details.flatMap((d) => (d.camera ? d.next : [])))
   return (
     <div className="flex flex-wrap items-center gap-2">
       {files.map((n) => (
@@ -85,6 +90,36 @@ function OtherFiles({ player }: { player: Player }) {
           onClick={() => void player.chooseSource(n)}
         >
           Fonte {n}
+          {recorded.has(n) && ` · ${RECORDING}`}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+/** The recordings, once nothing else plays (#4331): each says what it is. */
+function Recordings({
+  player,
+  files,
+}: {
+  player: Player
+  files?: readonly SourceDetail[]
+}) {
+  if (!files?.length) return null
+  return (
+    <div
+      role="group"
+      aria-label="Gravações de cinema"
+      className="flex flex-wrap items-center gap-2"
+    >
+      {files.map((file) => (
+        <Button
+          key={file.next}
+          variant="secondary"
+          disabled={player.pending}
+          onClick={() => void player.chooseSource(file.next)}
+        >
+          {sourceSummary(file)}
         </Button>
       ))}
     </div>

@@ -57,7 +57,9 @@ function stub(
     if (url.host === 'mediafusion.test') return reply.mediafusion()
     expect(url.host).toBe('api.real-debrid.com')
     if (url.pathname.endsWith('/torrents'))
-      return Response.json(held.map((hash) => ({ hash, status: 'downloaded' })))
+      return Response.json(
+        held.map((hash, i) => ({ id: `HELD${i}`, hash, status: 'downloaded' })),
+      )
     if (url.pathname.endsWith('/addMagnet')) {
       const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
       asked.push(magnet)
@@ -1515,15 +1517,15 @@ const everyHeight = [
   { name: '480p', title: 'Film 🇩🇪 👤 5', file: 'de-480.mkv' },
 ]
 
-test('The exact quality she picks leads in every language, hers first, then the next one down, and the higher ones last', async () => {
+test('The exact quality she picks leads in her language, then the next one down, then the higher ones, and only then another language', async () => {
   const picked = { ...app, exactQuality: 1080, anyAudio: true }
   const expected = [
     'de-1080.mkv',
-    'en-1080.mkv',
     'de-720.mkv',
-    'en-720.mkv',
     'de-480.mkv',
     'de-2160.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
   ]
   expect(await ranking(everyHeight, picked)).toEqual(expected)
   // Neither what the debrid holds nor a phone's taste for 1080p passes it.
@@ -1531,16 +1533,124 @@ test('The exact quality she picks leads in every language, hers first, then the 
   const phone = { ...picked, device: 'phone' as const, exactQuality: 720 }
   expect(await ranking(everyHeight, phone, [hashOf(1)])).toEqual([
     'de-720.mkv',
-    'en-720.mkv',
     'de-480.mkv',
     'de-1080.mkv',
     'de-2160.mkv',
+    'en-720.mkv',
     'en-1080.mkv',
   ])
   // Never above her ceiling.
   expect(
     await ranking(everyHeight, { ...picked, exactQuality: 720, cap: 720 }),
-  ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
+  ).toEqual(['de-720.mkv', 'de-480.mkv', 'en-720.mkv'])
+})
+
+// "Sempre priorize o áudio" (#4669): the preferred language is spent before
+// another has its turn, and each goes down before it goes up.
+test('A quality she picked goes down and then up in her language, and then the same way in another one', async () => {
+  const heights = { '4k': '2160p', '1080p': '', '720p': '', '480p': '' }
+  const every = [
+    ['🇬🇧', 'en'],
+    ['🇩🇪', 'de'],
+  ].flatMap(([flag, code]) =>
+    Object.entries(heights).map(([name, says]) => ({
+      name,
+      title: `Film ${says} ${flag} 👤 9`,
+      file: `${code}-${name}.mkv`,
+    })),
+  )
+  const pick = { ...app, exactQuality: 720, anyAudio: true, marksAudio: true }
+  const inEach = (heights: string[]) =>
+    ['de', 'en'].flatMap((code) => heights.map((h) => `${code}-${h}.mkv`))
+  const order = inEach(['720p', '480p', '1080p', '4k'])
+  expect(await ranking(every, pick)).toEqual(order)
+  // What the debrid holds of the other language does not pass it.
+  expect(await ranking(every, pick, [hashOf(2)])).toEqual(order)
+  expect(await ranking(every, { ...pick, cap: 1080 })).toEqual(
+    inEach(['720p', '480p', '1080p']),
+  )
+  // And the other way round once English is asked for.
+  expect(await ranking(every, { ...pick, requestedAudio: 'en' })).toEqual([
+    ...order.slice(4),
+    ...order.slice(0, 4),
+  ])
+})
+
+// An app from before #4669 picks a row marked "só em inglês" and names no
+// language: what it says is the height.
+test('A quality that is only in another language leads for an app that cannot say which, and not for one that can', async () => {
+  const only = everyHeight.filter(({ file }) => file !== 'de-1080.mkv')
+  const picked = { ...app, exactQuality: 1080, anyAudio: true }
+  const hers = ['de-720.mkv', 'de-480.mkv', 'de-2160.mkv']
+  expect(await ranking(only, picked)).toEqual([
+    'en-1080.mkv',
+    ...hers,
+    'en-720.mkv',
+  ])
+  expect(await ranking(only, { ...picked, marksAudio: true })).toEqual([
+    ...hers,
+    'en-1080.mkv',
+    'en-720.mkv',
+  ])
+})
+
+// Of two copies of the quality she picked, the one the browser opens by itself
+// goes first (#4772), and neither passes a lower one.
+test('Two copies of a picked quality: the direct one before the converted one, both before any other height', async () => {
+  const copies = [
+    { name: '720p', title: 'Film x265 AAC 🇩🇪 👤 900', file: 'converted.mp4' },
+    { name: '720p', title: 'Film x264 AAC 🇩🇪 👤 9', file: 'direct.mp4' },
+    { name: '1080p', title: 'Film x264 AAC 🇩🇪 👤 99', file: 'above.mp4' },
+    { name: '480p', title: 'Film x264 AAC 🇩🇪 👤 99', file: 'below.mp4' },
+  ]
+  const asked = {
+    ...pt,
+    language: 'de',
+    browser: true,
+    exactQuality: 720,
+    capabilities: {
+      video: ['H.264'],
+      audio: [],
+      nativeContainers: ['mp4'],
+      convertLinks: true,
+      skipUnplayable: true as const,
+    },
+  }
+  const every = [0, 1, 2, 3].map(hashOf)
+  for (const anyAudio of [true, undefined])
+    expect(await ranking(copies, { ...asked, anyAudio }, every)).toEqual([
+      'direct.mp4',
+      'converted.mp4',
+      'below.mp4',
+      'above.mp4',
+    ])
+})
+
+// With nothing left at her pick or below it, the nearest above plays (#4669).
+test('Above a quality she picked for this play the nearest one comes first, and above one she kept the usual order', async () => {
+  const above = [
+    { name: '4k', title: 'Film 2160p 🇩🇪 👤 900', file: 'de-2160.mkv' },
+    { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
+    { name: '480p', title: 'Film 🇩🇪 👤 5', file: 'de-480.mkv' },
+  ]
+  const kept = { ...app, exactQuality: 720 }
+  const picked = { ...kept, anyAudio: true }
+  const nearest = ['de-480.mkv', 'de-1080.mkv', 'de-2160.mkv', 'en-1080.mkv']
+  expect(await ranking(above, picked)).toEqual(nearest)
+  // The one the debrid holds does not pass it.
+  expect(await ranking(above, picked, [hashOf(0)])).toEqual(nearest)
+  expect(await ranking(above, { ...picked, cap: 1080 })).toEqual([
+    'de-480.mkv',
+    'de-1080.mkv',
+    'en-1080.mkv',
+  ])
+  expect(await ranking(above, kept)).toEqual([
+    'de-480.mkv',
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'en-1080.mkv',
+  ])
 })
 
 test('A file the device cannot play says so, once it told what it plays', async () => {
@@ -1610,6 +1720,30 @@ test('An app that knows only the ceiling gets the order it always got', async ()
   expect(
     await ranking(everyHeight, { ...to4K, pickedQuality: true }, [hashOf(1)]),
   ).toEqual(['de-2160.mkv', ...underFullHd])
+})
+
+test('A quality kept from another play has only the usual order among higher ones, in her language before another', async () => {
+  const above = [
+    { name: '720p', title: 'Film 🇩🇪 👤 9', file: 'de-720.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
+    { name: '4k', title: 'Film 2160p 🇩🇪 👤 9', file: 'de-2160.mkv' },
+    { name: '480p', title: 'Film 🇬🇧 👤 9', file: 'en-480.mkv' },
+  ]
+  const kept = { ...app, exactQuality: 480 }
+  expect(await ranking(above, kept)).toEqual([
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'de-720.mkv',
+    'en-480.mkv',
+  ])
+  // Picked in this play, the nearest goes first.
+  const picked = { ...kept, anyAudio: true, marksAudio: true }
+  expect(await ranking(above, picked)).toEqual([
+    'de-720.mkv',
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'en-480.mkv',
+  ])
 })
 
 test('A quality kept from another play gives way to her language: it goes down before it plays another one', async () => {
@@ -2566,4 +2700,88 @@ test('An alternative named by its file opens after the ranking moved it (#2696)'
       [addon],
     ),
   ).toMatchObject({ error: 'no_source' })
+})
+
+// A true tie is of one language and one height (#4929, #4669).
+test('a slow open moves a file of a picked quality behind its twin alone, never behind another language or height', async () => {
+  const names = ['1080.German', '1080.English', '720.German', '720.English']
+  const streams = names.flatMap((name, at) => {
+    const [height, language] = name.split('.')
+    return ['1', '2'].map((copy) => ({
+      name: `Torrentio ${height}p`,
+      title: `Film.2021.${height}p.H264.AAC.${language}.mp4`,
+      infoHash: (at * 2 + Number(copy)).toString(16).repeat(40),
+      fileIdx: 1,
+      behaviorHints: {
+        filename: `Film.2021.${height}p.H264.AAC.${language}.mp4`,
+      },
+      id: `${name}.${copy}`,
+    }))
+  })
+  const idOf = new Map(streams.map(({ infoHash, id }) => [infoHash, id]))
+  const files = new Map(
+    streams.map(({ infoHash, id }) => [
+      id,
+      playbackFile({ hash: infoHash, index: 1 }),
+    ]),
+  )
+  async function listed(slow?: string, gone: string[] = []) {
+    stub(
+      { torrentio: () => Response.json({ streams }) },
+      streams.map(({ infoHash }) => infoHash),
+    )
+    const resolved = await resolveAddon(
+      film,
+      'fake-key',
+      {
+        language: 'de',
+        browser: true,
+        device: 'tv',
+        capabilities: {
+          video: ['H.264'],
+          audio: [],
+          nativeContainers: ['mp4'],
+          cast: true,
+        },
+        exactQuality: 1080,
+        anyAudio: true,
+        marksAudio: true,
+        failedFiles: new Set(gone.map((id) => files.get(id)!)),
+        observed: slow
+          ? new Map([[files.get(slow)!, { opened: 'slow' as const }]])
+          : undefined,
+      },
+      allow,
+      [stremioAddon('torrentio', 'https://torrentio.test/')],
+    )
+    if (resolved instanceof Response || !('url' in resolved))
+      throw new Error(JSON.stringify(resolved))
+    return {
+      order: resolved.choices!.map(({ hash }) => idOf.get(hash)!),
+      opens: [...files].find(([, id]) => id === resolved.fileId)?.[0],
+    }
+  }
+  const { order: usual } = await listed()
+  expect(usual.map((id) => id.slice(0, -2))).toEqual([
+    '1080.German',
+    '1080.German',
+    '720.German',
+    '720.German',
+    '1080.English',
+    '1080.English',
+    '720.English',
+    '720.English',
+  ])
+  for (const [at, slow] of usual.entries()) {
+    const { order } = await listed(slow)
+    const swapped = [...usual]
+    // The second of two is before another quality or language, and stays.
+    if (at % 2 === 0) [swapped[at], swapped[at + 1]] = [usual[at + 1]!, slow]
+    expect(order).toEqual(swapped)
+  }
+  // Nor does the twin have another turn for it.
+  const [first, twin] = usual as [string, string]
+  expect((await listed(first)).opens).toBe(twin)
+  expect((await listed(first, [twin])).opens).toBe(first)
+  expect((await listed(first, [first, twin])).opens).toBe(usual[2])
 })

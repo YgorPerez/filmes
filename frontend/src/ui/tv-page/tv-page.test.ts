@@ -17,7 +17,7 @@ import { newerThan } from '../../../test/newer-than'
 import { tempFolder } from '../../../../packages/engine/test/temp-folder.ts'
 import { liveLink } from './live-link'
 import { pairing } from './pairing'
-import type { Code } from './site'
+import type { Code, NoCode } from './site'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -172,7 +172,7 @@ const code: Code = {
 }
 /** One pairing against these answers, with what it showed and waited. */
 async function paired(
-  codes: (Code | 'busy' | 'offline')[],
+  codes: (Code | NoCode)[],
   answers: ('waiting' | 'confirmed' | 'expired')[],
 ) {
   const log: unknown[] = []
@@ -203,15 +203,20 @@ test('a code is shown, with the screen kept on, until it is confirmed or runs ou
 })
 
 test('with no code to show it says why, and asks again, letting the screen dim', async () => {
-  const { log } = await paired(['offline', 'busy', code], ['confirmed'])
+  const { log } = await paired(
+    ['offline', 'service', 'busy', code],
+    ['confirmed'],
+  )
   expect(log).toEqual([
     'offline',
-    5000,
+    5e3,
+    'service',
+    5e3,
     'busy',
-    60_000,
+    6e4,
     'ABCDEFGH',
     'awake',
-    5000,
+    5e3,
     'asleep',
   ])
 })
@@ -232,10 +237,13 @@ test('the page loads on a browser from before `Intl.DisplayNames` and `AbortSign
 })
 
 /** The page's own methods, which are named as a later one of the browser's,
- * and what `languageName` asks for before it uses it. */
+ * and what `languageName`, or `watchFilm`, asks for before it uses it. */
 const GUARDED = [
   '.changed()',
+  '.cancelVideoFrameCallback()',
   '.lost()',
+  '.requestVideoFrameCallback()',
+  '.retry()',
   '.seek()',
   '.stopped()',
   'Intl.DisplayNames',

@@ -380,7 +380,10 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
     { id: film, position: 2_400_000, lengthMs: length },
   ])
   await f.ok(dismissPlayback(token, 'iara', film))
-  expect((await unfinished()).find((t) => t.id === film)).toBeUndefined()
+  expect((await unfinished()).find((t) => t.id === film)).toMatchObject({
+    dismissed: true,
+    position: 2_400_000,
+  })
   await f.ok(play(2_500_000, 1, length))
   expect((await unfinished()).find((t) => t.id === film)).toMatchObject({
     position: 2_500_000,
@@ -392,7 +395,9 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
     episode: { code: 'T1E2' },
   })
   await f.ok(dismissPlayback(token, 'iara', VILA))
-  expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
+  expect((await unfinished()).find((t) => t.id === VILA)).toMatchObject({
+    dismissed: true,
+  })
 })
 
 test('Finder TV: a series in Continuar has the pictures its page brought (#3178, #3959)', async () => {
@@ -580,7 +585,7 @@ test("the web home's Continuar assistindo is the TV's: the same titles, with the
   const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
   const web = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
   // The TV's carry the backdrop besides.
-  expect(tv).toMatchObject(web)
+  expect(tv.filter((t) => !t.dismissed)).toMatchObject(web)
   expect(web).toMatchObject([
     { id: 'tt9000302', position: 60_000, lengthMs: 6_000_000 },
     { id: film, position: 2_400_000, lengthMs: 6_000_000, year: 2017 },
@@ -588,7 +593,7 @@ test("the web home's Continuar assistindo is the TV's: the same titles, with the
   ])
 })
 
-test("Remover on the web is the TV's: her signed-in removal drops the title from both rows and its poster bar, it starts over everywhere, and playing brings it back", async () => {
+test("Remover on the web is the TV's: her signed-in removal hides the title from both rows, preserves the poster bar and position, and playing brings it back", async () => {
   const { f, token, film } = await viewingFixture(useFixture())
   const play = (position: number, revision: number) =>
     tvPosition(
@@ -606,40 +611,36 @@ test("Remover on the web is the TV's: her signed-in removal drops the title from
   await f.ok(dismissPlayback(casa, 'bruno', film), {}, AS_BRUNO)
   const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
   const row = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
-  expect(tv.find((t) => t.id === film)).toBeUndefined()
+  expect(tv.find((t) => t.id === film)).toMatchObject({ dismissed: true })
   expect(row.find((t) => t.id === film)).toBeUndefined()
-  // Removed, no poster shows how far she got.
-  expect(await f.ok(playbackPositions(film), {}, AS_BRUNO)).toEqual({})
-  // The TV and the APK start over too (#3464).
-  const read = await f.ok(tvPosition(token, ['bruno'], film), {}, AS_BRUNO)
-  expect(read).toMatchObject({ position: 0, revisions: [1] })
-  const web = await f.ok(tvPosition(casa, ['bruno'], film), {}, AS_BRUNO)
-  expect(web).toMatchObject({ position: 0, revisions: [1] })
+  expect(await f.ok(playbackPositions(film), {}, AS_BRUNO)).toMatchObject({
+    [film]: { position: 2_400_000, fraction: 0.4 },
+  })
+  for (const access of [token, casa]) {
+    const read = await f.ok(tvPosition(access, ['bruno'], film), {}, AS_BRUNO)
+    expect(read).toMatchObject({ position: 2_400_000, revisions: [1] })
+  }
   await f.ok(play(60_000, 1))
   const back = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
   expect(back.find((t) => t.id === film)).toMatchObject({ position: 60_000 })
 })
 
-test('a series removed from Continuar assistindo starts the same episode over, and one removed before #3464 forgets where she stopped', async () => {
+test('a hidden series resumes the same episode on another client', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const episode = { episode: 'tt9050711', season: 1, number: 1 }
-  const at = (position?: number) =>
-    tvPosition(token, ['iara'], VILA, position, [0], episode)
-  await f.ok(at(600_000))
+  await f.ok(tvPosition(token, ['iara'], VILA, 600_000, [0], episode))
   await f.ok(dismissPlayback(token, 'iara', VILA))
-  expect(await f.ok(at())).toMatchObject({ position: 0, revisions: [1] })
+  expect(
+    await f.ok(
+      tvPosition(token, ['iara'], VILA, undefined, undefined, episode),
+    ),
+  ).toMatchObject({ position: 600_000, revisions: [1] })
   const { unfinished } = await f.ok(tvShelves(token, 'iara'))
   expect(unfinished.find((t) => t.id === VILA)).toMatchObject({
-    position: 0,
+    position: 600_000,
     dismissed: true,
     episode: { code: 'T1E1' },
   })
-  // As a removal before #3464 left it in her file.
-  const file = 'people/iara.md'
-  const text = f.docs.read(file)
-  expect(text).toContain('position: 0')
-  f.docs.write(file, text.replace('position: 0', 'position: 600000'))
-  expect(await f.ok(at())).toMatchObject({ position: 0, revisions: [1] })
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
@@ -760,9 +761,9 @@ playback_positions:
   expect(await card()).toMatchObject([
     { episode: target, position: 60_000, lengthMs: 3_000_000 },
   ])
-  // Removed from Continuar assistindo, the series forgets them all.
+  // Removed from Continuar assistindo, the series keeps them all.
   await f.ok(dismissPlayback(token, 'iara', VILA))
-  expect(await play(target)).toMatchObject({ position: 0 })
+  expect(await play(target)).toMatchObject({ position: 60_000 })
 })
 
 test('a file far shorter than the title ends without marking the episode watched (#5130)', async () => {
@@ -786,10 +787,73 @@ test('a file far shorter than the title ends without marking the episode watched
   expect(await watched()).toBe(before + 1)
 })
 
+test.each([
+  ['its own length', 22, 60_000, 22 * 60_000],
+  ['90 s with no length of its own', null, 89_000, 91_000],
+])(
+  'an episode ends by %s, never by the length of its whole show (#5162)',
+  async (_, own, notice, whole) => {
+    const { f, token } = await viewingFixture(useFixture())
+    const db = new DatabaseSync(f.database)
+    db.prepare('UPDATE filmes SET duracao_min = 522 WHERE id = ?').run(VILA)
+    const episode = 'tt9050711'
+    db.prepare('UPDATE episodios SET duracao_min = ? WHERE id = ?').run(
+      own,
+      episode,
+    )
+    db.close()
+    const done = { episode, season: 1, number: 1, completed: true }
+    const end = async (length: number, revision: number) => {
+      await f.ok(
+        tvPosition(token, ['iara'], VILA, 0, [revision], done, 'iara', length),
+      )
+      const history = await f.ok(episodeHistory('iara'))
+      return JSON.stringify(history).split(`"${episode}"`).length - 1
+    }
+    const before = await end(notice, 0)
+    expect(await end(whole, 1)).toBe(before + 1)
+  },
+)
+
 const day = '2026-10-01'
 const at = Date.parse(day + 'T17:00Z')
 const viewer = { person: 'iara', day }
 const offline = (film: string) => ({ ...viewer, film, id: crypto.randomUUID() })
+
+test('after a replay the latest pause wins even if an older pause syncs last', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const first = { episode: 'tt9050711', season: 1, number: 1 }
+  const latest = { episode: 'tt9050713', season: 2, number: 1 }
+  await f.ok(
+    tvSync(token, {
+      ...offline(VILA),
+      target: first,
+      position: 0,
+      completed: true,
+      at: at + 9000,
+    }),
+  )
+  await f.ok(
+    tvSync(token, {
+      ...offline(VILA),
+      target: latest,
+      position: 42_000,
+      at: at + 5000,
+    }),
+  )
+  await f.ok(
+    tvSync(token, {
+      ...offline(VILA),
+      target,
+      position: 17_000,
+      at,
+    }),
+  )
+  const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+  expect(unfinished).toMatchObject([
+    { id: VILA, episode: latest, position: 42_000 },
+  ])
+})
 
 test('an episode watched offline before the last one changes its own place alone (#3993)', async () => {
   const { f, token } = await viewingFixture(useFixture())
@@ -841,6 +905,32 @@ test.each([true, false])(
     expect(saved).toMatchObject({ position: 300, revisions: [first ? 2 : 1] })
   },
 )
+test('only newer offline playback restores a hidden series', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const play = (time: number) =>
+    f.ok(tvSync(token, { ...offline(VILA), at: time, target, position: 8900 }))
+  const shelf = async () => (await f.ok(tvShelves(token, 'iara'))).unfinished
+  await play(at)
+  await f.ok(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(at + 500)
+      yield* dismissPlayback(token, 'iara', VILA)
+    }).pipe(Effect.provide(TestClock.layer())),
+  )
+  await play(at - 1000)
+  expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
+  await play(at + 250)
+  expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
+  const read = tvPosition(token, ['iara'], VILA, undefined, undefined, target)
+  expect(await f.ok(read)).toMatchObject({ revisions: [2] })
+  await play(at + 500)
+  expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
+  await play(at + 1000)
+  const resumed = await shelf()
+  expect(resumed).toMatchObject([{ id: VILA, episode: target, position: 8900 }])
+  expect(resumed[0]?.dismissed).toBeFalsy()
+})
+
 test('offline episode advances once and its receipt survives catalog removal', async () => {
   const { f, token, film: movie } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await asBruno(f, pairTv(CASA))

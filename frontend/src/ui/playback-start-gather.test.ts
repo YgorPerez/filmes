@@ -1,0 +1,208 @@
+// @vitest-environment happy-dom
+// What the watcher says of a `<video>` when the browser says little of it, or
+// when the page is hidden (#4323). The whole players are in
+// `web-start.test.tsx` and `tv-page/starts.test.ts`.
+import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { playbackStarts } from '@filmes/finder/playback-start-gather'
+import { movesByItself } from '@filmes/finder/playback-start-watch'
+import { startClock } from '@filmes/finder/start-intent'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { filmingVideo, type Says } from './filming-video.fixture'
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => {
+  Reflect.deleteProperty(document, 'hidden')
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const UNMEASURED = { verdict: 'inconclusive', reason: 'unmeasured' }
+
+function hide(value: boolean) {
+  Object.defineProperty(document, 'hidden', { value, configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+/** She asks for a film, `ago` before the watcher first looks at it. */
+function asked(says?: Says, ago = 0) {
+  const told = new Map<string, StartReport>()
+  let ids = 0
+  const starts = playbackStarts(
+    (sample) => ({ id: String(++ids), mode: 'computer', sample, events: [] }),
+    (report) => void told.set(report.id, report),
+  )
+  const screen = filmingVideo(says)
+  const begin = () => starts.begin({ trigger: 'play', at: startClock() - ago })
+  begin()
+  starts.watch(screen.video)
+  return {
+    ...screen,
+    starts,
+    begin,
+    outcomes: () =>
+      [...told.values()].map((report) =>
+        startOutcome('events' in report ? report.events : []),
+      ),
+  }
+}
+
+it('a film whose sound this browser never counts ends unmeasured', async () => {
+  const { film, video, run, outcomes } = asked()
+  film.sound = false
+  await run(1000)
+  await video.play()
+  await run(20_000)
+  expect(outcomes()).toMatchObject([UNMEASURED])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('the next file, tried after a sound nobody counted, is no stall', async () => {
+  const { film, video, run, starts, outcomes } = asked()
+  film.sound = false
+  await video.play()
+  await run(6000)
+  starts.retry()
+  expect(outcomes()).toMatchObject([UNMEASURED])
+})
+
+/** Another file, ready beside the film, in the place of the one that plays. */
+async function replaced(plays: boolean) {
+  const { film, video, run, starts, outcomes } = asked()
+  await video.play()
+  await run(6000)
+  const next = filmingVideo()
+  starts.replace()
+  // The one that leaves stops by itself, and so nobody hears it.
+  video.pause()
+  movesByItself(next.video)
+  next.video.currentTime = 6
+  starts.watch(next.video)
+  film.goes = next.film.goes = next.film.picture = plays
+  await next.video.play()
+  await next.run(6000)
+  return outcomes()
+}
+
+it('a file that takes the place of the one that plays is the same start, with no stop', async () => {
+  expect(await replaced(true)).toMatchObject([
+    { verdict: 'passed', retries: 1 },
+  ])
+})
+
+it('one whose picture does not come in time is a stop', async () => {
+  expect(await replaced(false)).toMatchObject([
+    { verdict: 'missed', reason: 'stalled', retries: 1 },
+  ])
+})
+
+it('a film whose frames nobody tells ends unmeasured, with her still there', async () => {
+  const { video, run, outcomes } = asked({ frames: 'none' })
+  await video.play()
+  await run(20_000)
+  expect(outcomes()).toMatchObject([UNMEASURED])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('a silent film in a browser that counts sound is a miss, and the watch ends', async () => {
+  const { film, video, run, begin, starts, outcomes } = asked()
+  await video.play()
+  await run(12_000)
+  begin()
+  film.sound = false
+  video.load()
+  starts.watch(video)
+  await run(25_000)
+  expect(outcomes()).toMatchObject([
+    { verdict: 'passed' },
+    { verdict: 'missed', reason: 'slow' },
+  ])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it.each([
+  [7600, { verdict: 'passed' }],
+  // Seen at 8,100: it began on either side of the eight seconds.
+  [7900, UNMEASURED],
+  [8150, { verdict: 'missed', reason: 'slow' }],
+])(
+  'with only a count of the frames, a film that begins at %i ms',
+  async (begins, outcome) => {
+    const { video, run, outcomes } = asked({ frames: 'count' }, 100)
+    await run(begins - 100)
+    await video.play()
+    await run(13_000)
+    expect(outcomes()).toMatchObject([outcome])
+  },
+)
+
+it('a first frame alone is no picture that moves', async () => {
+  const { film, video, run, outcomes } = asked({ frames: 'count' })
+  await run(500)
+  await video.play()
+  await run(50)
+  film.picture = false
+  await run(1000)
+  expect(outcomes()).toMatchObject([{ verdict: 'undecided', waiting: true }])
+})
+
+it('a page hidden while she waits is not judged, whenever the film comes', async () => {
+  const { video, run, outcomes } = asked()
+  await run(3000)
+  hide(true)
+  await run(1000)
+  hide(false)
+  await run(6000)
+  await video.play()
+  await run(12_000)
+  expect(outcomes()).toMatchObject([UNMEASURED])
+})
+
+it('nor is a start asked for in a hidden page', async () => {
+  hide(true)
+  const { outcomes, run } = asked()
+  await run(1000)
+  expect(outcomes()).toMatchObject([UNMEASURED])
+})
+
+it('a wait past eight seconds stays a miss once the page is hidden', async () => {
+  const { run, outcomes } = asked()
+  await run(8500)
+  hide(true)
+  await run(1000)
+  expect(outcomes()).toMatchObject([{ verdict: 'missed', reason: 'slow' }])
+})
+
+it('the way the player went before anyone watched does not hide a seek of hers', async () => {
+  const other = filmingVideo()
+  movesByItself(other.video)
+  other.video.currentTime = 60
+  await vi.advanceTimersByTimeAsync(10)
+  const { starts, outcomes } = asked()
+  starts.watch(other.video)
+  await other.video.play()
+  await other.run(3000)
+  other.video.currentTime = 900
+  expect(outcomes()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'sought' },
+  ])
+})
+
+it.each(['another file', 'another start'])(
+  'a way the player never went does not outlive %s',
+  async (what) => {
+    const { video, run, begin, starts, outcomes } = asked()
+    movesByItself(video)
+    if (what === 'another file') video.load()
+    else {
+      await video.play()
+      await run(12_000)
+      movesByItself(video)
+      begin()
+      starts.watch(video)
+    }
+    await video.play()
+    await run(3000)
+    video.currentTime = 900
+    expect(outcomes().at(-1)).toMatchObject({ reason: 'sought' })
+  },
+)

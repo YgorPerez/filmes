@@ -7,6 +7,7 @@ import {
 } from '../catalog/predicted.ts'
 import { Context, Effect, Layer } from 'effect'
 import { resolvePerson } from '../people/people.ts'
+import type { Person } from '../people/Person.ts'
 import type { EngineServices, Outcome } from '../runtime/Engine.ts'
 import { type EngineError, engineError } from '../runtime/EngineError.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
@@ -32,6 +33,7 @@ import {
 import { visible } from '../households/households.ts'
 import type { TitleKind } from './candidates.ts'
 import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
+import { stillFitting } from './still-fitting.ts'
 import { filmReason, type FilmReason } from './reason.ts'
 import { soloReasonTitle } from './header.ts'
 
@@ -141,15 +143,20 @@ export class ShelfCache extends Context.Service<
     /** The Pessoa's shelves of `date`, on any basis. */
     readonly of: (person: string, date: string) => BasedShelves | undefined
     /** Keeps `shelves`, and forgets every other day's. */
-    readonly set: (shelves: FullShelves, basis: string) => void
+    readonly set: (based: BasedShelves) => void
+    /** The last home made on `date` for `whose` (`last-home.ts`). */
+    readonly lastHome: (whose: string, date: string) => KeptHome | undefined
+    /** Keeps it, and forgets every other day's. */
+    readonly keepLast: (whose: string, date: string, home: KeptHome) => void
   }
 >()('@filmes/engine/recommendation/ShelfCache') {
   static readonly layer: Layer.Layer<ShelfCache> = Layer.effect(
     ShelfCache,
     Effect.sync(() => {
-      const kept = new Map<
+      const kept = new Map<string, BasedShelves>()
+      const homes = new Map<
         string,
-        { readonly shelves: FullShelves; readonly basis: string }
+        { readonly date: string; readonly home: KeptHome }
       >()
       return ShelfCache.of({
         get: (person, date, basis) => {
@@ -162,10 +169,20 @@ export class ShelfCache extends Context.Service<
           const found = kept.get(person)
           return found?.shelves.date === date ? found : undefined
         },
-        set: (shelves, basis) => {
-          for (const [person, old] of kept)
-            if (old.shelves.date !== shelves.date) kept.delete(person)
-          kept.set(shelves.person, { shelves, basis })
+        set: (based) => {
+          const { person, date } = based.shelves
+          for (const [other, old] of kept)
+            if (old.shelves.date !== date) kept.delete(other)
+          kept.set(person, based)
+        },
+        lastHome: (whose, date) => {
+          const found = homes.get(whose)
+          return found?.date === date ? found.home : undefined
+        },
+        keepLast: (whose, date, home) => {
+          for (const [other, old] of homes)
+            if (old.date !== date) homes.delete(other)
+          homes.set(whose, { date, home })
         },
       })
     }),
@@ -310,9 +327,11 @@ export interface HomeJobRequest {
 }
 
 /** The shelves of a Pessoa and what they were computed on. */
-interface BasedShelves {
+export interface BasedShelves {
   readonly shelves: FullShelves
   readonly basis: string
+  /** The part of `basis` she chose (`choicesOf`). */
+  readonly choices: string
 }
 
 /** What was asked of the job; null is a part that was not. */
@@ -343,31 +362,51 @@ const askJob = (
       return yield* engineError(code, message, reason)
     }
     const { shelves, sourceFailed, stalePredictions } = outcome.output
-    if (shelves !== null)
-      (yield* ShelfCache).set(shelves.shelves, shelves.basis)
+    if (shelves !== null) (yield* ShelfCache).set(shelves)
     if (sourceFailed) yield* (yield* Run).disableSource('home job', 'failed')
     if (stalePredictions) (yield* PredictionJobs)?.(request.person)
     return outcome.output
   })
 
+/** Her shelves, and whether they were computed for this very call. */
+interface FoundShelves {
+  readonly based: BasedShelves
+  readonly fresh: boolean
+}
+
+/** What of hers no old row can be filtered by: how the app chooses for her,
+ * and the names of a title she reads. */
+export const choicesOf = (
+  { settings, adjustments }: Pick<Person, 'settings' | 'adjustments'>,
+  names: TitleNames,
+) => JSON.stringify([settings, adjustments, names])
+
+/** The films of today's Session, as each shelf below Para você skips them. */
+export const sessionFilmsNow = (person: string) =>
+  Effect.gen(function* () {
+    const { sessions } = yield* listSessions
+    return todaySessionFilms(person, sessions, (yield* Run).today)
+  })
+
 /** Her shelves with every film, from the cache when computed today with
  * the same settings and the same films in today's Session. */
-const basedShelves = (request: ShelvesRequest): ShelvesEffect<BasedShelves> =>
+const basedShelves = (request: ShelvesRequest): ShelvesEffect<FoundShelves> =>
   withMarkdown(
     ['sessions', 'people'],
     Effect.gen(function* () {
-      const { slug, settings, adjustments } = yield* resolvePerson(
-        request.person,
-      )
+      const viewer = yield* resolvePerson(request.person)
+      const { slug } = viewer
       const { today } = yield* Run
       const { sessions } = yield* listSessions
       const sessionFilms = todaySessionFilms(slug, sessions, today)
       // Read from the same documents as the shelves, so the two agree.
       const names = yield* readerTitleNames
-      const basis = JSON.stringify([settings, adjustments, sessionFilms, names])
+      const choices = choicesOf(viewer, names)
+      const basis = JSON.stringify([choices, sessionFilms])
       const cache = yield* ShelfCache
       const cached = cache.get(slug, today, basis)
-      if (cached !== undefined) return { shelves: cached, basis }
+      if (cached !== undefined)
+        return { based: { shelves: cached, basis, choices }, fresh: false }
       const jobs = yield* HomeJobs
       if (jobs !== null) {
         const asked = {
@@ -377,16 +416,45 @@ const basedShelves = (request: ShelvesRequest): ShelvesEffect<BasedShelves> =>
           titleNames: names,
         }
         const { shelves } = yield* askJob(jobs, asked)
-        if (shelves !== null) return shelves
+        if (shelves !== null) return { based: shelves, fresh: true }
       }
       const computed = yield* compute(slug, today, sessions, sessionFilms)
-      cache.set(computed, basis)
-      return { shelves: computed, basis }
+      const based = { shelves: computed, basis, choices }
+      cache.set(based)
+      return { based, fresh: true }
     }),
   )
 
+/** Ones kept from before are shown as they fit her now (#5151). */
 const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
-  Effect.map(basedShelves(request), ({ shelves }) => shelves)
+  Effect.flatMap(basedShelves(request), ({ based, fresh }) =>
+    fresh ? Effect.succeed(based.shelves) : currentShelves(based.shelves),
+  )
+
+/** `out` without the titles that no longer belong in it. Those that move up to
+ * a first page leave the shelves below it, as when they were made. */
+export const currentShelves = (
+  out: FullShelves,
+  sessionFilms: ReadonlyArray<string> = [],
+): ShelvesEffect<FullShelves> =>
+  Effect.gen(function* () {
+    const shown = new Set(sessionFilms)
+    const fitting = yield* stillFitting(out.person, out.shelves)
+    if (shown.size === 0 && fitting.every((row, at) => row === out.shelves[at]))
+      return out
+    return {
+      ...out,
+      shelves: fitting.flatMap((shelf) => {
+        const films =
+          shelf.key === 'for_you'
+            ? shelf.films
+            : shelf.films.filter((film) => !shown.has(film.id))
+        for (const film of films.slice(0, firstPage(shelf.key)))
+          shown.add(film.id)
+        return films.length ? [{ ...shelf, films, total: films.length }] : []
+      }),
+    }
+  })
 
 /** The films of the Séries para você row. */
 const SHOWS = 12
@@ -403,9 +471,12 @@ const rankShows = (person: string, maxRating: ClassIndRating | undefined) =>
     ({ films }) => films,
   )
 
-/** What outlives a restart of a home (`RestartStore`, #3429): the shows,
- * and the shelves with every film when the day has them. */
-interface KeptHome {
+/** What outlives a restart of a home (`RestartStore`, #3429) and serves while
+ * the next is made (`last-home.ts`): the shows, and the shelves with every film
+ * when the day has them. */
+export interface KeptHome {
+  /** What the shows were ranked by (`choicesOf`). */
+  readonly choices: string
   readonly shows: ReadonlyArray<RecommendedFilm>
   readonly shelves: BasedShelves | undefined
 }
@@ -419,8 +490,7 @@ const showsBefore = (person: string, key: HomeKey) =>
     if (kept === undefined) return undefined
     const { shows, shelves } = kept as KeptHome
     const cache = yield* ShelfCache
-    if (shelves && cache.of(person, today) === undefined)
-      cache.set(shelves.shelves, shelves.basis)
+    if (shelves && cache.of(person, today) === undefined) cache.set(shelves)
     return shows
   })
 
@@ -443,16 +513,27 @@ const askShows = (
     return { shows: shows ?? [], lasting: !sourceFailed && !stalePredictions }
   })
 
-/** The Séries para você of a Pessoa (her slug). The job that ranks them
+/** Whose Séries para você, and how they are kept. */
+interface SuggestedShowsRequest {
+  /** Her slug. */
+  readonly person: string
+  readonly maxRating?: ClassIndRating | undefined
+  /** What she chose when this was asked (`choicesOf`). */
+  readonly choices: string
+  readonly key?: HomeKey | undefined
+}
+
+/** The Séries para você of a Pessoa. The job that ranks them
  * brings her Prateleiras along when the day has none yet, so the home's
  * first load costs one thread and reads her taste once (#2795). With
  * `key`, which names all they read, the ones the app made before a restart
  * come back, and her Prateleiras with them. */
-export const suggestedShows = (
-  person: string,
-  maxRating?: ClassIndRating,
-  key?: HomeKey,
-): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
+export const suggestedShows = ({
+  person,
+  maxRating,
+  choices,
+  key,
+}: SuggestedShowsRequest): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
   Effect.gen(function* () {
     const jobs = yield* HomeJobs
     if (jobs === null) return yield* rankShows(person, maxRating)
@@ -464,7 +545,7 @@ export const suggestedShows = (
     if (lasting) {
       const { today } = yield* Run
       const shelves = (yield* ShelfCache).of(person, today)
-      const home: KeptHome = { shows, shelves }
+      const home: KeptHome = { choices, shows, shelves }
       yield* (yield* RestartStore).keepHome(today, key, home)
     }
     return shows
@@ -478,10 +559,10 @@ export const homeJob = (
 ): ShelvesEffect<HomeJobResult> =>
   Effect.gen(function* () {
     const { person, shows } = request
-    const based = request.shelves ? yield* basedShelves({ person }) : null
+    const found = request.shelves ? yield* basedShelves({ person }) : null
     const ranked = shows ? yield* rankShows(person, shows.maxRating) : null
     return {
-      shelves: based,
+      shelves: found?.based ?? null,
       shows: ranked,
       sourceFailed: (yield* (yield* Run).missedByFailure) > 0,
       stalePredictions: stalePredictions(),
@@ -491,7 +572,7 @@ export const homeJob = (
 /** Each cached day's first pages, made once: the same shelves twice. */
 const firstPages = new WeakMap<FullShelves, Shelves>()
 
-const firstShelfPages = (out: FullShelves): Shelves => ({
+export const firstShelfPages = (out: FullShelves): Shelves => ({
   ...out,
   shelves: out.shelves.map((shelf) => ({
     ...shelf,
@@ -516,8 +597,13 @@ const eligibleShelves = (
   request: ShelvesRequest,
   limit: ChildLimit,
 ): ShelvesEffect<FullShelves> =>
+  Effect.flatMap(fullShelves(request), (out) => withinLimit(out, limit))
+
+export const withinLimit = (
+  out: FullShelves,
+  limit: ChildLimit,
+): ShelvesEffect<FullShelves> =>
   Effect.gen(function* () {
-    const out = yield* fullShelves(request)
     const ids = out.shelves.flatMap((shelf) => shelf.films.map((f) => f.id))
     const kept = yield* allowedTitles([...new Set(ids)], limit.maxRating)
     return {

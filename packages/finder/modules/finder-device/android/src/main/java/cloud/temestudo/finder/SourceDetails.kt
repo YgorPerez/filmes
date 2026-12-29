@@ -29,6 +29,11 @@ internal data class SourceDetail(
     val selfSufficient: Boolean = false,
     /** Nothing of the Casa or the device plays it here: no quality is offered for its sake, and it is tried last. */
     val unplayable: Boolean = false,
+    /** The debrid has to download it before it plays (#4669): the server asks for that, for one file at a time, and
+     * nothing here prepares it beside others. */
+    val toFetch: Boolean = false,
+    /** Recorded in a cinema: CAM, telesync or telecine. It plays only when she picks it (#4331). */
+    val camera: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -57,12 +62,28 @@ internal data class SourceDetail(
                 assumedAudio = item.optBoolean("assumedAudio"),
                 selfSufficient = item.optBoolean("selfSufficient"),
                 unplayable = item.optBoolean("unplayable"),
+                toFetch = item.optBoolean("toFetch"),
+                camera = item.optBoolean("camera"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")
             )
         }
     }
+}
+
+/** What tells a recording from a copy in every list (packages/finder/cinema-recording.ts). */
+internal const val RECORDING = "gravação de cinema"
+
+/** The recordings of [files], once no copy that plays here is among them: the ones to offer. [files] leaves out what
+ * failed. */
+internal fun recordingsLeft(files: List<SourceDetail>): List<SourceDetail> =
+    if (files.any { !it.camera && !it.unplayable }) emptyList() else files.filter { it.camera }
+
+/** Whether the file of [data], as the resolver gave it, is a recording. */
+internal fun isRecording(data: JSONObject): Boolean {
+    val file = data.optString("fileId")
+    return SourceDetail.list(data.optJSONArray("sourceDetails")).any { it.camera && it.fileId == file }
 }
 
 private val ADDONS = mapOf("torrentio" to "Torrentio", "mediafusion" to "MediaFusion", "comet" to "Comet", "brazuca" to "Brazuca")
@@ -105,7 +126,7 @@ internal fun sourceAudioSection(
 ): PanelSection {
     val details = SourceDetail.list(data.optJSONArray("sourceDetails"))
     val mine = details.find { it.next == active }
-    val (guessed, stated) = details.filter { it.next in choices && it.next != active && it.fileId !in blocked }
+    val (guessed, stated) = details.filter { it.next in choices && it.next != active && !it.camera && it.fileId !in blocked }
         .sortedBy { it.next }.partition { it.ambiguousAudio }
     val sought = opening?.let(::languageBase)
     fun voices(): VoiceLines {
@@ -147,7 +168,8 @@ internal fun sourceAudioSection(
 
 /** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
 internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceNumber(detail.next),
-    detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel))
+    detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel),
+    RECORDING.takeIf { detail.camera })
     .joinToString(" · ")
 
 /** A source whole, as the notice after a switch names it: its summary, then who lists it. */
@@ -178,12 +200,23 @@ internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
 
 /**
- * What the remotes say of each of [choices], without its number, which they say themselves. The list is read once:
- * the player tells them every 2.5 s, on the thread of the keys, and a film may have 200 sources (#4955).
+ * What the remotes say of each source, without its number, which they say themselves. A list is read once, however often
+ * it is told: the player reports every 2.5 s and twice in a press of play, on the thread of the keys, and a film may have
+ * 200 sources (#4955, #4907). A list that changes is another array.
  */
-internal fun sourceNames(details: JSONArray, choices: List<Int>): List<String> {
-    val read = SourceDetail.list(details).asReversed().associateBy { it.next }
-    return choices.map { next ->
-        sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+internal class SourceNames {
+    private var details: JSONArray? = null
+    private var choices = emptyList<Int>()
+    private var names = JSONArray()
+
+    fun of(details: JSONArray, choices: List<Int>): JSONArray {
+        if (details === this.details && choices == this.choices) return names
+        val read = SourceDetail.list(details).asReversed().associateBy { it.next }
+        names = JSONArray(choices.map { next ->
+            sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+        })
+        this.details = details
+        this.choices = choices
+        return names
     }
 }

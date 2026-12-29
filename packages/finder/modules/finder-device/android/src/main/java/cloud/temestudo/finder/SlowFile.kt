@@ -8,7 +8,7 @@ import kotlin.math.abs
 import org.json.JSONObject
 
 // A file that arrives slower than it plays gives way to another before the film stops (#4999, spec #4998). The numbers
-// and the cases are the site's too: packages/finder/slow-file-golden.json, read by SlowFileTest.
+// and the cases are the site's too: packages/finder/slow-arrival-golden.json, read by SlowFileTest.
 
 /** How long the film is looked at before its file is called slow. */
 internal const val SLOW_WINDOW_MS = 8_000L

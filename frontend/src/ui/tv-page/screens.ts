@@ -1,3 +1,4 @@
+import { preparingNote } from '@filmes/finder/preparation-words'
 import { RATING_TITLE, ratingWords } from '../opening-rating'
 import type { ReceiverState } from '@filmes/finder/receiver'
 import { barClock } from '@filmes/finder/seek-drag'
@@ -6,7 +7,7 @@ import {
   appearanceOf,
   subtitleHeight,
 } from '@filmes/finder/subtitle-appearance'
-import type { Casa, Code } from './site'
+import type { Casa, Code, NoCode } from './site'
 import type { Episode } from './sources'
 import type { Button, Shown } from './stage'
 
@@ -95,8 +96,7 @@ function stateWords({ playing, buffering }: OnView['playing']) {
   if (buffering) return 'Carregando…'
   return playing ? '' : 'Pausado'
 }
-const CAMERA =
-  'Só abriu uma gravação feita no cinema: a imagem e o som são piores.'
+const CAMERA = 'Gravação de cinema: a imagem e o som são piores.'
 function barOf({ name, playing }: OnView, camera?: true) {
   const { position, duration } = playing
   const done = element('div', 'done')
@@ -119,8 +119,7 @@ function barOf({ name, playing }: OnView, camera?: true) {
 }
 type Loading = Extract<OnView, { at: 'loading' }>
 function loadingWords({ tried, camera, preparing }: Loading) {
-  if (preparing)
-    return 'O serviço de debrid está preparando o arquivo. Isso pode levar até 2 minutos.'
+  if (preparing) return preparingNote('starts', preparing === 'episode')
   if (camera) return CAMERA
   return tried === 0
     ? 'Procurando um arquivo que esta TV abra…'
@@ -257,7 +256,7 @@ export function screens(root: HTMLElement) {
           codeText(code),
         ),
       ),
-    trouble: (why: 'busy' | 'offline') => show('trouble', panelText(why)),
+    trouble: (why: NoCode) => show('trouble', panelText(why)),
     /** The browser did not keep the cookie: it would pair for ever. */
     forgetful: () => show('trouble', panelText('forgetful')),
     waiting: ({ name }: Casa, state: ReceiverState) =>

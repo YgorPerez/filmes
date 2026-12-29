@@ -5,9 +5,8 @@
 import { isDirect } from './direct-http'
 import { askedLanguages, heardIn, lacksAudio, speaksAny } from './direct-tracks'
 import type { playCandidates } from './debrid-playback'
-import { knownTracks } from './file-tracks'
-import { mayHaveOneOf } from './heard-audio'
-import { mayBeDefinite, playbackFile } from './playback-file'
+import { mayHaveOneOf, tracksByFile } from './heard-audio'
+import { playbackFile, tracksFile } from './playback-file'
 import {
   lacksDecoder,
   withTrackCodecs,
@@ -39,8 +38,28 @@ const spent = new Map<string, Spent[]>()
 /** The files each account opened in a look, the latest last. */
 const opened = new Map<string, number>()
 
+/** What the whole list of each account took, read again before each add. */
+const listCost = new Map<string, number>()
+
+/** The account's list, read before an add, took `requests`. */
+export function listTook(client: Key, requests = 1) {
+  listCost.set(client.account, requests)
+  // One of them is in what a file takes.
+  if (requests > 1)
+    spent.get(client.account)?.push({ at: Date.now(), requests: requests - 1 })
+}
+
+/** What the account has was read for a look, in `requests`. */
+export function contentsTook(client: Key, requests = LISTS) {
+  if (requests > LISTS)
+    spent
+      .get(client.account)
+      ?.push({ at: Date.now(), requests: requests - LISTS })
+}
+
 /** Forgets every look: for tests. */
 export function forgetLooks() {
+  listCost.clear()
   spent.clear()
   opened.clear()
 }
@@ -68,7 +87,10 @@ export function mayList(client: Key) {
 /** Whether a look may take one more file through the account; what it answers
  * gives back what a file that was not even added did not use. */
 export function mayTakeFile(client: Key) {
-  const entry = spend(client, A_FILE)
+  const more = (listCost.get(client.account) ?? 1) - 1
+  const entry = spend(client, A_FILE + more)
+  // The list says itself what it took (`listTook`).
+  if (entry) entry.requests = A_FILE
   return (
     entry &&
     (() => {
@@ -77,11 +99,14 @@ export function mayTakeFile(client: Key) {
   )
 }
 
-const openedRef = ({ account }: Key, fileId: string) => `${account}:${fileId}`
+type Source = StatedRelease & Parameters<typeof tracksFile>[0]
 
-/** The account opened the file in a look. */
-export function keepOpened(client: Key, fileId: string) {
-  const ref = openedRef(client, fileId)
+const openedRef = ({ account }: Key, source: Source) =>
+  `${account}:${tracksFile(source)}`
+
+/** The account opened the file in a look, and it is the one listed. */
+export function keepOpened(client: Key, source: Source) {
+  const ref = openedRef(client, source)
   opened.delete(ref)
   opened.set(ref, Date.now())
   const oldest = opened.keys().next().value
@@ -91,23 +116,17 @@ export function keepOpened(client: Key, fileId: string) {
 type Candidates = Awaited<ReturnType<typeof playCandidates>>
 type Asked = Parameters<typeof askedLanguages>[0] &
   Pick<Candidates['ranking'], 'capabilities'>
-type File = { source: StatedRelease; fileId: string }
-
 /** Whether the file is known to have her language, not to be one the device
  * cannot show, and to open through one of `clients`: a play that starts by it
  * needs no other. */
-export function serves(
-  { source, fileId }: File,
-  clients: readonly Key[],
-  asked: Asked,
-) {
+export function serves(source: Source, clients: readonly Key[], asked: Asked) {
   const opens = clients.some((client) => {
-    const at = opened.get(openedRef(client, fileId))
+    const at = opened.get(openedRef(client, source))
     return at !== undefined && Date.now() - at < OPENED_MS
   })
   if (!opens) return false
   const languages = askedLanguages(asked)
-  const tracks = knownTracks([fileId]).get(fileId)
+  const tracks = tracksByFile([source]).get(source)
   if (lacksDecoder(withTrackCodecs(source, tracks), asked.capabilities))
     return false
   return (
@@ -128,16 +147,16 @@ export function filesAhead(
   const others = compatible.findIndex(
     (file) => file.route === 'torrent' || isDirect(file),
   )
-  const files = (others < 0 ? compatible : compatible.slice(0, others))
-    .filter(mayBeDefinite)
-    .map((source) => ({ source, fileId: playbackFile(source) }))
+  const files = (others < 0 ? compatible : compatible.slice(0, others)).map(
+    (source) => ({ source, fileId: playbackFile(source) }),
+  )
   // One she picked by hand opens whatever its tracks say.
   if (asked.pickedFile && files[0]?.fileId === asked.preferredFile) return []
-  const known = knownTracks(files.map(({ fileId }) => fileId))
-  return files.filter(({ source, fileId }) => {
+  const known = tracksByFile(files.map(({ source }) => source))
+  return files.filter(({ source }) => {
     if (refusedNow(source, ranking) || source.unshown) return false
     if (!languages) return true
-    const tracks = known.get(fileId)
+    const tracks = known.get(source)
     return tracks
       ? !lacksAudio(tracks, languages) && speaksAny(heardIn(tracks), languages)
       : mayHaveOneOf(source, languages)

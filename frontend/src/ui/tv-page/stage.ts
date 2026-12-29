@@ -2,14 +2,16 @@ import { ratingAtStart } from '../opening-rating'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvFrame, TvTitle } from '@filmes/finder/live'
 import { pinRefusal } from '@filmes/finder/pin-wait'
+import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
+import { startClock } from '@filmes/finder/start-intent'
 import type { Action, Question, Receiver, Step } from '@filmes/finder/receiver'
 import type { Taker, TvKey } from './keys'
 import type { Player, Playing } from './player'
-import type { Casa, Profile, TvSite } from './site'
+import type { Casa, NoCasa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
 import { Openings } from './openings'
-import { type Named, type View, Viewing } from './viewing'
+import { type Named, type Unfinished, type View, Viewing } from './viewing'
 import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
@@ -45,6 +47,7 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  unfinished?: Unfinished
   readMessages: Messages
   /** What it says otherwise of a title that does not play (#4029). */
   words?: Words
@@ -52,6 +55,8 @@ type Given = {
   named?: Named
   /** Of its first play, when the server gave one (#4334). */
   play?: string
+  /** What measures its starts (#4326); without it, nothing does. */
+  starts?: PlaybackStarts
   changed: () => void
 }
 
@@ -61,9 +66,9 @@ const DIGITS = 4
 const LEAVES: readonly TvKey[] = ['back', 'home', 'stop']
 
 /** Why nobody plays as `person` in this answer of the site. */
-function refusal(read: Casa | 'out' | null, person: string) {
-  if (read === null) return 'network_error'
+function refusal(read: Casa | 'out' | NoCasa, person: string) {
   if (read === 'out') return 'unauthorized'
+  if ('error' in read) return read.error
   if (!read.profiles.some((each) => each.person === person)) return 'unknown'
   if (!read.playback) return 'playback_off'
   if (read.playbackTerms?.pending.includes(person)) return 'playback_terms'
@@ -97,6 +102,8 @@ export class Stage implements Taker {
   private _checking = false
   /** The last title sent: what was asked for one of before counts no more. */
   private _asked = 0
+  /** When it arrived, or when the PIN it waited for was in. */
+  private _intent: number | undefined
   private _bar: ReturnType<typeof setTimeout> | undefined
   private _at = 0
   /** Of what the arrows are in: another starts from its first button. */
@@ -147,6 +154,7 @@ export class Stage implements Taker {
     this._trouble = undefined
     const { receiver, site } = this._given
     const asked = ++this._asked
+    this._intent = startClock()
     const read = await site.casa()
     if (asked !== this._asked) return
     const error = refusal(read, person)
@@ -181,6 +189,7 @@ export class Stage implements Taker {
       household: this._casa!.household,
       profile,
       title,
+      asked: this._intent,
       changed: () => {
         if (this._session !== session) return
         changed()
@@ -194,6 +203,7 @@ export class Stage implements Taker {
       },
     })
     this._rating = ratingAtStart()
+    this._intent = undefined
     this._session = session
     this._profile = profile
     session.start()
@@ -208,6 +218,7 @@ export class Stage implements Taker {
     this._typed = ''
     this._trouble = undefined
     this._checking = true
+    this._intent = startClock()
     const said = await site.unlock(receiver.asks()!, pin)
     this._checking = false
     if (said === 'opened') this._opened = true

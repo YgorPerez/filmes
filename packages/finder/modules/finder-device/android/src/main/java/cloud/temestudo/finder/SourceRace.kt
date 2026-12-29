@@ -453,7 +453,7 @@ internal const val READY_WAIT = "Uma fonte já está pronta. Esperando alguns se
 internal class AlternativeFailure(val code: String) : Exception(code)
 
 /** Failures of one file: the race moves on. Any other stops it, and the resolver's own step goes on. */
-internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
+internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted", "file_stalled")
 
 /**
  * The files a play gets ready side by side (#2588), from the resolver's answer [data]: each file of
@@ -462,11 +462,11 @@ internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
  * (hers or the profile's, before it ran out) only files in it take part. Her last file, [first], leads.
  * With [unread] those that name no language are listed too (#3778), for [beforeUnread]: the ones that people share
  * only as her last file, since nobody can read them first. One this device has no decoder for ([isUnshown]) takes part
- * only once no other is left (#5014).
+ * only once no other is left (#5014). A recording never does (#4331), but the one she [picked] by hand before.
  */
 internal fun raceCandidates(
     data: JSONObject, failed: Int?, excluded: Set<String>, cap: Int, wanted: String?, first: String? = null,
-    unread: Boolean = false,
+    unread: Boolean = false, picked: String? = null,
 ): List<JSONObject> {
     val sources = data.optJSONArray("sources") ?: return emptyList()
     val choices = List(sources.length()) { sources.optInt(it) }.toSet()
@@ -476,7 +476,7 @@ internal fun raceCandidates(
     return List(details.length()) { details.optJSONObject(it) }.filterNotNull().filter { d ->
         val file = d.optString("fileId")
         val next = d.optInt("next")
-        !d.optBoolean("unplayable") &&
+        !d.optBoolean("unplayable") && (!d.optBoolean("camera") || file == picked) &&
         file.isNotBlank() && file != failedFile && file !in excluded && next != failed && next in choices &&
             (cap <= 0 || d.optInt("resolution") <= cap) &&
             (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted) ||
@@ -538,6 +538,9 @@ private fun throughDebrid(file: JSONObject) =
 
 /** What the resolver says when the Casa's debrid may be asked for a torrent too, and the app when it asks. */
 internal const val READY_DEBRID = "readyDebrid"
+
+/** Marks a file of the list that the debrid has to download before it plays (#4669). */
+internal const val TO_FETCH = "toFetch"
 /** Torrents of one race asked of the debrid: it allows 250 requests a minute, and each takes up to nine. */
 internal const val DEBRID_ASKED = 6
 

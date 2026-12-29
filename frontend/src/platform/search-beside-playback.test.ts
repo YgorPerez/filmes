@@ -149,6 +149,7 @@ async function casa(
       ...film,
       play,
       step: true,
+      waits: true,
       requestedAudio: 'pt-BR',
       ...body,
     })
@@ -211,6 +212,21 @@ test('the search goes on while the labelled files are refused, over the requests
   await pass(1000)
   expect(it.has()).toEqual(['2'])
   expect(it.rd.downloads.size).toBe(1)
+})
+
+test('what the search reads of a file listed without a place is known by the next play, when its torrent has one video (#5229)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3900 })],
+    ['1', unstated('eng', { unplaced: true, alone: true })],
+    ['2', unstated('por', { adds: 1500 })],
+  ])
+  expect((await timed(it.watch())).answer).toMatchObject({ url: linkOf('2') })
+  expect(it.rd.reads.filter((letter) => letter === '1')).toHaveLength(1)
+  const next = { play: `next-${made}`, failedFiles: [] }
+  const { answer } = await timed(it.ask(next))
+  expect(answer).toMatchObject({ url: linkOf('2') })
+  expect(it.rd.reads.filter((letter) => letter === '1')).toHaveLength(1)
+  expect(it.adding.letters.filter((letter) => letter === '1')).toHaveLength(1)
 })
 
 test('a file proved to have the language plays before one that only says so, once the first is found to lack it', async () => {
@@ -367,6 +383,17 @@ test('a slow labelled file that has the language ends the search it began, and n
   expect(it.rd.reads).toEqual(['a'])
 })
 
+/** How many requests of each kind, whatever the entry they are about. */
+function requestsByKind(log: readonly string[]) {
+  const counts: Record<string, number> = {}
+  for (const path of log) {
+    const [kind, action] = path.split('/')
+    const name = action ? `${kind}/${action}` : kind!
+    counts[name] = (counts[name] ?? 0) + 1
+  }
+  return counts
+}
+
 test('a play looks at four files side by side and six in all, far from the 250 requests a minute', async () => {
   const letters = '12345678'.split('')
   const it = await casa(useFixture(), [
@@ -389,8 +416,22 @@ test('a play looks at four files side by side and six in all, far from the 250 r
   expect(it.has()).toEqual([])
   expect(it.rd.downloads.size).toBe(0)
   // For each of the six: add, three looks, the choice, the link, two removals.
-  // Then the lists of the account, and the add of each labelled file.
-  expect(it.rd.log.length).toBeLessThanOrEqual(6 * 8 + 3 + 2)
+  // Then the lists of the account, and the add of each labelled file. The whole list
+  // is read again before each add that does not start with another (#4669): of the
+  // two labelled files, the fifth and the sixth.
+  const readAgain = 4
+  expect(it.rd.log.length).toBeLessThanOrEqual(6 * 8 + 3 + 2 + readAgain)
+  expect(requestsByKind(it.rd.log)).toEqual({
+    // Two on master, and the only kind with more than there.
+    torrents: 2 + readAgain,
+    downloads: 1,
+    'torrents/addMagnet': 8,
+    'torrents/info': 18,
+    'torrents/selectFiles': 6,
+    'unrestrict/link': 6,
+    'torrents/delete': 6,
+    'downloads/delete': 6,
+  })
 })
 
 test('with a second key, a file goes through the one that has it, and the six are for both', async () => {
@@ -511,10 +552,10 @@ type Casa = Awaited<ReturnType<typeof casa>>
 test.each<[string, (it: Casa) => Promise<unknown>, string]>([
   ['has a picture', (it) => it.report(), ''],
   [
-    // Which has a search of its own.
+    // Which has a search of its own, that goes on with the four under way (#4669).
     'goes on to another play',
     (it) => timed(it.ask({ play: `play-other-${made}`, failedFiles: [] })),
-    '123456',
+    '56',
   ],
 ])('the search ends when the player %s', async (_, ends, more) => {
   const it = await casa(useFixture(), [
@@ -708,8 +749,9 @@ test('another quality picked during a search ends that one', async () => {
   expect(it.adding.letters).toEqual('a1234'.split(''))
   await timed(it.ask({ pickedQuality: true, failedFiles: [idOf('a')] }))
   await pass(12_000)
-  // The four on their way, and the six of the new one.
-  expect(it.adding.letters.slice(1)).toEqual('1234123456'.split(''))
+  // The new one looks at the same six, and goes on with the four on their way: no
+  // torrent is added twice (#4669).
+  expect(it.adding.letters.slice(1)).toEqual('123456'.split(''))
   expect(it.has()).toEqual([])
 })
 

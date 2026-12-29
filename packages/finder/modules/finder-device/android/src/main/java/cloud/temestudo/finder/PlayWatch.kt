@@ -18,6 +18,10 @@ import org.json.JSONArray
 internal fun mediaCode(error: PlaybackException) = "media_" + PlaybackException.getErrorCodeName(error.errorCode)
     .removePrefix("ERROR_CODE_").lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
+/** Why the player left a file that may well play later: the connection dropped, or a limit of this device was over. */
+internal fun lostMedia(code: String) =
+    code in setOf("media_stalled", "media_io_network_connection_failed", "media_io_network_connection_timeout")
+
 /** The HTTP status that came with it, if any. */
 internal fun mediaStatus(error: Throwable?): Int? =
     generateSequence(error) { it.cause }.take(8).filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode

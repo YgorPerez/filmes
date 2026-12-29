@@ -199,6 +199,7 @@ class AudioLanguagePickTest {
             val again = open(false)
             assertEquals(english, again.asked.last().getString("preferredFile"))
             assertTrue(again.asked.last().getBoolean("pickedFile"))
+            assertFalse(again.asked.last().has("handPicked"))
             again.reply(source(2, english, "en"))
             ready()
             again.finish()

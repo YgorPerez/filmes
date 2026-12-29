@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import type { SourceDetail } from './source-details.ts'
 import {
   fallbackTiers,
+  lineNote,
   openingQualities,
   qualityHas,
   qualityLines,
@@ -19,6 +20,7 @@ const golden = JSON.parse(
 ) as {
   opening: { name: string; ceiling: number; lines: QualityLine[] }[]
   lists: (Qualities & { name: string; lines: QualityLine[] })[]
+  notes: { name: string; line: QualityLine; note?: string }[]
   orders: (Asked & {
     name: string
     details: SourceDetail[]
@@ -49,6 +51,11 @@ for (const { name, ceiling, lines } of golden.opening)
 for (const { name, lines, ...asked } of golden.lists)
   void test('Qualidade: ' + name, () => {
     assert.deepEqual(plain(qualityLines(asked)), lines)
+  })
+
+for (const { name, line, note } of golden.notes)
+  void test('what the row of a quality says: ' + name, () => {
+    assert.equal(lineNote(line), note)
   })
 
 for (const { name, details, has, ...asked } of golden.has)

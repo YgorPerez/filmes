@@ -59,7 +59,10 @@ function itemOf(group: readonly ServiceChange[]) {
     )
     return { ids, seasons }
   }
-  if (first.change === 'watched') return { ids, ...stamp(first.at) }
+  // An anime film is of Simkl's anime catalogue, where a whole title sent with
+  // no status is only put in `watching` (#5177).
+  if (first.change === 'watched')
+    return { ids, ...stamp(first.at), status: STATUS.completed }
   if (first.change === 'rated')
     return {
       ids,

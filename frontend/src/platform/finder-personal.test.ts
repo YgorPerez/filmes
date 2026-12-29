@@ -7,7 +7,7 @@ import { listVersion, newList, type Answer } from '@filmes/finder/edits'
 import { listSaveBody, personalClient } from '@filmes/finder/personal'
 import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import { randomBytes } from 'node:crypto'
-import { expect, test, onTestFinished } from 'vite-plus/test'
+import { expect, test, onTestFinished, vi } from 'vite-plus/test'
 import {
   exportRatings,
   importLetterboxd,
@@ -1522,6 +1522,51 @@ function openPhone(
   })
 }
 
+test('a refused hide logs only the engine code', async () => {
+  const { ask, bearer, viewer } = await showWithPositionAndRating(useFixture())
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => {
+    errors.mockRestore()
+  })
+  const response = await ask('marcar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body: JSON.stringify({ person: viewer, hide: 'tt9999999999' }),
+  })
+  expect(response.status).toBe(400)
+  expect(errors.mock.calls).toEqual([
+    ['engine: dismissPlayback: unknown_target'],
+  ])
+})
+
+test('a malformed title cannot hide progress for the signed-in person', async () => {
+  const { ask, bearer, viewer } = await showWithPositionAndRating(useFixture())
+  const response = await ask('marcar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body: JSON.stringify({ person: viewer, hide: 'tt123' }),
+  })
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: 'invalid_request' })
+})
+
+test('a phone without a Casa hides a started title only for the signed-in person', async () => {
+  const { ask, bearer, show, viewer, checkIndependentActivity } =
+    await showWithPositionAndRating(useFixture())
+  const phone = openPhone(ask, bearer)
+  await phone.hideProgress(viewer, show)
+  await checkIndependentActivity()
+  expect(
+    (
+      await ask('marcar', {
+        ...bearer('phone'),
+        method: 'POST',
+        body: JSON.stringify({ person: 'iara', hide: show }),
+      })
+    ).status,
+  ).toBe(403)
+})
+
 test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
   const { ask, bearer, show, viewer, target, checkIndependentActivity } =
     await showWithPositionAndRating(useFixture())
@@ -2535,4 +2580,26 @@ test('only an admin can hide another profile’s episode comment from the phone'
   expect(await page()).toMatchObject({
     comments: [{ id, hidden: { reason: 'Spam' } }],
   })
+})
+
+test('Para ver loads the episodes of one show and tracks one or through the end for its viewer', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const phone = openPhone(ask, bearer)
+  const show = 'tt9050701'
+  const track = phone.tracking('bruno')
+  expect(await track.read(show)).toContainEqual({
+    episode: 'tt9050715',
+    code: 'T3E1',
+    title: 'Despedida',
+  })
+  await track.save(show, 'tt9050712', false, 'one')
+  expect(await phone.showProgress(show)).toMatchObject({
+    watched: ['tt9050712'],
+    next: 'T2E1',
+  })
+  await track.save(show, 'tt9050715', true, 'through')
+  expect(await phone.showProgress(show)).toMatchObject({ next: null })
+  expect(
+    (await phone.toWatch({ situacao: 'comecados' })).films.map((f) => f.id),
+  ).not.toContain(show)
 })

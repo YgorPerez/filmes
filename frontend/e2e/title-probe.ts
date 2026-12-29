@@ -225,3 +225,22 @@ export const goBack = (page: Page) =>
     sessionStorage.setItem(key, JSON.stringify(heard))
     history.back()
   }, HEARD)
+
+// The destination document has a new clock. Put its milestones on the
+// press clock, even when the old document is in the back/forward cache.
+export const titleArrival = (page: Page, pressed: number) =>
+  page.evaluate((start) => {
+    const [visit] = performance.getEntriesByType(
+      'navigation',
+    ) as PerformanceNavigationTiming[]
+    if (!visit || performance.timeOrigin < start) return undefined
+    const offset = performance.timeOrigin - start
+    const [paint] = performance.getEntriesByName('first-contentful-paint')
+    return {
+      navigation: offset,
+      firstByte: offset + visit.responseStart,
+      lastByte: offset + visit.responseEnd,
+      paint: paint && offset + paint.startTime,
+      bytes: visit.encodedBodySize,
+    }
+  }, pressed)

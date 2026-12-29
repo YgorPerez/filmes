@@ -1,0 +1,2355 @@
+{
+  "about": "Every rule of a playback start (#4324, spec #4323), written by hand from the spec. packages/finder/playback-start.ts and PlaybackStart.kt both answer to it: playback-start.test.ts and PlaybackStartTest.kt. What an outcome leaves out is false, 0, none or empty. `cast` is only for the TypeScript side, which joins the two halves.",
+  "startLimitMs": 8000,
+  "steadyMs": 10000,
+  "modes": ["cast", "fire-tv", "android-tv", "tv-browser", "phone", "computer"],
+  "triggers": [
+    "tv-selected",
+    "play",
+    "resume",
+    "file-confirmed",
+    "countdown-ended",
+    "wait-skipped"
+  ],
+  "stages": [
+    "connection",
+    "receiver",
+    "player",
+    "progress",
+    "list",
+    "preparation",
+    "conversion",
+    "buffering"
+  ],
+  "failures": ["no-source", "refused", "network", "connection", "media"],
+  "samples": ["real", "own-copy", "controlled"],
+  "examples": [
+    {
+      "name": "8,000 ms passes with ten steady seconds",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 7600,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 8000,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 18000
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 8000
+      }
+    },
+    {
+      "name": "one millisecond short of ten seconds is undecided",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 7600,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 8000,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 17999
+        }
+      ],
+      "outcome": {
+        "verdict": "undecided",
+        "startMs": 8000
+      }
+    },
+    {
+      "name": "8,001 ms misses even after it recovers",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "resume"
+        },
+        {
+          "type": "sound",
+          "at": 7000,
+          "state": "playing"
+        },
+        {
+          "type": "picture",
+          "at": 8001,
+          "moving": true
+        },
+        {
+          "type": "seen",
+          "at": 60000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8001
+      }
+    },
+    {
+      "name": "at 8,000 ms the wait is not yet a miss",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "seen",
+          "at": 8000
+        }
+      ],
+      "outcome": {
+        "verdict": "undecided",
+        "waiting": true
+      }
+    },
+    {
+      "name": "past 8,000 ms it missed and she still waits",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "seen",
+          "at": 8001
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "waiting": true
+      }
+    },
+    {
+      "name": "the clock starts at the intent, whatever its origin",
+      "events": [
+        {
+          "type": "started",
+          "at": 5000000,
+          "trigger": "file-confirmed"
+        },
+        {
+          "type": "picture",
+          "at": 5003000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 5003100,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 5013100
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 3100
+      }
+    },
+    {
+      "name": "the next episode starts when the countdown ends",
+      "events": [
+        {
+          "type": "started",
+          "at": 100,
+          "trigger": "countdown-ended"
+        },
+        {
+          "type": "picture",
+          "at": 2100,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 2100,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 12100
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 2000
+      }
+    },
+    {
+      "name": "the next episode starts at the tap that skips the wait",
+      "events": [
+        {
+          "type": "started",
+          "at": 100,
+          "trigger": "wait-skipped"
+        },
+        {
+          "type": "picture",
+          "at": 8101,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 200,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 20000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8001
+      }
+    },
+    {
+      "name": "a pause at +4 s is inconclusive and keeps the start time",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "pause",
+          "at": 7000
+        },
+        {
+          "type": "picture",
+          "at": 7000,
+          "moving": false
+        },
+        {
+          "type": "sound",
+          "at": 7000,
+          "state": "stopped"
+        },
+        {
+          "type": "seen",
+          "at": 60000
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "paused",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "a stall before that pause still misses, though it was told later",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "pause",
+          "at": 7000
+        },
+        {
+          "type": "picture",
+          "at": 6500,
+          "moving": false
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "stalled",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "a pause after ten steady seconds takes nothing back",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "pause",
+          "at": 13000
+        },
+        {
+          "type": "seen",
+          "at": 13000
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "a pause does not save a slow start",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 9000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 9000,
+          "state": "playing"
+        },
+        {
+          "type": "pause",
+          "at": 11000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 9000
+      }
+    },
+    {
+      "name": "a pause or a seek while it waits does not stop the clock",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "pause",
+          "at": 1000
+        },
+        {
+          "type": "seek",
+          "at": 2000
+        },
+        {
+          "type": "picture",
+          "at": 8500,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 8500,
+          "state": "playing"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8500
+      }
+    },
+    {
+      "name": "a seek during the ten seconds is inconclusive, and its buffering is no stall",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "resume"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "seek",
+          "at": 5000
+        },
+        {
+          "type": "picture",
+          "at": 5010,
+          "moving": false
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "sought",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "another file, voice or quality she picks during the ten seconds is inconclusive",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "change",
+          "at": 5000
+        },
+        {
+          "type": "picture",
+          "at": 5010,
+          "moving": false
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "changed",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "cancelled while waiting misses exactly once",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "left",
+          "at": 4000
+        },
+        {
+          "type": "left",
+          "at": 4100
+        },
+        {
+          "type": "failed",
+          "at": 4200,
+          "why": "no-source"
+        },
+        {
+          "type": "seen",
+          "at": 9000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "cancelled",
+        "cancelled": true
+      }
+    },
+    {
+      "name": "cancelled after 8,000 ms is one slow miss, and counts as a cancellation too",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "left",
+          "at": 9000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "cancelled": true
+      }
+    },
+    {
+      "name": "leaving during the ten seconds is no cancellation",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "left",
+          "at": 5000
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "left",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "with no file left to try it misses",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "failed",
+          "at": 2500,
+          "why": "no-source"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "no-source"
+      }
+    },
+    {
+      "name": "a terminal error during the ten seconds misses",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "failed",
+          "at": 5000,
+          "why": "media"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "media",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "the Termos or a debrid that refuses her after Play is a miss with a reason of its own",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "failed",
+          "at": 700,
+          "why": "refused"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "refused"
+      }
+    },
+    {
+      "name": "a network error is told apart from having no source",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "failed",
+          "at": 7000,
+          "why": "network"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "network"
+      }
+    },
+    {
+      "name": "nothing after a terminal error belongs to this start",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "failed",
+          "at": 2000,
+          "why": "network"
+        },
+        {
+          "type": "started",
+          "at": 4000,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 5000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 5000,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 15000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "network"
+      }
+    },
+    {
+      "name": "a browser that asks for one more tap keeps the first clock",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "started",
+          "at": 7900,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 8100,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 8100,
+          "state": "playing"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8100
+      }
+    },
+    {
+      "name": "another file goes on with the same clock",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "retry",
+          "at": 5000
+        },
+        {
+          "type": "retry",
+          "at": 7000
+        },
+        {
+          "type": "picture",
+          "at": 8200,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 8200,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 30000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8200,
+        "retries": 2
+      }
+    },
+    {
+      "name": "a second file in time passes",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "retry",
+          "at": 3000
+        },
+        {
+          "type": "picture",
+          "at": 6000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 6000,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 16000
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 6000,
+        "retries": 1
+      }
+    },
+    {
+      "name": "the sound of a dropped file does not count for the next one",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "sound",
+          "at": 1000,
+          "state": "playing"
+        },
+        {
+          "type": "retry",
+          "at": 3000
+        },
+        {
+          "type": "picture",
+          "at": 4000,
+          "moving": true
+        },
+        {
+          "type": "seen",
+          "at": 5000
+        }
+      ],
+      "outcome": {
+        "verdict": "undecided",
+        "waiting": true,
+        "retries": 1
+      }
+    },
+    {
+      "name": "another tap on Play while it waits is the same start",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "started",
+          "at": 6000,
+          "trigger": "file-confirmed"
+        },
+        {
+          "type": "picture",
+          "at": 9000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 9000,
+          "state": "playing"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 9000
+      }
+    },
+    {
+      "name": "a first picture that freezes before the sound is no start",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 2000,
+          "moving": true
+        },
+        {
+          "type": "picture",
+          "at": 2100,
+          "moving": false
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 7000
+        }
+      ],
+      "outcome": {
+        "verdict": "undecided",
+        "waiting": true
+      }
+    },
+    {
+      "name": "the picture waits for a late sound",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 2000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 8400,
+          "state": "playing"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8400
+      }
+    },
+    {
+      "name": "a picture that freezes while the sound goes on is a stall",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "picture",
+          "at": 12999,
+          "moving": false
+        },
+        {
+          "type": "picture",
+          "at": 13200,
+          "moving": true
+        },
+        {
+          "type": "seen",
+          "at": 60000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "stalled",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "a sound that stops while the picture goes on is a stall",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "sound",
+          "at": 6000,
+          "state": "stopped"
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "stalled",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "a better file that comes in without a stop changes nothing",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "retry",
+          "at": 6000
+        },
+        {
+          "type": "seen",
+          "at": 13000
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 3000,
+        "retries": 1
+      }
+    },
+    {
+      "name": "a file with no sound track starts with its picture",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "sound",
+          "at": 1500,
+          "state": "none"
+        },
+        {
+          "type": "picture",
+          "at": 2000,
+          "moving": true
+        },
+        {
+          "type": "seen",
+          "at": 12000
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 2000
+      }
+    },
+    {
+      "name": "a player that cannot tell whether the sound plays never claims a pass",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "sound",
+          "at": 1500,
+          "state": "unknown"
+        },
+        {
+          "type": "picture",
+          "at": 2000,
+          "moving": true
+        },
+        {
+          "type": "seen",
+          "at": 12000
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured",
+        "startMs": 2000
+      }
+    },
+    {
+      "name": "a player that cannot tell whether the sound plays still sees a miss",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "sound",
+          "at": 1500,
+          "state": "unknown"
+        },
+        {
+          "type": "picture",
+          "at": 8001,
+          "moving": true
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8001
+      }
+    },
+    {
+      "name": "a video that ends within the ten seconds is inconclusive",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "resume"
+        },
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "ended",
+          "at": 9000
+        },
+        {
+          "type": "picture",
+          "at": 9000,
+          "moving": false
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "ended",
+        "startMs": 3000
+      }
+    },
+    {
+      "name": "a player that vanished in time proves nothing",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "lost",
+          "at": 6000
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured"
+      }
+    },
+    {
+      "name": "a player that vanished after 8,000 ms had missed",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "lost",
+          "at": 8001
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow"
+      }
+    },
+    {
+      "name": "a start whose intent nobody told is unmeasured",
+      "events": [
+        {
+          "type": "picture",
+          "at": 3000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 3000,
+          "state": "playing"
+        },
+        {
+          "type": "seen",
+          "at": 13000
+        }
+      ],
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured"
+      }
+    },
+    {
+      "name": "stages overlap: each is its own time, and none is the wait",
+      "events": [
+        {
+          "type": "started",
+          "at": 1000,
+          "trigger": "play"
+        },
+        {
+          "type": "stage",
+          "stage": "list",
+          "from": 400,
+          "at": 2000
+        },
+        {
+          "type": "stage",
+          "stage": "preparation",
+          "from": 1500,
+          "at": 3500
+        },
+        {
+          "type": "stage",
+          "stage": "preparation",
+          "from": 3000,
+          "at": 4500
+        },
+        {
+          "type": "stage",
+          "stage": "preparation",
+          "from": 5000,
+          "at": 5200
+        },
+        {
+          "type": "picture",
+          "at": 6000,
+          "moving": true
+        },
+        {
+          "type": "sound",
+          "at": 6000,
+          "state": "playing"
+        },
+        {
+          "type": "stage",
+          "stage": "buffering",
+          "from": 4500,
+          "at": 6400
+        },
+        {
+          "type": "seen",
+          "at": 16000
+        }
+      ],
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 5000,
+        "stages": {
+          "list": 1000,
+          "preparation": 3200,
+          "buffering": 1500
+        }
+      }
+    }
+  ],
+  "cast": [
+    {
+      "name": "the message there and the message back bound when the film began",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "stage",
+              "stage": "connection",
+              "from": 1000,
+              "at": 4000
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "stage",
+              "stage": "list",
+              "from": 700000,
+              "at": 700500
+            },
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 6000,
+        "startByMs": 6200,
+        "stages": {
+          "connection": 3000,
+          "list": 500
+        }
+      }
+    },
+    {
+      "name": "a TV connected already counts from Play",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "play"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 1660
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 702990,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 702990,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 712990
+            }
+          ],
+          "got": [
+            {
+              "sent": 1010,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 3000,
+        "startByMs": 3150
+      }
+    },
+    {
+      "name": "late by either bound is a miss",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 705100,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 705100,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 715100
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8100,
+        "startByMs": 8300
+      }
+    },
+    {
+      "name": "8,000 ms between the two bounds is unmeasured, never a pass",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 704900,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 704900,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 714900
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured",
+        "startMs": 7900,
+        "startByMs": 8100
+      }
+    },
+    {
+      "name": "the closest messages give the bounds",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            },
+            {
+              "sent": 702000,
+              "received": 6100
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 704900,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 704900,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 714900
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            },
+            {
+              "sent": 5050,
+              "received": 701000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 7950,
+        "startByMs": 8000
+      }
+    },
+    {
+      "name": "a second copy that stalls is one miss",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "sound",
+              "at": 701000,
+              "state": "playing"
+            },
+            {
+              "type": "retry",
+              "at": 702000
+            },
+            {
+              "type": "picture",
+              "at": 704000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 704000,
+              "state": "playing"
+            },
+            {
+              "type": "picture",
+              "at": 706000,
+              "moving": false
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "stalled",
+        "startMs": 7000,
+        "startByMs": 7200,
+        "retries": 1
+      }
+    },
+    {
+      "name": "a pause on the TV is inconclusive",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "pause",
+              "at": 707000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "paused",
+        "startMs": 6000,
+        "startByMs": 6200
+      }
+    },
+    {
+      "name": "a sender gone before any answer leaves no upper bound",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "lost",
+              "at": 5000
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured",
+        "startMs": 6000
+      }
+    },
+    {
+      "name": "a sender gone before any answer does not hide a late film",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "lost",
+              "at": 5000
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 705100,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 705100,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 715100
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 8100
+      }
+    },
+    {
+      "name": "a sender gone after the answer changes nothing",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "lost",
+              "at": 5000
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 6000,
+        "startByMs": 6200
+      }
+    },
+    {
+      "name": "the sender does not vouch for the TV",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "seen",
+              "at": 60000
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "undecided",
+        "startMs": 6000,
+        "startByMs": 6200
+      }
+    },
+    {
+      "name": "a TV that never opened the player misses",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "stage",
+              "stage": "connection",
+              "from": 1000,
+              "at": 4000
+            },
+            {
+              "type": "failed",
+              "at": 4000,
+              "why": "connection"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "connection",
+        "stages": {
+          "connection": 3000
+        }
+      }
+    },
+    {
+      "name": "the sender loses the session once the title is on the TV: only the TV's half decides",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "play"
+            },
+            {
+              "type": "failed",
+              "at": 4500,
+              "why": "connection"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 1700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 705000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 705000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 715000
+            }
+          ],
+          "got": [
+            {
+              "sent": 1000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 5000,
+        "startByMs": 5200
+      }
+    },
+    {
+      "name": "a TV that was left with a lost session misses by what it saw itself",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "play"
+            },
+            {
+              "type": "failed",
+              "at": 4500,
+              "why": "connection"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 1700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "stage",
+              "stage": "list",
+              "from": 700000,
+              "at": 701000
+            },
+            {
+              "type": "seen",
+              "at": 709000
+            }
+          ],
+          "got": [
+            {
+              "sent": 1000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "waiting": true,
+        "stages": {
+          "list": 1000
+        }
+      }
+    },
+    {
+      "name": "a connection that never ends misses past 8,000 ms",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "seen",
+              "at": 9001
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "waiting": true
+      }
+    },
+    {
+      "name": "cancelled before the TV answered",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "left",
+              "at": 5000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "cancelled",
+        "cancelled": true
+      }
+    },
+    {
+      "name": "a doubtful choice of TV widens the bounds",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "doubtMs": 400,
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 704700,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 704700,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 714700
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured",
+        "startMs": 7700,
+        "startByMs": 8300
+      }
+    },
+    {
+      "name": "a doubt that fits in the time left still passes",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "doubtMs": 400,
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "passed",
+        "startMs": 6000,
+        "startByMs": 6600
+      }
+    },
+    {
+      "name": "a choice of TV nobody can place never passes",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "doubtMs": null,
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured",
+        "startMs": 6000
+      }
+    },
+    {
+      "name": "a TV no message reached cannot be joined",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured"
+      }
+    },
+    {
+      "name": "messages that contradict each other join nothing",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            }
+          ],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4400
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured"
+      }
+    },
+    {
+      "name": "a half whose sender never told is unmeasured",
+      "start": {
+        "sender": {
+          "events": [],
+          "got": [
+            {
+              "sent": 700500,
+              "received": 4700
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "seen",
+              "at": 713000
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured"
+      }
+    },
+    {
+      "name": "she cancels on the phone while a film of unknown time began: no sure miss",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "left",
+              "at": 8500
+            }
+          ]
+        },
+        "receiver": {
+          "events": [
+            {
+              "type": "picture",
+              "at": 703000,
+              "moving": true
+            },
+            {
+              "type": "sound",
+              "at": 703000,
+              "state": "playing"
+            },
+            {
+              "type": "picture",
+              "at": 703500,
+              "moving": false
+            }
+          ],
+          "got": [
+            {
+              "sent": 4000,
+              "received": 700000
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "verdict": "inconclusive",
+        "reason": "unmeasured",
+        "startMs": 6000
+      }
+    },
+    {
+      "name": "cancelled before the TV answered is a miss however doubtful the choice",
+      "start": {
+        "sender": {
+          "events": [
+            {
+              "type": "started",
+              "at": 1000,
+              "trigger": "tv-selected"
+            },
+            {
+              "type": "left",
+              "at": 5000
+            }
+          ],
+          "doubtMs": null
+        }
+      },
+      "outcome": {
+        "verdict": "missed",
+        "reason": "cancelled",
+        "cancelled": true
+      }
+    }
+  ]
+}

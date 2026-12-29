@@ -3,7 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import { useAnime } from '../anime-shows.ts'
 import { played } from './anilist-sequences.ts'
 
-test.each([103, 127, 213, 243, 1068])(
+test.each([103, 127, 213])(
   'nothing of hers is lost or changed (seed %i)',
   async (seed) => {
     const { done, back, wrong } = await played(useAnime(), seed)

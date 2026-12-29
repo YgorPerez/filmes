@@ -28,16 +28,22 @@ export interface ListSample {
   readonly title: string
 }
 
+export interface ListPlace {
+  readonly y: number
+  readonly card: string
+  readonly top: number
+}
+
 export type ListWanted =
   /** The page moves this way; `to` is where it stops, when it is known. */
   | { kind: 'scroll'; dir: 1 | -1; to?: number }
   | { kind: 'focus'; card: string }
   | { kind: 'sheet'; name: string }
   /** The sheet leaves, and the list is under it where it was. */
-  | { kind: 'closed'; y: number; card: string }
+  | ({ kind: 'closed' } & ListPlace)
   | { kind: 'title'; name: string }
   /** The list is back, with `card` where it was. */
-  | { kind: 'place'; y: number; card: string }
+  | ({ kind: 'place' } & ListPlace)
 
 /** Less than this is no movement to see. */
 const SEEN_PX = 2
@@ -47,9 +53,10 @@ const STALL_MS = 50
 type Holds = (now: ListSample) => boolean
 
 const isAt =
-  ({ y, card }: { y: number; card: string }): Holds =>
+  ({ y, card, top }: ListPlace): Holds =>
   (now) =>
-    Math.abs(now.y - y) <= 1 && now.cards.some(([, id]) => id === card)
+    Math.abs(now.y - y) <= 1 &&
+    now.cards.some(([, id, at]) => id === card && Math.abs(at - top) <= 1)
 
 /** Whether each of `samples` is past the farthest the page had been the
  * other way. */
@@ -189,5 +196,44 @@ export function listMotion(
     blankest: Math.max(0, ...shown.map((now) => now.blank.length)),
     moving: gaps(steps.filter(({ was }) => was.at < last)),
     after: gaps(steps.filter(({ was }) => was.at >= last)),
+  }
+}
+
+/** Three equal post-GC node counts with no image activity between them.
+ * A timeout carries no sample: it must never enter the idle medians. */
+export async function listIdle<T extends { nodes: number }>(
+  images: () => { pending: number; started: number },
+  read: () => Promise<T>,
+  pause: (ms: number) => Promise<void>,
+  now = () => performance.now(),
+) {
+  const start = now()
+  const limit = 45_000
+  let previous: number | undefined
+  let consecutive = 0
+  let generation = images().started
+  while (now() - start < limit) {
+    await pause(Math.min(350, limit - (now() - start)))
+    const before = images()
+    if (before.pending || now() - start >= limit) continue
+    const sample = await read()
+    const after = images()
+    const elapsed = now() - start
+    if (after.pending || before.started !== after.started) continue
+    consecutive =
+      generation === after.started && previous === sample.nodes
+        ? consecutive + 1
+        : 1
+    generation = after.started
+    previous = sample.nodes
+    if (consecutive === 3 && elapsed < limit)
+      return { ...sample, phase: 'idle', elapsed, pending: 0 }
+  }
+  const { pending } = images()
+  return {
+    phase: 'timeout',
+    elapsed: now() - start,
+    pending,
+    reason: pending ? 'images pending' : 'nodes not stable',
   }
 }

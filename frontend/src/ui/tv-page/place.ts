@@ -1,5 +1,5 @@
 import { ProgressOwner } from '@filmes/finder/playback-lifecycle'
-import type { Asking } from './site'
+import { type Answer, answered, type Asking, isRead } from './site'
 
 // Where the person is in the title (ADR 0014, "Film playback position"): read
 // as it opens, and saved over the revisions last acknowledged, one write at a
@@ -18,12 +18,14 @@ type Title = {
 }
 type Refusal = { status: number; error?: string }
 
-/** No answer, or one that may be another later. */
+/** No answer, or one that may be another later: a 200 comes here only with
+ * nothing in it to read. */
 export const passing = (status = 0) =>
-  status === 0 || status === 429 || status >= 500
-function retryable(action: string, status?: number) {
-  console.warn('TV page: ' + action, status ?? 'no answer')
-  return passing(status)
+  status === 0 || status === 200 || status === 429 || status >= 500
+
+function retryable(action: string, answer: Answer) {
+  console.warn('TV page: ' + action, answered(answer))
+  return passing(answer?.status)
 }
 
 export class Place {
@@ -48,11 +50,11 @@ export class Place {
     return this._ask('posicao', body)
   }
 
-  /** In ms, or the refusal; `status` 0 when no answer came. */
+  /** In ms, or the refusal; `status` 0 when no answer came, or none in time. */
   async read(): Promise<number | Refusal> {
     const answer = await this._position()
     if (!answer) return { status: 0 }
-    if (answer.status === 200) {
+    if (isRead(answer)) {
       this._saved = answer.body as Saved
       return this._saved.position
     }
@@ -67,11 +69,11 @@ export class Place {
       ...(duration > 0 && { duration }),
       ...(this._title.episodeId !== undefined && { completed }),
     })
-    if (answer?.status === 200) {
+    if (isRead(answer)) {
       this._saved = answer.body as Saved
       return 'saved' as const
     }
-    return retryable('place not saved', answer?.status)
+    return retryable('place not saved', answer)
       ? ('retry' as const)
       : ('released' as const)
   }
@@ -89,8 +91,7 @@ export class Place {
       film: this._title.film,
       viewers: this._who.attendees.map((person) => ({ person })),
     })
-    if (answer?.status === 200) return true
-    return !retryable('not recorded', answer?.status)
+    return isRead(answer) || !retryable('not recorded', answer)
   }
 
   /** Whether nothing of this viewing is left to save. With no `sample`, only

@@ -91,3 +91,23 @@ export function movedOf(
   }
   return moved
 }
+
+/** Only the frames from the first visible change through the endpoint.
+ * Equal adjacent opacities during a stall still count. A jump straight to
+ * the endpoint has no observable motion interval. */
+export function profileMenuMotion(
+  samples: readonly FlowSample<{ opacity: number }>[],
+  pressed: number,
+  direction: 'open' | 'close',
+) {
+  const end = direction === 'open' ? 1 : 0
+  const after = samples.filter(({ at }) => at > pressed)
+  const first = after.findIndex(({ opacity }) => opacity !== 1 - end)
+  const last = after.findLastIndex(({ opacity }) => opacity !== end) + 1
+  const motion = first < 0 ? [] : after.slice(first, last + 1)
+  return {
+    first: first < 0 ? null : after[first]!.at - pressed,
+    complete: after[last] ? after[last].at - pressed : null,
+    gaps: motion.slice(1).map(({ at }, i) => at - motion[i]!.at),
+  }
+}

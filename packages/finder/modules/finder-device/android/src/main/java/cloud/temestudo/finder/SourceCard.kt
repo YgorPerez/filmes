@@ -58,7 +58,8 @@ private fun qualityOf(detail: SourceDetail): String = when {
     else -> sourceNumber(detail.next)
 }
 
-internal fun sourceCard(detail: SourceDetail, listener: Listener, notes: List<String> = emptyList()): SourceCard {
+internal fun sourceCard(detail: SourceDetail, listener: Listener, place: List<String> = emptyList()): SourceCard {
+    val notes = listOfNotNull(RECORDING.takeIf { detail.camera }) + place
     val audio = hersFirst(detail.audio, listener)
     val shown = audio.take(SHOWN)
     val more = audio.size - shown.size
@@ -81,7 +82,7 @@ internal data class SourceGroup(val label: String, val rows: List<SourceRow>)
 
 /** The sources by resolution, the highest first and the unknown last; in a group, the server's rank. */
 internal fun sourceGroups(details: List<SourceDetail>, playing: Int, listener: Listener): List<SourceGroup> {
-    val best = details.minOfOrNull { it.next }
+    val best = details.filterNot { it.camera }.minOfOrNull { it.next }
     val sorted = details.sortedWith(compareByDescending<SourceDetail> { it.resolution ?: -1 }.thenBy { it.next })
     return sorted.groupBy { resolutionLabel(it.resolution) }.map { (label, group) ->
         SourceGroup(label, group.map { detail ->

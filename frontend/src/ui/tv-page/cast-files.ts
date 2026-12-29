@@ -1,4 +1,7 @@
+import { RECORDING } from '@filmes/finder/cinema-recording'
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
+import type { TriedCopies } from '@filmes/finder/quality-proof'
+import { onlyIn, onlyInWords, type Asked } from '@filmes/finder/quality-list'
 import {
   castDelivery,
   sourceNumber,
@@ -34,6 +37,8 @@ export function castSources(
   profile: AudioLists & { maxResolution: number },
   quality: number | undefined,
   blocked: RestrictedFiles,
+  tried: TriedCopies,
+  asked: Asked,
 ) {
   const cap = profile.maxResolution
   const source = file.detail.next
@@ -49,30 +54,70 @@ export function castSources(
       offersConversion(file, detail)
     )
   })
-  const heights = new Set<number>()
-  if (quality) heights.add(quality)
-  for (const detail of choices) {
-    if (detail.resolution && !sameFile(file, detail))
-      heights.add(detail.resolution)
-  }
-  const qualities = [...heights].sort((a, b) => b - a)
-  const voices = castVoices(file, choices, profile)
+  const automatic = choices.filter((detail) => !detail.camera)
+  const copies = qualityCopies(file, automatic, quality, tried)
+  const qualities = [...copies.keys()].sort((a, b) => b - a)
+  const voices = castVoices(file, automatic, profile)
+  const heard = voices.find(({ selected }) => selected)?.language
+  const marks = new Map(
+    qualities.map((height) => {
+      const now = height === quality ? [playingNow(file)] : []
+      return [height, onlyIn(now.concat(copies.get(height)!), asked, heard)]
+    }),
+  )
+  const notes = qualities.map((height) => {
+    const language = marks.get(height)
+    return language ? onlyInWords(language) : ''
+  })
   return {
     choices,
+    copies,
     voices,
+    /** The language each quality is only in, when it is not hers. */
+    marks,
     report: {
       ...voiceReport(voices),
       quality,
       qualities,
+      qualityProofs: qualities.map((height) =>
+        tried.proof(height, copies.get(height)!),
+      ),
+      ...(notes.some(Boolean) && { qualityNotes: notes }),
       source,
       sources: choices.map(({ next }) => next),
       sourceNames: choices.map(
-        ({ next, resolution }) =>
+        ({ next, resolution, camera }) =>
           sourceNumber(next) +
-          (resolution ? ' · ' + resolutionLabel(resolution) : ''),
+          (resolution ? ' · ' + resolutionLabel(resolution) : '') +
+          (camera ? ' · ' + RECORDING : ''),
       ),
     },
   }
+}
+
+/** The file on now, with the languages its converted version has. */
+export const playingNow = ({ detail, film }: Found): SourceDetail => ({
+  ...detail,
+  next: detail.next!,
+  audio: film?.voices.languages ?? detail.audio,
+})
+
+/** The copies left of each quality, besides the file on now. One that this
+ * play tried stays in Fonte, where she can ask for it again. */
+function qualityCopies(
+  file: Found,
+  choices: SourceDetail[],
+  quality: number | undefined,
+  tried: TriedCopies,
+) {
+  const copies = new Map<number, SourceDetail[]>()
+  if (quality) copies.set(quality, [])
+  for (const detail of choices) {
+    const { resolution } = detail
+    if (!resolution || sameFile(file, detail) || tried.spent(detail)) continue
+    copies.set(resolution, (copies.get(resolution) ?? []).concat(detail))
+  }
+  return copies
 }
 
 export function castPlays(

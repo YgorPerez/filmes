@@ -17,6 +17,7 @@ import {
   type LinkTracks,
 } from './direct-tracks'
 import { knownAlternative, mayHaveOneOf, yieldsUnread } from './heard-audio'
+import type { Ahead } from './debrid-files'
 import { playCounter } from './play-counter'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 import { lacksDecoder, withTrackCodecs } from './self-sufficient'
@@ -113,19 +114,21 @@ type Asked = Omit<Ranking, 'debrid'> & {
   /** The last file she watched of the title. */
   preferredFile?: string
   signal?: AbortSignal
+  /** Nobody asked for the play yet: nothing here counts for it (#4334). */
+  ahead?: Pick<Ahead, 'giveUp'>
   /** The time for the ones that name no language is over (#3778). */
   enough?: AbortSignal
 }
 
 /** How many links the play asked for, with those of this request. */
-const askedSoFar = ({ play, manual }: Asked, inThis: number) =>
-  play === undefined || manual ? inThis : plays.of(play)
+const askedSoFar = ({ play, manual, ahead }: Asked, inThis: number) =>
+  play === undefined || manual || ahead ? inThis : plays.of(play)
 
 /** Counts one more link of the play; false once it had all of them. */
 function mayAsk(asked: Asked, inThis: number) {
-  const { play, manual } = asked
+  const { play, manual, ahead } = asked
   if (askedSoFar(asked, inThis) >= MOST_PROBES) return false
-  if (!manual) plays.add(play)
+  if (!manual && !ahead) plays.add(play)
   return true
 }
 
@@ -162,7 +165,11 @@ async function openLink(file: Stream, asked: Asked) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
     const { kind, detail } = linkFailureOf(error, signal)
-    if (kind !== 'unplayable') rest(file)
+    if (kind !== 'unplayable') {
+      // The play asks for it again, and may well get it.
+      if (asked.ahead) asked.ahead.giveUp(`link ${kind}`)
+      else rest(file)
+    }
     console.warn(
       'Finder resolver direct',
       kind,
@@ -213,6 +220,7 @@ class Links<F extends Stream> {
   /** Leaves the link for when nothing speaks her language; for good when she
    * asked for that one in this play. */
   putBehind(one: Behind<F>) {
+    if (one.unstated && !one.link?.tracks) this.asked.ahead?.giveUp('unread')
     if (this.asked.requestedAudio !== undefined) return
     // One that may still have it goes before those that do not.
     const at = one.unstated

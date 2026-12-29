@@ -35,7 +35,12 @@ const file = (
 })
 
 const chose = fn(() => Promise.resolve())
-const player = { ...storyPlayer, chooseQuality: chose }
+const player = {
+  ...storyPlayer,
+  chooseQuality: chose,
+  // 1080p plays, and nothing at 480p opened.
+  copies: { spent: ['5'], preparing: ['3'], shown: [1080] },
+}
 const source = {
   url: clip,
   next: 1,
@@ -47,8 +52,6 @@ const source = {
     file(4, 2160, 22.5, ['en']),
     file(5, 480, 0.7),
   ],
-  // Nothing at 480p plays here.
-  failed: ['5'],
 }
 
 const meta = {
@@ -108,18 +111,46 @@ export const Automatic: Story = {
     const { button, list } = await open(canvasElement, '1080p')
     await expect(lines(list.getAllByRole('radio'))).toEqual([
       'Automáticaagora em 1080p',
-      '4Ksó em inglês22,5 GB',
-      '1080p8,2 GB',
-      '720p1,4 GB',
+      '4Ksó em inglês · a confirmar22,5 GB',
+      '1080pjá tocou8,2 GB',
+      '720ppreparando1,4 GB',
     ])
     await expect(list.getByRole('radio', { name: /Automática/ })).toHaveFocus()
     await userEvent.click(list.getByRole('radio', { name: /720p/ }))
-    await expect(chose).toHaveBeenLastCalledWith(720, false)
+    await expect(chose).toHaveBeenLastCalledWith(720, undefined)
     // The language is told, so the play may leave hers.
     await userEvent.click(list.getByRole('radio', { name: /4K/ }))
-    await expect(chose).toHaveBeenLastCalledWith(2160, true)
+    await expect(chose).toHaveBeenLastCalledWith(2160, 'en')
     await userEvent.keyboard('{Escape}')
     await expect(button).toHaveFocus()
+  },
+}
+
+/** Nothing of the quality she picked opened: its line goes, and the focus with
+ * the choice in use, as the keys would leave the panel otherwise (#4672). */
+export const Exhausted: Story = {
+  render: function Exhausts(args) {
+    const [spent, setSpent] = useState<string[]>([])
+    return (
+      <Player
+        {...args}
+        player={{
+          ...player,
+          copies: { ...player.copies, spent },
+          chooseQuality: async () => setSpent(['3', '5']),
+        }}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const { list } = await open(canvasElement, '1080p')
+    await userEvent.click(list.getByRole('radio', { name: /720p/ }))
+    await expect(lines(list.getAllByRole('radio'))).toEqual([
+      'Automáticaagora em 1080p',
+      '4Ksó em inglês · a confirmar22,5 GB',
+      '1080pjá tocou8,2 GB',
+    ])
+    await expect(list.getByRole('radio', { name: /Automática/ })).toHaveFocus()
   },
 }
 
@@ -206,7 +237,7 @@ export const Changing: Story = {
     )
     await expect(list.getByRole('radio', { name: /1080p/ })).toBeChecked()
     await userEvent.click(list.getByRole('radio', { name: /720p/ }))
-    await expect(chose).toHaveBeenLastCalledWith(720, false)
+    await expect(chose).toHaveBeenLastCalledWith(720, undefined)
     await userEvent.keyboard('{Escape}')
   },
 }

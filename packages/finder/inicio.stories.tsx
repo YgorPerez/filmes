@@ -110,7 +110,7 @@ function Inicio({
   Partial<
     Pick<
       ComponentProps<typeof Catalog>,
-      'place' | 'resume' | 'seeAll' | 'select'
+      'place' | 'resume' | 'seeAll' | 'select' | 'openStarted'
     >
   >) {
   const [listed, list] = useState(false)
@@ -279,6 +279,19 @@ function opensOnFirstCard({ canvasElement }: Room) {
   if (page.scrollTop) throw new Error('The page does not open at its top')
   const { bottom } = card.getBoundingClientRect()
   if (bottom > innerHeight) throw new Error('The card is cut at ' + bottom)
+}
+
+export const StartedFromHome = {
+  ...tv,
+  render: () => <Inicio television openStarted={press} />,
+  play: ({ canvasElement }: Room) => {
+    const card = opensOn(canvasElement, 'poster/0/' + SHELF.unfinished![0]!.id)
+    if (
+      card.closest('[data-trap-up="true"]') ||
+      !canvasElement.textContent?.includes('Ver todas')
+    )
+      throw new Error('The remote cannot reach Ver todas above the first card')
+  },
 }
 
 export const TV = {
@@ -765,9 +778,14 @@ const resumes =
       return image?.getAttribute('src') === picture
     }
     await until('picture', has)
-    const says = (start: string) =>
-      openIn(canvasElement).words.textContent!.startsWith(start)
-    if (!says('T2:E4 Fim de estação · faltam 19min'))
+    const says = (title: string, start: string) => {
+      const { words } = openIn(canvasElement)
+      return (
+        words.children[0]?.textContent === title &&
+        words.children[1]?.textContent?.startsWith(start)
+      )
+    }
+    if (!says(SHOW.title, 'T2:E4 Fim de estação · faltam 19min'))
       throw new Error('It says ' + openIn(canvasElement).words.textContent)
     wholeCard({ canvasElement })
     const { card } = openIn(canvasElement)
@@ -777,7 +795,10 @@ const resumes =
     canvasElement
       .querySelector<HTMLElement>(`[data-testid="poster/0/${film.id}"]`)!
       .focus()
-    await until('time left of the film', () => says('faltam 56min · 2019'))
+    await until(
+      'time left of the film',
+      () => !!says(film.title, 'faltam 56min · 2019'),
+    )
   }
 
 export const TVScene = {
@@ -1282,10 +1303,10 @@ function endsWithSession({ canvasElement }: Room) {
     ...canvasElement.querySelectorAll<HTMLElement>('[role="heading"], h1, h2'),
   ].map((title) => title.textContent)
   const order = [
+    'Continuar assistindo',
     ...(document.querySelector('[data-testid="menu"]')
       ? []
       : ['O que vai ser hoje?']),
-    'Continuar assistindo',
     'Para você',
     'Última Sessão',
   ].map((title) => titles.indexOf(title))
@@ -1682,7 +1703,10 @@ export const TVPair = {
         const { card: open, words } = openIn(canvasElement)
         if (open !== card || !card.textContent?.includes(LONG_TITLE))
           throw new Error('The open card is ' + open.textContent)
-        if (words.firstElementChild?.textContent !== OTHER_NAME)
+        if (
+          words.firstElementChild?.textContent !==
+          LONG_TITLE + ' · ' + OTHER_NAME
+        )
           throw new Error('No second name under the card')
         if (words.scrollHeight > words.clientHeight)
           throw new Error('The words leave their room')

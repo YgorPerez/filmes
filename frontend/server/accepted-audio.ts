@@ -28,7 +28,7 @@ export function acceptedAudio(body: Body) {
 }
 
 /** The answers that say only that this language has nothing to play now. */
-const NOTHING = ['no_source', 'preparing', 'file_restricted', 'torrent_only']
+const NOTHING = ['no_source', 'file_restricted', 'torrent_only']
 
 /** Files the lists name no language for, that an answer may bring unproven
  * before the next language has its turn. */
@@ -36,15 +36,23 @@ const MOST_UNPROVEN = 5
 
 type Answer = {
   error?: unknown
+  /** The time ended with files of this language still to try. */
+  left?: unknown
   audio?: unknown
   fileId?: unknown
+  /** How many files did not open; none when there was none to try. */
+  tried?: unknown
   remaining?: unknown
-  advance?: { remaining?: unknown }
+  advance?: { remaining?: unknown; reason?: unknown }
 }
 
 const speaks = (audio: unknown, code: string) =>
   strings(audio) &&
   audio.some((tag) => languageBase(tag) === languageBase(code))
+
+/** A press covers one file (#4669): what comes after it is asked for by the play. */
+const goesOnByItself = ({ pressed, ...body }: Body): Body =>
+  pressed === true ? body : { ...body, pressed }
 
 /** The answer in one language: undefined with a file that is not proven to
  * have it, which is left out and the language asked again. */
@@ -52,10 +60,17 @@ async function inLanguage(
   body: Body,
   code: string,
   play: (body: Body) => Promise<Response>,
+  /** Another language has its turn after this one. */
+  othersLeft: boolean,
 ) {
   const blocked = strings(body.blocked) ? [...body.blocked] : []
   for (let turn = 0; turn < MOST_UNPROVEN; turn++) {
-    const answer = await play({ ...body, requestedAudio: code, blocked })
+    const answer = await play({
+      ...(turn ? goesOnByItself(body) : body),
+      requestedAudio: code,
+      blocked,
+      othersLeft,
+    })
     const said = (await answer.clone().json()) as Answer
     if (answer.status !== 200 || speaks(said.audio, code))
       return { answer, said }
@@ -70,6 +85,8 @@ async function inLanguage(
 function goingOn(answer: Response, said: Answer, languages: number) {
   const more = toCome(languages)
   const { advance, remaining } = said
+  // It waits for the file that the debrid downloads in this one (#4669).
+  if (advance?.reason === 'preparing' && advance.remaining === 0) return answer
   if (!more || (!advance && typeof remaining !== 'number')) return answer
   const left = (count: unknown) =>
     (typeof count === 'number' ? count : 0) + more
@@ -80,43 +97,52 @@ function goingOn(answer: Response, said: Answer, languages: number) {
 }
 
 /** What `play` is asked for, in turn: the file she picked by hand, when it
- * speaks one of her languages; then all of a quality she picked, in any of
- * them, before a lower one (#3652); then each language. */
+ * speaks one of her languages; then each language, with all of its qualities
+ * before the next one, as "sempre priorize o audio" says (#4669). */
 function asksOf(body: Body, codes: readonly string[]) {
-  const { preferredFile, pickedFile, expectedFile, anyAudio } = body
+  const { preferredFile, pickedFile, expectedFile } = body
   const inEach = (ask: Body) => codes.map((code) => ({ code, ask }))
   return [
     ...(pickedFile === true && preferredFile && !expectedFile
-      ? inEach({ expectedFile: preferredFile })
-      : []),
-    ...(anyAudio === true && body.exactQuality && !body.resolution
-      ? inEach({ resolution: body.exactQuality })
+      ? // It is downloaded only once nothing else of hers is ready.
+        inEach({ expectedFile: preferredFile, onlyReady: true })
       : []),
     ...inEach({}),
   ]
 }
 
-/** `play` in the first of her `codes` that has something to play. */
+/** `play` in the first of her `codes` that has something to play.
+ * `converterDown`: this device plays through a converter that is down. */
 export async function throughAccepted(
   body: Body,
   codes: readonly string[],
   play: (body: Body) => Promise<Response>,
+  converterDown: () => Promise<boolean>,
 ): Promise<Response> {
   // The page of a TV stops before the files end, and has the question left.
   if (body.askOnly === true)
-    return withQuestion(body, codes, nothingLeft(), play)
+    return withQuestion(body, codes, nothingLeft(), play, converterDown)
   const asks = asksOf(body, codes)
   let first: Response | undefined
+  let asking = body
   for (const [i, { code, ask }] of asks.entries()) {
-    const found = await inLanguage({ ...body, ...ask }, code, play)
+    const left = asks.length - 1 - i
+    const found = await inLanguage({ ...asking, ...ask }, code, play, left > 0)
+    if (!found || found.said.tried) asking = goesOnByItself(asking)
     if (!found) continue
     const { answer, said } = found
-    if (typeof said.error !== 'string' || !NOTHING.includes(said.error))
-      return goingOn(answer, said, asks.length - 1 - i)
+    // In a quality she picked, no other language has its turn before all of
+    // these did: the next request goes on with them.
+    if (
+      said.left === true ||
+      typeof said.error !== 'string' ||
+      !NOTHING.includes(said.error)
+    )
+      return goingOn(answer, said, left)
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }
-  return withQuestion(body, codes, first ?? nothingLeft(), play)
+  return withQuestion(body, codes, first ?? nothingLeft(), play, converterDown)
 }
 const nothingLeft = () => Response.json({ error: 'no_source' }, { status: 404 })
 
@@ -130,6 +156,7 @@ async function withQuestion(
   codes: readonly string[],
   answer: Response,
   play: (body: Body) => Promise<Response>,
+  converterDown: () => Promise<boolean>,
 ) {
   // The app at one of her languages has the others to come.
   if (
@@ -152,16 +179,21 @@ async function withQuestion(
     ),
   )
   const said = (await answer.json()) as { tried?: number }
+  const tried =
+    (strings(body.failedFiles) ? body.failedFiles.length : 0) +
+    (said.tried ?? 0)
   const asks = askLanguage(
-    sourceDetails.filter(({ fileId }) => !fileId || !gone.has(fileId)),
+    // A recording plays only when she picks it (#4331).
+    sourceDetails.filter(
+      ({ fileId, camera }) => !camera && (!fileId || !gone.has(fileId)),
+    ),
     {
       // As she has it: nobody may know which language Original is.
       list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
       original: strings(originalAudio) ? originalAudio : [],
       episode: body.episodeId !== undefined,
-      tried:
-        (strings(body.failedFiles) ? body.failedFiles.length : 0) +
-        (said.tried ?? 0),
+      tried,
+      converterDown: tried > 0 && (await converterDown()),
     },
   )
   return Response.json(

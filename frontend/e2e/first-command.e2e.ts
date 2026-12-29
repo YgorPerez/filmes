@@ -120,6 +120,131 @@ test.describe('before the scripts arrive', () => {
     { tag: '@layout' },
     pressEarly(true),
   )
+
+  for (const by of ['click', 'Enter']) {
+    test(`a stopped tab recovers without the Navigation API after ${by}`, async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      await page.clock.install()
+      await page.addInitScript(() => {
+        Object.defineProperty(window, 'navigation', { value: undefined })
+      })
+      const release = Promise.withResolvers<void>()
+      await page.route(/\/assets\/.*\.js|\/explorar$/u, async (route) => {
+        await release.promise
+        await route.continue().catch(() => undefined)
+      })
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        await page.goto('/', { waitUntil: 'commit' })
+        const explore = tab(page, 'Explorar')
+        await expect(explore).toBeVisible()
+        const asked = page.waitForRequest(/\/explorar$/u)
+        if (by === 'click') await explore.click({ noWaitAfter: true })
+        else {
+          await explore.focus()
+          await page.keyboard.press('Enter')
+        }
+        await asked
+        await cdp.send('Page.stopLoading')
+        await page.clock.runFor(600)
+        await expect(explore).toHaveAttribute('data-going', '')
+        await page.clock.fastForward(10_000)
+        await expect(page.locator('[data-tab][data-going]')).toHaveCount(0)
+      } finally {
+        release.resolve()
+      }
+    })
+
+    test(`a stopped tab gives the mark back and the next keeps its own after ${by}`, async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      const release = Promise.withResolvers<void>()
+      await page.route(
+        /\/assets\/.*\.js|\/(?:explorar|sessoes)$/u,
+        async (route) => {
+          await release.promise
+          await route.continue().catch(() => undefined)
+        },
+      )
+      // The page says what it shows at each change: it answers no question while
+      // it waits for another one.
+      const marks: string[] = []
+      await page.exposeFunction('marks', (one: string) => void marks.push(one))
+      await page.addInitScript(() =>
+        new MutationObserver(() =>
+          (window as unknown as { marks: (one: string) => void }).marks(
+            [...document.querySelectorAll('[data-tab][data-going]')]
+              .map((one) => one.getAttribute('href'))
+              .join(),
+          ),
+        ).observe(document, { subtree: true, attributeFilter: ['data-going'] }),
+      )
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        await page.goto('/', { waitUntil: 'commit' })
+        const middle = async (name: 'Explorar' | 'Sessões') => {
+          await expect(tab(page, name)).toBeVisible()
+          const { x, y, width, height } = await placeOf(tab(page, name))
+          return [x + width / 2, y + height / 2] as const
+        }
+        const [first, second] = [
+          await middle('Explorar'),
+          await middle('Sessões'),
+        ]
+        const stopped = page.waitForRequest(/\/explorar$/u)
+        await page.mouse.click(...first)
+        await stopped
+        await expect.poll(() => marks.at(-1)).toBe('/explorar')
+        await cdp.send('Page.stopLoading')
+        await expect.poll(() => marks.at(-1)).toBe('')
+
+        // Registered after the page's listener, so this task reads the mark
+        // after the stopped navigation's cleanup, with the next response held.
+        const afterError = Promise.withResolvers<string | null>()
+        await page.exposeFunction('afterError', afterError.resolve)
+        await page.evaluate(() => {
+          const { navigation, afterError } = window as unknown as {
+            navigation: EventTarget
+            afterError: (href: string | null) => void
+          }
+          navigation.addEventListener(
+            'navigateerror',
+            () => {
+              setTimeout(() => {
+                afterError(
+                  document
+                    .querySelector('[data-tab][data-going]')
+                    ?.getAttribute('href') ?? null,
+                )
+              })
+            },
+            { once: true },
+          )
+        })
+        const opening = page.waitForRequest(/\/explorar$/u)
+        await page.mouse.click(...first)
+        await opening
+        await expect.poll(() => marks.at(-1)).toBe('/explorar')
+        marks.length = 0
+        const asked = page.waitForRequest(/\/sessoes$/u)
+        if (by === 'click') await page.mouse.click(...second)
+        else {
+          await page.keyboard.press('Tab')
+          await page.keyboard.press('Enter')
+        }
+        await asked
+        expect(await afterError.promise).toBe('/sessoes')
+        await expect.poll(() => marks.at(-1)).toBe('/sessoes')
+        expect(marks).not.toContain('')
+      } finally {
+        release.resolve()
+      }
+      await expect(page).toHaveURL(/\/sessoes$/)
+    })
+  }
 })
 
 // The timings: E2E_COMMAND_SAMPLES launches of each kind, one JSON line per

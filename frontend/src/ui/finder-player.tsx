@@ -324,8 +324,10 @@ function otherSources(source: Source, { audioResults }: PlayerControls) {
     source.fileId ?? details.find((d) => d.next === source.next)?.fileId
   return details
     .filter(
-      ({ next, fileId }) =>
+      ({ next, fileId, camera }) =>
         next !== source.next &&
+        // Only she picks one, in Fonte (#4331).
+        !camera &&
         (!fileId || fileId !== playing) &&
         audioResults[next] !== 'restricted',
     )
@@ -395,6 +397,7 @@ const askedAudio = (source: Source, player: PlayerControls) =>
 function chooseFileTrack(
   value: string,
   audio: AudioOptions,
+  listed: ListedAudio,
   video: HTMLVideoElement | null,
   embedded: EmbeddedAudio,
   heard: PlayerControls['audioChosen'],
@@ -403,6 +406,7 @@ function chooseFileTrack(
     return embedded.choose(Number(value.slice(EMBEDDED.length)), heard)
   if ((audio?.options.length ?? 0) <= 1) return
   audio?.setValue(value)
+  heard(listed.find(({ id }) => id === value)?.language)
   const list = (video as { audioTracks?: EventTarget } | null)?.audioTracks
   list?.dispatchEvent(new Event('change'))
 }
@@ -491,9 +495,8 @@ function useAudioGroup(
       // Her own track goes back to what plays; it is no word on a quality.
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
         player.stopRecovery(false)
-      chooseFileTrack(value, audio, video, embedded, player.audioChosen)
-      if (native && player.viewing.profile.animeAudio)
-        player.audioChosen(listed.find((track) => track.id === value)?.language)
+      player.changes()
+      chooseFileTrack(value, audio, listed, video, embedded, player.audioChosen)
     },
   }
 }
@@ -642,7 +645,7 @@ function QualityMenu({
   const group = qualityGroup(
     player,
     source,
-    (quality, foreign) => void player.chooseQuality(quality, foreign),
+    (quality, language) => void player.chooseQuality(quality, language),
   )
   return (
     <PlayerMenu
@@ -1457,6 +1460,7 @@ function Progress(frames: SeekFrames) {
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
       <TimeSlider.Root
+        data-seek-bar
         render={(props, film) => (
           <div {...bar(props, film)} data-dragging={drag && ''} />
         )}
@@ -1971,7 +1975,11 @@ function Media({
           player.placed(event.currentTarget),
         onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
           preview.check(event.currentTarget),
-        onError: () => preview.check(),
+        onError: ({
+          currentTarget: video,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => preview.check(video.error ? video : undefined),
       }
     : {
         ...media,
@@ -2706,6 +2714,7 @@ function SwitchNotice({ text }: { text: string | null }) {
     <div
       data-switch-notice
       role="status"
+      data-notice
       style={style}
       className={place + ' pointer-events-none z-30'}
     >

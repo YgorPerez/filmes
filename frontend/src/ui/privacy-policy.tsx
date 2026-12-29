@@ -134,6 +134,7 @@ function DataWeKeep() {
         guardamos por uma hora um resumo (hash) do IP de quem se cadastrou.
       </p>
       <Speed />
+      <PlaybackStarts />
       <FailureReports />
     </>
   )
@@ -234,6 +235,41 @@ function Speed() {
         soma a medida às outras do mesmo dia: não guarda cada visita. Para
         limitar quantas medidas uma mesma rede manda, ele mantém por até uma
         hora, só na memória, um resumo (hash) do IP.
+      </p>
+    </>
+  )
+}
+
+/** Playback timing (#4323, ADR 0010, server/playback-starts.ts and the
+ * Android app's StartOutbox in StartReports.kt). */
+function PlaybackStarts() {
+  return (
+    <>
+      <p>
+        <strong>Do início da reprodução.</strong> Quando você tenta começar ou
+        retomar um filme ou episódio, o site ou o app manda ao servidor os
+        tempos de cada etapa e sinais de que a imagem se moveu, o som começou ou
+        a reprodução travou. Não enviamos a imagem nem o som nessa medida.
+      </p>
+      <p>
+        Guardamos um registro por tentativa, sem a sua conta, o título ou um
+        identificador do aparelho. Anotamos o dia, o modo de reprodução (como
+        celular, TV ou Chromecast) e se era uma reprodução comum, uma cópia sua
+        ou um teste. Guardamos o tempo até começar e o de cada etapa em décimos
+        de segundo. Anotamos também o resultado e o motivo, se você desistiu e
+        quantas vezes o Finder tentou de novo.
+      </p>
+      <p>
+        Guardamos a ordem em que as tentativas terminaram, sem a hora. Quem
+        tiver acesso aos dois registros pode comparar essa ordem com a dos
+        pedidos no registro de acessos do servidor, que tem IP e horário, e
+        tentar descobrir de quem foi uma tentativa.
+      </p>
+      <p>
+        Um código aleatório vale só para aquela tentativa. Ele junta os envios,
+        inclusive os do celular e da TV numa transmissão. Para limitar quantos
+        envios recebe por minuto e quantas tentativas ficam abertas por conta ou
+        aparelho, o servidor mantém essas contagens só na memória.
       </p>
     </>
   )
@@ -367,6 +403,12 @@ function Purposes() {
       <p>
         A velocidade das páginas não é dado de ninguém (art. 12) e serve só para
         saber quais precisam ficar mais rápidas.
+      </p>
+      <p>
+        Usamos a ordem das tentativas para conferir, nas últimas 100 com
+        resultado definido em cada modo de reprodução, quantas começaram em até
+        8 segundos e seguiram sem travar por 10 segundos. Os tempos de cada
+        etapa ajudam a localizar a demora.
       </p>
       <p>Não vendemos dados e não mostramos anúncios.</p>
     </>
@@ -606,6 +648,13 @@ function Retention() {
           por dia. Ela não entra nas cópias de segurança.
         </li>
         <li>
+          <strong>As tentativas de reprodução:</strong> 30 dias no servidor.
+          Elas não entram nas cópias de segurança. Depois de 5 minutos sem
+          novidades, na próxima verificação, o servidor troca os envios pelo
+          registro da tentativa. Guarda o código à parte por 3 dias, contando o
+          dia em que fechou a tentativa, para não contar a mesma duas vezes.
+        </li>
+        <li>
           <strong>O resumo do IP de um cadastro:</strong> 1 hora. O servidor o
           apaga em até 10 minutos depois disso, e ele não entra nas cópias de
           segurança.
@@ -646,7 +695,14 @@ function Cookies() {
         O navegador também guarda no aparelho as suas preferências e as páginas
         para abrir sem internet. Um relatório de falha feito sem conexão espera
         no aparelho e sai quando ela volta. Não usamos cookies de anúncio nem de
-        estatística, e a medida de velocidade também não usa nenhum.
+        estatística. A medida de velocidade das páginas não usa cookies.
+      </p>
+      <p>
+        Se o envio da medida de reprodução falhar, o navegador pode tentar de
+        novo enquanto a página estiver aberta. No Android, o app guarda a medida
+        no aparelho, fora da cópia de segurança, para tentar de novo mesmo se
+        você fechar o app. Ao tentar enviar, descarta o que já passou de 47
+        horas desde a última atualização.
       </p>
     </>
   )
@@ -752,6 +808,10 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   [
     13,
     'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. A sua conta do AniList se conecta do mesmo jeito, só com os animes. Também dá para conectar a do Kitsu, só com os animes. Para isso você digita a sua senha de lá, que passa uma vez pelo nosso servidor e não é guardada. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Quem conecta a conta do MyAnimeList autoriza só o envio: o Finder não lê a lista de lá e manda o que muda aqui depois do último arquivo. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
+  ],
+  [
+    14,
+    'o Finder passou a medir o início da reprodução. Guardamos cada tentativa por 30 dias. A ordem das tentativas pode ajudar a identificar quem assistiu quando comparada ao registro de acessos do servidor.',
   ],
 ]
 

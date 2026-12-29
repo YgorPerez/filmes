@@ -5,6 +5,7 @@
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.
 
+import { RECORDING } from './cinema-recording.ts'
 import { languageBase, namesLanguage } from './language-lists.ts'
 import { languageName } from './subtitles.ts'
 
@@ -42,6 +43,9 @@ export type SourceDetail = {
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
    * offered for its sake, and automatic recovery skips it. */
   unplayable?: true
+  /** The debrid has to download it before it plays (#4669): the server asks for
+   * that, for one file at a time, and no player prepares it beside others. */
+  toFetch?: true
   /** The device said that it has no decoder for the picture (#5014): it is tried
    * after all the others. */
   unshown?: true
@@ -86,13 +90,14 @@ export function providerLabel({ addons = [] }: SourceDetail) {
 /** A source in short, for the row of Opções that opens the list: `Fonte 2 ·
  * 1080p · HEVC · 2,8 GB`. */
 export function sourceSummary(detail: SourceDetail) {
-  const { resolution, codec, hdr, size } = detail
+  const { resolution, codec, hdr, size, camera } = detail
   return [
     sourceNumber(detail.next),
     resolution === undefined ? undefined : resolutionLabel(resolution),
     codec,
     hdr?.[0],
     size === undefined ? undefined : sizeLabel(size),
+    camera && RECORDING,
   ]
     .filter(Boolean)
     .join(' · ')
