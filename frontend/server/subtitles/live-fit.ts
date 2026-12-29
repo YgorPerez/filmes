@@ -221,6 +221,10 @@ function standsOut({ best, elsewhere }: Found, heard: Heard[]) {
 /** Another rate has to be this much worse before the best one holds for the
  * whole film. */
 const SETTLED = 0.03
+/** And from the first to the last it heard has to be this long, in ms: the
+ * nearest rates are 0.1% apart, half a second over this. In less, chance made
+ * one of them win by SETTLED (#5438). */
+const FAR = 8 * 60_000
 
 /** The first fit has to gain this over the subtitle as it is. */
 const FIRST_GAIN = 0.05
@@ -254,7 +258,9 @@ export function liveFit(
   if (!found || length(heard) < LEAST) return UNSURE
   if (standsOut(found, heard) < SURE) return UNSURE
   const { best, gain, otherRate, moves, film } = found
-  const settled = best.score >= otherRate + SETTLED
+  const settled =
+    heard.at(-1)!.end - heard[0]!.start >= FAR &&
+    best.score >= otherRate + SETTLED
   if (moves <= CLOSE) return { fit: null, confirmed: settled }
   if (gain < (previous ? NEXT_GAIN : FIRST_GAIN))
     return { fit: null, confirmed: settled && moves <= IN_TIME }

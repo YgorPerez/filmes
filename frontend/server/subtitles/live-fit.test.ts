@@ -158,3 +158,18 @@ test("another film's subtitle is never moved nor confirmed", () => {
         expect(ask(speech, minutes, film(other))).toEqual({ alignment: null })
   }
 })
+
+test('a few minutes in one place never say the time is right for the whole film', () => {
+  // 24 and 23.976 over 25 differ by 0.1 s there, and by 7 s over the film.
+  let fitted = 0
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const lines = film(seed)
+    const speech = heard(lines, 0.1)
+    for (const from of [10, 40, 70]) {
+      const answer = ask(speech, [[from, from + 4]], fast(lines))
+      if (answer?.alignment) fitted++
+      expect(answer?.confirmed).toBeUndefined()
+    }
+  }
+  expect(fitted).toBeGreaterThan(9)
+})
