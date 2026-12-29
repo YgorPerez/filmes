@@ -2751,6 +2751,8 @@ function useSource(
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
+  const rescue = useRef<ReturnType<typeof startPlayback>>(undefined)
+  const rescueCount = useRef(0)
   const startup = useRef<ReturnType<typeof startPlayback>>(undefined)
   const asking = useAskFirst()
   /** Files in her language that did not play by themselves in this play, nor
@@ -3466,7 +3468,14 @@ function useSource(
     engine.activate(left.first.url)
     left.settle()
   }
+  function cancelRescue() {
+    if (!rescue.current) return
+    rescue.current.cancel()
+    rescue.current = undefined
+    if (beside.current) leaveBeside(beside.current)
+  }
   function dropBeside() {
+    cancelRescue()
     startup.current?.cancel()
     startup.current = undefined
     if (beside.current) leaveBeside(beside.current)
@@ -3539,7 +3548,33 @@ function useSource(
     }))
   }
 
-  function startPlayback(next: typeof nextBeside) {
+  function rescueVideo(file: string | undefined) {
+    if (
+      !source ||
+      !file ||
+      source.fileId !== file ||
+      source.supplied ||
+      pending ||
+      failure ||
+      beside.current ||
+      rescue.current ||
+      rescueCount.current >= 2
+    )
+      return
+    const wanted =
+      source.originalAudio?.[0] ?? listed.current.originalAudio?.[0]
+    if (!wanted) return
+    const files = besideFiles(source, source.sourceDetails, wanted)
+      .filter((detail) => !detail.assumedAudio && speaks(detail.audio, wanted))
+      .map((detail) => ({ first: source, detail, wanted }))
+    if (!files.length) return
+    rescueCount.current++
+    const attempt = startPlayback(() => files, wanted)
+    rescue.current = attempt
+    void attempt.probe()
+  }
+
+  function startPlayback(next: typeof nextBeside, original?: string) {
     return playbackAttempt<
       NonNullable<ReturnType<typeof nextBeside>>[number],
       Source,
@@ -3552,9 +3587,9 @@ function useSource(
           let settle = () => {}
           const stays = new Promise<void>((resolve) => (settle = resolve))
           beside.current = { first, began: performance.now(), stays, settle }
-          trace.note({ step: 'conversion', reason: 'slow' })
+          if (!original) trace.note({ step: 'conversion', reason: 'slow' })
         }
-        return openBeside(beside.current, detail, wanted, signal)
+        return openBeside(beside.current, detail, wanted, signal, original)
       },
       rejected: ({ detail, first }, error) => {
         if (notOfAFile(error)) return false
@@ -3573,10 +3608,19 @@ function useSource(
         return true
       },
       idle: () => {
+        if (original) rescue.current = undefined
         if (beside.current) leaveBeside(beside.current)
       },
       discard: (found) => found.converted?.leave(),
-      won: (found, failed) => playBeside(beside.current!, found, failed),
+      won: (found, failed) => {
+        if (original) rescue.current = undefined
+        playBeside(
+          beside.current!,
+          found,
+          original ? 'stalled' : failed,
+          original,
+        )
+      },
       playing: () => {
         if (beside.current) leaveBeside(beside.current)
       },
@@ -3592,16 +3636,22 @@ function useSource(
     { next, fileId }: SourceDetail,
     wanted: string | undefined,
     signal: AbortSignal,
+    original?: string,
   ) {
     const found = await prepares(
       engine.resolve(next - 1, maxResolution, {
         ...besideRecovery(signal),
+        ...(original && { requestedAudio: original }),
         failedFiles: [...failedFiles.current],
         expectedFile: fileId,
       }),
     )
-    if (found.fileId !== fileId) throw new NoSource()
-    const failed = await loadBeside(mine, found, wanted, signal)
+    if (signal.aborted || found.fileId !== fileId) {
+      found.converted?.leave()
+      signal.throwIfAborted()
+      throw new NoSource()
+    }
+    const failed = await loadBeside(mine, found, wanted, signal, original)
     if (!failed && !signal.aborted) return found
     found.converted?.leave()
     signal.throwIfAborted()
@@ -3613,6 +3663,7 @@ function useSource(
     found: Source,
     wanted: string | undefined,
     signal: AbortSignal,
+    original?: string,
   ) {
     const { converted, fileId, selfSufficient } = found
     // Without its converted version the browser plays the first track, whose
@@ -3622,7 +3673,7 @@ function useSource(
       if (signal.aborted) return undefined
     }
     return new Promise<PreviewFailure | undefined>((finish) => {
-      const check = previewCheck(found, undefined, finish, () => {})
+      const check = previewCheck(found, original, finish, () => {})
       const over = AbortSignal.any([
         signal,
         AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
@@ -3643,6 +3694,7 @@ function useSource(
     { first, began: since }: Beside,
     found: Source,
     failed?: MediaTrigger,
+    original?: string,
   ) {
     beside.current = undefined
     if (failed) {
@@ -3660,18 +3712,22 @@ function useSource(
     setReplacement(undefined)
     setRecovering('')
     const { preferredAudio, motorless, missed } = first
-    show({
-      ...found,
-      ...(!(preferredAudio && speaks(found.audio, preferredAudio)) && {
-        preferredAudio,
-        motorless,
-        missed,
-      }),
-      ...(failed
-        ? { replaced: true }
-        : // `first` is still there to try.
-          { remaining: (found.remaining ?? 0) + 1 }),
-    })
+    show(
+      {
+        ...found,
+        ...(!(preferredAudio && speaks(found.audio, preferredAudio)) && {
+          preferredAudio,
+          motorless,
+          missed,
+        }),
+        ...(failed
+          ? { replaced: true }
+          : // `first` is still there to try.
+            { remaining: (found.remaining ?? 0) + 1 }),
+      },
+      false,
+      original,
+    )
     first.converted?.leave()
     // The wait for the late files of `first` ended with it.
     void restOfList(found, version, {
@@ -4345,6 +4401,7 @@ function useSource(
       preparing.current.clear()
       if (!triesAgain) setAside.current.clear()
       stalled.current = 0
+      rescueCount.current = 0
       setRecovering('')
       preferredUnplayable.current = 0
       preferredRefreshed.current = false
@@ -4379,12 +4436,18 @@ function useSource(
     if (avoid) holdVoice()
     /** The one language whose files may play: the one she asks for now, or the
      * voice she had picked before she picked the quality (#4669). */
+    const original =
+      mediaFailed && trigger === 'stalled'
+        ? (source?.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
+        : undefined
     const only = () =>
-      requestedAudio ?? (automatic ? exact.current?.voice : undefined)
+      original ??
+      requestedAudio ??
+      (automatic ? exact.current?.voice : undefined)
     /** The language an automatic play looks for first (#2578), until she
      * asks for another (#2703). */
     const preferredLanguage = () =>
-      automatic && !avoided.current ? languageNow() : undefined
+      original ?? (automatic && !avoided.current ? languageNow() : undefined)
     /** What a pick found and passed by, when nothing else came (#4866). */
     const passedBy: { ending?: PickEnding } = {}
     /** Files this play tried and will not go back to. */
@@ -5181,6 +5244,16 @@ function useSource(
     }
     async function find() {
       const searched = await search()
+      if (original) {
+        if (
+          guessedAudio(searched) ||
+          !speaks(searched.audio ?? detailOf(searched)?.audio, original)
+        ) {
+          searched.converted?.leave()
+          throw new NoSource()
+        }
+        return searched
+      }
       const preference = preferredLanguage()
       return preference && !exact.current?.anyAudio
         ? preferredAgain(searched, preference, capOf(maxResolution))
@@ -5761,6 +5834,8 @@ function useSource(
     /** What this play knows of its files (#4672). */
     copies,
     stalledVideo,
+    rescueVideo,
+    cancelRescue,
     receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
@@ -7271,14 +7346,18 @@ export function usePlayer(
     stalledVideo(video)
   })
   const speed = useEffectEvent(receiving)
+  const probe = useEffectEvent(controls.rescueVideo)
+  const cancel = useEffectEvent(controls.cancelRescue)
   useEffect(() => {
     if (video)
       return watchStalls(
         video,
         () => speed(),
         () => recover(video),
+        () => probe(fileId),
+        () => cancel(),
       )
-  }, [video])
+  }, [video, fileId])
   const holds = useEffectEvent(hold)
   const title = titleOf(props)
   /** The title a file already played of: the next one changes its source. */

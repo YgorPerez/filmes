@@ -1652,7 +1652,7 @@ open class ViewingActivity : Activity() {
 
     /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
     private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
-        raceCandidates(data, failed, leftOut() + blockedFiles, ceiling, heldVoice ?: requestedAudio, first, unread = readFor != null)
+        raceCandidates(data, failed, leftOut() + blockedFiles, ceiling, stalledVoice ?: heldVoice ?: requestedAudio, first, unread = readFor != null)
             .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
             .filter { !onlyHers || language.accepts(it) || readFor != null && isUnread(it) }
 
@@ -3267,6 +3267,7 @@ open class ViewingActivity : Activity() {
     private var playingSource: Source? = null
 
     private var recovering = false
+    private val stalledVoice get() = if (recovering && lastMedia.first == "media_stalled") originals().firstOrNull() else null
 
     private fun cancelOpening() {
         opening?.cancel()
@@ -3339,6 +3340,21 @@ open class ViewingActivity : Activity() {
         // One that still opens is waited for paused too, or nothing would end it (#3916).
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
+        // A ready dub must neither shorten the wait nor win the handoff.
+        if (waiting && controls.prepared != null && race?.ready == true) {
+            originals().firstOrNull()?.let { original ->
+                val going = race ?: return@let
+                for ((detail, prepared) in going.beside()) {
+                    val data = prepared?.first ?: continue
+                    val replacement = runCatching { parseSource(data) }
+                        .onFailure { android.util.Log.w("Finder", "invalid replacement: ${it.kind()}") }.getOrNull()
+                    if (replacement?.promises(original) != true) {
+                        val file = detail.optString("fileId")
+                        going.drop { it.optString("fileId") == file }
+                    }
+                }
+            }
+        }
         val others = race?.ready == true || cameFrom != null
         media?.arrivals?.let {
             it.look(now)
@@ -3351,20 +3367,22 @@ open class ViewingActivity : Activity() {
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
-            stops.look(now, player.currentPosition, waiting)
+            if (!player.playWhenReady) stops.resetWindow()
+            else stops.look(now, player.currentPosition, waiting)
             stages.stopped(stops.ms - before)
             // It does not carry even this one: nothing heavier is tried.
             if (stops.ms > 0) pictureStays = true
             if (!spared && moveBack(source, now, stuck)) return
         }
-        val stutters = !stuck && !spared && race?.ready == true && stopMoves < Stops.MOVES && stops.lately() >= Stops.TOO_MUCH_MS
+        val repeated = waiting && !spared && stopMoves < Stops.MOVES && stops.trouble()
+        val stutters = !stuck && repeated && race?.ready == true && stops.lately() >= Stops.TOO_MUCH_MS
         if (stutters) {
             stopMoves++
             whole.failed()
         }
         val stopped = stuck || stutters
         if (!stopped) {
-            if (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS) race?.takeIf { it.playing }?.let {
+            if (repeated || (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS)) race?.takeIf { it.playing }?.let {
                 stopImproving()
                 raceRequest = resolution
                 it.hurry()
@@ -3466,6 +3484,9 @@ open class ViewingActivity : Activity() {
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
     private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
+        stalledVoice?.let { original ->
+            going.drop { !speaksLanguage(it.optJSONArray("audio"), original) }
+        }
         leftByItself(hadPicture)
         outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
@@ -4659,7 +4680,7 @@ open class ViewingActivity : Activity() {
         language.write(body, asking = !manual && !anyAudio && !body.has("preferredFile"))
         // Not limited to it, the files in a language she picked in an earlier title still go first.
         if (anyAudio && exact?.marked == null) language.picked?.let { body.put("audio", it) }
-        heldVoice?.takeUnless { manual }?.let {
+        (stalledVoice ?: heldVoice)?.takeUnless { manual }?.let {
             body.put("requestedAudio", it)
             body.remove("acceptedAudio")
         }
@@ -6134,6 +6155,7 @@ open class ViewingActivity : Activity() {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     stallWatch.jumped(now)
+                    stops.resetWindow()
                     stutterWatch?.jumped(now, new.positionMs)
                     playback.arrivals.jumped(now)
                     // A torrent's engine counts the thumbnail's bytes as well: they would pass for the film's.
