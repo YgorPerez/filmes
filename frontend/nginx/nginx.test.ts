@@ -362,12 +362,20 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
   })
 
   test('excess catalog reads get a retry delay before proxying', () => {
-    expect(named(top, 'limit_conn_zone')[0]?.args).toEqual([
-      '$finder_catalog',
-      'zone=finder_catalog:1m',
+    const background = (key: string) =>
+      mapped('$finder_background', '$finder_catalog', key)
+    expect(background('catalog')).toBe('catalog')
+    expect(background('click')).toBe('')
+    expect(background('')).toBe('')
+    expect(named(top, 'limit_conn_zone').map((d) => d.args)).toEqual([
+      ['$finder_background', 'zone=finder_background:1m'],
+      ['$finder_catalog', 'zone=finder_catalog:1m'],
     ])
     const root = at('/nome/a')?.children
-    expect(named(root, 'limit_conn')[0]?.args).toEqual(['finder_catalog', '2'])
+    expect(named(root, 'limit_conn').map((d) => d.args)).toEqual([
+      ['finder_background', '1'],
+      ['finder_catalog', '3'],
+    ])
     expect(named(top, 'limit_req_zone')[0]?.args).toEqual([
       '$finder_catalog',
       'zone=finder_rate:1m',
@@ -375,8 +383,8 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     ])
     expect(named(root, 'limit_req')[0]?.args).toEqual([
       'zone=finder_rate',
-      'burst=3',
-      'nodelay',
+      'burst=4',
+      'delay=3',
     ])
     expect(named(root, 'limit_req_status')[0]?.args).toEqual(['429'])
     expect(named(root, 'limit_conn_status')[0]?.args).toEqual(['429'])
