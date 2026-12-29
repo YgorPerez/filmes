@@ -233,6 +233,29 @@ class DownloadTest {
         assertEquals(player.currentPosition.toInt(), bar.progress)
     }
 
+    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class])
+    @Test fun downloadResumesAfterPlaybackFailure() {
+        DownloadStore(app).save(film, "clip".byteInputStream(), 4) {}
+        val intent = android.content.Intent(app, OfflinePhone::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102","position":5000}""")
+        fun open() = screens.open(OfflinePhone::class.java, intent).get()
+        fun OfflinePhone.player() = window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        var activity = open()
+        for (position in listOf(23_000L, 0L, androidx.media3.common.C.TIME_UNSET, 61_000L)) {
+            PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+            PlayerEvents.at = position
+            try {
+                PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("unplayable", null,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+                screens.close(activity)
+            } finally {
+                PlayerEvents.at = null
+            }
+            activity = open()
+            assertEquals(23_000L, activity.player().currentPosition)
+        }
+    }
+
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
     @Test fun aTelevisionReopensAnEpisodeWithoutResolvingItOnline() {
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)

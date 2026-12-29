@@ -726,6 +726,7 @@ open class ViewingActivity : Activity() {
     private var localEnded = false
 
     private fun saveDownload(done: Boolean) {
+        if (!done && (!localReady || localEnded)) return
         val item = download ?: return
         val player = titleView?.player ?: return
         val duration = player.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.toInt() ?: 0
@@ -737,7 +738,7 @@ open class ViewingActivity : Activity() {
             completion = at
             store.record(item, 0, true, at = at)
             store.keepPlace(item, 0)
-        } else if (localReady && !localEnded && ms != lastPosition) {
+        } else if (ms != lastPosition) {
             completion = null
             lastPosition = ms
             store.record(item, ms)
@@ -799,6 +800,11 @@ open class ViewingActivity : Activity() {
         var dark = false
         val picture = PictureWatch()
         fun broken(error: PlaybackException) {
+            // Media3 may already have reset its position by the time it reports the failure.
+            val position = player.currentPosition
+            if (position in 1L..Int.MAX_VALUE.toLong() && (player.duration <= 0 || position <= player.duration)) {
+                savePosition()
+            }
             localReady = false
             tellDownload(error)
             starts.failed(StartFailure.MEDIA)
