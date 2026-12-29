@@ -39,7 +39,9 @@ import {
   approveOwnProfile,
   failureReportSettings,
   ownToWatch,
+  validFilmId,
 } from './households'
+import { valueOrCode } from './engine-log'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
 import { invalid, reply, unavailable } from './app-reply'
@@ -213,11 +215,13 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
-  if (validTitleId(body.hide, /^tt[0-9]{7,10}$/)) {
+  if (validFilmId(body.hide)) {
     const result = await engine.run(
       dismissPlayback(null, owner.person, body.hide),
     )
-    return result.exitCode === 0 ? reply({ ok: true }) : invalid()
+    return valueOrCode('dismissPlayback', result)
+      ? reply({ ok: true })
+      : invalid()
   }
   if (validTitleId(body.remove, /^tt[0-9]+$/))
     return removeEpisode(engine, owner, body.remove)

@@ -4,6 +4,7 @@ import { useHydrated } from '@tanstack/react-router'
 import { ASK_TITLE } from '@filmes/finder/words'
 import { heroAction } from '@filmes/finder/title-facts'
 import {
+  CONTINUE_ALL,
   cardActions,
   cardLabel,
   withoutAiringTime,
@@ -155,7 +156,7 @@ function FinderRow({
             className="inline-flex min-h-11 items-center whitespace-nowrap text-control-s text-fg-2 underline"
             href={toWatchHref({ situacao: 'comecados' })}
           >
-            Ver todas
+            {CONTINUE_ALL}
           </a>
         )}
       </div>

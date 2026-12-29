@@ -1180,6 +1180,24 @@ interface Unfinished {
   stopped?: { day: string; at: number }
 }
 
+/** Offline checkpoints can arrive out of viewing order. Only this Casa's
+ * pauses in the visible catalogue can take precedence over the next episode. */
+function pausedEpisode(point: Position, list: readonly EpisodeJson[]) {
+  if (!point.places?.length) return
+  const byId = new Map(list.map((episode) => [episode.episode, episode]))
+  let latest: EpisodePlace | undefined
+  for (const place of point.places) {
+    if (
+      place.household !== point.household ||
+      !place.position ||
+      !byId.has(place.episode)
+    )
+      continue
+    if (!latest || (place.at ?? 0) > (latest.at ?? 0)) latest = place
+  }
+  return latest && byId.get(latest.episode)
+}
+
 /** A pause belongs to that episode, even before its premiere. Replaying an
  * earlier episode to the end must not undo later marks. */
 function continueEpisode(
@@ -1192,17 +1210,18 @@ function continueEpisode(
   const list = unambiguousEpisodes(catalog)
   const at = list.findIndex((e) => e.episode === point.episode)
   if (at < 0) return
+  if (!point.completed) return list[at]
+  const paused = pausedEpisode(point, list)
+  if (paused) return paused
   const through = last
     ? Math.max(
         at,
         list.findIndex((e) => e.episode === last),
       )
     : at
-  return list.find((e, i) =>
-    point.completed
-      ? followsEpisode(e, i, through, skipFiller) && playable(e)
-      : i === at,
-  )
+  const follows = (e: EpisodeJson, i: number) =>
+    followsEpisode(e, i, through, skipFiller)
+  return list.find((e, i) => follows(e, i) && playable(e)) ?? list.find(follows)
 }
 
 /** Only an unstarted next episode can announce its air date. */
@@ -1291,7 +1310,7 @@ const unfinished = Effect.fnUntraced(function* (
           (e) => !advance || playable(e),
         )
         if (!episode?.code) return []
-        const unavailable = !advance && !playable(episode)
+        const unavailable = !playable(episode)
         const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
         return [
@@ -1369,9 +1388,7 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   const { shown } = yield* otherReleases
   const titles = yield* startedEverywhere(viewer, available)
   const all = yield* homeProgress(viewer, titles, [viewer.slug])
-  const ordered = all.filter(
-    ({ id }) => !viewer.hiddenProgress?.includes(shown(id)),
-  )
+  const ordered = all.filter(({ id }) => !viewer.hiddenProgress?.has(shown(id)))
   const illustrated = yield* artwork(ordered.map((t) => t.id))
   return (yield* withTiles(ordered)).map(illustrated)
 })
@@ -1398,7 +1415,7 @@ const finderProgress = Effect.fnUntraced(function* (
     ordered.map((t) => ({
       ...t,
       household: t.household ?? household,
-      ...(viewer.hiddenProgress?.includes(shown(t.id)) && { dismissed: true }),
+      ...(viewer.hiddenProgress?.has(shown(t.id)) && { dismissed: true }),
     })),
   )
 })
@@ -1432,8 +1449,8 @@ export const startedTitles = Effect.fnUntraced(function* (
   return { viewer, attendees, started }
 })
 
-export const toWatch = (request?: ToWatchRequest) =>
-  watchPage(startedTitles, request)
+export const toWatch = (request?: ToWatchRequest, available?: Availability) =>
+  watchPage((profile) => startedTitles(profile, available), request)
 
 export const sharedProgress = Effect.fnUntraced(function* (
   access: BrowserAccess,
@@ -1467,9 +1484,9 @@ export const dismissPlayback = Effect.fnUntraced(function* (
       if (viewer.slug !== person) return yield* denied()
       yield* targetLabel(db, film)
       const work = db.releases().shown(film)
-      const hidden = viewer.hiddenProgress ?? []
-      if (!hidden.includes(work))
-        yield* savePerson({ ...viewer, hiddenProgress: [...hidden, work] })
+      const hiddenProgress = new Map(viewer.hiddenProgress)
+      hiddenProgress.set(work, yield* Clock.currentTimeMillis)
+      yield* savePerson({ ...viewer, hiddenProgress })
       return { film }
     }),
   )
@@ -2814,12 +2831,13 @@ function resumeAfterSync(
   event: PlaybackEvent,
   at: number | undefined,
 ) {
+  const work = db.releases().shown(event.film)
+  const hiddenAt = viewer.hiddenProgress?.get(work)
+  if (hiddenAt === undefined || at === undefined || at <= hiddenAt) return next
   const fresh = event.manual
     ? event.completed
-    : at !== undefined &&
-      next !== viewer &&
-      positionOf(next, event.film)?.at === at
-  return fresh ? restoreProgress(next, db.releases().shown(event.film)) : next
+    : next !== viewer && positionOf(next, event.film)?.at === at
+  return fresh ? restoreProgress(next, work) : next
 }
 
 function acceptedRating(event: PlaybackEvent, stale: boolean) {

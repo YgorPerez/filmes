@@ -18,6 +18,7 @@ import {
   toWatch,
   type ToWatchRequest,
   tvPosition,
+  tvShelves,
   unfinishedFilms,
   watchlistAdd,
   watchlistRemove,
@@ -393,6 +394,58 @@ test('started pages follow viewing, keeping the unfinished episode even when new
     next: null,
     total: 11,
   })
+})
+
+test('Home and Para ver advance completed playback with the same sources', async () => {
+  const b = await toWatchCasa(useFixture())
+  await b.f.ok(
+    tvPosition(b.token, ['bruno'], VILA, 0, [0], {
+      episode: 'tt9050711',
+      season: 1,
+      number: 1,
+      completed: true,
+    }),
+  )
+  for (const season of [2, 0]) {
+    const available = (_household: string, _id: string, s: number) =>
+      s === season
+    const episode = { code: season ? 'T2E1' : 'T1E2' }
+    const card = { id: VILA, episode, ...(!season && { unavailable: true }) }
+    const page = await asBruno(
+      b.f,
+      toWatch({ situation: 'started' }, available),
+    )
+    expect(page.titles).toMatchObject([{ id: VILA, started: { episode } }])
+    expect(await asBruno(b.f, unfinishedFilms(available))).toMatchObject([card])
+    expect(
+      (await b.f.ok(tvShelves(b.token, 'bruno', available))).unfinished,
+    ).toMatchObject([card])
+  }
+})
+
+test('a paused later episode wins over a playable gap after a replay', async () => {
+  const b = await toWatchCasa(useFixture())
+  const later = { episode: 'tt9050713', season: 2, number: 1 }
+  await b.f.ok(
+    tvPosition(b.token, ['bruno'], VILA, 420_000, [0], later, 'bruno', HOUR),
+  )
+  await b.f.ok(
+    tvPosition(b.token, ['bruno'], VILA, 0, [1], {
+      episode: 'tt9050711',
+      season: 1,
+      number: 1,
+      completed: true,
+    }),
+  )
+  const available = (_household: string, _id: string, s: number) => s === 1
+  const started = { episode: later, position: 420_000, lengthMs: HOUR }
+  const page = await asBruno(b.f, toWatch({ situation: 'started' }, available))
+  expect(page.titles).toMatchObject([{ id: VILA, started }])
+  const card = { id: VILA, ...started, unavailable: true }
+  expect(await asBruno(b.f, unfinishedFilms(available))).toMatchObject([card])
+  expect(
+    (await b.f.ok(tvShelves(b.token, 'bruno', available))).unfinished,
+  ).toMatchObject([card])
 })
 
 test('manual tracking keeps the indicated episode even when only a later one plays', async () => {

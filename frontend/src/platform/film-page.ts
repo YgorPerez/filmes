@@ -8,6 +8,7 @@ import {
   householdView,
   includesTitle,
   addonHousehold,
+  episodeAvailability,
   episodeHouseholds,
   hasFilmSource,
   playingHouseholds,
@@ -1385,7 +1386,7 @@ const appShelf = () => showShelfFromEngine(appEngine())
 /** A missing source changes the destination, never the viewing order. */
 export async function appUnfinishedFilms(owner: string) {
   const engine = appEngine()
-  const result = await engine.run(unfinishedFilms(), {
+  const result = await engine.run(unfinishedFilms(episodeAvailability()), {
     owner,
   })
   if (result.exitCode !== 0) return []
