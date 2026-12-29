@@ -162,7 +162,8 @@ test(
   async ({ page }) => {
     await loginAsBruno(page)
     await page.goto(FILM.path)
-    await reactHydrated(tabOf(page, 'elenco'))
+    const cast = tabOf(page, 'elenco')
+    await reactHydrated(cast)
     /** The words with the line of the open tab under them. */
     const marked = () =>
       page
@@ -176,18 +177,16 @@ test(
             )
             .map((tab) => tab.textContent),
         )
-    const box = await placeOf(tabOf(page, 'elenco'))
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-    await page.mouse.move(x, y)
+    await cast.hover()
     await page.mouse.down()
     await expect.poll(marked).toEqual(['Elenco'])
     await expect(page.locator('#sobre')).toBeVisible()
-    await page.mouse.move(x, y - 150)
+    await page.mouse.move(0, 0)
     await page.mouse.up()
     await expect.poll(marked).toEqual(['Sobre'])
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.up()
+    await expect(page.locator('#elenco')).toBeHidden()
+    // On mobile, Assistir na TV can appear above the tabs between gestures.
+    await cast.click()
     await expect(page.locator('#elenco')).toBeVisible()
     expect(await marked()).toEqual(['Elenco'])
   },
