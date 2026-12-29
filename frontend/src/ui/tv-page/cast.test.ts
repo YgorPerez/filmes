@@ -4057,6 +4057,39 @@ test('Voz respects the profile and original language on Chromium 68', async () =
   })
 })
 
+test('Cast skips uncertain audio and incompatible containers, then keeps the seek on a manual direct pick (#5496)', async () => {
+  const rows = [
+    { ...files[0], next: 1, audio: ['de'] },
+    { ...files[0], next: 2, audio: ['en'] },
+    { ...files[0], next: 3, audio: ['en'] },
+    { ...files[1], next: 4, audio: ['en'] },
+  ]
+  const { on, last, of, video } = chromecast({
+    resolver: ({ from }) => {
+      const next = Number(from) + 1
+      return {
+        url:
+          next === 2
+            ? 'second.mkv?signature=hidden'
+            : 'direct-' + next + '.mp4',
+        next,
+        sourceDetails: rows,
+        audio: next === 1 ? ['en', 'de'] : ['en'],
+        ...(next >= 3 && { download: 'convertible' }),
+      }
+    },
+  })
+  on.hears(title)
+  await settle()
+  expect(video).toMatchObject({ url: 'direct-3.mp4', position: title.position })
+  on.hears({ ...last('state'), type: 'seek', position: 147_000 })
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 4 })
+  await settle()
+  expect(video).toMatchObject({ url: 'direct-4.mp4', position: 147_000 })
+  expect(of('conversao')).toEqual([])
+})
+
 test('a compatible MP4 with multiple voices needs conversion for the requested track', async () => {
   const { on, last, of } = chromecast(
     {

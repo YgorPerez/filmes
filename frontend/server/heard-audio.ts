@@ -7,7 +7,11 @@ import { isDirect, type DirectHttp } from './direct-http'
 import { heardIn, linkAudio, speaksAny, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
 import { playbackFile, tracksFile } from './playback-file'
-import { withTrackCodecs, type StatedRelease } from './self-sufficient'
+import {
+  castTracksPlay,
+  withTrackCodecs,
+  type StatedRelease,
+} from './self-sufficient'
 import type { SourceKind } from './source-kind'
 
 type Listed = {
@@ -62,7 +66,7 @@ export function knownAudio<F extends Listed>(files: readonly F[]) {
 }
 
 type Asked = AskedAudio & {
-  capabilities?: { skipUnplayable?: true }
+  capabilities?: { skipUnplayable?: true; cast?: boolean }
   /** The title's original languages, when they are known. */
   original?: readonly string[]
   /** "Só estes": no guess is enough to start a file (#3937). */
@@ -108,10 +112,15 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
   // Once she stopped waiting for a language, any other will do.
   const waitsForAudio = (stream: S) =>
     asked.avoidAudio === undefined && reads(stream)
-  const checkCodecs = asked.capabilities?.skipUnplayable
+  const checkCodecs =
+    asked.capabilities?.skipUnplayable || asked.capabilities?.cast
   return streams.map((listing) => {
     const tracks = known.get(listing)
-    const stream = checkCodecs ? withTrackCodecs(listing, tracks) : listing
+    const read = checkCodecs ? withTrackCodecs(listing, tracks) : listing
+    const stream =
+      asked.capabilities?.cast && tracks && !castTracksPlay(tracks)
+        ? { ...read, castIncompatible: true as const }
+        : read
     const heard = heardOf(stream, tracks)
     const unstated = silent && !stream.audio.length
     if (!heard && !unstated) return stream

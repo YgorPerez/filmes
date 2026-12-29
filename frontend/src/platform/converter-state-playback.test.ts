@@ -5,7 +5,8 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { forgetConverterFiles } from '../../server/converter-files'
 import { forgetConverterState } from '../../server/converter-state'
-import { closeFileTracks } from '../../server/file-tracks'
+import { tracksFile } from '../../server/playback-file'
+import { closeFileTracks, recordTracks } from '../../server/file-tracks'
 import { forgetKeptLists } from '../../server/kept-list'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
@@ -16,7 +17,7 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { realDebrid } from '../../test/real-debrid'
+import { hashOf, realDebrid } from '../../test/real-debrid'
 import { tvPairing, tvRequest } from './households'
 
 // The server knows whether Real-Debrid's converter works, for every Casa, and
@@ -66,7 +67,7 @@ const UHD = 'uhd'
 const PLAIN = 'plain'
 
 /** Bruno's Casa, whose account has two older films to ask the converter for. */
-async function casa(fixture: Fixture) {
+async function casa(fixture: Fixture, mp4 = false) {
   const { engine, deviceToken } = await pairedDevice(fixture)
   await saveDebrid(engine, 'real-debrid', 'fake-own-key')
   const rd = realDebrid([
@@ -78,7 +79,14 @@ async function casa(fixture: Fixture) {
         videoCodec: 'V_MPEGH/ISO/HEVC',
       },
     ],
-    ['b', { name: 'Filme 🇩🇪 x264 AAC', quality: '1080p' }],
+    [
+      'b',
+      {
+        name: 'Filme 🇩🇪 x264 AAC',
+        quality: '1080p',
+        ...(mp4 && { filename: 'b1.mp4', mp4: true as const }),
+      },
+    ],
   ])
   rd.films = ['Antigo.1.mkv', 'Antigo.2.mkv']
   vi.stubEnv('APP_ORIGIN', tvOrigin)
@@ -108,6 +116,7 @@ async function casa(fixture: Fixture) {
         url?: string
         download?: string
         debridRef?: string
+        remux?: boolean
         converterDown?: boolean
         asks?: { message: string }
         sourceDetails?: { resolution: number; next: number; fileId: string }[]
@@ -221,6 +230,66 @@ test('a play waits 2 s at most for a silent converter, plays at once share the c
   expect(rd.pieces).toEqual(['OLDFILM0'])
 })
 
+const cast = {
+  capabilities: {
+    ...page.capabilities,
+    cast: true,
+    skipUnplayable: true,
+    nativeContainers: ['mp4'],
+  },
+}
+
+test('Cast keeps a conversion when the first track contradicts the advertised AAC stereo (#5496)', async () => {
+  const { play } = await casa(useFixture(), true)
+  recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
+    source: 'provider',
+    video: { codec: 'h264', width: 1920, height: 1080 },
+    audio: [
+      {
+        codec: 'aac',
+        channels: 6,
+        language: 'de',
+        role: 'main',
+        default: true,
+      },
+      {
+        codec: 'aac',
+        channels: 2,
+        language: 'de',
+        role: 'main',
+        default: false,
+      },
+    ],
+  })
+  expect(await play({ ...cast, exactQuality: 1080 })).toMatchObject({
+    url: expect.stringContaining('/b'),
+    remux: true,
+    download: expect.any(String),
+  })
+})
+
+test('Cast opens a direct MP4 without waiting for the converter check (#5496)', async () => {
+  const { rd, play } = await casa(useFixture(), true)
+  const { promise, release } = rd.gate()
+  rd.converter = async () => {
+    await promise
+    return new Response('....moof')
+  }
+  const wait = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    if (ms !== 2 * SECOND) return wait(then, ms)
+    void promise.then(then)
+    return 0
+  })
+  const opening = play(cast)
+  await rd.when(() => rd.pieces.length > 0)
+  const found = await opening
+  release()
+  expect(found.url).toContain('/b1.mp4')
+  expect(found.remux).toBeUndefined()
+  expect(found.converterDown).toBeUndefined()
+})
+
 test('one file that fails, files it refuses, a refused server or a lost network are no outage', async () => {
   const { rd, starts } = await casa(useFixture())
   const cases: [string, (download: string) => Response][] = [
@@ -280,7 +349,7 @@ test('what a page says never sets the state: the server checks, and not at every
 })
 
 test('the page of a TV and the Cast receiver go by the same state, and the app, the Motor and the Extensão ask for no check', async () => {
-  const { rd, starts, deviceToken } = await casa(useFixture())
+  const { rd, starts, deviceToken } = await casa(useFixture(), true)
   rd.converter = down
   const others = [
     { motor: true, remux: true, torrents: true },
@@ -313,8 +382,9 @@ async function failedFile(
   fixture: Fixture,
   answer?: Parameters<typeof failsOne>[0],
   asks: object = {},
+  mp4 = false,
 ) {
-  const at = await casa(fixture)
+  const at = await casa(fixture, mp4)
   const { rd, play, says } = at
   const { download } = await play(asks)
   rd.converter = failsOne(answer)
@@ -470,7 +540,12 @@ test('a file that failed is obeyed when picked by hand, and plays when nothing e
 })
 
 test('it goes last on the page of a TV and the Cast receiver too, and not where the device opens it', async () => {
-  const { starts, deviceToken } = await failedFile(useFixture())
+  const { starts, deviceToken } = await failedFile(
+    useFixture(),
+    undefined,
+    {},
+    true,
+  )
   const tv = { ...page.capabilities, skipUnplayable: true }
   expect(await starts({ capabilities: tv })).toBe(PLAIN)
   expect(

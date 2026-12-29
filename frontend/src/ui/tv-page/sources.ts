@@ -66,7 +66,7 @@ export type Found = {
   detail: Partial<SourceDetail>
   /** The language it is heard in, when only one is possible. */
   audio?: string
-  /** With "Só estes": it has several, and the TV opens it in the first,
+  /** It has several, and the TV opens it in the first,
    * whichever that is. */
   unsure?: boolean
   /** Its release name, which tells the subtitles made for it. */
@@ -168,22 +168,17 @@ type Refused = Preparing & {
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
-function heard(
-  found: Resolved,
-  detail: Partial<SourceDetail>,
-  wanted: string,
-  only: boolean,
-) {
+function heard(found: Resolved, detail: Partial<SourceDetail>, wanted: string) {
   if (found.selfSufficient)
     return {
       audio: wanted === 'original' ? found.originalAudio?.[0] : wanted,
     }
   const codes = new Set((found.audio ?? []).concat(detail.audio ?? []))
   return detail.ambiguousAudio || codes.size > 1
-    ? { unsure: only }
+    ? { unsure: true }
     : { audio: [...codes][0] }
 }
-function fileOf(said: Resolved, wanted: string, only: boolean): Found {
+function fileOf(said: Resolved, wanted: string): Found {
   const { url, next, nextEpisode, stillToAir, sourceDetails = [] } = said
   const detail: Partial<SourceDetail> =
     sourceDetails.find((each) => each.next === next) ?? {}
@@ -201,7 +196,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
     },
     detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
-    ...heard(said, detail, wanted, only),
+    ...heard(said, detail, wanted),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
@@ -439,7 +434,7 @@ export function fileSources(
     held &&
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
-      fileIn: (answer) => fileOf(answer.body as Resolved, audio, only),
+      fileIn: (answer) => fileOf(answer.body as Resolved, audio),
       end,
     })
   return {
@@ -481,7 +476,7 @@ export function fileSources(
       if (looked) picking = { by: cancel, fileId }
       const said = picked(trouble, answer, next, fileId)
       if (typeof said !== 'object') return said
-      return fileOf(said, audio, only)
+      return fileOf(said, audio)
     },
     async next(cancel, speculative) {
       if (list) return list.next(cancel)
@@ -495,7 +490,7 @@ export function fileSources(
           return { ...refusalOf(answer), tried }
         }
         const said = answer.body as Resolved
-        const file = fileOf(said, audio, only)
+        const file = fileOf(said, audio)
         const { fileId } = file.detail
         // The slow ones did not open: another row of theirs has its turn.
         leftOut = leftOut.concat(givenBy(said))

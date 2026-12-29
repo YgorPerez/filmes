@@ -23,6 +23,8 @@ export type Listed = {
   /** Of a second track, when it has one. */
   second?: string
   filename?: string
+  /** The download is an MP4, with no Matroska header to learn from. */
+  mp4?: true
   name?: string
   /** 1080p without it. */
   quality?: string
@@ -216,7 +218,11 @@ export function realDebrid(listed: [string, Listed][]) {
     const name = link.split('/').at(-1)!
     const id = `DOWNLOAD${rd.repeats ? name : ++made}`
     downloads.add(id)
-    return Response.json({ id, download: `https://cdn.example/${name}.mkv` })
+    const extension = files[name[0]!]?.mp4 ? 'mp4' : 'mkv'
+    return Response.json({
+      id,
+      download: `https://cdn.example/${name}.${extension}`,
+    })
   }
   const remove = (from: { delete: (id: string) => boolean }, id: string) =>
     from.delete(id) ? new Response(null, { status: 204 }) : rejected(404, 7)
@@ -289,10 +295,10 @@ export function realDebrid(listed: [string, Listed][]) {
     opened++
     changed()
     const instead = await hooks.get('read')?.()
-    if (instead) {
+    if (instead || files[letter]?.mp4) {
       opened--
       changed()
-      return instead
+      return instead ?? new Response('....ftyp')
     }
     return header(files[letter] ?? {}, () => {
       opened--
