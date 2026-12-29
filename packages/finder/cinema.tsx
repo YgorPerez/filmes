@@ -32,7 +32,12 @@ import {
 import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
-import { openCard, RAIL_WIDTH, shelfCardWidth } from './viewport'
+import {
+  openCard,
+  RAIL_WIDTH,
+  resumeCardWidth,
+  shelfCardWidth,
+} from './viewport'
 import {
   cardsKept,
   cardsNear,
@@ -91,7 +96,7 @@ import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
 import { timeLeft } from './title-facts'
-import { fetchAhead, WideCard, WideWords } from './wide-card'
+import { CardNames, fetchAhead, WideCard, WideWords } from './wide-card'
 import { SLIDE_CURVE, SLIDE_MS } from './shelf-slide'
 import { useStill } from './use-still'
 import { CardTrailer } from './card-trailer'
@@ -621,25 +626,7 @@ export function TitleCard({
       </Artwork>
       {caption && (
         <View className="gap-0.5">
-          <View className={'flex-row items-baseline ' + (dots ? 'pr-6' : '')}>
-            <Text
-              numberOfLines={1}
-              className={cn(
-                'text-title-s text-fg',
-                film.secondTitle ? 'shrink' : 'flex-1',
-              )}
-            >
-              {film.title}
-            </Text>
-            {!!film.secondTitle && (
-              <Text
-                numberOfLines={1}
-                className="max-w-[48%] shrink text-caption text-fg-2"
-              >
-                {' · ' + film.secondTitle}
-              </Text>
-            )}
-          </View>
+          <CardNames film={film} dots={dots} />
           <CardFacts film={film} release={release} />
           {!!release && (
             <Text numberOfLines={1} className="text-caption text-fg-2">
@@ -834,9 +821,7 @@ function ShelfCard({
               </Artwork>
             </View>
             <View className="min-h-11 pr-6">
-              <Text numberOfLines={1} className="text-title-s text-fg">
-                {film.title}
-              </Text>
+              <CardNames film={film} />
               {film.episode && (
                 <Text numberOfLines={1} className="text-body-m text-fg-2">
                   {cardInfo(film).episodeLabel}
@@ -1156,10 +1141,7 @@ function ShelfTrack({
   const focusIndex = focusFilm && metAim !== aim ? films.indexOf(focusFilm) : -1
   const poster = shelfCardWidth(width, tv)
   const compact = row.key === 'continuar'
-  const art = tv
-    ? openCard(poster, fontScale).width
-    : Math.min(width * 0.74, 320)
-  const card = (compact ? art : poster) + CARD_EDGE
+  const card = (compact ? resumeCardWidth(width, tv) : poster) + CARD_EDGE
   // The TV's cards have a gap between them, and the phone's row its margins.
   const step = card + (tv ? 6 : 0)
   const margin = tv ? 0 : 10

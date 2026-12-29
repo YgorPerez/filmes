@@ -176,6 +176,8 @@ export function shelfCardWidth(width: number, television: boolean) {
 /** body-m's line, at the system's own font size. */
 const WORDS_LINE = theme.text.bodyM.lineHeight
 
+const wideCardWidth = (height: number) => Math.round((height * 16) / 9)
+
 /** The card the TV's remote is on (#3955), 16:9 and as tall as the posters
  * beside it, and the room of its words: the facts, on two lines in a large
  * font, and three of synopsis. Every row keeps that room, so none moves as a
@@ -184,11 +186,18 @@ export function openCard(poster: number, fontScale: number) {
   const height = poster * 1.5
   const factLines = fontScale < 1.3 ? 1 : 2
   return {
-    width: Math.round((height * 16) / 9),
+    width: wideCardWidth(height),
     height,
     factLines,
     words: 6 + Math.ceil((factLines + 3) * WORDS_LINE * fontScale),
   }
+}
+
+/** The resume row leaves the next card in sight on a phone. */
+export function resumeCardWidth(width: number, television: boolean) {
+  return television
+    ? wideCardWidth(shelfCardWidth(width, true) * 1.5)
+    : Math.min(width * 0.74, 320)
 }
 
 /** Início's hero (#2943). On a phone, a 2:3 poster inside the margin, never
