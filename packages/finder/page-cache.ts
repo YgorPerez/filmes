@@ -2,10 +2,13 @@
 // view model (ADR 0017) as the server sent it, under the read that asked for
 // it. A kept page shows at once, and the network refreshes it behind.
 
+import type { Wait } from './page-read.ts'
+
 type Body = Record<string, unknown> | undefined
 type Request = (
   action: string,
   body?: Record<string, unknown>,
+  wait?: Wait,
 ) => Promise<unknown>
 
 /** A page as it was kept, with when it came from the server. */
@@ -289,7 +292,13 @@ export function savedPages(
       toWatchRevision++
       await Promise.all(toWatchKeys(person).map(forget))
     },
-    async request(this: void, action: string, body?: Body, fresh = false) {
+    async request(
+      this: void,
+      action: string,
+      body?: Body,
+      fresh = false,
+      wait?: Wait,
+    ) {
       // What she does with what is hers (#2155) changes what its pages show.
       if (isPersonal(action) && body?.op === 'agir') {
         if (offline && body.path !== 'editar')
@@ -351,7 +360,7 @@ export function savedPages(
         Array.isArray(body.attendees)
       if (fresh || groupCredits) {
         const revision = revisionOf(key)
-        const page = await request(action, body)
+        const page = await request(action, body, wait)
         const shelves = key.startsWith('prateleiras:')
         if (shelves) shelvesRevision++
         await keep(key, page, shelves ? shelvesRevision : revision)
@@ -371,7 +380,7 @@ export function savedPages(
       const age = saved ? now().getTime() - Date.parse(saved.savedAt) : NaN
       if (!saved || !(age >= 0 && age < 7 * 86400000)) {
         if (saved) await forget(key)
-        const page = await request(action, body)
+        const page = await request(action, body, wait)
         await keep(key, page, revision)
         return page
       }
@@ -453,14 +462,16 @@ export function authorizedPages(
   let reading: Promise<unknown> | undefined
   let account: string | undefined
   const cache = savedPages(
-    async (action, body) => {
+    async (action, body, wait) => {
       const version = generation
       const payload = action === 'conta' && body ? { ...body } : body
       if (action === 'conta' && payload) delete payload.account
-      const result = await request(action, payload).catch((error: unknown) => {
-        if (version !== generation) throw new Error('Profile changed')
-        throw error
-      })
+      const result = await request(action, payload, wait).catch(
+        (error: unknown) => {
+          if (version !== generation) throw new Error('Profile changed')
+          throw error
+        },
+      )
       if (version !== generation) throw new Error('Profile changed')
       return result
     },
@@ -582,7 +593,13 @@ export function authorizedPages(
       unlocked.delete(person)
       await cache.forgetPerson(person)
     },
-    async request(this: void, action: string, body?: Body, fresh = false) {
+    async request(
+      this: void,
+      action: string,
+      body?: Body,
+      fresh = false,
+      wait?: Wait,
+    ) {
       if (action === 'conta') return personal(body)
       if (
         action === 'assistida' &&
@@ -684,10 +701,10 @@ export function authorizedPages(
         !people.length ||
         !people.every((p) => typeof p === 'string' && unlocked.has(p))
       )
-        return request(action, body)
+        return request(action, body, wait)
       const version = generation
       try {
-        const result = await cache.request(action, body, fresh)
+        const result = await cache.request(action, body, fresh, wait)
         if (version !== generation) throw new Error('Profile changed')
         return result
       } catch (error) {

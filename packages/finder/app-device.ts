@@ -5,7 +5,7 @@ import { Linking } from 'react-native'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
 import { timedReads } from './app-openings'
-import { limited } from './app-reads'
+import { joined, limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
@@ -16,6 +16,7 @@ import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
+import type { Wait } from './page-read'
 import { openedProfile, personalClient, type PersonalClient } from './personal'
 import { AT_TMDB } from './release-list'
 import { type SitePath } from './site-pages'
@@ -143,7 +144,7 @@ const sessionsKept = keptSessions(
   devicePageStore((action, body) => device.call(action, body)),
 )
 /** What she has seen stays on the device across launches (#2152). */
-export const pages = authorizedPages(network, sessionsKept.store)
+export const pages = authorizedPages(joined(network), sessionsKept.store)
 /** Whether this launch opens in her shell (`launch-shell.ts`). */
 export const lastLaunch = launchMemory(sessionsKept.store)
 /** The answers of an invite's voting she has not sent (#5006). */
@@ -152,12 +153,16 @@ export const drafts = inviteDrafts({
   write: (memory) => network('catalogo-local', { key: DRAFTS_KEY, memory }),
   failed: (error) => reportFailure({ operation: 'action', error }),
 })
-export const request = limited(drafts.leaving(pages.request))
+export const request = limited(
+  drafts.leaving((action, body?: Record<string, unknown>, wait?: Wait) =>
+    pages.request(action, body, false, wait),
+  ),
+)
 export const client = finderClient(request)
 
 export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(
-  limited((action, body) => pages.request(action, body, true)),
+  limited((action, body, wait) => pages.request(action, body, true, wait)),
 )
 const editQueues = new Map()
 export const account = personalClient(request, device.origin, editQueues)

@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
+import { limited } from './app-reads.ts'
 import type { Screen, ShelfScreen } from './app-screens.ts'
 import {
   finderClient,
@@ -63,6 +64,7 @@ async function tv() {
   }
   const asked: string[] = []
   const waits: (() => void)[] = []
+  const failing: ((error: Error) => void)[] = []
   let slow = false
   const files = new Map<string, SavedPage>()
   /** Who has a PIN, and who gave it since the profiles were last read. */
@@ -112,7 +114,11 @@ async function tv() {
                 position: server.at,
               })),
             }
-      if (slow) await new Promise<void>((done) => waits.push(done))
+      if (slow)
+        await new Promise<void>((done, fail) => {
+          waits.push(done)
+          failing.push(fail)
+        })
       return page
     },
     {
@@ -127,10 +133,15 @@ async function tv() {
     () => new Date(now),
   )
   await pages.request('perfis')
-  const kept = finderClient((action, body) => pages.request(action, body))
+  // Inside the limit of a page's read, as in the app.
+  const kept = finderClient(
+    limited((action, body, wait) => pages.request(action, body, false, wait)),
+  )
   const newer = newerShelves({
     kept,
-    live: finderClient((action, body) => pages.request(action, body, true)),
+    live: finderClient(
+      limited((action, body, wait) => pages.request(action, body, true, wait)),
+    ),
     locked: pages.locked,
   })
   const events: PageEvent[] = []
@@ -166,6 +177,13 @@ async function tv() {
     },
     later: () => void (now += FRESH_MS),
     hold: () => void (slow = true),
+    /** The device gives up on all that was asked. */
+    silence: async () => {
+      waits.length = 0
+      for (const fail of failing.splice(0))
+        fail(Object.assign(new Error('No answer'), { code: 'timeout' }))
+      await settle()
+    },
     /** The last asked is answered first. */
     release: async () => {
       slow = false
@@ -531,4 +549,99 @@ void test('an answer from before the save does not bring the old time back', asy
     await newer.played(screen, undefined, go)
     assert.deepEqual(time(), [['a', 900]], String(down))
   }
+})
+
+/** What was told, by its step and why, and the clock of the limits. */
+function waiting(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const told: unknown[] = []
+  t.after(
+    receiveFailures({
+      leaves: async () => true,
+      send: ({ steps }) =>
+        void told.push([steps?.[0]?.step, steps?.[0]?.reason]),
+    }),
+  )
+  return {
+    told,
+    pass: async (ms: number) => {
+      t.mock.timers.tick(ms)
+      await settle()
+    },
+  }
+}
+
+void test('a renewal the server answers at 20 s is taken, asked once and with nothing told (falha 16)', async (t) => {
+  const { told, pass } = waiting(t)
+  const { server, asked, newer, pick, hold, release } = await tv()
+  const home = await pick(ana)
+  asked.length = 0
+  server.film = 'new'
+  hold()
+  const renewed = newer.renew(home, true)
+  await settle()
+  await pass(20_000)
+  // Coming to Início meanwhile does not ask again.
+  await newer.renew(home)
+  assert.deepEqual(asked, ['prateleiras'])
+  await release()
+  await renewed
+  assert.deepEqual(asked, ['prateleiras'])
+  assert.deepEqual(told, [])
+  assert.deepEqual(shows(newer.enter(title(home), home)), [
+    undefined,
+    'new',
+    'a',
+  ])
+})
+
+void test('a renewal nobody answers is told once, and not asked again by itself (falha 16)', async (t) => {
+  const { told, pass } = waiting(t)
+  const { asked, later, newer, pick, hold, silence } = await tv()
+  const home = await pick(ana)
+  later()
+  asked.length = 0
+  hold()
+  const renewed = newer.renew(home, true)
+  await settle()
+  await pass(60_000)
+  await silence()
+  assert.equal(await renewed, undefined)
+  assert.deepEqual(asked, ['prateleiras'])
+  assert.deepEqual(told, [['renew_shelves', 'timeout']])
+})
+
+void test('a change during a renewal is asked once that one is over, and only the last of them (falha 16)', async () => {
+  const { server, asked, newer, pick, hold, release } = await tv()
+  const home = await pick(ana)
+  asked.length = 0
+  hold()
+  const first = newer.renew(home, true)
+  await settle()
+  const second = newer.renew(home, true)
+  server.going = ['b']
+  const third = newer.renew(home, true)
+  await settle()
+  assert.deepEqual(asked, ['prateleiras'])
+  await release()
+  assert.equal(await first, undefined)
+  assert.equal(await second, undefined)
+  assert.deepEqual(
+    (await third)?.unfinished?.map(({ id }) => id),
+    ['b'],
+  )
+  assert.deepEqual(asked, ['prateleiras', 'prateleiras'])
+})
+
+void test('an answer the app gave up, as Você read the profiles, is no failure (falha 16)', async (t) => {
+  const { told } = waiting(t)
+  const { newer, pick, you, hold, release } = await tv()
+  const home = await pick(ana)
+  hold()
+  const renewed = newer.renew(home, true)
+  await settle()
+  await you()
+  await release()
+  await renewed
+  assert.deepEqual(told, [])
 })
