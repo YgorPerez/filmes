@@ -475,8 +475,26 @@ function until<T>(work: Promise<T>, signal: AbortSignal) {
   })
 }
 
-/** The most streams taken from one answer. */
-export const MOST_STREAMS = 100
+/** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
+const MAX_ROWS = 512
+export const MOST_STREAMS = 256
+
+/** Count decoded bytes, including chunked and compressed answers, before JSON. */
+async function readListing(
+  reply: Response,
+  signal: AbortSignal,
+): Promise<unknown> {
+  if (!reply.body) throw new AddonFailure('addon_unavailable')
+  let remaining = 2 * 1024 * 1024
+  const limit = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      remaining -= chunk.byteLength
+      if (remaining < 0) throw new AddonFailure('addon_unavailable')
+      controller.enqueue(chunk)
+    },
+  })
+  return new Response(reply.body.pipeThrough(limit, { signal })).json()
+}
 
 export type AddonOptions = {
   /** How long resolution waits for the answer, in milliseconds: 8 s unless
@@ -505,10 +523,10 @@ export function stremioAddon(
     const reply = await fetch(url, { redirect: 'error', headers, signal })
     if (reply.status === 429) throw new AddonFailure('addon_throttled')
     if (!reply.ok) throw new AddonFailure('addon_unavailable')
-    const data: unknown = await reply.json()
+    const data = await readListing(reply, signal)
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    const streams: unknown[] = data.streams.slice(0, MOST_STREAMS)
+    const streams: unknown[] = data.streams.slice(0, MAX_ROWS)
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
       throw new AddonFailure('addon_unavailable')
