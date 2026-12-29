@@ -252,7 +252,7 @@ internal class HeardAudioSink(
 ) : ForwardingAudioSink(sink) {
     private var format: Format? = null
     private var decoder: SpeechDecoder? = null
-    /** How often the decoder fell behind the film, or [DEAF] once it cannot hear this sound. */
+    /** How often the decoder fell behind the film since the last jump, or [DEAF] once it cannot hear this sound. */
     private var behind = 0
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
@@ -284,6 +284,7 @@ internal class HeardAudioSink(
     override fun flush() {
         restart()
         decoder?.flush()
+        if (behind < DEAF) behind = 0
         super.flush()
     }
 

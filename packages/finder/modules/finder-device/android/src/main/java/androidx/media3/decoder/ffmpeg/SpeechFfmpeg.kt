@@ -7,8 +7,8 @@ import java.nio.ByteBuffer
 
 /**
  * FFmpeg over the sound that goes to the TV undecoded (#5438), only to hear the speech in it. It works in a thread of its
- * own. A buffer takes memory once it is first needed: what waits is a copy of what the audio output took ahead, under
- * 1 MB for the largest one (TrueHD's), and the four of samples take 64 KB each.
+ * own. A buffer takes memory once it is first needed: what waits is a copy of what the audio output took ahead, at
+ * most 1.7 s of the film (1.5 MB of a heavy TrueHD), and the four of samples take 64 KB each.
  */
 internal class SpeechFfmpeg(format: Format) : SpeechDecoder {
     private val decoder = FfmpegAudioDecoder(format, WAITING, 4, 0, false)
@@ -36,8 +36,8 @@ internal class SpeechFfmpeg(format: Format) : SpeechDecoder {
     override fun release() = decoder.release()
 
     private companion object {
-        /** Three seconds of TrueHD, which comes in the smallest pieces. */
-        const val WAITING = 256
+        /** Of TrueHD, which comes in the smallest pieces, 1.7 s. */
+        const val WAITING = 128
         const val ROUND = 4096
     }
 }
