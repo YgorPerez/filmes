@@ -22,7 +22,8 @@ import type {
 import { Avatar } from './ds/avatar'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { FinderHome, ResumeAction } from './ds/finder-home'
+import { FinderHome } from './ds/finder-home'
+import { ResumeAction } from './ds/resume-action'
 import { Alert, EmptyState } from './ds/notice'
 import { ProfileMenu } from './ds/profile-menu'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -129,18 +130,15 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
   )
 }
 
-/** The signed-in Casa: its settings, then the picker or what was picked. */
-function Casa({
-  data,
-  search,
-  ask,
-  settings,
-}: {
+type CasaProps = {
   data: View
   search: SharedHouseholdSearch
   ask: SharedHouseholdAsk
   settings: string
-}) {
+}
+
+/** The signed-in Casa: its settings, then the picker or what was picked. */
+function Casa({ data, search, ask, settings }: CasaProps) {
   const router = useRouter()
   const { pessoa, explorar, filme, continuar } = search
   const { selected } = data

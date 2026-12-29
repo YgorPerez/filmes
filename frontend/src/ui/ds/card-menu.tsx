@@ -94,12 +94,7 @@ export function OptionsSheet({
   )
 }
 
-export function CardMenu({
-  label,
-  children,
-  onOpenChange,
-  ...menu
-}: CardMenuProps) {
+function useCardMenu(onOpenChange: CardMenuProps['onOpenChange']) {
   const [open, setOpen] = useState(false)
   const dots = useRef<HTMLButtonElement>(null)
   const turn = (next: boolean) => {
@@ -117,6 +112,16 @@ export function CardMenu({
     turn(true)
   }
   const close = () => turn(false)
+  return { open, dots, show, context, close }
+}
+
+export function CardMenu({
+  label,
+  children,
+  onOpenChange,
+  ...menu
+}: CardMenuProps) {
+  const { open, dots, show, context, close } = useCardMenu(onOpenChange)
   const { film } = menu
   return (
     <div className="relative min-w-0">

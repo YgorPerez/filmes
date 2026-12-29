@@ -20,11 +20,56 @@ export function useLongPress(
   open: () => void,
   context?: (target: EventTarget) => void,
 ) {
+  return { ...useTouchPress(open, context), ...useKeyboardPress(context) }
+}
+
+function plainEnter(event: KeyboardEvent) {
+  return (
+    event.key === 'Enter' &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey
+  )
+}
+
+function useKeyboardPress(context?: (target: EventTarget) => void) {
   const ok = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const cancelOk = () => {
     clearTimeout(ok.current)
     ok.current = undefined
   }
+  useEffect(() => () => clearTimeout(ok.current), [])
+  return {
+    onKeyDown(event: KeyboardEvent) {
+      if (!context) return
+      const target = event.target
+      if (
+        event.key === 'ContextMenu' ||
+        (event.shiftKey && event.key === 'F10')
+      ) {
+        event.preventDefault()
+        if (!event.repeat) context(target)
+      } else if (plainEnter(event)) {
+        // Browser remotes send Enter. Wait for release before following the link.
+        event.preventDefault()
+        if (!event.repeat && ok.current === undefined)
+          ok.current = setTimeout(() => {
+            cancelOk()
+            context(target)
+          }, HOLD_MS)
+      }
+    },
+    onBlur: cancelOk,
+    onKeyUp(event: KeyboardEvent) {
+      if (event.key !== 'Enter' || ok.current === undefined) return
+      cancelOk()
+      if (event.target instanceof Element) event.target.closest('a')?.click()
+    },
+  }
+}
+
+function useTouchHold(open: () => void) {
   const press = useRef<{
     x: number
     y: number
@@ -43,27 +88,30 @@ export function useLongPress(
     navigator.vibrate?.(10)
     open()
   }
-  useEffect(
-    () => () => {
-      clearTimeout(press.current?.timer)
-      clearTimeout(ok.current)
-    },
-    [],
-  )
+  useEffect(() => () => clearTimeout(press.current?.timer), [])
+  function onPointerDown(event: PointerEvent) {
+    drop()
+    if (event.pointerType !== 'touch' || !event.isPrimary) return
+    press.current = {
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(answer, HOLD_MS),
+      opened: false,
+    }
+  }
+  return { press, drop, answer, onPointerDown }
+}
+
+function useTouchPress(
+  open: () => void,
+  context?: (target: EventTarget) => void,
+) {
+  const { press, drop, answer, onPointerDown } = useTouchHold(open)
   const quiet = (event: SyntheticEvent) => {
     if (press.current) event.preventDefault()
   }
   return {
-    onPointerDown(event: PointerEvent) {
-      drop()
-      if (event.pointerType !== 'touch' || !event.isPrimary) return
-      press.current = {
-        x: event.clientX,
-        y: event.clientY,
-        timer: setTimeout(answer, HOLD_MS),
-        opened: false,
-      }
-    },
+    onPointerDown,
     onPointerMove(event: PointerEvent) {
       const held = press.current
       if (!held || held.opened) return
@@ -80,37 +128,6 @@ export function useLongPress(
         event.preventDefault()
         context(event.target)
       }
-    },
-    onKeyDown(event: KeyboardEvent) {
-      if (!context) return
-      const target = event.target
-      if (
-        event.key === 'ContextMenu' ||
-        (event.shiftKey && event.key === 'F10')
-      ) {
-        event.preventDefault()
-        if (!event.repeat) context(target)
-      } else if (
-        event.key === 'Enter' &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
-        // Browser remotes send Enter. Wait for release before following the link.
-        event.preventDefault()
-        if (!event.repeat && ok.current === undefined)
-          ok.current = setTimeout(() => {
-            cancelOk()
-            context(target)
-          }, HOLD_MS)
-      }
-    },
-    onBlur: cancelOk,
-    onKeyUp(event: KeyboardEvent) {
-      if (event.key !== 'Enter' || ok.current === undefined) return
-      cancelOk()
-      if (event.target instanceof Element) event.target.closest('a')?.click()
     },
     onDragStart: quiet,
     onTouchEnd(event: SyntheticEvent) {
