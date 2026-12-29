@@ -95,6 +95,7 @@ internal class FileTrial(
                 // hand that file to the player and replace the saved position with zero.
                 if (!player.isCurrentMediaItemSeekable || player.duration <= 0)
                     return end(Result.failure(CannotResume()))
+                if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 val first = !waiting
                 opened = true
                 if (first && toWhole) tookMs = SystemClock.elapsedRealtime() - sentAt
@@ -102,6 +103,7 @@ internal class FileTrial(
                 join(first)
             }
             override fun onTracksChanged(tracks: Tracks) {
+                if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 noPicture(tracks)?.let { return end(Result.failure(it)) }
                 val place = film()
                 if (tracks.groups.isNotEmpty() && aims == 0 && place?.moving == true && player.isCurrentMediaItemSeekable) {

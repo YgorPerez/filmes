@@ -3330,8 +3330,9 @@ open class ViewingActivity : Activity() {
     /** A file as slow as the film whose place none could take: it is not looked at again in this play. */
     private var slowKept: KeptFile? = null
 
-    /** What the film's file was as another was looked for: [from], with a picture of [height], heard in [voice]; another has to have [wanted]. */
-    private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val first: FilmFirst) {
+    /** What the film's file was as another was looked for: [from], with a picture of [height], heard in [voice]; another has to have [wanted] and be as long as the film, of [length]. */
+    private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val length: Long?,
+                             val first: FilmFirst) {
         /** The files of the quality that began to open in its place, whether they did or not. */
         val began = mutableSetOf<String>()
         /** The torrents on their way wait for the film's own reading. */
@@ -3339,6 +3340,14 @@ open class ViewingActivity : Activity() {
         /** The quality below that is looked at, as none of its own kept up (#5000). */
         var below: Int? = null
     }
+
+    /** The file that opens in the place of a slow one that broke, and how long that one was: it was not looked at beside it. */
+    private var afterSlow: Pair<String, Long?>? = null
+
+    /** Whether [source], which lasts [ms], is not the film of [length] in play until now. */
+    private fun isOther(source: Source, ms: Long, length: Long?) =
+        lastsOther(ms, length, controls.prepared?.media3?.currentPosition ?: media?.positionMs ?: 0) ||
+            length == null && notAsLongAs(filmDuration(source), ms)
 
     /** The quality a slow file took this play down to: nothing goes above it by itself, unless nothing else plays (#5000). */
     private var lowered: Int? = null
@@ -3406,7 +3415,7 @@ open class ViewingActivity : Activity() {
             (player.isLoading || media?.ahead?.more == true) && stopMoves < Stops.MOVES && file.isNotBlank() &&
             toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
-        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts)) leaveSlow(source)
+        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts)) leaveSlow(source, player.duration.takeIf { it > 0 })
     }
 
     private fun listedFiles() = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).mapNotNull { it.fileId }
@@ -3443,14 +3452,15 @@ open class ViewingActivity : Activity() {
         else nextDown(besides(slow), playingResolution(slow.from.data, slow.from.next), slow.wanted)
 
     /** [source] does not keep up: another file gets ready while the film goes on. */
-    private fun leaveSlow(source: Source) {
+    private fun leaveSlow(source: Source, length: Long?) {
         stopImproving()
         pictureStays = true
         val playing = PickedFile(playingResolution(source.data, source.next))
         val now = Picking(PlayerPick(PickKind.QUALITY, playing, playing), choice(), null, onPhone = false,
             slow = heard(source).let { voice ->
                 // With nobody knowing what she hears, it is what she asked for.
-                SlowSearch(source, pictureHeight ?: playing.quality, voice, voice?.takeIf(::namesLanguage) ?: language.preferred, FilmFirst(slowWatch.rate))
+                SlowSearch(source, pictureHeight ?: playing.quality, voice, voice?.takeIf(::namesLanguage) ?: language.preferred,
+                    length, FilmFirst(slowWatch.rate))
             })
         picking = now
         timeSlow(now)
@@ -3499,7 +3509,10 @@ open class ViewingActivity : Activity() {
             val source = found?.let { (opened, video) -> runCatching { parseSource(opened).copy(video = video) }.getOrNull() }
             when {
                 source == null -> goDown(now)
-                controls.prepared == null -> load(titleId, source, null)
+                controls.prepared == null -> {
+                    afterSlow = source.data.optString("fileId") to slow.length
+                    load(titleId, source, null)
+                }
                 else -> trySlow(now, slow, source, raced = false)
             }
         }
@@ -3515,7 +3528,7 @@ open class ViewingActivity : Activity() {
         val place = {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         }
-        val timed = SlowTrial(slow.first) { media?.speed ?: 1f }
+        val timed = SlowTrial(slow.first, { isOther(source, it, slow.length) }) { media?.speed ?: 1f }
         val began = SystemClock.elapsedRealtime()
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
@@ -3544,11 +3557,12 @@ open class ViewingActivity : Activity() {
             }
             leave(shown)
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
-            else if (error !is FileTrial.Stuck && error !is FileBeside.TooFar && readsDirectly(error))
+            else if (error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
                 source.plain()?.let { return trySlow(now, slow, it, raced) }
             val reason = when {
                 missing -> "media_wrong_language"
                 error is SlowTrial.TooSlow -> "slow"
+                error is SlowTrial.WrongLength -> "wrong_length"
                 error is PlaybackException -> mediaCode(error)
                 else -> "media_stalled"
             }
@@ -3683,9 +3697,10 @@ open class ViewingActivity : Activity() {
      * chose stays, and so does the last one left, but not one that has none of hers with "Só estes" on (#3937).
      */
     private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
-        val another = notAsLongAs(filmDuration(source), length)
+        val slow = afterSlow?.takeIf { it.first == source.data.optString("fileId") }
+        val another = notAsLongAs(filmDuration(source), length) || slow != null && isOther(source, length, slow.second)
         val wanted = requestedAudio
-        val hers = source.manual || source.local || chosenSource || replay != null || isPicked(source)
+        val hers = source.manual || source.local || replay != null || slow == null && (chosenSource || isPicked(source))
         if (hers || controls.prepared != null) return false
         val refused = onlyHers && tracks.lackAudio(language.order)
         val lacks = wanted != null && source.speaks(wanted) && tracks.lackAudio(listOf(wanted))
@@ -3882,6 +3897,7 @@ open class ViewingActivity : Activity() {
         stopMoves = 0
         startedAt = 0
         slowKept = null
+        afterSlow = null
         checkpoint?.let { previous ->
             worker.execute {
                 if (revoked) return@execute

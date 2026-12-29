@@ -4,6 +4,7 @@
 // what a change does are the player's.
 
 import { heldTo, holdReading, readingRests } from './media-reading.ts'
+import { otherLength } from './set-aside-files.ts'
 import { PICK_FILE_LIMIT_MS } from './player-pick.ts'
 import {
   CandidatePace,
@@ -13,6 +14,7 @@ import {
   FilmFirst,
   type FilmLook,
   KeptFile,
+  lastsOther,
   LIMIT_MS,
   SlowFileWatch,
 } from './slow-file.ts'
@@ -68,6 +70,8 @@ export class SlowFiles {
 export class TooSlow extends Error {}
 /** The file took too long to show a picture. */
 export class TooLate extends Error {}
+/** The file is not as long as the film. */
+export class WrongLength extends Error {}
 
 /** A file that gets ready: `opened` once it has a picture. */
 type Trial<F, S> = {
@@ -82,6 +86,9 @@ type Trial<F, S> = {
 }
 
 export type SlowChangeOf<F, S> = {
+  /** The film's length by the catalogue ("1h46"), for when its file does not
+   * say its own. */
+  length?: string | null
   /** The next file to try, of the same quality or of the one `below`. */
   next: (below: boolean) => F | undefined
   /** Opens `file` beside the film: `placed` hears its element once it is at
@@ -140,6 +147,8 @@ export class SlowChange<F, S> {
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
     if (!trial) return this.tryNext()
+    if (trial.element && this.isOther(trial.element, film))
+      return this.passOver(trial, new WrongLength())
     if (trial.element && this.keepsUp(now, trial, trial.element, film)) {
       this.done = true
       return this.of.won(trial.opened!, trial.began)
@@ -147,6 +156,15 @@ export class SlowChange<F, S> {
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
     else if (!trial.opened && now - trial.began >= PICK_FILE_LIMIT_MS)
       this.passOver(trial, new TooLate())
+  }
+
+  /** Whether the file, which said its length as it opened, is not the film. */
+  private isOther({ duration }: HTMLVideoElement, { at, left }: FilmLook) {
+    const film = left === undefined ? undefined : at + left
+    return (
+      lastsOther(duration * 1000, film, at) ||
+      (film === undefined && otherLength(this.of.length, duration))
+    )
   }
 
   /** Whether the file has its picture, and enough from where the film is. */

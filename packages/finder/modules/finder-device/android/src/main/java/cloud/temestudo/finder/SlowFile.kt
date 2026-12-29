@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.Player
+import kotlin.math.abs
 import org.json.JSONObject
 
 // A file that arrives slower than it plays gives way to another before the film stops (#4999, spec #4998). The numbers
@@ -25,6 +26,16 @@ internal const val FILM_LITTLE_MS = 5_000L
 internal const val FILM_FIRST_WINDOW_MS = 3_000L
 /** Of the pace it had alone: with less, the other file takes the network from it. */
 internal const val FILM_FIRST_SHARE = .75
+/** How far a file's length may be from the one of the film in play: the film at the pace of European TV is 4% shorter, and
+ * one with no credits a little more. */
+internal const val FILM_LENGTH_SHARE = .1
+
+/** Whether a file of [lasts] ms is not the [film] in play, now [at] a place this file may not have: it would end early, or
+ * begin over. A length nobody knows says nothing. */
+internal fun lastsOther(lasts: Long, film: Long?, at: Long): Boolean {
+    if (lasts <= 0) return false
+    return lasts <= at || film != null && abs(lasts - film) > film * FILM_LENGTH_SHARE
+}
 
 private fun speaks(file: JSONObject, voice: String?) = voice != null && speaksLanguage(file.optJSONArray("audio"), voice)
 
@@ -149,10 +160,14 @@ internal class FilmFirst(private val before: Double) {
     }
 }
 
-/** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. */
-internal class SlowTrial(private val first: FilmFirst, private val speed: () -> Float) {
+/** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. One
+ * that lasts as [isOther] says is not the film. */
+internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val speed: () -> Float) {
     /** It would not keep up either. */
     class TooSlow : FileTrial.Stuck()
+
+    /** It is not as long as the film: no other way to open it would help. */
+    class WrongLength : Exception()
 
     private val pace = CandidatePace()
     val waits get() = first.waits

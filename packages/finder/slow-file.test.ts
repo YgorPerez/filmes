@@ -12,7 +12,9 @@ import {
   FIRST_SHARE,
   FIRST_WINDOW_MS,
   KeptFile,
+  LENGTH_SHARE,
   LIMIT_MS,
+  lastsOther,
   nextDown,
   ofQuality,
   READY_MS,
@@ -48,6 +50,14 @@ const golden = JSON.parse(
   files: number
   limitMs: number
   first: { littleMs: number; windowMs: number; share: number }
+  lengthShare: number
+  lengths: {
+    name: string
+    filmMs: number | null
+    atMs: number
+    lastsMs: number | null
+    other: boolean
+  }[]
   slow: (Timeline & { slowAtMs: number | null })[]
   candidates: (Timeline & { verdict: string | null; atMs?: number })[]
   filmFirst: (Timeline & {
@@ -198,6 +208,16 @@ void test('a file that stayed is looked at again once the list has another', () 
     )
 })
 
+void test('a file that is not as long as the film in play is not the film', () => {
+  assert.ok(golden.lengths.length)
+  for (const { name, filmMs, atMs, lastsMs, other } of golden.lengths)
+    assert.equal(
+      lastsOther(lastsMs ?? undefined, filmMs ?? undefined, atMs),
+      other,
+      name,
+    )
+})
+
 void test('the numbers are the app’s', () => {
   assert.deepEqual(
     [WINDOW_MS, READY_MS, ENOUGH_MS, CHANGES, FILES, LIMIT_MS],
@@ -214,4 +234,5 @@ void test('the numbers are the app’s', () => {
     { littleMs: FILM_LITTLE_MS, windowMs: FIRST_WINDOW_MS, share: FIRST_SHARE },
     golden.first,
   )
+  assert.equal(LENGTH_SHARE, golden.lengthShare)
 })

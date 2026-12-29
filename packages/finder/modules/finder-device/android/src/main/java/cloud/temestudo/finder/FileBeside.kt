@@ -206,6 +206,7 @@ internal class FileBeside(
             override fun onTracksChanged(tracks: Tracks) {
                 if (over || tracks.groups.isEmpty()) return
                 this@FileBeside.tracks = tracks
+                if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 // Whether the file has a picture this device shows at all is the other trial's to say.
                 if (SecondPicture.tooLarge(tracks) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
                 playback.selectBeside(player, tracks, audioHint)
@@ -246,6 +247,7 @@ internal class FileBeside(
         if (over || waiting || player.playbackState != Player.STATE_READY) return
         // As in the other trial: a file with no index would start over from its beginning.
         if (!player.isCurrentMediaItemSeekable || player.duration <= 0) return end(Result.failure(FileTrial.CannotResume()))
+        if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
         if (!pictured && player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return
         // The place it was sent to is past the end.
         if (player.currentPosition < aim - NEAR_MS) return end(Result.failure(NoRoom()))
