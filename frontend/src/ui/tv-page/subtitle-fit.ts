@@ -31,6 +31,10 @@ const inOwnTime = (track: ExternalSubtitle): ExternalSubtitle => ({
 const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
   match !== 'hash' && provider !== 'embedded' && !synced
 
+/** What the server said; no answer is one to ask for again. */
+const saidIn = (answer: Answer): Said =>
+  isRead(answer) ? answer.body : { why: 'unread' }
+
 export class SubtitleFits {
   /** The ones she put back in their own time, by its address. */
   private readonly _undone = new Set<string>()
@@ -43,21 +47,24 @@ export class SubtitleFits {
     /** Whether it is still the one on. */
     on: () => boolean,
   ): Promise<ExternalSubtitle | undefined> {
-    const subtitle = /\/([a-f0-9]{32})\.vtt$/.exec(track.url)?.[1]
-    if (!subtitle || !fileLines || !needsFit(track)) return
-    if (this._undone.has(ownTime(track))) return
+    const subtitle = this._toFit(track)
+    if (!subtitle || !fileLines) return
     for (const pause of [...AGAIN_MS, undefined]) {
-      const answer = await ask({ subtitle, fileLines })
+      const said = saidIn(await ask({ subtitle, fileLines }))
       if (!on()) return
-      const said: Said = isRead(answer) ? answer.body : {}
       if (said.url)
         return { ...track, url: said.url, raw: ownTime(track), synced: true }
       // The server has the reason in its log, and no other answer changes.
-      if (isRead(answer) && said.why !== 'unread') return
+      if (said.why !== 'unread') return
       if (pause === undefined) return
       await wait(pause)
       if (!on()) return
     }
+  }
+  /** The id to ask the fit by; none for one that needs no fit. */
+  private _toFit(track: ExternalSubtitle) {
+    if (!needsFit(track) || this._undone.has(ownTime(track))) return
+    return /\/([a-f0-9]{32})\.vtt$/.exec(track.url)?.[1]
   }
   /** Whether its lines were moved, also by a guess nobody checked yet. */
   undoes = (track?: ExternalSubtitle) =>

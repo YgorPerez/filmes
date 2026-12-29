@@ -286,6 +286,14 @@ export class Stage implements Taker {
         return void session.select(action.do, action.value)
       case 'audio':
         return session.hear(action.value)
+      case 'choose':
+        return session.choose(action.value)
+      default:
+        return this._subtitle(session, action)
+    }
+  }
+  private _subtitle(session: Viewing, action: Action) {
+    switch (action.do) {
       case 'subtitleScale':
       case 'subtitleDelay':
         return session.adjustSubtitle(action.do, action.value)
@@ -295,8 +303,6 @@ export class Stage implements Taker {
         return session.undoSubtitle()
       case 'subtitles':
         return session.subtitles(action.value)
-      case 'choose':
-        return session.choose(action.value)
     }
   }
 
