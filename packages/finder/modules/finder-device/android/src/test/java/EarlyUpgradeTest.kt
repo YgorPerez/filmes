@@ -182,6 +182,27 @@ class EarlyUpgradeTest {
         assertEquals(1, viewing.asked.size)
     }
 
+    private fun changes() = org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").map { it.msg }
+        .filter { it.startsWith("step file_change") }.map { it.split(", ")[1] }
+
+    @Test fun theLogSaysThatTheFileWasLeftForABetterPicture() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(7)
+        viewing.gotReady(fourK)
+        assertEquals(listOf("better_picture"), changes())
+        // It gives no picture, and the first one plays again: that one was not in play to be left.
+        fails()
+        plays()
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(listOf("better_picture"), changes())
+    }
+
+    @Test fun theLogSaysWhatBrokeAFileInPlay() {
+        playing(fullHd)
+        fails()
+        assertEquals(listOf("media_io_unspecified"), changes())
+    }
+
     @Test fun itMovesOnlyOnce() {
         val viewing = playing(hd, File(2, 1080), File(3, 2160))
         viewing.watch(1)

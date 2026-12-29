@@ -270,6 +270,13 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     const stood = (performance.now() - since) / 1000 - (last - start)
     expect(stood).toBeGreaterThan(3)
     expect(last).toBeLessThan(11)
+    // The resume seek advances currentTime before the converter shows a frame.
+    await video.evaluate(
+      (v: HTMLVideoElement) =>
+        new Promise<void>((resolve) => {
+          v.requestVideoFrameCallback(() => resolve())
+        }),
+    )
     await expectMoving(video)
     expect(seen.converter).toBeGreaterThan(0)
     expect(await time()).toBeGreaterThan(last)

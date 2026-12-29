@@ -2312,6 +2312,7 @@ open class ViewingActivity : Activity() {
         if (at != null) media?.run { restore(at.toInt(), playWhenReady) }
         now.taking = true
         changingPicture = true
+        fileStart.because(if (now.slow != null) "slow" else "picked")
         load(id, source, prepared)
     }
 
@@ -2321,6 +2322,7 @@ open class ViewingActivity : Activity() {
         if (!ofTheDevice && (source.direct == null || !readsDirectly(broke))) rememberFailure(source.data)
         leftByItself(played = true)
         fellBack = true
+        fileStart.because(lastMedia.first)
         stopSource()
         source.torrent?.let(::closeTorrent)
         showTransport()
@@ -3306,6 +3308,7 @@ open class ViewingActivity : Activity() {
         improving = null
         pictureStays = true
         cameFrom = from
+        fileStart.because("better_picture")
         takeOver(source, from)
         return true
     }
@@ -3324,7 +3327,8 @@ open class ViewingActivity : Activity() {
     }
 
     /** The better source did not start: [from] plays again where it was, with nothing said. */
-    private fun giveBack(source: Source, from: Source) {
+    private fun giveBack(source: Source, from: Source, why: String) {
+        fileStart.because(why)
         cameFrom = null
         chosenSource = false
         stopSource()
@@ -3357,7 +3361,7 @@ open class ViewingActivity : Activity() {
             val from = move.from.data.optString("fileId")
             race?.swap { it.getString("fileId") == from }
             leftByItself(played = true)
-            giveBack(source, move.from)
+            giveBack(source, move.from, "network_slow")
             return true
         }
         return false
@@ -3394,6 +3398,7 @@ open class ViewingActivity : Activity() {
             undoVoice()
             picking?.let { settleQuality(it, PickStage.CANCELLED) }
             dropPick()
+            fileStart.because("closed")
             stopSource()
             loading.done()
             chooseSource()
@@ -3482,7 +3487,7 @@ open class ViewingActivity : Activity() {
             fileStart.stalled("media_stalled")
             outcomes.failed("media_stalled" to null)
             rememberFailure(source.data, "media_stalled")
-            return giveBack(source, from)
+            return giveBack(source, from, "media_stalled")
         }
         val at = player.currentPosition
         val hadPicture = controls.prepared != null
@@ -3532,11 +3537,13 @@ open class ViewingActivity : Activity() {
         if (last && !back && handed.isEmpty()) {
             savePosition()
             rememberFailure(source.data)
+            fileStart.because(lastMedia.first)
             stopSource()
             fileActions("A reprodução parou de avançar.", "As tentativas automáticas terminaram.")
             return
         }
         outcomes.failed(lastMedia)
+        fileStart.because(lastMedia.first)
         stopSource()
         if (remaining > 0 || requestedAudio != null || handed.isNotEmpty()) {
             fellBack = true
@@ -4079,6 +4086,7 @@ open class ViewingActivity : Activity() {
         settledFile = null
         nextEpisode.clear()
         showTransport()
+        fileStart.because(lastMedia.first)
         stopSource()
         source.torrent?.let(::closeTorrent)
         fellBack = true
@@ -4810,6 +4818,7 @@ open class ViewingActivity : Activity() {
         remember()
         pictureStays = stops.ms > 0
         endReplay()
+        fileStart.because("new_search")
         stopSource()
         outcomes.search()
         resolve(id, 0)
@@ -5071,7 +5080,10 @@ open class ViewingActivity : Activity() {
                 }
                 deviceTried += response.optInt("skipped")
                 if (picking != null && controls.prepared != null) tryBeside(id, source)
-                else load(id, source, if (controls.prepared != null) prepared else null)
+                else {
+                    fileStart.because(if (manual) "picked" else "next_file")
+                    load(id, source, if (controls.prepared != null) prepared else null)
+                }
             } else {
                 // Another file than the one asked for is none.
                 val another = tapped != null && !response?.optString("fileId").isNullOrBlank()
@@ -5900,6 +5912,7 @@ open class ViewingActivity : Activity() {
         ++resolution
         failedFiles.remove(opened.optString("fileId"))
         setAside.remove(opened.optString("fileId"))
+        fileStart.because("picked")
         takeOver(source, playing)
     }
 
@@ -6137,6 +6150,7 @@ open class ViewingActivity : Activity() {
             report()
             // A relay that failed is the same file again, read directly.
             val plain = source.plain()?.takeIf { readsDirectly(broke) }
+            fileStart.because(lastMedia.first)
             if (plain != null) fileStart.readAgain()
             else broke?.let(fileStart::failed) ?: fileStart.stalled(lastMedia.first)
             if (plain == null) outcomes.failed(lastMedia)
@@ -6179,7 +6193,7 @@ open class ViewingActivity : Activity() {
                     trace.note("recovery", "next_file")
                     operation = "replacement"
                     raceFiles(id, source.data, next, { resolve(id, from) })
-                } else if (cameFrom != null) giveBack(source, restore)
+                } else if (cameFrom != null) giveBack(source, restore, lastMedia.first)
                 else {
                     val now = picking
                     if (now == null) unavailable()
@@ -6611,6 +6625,7 @@ open class ViewingActivity : Activity() {
             monitoring?.close()
             monitoring = null
             ++resolution
+            fileStart.because("closed")
             if (::stage.isInitialized && !holdFrame()) {
                 stopSource()
                 report()
@@ -7012,6 +7027,7 @@ open class ViewingActivity : Activity() {
         // The page is over it: another film may need its decoder before Android ends this one.
         if (isTelevision() && ::stage.isInitialized) {
             picking?.trial?.cancel()
+            fileStart.because("closed")
             releaseTitle()
         }
     }
@@ -7034,6 +7050,7 @@ open class ViewingActivity : Activity() {
         host?.detach(controlled)
         controls.prepared = null
         worker.shutdown()
+        fileStart.because("closed")
         if (::stage.isInitialized) releaseTitle()
         cameFrom = null
         moved = null
