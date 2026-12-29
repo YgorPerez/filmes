@@ -14,7 +14,10 @@ function modeHere(): Exclude<PlaybackMode, 'cast'> {
   return browserContext()?.device === 'desktop' ? 'computer' : 'phone'
 }
 
-export const webStarts = (shared: boolean) =>
+export const webStarts = (
+  shared: boolean,
+  observe: Parameters<typeof playbackStarts>[2],
+) =>
   playbackStarts(
     (sample) => ({
       id: startId(),
@@ -24,6 +27,7 @@ export const webStarts = (shared: boolean) =>
       events: [],
     }),
     sendWebStart({ shared }),
+    observe,
   )
 
 const NO_ANSWER = ['network', 'server', 'provider', 'request', 'app']

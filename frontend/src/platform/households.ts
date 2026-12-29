@@ -100,7 +100,8 @@ import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import type { Waiter } from '../../server/preparation'
 import { checkLimits, checkTracks } from '../../server/track-check'
-import type { Stream } from '../../server/addons/stremio'
+import type { Media, Stream } from '../../server/addons/stremio'
+import { episodeMapping, matchesEpisode } from '../../server/episode-mapping'
 import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
@@ -2843,17 +2844,29 @@ export async function addonHousehold(
   )?.household
 }
 
+async function selectedEpisode(
+  engine: Engine,
+  { film, season, episode }: Pick<Media, 'film' | 'season' | 'episode'>,
+) {
+  const show = await engine.run(showEpisodes({ show: film, whole: true }))
+  if (show.exitCode !== 0) {
+    console.error('engine: episode lookup:', show.output.error.code)
+    return
+  }
+  return unambiguousEpisodes(show.output.episodes).find(
+    (e) => e.season === season && e.number === episode,
+  )
+}
+
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
   if (request.season === undefined) return true
-  const show = await engine.run(
-    showEpisodes({ show: request.film, whole: true }),
-  )
-  return (
-    show.exitCode === 0 &&
-    unambiguousEpisodes(show.output.episodes).some(
-      (e) => e.season === request.season && e.number === request.episode,
-    )
-  )
+  const selected = await selectedEpisode(engine, request)
+  if (!selected) return false
+  if (episodeMapping(request)) {
+    const { episode, airDate } = selected
+    request.catalogEpisode = { episode, airDate }
+  }
+  return true
 }
 type ProviderDiagnostic = {
   diagnostic?: string
@@ -3796,6 +3809,7 @@ const sameService = (
 ) => credential?.service === 'premiumize' && credential.key === key
 
 type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
+  catalogEpisode?: Media['catalogEpisode']
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
 }
@@ -4773,6 +4787,19 @@ function subtitleListing(
   }
 }
 
+async function providerSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+) {
+  const { imdb: film, season, episode, release } = wanted.query
+  const media = { film, season, episode }
+  const mapping = episodeMapping(media)
+  if (!mapping || !release) return wanted
+  const selected = await selectedEpisode(engine, media)
+  if (!matchesEpisode(mapping, release, selected)) return wanted
+  return { ...wanted, query: { ...wanted.query, ...mapping.provider } }
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -4780,7 +4807,7 @@ function subtitleListing(
  * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
-  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
 ) {
@@ -4791,6 +4818,7 @@ async function translatedSubtitles(
     const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
+  const wanted = await providerSubtitles(engine, requested)
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()

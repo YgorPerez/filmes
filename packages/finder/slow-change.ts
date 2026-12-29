@@ -36,10 +36,14 @@ export class SlowFiles {
    * itself, unless nothing else plays. */
   lowered?: number
 
+  get canChange() {
+    return this.changes < CHANGES
+  }
+
   mayLeave({ fileId, sourceDetails = [] }: Playing) {
     return (
       fileId !== undefined &&
-      this.changes < CHANGES &&
+      this.canChange &&
       !this.kept?.stays(fileId, sourceDetails)
     )
   }
@@ -60,9 +64,9 @@ export class SlowFiles {
 
   /** The play goes on from another file, `lower` when it is of a quality
    * below. */
-  left(file: string, lower?: number) {
+  left(file: string | undefined, lower?: number) {
     this.changes++
-    this.files.add(file)
+    if (file) this.files.add(file)
     if (lower !== undefined) this.lowered = lower
   }
 }

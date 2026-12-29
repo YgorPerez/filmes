@@ -567,7 +567,10 @@ export function titleSources(
     // Cast opens the first direct track. Match the selected conversion track,
     // or keep automatic order when neither release names any language.
     return file.audio
-      ? keepsLanguage([file.audio], [first.film!.voices.language() ?? ''])
+      ? keepsLanguage(
+          [file.audio],
+          [first.film?.voices.language() ?? first.audio ?? ''],
+        )
       : !(
           detail.ambiguousAudio ||
           detail.audio?.length ||
