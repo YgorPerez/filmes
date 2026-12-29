@@ -5322,6 +5322,7 @@ open class ViewingActivity : Activity() {
         if (watchedNetwork != network to arrivals) speedWatch = NetworkSpeedWatch()
         watchedNetwork = network to arrivals
         val speed = speedWatch.look(now, arrivals.total, true) ?: return
+        android.util.Log.i("FinderOpening", "network brings $speed bytes a second")
         if (network != null) store.speeds.saw(network, speedPlay, speed)
     }
 
