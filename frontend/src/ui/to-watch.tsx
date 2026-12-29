@@ -458,7 +458,7 @@ function ToWatchPoster(props: PosterProps) {
         )
       }
       actions={
-        film.started && film.household
+        film.started
           ? () => (
               <Button
                 type="button"

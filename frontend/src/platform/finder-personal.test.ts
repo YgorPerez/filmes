@@ -1522,6 +1522,23 @@ function openPhone(
   })
 }
 
+test('a phone without a Casa hides a started title only for the signed-in person', async () => {
+  const { ask, bearer, show, viewer, checkIndependentActivity } =
+    await showWithPositionAndRating(useFixture())
+  const phone = openPhone(ask, bearer)
+  await phone.hideProgress(viewer, show)
+  await checkIndependentActivity()
+  expect(
+    (
+      await ask('marcar', {
+        ...bearer('phone'),
+        method: 'POST',
+        body: JSON.stringify({ person: 'iara', hide: show }),
+      })
+    ).status,
+  ).toBe(403)
+})
+
 test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
   const { ask, bearer, show, viewer, target, checkIndependentActivity } =
     await showWithPositionAndRating(useFixture())

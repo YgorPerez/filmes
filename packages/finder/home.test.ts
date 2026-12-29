@@ -259,7 +259,7 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   )
 })
 
-void test('a title she removed leaves Continuar assistindo and starts over', () => {
+void test('a title she removed leaves Continuar assistindo and keeps its position', () => {
   const card = { title: 'Cais', position: 50, lengthMs: 100 }
   const shelf = {
     unfinished: [
@@ -273,10 +273,7 @@ void test('a title she removed leaves Continuar assistindo and starts over', () 
     row?.films.map(({ id }) => id),
     ['b'],
   )
-  assert.equal(
-    phoneAction(undefined, 'ana', 'a', unfinished).label,
-    'Assistir neste celular',
-  )
+  assert.equal(phoneAction(undefined, 'ana', 'a', unfinished).stopped, true)
 })
 
 void test('a future episode on Continuar assistindo says when to return, including a different year', () => {

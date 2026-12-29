@@ -215,7 +215,8 @@ export function removeContinue(
       if (device.television) void newerHome.renew(shell, true)
       return true
     },
-    () => {
+    (error) => {
+      actionFailed('remove_continue', error, [person])
       toast(REMOVE_CONTINUE.failed)
       return false
     },

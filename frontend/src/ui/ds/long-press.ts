@@ -2,12 +2,13 @@ import {
   useEffect,
   useRef,
   type PointerEvent,
+  type KeyboardEvent,
   type SyntheticEvent,
 } from 'react'
 
 // A finger held on a card (#2968). The browser's own answer to it, the menu
 // of the link or its picture, and the tap the release would make are both
-// taken away. The mouse keeps the browser's menu: there the ⋯ is in reach.
+// taken away. Resume cards also accept a desktop context menu.
 
 /** As long as the phone's own long press. */
 const HOLD_MS = 500
@@ -15,7 +16,15 @@ const HOLD_MS = 500
 const SLOP = 10
 
 /** The handlers of what is held; put `HOLDABLE` on it as well. */
-export function useLongPress(open: () => void) {
+export function useLongPress(
+  open: () => void,
+  context?: (target: EventTarget) => void,
+) {
+  const ok = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const cancelOk = () => {
+    clearTimeout(ok.current)
+    ok.current = undefined
+  }
   const press = useRef<{
     x: number
     y: number
@@ -34,7 +43,13 @@ export function useLongPress(open: () => void) {
     navigator.vibrate?.(10)
     open()
   }
-  useEffect(() => () => clearTimeout(press.current?.timer), [])
+  useEffect(
+    () => () => {
+      clearTimeout(press.current?.timer)
+      clearTimeout(ok.current)
+    },
+    [],
+  )
   const quiet = (event: SyntheticEvent) => {
     if (press.current) event.preventDefault()
   }
@@ -58,8 +73,44 @@ export function useLongPress(open: () => void) {
     onPointerCancel: drop,
     // The browser may call it a long press before the timer does.
     onContextMenu(event: SyntheticEvent) {
-      quiet(event)
-      answer()
+      if (press.current) {
+        quiet(event)
+        answer()
+      } else if (context) {
+        event.preventDefault()
+        context(event.target)
+      }
+    },
+    onKeyDown(event: KeyboardEvent) {
+      if (!context) return
+      const target = event.target
+      if (
+        event.key === 'ContextMenu' ||
+        (event.shiftKey && event.key === 'F10')
+      ) {
+        event.preventDefault()
+        if (!event.repeat) context(target)
+      } else if (
+        event.key === 'Enter' &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        // Browser remotes send Enter. Wait for release before following the link.
+        event.preventDefault()
+        if (!event.repeat && ok.current === undefined)
+          ok.current = setTimeout(() => {
+            cancelOk()
+            context(target)
+          }, HOLD_MS)
+      }
+    },
+    onBlur: cancelOk,
+    onKeyUp(event: KeyboardEvent) {
+      if (event.key !== 'Enter' || ok.current === undefined) return
+      cancelOk()
+      if (event.target instanceof Element) event.target.closest('a')?.click()
     },
     onDragStart: quiet,
     onTouchEnd(event: SyntheticEvent) {

@@ -50,6 +50,7 @@ import { targetLabel } from '../people/facts.ts'
 import {
   finderSource as source,
   onlineRating,
+  restoreProgress,
   addItem,
   items,
   replaceItem,
@@ -1368,8 +1369,12 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
 ) {
   yield* signedIn
   const viewer = yield* reader
+  const { shown } = yield* otherReleases
   const titles = yield* startedEverywhere(viewer, available)
-  const ordered = yield* homeProgress(viewer, titles, [viewer.slug])
+  const all = yield* homeProgress(viewer, titles, [viewer.slug])
+  const ordered = all.filter(
+    ({ id }) => !viewer.hiddenProgress?.includes(shown(id)),
+  )
   const illustrated = yield* artwork(ordered.map((t) => t.id))
   return (yield* withTiles(ordered)).map(illustrated)
 })
@@ -1385,6 +1390,7 @@ const finderProgress = Effect.fnUntraced(function* (
   available?: Availability,
   attendees?: ReadonlyArray<string>,
 ) {
+  const { shown } = yield* otherReleases
   const titles = yield* startedIn(viewer, household, available, attendees)
   const ordered = yield* homeProgress(
     viewer,
@@ -1392,7 +1398,11 @@ const finderProgress = Effect.fnUntraced(function* (
     attendees ?? [viewer.slug],
   )
   return yield* withTiles(
-    ordered.map((t) => ({ ...t, household: t.household ?? household })),
+    ordered.map((t) => ({
+      ...t,
+      household: t.household ?? household,
+      ...(viewer.hiddenProgress?.includes(shown(t.id)) && { dismissed: true }),
+    })),
   )
 })
 
@@ -1441,30 +1451,28 @@ export const sharedProgress = Effect.fnUntraced(function* (
   )
 })
 
-/** Remover de Continuar assistindo (#1973): from a device, the shared
- * Casa or, with `{ household }`, her signed-in browser (#2030). Where she
- * stopped is forgotten, so the title starts over everywhere (#3464); its
- * entry stays, for the revision and so a series she marked does not come
- * back by itself. */
+/** Hide a work for the chooser only. A manual tracker needs no Casa. */
 export const dismissPlayback = Effect.fnUntraced(function* (
-  access: PlaybackAccess,
+  access: PlaybackAccess | null,
   person: string,
   film: string,
 ) {
   return yield* (yield* DataStore).transaction(
-    { author: ENGINE_AUTHOR, message: 'Dismiss from Continue watching' },
-    Effect.fnUntraced(function* () {
-      const { h, members } = yield* playbackGroup(access, [person], '')
-      const viewer = members.find((m) => m.slug === person)!
-      const saved = positionOf(viewer, film)
-      if (saved && saved.household !== h.slug) return yield* invalid()
-      const point = {
-        ...(saved ?? { film, household: h.slug, revision: 0 }),
-        position: 0,
-        places: undefined,
-        dismissed: true,
-      }
-      yield* savePerson(withPoint(viewer, point))
+    { author: ENGINE_AUTHOR, message: 'Hide from Continue watching' },
+    Effect.fnUntraced(function* (db: Connection) {
+      if (access === null) yield* signedIn
+      const viewer =
+        access === null
+          ? yield* reader
+          : (yield* playbackGroup(access, [person], '')).members.find(
+              (m) => m.slug === person,
+            )!
+      if (viewer.slug !== person) return yield* denied()
+      yield* targetLabel(db, film)
+      const work = db.releases().shown(film)
+      const hidden = viewer.hiddenProgress ?? []
+      if (!hidden.includes(work))
+        yield* savePerson({ ...viewer, hiddenProgress: [...hidden, work] })
       return { film }
     }),
   )
@@ -2477,7 +2485,12 @@ export const tvPosition = Effect.fnUntraced(function* (
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries()) {
-      yield* savePerson(withEpisode(viewer, { ...point, revision: next[i] }))
+      yield* savePerson(
+        withEpisode(restoreProgress(viewer, db.releases().shown(film)), {
+          ...point,
+          revision: next[i],
+        }),
+      )
       yield* endByPlaying(db, viewer.slug, point)
     }
     const added =
@@ -2886,7 +2899,15 @@ export const tvSync = Effect.fnUntraced(function* (
           at,
         })
       const { rating, playbackRatings } = rate(viewer, event, at)
-      const updated = { ...next, playbackRatings, playbackEvents }
+      const fresh = event.manual
+        ? completed
+        : positionOf(next, film)?.at === at &&
+          at !== undefined &&
+          next !== viewer
+      const active = fresh
+        ? restoreProgress(next, db.releases().shown(film))
+        : next
+      const updated = { ...active, playbackRatings, playbackEvents }
       let history
       if (completed) {
         if (item)

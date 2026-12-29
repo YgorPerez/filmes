@@ -44,8 +44,14 @@ export function ContinueRow({
   const focusNext = useRef(false)
   // The removed card took the focus with it: the row's first card has it.
   useEffect(() => {
-    if (focusNext.current)
-      wrap.current?.querySelector<HTMLAnchorElement>('a[aria-label]')?.focus()
+    if (focusNext.current) {
+      const next =
+        wrap.current?.querySelector<HTMLAnchorElement>('a[aria-label]') ??
+        document.querySelector<HTMLElement>(
+          'main a, main button:not(:disabled)',
+        )
+      next?.focus()
+    }
     focusNext.current = false
   })
   const shown = unfinished.map((film) =>

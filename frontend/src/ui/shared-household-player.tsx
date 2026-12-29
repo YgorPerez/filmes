@@ -1,4 +1,5 @@
 import { showStateChoices } from '@filmes/finder/show-state'
+import { reportFailure } from '@filmes/finder/failure-report'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
@@ -159,7 +160,7 @@ function PlayerActions({
         <RemoveFromContinue
           household={household}
           selected={selected}
-          item={item}
+          film={item.id}
         />
       )}
     </>
@@ -294,7 +295,11 @@ function CasaShow({
 
 /** Takes the title out of Continuar assistindo and goes back to the home,
  * whose row no longer has it (#1973). */
-function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
+export function RemoveFromContinue({
+  household,
+  selected,
+  film,
+}: Omit<CasaPlayerProps, 'item'> & { film: string }) {
   const [failed, fail] = useState(false)
   async function dismiss() {
     const response = await siteFetch('/api/casa/posicao', {
@@ -302,13 +307,17 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         household,
-        film: item.id,
+        film,
         session: selected.session,
         attendees: selected.viewers.map((v) => v.person),
         dismiss: true,
       }),
     }).catch(() => null)
     if (!response?.ok) {
+      reportFailure({
+        operation: 'action',
+        code: response ? 'http_' + response.status : 'network_error',
+      })
       fail(true)
       return
     }
