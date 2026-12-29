@@ -2,11 +2,13 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
 import android.webkit.WebView
+import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.view.allViews
 import org.junit.Assert.*
@@ -18,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import java.time.Duration
 
 /** YouTube's player on the TV (#4521): what it is told, and what it says when the device cannot show it. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +56,34 @@ class YouTubePlayerTest {
         assertTrue(poster.requestFocus())
         shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(player.web)
+    }
+
+    @Test fun theModalSheetLeavesTheSelectedPosterLoadingInItsOwnWindow() {
+        val screen = screens.open(Activity::class.java, Intent()).get()
+        val poster = screen.poster("film")
+        val player = YouTubePlayer(screen) { heard += it }
+        screen.setContentView(poster)
+        poster.addView(player)
+        assertTrue(poster.requestFocus())
+        player.show("<p>trailer</p>")
+        // React Native Modal opens a separate dialog before the queued check.
+        val action = Button(screen).apply { isFocusableInTouchMode = true }
+        val sheet = Dialog(screen).apply { setContentView(action); show() }
+        val started = try {
+            assertTrue(action.requestFocus())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(action.hasFocus())
+            assertTrue(poster.hasFocus())
+            assertNotNull(player.web)
+            val web = player.web
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21))
+            web
+        } finally {
+            sheet.dismiss()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(poster.hasFocus())
+        assertSame(started, player.web)
     }
 
     @Test fun aFetchedTrailerStartsOnTheFocusedPosterWithoutAnotherRest() {
