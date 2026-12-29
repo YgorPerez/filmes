@@ -165,6 +165,7 @@ import {
   forgetHouseholdSubtitles,
   moreLanguages,
   type ForHousehold,
+  type SubtitleQuery,
 } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'

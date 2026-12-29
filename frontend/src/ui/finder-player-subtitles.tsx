@@ -37,7 +37,10 @@ const step =
 
 /** What there is to say of a sync that has not fit the subtitle. */
 const SYNC_STATUS: Partial<Record<SyncState, string>> = {
+  comparing: 'Sincronizando a legenda…',
   reading: 'Sincronizando a legenda pelo áudio…',
+  metered:
+    'Para poupar seus dados móveis, a sincronização só começa quando você pedir.',
   unreadable:
     'Não deu para ler o áudio deste arquivo. Acerte a legenda com − e +.',
 }

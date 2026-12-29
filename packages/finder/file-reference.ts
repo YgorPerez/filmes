@@ -12,7 +12,7 @@ export type ReferenceQuestion = {
 
 type ReferenceAnswer =
   | { answer: 'fitted' | 'right'; alignment: SubtitleFit }
-  | { answer: 'unsure'; alignment: null; why: string }
+  | { answer: 'unsure'; alignment: null; why?: string }
 
 /** Sends the question: the status, and the body when it is one. */
 type AskServer = (
@@ -46,9 +46,8 @@ export async function fitByFile(
     })
     if (status !== 200) return { why: `http ${status}` }
     const said = body as ReferenceAnswer
-    if (said.answer === 'fitted' || said.answer === 'right')
+    if (said.answer !== 'unsure')
       return { fit: said.alignment, right: said.answer === 'right', by }
-    // One from before it may also take it for the question by the speech.
     why = said.why ?? 'no answer'
     // Another source stood in for the subtitle, and its lines are not known.
     if (why === 'no lines' || why === 'off') break
