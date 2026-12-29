@@ -76,6 +76,7 @@ import {
 import {
   LEFT_HOUSEHOLD,
   POSITION_FAILURE,
+  RECOVERY_MESSAGES,
   recoveryKind,
   unnamedFailure,
   RESOLVER_TIMEOUT_MS,
@@ -1193,6 +1194,8 @@ class TorrentOnly extends Error {
     readonly torrents: Torrent[],
     /** The language asked for, when some of them speak it (#2638). */
     readonly language?: string,
+    /** How the Casa's debrid failed, which brought the play to them. */
+    readonly debrid?: string,
   ) {
     super('torrent_only')
   }
@@ -1364,6 +1367,7 @@ async function post(
       throw new TorrentOnly(
         data.torrents,
         typeof data.language === 'string' ? data.language : undefined,
+        typeof data.debrid === 'string' ? data.debrid : undefined,
       )
     // With the question, every file of hers may also be blocked.
     if (code === 'no_source' || data?.asks)
@@ -1910,7 +1914,9 @@ function failureOf(
     // A film that goes on needs no install (#4919).
     const installers = source && !mediaFailed ? [] : motorInstallers()
     // The outcome, never the way the file would travel (#2567); with the
-    // language asked for, that this browser reaches none in it (#2638).
+    // language asked for, that this browser reaches none in it (#2638). Neither is
+    // why nothing plays when the debrid gave no answer (#4669).
+    const debrid = RECOVERY_MESSAGES[error.debrid ?? '']
     const why = error.language
       ? 'Este navegador não alcança as fontes com áudio em ' +
         languageName(error.language).toLocaleLowerCase('pt-BR') +
@@ -1922,14 +1928,15 @@ function failureOf(
       // The app and the Motor reach the peers; whether they hear the
       // language, they check there.
       message:
+        debrid ??
         why +
-        (error.language
-          ? installers.length > 0
-            ? '. Com o Motor do filmes neste computador, elas podem tocar aqui.'
-            : '. O app alcança essas fontes.'
-          : installers.length > 0
-            ? '. Com o Motor do filmes neste computador, ele toca aqui.'
-            : '. No app ele toca.'),
+          (error.language
+            ? installers.length > 0
+              ? '. Com o Motor do filmes neste computador, elas podem tocar aqui.'
+              : '. O app alcança essas fontes.'
+            : installers.length > 0
+              ? '. Com o Motor do filmes neste computador, ele toca aqui.'
+              : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,

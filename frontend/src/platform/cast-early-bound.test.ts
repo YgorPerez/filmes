@@ -86,7 +86,9 @@ const CASES: Record<string, Case> = {
     held: 'first',
     heldHangs: true,
     unstated: true,
-    without: { ms: 8500, adds: 3 },
+    // The parallel language search checks b and c, then releases both.
+    // Once a times out (9 s + 100 ms grace), playing b adds it for 500 ms.
+    without: { ms: 9600, adds: 3 },
   },
   'every link hangs': { held: true, link: [HUNG] },
   // The receiver's own search begins in it, a second after it asks.
@@ -102,12 +104,8 @@ const CASES: Record<string, Case> = {
   },
 }
 
-/** No film comes in them without the early search either: no file has its link in the time it is given. */
-const NO_FILM = [
-  'link in 10 s',
-  'every link hangs',
-  'every link hangs, an outage meanwhile',
-]
+/** No film comes in them without the early search either: no link comes at all. */
+const NO_FILM = ['every link hangs', 'every link hangs, an outage meanwhile']
 
 const turn = () => new Promise((next) => setImmediate(next))
 beforeEach(() => {

@@ -112,6 +112,10 @@ class DeviceClipsTest {
         }
     }
 
+    /** Sal e Ferrugem comes little by little: a file that ended within what [OpeningBytes] asks for first opened after 32 s. */
+    @Test fun theClipThatComesLittleByLittleEndsPastWhatTheAppAsksForFirst() =
+        assertTrue(File("../../../../../frontend/e2e/fixture-voices-1080.webm").length() > (2 * 1024 + 64) * 1024)
+
     /**
      * O Último Bonde (blocks B1 and B2 of the device steps): 1080p, picked at 0:04 over the film in 720p, is prepared for
      * 20 s of film, and then takes its place once, where the film is, and is kept in its turn.

@@ -1837,6 +1837,32 @@ it('without Real-Debrid, says this browser cannot reach the sources in the langu
   expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
 })
 
+it('says that the debrid did not answer, and nothing of the browser or of a language', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    // Every file took longer than the 15 s of a request (#4669).
+    const failed = { error: 'torrent_only', debrid: 'provider_unavailable' }
+    const magnet = 'magnet:?xt=urn:btih:' + 'a'.repeat(40)
+    const torrents = [{ next: 1, magnet, audio: ['de'], reason: 'peers' }]
+    return Response.json(
+      { ...failed, language: 'de', torrents },
+      { status: 422 },
+    )
+  })
+  render(<FilmPlayer {...film} />)
+  const start = screen.getByRole('button', { name: /Assistir filme/ })
+  await userEvent.setup().click(start)
+  const said = await screen.findByText(
+    /^O serviço de debrid não respondeu\. .*tente daqui a alguns minutos\.$/,
+  )
+  expect(said.closest('[role=alert]')?.textContent ?? '').not.toMatch(
+    /navegador não alcança|alemão deste título/,
+  )
+  // The app may still play it by peers.
+  expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
+})
+
 /** The torrent list (#2639), the second Fonte with `reason`. */
 const fonteListing = (reason: string) =>
   Response.json(
