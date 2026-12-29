@@ -150,7 +150,7 @@ export type PageFailure = {
   server?: number
   after?: number
   fps?: LowFps
-  /** The built files' lines, as `stackOf` gives them. */
+  /** The built files' lines, as `stackOf` or the app's `bundleStack` gives them. */
   stack?: string[]
   steps?: FailureStep[]
 }

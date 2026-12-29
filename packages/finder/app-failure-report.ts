@@ -1,4 +1,4 @@
-import type { AppPlace } from './app-errors.ts'
+import { bundleStack, type AppPlace } from './app-errors.ts'
 import { isOnline } from './connection.ts'
 import { errorFacts } from './error-facts.ts'
 import {
@@ -19,12 +19,12 @@ type Request = (
   body: Record<string, unknown>,
 ) => Promise<unknown>
 
-/** What leaves of `failure`: an error says its kind and place, never its
- * message (#2929). */
-function told(failure: Failure | PageFailure) {
+/** What leaves of `failure`: an error says its kind and its lines in
+ * `bundle`, never its message (#2929). */
+function told(failure: Failure | PageFailure, bundle: string) {
   if (!('error' in failure)) return failure
   const { error, ...said } = failure
-  return { ...said, ...errorFacts(error) }
+  return { ...said, ...errorFacts(error, (from) => bundleStack(from, bundle)) }
 }
 
 // Picker exceptions can quote private file contents. Only native refusal codes leave.
@@ -47,8 +47,8 @@ export function reportImportFailure(error: unknown) {
 }
 
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
- * who opened it has no name. */
-export function appFailures(call: Call, guest: () => boolean) {
+ * who opened it has no name. `bundle` names the JavaScript running. */
+export function appFailures(call: Call, guest: () => boolean, bundle: string) {
   const ask = async (watchers: Watchers, report?: Failure | PageFailure) =>
     JSON.parse(
       await call(
@@ -56,7 +56,7 @@ export function appFailures(call: Call, guest: () => boolean) {
         JSON.stringify({
           guest: guest(),
           watchers,
-          report: report && told(report),
+          report: report && told(report, bundle),
         }),
       ),
     ) as { automatic?: unknown }

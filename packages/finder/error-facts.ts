@@ -48,21 +48,23 @@ function kindOf(error: unknown) {
 
 /** The error at the bottom of `error`: one that wraps another says where it
  * was wrapped, and every SQL failure would be in the same place. */
-function originOf(error: unknown): unknown {
+function originOf(error: unknown, linesOf: typeof stackOf): unknown {
   let origin = error
   for (let depth = 0; depth < 5; depth++) {
     const cause = (origin as { cause?: unknown } | null | undefined)?.cause
-    if (!stackOf(cause).length) break
+    if (!linesOf(cause).length) break
     origin = cause
   }
   return origin
 }
 
-export function errorFacts(error: unknown) {
+/** What a report says of `error`. `linesOf` reads its stack: the app's is in
+ * Hermes's own words (`bundleStack`). */
+export function errorFacts(error: unknown, linesOf = stackOf) {
   const message = String((error as Partial<Error> | null | undefined)?.message)
   return {
     ...kindOf(error),
     reason: REASONS.find(([, words]) => words.test(message))?.[0],
-    stack: stackOf(originOf(error)),
+    stack: linesOf(originOf(error, linesOf)),
   }
 }

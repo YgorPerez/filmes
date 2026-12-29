@@ -235,6 +235,20 @@ class WaitingFailuresTest {
         assertEquals(emptyList<JSONObject>(), AppCrashes.collect(app))
     }
 
+    /** Falha 82: a closed pool fills the top with its own lines, and what gave it the work is under them. */
+    @Test fun aCrashInsideJavaNamesTheLibraryAndOursThatLedThere() {
+        fun at(type: String, method: String) = StackTraceElement(type, method, type.substringAfterLast('.') + ".java", 1)
+        val pool = "java.util.concurrent.ThreadPoolExecutor"
+        val system = listOf(at("$pool\$AbortPolicy", "rejectedExecution"), at(pool, "reject"), at(pool, "execute"))
+        val under = listOf(at("android.os.Handler", "dispatchMessage"), at("com.android.internal.os.ZygoteInit", "main"))
+        val library = (1..5).map { at("androidx.media3.common.util.Library", "step$it") }
+        val ours = at("cloud.temestudo.finder.ViewingActivity", "onStop")
+        crash(java.util.concurrent.RejectedExecutionException().apply {
+            stackTrace = (system + under + library + ours + under).toTypedArray()
+        })
+        assertEquals((system + library.take(3) + ours).map { it.toString() }, places(AppCrashes.collect(app).single()))
+    }
+
     /** React Native throws the screens' error again on the native side. */
     @Test fun anErrorOfTheScreensIsToldOnce() {
         val again = com.facebook.react.common.JavascriptException("TypeError: Ana, stack:\nrender@1:89\nanonymous@1:1199\n")

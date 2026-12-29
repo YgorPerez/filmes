@@ -179,6 +179,7 @@ void test('a page failure never sends an arbitrary error code (#4972)', (t) => {
         return '{}'
       },
       () => false,
+      'finder-1146.js',
     ),
   )
   const secret = 'private@example.test'
