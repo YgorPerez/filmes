@@ -1955,6 +1955,14 @@ function keptStages() {
   return { logged, stages }
 }
 
+function discoveryEvidence(answer: Response) {
+  const evidence = answer.headers.get('Finder-Discovery')
+  expect(evidence).not.toMatch(
+    /stages-fixture|restricted-fixture|tt9000102|Film|https|bruno|private/,
+  )
+  return JSON.parse(evidence ?? 'null') as unknown
+}
+
 test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
   const { logged, stages } = keptStages()
   const { post, engine } = personalPlayback(useFixture())
@@ -1965,15 +1973,13 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   const asked = { ...target, browser: true, context: phoneOnData }
   const answer = await post('resolver', asked)
   expect(answer.status).toBe(200)
-  const evidence = answer.headers.get('Finder-Discovery')
-  expect(JSON.parse(evidence ?? 'null')).toMatchObject({
+  expect(discoveryEvidence(answer)).toMatchObject({
     listed: expect.any(Number),
     listMs: expect.any(Number),
     resolveMs: expect.any(Number),
     openMs: expect.any(Number),
     opened: 1,
   })
-  expect(evidence).not.toMatch(/stages-fixture|tt9000102|Film|https|bruno/)
   const site = { client: 'site', device: 'phone', route: 'debrid' }
   const once = { ...site, ended: 'ok', count: 1 }
   expect(stages()).toEqual(
@@ -3844,12 +3850,7 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
   ])
   expect(reply.status).toBe(451)
   expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
-  const discovery = reply.headers.get('Finder-Discovery')
-  expect(JSON.parse(discovery ?? 'null')).toMatchObject({
-    rejected: 1,
-    tried: 1,
-  })
-  expect(discovery).not.toMatch(/private|https|restricted-fixture|tt9000102/)
+  expect(discoveryEvidence(reply)).toMatchObject({ rejected: 1, tried: 1 })
   expect(warn.mock.calls).toEqual([
     ['Finder resolver no_source', 'add/rejected', 451, 35],
   ])
