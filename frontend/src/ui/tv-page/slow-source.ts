@@ -67,6 +67,10 @@ const playingOf = ({ detail, listed }: Found) => ({
   sourceDetails: listed,
 })
 
+function confirmedVoice(detail: SourceDetail, voice: string) {
+  return !detail.assumedAudio && speaks(detail.audio, voice)
+}
+
 export class SlowSource {
   private readonly _of: Of
   private readonly _slow = new SlowFiles()
@@ -157,14 +161,13 @@ export class SlowSource {
           detail.fileId !== undefined &&
           // Nothing is downloaded beside the film (#4669).
           !detail.toFetch &&
-          !detail.assumedAudio &&
           !this._failed.has(detail.fileId) &&
           !this._aside.has(detail.fileId) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
           !this._slow.passes(detail) &&
           eligibleChallenger(detail, maxResolution) &&
-          speaks(detail.audio, voice),
+          confirmedVoice(detail, voice),
       )
       .sort((a, b) => a.next - b.next)
   }

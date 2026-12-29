@@ -22,7 +22,7 @@ const file = (next: number, letter: string, resolution: number) => ({
   audio: ['pt-BR'],
 })
 type Body = Record<string, unknown>
-let files: (ReturnType<typeof file> & { toFetch?: true })[]
+let files: (ReturnType<typeof file> & { toFetch?: true; assumedAudio?: true })[]
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 let reels: Record<string, Reel>
@@ -384,8 +384,12 @@ test.each([
   },
 )
 
-test('nothing is downloaded beside a slow film', async () => {
-  files[1] = { ...files[1]!, toFetch: true }
+test.each([
+  ['a download', { toFetch: true as const }],
+  ['assumed audio', { assumedAudio: true as const }],
+  ['another language', { audio: ['en'] }],
+])('skips %s before opening a replacement', async (_, detail) => {
+  files[1] = { ...files[1]!, ...detail }
   const { on, runs } = await playing()
   await runs(16)
   expect(on()).toBe('c')
