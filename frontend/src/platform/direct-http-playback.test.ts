@@ -1647,7 +1647,79 @@ const unstated = (language?: string, quality = '2160p'): Listed => ({
   quality,
   language,
 })
+
 const lower: Listed = { name: 'Filme Dublado', quality: '720p' }
+
+test.each(['device', 'site'] as const)(
+  'a late addon returning 503 cannot end a confirmed download on the %s',
+  async (client) => {
+    const player = await casa(useFixture(), [], {
+      held: [
+        ['a', { ...dubbed, neverReady: true }],
+        ['b', { name: 'Film English', quality: '720p' }],
+      ],
+    })
+    holds(player.rd!, 'b')
+    const serve = fetch
+    const delayed = player.rd!.gate()
+    const unavailable = vi.fn<() => Promise<Response>>(async () => {
+      await delayed.promise
+      return new Response(null, { status: 503 })
+    })
+    vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) =>
+      new URL(input).host === 'brazuca.test'
+        ? unavailable()
+        : serve(input, init),
+    )
+    const play = {
+      torrents: false,
+      play: 'second-addon',
+      audio: 'pt-BR',
+      capabilities: reader,
+    }
+    const preparing = {
+      status: 202,
+      advance: { reason: 'preparing', remaining: 0 },
+    }
+    expect(await player[client](play)).toMatchObject(preparing)
+    expect(unavailable).toHaveBeenCalled()
+    delayed.release()
+    expect(await player[client]({ ...play, waiting: true })).toMatchObject(
+      preparing,
+    )
+  },
+)
+
+test('a ready dub from the late addon plays on the next preparation check', async () => {
+  const { rd, site } = await casa(useFixture(), [], {
+    held: [
+      ['a', { ...dubbed, neverReady: true }],
+      ['c', lower],
+    ],
+  })
+  holds(rd!, 'c')
+  const delayed = rd!.gate()
+  const serve = fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const { host } = new URL(input)
+    if (host !== 'brazuca.test' && host !== 'torrentio.test')
+      return serve(input, init)
+    if (host === 'brazuca.test') await delayed.promise
+    const response = await serve('https://torrentio.test/stream', init)
+    const { streams } = (await response.json()) as { streams: object[] }
+    const index = host === 'brazuca.test' ? 1 : 0
+    return Response.json({ streams: [streams[index]] })
+  })
+  const play = { play: 'late-dub', audio: 'pt-BR', capabilities: reader }
+  expect(await site(play)).toMatchObject({
+    advance: { reason: 'preparing', remaining: 0 },
+  })
+  delayed.release()
+  expect(await site({ ...play, waiting: true })).toMatchObject({
+    url: cdn('c'),
+  })
+})
+
 /** What the list says of the audio of each file, by its letter. */
 const audioListed = ({ sourceDetails }: Answer) =>
   sourceDetails.map(({ audio, audioEvidence, ambiguousAudio, assumedAudio }) =>

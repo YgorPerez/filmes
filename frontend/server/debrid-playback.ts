@@ -2443,10 +2443,15 @@ function firstBatch(
   return compatible.slice(0, Math.min(Math.max(end, most), most + CACHED_BATCH))
 }
 
-const advancing = <A extends { remaining: number }>(
+/** A pending addon is not another file to try. The next preparation check
+ * can still pick up a ready file from its reply. */
+function advancing<A extends { remaining: number; reason: string }>(
   advance: A,
   waiting: number,
-) => ({ ...advance, remaining: advance.remaining + toCome(waiting) })
+) {
+  if (advance.reason === 'preparing' && advance.remaining === 0) return advance
+  return { ...advance, remaining: advance.remaining + toCome(waiting) }
+}
 
 /** Tells the player which files took their time. It goes on without them, but
  * nothing refused them: she may still ask for one. An older player leaves them

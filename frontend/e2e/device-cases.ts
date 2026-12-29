@@ -27,6 +27,13 @@
 // `/casos/calar` has every 720p answer and send no byte of its film, for a file
 // with no picture (#4808), until `/casos/voltar`. `/casos/cortar` drops the 1080p
 // alone: a film that loses its link while another quality gets ready beside it.
+//
+// Started with `FINDER_FIXTURE_ADDONS=2`, there is a second addon, which has no file
+// of any title, so what plays never depends on it. It answers at once, until
+// `/casos/addon-lento` (after 4 s), `/casos/addon-falha` (503) or
+// `/casos/addon-mudo` (never); `/casos/addon-rapido` ends them. The server keeps what
+// an addon answered of a title for a while: each needs a title not asked for yet, or
+// a new start.
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -232,6 +239,10 @@ let silent = false
 /** Every link takes as long as a slow one: there is time to pick a quality while
  * a title opens. */
 let slowly = false
+/** How the second addon answers, when there is one. */
+let second: 'quick' | 'slow' | 'fails' | 'silent' = 'quick'
+/** Past the 3 s that a search gives the addons, and within the 8 s of each. */
+const SECOND_MS = 4000
 const indexer = 'https://indexer.test/'
 const hashOf = (link: string) => createHash('md5').update(link).digest('hex')
 /** Every file asked for so far, by the hash TorBox knows it by; its place is
@@ -355,6 +366,18 @@ const TORBOX: Record<
 /** It has no torrent, and has nothing to remove. */
 const nothing = () => answer([])
 
+const nobody = () => new Response(null, { status: 503 })
+
+async function secondAddon(signal?: AbortSignal | null) {
+  if (second === 'fails') return nobody()
+  if (second === 'slow' || second === 'silent')
+    // Never, but for the end of the request.
+    await sleep(second === 'slow' ? SECOND_MS : 2 ** 31 - 1, undefined, {
+      signal: signal ?? undefined,
+    })
+  return Response.json({ streams: [] })
+}
+
 /** Who answers in the place of each outside address. */
 const HOSTS: Record<
   string,
@@ -364,10 +387,10 @@ const HOSTS: Record<
     const [film = ''] = /tt\d+/.exec(pathname) ?? []
     return Response.json({ streams: streams(film) })
   },
+  'second-addon.test': (_, init) => secondAddon(init?.signal),
   'api.torbox.app': ({ pathname, searchParams }, init) =>
     (TORBOX[pathname.replace('/v1/api/', '')] ?? nothing)(searchParams, init),
 }
-const nobody = () => new Response(null, { status: 503 })
 
 const real = globalThis.fetch
 globalThis.fetch = async (input, init) => {
@@ -380,6 +403,8 @@ globalThis.fetch = async (input, init) => {
 // Its fixed sources would leave the resolver out.
 delete process.env.FILMES_PLAYBACK_SOURCES
 process.env.FILMES_TORRENTIO_URL = 'https://addon.test/'
+if (process.env.FINDER_FIXTURE_ADDONS === '2')
+  process.env.FILMES_BRAZUCA_URL = 'https://second-addon.test/'
 
 /** What "Entrar com senha" asks for in the app: no browser is needed then. Made
  * up at each start, unless it is chosen: digits only, for a TV's remote. */
@@ -558,6 +583,18 @@ const ACTIONS: Record<string, () => void> = {
   '/casos/depressa': () => {
     slowly = false
   },
+  '/casos/addon-lento': () => {
+    second = 'slow'
+  },
+  '/casos/addon-falha': () => {
+    second = 'fails'
+  },
+  '/casos/addon-mudo': () => {
+    second = 'silent'
+  },
+  '/casos/addon-rapido': () => {
+    second = 'quick'
+  },
 }
 
 function tell(response: ServerResponse, what: object) {
@@ -580,6 +617,7 @@ function told(act: () => void, response: ServerResponse) {
     prepared,
     slowly,
     going,
+    second,
     login: LOGIN,
     cases,
   })
