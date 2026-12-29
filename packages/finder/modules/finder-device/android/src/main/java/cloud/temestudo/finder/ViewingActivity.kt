@@ -6640,7 +6640,7 @@ open class ViewingActivity : Activity() {
                 Measure.waitUntil = SystemClock.elapsedRealtime() + delay
                 Measure.say("TAP height=$height way=${Measure.way} from=${playingHeight()} ${measured()} ${Measure.memory()}")
                 asked.getStringExtra("fail")?.let { Measure.arm(it, asked.getIntExtra("after", 0).toLong()) { titleView?.player as? androidx.media3.exoplayer.ExoPlayer } }
-                pickQuality(height, foreign = false)
+                pickQuality(height, marked = null)
             }
             // `--es file film` slows the one in play, `--ei height 1080` all of that quality, and neither frees all.
             "slow" -> Measure.slow(if (asked.getStringExtra("file") == "film") prepared?.data?.optString("fileId") else null, height, asked.getFloatExtra("share", 1f).toDouble())
