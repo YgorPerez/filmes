@@ -2122,6 +2122,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
     remux: true,
     next: 1,
     audio: ['de'],
+    fileLines: expect.any(String),
   })
   // A device that plays the file as it is is not told.
   const device = await post('resolver', request)

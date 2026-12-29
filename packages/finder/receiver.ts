@@ -57,6 +57,7 @@ export type Action =
   | { do: 'audio'; value: number }
   | { do: 'subtitleScale' | 'subtitleDelay'; value: number }
   | { do: 'subtitleReset' }
+  | { do: 'subtitleUndo' }
   | { do: 'subtitles'; value: number }
   /** One of the `choices` it reports. */
   | { do: 'choose'; value: string }
@@ -225,7 +226,9 @@ export function receiver(
     const { generation: of, sample: seen } = frame
     if (
       seen <= lastObsolete &&
-      ('value' in frame || frame.type === 'subtitleReset')
+      ('value' in frame ||
+        frame.type === 'subtitleReset' ||
+        frame.type === 'subtitleUndo')
     )
       return false
     const at = reports.get(seen)
@@ -240,6 +243,7 @@ export function receiver(
       case 'pause':
       case 'next':
       case 'subtitleReset':
+      case 'subtitleUndo':
       case 'cancel':
         return act({ do: frame.type })
       case 'seek':

@@ -291,6 +291,8 @@ export class Stage implements Taker {
         return session.adjustSubtitle(action.do, action.value)
       case 'subtitleReset':
         return session.adjustSubtitle(action.do)
+      case 'subtitleUndo':
+        return session.undoSubtitle()
       case 'subtitles':
         return session.subtitles(action.value)
       case 'choose':
