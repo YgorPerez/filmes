@@ -4,6 +4,7 @@ import { client, device, network, receiver, homeSessions } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { removeContinue, shelfPlay } from './app-viewing'
+import type { Film } from './screens'
 import { Catalog } from './cinema'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
@@ -66,6 +67,10 @@ const HomePage = memo(function HomePage({
     skipped,
   } = app
   const { shelf } = screen
+  const details = (item: Film) => {
+    setSelected(item.id)
+    setScreen({ ...screen, film: item })
+  }
   const { primary, attendees, view } = shelfPlay(app, screen)
   const openSession = (id: string) => {
     void open(
@@ -134,6 +139,7 @@ const HomePage = memo(function HomePage({
         }
         place={place}
         resume={(item) => {
+          if (screen.playback === false) return details(item)
           homeResume.mark(item.id)
           view(
             item.id,
@@ -147,11 +153,9 @@ const HomePage = memo(function HomePage({
         marks={marks}
         trailerOf={(film) => client.cardTrailer(screen.chooser.person, film)}
         remove={(item) => void removeContinue(app, screen, item.id)}
-        select={(item) => {
-          setSelected(item.id)
-          setScreen({ ...screen, film: item })
-        }}
+        select={details}
         explore={() => goTo(screen, 'explore')}
+        openStarted={() => app.openStarted(screen)}
         seeAll={(filters) => openPlace({ page: 'explore', filters })}
         toTell={() => goTo(screen, 'sessions')}
       />

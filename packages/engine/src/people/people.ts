@@ -716,6 +716,7 @@ const PERSON_KEYS: ReadonlySet<string> = new Set([
   'avatar',
   'trakt_edits',
   'hidden_sessions',
+  'hidden_progress',
 ])
 
 const AUDIO_KEYS: ReadonlySet<string> = new Set([
@@ -878,14 +879,23 @@ const decodePlaces = (entry: YamlMapping) =>
     return [{ episode, household, position, at, duration }]
   })
 
-function decodePlayback(frontmatter: YamlMapping) {
-  const times = frontmatter.get('playback_ratings')
-  const playbackRatings = new Map<string, number>()
+function playbackTimes(times: YamlValue | undefined) {
+  const result = new Map<string, number>()
   if (isMapping(times))
     for (const [key, value] of times) {
       const time = integer(value)
-      if (time !== undefined) playbackRatings.set(key, time)
+      if (time !== undefined) result.set(key, time)
     }
+  return result
+}
+
+function decodePlayback(frontmatter: YamlMapping) {
+  const playbackRatings = playbackTimes(frontmatter.get('playback_ratings'))
+  const hidden = frontmatter.get('hidden_progress')
+  // Earlier lists recorded no instant. Keep those titles hidden until new activity.
+  const hiddenProgress = isSequence(hidden)
+    ? new Map(hidden.map((id) => [pyStrValue(id), 0]))
+    : playbackTimes(hidden)
   const playbackEvents = listOf(frontmatter, 'playback_events').map(pyStrValue)
   const list = listOf(frontmatter, 'playback_positions')
   const playbackPositions = list.flatMap((entry) => {
@@ -916,7 +926,7 @@ function decodePlayback(frontmatter: YamlMapping) {
     const places = decodePlaces(entry)
     return [{ ...point, episode, completed, ...(places.length && { places }) }]
   })
-  return { playbackRatings, playbackEvents, playbackPositions }
+  return { playbackRatings, playbackEvents, playbackPositions, hiddenProgress }
 }
 
 /** A Pessoa from the text of her file. `file` names the file in the
@@ -1001,12 +1011,12 @@ const optionalInt = (value: number | undefined) =>
   value === undefined ? undefined : pyInt(value)
 
 function encodePlayback(front: Map<string, YamlValue>, person: Person) {
-  const ratings = person.playbackRatings
-  if (ratings?.size)
-    front.set(
-      'playback_ratings',
-      new Map([...ratings].map(([key, at]) => [key, pyInt(at)])),
-    )
+  for (const [key, times] of [
+    ['playback_ratings', person.playbackRatings],
+    ['hidden_progress', person.hiddenProgress],
+  ] as const)
+    if (times?.size)
+      front.set(key, new Map([...times].map(([id, at]) => [id, pyInt(at)])))
   if (person.playbackEvents?.length)
     front.set('playback_events', [...person.playbackEvents])
   if (person.playbackPositions?.length)

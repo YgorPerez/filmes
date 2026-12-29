@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.core.widget.doAfterTextChanged
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -56,14 +57,14 @@ class PickOverTheFilmTest {
 
     /** The film is in 720p, in German, 17 s in. */
     private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
-                         opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
+                         start: JSONObject = source(playing), opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
-        viewing.finds(playing)
+        viewing.answers(start)
         opened(viewing)
         ready()
         film = PlayerEvents.listener
@@ -255,6 +256,18 @@ class PickOverTheFilmTest {
         assertNull(said())
     }
 
+    /** The TV shows nothing of it over a paused film: its screen follows the pause, as without a pick (#4669). */
+    @Test fun aPreparationThatOnlyThePhoneSaysDoesNotKeepTheTvOn() {
+        val viewing = watching(tv = true, player = Controlled::class.java) as Controlled
+        viewing.takes("1080p")
+        viewing.answers(source(better).apply { remove("url") }.put("advance", JSONObject().put("fileId", better.id)
+            .put("next", better.n).put("reason", "preparing").put("remaining", 0)))
+        val told = viewing.heard.last { it.getString("type") != "panel" }.optString("pick")
+        assertEquals(preparingNote(if (viewing.player().playWhenReady) WaitsOver.PLAYING else WaitsOver.PAUSED), told)
+        assertEquals("", viewing.notice())
+        assertEquals(emptyList<View>(), viewing.screen().allViews.filter { it.keepScreenOn }.toList())
+    }
+
     @Test fun aPickOnTheTvIsSaidOnBothAndOneFromThePhoneTakesItsNoticeAway() {
         val viewing = watching(tv = true, player = Controlled::class.java) as Controlled
         viewing.quality("1080p")
@@ -294,6 +307,134 @@ class PickOverTheFilmTest {
         assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
     }
 
+    /** Qualidade as it is drawn: what each row says under its name. */
+    private fun LanguageOrderTest.Viewing.known(): Map<String, String?> {
+        tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        val rows = buttons().filter { it.isShown && (it.tag as? String)?.startsWith("quality:") == true }
+            .map { it.text.lines() }.filterNot { it.first().startsWith("Ver todas") }
+            .associate { it.first().removePrefix("✓  ") to it.getOrNull(1) }
+        screen().allViews.filterIsInstance<PlayerPanel>().single().close()
+        idle()
+        return rows
+    }
+    private fun advance(file: File, reason: String) = source(playing).apply { remove("url") }
+        .put("advance", JSONObject().put("fileId", file.id).put("next", file.n).put("reason", reason).put("remaining", 5))
+
+    @Test fun onThePhoneAQualitySaysWhetherItPlayedAndGoesOnceNothingOfItOpened() = qualitiesKnown(false)
+
+    @Test fun onTheTvAQualitySaysWhetherItPlayedAndGoesOnceNothingOfItOpened() = qualitiesKnown(true)
+
+    private fun qualitiesKnown(tv: Boolean) {
+        val viewing = watching(tv)
+        val before = viewing.player()
+        val asked = viewing.asked.size
+        val untried = mapOf("Automática" to "agora em 720p", "4K" to "a confirmar", "1080p" to "a confirmar", "720p" to "já tocou", "480p" to "a confirmar")
+        assertEquals(untried, viewing.known())
+        // Nothing is asked to find that out.
+        assertEquals(asked, viewing.asked.size)
+        viewing.quality("1080p")
+        viewing.answers(advance(better, "no_source"))
+        viewing.finds(playing)
+        assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+        assertEquals(untried - "1080p", viewing.known())
+        assertSame(before, viewing.player())
+        assertEquals(17_000L, viewing.player().currentPosition)
+        viewing.quality("480p")
+        viewing.finds(lower)
+        ready()
+        ready()
+        assertEquals("já tocou", viewing.known()["480p"])
+        assertEquals("já tocou", viewing.known()["720p"])
+    }
+
+    @Test fun aQualityBeingPreparedIsNotRefusedAndCanBePickedAgain() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.answers(advance(better, "preparing"))
+        viewing.finds(playing)
+        assertEquals("preparando", viewing.known()["1080p"])
+        viewing.quality("1080p")
+        assertFalse(better.id in viewing.asked.last().getJSONArray("failedFiles").toString())
+        viewing.finds(better)
+        ready()
+        ready()
+        assertEquals("já tocou", viewing.known()["1080p"])
+    }
+
+    /** The answer opens [file], and says that the debrid was slow with [slow]. */
+    private fun past(slow: File, file: File) = source(file).put("failures", JSONObject().put(slow.id, "file_stalled"))
+    private val LanguageOrderTest.Viewing.leftOut get() = asked.last().getJSONArray("failedFiles").toString()
+
+    @Test fun aFileTheDebridWasSlowWithKeepsItsQualityAndOpensWhenPickedAgain() {
+        val viewing = watching()
+        viewing.quality("4K")
+        viewing.answers(past(best, better))
+        PlayerEvents.listener.breaks()
+        // The search goes on without both.
+        assertTrue(best.id in viewing.leftOut && better.id in viewing.leftOut)
+        viewing.finds(playing)
+        val known = viewing.known()
+        assertEquals("a confirmar", known["4K"])
+        assertFalse("1080p" in known)
+        viewing.quality("4K")
+        assertFalse(best.id in viewing.leftOut)
+        viewing.finds(best)
+        ready()
+        ready()
+        assertEquals("já tocou", viewing.known()["4K"])
+    }
+
+    @Test fun onlyAFileThatDoesNotPlayTakesItsQualityAway() {
+        for ((code, stays) in listOf(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED to true,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT to true,
+            PlaybackException.ERROR_CODE_DECODING_FAILED to false,
+            null to true,
+        )) {
+            val viewing = watching(tv = code == null)
+            val before = viewing.player()
+            viewing.quality("4K")
+            starved {
+                viewing.finds(best)
+                if (code == null) idle(30_000)
+                else {
+                    PlayerEvents.listener.onPlayerError(PlaybackException("lost", null, code))
+                    idle()
+                }
+            }
+            // It does not go back to it by itself.
+            assertTrue("$code", best.id in viewing.leftOut)
+            viewing.finds(playing)
+            assertSame("$code: the film goes on", before, viewing.player())
+            // In the 30 seconds the controls had hidden.
+            if (code == null) viewing.press(android.view.KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue("$code: the controls", viewing.buttons().any { it.isShown && it.contentDescription?.startsWith("Qualidade: ") == true })
+            assertEquals("$code", stays, "4K" in viewing.known())
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aQualityBeingPreparedStaysSoAfterAnotherOneIsPicked() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.answers(advance(better, "preparing"))
+        viewing.finds(playing)
+        viewing.quality("480p")
+        // Asked for again, all the same.
+        assertFalse(better.id in viewing.leftOut)
+        viewing.finds(lower)
+        ready()
+        ready()
+        assertEquals("preparando", viewing.known()["1080p"])
+    }
+
+    @Test fun aServerThatDidNotAnswerTakesNoQualityAway() {
+        val viewing = watching()
+        viewing.quality("1080p")
+        viewing.answers(JSONObject().put("error", "network_timeout"))
+        assertEquals("a confirmar", viewing.known()["1080p"])
+    }
+
     @Test fun aLowerQualityThatIsStillBetterPlaysWithOneLine() {
         val viewing = watching()
         viewing.quality("4K")
@@ -308,6 +449,77 @@ class PickOverTheFilmTest {
         // What failed is not the title's choice (#3916).
         assertEquals("1080p", viewing.ticked())
         assertEquals(1080, kept())
+    }
+
+    @Test fun onThePhoneALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(false)
+
+    @Test fun onTheTvALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(true)
+
+    /** Over a film in 1080p: the two files in 720p do not open, and the one in 480p does (#4669). */
+    private fun goesDown(tv: Boolean) {
+        for (plays in listOf(true, false)) try {
+            val seeks = mutableListOf<Pair<androidx.media3.exoplayer.ExoPlayer, Long>>()
+            PlayerEvents.seeks = seeks
+            val viewing = watching(tv, start = source(better))
+            val before = viewing.player()
+            fun sought() = seeks.filter { it.first === before }.map { it.second }
+            // The one of the test itself: a seek of the film is seen.
+            assertEquals(listOf(17_000L), sought())
+            var place = 17_000L
+            // The simulated sound would run a playing film to its end at once.
+            fun goesOnTo(at: Long) {
+                if (!plays) return
+                place = at
+                PlayerEvents.at = at
+                PlayerEvents.held = PlayerEvents.Held(8_000)
+            }
+            goesOnTo(17_000)
+            before.playWhenReady = plays
+            val title = openedPlayback!!
+            title.speed = 1.5f
+            title.turnCaptionsOff()
+            val voices = before.trackSelectionParameters.preferredAudioLanguages
+            viewing.quality("720p")
+            for (copy in listOf(playing, english)) {
+                viewing.finds(copy)
+                PlayerEvents.listener.breaks()
+                // Nothing touches the film, and nothing new is said of it.
+                assertSame(before, viewing.player())
+                assertEquals(better.url, before.url)
+                assertEquals(place, before.currentPosition)
+                assertEquals(listOf(17_000L), sought())
+                assertEquals(plays, before.playWhenReady)
+                assertEquals("Mudando para 720p…", viewing.notice())
+                goesOnTo(place + 1_500)
+            }
+            // The 4K comes after the film in the order, as the English one does: all of those are left out at once.
+            assertEquals("""["${playing.id}","${english.id}","${best.id}"]""", viewing.leftOut)
+            viewing.finds(lower)
+            ready()
+            ready()
+            assertEquals(lower.url, viewing.player().url)
+            assertEquals(if (plays) 20_000L else 17_000L, place)
+            assertEquals(place, viewing.player().currentPosition)
+            // The held place is of every player: this is the one that the new player itself was given.
+            assertEquals(place, openedAt)
+            assertEquals(listOf(17_000L), sought())
+            assertEquals(plays, openedPlayback!!.playWhenReady)
+            // The title's own state goes on: the voice, the subtitle, the speed and the volume are in it.
+            assertSame(title, openedPlayback)
+            assertEquals("off", title.subtitleChoice)
+            assertEquals(1.5f, viewing.player().playbackParameters.speed)
+            assertEquals(voices, viewing.player().trackSelectionParameters.preferredAudioLanguages)
+            assertEquals("Nenhuma fonte em 720p abriu. Tocando em 480p.", viewing.notice())
+            assertEquals("Qualidade: 480p", viewing.says("Qualidade"))
+            assertEquals("480p", viewing.ticked())
+            assertEquals(480, kept())
+            screens.close(viewing)
+            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
+        } finally {
+            PlayerEvents.at = null
+            PlayerEvents.held = null
+            PlayerEvents.seeks = null
+        }
     }
 
     /** She went to 1080p, and the film plays there. */
@@ -352,6 +564,31 @@ class PickOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
     }
 
+    /** What the server answers when the time ends on a slow file ([best] was slow before [better]), from
+     * packages/finder/slow-file-golden.json, which the tests of the resolver and of the site read too. */
+    private fun slowStep(): JSONObject {
+        val file = listOf("../../../slow-file-golden.json", "packages/finder/slow-file-golden.json").map { java.io.File(it) }.first { it.exists() }
+        val answer = JSONObject(file.readText())
+        val names = listOf(answer.getJSONObject("failures").keys().next() to best.id, answer.getJSONObject("advance").getString("fileId") to better.id)
+        return JSONObject(names.fold(answer.toString()) { text, (from, to) -> text.replace(from, to) })
+    }
+
+    @Test fun whenTheTimeEndsOnASlowFileTheNextRequestOpensTheOneLeftAndTheQualityStays() {
+        val viewing = watching(start = source(lower))
+        val asked = viewing.asked.size
+        viewing.quality("4K")
+        viewing.answers(slowStep())
+        // It goes on by itself, without both.
+        assertEquals(asked + 2, viewing.asked.size)
+        assertTrue(viewing.leftOut, best.id in viewing.leftOut && better.id in viewing.leftOut)
+        viewing.finds(playing)
+        ready()
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("a confirmar", viewing.known()["4K"])
+        assertEquals("a confirmar", viewing.known()["1080p"])
+    }
+
     private val ultra = listOf(best, File(6, 2160), File(7, 2160))
 
     /** [file] in a list with three in 4K. */
@@ -384,6 +621,22 @@ class PickOverTheFilmTest {
         assertEquals(ultra[2].url, viewing.player().url)
     }
 
+    @Test fun aSlowFileOfThoseGettingReadyLeavesTheRestTheirTurnAndKeepsItsQuality() {
+        // Qualidade draws the list of the film in play, which has the three of them.
+        val viewing = watching(start = inUltra(playing))
+        firstFails(viewing)
+        val asked = viewing.asked.size
+        for ((body, answer) in viewing.beside.filter { it.first.has("expectedFile") }) {
+            val file = body.getString("expectedFile")
+            answer(JSONObject().put("error", "no_source").put("failures", JSONObject().put(file, "file_stalled")))
+        }
+        idle()
+        assertEquals(asked + 1, viewing.asked.size)
+        assertTrue(viewing.leftOut, ultra.all { it.id in viewing.leftOut })
+        viewing.answers(inUltra(playing))
+        assertEquals("a confirmar", viewing.known()["4K"])
+    }
+
     @Test fun whenNoneOfThemOpensTheServerGoesOnAndACancelledPickHearsNothing() {
         val viewing = watching()
         firstFails(viewing)
@@ -406,12 +659,282 @@ class PickOverTheFilmTest {
         assertEquals(playing.url, other.player().url)
     }
 
-    @Test fun aWorseQualityThanTheOneInPlayNeverTakesItsPlace() {
-        val viewing = watching()
+    @Test fun aWorseQualityThanTheOneInPlayNeverTakesItsPlace() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv)
         viewing.quality("1080p")
-        viewing.finds(lower)
+        // As the server does, it says that the one in 1080p did not open.
+        viewing.answers(source(lower).put("failures", JSONObject().put(better.id, "no_source")))
         assertEquals(playing.url, viewing.player().url)
         assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+        screens.close(viewing)
+    }
+
+    /** She picked 1080p, and what came first is the 480p, with no word of the 1080p: the film goes on as it was, and so
+     * does the pick (#4669). [then] goes on from there; `sought` are the seeks of the film. */
+    private fun worseFirst(tv: Boolean, plays: Boolean, shown: Boolean = true, then: (LanguageOrderTest.Viewing, Player, sought: () -> List<Long>) -> Unit) = try {
+        val seeks = mutableListOf<Pair<androidx.media3.exoplayer.ExoPlayer, Long>>()
+        PlayerEvents.seeks = seeks
+        val viewing = watching(tv)
+        val before = viewing.player()
+        PlayerEvents.at = 17_000
+        if (plays) PlayerEvents.held = PlayerEvents.Held(8_000)
+        before.playWhenReady = plays
+        // Its first picture came before the pick, and comes only once. With sound and none for 5 s, a file is left.
+        if (shown) film.onRenderedFirstFrame()
+        told.clear()
+        viewing.screen().allViews.filterIsInstance<PickNotice>().single().doAfterTextChanged { told += "$it" }
+        fun sought() = seeks.filter { it.first === before }.map { it.second }
+        viewing.quality("1080p")
+        viewing.finds(lower)
+        viewing.goesOnAsItWas(before, plays, ::sought)
+        assertEquals("Mudando para 1080p…", viewing.notice())
+        // The 4K and the English 720p come after the film in the order too: all of those are left out at once.
+        assertEquals("""["${lower.id}","${best.id}","${english.id}"]""", viewing.leftOut)
+        assertEquals(1080, viewing.asked.last().getInt("exactQuality"))
+        then(viewing, before, ::sought)
+        screens.close(viewing)
+    } finally {
+        PlayerEvents.at = null
+        PlayerEvents.held = null
+        PlayerEvents.seeks = null
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
+    }
+
+    /** All that the notice over the film said since the pick, in order; nothing is the notice gone. */
+    private val told = mutableListOf<String>()
+
+    private fun LanguageOrderTest.Viewing.goesOnAsItWas(before: Player, plays: Boolean, sought: () -> List<Long>) {
+        assertSame(before, player())
+        assertEquals(playing.url, before.url)
+        // Where the time of the test took it: nothing else moves it.
+        assertEquals(PlayerEvents.at, before.currentPosition)
+        assertEquals(plays, before.playWhenReady)
+        // The one of the test itself.
+        assertEquals(listOf(17_000L), sought())
+    }
+
+    /** Time goes by, and a playing film with it. */
+    private fun goesBy(ms: Long, plays: Boolean) = repeat((ms / 1_000).toInt()) {
+        if (plays) PlayerEvents.at = PlayerEvents.at!! + 1_000
+        idle(1_000)
+    }
+
+    /** Each form runs, whatever the ones before it gave. */
+    private fun onEach(check: (tv: Boolean, plays: Boolean) -> Unit) {
+        val failed = listOf(false, true).flatMap { tv -> listOf(true, false).map { plays -> tv to plays } }.mapNotNull { (tv, plays) ->
+            runCatching { check(tv, plays) }.exceptionOrNull()?.let { AssertionError("tv=$tv plays=$plays: ${it.message}", it) }
+        }
+        failed.firstOrNull()?.let { first -> throw first.apply { failed.drop(1).forEach(::addSuppressed) } }
+    }
+
+    /** The end of a pick that found nothing: once, and nothing more is asked for, whatever comes late. */
+    private fun LanguageOrderTest.Viewing.ends(before: Player, plays: Boolean, sought: () -> List<Long>, how: () -> Unit) {
+        val requests = asked.size
+        val late = answer
+        how()
+        goesOnAsItWas(before, plays, sought)
+        assertEquals("1080p não abriu. Continua em 720p.", notice())
+        // To the last request of the pick, answered already or not.
+        late(source(better))
+        goesBy(PICK_LIMIT_MS, plays)
+        assertEquals(requests, asked.size)
+        assertEquals("Qualidade: 720p", says("Qualidade"))
+        assertEquals(listOf("Mudando para 1080p…", "1080p não abriu. Continua em 720p.", ""), told)
+        goesOnAsItWas(before, plays, sought)
+    }
+
+    private fun endsWhenThePickedOneFailsToo(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.finds(better)
+        PlayerEvents.listener.breaks()
+        viewing.goesOnAsItWas(before, plays, sought)
+        assertEquals("Mudando para 1080p…", viewing.notice())
+        assertEquals("""["${better.id}","${lower.id}","${best.id}","${english.id}"]""", viewing.leftOut)
+        viewing.ends(before, plays, sought) { viewing.answers(nothing) }
+    }
+
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnThePhonePlaying() = endsWhenThePickedOneFailsToo(tv = false, plays = true)
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnThePhonePaused() = endsWhenThePickedOneFailsToo(tv = false, plays = false)
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnTheTvPlaying() = endsWhenThePickedOneFailsToo(tv = true, plays = true)
+    @Test fun thePickEndsOnceWhenThePickedOneFailsTooOnTheTvPaused() = endsWhenThePickedOneFailsToo(tv = true, plays = false)
+
+    /** The control of the film that goes on: one that really stopped is still seen, and left. */
+    private fun aStoppedFilmIsLeft(tv: Boolean) = worseFirst(tv, plays = true) { viewing, before, sought ->
+        viewing.answers(nothing)
+        goesBy(10_000, plays = true)
+        assertSame(before, viewing.player())
+        val at = PlayerEvents.at!!
+        PlayerEvents.held = PlayerEvents.Held(8_000, state = Player.STATE_BUFFERING)
+        goesBy(20_000, plays = false)
+        assertEquals("the same file once more, in its place", listOf(17_000L, at), sought())
+        goesBy(PICK_LIMIT_MS, plays = false)
+        assertFalse(before === viewing.screen().allViews.filterIsInstance<PlayerView>().firstOrNull()?.player)
+    }
+
+    /** And one that plays its sound with no picture, all along. */
+    private fun aDarkFilmIsLeft(tv: Boolean) = worseFirst(tv, plays = true, shown = false) { viewing, before, _ ->
+        viewing.answers(nothing)
+        assertSame(before, viewing.player())
+        goesBy(7_000, plays = true)
+        assertFalse(before === viewing.screen().allViews.filterIsInstance<PlayerView>().firstOrNull()?.player)
+    }
+
+    @Test fun afterAPickAFilmWithNoPictureIsLeftOnThePhone() = aDarkFilmIsLeft(tv = false)
+    @Test fun afterAPickAFilmWithNoPictureIsLeftOnTheTv() = aDarkFilmIsLeft(tv = true)
+
+    @Test fun afterAPickAFilmThatReallyStoppedIsLeftOnThePhone() = aStoppedFilmIsLeft(tv = false)
+    @Test fun afterAPickAFilmThatReallyStoppedIsLeftOnTheTv() = aStoppedFilmIsLeft(tv = true)
+
+    @Test fun afterAWorseOneThePickedOneTakesThePlaceOnce() = onEach { tv, plays ->
+        worseFirst(tv, plays) { viewing, before, _ ->
+            viewing.finds(better)
+            // Not before it is ready.
+            assertSame(before, viewing.player())
+            val requests = viewing.asked.size
+            ready()
+            ready()
+            assertEquals(better.url, viewing.player().url)
+            assertEquals(17_000L, openedAt)
+            assertEquals(plays, openedPlayback!!.playWhenReady)
+            assertEquals("Qualidade: 1080p", viewing.says("Qualidade"))
+            assertEquals(requests, viewing.asked.size)
+        }
+    }
+
+    @Test fun withOnlyAWorseOneBesideTheFilmThePickEndsAtOnce() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv)
+        viewing.quality("1080p")
+        val requests = viewing.asked.size
+        val two = listOf(playing, lower)
+        viewing.answers(source(lower).put("sources", JSONArray(two.map { it.n })).put("sourceDetails", JSONArray(two.map {
+            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
+        })))
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+        assertEquals(requests, viewing.asked.size)
+        screens.close(viewing)
+    }
+
+    /** Ten copies in English, ready, that can never take the place of a German film cost one request. */
+    @Test fun aLowerOneIsReachedAfterManyThatComeAfterTheFilm() = listOf(false, true).forEach { tv ->
+        val ready = List(10) { File(it + 10, 720, "en") }
+        val listed = listOf(better, playing) + ready + lower
+        fun among(file: File) = source(file).put("sources", JSONArray(listed.map { it.n })).put("sourceDetails", JSONArray(listed.map {
+            JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
+        }))
+        val viewing = watching(tv, start = among(better))
+        viewing.quality("720p")
+        viewing.answers(among(playing))
+        PlayerEvents.listener.breaks()
+        val requests = viewing.asked.size
+        viewing.answers(among(ready[0]))
+        assertEquals(requests + 1, viewing.asked.size)
+        assertEquals((listOf(playing) + ready).map { it.id }.toSet(), viewing.asked.last().getJSONArray("failedFiles").strings().toSet())
+        viewing.answers(among(lower))
+        ready()
+        ready()
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(requests + 1, viewing.asked.size)
+        screens.close(viewing)
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
+    }
+
+    /** What a pick left out is for that pick alone. */
+    @Test fun whatAPickLeftOutHasItsTurnAfterIt() = listOf("480p" to 480, "4K" to 2160, "Automática" to null).forEach { (label, height) ->
+        worseFirst(tv = false, plays = false) { viewing, _, _ ->
+            viewing.answers(nothing)
+            assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
+            val requests = viewing.asked.size
+            viewing.quality(label)
+            // Automática is what plays already.
+            if (height == null) return@worseFirst assertEquals(playing.url, viewing.player().url)
+            assertEquals(requests + 1, viewing.asked.size)
+            assertEquals(height, viewing.asked.last().getInt("exactQuality"))
+            assertEquals("[]", viewing.leftOut)
+        }
+    }
+
+    @Test fun whatAPickLeftOutHasItsTurnWhenTheFilmBreaksLater() = worseFirst(tv = false, plays = false) { viewing, _, _ ->
+        viewing.answers(nothing)
+        film.breaks()
+        val left = (viewing.asked.last().getJSONArray("failedFiles").strings() + viewing.beside.map { it.first.getString("expectedFile") }).toSet()
+        val named = viewing.beside.map { it.first.getString("expectedFile") }
+        assertTrue("$left", lower.id in named || lower.id !in left)
+        assertTrue("$left", best.id in named || best.id !in left)
+    }
+
+    /** A guess leaves no file out unseen, and one of a later list is judged by itself. */
+    @Test fun onlyWhatTheListIsSureOfIsLeftOutUnseen() {
+        fun entry(file: File) = JSONObject().put("next", file.n).put("fileId", file.id).put("resolution", file.height)
+            .put("audio", JSONArray().put(file.audio))
+        val sure = listOf(File(5, 720, "en"), File(6, 720, "fr"))
+        val both = File(7, 720)
+        val details = listOf(better, playing, lower).map(::entry) + entry(sure[0]) + entry(sure[1]) +
+            entry(both).put("audio", JSONArray("[\"en\",\"fr\"]")) + entry(File(8, 720)).put("audio", JSONArray()) +
+            entry(File(9, 720, "en")).put("ambiguousAudio", true) + entry(File(10, 720, "en")).put("assumedAudio", true) +
+            entry(File(11, 720, "en")).apply { remove("resolution") }
+        fun among(file: File, all: List<JSONObject> = details) = source(file).put("sources", JSONArray(all.map { it.getInt("next") }))
+            .put("sourceDetails", JSONArray(all))
+        val viewing = watching(start = among(better))
+        viewing.quality("720p")
+        viewing.answers(among(playing))
+        PlayerEvents.listener.breaks()
+        viewing.answers(among(sure[0]))
+        assertEquals("""["${playing.id}","${sure[0].id}","${sure[1].id}","${both.id}"]""", viewing.leftOut)
+        val late = File(12, 720, "en")
+        viewing.answers(among(late, details + entry(late)))
+        assertEquals("""["${playing.id}","${sure[0].id}","${sure[1].id}","${both.id}","${late.id}"]""", viewing.leftOut)
+    }
+
+    /** The files passed by grow with each answer, or the pick ends. */
+    private fun endsWithNoId(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.ends(before, plays, sought) { viewing.answers(source(lower).put("fileId", "")) }
+    }
+
+    private fun endsWithTheSameFile(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.ends(before, plays, sought) { viewing.finds(lower) }
+    }
+
+    private fun endsWithItsTime(tv: Boolean, plays: Boolean) = worseFirst(tv, plays) { viewing, before, sought ->
+        viewing.ends(before, plays, sought) { goesBy(PICK_LIMIT_MS, plays) }
+    }
+
+    @Test fun thePickEndsOnAFileWithNoIdOnThePhonePlaying() = endsWithNoId(tv = false, plays = true)
+    @Test fun thePickEndsOnAFileWithNoIdOnThePhonePaused() = endsWithNoId(tv = false, plays = false)
+    @Test fun thePickEndsOnAFileWithNoIdOnTheTvPlaying() = endsWithNoId(tv = true, plays = true)
+    @Test fun thePickEndsOnAFileWithNoIdOnTheTvPaused() = endsWithNoId(tv = true, plays = false)
+    @Test fun thePickEndsOnTheSameFileAgainOnThePhonePlaying() = endsWithTheSameFile(tv = false, plays = true)
+    @Test fun thePickEndsOnTheSameFileAgainOnThePhonePaused() = endsWithTheSameFile(tv = false, plays = false)
+    @Test fun thePickEndsOnTheSameFileAgainOnTheTvPlaying() = endsWithTheSameFile(tv = true, plays = true)
+    @Test fun thePickEndsOnTheSameFileAgainOnTheTvPaused() = endsWithTheSameFile(tv = true, plays = false)
+    @Test fun thePickEndsWithItsTimeOnThePhonePlaying() = endsWithItsTime(tv = false, plays = true)
+    @Test fun thePickEndsWithItsTimeOnThePhonePaused() = endsWithItsTime(tv = false, plays = false)
+    @Test fun thePickEndsWithItsTimeOnTheTvPlaying() = endsWithItsTime(tv = true, plays = true)
+    @Test fun thePickEndsWithItsTimeOnTheTvPaused() = endsWithItsTime(tv = true, plays = false)
+
+    @Test fun afterAWorseOneSheMayLeaveThePickOrPickAgain() = onEach { tv, plays ->
+        worseFirst(tv, plays) { viewing, before, sought ->
+            val requests = viewing.asked.size
+            val late = viewing.answer
+            viewing.quality("720p")
+            assertEquals("Continua em 720p.", viewing.notice())
+            late(source(better))
+            idle(1_000)
+            assertEquals(requests, viewing.asked.size - viewing.asked.drop(requests).count { it.optBoolean("list") })
+            viewing.goesOnAsItWas(before, plays, sought)
+        }
+        worseFirst(tv, plays) { viewing, before, sought ->
+            val late = viewing.answer
+            viewing.quality("4K")
+            assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
+            // What the other pick passed by has its turn in this one.
+            assertEquals("[]", viewing.leftOut)
+            val requests = viewing.asked.size
+            late(source(better))
+            idle()
+            assertEquals(requests, viewing.asked.size)
+            assertEquals("Mudando para 4K…", viewing.notice())
+            viewing.goesOnAsItWas(before, plays, sought)
+        }
     }
 
     @Test fun aServerThatDoesNotAnswerIsSaidToo() {
@@ -589,6 +1112,21 @@ class PickOverTheFilmTest {
         PlayerEvents.at = 17_000L
         try {
             run()
+        } finally {
+            PlayerEvents.held = null
+            PlayerEvents.at = null
+        }
+    }
+
+    /** For [seconds] a little more of the film comes: slow, and not stopped, whatever the simulated sound does meanwhile
+     * in its own thread (#4251). */
+    private fun arriving(seconds: Int) {
+        PlayerEvents.at = 17_000L
+        try {
+            for (second in 1..seconds) {
+                PlayerEvents.held = PlayerEvents.Held(second * 10L, state = Player.STATE_BUFFERING)
+                idle(1_000)
+            }
         } finally {
             PlayerEvents.held = null
             PlayerEvents.at = null
@@ -979,12 +1517,13 @@ class PickOverTheFilmTest {
         val viewing = watching()
         viewing.player().playWhenReady = true
         viewing.quality("4K")
-        idle(30_000)
+        arriving(30)
         // The film stops, and it is prepared again where it was.
         starved { repeat(20) { idle(1_000) } }
         assertTrue(viewing.triesAgain())
         assertEquals("Qualidade: 4K, mudando", viewing.says("Qualidade"))
-        idle(11_000)
+        // It is not left a second time before the minute of the pick ends.
+        arriving(11)
         assertEquals("Qualidade: 720p", viewing.says("Qualidade"))
         ready()
         assertEquals(playing.url, viewing.player().url)
@@ -1126,15 +1665,53 @@ class PickOverTheFilmTest {
         return report.optString("ending")
     }
 
-    @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() = assertEquals("same_file", ending {
-        quality("1080p")
-        finds(playing)
-    })
+    /** [file], in a list with none left that goes before the film: the pick ends at once. */
+    private fun Searching.findsOnly(file: File) {
+        val before = asked.size
+        val left = listOf(playing, lower).map { it.n }
+        answers(source(file).apply {
+            val details = getJSONArray("sourceDetails")
+            put("sources", JSONArray(left))
+            put("sourceDetails", JSONArray(List(details.length(), details::getJSONObject).filter { it.getInt("next") in left }))
+        })
+        assertEquals("nothing else is asked", before, asked.size)
+    }
+
+    /** One that goes before the film is left: the pick asks for it, without [file] (#4669), and nothing comes. */
+    private fun Searching.goesPast(file: File) {
+        val before = asked.size
+        finds(file)
+        assertEquals("nothing is said yet", emptyList<JSONObject>(), sent)
+        assertEquals(before + 1, asked.size)
+        assertTrue(file.id in leftOut)
+        answers(nothing)
+    }
+
+    @Test fun aQualityThatOnlyFindsTheFileInPlaySaysItWasTheSame() {
+        for (tv in listOf(false, true)) assertEquals("same_file", ending(tv) {
+            quality("1080p")
+            findsOnly(playing)
+        })
+    }
 
     @Test fun aQualityThatOnlyFindsAWorseFileSaysSo() {
         for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
             quality("1080p")
-            finds(lower)
+            findsOnly(lower)
+        })
+    }
+
+    @Test fun aQualityThatPassedTheFileInPlayByAndFoundNothingElseSaysItWasTheSame() {
+        for (tv in listOf(false, true)) assertEquals("same_file", ending(tv) {
+            quality("1080p")
+            goesPast(playing)
+        })
+    }
+
+    @Test fun aQualityThatPassedAWorseFileByAndFoundNothingElseSaysSo() {
+        for (tv in listOf(false, true)) assertEquals("not_better", ending(tv) {
+            quality("1080p")
+            goesPast(lower)
         })
     }
 

@@ -1,6 +1,6 @@
 // A file that arrives slower than it plays gives way to another before the film
 // stops (#4998). The Android player has the same rule (`SlowFile.kt`), and
-// slow-file-golden.json holds the numbers and the cases of both.
+// slow-arrival-golden.json holds the numbers and the cases of both.
 
 import { speaks } from './playback-lifecycle.ts'
 import type { SourceDetail } from './source-details.ts'

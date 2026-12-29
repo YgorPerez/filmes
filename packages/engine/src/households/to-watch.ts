@@ -25,7 +25,7 @@ import {
   type ShowStateMark,
 } from '../episodes/show-states.ts'
 import { continues } from './continuing.ts'
-import { startedTitles, type ProfileAsked } from './history.ts'
+import type { startedTitles, ProfileAsked } from './history.ts'
 
 // Para ver [to watch] (#3539, #3682): what a Pessoa still has to watch, in one list. It joins two rules that live
 // elsewhere, her current Watchlist (what she has not Já visto of it, as Explorar's `ON_WATCHLIST`) and Continuar assistindo (`startedTitles` and `continues`), and a
@@ -75,9 +75,10 @@ export interface ToWatchRequest {
   readonly cursor?: string
 }
 
-type Started = Effect.Success<
-  ReturnType<typeof startedTitles>
->['started'][number]
+type Viewing = Effect.Success<ReturnType<typeof startedTitles>>
+type Started = Omit<Viewing['started'][number], 'household'> & {
+  readonly household?: string
+}
 
 export interface ToWatchTitle extends TitleKindMark, SecondTitle {
   /** The entry shown; of a started title, the release she plays. */
@@ -217,6 +218,7 @@ const entryOf = (
   row: Row,
   started?: Started,
   stopped?: ShowStateMark,
+  situation?: ToWatchSituation,
 ): Entry => ({
   id: text(row, 'id'),
   row,
@@ -225,19 +227,30 @@ const entryOf = (
   // One she put aside is as old as that.
   touched: stopped
     ? moment(stopped.date, stopped.at)
-    : touchedOn(started, textOrNull(row, 'listed_on')),
+    : touchedOn(
+        started,
+        situation === 'started' ? null : textOrNull(row, 'listed_on'),
+      ),
 })
 
 const startedEntries = (
   rows: readonly Row[],
   continuing: readonly Started[],
+  lastEpisode: ReadonlyMap<string, string>,
+  situation: ToWatchSituation,
 ) => {
   const rowOf = new Map(rows.map((row) => [text(row, 'id'), row]))
   return continuing.flatMap((title) => {
     const row = rowOf.get(title.id)
-    return row && !closed(textOrNull(row, 'last_mark'), title.stopped?.day)
-      ? [entryOf(row, title)]
-      : []
+    if (!row) return []
+    // A newer episode mark moves the series without replacing a partial episode.
+    const day = lastEpisode.get(text(row, 'work'))
+    const latest =
+      day && day > (title.stopped?.day ?? '')
+        ? { ...title, stopped: { day, at: 0 } }
+        : title
+    if (closed(textOrNull(row, 'last_mark'), latest.stopped?.day)) return []
+    return [entryOf(row, latest, undefined, situation)]
   })
 }
 
@@ -252,20 +265,38 @@ const stillListed = (row: Row, lastEpisode: string | undefined) =>
 
 /** What she still has to watch, each work once, in no order; the shows she paused or left are there as that alone. */
 const entriesOf = Effect.fnUntraced(function* (
-  person: string,
+  viewer: Viewing['viewer'],
   continuing: readonly Started[],
+  situation: ToWatchSituation,
 ) {
+  const person = viewer.slug
   const { shown } = yield* otherReleases
   const stopped = new Map(
     (yield* readShowStates(person)).map((mark) => [shown(mark.show), mark]),
   )
   const { shows } = yield* progress({ person })
   const lastEpisode = new Map(shows.map((s) => [shown(s.show), s.date]))
+  // A manual tracker may have no Casa. Never recover a dismissed position or borrow one from another Casa.
+  const known = new Set([
+    ...continuing.map((t) => shown(t.id)),
+    ...(viewer.playbackPositions ?? []).map((p) => shown(p.film)),
+  ])
+  const candidates: Started[] = [...continuing]
+  for (const { show, title, next, date } of shows) {
+    if (!next.code || known.has(shown(show))) continue
+    candidates.push({
+      id: show,
+      title,
+      position: 0,
+      episode: { ...next, code: next.code },
+      stopped: { day: date, at: 0 },
+    })
+  }
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       TITLES,
       JSON.stringify([
-        ...continuing.map((title) => title.id),
+        ...candidates.map((title) => title.id),
         ...stopped.keys(),
       ]),
       person,
@@ -277,7 +308,7 @@ const entriesOf = Effect.fnUntraced(function* (
     const mark = stopped.get(text(row, 'id'))
     return mark ? [entryOf(row, undefined, mark)] : []
   })
-  const started = startedEntries(rows, continuing)
+  const started = startedEntries(rows, candidates, lastEpisode, situation)
   const listed = rows
     .filter((row) => stillListed(row, lastEpisode.get(text(row, 'id'))))
     .map((row) => entryOf(row))
@@ -317,7 +348,7 @@ const titleOf = (
   ...(stopped && { state: stopped.state }),
   ...(started && {
     started: {
-      household: started.household,
+      ...(started.household && { household: started.household }),
       position: started.position,
       ...(started.lengthMs !== undefined && { lengthMs: started.lengthMs }),
       ...(started.episode && { episode: started.episode }),
@@ -366,24 +397,57 @@ const orderOf = Effect.fnUntraced(function* (
     : { walked: sort, films: set.films }
 })
 
-/** One page of Para ver of the Pessoa who asks. `available` says whether an episode plays, as in Continuar
- * assistindo. Fails `invalid_usage` on a value out of its list, a cursor of another order, and a profile its access
+// Preserve checkpoints outside the row for downloads and details. Only eligible
+// cards change places, in the same viewing order as Começados.
+export const homeProgress = Effect.fnUntraced(function* (
+  viewer: Viewing['viewer'],
+  started: Viewing['started'],
+  attendees: readonly string[],
+) {
+  const continuing = started.filter((t) => continues(t, percentOf(t)))
+  const entries = yield* entriesOf(viewer, continuing, 'started')
+  const allowed = yield* forChildren(
+    attendees,
+    entries.filter((e) => e.started),
+  )
+  const ordered = allowed.toSorted((a, b) =>
+    COMPARE.recent(
+      placeOf('recent', a, undefined),
+      placeOf('recent', b, undefined),
+    ),
+  )
+  const byId = new Map(started.map((t) => [t.id, t]))
+  const cards = ordered.map(
+    (entry) =>
+      byId.get(entry.id) ?? {
+        ...entry.started!,
+        kind: 'show' as const,
+      },
+  )
+  const kept = new Set(cards.map((t) => t.id))
+  let at = 0
+  const records = started.map((t) => {
+    if (kept.has(t.id)) return cards[at++]!
+    return continues(t, percentOf(t)) ? { ...t, dismissed: true } : t
+  })
+  return [...records, ...cards.slice(at)]
+})
+
+/** One page of Para ver of the Pessoa who asks.
+ * Fails `invalid_usage` on a value out of its list, a cursor of another order, and a profile its access
  * may not open. */
-export const toWatch = Effect.fnUntraced(function* (
+export const watchPage = Effect.fnUntraced(function* (
+  read: typeof startedTitles,
   request: ToWatchRequest = {},
-  available?: Parameters<typeof startedTitles>[1],
 ) {
   const { situation, sort, limit, after } = yield* checked(request)
-  const { viewer, attendees, started } = yield* startedTitles(
-    request.profile ?? null,
-    available,
-  )
+  const { viewer, attendees, started } = yield* read(request.profile ?? null)
   const continuing = started.filter((t) => continues(t, percentOf(t)))
   const { walked, films } = yield* orderOf(viewer.slug, sort, after)
   // A title she has rated has no Nota prevista (#1588).
   const predictedOf = ({ id, row }: Entry) =>
     num(row, 'rated') === 1 ? undefined : films?.get(id)
-  const every = yield* entriesOf(viewer.slug, continuing)
+  const every = yield* entriesOf(viewer, continuing, situation)
   const wanted = every.filter(
     (entry) =>
       isIn(situation, entry) &&

@@ -146,6 +146,20 @@ async function shelvesAgain(shell: ShelfScreen) {
   }
 }
 
+/** A mark from Para ver changes the shelves under it and the ones under Você. */
+export async function trackedShelves(
+  shell: ShelfScreen,
+  setScreen: Pages['toWatch']['setScreen'],
+) {
+  const own = await shelvesAgain(shell)
+  if (own)
+    setScreen((current) =>
+      throughShelves(current, shell.chooser.person, (shelf) =>
+        withContinuing(shelf, own),
+      ),
+    )
+}
+
 /** Continuar assistindo as she says a série is Pausado or Larguei (#4230), on
  * every page that has it. `shell` has her shelves when she does. */
 export function statedShelves(
@@ -213,7 +227,8 @@ export function removeContinue(
       if (device.television) void newerHome.renew(shell, true)
       return true
     },
-    () => {
+    (error) => {
+      actionFailed('remove_continue', error, [person])
       toast(REMOVE_CONTINUE.failed)
       return false
     },

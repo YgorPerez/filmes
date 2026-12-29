@@ -206,17 +206,22 @@ export async function chromecasts(fixture: Fixture) {
     tv.ends()
     return tv.asked.find(([action]) => action === 'resolver')![1]
   }
-  /** A receiver with its grant, whose file is the debrid's `nth` link. */
-  const waits = async () => {
-    const nth = links.opened + 1
+  /** A receiver with its grant, while the early search goes on. */
+  const starts = async (ready = async () => {}) => {
     const code = await chooses(PLACE)
-    await looked(nth)
+    await ready()
     const tv = it.browser()
     const traded = await send(tv, 'receber', { code, film: FILM }, MARK)
     const { play } = (await traded.json()) as { play: string }
     expect(play).toBeDefined()
     const resolves = (body: Asked, by = play) =>
       send(tv, 'resolver', { ...body, play: by }, MARK)
+    return { resolves }
+  }
+  /** The same, whose file is the debrid's `nth` link. */
+  const waits = async () => {
+    const nth = links.opened + 1
+    const { resolves } = await starts(() => looked(nth))
     return { nth, resolves }
   }
   return {
@@ -234,6 +239,7 @@ export async function chromecasts(fixture: Fixture) {
     looked,
     resumes,
     asksFirst,
+    starts,
     waits,
   }
 }

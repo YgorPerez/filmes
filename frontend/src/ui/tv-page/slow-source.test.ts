@@ -4,11 +4,14 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { playbackStarts } from '@filmes/finder/playback-start-gather'
+import { RestrictedFiles } from '@filmes/finder/player-pick'
 import { Reel } from '../reel.fixture'
 import { titleSources } from './converted-sources'
 import { Openings } from './openings'
-import { videoPlayer } from './player'
+import { type Playing, videoPlayer } from './player'
 import type { Answer, Profile } from './site'
+import { SlowSource } from './slow-source'
+import type { Found, Sources } from './sources'
 import { Viewing } from './viewing'
 import { readMessages } from './words'
 
@@ -19,7 +22,9 @@ const file = (next: number, letter: string, resolution: number) => ({
   audio: ['pt-BR'],
 })
 type Body = Record<string, unknown>
-let files: ReturnType<typeof file>[]
+let files: (ReturnType<typeof file> & { toFetch?: true })[]
+/** What the server says of a file that it does not open, by its letter. */
+let refused: Record<string, object>
 let reels: Record<string, Reel>
 let rates: Record<string, number>
 /** How many seconds a file has, when it is not as long as the film. */
@@ -75,6 +80,7 @@ beforeEach(() => {
   reels = {}
   rates = { a: 0.5 }
   lasts = {}
+  refused = {}
   asked = []
   started = new Map()
   blind = undefined
@@ -97,6 +103,8 @@ const answers: Record<string, (body: Body) => Answer> = {
   posicao: () => ({ status: 200, body: { position: 40_000, revisions: [1] } }),
   legendas: () => ({ status: 200, body: { subtitles: [] } }),
   resolver({ expectedFile, from }) {
+    const no = refused[(expectedFile as string | undefined)?.[0] ?? '']
+    if (no) return { status: 404, body: no }
     const found = expectedFile
       ? files.find(({ fileId }) => fileId === expectedFile)
       : files[Number(from)]
@@ -316,7 +324,7 @@ test('nothing changes while paused, after a jump, nor on a Chromecast', async ()
 })
 
 test('a converted file goes on giving film to whoever takes it', async () => {
-  let lost = () => {}
+  let lost: (reason: string) => void = () => {}
   const stop = vi.fn<() => void>()
   const [main, probe] = [videoPlayer(), videoPlayer()]
   document.body.append(main.video)
@@ -330,7 +338,65 @@ test('a converted file goes on giving film to whoever takes it', async () => {
   const heard = vi.fn<(event: unknown) => void>()
   main.player.heard = heard
   expect(stop).not.toHaveBeenCalled()
-  lost()
+  lost('media_stalled')
   expect(heard).toHaveBeenCalledWith({ failed: 'media_stalled' })
   expect(stop).toHaveBeenCalledOnce()
+})
+
+// Where this rule meets the one of a file that its provider is slow to open, or
+// still prepares (#4669).
+const picked = () =>
+  asked.flatMap(([, { manual, expectedFile }]) =>
+    manual ? [(expectedFile as string)[0]] : [],
+  )
+
+test.each([
+  [
+    'its provider was slow with',
+    {
+      error: 'no_source',
+      failures: { ['b'.repeat(64)]: 'file_stalled' },
+    },
+  ],
+  ['is still being prepared', { error: 'preparing' }],
+])(
+  'a file that %s gives the turn to the next one, and keeps its own in the list',
+  async (_, answer) => {
+    files.splice(2, 0, file(3, 'd', 1080))
+    refused.b = answer
+    const { on, runs, fails } = await playing(30)
+    await runs(45)
+    expect(on()).toBe('d')
+    expect(picked()).toEqual(['b', 'd'])
+    fails()
+    await runs(1)
+    expect(on()).toBe('b')
+  },
+)
+
+test('nothing is downloaded beside a slow film', async () => {
+  files[1] = { ...files[1]!, toFetch: true }
+  const { on, runs } = await playing()
+  await runs(16)
+  expect(on()).toBe('c')
+  expect(picked()).toEqual(['c'])
+})
+
+test('a file of the list that breaks still has its converted version', async () => {
+  const found = (letter: string) =>
+    ({ detail: { fileId: letter, next: 1 }, url: letter }) as Found
+  const given = [found('a'), found('b')]
+  const slow = new SlowSource({
+    files: () =>
+      ({
+        next: async () => given.shift() ?? { error: 'no_source', tried: 2 },
+      }) as unknown as Sources,
+    blocked: new RestrictedFiles(),
+    maxResolution: 1080,
+    now: () => ({ position: 0, duration: 0, playing: true }) as Playing,
+    takes: () => {},
+  })
+  slow.broke(found('a'), 'media_decoding')
+  const next = await slow.next(new AbortController())
+  expect(next).toMatchObject({ url: 'a' })
 })

@@ -26,8 +26,10 @@ const file = (
   audio = ['pt-BR'],
 ) => ({ next, fileId: id(letter), resolution, audio, addons: ['torrentio'] })
 
-let files: ReturnType<typeof file>[]
+let files: (ReturnType<typeof file> & { toFetch?: true })[]
 let asked: Body[]
+/** What the server says of a file that it does not open, by its letter. */
+let refused: Record<string, object>
 /** What the server counts of the play. */
 let told: {
   client?: string
@@ -63,6 +65,7 @@ beforeEach(() => {
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
   asked = []
   told = []
+  refused = {}
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('desfecho')) {
       told.push(JSON.parse(init!.body as string) as (typeof told)[number])
@@ -72,6 +75,8 @@ beforeEach(() => {
       return Response.json({ position: 0, revisions: [1], automatic: true })
     const body = JSON.parse(init!.body as string) as Body
     if (!body.list) asked.push(body)
+    const no = refused[body.expectedFile?.[0] ?? '']
+    if (no) return Response.json(no, { status: 404 })
     const found = wanted(body)
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
@@ -471,4 +476,76 @@ it('a slow file of the quality she asks for has its turn again', async () => {
   expect(beside()).toBe('a')
   await runs(3)
   expect(current()).toBe('a')
+})
+
+// Where this rule meets the one of a file that its provider is slow to open, or
+// still prepares (#4669).
+const expected = () => asked.flatMap(({ expectedFile = '' }) => expectedFile[0])
+const slowAtTheDebrid = (letter: string) => ({
+  error: 'no_source',
+  failures: { [id(letter)]: 'file_stalled' },
+})
+
+it.each([
+  ['its provider was slow with', () => slowAtTheDebrid('b')],
+  ['is still being prepared', () => ({ error: 'preparing' })],
+])(
+  'a file that %s gives the turn to the next one, and was not refused',
+  async (_, answer) => {
+    files.splice(2, 0, file(4, 'd', 1080))
+    refused.b = answer()
+    const { player, runs, file: current } = await playing(0.5, 30)
+    await runs(45)
+    expect(current()).toBe('d')
+    expect(expected()).toEqual(['b', 'd'])
+    expect(player().copies.spent).toEqual([])
+    // By itself the play does not go back to it, nor to the slow one.
+    await act(async () => void player().play(4, true))
+    await pass()
+    expect(asked.at(-1)!.failedFiles).toEqual(
+      expect.arrayContaining([id('a'), id('b'), id('d')]),
+    )
+  },
+)
+
+it('a file that shows no picture in its time was not refused either', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  const { player, runs, rates, file: current } = await playing(0.5, 60)
+  rates.b = 0
+  await runs(120)
+  expect(current()).toBe('d')
+  expect(expected()).toEqual(['b', 'd'])
+  expect(player().copies.spent).toEqual([])
+})
+
+it('nothing is downloaded beside a slow film', async () => {
+  files[1] = { ...file(2, 'b', 1080), toFetch: true }
+  const { runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('c')
+  expect(expected()).toEqual(['c'])
+})
+
+it('"Tentar de novo" goes back to a slow file when no other is left', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const { player, runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('b')
+  await act(async () => void player().play(2, true))
+  await pass()
+  expect(player().failure?.mediaFailed).toBe(true)
+  asked = []
+  await act(async () => void player().play(0))
+  await pass()
+  expect(asked[0]!.failedFiles).toContain(id('a'))
+  expect(current()).toBe('a')
+})
+
+it('the quality it went down from is still one that she may pick', async () => {
+  const { player, runs, rates, file: current } = await playing(0.5, 40)
+  rates.b = 0.4
+  await runs(75)
+  expect(current()).toBe('c')
+  expect(player().copies.spent).toEqual([])
+  expect(player().copies.shown).toEqual(expect.arrayContaining([1080, 720]))
 })

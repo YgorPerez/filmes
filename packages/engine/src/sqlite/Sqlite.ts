@@ -84,7 +84,12 @@ function catalogMemo(): {
 } {
   const kept = new Map<string, unknown>()
   let generation = 0
+  // A read overtaken by a catalog addition may finish, but must not
+  // put an obsolete candidate map back into the cache (#5315).
+  const currentKey = (key: string) =>
+    key.startsWith('\0') || key.startsWith(`${generation}\0`)
   const keep = (key: string, value: unknown) => {
+    if (!currentKey(key)) return
     kept.delete(key)
     kept.set(key, value)
     for (const old of kept.keys()) {
@@ -109,11 +114,9 @@ function catalogMemo(): {
       until?: 'untilJoin',
     ) =>
       Effect.suspend(() => {
-        // The pairs and the generation when the computation starts: a value
-        // that a Título acrescentado overtakes meanwhile stays where no read
-        // looks.
+        // Prefix only join-sensitive keys with the generation at the start.
         const age = until === undefined ? '' : generation
-        const key = `${file}\0${pairsKey(releases())}\0${age}\0${name}`
+        const key = `${age}\0${file}\0${pairsKey(releases())}\0${name}`
         if (kept.has(key)) {
           const value = kept.get(key) as A
           keep(key, value)
@@ -127,6 +130,8 @@ function catalogMemo(): {
     memoFor,
     forget: () => {
       generation += 1
+      // The old generation can never be hit again. Keep shared rankings.
+      for (const key of kept.keys()) if (!currentKey(key)) kept.delete(key)
     },
     generation: () => generation,
   }

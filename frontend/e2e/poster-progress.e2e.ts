@@ -13,7 +13,7 @@ import {
   test,
 } from './support'
 
-test('Bruno sees his playback progress across posters, until he removes the title from Continuar assistindo', async ({
+test('Bruno sees his playback progress across posters, even after he removes the title from Continuar assistindo', async ({
   page,
   isMobile,
   browser,
@@ -59,12 +59,11 @@ test('Bruno sees his playback progress across posters, until he removes the titl
       1,
     )
   }
-  // Removed from Continuar assistindo, no poster says how far he got (#2030).
+  // Hiding on Home preserves his progress on other screens.
   await engineRun((engine) =>
     engine.run(dismissPlayback(deviceToken, 'bruno', film)),
   )
   for (const url of [
-    '/filme/' + film,
     '/explorar?q=horas lentas',
     '/listas/' + list.id,
     '/sessoes/' + session.id,
@@ -72,7 +71,9 @@ test('Bruno sees his playback progress across posters, until he removes the titl
   ]) {
     await page.goto(url)
     await expect(page.locator('main')).toBeVisible()
-    await expect(page.getByText(/assistido \d+%/)).toHaveCount(0)
+    await expect(page.getByText('assistido 50%', { exact: true })).toHaveCount(
+      1,
+    )
   }
   const visitor = await browser.newPage()
   try {

@@ -361,7 +361,7 @@ function Choices({
     >
       <Text variant="h2">{list.label}</Text>
       {note !== undefined && <Text className="text-fg-2">{note}</Text>}
-      {list.options.map(({ label, selected, run }) => (
+      {list.options.map(({ label, note: known, selected, run }) => (
         <Button
           key={label}
           size="row"
@@ -372,7 +372,14 @@ function Choices({
             close()
           }}
         >
-          <Text>{label}</Text>
+          <View className="min-w-0">
+            <Text>{label}</Text>
+            {known && (
+              <Text variant="small" className="text-fg-2">
+                {known}
+              </Text>
+            )}
+          </View>
         </Button>
       ))}
       <Button variant="quiet" className="items-center" onPress={close}>

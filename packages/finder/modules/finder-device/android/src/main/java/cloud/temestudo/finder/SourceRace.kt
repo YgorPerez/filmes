@@ -453,7 +453,7 @@ internal const val READY_WAIT = "Uma fonte já está pronta. Esperando alguns se
 internal class AlternativeFailure(val code: String) : Exception(code)
 
 /** Failures of one file: the race moves on. Any other stops it, and the resolver's own step goes on. */
-internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
+internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted", "file_stalled")
 
 /**
  * The files a play gets ready side by side (#2588), from the resolver's answer [data]: each file of
@@ -538,6 +538,9 @@ private fun throughDebrid(file: JSONObject) =
 
 /** What the resolver says when the Casa's debrid may be asked for a torrent too, and the app when it asks. */
 internal const val READY_DEBRID = "readyDebrid"
+
+/** Marks a file of the list that the debrid has to download before it plays (#4669). */
+internal const val TO_FETCH = "toFetch"
 /** Torrents of one race asked of the debrid: it allows 250 requests a minute, and each takes up to nine. */
 internal const val DEBRID_ASKED = 6
 

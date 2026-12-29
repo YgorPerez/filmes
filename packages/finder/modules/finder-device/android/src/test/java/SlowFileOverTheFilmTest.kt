@@ -921,6 +921,116 @@ class SlowFileOverTheFilmTest {
         assertEquals("Another of the lower quality comes first", listOf(playing, lower, lowerToo).map { it.url }, played)
     }
 
+    /** The files asked for beside the film, one after the other, when the server [says] something of [of] and opens the others. */
+    private fun PickOverTheFilmTest.Searching.asksFor(of: File, says: JSONObject): List<String> {
+        val asked = mutableListOf<String>()
+        repeat(120) {
+            if (player().url != playing.url) return@repeat
+            sounds(this)
+            pass(500)
+            val now = opening()
+            beside -= now.toSet()
+            for ((body, answer) in now) {
+                val file = files.single { it.id == body.getString("expectedFile") }
+                asked += file.id
+                answer(if (file === of) says else source(file))
+            }
+        }
+        return asked
+    }
+
+    /** Where this rule meets the one of a file that its provider is slow to open (#4673), or still prepares (#4669): the next
+     * one has its turn, and the file was not refused. */
+    private fun givesTheTurn(says: JSONObject): PickOverTheFilmTest.Searching {
+        files = listOf(playing, second, third)
+        slow(playing, .8)
+        good(second, third)
+        val viewing = watching(held = 9_000)
+        assertEquals("Each once", listOf(second.id, third.id), viewing.asksFor(second, says))
+        assertEquals(third.url, viewing.player().url)
+        assertEquals("Nothing broke", emptyList<JSONObject>(), viewing.sent)
+        viewing.goesOn(1_000)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("The slow one", viewing.asked.last().leavesOut(playing))
+        return viewing
+    }
+
+    @Test fun aFileItsProviderIsSlowWithIsSetAside() {
+        val viewing = givesTheTurn(JSONObject().put("error", "no_source").put("failures", JSONObject().put(second.id, "file_stalled")))
+        assertTrue("Not again by itself", viewing.asked.last().leavesOut(second))
+    }
+
+    @Test fun aFileBeingPreparedWaitsForThePlay() {
+        val viewing = givesTheTurn(JSONObject().put("error", "preparing"))
+        assertFalse("The server's own step waits for it", viewing.asked.last().leavesOut(second))
+    }
+
+    /** The one after it is slow too, which has the others gathered again. */
+    @Test fun aFileBeingPreparedIsAskedForOnceInAChange() {
+        files = listOf(playing, second, third, lower)
+        slow(playing, .8)
+        slow(third)
+        good(second, lower)
+        val viewing = watching(held = 9_000)
+        assertEquals(listOf(second.id, third.id, lower.id), viewing.asksFor(second, JSONObject().put("error", "preparing")))
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    @Test fun nothingIsDownloadedBesideASlowFilm() {
+        files = listOf(playing, second, lower)
+        slow(playing, .8)
+        good(second, lower)
+        val viewing = watching(held = 9_000, open = {
+            answer(source(playing).apply { getJSONArray("sourceDetails").getJSONObject(1).put("toFetch", true) })
+        })
+        assertEquals(listOf(lower.id), viewing.asksFor(second, JSONObject().put("error", "preparing")))
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    /** One that shows no picture in its time was not refused: its quality is still offered, and she may ask for it (#4672). */
+    @Test fun aQualityWhoseFileOnlyTookTooLongIsStillOffered() {
+        files = listOf(playing, lower)
+        slow(playing, .95)
+        val viewing = watching(held = 7_000)
+        repeat(100) { if (viewing.reasons().lastOrNull() != "kept") viewing.goesOn(500) }
+        assertEquals(listOf("down", "media_stalled", "kept"), viewing.reasons())
+        assertEquals(playing.url, viewing.player().url)
+        good(lower)
+        viewing.quality("720p")
+        assertFalse(viewing.asked.last().leavesOut(lower))
+        viewing.answer(source(lower))
+        viewing.goesOn(8_000)
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    /** With no other left, "Tentar de novo" brings back the one that only arrived slowly. */
+    @Test fun herNewTryGoesBackToASlowFileWhenNoOtherIsLeft() {
+        files = listOf(playing, second)
+        slow(playing)
+        good(second)
+        val viewing = watching()
+        viewing.goesOn(20_000)
+        assertEquals(second.url, viewing.player().url)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(viewing.asked.last().leavesOut(playing))
+        viewing.answer(JSONObject().put("error", "network_error"))
+        shadowOf(Looper.getMainLooper()).idle()
+        viewing.tap { it is Button && it.text.toString() == "Tentar novamente" }
+        assertTrue("Another one first", viewing.asked.last().leavesOut(playing))
+        // Its language may have the list read again first.
+        repeat(5) {
+            if (!viewing.asked.last().leavesOut(playing)) return@repeat
+            viewing.answer(JSONObject().put("error", "no_source"))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertFalse(viewing.asked.last().leavesOut(playing))
+        viewing.answer(source(playing))
+        viewing.goesOn(4_000)
+        assertEquals(playing.url, viewing.player().url)
+    }
+
     /** One change for many short stops leaves one for slowness (#4999). */
     @Test fun changesForStopsAndForSlownessCountTogether() {
         good(*files.toTypedArray())

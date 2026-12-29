@@ -16,8 +16,13 @@ export type Playing = {
 export type PlayerEvent = 'seeked' | 'changed' | 'ended' | { failed: string }
 /** A film that the page itself feeds to the `<video>` (#4026). */
 export type Film = {
-  /** From `at`, in ms. `lost`: it gives nothing more. */
-  start: (video: HTMLVideoElement, at: number, lost: () => void) => void
+  /** From `at`, in ms. `lost`: it gives nothing more, for that `media_`
+   * reason. */
+  start: (
+    video: HTMLVideoElement,
+    at: number,
+    lost: (reason: string) => void,
+  ) => void
   stop: () => void
 }
 export type Player = {
@@ -64,6 +69,13 @@ const wordsOf = (cues: TextTrackCueList | null) =>
   Array.from(cues ?? [])
     .map((cue) => (cue as VTTCue).getCueAsHTML().textContent)
     .join('\n')
+
+/** What the browser says of a file, when it says more than that it failed. A
+ * dropped connection has the name the site's player gives it. */
+const FAILURES: Partial<Record<number, string>> = {
+  2: 'media_error_2',
+  3: 'media_decoding',
+}
 
 export class VideoPlayer implements Player {
   private _video: HTMLVideoElement
@@ -183,8 +195,7 @@ export class VideoPlayer implements Player {
     // Taking the file out says an error too.
     if (!this._video.getAttribute('src')) return
     this._moves()
-    const decoding = this._video.error?.code === 3
-    this._fails(decoding ? 'media_decoding' : 'media_error')
+    this._fails(FAILURES[this._video.error?.code ?? 0] ?? 'media_error')
   }
   private _fails(failed: string) {
     this._leaveFilm()
@@ -225,9 +236,9 @@ export class VideoPlayer implements Player {
       video.addEventListener('loadedmetadata', place)
       this._film = film
       if (film)
-        return film.start(video, at, () => {
+        return film.start(video, at, (reason) => {
           const { _owner: owner } = this
-          if (film === owner._film) owner._fails('media_stalled')
+          if (film === owner._film) owner._fails(reason)
         })
       video.src = url
       video.load()

@@ -123,10 +123,11 @@ export const START_TASTE = {
 }
 
 export const GROUP_TITLE = 'Para vocês'
+export const CONTINUE_ALL = 'Ver todas'
 export const CONTINUE_TITLE = 'Continuar assistindo'
 
 /** The shelves once she removed `film` from Continuar assistindo: it is
- * there no more, and starts over (#3464). */
+ * hidden from this row only (#5188). */
 export const withoutContinue = <
   S extends { unfinished?: readonly { id: string; position: number }[] },
 >(
@@ -135,9 +136,7 @@ export const withoutContinue = <
 ): S => ({
   ...shelf,
   unfinished: shelf.unfinished?.map((point) =>
-    point.id === film
-      ? { ...point, position: 0, places: undefined, dismissed: true }
-      : point,
+    point.id === film ? { ...point, dismissed: true } : point,
   ),
 })
 
@@ -230,11 +229,17 @@ export function homeRows<F extends { id: string } & CardProgress>({
   const own = sorted.filter((shelf) => !group || shelf.slug !== 'para-voce')
   const personal = (title: string) =>
     group && chooser ? title + ' · ' + chooser : title
+  const recent = new Map<string, F>()
+  for (const film of unfinished) {
+    if (cardInfo(film).continuing && !recent.has(film.id))
+      recent.set(film.id, film)
+    if (recent.size === 10) break
+  }
   const rows: HomeRow<F>[] = [
     {
       key: 'continuar',
       title: personal(CONTINUE_TITLE),
-      films: unfinished.filter((f) => cardInfo(f).continuing),
+      films: [...recent.values()],
     },
     ...(group ? [{ key: 'grupo', title: GROUP_TITLE, films: group }] : []),
     ...own.map((shelf, index) => ({
@@ -251,7 +256,7 @@ export function homeRows<F extends { id: string } & CardProgress>({
     .map((row) => ({
       ...row,
       films:
-        row.key === UPCOMING
+        row.key === UPCOMING || row.key === 'continuar'
           ? row.films
           : row.films.map((f) => withProgress(f, unfinished)),
     }))
@@ -493,8 +498,11 @@ export function cardActions(
 ) {
   const action = heroAction(film)
   return {
-    primary: row === 'continuar' && action.resume ? 'play' : 'details',
-    play: action.playsAtOnce ? action.label : null,
+    primary:
+      row === 'continuar' && action.resume && !film.unavailable
+        ? 'play'
+        : 'details',
+    play: action.playsAtOnce && !film.unavailable ? action.label : null,
     details: 'Ver detalhes',
   } as const
 }

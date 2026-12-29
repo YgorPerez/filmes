@@ -8,6 +8,7 @@ import { stremioAddon } from '../../server/addons/stremio'
 import { forgetDirectLinks } from '../../server/direct-probe'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
+import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
 import {
   pairedDevice,
@@ -122,7 +123,13 @@ const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
 
 /** What the app says of itself: it sends a link's headers. */
 const app = { torrents: true, capabilities: { linkHeaders: true } }
-const stepped = { step: true, failedFiles: [] as string[], sources: true }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+  sources: true,
+}
 
 /** Bruno's Casa, where Torrentio lists `streams`, with TorBox when there are
  * `files`, or Real-Debrid when there are `held` ones. MediaFusion lists
@@ -425,6 +432,43 @@ test('after three refusals of a title, a link goes before the files Real-Debrid 
   expect(ended).toMatchObject({ status: 200, url: at('one.mp4') })
   expect(added()).toBe(3)
 })
+
+test.each([
+  [
+    'whose add was not answered in time',
+    'torrents/addMagnet',
+    () => {
+      throw new DOMException('late', 'TimeoutError')
+    },
+  ],
+  [
+    'whose link met an outage',
+    'unrestrict/link',
+    () => Response.json({ error_code: 25 }, { status: 503 }),
+  ],
+])(
+  'files of a title %s are no refusals of it, and the next play asks for them before a link (#4669, #5112)',
+  async (_, path, fails) => {
+    const letters = ['a', 'b', 'c', 'd']
+    const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
+      key: `fake-key-direct-late-${path.length}`,
+      held: letters.map((l): [string, Listed] => [l, dubbed]),
+    })
+    rd!.hooks.set(path, fails)
+    const ids = letters.map((l) => playbackFile({ hash: hashOf(l), index: 0 }))
+    for (const at of ids.keys()) {
+      await device({ torrents: undefined, failedFiles: ids.slice(0, at) })
+      // How the key rests after an outage is another rule.
+      forgetKeyFailures()
+    }
+    expect(rd!.log.filter((one) => one === path).length).toBeGreaterThan(2)
+    rd!.hooks.clear()
+    expect(await device({ torrents: undefined })).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/a1.mkv',
+    })
+  },
+)
 
 test('two refusals say nothing of the title, and neither do three without a link in her language', async () => {
   const opened = { status: 200, url: 'https://cdn.example/e1.mkv' }
@@ -1717,7 +1761,79 @@ const unstated = (language?: string, quality = '2160p'): Listed => ({
   quality,
   language,
 })
+
 const lower: Listed = { name: 'Filme Dublado', quality: '720p' }
+
+test.each(['device', 'site'] as const)(
+  'a late addon returning 503 cannot end a confirmed download on the %s',
+  async (client) => {
+    const player = await casa(useFixture(), [], {
+      held: [
+        ['a', { ...dubbed, neverReady: true }],
+        ['b', { name: 'Film English', quality: '720p' }],
+      ],
+    })
+    holds(player.rd!, 'b')
+    const serve = fetch
+    const delayed = player.rd!.gate()
+    const unavailable = vi.fn<() => Promise<Response>>(async () => {
+      await delayed.promise
+      return new Response(null, { status: 503 })
+    })
+    vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) =>
+      new URL(input).host === 'brazuca.test'
+        ? unavailable()
+        : serve(input, init),
+    )
+    const play = {
+      torrents: false,
+      play: 'second-addon',
+      audio: 'pt-BR',
+      capabilities: reader,
+    }
+    const preparing = {
+      status: 202,
+      advance: { reason: 'preparing', remaining: 0 },
+    }
+    expect(await player[client](play)).toMatchObject(preparing)
+    expect(unavailable).toHaveBeenCalled()
+    delayed.release()
+    expect(await player[client]({ ...play, waiting: true })).toMatchObject(
+      preparing,
+    )
+  },
+)
+
+test('a ready dub from the late addon plays on the next preparation check', async () => {
+  const { rd, site } = await casa(useFixture(), [], {
+    held: [
+      ['a', { ...dubbed, neverReady: true }],
+      ['c', lower],
+    ],
+  })
+  holds(rd!, 'c')
+  const delayed = rd!.gate()
+  const serve = fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const { host } = new URL(input)
+    if (host !== 'brazuca.test' && host !== 'torrentio.test')
+      return serve(input, init)
+    if (host === 'brazuca.test') await delayed.promise
+    const response = await serve('https://torrentio.test/stream', init)
+    const { streams } = (await response.json()) as { streams: object[] }
+    const index = host === 'brazuca.test' ? 1 : 0
+    return Response.json({ streams: [streams[index]] })
+  })
+  const play = { play: 'late-dub', audio: 'pt-BR', capabilities: reader }
+  expect(await site(play)).toMatchObject({
+    advance: { reason: 'preparing', remaining: 0 },
+  })
+  delayed.release()
+  expect(await site({ ...play, waiting: true })).toMatchObject({
+    url: cdn('c'),
+  })
+})
+
 /** What the list says of the audio of each file, by its letter. */
 const audioListed = ({ sourceDetails }: Answer) =>
   sourceDetails.map(({ audio, audioEvidence, ambiguousAudio, assumedAudio }) =>
@@ -2056,7 +2172,12 @@ test('the six unstated files are those of the whole play, however many requests 
     held: [...unready, ['9', lower]],
   })
   const failedFiles: string[] = []
-  const play = { play: 'unstated-requests', capabilities: reader, failedFiles }
+  const play = {
+    play: 'unstated-requests',
+    waits: true,
+    capabilities: reader,
+    failedFiles,
+  }
   /** Goes on from each file that the debrid does not have ready. */
   async function untilOneOpens() {
     for (;;) {
@@ -2065,17 +2186,27 @@ test('the six unstated files are those of the whole play, however many requests 
       failedFiles.push(answer.advance.fileId)
     }
   }
-  expect(await untilOneOpens()).toMatchObject({ url: cdn('9') })
-  // They were looked at side by side, and the player hears of one (#5012).
-  expect(failedFiles).toHaveLength(1)
-  // With the one that plays.
+  // A background check that discarded its entry cannot promise a download.
+  const ready = await site(play)
+  expect(ready).toMatchObject({ url: cdn('9') })
+  expect(ready.advance).toBeUndefined()
   expect(adds({ rd })).toBe(7)
-  // It failed in the browser: the ones left are tried all the same.
-  failedFiles.push((await site(play)).fileId)
+  failedFiles.push(ready.fileId)
+  const afterFailure = await site(play)
+  expect(afterFailure.advance).toMatchObject({
+    reason: 'preparing',
+    remaining: 1,
+  })
+  expect(adds({ rd })).toBe(8)
+  failedFiles.push(afterFailure.advance!.fileId)
+  const wait = await site(play)
+  expect(wait.advance).toMatchObject({ reason: 'preparing', remaining: 0 })
+  expect(adds({ rd })).toBe(9)
+  failedFiles.push(wait.advance!.fileId)
+  // Only a caller that skips every download reaches the six discarded checks.
   expect(await untilOneOpens()).toMatchObject({ status: 404 })
-  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
-    9,
-  )
+  expect(new Set(failedFiles).size).toBe(9)
+  expect(adds({ rd })).toBe(6 + 9)
 })
 
 /** Real-Debrid refuses each unstated file, and an English one is ready. */
@@ -2293,6 +2424,65 @@ test.each([
     expect(logged).toContain('Finder resolver debrid tracks time over')
   },
 )
+
+// "Continua tentando o idioma que pediu até esgotar as opções" (#4669): the end
+// of #4864 is for a play by itself.
+test.each([
+  { ends: '6 files', ms: 0, anyAudio: false, tried: 6 },
+  { ends: '6 files', ms: 0, anyAudio: true, tried: 12 },
+  { ends: '9 seconds', ms: 5000, anyAudio: false, tried: 2 },
+  { ends: '9 seconds', ms: 5000, anyAudio: true, tried: 12 },
+])(
+  'the end of $ends holds for a quality kept from another title, and not for one she picks: $anyAudio, $tried files before English',
+  async ({ ms, anyAudio, tried }) => {
+    const watched = await casa(useFixture(), [], {
+      key: `fake-key-bound-picked-${ms}-${anyAudio}`,
+      held: refusing('0123456789ab'),
+    })
+    holds(watched.rd!, 'f')
+    const pass = clock()
+    watched.rd!.hooks.set('torrents/addMagnet', () => pass(ms))
+    const played = await untilAnswered(watched.device, {
+      play: `bound-picked-${ms}-${anyAudio}`,
+      exactQuality: 2160,
+      anyAudio,
+      marksAudio: anyAudio,
+      failedFiles: [],
+    })
+    expect(played).toMatchObject({ url: cdn('f') })
+    expect(adds(watched)).toBe(tried)
+  },
+)
+
+test('the looks at a download, 10 s apart, take none of the 9 seconds (#4669)', async () => {
+  const watched = await casa(useFixture(), [], {
+    key: 'fake-key-bound-looks',
+    held: [
+      ['e', { ...dubbed, neverReady: true }],
+      ['1', { ...unstated(), quality: '480p', refused: true }],
+      ['2', { ...unstated('por'), quality: '480p' }],
+    ],
+  })
+  const pass = clock()
+  const { sourceDetails } = await watched.device({ list: true })
+  const [hers, first, second] = sourceDetails.map(({ fileId }) => fileId)
+  const ask = (...failedFiles: (string | undefined)[]) =>
+    watched.device({
+      play: 'bound-looks',
+      requestedAudio: 'pt-BR',
+      failedFiles,
+      torrents: undefined,
+    })
+  // The search began.
+  expect(await ask(hers, second)).toMatchObject({ advance: { fileId: first } })
+  for (let look = 0; look < 4; look++) {
+    expect(await ask(first, second)).toMatchObject({
+      advance: { fileId: hers, reason: 'preparing' },
+    })
+    pass(10_000)
+  }
+  expect(await ask(hers, first)).toMatchObject({ url: cdn('2') })
+})
 
 test('an unstated file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
   const { device } = await casa(useFixture(), [], {

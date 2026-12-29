@@ -339,10 +339,15 @@ export type Ranking = {
   /** The one height she picked for this title (#3652): its files lead, then
    * the next heights down, then the ones above it, up to `cap`. */
   exactQuality?: number
-  /** She picked `exactQuality` for this very play, whatever language it has:
-   * every file of it goes before the next height down. A height kept from
-   * another play goes down before it leaves her language. */
+  /** She picked `exactQuality` for this very play: the ones above it go up from
+   * it. A height kept from another play has no order among those. */
   anyAudio?: boolean
+  /** The client asks in `audio` for the language of a row marked "só em" (#4669).
+   * An older one only picks the height. */
+  marksAudio?: boolean
+  /** The client says no language, as a Download does: what is ready goes before
+   * what has to be downloaded in any of them. */
+  anyReadyFirst?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -732,8 +737,9 @@ const reachable = (s: Stream, { keys }: Ranking) =>
 const mustWait = (s: Stream, ranking: Ranking, route: PlaybackRoute) =>
   route === 'debrid' &&
   ranking.debrid !== false &&
-  ranking.debrid.cachedFirst === true &&
-  ranking.cached?.has(s.hash) === false &&
+  ((ranking.debrid.cachedFirst === true &&
+    ranking.cached?.has(s.hash) === false) ||
+    leftToAnother(s, ranking)) &&
   !(ranking.independent?.(s) && delivery(s, ranking, 'torrent'))
 
 /** Only as a debrid's link does the browser open a self-sufficient file by
@@ -852,11 +858,13 @@ export function debridWays<K extends RankedKey>(
       delivery(s, ranked, 'debrid') !== undefined
     )
   })
-  // With the converter down, one whose link plays without it goes ahead.
+  // With the converter down, one whose link plays without it goes ahead: not one
+  // that would download what another has ready (#4669).
   playing.sort(
     (a, b) =>
+      last(!holding.has(a)) - last(!holding.has(b)) ||
       converterNeed(s, viaKey(ranking, a), 'debrid') -
-      converterNeed(s, viaKey(ranking, b), 'debrid'),
+        converterNeed(s, viaKey(ranking, b), 'debrid'),
   )
   const [first, ...rest] = playing.length ? playing : ways
   // None opens it: one that refused it says so, else the first.
@@ -1029,12 +1037,12 @@ const playsWithout = (s: Ranked, ranking: Ranking) =>
       (s.selfSufficient === true || playsHere(s, ranking)))
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
- * at the exact quality she picked for this play it may be in another language,
- * and with no quality picked 720p will do. Better ones that come later join the
+ * an older client picks a quality in any language, and with no quality picked
+ * 720p will do. Better ones that come later join the
  * list. */
 export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { exactQuality, pickedQuality, anyAudio } = ranking
-  if (exactQuality !== undefined && anyAudio)
+  const { exactQuality, pickedQuality, anyAudio, marksAudio } = ranking
+  if (exactQuality !== undefined && anyAudio && !marksAudio)
     return (
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
     )
@@ -1067,20 +1075,32 @@ export function takesLink(stream: Stream, ranking: Ranking) {
   )
 }
 
-/** Whether every key of the Casa that takes the file already refused it. */
-function refusedByAll(s: Ranked, { keys = [] }: Ranking) {
+/** The keys of the Casa that take the file, and those of them that did not
+ * refuse it lately. */
+function willingKeys(s: Stream, { keys = [] }: Ranking) {
   const taking = keys.filter((key) => takes(key, s))
-  return taking.length > 0 && taking.every((key) => key.refuses?.(s))
+  return { taking, willing: taking.filter((key) => !key.refuses?.(s)) }
 }
 
-/** Whether the debrid is not expected to open the file now: a key refused it
- * lately, and no other one says it holds it (#5011). It goes after all that may
- * open, and is still tried when nothing else is left. */
-export function refusedNow(s: Ranked, { keys = [] }: Ranking) {
-  if (s.route === 'torrent' || isDirect(s)) return false
-  const taking = keys.filter((key) => takes(key, s))
-  const willing = taking.filter((key) => !key.refuses?.(s))
+/** Whether every key of the Casa that takes the file already refused it. */
+function refusedByAll(s: Stream, ranking: Ranking) {
+  const { taking, willing } = willingKeys(s, ranking)
+  return taking.length > 0 && !willing.length
+}
+
+/** Whether the play would ask the debrid for a file that all of its keys refused
+ * (#5011): it goes after all that may open, and is still tried when nothing else
+ * is left. The device's own peers bring one all the same. */
+export const refusedNow = (s: Ranked, ranking: Ranking) =>
+  s.route !== 'torrent' && !isDirect(s) && refusedByAll(s, ranking)
+
+/** Whether a key refused the file, and of the others none says it holds it. One
+ * of them may still download it, and nobody refused that: it has the turn of any
+ * file to be downloaded (`turnOf`, #4669). */
+function leftToAnother(s: Stream, ranking: Ranking) {
+  const { taking, willing } = willingKeys(s, ranking)
   return (
+    willing.length > 0 &&
     willing.length < taking.length &&
     !willing.some(({ cached }) => cached?.has(s.hash))
   )
@@ -1130,7 +1150,8 @@ function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
 function fileArrival(s: Ranked, asked: Ranking) {
   if (!asked.debrid || !debridPlays(s, asked)) return 'later'
   if (refusedNow(s, asked)) return 'refused'
-  return refusedByAll(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
+  if (refusedByAll(s, asked)) return 'later'
+  return leftToAnother(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
 }
 
 /** Whether the device plays the file through the debrid, even one that its
@@ -1280,9 +1301,26 @@ type Ranked = Stream & {
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
   selfSufficient?: true
+  /** The debrid has to download it before it plays (`mustWait`). */
+  toFetch?: true
   /** Only the converter opens it, and it is down (#4917) or failed the file
    * (#4918). */
   needsConverter?: true
+}
+
+/** Which of these comes first (#4669): what is ready in her language, what the
+ * debrid has to download in it, what is ready in another one, and the rest. One
+ * whose listing names no language is hers only once it was read, and nothing
+ * is downloaded to be read. */
+function turnOf(
+  { hers, unstated, waits }: Record<'hers' | 'unstated' | 'waits', boolean>,
+  { anyReadyFirst }: Pick<Ranking, 'anyReadyFirst'>,
+) {
+  const other = last(!hers && !unstated)
+  if (anyReadyFirst) return 2 * last(waits) + other
+  if (!waits) return 2 * other
+  if (hers) return 1
+  return 3 + other
 }
 
 function directMp4(s: Ranked, ranking: Ranking) {
@@ -1380,10 +1418,10 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
 }
 
 /** The order source choice follows (#2575): plays on this device > not one whose
- * picture it is known to have no decoder for (`lacksDecoder`, #5014) > not one the
- * debrid refused lately (`refusedNow`, #5011) > not one a
- * debrid that tells its cache would have to fetch first (#3454) > audio in
- * the requested language, else the profile's > no camera recording
+ * picture it is known to have no decoder for (`lacksDecoder`, #5014) > not one
+ * that every key refused lately (`refusedNow`, #5011) > audio in the requested
+ * language, else the profile's, and in it what is ready before what the debrid
+ * would have to download (`turnOf`, #3454, #4669) > no camera recording
  * (#3598) > with the converter down, what the page opens without it, below a
  * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
@@ -1432,8 +1470,14 @@ function rankFiles(
       last(way === undefined),
       last(lacksDecoder(s, ranking.capabilities)),
       last(refused),
-      last(mustWait(s, ranking, route)),
-      last(!wanted(s, language, ranking) && !unstated),
+      turnOf(
+        {
+          hers: wanted(s, language, ranking),
+          unstated,
+          waits: mustWait(s, ranking, route),
+        },
+        ranking,
+      ),
       last(s.camera === true),
       ranking.pickedQuality ? 0 : need,
       last(!(alone && leadsAlone(s, ranking))),
@@ -1490,7 +1534,7 @@ function rankFiles(
       // It has no say in the route: the device's peers get no refused file.
       const refused = route === 'debrid' && refusedNow(stream, asked)
       return {
-        stream,
+        stream: withFetch(stream, mustWait(stream, ranking, route)),
         route,
         converts,
         key: key(stream, route, ranking, true, refused),
@@ -1525,6 +1569,9 @@ function rankFiles(
     },
   )
 }
+
+const withFetch = (stream: Ranked, toFetch: boolean): Ranked =>
+  toFetch ? { ...stream, toFetch } : stream
 
 /** Whether the file is last because the device cannot play it, or has no decoder
  * for its picture: known only of one that says what it plays. */
@@ -1591,23 +1638,47 @@ export const groupOf = (
   exact: number,
 ) => (resolution > exact ? Infinity : exact - resolution)
 
-/** Which group of `rankExact` the file is in: none without a quality. */
+/** Which group of `rankExact` the file is in: none without a quality. Her
+ * language is spent before any other. Above a quality she picked for this very
+ * play the nearest height goes first (#4669). */
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
   const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
-  const other =
-    !anyAudio && !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked)
-  return [last(other), groupOf(s, exact)]
+  const other = last(
+    !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked),
+  )
+  const down = groupOf(s, exact)
+  return [other, down, anyAudio && down === Infinity ? s.resolution! : 0]
+}
+
+/** Whether an older client picked a quality that is only in another language:
+ * it cannot say which, and gets that height first, as the row it picked said. */
+function onlyInAnother(streams: readonly Stream[], asked: Ranking) {
+  const { exactQuality, anyAudio, marksAudio, ...rest } = asked
+  return (
+    anyAudio === true &&
+    !marksAudio &&
+    !streams.some(
+      (s) =>
+        s.resolution === exactQuality &&
+        exactPlace(s, asked)[0] === 0 &&
+        arrivalOf(s, rest) !== 'never',
+    )
+  )
 }
 
 /** The files at the exact quality she picked, then the next ones down, then
- * the rest (#3652), each group in the usual order. As in any play, what the
- * debrid has to fetch first and what does not play here go to the end. */
+ * the ones above (#3652), in her language and then in the others, each group in
+ * the usual order. As in any play, what the debrid has to download comes after
+ * what is ready in its language (`turnOf`), and what does not play here is
+ * last. */
 function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { exactQuality: exact = 0, ...asked } = picked
   const groups = new Map<string, { place: number[]; streams: Stream[] }>()
+  const heightFirst = onlyInAnother(streams, picked)
   for (const s of streams) {
     const place = exactPlace(s, picked)
+    if (heightFirst && s.resolution === exact) place[0] = -1
     const key = place.join()
     const group = groups.get(key) ?? { place, streams: [] }
     group.streams.push(s)
@@ -1615,28 +1686,40 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   }
   const { cap = Infinity } = asked
   const ranked = [...groups.values()]
-    .filter(({ place: [, down] }) => down === Infinity || exact - down! <= cap)
+    .map(({ place, streams }) => {
+      const [, down = 0] = place
+      // All that is asked of a group is its own height. The ones above a kept
+      // quality are one group, which has none.
+      const height = down === Infinity ? place.at(2) || undefined : exact - down
+      return { place, streams, height }
+    })
+    .filter(({ height = 0 }) => height <= cap)
     .sort((a, b) => before(a.place, b.place))
-    .flatMap(({ place: [, down], streams: group }) =>
+    .flatMap(({ height = asked.cap, place: [, down], streams: group }) =>
       rankEvery(
         group,
-        {
-          ...asked,
-          // All that is asked of a group is its own height.
-          cap: down === Infinity ? asked.cap : exact - down!,
-          atExact: down === 0,
-        },
+        { ...asked, cap: height, atExact: down === 0 },
         streams.length === 1,
       ),
     )
-  const late = (s: Ranked) => {
+  const { requestedAudio, language } = asked
+  const LAST = { refused: 5, unshown: 6, never: 7 }
+  const turn = (s: Ranked) => {
     const arrives = arrivalOf(s, asked)
-    if (arrives === 'never') return 4
-    if (arrives === 'unshown') return 3
-    if (arrives === 'refused') return 2
-    return last(!isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid'))
+    if (arrives in LAST) return LAST[arrives as keyof typeof LAST]
+    const marked = heightFirst && s.resolution === exact
+    const waits = !isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid')
+    return turnOf(
+      {
+        hers: marked || wanted(s, requestedAudio ?? language, asked),
+        unstated: isUnstated(s),
+        waits,
+      },
+      asked,
+    )
   }
-  return [0, 1, 2, 3, 4].flatMap((n) => ranked.filter((s) => late(s) === n))
+  const turns = new Map(ranked.map((s) => [s, turn(s)]))
+  return ranked.toSorted((a, b) => turns.get(a)! - turns.get(b)!)
 }
 
 export function rank(streams: readonly Stream[], asked: Ranking) {

@@ -83,9 +83,11 @@ export interface FailureLinks {
     file: { infoHash: string; fileIndex?: number; name?: string },
     key: string,
   ) => Promise<{ link: string; ticket: string } | { error: string }>
+  /** Whether anything was deleted: not what is gone already, nor what a play or
+   * another open link uses. */
   readonly close: (
     ticket: string,
-  ) => Promise<{ deleted: true } | { error: string }>
+  ) => Promise<{ deleted: boolean } | { error: string }>
 }
 
 /** What the server gives a tool besides its input. */

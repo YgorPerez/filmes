@@ -160,6 +160,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val subtitleChoice get() = if (captionsOff) "off" else caption?.language
     /** She turned to an audio track by hand. */
     internal val audioPicked get() = spoken != null
+    /** The language of that track, when it names one. */
+    internal val trackVoice get() = spoken?.language?.takeIf(::namesLanguage)
 
     /** Legendas desligadas, as she left them in the browser (#2571), until she picks one. */
     fun turnCaptionsOff() {
