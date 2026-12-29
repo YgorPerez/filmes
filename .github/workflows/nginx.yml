@@ -1,0 +1,40 @@
+name: Nginx admission
+'on':
+  pull_request:
+    paths:
+      - 'frontend/nginx/filmes.conf'
+      - 'frontend/nginx/admission.ts'
+      - 'frontend/nginx/screens.ts'
+      - '.github/workflows/nginx.yml'
+permissions:
+  contents: read
+jobs:
+  admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Read the base vhost from the first parent of the PR merge
+        run: git show HEAD^1:frontend/nginx/filmes.conf > "$RUNNER_TEMP/base.conf"
+      - name: Run the loopback regression
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          node frontend/nginx/admission.ts
+      - name: Capture both vhosts and retry on desktop and mobile
+        run: |
+          pnpm --filter frontend exec playwright install --with-deps --only-shell chromium
+          node frontend/nginx/screens.ts "$RUNNER_TEMP/base.conf" "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-visitor-retry
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: error

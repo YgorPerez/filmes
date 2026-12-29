@@ -70,7 +70,9 @@ test('she connects MyAnimeList, brings her file, and says what else may go', asy
   await expect(mal.getByText(/Para começar, importe o arquivo/)).toBeVisible()
   await expect(mal.getByRole('button', { name: 'Enviar agora' })).toHaveCount(0)
   await snap(page, info, 'mal-sem-arquivo')
-  await mal.getByRole('link', { name: 'Já tenho o arquivo' }).click()
+  const fileLink = mal.getByRole('link', { name: 'Já tenho o arquivo' })
+  await reactHydrated(fileLink)
+  await fileLink.click()
   const list = page.getByLabel('Arquivo do MyAnimeList', { exact: true })
   await reactHydrated(list)
   await list.setInputFiles({
@@ -88,6 +90,7 @@ test('she connects MyAnimeList, brings her file, and says what else may go', asy
   await page.getByRole('link', { name: 'Ir para Serviços conectados' }).click()
   await expect(mal).toBeInViewport()
   const send = mal.getByRole('button', { name: 'Enviar agora' })
+  await expect(send).toBeVisible()
   await send.click()
   // Her file has not the film she saw here: one yes sends it at once.
   const asks = mal.getByText('1 anime espera a sua resposta')

@@ -233,7 +233,11 @@ test.each([
   const list = await read()
   expect(list).toMatchObject({ whole: true, withheld: ['kitsu:11'] })
   expect(summary(list).episodes).toEqual([1, 2])
-  const warned = JSON.stringify(said.mock.calls)
+  // The clock in Effect's log prefix can contain :11, just like kitsu:11.
+  const warned = JSON.stringify(said.mock.calls).replace(
+    /\[\d\d:\d\d:\d\d\.\d{3}\] WARN /g,
+    '',
+  )
   said.mockRestore()
   expect(warned).toContain(`read withheld 1 with no usable ${kind}`)
   expect(warned).not.toMatch(/Naruto|"11"|:11/)

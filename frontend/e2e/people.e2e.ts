@@ -391,6 +391,8 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
 
 test('the Dono adds a Dono, who logs in with her e-mail', async ({
   page,
+  browser,
+  baseURL,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'the projects share the copy')
   await loginAsBruno(page)
@@ -401,9 +403,14 @@ test('the Dono adds a Dono, who logs in with her e-mail', async ({
   await form.getByRole('button', { name: 'Acrescentar' }).click()
   await expect(page).toHaveURL(/\/pessoas\/farias\?feito=criada$/)
 
-  await page.context().clearCookies()
-  await loginAs(page, 'farias@example.org')
-  await expectSignedInAs(page, 'Farias')
+  // Bruno’s page can still be loading. Give the new owner her own session.
+  const owner = await browser.newPage({ baseURL })
+  try {
+    await loginAs(owner, 'farias@example.org')
+    await expectSignedInAs(owner, 'Farias')
+  } finally {
+    await owner.close()
+  }
 })
 
 test.describe('account and statistics', () => {

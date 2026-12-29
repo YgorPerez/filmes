@@ -594,16 +594,30 @@ const openingButtons = async (page: Page) =>
 
 /** Where each button of the loading screen, or of the player, is in the
  * picture: a phone's sheet scrolls the page. */
-const buttonPlaces = async (page: Page) =>
-  Promise.all(
-    (await openingButtons(page)).map((opener) =>
-      opener.evaluate((button) => {
-        const frame = button.closest('[data-theme]')!.getBoundingClientRect()
-        const { x, y } = button.getBoundingClientRect()
-        return [Math.round(x - frame.x), Math.round(y - frame.y)]
-      }),
-    ),
-  )
+async function buttonPlaces(page: Page) {
+  const buttons = await openingButtons(page)
+  let places: number[][] = []
+  await expect
+    .poll(async () => {
+      const measured = await Promise.all(
+        buttons.map((opener) =>
+          opener.evaluate((button) => {
+            // The player can replace the loading screen after the locator resolves.
+            if (!button.isConnected) return null
+            const frame = button
+              .closest('[data-theme]')!
+              .getBoundingClientRect()
+            const { x, y } = button.getBoundingClientRect()
+            return [Math.round(x - frame.x), Math.round(y - frame.y)]
+          }),
+        ),
+      )
+      places = measured.filter((place) => place !== null)
+      return places.length
+    })
+    .toBe(buttons.length)
+  return places
+}
 
 test('the player’s buttons answer while the title opens and stay in place as the film shows @layout', async ({
   page,
