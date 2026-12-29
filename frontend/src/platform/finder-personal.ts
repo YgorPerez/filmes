@@ -15,7 +15,12 @@ import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { deviceProfile, withinLimit } from './device-profile'
 import { statsKindOf } from '@filmes/finder/stats-kind'
 import { asHolder, cursorsOf } from './finder-cursors'
-import { episodeKey, changeEpisodes } from './episode-marks'
+import {
+  episodeKey,
+  changeEpisodes,
+  trackingChoices,
+  trackEpisode,
+} from './episode-marks'
 import {
   correctEpisode,
   dismissPlayback,
@@ -186,6 +191,11 @@ async function readStatsSummary(url: URL, engine: Engine, self: string) {
 async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   const id = url.searchParams.get('id')
   if (!id) return reply({ error: 'invalid_request' }, 400)
+  if (url.searchParams.get('mostrar') === 'episodios')
+    return reply({
+      person: owner.person,
+      choices: await trackingChoices(engine, owner.person, id),
+    })
   const progress = await personalShowProgress(engine, id, owner)
   return progress ? reply(progress) : reply({ error: 'unavailable' }, 404)
 }
@@ -217,6 +227,10 @@ async function changeProgress(
       ? reply({ ok: true })
       : reply({ error: 'forbidden' }, 403)
   }
+  if (body.tracking === true)
+    return (await trackEpisode(engine, owner, body))
+      ? reply({ ok: true })
+      : reply({ error: 'invalid_request' }, 400)
   return changeEpisodes(body, engine, owner, account, key)
 }
 

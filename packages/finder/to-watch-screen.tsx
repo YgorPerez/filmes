@@ -1,5 +1,6 @@
 // Para ver [to watch] (#3684) in the app: its page, over the phone's Você and in the TV's menu, and its row in Você.
 import { memo, useCallback, useMemo } from 'react'
+import { actionFailed } from './app-failure-report'
 import { accountOf, client, device, pages } from './app-device'
 import {
   nextVisit,
@@ -7,7 +8,7 @@ import {
   type ShelfScreen,
   type ToWatchScreen,
 } from './app-screens'
-import { removeContinue, toWatchPress } from './app-viewing'
+import { removeContinue, toWatchPress, trackedShelves } from './app-viewing'
 import { useRead, useVisit } from './social-parts'
 import type { ReadToWatch } from './to-watch-list'
 import { ToWatchArea } from './to-watch-area'
@@ -70,8 +71,25 @@ export const ToWatchPage = memo(function ToWatchPage({
       void removeContinue({ setScreen }, screen.back, film.id).then((done) => {
         if (done) toWatch.removed(film.id)
       })
-    return { press, sheet: { ...sheet, remove } }
-  }, [household, playback, screen, setScreen, toWatch, watch])
+    const { person } = screen.back.chooser
+    const tracking = accountOf(
+      person,
+      byCasa(screen.back) ? undefined : verifiedPerson,
+    ).tracking(person)
+    async function saved(show: string) {
+      void trackedShelves(screen.back, setScreen)
+      try {
+        await Promise.all([
+          pages.forgetTitle(person, show),
+          pages.forgetToWatch(person),
+        ])
+      } catch (error) {
+        // The server already saved it. Still refresh the list, never resend the mark.
+        actionFailed('forget_episode_progress', error, [person])
+      }
+    }
+    return { press, tracking, saved, sheet: { ...sheet, remove } }
+  }, [household, playback, screen, setScreen, toWatch, verifiedPerson, watch])
   return (
     <ToWatchArea
       list={toWatch}

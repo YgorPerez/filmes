@@ -31,6 +31,7 @@ import {
   onlineRating,
   finderSource,
   restoreProgress,
+  type Person,
 } from '../people/Person.ts'
 import {
   readPersonBySlug,
@@ -526,6 +527,8 @@ export const showEpisodes = Effect.fnUntraced(function* (input: {
 })
 
 export interface MarkEpisodesInput extends WrittenBy {
+  /** Explicit tracking in Para ver finishes only the selected playback positions. */
+  readonly finishPlayback?: boolean
   /** Opaque digest of the authorized actor, target and client operation. */
   readonly receipt?: string
   /** Slug, name or alias; "dono" is the Dono. */
@@ -749,6 +752,31 @@ const markingReceipt = Effect.fnUntraced(function* (
   }
 })
 
+function finishPositions(
+  person: Person,
+  show: string,
+  episodes: readonly EpisodeJson[],
+) {
+  const ids = new Set(episodes.map((e) => e.episode))
+  const positions = person.playbackPositions
+  if (!positions?.some((p) => p.film === show)) return person
+  const playbackPositions = positions.map((point) => {
+    if (point.film !== show) return point
+    const places = point.places?.map((place) =>
+      ids.has(place.episode) ? { ...place, position: 0 } : place,
+    )
+    if (!point.episode || !ids.has(point.episode)) return { ...point, places }
+    return {
+      ...point,
+      places,
+      completed: true,
+      position: 0,
+      revision: point.revision + 1,
+    }
+  })
+  return { ...person, playbackPositions }
+}
+
 const writeMarking = (input: MarkEpisodesInput) =>
   writePerson(input, `episódios ${input.person}: ${input.show}`, (maybeDb) =>
     Effect.gen(function* () {
@@ -783,9 +811,13 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const active = history.length
         ? restoreProgress(person, db.releases().shown(show))
         : person
+      const tracked =
+        input.finishPlayback && !prior
+          ? finishPositions(active, show, episodes)
+          : active
       if (rated?.source === finderSource)
-        yield* savePerson(yield* onlineRating(active, rated.episode))
-      else if (active !== person) yield* savePerson(active)
+        yield* savePerson(yield* onlineRating(tracked, rated.episode))
+      else if (tracked !== person) yield* savePerson(tracked)
       if (!prior) {
         if (receipt) yield* receipt.record(marked)
         yield* saveHistory(db, person.slug, lines)

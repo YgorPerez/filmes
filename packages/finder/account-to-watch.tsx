@@ -37,7 +37,7 @@ export function AccountToWatchPage({
   back,
   from,
 }: {
-  account: Pick<PersonalClient, 'toWatch' | 'hideProgress'>
+  account: Pick<PersonalClient, 'toWatch' | 'hideProgress' | 'tracking'>
   person: string
   list: ToWatchList
   listen?: Listen
@@ -54,6 +54,7 @@ export function AccountToWatchPage({
   const actions = useMemo(
     () => ({
       press: title,
+      tracking: account.tracking(person),
       sheet: {
         open: title,
         play: title,

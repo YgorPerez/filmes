@@ -120,6 +120,7 @@
     "./show-state": "./show-state.ts",
     "./show-parts": "./show-parts.ts",
     "./to-watch": "./to-watch.ts",
+    "./use-episode-tracking": "./use-episode-tracking.ts",
     "./to-watch-words": "./to-watch-words.ts",
     "./session-view": "./session-view.ts",
     "./session-list": "./session-list.ts",

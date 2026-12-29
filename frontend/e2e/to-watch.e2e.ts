@@ -193,3 +193,110 @@ test(
     await snap(page, info, 'resume-drawer')
   },
 )
+
+test(
+  'the eleventh started title advances one episode and finishes through the last',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { bruno, household, as } = await ownCasa()
+    const person = bruno.person
+    await engineRun(async (engine) => {
+      const { output } = await engine.run(pairTv(household), as)
+      if (!('deviceToken' in output)) throw new Error('no device')
+      for (const film of [STARTED, ...SAVED])
+        await engine.run(
+          tvPosition(
+            output.deviceToken,
+            [person],
+            film,
+            2_400_000,
+            [0],
+            '',
+            person,
+            6_000_000,
+          ),
+        )
+      return engine.run(
+        markEpisodes({
+          person,
+          show: 'tt9050701',
+          episodes: ['tt9050711'],
+          date: '2026-01-01',
+        }),
+        as,
+      )
+    })
+    await loginAs(page, bruno.email)
+    await page.goto('/para-ver?situacao=comecados')
+    const options = page.getByRole('button', { name: /Opções: Vila Serena/ })
+    await reactHydrated(options)
+    await expect(
+      cards(page)
+        .nth(10)
+        .getByRole('button', { name: /Vila Serena/ }),
+    ).toBeVisible()
+    await options.press('Enter')
+    await snap(page, info, 'episode-actions')
+    await page.getByRole('button', { name: 'Vi T1E2' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(options).toBeFocused()
+    await options.click()
+    await expect(page.getByRole('button', { name: 'Vi T2E1' })).toBeVisible()
+    await page.getByRole('button', { name: 'Marcar episódios' }).click()
+    await page.getByRole('combobox').selectOption('tt9050715')
+    await snap(page, info, 'episode-picker')
+    await page.getByRole('button', { name: 'Vi até aqui' }).click()
+    await expect(options).toHaveCount(0)
+    await expect(page).toHaveURL(/situacao=comecados/)
+    await page.reload()
+    await expect(cards(page)).toHaveCount(10)
+    await expect(options).toHaveCount(0)
+  },
+)
+
+test('episode read and write failures leave the same episode to retry', async ({
+  page,
+}) => {
+  const { bruno, as } = await ownCasa()
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({
+        person: bruno.person,
+        show: 'tt9050702',
+        episodes: ['tt9050721'],
+      }),
+      as,
+    ),
+  )
+  await loginAs(page, bruno.email)
+  await page.goto('/para-ver?situacao=comecados')
+  const options = cards(page).getByRole('button', { name: /Opções:/ })
+  await reactHydrated(options)
+  await options.click()
+  const mark = page.getByRole('button', { name: 'Vi T1E2' })
+  let blocked = 'GET'
+  await page.route('**/_serverFn/**', (route) =>
+    route.request().method() === blocked
+      ? route.fulfill({ status: 503 })
+      : route.continue(),
+  )
+  await mark.click()
+  await expect(
+    page.getByText(/Não foi possível carregar os episódios/),
+  ).toBeVisible()
+  blocked = 'POST'
+  await mark.click()
+  await expect(
+    page.getByText(/Não foi possível confirmar a marcação/),
+  ).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+  await page.reload()
+  await reactHydrated(options)
+  await options.click()
+  await mark.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(cards(page).getByRole('link')).toHaveAttribute(
+    'href',
+    /#tt9050723$/,
+  )
+})

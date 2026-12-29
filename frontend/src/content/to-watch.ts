@@ -19,3 +19,37 @@ export const readToWatch = createServerFn({ method: 'GET' })
     const { appToWatch } = await import('#/platform/sessions')
     return appToWatch(context.owner.person, data)
   })
+
+export const readTracking = createServerFn({ method: 'GET' })
+  .middleware([profileMiddleware])
+  .validator((data: { show: string; person: string }) => data)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    if (
+      context.owner.person !== data.person ||
+      typeof data.show !== 'string' ||
+      !/^tt\d+$/.test(data.show)
+    )
+      return []
+    const { trackingChoices } = await import('#/platform/episode-marks')
+    const { appEngine } = await import('#/platform/engine')
+    return trackingChoices(appEngine(), context.owner.person, data.show)
+  })
+
+export const saveTracking = createServerFn({ method: 'POST' })
+  .middleware([profileMiddleware])
+  .validator(
+    (data: {
+      show: string
+      person: string
+      episode: string
+      through: boolean
+      requestId: string
+    }) => data,
+  )
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { trackEpisode } = await import('#/platform/episode-marks')
+    const { appEngine } = await import('#/platform/engine')
+    return trackEpisode(appEngine(), context.owner, data)
+  })
