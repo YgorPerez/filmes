@@ -106,6 +106,7 @@ class CastWire {
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
+  #pending: { code: string; motor: boolean } | undefined
   #motor: ReturnType<typeof castMotor> | undefined
   /** How many titles this page sent. */
   #titles = 0
@@ -167,6 +168,22 @@ class CastWire {
 
   /** What of a start a receiver from before `start` says too. */
   #follows(frame: TvFrame) {
+    if (
+      frame.type === 'title' &&
+      this.#pending &&
+      (frame.answer === 'opening' ||
+        frame.answer === 'busy' ||
+        frame.answer === 'declined')
+    ) {
+      const { code, motor } = this.#pending
+      this.#pending = undefined
+      if (frame.answer === 'opening') {
+        this.#motor?.close()
+        this.#code = code
+        this.#motor =
+          motor && this.#session ? castMotor(this.#session, code) : undefined
+      } else void endGrant(code)
+    }
     if (frame.type === 'state') this.#starts.shown()
     else if (frame.type === 'replaced') this.#starts.replaced()
     else if (frame.type !== 'title') return
@@ -176,6 +193,7 @@ class CastWire {
   }
 
   #leave() {
+    this.#pending = undefined
     this.#motor?.close()
     this.#motor = undefined
     this.#session?.removeMessageListener(CAST_CHANNEL, this.#hears)
@@ -206,6 +224,7 @@ class CastWire {
     )
       this.#tell()
     if (sessionState !== 'SESSION_ENDED' || !this.#session) return
+    if (this.#pending) void endGrant(this.#pending.code)
     this.#leave()
     this.#dropEarly()
     if (this.#code !== undefined) void endGrant(this.#code)
@@ -225,13 +244,6 @@ class CastWire {
     })
   }
 
-  #startMotor(to: CastSession | undefined, code: string) {
-    this.#motor?.close()
-    this.#motor =
-      to && metLocalService(openStorage() ?? undefined)
-        ? castMotor(to, code)
-        : undefined
-  }
   /** The receiver takes the title with a code of its own, for this one alone. */
   async #play(sent: Sent) {
     const yes = sent.type === 'replace' || sent.replace === true
@@ -248,14 +260,15 @@ class CastWire {
     if (code === undefined) return
     // What it was good for is over.
     if (!stands()) return endGrant(code)
-    this.#code = code
-    this.#startMotor(to, code)
+    // A busy receiver keeps the previous grant, including later seeks.
+    const motor = metLocalService(openStorage() ?? undefined)
+    this.#pending = { code, motor }
     this.#say({
       ...title,
       type: 'title',
       // Without her yes, the receiver answers that it is busy (#4921).
       replace: yes,
-      ...(this.#motor && { motor: true }),
+      ...(motor && { motor: true }),
       code,
       named: this.#ears.named(),
       start: stamp(),

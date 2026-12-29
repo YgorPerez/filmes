@@ -338,6 +338,15 @@ test('only the active sender can open its resolved Cast media on a PC', async ()
     track: '2',
     at: 61,
   })
+  for (let i = 0; i < 9; i++)
+    expect((await it.send(tv, 'resolver', first, mark)).status).toBe(200)
+  const renewal = await it.send(
+    it.vera,
+    'transmissao',
+    { motor: code, media: castMedia, check: true },
+    drawn,
+  )
+  expect(await renewal.json()).toEqual({ active: true })
   const expired = await select()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 21000)
   expect((await redeem(expired)).status).toBe(403)

@@ -272,7 +272,13 @@ function lookAhead(
 // never supply the sender with a URL. Keep at most eight files per grant.
 const media = new Map<
   string,
-  { code: string; session: string; url: string; until: number }
+  {
+    code: string
+    session: string
+    url: string
+    until: number
+    playingUntil: number
+  }
 >()
 function dropMedia(code: string, session: string) {
   for (const [id, file] of media)
@@ -288,14 +294,33 @@ async function castFile(grant: Grant, answer: Response) {
   )
     return answer
   const { code, session } = grant
+  const now = Date.now()
   let kept = 0
-  for (const [id, entry] of [...media].reverse()) {
-    if (entry.until <= Date.now() || (entry.code === code && ++kept >= 8))
+  let oldest: string | undefined
+  let own: string | undefined
+  for (const [id, entry] of media) {
+    if (entry.until <= now) {
       media.delete(id)
+      continue
+    }
+    if (entry.code === code) kept++
+    if (entry.playingUntil > now) continue
+    oldest ??= id
+    if (entry.code === code) own ??= id
   }
-  if (media.size >= 1024) media.delete(media.keys().next().value!)
+  if (kept >= 8 || media.size >= 1024) {
+    const evict = kept >= 8 ? own : oldest
+    if (!evict) return answer
+    media.delete(evict)
+  }
   const castMedia = secret()
-  media.set(castMedia, { code, session, url, until: Date.now() + GRANT_MS })
+  media.set(castMedia, {
+    code,
+    session,
+    url,
+    until: now + GRANT_MS,
+    playingUntil: 0,
+  })
   return Response.json({ ...file, castMedia }, { headers: answer.headers })
 }
 type Selection = { id: string; track?: string; at?: number }
@@ -353,12 +378,10 @@ async function forMotor(
     return refused('forbidden')
   const grant = motorGrant(id, motor, handed)
   if (!grant) return refused('forbidden')
-  if (check === true) {
-    const live = await standing(grant, casas)
-    return live instanceof Response || !mayPlay(live.casa, live.owner)
-      ? refused('forbidden')
-      : pageAnswer({ active: true })
-  }
+  if (check === true)
+    return (await allowedFile(id, casas, true))
+      ? pageAnswer({ active: true })
+      : refused('forbidden')
   return selectTrack(id, track, at)
 }
 async function consumeTicket(request: Request) {
@@ -381,8 +404,14 @@ async function redeem(request: Request, casas: CastCasas) {
   const job = await consumeTicket(request)
   if (!job) return refused('forbidden')
   const { id, track, at } = job
+  const file = await allowedFile(id, casas, track !== undefined)
+  if (!file) return refused('forbidden')
+  return pageAnswer({ url: file.url, track, at })
+}
+
+async function allowedFile(id: string, casas: CastCasas, playing: boolean) {
   const file = media.get(id)
-  if (!file || file.until <= Date.now()) return refused('forbidden')
+  if (!file || file.until <= Date.now()) return
   const live = await standing(active(file.code), casas)
   if (
     live instanceof Response ||
@@ -390,8 +419,11 @@ async function redeem(request: Request, casas: CastCasas) {
     media.get(id) !== file ||
     !active(file.code)
   )
-    return refused('forbidden')
-  return pageAnswer({ url: file.url, track, at })
+    return
+  // Renewal every 15 seconds keeps a stream safe from speculative
+  // resolutions. A disconnected sender stops reserving space automatically.
+  if (playing) file.playingUntil = Date.now() + 45_000
+  return file
 }
 
 /** A code for the title the site plays, or the word that the Cast session of

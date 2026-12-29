@@ -17,6 +17,7 @@ export type MotorRequest = {
   track?: string
   at?: number
   more?: boolean
+  timeout?: boolean
 }
 export type MotorReply = {
   type: 'motorReply'

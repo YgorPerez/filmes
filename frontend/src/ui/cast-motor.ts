@@ -13,6 +13,37 @@ const CHUNK = 36 * 1024
 const VALID = /^[\w-]{43}$/
 type Reader = { stop: AbortController; resume: () => void }
 
+type Phase = 'ready' | 'grant' | 'motor'
+
+class MotorFailure extends Error {
+  constructor(
+    readonly kind: 'http' | 'invalid' | 'unavailable',
+    readonly status?: number,
+  ) {
+    super(kind)
+  }
+}
+
+function report(phase: Phase, error: unknown) {
+  const kind =
+    error instanceof MotorFailure
+      ? error.kind
+      : error instanceof SyntaxError
+        ? 'invalid'
+        : error instanceof DOMException && error.name === 'TimeoutError'
+          ? 'timeout'
+          : 'transport'
+  castFailed(phase === 'grant' ? 'grant' : 'message', {
+    reason: phase + '_' + kind,
+    status: error instanceof MotorFailure ? error.status : undefined,
+  })
+}
+
+function checked(response: Response) {
+  if (!response.ok) throw new MotorFailure('http', response.status)
+  return response
+}
+
 async function lookup(motor: string, selection: object, signal: AbortSignal) {
   const reply = await siteFetch('/api/tv/transmissao', {
     method: 'POST',
@@ -20,30 +51,37 @@ async function lookup(motor: string, selection: object, signal: AbortSignal) {
     body: JSON.stringify({ motor, ...selection }),
     signal,
   })
-  if (!reply.ok) throw new Error('grant')
-  return ((await reply.json()) as { ticket: string }).ticket
+  const body = (await checked(reply).json()) as {
+    ticket?: string
+    active?: boolean
+  }
+  if ('check' in selection) {
+    if (body?.active !== true) throw new MotorFailure('invalid')
+    return
+  }
+  if (typeof body?.ticket !== 'string' || !body.ticket)
+    throw new MotorFailure('invalid')
+  return body.ticket
 }
 
 async function ready(signal: AbortSignal) {
   const status = await fetch(LOCAL, { signal, cache: 'no-store' })
-  const motor = (await status.json()) as {
+  const motor = (await checked(status).json()) as {
     service: string
     ready: boolean
     cast: boolean
   }
-  return (
-    status.ok &&
-    motor.service === 'filmes-motor' &&
-    motor.ready &&
-    motor.cast === true
-  )
+  if (motor?.service !== 'filmes-motor' || typeof motor.ready !== 'boolean')
+    throw new MotorFailure('invalid')
+  if (!motor.ready || motor.cast !== true) throw new MotorFailure('unavailable')
 }
 
 function renewGrant(code: string, media: string, stop: AbortController) {
   return setInterval(() => {
     void lookup(code, { media, check: true }, AbortSignal.timeout(5000)).catch(
-      () => {
-        castFailed('grant', { reason: 'no_answer' })
+      (error: unknown) => {
+        if (stop.signal.aborted) return
+        report('grant', error)
         stop.abort()
       },
     )
@@ -100,26 +138,45 @@ export function castMotor(session: CastSession, code: string) {
     readers.set(id, reader)
     const reply = { type: 'motorReply', id } as const
     let renew: ReturnType<typeof setInterval> | undefined
+    let phase: Phase = 'ready'
+    signal.addEventListener('abort', () => {
+      if (signal.reason?.name === 'TimeoutError') report(phase, signal.reason)
+    })
     try {
-      if (!(await ready(signal))) return await send(reply)
+      await ready(signal)
+      phase = 'grant'
       const ticket = await lookup(code, { media, track, at }, signal)
+      phase = 'motor'
       const response = await fetch(LOCAL + '/cast', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         signal,
         body: JSON.stringify({ ticket }),
       })
-      if (!response.ok) throw new Error('motor')
+      checked(response)
       if (track === undefined) {
         const info = (await response.json()) as MotorReply['info']
+        if (
+          !info ||
+          !Number.isFinite(info.duration) ||
+          info.duration <= 0 ||
+          !Array.isArray(info.audio) ||
+          !info.audio.length ||
+          !info.audio.every(
+            (a) =>
+              typeof a?.track === 'string' && typeof a.language === 'string',
+          )
+        )
+          throw new MotorFailure('invalid')
         if (!signal.aborted) await send({ ...reply, info })
         return
       }
+      if (!response.body) throw new MotorFailure('invalid')
       renew = renewGrant(code, media, stop)
       await reader.pipe(response, reply, send)
-    } catch {
+    } catch (error) {
       if (!signal.aborted) {
-        castFailed('message', { reason: 'no_answer' })
+        report(phase, error)
         await send(reply).catch(() =>
           castFailed('message', { reason: 'no_answer' }),
         )
@@ -138,7 +195,10 @@ export function castMotor(session: CastSession, code: string) {
         if (!reader && readers.size < 4 && VALID.test(message.media))
           void open(message, message.media)
       } else if (message.more) reader?.resume()
-      else reader?.stop.abort()
+      else
+        reader?.stop.abort(
+          message.timeout ? new DOMException('', 'TimeoutError') : undefined,
+        )
     },
     close: () => {
       for (const { stop } of readers.values()) stop.abort()

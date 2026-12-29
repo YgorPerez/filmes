@@ -15,8 +15,9 @@ export type MotorProbe = (
 export function motorReceiver(send: (message: MotorRequest) => void) {
   let closed = false
   const pending = new Map<string, (reply: MotorReply) => void>()
-  function finish(id: string) {
-    if (pending.delete(id)) send({ type: 'motor', id })
+  function finish(id: string, timeout = false) {
+    if (pending.delete(id))
+      send({ type: 'motor', id, ...(timeout && { timeout }) })
   }
   function read(media: string, track: string, at: number, signal: AbortSignal) {
     if (closed || signal.aborted)
@@ -57,11 +58,11 @@ export function motorReceiver(send: (message: MotorRequest) => void) {
       if (closed || signal?.aborted) return resolve(undefined)
       const id = playId()
       const cancel = () => complete()
-      const timer = setTimeout(cancel, 7000)
-      function complete(info?: MotorReply['info']) {
+      const timer = setTimeout(() => complete(undefined, true), 7000)
+      function complete(info?: MotorReply['info'], timeout = false) {
         clearTimeout(timer)
         signal?.removeEventListener('abort', cancel)
-        finish(id)
+        finish(id, timeout)
         resolve(
           info
             ? { info, read: (track, at, stop) => read(media, track, at, stop) }

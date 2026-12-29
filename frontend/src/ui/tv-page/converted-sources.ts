@@ -590,7 +590,8 @@ export function titleSources(
     for (;;) {
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
       const opens = converting ? await fallback(cancel) : await listed(cancel)
-      if (opens && 'adapted' in opens && opens.adapted) resumePick(opens)
+      if (opens && 'adapted' in opens && opens.adapted && (!converting || held))
+        resumePick(opens)
       if (opens) return opens
     }
   }
@@ -603,7 +604,12 @@ export function titleSources(
         const local = await conversions.adapt(file, file.audio, cancel)
         if (cancel?.signal.aborted) return
         if (local) {
-          kept.splice(kept.indexOf(file), 1)
+          // The probe succeeded, but the stream can still fail. Leave
+          // the file in remote order while trying the remaining PC files.
+          kept[kept.indexOf(file)] = {
+            ...file,
+            audio: selectedVoice(local.film) ?? file.audio,
+          }
           return local
         }
       }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -55,10 +56,12 @@ func (c *Cast) redeem(ctx context.Context, ticket string) (castRequest, bool) {
 	var job castRequest
 	body, err := json.Marshal(map[string]string{"ticket": ticket})
 	if err != nil {
+		logf("cast: authorization request encoding")
 		return job, false
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Site+"/api/tv/transmissao", bytes.NewReader(body))
 	if err != nil {
+		logf("cast: authorization request creation")
 		return job, false
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -66,7 +69,11 @@ func (c *Cast) redeem(ctx context.Context, ticket string) (castRequest, bool) {
 	client := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	answer, err := client.Do(req)
 	if err != nil {
-		logf("cast: no authorization answer")
+		if errors.Is(err, context.DeadlineExceeded) {
+			logf("cast: authorization timeout")
+		} else {
+			logf("cast: no authorization answer")
+		}
 		return job, false
 	}
 	defer answer.Body.Close()
@@ -75,7 +82,15 @@ func (c *Cast) redeem(ctx context.Context, ticket string) (castRequest, bool) {
 		return job, false
 	}
 	err = json.NewDecoder(io.LimitReader(answer.Body, 8192)).Decode(&job)
-	return job, err == nil
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			logf("cast: authorization timeout")
+		} else {
+			logf("cast: authorization invalid JSON")
+		}
+		return job, false
+	}
+	return job, true
 }
 
 func (c *Cast) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +122,6 @@ func (c *Cast) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	info, ok := c.probe(r.Context(), input)
 	if !ok {
-		logf("cast: probe failed")
 		jsonError(w, 422, "cast probe")
 		return
 	}
@@ -124,10 +138,29 @@ func (c *Cast) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	jsonError(w, 400, "cast selection")
 }
 
+func castInput() []string {
+	return []string{"-loglevel", "error", "-protocol_whitelist", "http,tcp", "-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2"}
+}
+
+func castProcessFailure(ctx context.Context, process string, err error) {
+	var exit *exec.ExitError
+	switch {
+	case ctx.Err() == context.DeadlineExceeded:
+		logf("cast: %s timeout", process)
+	case ctx.Err() == context.Canceled:
+		// A seek, replacement or disconnect stops the current stream.
+		return
+	case errors.As(err, &exit):
+		logf("cast: %s exit %d", process, exit.ExitCode())
+	default:
+		logf("cast: %s process error", process)
+	}
+}
+
 func (c *Cast) probe(parent context.Context, input string) (castInfo, bool) {
 	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, c.Probe, "-loglevel", "error", "-protocol_whitelist", "http,tcp", "-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2", "-show_streams", "-show_entries", "format=duration", "-of", "json", input)
+	cmd := exec.CommandContext(ctx, c.Probe, append(castInput(), "-show_streams", "-show_entries", "format=duration", "-of", "json", input)...)
 	hideChild(cmd)
 	out, err := cmd.Output()
 	var data struct {
@@ -135,7 +168,12 @@ func (c *Cast) probe(parent context.Context, input string) (castInfo, bool) {
 		Format  struct{ Duration string }
 	}
 	var info castInfo
-	if err != nil || json.Unmarshal(out, &data) != nil {
+	if err != nil {
+		castProcessFailure(ctx, "probe", err)
+		return info, false
+	}
+	if json.Unmarshal(out, &data) != nil {
+		logf("cast: probe invalid JSON")
 		return info, false
 	}
 	info.Duration, err = strconv.ParseFloat(data.Format.Duration, 64)
@@ -147,12 +185,16 @@ func (c *Cast) probe(parent context.Context, input string) (castInfo, bool) {
 			info.Audio = append(info.Audio, castAudio{strconv.Itoa(s.Index), trackLanguage(s.Tags.Language), s})
 		}
 	}
-	return info, err == nil && info.Duration > 0 && !math.IsInf(info.Duration, 0) && info.video.Kind != "" && len(info.Audio) > 0
+	supported := err == nil && info.Duration > 0 && !math.IsInf(info.Duration, 0) && info.video.Kind != "" && len(info.Audio) > 0
+	if !supported {
+		logf("cast: probe unsupported")
+	}
+	return info, supported
 }
 
 func (c *Cast) stream(w http.ResponseWriter, r *http.Request, input string, at int, v, a castStream) {
 	// Preserve the original clock, including the key frame before a seek.
-	args := []string{"-nostdin", "-loglevel", "error", "-protocol_whitelist", "http,tcp", "-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2", "-ss", strconv.Itoa(at), "-copyts", "-start_at_zero", "-i", input, "-map", "0:" + strconv.Itoa(v.Index), "-map", "0:" + strconv.Itoa(a.Index)}
+	args := append(castInput(), "-nostdin", "-ss", strconv.Itoa(at), "-copyts", "-start_at_zero", "-i", input, "-map", "0:"+strconv.Itoa(v.Index), "-map", "0:"+strconv.Itoa(a.Index))
 	if v.Codec == "h264" && v.Level > 0 && v.Level <= 41 && v.Pixels == "yuv420p" && v.Height <= 1080 && v.Width <= 1920 {
 		args = append(args, "-c:v", "copy")
 	} else {
@@ -170,8 +212,8 @@ func (c *Cast) stream(w http.ResponseWriter, r *http.Request, input string, at i
 	hideChild(cmd)
 	w.Header().Set("Content-Type", "video/mp4")
 	cmd.Stdout = w
-	if err := cmd.Run(); err != nil && ctx.Err() == nil {
-		logf("cast: ffmpeg failed")
+	if err := cmd.Run(); err != nil && ctx.Err() != context.Canceled {
+		castProcessFailure(ctx, "ffmpeg", err)
 		panic(http.ErrAbortHandler)
 	}
 }

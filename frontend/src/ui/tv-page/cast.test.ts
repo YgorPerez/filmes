@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { preparingNote } from '@filmes/finder/preparation-words'
 import { liveController, type TvTitle } from '@filmes/finder/live'
 import { startClock } from '@filmes/finder/start-intent'
@@ -5814,6 +5815,8 @@ test.each([
   async ({ version, requests, aborted }) => {
     localStorage.setItem('finder-motor', '1')
     onTestFinished(() => localStorage.removeItem('finder-motor'))
+    const send = vi.fn<Parameters<typeof receiveFailures>[0]['send']>()
+    onTestFinished(receiveFailures({ leaves: async () => true, send }))
     const server = motorServer(version)
     let played: Uint8Array | undefined
     const { cast, of, on } = chromecast(
@@ -5856,7 +5859,20 @@ test.each([
     link.control(link.state().tvs![0]!.id)
     link.send({ type: 'title', film: title.film, position: title.position })
     await settle()
+    if (version === 'disconnect') {
+      link.send({ type: 'title', film: 'tt9000102', position: 0 })
+      await settle()
+    }
+    expect(cast.last('title')).toMatchObject({
+      film: version === 'disconnect' ? 'tt9000102' : title.film,
+      replace: false,
+    })
     if (version === 'stalled') await vi.advanceTimersByTimeAsync(7100)
+    expect(
+      send.mock.calls.some(
+        ([failure]) => failure.steps?.[0]?.reason === 'motor_timeout',
+      ),
+    ).toBe(version === 'stalled')
     expect(of('conversao')).toHaveLength(requests === 2 ? 0 : 1)
     server.verify(requests, played)
     expect(
@@ -6124,4 +6140,42 @@ test('a replacement title cancels PC discovery and ignores its late reply withou
       (body) => body.film === title.film && 'position' in body,
     ),
   ).toEqual([])
+})
+
+test('a PC stream that cannot open yields to the next PC file before remote conversion', async () => {
+  const second = 'c'.repeat(43)
+  const { on, of, player, video, last } = chromecast(
+    {
+      resolver: ({ from }) =>
+        from === 0 || from === 1
+          ? {
+              next: from + 1,
+              sourceDetails: files.slice(0, 2),
+              url: from ? 'second.mkv' : 'first.mkv',
+              download: from ? 'second' : 'first',
+              castMedia: from ? second : motorMedia,
+            }
+          : 404,
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  const open = player.open
+  player.open = async (...args) =>
+    args[0] === 'first.mkv' ? 'media_error' : open(...args)
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  for (const media of [motorMedia, second]) {
+    expect(of('conversao')).toHaveLength(0)
+    expect(last('motor')).toMatchObject({ media })
+    on.hears(
+      { type: 'motorReply', id: last('motor')!.id, info: germanMotor },
+      'sender',
+    )
+    await settle()
+  }
+  expect(video).toMatchObject({ playing: true, position: 60_000 })
+  expect(last('state')).toMatchObject({ source: 2 })
+  expect(of('conversao')).toHaveLength(0)
 })

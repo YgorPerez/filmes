@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -115,5 +117,70 @@ func playCastMovie(t *testing.T, codec string) {
 	decode.Stdin = bytes.NewReader(out.Body.Bytes())
 	if data, err := decode.CombinedOutput(); err != nil {
 		t.Fatal(err, string(data))
+	}
+}
+
+func TestCastAuthorizationLogs(t *testing.T) {
+	var logs bytes.Buffer
+	original := logger.Writer()
+	logger.SetOutput(&logs)
+	defer logger.SetOutput(original)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("private"))
+	}))
+	defer api.Close()
+	for site, want := range map[string]string{
+		":private": "authorization request",
+		api.URL:    "authorization invalid JSON",
+	} {
+		logs.Reset()
+		c := &Cast{Site: site}
+		reply := httptest.NewRecorder()
+		c.ServeHTTP(reply, httptest.NewRequest("POST", "/filmes/cast", strings.NewReader(`{"ticket":"private"}`)))
+		if reply.Code != 403 || !strings.Contains(logs.String(), want) || strings.Contains(logs.String(), "private") {
+			t.Errorf("status %d, log %q, want %q", reply.Code, logs.String(), want)
+		}
+	}
+}
+
+func TestCastProcessLogs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixtures")
+	}
+	var logs bytes.Buffer
+	original := logger.Writer()
+	logger.SetOutput(&logs)
+	defer logger.SetOutput(original)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"url":"https://28.download.real-debrid.com/d/private/file.mkv","track":"1"}`))
+	}))
+	defer api.Close()
+	for _, tc := range []struct{ script, want string }{
+		{"echo private >&2; exit 17", "probe exit 17"},
+		{"echo private", "probe invalid JSON"},
+		{"echo '{}'", "probe unsupported"},
+		{`echo '{"format":{"duration":"10"},"streams":[{"codec_type":"video"},{"codec_type":"audio","index":1}]}'`, "ffmpeg exit 18"},
+	} {
+		logs.Reset()
+		script := func(name, body string) string {
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+		engine, _ := url.Parse(api.URL)
+		c := &Cast{Site: api.URL, Engine: func() *url.URL { return engine }, Probe: script("probe", tc.script), FFmpeg: script("encode", "echo private >&2; exit 18")}
+		func() {
+			defer func() {
+				if v := recover(); v != nil && v != http.ErrAbortHandler {
+					panic(v)
+				}
+			}()
+			c.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/filmes/cast", strings.NewReader(`{"ticket":"private"}`)))
+		}()
+		if !strings.Contains(logs.String(), tc.want) || strings.Contains(logs.String(), "private") {
+			t.Errorf("log %q, want %q", logs.String(), tc.want)
+		}
 	}
 }
