@@ -1,9 +1,10 @@
 // The files the server opened for a page that cannot read them itself (#5449):
-// the TV's browser and the Chromecast, to which no debrid's host lets another
-// site read a file. The server reads by ranges, of the file's own host, the two
-// ends for its hash and the index for when its own subtitles start: some
-// hundred KB, never the film, and nothing of the viewer's connection. The page
-// gets only a name for the file, good for its Casa, and says it back.
+// the TV's browser, the Chromecast and the site (#5487), to which no debrid's
+// host lets another site read a file. The server reads by ranges, of the file's
+// own host, the two ends for its hash and the index for when its own subtitles
+// start: some hundred KB, never the film, and nothing of the viewer's
+// connection. The page gets only a name for the file, good for its Casa, and
+// says it back.
 import { createHash } from 'node:crypto'
 import {
   fileReferences,
