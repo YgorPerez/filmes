@@ -28,16 +28,22 @@ export interface ListSample {
   readonly title: string
 }
 
+export interface ListPlace {
+  readonly y: number
+  readonly card: string
+  readonly top: number
+}
+
 export type ListWanted =
   /** The page moves this way; `to` is where it stops, when it is known. */
   | { kind: 'scroll'; dir: 1 | -1; to?: number }
   | { kind: 'focus'; card: string }
   | { kind: 'sheet'; name: string }
   /** The sheet leaves, and the list is under it where it was. */
-  | { kind: 'closed'; y: number; card: string }
+  | ({ kind: 'closed' } & ListPlace)
   | { kind: 'title'; name: string }
   /** The list is back, with `card` where it was. */
-  | { kind: 'place'; y: number; card: string }
+  | ({ kind: 'place' } & ListPlace)
 
 /** Less than this is no movement to see. */
 const SEEN_PX = 2
@@ -47,9 +53,10 @@ const STALL_MS = 50
 type Holds = (now: ListSample) => boolean
 
 const isAt =
-  ({ y, card }: { y: number; card: string }): Holds =>
+  ({ y, card, top }: ListPlace): Holds =>
   (now) =>
-    Math.abs(now.y - y) <= 1 && now.cards.some(([, id]) => id === card)
+    Math.abs(now.y - y) <= 1 &&
+    now.cards.some(([, id, at]) => id === card && Math.abs(at - top) <= 1)
 
 /** Whether each of `samples` is past the farthest the page had been the
  * other way. */

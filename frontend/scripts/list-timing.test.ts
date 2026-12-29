@@ -73,8 +73,25 @@ describe('a title', () => {
       sample(130, { shown: 0, y: 0 }),
     ]
     expect(
-      listAnswer(samples, 100, { kind: 'closed', y: 500, card: 't6' }),
+      listAnswer(samples, 100, {
+        kind: 'closed',
+        y: 500,
+        card: 't6',
+        top: 100,
+      }),
     ).toEqual({ answered: 30, landed: null })
+  })
+
+  it('has not landed when the same card moved at the same scroll offset', () => {
+    const samples = [
+      sample(90),
+      sample(130, { y: 500, cards: [[6, 't6', 140]] }),
+    ]
+    const place = { y: 500, card: 't6', top: 100 }
+    expect(listAnswer(samples, 100, { kind: 'place', ...place })).toEqual({
+      answered: null,
+      landed: null,
+    })
   })
 
   it('is back in its place only with the title she left there', () => {
@@ -84,7 +101,12 @@ describe('a title', () => {
       sample(170, { y: 500, cards: ids(5) }),
     ]
     expect(
-      listAnswer(samples, 100, { kind: 'place', y: 500, card: 't6' }).answered,
+      listAnswer(samples, 100, {
+        kind: 'place',
+        y: 500,
+        card: 't6',
+        top: 100,
+      }).answered,
     ).toBe(70)
   })
 })
