@@ -86,7 +86,7 @@ internal class LeftAudio(wanted: List<String>, advertised: List<String>, actual:
 
 /**
  * The file the player is opening, from its start to its first picture (#5013). What takes it away says why, once, to the
- * [trace] of the play, and a file that showed its picture says nothing. It decides nothing. Runs on the main thread.
+ * [trace] of the play. One that showed its picture says it when it is left (#5442). It decides nothing. Runs on the main thread.
  */
 internal class FileStart(private val clock: () -> Long, private val trace: () -> PlaybackTrace) {
     private class Opening(val route: String, val since: Long, var bytes: Long, var cameAt: Long? = null)
@@ -94,6 +94,10 @@ internal class FileStart(private val clock: () -> Long, private val trace: () ->
     private var opening: Opening? = null
     /** The same file is read again in another way: its time goes on. */
     private var again = false
+
+    /** The file whose picture is on, and since when. */
+    private var showing: Opening? = null
+    private var reason: String? = null
 
     /** A file by [route] opens; [bytes] is what the player had read of any file until now. */
     fun begin(route: String, bytes: Long) {
@@ -117,7 +121,13 @@ internal class FileStart(private val clock: () -> Long, private val trace: () ->
 
     /** Its picture came. */
     fun shown() {
+        opening?.let { showing = Opening(it.route, clock(), 0) }
         opening = null
+    }
+
+    /** Why the file in play is about to be left (#5442): the one who leaves it says so, right before. */
+    fun because(why: String) {
+        reason = why
     }
 
     /** The relay failed, and the same file goes on by its link. */
@@ -148,5 +158,9 @@ internal class FileStart(private val clock: () -> Long, private val trace: () ->
     /** The player lets go of its file, whoever asked: nobody said why before. */
     fun released() {
         if (!again) leave(LeftFile.CLOSED)
+        // No change goes by in silence: one nobody named says that.
+        showing?.let { trace().changed(reason ?: "unnamed", it.route, clock() - it.since) }
+        showing = null
+        reason = null
     }
 }
