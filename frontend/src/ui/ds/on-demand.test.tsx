@@ -174,3 +174,53 @@ test('the last closed sheet leaving cancels its keyboard preload', () => {
     button.remove()
   }
 })
+
+test.each(['keyboard', 'touch'])(
+  'a new row retries on %s after a failed press with a surviving sheet',
+  async (input) => {
+    let attempts = 0
+    const piece = onDemand<object>(async () => {
+      if (++attempts === 1) throw new Error('offline')
+      return () => 'ready'
+    })
+    function Sheet() {
+      useOnceOpen(piece, false)
+      return null
+    }
+    const { root, react } = mount()
+    const row = (page: number) => (
+      <div>
+        <button type="button" aria-label="Options" />
+        <Sheet />
+        <Sheet key={page} />
+      </div>
+    )
+    const press = () =>
+      root
+        .querySelector('button')!
+        .dispatchEvent(
+          input === 'keyboard'
+            ? new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })
+            : new PointerEvent('pointerdown', {
+                bubbles: true,
+                pointerType: 'touch',
+              }),
+        )
+    document.body.append(root)
+    try {
+      flushSync(() => react.render(row(1)))
+      press()
+      expect(attempts).toBe(1)
+      await expect(piece.preload()).rejects.toThrow('offline')
+      flushSync(() => react.render(row(2)))
+      press()
+      expect(attempts).toBe(2)
+      await expect.poll(piece.isLoaded).toBe(true)
+      press()
+      expect(attempts).toBe(2)
+    } finally {
+      react.unmount()
+      root.remove()
+    }
+  },
+)

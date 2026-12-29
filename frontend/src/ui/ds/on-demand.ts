@@ -97,6 +97,7 @@ function useDrawing(piece: Loader, open: boolean, initiallyVisible: boolean) {
  * The last unmount cancels a press that has not happened yet. */
 function firstPress(preload: Loader['preload']) {
   let waiting = 0
+  let listening = false
   const press = (event: Event) => {
     if (!(event.target instanceof Element)) return
     if (event.target.closest('button, [role="button"]') === null) return
@@ -104,11 +105,16 @@ function firstPress(preload: Loader['preload']) {
     void preload()
   }
   const stop = () => {
+    listening = false
     document.removeEventListener('pointerdown', press, true)
     document.removeEventListener('keydown', press, true)
   }
   return () => {
-    if (++waiting === 1) {
+    waiting++
+    // A press disarms both events even if the load fails and a sheet
+    // survives navigation. A new sheet can then arm them again.
+    if (!listening) {
+      listening = true
       document.addEventListener('pointerdown', press, true)
       document.addEventListener('keydown', press, true)
     }

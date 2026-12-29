@@ -245,3 +245,52 @@ O primeiro evento do cartão até a propagação no documento caiu de 9,6 para 2
 Na captura de rede da versão nova, o último módulo do cartão chegou 581 ms depois do toque e 126 ms depois da pressão do mouse. O do rosto chegou aos 240 ms com mouse. Ao reabrir no toque, só o `showModal()` levou 21 ms no p50. Continuam o custo de tornar a página inerte, o de reativá-la e o de devolver o foco. Antes da hidratação, o clique ainda espera o React e a carga da folha. Essa linha e a conferência física continuam abertas. Mantivemos a carga por intenção, os gestos e as transições.
 
 Repetimos quatro pares em ordem inversa com o PC ocupado. O processamento do primeiro toque caiu de 14,8 para 4,0 ms e a abertura foi de 833 para 829 ms. No mouse, a primeira abertura do cartão foi de 161 para 165 ms e a do rosto de 276 para 278 ms. Um fechamento do cartão ficou em 102 ms, passando do limite em 1 de 8 na versão nova. No teclado, a primeira abertura foi de 158 para 159 ms no cartão e de 280 para 282 ms no rosto. Há menos trabalho por comando, sem evidência de ganho no tempo até aparecer.
+
+### Nova tentativa e custo por etapa
+
+Na revisão, uma folha que continuava montada depois de uma falha impedia a próxima de escutar o teclado e o toque. A correção separa a contagem de folhas da presença dos ouvintes. Os dois testes de navegação falharam antes e passaram depois.
+
+Repetimos com Brotli nas três versões, em dez trios, invertendo a ordem a cada rodada. A base é a mesma de antes. A correção inclui a nova tentativa. O protótipo, só na fixture, tira a camada de diálogo do Base UI, mantém o mesmo elemento nativo e o CSS da folha e espera as opções para abri-la. Nenhum arquivo novo em repouso. Descartamos uma tentativa sem essa espera porque a folha podia aparecer antes das ações.
+
+Cada célula de versão traz p50 / p95 / máximo em ms e, depois do ponto, quantos comandos passaram de 100 ms. São dez amostras por abertura e vinte por fechamento. As diferenças são da correção menos a base e do protótipo menos a correção, calculadas dentro de cada trio. Nessas colunas o ponto separa a quantidade de vezes em que o tempo caiu. Usamos o posto mais próximo por cima, por isso o p95 de dez amostras é o máximo. A carga do PC variou durante a coleta.
+
+| Comando                  | Base                         | Correção                   | Diferença por par        | Protótipo                  | Diferença por par             |
+| ------------------------ | ---------------------------- | -------------------------- | ------------------------ | -------------------------- | ----------------------------- |
+| Cartão, toque, abrir     | 547,7 / 629,5 / 629,5 · 10   | 566,5 / 654,8 / 654,8 · 10 | 25,5 / 106,3 / 106,3 · 2 | 370,9 / 402,4 / 402,4 · 10 | -202,2 / -119,2 / -119,2 · 10 |
+| Cartão, toque, reabrir   | 158,4 / 180,8 / 180,8 · 10   | 159,4 / 170,9 / 170,9 · 10 | -2,1 / 23,2 / 23,2 · 5   | 135,5 / 144,2 / 144,2 · 10 | -20,0 / 23,7 / 23,7 · 8       |
+| Cartão, toque, fechar    | 205,9 / 242,0 / 246,7 · 20   | 193,2 / 256,0 / 267,1 · 20 | -7,8 / 32,5 / 39,6 · 13  | 172,4 / 199,5 / 209,0 · 20 | -42,8 / 4,4 / 23,7 · 18       |
+| Cartão, mouse, abrir     | 117,1 / 125,1 / 125,1 · 9    | 113,2 / 119,6 / 119,6 · 10 | -2,8 / 10,6 / 10,6 · 7   | 90,9 / 102,4 / 102,4 · 1   | -25,0 / -10,4 / -10,4 · 10    |
+| Cartão, mouse, reabrir   | 76,7 / 82,4 / 82,4 · 0       | 79,2 / 81,6 / 81,6 · 0     | -2,1 / 17,7 / 17,7 · 5   | 64,3 / 79,0 / 79,0 · 0     | -8,4 / 14,3 / 14,3 · 9        |
+| Cartão, mouse, fechar    | 82,4 / 101,2 / 101,4 · 2     | 81,4 / 96,4 / 99,6 · 0     | -1,0 / 7,8 / 8,3 · 12    | 79,0 / 87,1 / 88,4 · 0     | -1,8 / 0,8 / 4,6 · 16         |
+| Cartão, teclado, abrir   | 114,5 / 125,5 / 125,5 · 10   | 117,6 / 119,3 / 119,3 · 10 | 0,8 / 6,1 / 6,1 · 3      | 91,0 / 94,9 / 94,9 · 0     | -26,0 / -14,4 / -14,4 · 10    |
+| Cartão, teclado, reabrir | 13,5 / 15,3 / 15,3 · 0       | 13,2 / 15,3 / 15,3 · 0     | -1,0 / 2,1 / 2,1 · 6     | 10,2 / 10,8 / 10,8 · 0     | -3,9 / -1,8 / -1,8 · 10       |
+| Cartão, teclado, fechar  | 23,7 / 31,1 / 31,2 · 0       | 23,5 / 32,0 / 38,1 · 0     | 0,2 / 7,3 / 12,2 · 6     | 20,0 / 24,0 / 24,2 · 0     | -7,4 / 0,2 / 1,0 · 18         |
+| Rosto, mouse, abrir      | 143,8 / 153,6 / 153,6 · 10   | 157,6 / 166,9 / 166,9 · 10 | 12,8 / 22,0 / 22,0 · 2   | 148,2 / 160,1 / 160,1 · 10 | -5,7 / 13,3 / 13,3 · 6        |
+| Rosto, mouse, reabrir    | 94,1 / 97,2 / 97,2 · 0       | 94,5 / 96,2 / 96,2 · 0     | 0,6 / 4,9 / 4,9 · 3      | 93,7 / 96,2 / 96,2 · 0     | -1,1 / 22,7 / 22,7 · 6        |
+| Rosto, mouse, fechar     | 72,4 / 74,2 / 85,8 · 0       | 71,5 / 85,5 / 87,8 · 0     | -0,4 / 13,0 / 15,9 · 10  | 71,2 / 84,5 / 84,8 · 0     | -3,8 / 13,1 / 14,7 · 10       |
+| Rosto, teclado, abrir    | 146,9 / 1029,0 / 1029,0 · 10 | 152,2 / 163,9 / 163,9 · 10 | 8,9 / 21,5 / 21,5 · 4    | 145,4 / 168,1 / 168,1 · 10 | -7,7 / 26,1 / 26,1 · 8        |
+| Rosto, teclado, reabrir  | 31,0 / 39,0 / 39,0 · 0       | 30,4 / 31,5 / 31,5 · 0     | -0,9 / 1,0 / 1,0 · 7     | 30,3 / 31,1 / 31,1 · 0     | -0,6 / 7,3 / 7,3 · 6          |
+| Rosto, teclado, fechar   | 15,6 / 16,4 / 16,5 · 0       | 15,5 / 16,3 / 16,5 · 0     | -0,1 / 0,7 / 0,8 · 11    | 15,7 / 16,2 / 23,6 · 0     | 0,3 / 7,8 / 8,1 · 4           |
+
+No toque, o processamento do primeiro evento caiu de 13,2 para 3,8 ms. Mesmo assim a primeira abertura demorou mais em oito dos dez pares. No rosto com mouse a mediana das diferenças foi de +12,8 ms. Não dá para atribuir ganho visual à correção. Mantivemos o caso extremo de 1.029 ms do rosto no teclado na base, em que o último arquivo chegou aos 108 ms. No protótipo, os 15 controles do cartão estavam presentes na primeira resposta, como nas outras versões. A abertura a frio foi mais rápida nos 30 pares do cartão contra a correção. O toque ainda passou de 100 ms em todos.
+
+#### Do primeiro toque à pintura
+
+Dois traces separados por versão, em ordem invertida, com a CPU do celular simulado. Os tempos abaixo são em ms. O atraso de entrada vem antes do início de `pointerdown`. A entrega dos arquivos, o clique e a primeira pintura são instantes a partir desse início. As outras linhas são durações, algumas sobrepostas.
+
+| Etapa                                                                  | Correção          | Protótipo         |
+| ---------------------------------------------------------------------- | ----------------- | ----------------- |
+| Atraso de entrada                                                      | 86 / 23           | 12 / 13           |
+| Clique                                                                 | 79 / 73           | 67 / 72           |
+| Último arquivo entregue                                                | 310 / 308         | 208 / 201         |
+| Avaliação dos módulos no V8                                            | 3,7 / 3,6         | 0,8 / 0,6         |
+| Da última avaliação até chamar `showModal()`, incluindo React e espera | 119 / 73          | 21 / 20           |
+| `showModal()`                                                          | 81 / 65           | 58 / 53           |
+| Dentro dele, estilo com a página inerte e layout                       | 44 + 32 / 30 + 30 | 26 + 30 / 25 + 25 |
+| Primeiro `Paint` depois de abrir                                       | 531 / 459         | 295 / 282         |
+
+A espera pelos módulos domina a primeira abertura. O cartão passou de três arquivos com 27.956 bytes para dois com 7.702 bytes comprimidos. O arquivo compartilhado com os outros painéis saiu do caminho do cartão. Os números da fixture não representam a divisão de arquivos do site inteiro. O protótipo merece validação separada com diálogo aninhado, foco, leitor de tela, gesto de arrastar, Voltar e tamanho dos arquivos do site antes de mudar a primitiva compartilhada.
+
+#### Antes da hidratação
+
+Em outra prova, servimos o HTML capturado da fixture com o script inicial do site e liberamos a hidratação do React depois que o botão marcou a espera. A entrada JS já estava no navegador. Três tentativas por entrada e versão, 27 ao todo. Todas retiraram a marca e abriram a folha. Na base e na correção só o botão de fechar estava disponível no primeiro quadro nas 18 tentativas. O clique repetido pode encontrar o botão já focado e não antecipar a carga das opções. O protótipo mostrou os 15 controles nas nove tentativas, mas esperar por eles atrasou a primeira resposta no computador. Medianas da base, correção e protótipo em ms, respectivamente, de 538 / 718 / 724 no toque, 194 / 185 / 227 com mouse e 152 / 158 / 182 no teclado. Essa prova verifica a repetição do clique, sem reproduzir o carregamento inicial do site. Vale iniciar as duas cargas juntas no próprio comando de abrir, inclusive quando não houve um novo foco.
