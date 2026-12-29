@@ -15,8 +15,7 @@ import org.robolectric.annotation.Config
 
 /** Reads [film] as the player does; not [whole], up to where the film itself begins. */
 internal fun StyledFile.read(film: ByteArray, whole: Boolean, mapped: (SeekMap) -> Unit = {}, jumped: (Long) -> Unit = {},
-                                 passed: (Long) -> Unit = {}) {
-    val extractor = extractor()
+                                 extractor: Extractor = extractor(), passed: (Long) -> Unit = {}) {
     var known = false
     extractor.init(object : ExtractorOutput {
         override fun endTracks() = Unit
@@ -40,6 +39,38 @@ internal fun StyledFile.read(film: ByteArray, whole: Boolean, mapped: (SeekMap) 
         } while (status == Extractor.RESULT_CONTINUE)
         if (status != Extractor.RESULT_SEEK) return
         jumped(position.position)
+    }
+}
+
+/**
+ * The bytes in what [root] leads to, by the code's own fields: the same in any process, whatever the heap has. An object
+ * counts as 16 bytes and a place in a collection as 4, both under what they take.
+ */
+private fun bytesFrom(root: Any): Long {
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>())
+    val next = ArrayDeque(listOf(root))
+    var bytes = 0L
+    while (true) {
+        val one = next.removeFirstOrNull() ?: return bytes
+        if (!seen.add(one)) continue
+        bytes += 16
+        val within: Iterable<Any?> = when (one) {
+            is ByteArray -> emptyList<Any>().also { bytes += one.size }
+            is IntArray -> emptyList<Any>().also { bytes += one.size * 4 }
+            is LongArray -> emptyList<Any>().also { bytes += one.size * 8 }
+            is Array<*> -> one.asList()
+            is Map<*, *> -> one.keys + one.values
+            is Iterable<*> -> one
+            else -> generateSequence<Class<*>>(one.javaClass) { it.superclass }
+                .filter { it.name.startsWith("cloud.temestudo.") || it.name.startsWith("androidx.") }
+                .flatMap { it.declaredFields.asSequence() }
+                .filter { !it.type.isPrimitive && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                .map { it.isAccessible = true; it.get(one) }.toList()
+        }
+        for (each in within) {
+            bytes += 4
+            if (each != null) next += each
+        }
     }
 }
 
@@ -120,21 +151,20 @@ class FileLinesTest {
     @Test fun aLargeIndexTakesLittleMemory() {
         val each = List(40) { track -> Said(List(3_400) { 1_000 + track + it * 2_000 }) }
         val film = subtitledFilm(120, *each.toTypedArray())
-        fun used() = Runtime.getRuntime().run {
-            repeat(3) { System.gc() }
-            totalMemory() - freeMemory()
-        }
         val file = StyledFile()
+        val extractor = file.extractor()
         var most = 0L
-        val before = used()
-        file.read(film, whole = false, jumped = {}) { at ->
+        file.read(film, whole = false, extractor = extractor) { at ->
             // Near the end of the index, with all of it held.
-            if (at in film.size - 60_000L..film.size - 20_000L && most == 0L) most = used() - before
+            if (at in film.size - 60_000L..film.size - 20_000L && most == 0L) most = bytesFrom(extractor)
         }
-        val kept = used() - before
-        assertEquals(3, file.lines.references().size)
-        assertTrue("$most", most in 1 until 2_000_000)
-        assertTrue("$kept", kept < 300_000)
+        val lines = 40 * 3_400L
+        // Four bytes for each line, and up to twice that as the arrays grow.
+        assertTrue("$most", most in lines * 4 until lines * 8)
+        // Then only the three tracks to compare with, and what any reader has.
+        assertEquals(List(3) { 3_400 }, file.lines.references().map { it.starts.size })
+        val kept = bytesFrom(extractor) - bytesFrom(StyledFile().extractor())
+        assertTrue("$kept", kept in 3 * 3_400 * 4L until 60_000)
     }
 
     /** What a head says is not always there: the film plays, as it did, and its lines are those read. */
