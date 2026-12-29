@@ -4,6 +4,7 @@ import { screen, within } from 'storybook/test'
 import { expect, it } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { CardMenu } from '../../ui/ds/card-menu'
+import { preloadSheet } from '../../ui/ds/sheet'
 import { FinderCard } from '../../ui/ds/finder-card'
 import { EpisodeMenuButton, EpisodeSheet } from '../../ui/episode-menu'
 
@@ -47,6 +48,9 @@ const card = composeStory(
 )
 
 it('Escape closes only the top sheet and restores each opener and the page scroll in turn', async () => {
+  // Load both chunks before timing keyboard interactions. ReplayedClick
+  // exercises opening the card without a preceding focus or pointer event.
+  await Promise.all([import('../../ui/ds/card-options'), preloadSheet()])
   await card.run()
   const overflow = () => getComputedStyle(document.documentElement).overflow
   const original = overflow()

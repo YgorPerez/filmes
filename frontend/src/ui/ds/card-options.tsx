@@ -1,4 +1,5 @@
-import { SheetFrame, sheetClass } from '../shadcn/sheet-frame'
+import { sheetSurface } from '../shadcn/sheet-surface'
+import { SheetFrame } from '../shadcn/sheet-frame'
 import { useDragClose, usePlacedModal } from './sheet-behaviour'
 import { Sheet } from './sheet'
 import { useId, useEffect, useState, type ReactNode } from 'react'
@@ -225,18 +226,13 @@ function NativeCardDialog({
   return (
     <dialog
       ref={place}
-      data-slot="sheet-content"
-      data-size="auto"
-      className={sheetClass('auto')}
+      {...sheetSurface('auto', close)}
       tabIndex={-1}
       aria-labelledby={heading}
       onCancel={(event) => {
         event.preventDefault()
         event.stopPropagation()
         close()
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) close()
       }}
     >
       <SheetFrame
