@@ -7,9 +7,52 @@ import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Original subtitle time = (media time - offset) / ratio. */
-internal data class SpeechFit(val ratio: Double, val offset: Long) {
+/** Lines that start at [from] or later, in the subtitle's own time, move by [offset]; both in ms. */
+internal data class FitPiece(val from: Long, val offset: Long)
+
+/** Original subtitle time = (media time - offset) / ratio. With [pieces], of another cut (#5457), each stretch of the
+ * subtitle has its own offset, and [offset] is the first one's. */
+internal data class SpeechFit(val ratio: Double, val offset: Long, val pieces: List<FitPiece> = emptyList()) {
+    /** When a line that starts at [at] shows, in ms; null for one of a scene the film lacks, as `placed` (`fit.ts`). */
+    fun shows(at: Long): Double? {
+        val next = pieces.withIndex().firstOrNull { (i, piece) -> i > 0 && piece.from > at }?.index ?: pieces.size
+        val shown = at * ratio + (pieces.getOrNull(next - 1)?.offset ?: offset)
+        val until = pieces.getOrNull(next) ?: return shown
+        return shown.takeIf { it < until.from * ratio + until.offset }
+    }
+
+    /**
+     * What to read of the subtitle at [film], in microseconds, or one of [NOTHING]. A line goes whole with the piece it
+     * starts in, so [startOf] says when what shows at a time started; null for nothing.
+     */
+    fun own(film: Long, startOf: (Long) -> Long?): Long {
+        fun read(offset: Long) = ((film - offset * 1000) / ratio).toLong()
+        if (pieces.isEmpty()) return read(offset)
+        for (i in pieces.indices.reversed()) {
+            val at = read(pieces[i].offset)
+            val start = startOf(at) ?: continue
+            val piece = pieces.indexOfLast { it.from * 1000 <= start }.coerceAtLeast(0)
+            if (piece == i && shows(Math.floorDiv(start, 1000L)) != null) return at
+        }
+        return NOTHING
+    }
+
     companion object {
+        /** Before the first line. */
+        const val NOTHING = -1L
+        private const val FURTHEST = 25 * 60_000L
+
+        /** The answer to the times of the file itself, which may be of another cut. */
+        fun placed(answer: JSONObject): SpeechFit? {
+            val fit = answer.optJSONObject("alignment") ?: return null
+            val pieces = fit.optJSONArray("pieces")?.let { all ->
+                List(all.length()) { i -> all.getJSONObject(i).let { FitPiece(it.getLong("from"), it.getLong("offset")) } }
+            }.orEmpty()
+            return SpeechFit(fit.getDouble("ratio"), fit.getLong("offset"), pieces).takeIf {
+                it.ratio in 0.95..1.05 && (pieces.map(FitPiece::offset) + it.offset).all { offset -> offset in -FURTHEST..FURTHEST }
+            }
+        }
+
         fun read(answer: JSONObject): SpeechFit? {
             val fit = answer.optJSONObject("alignment") ?: return null
             val ratio = fit.optDouble("ratio")
@@ -30,6 +73,10 @@ internal class SpeechSync(
     private val worker: Executor,
     private val request: (JSONObject) -> JSONObject,
     private val changed: () -> Unit,
+    /** The lines of the file this source plays, once its player has it. */
+    private val lines: () -> FileLines? = { null },
+    /** The subtitle was put in its time, which is told once. */
+    private val told: () -> Unit = {},
 ) {
     private var pair: Pair<Track, Track>? = null
     private var videoFps: Float? = null
@@ -38,6 +85,11 @@ internal class SpeechSync(
     private var window = 0
     private var nextCheck = 0L
     private var undone = false
+    /** The file's own lines say more than the speech: once they answer, nothing listens (#5460). */
+    private val reference = FileReference(playback, query, main, worker, request, lines, answered = {
+        playback.speech = null
+        changed()
+    }, told)
 
     fun select(tracks: Tracks) {
         fun selected(type: Int) = tracks.available(type).firstOrNull { it.group.isTrackSelected(it.index) }
@@ -49,7 +101,10 @@ internal class SpeechSync(
         val next = if (audio != null && text != null &&
             text.format.selectionFlags and C.SELECTION_FLAG_FORCED == 0) audio to text else null
         if (next == pair) return
+        // Another voice of the same file changes nothing of what its own lines said.
+        val same = next != null && reference.sure && next.second.format.id == pair?.second?.format?.id
         pair = next
+        if (same) return
         undone = false
         listen()
     }
@@ -59,6 +114,11 @@ internal class SpeechSync(
         if (playback.speech != null) listen(keepFit = true)
     }
 
+    /** More is known of when the file's own lines start, told from the thread that reads it. */
+    fun grew() {
+        main.post(reference::ask)
+    }
+
     private fun listen(keepFit: Boolean = false) {
         if (!keepFit) playback.fit = null
         playback.speech = null
@@ -66,6 +126,7 @@ internal class SpeechSync(
         window = 0
         nextCheck = 0L
         observed = null
+        if (!keepFit) reference.end()
         val text = pair?.second?.format ?: return
         if (undone || playback.referenceState(text.id) == SyncState.RAW) return
         val subtitle = playback.subtitleOf(text.id) ?: subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
@@ -75,6 +136,7 @@ internal class SpeechSync(
         val releaseFps = subtitle?.takeUnless { it.synced }?.fps
         if (id == null) observed = CueIntervals()
         else if (!id.matches(Regex("[a-f0-9]{32}"))) return
+        if (id != null) reference.begin(id, text.id)
         playback.speech = HeardSpeech(query) { source, generation, spans ->
             main.post {
                 if (playback.speech !== source || source.generation != generation) return@post
@@ -129,14 +191,19 @@ internal class SpeechSync(
         if (formatId != text.format.id) return null
         return when {
             undone -> SyncState.RAW
+            reference.sure -> SyncState.SYNCED
             playback.fit != null -> SyncState.SYNCED
             playback.speech != null -> SyncState.PENDING
             else -> null
         }
     }
 
+    /** The source goes. */
+    fun leave() = reference.end()
+
     fun reset(undo: Boolean) {
         undone = undo
+        reference.end()
         listen(keepFit = !undo)
     }
 }

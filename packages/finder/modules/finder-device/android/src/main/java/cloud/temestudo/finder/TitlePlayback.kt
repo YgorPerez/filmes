@@ -88,6 +88,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
         set(value) {
+            field?.leave()
             speech = null
             fit = null
             field = value
@@ -227,6 +228,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             field?.select(null)
             field = value
         }
+
+    /** Runs [change] as no line is on the screen, for one that moves the lines. */
+    internal fun betweenLines(change: () -> Unit) = late?.betweenLines(change) ?: change()
 
     internal fun listed(native: Tracks) = late?.tracks(native) ?: native
 
@@ -723,7 +727,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
                                           switching: Boolean, backstage: Backstage?): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
     val ahead = file?.let { filmAhead(it, url, playback) }
-    val styled = playback?.let { StyledFile() }
+    val styled = playback?.let { StyledFile(url) { it.speechSync?.grew() } }
     val player = PlayerFile(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
         backstage = backstage, starts = { held -> if (backstage?.live != false) playback?.startedWith = held }), titleSources(context, ahead, styled), styled)
     backstage?.file = player

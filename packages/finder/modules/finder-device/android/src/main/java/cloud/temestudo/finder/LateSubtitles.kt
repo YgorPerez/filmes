@@ -25,6 +25,18 @@ internal class LateSubtitles(
     private var watching: Player.Listener? = null
     private var active: String? = null
     private var reading: RaceCancel? = null
+    /** The subtitle [active] can show: its lines came. */
+    private var shows = false
+    /** What waits for the line on the screen to go (#5460). */
+    private var waiting: (() -> Unit)? = null
+
+    /** Whether the lines of the track [id] are here, which the server has too by then. */
+    fun has(id: String?) = shows && id != null && active == id
+
+    /** Runs [change] with no line cut short: now, or as the one on the screen goes. */
+    fun betweenLines(change: () -> Unit) {
+        if (shows) waiting = change else change()
+    }
 
     fun has(format: Format) = groups.any { it.getFormat(0) == format }
 
@@ -41,6 +53,8 @@ internal class LateSubtitles(
         watching = null
         reading?.cancel()
         reading = null
+        shows = false
+        waiting = null
         playback.cues?.external(null)
         if (id == null) return
         val subtitle = playback.subtitleOf(id) ?: return
@@ -62,6 +76,7 @@ internal class LateSubtitles(
                         ?: if (reason == "subtitle_parse") reason else it.kind())
                     return@post
                 }
+                shows = true
                 val full = !Caption(subtitle.language, label = subtitle.label).partial()
                 var previous: Int? = null
                 var dialogue = false
@@ -77,16 +92,25 @@ internal class LateSubtitles(
                         missingSince = null
                     }
                 }.also(player::addListener)
+                fun startOf(at: Long) = (text.getNextEventTimeIndex(at).let { if (it < 0) text.eventTimeCount else it } - 1)
+                    .takeIf { it >= 0 && text.getCues(at).isNotEmpty() }?.let(text::getEventTime)
+                fun own(filmMs: Long) = playback.fit?.own(filmMs * 1000, ::startOf) ?: filmMs * 1000
                 fun show() {
                     if (mine.cancelled) return
+                    waiting?.let { change ->
+                        val at = own(player.currentPosition - playback.subtitleDelayMs)
+                        if (previous == null || text.getNextEventTimeIndex(at) != previous || text.getCues(at).isEmpty()) {
+                            waiting = null
+                            change()
+                        }
+                    }
                     val position = player.currentPosition
                     if (delay != playback.subtitleDelayMs || fit != playback.fit || position - lastPosition !in 0..350L)
                         missingSince = null
                     delay = playback.subtitleDelayMs
                     fit = playback.fit
                     lastPosition = position
-                    val delayed = position - delay
-                    val at = fit?.let { ((delayed - it.offset) * 1000 / it.ratio).toLong() } ?: delayed * 1000
+                    val at = own(position - delay)
                     val next = text.getNextEventTimeIndex(at)
                     if (next != previous) {
                         try {
@@ -118,6 +142,7 @@ internal class LateSubtitles(
                     main.postDelayed(::show, 80)
                 }
                 show()
+                playback.speechSync?.grew()
             }
         }
     }
