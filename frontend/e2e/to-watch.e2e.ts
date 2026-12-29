@@ -76,7 +76,7 @@ test(
   },
 )
 
-test('a started film resumes from Para ver, and leaves it as its sheet closes', async ({
+test('a hidden film still resumes from Para ver after reload', async ({
   page,
 }, info) => {
   await toWatch(page)
@@ -94,7 +94,12 @@ test('a started film resumes from Para ver, and leaves it as its sheet closes', 
   })
   const options = cards(page).getByRole('button', { name: /^Opções: / })
   await reactHydrated(options)
-  await options.click()
+  const link = cards(page).getByRole('link', { name: /continuar assistindo$/ })
+  await link.click({ button: 'right' })
+  await expect(remove).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(link).toBeFocused()
+  await link.press('Shift+F10')
   await remove.click()
   await expect(remove).toHaveAttribute('aria-pressed', 'true')
   // Until the sheet closes, it is there and nothing was sent.
@@ -102,11 +107,19 @@ test('a started film resumes from Para ver, and leaves it as its sheet closes', 
   const sent = page.waitForResponse('**/api/tv/remover')
   await page.keyboard.press('Escape')
   expect((await sent).ok()).toBe(true)
-  await expect(cards(page)).toHaveCount(0)
+  await expect(link).toBeFocused()
   await snap(page, info, 'to-watch-removed')
+  await page.goto('/')
+  await expect(
+    page.getByRole('region', { name: 'Continuar assistindo' }),
+  ).toHaveCount(0)
+  await page.goto('/para-ver?situacao=comecados')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
-  await expect(cards(page)).toHaveCount(0)
+  await expect(cards(page)).toHaveCount(1)
+  const again = page.waitForRequest('**/api/tv/resolver')
+  await link.click()
+  expect((await again).postDataJSON()).toMatchObject({ film: STARTED })
 })
 
 test('Começados opens a manually tracked series at its next episode without a playback source', async ({
@@ -128,9 +141,58 @@ test('Começados opens a manually tracked series at its next episode without a p
   await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
   await snap(page, info, 'started')
   await expect(cards(page)).toHaveCount(1)
+  const options = cards(page).getByRole('button', { name: /^Opções: / })
+  await reactHydrated(options)
+  await options.click()
+  const remove = page.getByRole('button', {
+    name: 'Remover de Continuar assistindo',
+  })
+  await remove.click()
+  const sent = page.waitForResponse('**/api/tv/remover')
+  await page.keyboard.press('Escape')
+  expect((await sent).ok()).toBe(true)
+  await page.reload()
   await cards(page).getByRole('link').click()
   await expect(page).toHaveURL(/\/serie\/tt9050702#tt9050722$/)
 })
+
+test(
+  'holding a resume card opens the drawer without playing',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    await toWatch(page)
+    await page.goto('/')
+    const card = page
+      .getByRole('region', { name: 'Continuar assistindo' })
+      .getByRole('link', { name: /continuar assistindo$/ })
+    await reactHydrated(card)
+    await card.scrollIntoViewIfNeeded()
+    const drawer = page.getByRole('dialog')
+    if (isMobile) {
+      const box = (await card.boundingBox())!
+      const touch = await page.context().newCDPSession(page)
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 3 }],
+      })
+      await expect(drawer).toBeVisible()
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+    } else {
+      await card.focus()
+      await page.keyboard.down('Enter')
+      await expect(drawer).toBeVisible()
+      await page.keyboard.up('Enter')
+    }
+    await expect(
+      drawer.getByRole('button', { name: 'Remover de Continuar assistindo' }),
+    ).toBeVisible()
+    await expect(page).toHaveURL(/\/$/)
+    await snap(page, info, 'resume-drawer')
+  },
+)
 
 test(
   'the eleventh started title advances one episode and finishes through the last',

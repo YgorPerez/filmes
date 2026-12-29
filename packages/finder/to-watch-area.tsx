@@ -76,9 +76,8 @@ type Actions = {
   saved?: (show: string) => Promise<void>
   /** Resumes a title she stopped here, and opens the page of any other. */
   press: (film: ToWatchCard) => void
-  /** What a card's sheet does; none on a phone in no Casa, where nothing
-   * plays. */
-  sheet?: Sheet
+  /** A personal drawer can hide a title even without a Casa. */
+  sheet: Sheet
 }
 
 /** A title as the sheet offers it: one she stopped in another Casa starts over
@@ -154,10 +153,9 @@ const Card = memo(function Card({
     </Choice>
   )
   const { sheet, tracking } = actions
-  const removal = useRemoval(() => sheet?.remove(film))
+  const removal = useRemoval(() => sheet.remove(film))
   const next = film.started && film.kind === 'show' && film.episode
-  if (!sheet && !(next && tracking)) return card()
-  const resumes = !!sheet?.resumes(film)
+  const resumes = sheet.resumes(film)
   return (
     <CardMenu
       film={offered(film, resumes)}
@@ -165,8 +163,8 @@ const Card = memo(function Card({
       marks={marks}
       tv={tv}
       dots={caption}
-      select={() => (sheet?.open ?? actions.press)(film)}
-      resume={sheet && (() => sheet.play(film))}
+      select={() => sheet.open(film)}
+      resume={() => sheet.play(film)}
       episodes={
         next && tracking
           ? (close) => (
@@ -184,7 +182,7 @@ const Card = memo(function Card({
             )
           : undefined
       }
-      remove={resumes ? removal.toggle : undefined}
+      remove={film.started ? removal.toggle : undefined}
       removing={removal.asked}
       sheet={(open) => {
         list.sheet(open ? film.id : undefined)

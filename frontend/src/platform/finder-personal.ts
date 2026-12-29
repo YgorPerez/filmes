@@ -23,6 +23,7 @@ import {
 } from './episode-marks'
 import {
   correctEpisode,
+  dismissPlayback,
   subtitleAppearanceSet,
   type Engine,
 } from '@filmes/engine'
@@ -211,6 +212,12 @@ async function changeProgress(
   const by = {
     person: owner.person,
     author: { name: owner.name, email: owner.email },
+  }
+  if (typeof body.hide === 'string' && /^tt[0-9]{7,10}$/.test(body.hide)) {
+    const result = await engine.run(
+      dismissPlayback(null, owner.person, body.hide),
+    )
+    return result.exitCode === 0 ? reply({ ok: true }) : invalid()
   }
   if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
     const result = await engine.run(

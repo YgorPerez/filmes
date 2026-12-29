@@ -196,6 +196,8 @@ export interface Person {
   readonly traktEdits?: readonly TraktEdit[]
   /** Private to this viewer, never written to the shared session. */
   readonly hiddenSessions?: readonly string[]
+  /** Works hidden only from Home, independent of playback in any Casa. */
+  readonly hiddenProgress?: readonly string[]
   readonly body: string
 }
 
@@ -203,6 +205,14 @@ export interface Person {
 export const CHILD_AGE_MAX = 17
 
 export const finderSource = 'Finder TV'
+export function restoreProgress(person: Person, work: string): Person {
+  if (!person.hiddenProgress?.includes(work)) return person
+  return {
+    ...person,
+    hiddenProgress: person.hiddenProgress.filter((id) => id !== work),
+  }
+}
+
 export const onlineRating = (person: Person, key: string) =>
   Effect.map(Clock.currentTimeMillis, (at) => ({
     ...person,

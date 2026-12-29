@@ -12,6 +12,7 @@ import {
   pairTv,
   personRate,
   personSeen,
+  progress,
   type Run,
   setProfilePin,
   toWatch,
@@ -135,7 +136,7 @@ test('a started film leaves with a Já vi, and one she had seen before is there 
   expect(await b.ids()).toEqual([SAL])
 })
 
-test('Remover de Continuar assistindo takes a title away, unless it is on her list', async () => {
+test('hiding a film only changes Home, and a new position brings it back', async () => {
   const b = await toWatchCasa(useFixture())
   await b.list(SAL)
   await b.play(SAL, HOUR, '2026-11-19')
@@ -143,8 +144,14 @@ test('Remover de Continuar assistindo takes a title away, unless it is on her li
   await b.remove(SAL)
   await b.remove(VENTO)
   const { titles } = await b.read()
-  expect(titles.map((title) => title.id)).toEqual([SAL])
-  expect(titles[0]).not.toHaveProperty('started')
+  expect(titles).toMatchObject([
+    { id: VENTO, started: { position: HOUR } },
+    { id: SAL, started: { position: HOUR } },
+  ])
+  const home = () => asBruno(b.f, unfinishedFilms())
+  expect(await home()).toEqual([])
+  await b.play(SAL, HOUR + 1000, '2026-11-20', 1)
+  expect(await home()).toMatchObject([{ id: SAL, position: HOUR + 1000 }])
 })
 
 test('a série is there while it has an episode to continue with', async () => {
@@ -160,11 +167,14 @@ test('a série is there while it has an episode to continue with', async () => {
   expect((await b.read()).titles).toMatchObject([
     { id: VILA, kind: 'show', started: { episode: { code: 'T1E2' } } },
   ])
-  // Out of Continuar assistindo, it is there only as one of her list.
-  await b.remove(VILA)
-  expect(await b.ids()).toEqual([])
+  await asBruno(b.f, dismissPlayback(null, 'bruno', VILA))
+  const home = () => asBruno(b.f, unfinishedFilms())
+  expect(await home()).toEqual([])
+  expect(await b.ids({ situation: 'started' })).toEqual([VILA])
   await b.list(VILA)
-  expect(await b.ids({ situation: 'list' })).toEqual([VILA])
+  expect(await b.ids({ situation: 'list' })).toEqual([])
+  await b.watch(VILA, [rest[0]!])
+  expect(await home()).toMatchObject([{ id: VILA, episode: { code: 'T2E1' } }])
   await b.watch(VILA, rest)
   expect(await b.ids()).toEqual([])
 })
@@ -365,6 +375,12 @@ test('started pages follow viewing, keeping the unfinished episode even when new
     { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
     { id: VILA, started: { episode: { code: 'T2E1' }, position: 420_000 } },
   ])
+  await b.remove(VILA)
+  expect(await b.read(request)).toEqual(first)
+  const home = await asBruno(b.f, unfinishedFilms())
+  expect(home.map(({ id }) => id)).not.toContain(VILA)
+  const manual = await asBruno(b.f, progress({ person: 'bruno', home: true }))
+  expect(manual.shows.map(({ show }) => show)).not.toContain(VILA)
   expect(new Set(first.titles.map((t) => t.id)).size).toBe(10)
   expect(await b.read({ ...request, cursor: first.next! })).toMatchObject({
     titles: [{ id: SAL }],
@@ -379,7 +395,15 @@ test('episode marks belong to their viewer even without a Casa', async () => {
     markEpisodes({ person: 'vera', show: VALE, episodes: ['tt9050721'] }),
   )
   const started = toWatch({ situation: 'started' })
-  expect((await b.f.ok(started, {}, { owner: 'vera' })).titles).toMatchObject([
+  const vera = { owner: 'vera' }
+  const home = async () =>
+    (
+      await b.f.ok(progress({ person: 'vera', home: true }), {}, vera)
+    ).shows.map((s) => s.show)
+  expect(await home()).toContain(VALE)
+  await b.f.ok(dismissPlayback(null, 'vera', VALE), {}, vera)
+  expect(await home()).not.toContain(VALE)
+  expect((await b.f.ok(started, {}, vera)).titles).toMatchObject([
     { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
     { id: 'tt9050703', started: { episode: { code: 'T2E1' } } },
   ])
@@ -396,6 +420,14 @@ test('tracking the interrupted episode advances its position, and tracking throu
     }),
   )
   const track = { person: 'bruno', show: VILA, finishPlayback: true }
+  await b.remove(VILA)
+  expect(await asBruno(b.f, unfinishedFilms())).toEqual([])
+  await b.f.ok(markEpisodes({ ...track, episodes: ['tt9050711'] }))
+  expect(await asBruno(b.f, unfinishedFilms())).toMatchObject([
+    { id: VILA, episode: { code: 'T1E2' }, position: 420_000 },
+  ])
+  await b.remove(VILA)
+  expect(await asBruno(b.f, unfinishedFilms())).toEqual([])
   const one = await b.f.ok(markEpisodes({ ...track, episodes: ['tt9050712'] }))
   expect(one.marked.map((e) => e.episode)).toEqual(['tt9050712'])
   expect((await b.read({ situation: 'started' })).titles).toMatchObject([

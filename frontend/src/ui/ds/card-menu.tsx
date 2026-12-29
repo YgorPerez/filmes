@@ -111,11 +111,19 @@ export function CardMenu({
     dots.current?.focus({ preventScroll: true })
     turn(true)
   }
+  const context = (target: EventTarget) => {
+    if (target instanceof Element)
+      target.closest('a')?.focus({ preventScroll: true })
+    turn(true)
+  }
   const close = () => turn(false)
   const { film } = menu
   return (
     <div className="relative min-w-0">
-      <div className={HOLDABLE} {...useLongPress(show)}>
+      <div
+        className={HOLDABLE}
+        {...useLongPress(show, menu.row === 'continuar' ? context : undefined)}
+      >
         {children}
       </div>
       {/* Over the card, which is a link: a poster's room, then the ⋯ as tall as the caption, clear of the picture. Its

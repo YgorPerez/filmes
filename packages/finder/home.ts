@@ -126,7 +126,7 @@ export const GROUP_TITLE = 'Para vocês'
 export const CONTINUE_TITLE = 'Continuar assistindo'
 
 /** The shelves once she removed `film` from Continuar assistindo: it is
- * there no more, and starts over (#3464). */
+ * hidden from this row only (#5188). */
 export const withoutContinue = <
   S extends { unfinished?: readonly { id: string; position: number }[] },
 >(
@@ -135,9 +135,7 @@ export const withoutContinue = <
 ): S => ({
   ...shelf,
   unfinished: shelf.unfinished?.map((point) =>
-    point.id === film
-      ? { ...point, position: 0, places: undefined, dismissed: true }
-      : point,
+    point.id === film ? { ...point, dismissed: true } : point,
   ),
 })
 

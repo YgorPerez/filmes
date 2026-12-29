@@ -716,6 +716,7 @@ const PERSON_KEYS: ReadonlySet<string> = new Set([
   'avatar',
   'trakt_edits',
   'hidden_sessions',
+  'hidden_progress',
 ])
 
 const AUDIO_KEYS: ReadonlySet<string> = new Set([
@@ -851,6 +852,7 @@ const decodeParts = (
       ...(yield* decodeTraktEditsOf(file, list('trakt_edits'))),
       ...decodePlayback(frontmatter),
       ...decodeUnknown(frontmatter),
+      hiddenProgress: list('hidden_progress').map(pyStrValue),
       hiddenSessions: list('hidden_sessions').map(pyStrValue),
       body,
     }
@@ -1067,6 +1069,8 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (person.avatar !== undefined) front.set('avatar', person.avatar)
   if (person.traktEdits !== undefined && person.traktEdits.length > 0)
     front.set('trakt_edits', encodeTraktEdits(person.traktEdits))
+  if (person.hiddenProgress?.length)
+    front.set('hidden_progress', [...person.hiddenProgress])
   if (person.hiddenSessions !== undefined && person.hiddenSessions.length > 0)
     front.set('hidden_sessions', [...person.hiddenSessions])
   for (const [key, value] of person.unknown?.front ?? []) front.set(key, value)

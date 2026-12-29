@@ -22,7 +22,7 @@ import type {
 import { Avatar } from './ds/avatar'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { FinderHome } from './ds/finder-home'
+import { FinderHome, ResumeAction } from './ds/finder-home'
 import { Alert, EmptyState } from './ds/notice'
 import { ProfileMenu } from './ds/profile-menu'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -40,7 +40,7 @@ import { AppLink, OutsideShell } from './outside-shell'
 import { CasaExploreHead } from './shared-household-explore'
 import { CasaGrid } from './shared-household-grid'
 import { useTitleOrigin } from './shared-household-origin'
-import { CasaPlayer } from './shared-household-player'
+import { CasaPlayer, RemoveFromContinue } from './shared-household-player'
 import { CasaViewers } from './shared-household-title'
 import { useCasaMarks } from './shared-household-marks'
 import { activeViewer, GridRating } from './shared-household-viewer'
@@ -157,24 +157,34 @@ function Casa({
           <GridRating
             value={{ chooser: activeViewer(selected), ask, rating, setRating }}
           >
-            <Browser
-              selected={selected}
-              query={explorar}
-              person={pessoa}
-              film={filme}
-              refresh={() => router.invalidate()}
-              play={(item) => (
-                <CasaPlayer
-                  key={selected.session + selected.chooser + item.id}
-                  title={data.title}
+            <ResumeAction
+              value={(id) => (
+                <RemoveFromContinue
                   household={data.household}
                   selected={selected}
-                  item={item}
-                  ask={ask}
-                  continuar={continuar}
+                  film={id}
                 />
               )}
-            />
+            >
+              <Browser
+                selected={selected}
+                query={explorar}
+                person={pessoa}
+                film={filme}
+                refresh={() => router.invalidate()}
+                play={(item) => (
+                  <CasaPlayer
+                    key={selected.session + selected.chooser + item.id}
+                    title={data.title}
+                    household={data.household}
+                    selected={selected}
+                    item={item}
+                    ask={ask}
+                    continuar={continuar}
+                  />
+                )}
+              />
+            </ResumeAction>
           </GridRating>
         </div>
       ) : (
