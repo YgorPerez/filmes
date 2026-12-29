@@ -1865,3 +1865,47 @@ test('the page of a TV offers no quality, and one that a remote sends changes no
   expect(video).toMatchObject({ url: 'file-1', playing: true })
   expect(of('resolver')).toHaveLength(1)
 })
+
+test('the TV that corrected a subtitle says how to undo it, and its remote does (#5449)', async () => {
+  const own = `/api/legendas/${'a'.repeat(32)}.vtt`
+  const fitted = `/api/legendas/${'f'.repeat(32)}.vtt`
+  const set = tv({
+    tastes: { subtitleAutosync: true },
+    site: {
+      resolver: () => ok({ url: 'file-1', next: 1, fileLines: 'opened' }),
+      legendas: ({ alignment }) =>
+        ok(
+          alignment
+            ? { answer: 'fitted', url: fitted }
+            : {
+                subtitles: [
+                  { id: 'a', url: own, language: 'pt-BR', match: 'imdb' },
+                ],
+              },
+        ),
+    },
+  })
+  const { on, video, player, settle } = set
+  player.subtitles = (url = '', applied) => {
+    video.subtitles = url
+    applied(true)
+  }
+  await set.opened()
+  await set.hears(set.title)
+  await settle()
+  expect(video).toMatchObject({ subtitles: fitted, playing: true })
+  expect(on.shown()).toMatchObject({
+    view: {
+      pick: 'Legenda sincronizada automaticamente. Para desfazer, aperte a seta para baixo.',
+    },
+  })
+  on.key('down')
+  await settle()
+  expect(video).toMatchObject({ subtitles: own, playing: true })
+  // Off the screen, the key does what it always did.
+  await vi.advanceTimersByTimeAsync(7000)
+  expect(on.shown().view).not.toHaveProperty('pick')
+  on.key('down')
+  await settle()
+  expect(video.subtitles).toBe(own)
+})

@@ -4377,6 +4377,133 @@ test('Cast bounds the preview, reports it on reconnect and restores the profile 
   expect(of('resolver')).toHaveLength(1)
 })
 
+const OWN = `/api/legendas/${'a'.repeat(32)}.vtt`
+const FITTED = `/api/legendas/${'f'.repeat(32)}.vtt`
+/** A Chromecast whose subtitle was found by the title alone, and what the
+ * server says of its time. */
+function offTime(fits: (body: Body) => object | number, autosync = true) {
+  const mistimed = {
+    id: 'a',
+    url: OWN,
+    language: 'pt-BR',
+    match: 'imdb',
+  }
+  return chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: autosync },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...(defaults.resolver!(body) as object),
+      fileLines: 'opened',
+    }),
+    legendas: (body) =>
+      body.alignment ? fits(body) : { subtitles: [mistimed] },
+  })
+}
+
+test('a subtitle in the time of another release is changed for the corrected one, and the film goes on (#5449)', async () => {
+  const { on, last, video, of } = offTime(() => ({
+    answer: 'fitted',
+    url: FITTED,
+  }))
+  on.hears(title)
+  await settle()
+  expect(of('legendas')[1]).toMatchObject({
+    film: 'tt9000101',
+    alignment: { subtitle: 'a'.repeat(32), fileLines: 'opened' },
+  })
+  expect(video).toMatchObject({
+    subtitles: FITTED,
+    playing: true,
+    position: 60_000,
+  })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 1,
+    pick: 'Legenda sincronizada automaticamente',
+    subtitleSettings: { synced: true },
+  })
+  // Said once, and not for as long as the film plays.
+  await vi.advanceTimersByTimeAsync(20_000)
+  on.event('senderconnected')
+  expect(last('state')).not.toHaveProperty('pick')
+  expect(of('legendas')).toHaveLength(2)
+})
+
+test('the delay she set stays on the corrected subtitle, and Desfazer brings the first time back for good (#5449)', async () => {
+  const answer = Promise.withResolvers<object>()
+  const { on, last, video, of } = offTime(() => answer.promise)
+  on.hears(title)
+  await settle()
+  const says = (type: string, value?: number) =>
+    on.hears({ ...last('state'), type, value })
+  says('subtitleDelay', 1)
+  video.delay = 0
+  answer.resolve({ answer: 'fitted', url: FITTED })
+  await settle()
+  expect(video).toMatchObject({ subtitles: FITTED, delay: 100 })
+  says('subtitleUndo')
+  await settle()
+  expect(video).toMatchObject({ subtitles: OWN, delay: 100, playing: true })
+  expect(last('state')!.subtitleSettings).toEqual({ scale: 125, delay: 100 })
+  says('subtitles', 0)
+  says('subtitles', 1)
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(of('legendas')).toHaveLength(2)
+})
+
+test('a subtitle already right, or that nothing tells the time of, stays as it is (#5449)', async () => {
+  for (const said of [
+    { answer: 'right' },
+    { answer: 'unsure', why: 'no index' },
+  ]) {
+    const { on, last, video, of } = offTime(() => said)
+    on.hears(title)
+    await settle()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(video.subtitles).toBe(OWN)
+    expect(last('state')).not.toHaveProperty('pick')
+    expect(of('legendas')).toHaveLength(2)
+  }
+})
+
+test('a server that could not read the file is asked again, three times at most (#5449)', async () => {
+  let asked = 0
+  const { on, video, of } = offTime(() =>
+    ++asked < 3
+      ? { answer: 'unsure', why: 'unread' }
+      : { answer: 'fitted', url: FITTED },
+  )
+  on.hears(title)
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  await vi.advanceTimersByTimeAsync(61_000)
+  expect(video.subtitles).toBe(FITTED)
+  const other = offTime(() => 503)
+  other.on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(other.of('legendas')).toHaveLength(4)
+  expect(of('legendas')).toHaveLength(4)
+})
+
+test('with Sincronização automática off nothing is asked or moved (#5449)', async () => {
+  const { on, video, of } = offTime(() => ({ url: FITTED }), false)
+  on.hears(title)
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(of('legendas')).toHaveLength(1)
+})
+
 test('a late subtitle command cannot change the next grant, even at the same sample', async () => {
   const { on, last, video } = chromecast()
   on.hears(title)

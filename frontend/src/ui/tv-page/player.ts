@@ -56,6 +56,8 @@ export type Player = {
     url: string | undefined,
     applied: (ok: boolean, reason?: string) => void,
     watch?: boolean,
+    /** Take the place of the ones on only once no line of theirs shows. */
+    between?: boolean,
   ) => void
   delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
@@ -74,6 +76,8 @@ const SILENCE = 2
 
 const ms = (seconds: number) =>
   Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0
+/** Lines may follow each other with no gap: a change waits no longer. */
+const GAP_MS = 10_000
 const wordsOf = (cues: TextTrackCueList | null) =>
   Array.from(cues ?? [])
     .map((cue) => (cue as VTTCue).getCueAsHTML().textContent)
@@ -161,6 +165,19 @@ export class VideoPlayer implements Player {
   }
 
   private _stopDialogue?: () => void
+  /** A change that waits for the line on to end. */
+  private _waiting?: { go: () => void; late: ReturnType<typeof setTimeout> }
+  private _between(go: () => void) {
+    if (!this._line.textContent?.trim()) return go()
+    const late = setTimeout(() => this._gap(), GAP_MS)
+    this._waiting = { go, late }
+  }
+  private _gap() {
+    const waiting = this._waiting
+    this._waiting = undefined
+    clearTimeout(waiting?.late)
+    waiting?.go()
+  }
   private _quiet() {
     this._stopDialogue?.()
     this._stopDialogue = undefined
@@ -294,7 +311,10 @@ export class VideoPlayer implements Player {
     url: string | undefined,
     applied: (ok: boolean, reason?: string) => void,
     watch?: boolean,
+    between = false,
   ) {
+    clearTimeout(this._waiting?.late)
+    this._waiting = undefined
     if (url === undefined) {
       this._quiet()
       return applied(true)
@@ -314,6 +334,11 @@ export class VideoPlayer implements Player {
     element.onload = () => {
       if (this._pending !== element) return
       if (element.track.cues?.length === 0) return failed('empty')
+      if (between) this._between(show)
+      else show()
+    }
+    const show = () => {
+      if (this._pending !== element) return
       this._pending = undefined
       this._quiet()
       this._track = element
@@ -321,6 +346,7 @@ export class VideoPlayer implements Player {
         if (this._track !== element) return
         try {
           this._line.textContent = wordsOf(element.track.activeCues)
+          if (!this._line.textContent.trim()) this._gap()
         } catch {
           // A replacement is loading. Reporting the outgoing track's
           // draw failure would trigger recovery over that newer choice.
