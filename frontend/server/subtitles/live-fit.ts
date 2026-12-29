@@ -7,7 +7,7 @@
 import { clip, length, overlaps, RATIOS, STEP, type Span } from './align'
 import { FILM } from './frame-rate'
 
-export type Fit = { ratio: number; offset: number }
+type Fit = { ratio: number; offset: number }
 type Scored = Fit & { score: number }
 
 /** A subtitle's lines. When they are only those seen so far, the film goes on

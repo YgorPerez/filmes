@@ -4806,31 +4806,36 @@ async function translatedSubtitles(
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
-  if (body.alignment !== undefined) {
-    if (isForAnother(body.alignment)) {
-      const { fileLines } = body.alignment as { fileLines?: unknown }
-      const { query } = await knownFile(title, household, fileLines)
-      const answer = await anotherSubtitle(
-        query,
-        body.alignment,
-        household,
-        autosync,
-      )
-      return answer ? response(answer) : invalid()
-    }
-    if (isByOpenedFile(body.alignment)) {
-      const answer = await openedAlignment(body.alignment, household, autosync)
-      return answer ? response(answer) : invalid()
-    }
-    const result = isByReference(body.alignment)
-      ? await referenceAlignment(body.alignment, autosync, keptServed)
-      : liveAlignment(body.alignment, autosync, keptServed)
-    if (!result) return invalid()
-    await keepConfirmed(title.query, body.alignment, result, { household })
-    return response(result)
-  }
+  if (body.alignment !== undefined)
+    return alignmentAnswer(title, household, body.alignment, autosync)
   const wanted = await knownFile(title, household, body.fileLines)
   return listedSubtitles(engine, wanted, household, body, autosync)
+}
+
+/** The answer of `translatedSubtitles` when a player asks for the time of a
+ * subtitle, or for another one that has it. */
+async function alignmentAnswer(
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  alignment: unknown,
+  autosync: boolean,
+) {
+  if (isForAnother(alignment)) {
+    const { fileLines } = alignment as { fileLines?: unknown }
+    const { query } = await knownFile(title, household, fileLines)
+    const answer = await anotherSubtitle(query, alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  if (isByOpenedFile(alignment)) {
+    const answer = await openedAlignment(alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  const result = isByReference(alignment)
+    ? await referenceAlignment(alignment, autosync, keptServed)
+    : liveAlignment(alignment, autosync, keptServed)
+  if (!result) return invalid()
+  await keepConfirmed(title.query, alignment, result, { household })
+  return response(result)
 }
 
 /** The answer of `translatedSubtitles` when it is asked for the list. */

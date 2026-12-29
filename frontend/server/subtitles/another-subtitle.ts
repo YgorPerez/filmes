@@ -117,32 +117,43 @@ function reached(starts: number[], shown: number[]) {
   return near.length / starts.length
 }
 
-const highest = <T extends { score: number }>(all: T[]) =>
-  all.reduce<T | undefined>(
-    (best, one) => (best && best.score >= one.score ? best : one),
-    undefined,
+type Scored = Chosen & { score: number }
+
+const higher = (best: Scored | undefined, one: Scored) =>
+  best && best.score >= one.score ? best : one
+
+/** The better by the lines of the file: the best so far, or this one. */
+async function betterByLines(
+  best: Scored | undefined,
+  { starts, whole }: Question['references'][number],
+  { id, found, lines }: Candidate,
+): Promise<Scored | undefined> {
+  const fit = await fitTimes(
+    starts.map((start) => ({ start })),
+    lines,
   )
+  if (fit.answer === 'unsure') return best
+  const time = placementOf(fit)
+  const shown = lines
+    .map((l) => placed(time, l.start))
+    .filter((at) => at !== null)
+    .sort((a, b) => a - b)
+  const score = fit.share * reached(starts, shown)
+  const sure = whole && holds(fit, lines)
+  return higher(best, { id, found, time, sure, score })
+}
 
 async function byLines(
-  { starts, whole }: Question['references'][number],
+  reference: Question['references'][number],
   present: Span[],
   others: Candidate[],
 ): Promise<Said> {
-  const reference = starts.map((start) => ({ start }))
-  if ((await fitTimes(reference, present)).answer !== 'unsure') return 'stands'
-  const fits: (Chosen & { score: number })[] = []
-  for (const { id, found, lines } of others) {
-    const fit = await fitTimes(reference, lines)
-    if (fit.answer === 'unsure') continue
-    const time = placementOf(fit)
-    const shown = lines
-      .map((l) => placed(time, l.start))
-      .filter((at) => at !== null)
-      .sort((a, b) => a - b)
-    const score = fit.share * reached(starts, shown)
-    fits.push({ id, found, time, sure: whole && holds(fit, lines), score })
-  }
-  return highest(fits)
+  const starts = reference.starts.map((start) => ({ start }))
+  if ((await fitTimes(starts, present)).answer !== 'unsure') return 'stands'
+  let best: Scored | undefined
+  // One after the other: each one works the processor of the server.
+  for (const other of others) best = await betterByLines(best, reference, other)
+  return best
 }
 
 /** Each fit holds the server for some 50 ms. */
@@ -154,16 +165,16 @@ async function bySpeech(
   others: Candidate[],
 ): Promise<Said> {
   if (fitBySpeech(heard, present)) return 'stands'
-  const fits: (Chosen & { score: number })[] = []
+  let best: Scored | undefined
   for (const { id, found, lines } of others) {
     await breath()
     const said = fitBySpeech(heard, lines)
     if (!said?.whole) continue
     const { ratio, offset } = said.fit
     const time = { ratio, pieces: [{ from: 0, offset }] }
-    fits.push({ id, found, time, sure: true, score: said.score })
+    best = higher(best, { id, found, time, sure: true, score: said.score })
   }
-  return highest(fits)
+  return best
 }
 
 /** Only a guess, so it never says that the present one stands. */

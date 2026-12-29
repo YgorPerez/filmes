@@ -12,7 +12,7 @@
 import type { Piece, Placement } from '@filmes/finder/subtitle-fit'
 import { FILM } from './frame-rate'
 
-export { placed, type Piece, type Placement } from '@filmes/finder/subtitle-fit'
+export { placed, type Placement } from '@filmes/finder/subtitle-fit'
 
 type Start = { start: number }
 
