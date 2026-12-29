@@ -15,9 +15,19 @@ data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOr
                    val label: String? = null)
 
 private val dialogue = Regex("""\b(full|dialogues?|di[aá]logos?|complet[ao]s?)\b""", RegexOption.IGNORE_CASE)
-private val signs = Regex("""\b(signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b""", RegexOption.IGNORE_CASE)
-private fun Caption.partial(anime: Boolean) = forced || (anime && origin == SubtitleOrigin.EMBEDDED &&
+private val signs = Regex("""\b(forced|forçad[ao]|signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b""", RegexOption.IGNORE_CASE)
+internal fun Caption.partial() = forced || (
     label != null && !dialogue.containsMatchIn(label) && signs.containsMatchIn(label))
+
+private val brazilianTag = Regex("""(?:pt|por)[-_]br""", RegexOption.IGNORE_CASE)
+internal fun brazilian(tag: String) = brazilianTag.matches(tag.trim())
+
+/** The same tiers as subtitleRank in subtitles.ts. Ties retain release fit from the server. */
+internal fun Caption.rank(requested: String): Int {
+    val tier = SubtitleOrigin.entries.size
+    return origin.ordinal + (if (partial()) 2 * tier else 0) +
+        (if (brazilian(requested) && !brazilian(language)) tier else 0)
+}
 
 /**
  * A subtitle the server found for the file (#1942), side-loaded beside the video: who has it
@@ -113,18 +123,18 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int?
     val primary = languages.firstOrNull() ?: return null
     val onlyForced = (animeAudio || subtitlesOnlyWhenAudioDiffers) && audio.isNotBlank() && language(audio) == primary
     fun firstLanguage(full: Boolean) = languages.firstOrNull { code ->
-        tracks.any { (!full || !it.partial(animeAudio)) && language(it.language) == code }
+        tracks.any { (!full || !it.partial()) && language(it.language) == code }
     }
     val wanted = if (onlyForced) primary else firstLanguage(true) ?: (if (animeAudio) null else firstLanguage(false)) ?: return null
     val inLanguage = tracks.indices.filter { language(tracks[it].language) == wanted }
-    val forced = inLanguage.firstOrNull { tracks[it].partial(animeAudio) }
+    val forced = inLanguage.firstOrNull { tracks[it].partial() }
     if (onlyForced) return forced
-    return inLanguage.filter { !tracks[it].partial(animeAudio) }.minByOrNull { tracks[it].origin.ordinal } ?: forced
+    return tracks.indexIn(lists.subtitles[languages.indexOf(wanted)])
 }
 
 /** The one of these tracks in the language [code]: the whole one before the forced, then the most trusted. */
 internal fun List<Caption>.indexIn(code: String): Int? = indices.filter { language(this[it].language) == language(code) }
-    .minWithOrNull(compareBy({ this[it].forced }, { this[it].origin.ordinal }))
+    .minByOrNull { this[it].rank(code) }
 
 private const val CHUNK = 65536L
 

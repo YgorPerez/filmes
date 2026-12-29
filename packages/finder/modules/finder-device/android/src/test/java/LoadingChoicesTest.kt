@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -34,14 +35,23 @@ class LoadingChoicesTest {
     @get:Rule val screens = Screens()
 
     class Viewing : ViewingActivity() {
-        override val requests by lazy { offline(store) }
+        override val requests by lazy {
+            FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor {
+                if (it.request().url.encodedPath != "/api/legendas/late.vtt") throw java.io.IOException("offline")
+                okhttp3.Response.Builder().request(it.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nChoveu.\n".toResponseBody()).build()
+            }.build(), store)
+        }
         val lookedUp = mutableListOf<String>()
         internal val found = mutableMapOf<String, FoundSubtitles>()
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
             lookedUp += language
             return found[language] ?: FoundSubtitles(emptyList())
         }
-        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        var pending: MutableList<Runnable>? = null
+        override val torrentWorker = java.util.concurrent.Executor { task ->
+            pending?.add(task) ?: task.run()
+        }
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val asked = mutableListOf<JSONObject>()
@@ -265,6 +275,41 @@ class LoadingChoicesTest {
         viewing.bar("Voz").press()
         assertTrue(viewing.row("Francês").isSelected)
         assertFalse(viewing.row("Alemão (original)").isSelected)
+    }
+
+    @Test fun originalAudioStartsWhileTheSubtitleRequestIsPending() = late(false)
+    @Test fun lateBrazilianDialogueAppearsWithoutReopeningTheVideo() = late(true)
+
+    private fun late(dialogue: Boolean) {
+        val viewing = open(true, lists("original"))
+        val pending = mutableListOf<Runnable>()
+        viewing.pending = pending
+        viewing.reply(source(1).put("originalAudio", JSONArray("[\"en\"]")))
+        while (viewing.screen.allViews.filterIsInstance<PlayerView>().none { it.player?.currentMediaItem != null }) {
+            pending.removeAt(0).run()
+            settle()
+        }
+        assertTrue(viewing.lookedUp.isEmpty())
+        val audio = tracks(C.TRACK_TYPE_AUDIO, "audio/mp4a-latm", "pt", "en")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio)))
+        ready()
+        PlayerEvents.listener.onRenderedFirstFrame()
+        val first = viewing.player.currentMediaItem
+        assertEquals(listOf(1), viewing.player.trackSelectionParameters.overrides[audio.mediaTrackGroup]?.trackIndices)
+        if (dialogue) viewing.found["pt-BR"] = FoundSubtitles(ExternalSubtitle.list(JSONArray(
+            """[{"url":"/api/legendas/late.vtt","language":"pt-BR","match":"imdb"}]""")))
+        viewing.pending = null
+        pending.forEach { it.run() }
+        settle()
+        assertEquals(listOf("pt-BR"), viewing.lookedUp)
+        assertEquals(first, viewing.player.currentMediaItem)
+        assertEquals(listOf(1), viewing.player.trackSelectionParameters.overrides[audio.mediaTrackGroup]?.trackIndices)
+        if (dialogue) {
+            assertEquals("Choveu.", viewing.player.currentCues.cues.firstOrNull()?.text?.toString())
+            viewing.bar("Legenda").press()
+            viewing.row("Desligada").press()
+            assertTrue(viewing.player.currentCues.cues.isEmpty())
+        }
     }
 
     @Test fun desligadaBeforeTheFirstFrameStartsWithoutSubtitles() {

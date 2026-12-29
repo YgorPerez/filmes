@@ -9,14 +9,18 @@ import org.json.JSONObject
 internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
     class Option(val selected: Boolean, val name: String?, val choose: (Boolean) -> Unit)
 
-    constructor(media: Player) : this({ audio ->
+    constructor(media: Player, playback: TitlePlayback? = null) : this({ audio ->
         val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
-        val tracks = media.currentTracks.available(type)
+        val tracks = (playback?.listed(media.currentTracks) ?: media.currentTracks).available(type)
         // An audio is the row Voz shows (#3185); a subtitle, its language or what the file calls it.
         val names = if (audio) voiceRows(tracks.mapIndexed { i, track -> VoiceTrack.of(track.format, i + 1) }).map { it.name }
             else tracks.map { subtitleName(it.format.label ?: it.language) }
         tracks.zip(names) { track, name ->
-            Option(track.group.isTrackSelected(track.index), name) { enabled ->
+            Option(track.group.isTrackSelected(track.index), name) pick@{ enabled ->
+                if (!audio && playback?.late != null) {
+                    playback.pickText(media, track.takeIf { enabled })
+                    return@pick
+                }
                 val settings = media.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(type).setTrackTypeDisabled(type, !enabled)
                 if (enabled) settings.setOverrideForType(track.override())
