@@ -144,6 +144,13 @@ const doesWithout = (item: Burdened, last: Burdened) =>
   (last.needsConverter && !item.needsConverter) ||
   (last.tooHeavy && !item.tooHeavy)
 
+/** Whether the browser playing one of them by itself decides that `item` goes
+ * ahead of `last`; undefined when neither is so. */
+function byItself(item: Burdened, last: Burdened) {
+  if (!last.selfSufficient) return item.selfSufficient
+  return Boolean(last.tooHeavy && item.selfSufficient && !item.tooHeavy)
+}
+
 /** A reopened title goes back to its last file, unless that file says it has
  * no audio in the wanted language and she did not pick it: then the files in
  * that language come first (#2705). So do the ones known to play by themselves
@@ -173,9 +180,8 @@ export function preferLastFile<
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
     if (pickedFile) return false
-    if (last.selfSufficient && !last.tooHeavy) return false
-    if (item.selfSufficient) return !last.selfSufficient || !item.tooHeavy
-    if (last.selfSufficient) return false
+    const decided = byItself(item, last)
+    if (decided !== undefined) return decided
     if (!speaks(item, wanted)) return false
     if (doesWithout(item, last)) return true
     return audioOf(last).length > 0 && !speaks(last, wanted)
