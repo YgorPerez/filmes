@@ -34,7 +34,7 @@ export function AccountToWatchPage({
   back,
   from,
 }: {
-  account: Pick<PersonalClient, 'toWatch'>
+  account: Pick<PersonalClient, 'toWatch' | 'tracking'>
   person: string
   list: ToWatchList
   listen?: Listen
@@ -48,7 +48,10 @@ export function AccountToWatchPage({
     listen,
     useCallback(() => void list.renew(), [list]),
   )
-  const actions = useMemo(() => ({ press: title }), [title])
+  const actions = useMemo(
+    () => ({ press: title, tracking: account.tracking(person) }),
+    [account, person, title],
+  )
   return (
     <ToWatchArea
       list={list}

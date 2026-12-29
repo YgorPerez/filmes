@@ -42,6 +42,8 @@ export type CardMenuProps = {
   marks?: CardMenuMarks
   /** Hears the sheet open and close. */
   onOpenChange?: (open: boolean) => void
+  /** Tracking the current episode, beside the action to play it. */
+  episodes?: (close: () => void) => ReactNode
   /** The row's own actions, after the film's. */
   actions?: (close: () => void) => ReactNode
   /** The card, a link. */
