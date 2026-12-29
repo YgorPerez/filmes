@@ -16,7 +16,7 @@ import type { TvConversion } from '#/content/tv-conversion'
 import { errorCode } from '@filmes/finder/failure-report'
 import { conversionCount } from './conversion-count'
 import { FIRST_MS } from './player'
-import { type Answer, type Asking, isRead } from './site'
+import { type Asking, isRead } from './site'
 import {
   fileSources,
   isPassing,
@@ -74,18 +74,6 @@ function languages(
   return (language ? [language] : []).concat(
     ...wanted.map((code) => (code === 'original' ? original : code)),
   )
-}
-
-function available(
-  answer: Answer,
-  failures: ConversionFailures,
-  download: string,
-  trouble: Troubles,
-): answer is NonNullable<Answer> {
-  if (isRead(answer)) return true
-  failures.missing(download, answer?.status)
-  trouble('metadata', requestFailure(answer))
-  return false
 }
 
 // A piece can be refused after metadata succeeds. Consult the original
@@ -266,7 +254,9 @@ function converter(
       )
       if (cancel?.signal.aborted) return
       latest = {}
-      if (!available(answer, failures, download, trouble)) {
+      if (!isRead(answer)) {
+        failures.missing(download, answer?.status)
+        trouble('metadata', requestFailure(answer))
         if (!answer) latest.message = CONVERSION_MESSAGES.network
         else if (answer.status === 0) latest.message = CONVERSION_MESSAGES.slow
         else if (answer.status === 451)
