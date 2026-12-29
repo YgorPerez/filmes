@@ -5,7 +5,12 @@ import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { CDPSession, Page } from '@playwright/test'
 import { longestGap } from '../scripts/command-timing'
-import { listAnswer, listMotion, type ListWanted } from '../scripts/list-timing'
+import {
+  listAnswer,
+  listMotion,
+  type ListPlace,
+  type ListWanted,
+} from '../scripts/list-timing'
 import {
   CATEGORIES,
   closeSheet,
@@ -29,6 +34,36 @@ import {
 } from './timing-launch'
 
 const LIST = 'main ul.poster-grid[data-first]'
+
+test(
+  'the list probe sees the whole viewport between two runs of rows',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await addListProbe(page)
+    await page.route('**/gap', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<meta name="viewport" content="width=device-width"><main><ul class="poster-grid" data-first="0"
+          style="position: absolute; top: -200px; margin: 0; display: grid; row-gap: 10px">
+          <li style="height: 100px"></li>
+          <li data-first="20" style="height: 100px; margin-top: 200vh"></li>
+        </ul></main>`,
+      }),
+    )
+    await page.goto('/gap')
+    const height = await page.evaluate(() => innerHeight)
+    const bare = () => latest(page).then((sample) => sample?.bare)
+    await expect.poll(bare).toBe(height)
+    // Overlapping columns, with a missing stretch beyond the normal gap.
+    await page.locator(LIST).evaluate((list) => {
+      Object.assign(list.style, { top: '0', gridTemplateColumns: '1fr 1fr' })
+      list.prepend(list.firstElementChild!.cloneNode(true))
+      const last = list.lastElementChild as HTMLElement
+      last.style.marginTop = '40px'
+    })
+    await expect.poll(bare).toBe(40)
+  },
+)
 
 test(
   'far down the list, a title closes and Back returns where she was',
@@ -145,11 +180,22 @@ async function wholeList(page: Page, enough: number) {
 }
 
 /** What the page holds once its garbage is gone. */
-async function memoryOf(cdp: CDPSession) {
+async function memoryOf(page: Page, cdp: CDPSession) {
+  await cdp.send('HeapProfiler.collectGarbage')
+  const first = await cdp.send('Memory.getDOMCounters')
   await cdp.send('HeapProfiler.collectGarbage')
   const { usedSize } = await cdp.send('Runtime.getHeapUsage')
   const { nodes, jsEventListeners } = await cdp.send('Memory.getDOMCounters')
-  return { heap: usedSize, nodes, listeners: jsEventListeners }
+  const elements = await page.evaluate(
+    () => document.querySelectorAll('*').length,
+  )
+  return {
+    heap: usedSize,
+    nodes,
+    listeners: jsEventListeners,
+    firstNodes: first.nodes,
+    elements,
+  }
 }
 
 async function openPage({ chrome, context }: Stage) {
@@ -197,7 +243,8 @@ type List = Awaited<ReturnType<typeof openList>>
 async function memory({ page, cdp, line, lines }: List, when: string) {
   if (traced) return
   await forget(page)
-  lines.push({ ...line, name: 'memory', when, ...(await memoryOf(cdp)) })
+  const held = await memoryOf(page, cdp)
+  lines.push({ ...line, name: 'memory', when, ...held })
 }
 
 /** One turn of the wheel, one swipe, or a page by its key. */
@@ -498,7 +545,9 @@ async function openTitle(list: List) {
   await forget(page)
   if (by === 'keyboard') await link.focus()
   await rest(page)
-  const place = { y: (await latest(page)).y, card: id }
+  const { y, cards } = await latest(page)
+  const [, , top] = cards.find(([, card]) => card === id)!
+  const place = { y, card: id, top }
   const open = (called: string) =>
     command(
       list,
@@ -531,7 +580,7 @@ async function openTitle(list: List) {
 }
 
 /** Back to the list, with the title of `place` where it was. */
-async function comeBack(list: List, place: { y: number; card: string }) {
+async function comeBack(list: List, place: ListPlace) {
   const { page, line, lines } = list
   await forget(page)
   const left = await page.evaluate(() => {
@@ -553,6 +602,7 @@ async function comeBack(list: List, place: { y: number; card: string }) {
     name: 'return',
     wanted: place,
     kept: last?.y,
+    top: last?.cards.find(([, id]) => id === place.card)?.[2] ?? null,
     cards: last?.cards.map(([, one]) => one),
     sheet: last?.sheet,
     document: (await page.evaluate(() => performance.timeOrigin)) > left,

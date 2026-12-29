@@ -344,7 +344,7 @@ export const VirtualGridAtTheEnd: VirtualGridStory = {
 }
 
 /** The film with the focus keeps it while the list goes far away (#4914), and
- * Tab goes on to the film after it. The list stays as tall, and each film
+ * Tab crosses the row boundary both ways. The list stays as tall, and each film
  * where it was. */
 export const VirtualGridFocusFarAway: VirtualGridStory = {
   render: (args) => <virtualGridMeta.component {...args} />,
@@ -407,8 +407,18 @@ export const VirtualGridFocusFarAway: VirtualGridStory = {
       await expect(within(list).getAllByRole('button').length).toBeLessThan(100)
       await near(list.getBoundingClientRect().height, height)
     }
+    // The first film of a row and the last of the previous row.
+    await expect(top(n - 1)).toBeLessThan(top(n))
+    await expect(film(n).getBoundingClientRect().top).toBeGreaterThan(
+      window.innerHeight,
+    )
+    await userEvent.tab({ shift: true })
+    await expect(film(n - 1)).toHaveFocus()
+    await goTo(document.documentElement.scrollHeight, 'Filme 600')
+    await expect(film(n - 1)).toHaveFocus()
+    await expect(film(n - 1).getBoundingClientRect().bottom).toBeLessThan(0)
     await userEvent.tab()
-    await expect(film(n + 1)).toHaveFocus()
+    await expect(film(n)).toHaveFocus()
     window.scrollTo(0, 0)
   },
 }

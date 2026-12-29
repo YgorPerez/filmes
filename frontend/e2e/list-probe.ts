@@ -38,16 +38,21 @@ const listLook = () => {
     }
     return { cards, blank, focus }
   }
-  /** The px of the window where the list should be and no row is: the rows
-   * drawn are between the paddings that stand for the others. */
+  /** Union of the visible row intervals, including the grid's normal gap.
+   * A focused row can be far from the other rows in the DOM. */
   const bareOf = (list: Element, boxes: DOMRect[]) => {
     const whole = list.getBoundingClientRect()
     const start = Math.max(whole.top, 0)
     const end = Math.min(whole.bottom, innerHeight)
-    const top = Math.min(...boxes.map((box) => box.top))
-    const bottom = Math.max(...boxes.map((box) => box.bottom))
-    const drawn = Math.min(bottom, end) - Math.max(top, start)
-    return Math.max(0, Math.round(end - start - Math.max(drawn, 0)))
+    const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0
+    let covered = start
+    let bare = 0
+    for (const box of boxes.sort((a, b) => a.top - b.top)) {
+      if (box.top >= end) break
+      bare += Math.max(0, box.top - covered)
+      covered = Math.max(covered, box.bottom + gap)
+    }
+    return Math.round(bare + Math.max(0, end - covered))
   }
   const listed = (list: Element | null) => {
     if (!list) return { cards: [], blank: [], focus: null, bare: 0 }
