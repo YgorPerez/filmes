@@ -238,7 +238,7 @@ export function publicSummary({
     ...line('Took', [report.took !== undefined && `${report.took} ms`]),
     ...line(
       'By its slowest read',
-      (['redirect', 'answer', 'queue', 'server', 'after'] as const).map(
+      (['redirect', 'answer', 'serverWait', 'server', 'after'] as const).map(
         (part) => report[part] !== undefined && `${part}=${report[part]} ms`,
       ),
     ),

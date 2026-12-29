@@ -42,7 +42,12 @@ export function screenOpener({
       last.fresh = true
       return
     }
-    const next = await last.load(last.isCurrent).catch(() => undefined)
+    const next = await last.load(last.isCurrent).catch(
+      // She keeps the page she sees, and its next opening asks again. What
+      // failed was only this second read: the newer copy that asked for it
+      // had just come from the server.
+      () => undefined,
+    )
     if (next && last.isCurrent())
       setScreen((current) => freshScreen(current, next))
   }
@@ -86,7 +91,9 @@ export function screenOpener({
       over = true
       if (!here) return
       const kept = instead
-        ? await deadline(instead(), 1000).catch(() => undefined)
+        ? // The page that failed was told just now (`opened.failed`), and its
+          // error is what she sees when this has nothing for her either.
+          await deadline(instead(), 1000).catch(() => undefined)
         : undefined
       if (!current()) return
       setScreen(

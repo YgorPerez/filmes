@@ -53,10 +53,10 @@ function film(changed = false) {
     holds(ms: number) {
       held = ms
     },
-    leaps(to: number, after?: 'change') {
+    leaps(to: number, after?: 'change', itself?: boolean) {
       at = to
       held = 0
-      watch.jumped(now, at, after)
+      watch.jumped(now, at, after, itself)
     },
     /** It plays, with this many frames drawn and lost at each look. */
     plays(seconds: number, drew = 12, lost = 0, seen = true) {
@@ -288,6 +288,29 @@ void test('a pause says what the first stop followed', () => {
   reopened.stops(4000)
   reopened.goes(2000)
   assert.equal(after(reopened), 'change')
+
+  // The player sends the file it opened again to its place.
+  const returned = film()
+  returned.goes(3000)
+  returned.leaps(0, 'change')
+  returned.leaps(600_000, undefined, true)
+  returned.goes(2000)
+  assert.equal(after(returned), 'change')
+
+  const left = film()
+  left.goes(3000)
+  left.leaps(0, 'change')
+  left.leaps(600_000, undefined, true)
+  left.leaps(900_000)
+  left.goes(2000)
+  assert.equal(after(left), 'jump')
+
+  // The player skips a part of a film that plays.
+  const skipped = film()
+  skipped.goes(3000)
+  skipped.leaps(600_000, undefined, true)
+  skipped.goes(2000)
+  assert.equal(after(skipped), 'jump')
 })
 
 void test('a picture that breaks says nothing of a stop', () => {

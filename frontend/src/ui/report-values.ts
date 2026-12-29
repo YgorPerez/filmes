@@ -45,13 +45,13 @@ export const tookText = ({ took }: Pick<FailureReport, 'took'>) => msText(took)
 const splitFacts = ({
   redirect,
   answer,
-  queue,
+  serverWait,
   server,
   after,
 }: FailureReport): readonly Fact[] => [
   ['Redirecionamentos', msText(redirect)],
   ['Resposta', msText(answer)],
-  ['Espera pelo servidor', msText(queue)],
+  ['Espera pelo servidor', msText(serverWait)],
   ['Só o servidor', msText(server)],
   ['Depois da resposta', msText(after)],
 ]
@@ -137,9 +137,9 @@ const yesNo = (said: boolean | undefined) =>
   said === undefined ? undefined : said ? 'sim' : 'não'
 
 /** How a play whose code is of its last file ended (#5287). */
-const endedText = ({ ended }: FailureReport) =>
-  ended &&
-  [ended.code, ended.status && `HTTP ${ended.status}`]
+const endedText = ({ playEnd }: FailureReport) =>
+  playEnd &&
+  [playEnd.code, playEnd.status && `HTTP ${playEnd.status}`]
     .filter(Boolean)
     .join(', ')
 

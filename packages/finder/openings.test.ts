@@ -209,7 +209,7 @@ void test('an answer that does not say the server’s time, or says one of anoth
 
 void test('the wait for the server is told from its work, and only beside it (#5288)', () => {
   const { page, read, done, pass, said } = client()
-  for (const [server, queue] of [
+  for (const [server, serverWait] of [
     [239, 3000],
     [undefined, 3000],
     [239, 9000],
@@ -217,12 +217,12 @@ void test('the wait for the server is told from its work, and only beside it (#5
     page('a', at('/'))
     const asked = read()
     pass(3400)
-    asked.came()(server, queue)
+    asked.came()(server, serverWait)
     done('a')
   }
   const known = { answer: 3400, after: 0 }
   assert.deepEqual(said, [
-    split('/', 3400, { ...known, server: 239, queue: 3000 }),
+    split('/', 3400, { ...known, server: 239, serverWait: 3000 }),
     split('/', 3400, known),
     split('/', 3400, { ...known, server: 239 }),
   ])

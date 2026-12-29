@@ -766,6 +766,71 @@ it('a stop is timed by what the player says, and tells how the film was held', a
   }
 })
 
+it.each([
+  ['between the two', true],
+  ['after both', false],
+])(
+  'the same file loaded again, with a look at the film %s of its place and its seek, is a change',
+  async (_when, looksBetween) => {
+    using _ = reporting()
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'performance'],
+    })
+    try {
+      const { player } = open()
+      await act(() => player().play(0))
+      const { video, state, tell, playTo } = await screen(player)
+      await act(async () => player().recovered())
+      Object.defineProperties(video, {
+        paused: { value: false },
+        buffered: { value: { length: 0 } },
+      })
+      const goes = async (seconds: number) => {
+        for (let i = 0; i < seconds * 2; i++) {
+          if (state.readyState === 4) await playTo(state.currentTime + 0.5)
+          await act(async () => void vi.advanceTimersByTime(500))
+        }
+      }
+      await act(async () => player().loaded(video))
+      await tell('seeking')
+      await goes(60)
+      // A retry, the converter or the proxy gives the element its file again:
+      // it empties, opens at 0, and the player sends it to where she was.
+      Object.assign(state, { currentTime: 0, readyState: 0 })
+      await tell('emptied')
+      state.readyState = 1
+      await goes(0.5)
+      await act(async () => player().loaded(video))
+      expect(state.currentTime).toBeGreaterThan(50)
+      state.seeking = true
+      if (looksBetween) await goes(0.5)
+      await tell('seeking')
+      state.seeking = false
+      await tell('seeked')
+      await goes(2)
+      state.readyState = 4
+      await tell('playing')
+      await goes(3)
+      state.readyState = 2
+      await tell('waiting')
+      await goes(1.5)
+      state.readyState = 4
+      await tell('playing')
+      await goes(1)
+      cleanup()
+      await settled()
+      expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+        {
+          code: 'media_paused',
+          stutter: { times: 1, total: 1500, after: 'change' },
+        },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
 it('a stop as long as a stall, while another file opens, is a pause: no stall is told', async () => {
   using _ = reporting()
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
@@ -974,6 +1039,23 @@ it('emits playback/slow_start once when first frame takes over 8 s, with took, f
   expect((posted[0] as Sent).report.steps.length).toBeGreaterThan(0)
 })
 
+it('a file that breaks with a number no browser should give is only broken, and a step has the number', async () => {
+  using _ = reporting()
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'error', { get: () => ({ code: 9 }) })
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  await act(async () => void player().attach(video))
+  await breaks()
+  await breaks()
+  await settled()
+  const { report } = posted.at(-1) as Sent
+  expect(report.code).toBe('media_error')
+  expect(report.steps).toContainEqual(
+    expect.objectContaining({ step: 'media', origin: 'media_error_9' }),
+  )
+})
+
 it.each([
   [undefined, 'unknown', undefined],
   [2, 'data_stopped', 'media_error_2'],
@@ -1161,11 +1243,11 @@ it('a play whose files all broke keeps its code and says how it ended (#5287)', 
   await settled()
   expect(inReport()).toMatchObject({
     code: 'media_error',
-    ended: { code: 'no_source', status: 404 },
+    playEnd: { code: 'no_source', status: 404 },
   })
   expect(inReport()).not.toHaveProperty('status')
   // "Relatar problema" says the same.
-  expect(playingNow()?.[0]).toMatchObject({ ended: { status: 404 } })
+  expect(playingNow()?.[0]).toMatchObject({ playEnd: { status: 404 } })
   cleanup()
 
   // The list ran out here: nobody was asked, so there is no status.
@@ -1174,7 +1256,7 @@ it('a play whose files all broke keeps its code and says how it ended (#5287)', 
   resolver = usual
   await brokenPlay()
   expect(inReport()).toMatchObject({ code: 'media_error' })
-  expect(inReport().ended).toEqual({ code: 'no_source' })
+  expect(inReport().playEnd).toEqual({ code: 'no_source' })
 })
 
 it('a play with only torrents left says so, and how the debrid refused (#5287)', async () => {

@@ -13,7 +13,7 @@ it('a slow screen says where its time went, and nothing of what nobody knows', (
   const whole = said({
     redirect: 900,
     answer: 6100,
-    queue: 4800,
+    serverWait: 4800,
     server: 1200,
     after: 0,
   })
@@ -84,12 +84,12 @@ it.each([
 })
 
 it('a play says how it ended, with the status when somebody answered', () => {
-  const said = (ended: object) =>
+  const said = (playEnd: object) =>
     whatFacts({
       client: 'site',
       operation: 'playback',
       code: 'media_error',
-      ended,
+      playEnd,
     })
   expect(said({ code: 'no_source', status: 404 })).toContainEqual([
     'Como terminou',

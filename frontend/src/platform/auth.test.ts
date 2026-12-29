@@ -70,8 +70,8 @@ import {
   requestMemo,
   withRequestLog,
   fromThisSite,
-  queuedMs,
-  requestQueueMs,
+  serverWaitMs,
+  requestServerWaitMs,
   requestTimings,
   watchThread,
   callerOf,
@@ -1964,10 +1964,15 @@ describe('attempt-limit', () => {
         async (request) =>
           withRequestScope(
             () =>
-              withServerTiming(new Response('ok'), [], 12, requestQueueMs()),
+              withServerTiming(
+                new Response('ok'),
+                [],
+                12,
+                requestServerWaitMs(),
+              ),
             'GET /casas',
             undefined,
-            queuedMs(request, () => NOW),
+            serverWaitMs(request, () => NOW),
           ),
         {
           write: (line) => lines.push(line),
@@ -1980,9 +1985,9 @@ describe('attempt-limit', () => {
           headers: { 'x-request-start': HELD },
         }),
       )
-      expect(lines).toEqual(['GET /casas 200 12ms queue 2000ms'])
+      expect(lines).toEqual(['GET /casas 200 12ms serverWait 2000ms'])
       expect(response.headers.get('Server-Timing')).toBe(
-        'queue;dur=2000, server;dur=12',
+        'serverWait;dur=2000, server;dur=12',
       )
     })
 
@@ -2003,7 +2008,7 @@ describe('attempt-limit', () => {
       const request = new Request('https://cinema.temestudo.cloud/', {
         headers,
       })
-      expect(queuedMs(request, () => NOW)).toBeUndefined()
+      expect(serverWaitMs(request, () => NOW)).toBeUndefined()
     })
 
     test('leaves out the body, the cookies, the e-mail and the IP', async () => {
@@ -2339,10 +2344,12 @@ describe('attempt-limit', () => {
         serverMs: expect.any(Number),
       })
       // The wait goes only to an app that knows it (#5288).
-      const waited = (withQueue: boolean) =>
+      const waited = (withServerWait: boolean) =>
         withRequestScope(
           async () =>
-            (await withServerMs(Response.json({ rows: [] }), withQueue)).json(),
+            (
+              await withServerMs(Response.json({ rows: [] }), withServerWait)
+            ).json(),
           '',
           undefined,
           2000,
@@ -2350,9 +2357,9 @@ describe('attempt-limit', () => {
       expect(await waited(true)).toEqual({
         rows: [],
         serverMs: expect.any(Number),
-        queueMs: 2000,
+        serverWaitMs: 2000,
       })
-      expect(await waited(false)).not.toHaveProperty('queueMs')
+      expect(await waited(false)).not.toHaveProperty('serverWaitMs')
       expect(await (await timed(Response.json({}))).json()).toEqual({
         serverMs: expect.any(Number),
       })

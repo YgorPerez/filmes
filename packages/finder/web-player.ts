@@ -41,7 +41,7 @@ import { NOT_HERE } from './from-tv'
 import { testLink } from './link-test'
 import { STREAM_CHANGES, watchPlay } from './play-watch'
 import type { Intent } from './playback-start-gather'
-import { movesByItself } from './playback-start-watch'
+import { isMovedByItself, movesByItself } from './playback-start-watch'
 import { noteStart, takeStart, tapTime } from './start-intent'
 import { webStarts, whyFailed } from './web-start'
 import {
@@ -1240,6 +1240,13 @@ type Beside = {
 type PlayCode = FailureCode<'playback'>
 type MediaTrigger = 'silent' | 'stalled' | 'error'
 const LEFT_BY = { silent: 'unplayable', stalled: 'late' } as const
+/** The numbers a `MediaError` has. */
+const MEDIA_ERRORS: Partial<Record<number, PlayCode>> = {
+  1: 'media_error_1',
+  2: 'media_error_2',
+  3: 'media_error_3',
+  4: 'media_error_4',
+}
 /** By the number of a `MediaError`. A refused link and a format it does not
  * know are both 4. */
 const leftByError = (error?: number): LeftFile =>
@@ -1791,6 +1798,20 @@ function kindOf(error: unknown) {
     : errorCode(name)
 }
 
+type Reason = 'no_handoff' | ReturnType<typeof kindOf>
+const isStatus = (reason: Reason): reason is `http_${number}` =>
+  reason.startsWith('http_')
+
+/** What a failed action is called, by the `reason` its step has: a refusal by
+ * its status, and `error` for one that is no HTTP status or for an answer
+ * without the place. */
+function actionCode(reason: Reason): FailureCode<'action'> {
+  if (reason === 'no_handoff') return 'error'
+  if (!isStatus(reason)) return reason
+  const status = Number(reason.slice('http_'.length))
+  return status >= 100 && status <= 999 ? `refused_${status}` : 'error'
+}
+
 /** A wait that is `over` once something calls `end`. */
 function openWait() {
   let end = () => {}
@@ -2014,7 +2035,7 @@ type Failure = {
   /** How a pick found no source (#4866). */
   ending?: PickEnding
   /** How the play ended, when `code` is not it (#5287). */
-  ended?: PlayFailure['ended']
+  playEnd?: PlayFailure['playEnd']
   /** The server refuses this play on purpose: nothing broke. */
   refused?: boolean
   message?: string
@@ -2053,7 +2074,7 @@ const notAiredOf = (error: unknown) =>
 
 /** How a play ended after its last file failed (#5287): on the answer that
  * brought no other, or on a list that ran out here, with nobody asked. */
-const endedBy = (error?: unknown): PlayFailure['ended'] => ({
+const endedBy = (error?: unknown): PlayFailure['playEnd'] => ({
   code: error instanceof PlaybackProblem ? error.code : 'no_source',
   status:
     error instanceof PlaybackProblem || error instanceof NoSource
@@ -2264,7 +2285,7 @@ export async function tvInApp(
   >,
   position = 0,
 ) {
-  let reason: 'no_handoff' | ReturnType<typeof kindOf> = 'no_handoff'
+  let reason: Reason = 'no_handoff'
   try {
     const place = continuationPlace({ position })
     const answer = await post(props as FilmPlayerProps, 'continuar', place)
@@ -2278,11 +2299,7 @@ export async function tvInApp(
   reportFailure(
     {
       operation: 'action',
-      // `error` for an answer without the place.
-      code:
-        reason === 'no_handoff'
-          ? 'error'
-          : (reason.replace('http_', 'refused_') as FailureCode<'action'>),
+      code: actionCode(reason),
       steps: [{ step: 'to_app', ago: 0, reason }],
     },
     props.shared?.viewers.map((v) => v.person) ?? [props.person],
@@ -2481,8 +2498,8 @@ function useSource(
       starts.fails(whyFailed(failed))
     if (failed.terms || failed.refused) return timer.drop()
     endPlay('failed')
-    const { status, ending, ended } = failed
-    tell(failed.code ?? lastMedia.current, { status, ending, ended }, chosen)
+    const { status, ending, playEnd } = failed
+    tell(failed.code ?? lastMedia.current, { status, ending, playEnd }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
   function described(
@@ -2929,14 +2946,14 @@ function useSource(
       episode: Boolean(props.episode),
       tried: tries,
     })
-    const { mediaFailed, code, status, ended, resume } = failed
+    const { mediaFailed, code, status, playEnd, resume } = failed
     // Her own limit: with nothing tried, nothing broke.
     const refused = !tries
     return {
       mediaFailed,
       code,
       status,
-      ended,
+      playEnd,
       resume,
       refused,
       message,
@@ -2965,7 +2982,7 @@ function useSource(
       motor: engine.hasMotor(),
     })
     // With only the file she chose, that one is all there is to say.
-    if (last || !shown.manual) failed.ended = endedBy(last)
+    if (last || !shown.manual) failed.playEnd = endedBy(last)
     const offered = shown.supplied ? failed : offeringRecordings(failed, shown)
     if (offered.recordings) return fail(offered, chosen, error)
     if (shown.manual || shown.supplied || chosen || !onlyAudio(props.profile))
@@ -4157,15 +4174,24 @@ function useSource(
     const { reason = 'unknown', origin, status } = readerFailed() ?? {}
     leftFile(reason, origin, status)
   }
+  /** The code of a `MediaError`. A number no browser should give goes in a
+   * step, and the code says only that the file broke. */
+  function mediaCode(error: number): PlayCode {
+    const code = MEDIA_ERRORS[error]
+    if (code) return code
+    trace.note({
+      step: 'media',
+      reason: 'error',
+      origin: `media_error_${error}`,
+    })
+    return 'media_error'
+  }
   function mediaFailure(trigger: MediaTrigger) {
     const error = mediaError()
     starts.retry()
     leftByFailure(trigger)
     lastMedia.current =
-      trigger === 'error' && error
-        ? // A `MediaError` has a number from 1 to 4.
-          (`media_error_${error}` as PlayCode)
-        : `media_${trigger}`
+      trigger === 'error' && error ? mediaCode(error) : `media_${trigger}`
     if (!source?.supplied) trace.media(trigger)
     testFile(source)
     // Another file may play: these are failures all the same.
@@ -5562,7 +5588,7 @@ function useSource(
         message:
           'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
         actions: ['sources', 'retry'],
-        ended: over ? endedBy() : undefined,
+        playEnd: over ? endedBy() : undefined,
         ...nativeOffer(props, intended(source)),
       }
       setFailure(failed)
@@ -5610,9 +5636,9 @@ function useSource(
     describePlaying(() => {
       if (source?.supplied) return null
       if (failure && !failure.terms && !failure.refused) {
-        const { code, status, ended } = failure
+        const { code, status, playEnd } = failure
         return [
-          described(code ?? lastMedia.current, { status, ended }),
+          described(code ?? lastMedia.current, { status, playEnd }),
           watchers(),
         ]
       }
@@ -6053,7 +6079,7 @@ function capOf(quality: number) {
 /** What a report says beside the play as it is. */
 type SaidOfFailure = Pick<
   PlayFailure,
-  'status' | 'ending' | 'ended' | 'audio' | 'subtitle' | 'took'
+  'status' | 'ending' | 'playEnd' | 'audio' | 'subtitle' | 'took'
 >
 
 type RecoveryOptions = {
@@ -7266,6 +7292,7 @@ export function usePlayer(
         return (stutter) => tells({ stutter })
       },
       begun.current === title,
+      isMovedByItself,
     )
     stutters.current = watch
     return () => {

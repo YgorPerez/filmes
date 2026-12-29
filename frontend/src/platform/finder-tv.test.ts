@@ -470,13 +470,13 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
       api('prateleiras', token, {
         person: 'iara',
         serverTime: true,
-        queueTime: true,
+        serverWait: true,
       }),
     '',
     undefined,
     2000,
   )
-  expect(await waited.json()).toHaveProperty('queueMs', 2000)
+  expect(await waited.json()).toHaveProperty('serverWaitMs', 2000)
   expect(await shelves({})).not.toHaveProperty('serverMs')
   const shelvesWith = (attendees: unknown) =>
     api('prateleiras', token, { person: 'iara', attendees })

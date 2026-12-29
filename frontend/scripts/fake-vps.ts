@@ -120,7 +120,7 @@ case "$1" in
     echo "the log of $LAST"
     if [ "$2" = --timestamps ]; then
       echo "2026-11-20T10:00:00.1Z GET /sessoes/nova 200 12ms"
-      echo "2026-11-20T10:00:00.2Z GET /casas 200 12ms queue 2000ms"
+      echo "2026-11-20T10:00:00.2Z GET /casas 200 12ms serverWait 2000ms"
       echo "2026-11-20T10:00:01.1Z engine: storage: no answer"
     fi
     echo "engine: warmed 5 homes in 61000ms"

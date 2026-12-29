@@ -87,7 +87,7 @@ export const timedReads =
     const text = await call(
       action,
       body
-        ? JSON.stringify({ ...body, serverTime: true, queueTime: true })
+        ? JSON.stringify({ ...body, serverTime: true, serverWait: true })
         : null,
     ).catch((error: unknown) => {
       read.gone()
@@ -95,12 +95,12 @@ export const timedReads =
     })
     const took = read.came()
     const answer = JSON.parse(text)
-    const { serverMs: server, queueMs: queue }: Body = answer ?? {}
+    const { serverMs: server, serverWaitMs: serverWait }: Body = answer ?? {}
     if (typeof server === 'number') {
-      took(server, typeof queue === 'number' ? queue : undefined)
+      took(server, typeof serverWait === 'number' ? serverWait : undefined)
       // The page is the same whatever its answer took.
       delete answer.serverMs
-      delete answer.queueMs
+      delete answer.serverWaitMs
     }
     return answer
   }

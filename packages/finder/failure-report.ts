@@ -91,7 +91,7 @@ type FailedPlay = {
   ending?: PickEnding
   /** How a play whose code is of its last file ended (#5287): the last answer,
    * with its status, or with none when the list ran out on the device. */
-  ended?: { code: FailureCode<'playback'>; status?: number }
+  playEnd?: { code: FailureCode<'playback'>; status?: number }
   /** The site's route (`/filme/$id`), never the address. */
   route?: string
   film?: string
@@ -188,7 +188,7 @@ type FailedPage = {
    * One nobody knows is left out. */
   redirect?: number
   answer?: number
-  queue?: number
+  serverWait?: number
   server?: number
   after?: number
   fps?: LowFps
@@ -234,6 +234,10 @@ export const errorCode = (name: unknown) =>
         .toLowerCase()
     : 'error') as ErrorCode
 
+/** Why the server did not do what she asked: its refusal, or no answer. */
+export const answerCode = (answer: { status: number } | null) =>
+  answer ? (`refused_${answer.status}` as const) : 'network_error'
+
 /** A failure as it waits on the device (#2929): what a page can say of it
  * with nothing else loaded. */
 export type WaitingFailure = {
@@ -251,7 +255,7 @@ export type WaitingFailure = {
     | 'took'
     | 'redirect'
     | 'answer'
-    | 'queue'
+    | 'serverWait'
     | 'server'
     | 'after'
     | 'fps'
