@@ -10,7 +10,7 @@ import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
 import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
-import { timed } from './playback-stages'
+import { observed, timed } from './playback-stages'
 import {
   follow,
   isFollowed,
@@ -362,7 +362,9 @@ function candidateFailure(
   if (why === 'preparing') return why
   if (why !== 'no_source') throw error
   if (rejectedFile(error)) {
-    rejected.add(playbackFile(selected))
+    const id = playbackFile(selected)
+    if (!rejected.has(id)) observed('rejected')
+    rejected.add(id)
     if (previous !== 'preparing' && refusedFile(error)) return 'file_restricted'
   }
   return previous
@@ -1714,6 +1716,7 @@ function timeOver(
     all,
   }: { selected: Candidate; attempted: Set<string>; all: Candidate[] },
 ) {
+  if (outOfTime(opening)) observed('exhausted')
   if (!left.length) throw new Tried(opening.stalled.size, false)
   if (!opening.options.step) return lastTurn(opening, left, attempted)
   const remaining = filesLeft(all, opening, selected)
@@ -2891,6 +2894,14 @@ async function resolveThrough(
     searchTime(options.signal, done),
   )
   const { allowed, compatible, signal, search, waiting, playsNow } = candidates
+  observed('uncertain', compatible.filter(isUnclear).length)
+  if (candidates.keys.some(({ held }) => held !== undefined))
+    observed(
+      'inventory',
+      compatible.filter((file) =>
+        candidates.keys.some(({ held }) => held?.has(file.hash)),
+      ).length,
+    )
   const [first] = compatible
   if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
   const denied = await authorize()
@@ -2922,6 +2933,7 @@ async function resolveThrough(
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
+  if ('url' in opened) observed('opened')
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
     opened.rejected,
@@ -2966,6 +2978,10 @@ function goesOn(
   }
 }
 function resolutionDiagnostic(error: unknown) {
+  if (error instanceof Tried) {
+    observed('tried', error.tried)
+    if (error.left) observed('exhausted')
+  }
   const failure = error instanceof DebridFailure ? error : undefined
   return {
     diagnostic: failure?.diagnostic,

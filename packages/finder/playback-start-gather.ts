@@ -11,6 +11,7 @@ import {
   STEADY_MS,
   type StartEvent,
   type StartFailure,
+  type StartOutcome,
   type StartReport,
   type StartSample,
   type StartStage,
@@ -47,6 +48,7 @@ export function playbackStarts(
   /** A start with nothing told yet. */
   open: (sample: StartSample) => StartReport,
   send: SendStart,
+  observe?: (event: StartEvent, outcome: StartOutcome) => void,
 ) {
   let start:
     | {
@@ -97,6 +99,7 @@ export function playbackStarts(
       ? { type: 'lost', at: earliest }
       : event
     start.teller.tell(told)
+    if (observe) observe(told, start.teller.outcome())
     if (isOver(start.teller)) {
       start.teller.flush()
       stop()
