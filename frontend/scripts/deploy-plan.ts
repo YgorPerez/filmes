@@ -33,7 +33,8 @@ export const APP = {
    * the upstream of that port, which keeps connections to it open. The swap
    * writes it with a comment that carries the address it reads the live port
    * from, as in the include of before, so a deploy of older code still finds
-   * it. */
+   * it. It also sets `$filmes_version`, the app's SHA, which names the files
+   * of that version in Nginx's cache (#5289). */
   include: '/etc/nginx/filmes/filmes-app.conf',
   vhost: '/etc/nginx/sites-available/filmes.conf',
   /** Where `deploy.yml` pushes the image, tagged `sha-<sha>`, built on
@@ -1123,7 +1124,7 @@ printf '%s\n' "$PORT" "$CONFIG" "$SHA" "$DB" > switching.new
 mv -f switching.new switching
 if [ -f "$INCLUDE" ]; then cp -a "$INCLUDE" "$INCLUDE.previous"; else rm -f "$INCLUDE.previous"; fi
 ${withConfig ? swapConfig(paths).install : ''}
-printf '# 127.0.0.1:%s\nproxy_pass http://filmes_%s;\n' "$PORT" "$PORT" > "$INCLUDE"
+printf '# 127.0.0.1:%s\nset $filmes_version %s;\nproxy_pass http://filmes_%s;\n' "$PORT" "$SHA" "$PORT" > "$INCLUDE"
 if ! nginx -t 2>${paths.nginxTOutput}; then
   cat ${paths.nginxTOutput} >&2
   undo_switch
