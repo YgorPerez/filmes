@@ -485,14 +485,27 @@ export class Viewing {
     )
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
   }
+  private _castSubtitleApplied(
+    ok: boolean,
+    value: number,
+    choice: ExternalSubtitle | null | undefined,
+  ) {
+    if (!this._casting) return
+    this._subtitleFailed = !ok
+    if (ok) {
+      this._selectedSubtitles = value
+      if (value && this._delay) this._player.delaySubtitles(this._delay)
+      if (choice !== undefined) this._choice = choice
+    }
+    this._changed()
+  }
   private _applySubtitle(value: number, explicit = false) {
     const track = this._listed[value - 1]
     const mine = this._turn
     const request = ++this._subtitleRequest
-    const watch =
-      !explicit &&
-      this._choice === undefined &&
-      !signs({ label: track?.release })
+    const automatic = () => !explicit && this._choice === undefined
+    const choice = explicit ? (track ?? null) : undefined
+    const watch = automatic() && !signs({ label: track?.release })
     this._player.subtitles(
       track?.url,
       (ok, reason) => {
@@ -500,21 +513,13 @@ export class Viewing {
         if (!ok) {
           this._files!.trouble('subtitle', { reason: reason ?? 'media_error' })
           if (
-            !explicit &&
-            this._choice === undefined &&
+            automatic() &&
             track &&
             this._recovery.reject(track.raw ?? track.url)
           )
             return this._subtitle()
         }
-        if (!this._casting) return
-        this._subtitleFailed = !ok
-        if (ok) {
-          this._selectedSubtitles = value
-          if (value && this._delay) this._player.delaySubtitles(this._delay)
-          if (explicit) this._choice = track ?? null
-        }
-        this._changed()
+        this._castSubtitleApplied(ok, value, choice)
       },
       watch,
     )

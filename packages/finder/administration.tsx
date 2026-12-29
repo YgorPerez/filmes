@@ -267,19 +267,19 @@ export type SubtitleProviders = {
  * provider answered just because its key was installed. */
 export function providerLines(providers?: SubtitleProviders) {
   if (!providers) return []
-  const search = (name: string, state: ProviderSearch) => {
+  const search = (name: string, state: ProviderSearch, requiresKey = true) => {
     if (state === 'missing') return name + ' sem chave do app'
     if (state === 'failed') return name + ' falhou na última busca'
     if (state === 'answered') return name + ' respondeu à última busca'
     return (
       name +
-      (name === 'OpenSubtitles v3'
+      (!requiresKey
         ? ' sem busca recente'
         : ' com chave do app, sem busca recente')
     )
   }
   return [
-    search('OpenSubtitles v3', providers.v3),
+    search('OpenSubtitles v3', providers.v3, false),
     search('OpenSubtitles.com', providers.openSubtitles),
     ...(providers.anonymousSpent && providers.openSubtitles !== 'missing'
       ? ['Cota sem conta esgotada. A conta da Casa tem cota própria.']

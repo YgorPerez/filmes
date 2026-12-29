@@ -80,6 +80,12 @@ const speaks = (audio: unknown, code: string) =>
 const goesOnByItself = ({ pressed, ...body }: Body): Body =>
   pressed === true ? body : { ...body, pressed }
 
+const needsInspection = (body: Body, said: Answer) =>
+  inspectsShared(body) &&
+  said.torrent !== undefined &&
+  strings(said.audio) &&
+  !said.audio.length
+
 /** The answer in one language: undefined with a file that is not proven to
  * have it, which is left out and the language asked again. */
 async function inLanguage(
@@ -98,12 +104,11 @@ async function inLanguage(
       othersLeft,
     })
     const said = (await answer.clone().json()) as Answer
-    const inspect =
-      inspectsShared(body) &&
-      said.torrent !== undefined &&
-      strings(said.audio) &&
-      !said.audio.length
-    if (answer.status !== 200 || inspect || speaks(said.audio, code))
+    if (
+      answer.status !== 200 ||
+      needsInspection(body, said) ||
+      speaks(said.audio, code)
+    )
       return { answer, said }
     if (typeof said.fileId !== 'string') return undefined
     blocked.push(said.fileId)
