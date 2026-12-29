@@ -543,6 +543,18 @@ async function withOwnLines(page: Page) {
       film: 400_000,
     }),
   )
+  // The server keeps a confirmed time for a file it can name (#5463), and the
+  // other tests play this clip too.
+  await page.route('**/api/tv/legendas', (route) => {
+    const { hash, size, ...body } = route.request().postDataJSON() as {
+      hash?: string
+      size?: number
+      alignment?: object
+    }
+    return body.alignment && hash && size
+      ? route.fallback({ postData: body })
+      : route.fallback()
+  })
   const read: string[] = []
   let heads = 0
   await page.route('**/dialogue.webm', (route) => {
