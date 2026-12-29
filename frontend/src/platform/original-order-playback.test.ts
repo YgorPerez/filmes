@@ -1,5 +1,4 @@
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { cachedSeries } from '../../../packages/engine/test/sources/support.ts'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
@@ -42,6 +41,16 @@ const file = (letter: string, language = '', people = 9) => ({
   infoHash: hashOf(letter),
   fileIdx: 0,
 })
+function recordAudio(letter: string, language: string) {
+  recordTracks(tracksFile({ hash: hashOf(letter), index: 0 }), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 720 },
+    audio: [
+      { language, codec: 'aac', channels: 2, role: 'main', default: true },
+    ],
+  })
+}
+
 const list = (...streams: object[]) => Response.json({ streams })
 
 /** A Casa without a debrid, whose addons answer as `torrentio` and `others`. */
@@ -120,20 +129,7 @@ test('a recording of a screen counts for nothing', async () => {
 })
 
 test('what was read in a file counts over its label', async () => {
-  for (const letter of ['a', 'b'])
-    recordTracks(tracksFile({ hash: hashOf(letter), index: 0 }), {
-      source: 'header',
-      video: { codec: 'h264', width: 1280, height: 720 },
-      audio: [
-        {
-          language: 'pt',
-          codec: 'aac',
-          channels: 2,
-          role: 'main',
-          default: true,
-        },
-      ],
-    })
+  for (const letter of ['a', 'b']) recordAudio(letter, 'pt')
   const ask = casa(useFixture(), () =>
     list(
       file('a', 'English'),
@@ -233,43 +229,14 @@ const episode = {
   acceptedAudio: ['original'],
 }
 
-function seriesFixture(fixture: Fixture, results: object[]) {
-  using db = new DatabaseSync(fixture.database)
-  db.prepare('DELETE FROM idiomas_originais WHERE filme_id = ?').run(
-    episode.film,
-  )
-  using cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
-  cache.exec(
-    'CREATE TABLE IF NOT EXISTS respostas (fonte, chave, corpo, obtido_em, expira_em, PRIMARY KEY (fonte, chave))',
-  )
-  cache
-    .prepare(
-      "INSERT OR REPLACE INTO respostas VALUES ('tmdb', ?, ?, '2026-11-01', '2027-05-01')",
-    )
-    .run('find-tt9050701-pt-BR', JSON.stringify({ tv_results: results }))
-  return fixture
-}
-
 test('an episode with no catalog language starts in the cached original ahead of a popular dub', async () => {
-  const fixture = seriesFixture(useFixture(), [
+  const fixture = cachedSeries(useFixture(), episode.film, [
     { id: 71, original_language: 'it' },
   ])
   const ask = casa(fixture, () =>
     list(file('a', 'Portuguese', 90), file('b', 'Italian')),
   )
-  recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
-    source: 'header',
-    video: { codec: 'h264', width: 1280, height: 720 },
-    audio: [
-      {
-        language: 'it',
-        codec: 'aac',
-        channels: 2,
-        role: 'main',
-        default: true,
-      },
-    ],
-  })
+  recordAudio('b', 'it')
   const first = await ask(episode)
   expect(first).toMatchObject({
     originalAudio: ['it'],
@@ -288,51 +255,16 @@ test('an episode with no catalog language starts in the cached original ahead of
   ).toMatchObject({ originalAudio: ['it'], torrent: { infoHash: hashOf('b') } })
 })
 
-test.each(
-  [
-    [{ id: 71, original_language: 'en', imdb_id: 'tt9050702' }],
-    [
-      { id: 71, original_language: 'en' },
-      { id: 72, original_language: 'it' },
-    ],
-    [{ id: 71, original_language: 'en', media_type: 'movie' }],
-    [
-      {
-        id: 71,
-        original_language: 'en',
-        external_ids: { imdb_id: 'tt9050702' },
-      },
-    ],
-    [],
-  ].map((results, i) => ({ results, i })),
-)(
-  'an unknown original asks before playing another language case $i',
-  async ({ results }) => {
-    const ask = casa(seriesFixture(useFixture(), results), () =>
-      list(file('a', 'English'), file('b', 'Portuguese')),
-    )
-    const answer = await ask(episode)
-    expect(answer).toMatchObject({
-      error: 'no_source',
-      asks: { message: expect.stringContaining('idioma original') },
-    })
-    expect(answer.torrent).toBeUndefined()
-  },
-)
-
-test('a matching cached TV detail supplies the language missing from the IMDb lookup', async () => {
-  const fixture = seriesFixture(useFixture(), [{ id: 71 }])
-  using cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
-  cache
-    .prepare(
-      "INSERT INTO respostas VALUES ('tmdb', 'extras-tv-71', ?, '2026-11-01', '2027-05-01')",
-    )
-    .run(JSON.stringify({ id: 71, original_language: 'it' }))
-  const ask = casa(fixture, () => list(file('b', 'Italian')))
-  expect(await ask(episode)).toMatchObject({
-    originalAudio: ['it'],
-    torrent: { infoHash: hashOf('b') },
+test('an unknown original asks before playing another language', async () => {
+  const ask = casa(cachedSeries(useFixture(), episode.film, []), () =>
+    list(file('a', 'English'), file('b', 'Portuguese')),
+  )
+  const answer = await ask(episode)
+  expect(answer).toMatchObject({
+    error: 'no_source',
+    asks: { message: expect.stringContaining('idioma original') },
   })
+  expect(answer.torrent).toBeUndefined()
 })
 
 test('only an inspecting device may open a silent shared file to check for the original', async () => {
@@ -352,19 +284,7 @@ test('only an inspecting device may open a silent shared file to check for the o
 })
 
 test('an original verified by file tracks leads a more popular advertised copy', async () => {
-  recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
-    source: 'header',
-    video: { codec: 'h264', width: 1280, height: 720 },
-    audio: [
-      {
-        language: 'pt',
-        codec: 'aac',
-        channels: 2,
-        role: 'main',
-        default: true,
-      },
-    ],
-  })
+  recordAudio('b', 'pt')
   const ask = casa(useFixture(), () =>
     list(file('a', 'Portuguese', 90), file('b')),
   )
@@ -395,19 +315,7 @@ test('assumed English cannot start as original even when English is original', a
 })
 
 test('a shared file with verified dubbed tracks overrides its original-language label', async () => {
-  recordTracks(tracksFile({ hash: hashOf('a'), index: 0 }), {
-    source: 'header',
-    video: { codec: 'h264', width: 1280, height: 720 },
-    audio: [
-      {
-        language: 'en',
-        codec: 'aac',
-        channels: 2,
-        role: 'main',
-        default: true,
-      },
-    ],
-  })
+  recordAudio('a', 'en')
   const ask = casa(useFixture(), () => list(file('a', 'Portuguese'), file('b')))
   expect(
     (

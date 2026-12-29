@@ -312,6 +312,8 @@ export class VideoPlayer implements Player {
         try {
           this._line.textContent = wordsOf(element.track.activeCues)
         } catch {
+          // A replacement is loading. Reporting the outgoing track's
+          // draw failure would trigger recovery over that newer choice.
           if (this._pending) return
           this._quiet()
           applied(false, 'media_decoding')
