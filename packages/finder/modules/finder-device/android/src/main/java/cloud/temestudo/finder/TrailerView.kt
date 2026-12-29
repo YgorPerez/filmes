@@ -18,6 +18,7 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
 import java.util.concurrent.ForkJoinPool
 
@@ -92,27 +93,40 @@ internal class YouTubePlayer(
         }
     }
 
-    // Keep listening while a sheet borrows focus without changing the selected title.
-    private val moved = ViewTreeObserver.OnGlobalFocusChangeListener { _, current -> checkFocus(current) }
+    // Fabric can detach the player and reattach it without setting the page
+    // again. Watch the window for a trip to another poster or the menu even
+    // then, without keeping the detached player alive.
+    private class PreviewFocus(player: YouTubePlayer, private val tree: ViewTreeObserver) :
+        ViewTreeObserver.OnGlobalFocusChangeListener {
+        private val owner = WeakReference(player)
+
+        init { tree.addOnGlobalFocusChangeListener(this) }
+
+        override fun onGlobalFocusChanged(old: View?, current: View?) {
+            val player = owner.get() ?: return stop()
+            player.checkFocus(current)
+        }
+
+        fun stop() {
+            if (tree.isAlive) tree.removeOnGlobalFocusChangeListener(this)
+        }
+    }
+
+    private var focus: PreviewFocus? = null
 
     private fun checkFocus(current: View?) {
         when {
-            poster()?.hasFocus() == true -> preparePreview()
-            current?.isPoster() == true || current?.inMenu() == true -> cancelPreview()
+            current?.inMenu() == true || (current?.isPoster() == true && current.tag != previewTag) -> cancelPreview()
+            isAttachedToWindow && poster()?.hasFocus() == true -> preparePreview()
+            // A sheet may borrow focus without changing the selected title.
         }
     }
 
     private fun cancelPreview() {
-        if (isAttachedToWindow) viewTreeObserver.removeOnGlobalFocusChangeListener(moved)
+        focus?.stop()
+        focus = null
         pending = null
         previewTag = null
-    }
-
-    override fun onDetachedFromWindow() {
-        // Fabric can reattach the same view without setting its page again.
-        // Expo calls close() when the view is actually destroyed.
-        viewTreeObserver.removeOnGlobalFocusChangeListener(moved)
-        super.onDetachedFromWindow()
     }
 
     private fun poster() = generateSequence(parent as? View) { it.parent as? View }
@@ -138,7 +152,8 @@ internal class YouTubePlayer(
             return load(page)
         }
         previewTag = tag
-        viewTreeObserver.addOnGlobalFocusChangeListener(moved)
+        focus?.stop()
+        focus = PreviewFocus(this, viewTreeObserver)
         checkFocus(rootView.findFocus())
     }
 

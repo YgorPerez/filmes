@@ -137,6 +137,29 @@ class YouTubePlayerTest {
         assertNotNull(player.web)
     }
 
+    @Test fun leavingAndReturningWhileDetachedRequiresAFreshPreview() = with(Preview()) {
+        card.removeView(player)
+        assertTrue(other.requestFocus())
+        assertTrue(card.requestFocus())
+        card.addView(player)
+        finish()
+        assertNull(player.web)
+        player.show("<p>fresh</p>")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(player.web)
+    }
+
+    @Test fun aSheetDuringDetachmentDoesNotCountAsLeavingThePoster() = with(Preview()) {
+        other.tag = null
+        card.removeView(player)
+        assertTrue(other.requestFocus())
+        finish()
+        assertTrue(card.requestFocus())
+        card.addView(player)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(player.web)
+    }
+
     @Test fun destructionWhileDetachedCancelsThePage() = with(Preview()) {
         card.removeView(player)
         player.close()
