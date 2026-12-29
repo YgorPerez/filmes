@@ -21,6 +21,7 @@ import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { phoneShell } from './launch-shell'
 import { nobodyIn } from './loading'
+import { whoWatches } from './profile-change'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
@@ -111,6 +112,7 @@ function Finder({ children }: { children: ReactNode }) {
     stage,
     shelfShell,
     shownPath,
+    backs,
     system,
     tab,
     tvSearch,
@@ -291,6 +293,8 @@ function Finder({ children }: { children: ReactNode }) {
                   screen={screen}
                   beside={beside}
                   nobody={nobodyIn(screen)}
+                  whose={whoWatches(shelfShell)}
+                  backs={backs}
                   draw={(screen, frame) => framed(pages, screen, frame)}
                   menu={rail && menu}
                   offline={note}
