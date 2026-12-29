@@ -62,7 +62,7 @@ class FileReferenceTest {
         private fun stamp(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
         /** The server moved it by a time one Casa found (#5463); its original is 40 s later. */
         var moved = false
-        var file: SubtitleFile? = null
+        internal var file: SubtitleFile? = null
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(listOf(ExternalSubtitle(PT, "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB,
                 raw = "$ORIGIN/api/legendas/${"b".repeat(32)}.vtt".takeIf { moved })), file)
