@@ -3,6 +3,7 @@ import {
   type Engine,
   type EngineServices,
   type Run,
+  filmPage,
   markEpisodes,
   setShowState,
   tvPosition,
@@ -20,13 +21,14 @@ import {
   pairedDevice,
   protectedPair,
   tvOrigin,
+  tvPairingSetup,
   tvOwner,
 } from '../../test/finder'
 import * as engines from './engine'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import { OWNER_REQUIRED } from '#/content/required'
-import { readToWatch } from '#/content/to-watch'
+import { readToWatch, readTracking, saveTracking } from '#/content/to-watch'
 
 // What the compiler and the router do around a server function: check what the browser sent, then run it for whose profile is
 // in use (`profileMiddleware`).
@@ -232,3 +234,56 @@ test('the site, phone and TV include manual progress without a playback source i
     await (await device({ person: 'iara', ...asked })).json(),
   ).toMatchObject({ total: 0 })
 })
+
+test('episode choices and marks require the active profile', async () => {
+  const { engine } = tvPairingSetup(useFixture())
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const data = {
+    show: 'tt9050702',
+    person: 'bruno',
+    episode: 'tt9050722',
+    through: false,
+    requestId: 'one',
+  }
+  const call = (person: string | null) =>
+    ({
+      context: { owner: person === null ? null : { ...tvOwner, person } },
+      data,
+    }) as never
+  await expect(readTracking(call(null))).rejects.toThrow(OWNER_REQUIRED)
+  await expect(saveTracking(call(null))).rejects.toThrow(OWNER_REQUIRED)
+  expect(await readTracking(call('iara'))).toEqual([])
+  expect(await saveTracking(call('iara'))).toBe(false)
+  expect(
+    (await readTracking(call('bruno'))).map((choice) => choice.code),
+  ).toEqual(['T1E1', 'T1E2', 'T1E3'])
+})
+
+test.each([
+  { through: false, watched: ['tt9050722'] },
+  { through: true, watched: ['tt9050721', 'tt9050722'] },
+])(
+  'retrying a mark preserves the selected episodes (through=$through)',
+  async ({ through, watched }) => {
+    const fixture = useFixture()
+    const { engine } = tvPairingSetup(fixture)
+    vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+    const show = 'tt9050702'
+    const person = 'bruno'
+    const save = () =>
+      saveTracking({
+        context: { owner: { ...tvOwner, person } },
+        data: {
+          show,
+          person,
+          episode: 'tt9050722',
+          through,
+          requestId: 'retry',
+        },
+      } as never)
+    expect(await save()).toBe(true)
+    expect(await save()).toBe(true)
+    const page = await fixture.ok(filmPage({ id: show, viewer: person }))
+    expect(page.viewer?.progress?.watched).toEqual(watched)
+  },
+)

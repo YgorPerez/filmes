@@ -31,8 +31,10 @@ export const readTracking = createServerFn({ method: 'GET' })
       !/^tt\d+$/.test(data.show)
     )
       return []
-    const { trackingChoices } = await import('#/platform/episode-marks')
-    const { appEngine } = await import('#/platform/engine')
+    const [{ trackingChoices }, { appEngine }] = await Promise.all([
+      import('#/platform/episode-marks'),
+      import('#/platform/engine'),
+    ])
     return trackingChoices(appEngine(), context.owner.person, data.show)
   })
 
@@ -49,7 +51,9 @@ export const saveTracking = createServerFn({ method: 'POST' })
   )
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { trackEpisode } = await import('#/platform/episode-marks')
-    const { appEngine } = await import('#/platform/engine')
+    const [{ trackEpisode }, { appEngine }] = await Promise.all([
+      import('#/platform/episode-marks'),
+      import('#/platform/engine'),
+    ])
     return trackEpisode(appEngine(), context.owner, data)
   })

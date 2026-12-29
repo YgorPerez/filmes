@@ -176,6 +176,24 @@ function PendingGrid() {
 
 const itemId = (index: number) => `para-ver-${index}`
 
+/** A moved card keeps focus on its menu. A replacement starts at its link. */
+function focusCard(
+  results: HTMLDivElement | null,
+  place: number,
+  moved: boolean,
+) {
+  if (!results) return
+  const card = results.querySelector(`#${itemId(place)}`)
+  if (moved) {
+    const menu = card?.querySelector<HTMLElement>(
+      'button[aria-haspopup="dialog"]',
+    )
+    if (menu) return menu.focus()
+  }
+  const link = card?.querySelector('a') ?? results.querySelector('a')
+  link?.focus({ preventScroll: true })
+}
+
 /** The focus goes to the card that took the place of the one that left, or
  * to the last; to the way out when none is left. */
 function useFocusAfter(films: readonly ToWatchCard[]) {
@@ -194,16 +212,7 @@ function useFocusAfter(films: readonly ToWatchCard[]) {
     }
     left.current = null
     const place = own < 0 ? Math.min(index, films.length - 1) : own
-    const target =
-      results.current?.querySelector<HTMLElement>(`#${itemId(place)} a`) ??
-      results.current?.querySelector<HTMLElement>('a')
-    if (own >= 0) {
-      const dots = results.current?.querySelector<HTMLElement>(
-        `#${itemId(place)} button[aria-haspopup="dialog"]`,
-      )
-      if (dots) return dots.focus()
-    }
-    target?.focus({ preventScroll: true })
+    focusCard(results.current, place, own >= 0)
   }, [films])
   return {
     results,
