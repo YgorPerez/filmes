@@ -55,12 +55,15 @@ const NO_FOCUS = { tvFocusable: false }
 
 export function Dissolve({
   leaving,
+  left,
   over,
   gone,
   children,
 }: {
   /** She left this page: it fades, and says when it is over. */
   leaving: boolean
+  /** She is on another page: this one dissolves, or waits unseen for Back. */
+  left: boolean
   /** It comes over another page of hers, and not as the app opens. */
   over: boolean
   gone: () => void
@@ -79,7 +82,11 @@ export function Dissolve({
     dissolve.start(({ finished }) => {
       if (finished) ended()
     })
-    return () => dissolve.stop()
+    return () => {
+      dissolve.stop()
+      // Kept for Back, it shows whole when she comes back (#4877).
+      opacity.setValue(1)
+    }
   }, [leaving, opacity])
   return (
     <Animated.View
@@ -97,7 +104,7 @@ export function Dissolve({
       })}
     >
       {leaving && <CutShort cut={gone} />}
-      <LeavingContext value={leaving}>
+      <LeavingContext value={left}>
         <PictureArrival value={arrival.duration}>{children}</PictureArrival>
       </LeavingContext>
     </Animated.View>

@@ -111,6 +111,7 @@ function Finder({ children }: { children: ReactNode }) {
     stage,
     shelfShell,
     shownPath,
+    leftByBack,
     system,
     tab,
     tvSearch,
@@ -291,6 +292,7 @@ function Finder({ children }: { children: ReactNode }) {
                   screen={screen}
                   beside={beside}
                   nobody={nobodyIn(screen)}
+                  leftByBack={leftByBack}
                   draw={(screen, frame) => framed(pages, screen, frame)}
                   menu={rail && menu}
                   offline={note}

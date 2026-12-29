@@ -16,6 +16,7 @@ import { TvShell } from './tv-shell'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { HoldHintContext, useHoldHint } from './use-hold-hint'
+import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
 
 // The TV's shell on the move (#3327): one menu and one page on every frame,
@@ -94,6 +95,7 @@ function Shell({
 }) {
   const { height } = useViewport()
   const [page, show] = useState<Page>(HOME)
+  const [leftByBack, leave] = useState<Page>()
   const [holding] = useState(() => holdHint(device))
   const holds = useHoldHint(holding, page.kind === 'home')
   const [place] = useState(homePlace)
@@ -111,29 +113,39 @@ function Shell({
       screen={page}
       beside={beside}
       nobody={nobody}
-      draw={({ kind }) => {
+      leftByBack={leftByBack}
+      draw={({ kind }, frame) => {
         if (kind === 'opening')
           return <PageSkeleton shape="list" poster={116} tv />
         if (kind === 'you')
           return (
-            <Button hasTVPreferredFocus>
+            <Button
+              hasTVPreferredFocus
+              testID="back"
+              onPress={() => {
+                leave(page)
+                show(HOME)
+              }}
+            >
               <Text>Meu gosto</Text>
             </Button>
           )
         return (
-          <Catalog
-            place={place}
-            chooser={ANA.name}
-            attendees={[ANA.name]}
-            openSession={press}
-            ask={press}
-            repeatSession={async () => undefined}
-            resume={press}
-            select={press}
-            explore={press}
-            shelf={home}
-            tv
-          />
+          <PageFrameContext value={frame}>
+            <Catalog
+              place={place}
+              chooser={ANA.name}
+              attendees={[ANA.name]}
+              openSession={press}
+              ask={press}
+              repeatSession={async () => undefined}
+              resume={press}
+              select={press}
+              explore={press}
+              shelf={home}
+              tv
+            />
+          </PageFrameContext>
         )
       }}
       menu={
@@ -213,6 +225,9 @@ export const TVPages = {
       // The page dissolving over hers is a picture (#3958).
       const hers = canvasElement.cloneNode(true) as HTMLElement
       hers.querySelector('[data-testid="leaving"]')?.remove()
+      // The one kept for Back does not show (#4877).
+      for (const page of hers.querySelectorAll<HTMLElement>('[style]'))
+        if (page.style.display === 'none') page.remove()
       const has = (test: string) =>
         !!hers.querySelector(`[data-testid="${test}"]`)
       const you = hers.textContent?.includes('Meu gosto')
@@ -241,6 +256,38 @@ export const TVPages = {
     if (wrong.length) throw new Error(wrong.join('; '))
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
     await until('end of the dissolve', () => !all('leaving').length)
+  },
+}
+
+/** The page she left is not drawn again when Back brings her to it (#4877):
+ * unseen under the other one, with no trailer going on, and then as she left
+ * it, with the remote on the same poster. */
+export const TVKeepsThePage = {
+  ...tv,
+  render: () => <Shell />,
+  play: async ({ canvasElement }: Room) => {
+    const piece = (id: string) =>
+      canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const card = 'poster/0/' + films[1]!.id
+    const poster = piece(card)!
+    poster.focus()
+    await until(
+      'open card',
+      () => !!poster.querySelector('[data-testid="wide-card"]'),
+    )
+    piece('menu/you')!.click()
+    await until('Você alone', () => !!piece('back') && !piece('leaving'))
+    if (piece(card) !== poster) throw new Error('Início is not kept')
+    if (poster.checkVisibility()) throw new Error('Início shows under Você')
+    if (piece('trailer')) throw new Error('A trailer goes on in the kept page')
+    piece('back')!.click()
+    await until('Início', () => poster.checkVisibility())
+    if (piece(card) !== poster) throw new Error('Início was drawn again')
+    await until('remote where it was', () => document.activeElement === poster)
+    await until('end of the dissolve', () => !piece('leaving'))
+    if (piece('back')) throw new Error('The page she left is still there')
+    if (!poster.checkVisibility({ opacityProperty: true }))
+      throw new Error('Início came back unseen')
   },
 }
 
@@ -434,9 +481,14 @@ export const TVHoldHintOnce = {
       }
     }
     piece('menu/you')!.click()
-    await until('Você', () => !piece('wide-card'))
+    // Início stays for Back, unseen (#4877).
+    const atHome = () =>
+      [...canvasElement.querySelectorAll('[data-testid="wide-card"]')].some(
+        (open) => open.checkVisibility(),
+      )
+    await until('Você', () => !atHome())
     piece('menu/today')!.click()
-    await until('Início', () => !!piece('wide-card'))
+    await until('Início', atHome)
     await staysAway('with the page')
     piece('relaunch')!.click()
     await until('launch', () => piece('relaunch')?.textContent === '1')

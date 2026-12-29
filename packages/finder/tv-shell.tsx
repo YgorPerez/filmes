@@ -4,6 +4,7 @@
 // The menu stays while the pages change, so the remote on it stays too.
 // A page dissolves into the next one (#3958): `page-dissolve.tsx`.
 import {
+  Activity,
   memo,
   useEffect,
   useLayoutEffect,
@@ -41,6 +42,13 @@ function Page<S>({
 }) {
   const [frame] = useState(pageFrame)
   useEffect(() => (seen ? showFrame(frame) : undefined), [seen, frame])
+  // Back on a page that was kept, the remote is where she left it (#4877).
+  // `Activity` runs its effects again as it shows.
+  const wasShown = useRef(false)
+  useEffect(() => {
+    if (wasShown.current) frame.land()
+    wasShown.current = true
+  }, [frame])
   return draw(screen, frame)
 }
 
@@ -69,7 +77,8 @@ type Drawn<S> = {
   visit: Visit<S>
   draw: Draw<S>
   nobody: boolean
-  leaving: boolean
+  /** She is on another page: this one dissolves, or waits unseen for Back. */
+  left: boolean
 }
 
 /** One visit: her page, and over it what is on its way. */
@@ -97,7 +106,7 @@ function Pages<S>({
 
 /** The page she left is a picture: whatever the app draws, it stays as she
  * left it. */
-const Kept = memo(Pages, (_, next) => next.leaving) as typeof Pages
+const Kept = memo(Pages, (_, next) => next.left) as typeof Pages
 
 export function TvShell<S extends object>({
   path,
@@ -108,8 +117,12 @@ export function TvShell<S extends object>({
   menu,
   offline,
   hint,
+  leftByBack,
 }: Shown<S> & {
   draw: Draw<S>
+  /** The screen she last pressed Back on: what comes after it is the page she
+   * had left for it. */
+  leftByBack?: S
   /** Whoever was in has left, and the next one is not in yet: the page on its
    * way covers nothing of theirs (#3671). */
   nobody?: boolean
@@ -126,31 +139,46 @@ export function TvShell<S extends object>({
     kept,
     { path, screen, beside },
     // Under the player nothing moves: she would come back to the page she left.
-    { cut: still || AppState.currentState === 'background', nobody },
+    {
+      cut: still || AppState.currentState === 'background',
+      nobody,
+      leftByBack,
+    },
   )
   if (visits !== kept) keep(visits)
-  const { current, leaving } = visits
+  const { current, leaving, kept: behind } = visits
   return (
     <View className="flex-1">
       <View className="flex-1">
-        {[current, leaving].map(
+        {[
+          current,
+          leaving,
+          behind?.id === leaving?.id ? undefined : behind,
+        ].map(
           (visit) =>
             visit && (
               // A new font size draws it again: React Native measures again
               // only the text that changed (#2918).
-              <Dissolve
+              <Activity
                 key={visit.id + ' ' + fontScale}
-                leaving={visit === leaving}
-                over={!!leaving?.page}
-                gone={() => keep((now) => gone(now, visit.id))}
+                mode={
+                  visit === current || visit === leaving ? 'visible' : 'hidden'
+                }
               >
-                <Kept
-                  visit={visit}
-                  draw={draw}
-                  nobody={nobody}
+                <Dissolve
                   leaving={visit === leaving}
-                />
-              </Dissolve>
+                  left={visit !== current}
+                  over={!!leaving?.page}
+                  gone={() => keep((now) => gone(now, visit.id))}
+                >
+                  <Kept
+                    visit={visit}
+                    draw={draw}
+                    nobody={nobody}
+                    left={visit !== current}
+                  />
+                </Dissolve>
+              </Activity>
             ),
         )}
       </View>

@@ -11,7 +11,7 @@ const at = (path: string | undefined, name = path ?? 'opening') => ({
 const go = (
   visits: Visits<Screen>,
   now: ReturnType<typeof at>,
-  how: { cut?: boolean; nobody?: boolean } = {},
+  how: { cut?: boolean; nobody?: boolean; leftByBack?: Screen } = {},
 ) => nextVisits(visits, now, { cut: false, nobody: false, ...how })
 
 const home = go(NO_VISITS, at('/'))
@@ -100,4 +100,62 @@ await test('turning off motion cuts both a pending skeleton fade and the leaving
   assert.equal(still.current?.page, waiting.current?.page)
   assert.equal(still.leaving, undefined)
   assert.equal(go(still, pending, { cut: true }), still)
+})
+
+/** Back from the page she is on. */
+const back = (
+  visits: Visits<Screen>,
+  now: ReturnType<typeof at>,
+  how: { cut?: boolean; nobody?: boolean } = {},
+) => go(visits, now, { ...how, leftByBack: visits.current?.page?.screen })
+
+const film = go(home, at('/filme/tt1'))
+const filmAlone = gone(film, home.current!.id)
+
+await test('Back finds the page she left as it was, and not a new one (#4877)', () => {
+  assert.equal(filmAlone.kept, home.current)
+  const again = back(filmAlone, at('/', 'home again'))
+  assert.equal(again.current?.id, home.current?.id)
+  assert.equal(again.current?.page?.screen.name, 'home again')
+  assert.equal(again.leaving, filmAlone.current)
+  assert.equal(again.kept, undefined)
+})
+
+await test('the page kept is found with the animations off too', () => {
+  const still = go(home, at('/filme/tt1'), { cut: true })
+  const again = back(still, at('/'), { cut: true })
+  assert.equal(again.current?.id, home.current?.id)
+  assert.equal(again.leaving, undefined)
+})
+
+await test('only Back finds it: the same page from the menu is a new one', () => {
+  const chosen = go(filmAlone, at('/'))
+  assert.notEqual(chosen.current?.id, home.current?.id)
+  assert.equal(chosen.kept, filmAlone.current)
+})
+
+await test('one still dissolving is not found, and Back draws a new one', () => {
+  assert.notEqual(back(film, at('/')).current?.id, home.current?.id)
+})
+
+await test('Back past the page kept draws the one she comes to', () => {
+  const other = back(filmAlone, at('/voce'))
+  assert.notEqual(other.current?.id, home.current?.id)
+})
+
+await test('only the last page is kept', () => {
+  const next = go(filmAlone, at('/filme/tt2'))
+  assert.equal(next.kept, filmAlone.current)
+})
+
+await test('a page after a return has a number no other page has', () => {
+  const again = back(filmAlone, at('/'))
+  const next = go(again, at('/voce'))
+  assert.notEqual(next.current?.id, filmAlone.current?.id)
+  assert.notEqual(next.current?.id, home.current?.id)
+})
+
+await test('a page on its way leaves the kept one there, and whoever left takes it', () => {
+  assert.equal(go(filmAlone, at(undefined)).kept, home.current)
+  assert.equal(go(filmAlone, at(undefined), { nobody: true }).kept, undefined)
 })
