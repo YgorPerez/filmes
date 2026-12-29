@@ -820,6 +820,41 @@ const at = Date.parse(day + 'T17:00Z')
 const viewer = { person: 'iara', day }
 const offline = (film: string) => ({ ...viewer, film, id: crypto.randomUUID() })
 
+test('after a replay the latest pause wins even if an older pause syncs last', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const first = { episode: 'tt9050711', season: 1, number: 1 }
+  const latest = { episode: 'tt9050713', season: 2, number: 1 }
+  await f.ok(
+    tvSync(token, {
+      ...offline(VILA),
+      target: first,
+      position: 0,
+      completed: true,
+      at: at + 9000,
+    }),
+  )
+  await f.ok(
+    tvSync(token, {
+      ...offline(VILA),
+      target: latest,
+      position: 42_000,
+      at: at + 5000,
+    }),
+  )
+  await f.ok(
+    tvSync(token, {
+      ...offline(VILA),
+      target,
+      position: 17_000,
+      at,
+    }),
+  )
+  const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+  expect(unfinished).toMatchObject([
+    { id: VILA, episode: latest, position: 42_000 },
+  ])
+})
+
 test('an episode watched offline before the last one changes its own place alone (#3993)', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const first = { episode: 'tt9050711', season: 1, number: 1 }

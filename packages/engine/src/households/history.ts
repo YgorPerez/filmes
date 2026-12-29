@@ -1180,22 +1180,30 @@ interface Unfinished {
   stopped?: { day: string; at: number }
 }
 
-/** Offline checkpoints can arrive out of viewing order. Only this Casa's
- * pauses in the visible catalogue can take precedence over the next episode. */
+/** Only pauses in this Casa and in the visible catalogue can take precedence. */
+function eligiblePause(
+  place: EpisodePlace,
+  household: string,
+  byId: ReadonlyMap<string, EpisodeJson>,
+) {
+  if (place.household !== household || !place.position) return
+  return byId.get(place.episode)
+}
+
+/** Offline checkpoints can arrive out of viewing order. Keep the first on ties. */
 function pausedEpisode(point: Position, list: readonly EpisodeJson[]) {
   if (!point.places?.length) return
   const byId = new Map(list.map((episode) => [episode.episode, episode]))
-  let latest: EpisodePlace | undefined
+  let latest: EpisodeJson | undefined
+  let latestAt = -Infinity
   for (const place of point.places) {
-    if (
-      place.household !== point.household ||
-      !place.position ||
-      !byId.has(place.episode)
-    )
-      continue
-    if (!latest || (place.at ?? 0) > (latest.at ?? 0)) latest = place
+    const episode = eligiblePause(place, point.household, byId)
+    const at = place.at ?? 0
+    if (!episode || at <= latestAt) continue
+    latest = episode
+    latestAt = at
   }
-  return latest && byId.get(latest.episode)
+  return latest
 }
 
 /** A pause belongs to that episode, even before its premiere. Replaying an
