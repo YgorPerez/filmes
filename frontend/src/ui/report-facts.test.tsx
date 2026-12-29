@@ -16,13 +16,25 @@ it('a file left before its picture says why in words, with its status and how lo
           route: 'debrid',
         },
         { step: 'recovery', ago: 800, reason: 'next_file' },
+        {
+          step: 'left_file',
+          ago: 700,
+          reason: 'wrong_file',
+          origin: 'wrong_language',
+          wanted: ['ja', 'pt-BR'],
+          advertised: ['ja'],
+          actual: ['en'],
+        },
       ]}
     />,
   )
-  const [left, other] = screen.getAllByRole('listitem')
+  const [left, other, dubbed] = screen.getAllByRole('listitem')
   expect(left!.textContent).toContain('Arquivo deixado antes da imagem')
   expect(left!.textContent).toContain(
     'o link foi recusado · HTTP 403 · 6200 ms · debrid',
   )
   expect(other!.textContent).toContain('recovery')
+  expect(dubbed!.textContent).toContain(
+    'wrong_language · pedido: ja, pt-BR · anunciado: ja · no arquivo: en',
+  )
 })

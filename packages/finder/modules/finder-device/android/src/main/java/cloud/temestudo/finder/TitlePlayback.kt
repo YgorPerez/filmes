@@ -776,10 +776,13 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
+/** The language each audio track says, empty for one that says none. */
+internal fun Tracks.spokenAudio(): List<String> = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+
 /** Every audio track says its language, and none is one of [codes]: the listing was wrong, or only guessed (#3245). */
 internal fun Tracks.lackAudio(codes: List<String>): Boolean {
-    val said = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+    val said = spokenAudio()
     return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
 }
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
