@@ -45,6 +45,12 @@ const CASES: Record<string, Case> = {
 const truth = JSON.parse(readFileSync(join(MEDIA, 'truth.json'), 'utf8')) as {
   minutes: number
 }
+/** The films that are shorter than the others, by name, in minutes. */
+const SHORTER = join(MEDIA, 'minutes.json')
+const shorter: Record<string, number> = existsSync(SHORTER)
+  ? (JSON.parse(readFileSync(SHORTER, 'utf8')) as Record<string, number>)
+  : {}
+const minutesOf = (name: string) => shorter[name] ?? truth.minutes
 const fileOf = (name: string) =>
   join(MEDIA, `${name}.${CASES[name]!.type ?? 'mkv'}`)
 const there = Object.keys(CASES).filter((name) => existsSync(fileOf(name)))
@@ -153,6 +159,7 @@ const state = () => ({
   cases: there.map((name) => ({
     name,
     ...CASES[name],
+    minutes: minutesOf(name),
     address: addressOf(name),
     size: statSync(fileOf(name)).size,
   })),
@@ -267,6 +274,9 @@ globalThis.fetch = async (input, init) => {
   return new Response(null, { status: 503 })
 }
 delete process.env.FILMES_PLAYBACK_SOURCES
+// The test receiver of the Cast console, which only this PC knows.
+if (process.env.MEASURE_CAST)
+  process.env.FILMES_CAST_RECEIVER = process.env.MEASURE_CAST
 process.env.FILMES_TORRENTIO_URL = 'https://addon.test/'
 
 /** Bruno hears English and reads Portuguese, and every film is as long as its file. */
@@ -287,6 +297,11 @@ async function prepareCasa() {
     db.prepare("UPDATE filmes SET duracao_min = ? WHERE kind = 'film'").run(
       truth.minutes,
     )
+    for (const name of Object.keys(shorter))
+      db.prepare('UPDATE filmes SET duracao_min = ? WHERE id = ?').run(
+        minutesOf(name),
+        CASES[name]!.film,
+      )
   }
   const engine = makeEngine(
     {
