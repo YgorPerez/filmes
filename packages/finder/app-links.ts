@@ -3,6 +3,11 @@
 // /.well-known/assetlinks.json with this package and certificate
 // (frontend/src/platform/app-links.ts).
 
+/** The same app link eligibility in the page's first paint and on tap. */
+export const APP_ANDROID = /Android/i
+export const TELEVISION =
+  /\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i
+
 /** The release APK's package. */
 export const APP_PACKAGE = 'cloud.temestudo.finder'
 
