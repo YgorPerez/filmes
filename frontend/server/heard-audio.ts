@@ -100,6 +100,19 @@ type Told = {
   unstatedAudio?: true
 }
 
+function playbackCodecs<S extends StatedRelease>(
+  listing: S,
+  tracks: FileTracks | undefined,
+  capabilities: Asked['capabilities'],
+): S {
+  if (!tracks || !(capabilities?.skipUnplayable || capabilities?.cast))
+    return listing
+  const read = withTrackCodecs(listing, tracks)
+  return capabilities.cast && !castTracksPlay(tracks)
+    ? { ...read, castIncompatible: true }
+    : read
+}
+
 /** `streams` with what is known of the audio of each. `reads`: whether the
  * server reads the file before it plays. */
 export function withHeardAudio<S extends Listed & Told & StatedRelease>(
@@ -112,15 +125,9 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
   // Once she stopped waiting for a language, any other will do.
   const waitsForAudio = (stream: S) =>
     asked.avoidAudio === undefined && reads(stream)
-  const checkCodecs =
-    asked.capabilities?.skipUnplayable || asked.capabilities?.cast
   return streams.map((listing) => {
     const tracks = known.get(listing)
-    const read = checkCodecs ? withTrackCodecs(listing, tracks) : listing
-    const stream =
-      asked.capabilities?.cast && tracks && !castTracksPlay(tracks)
-        ? { ...read, castIncompatible: true as const }
-        : read
+    const stream = playbackCodecs(listing, tracks, asked.capabilities)
     const heard = heardOf(stream, tracks)
     const unstated = silent && !stream.audio.length
     if (!heard && !unstated) return stream

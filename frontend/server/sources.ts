@@ -830,11 +830,17 @@ function withoutConverter(stream: Stream, capabilities: Capabilities) {
 function converterNeed(stream: Ranked, ranking: Ranking, route: PlaybackRoute) {
   const { capabilities = {} } = ranking
   // Cast prefers a direct file even while the converter works (#5496).
-  if (!capabilities.cast && !converterFails(stream, ranking, route)) return 0
-  if (!capabilities.cast && stream.selfSufficient) return 0
+  if (!capabilities.cast) {
+    if (!converterFails(stream, ranking, route) || stream.selfSufficient)
+      return 0
+  }
   const alone = withoutConverter(stream, capabilities)
-  if (stream.selfSufficient && alone === 'plays') return 0
   if (alone !== 'plays') return alone === 'ask' ? 1 : 2
+  return needsTrackSelection(stream)
+}
+
+function needsTrackSelection(stream: Ranked) {
+  if (stream.selfSufficient) return 0
   // The first track is heard, and only the converter plays another one.
   const languages = new Set((stream.heard ?? stream.audio).map(languageBase))
   return last(languages.size > 1 || stream.ambiguousAudio === true)

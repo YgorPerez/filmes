@@ -40,6 +40,15 @@ function field(data: unknown, key: string): unknown {
     : undefined
 }
 
+async function inOrder<T, R>(
+  inputs: readonly T[],
+  measure: (input: T) => Promise<R>,
+) {
+  const results: R[] = []
+  for (const input of inputs) results.push(await measure(input))
+  return results
+}
+
 export async function compareConverter(
   input: Input,
   request: RequestMetadata,
@@ -67,21 +76,18 @@ export async function compareConverter(
     if (answer.result !== 'ok') return { metadata, samples: [] }
     const measureFormat = (format: string) =>
       compareFormat(format, data, input, decode)
-    const samples =
-      route === 'mediaInfos'
-        ? await measureFormat('template')
-        : [
-            ...(await measureFormat('liveMP4')),
-            ...(await measureFormat('apple')),
-            ...(await measureFormat('dash')),
-          ]
-    return { metadata, samples }
+    const formats =
+      route === 'mediaInfos' ? ['template'] : ['liveMP4', 'apple', 'dash']
+    const samples = await inOrder(formats, measureFormat)
+    return { metadata, samples: samples.flat() }
   }
-  const template = await compareRoute('mediaInfos')
-  const transcode = await compareRoute('transcode')
+  const routes = await inOrder(
+    ['mediaInfos', 'transcode'] as const,
+    compareRoute,
+  )
   return {
-    metadata: [template.metadata, transcode.metadata],
-    samples: [...template.samples, ...transcode.samples],
+    metadata: routes.map(({ metadata }) => metadata),
+    samples: routes.flatMap(({ samples }) => samples),
     receiver: 'unmeasured',
   }
 }
@@ -138,7 +144,7 @@ async function compareFormat(
     }
   }
 
-  return [await sample(0), await sample(10)]
+  return inOrder([0, 10], sample)
 }
 
 async function readMetadata(

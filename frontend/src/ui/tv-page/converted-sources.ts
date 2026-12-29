@@ -16,7 +16,7 @@ import type { TvConversion } from '#/content/tv-conversion'
 import { errorCode } from '@filmes/finder/failure-report'
 import { conversionCount } from './conversion-count'
 import { FIRST_MS } from './player'
-import { type Asking, isRead } from './site'
+import { type Answer, type Asking, isRead } from './site'
 import {
   fileSources,
   isPassing,
@@ -132,6 +132,13 @@ function conversionMessage({
     return CONVERSION_MESSAGES.slow
   if (reason === 'type_error') return CONVERSION_MESSAGES.network
   if (reason === 'media_decoding') return CONVERSION_MESSAGES.incompatible
+  return undefined
+}
+
+function metadataMessage(answer: Answer) {
+  if (!answer) return CONVERSION_MESSAGES.network
+  if (answer.status === 0) return CONVERSION_MESSAGES.slow
+  if (answer.status === 451) return CONVERSION_MESSAGES.refused
   return undefined
 }
 
@@ -257,10 +264,7 @@ function converter(
       if (!isRead(answer)) {
         failures.missing(download, answer?.status)
         trouble('metadata', requestFailure(answer))
-        if (!answer) latest.message = CONVERSION_MESSAGES.network
-        else if (answer.status === 0) latest.message = CONVERSION_MESSAGES.slow
-        else if (answer.status === 451)
-          latest.message = CONVERSION_MESSAGES.refused
+        latest.message = metadataMessage(answer)
         return
       }
       const given = doubted && !inFull ? DOUBTED_MS : undefined
@@ -321,6 +325,14 @@ export function titleSources(
     // It may open as it is, and the converter is down (#4917): it comes
     // first, and the converted version stays for when it does not open.
     const said = judged === 'ask' && file.converts.down ? 'plays' : judged
+    return languageVerdict(said, file, language)
+  }
+
+  function languageVerdict(
+    said: ReturnType<Judge>,
+    file: Found,
+    language?: string,
+  ) {
     // Browsers play the first track on a direct link. Try the converter
     // first if a manual pick asks for a different one.
     if (said === 'plays' && language && !speaks([file.audio ?? ''], language))
@@ -358,9 +370,13 @@ export function titleSources(
     }
     if (refused(file)) return 'file_restricted'
     if (said === 'ask') return file
+    return failedPick(file, language)
+  }
+
+  function failedPick(file: Found, language?: string) {
     if (file.unsure && body.capabilities.cast && language) {
       trouble('source', { reason: 'voice_unavailable' })
-      return 'voice_unavailable'
+      return 'voice_unavailable' as const
     }
     return unsupported()
   }
