@@ -11,7 +11,7 @@ import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
 import { rest } from './paced-save'
 import { useHydrated } from './post-form'
-import { readAgain } from './read-again'
+import { forgetOnLeaving, readAgain, saveStarted } from './read-again'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The form of Reprodução and of Editar perfil (#2961), which saves each choice
@@ -41,6 +41,8 @@ async function savePreference(
   saves: Saves,
   fields: FormData,
   isLatest: () => boolean,
+  /** The page now has what was saved: it may be kept as she leaves. */
+  current: () => void,
 ) {
   try {
     if (!(await submitPreference(saves, fields))) return false
@@ -48,7 +50,7 @@ async function savePreference(
     const { queryClient } = router.options.context
     queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
     void queryClient.invalidateQueries({ refetchType: 'none' })
-    if (isLatest()) void readAgain(router)
+    if (isLatest()) void readAgain(router).then((shown) => shown && current())
     return true
   } catch (error) {
     // The form says that it was not saved, with a way to try again.
@@ -80,12 +82,20 @@ function usePreferenceSave(saves: Saves) {
     const fields = new FormData(form.current)
     const slides = moving.current
     const isLatest = () => revision === latest.current
+    const current = forgetOnLeaving(router)
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
       if (isLatest() && slides) await rest()
       if (!isLatest()) return
-      const saved = await savePreference(router, saves, fields, isLatest)
+      const saved = await savePreference(
+        router,
+        saves,
+        fields,
+        isLatest,
+        current,
+      )
       if (isLatest()) setStatus(saved ? 'saved' : 'failed')
     })
+    saveStarted(pending.current)
   }, [saves, revision, router])
   return { form, changed, status }
 }
