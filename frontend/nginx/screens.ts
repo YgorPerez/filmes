@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
-import { click, inSequence, vhost, withNginx } from './admission.ts'
+import {
+  click,
+  inSequence,
+  repeatSequentially,
+  vhost,
+  withNginx,
+} from './admission.ts'
 
 async function checkRetryLink(page: Page) {
   assert(
@@ -49,9 +55,7 @@ async function capture(
     // Older vhosts held two clicks. Saturate the revision being captured.
     const slots = source.match(/limit_conn finder_catalog (\d+);/)
     assert(slots)
-    await inSequence(Array.from({ length: Number(slots[1]) }), () =>
-      hold('/nome/hold', click),
-    )
+    await repeatSequentially(Number(slots[1]), () => hold('/nome/hold', click))
     const url = `http://127.0.0.1:${port}/filme/teste?q=um%20dois&tag=1&tag=2`
     const response = await page.goto(url)
     assert(response)

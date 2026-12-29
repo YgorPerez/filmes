@@ -96,6 +96,10 @@ function client(port: number, origin: Server, release: () => void) {
 }
 
 // Each step observes the slots or rate budget left by the previous one.
+export function repeatSequentially(count: number, step: () => Promise<void>) {
+  return inSequence(Array.from({ length: count }), step)
+}
+
 export function inSequence<T>(
   items: readonly T[],
   step: (item: T) => Promise<void>,
@@ -131,9 +135,25 @@ export async function withNginx(
     join(folder, 'test.conf'),
     configuration(source, port, upstream),
   )
+  // Nginx cannot load end-with-parent.ts. Have Linux signal the foreground
+  // master on runner death, and check for death before setpriv armed TERM.
   const nginx = spawn(
-    process.env.NGINX_BIN ?? 'nginx',
-    ['-p', folder, '-c', 'test.conf', '-e', 'stderr'],
+    'setpriv',
+    [
+      '--pdeathsig',
+      'TERM',
+      'sh',
+      '-c',
+      '[ "$PPID" = "$0" ] && exec "$@"',
+      String(process.pid),
+      process.env.NGINX_BIN ?? 'nginx',
+      '-p',
+      folder,
+      '-c',
+      'test.conf',
+      '-e',
+      'stderr',
+    ],
     {
       windowsHide: true,
       env: { ...process.env, NGINX: '3;' },
@@ -162,7 +182,6 @@ async function manualRetry({ hold, response }: Client) {
   assert.deepEqual(page.fields['retry-after'], ['5'])
   assert.equal(page.fields['content-type']?.[0].split(';')[0], 'text/html')
   assert.match(page.body, /5 segundos/)
-  assert(page.body.includes('href="">Tentar novamente</a>'))
   assert.doesNotMatch(page.body, /private-|<script|refresh|src=|https?:\/\//i)
   await Promise.all(
     ['/filme/limited', '/api/limited'].map(async (path) => {
@@ -183,7 +202,7 @@ async function thirdVisitor({ hold, read }: Client) {
 async function sharedLimits({ hold, read, finish }: Client) {
   await hold('/nome/hold')
   assert.equal(await read('/pais/a', { 'Sec-Fetch-User': '?1' }), 429)
-  await inSequence(Array.from({ length: 3 }), () => hold('/filme/hold', click))
+  await repeatSequentially(3, () => hold('/filme/hold', click))
   assert.equal(await read('/serie/a', click), 429)
   assert.equal(
     await read('/nome/a', { Cookie: '__Host-session=' + 'a'.repeat(43) }),
@@ -198,7 +217,7 @@ async function sharedLimits({ hold, read, finish }: Client) {
 
 async function rapidClicks({ read }: Client) {
   const start = performance.now()
-  await inSequence(Array.from({ length: 6 }), async () => {
+  await repeatSequentially(6, async () => {
     assert.equal(await read('/filme/a', click), 200)
   })
   assert(performance.now() - start >= 1950)
@@ -207,12 +226,12 @@ async function rapidClicks({ read }: Client) {
 async function mixedOverload({ read }: Client) {
   // Fill both bursts sequentially so concurrency cannot mask the rate limit.
   const start = performance.now()
-  await inSequence(Array.from({ length: 4 }), async () => {
+  await repeatSequentially(4, async () => {
     assert.equal(await read('/nome/a', click), 200)
     assert.equal(await read('/nome/a'), 200)
   })
   let accepted = 0
-  await inSequence(Array.from({ length: 3 }), async () => {
+  await repeatSequentially(3, async () => {
     const results = await Promise.all(
       Array.from({ length: 12 }, (_, j) =>
         read('/serie/a', j % 2 ? undefined : click),
