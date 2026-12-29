@@ -157,7 +157,8 @@ const flags: Record<string, string> = {
 }
 const words: [RegExp, string][] = [
   [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
-  [/\benglish\b/i, 'en'],
+  [/\b(?:eng|english)\b/i, 'en'],
+  [/\b(?:jpn|japanese)\b/i, 'ja'],
   // "Spanish Latino" is one track, of Latin America.
   [/\bcastellano\b|(?<!\blatino[ ._-])\bspanish\b(?![ ._-]*latino\b)/i, 'es'],
   [/\blatino\b/i, LATIN_SPANISH],
@@ -210,25 +211,50 @@ const listed: [RegExp, string][] = [
 /** The code of the language that one word of a release name names. */
 export const languageCode = (token: string) =>
   listed.find(([pattern]) => pattern.test(token))?.[1]
-/** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
- * and `text` without those lists. */
+const listedCode = (token: string) =>
+  Object.hasOwn(flags, token) ? flags[token] : languageCode(token)
+
+/** A subtitle label can introduce a list or follow it. Stop at the next
+ * field so "Audio: JPN | ENG Subs" keeps the Japanese dialogue. */
 function subtitleLists(text: string) {
   const subtitles = new Set<string>()
-  const rest = text.replace(
-    /\b(?:[em]?subs?|subtitles?)\b(\s*\([^)\n]*\)?|[^\n]*)/gi,
-    (_, list: string) => {
-      const tokens = list.split(/[\s.,/+&()]+/).filter(Boolean)
-      const inParentheses = list.trimStart().startsWith('(')
-      let kept = 0
-      for (const token of tokens) {
-        const code = languageCode(token)
-        if (code) subtitles.add(code)
-        else if (!inParentheses) break
-        kept++
+  const rest = text
+    .replace(/\bsigns?(?:[ ._-]*(?:&|and)[ ._-]*songs?)?\b/gi, 'Subs')
+    .replace(/\p{Regional_Indicator}{2}/gu, ' $& ')
+    .replace(/\bpt-br\b/gi, 'ptbr')
+    .replace(
+      /\b(?:[em]?subs?|subtitles?)\b[ \t:.-]*\(([^)\n]*)\)?/gi,
+      (_, list: string) => {
+        for (const token of list.split(/[\s.,/+&_-]+/)) {
+          const code = listedCode(token)
+          if (code) subtitles.add(code)
+        }
+        return ' '
+      },
+    )
+    .split(/[\n|•;[\]]/)
+    .map((part) => {
+      if (!/\b(?:[em]?subs?|subtitles?)\b/i.test(part)) return part
+      const tokens = part.split(/[ \t:.,/+&()_-]+/).filter(Boolean)
+      function removeLanguages(index: number, step: number) {
+        let i = index
+        while (tokens[i]) {
+          const code = listedCode(tokens[i]!)
+          if (!code) break
+          subtitles.add(code)
+          tokens[i] = ''
+          i += step
+        }
+        return i !== index
       }
-      return inParentheses ? ' ' : ' ' + tokens.slice(kept).join(' ')
-    },
-  )
+      tokens.forEach((token, i) => {
+        if (!/^(?:[em]?subs?|subtitles?)$/i.test(token)) return
+        if (!removeLanguages(i + 1, 1) && !/^[em]sub/i.test(token))
+          removeLanguages(i - 1, -1)
+      })
+      return tokens.join(' ')
+    })
+    .join('\n')
   return { subtitles, rest }
 }
 /** The audio languages a stream's text names. A Portuguese release marked
@@ -449,8 +475,26 @@ function until<T>(work: Promise<T>, signal: AbortSignal) {
   })
 }
 
-/** The most streams taken from one answer. */
-export const MOST_STREAMS = 100
+/** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
+const MAX_ROWS = 512
+export const MOST_STREAMS = 256
+
+/** Count decoded bytes, including chunked and compressed answers, before JSON. */
+async function readListing(
+  reply: Response,
+  signal: AbortSignal,
+): Promise<unknown> {
+  if (!reply.body) throw new AddonFailure('addon_unavailable')
+  let remaining = 2 * 1024 * 1024
+  const limit = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      remaining -= chunk.byteLength
+      if (remaining < 0) throw new AddonFailure('addon_unavailable')
+      controller.enqueue(chunk)
+    },
+  })
+  return new Response(reply.body.pipeThrough(limit, { signal })).json()
+}
 
 export type AddonOptions = {
   /** How long resolution waits for the answer, in milliseconds: 8 s unless
@@ -479,10 +523,10 @@ export function stremioAddon(
     const reply = await fetch(url, { redirect: 'error', headers, signal })
     if (reply.status === 429) throw new AddonFailure('addon_throttled')
     if (!reply.ok) throw new AddonFailure('addon_unavailable')
-    const data: unknown = await reply.json()
+    const data = await readListing(reply, signal)
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    const streams: unknown[] = data.streams.slice(0, MOST_STREAMS)
+    const streams: unknown[] = data.streams.slice(0, MAX_ROWS)
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
       throw new AddonFailure('addon_unavailable')
