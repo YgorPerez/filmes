@@ -62,10 +62,12 @@ class FileReferenceTest {
         private fun stamp(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
         /** The server moved it by a time one Casa found (#5463); its original is 40 s later. */
         var moved = false
+        /** More than one said so: nobody checks it. */
+        var settled = false
         internal var file: SubtitleFile? = null
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(listOf(ExternalSubtitle(PT, "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB,
-                raw = "$ORIGIN/api/legendas/${"b".repeat(32)}.vtt".takeIf { moved })), file)
+                raw = "$ORIGIN/api/legendas/${"b".repeat(32)}.vtt".takeIf { moved }, kept = settled, synced = settled)), file)
         val questions = mutableListOf<JSONObject>()
         /** What was asked by the file's own times. */
         val asked = mutableListOf<JSONObject>()
@@ -279,6 +281,40 @@ class FileReferenceTest {
         main.idle()
         assertEquals("5", said(lines[5] + 500))
         assertEquals(2, asked.size)
+    }
+
+    /** Asked for again (#5457): what more than one confirmed stays on, and gives way to what this film says from here. */
+    @Test fun aSettledTimeIsTriedAgainWhenSheAsks() = viewing(found = {
+        moved = true
+        settled = true
+        answer = { fitted }
+    }) {
+        reads(subtitledFilm(100, Said(full)))
+        assertTrue(asked.isEmpty())
+        assertEquals(SyncState.SYNCED, playback.syncState(PT))
+        assertEquals("5", said(lines[5] + 500))
+        val player = window.decorView.allViews.filterIsInstance<PlayerView>().single().player!!
+        val at = player.currentPosition
+        holding = true
+        playback.syncAgain(player, PT)
+        main.idle()
+        assertEquals("5", said(lines[5] + 600))
+        holding = false
+        while (held.isNotEmpty()) held.removeFirst().run()
+        main.idle()
+        assertEquals("a".repeat(32), asked.single().getString("subtitle"))
+        assertEquals(at, asked.single().getLong("from"))
+        said(lines[5] + 1_200)
+        assertInTime(6, 940)
+        assertEquals(SyncState.SYNCED, playback.syncState(PT))
+        // Undone and asked for again, it is tried again too.
+        playback.undoSync(player, PT)
+        main.idle()
+        assertEquals("5", said(lines[5] + 40_500))
+        playback.syncAgain(player, PT)
+        main.idle()
+        assertEquals(2, asked.size)
+        assertInTime(6)
     }
 
     @Test fun aFileWithoutAHashIsNotNamed() = viewing {

@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.os.Handler
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -35,7 +36,10 @@ internal class LateSubtitles(
 
     /** Reads the file at [url], for the track that shows it next; [done] says whether it came. */
     fun prepare(url: String, done: (Boolean) -> Unit) = worker.execute {
-        val bytes = runCatching { read(url, RaceCancel()) }.getOrNull()
+        val bytes = runCatching { read(url, RaceCancel()) }.getOrElse { error ->
+            Log.i(SUBTITLE_LOG, "another subtitle not read, ${error.kind()}, ${error.status() ?: "-"}")
+            null
+        }
         main.post {
             if (bytes != null) ready = url to bytes
             done(bytes != null)

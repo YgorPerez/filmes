@@ -209,6 +209,48 @@ test('the time of the other one is kept for the file', async () => {
   expect(await inTime(list[1]!.url)).toBeGreaterThan(0.8)
 })
 
+const FILE = { ...query, hash: '8e245d9679d31e12', size: 12909756 }
+/** The list each Casa gets for the file. */
+async function listFor(household: string) {
+  const answer = await subtitleAnswer(
+    FILE,
+    undefined,
+    { household },
+    async () => ({
+      subtitles: await findSubtitles(FILE, 'pt-BR', { household }),
+    }),
+  )
+  return (answer as { subtitles: { url: string; synced?: true }[] }).subtitles
+}
+
+test('the lines one Casa sent do not confirm themselves when another asks by them', async () => {
+  addon([unrelated[0]!, moved(translated(said, 3), -7000)])
+  const { subtitle, others } = await playing()
+  await ask({ subtitle, others, references: [reference] }, true, FILE)
+
+  // Players that know nothing of the file, with and without a name for it.
+  for (const household of ['casa-da-ana', 'casa-do-leo'])
+    for (const more of [{}, { fileLines: 'c'.repeat(32) }]) {
+      const question = { subtitle, others, ...more }
+      const answer = await anotherSubtitle(FILE, question, household, true)
+      // It is shown, and its player goes on checking it.
+      expect(answer).toMatchObject({ subtitle: others[0], sure: false })
+    }
+  expect((await listFor('casa-da-ana'))[1]).not.toHaveProperty('synced')
+
+  // A second Casa that read the file itself confirms it.
+  const sent = { subtitle, others, references: [reference] }
+  await anotherSubtitle(FILE, sent, 'casa-da-ana', true)
+  expect((await listFor('casa-do-leo'))[1]).toMatchObject({ synced: true })
+  const known = await anotherSubtitle(
+    FILE,
+    { subtitle, others },
+    'casa-do-leo',
+    true,
+  )
+  expect(known).toMatchObject({ subtitle: others[0], sure: true })
+})
+
 test('a question that is not one is refused', async () => {
   const id = 'a'.repeat(32)
   for (const wrong of [

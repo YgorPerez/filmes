@@ -39,7 +39,7 @@ import {
 } from './playback-trace'
 import {
   describePlaying,
-  errorCode,
+  kindOf,
   reportFailure,
   reportsLeave,
   type Failure as PlayFailure,
@@ -1026,8 +1026,9 @@ function syncControls(
     state(track: string): SyncState | undefined {
       if (fit?.key === track) return fit.by === 'file' ? 'synced' : 'speech'
       if (raw[track]) return 'raw'
-      if (subtitleOf(track)) return 'synced'
-      return status?.key === track ? status.state : undefined
+      // One that was settled is checked again while she waits (#5457).
+      if (status?.key === track) return status.state
+      return subtitleOf(track) ? 'synced' : undefined
     },
     undo(track: string) {
       retime(track, subtitleFor(shown, track)?.raw ?? '', true)
@@ -1036,10 +1037,12 @@ function syncControls(
       const subtitle = subtitleFor(shown, track)
       const from = Math.max(0, Math.floor(seconds))
       // One with `raw` alone was moved by a guess (#5461), which has no place
-      // to be aligned from.
-      const url = subtitle?.synced
-        ? `${subtitle.url}?desde=${from}`
-        : subtitle?.url
+      // to be aligned from. A kept time (#5463) stays as it is until the page
+      // finds a better one from here.
+      const url =
+        subtitle?.synced && !subtitle.kept
+          ? `${subtitle.url}?desde=${from}`
+          : subtitle?.url
       retime(track, (subtitle?.raw && url) || '', false)
     },
   }
@@ -1940,15 +1943,6 @@ function checkpointWriter(
         : (why ?? 'not_saved')
     },
   }
-}
-
-/** The kind of `error`, the one thing told of it: `post` keeps the status of
- * a refusal as its cause. */
-function kindOf(error: unknown) {
-  const { name, cause } = error as Error
-  return typeof cause === 'number'
-    ? (`http_${cause}` as const)
-    : errorCode(name)
 }
 
 type Reason = 'no_handoff' | ReturnType<typeof kindOf>
@@ -7961,7 +7955,7 @@ export function usePlayer(
     (outcome, duration) =>
       note({
         step: 'track',
-        reason: 'subtitle_file_' + outcome.replaceAll(' ', '_'),
+        reason: 'subtitle_' + outcome.replaceAll(' ', '_'),
         duration,
       }),
   )

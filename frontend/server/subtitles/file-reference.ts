@@ -2,13 +2,18 @@
 // index of the file it plays, or in the film as it goes, when each line of a
 // track of the file starts, and sends only these times. The server has the
 // lines of the subtitle that plays, and fit.ts lays them on the reference.
-import { spans } from './align'
-import { fitTimes, type Fit } from './fit'
+import { fitOf, spans, startsAsLines } from './align'
+import type { Fit } from './fit'
 import { fileKey, keptSubtitle } from './index'
 import { keepByLines, placementOf } from './kept-times'
 import type { FileReferences } from '@filmes/finder/file-lines'
 import type { SubtitleFit } from '@filmes/finder/subtitle-fit'
-import { openedEnds, openedReferences, READ_MS } from './opened-files'
+import {
+  openedEnds,
+  openedReferences,
+  openedTeller,
+  READ_MS,
+} from './opened-files'
 import { addressInTime, foundUnder, keptServed } from './sync'
 
 /** Asked beside `speech` (local.ts), in the same `alignment` of a player's
@@ -22,6 +27,8 @@ type Asked = {
     /** The track of the whole film, and not only what was read of it. */
     whole: boolean
   }
+  /** Sincronizar de novo (#2048): the lines around this moment say it, in ms. */
+  from?: number
 }
 
 type Sure = Exclude<Fit, { answer: 'unsure' }>
@@ -61,12 +68,24 @@ function isStarts(value: unknown): value is number[] {
   )
 }
 
-function asked(value: unknown): Asked | null {
-  const { subtitle, reference } = (value ?? {}) as Record<string, unknown>
+const isMoment = (value: unknown): value is number | undefined =>
+  value === undefined ||
+  (Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= LONGEST)
+
+/** The subtitle that is asked about, and from when; null when it is neither. */
+function askedOf(value: unknown) {
+  const { subtitle, from } = (value ?? {}) as Record<string, unknown>
   if (typeof subtitle !== 'string' || !/^[0-9a-f]{32}$/.test(subtitle))
     return null
-  const times = referenceTimes(reference)
-  return times && { subtitle, reference: times }
+  return isMoment(from) ? { subtitle, from } : null
+}
+
+function asked(value: unknown): Asked | null {
+  const about = askedOf(value)
+  const times = referenceTimes((value as Partial<Asked> | null)?.reference)
+  return about && times && { ...about, reference: times }
 }
 
 /** The times of one track of the file as a player sends them, or null. */
@@ -101,8 +120,8 @@ export async function referenceAlignment(
   if (!autosync) return { ...unsure, why: 'off' }
   const lines = kept(ask.subtitle)
   if (lines === null) return { ...unsure, why: 'no lines' }
-  const reference = ask.reference.starts.map((start) => ({ start }))
-  const fit = await fitTimes(reference, spans(lines))
+  const reference = startsAsLines(ask.reference.starts)
+  const fit = await fitOf(reference, spans(lines), ask.from)
   if (fit.answer === 'unsure') return { ...fit, alignment: null }
   const { evidence, share, covers, drift } = fit
   const sureness = { evidence, share, covers, drift }
@@ -142,8 +161,10 @@ function logged(kind: string, count: number, fit: Sure, began: number) {
 }
 
 /** Keeps for the file the time that its own lines gave (#5463): the next one to
- * open it has it from the first line. No answer waits for it. */
-async function keepRead(
+ * open it has it from the first line. The file is the one these lines were read
+ * of, by the hash the server read too, whatever the page says it plays. No
+ * answer waits for it. */
+export async function keepRead(
   household: string,
   fileLines: string,
   subtitle: string,
@@ -153,7 +174,10 @@ async function keepRead(
     const ends = await openedEnds(household, fileLines, READ_MS)
     const file = ends && fileKey(ends)
     if (file)
-      await keepByLines({ file, subtitle, starts, whole: true }, 'server')
+      await keepByLines(
+        { file, subtitle, starts, whole: true },
+        openedTeller(household, fileLines),
+      )
   } catch (error) {
     console.error('subtitles: a time read from the file was not kept', error)
   }
@@ -165,15 +189,16 @@ async function readFit(
   starts: number[],
   shown: { id: string; vtt: string },
   found: string,
+  from?: number,
 ) {
-  const reference = starts.map((start) => ({ start }))
-  const fit = await fitTimes(reference, spans(shown.vtt))
+  const reference = startsAsLines(starts)
+  const fit = await fitOf(reference, spans(shown.vtt), from)
   if (fit.answer === 'unsure') return undefined
   const alignment = alignmentOf(fit)
   if (fit.answer === 'right' || shown.id === found) return { fit, alignment }
   // What it has was moved by another reference: the time is of the found ones.
   const own = keptSubtitle(found)
-  const whole = own === null ? null : await fitTimes(reference, spans(own))
+  const whole = own === null ? null : await fitOf(reference, spans(own), from)
   if (!whole || whole.answer === 'unsure') return undefined
   // It was right as it came.
   return {
@@ -189,10 +214,10 @@ export async function openedAlignment(
   household: string,
   autosync: boolean,
 ): Promise<OpenedAnswer | null> {
-  const { subtitle, fileLines } = (value ?? {}) as Record<string, unknown>
-  if (typeof subtitle !== 'string' || !/^[0-9a-f]{32}$/.test(subtitle))
-    return null
-  if (typeof fileLines !== 'string') return null
+  const about = askedOf(value)
+  const { fileLines } = (value ?? {}) as Record<string, unknown>
+  if (!about || typeof fileLines !== 'string') return null
+  const { subtitle, from } = about
   const began = Date.now()
   const unsure = (why: Extract<OpenedAnswer, { why: string }>['why']) => {
     if (why !== 'off') console.info(`subtitle by the file: unsure, ${why}`)
@@ -207,11 +232,11 @@ export async function openedAlignment(
   if (!read.references.length) return unsure(read.why ?? 'no index')
   const found = foundUnder(subtitle)
   for (const { starts, kind } of read.references) {
-    const read = await readFit(starts, { id: subtitle, vtt }, found)
+    const read = await readFit(starts, { id: subtitle, vtt }, found, from)
     if (!read) continue
     const { fit, alignment } = read
     logged(kind, starts.length, fit, began)
-    void keepRead(household, fileLines, found, starts)
+    if (from === undefined) void keepRead(household, fileLines, found, starts)
     return fit.answer === 'right'
       ? { answer: 'right' }
       : {

@@ -2659,8 +2659,7 @@ function useSwitchNotice(
     subtitle: PlayerControls['subtitleSync']['notice']
   },
 ) {
-  // A list fetched again moves the file's number, not the file.
-  const key = (source.fileId ?? source.next) + ' ' + source.url
+  const key = playedFile(source)
   const [seen, setSeen] = useState(key)
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
@@ -2691,6 +2690,10 @@ function useSwitchNotice(
   const tell = useCallback((text: string) => say({ text }), [])
   return { text: loading ? null : saidNow(said, source, told), tell }
 }
+
+/** A list fetched again moves the file's number, not the file. */
+const playedFile = ({ fileId, next, url }: Source) =>
+  (fileId ?? next) + ' ' + url
 
 type Announced = { source: true } | { text: string; long?: true } | null
 

@@ -381,6 +381,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         private set
     private val loaded = mutableMapOf<String, String>()
     private val undone = mutableSetOf<String>()
+    /** The subtitle whose time she asked for again last, and where in the film, in ms. */
+    private var askedAgain: Pair<String, Long>? = null
+
+    /** When Sincronizar de novo was asked of [subtitle]: also a settled time is looked for again then (#5457). */
+    internal fun askedAgainAt(subtitle: ExternalSubtitle) = askedAgain?.takeIf { it.first == subtitle.id }?.second
 
     /** A URL, or the absolute path of a downloaded file, with the server's [subtitles] beside it. */
     fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
@@ -399,6 +404,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         before = null
         loaded.clear()
         undone.clear()
+        askedAgain = null
     }
 
     private fun item() = itemOf(url, subtitles, ::addressOf)
@@ -431,7 +437,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** A server-aligned track has a separate original file, even while speech checks its timing. */
     internal fun referenceState(formatId: String?): SyncState? {
         val subtitle = subtitleOf(formatId) ?: return null
-        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED.takeIf { subtitle.synced }
+        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED.takeIf { subtitle.synced && !(subtitle.settled && askedAgainAt(subtitle) != null) }
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
@@ -441,15 +447,18 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun syncAgain(media: Player, formatId: String?) = resetSync(media, formatId, undo = false)
 
     private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
-        // One the server moved and nobody confirmed yet has its original file too (#5463).
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced || it.raw != null && (undo || it.id in undone) }
+        val chosen = subtitleOf(formatId)
+        askedAgain = chosen?.takeUnless { undo }?.let { it.id to media.currentPosition.coerceAtLeast(0) }
+        // One the server moved and nobody confirmed yet has its original file too (#5463). A settled one stays on as it is
+        // until this film says better.
+        val subtitle = chosen?.takeIf { it.synced && !it.settled || it.raw != null && (undo || it.id in undone) }
         if (subtitle == null) {
-            speechSync?.takeIf { it.state(formatId) != null }?.reset(undo)
+            speechSync?.takeIf { chosen?.settled == true || it.state(formatId) != null }?.reset(undo)
             return
         }
         val file = when {
             undo -> subtitle.raw!!
-            subtitle.synced -> subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
+            subtitle.synced && !subtitle.settled -> subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
             else -> subtitle.url
         }
         retime(media, subtitle, file, undo)
