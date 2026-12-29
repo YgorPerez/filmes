@@ -239,6 +239,36 @@ function CardBadge({
   )
 }
 
+/** Each profile name truncates independently on the same line. */
+export function CardNames({
+  film,
+  dots = false,
+}: {
+  film: Film
+  dots?: boolean
+}) {
+  return (
+    <View className={'flex-row items-baseline ' + (dots ? 'pr-6' : '')}>
+      <Text
+        numberOfLines={1}
+        className={
+          'text-title-s text-fg ' + (film.secondTitle ? 'shrink' : 'flex-1')
+        }
+      >
+        {film.title}
+      </Text>
+      {!!film.secondTitle && (
+        <Text
+          numberOfLines={1}
+          className="max-w-[48%] shrink text-caption text-fg-2"
+        >
+          {' · ' + film.secondTitle}
+        </Text>
+      )}
+    </View>
+  )
+}
+
 /** The second name, the facts and the synopsis, in the room every row keeps for
  * them: the name takes a line of the synopsis. */
 export function WideWords({
@@ -264,9 +294,7 @@ export function WideWords({
       style={{ height: box.words }}
     >
       {resumes ? (
-        <Text numberOfLines={1} className="text-title-s">
-          {film.title}
-        </Text>
+        <CardNames film={film} />
       ) : (
         !!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>
       )}
