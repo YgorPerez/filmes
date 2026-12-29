@@ -150,15 +150,6 @@ export function pickTold(
   }
 }
 
-/** Whether a file of the height `opened` may take the place of the one in
- * play once she asked for `asked`: the qualities are tried downwards from it
- * (`fallbackTiers`), and stop at the one in play. */
-export function takesOver(asked?: number, opened?: number, playing?: number) {
-  if (asked === undefined || opened === asked) return true
-  const down = (height = 0) => (height > asked ? Infinity : asked - height)
-  return down(opened) < down(playing)
-}
-
 /** The quality kept for the title once a pick is at `stage`: the one she
  * `asked` for, until a lower one `opened` in its place, or nothing of it opened
  * or she left it, which gives back the one `before` (#3916). A tap on the
@@ -257,8 +248,45 @@ export function matchesPick(
   )
 }
 
+/** Why one file did not open, when another one may. */
+const NOT_THIS_FILE = ['no_source', 'file_stalled', 'voice_unavailable']
+
+/** The time a pick has over a film (#3916), which stands still while the debrid says
+ * that it downloads the file (#4669). A look that tells nothing counts. */
+export function pickClock(ms: number, over: () => void) {
+  let left = ms
+  let began = Date.now()
+  let ended = false
+  const end = () => {
+    clearTimeout(timer)
+    timer = undefined
+    ended = true
+  }
+  const ends = () => {
+    end()
+    over()
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(ends, left)
+  return {
+    hold() {
+      if (timer === undefined) return
+      clearTimeout(timer)
+      timer = undefined
+      left -= Date.now() - began
+    },
+    go() {
+      if (timer !== undefined || ended) return
+      began = Date.now()
+      // The time may be over already: a device that slept runs what was due in any
+      // order.
+      timer = setTimeout(ends, Math.max(0, left))
+    },
+    end,
+  }
+}
+
 /** Keep the first preparing copy in reserve until the others have had
- * their turn. The enclosing pick owns the one-minute deadline. */
+ * their turn. The enclosing pick owns the time (`pickClock`). */
 export class PickRecovery {
   private preparing?: SourceDetail
 
@@ -270,13 +298,18 @@ export class PickRecovery {
     this.blocked = blocked
   }
 
+  /** Whether the file is waited for before any other copy: the debrid downloads one
+   * at a time (#4669). */
+  holds(file: SourceDetail, reason?: string) {
+    return reason === 'preparing' && file.toFetch === true
+  }
+
   /** Only a file failure allows another copy. */
   refused(file: SourceDetail, reason?: string) {
     if (this.signal.aborted) return false
     if (reason === 'preparing') this.preparing ??= file
     else if (reason === 'file_restricted') this.blocked.refuse(file)
-    else if (reason && reason !== 'no_source' && reason !== 'voice_unavailable')
-      return false
+    else if (reason && !NOT_THIS_FILE.includes(reason)) return false
     return true
   }
 

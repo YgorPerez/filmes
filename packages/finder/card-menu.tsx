@@ -64,7 +64,8 @@ type CardMenuProps = {
    * which a screen reader offers too, is the way in. The TV never has it. */
   dots?: boolean
   select: () => void
-  resume: () => void
+  resume?: () => void
+  episodes?: (close: () => void) => ReactNode
   /** Takes it out of Continuar assistindo, on that shelf alone (#3464). */
   remove?: () => void
   /** On a page that takes it out as the sheet closes, whether she asked it:
@@ -167,7 +168,11 @@ export function CardMenu({
           style={{ pointerEvents: 'box-none' }}
         >
           <View className="px-1.5" style={{ pointerEvents: 'none' }}>
-            <View className="aspect-[2/3]" />
+            <View
+              className={
+                menu.row === 'continuar' ? 'aspect-[16/9]' : 'aspect-[2/3]'
+              }
+            />
           </View>
           {more}
         </View>
@@ -218,6 +223,7 @@ function Options({
   tv,
   select,
   resume,
+  episodes,
   remove,
   removing,
   asideRow,
@@ -282,7 +288,7 @@ function Options({
           </Button>
         )}
       </View>
-      {actions.play && (
+      {actions.play && resume && (
         <Button
           variant="primary"
           focusable
@@ -292,6 +298,7 @@ function Options({
           <PlayLabel>{actions.play}</PlayLabel>
         </Button>
       )}
+      {episodes?.(close)}
       {marks && (
         <Marks
           film={film}

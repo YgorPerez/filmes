@@ -4,9 +4,7 @@
 // network plays on the key, a Casa's or a Chave do Finder alike. When it
 // refuses this server's own address, only this path rests: the key plays on
 // from the devices. All in memory, by the client's opaque `account`.
-import type { DebridClient } from './debrid-client'
-
-type Key = Pick<DebridClient, 'service' | 'account'>
+import type { Key } from './key-rests'
 
 /** How long a play counts after the last sign of it, a video read here too. */
 export const ACTIVE_MS = 2 * 60_000

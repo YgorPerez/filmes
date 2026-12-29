@@ -561,6 +561,12 @@ export const homeJob = (
     const { person, shows } = request
     const found = request.shelves ? yield* basedShelves({ person }) : null
     const ranked = shows ? yield* rankShows(person, shows.maxRating) : null
+    // Only the source's id and the kind of its failure.
+    const failures = [...(yield* (yield* Run).failures)]
+    if (failures.length > 0)
+      yield* Effect.logWarning(
+        `home: made without ${failures.map((of) => of.join(' ')).join(', ')}`,
+      )
     return {
       shelves: found?.based ?? null,
       shows: ranked,

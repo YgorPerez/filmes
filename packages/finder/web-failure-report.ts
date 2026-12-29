@@ -228,7 +228,12 @@ export const siteFailures = (
     if ('error' in failure) {
       const facts = siteError(failure.error)
       if (!facts) return
-      Object.assign(waiting.failure, facts)
+      // The name it was given says more than the kind of its error (#5282).
+      Object.assign(
+        waiting.failure,
+        facts,
+        failure.code && { code: failure.code },
+      )
       // A page on its way out gives up its requests as if the network had
       // failed; by the end of this it is gone.
       if (facts.code === 'network_error')

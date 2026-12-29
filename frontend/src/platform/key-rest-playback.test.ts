@@ -30,7 +30,12 @@ import { forgetServiceStatuses, SYSTEM_CLOCK } from './household-services'
 const LENT = 'fake-platform-key'
 const OWN = 'fake-own-key'
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
-const stepped = { step: true, failedFiles: [] as string[] }
+const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 const PLAYED = { status: 200, url: 'https://cdn.example/a1.mkv' }
 const MINUTE = 60_000
 

@@ -1185,7 +1185,9 @@ export function useApp() {
    * left, or her launch again. */
   function returnHome() {
     if (leave()) return
-    const launch: ScreenLoader = device.television ? readHome : launchPhone
+    const launch: ScreenLoader = device.television
+      ? readHome
+      : (current) => launchPhone(current)
     const left = screen.kind === 'downloads' && screen.kind
     void open(
       async (current) => {
@@ -1261,7 +1263,7 @@ export function useApp() {
       case 'leave':
         return leave()
       case 'launch':
-        void open(launchPhone, { shelves: true })
+        void open((current) => launchPhone(current), { shelves: true })
         return true
       case 'downloads':
         downloadsFrom(step.menu as Menu | undefined)
@@ -1691,6 +1693,11 @@ export function useApp() {
     enterSession: invitation.enter,
     exploreFrom,
     goHome,
+    openStarted: (back: ShelfScreen) => {
+      interrupt()
+      toWatch.fromHome()
+      setScreen({ kind: 'toWatch', back, visit: nextVisit() })
+    },
     /** The page of a tab, as its button in the menu opens it. */
     goTo: (shell: ShelfScreen, id: Tab) =>
       navigation(shell)

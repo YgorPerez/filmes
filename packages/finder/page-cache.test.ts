@@ -761,7 +761,7 @@ void test('returning from playback replaces even a recent shelf and keeps it off
   await pages.request('perfis')
   await pages.request('prateleiras', group)
   position = 900
-  assert.deepEqual(await pages.request('prateleiras', group, true), {
+  assert.deepEqual(await pages.request('prateleiras', group, undefined, true), {
     position: 900,
   })
   assert.deepEqual(await pages.request('prateleiras', group), { position: 900 })

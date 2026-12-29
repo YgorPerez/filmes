@@ -76,7 +76,8 @@ type Body = Record<string, unknown>
 
 /** `call`, which asks the server for `action` and gives its JSON, with each
  * page's read timed (#4867). No header crosses the bridge, so a read with a
- * body asks for the server's own time, and it comes in the answer. */
+ * body asks for the server's own time and the wait before it (#5288), and
+ * they come in the answer. */
 export const timedReads =
   (call: (action: string, body: string | null) => Promise<string>) =>
   async (action: string, body?: Body) => {
@@ -85,18 +86,21 @@ export const timedReads =
     const read = openings.read()
     const text = await call(
       action,
-      body ? JSON.stringify({ ...body, serverTime: true }) : null,
+      body
+        ? JSON.stringify({ ...body, serverTime: true, serverWait: true })
+        : null,
     ).catch((error: unknown) => {
       read.gone()
       throw error
     })
     const took = read.came()
     const answer = JSON.parse(text)
-    const server: unknown = answer?.serverMs
+    const { serverMs: server, serverWaitMs: serverWait }: Body = answer ?? {}
     if (typeof server === 'number') {
-      took(server)
+      took(server, typeof serverWait === 'number' ? serverWait : undefined)
       // The page is the same whatever its answer took.
       delete answer.serverMs
+      delete answer.serverWaitMs
     }
     return answer
   }

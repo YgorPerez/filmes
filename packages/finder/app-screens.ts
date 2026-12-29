@@ -311,11 +311,19 @@ export const nameScreen = (
   filters: NameSearch = {},
 ): NameScreen => ({ kind: 'name', id, name, photo, back, filters })
 
-export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
+/** `wanted`: whether she still waits for what it opens, on this page or on
+ * another; not once she left its error. */
+export type ScreenLoader = (
+  isCurrent: () => boolean,
+  wanted?: () => boolean,
+) => Promise<Screen>
 
 export type OpenOptions = Parameters<typeof opening>[1] & {
   /** What opens when nothing answered: at a launch, her downloads. */
   instead?: () => Promise<Screen | undefined>
+  /** A profile: an answer that comes after the limit still opens it, while she
+   * is on the error (falha 102). */
+  late?: true
 }
 
 /** Which page a screen shows, for its frame and its chrome. */

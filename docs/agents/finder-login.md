@@ -30,7 +30,7 @@ O arquivo do login fica fora do repositório, no scratchpad da sessão, e é só
 
 ## App no emulador ou na TV
 
-**Na TCL, no Redmi e no Fire Stick, o app de teste fica na Conta** de um teste para o outro. Só o guardião do aparelho entra ali, com o acesso permanente da máquina dele: peça o teste pela fila (`devq help request`), sem mandar entrar nem sair. O resto desta seção vale para os outros aparelhos e para o guardião.
+**Na TCL, no Redmi e no Fire Stick, o app de teste fica na Conta** de um teste para o outro. Só o guardião do aparelho entra ali, com o acesso permanente da máquina dele: peça o teste pela fila (`devq help request`), sem mandar entrar nem sair. No pedido, o primeiro passo do guardião é `devq session set <aparelho> global finder_device_test 1`: os relatórios de falha do app dizem então que um teste dirige o aparelho (#5290), e o `close` desfaz a marca. O resto desta seção vale para os outros aparelhos e para o guardião.
 
 O link depende da tela que deu o código:
 

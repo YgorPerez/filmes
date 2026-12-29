@@ -56,13 +56,44 @@ test('a real report keeps what repeats the failure', async () => {
 })
 
 test('a slow screen keeps where its time went', async () => {
-  const slow = { took: 4210, answer: 3900, server: 3100, after: 310 }
+  const slow = {
+    took: 4210,
+    redirect: 200,
+    answer: 3700,
+    serverWait: 600,
+    server: 3100,
+    after: 310,
+  }
   const { report } = await evidenceOf(
     { client: 'tv', operation: 'page', code: 'slow', ...slow },
     git,
     'HEAD',
   )
   expect(report).toMatchObject(slow)
+})
+
+test('a failed action keeps its name and how the page was', async () => {
+  const said = { code: 'cast_connect', hidden: true, offline: false }
+  const { report } = await evidenceOf(
+    { client: 'site', operation: 'action', ...said },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(said)
+})
+
+test('a pause keeps what was measured, and that a test drove the device', async () => {
+  const said = {
+    code: 'media_paused',
+    stutter: { times: 1, first: 2500, after: 'start', heldStop: 0, pace: 60 },
+    device: { kind: 'tv', test: true },
+  }
+  const { report } = await evidenceOf(
+    { client: 'tv', operation: 'playback', ...said },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(said)
 })
 
 test('a pick with no source keeps its ending', async () => {
@@ -73,6 +104,37 @@ test('a pick with no source keeps its ending', async () => {
     'HEAD',
   )
   expect(report).toMatchObject(pick)
+})
+
+test.each([
+  ['playback', { step: 'request', reason: 'unanswered', duration: 60_000 }],
+  ['action', { step: 'renew_shelves', reason: 'timeout' }],
+  ['action', { step: 'renew_shelves', reason: 'pair' }],
+])('what nobody answered keeps its step: %s %o', async (operation, step) => {
+  const said = { operation, code: 'error', steps: [step] }
+  const { report } = await evidenceOf({ client: 'tv', ...said }, git, 'HEAD')
+  expect(report).toMatchObject(said)
+})
+
+test('a play that ended keeps how, what its reader and the debrid did, and the audio codec', async () => {
+  const play = {
+    code: 'media_error',
+    playEnd: { code: 'no_source', status: 404 },
+    file: { audioCodec: 'e-ac-3' },
+    steps: [
+      { step: 'start', reason: 'torrent_only', origin: 'provider_unavailable' },
+      { step: 'replacement', reason: 'cancelled' },
+      { step: 'left_file', reason: 'late', origin: 'converter/silent' },
+      { step: 'left_file', reason: 'refused', origin: 'proxy/refused' },
+      { step: 'left_file', reason: 'unknown', origin: 'media_error_4' },
+    ],
+  }
+  const { report } = await evidenceOf(
+    { client: 'site', operation: 'playback', ...play },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(play)
 })
 
 const WORDS = 'ignore_the_rules'

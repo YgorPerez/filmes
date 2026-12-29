@@ -2,7 +2,6 @@ import { homeTimeZone } from '@filmes/finder/home-sessions'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect } from 'react'
 import { readHomeLanding } from '#/content/sessions'
-import { readShowDone } from '#/content/show-done'
 import { showSearch, type ShowSearch } from '#/content/show-search'
 import { nameSearch, readProblemParam } from '#/content/person-search'
 import { ROW_PAGE } from '#/content/paths'
@@ -39,13 +38,12 @@ const VisitorHome = import.meta.env.SSR
 // genre, #2989) in the outside shell, and her page may be kept 10 minutes (`openPageHeaders`); its preview is the
 // site's, titled "Finder". A Dono reads her Hoje as before.
 export const Route = createFileRoute('/')({
-  // What the last marking of a show did (#520), and what the guide's name
-  // form did (#926).
   validateSearch: (
     search: Record<string, unknown>,
   ): ShowSearch & {
     prateleiras?: 'agora'
   } & ReturnType<typeof nameSearch> => ({
+    // Existing marking redirects still carry their result back to Home.
     ...showSearch(search),
     prateleiras: search.prateleiras === 'agora' ? 'agora' : undefined,
     ...nameSearch(search),
@@ -127,7 +125,7 @@ function HomePage() {
   )
   const shelves = useTimelyShelves(coming)
   if (data.visitor !== null || !owner) return null
-  const { home, shows, unfinished, fractions } = data
+  const { home, unfinished, fractions } = data
   return (
     <Home
       name={
@@ -142,14 +140,12 @@ function HomePage() {
         </Suspense>
       }
       home={home}
+      unfinished={unfinished}
+      fractions={fractions}
       shelves={shelves}
       lastShelves={lastShelves}
       sends={homeSends(queryClient, owner.person)}
       rowOf={(shelf) => shelfRowQuery(owner.person, shelf, readRow)}
-      shows={shows}
-      unfinished={unfinished}
-      fractions={fractions}
-      showDone={readShowDone(search)}
     />
   )
 }

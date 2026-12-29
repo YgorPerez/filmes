@@ -120,7 +120,7 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   ).toBeVisible()
   await snap(page, test.info(), 'privacy', page.locator('#secao-2'))
   await expect(
-    page.getByText('Versão 14, em vigor desde 28 de dezembro de 2026'),
+    page.getByText('Versão 15, em vigor desde 29 de dezembro de 2026'),
   ).toBeVisible()
   await expect(page.getByText(/não guarda cada visita/)).toBeVisible()
   await expect(
@@ -140,7 +140,7 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   await expect(
     page.getByText(/No Android, o app guarda.*47 horas/),
   ).toBeVisible()
-  await expect(page.getByText(/^Versão 14: .*reprodução/)).toBeVisible()
+  await expect(page.getByText(/^Versão 15: .*segundo plano/)).toBeVisible()
   await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
   await expect(page).toHaveTitle('Política de privacidade · Finder')
 })

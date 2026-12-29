@@ -86,6 +86,13 @@ void test('one the app survives leaves now, for who is there', () => {
   assert.deepEqual(app.said, [sent, sent])
 })
 
+void test('the lines of Hermes itself are not lines of the bundle', () => {
+  const error = hermesError()
+  const internal = '\n    at tryCallOne (address at InternalBytecode.js:1:1180)'
+  error.stack = error.stack?.replace('\n', `${internal.repeat(12)}\n`)
+  assert.deepEqual(bundleStack(error, 'finder-1107.js'), FAILURE.stack)
+})
+
 void test('an answer of the device or of the server is no error of the screens', () => {
   const app = anApp()
   app.reject(

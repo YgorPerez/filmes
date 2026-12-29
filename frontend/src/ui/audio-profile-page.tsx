@@ -116,7 +116,9 @@ function VideoSection({
   )
 }
 
-/** A yes or no of the form, posted as `sim`, its words at the right. */
+/** A yes or no of the form, posted as `sim`, its words at the right. A tap on
+ * it does not wait for a second one: the Owner gave up the double-tap zoom
+ * here, and only here (#4814). */
 function CheckField({
   name,
   checked,
@@ -127,8 +129,13 @@ function CheckField({
   children: string
 }) {
   return (
-    <label className="flex min-h-control cursor-pointer items-center gap-3 text-body-m text-fg">
-      <Checkbox name={name} value="sim" defaultChecked={checked} />
+    <label className="flex min-h-control cursor-pointer touch-manipulation items-center gap-3 text-body-m text-fg">
+      <Checkbox
+        name={name}
+        value="sim"
+        defaultChecked={checked}
+        className="touch-manipulation"
+      />
       <span>{children}</span>
     </label>
   )

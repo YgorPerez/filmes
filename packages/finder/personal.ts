@@ -21,7 +21,12 @@ import {
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
 import type { TitleWriteupsPage } from './title-page.ts'
-import { toWatchView, type ToWatchFields } from './to-watch.ts'
+import {
+  type EpisodeChoice,
+  type EpisodeTracking,
+  toWatchView,
+  type ToWatchFields,
+} from './to-watch.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -254,6 +259,35 @@ export function personalClient(
         },
       }
     },
+    tracking(this: void, person: string): EpisodeTracking {
+      return {
+        async read(id) {
+          return shaped<{ person: string; choices: EpisodeChoice[] }>(
+            await read('progresso', { id, mostrar: 'episodios' }),
+            'episodes',
+            (v) => v.person === person && Array.isArray(v.choices),
+          ).choices
+        },
+        async save(show, episode, through, requestId) {
+          shaped<{ ok: boolean }>(
+            await request('conta', {
+              op: 'agir',
+              path: 'marcar',
+              body: {
+                person,
+                show,
+                episode,
+                through,
+                requestId,
+                tracking: true,
+              },
+            }),
+            'mark',
+            (v) => v.ok === true,
+          )
+        },
+      }
+    },
     async showProgress(this: void, id: string) {
       return shaped<ShowProgress>(
         await read('progresso', { id }),
@@ -360,6 +394,17 @@ export function personalClient(
     /** A page of Para ver [to watch], in all her Casas (#3684). */
     async toWatch(this: void, fields: ToWatchFields, cursor?: string) {
       return toWatchView(await read('para-ver', { ...fields, cursor }))
+    },
+    async hideProgress(this: void, person: string, film: string) {
+      shaped<{ ok: boolean }>(
+        await request('conta', {
+          op: 'agir',
+          path: 'marcar',
+          body: { person, hide: film },
+        }),
+        'hide',
+        (v) => v.ok === true,
+      )
     },
     async history(
       this: void,

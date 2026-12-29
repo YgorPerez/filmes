@@ -38,8 +38,28 @@ const spent = new Map<string, Spent[]>()
 /** The files each account opened in a look, the latest last. */
 const opened = new Map<string, number>()
 
+/** What the whole list of each account took, read again before each add. */
+const listCost = new Map<string, number>()
+
+/** The account's list, read before an add, took `requests`. */
+export function listTook(client: Key, requests = 1) {
+  listCost.set(client.account, requests)
+  // One of them is in what a file takes.
+  if (requests > 1)
+    spent.get(client.account)?.push({ at: Date.now(), requests: requests - 1 })
+}
+
+/** What the account has was read for a look, in `requests`. */
+export function contentsTook(client: Key, requests = LISTS) {
+  if (requests > LISTS)
+    spent
+      .get(client.account)
+      ?.push({ at: Date.now(), requests: requests - LISTS })
+}
+
 /** Forgets every look: for tests. */
 export function forgetLooks() {
+  listCost.clear()
   spent.clear()
   opened.clear()
 }
@@ -67,7 +87,10 @@ export function mayList(client: Key) {
 /** Whether a look may take one more file through the account; what it answers
  * gives back what a file that was not even added did not use. */
 export function mayTakeFile(client: Key) {
-  const entry = spend(client, A_FILE)
+  const more = (listCost.get(client.account) ?? 1) - 1
+  const entry = spend(client, A_FILE + more)
+  // The list says itself what it took (`listTook`).
+  if (entry) entry.requests = A_FILE
   return (
     entry &&
     (() => {

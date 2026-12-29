@@ -7,6 +7,7 @@ function monitor() {
   const said: PageFailure[] = []
   let now = 1000
   const watch = lowFpsWatch({
+    opened: 400,
     tell: (failure) => void said.push(failure),
   })
   return {
@@ -37,7 +38,16 @@ void test('emits page/low_fps when 1% low FPS drops below 30 over at least 2 s o
       operation: 'page',
       code: 'low_fps',
       route: '/explorar',
-      fps: { low: 25, mean: 25, worst: 40, ms: 2000 },
+      fps: {
+        low: 25,
+        mean: 25,
+        worst: 40,
+        ms: 2000,
+        frames: 50,
+        late: 50,
+        launch: 3000,
+        open: 2600,
+      },
     },
   ])
 })
@@ -88,7 +98,16 @@ void test('computes 1% low from the 99th-percentile frame time, not the mean', (
     operation: 'page',
     code: 'low_fps',
     route: '/diario',
-    fps: { low: 16.7, mean: 60, worst: 60, ms: 2008 },
+    fps: {
+      low: 16.7,
+      mean: 60,
+      worst: 60,
+      ms: 2008,
+      frames: 120,
+      late: 2,
+      launch: 3008,
+      open: 2608,
+    },
   })
 })
 
@@ -121,4 +140,26 @@ void test('pause clears the in-progress window so frames across a pause do not m
   m.step(5000, '/explorar')
   m.frames(25, 40, '/explorar')
   assert.deepEqual(m.said, [])
+})
+
+void test('says how long the screen was open: from the one before it, or from its own opening', () => {
+  const m = monitor()
+  m.step(0, '/explorar')
+  m.frames(20, 16, '/explorar')
+  // Another route on the screen, at 1,360 ms.
+  m.step(40, '/voce')
+  m.frames(50, 40, '/voce')
+  assert.partialDeepStrictEqual(m.said[0], {
+    route: '/voce',
+    fps: { launch: 3360, open: 2000 },
+  })
+  // Another title under the same route.
+  m.step(0, '/filme/$id')
+  m.frames(25, 40, '/filme/$id')
+  m.watch.opened(4360)
+  m.frames(25, 40, '/filme/$id')
+  assert.partialDeepStrictEqual(m.said[1], {
+    route: '/filme/$id',
+    fps: { launch: 5360, open: 1000 },
+  })
 })

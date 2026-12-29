@@ -201,6 +201,24 @@ test('a refused link leaves the other copies of the release to be tried', async 
   await accountIs()
 })
 
+test('a link refused in one check is not asked for again by the next (#4670)', async () => {
+  const { rd, over, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  rd.torrents.set('KEPTa', {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  rd.hooks.set('unrestrict/link', () => rejected(451, 35))
+  for (let i = 0; i < 2; i++) {
+    expect(await found(await check())).toBeUndefined()
+    await over()
+  }
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+})
+
 test('a name that states a codec this browser does not decode is not opened', async () => {
   const { rd, check } = await website(
     useFixture(),
@@ -779,4 +797,20 @@ test('a last file whose tracks lack her language does not come first, whatever i
   expect((await play(last)).fileId).toBe(idOf('c'))
   // Once she picked it by hand it does.
   expect((await play({ ...last, pickedFile: true })).fileId).toBe(idOf('b'))
+})
+
+test('with "Só estes" it looks for the original that most files have, as the play does (#5244)', async () => {
+  const portuguese = { name: 'Filme 1080p Portuguese', language: 'por' }
+  const { check } = await website(
+    useFixture(),
+    ['a', { name: 'Filme 1080p English', language: 'eng' }],
+    ['b', portuguese],
+    ['c', portuguese],
+  )
+  // Made in English and Portuguese.
+  const original = { film: 'tt9055801', audio: 'original' }
+  const fileId = await found(
+    await check({ ...original, acceptedAudio: ['original'] }),
+  )
+  expect([idOf('b'), idOf('c')]).toContain(fileId)
 })

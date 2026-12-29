@@ -147,7 +147,7 @@ await test('a card leaves once its sheet closes, and the total goes down with it
   assert.equal(shownIds(shownToWatch(state, marks({}))), 'abcd')
 })
 
-await test('out of Continuar assistindo, a title of her list stays, started no more', () => {
+await test('out of Continuar assistindo, both titles keep their places', () => {
   const started = { started: true, position: 60_000, lengthMs: 90_000 } as const
   const view: ToWatchView = {
     films: [
@@ -159,9 +159,9 @@ await test('out of Continuar assistindo, a title of her list stays, started no m
   }
   const touched = { a: { removed: true }, b: { removed: true } }
   const shown = shownToWatch({ fields: {}, view, touched }, marks({}))
-  assert.equal(shownIds(shown), 'a')
-  assert.equal(shown.films[0]?.started, undefined)
-  assert.equal(shown.films[0]?.position, undefined)
+  assert.equal(shownIds(shown), 'ab')
+  assert.equal(shown.films[0]?.started, true)
+  assert.equal(shown.films[0]?.position, 60_000)
 })
 
 await test("the server's next answer settles what she did, and not what she does meanwhile", async () => {
@@ -273,4 +273,17 @@ await test('a série taken off Pausado leaves the page, and does not come back b
   assert.equal(shownIds(shownToWatch(list.now(), said)), '')
   // It was not saved: the mark goes, and the card is there.
   assert.equal(shownIds(shownToWatch(list.now(), marks({}))), 'a')
+})
+
+await test('Ver todas opens only started titles even after another filter, without pinning it on return', async () => {
+  const list = toWatchList()
+  const { read, asked } = reads()
+  await list.open('ana', read)
+  await list.choose({ situacao: 'pausadas', tipo: 'serie' })
+  list.fromHome()
+  await list.open('ana', read)
+  assert.deepEqual(asked.at(-1), [{ situacao: 'comecados' }, undefined])
+  await list.choose({})
+  await list.open('ana', read)
+  assert.deepEqual(asked.at(-1), [{}, undefined])
 })

@@ -24,6 +24,7 @@ type ReleaseCaption = {
 type FinderCardProps = {
   film: HomeFilm
   priority?: boolean
+  wide?: boolean
   caption?: boolean
   heading?: 'h2' | 'h3'
   sizes?: string
@@ -41,65 +42,83 @@ type FinderCardProps = {
  * a series, then the caption (#2940). The link around it carries the
  * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
-export function FinderCard({
-  film,
-  priority = false,
-  caption = true,
-  heading,
-  sizes,
-  open,
-  menu = false,
-  release,
-  seal,
-}: FinderCardProps) {
+export function FinderCard(props: FinderCardProps) {
+  const {
+    film,
+    wide = false,
+    caption = true,
+    heading,
+    menu = false,
+    release,
+  } = props
   const facts = cardInfo(film)
   const airing = film.airing && airingText(film.airing)
-  const { percent } = facts
   return (
     <div className="@container title-card flex min-w-0 flex-col gap-1.5">
-      <div aria-hidden="true" className="relative">
-        <Poster
-          src={film.poster}
-          title={film.title}
-          sizes={
-            sizes ??
-            '(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px'
-          }
-          priority={priority}
-          fraction={percent > 0 ? percent / 100 : undefined}
-          className={cx(
-            // Until its page comes (`early-press-script.ts`). Not `:active`, which a drag leaves on the link.
-            'transition-[scale,opacity] duration-(--duration-state) ease-(--ease-house) group-data-going:opacity-60 motion-safe:group-data-going:scale-[0.98] motion-safe:group-data-pressed:scale-[0.98]',
-            open && 'outline-2 outline-offset-2 outline-brand-ink',
-          )}
-        />
-        {seal && (
-          <span className="absolute top-1.5 left-1.5 rounded-xs bg-mark px-1.5 py-0.5 font-ui text-overline text-on-mark">
-            {seal}
-          </span>
-        )}
-        <span className="absolute right-1.5 bottom-1.5 left-1.5 flex flex-col items-start gap-1">
-          {facts.episodeLabel && (
-            <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-              {facts.episodeLabel}
-            </span>
-          )}
-          {film.seen != null && <SeenSeal mark={film.seen} />}
-        </span>
-      </div>
+      <CardPoster {...props} facts={facts} />
       {caption && (
         <CardCaption
           title={film.title}
-          secondTitle={film.secondTitle}
-          year={newSeasonText(film) ?? film.year}
+          secondTitle={
+            wide ? facts.episodeLabel || undefined : film.secondTitle
+          }
+          year={wide ? undefined : (newSeasonText(film) ?? film.year)}
           menu={menu}
           heading={heading}
+          wide={wide}
           facts={facts}
           release={
             airing ? { date: airing.when, place: airing.source } : release
           }
         />
       )}
+    </div>
+  )
+}
+
+function CardPoster({
+  film,
+  wide,
+  sizes,
+  priority,
+  open,
+  seal,
+  facts,
+}: FinderCardProps & { facts: ReturnType<typeof cardInfo> }) {
+  const { percent } = facts
+  return (
+    <div aria-hidden="true" className="relative">
+      <Poster
+        src={wide ? film.backdrop || film.poster : film.poster}
+        title={film.title}
+        sizes={
+          wide
+            ? '288px'
+            : (sizes ??
+              '(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px')
+        }
+        priority={priority}
+        fraction={percent > 0 ? percent / 100 : undefined}
+        className={cx(
+          // Until its page comes (`early-press-script.ts`). Not `:active`, which a drag leaves on the link.
+          'transition-[scale,opacity] duration-(--duration-state) ease-(--ease-house) group-data-going:opacity-60 motion-safe:group-data-going:scale-[0.98] motion-safe:group-data-pressed:scale-[0.98]',
+          wide && 'aspect-video',
+          open && 'outline-2 outline-offset-2 outline-brand-ink',
+        )}
+      />
+      {seal && (
+        <span className="absolute top-1.5 left-1.5 rounded-xs bg-mark px-1.5 py-0.5 font-ui text-overline text-on-mark">
+          {seal}
+        </span>
+      )}
+      <span className="absolute right-1.5 bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+        {!wide && facts.episodeLabel && (
+          <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
+            {facts.episodeLabel}
+          </span>
+        )}
+        {film.seen != null && <SeenSeal mark={film.seen} />}
+      </span>
     </div>
   )
 }
@@ -132,6 +151,7 @@ export function SeenSeal({ mark }: { mark: SeenMark }) {
  * out, and the narrowest the year; a score that still does not fit drops off
  * the line whole. */
 function CardCaption({
+  wide,
   title,
   secondTitle,
   year,
@@ -146,13 +166,16 @@ function CardCaption({
   year?: number | string | null
   heading?: 'h2' | 'h3'
   release?: ReleaseCaption
+  wide: boolean
   facts: ReturnType<typeof cardInfo>
   menu: boolean
 }) {
   const Title = heading ?? 'span'
-  const { prediction, imdb } = facts
   return (
-    <div data-card-caption="" className="flex flex-col gap-0.5">
+    <div
+      data-card-caption=""
+      className={cx('flex flex-col gap-0.5', wide && 'min-h-11')}
+    >
       <Title
         aria-hidden={Title === 'span'}
         className={cx(
@@ -170,32 +193,47 @@ function CardCaption({
           {secondTitle}
         </span>
       )}
-      <span
-        aria-hidden="true"
-        data-card-fact
-        className="flex h-lh flex-wrap gap-x-2 overflow-hidden text-caption text-fg-2 tabular-nums"
-      >
-        {release ? (
-          <span>{release.date}</span>
-        ) : (
-          year && <span className="hidden @min-[5.25rem]:inline">{year}</span>
-        )}
-        {prediction === undefined ? (
-          imdb && <span>{imdb}</span>
-        ) : (
-          <span className="inline-flex gap-1 font-semibold text-mark-ink">
-            <Stars rating={prediction} predicted />
-            <span className="hidden @min-[8.5rem]:inline">
-              {STAR_SCALE.forYou}
-            </span>
-          </span>
-        )}
-      </span>
+      {!wide && <CardFacts year={year} release={release} facts={facts} />}
       {release?.place && (
         <span aria-hidden="true" className="truncate text-caption text-fg-2">
           {release.place}
         </span>
       )}
     </div>
+  )
+}
+
+function CardFacts({
+  year,
+  release,
+  facts,
+}: {
+  year?: number | string | null
+  release?: ReleaseCaption
+  facts: ReturnType<typeof cardInfo>
+}) {
+  const { prediction, imdb } = facts
+  return (
+    <span
+      aria-hidden="true"
+      data-card-fact
+      className="flex h-lh flex-wrap gap-x-2 overflow-hidden text-caption text-fg-2 tabular-nums"
+    >
+      {release ? (
+        <span>{release.date}</span>
+      ) : (
+        year && <span className="hidden @min-[5.25rem]:inline">{year}</span>
+      )}
+      {prediction === undefined ? (
+        imdb && <span>{imdb}</span>
+      ) : (
+        <span className="inline-flex gap-1 font-semibold text-mark-ink">
+          <Stars rating={prediction} predicted />
+          <span className="hidden @min-[8.5rem]:inline">
+            {STAR_SCALE.forYou}
+          </span>
+        </span>
+      )}
+    </span>
   )
 }

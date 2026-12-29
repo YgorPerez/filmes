@@ -20,6 +20,7 @@ import {
   type Search,
   titleFilters,
   galleryText,
+  localGalleryEdit,
   searchEntry,
   TitleSearch,
   pressSearchKey,
@@ -259,7 +260,7 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   )
 })
 
-void test('a title she removed leaves Continuar assistindo and starts over', () => {
+void test('a title she removed leaves Continuar assistindo and keeps its position', () => {
   const card = { title: 'Cais', position: 50, lengthMs: 100 }
   const shelf = {
     unfinished: [
@@ -273,10 +274,7 @@ void test('a title she removed leaves Continuar assistindo and starts over', () 
     row?.films.map(({ id }) => id),
     ['b'],
   )
-  assert.equal(
-    phoneAction(undefined, 'ana', 'a', unfinished).label,
-    'Assistir neste celular',
-  )
+  assert.equal(phoneAction(undefined, 'ana', 'a', unfinished).stopped, true)
 })
 
 void test('a future episode on Continuar assistindo says when to return, including a different year', () => {
@@ -546,6 +544,24 @@ void test('a device without working storage can still filter and search', async 
   assert.deepEqual(result.memory.todos, { genero: 'Drama' })
 })
 
+void test('the first letter keeps the open gallery until the catalog query changes', () => {
+  const films = [{ id: 'p', title: 'Água' }]
+  const results = { films, groups: [], total: 1, next: null }
+  const page = { query: '', filters: { genero: 'Drama' }, films, results }
+  const edit = localGalleryEdit(page, 'á')
+  assert.equal(edit?.query, 'á')
+  assert.equal(edit?.results, results)
+  assert.equal(edit?.films, films)
+  assert.equal(localGalleryEdit(page, 'ág'), undefined)
+  const changed: Filters[] = [
+    { q: 'ág' },
+    { destaque: 'lancamentos' },
+    { cursor: '2' },
+  ]
+  for (const filters of changed)
+    assert.equal(localGalleryEdit({ ...page, filters }, 'á'), undefined)
+})
+
 void test('TV narrows popular titles and releases locally, then searches and restores on deletion', async () => {
   const popular = { id: 'p', title: 'Água' }
   const recent = {
@@ -600,6 +616,56 @@ void test('TV suggests themes before typing, then a title and a matching name', 
   ])
   assert.deepEqual(suggestedSearches('Luan', [], [name]), [name])
 })
+
+for (const outcome of ['success', 'failure']) {
+  void test(`TV keeps the local selection after clearing a late search (${outcome})`, async () => {
+    const first = { id: '1', title: 'Body' }
+    const second = { id: '2', title: 'Lua' }
+    const person = 'teo'
+    let deliver!: () => void
+    const live = tvTitleSearch(person, {
+      async explore() {
+        return { films: [first, second] }
+      },
+      search(viewer, query) {
+        assert.equal(viewer, person)
+        assert.equal(query, 'bo')
+        return new Promise((resolve, reject) => {
+          deliver = () =>
+            outcome === 'success'
+              ? resolve([{ id: '3', title: 'Bola' }])
+              : reject(new Error('offline'))
+        })
+      },
+    })
+    const selection = await live('')
+    const request = searchRequest({ person }, { query: 'bo', live })
+    const answer = live('bo').then<Search, Search>(
+      (films) => ({ query: 'bo', films }),
+      () => ({ query: 'bo', status: 'failed' }),
+    )
+    const deletion = searchRequest(request.pending, { query: 'b', live })
+    const deleted = deletion.finish(deletion.pending, {
+      query: 'b',
+      live,
+      films: await live('b'),
+    })
+    assert.deepEqual(deleted.search.films, [first])
+    const clear = searchRequest(deleted, { query: '', live })
+    const cleared = clear.finish(clear.pending, {
+      query: '',
+      live,
+      films: await live(''),
+    })
+    deliver()
+    const result = await answer
+    assert.equal(result.status === 'failed', outcome === 'failure')
+    const current = request.finish(cleared, result)
+    assert.equal(current, cleared)
+    assert.equal(current.person, person)
+    assert.equal(current.search.films, selection)
+  })
+}
 
 void test('TV ignores late results after edits, deletion and switching profiles', () => {
   const old = searchRequest({ person: 'bruno' }, { query: 'bo' })
@@ -696,6 +762,9 @@ void test('TV keyboard in Explore uses its authorized leader and keeps the galle
 void test('only the Continue row resumes on activation, with details always available', () => {
   const partial = { position: 240000, runtimeMinutes: 10 }
   assert.equal(cardActions(partial, 'continuar').primary, 'play')
+  const offline = { ...partial, unavailable: true, episode: { code: 'T2E1' } }
+  assert.equal(cardActions(offline, 'continuar').primary, 'details')
+  assert.equal(cardActions(offline, 'continuar').play, null)
   assert.equal(cardActions(partial, 'para-voce').primary, 'details')
   assert.equal(cardActions({}, 'grupo').primary, 'details')
   assert.equal(cardActions({}, 'grupo').play, 'Assistir')
@@ -1286,4 +1355,41 @@ void test('a late Lista settles behind Semana or Temporada without moving the se
     const switched = { ...child, search: { ...child.search, calendar } }
     assert.equal(read.finish(switched, list), switched)
   }
+})
+
+void test('Home keeps ten distinct visible titles and fills a hidden slot from the next card', () => {
+  const titles = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i),
+    position: 50,
+    lengthMs: 100,
+  }))
+  const row = (unfinished: typeof titles) =>
+    homeRows({ shelves: [], unfinished })[0]?.films.map((f) => f.id)
+  assert.equal(row([]), undefined)
+  assert.deepEqual(row(titles.slice(0, 1)), ['0'])
+  assert.deepEqual(row(titles), [
+    '0',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+  ])
+  const hidden = { ...titles[0]!, dismissed: true }
+  assert.deepEqual(row([hidden, titles[1]!, ...titles.slice(1)]), [
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+    '10',
+  ])
 })

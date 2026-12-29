@@ -1,5 +1,6 @@
 // Trakt for `services.e2e.ts` (#4196): its login and its API in memory, in the server's process, so no request leaves the machine.
 // Her plays are in `trakt.json` beside the fixture's copy, where the test reads and changes them.
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -20,8 +21,8 @@ globalThis.fetch = async (input, init) => {
     return Response.json({}, { status: 404 })
   if (pathname === '/oauth/token')
     return Response.json({
-      access_token: 'trakt-access-e2e',
-      refresh_token: 'trakt-refresh-e2e',
+      access_token: randomUUID(),
+      refresh_token: randomUUID(),
       expires_in: 604_800,
     })
   if (pathname === '/oauth/revoke') return Response.json({})

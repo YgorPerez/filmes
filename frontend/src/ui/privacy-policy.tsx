@@ -295,8 +295,13 @@ function FailureReports() {
           escolhidos;
         </li>
         <li>
-          quantas vezes e por quanto tempo o filme travou, e a qualidade que
-          você pediu e a que havia;
+          quantas vezes e por quanto tempo o filme travou, quanto dele já tinha
+          chegado e com que velocidade, e a qualidade que você pediu e a que
+          havia;
+        </li>
+        <li>
+          de uma tela que perdeu quadros, quantos foram, há quanto tempo o
+          Finder e a tela estavam abertos e a taxa de atualização da tela;
         </li>
         <li>
           o arquivo: nome, tamanho, formato, faixas de áudio e de legenda, de
@@ -308,7 +313,11 @@ function FailureReports() {
         </li>
         <li>
           o erro, em que parte do programa ele aconteceu, os últimos passos
-          antes dele e se o arquivo respondeu a um teste.
+          antes dele e se o arquivo respondeu a um teste;
+        </li>
+        <li>
+          se a página ou o app estava em segundo plano e sem internet na hora de
+          um erro que não é da reprodução.
         </li>
       </List>
       <p>
@@ -812,6 +821,10 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   [
     14,
     'o Finder passou a medir o início da reprodução. Guardamos cada tentativa por 30 dias. A ordem das tentativas pode ajudar a identificar quem assistiu quando comparada ao registro de acessos do servidor.',
+  ],
+  [
+    15,
+    'os relatórios de falha passaram a dizer também se a página ou o app estava em segundo plano e sem internet na hora do erro, quanto do filme já tinha chegado quando ele travou e os quadros que uma tela perdeu.',
   ],
 ]
 

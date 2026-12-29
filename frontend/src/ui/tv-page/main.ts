@@ -6,7 +6,7 @@ import { liveLink } from './live-link'
 import { pairing, screenAwake } from './pairing'
 import { videoPlayer } from './player'
 import { dressLine, screens, type Screens } from './screens'
-import { type Casa, tvSite } from './site'
+import { type Casa, troubleOf, tvSite } from './site'
 import { Stage } from './stage'
 import { tvStarts } from './starts'
 import { tvKind } from './tv-kind'
@@ -36,8 +36,8 @@ function picture() {
 async function casaNow(show: Screens) {
   for (;;) {
     const casa = await site.casa()
-    if (casa) return casa
-    show.trouble('offline')
+    if (casa === 'out' || !('error' in casa)) return casa
+    show.trouble(troubleOf(casa.error))
     await wait(5000)
   }
 }

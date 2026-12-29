@@ -9,7 +9,7 @@ import { onScreen } from './screen.fixture'
 
 const PLAYING = {
   operation: 'playback' as const,
-  code: 'reported',
+  code: 'reported' as const,
   film: 'tt9000301',
   file: {
     name: 'Cidade.de.Vidro.2012.1080p.WEB-DL.mkv',

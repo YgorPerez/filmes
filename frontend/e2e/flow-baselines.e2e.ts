@@ -43,6 +43,7 @@ test.beforeAll(() => roomForOpenSessions(200))
 
 const NEXT = 'Reproduzir o próximo episódio automaticamente'
 const SKIP = 'Pular aberturas e resumos automaticamente'
+const THEME = 'Tema no celular e na web'
 const SAVED = 'Preferências salvas.'
 
 const switchOf = (page: Page, name: string) =>
@@ -94,6 +95,119 @@ test.describe('a slow or a hurried answer', () => {
     gate.resolve()
     await expect(page.getByText(SAVED)).toBeVisible()
     await page.reload()
+    await expect(box).toBeChecked({ checked: !was })
+  })
+
+  test('a save says so before the page is read again, and what she chose is there as she comes back', async ({
+    page,
+  }) => {
+    const { email } = await ownOwner('Volta')
+    await loginAs(page, email)
+    await page.goto('/reproducao')
+    const box = switchOf(page, SKIP)
+    await reactHydrated(box)
+    const was = await box.isChecked()
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/_serverFn/**', async (route) => {
+      if (!isSave(route.request())) await gate.promise
+      await route.continue()
+    })
+    await box.click()
+    await expect(page.getByText(SAVED)).toBeVisible()
+    // She leaves with the page still being read.
+    await page.locator('main a[href="/voce/ajustes"]').first().click()
+    gate.resolve()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Ajustes' }),
+    ).toBeVisible()
+    await page.locator('main a[href="/reproducao"]').first().click()
+    await expect(box).toBeChecked({ checked: !was })
+  })
+
+  for (const { screen, path, saved, choose, kept } of [
+    {
+      screen: 'Reprodução',
+      path: '/reproducao',
+      saved: SAVED,
+      choose: (page: Page) =>
+        page.locator('select[name=qualidade]').selectOption('720'),
+      kept: (page: Page) =>
+        expect(page.locator('select[name=qualidade]')).toHaveValue('720'),
+    },
+    {
+      screen: 'Editar perfil',
+      path: '/voce/perfil',
+      saved: SAVED,
+      choose: (page: Page) => page.getByLabel(THEME).selectOption('dark'),
+      kept: (page: Page) => expect(page.getByLabel(THEME)).toHaveValue('dark'),
+    },
+    {
+      screen: 'the Avatar',
+      path: '/voce/perfil',
+      saved: 'Avatar salvo.',
+      choose: async (page: Page) => {
+        await page.getByText('Trocar avatar').click()
+        await page.getByText('Raposa', { exact: true }).click()
+      },
+      kept: (page: Page) =>
+        expect(page.getByRole('radio', { name: 'Raposa' })).toBeChecked(),
+    },
+  ])
+    test(`${screen} keeps what was saved when the page fails to be read again`, async ({
+      page,
+    }) => {
+      const { email } = await ownOwner('Falha')
+      await loginAs(page, email)
+      await page.goto(path)
+      await reactHydrated(page.locator('main form').first())
+      let refused = 0
+      await page.route('**/_serverFn/**', async (route) => {
+        if (isSave(route.request())) return route.continue()
+        refused++
+        await route.abort()
+      })
+      await choose(page)
+      await expect(page.getByText(saved)).toBeVisible()
+      // The read and its second try.
+      await expect.poll(() => refused).toBeGreaterThan(1)
+      await sleep(500)
+      await expect(page.getByText(saved)).toBeVisible()
+      await kept(page)
+      await page.unroute('**/_serverFn/**')
+      await page.reload()
+      if (saved !== SAVED) await page.getByText('Trocar avatar').click()
+      await kept(page)
+    })
+
+  test('a choice made after coming back keeps the one whose save has no answer yet', async ({
+    page,
+  }) => {
+    const { email } = await ownOwner('Pendente')
+    await loginAs(page, email)
+    await page.goto('/reproducao')
+    const picture = page.locator('select[name=qualidade]')
+    const box = switchOf(page, SKIP)
+    await reactHydrated(box)
+    const was = await box.isChecked()
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/_serverFn/**', async (route) => {
+      if (isSave(route.request())) await gate.promise
+      await route.continue()
+    })
+    await picture.selectOption('720')
+    await expect(page.getByText('Salvando…')).toBeVisible()
+    await page.locator('main a[href="/voce/ajustes"]').first().click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Ajustes' }),
+    ).toBeVisible()
+    await page.locator('main a[href="/reproducao"]').first().click()
+    // The page waits a while for the answer, and opens without it.
+    await expect(picture).toHaveValue('720', { timeout: 10_000 })
+    await box.click()
+    gate.resolve()
+    await expect(page.getByText(SAVED)).toBeVisible()
+    await page.reload()
+    await expect(picture).toHaveValue('720')
     await expect(box).toBeChecked({ checked: !was })
   })
 

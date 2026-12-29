@@ -121,6 +121,13 @@ export const ratingPercentile = (
   return (below + equal / 2) / n
 }
 
+// A prediction reads this curve for every rater of every film. Reuse it
+// only for the lifetime of the immutable scale that supplied the counts.
+const curves = new WeakMap<
+  RatingScale,
+  ReadonlyArray<readonly [number, number]>
+>()
+
 /** The Nota of the scale at percentile `p`, the inverse of
  * `ratingPercentile`: a value of the scale where `p` is its percentile,
  * and between two values the point on the line between them; below the
@@ -129,10 +136,15 @@ export const ratingAtPercentile = (
   scale: RatingScale,
   p: number,
 ): number | null => {
-  const points = [...scale.counts.keys()]
-    .sort((a, b) => a - b)
-    .map((value) => [value, ratingPercentile(scale, value)] as const)
-  const [first, last] = [points[0], points.at(-1)]
+  let points = curves.get(scale)
+  if (!points) {
+    points = [...scale.counts.keys()]
+      .sort((a, b) => a - b)
+      .map((value) => [value, ratingPercentile(scale, value)] as const)
+    curves.set(scale, points)
+  }
+  const first = points[0]
+  const last = points.at(-1)
   if (first === undefined || last === undefined) return null
   if (p <= first[1]) return first[0]
   if (p >= last[1]) return last[0]

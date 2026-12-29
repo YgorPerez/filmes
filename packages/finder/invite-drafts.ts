@@ -171,13 +171,17 @@ export function inviteDrafts({ read, write, failed }: Memory) {
     /** `request`, taking every draft away when she leaves this device or her
      * Conta on it: whoever comes next finds no one's answers. */
     leaving:
-      <Body extends { op?: unknown }>(
-        request: (action: string, body?: Body) => Promise<unknown>,
+      <Body extends { op?: unknown }, More extends unknown[]>(
+        request: (
+          action: string,
+          body?: Body,
+          ...more: More
+        ) => Promise<unknown>,
       ) =>
-      (action: string, body?: Body) => {
+      (action: string, body?: Body, ...more: More) => {
         if (action === 'sair' || (action === 'conta' && body?.op === 'sair'))
           forget()
-        return request(action, body)
+        return request(action, body, ...more)
       },
   }
 }

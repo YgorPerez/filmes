@@ -1,3 +1,4 @@
+import type { FailureCode } from '@filmes/engine/failure-codes'
 import { reportFailure } from '@filmes/finder/failure-report'
 import { waitSeconds } from '@filmes/finder/pin-wait'
 import type {
@@ -21,7 +22,10 @@ const REFUSALS: Readonly<Record<string, ProfileChangeError>> = {
  * who watches while it is in. */
 const ENTRANCE = '/perfis'
 
-const failed = (code: string, answer: ProfileChange = { error: 'falha' }) => {
+const failed = (
+  code: FailureCode<'action'>,
+  answer: ProfileChange = { error: 'falha' },
+) => {
   reportFailure({ operation: 'action', code })
   return answer
 }

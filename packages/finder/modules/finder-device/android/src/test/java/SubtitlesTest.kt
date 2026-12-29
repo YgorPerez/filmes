@@ -56,6 +56,25 @@ class FileHost(val bytes: ByteArray) {
 
 private fun file(size: Int) = ByteArray(size) { ((it * 7 + (it shr 9)) and 255).toByte() }
 
+/** A Matroska file whose header points at chapters further in it; [chapters] is what the server answers for them. */
+fun chaptersFurtherIn(chapters: () -> MockResponse) = MockWebServer().apply {
+    fun element(id: String, value: ByteArray): ByteArray =
+        id.chunked(2).map { it.toInt(16).toByte() }.toByteArray() + (128 + value.size).toByte() + value
+    val at = 100_000
+    val seek = element("4dbb", element("53ab", byteArrayOf(0x10, 0x43, 0xa7.toByte(), 0x70)) +
+        element("53ac", ByteBuffer.allocate(4).putInt(at).array()))
+    // The segment goes on to the end of the file: 01 and seven bytes are its size.
+    val head = element("1a45dfa3", byteArrayOf()) + byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67, 1, 0, 0, 0, 0, 4, 0, 0)
+    val host = FileHost((head + element("114d9b74", seek)).copyOf(300_000))
+    host.http.shutdown()
+    dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest) =
+            if (request.getHeader("Range")!!.startsWith("bytes=${head.size + at}-")) chapters()
+            else host.http.dispatcher.dispatch(request)
+    }
+    start()
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class SubtitlesTest {
@@ -179,6 +198,24 @@ class SubtitlesTest {
         assertEquals(SubtitleOrigin.HASH, ExternalSubtitle.origin("1:" + found.subtitles.first().id))
         // The server keeps no delay for this file yet: nothing to restore, nowhere to save it.
         assertNull(found.file)
+        store.signOut()
+    }
+
+    @Test fun chaptersThatTakeTooLongLeaveTheHashOfTheFileAndSayItWasTheNetwork() {
+        val server = chaptersFurtherIn { MockResponse().setHeadersDelay(3, java.util.concurrent.TimeUnit.SECONDS).setResponseCode(206) }
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { key }.also { it.pair("fixture.grant") }
+        val asked = mutableListOf<JSONObject>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            asked += JSONObject(okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8())
+            throw java.io.IOException("No network in a test")
+        }.build()
+        val failed = mutableListOf<Exception>()
+        findSubtitles(FinderRequests(client, store), OkHttpClient(), "fixture.grant", JSONObject().put("film", "tt9000102"),
+            server.url("/film.mkv").toString(), "pt-BR", budgetMs = 2_000) { failed += it }
+        server.shutdown()
+        assertTrue("$failed", failed.single() is java.io.InterruptedIOException)
+        assertEquals(300_000, asked.first().getInt("size"))
         store.signOut()
     }
 

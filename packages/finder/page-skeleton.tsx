@@ -4,7 +4,7 @@ import { HeroSkeleton } from './home-hero'
 import { OPENING, type PageShape } from './page-shape'
 import { SessionSkeleton } from './session-card'
 import { Skeleton } from './ui/skeleton'
-import { openCard, shelfCardWidth } from './viewport'
+import { openCard, resumeCardWidth, shelfCardWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
 // The app's page while its data comes (#2148), the web's PageSkeleton
@@ -61,6 +61,18 @@ function Poster({ width }: { width: number }) {
     <View testID="poster" className="gap-1.5" style={{ width }}>
       <Cover ratio={2 / 3} />
       <Line width="85%" height={12} />
+    </View>
+  )
+}
+
+function ResumeCard({ width }: { width: number }) {
+  return (
+    <View className="gap-1.5" style={{ width }}>
+      <Cover ratio={16 / 9} />
+      <View className="min-h-11 gap-2">
+        <Line width="85%" height={12} />
+        <Line width="45%" height={12} />
+      </View>
     </View>
   )
 }
@@ -193,13 +205,55 @@ function TvShelves({ open }: { open: boolean }) {
             </View>
           )}
           {/* As many as cross the widest screen. */}
-          {repeat(8, () => (
-            <Poster width={poster} />
-          ))}
+          {repeat(8, () =>
+            number === 0 ? (
+              <ResumeCard width={box.width} />
+            ) : (
+              <Poster width={poster} />
+            ),
+          )}
         </View>
       </View>
     )
   })
+}
+
+function PhoneShelves() {
+  const { width } = useViewport()
+  return (
+    <>
+      <View className="gap-4 pl-gutter">
+        <Line width="40%" height={20} />
+        <View
+          testID="shelf-skeleton"
+          className="flex-row gap-3 overflow-hidden"
+        >
+          {repeat(8, () => (
+            <ResumeCard width={resumeCardWidth(width, false)} />
+          ))}
+        </View>
+      </View>
+      <View className="flex-row items-center justify-between gap-4 px-gutter">
+        <Line width="40%" height={29} />
+        <Block width={150} height={44} />
+      </View>
+      <View className="gap-4 pl-gutter">
+        <Line width="40%" height={20} />
+        <View
+          testID="shelf-skeleton"
+          className="flex-row gap-3 overflow-hidden"
+        >
+          {/* As many as cross the widest screen. */}
+          {repeat(8, () => (
+            // The title and the year have their room under each.
+            <View className="pb-[27px]">
+              <Poster width={shelfCardWidth(width, false)} />
+            </View>
+          ))}
+        </View>
+      </View>
+    </>
+  )
 }
 
 /** The page of `shape` while it opens, `poster` wide posters included.
@@ -216,7 +270,6 @@ export function PageSkeleton({
   /** Início opens on Sessão de hoje, which stands in the hero's place. */
   session?: boolean
 }) {
-  const { width } = useViewport()
   return (
     <View
       accessible
@@ -241,33 +294,7 @@ export function PageSkeleton({
           ) : (
             !tv && <HeroSkeleton />
           )}
-          {tv ? (
-            <TvShelves open={!session} />
-          ) : (
-            <>
-              <View className="flex-row items-center justify-between gap-4 px-gutter">
-                <Line width="40%" height={29} />
-                <Block width={150} height={44} />
-              </View>
-              {repeat(2, () => (
-                <View className="gap-4 pl-gutter">
-                  <Line width="40%" height={20} />
-                  <View
-                    testID="shelf-skeleton"
-                    className="flex-row gap-3 overflow-hidden"
-                  >
-                    {/* As many as cross the widest screen. */}
-                    {repeat(8, () => (
-                      // The title and the year have their room under each.
-                      <View className="pb-[27px]">
-                        <Poster width={shelfCardWidth(width, false)} />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ))}
-            </>
-          )}
+          {tv ? <TvShelves open={!session} /> : <PhoneShelves />}
         </>
       ) : (
         SHAPES[page.shape](page.poster, tv)

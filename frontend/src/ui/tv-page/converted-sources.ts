@@ -14,8 +14,15 @@ import type { TvConversion } from '#/content/tv-conversion'
 import { errorCode } from '@filmes/finder/failure-report'
 import { conversionCount } from './conversion-count'
 import { FIRST_MS } from './player'
-import type { Answer, Asking } from './site'
-import { fileSources, type Found, type NoSource, type Sources } from './sources'
+import { type Answer, type Asking, isRead } from './site'
+import {
+  fileSources,
+  isPassing,
+  type Found,
+  type HeldQuality,
+  type NoSource,
+  type Sources,
+} from './sources'
 import { requestFailure, type Troubles } from './trouble'
 
 // The debrid's converted version of what this TV did not open (#4026), after
@@ -30,6 +37,8 @@ type Body = {
   acceptedAudio?: readonly string[]
   maxResolution?: number
   restricted?: ReadonlySet<string>
+  held?: HeldQuality
+  memory?: ReturnType<typeof conversionMemory>
   capabilities: {
     nativeContainers?: string[]
     skipUnplayable?: boolean
@@ -71,7 +80,7 @@ function available(
   download: string,
   trouble: Troubles,
 ): answer is NonNullable<Answer> {
-  if (answer?.status === 200) return true
+  if (isRead(answer)) return true
   failures.missing(download, answer?.status)
   trouble('metadata', requestFailure(answer))
   return false
@@ -98,6 +107,19 @@ function fileRestrictions(attempt: ReturnType<typeof conversionAttempt>) {
   }
 }
 
+/** What the converter said of the files of a title. It holds for every list of
+ * them: the one of a picked quality starts from the first file again. */
+export function conversionMemory() {
+  const attempt = conversionAttempt()
+  return {
+    attempt,
+    ...fileRestrictions(attempt),
+    /** The conversions already counted (#4758). One asked for again was under way
+     * before: its new wait is none that a conversion takes. */
+    counted: new Set<string>(),
+  }
+}
+
 /** Tells the server how the conversion ends: it knows by it, for every Casa,
  * whether the converter works. */
 const tellServer = (
@@ -116,16 +138,16 @@ function converter(
   { fallback, acceptedAudio, ...body }: Body,
   film: () => Promise<ToFilm>,
   trouble: Troubles,
+  memory: ReturnType<typeof conversionMemory>,
   /** Whether another copy could already be converted in place of this one. */
   waits: (first: Found) => boolean,
 ) {
-  const attempt = conversionAttempt()
-  const { remember, denied, restricted } = fileRestrictions(attempt)
+  const { attempt, remember, denied, restricted, counted } = memory
   let asked = 0
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
-  let count: ReturnType<typeof conversionCount> | undefined
+  let count: ReturnType<typeof countOf> | undefined
   /** For the server's anonymous counts. Async, so that nothing it throws
    * reaches the film that is being counted. */
   async function say(said: Omit<TvConversion, 'mode' | 'waiting'>, of: Found) {
@@ -135,18 +157,78 @@ function converter(
   }
   const broke = (error: Error) =>
     trouble('conversion_count', { reason: errorCode(error.name) })
+  /** Counts one conversion of `download`, however often it is asked for. */
+  function countOf(download: string, given: () => number, of: () => Found) {
+    const counting = conversionCount(given, (said) => {
+      if (counted.has(download)) return
+      counted.add(download)
+      void say(said, of())
+        .catch(broke)
+        // The report broke too: nobody is left to tell.
+        .catch(() => {})
+    })
+    return { ...counting, download }
+  }
+  /** `file` with the film of its converted version. `given`: how long it has
+   * for its first film, when that is not `FIRST_MS`. */
+  async function filmOf(
+    file: Found,
+    about: ConvertedFile & { download: string },
+    language?: string,
+    given?: number,
+  ): Promise<Found | undefined> {
+    const { debridRef, resolution, original } = file.converts
+    const patience = () => (doubted ? given : undefined)
+    try {
+      const counting = countOf(
+        about.download,
+        () => patience() ?? FIRST_MS,
+        () => opens,
+      )
+      const play = (await film())(about, {
+        failures: attempt(debridRef),
+        languages: languages(wanted, original, language),
+        resolution,
+        trouble: (kind, why) => {
+          counting.trouble(kind, why)
+          trouble(kind, why)
+        },
+        patience,
+        works: () => {
+          doubted = false
+          counting.works()
+        },
+      })
+      count = counting
+      const opens: Found = { ...file, film: play && counting.of(play) }
+      return play && opens
+    } catch (error) {
+      // The part did not load: the file does not open, as any other.
+      trouble('converted_part', { reason: errorCode((error as Error).name) })
+      return undefined
+    }
+  }
   return {
     replaced: () => count?.replaced(),
+    cutShort() {
+      if (count?.cutShort()) counted.add(count.download)
+    },
     denied,
     restricted,
+    /** For a pick by hand. */
+    again({ converts: { download, debridRef } }: Found) {
+      if (download) attempt(debridRef).again(download)
+    },
     asked: () => asked,
     isOut: () => asked >= MOST,
     async of(
       file: Found,
       language?: string,
       cancel?: AbortController,
+      /** Over a film, where each way has the same time (#4669). */
+      inFull = false,
     ): Promise<Found | undefined> {
-      const { download, debridRef, resolution, original } = file.converts
+      const { download, debridRef } = file.converts
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
       remember(file.detail.fileId, failures, download)
@@ -159,43 +241,14 @@ function converter(
       )
       if (cancel?.signal.aborted) return
       if (!available(answer, failures, download, trouble)) return
-      const given = doubted ? DOUBTED_MS : undefined
-      const patience = () => (doubted ? given : undefined)
+      const given = doubted && !inFull ? DOUBTED_MS : undefined
       doubted = true
-      try {
-        const counting = conversionCount(
-          () => patience() ?? FIRST_MS,
-          (said) =>
-            void say(said, opens)
-              .catch(broke)
-              // The report broke too: nobody is left to tell.
-              .catch(() => {}),
-        )
-        const play = (await film())(
-          { ...(answer.body as ConvertedFile), download },
-          {
-            failures,
-            languages: languages(wanted, original, language),
-            resolution,
-            trouble: (kind, why) => {
-              counting.trouble(kind, why)
-              trouble(kind, why)
-            },
-            patience,
-            works: () => {
-              doubted = false
-              counting.works()
-            },
-          },
-        )
-        count = counting
-        const opens: Found = { ...file, film: play && counting.of(play) }
-        return play && opens
-      } catch (error) {
-        // The part did not load: the file does not open, as any other.
-        trouble('converted_part', { reason: errorCode((error as Error).name) })
-        return undefined
-      }
+      return filmOf(
+        file,
+        { ...(answer.body as ConvertedFile), download },
+        language,
+        given,
+      )
     },
   }
 }
@@ -216,15 +269,15 @@ export function titleSources(
     (await import('./converted-film')).convertedFilm,
   judge: Judge = () => 'plays',
 ): Sources {
-  const { restricted, ...request } = asked
+  const { restricted, held, memory = conversionMemory(), ...request } = asked
   const { fallback: _, ...body } = request
-  const files = fileSources(ask, body, restricted)
+  const files = fileSources(ask, body, restricted, held)
   const refused = (file: Found) =>
     conversions.restricted(file) ||
     (file.detail.fileId && restricted?.has(file.detail.fileId))
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
-  const conversions = converter(ask, request, film, trouble, waits)
+  const conversions = converter(ask, request, film, trouble, memory, waits)
   /** The best first, as they came. */
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
@@ -233,6 +286,9 @@ export function titleSources(
   const ahead: (Found | NoSource)[] = []
   let never = false
   let end: NoSource | undefined
+  /** The other way to play the last file of a quality she picked: it comes
+   * before the next file (#4669). */
+  let otherWay: typeof listed | undefined
 
   function verdict(file: Found, language?: string) {
     // Only the converted version lets this page choose what is heard.
@@ -253,9 +309,10 @@ export function titleSources(
     detail: SourceDetail,
     language: string | undefined,
     cancel: AbortController,
+    pressed?: boolean,
   ) {
     if (conversions.denied(detail.fileId)) return 'file_restricted'
-    const file = await files.pick(detail, language, cancel)
+    const file = await files.pick(detail, language, cancel, pressed)
     if (typeof file !== 'object') return file
     if (refused(file)) return 'file_restricted'
     if (file.detail.unplayable) return unsupported()
@@ -270,13 +327,29 @@ export function titleSources(
     const said = verdict(file, language)
     if (said === 'plays') return file
     if (file.converts.download && !file.converts.never) {
-      const converted = await conversions.of(file, language, cancel)
+      conversions.again(file)
+      const converted = await conversions.of(file, language, cancel, true)
       if (cancel.signal.aborted) return
       if (converted) return converted
     }
     if (refused(file)) return 'file_restricted'
     if (said === 'ask') return file
     return unsupported()
+  }
+
+  /** The way that `file` did not come in, once it did not open in this one:
+   * converted, or as it is (#4669). */
+  async function besidesThis(
+    { film, ...file }: Found,
+    language: string | undefined,
+    cancel: AbortController,
+  ) {
+    if (refused(file)) return 'file_restricted'
+    if (film) return verdict(file, language) === 'ask' ? file : undefined
+    if (file.converts.never) return
+    conversions.again(file)
+    const converted = await conversions.of(file, language, cancel, true)
+    return converted ?? (refused(file) ? 'file_restricted' : undefined)
   }
 
   function unsupported() {
@@ -287,7 +360,8 @@ export function titleSources(
   /** Keep borrowed resolutions in order, even after a slow probe. Only
    * the winner leaves this queue before a full foreground attempt. */
   async function beside(first: Found, cancel: AbortController) {
-    if (end || ahead.some((file) => 'error' in file)) return
+    // The next one may be of another quality than the one she picked.
+    if (held || end || ahead.some((file) => 'error' in file)) return
     const file = await files.next(cancel, true)
     if (cancel.signal.aborted) return
     ahead.push(file)
@@ -381,8 +455,9 @@ export function titleSources(
   }
 
   function restart() {
-    // The debrid was preparing what was left: the list is asked again.
-    if (end && end.error === 'preparing') {
+    // The debrid was preparing what was left, or a look at it got no answer: the
+    // list is asked again.
+    if (end && (end.error === 'preparing' || isPassing(end.error))) {
       end = undefined
       converting = false
     }
@@ -396,7 +471,10 @@ export function titleSources(
   }
 
   /** The next file of the list, when it is one to open now. */
-  async function listed(cancel?: AbortController) {
+  async function listed(cancel?: AbortController): Promise<Found | undefined> {
+    const way = otherWay
+    otherWay = undefined
+    if (way) return way(cancel)
     const file = ahead.shift() ?? (await files.next(cancel))
     if ('error' in file) {
       end = file
@@ -406,6 +484,7 @@ export function titleSources(
     if (!eligible(file) || refused(file)) return
     never ||= file.converts.never
     const said = verdict(file)
+    if (held) return inTurn(file, said, held, cancel)
     if (said === 'plays') return asItIs(file)
     return convert(file, said, cancel)
   }
@@ -421,6 +500,37 @@ export function titleSources(
       ? undefined
       : conversions.of(file, undefined, cancel)
   }
+  /** A file of a quality she picked, with each way it may play: as it is, and
+   * converted. */
+  function inTurn(
+    file: Found,
+    said: ReturnType<Judge>,
+    quality: HeldQuality,
+    cancel?: AbortController,
+  ) {
+    const { download, packed } = file.converts
+    const opens = said === 'plays' && (opensMkv || !packed)
+    if (!download) return opens || said === 'ask' ? file : undefined
+    if (opens) {
+      otherWay = async (stop) =>
+        refused(file) ? undefined : convertHeld(file, quality, stop)
+      return file
+    }
+    if (said === 'ask')
+      otherWay = async () => (refused(file) ? undefined : file)
+    return convertHeld(file, quality, cancel)
+  }
+
+  async function convertHeld(
+    file: Found,
+    { search }: HeldQuality,
+    cancel?: AbortController,
+  ) {
+    const converted = await conversions.of(file, undefined, cancel)
+    if (!converted && !cancel?.signal.aborted)
+      search.had(file.detail.fileId ?? '', !conversions.restricted(file))
+    return converted
+  }
   /** A file that plays as it is, unless this browser does not open its kind:
    * the server puts those after all the rest. */
   function asItIs(file: Found) {
@@ -430,5 +540,16 @@ export function titleSources(
     converting ||= isOut
     return isOut ? undefined : file
   }
-  return { trouble, atTheEnd: files.atTheEnd, next, pick, beside, take }
+  return {
+    trouble,
+    atTheEnd: files.atTheEnd,
+    next,
+    pick,
+    besidesThis,
+    beside,
+    take,
+    cutShort: () => conversions.cutShort(),
+    look: files.look,
+    again: files.again,
+  }
 }
