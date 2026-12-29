@@ -103,6 +103,8 @@ export type Sources = {
     cancel: AbortController,
   ) => Promise<Found | null | undefined>
   take?: (file: Found) => void
+  /** Keep the remaining routes of the file she picked ahead of the queue. */
+  resumePick?: (file: Found) => void
   /** The time of her pick ended, whatever its file still had (#4669). */
   cutShort?: () => void
   next: (

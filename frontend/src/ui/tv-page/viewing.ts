@@ -1225,6 +1225,7 @@ export class Viewing {
   private _recover(reason: string) {
     this._failedFile(this._found!, reason)
     if (this._held && this._relists) this._files = this._listing()
+    if (this._found === this._chosen) this._files!.resumePick?.(this._found!)
     this._relists = false
     const { position } = this.now()
     this._proof.spoil()
@@ -1559,19 +1560,21 @@ export class Viewing {
       quality,
     }: { language?: string; wanted?: string; quality?: number },
   ) {
-    const open = (way: Found) => this._openChoice(way, wanted, quality)
-    const opened = await open(file)
-    if (
-      opened ||
-      (!quality && !file.adapted) ||
-      this._failure === 'source_changed' ||
-      !current()
-    )
-      return opened
     const { besidesThis } = this._files!
-    const other = await besidesThis?.(file, language, this._pending!)
-    if (typeof other !== 'object') return other
-    return current() ? open(other) : undefined
+    let way = file
+    for (let turn = 0; turn < 3; turn++) {
+      const opened = await this._openChoice(way, wanted, quality)
+      if (opened || this._failure === 'source_changed' || !current())
+        return opened
+      // A picked file may have both PC and remote delivery. Only the PC
+      // can add a third attempt after a direct opening.
+      const direct = way.castMedia && !way.film
+      if (!way.adapted && (turn > 0 || (!quality && !direct))) return
+      const other = await besidesThis?.(way, language, this._pending!)
+      if (!current()) return
+      if (typeof other !== 'object') return other
+      way = other
+    }
   }
 
   private async _openChoice(file: Found, wanted?: string, quality?: number) {
