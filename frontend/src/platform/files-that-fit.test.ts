@@ -1,0 +1,134 @@
+// The files that the device's network carries go first (#5448), by the public
+// playback API: a file's size over the title's length, with room to spare.
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  ask,
+  casa,
+  idOf,
+  order,
+  services,
+  type Files,
+} from '../../test/direct-resume'
+import { closeFileTracks } from '../../server/file-tracks'
+import { forgetKeyFailures } from '../../server/key-rests'
+
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  vi.spyOn(console, 'log').mockReturnValue(undefined)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  closeFileTracks()
+  forgetKeyFailures()
+})
+
+const named = (height: number, language = 'German') => ({
+  name: `Film.2015.${height}p.H264.AAC.${language}.mp4`,
+})
+/** Over the film's 98 minutes, with 25% to spare: `a` asks for 201 Mb/s, `b`
+ * for 110, `c` for 27, `d` for 15 and `e` for 7. */
+const FILES: Files = {
+  a: { ...named(2160), size: 110, seeds: 90 },
+  b: { ...named(2160), size: 60, seeds: 80 },
+  c: { ...named(2160), size: 15, seeds: 70 },
+  d: { ...named(1080), size: 8, seeds: 60 },
+  e: { ...named(1080, 'English'), size: 4, seeds: 50 },
+}
+const USUAL = 'abcde'
+const at = (megabits: number) => ({ networkSpeed: megabits * 125_000 })
+/** The app: it opens every file by itself. */
+const APP = { browser: undefined, context: { device: 'tv', network: 'wifi' } }
+
+test('what the network carries goes first, and of the rest the lighter', async () => {
+  const post = await casa(useFixture())
+  services(FILES)
+  for (const client of [{}, APP]) {
+    expect(await order(post, undefined, { ...client, ...at(300) })).toBe(USUAL)
+    expect(await order(post, undefined, { ...client, ...at(40) })).toBe('cdbae')
+    // Not even the 1080p in her language: it still goes before another one.
+    expect(await order(post, undefined, { ...client, ...at(10) })).toBe('dcbae')
+  }
+})
+
+test('with no speed, size or length the order is the usual one', async () => {
+  const post = await casa(useFixture())
+  services(FILES)
+  for (const networkSpeed of [undefined, 0, -1, '40', null])
+    expect(await order(post, undefined, { networkSpeed })).toBe(USUAL)
+  const sizes = Object.entries(FILES).map(([letter, file]) => [
+    letter,
+    { ...file, size: undefined },
+  ])
+  services(Object.fromEntries(sizes) as Files)
+  expect(await order(post, undefined, at(1))).toBe(USUAL)
+})
+
+test('a title whose length the catalog lacks keeps the usual order, whatever the client says', async () => {
+  const fixture = useFixture()
+  const db = new DatabaseSync(fixture.database)
+  db.exec("UPDATE filmes SET duracao_min = NULL WHERE id = 'tt9000102'")
+  db.close()
+  const post = await casa(fixture)
+  services(FILES)
+  const said = { ...at(10), titleLength: 5_880_000 }
+  expect(await order(post, undefined, said)).toBe(USUAL)
+})
+
+test('an episode goes by its own length', async () => {
+  const post = await casa(useFixture())
+  services(FILES)
+  const episode = (number: number) => ({
+    ...at(40),
+    film: 'tt9050701',
+    season: 1,
+    episode: number,
+  })
+  // In its 44 minutes the 15 GB ask for 61 Mb/s, and the 8 GB for 33.
+  expect(await order(post, undefined, episode(1))).toBe('dcbae')
+})
+
+test('a quality or a file she picked goes on as with no speed', async () => {
+  const post = await casa(useFixture())
+  const opened = services(FILES)
+  const picks = [
+    { pickedQuality: true },
+    { exactQuality: 2160 },
+    { exactQuality: 2160, anyAudio: true, marksAudio: true },
+  ]
+  for (const pick of picks)
+    expect(await order(post, undefined, { ...pick, ...at(10) })).toBe(
+      await order(post, undefined, pick),
+    )
+  const last = { refresh: false, preferredFile: idOf('a'), ...at(40) }
+  const opens = async (more: object) => {
+    opened.length = 0
+    expect((await ask(post, undefined, { ...last, ...more })).status).toBe(200)
+    return opened.join('')
+  }
+  expect(await opens({ pickedFile: true })).toBe('a')
+  // Nobody picked this one.
+  expect(await opens({})).toBe('c')
+})
+
+test('each file says whether the network carries it', async () => {
+  const post = await casa(useFixture())
+  services({ ...FILES, d: { ...FILES.d, size: undefined } })
+  const fits = async (more: object) => {
+    const answer = await ask(post, undefined, more)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { fileId: string; fits?: boolean }[]
+    }
+    const said = new Map(sourceDetails.map((file) => [file.fileId, file.fits]))
+    return Array.from('acd', (letter) => said.get(idOf(letter)))
+  }
+  expect(await fits(at(40))).toEqual([false, true, undefined])
+  expect(await fits({ ...at(40), exactQuality: 2160 })).toEqual([
+    false,
+    true,
+    undefined,
+  ])
+  expect(await fits({})).toEqual([undefined, undefined, undefined])
+})

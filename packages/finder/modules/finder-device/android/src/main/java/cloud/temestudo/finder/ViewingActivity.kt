@@ -3542,6 +3542,7 @@ open class ViewingActivity : Activity() {
             fileStart.look(it.total)
         }
         followSlow(source, player, now, waiting)
+        measureNetwork(source, player, now)
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
@@ -4332,6 +4333,8 @@ open class ViewingActivity : Activity() {
         pictureStays = false
         refused.clear()
         tooLarge.clear()
+        networkSpeed = null
+        speedPlay = java.util.UUID.randomUUID().toString()
         cameFrom = null
         endMove()
         stopMoves = 0
@@ -5296,6 +5299,43 @@ open class ViewingActivity : Activity() {
     /** Names this play in what it asks the resolver, which keeps its files' numbers apart from another device's (#3359). */
     private val playId = java.util.UUID.randomUUID().toString()
 
+    /** What the network usually brings, the same in every search of a title, so that its files keep their order (#5448). */
+    private val sentSpeed: Long? get() = (networkSpeed ?: listOf(store.speeds.usual(networkKey())).also { networkSpeed = it }).single()
+    /** Once it was asked for. */
+    private var networkSpeed: List<Long?>? = null
+    private var speedWatch = NetworkSpeedWatch()
+    /** The network and the player that [speedWatch] looks at. */
+    private var watchedNetwork: Pair<String?, Any?> = null to null
+    /** Tells the measures of this title from the others, and says nothing of it. */
+    private var speedPlay = ""
+
+    /** What the network brings while the film from the debrid is all that reads, and reads all it can (#5448). */
+    private fun measureNetwork(source: Source, player: Player, now: Long) {
+        val arrivals = media?.arrivals ?: return
+        val alone = controls.prepared != null && !replacing && !source.local && source.route == "debrid" && source.torrent == null &&
+            picking == null && betterFirst == null && toTv?.going != true
+        // What the disk holds already comes faster than the network, or not from it.
+        val reads = if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+        val counts = alone && reads && player.playWhenReady && !stallWatch.spares(now, 0, others = false)
+        if (!counts) return speedWatch.again()
+        val network = networkNow(now)
+        if (watchedNetwork != network to arrivals) speedWatch = NetworkSpeedWatch()
+        watchedNetwork = network to arrivals
+        val speed = speedWatch.look(now, arrivals.total, true) ?: return
+        if (network != null) store.speeds.saw(network, speedPlay, speed)
+    }
+
+    private var networkSeen: String? = null
+    private var networkSeenAt = -NETWORK_LOOK_MS
+    /** The device is asked for it once in [NETWORK_LOOK_MS]. */
+    private fun networkNow(now: Long): String? {
+        if (now - networkSeenAt >= NETWORK_LOOK_MS) {
+            networkSeenAt = now
+            networkSeen = networkKey()
+        }
+        return networkSeen
+    }
+
     /** What every resolver request of this play says: the title, who watches, what failed and the languages. */
     private fun resolverBody(id: String, from: Int, choice: Int?, manual: Boolean, excluded: Set<String>): JSONObject {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
@@ -5339,7 +5379,7 @@ open class ViewingActivity : Activity() {
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true).put("check", true)
         body.put("capabilities", capabilities)
-        body.put("context", playbackContext())
+        body.put("context", playbackContext()).put("networkSpeed", sentSpeed)
         observations.json()?.let { body.put("observed", it) }
         return body
     }
@@ -5646,7 +5686,7 @@ open class ViewingActivity : Activity() {
     /** The next Episode's sources, looked for while this one ends (#2803). */
     private val warmup by lazy {
         torrentEngine?.let { engine ->
-            SourceWarmup(engine, store, torrentWorker, { playbackContext() }, { onWifi() }) { body ->
+            SourceWarmup(engine, store, torrentWorker, { playbackContext() }, { onWifi() }, network = { networkKey() }) { body ->
                 token?.let { requests.resolve(it, body) }
             }
         }
@@ -6781,6 +6821,10 @@ open class ViewingActivity : Activity() {
             fellBack -> "replacement"
             else -> "automatic"
         }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
+        // Nothing was asked for a kept file or a copy.
+        if (!source.local && replay == null) networkSpeed?.single()?.let { speed ->
+            trace.note("network", networkFit(source.data.optJSONArray("sourceDetails"), source.next), "speed" to speed, "route" to source.route)
+        }
         val shown = besideReady
         besideReady = null
         val view = shown?.view ?: titleView(this, playback)

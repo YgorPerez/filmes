@@ -139,11 +139,13 @@ export type LastFile = {
  * on the website, ahead of one she did not pick that is not known to (#3317),
  * and with the converter down the ones that open without it, in the wanted
  * language, ahead of one that needs it (#4917). One the device has no decoder
- * for stays after the ones it shows (#5014). */
+ * for stays after the ones it shows (#5014), and one that the device's network
+ * does not carry after the ones it does, in the wanted language (#5448). */
 export function preferLastFile<
   T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard'> & {
     selfSufficient?: true
     needsConverter?: true
+    tooHeavy?: true
     unshown?: true
   },
 >(
@@ -166,6 +168,7 @@ export function preferLastFile<
     if (item.selfSufficient) return true
     if (!speaks(item, wanted)) return false
     if (last.needsConverter && !item.needsConverter) return true
+    if (last.tooHeavy && !item.tooHeavy) return true
     return audioOf(last).length > 0 && !speaks(last, wanted)
   })
 }

@@ -250,6 +250,33 @@ test("a Casa without debrid plays a link ahead of the device's own peers", async
   expect(played.sourceDetails).toHaveLength(2)
 })
 
+test('a link that the network does not carry goes after one that it does, and after such a file (#5448)', async () => {
+  const sized = (path: string, gigabytes: number) =>
+    link(path, { title: `Filme Dublado 💾 ${gigabytes} GB` })
+  const { device } = await casa(
+    useFixture(),
+    [sized('heavy.mp4', 110), sized('light.mp4', 4)],
+    { files: [['a', { cached: true, name: 'Filme Dublado 720p 💾 2 GB' }]] },
+  )
+  const opens = async (body: object) => {
+    const failedFiles: string[] = []
+    const urls: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const { url, fileId } = await device({ ...body, failedFiles })
+      urls.push(url!)
+      failedFiles.push(fileId)
+    }
+    return urls
+  }
+  const file = 'https://cdn.example/a/film/0'
+  expect(await opens({})).toEqual([at('heavy.mp4'), at('light.mp4'), file])
+  expect(await opens({ networkSpeed: 5_000_000 })).toEqual([
+    at('light.mp4'),
+    file,
+    at('heavy.mp4'),
+  ])
+})
+
 test('a link in another language stays behind her language, and a lower one ahead of the peers', async () => {
   const { device } = await casa(useFixture(), [
     torrent('a', '2160p'),
