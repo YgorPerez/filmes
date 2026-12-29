@@ -206,3 +206,36 @@ test('The former year alone cannot select an unrelated file for the original sea
   )
   expect(streams).toEqual([])
 })
+
+test('The original season rejects the alternate title or number even with the former year', async () => {
+  const { addon } = provider(
+    'Black Clover S02E13 2018 Final Declaration.mkv',
+    'Black Clover S02E13 2018 183.mkv',
+    'Other Series S02E13 2018.mkv',
+    'Black Clover S02E13.mkv',
+  )
+  const { streams } = await discoverUntil(
+    { ...chosen, season: 2 },
+    new AbortController().signal,
+    [addon],
+  )
+  expect(streams).toEqual([])
+})
+
+test('Every ID, date and episode code must agree even after a valid match', async () => {
+  const media = {
+    ...chosen,
+    catalogEpisode: { episode: 'tt9876543', airDate: '2026-12-29' },
+  }
+  const valid = 'Black Clover 183 tt7441658 tt9876543 2026-12-29 S02E13 720 265'
+  const { addon } = provider(
+    valid + ' tt9999999.mkv',
+    valid + ' 2026-12-28.mkv',
+    valid + ' S02E14.mkv',
+    valid + '.mkv',
+  )
+  const { streams } = await discoverUntil(media, new AbortController().signal, [
+    addon,
+  ])
+  expect(streams.map((s) => s.filename)).toEqual([valid + '.mkv'])
+})

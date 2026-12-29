@@ -29,24 +29,29 @@ function words(name: string) {
     .trim()
 }
 
-function conflicts(
+function conflictsWithCatalog(
   mapping: Mapping,
   name: string,
   catalog?: Media['catalogEpisode'],
 ) {
-  if (/\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name)) return true
-  if (name.split(' ').includes(mapping.formerYear)) return true
   for (const [id] of name.matchAll(/\btt\d{7,10}\b/g))
     if (id !== mapping.film && id !== catalog?.episode) return true
   if (catalog?.airDate)
     for (const [date] of name.matchAll(/\b20\d\d \d\d \d\d\b/g))
       if (date.replaceAll(' ', '-') !== catalog.airDate) return true
-  for (const [, season, episode] of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
-    if (
-      Number(season) !== mapping.provider.season ||
-      Number(episode) !== mapping.provider.episode
-    )
-      return true
+  return false
+}
+
+function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
+  return (
+    Number(code?.[1]) === mapping.provider.season &&
+    Number(code?.[2]) === mapping.provider.episode
+  )
+}
+
+function conflictsWithNumbering(mapping: Mapping, name: string) {
+  for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
+    if (!providerCode(mapping, code)) return true
   for (const [number] of name.matchAll(/\b\d{3}\b/g))
     if (
       !['480', '720', '264', '265'].includes(number) &&
@@ -54,6 +59,19 @@ function conflicts(
     )
       return true
   return false
+}
+
+function conflicts(
+  mapping: Mapping,
+  name: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  return (
+    /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
+    name.split(' ').includes(mapping.formerYear) ||
+    conflictsWithCatalog(mapping, name, catalog) ||
+    conflictsWithNumbering(mapping, name)
+  )
 }
 
 export function matchesEpisode(
@@ -64,9 +82,30 @@ export function matchesEpisode(
   const name = words(file)
   return (
     !conflicts(mapping, name, catalog) &&
-    (' ' + name + ' ').includes(' ' + mapping.show + ' ') &&
-    (name.includes(mapping.title) ||
-      name.split(' ').includes(String(mapping.absolute)))
+    namesShow(mapping, name) &&
+    identifiesAlternate(mapping, name)
+  )
+}
+
+function identifiesAlternate(mapping: Mapping, name: string) {
+  return (
+    name.includes(mapping.title) ||
+    name.split(' ').includes(String(mapping.absolute))
+  )
+}
+
+function namesShow(mapping: Mapping, name: string) {
+  return (' ' + name + ' ').includes(' ' + mapping.show + ' ')
+}
+
+function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
+  const name = words(stream.filename ?? stream.release ?? '')
+  const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
+  return (
+    providerCode(mapping, code) &&
+    namesShow(mapping, name) &&
+    name.split(' ').includes(mapping.formerYear) &&
+    !identifiesAlternate(mapping, name)
   )
 }
 
@@ -84,18 +123,7 @@ export function matchedFiles(
         m.provider.episode === media.episode,
     )
     if (!other) return streams
-    return streams.filter((s) => {
-      const name = words(s.filename ?? s.release ?? '')
-      const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
-      return (
-        Number(code?.[1]) === other.provider.season &&
-        Number(code?.[2]) === other.provider.episode &&
-        (' ' + name + ' ').includes(' ' + other.show + ' ') &&
-        name.split(' ').includes(other.formerYear) &&
-        !name.includes(other.title) &&
-        !name.split(' ').includes(String(other.absolute))
-      )
-    })
+    return streams.filter((stream) => matchesFormerEpisode(other, stream))
   }
   const files: Stream[] = []
   for (const stream of streams) {
