@@ -71,6 +71,16 @@ export async function openedAs<T>(
   return opened
 }
 
+/** Who watches in this shell, for the pages the TV keeps (#4877): the Casa,
+ * the profile and whoever watches with them. */
+export const whoWatches = (shell: ShelfScreen | undefined) =>
+  shell &&
+  JSON.stringify([
+    shell.household,
+    shell.chooser.person,
+    ...shell.viewers.map((viewer) => viewer.person),
+  ])
+
 const isRefused = (error: unknown) =>
   error instanceof Object && 'code' in error && error.code === 'refused'
 

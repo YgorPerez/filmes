@@ -110,12 +110,15 @@ export function TvShell<S extends object>({
   menu,
   offline,
   hint,
-  leftByBack,
+  whose,
+  backs,
 }: Shown<S> & {
   draw: Draw<S>
-  /** The screen she last pressed Back on: what comes after it is the page she
-   * had left for it. */
-  leftByBack?: S
+  /** Who watches: another one finds no page of the last (#3671). */
+  whose?: string
+  /** How many times she pressed Back: what comes after one is the page she had
+   * left. */
+  backs?: number
   /** Whoever was in has left, and the next one is not in yet: the page on its
    * way covers nothing of theirs (#3671). */
   nobody?: boolean
@@ -135,7 +138,8 @@ export function TvShell<S extends object>({
     {
       cut: still || AppState.currentState === 'background',
       nobody,
-      leftByBack,
+      whose,
+      backs,
     },
   )
   if (visits !== before) keep(visits)

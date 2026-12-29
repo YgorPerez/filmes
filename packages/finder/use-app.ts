@@ -1239,12 +1239,12 @@ export function useApp() {
     television: device.television,
   })
   const waitingPlace = useRef<Place>(undefined)
-  /** The screen she last pressed Back on, for the page the TV keeps (#4877). */
-  const [leftByBack, setLeftByBack] = useState<Screen>()
+  /** How many times she pressed Back, for the page the TV keeps (#4877). */
+  const [backs, countBack] = useState(0)
   function back() {
     const step = backStep(screen, !!shelfShell)
     if (device.television && !['exit', 'system'].includes(step.step))
-      setLeftByBack(screen)
+      countBack((n) => n + 1)
     if ('clearSelection' in step) setSelected(undefined)
     switch (step.step) {
       case 'exit':
@@ -1830,7 +1830,7 @@ export function useApp() {
     segments,
     shelfShell,
     shownPath,
-    leftByBack,
+    backs,
     stage,
     system,
     tab,
