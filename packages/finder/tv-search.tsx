@@ -103,14 +103,24 @@ function SuggestedSearches({
     ))
 }
 
-function keyboardField(field: TitleSearchField): TitleSearchField {
+function keyboardField(
+  field: TitleSearchField,
+  suggestion?: string,
+): TitleSearchField {
+  let chosen = suggestion
   const draft: TitleSearchField = {
     ...field,
+    value: suggestion ?? field.value,
     change(value) {
+      chosen = undefined
       draft.value = value
       field.change(value)
     },
     search(value = draft.value) {
+      // Choosing already started the filtered read. Until it commits, the
+      // old submit handler would replace it with a plain text search.
+      if (value === chosen) return
+      chosen = undefined
       draft.value = value
       field.search(value)
     },
@@ -244,7 +254,7 @@ function FinderKeyboard({
             films={films}
             suggestions={suggestions}
             choose={(text, filters) => {
-              lastField.current = keyboardField({ ...field, value: text })
+              lastField.current = keyboardField(field, text)
               landFocus(Platform.isTV, submit.current)
               choose(text, filters)
             }}

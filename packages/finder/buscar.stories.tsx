@@ -10,7 +10,7 @@ import { find, holdOk, type Play } from './story-press'
 import { framed, framedLargeText, tv } from './story-rooms'
 import { FILM, SHELF, SHOW } from './story-titles'
 import { FILMS } from './story-films'
-import { TitleSearch } from './title-search'
+import { type Search, TitleSearch } from './title-search'
 import { searchScope } from './tv-title-search'
 import { TvSearch } from './tv-search'
 
@@ -71,23 +71,29 @@ function Buscar({
   films?: typeof FOUND
   selected?: string
 }) {
-  const [query, setQuery] = useState(interactive ? '' : QUERY)
+  const [{ query, suggestion }, setSearch] = useState<Search>({
+    query: interactive ? '' : QUERY,
+  })
+  const choose = (text: string, filters?: Search['suggestion']) =>
+    setSearch({ query: text, suggestion: filters })
   return (
     // A page that scrolls on its own, as `framed` leaves the TV's Buscar.
     <ScreenFrame television tab="search" scrolls={false}>
       <TitleSearch
         value={query}
-        change={interactive ? setQuery : press}
-        submit={interactive ? setQuery : press}
+        change={interactive ? choose : press}
+        submit={(text) => {
+          if (interactive && text !== query.trim()) choose(text)
+        }}
       >
         {(field) => (
           <TvSearch
             field={field}
-            choose={interactive ? setQuery : press}
+            choose={interactive ? choose : press}
             suggestions={interactive ? (query ? names : themes) : undefined}
             films={films}
             selected={selected}
-            scope={searchScope(query)}
+            scope={suggestion?.com ? 'Por pessoa' : searchScope(query)}
             open={press}
             menu={(film, result) => (
               <CardMenu
@@ -167,14 +173,18 @@ export const TVSuggestions = {
       throw new Error('Theme overlaps keys')
     await userEvent.click(key('edge/F'))
     await userEvent.click(key('A'))
-    const name = await find(button, 'Buscar Fabi Luz')
+    const name = (await find(button, 'Buscar Fabi Luz')) as HTMLElement
     onScreen([name, await find(button, 'Buscar ' + FILM.title)])
     if (key('edge/submit').getBoundingClientRect().bottom !== bottom)
       throw new Error('Keys moved')
-    await userEvent.click(name)
+    // OK can reach Buscar before the chosen name commits.
+    name.click()
+    key('edge/submit').click()
+    await find('[dir="auto"]', 'Por pessoa')
     await find('[dir="auto"]', 'Fabi Luz')
     // A suggestion replaces the query without a press on a letter.
     await userEvent.click(key('delete'))
+    await find('[dir="auto"]', 'Todo o Catálogo')
     await find('[aria-label]', 'Buscar no Catálogo, Fabi Lu')
     await userEvent.click(key('edge/clear'))
     await find(button, 'Buscar escritores')

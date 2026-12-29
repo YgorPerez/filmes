@@ -170,6 +170,8 @@ Em duas rodadas alternadas de base e candidata, cada uma com dez sequências de 
 
 **Duas teclas antes da atualização do React.** Na base e na primeira candidata, dois OK em A deixavam só A, e dois Apagar a partir de AA também deixavam A. Os dois comandos partiam do mesmo texto. A versão corrigida guarda o texto entre comandos e o substitui quando chega uma nova consulta. No mesmo lote, os dois OK produziram A e AA, e os dois Apagar produziram A e o campo vazio. Buscar usou o texto final. A história da TV conferiu ainda Limpar entre letras e a troca pelo controle do celular. Repetimos as duas rodadas alternadas com a correção e a contagem continuou em 41 contra zero. A prova reproduz o lote no React, sem medir a frequência dele no controle físico.
 
+**Buscar logo após escolher uma sugestão.** Com a tela e as operações de Explorar e um cliente sintético, escolher um nome e confirmar no mesmo lote disparava duas leituras. A segunda, só pelo texto, substituía a busca por pessoa. Agora sai uma única leitura com o filtro. Apagar uma letra no mesmo lote ou depois da atualização volta a buscar pelo texto. Mesmo entregando as respostas em ordem inversa, prevaleceu o resultado da edição. As duas rodadas alternadas mantiveram a contagem de 41 contra zero.
+
 O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
 
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))
