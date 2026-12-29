@@ -284,6 +284,30 @@ function dropMedia(code: string, session: string) {
   for (const [id, file] of media)
     if (file.code === code && file.session === session) media.delete(id)
 }
+function mediaForGrant(code: string, now: number) {
+  let kept = 0
+  for (const [id, entry] of media) {
+    if (entry.until <= now) media.delete(id)
+    else if (entry.code === code) kept++
+  }
+  return kept
+}
+
+function makeRoom(code: string, now: number) {
+  const full = mediaForGrant(code, now) >= 8
+  if (!full && media.size < 1024) return true
+  return evictOldest(now, full ? code : undefined)
+}
+
+function evictOldest(now: number, code?: string) {
+  for (const [id, entry] of media) {
+    if (entry.playingUntil > now) continue
+    if (code !== undefined && entry.code !== code) continue
+    return media.delete(id)
+  }
+  return false
+}
+
 async function castFile(grant: Grant, answer: Response) {
   if (answer.status !== 200) return answer
   const file = (await answer.clone().json()) as Body
@@ -295,24 +319,7 @@ async function castFile(grant: Grant, answer: Response) {
     return answer
   const { code, session } = grant
   const now = Date.now()
-  let kept = 0
-  let oldest: string | undefined
-  let own: string | undefined
-  for (const [id, entry] of media) {
-    if (entry.until <= now) {
-      media.delete(id)
-      continue
-    }
-    if (entry.code === code) kept++
-    if (entry.playingUntil > now) continue
-    oldest ??= id
-    if (entry.code === code) own ??= id
-  }
-  if (kept >= 8 || media.size >= 1024) {
-    const evict = kept >= 8 ? own : oldest
-    if (!evict) return answer
-    media.delete(evict)
-  }
+  if (!makeRoom(code, now)) return answer
   const castMedia = secret()
   media.set(castMedia, {
     code,

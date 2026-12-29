@@ -236,6 +236,13 @@ const nameOf = ({ title, item }: Told) =>
 
 /** The refusals that say more than that the place did not come. */
 const PLACE_ERRORS = ['age_rating', 'locked', 'playback_terms', 'playback_off']
+// Only the PC can add a third attempt after a direct opening.
+function hasAnotherWay(way: Found, turn: number, quality?: number) {
+  if (way.adapted) return true
+  if (turn > 0) return false
+  return Boolean(quality || (way.castMedia && !way.film))
+}
+
 function placeRefusal(status: number, error = '') {
   if (PLACE_ERRORS.includes(error)) return error
   return status === 401 ? 'unauthorized' : 'place'
@@ -1566,10 +1573,7 @@ export class Viewing {
       const opened = await this._openChoice(way, wanted, quality)
       if (opened || this._failure === 'source_changed' || !current())
         return opened
-      // A picked file may have both PC and remote delivery. Only the PC
-      // can add a third attempt after a direct opening.
-      const direct = way.castMedia && !way.film
-      if (!way.adapted && (turn > 0 || (!quality && !direct))) return
+      if (!hasAnotherWay(way, turn, quality)) return
       const other = await besidesThis?.(way, language, this._pending!)
       if (!current()) return
       if (typeof other !== 'object') return other

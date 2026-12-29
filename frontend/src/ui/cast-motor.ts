@@ -128,6 +128,24 @@ function streamReader(stop: AbortController) {
   return { stop, resume, pipe }
 }
 
+async function motorInfo(response: Response) {
+  const info = (await response.json()) as MotorReply['info']
+  if (!info || !Number.isFinite(info.duration) || info.duration <= 0)
+    throw new MotorFailure('invalid')
+  if (!validAudio(info.audio)) throw new MotorFailure('invalid')
+  return info
+}
+
+function validAudio(audio: NonNullable<MotorReply['info']>['audio']) {
+  return (
+    Array.isArray(audio) &&
+    audio.length > 0 &&
+    audio.every(
+      (a) => typeof a?.track === 'string' && typeof a.language === 'string',
+    )
+  )
+}
+
 export function castMotor(session: CastSession, code: string) {
   const readers = new Map<string, Reader>()
   const send = (reply: MotorReply) => session.sendMessage(CAST_CHANNEL, reply)
@@ -155,19 +173,7 @@ export function castMotor(session: CastSession, code: string) {
       })
       checked(response)
       if (track === undefined) {
-        const info = (await response.json()) as MotorReply['info']
-        if (
-          !info ||
-          !Number.isFinite(info.duration) ||
-          info.duration <= 0 ||
-          !Array.isArray(info.audio) ||
-          !info.audio.length ||
-          !info.audio.every(
-            (a) =>
-              typeof a?.track === 'string' && typeof a.language === 'string',
-          )
-        )
-          throw new MotorFailure('invalid')
+        const info = await motorInfo(response)
         if (!signal.aborted) await send({ ...reply, info })
         return
       }

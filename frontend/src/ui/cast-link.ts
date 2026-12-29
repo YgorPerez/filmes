@@ -5,6 +5,7 @@ import { titleLine } from '@filmes/finder/title-card'
 // reports, and says that the TV is open while the Cast session is.
 import type {
   PhoneReply,
+  TitleAnswer,
   TvFrame,
   TvScreen,
   TvTitle,
@@ -166,30 +167,38 @@ class CastWire {
     }
   }
 
+  #settleGrant(opening: boolean) {
+    if (!this.#pending) return
+    const { code, motor } = this.#pending
+    this.#pending = undefined
+    if (!opening) {
+      void endGrant(code)
+      return
+    }
+    this.#motor?.close()
+    this.#code = code
+    this.#motor =
+      motor && this.#session ? castMotor(this.#session, code) : undefined
+  }
+
   /** What of a start a receiver from before `start` says too. */
   #follows(frame: TvFrame) {
-    if (
-      frame.type === 'title' &&
-      this.#pending &&
-      (frame.answer === 'opening' ||
-        frame.answer === 'busy' ||
-        frame.answer === 'declined')
-    ) {
-      const { code, motor } = this.#pending
-      this.#pending = undefined
-      if (frame.answer === 'opening') {
-        this.#motor?.close()
-        this.#code = code
-        this.#motor =
-          motor && this.#session ? castMotor(this.#session, code) : undefined
-      } else void endGrant(code)
-    }
     if (frame.type === 'state') this.#starts.shown()
     else if (frame.type === 'replaced') this.#starts.replaced()
-    else if (frame.type !== 'title') return
-    else if (frame.answer === 'opening') this.#starts.taken()
-    else if (frame.answer === 'busy') this.#starts.asked()
-    else if (frame.answer === 'declined') this.#starts.failed('refused')
+    else if (frame.type === 'title') this.#answered(frame.answer)
+  }
+
+  #answered(answer: TitleAnswer) {
+    if (answer === 'opening') {
+      this.#settleGrant(true)
+      this.#starts.taken()
+    } else if (answer === 'busy') {
+      this.#settleGrant(false)
+      this.#starts.asked()
+    } else if (answer === 'declined') {
+      this.#settleGrant(false)
+      this.#starts.failed('refused')
+    }
   }
 
   #leave() {

@@ -184,6 +184,18 @@ function converter(
     })
     return { ...counting, download }
   }
+  function acceptsVoice(
+    play: NonNullable<ReturnType<ToFilm>>,
+    original: string[],
+    language?: string,
+  ) {
+    if (!body.capabilities.cast) return true
+    const heard = [play.voices.language() ?? '']
+    if (language) return speaks(heard, language)
+    if (!acceptedAudio) return true
+    const required = languages(acceptedAudio, original)
+    return required.some((code) => speaks(heard, code))
+  }
   /** `file` with the film of its converted version. `given`: how long it has
    * for its first film, when that is not `FIRST_MS`. */
   async function filmOf(
@@ -218,17 +230,11 @@ function converter(
           counting.works()
         },
       })
-      if (play && body.capabilities.cast) {
-        const heard = [play.voices.language() ?? '']
-        const required = language
-          ? [language]
-          : acceptedAudio && languages(acceptedAudio, original)
-        if (required && !required.some((code) => speaks(heard, code))) {
-          trouble('source', { reason: 'voice_unavailable' })
-          diagnosis.message =
-            'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
-          return
-        }
+      if (play && !acceptsVoice(play, original, language)) {
+        trouble('source', { reason: 'voice_unavailable' })
+        diagnosis.message =
+          'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
+        return
       }
       count = counting
       const opens: Found = { ...file, film: play && counting.of(play) }
@@ -289,6 +295,34 @@ function converter(
       trouble('converted_part', { reason: errorCode((error as Error).name) })
     }
   }
+  async function remoteFilm(
+    file: Found,
+    failures: ConversionFailures,
+    download: string,
+    inFull: boolean,
+    language?: string,
+    cancel?: AbortController,
+  ) {
+    const { debridRef } = file.converts
+    remember(file.detail.fileId, failures, download)
+    tellServer(ask, failures, { ...body, download, debridRef })
+    asked += 1
+    const answer = await ask(
+      'conversao',
+      { ...body, download, debridRef },
+      cancel,
+    )
+    if (cancel?.signal.aborted) return
+    latest = {}
+    if (!isRead(answer)) {
+      failures.missing(download, answer?.status)
+      trouble('metadata', requestFailure(answer))
+      latest.message = metadataMessage(answer)
+      return
+    }
+    const about = { ...(answer.body as ConvertedFile), download }
+    return filmOf(file, about, latest, language, firstWait(inFull))
+  }
   return {
     adapt,
     replaced() {
@@ -321,30 +355,7 @@ function converter(
       if (cancel?.signal.aborted) return
       if (local) return local
       if (!download || file.converts.never || !failures.mayAsk(download)) return
-      remember(file.detail.fileId, failures, download)
-      tellServer(ask, failures, { ...body, download, debridRef })
-      asked += 1
-      const answer = await ask(
-        'conversao',
-        { ...body, download, debridRef },
-        cancel,
-      )
-      if (cancel?.signal.aborted) return
-      latest = {}
-      if (!isRead(answer)) {
-        failures.missing(download, answer?.status)
-        trouble('metadata', requestFailure(answer))
-        latest.message = metadataMessage(answer)
-        return
-      }
-      const given = firstWait(inFull)
-      return filmOf(
-        file,
-        { ...(answer.body as ConvertedFile), download },
-        latest,
-        language,
-        given,
-      )
+      return remoteFilm(file, failures, download, inFull, language, cancel)
     },
   }
 }
@@ -590,42 +601,49 @@ export function titleSources(
     for (;;) {
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
       const opens = converting ? await fallback(cancel) : await listed(cancel)
-      if (opens && 'adapted' in opens && opens.adapted && (!converting || held))
-        resumePick(opens)
-      if (opens) return opens
+      if (!opens) continue
+      if ('adapted' in opens && opens.adapted) resumeAdapted(opens)
+      return opens
     }
+  }
+
+  function resumeAdapted(file: Found) {
+    if (!converting || held) resumePick(file)
   }
 
   async function fallback(cancel?: AbortController) {
     if (otherWay) return listed(cancel)
-    if (motor && !held) {
-      for (const file of kept) {
-        if (refused(file)) continue
-        const local = await conversions.adapt(file, file.audio, cancel)
-        if (cancel?.signal.aborted) return
-        if (local) {
-          // The probe succeeded, but the stream can still fail. Leave
-          // the file in remote order while trying the remaining PC files.
-          kept[kept.indexOf(file)] = {
-            ...file,
-            audio: selectedVoice(local.film) ?? file.audio,
-          }
-          return local
+    if (!motor || held) return remoteFallback(cancel)
+    for (const file of kept) {
+      if (refused(file)) continue
+      const local = await conversions.adapt(file, file.audio, cancel)
+      if (cancel?.signal.aborted) return
+      if (local) {
+        // The probe succeeded, but the stream can still fail. Leave
+        // the file in remote order while trying the remaining PC files.
+        kept[kept.indexOf(file)] = {
+          ...file,
+          audio: selectedVoice(local.film) ?? file.audio,
         }
+        return local
       }
     }
+    return remoteFallback(cancel)
+  }
+
+  async function remoteFallback(cancel?: AbortController) {
     if (conversions.isOut()) end ??= await files.end(cancel)
-    else if (kept.length) {
-      const file = kept.shift()!
-      if (!refused(file))
-        return conversions.of(
-          file,
-          file.castMedia ? file.audio : undefined,
-          cancel,
-        )
-      return
-    }
+    else if (kept.length) return convertKept(kept.shift()!, cancel)
     return end ? last(end) : listed(cancel)
+  }
+
+  function convertKept(file: Found, cancel?: AbortController) {
+    if (!refused(file))
+      return conversions.of(
+        file,
+        file.castMedia ? file.audio : undefined,
+        cancel,
+      )
   }
 
   function last(why: NoSource) {
@@ -674,13 +692,18 @@ export function titleSources(
     never ||= file.converts.never
     const said = verdict(file)
     if (held) return inTurn(file, said, held, cancel)
+    return openListed(file, said, cancel)
+  }
+
+  function openListed(
+    file: Found,
+    said: ReturnType<Judge>,
+    cancel?: AbortController,
+  ) {
     if (said === 'plays') return asItIs(file)
-    if (deferCast(file)) {
-      if (canAdapt(file)) kept.push(file)
-      if (said === 'ask') unsaid.push(file)
-      return
-    }
-    return convert(file, said, cancel)
+    if (!deferCast(file)) return convert(file, said, cancel)
+    if (canAdapt(file)) kept.push(file)
+    if (said === 'ask') unsaid.push(file)
   }
 
   // The resolver ranks direct files first, but the resolved container may
