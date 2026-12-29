@@ -161,11 +161,13 @@ export function playbackTrace() {
   // Choosing a source after stopping recovery starts a new measurement.
   // Keep only why she reached the chooser, never the old request's evidence.
   function afterStop() {
-    const stopped = recent().findLast(
-      (item) =>
-        item.generation === generation - 1 &&
-        item.entry.operation === 'replacement',
-    )
+    const stopped = recent()
+      .filter(
+        (item) =>
+          item.generation === generation - 1 &&
+          item.entry.operation === 'replacement',
+      )
+      .at(-1)
     if (stopped?.entry.reason === 'cancelled')
       notes.push({
         at: stopped.at,
