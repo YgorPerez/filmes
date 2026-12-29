@@ -61,6 +61,10 @@ function CutShort({ cut }: { cut: () => void }) {
 /** Android's own: nothing inside takes the remote (`TVFocusGuideView`'s
  * `focusable={false}`, which React Native's types do not have on a View). */
 const NO_FOCUS = { tvFocusable: false }
+/** Said in so many words: with the prop only taken away, react-native-tvos
+ * reads `false`, and a page kept for Back would never take the remote again
+ * (#4877). */
+const TAKES_FOCUS = { tvFocusable: true, focusable: false }
 
 export function Dissolve({
   leaving,
@@ -129,11 +133,13 @@ export function Dissolve({
       renderToHardwareTextureAndroid={leaving}
       aria-hidden={leaving || undefined}
       // OK pressed as the page changed is not for the one she left.
-      {...(leaving && {
-        ...NO_FOCUS,
-        onClickCapture: (event: { stopPropagation: () => void }) =>
-          event.stopPropagation(),
-      })}
+      {...(leaving
+        ? {
+            ...NO_FOCUS,
+            onClickCapture: (event: { stopPropagation: () => void }) =>
+              event.stopPropagation(),
+          }
+        : TAKES_FOCUS)}
     >
       {leaving && <CutShort cut={gone} />}
       <LeavingContext value={left}>
