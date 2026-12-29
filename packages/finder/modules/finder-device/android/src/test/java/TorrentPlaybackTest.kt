@@ -148,6 +148,16 @@ class TorrentPlaybackTest {
         assertEquals(starts + 1, fake.starts)
     }
 
+    @Test fun theLogSaysWhatTheTorrentInPlayNeedsAndGets() {
+        fake.stats = """{"peers":12,"unchoked":4,"downloadSpeed":812345.6,"downloaded":900,"files":[{"length":1},{"length":2},{"length":36000000000}]}"""
+        phone.answer(torrent('a', 1).put("fileId", "a".repeat(64)))
+        playing('a')
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(12))
+        val said = org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("torrent of") }
+        assertTrue("$said", said.isNotEmpty() && said.all { it.startsWith("torrent of 36000 MB, ") && "4 of 12 peers send" in it })
+        controller.pause().stop().destroy()
+    }
+
     @Test fun aTorrentWithoutPeersOrMetadataMovesToTheNextSource() {
         fake.create = 504
         phone.answer(torrent('c', 1))

@@ -4155,12 +4155,32 @@ open class ViewingActivity : Activity() {
     @Volatile private var arrivedAt = 0L
     private var arrivalAskedAt = 0L
 
+    private val torrentPace = TorrentPace()
+
+    /** Writes to the device's log what [source] needs and gets, with what the engine is asked anyway (#5531). */
+    private fun tellPace(source: Source): (TorrentObservation) -> Unit {
+        val player = titleView?.player ?: return {}
+        val arrivals = media?.arrivals ?: return {}
+        val film = player.duration
+        val held = heldBy(player)
+        val stands = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        return { seen ->
+            torrentPace.look(source.url, android.os.SystemClock.elapsedRealtime(), seen, arrivals.total, film, held, stands)
+                ?.let { android.util.Log.i("FinderOpening", it) }
+        }
+    }
+
     private fun seeArriving(source: Source, now: Long) {
         val engine = torrentEngine ?: return
         val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
         if (now - arrivalAskedAt < ARRIVAL_EVERY_MS) return
         arrivalAskedAt = now
-        torrentWorker.execute { if ((engine.observe(hash)?.throughput ?: 0) >= ARRIVING) arrivedAt = now }
+        val tell = tellPace(source)
+        torrentWorker.execute {
+            val seen = engine.observe(hash) ?: return@execute
+            tell(seen)
+            if (seen.throughput >= ARRIVING) arrivedAt = now
+        }
     }
 
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
@@ -6168,8 +6188,10 @@ open class ViewingActivity : Activity() {
         val engine = torrentEngine ?: return
         val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
         val file = source.data.optString("fileId").takeIf { it.isNotBlank() } ?: return
+        val tell = tellPace(source)
         torrentWorker.execute {
             val seen = engine.observe(hash) ?: return@execute
+            tell(seen)
             observations.record(file, seen)
             VideoCache.checked(source.url, seen.bad)
         }
