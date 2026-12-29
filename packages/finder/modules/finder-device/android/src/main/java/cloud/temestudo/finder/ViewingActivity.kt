@@ -5544,8 +5544,8 @@ open class ViewingActivity : Activity() {
      */
     private fun raceFiles(
         id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step, first: String? = null,
-        Measure.say("ORDINARY race")
     ) {
+        Measure.say("ORDINARY race")
         passedAbove = readFor?.let { readAbove(data, it) }
         fun left(): List<JSONObject> {
             val early = raceable(data, failed, first)
