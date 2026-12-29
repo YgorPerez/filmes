@@ -1,5 +1,5 @@
 import { faceLabel, menuTitle } from '@filmes/finder/profile-menu'
-import { QueryClientContext } from '@tanstack/react-query'
+import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import { useContext, useState } from 'react'
 import { HERO_FOCUS } from './button-class'
 import { cx } from './cx'
@@ -21,13 +21,17 @@ const panel = onDemand(
 export function ProfileMenu(props: ProfileMenuProps) {
   const { viewers, load, readAs } = props
   const client = useContext(QueryClientContext)
-  const [started, setStarted] = useState(false)
+  const [started, setStarted] = useState<{
+    client: QueryClient
+    readAs: string | undefined
+  }>()
   const start = () => {
-    if (!client || !load) return
+    // A failed module can leave the previous read in cache without mounting.
+    if (!client || !load) return setStarted(undefined)
     const queryKey = facesKey(readAs)
     // With faces already on the page (You), the panel can draw at once.
-    if (client.getQueryData(queryKey)) return
-    setStarted(true)
+    if (client.getQueryData(queryKey)) return setStarted(undefined)
+    setStarted({ client, readAs })
     void client.prefetchQuery({ queryKey, queryFn: load })
   }
   return (
@@ -61,7 +65,11 @@ export function ProfileMenu(props: ProfileMenuProps) {
             ...props,
             close,
             focus: true,
-            ...(started && { onRead: () => setStarted(false) }),
+            ...(started && {
+              alreadyRead:
+                started.client === client && started.readAs === readAs,
+              onRead: () => setStarted(undefined),
+            }),
           },
           null,
         )

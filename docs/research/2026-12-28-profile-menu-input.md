@@ -95,7 +95,7 @@ Comparamos B1 e B2 com A1 e A2. Para C1 e C2 usamos A2 e A3, com B2 entre A2 e C
 
 ## Ler os rostos enquanto o menu carrega (29/12, após #5430)
 
-A primeira abertura tem duas esperas. A página baixa o código do painel quando o ponteiro ou o foco chega ao botão. Se ainda não há rostos no cache, só depois de montar o painel ela começa a buscá-los. A comparação do #5430 fornecia os rostos em memória. Aqui um GET local sem cache devolve 74 bytes de dados inventados.
+A primeira abertura tem duas esperas. A página baixa o código do painel quando o ponteiro ou o foco chega ao botão. Se ainda não há rostos no cache, só depois de montar o painel ela começa a buscá-los. O relato do #5430 menciona um perfil sintético. Na cópia local do ensaio indicada pelas notas do #4986 (`face9/zz4986.tsx`), a função `load` devolve os rostos em memória. Não verificamos o artefato original daquela execução. Aqui um GET local sem cache devolve 74 bytes de dados inventados.
 
 A candidata usa a [leitura antecipada por evento do TanStack Query](https://tanstack.com/query/latest/docs/framework/react/guides/prefetching) no clique confirmado. Foco, aproximação e pressão cancelada continuam sem ler perfis. A primeira montagem [aproveita a resposta ou a falha](https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery), mesmo quando o pedido termina antes do código. A reabertura volta a atualizar os rostos. Com dados já presentes, como em Você, o painel mantém a leitura de antes.
 
@@ -133,3 +133,19 @@ Os intervalos entre callbacks de animação da pressão até a conclusão inclue
 Controle adicional com Enter, 20 pares alternados reiniciando o Chrome a cada par, índices 2707 e 3156. O pedido começou mais cedo nos 20. O perfil respondeu em 199,9/327,4/334,0 → 143,6/288,9/318,9 ms, com ganho em 12 pares. A ordem pesou na diferença mediana, −137,9 ms em AB e +26,8 ms em BA. O p95 do primeiro sinal passou de 273,2 para 288,6 ms. Houve pausas nas duas versões. Não atribuímos a causa das pausas nem concluímos que houve ganho de fluidez.
 
 O perfil em uso recebeu foco. Escape e Voltar devolveram o foco ao botão. Voltar preservou a página. Uma resposta inválida permitiu tentar de novo e a abertura seguinte mostrou dados novos. Nas capturas após estabilizar, Enter ficou idêntico e com mouse a maior diferença foi de um nível por canal na borda inferior. A transição de 120 ms continua. As medidas cobrem a entrada isolada, sem estimar o custo do site completo, do servidor real ou de um celular. Continuam abertos no #4841 o primeiro sinal, os atrasos na reabertura, a fluidez e os fluxos de navegação e troca de perfil.
+
+### Primeiro sinal com Enter no commit 80529b72f
+
+Todos os tempos desta seção e da anterior comparam o código de 80529b72f com dbade31af. A correção posterior da nova tentativa após falha de módulo foi verificada funcionalmente, sem nova série de tempos.
+
+No controle anterior com reinício por par, a primeira versão executada mostrou o painel em 213,2 ms e a segunda em 136,5 ms (medianas por posição). O último arquivo JS chegou em 110,9 e 112,3 ms. Nas duas séries longas, o primeiro quadro da base ainda não tinha o botão em 40/40 aberturas. A candidata já tinha o botão em 40/40. O primeiro sinal compara conteúdos diferentes.
+
+Fizemos uma única série com processo independente por versão, 24 pares AB/BA com Enter, 1,5 s de espera depois de abrir cada Chrome e os mesmos arquivos e rede. Antes de medir, marcamos como risco uma alta de mais de 16,67 ms no p95 do primeiro sinal ou perda mediana pareada acima de 8 ms nas duas ordens. Preservamos todas as amostras. Índices 1791 e 1643, carga de CPU de 64% no início e até 100% durante o ensaio.
+
+Medianas e p95 em ms desde o evento, base → candidata.
+
+- Entrega do Enter ao ouvinte de captura 1,0/1,4 → 0,9/1,4. Início do GET 145,6/155,1 → 4,8/5,5. Fim do GET 210,6/220,7 → 61,0/70,8.
+- Último JS 103,2/111,9 → 103,6/126,5. Primeira notificação de inserção do diálogo por MutationObserver 154,1/167,0 → 163,1/602,3. O observador roda após as mutações, por isso o foco pode chegar antes da notificação. Botão presente nessa notificação em 0/24 → 24/24.
+- Primeiro sinal por quadro 188,5/381,0 → 182,1/877,6. Diferença mediana pareada −6,2 ms em AB e +2,1 ms em BA. Medianas por posição 185,1 e 177,2 ms. Perfil utilizável 346,9/513,7 → 182,8/879,4, antes em 19/24 pares.
+
+A diferença por ordem diminuiu. O p95 reprovou o critério. Nos dois maiores atrasos da candidata, o GET já tinha terminado quando começaram tarefas de 636 e 478 ms, aos 117,9 e 131,4 ms. Elas atravessaram a montagem. O primeiro callback de animação chegou aos 898,3 e 877,0 ms. Em 19/24 casos da base e 23/24 da candidata o primeiro callback já veio depois da montagem observada. A entrega de Enter e a espera pela resposta dos rostos não explicam esses extremos. Sem pilha das tarefas nem medição de apresentação, não separamos o trabalho de renderização da contenção na máquina. O ganho de disponibilidade mediana não basta para recomendar integração.

@@ -34,6 +34,7 @@ import { ShadcnSkeleton as Skeleton } from '../shadcn/skeleton'
 type PanelProps = ProfileMenuProps & {
   close: () => void
   /** The opening already asked for faces. Subsequent openings refresh as usual. */
+  alreadyRead?: boolean
   onRead?: () => void
   /** The profile in use takes the focus as the faces come. */
   focus: boolean
@@ -73,6 +74,7 @@ export function ProfileMenuPanel({ load, ...menu }: PanelProps) {
 function ReadPanel({
   load,
   readAs,
+  alreadyRead,
   onRead,
   ...menu
 }: PanelProps & { load: () => Promise<MenuRead> }) {
@@ -80,8 +82,8 @@ function ReadPanel({
     queryKey: facesKey(readAs),
     queryFn: load,
     // Even a fast reply (including a failure) belongs to this opening.
-    refetchOnMount: !onRead,
-    retryOnMount: !onRead,
+    refetchOnMount: !alreadyRead,
+    retryOnMount: !alreadyRead,
     // Você brings them with the page.
     staleTime: menu.across ? 10_000 : 0,
   })
