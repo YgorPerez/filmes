@@ -132,7 +132,7 @@ export class AnotherSubtitle {
   }
 
   /** The film is at `seconds`. */
-  at(seconds: number) {
+  reaches(seconds: number) {
     const mine = this._watch
     if (!mine || this._film.old) return
     const passed = seconds - (mine.at ?? seconds)

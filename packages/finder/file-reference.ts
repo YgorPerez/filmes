@@ -5,7 +5,7 @@ import type { FileReference } from './file-lines.ts'
 import type { SubtitleFit } from './subtitle-fit.ts'
 
 /** What goes in `alignment`, in the body that asks for the title's subtitles. */
-export type ReferenceQuestion = {
+type ReferenceQuestion = {
   subtitle: string
   reference: { starts: number[]; whole: boolean }
 }
@@ -14,15 +14,24 @@ type ReferenceAnswer =
   | { answer: 'fitted' | 'right'; alignment: SubtitleFit }
   | { answer: 'unsure'; alignment: null; why?: string }
 
+/** The file is one the server opened for the page, by the name it gave it. */
+type OpenedQuestion = { subtitle: string; fileLines: string }
+
+/** What the server found in the file itself. */
+type OpenedAnswer =
+  | { answer: 'fitted'; alignment: SubtitleFit }
+  | { answer: 'right' }
+  | { answer: 'unsure'; why: string }
+
 /** Sends the question: the status, and the body when it is one. */
 type AskServer = (
-  question: ReferenceQuestion,
+  question: ReferenceQuestion | OpenedQuestion,
 ) => Promise<{ status: number; body?: unknown }>
 
 /** What the file's own lines say of the subtitle: its fit, which for one that
  * is right moves nothing, or why nobody knows. */
 export type FileFit =
-  | { fit: SubtitleFit; right: boolean; by: FileReference }
+  | { fit: SubtitleFit; right: boolean; by?: FileReference }
   | { fit?: undefined; why: string }
 
 /** The id the server knows a subtitle by, in the address it plays from. */
@@ -53,4 +62,22 @@ export async function fitByFile(
     if (why === 'no lines' || why === 'off') break
   }
   return { why }
+}
+
+/** Asks by the name of the file, for a page that cannot read it (#5487): the
+ * server reads its index. It throws when the server could not read it now,
+ * which is worth asking again. */
+export async function fitByOpenedFile(
+  fileLines: string,
+  subtitle: string,
+  ask: AskServer,
+): Promise<FileFit> {
+  const { status, body } = await ask({ subtitle, fileLines })
+  if (status !== 200) return { why: `http ${status}` }
+  const said = body as OpenedAnswer
+  if (said.answer === 'right')
+    return { fit: { ratio: 1, offset: 0 }, right: true }
+  if (said.answer === 'fitted') return { fit: said.alignment, right: false }
+  if (said.why === 'unread') throw new Error(said.why)
+  return { why: said.why }
 }

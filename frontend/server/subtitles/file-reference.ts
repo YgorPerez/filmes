@@ -3,10 +3,11 @@
 // track of the file starts, and sends only these times. The server has the
 // lines of the subtitle that plays, and fit.ts lays them on the reference.
 import { spans } from './align'
-import { fitTimes, type Fit, type Piece } from './fit'
+import { fitTimes, type Fit } from './fit'
 import { fileKey, keptSubtitle } from './index'
 import { keepByLines, placementOf } from './kept-times'
 import type { FileReferences } from '@filmes/finder/file-lines'
+import type { SubtitleFit } from '@filmes/finder/subtitle-fit'
 import { openedEnds, openedReferences, READ_MS } from './opened-files'
 import { addressInTime, foundUnder, keptServed } from './sync'
 
@@ -32,7 +33,7 @@ type Sureness = Pick<Sure, 'evidence' | 'share' | 'covers' | 'drift'>
 export type ReferenceAnswer =
   | (Sureness & {
       answer: 'fitted' | 'right'
-      alignment: { ratio: number; offset: number; pieces?: Piece[] }
+      alignment: SubtitleFit
     })
   | {
       answer: 'unsure'
@@ -80,6 +81,13 @@ export function referenceTimes(value: unknown): Asked['reference'] | null {
 export const isByReference = (value: unknown) =>
   typeof value === 'object' && value !== null && 'reference' in value
 
+function alignmentOf(fit: Sure): SubtitleFit {
+  if (fit.answer === 'right') return { ratio: 1, offset: 0 }
+  const { ratio, pieces } = fit
+  const { offset } = pieces[0]!
+  return pieces.length > 1 ? { ratio, offset, pieces } : { ratio, offset }
+}
+
 /** Where the lines of the subtitle go by the file's own times; null when it is
  * not asked right. `kept` gives the lines the player got under an id. */
 export async function referenceAlignment(
@@ -98,16 +106,7 @@ export async function referenceAlignment(
   if (fit.answer === 'unsure') return { ...fit, alignment: null }
   const { evidence, share, covers, drift } = fit
   const sureness = { evidence, share, covers, drift }
-  if (fit.answer === 'right')
-    return { answer: 'right', alignment: { ratio: 1, offset: 0 }, ...sureness }
-  const { ratio, pieces } = fit
-  const { offset } = pieces[0]!
-  return {
-    answer: 'fitted',
-    alignment:
-      pieces.length > 1 ? { ratio, offset, pieces } : { ratio, offset },
-    ...sureness,
-  }
+  return { answer: fit.answer, alignment: alignmentOf(fit), ...sureness }
 }
 
 /** Asked by a page that cannot read the file (#5449): the server reads its
@@ -115,9 +114,10 @@ export async function referenceAlignment(
 export const isByOpenedFile = (value: unknown) =>
   typeof value === 'object' && value !== null && 'fileLines' in value
 
-/** `url`: the same subtitle in the time of the file. */
+/** `url`: the same subtitle in the time of the file. `alignment`: how the lines
+ * the page shows get there, for one that moves them itself (#5487). */
 type OpenedAnswer =
-  | { answer: 'fitted'; url: string }
+  | { answer: 'fitted'; url: string; alignment: SubtitleFit }
   | { answer: 'right' }
   | {
       answer: 'unsure'
@@ -169,13 +169,17 @@ async function readFit(
   const reference = starts.map((start) => ({ start }))
   const fit = await fitTimes(reference, spans(shown.vtt))
   if (fit.answer === 'unsure') return undefined
-  if (fit.answer === 'right' || shown.id === found) return fit
+  const alignment = alignmentOf(fit)
+  if (fit.answer === 'right' || shown.id === found) return { fit, alignment }
   // What it has was moved by another reference: the time is of the found ones.
   const own = keptSubtitle(found)
   const whole = own === null ? null : await fitTimes(reference, spans(own))
   if (!whole || whole.answer === 'unsure') return undefined
   // It was right as it came.
-  return { ...whole, ...placementOf(whole), answer: 'fitted' as const }
+  return {
+    fit: { ...whole, ...placementOf(whole), answer: 'fitted' as const },
+    alignment,
+  }
 }
 
 /** The subtitle in the time of the file a page plays, moved here: the page
@@ -203,13 +207,18 @@ export async function openedAlignment(
   if (!read.references.length) return unsure(read.why ?? 'no index')
   const found = foundUnder(subtitle)
   for (const { starts, kind } of read.references) {
-    const fit = await readFit(starts, { id: subtitle, vtt }, found)
-    if (!fit) continue
+    const read = await readFit(starts, { id: subtitle, vtt }, found)
+    if (!read) continue
+    const { fit, alignment } = read
     logged(kind, starts.length, fit, began)
     void keepRead(household, fileLines, found, starts)
     return fit.answer === 'right'
       ? { answer: 'right' }
-      : { answer: 'fitted', url: addressInTime(found, placementOf(fit)) }
+      : {
+          answer: 'fitted',
+          url: addressInTime(found, placementOf(fit)),
+          alignment,
+        }
   }
   return unsure('no fit')
 }

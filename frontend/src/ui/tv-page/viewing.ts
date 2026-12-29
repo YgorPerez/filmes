@@ -463,7 +463,7 @@ export class Viewing {
   }
   private _tick() {
     if (this._view.at !== 'playing' || !this.now().playing) return
-    this._another.at(this.now().position / 1000)
+    this._another.reaches(this.now().position / 1000)
     const late = Date.now() - this._savedAt >= SAVES_MS
     if (late || (!this._crossed && this._completed())) void this.save()
   }
@@ -593,14 +593,16 @@ export class Viewing {
     const track = this._shown()
     if (!track || !this._tastes.subtitleAutosync || this._fits.timed(track))
       return
-    const others = this._listed.flatMap((it) =>
-      it !== track &&
-      it.language === track.language &&
-      it.match === 'imdb' &&
-      !signs({ label: it.release })
-        ? (subtitleId(it.url) ?? [])
-        : [],
-    )
+    const others = this._listed
+      .filter(
+        (it) =>
+          it !== track &&
+          it.language === track.language &&
+          it.match === 'imdb' &&
+          !signs({ label: it.release }),
+      )
+      .map((it) => subtitleId(it.url)!)
+      .filter(Boolean)
     const { fileLines } = this._found!
     return {
       others,

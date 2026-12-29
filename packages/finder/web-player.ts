@@ -763,7 +763,11 @@ export async function externalSubtitles(
           inspect,
         )
   ).catch(() => undefined)
-  const listed = listedSubtitles(props, file, releaseOf(source))
+  const listed = listedSubtitles(props, file, {
+    ...releaseOf(source),
+    // The server reads the hash that the page could not (#5487).
+    ...(!file && { fileLines: source.fileLines }),
+  })
   if (!ends || !file) return listed
   const { assTracks, readChapters } = await import('./ass-track')
   const chapters = props.episode
@@ -1233,6 +1237,9 @@ export type Source = {
   /** The Finder's own path to the file, for what the page reads of it when its
    * host lets no page read it (#3619). */
   proxy?: string
+  /** The server's name for the file it opened, to ask it for the file's own
+   * times when this page cannot read them (#5487). */
+  fileLines?: string
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
@@ -6437,8 +6444,8 @@ function around(answer: Source, playing: string | undefined): Partial<Source> {
     originalAudio,
   }
   if (answer.fileId !== playing) return title
-  const { audioFile, styledSubtitles, linkId } = answer
-  return { ...title, audioFile, styledSubtitles, linkId }
+  const { audioFile, styledSubtitles, linkId, fileLines } = answer
+  return { ...title, audioFile, styledSubtitles, linkId, fileLines }
 }
 
 /** A torrent this computer plays, by the Motor or by the page itself. */

@@ -8,6 +8,7 @@ import {
   subtitleTrack,
   VIDEO_TRACK,
 } from '../../../packages/finder/file-lines.fixture.ts'
+import { shownAt, type SubtitleFit } from '@filmes/finder/subtitle-fit'
 import { closeFileTracks } from '../../server/file-tracks'
 import {
   forgetSubtitles,
@@ -174,6 +175,12 @@ test('a subtitle 4% fast comes back in the time of the file, without the page re
     (l, i) => Math.abs((at.get(i) ?? Infinity) - l.said!) <= 500,
   )
   expect(right.length / other.subtitle.length).toBeGreaterThan(0.95)
+  // The site moves the lines it already shows by this (#5487).
+  const fit = body.alignment as SubtitleFit
+  const moved = other.subtitle.filter(
+    (l) => Math.abs((shownAt(fit, l.start) ?? Infinity) - l.said!) <= 500,
+  )
+  expect(moved.length / other.subtitle.length).toBeGreaterThan(0.95)
   // The two ends, for the hash its time is kept by, come after the answer.
   await vi.waitFor(() =>
     expect(it.read.some(([, to]) => to === it.file.length - 1)).toBe(true),

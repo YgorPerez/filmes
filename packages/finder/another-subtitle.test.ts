@@ -52,9 +52,9 @@ function film(says: () => { status: number; body?: unknown }) {
       at = to
     },
     /** The film plays for so long, a position a second. */
-    async plays(seconds: number) {
+    plays: async (seconds: number) => {
       for (let i = 0; i < seconds; i++) {
-        watch.at(at++)
+        watch.reaches(at++)
         await Promise.resolve()
         await Promise.resolve()
       }
@@ -95,7 +95,7 @@ void test('a jump, or a film that stands still, is no film played', async () => 
   await plays(60)
   jump(3000)
   await plays(50)
-  for (let i = 0; i < 500; i++) watch.at(3049)
+  for (let i = 0; i < 500; i++) watch.reaches(3049)
   assert.equal(asked.length, 0)
   await plays(20)
   assert.equal(asked.length, 1)
