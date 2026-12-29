@@ -14,7 +14,7 @@ import type { SourceKind } from './source-kind'
 /** A file to open, as the addons list it. */
 export type DebridSource = Pick<
   Stream,
-  'kind' | 'hash' | 'nzb' | 'index' | 'filename'
+  'kind' | 'hash' | 'nzb' | 'index' | 'filename' | 'exactFilename'
 >
 
 /** A file of an entry the service has ready to open. */
@@ -304,6 +304,7 @@ export function chooseFile<File extends { path: string }>(
     (f) => f.path.split('/').at(-1) === source.filename,
   )
   if (byName.length === 1) return byName[0]
+  if (source.exactFilename) throw noSource()
   const file = source.index === undefined ? undefined : files[source.index]
   if (file && videos.includes(file)) return file
   if (source.index === undefined && videos.length === 1) return videos[0]
