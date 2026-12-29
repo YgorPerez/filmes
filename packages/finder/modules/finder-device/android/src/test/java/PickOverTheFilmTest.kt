@@ -853,6 +853,35 @@ class PickOverTheFilmTest {
         assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
     }
 
+    /** The file was ready ahead of the film as the minute ended, which then went elsewhere: nothing opens after it, by its link either. */
+    @Test fun aFileThatWasOnlyWaitedForIsTheLastOneToo() {
+        for (why in listOf(FileTrial.Stuck(), FileBeside.NoRoom())) {
+            val viewing = watching()
+            val before = viewing.player()
+            viewing.source(2)
+            viewing.answers(relayed())
+            val now = org.robolectric.util.ReflectionHelpers.getField<Any>(viewing, "picking")
+            val trial = org.robolectric.util.ReflectionHelpers.getField<FileTrial>(now, "trial")
+            val done = org.robolectric.util.ReflectionHelpers.getField<(Result<FileTrial.Ready>) -> Unit>(trial, "done")
+            trial.cancel()
+            org.robolectric.util.ReflectionHelpers.setField(now, "trial", object : Trial {
+                override fun hurry() = true
+                override fun cancel() = Unit
+            })
+            idle(61_000)
+            assertEquals("Mudando para a Fonte 2…", viewing.notice())
+            val opened = PlayerEvents.listener
+            val asked = viewing.asked.size
+            done(Result.failure(why))
+            idle()
+            assertSame("Nothing else opens", opened, PlayerEvents.listener)
+            assertEquals(asked, viewing.asked.size)
+            assertSame(before, viewing.player())
+            assertEquals("Fonte 2 não abriu. Continua na Fonte 3.", viewing.notice())
+            screens.close(viewing)
+        }
+    }
+
     /** The file is almost there as the minute ends: it takes over, and if it does not play nothing else is tried. */
     @Test fun aFileReadyAsTheMinuteEndsIsTheLastOne() {
         val viewing = watching()

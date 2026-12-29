@@ -306,6 +306,77 @@ class FileInMemoryTest {
         assertEquals(file("keyframes.mkv"), player.reads)
     }
 
+    /** It holds enough from the whole picture at 6 s, and the film is a little over two seconds before that as the pick's time ends. */
+    private fun waitsAhead(): FileInMemory {
+        goesOnFrom(3_600)
+        val file = open()
+        pass(150)
+        assertNull("The film is not there yet", said)
+        assertTrue("It is coming", file.hurry())
+        pass(300)
+        assertNull("$said", said)
+        assertEquals("The film goes on", file("keyframes.mkv"), player.reads)
+        return file
+    }
+
+    @Test fun aReadyFileTakesOverAsTheFilmGetsThereThoughTheTimeIsUp() {
+        val file = waitsAhead()
+        assertTrue("Asked again it says the same", file.hurry())
+        val ready = answer()
+        assertSame("It is not opened again", player, ready.player?.player)
+        assertTrue("${plays()}", plays()!!.at in 6_000..7_500)
+        ready.goesOn(plays()!!.at)
+        assertEquals("https://fixture.test/next.mkv", player.reads)
+    }
+
+    @Test fun aFilmPausedAfterTheTimeIsUpChangesWhereItStands() {
+        waitsAhead()
+        plays = { FilmPlace(4_500, moving = false) }
+        val began = SystemClock.elapsedRealtime()
+        answer().goesOn(4_500)
+        assertTrue(SystemClock.elapsedRealtime() - began < 4_000)
+        assertEquals(4_500L, player.currentPosition)
+    }
+
+    /** It would be there in six seconds more, and the wait was for two. */
+    @Test fun aFilmThatJumpsBackAfterTheTimeIsUpStaysOnItsFile() {
+        waitsAhead()
+        goesOnFrom(100)
+        pass(4_000)
+        assertTrue("$said", said?.exceptionOrNull() is FileTrial.Stuck)
+        assertEquals(Player.STATE_READY, player.playbackState)
+        assertEquals(file("keyframes.mkv"), player.reads)
+    }
+
+    @Test fun aFilmThatBreaksAfterTheTimeIsUpLeavesTheFileToItsOwnPlayer() {
+        waitsAhead()
+        plays = { null }
+        pass(1_000)
+        assertTrue("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
+    }
+
+    /** What it holds is of another place, and is not opened again there with the film closed. */
+    @Test fun aFilmThatIsPausedElsewhereAsTheTimeEndsStaysOnItsFile() {
+        goesOnFrom(3_600)
+        val file = open()
+        pass(150)
+        plays = { FilmPlace(1_000, moving = false) }
+        assertFalse(file.hurry())
+        assertNull("$said", said)
+        assertEquals(file("keyframes.mkv"), player.reads)
+    }
+
+    @Test fun aFileThatIsNotReadyAsTheTimeEndsLeavesTheFilm() {
+        val never = java.util.concurrent.CountDownLatch(1)
+        goesOnFrom(3_600)
+        val file = open(from = { never.await(); ByteArrayDataSource(ByteArray(0)) })
+        pass(150)
+        assertFalse(file.hurry())
+        assertNull("$said", said)
+        assertEquals(file("keyframes.mkv"), player.reads)
+        never.countDown()
+    }
+
     /** What opens the file comes at once, and the rest far slower than it plays. */
     @Test fun aFileThatDoesNotKeepUpLeavesTheSlowOneInPlay() {
         val began = SystemClock.elapsedRealtime()
