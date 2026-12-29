@@ -199,8 +199,8 @@ test('A language listed only as a subtitle is not audio, and German release name
   )
   expect(audio).toEqual([
     'de',
-    'de',
-    'de en ru',
+    'de en',
+    'de ru', // Eng.Subs explains the English flag.
     'en ru',
     'de en',
     'de hi',
@@ -317,7 +317,7 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     held1080,
     german,
   ])
-  expect(opened).toMatchObject({ audio: ['de'], resolution: 1080 })
+  expect(opened).toMatchObject({ audio: ['en', 'de'], resolution: 1080 })
   expect(opened.url).toMatch(/^https:\/\//)
   // A held 720p German file does not jump ahead of uncached 1080p files.
   const withHeld720 = await resolve(browser, [held720, english])
