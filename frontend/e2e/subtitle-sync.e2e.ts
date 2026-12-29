@@ -587,13 +587,13 @@ test('audio that fits nothing is read again only past what was read, and later e
   })
   // The film's clock goes on; the clip's end stands for a scene with no lines.
   for (const [seconds, read] of [
-    [80, false],
-    [95, true],
-    [150, false],
-    [215, false],
-    [280, true],
-    [600, false],
-    [650, true],
+    [100, false],
+    [125, true],
+    [200, false],
+    [300, false],
+    [370, true],
+    [800, false],
+    [860, true],
   ] as const) {
     const before = requests
     await video.evaluate(async (v: HTMLVideoElement, value) => {

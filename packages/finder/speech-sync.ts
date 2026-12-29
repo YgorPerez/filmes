@@ -36,9 +36,10 @@ export type SpeechReader = (request: {
  * no fit: reading the audio, or it could not. */
 export type SpeechStatus = 'reading' | 'unreadable'
 
-/** Seconds of audio the browser reads at a time: about thirty lines of
- * dialogue, and a minute and a half of the file to download again. */
-const BROWSER_SECONDS = 90
+/** Seconds of audio the browser reads at a time: about forty lines of
+ * dialogue, and two minutes of the file to download again. In a minute and a
+ * half even clear speech was at times too little to be sure of (#5438). */
+const BROWSER_SECONDS = 120
 /** After a fit, the browser checks it again this much later. */
 const BROWSER_AGAIN = 900
 /** When what the browser read fits nothing, it reads on past it, then waits
