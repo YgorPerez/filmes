@@ -325,4 +325,25 @@ No teste do clique antes da hidratação, com o HTML capturado e o mesmo script 
 | Mouse   | 184 → 161  | 485 → 161 | 494 → 193          | −323                   |
 | Teclado | 124 → 100  | 427 → 101 | 439 → 119          | −319                   |
 
-Ainda faltam o celular físico, o peso do build completo e as metas do rosto, que não foi alterado nesta rodada.
+### Efeito sobre o menu do rosto
+
+Na mesma página do Finder com 28 cartões e um perfil sintético, alternei a ordem de f045ec9 e 3834225e8 a cada par, em Chrome headless a 1280 px. Foram 20 pares por entrada, cada versão em um contexto novo. Abri, fechei, reabri e fechei pelo fundo ou com Escape. Contei desde a pressão do mouse (50 ms até soltar) ou do Enter logo após o foco. Medi o primeiro quadro visível, o primeiro em que o centro do botão do perfil aceitava o clique e o início da saída. O foco voltou ao rosto nos 80 fechamentos por teclado.
+
+Em ms, cada trio mostra mediana, p95 e máximo por posto. A diferença é a da versão nova menos a base em cada par. Os dois fechamentos de cada ciclo dão 40 pares por entrada.
+
+| Entrada e resposta                 | Base                  | Nova                  | Diferença por par | Acima de 100 ms |
+| ---------------------------------- | --------------------- | --------------------- | ----------------- | --------------- |
+| Mouse, abrir                       | 145,7 / 150,1 / 150,6 | 133,7 / 136,5 / 136,5 | −11,4 / 3,4 / 4,0 | 20 → 20         |
+| Mouse, perfil utilizável           | 151,7 / 157,6 / 158,4 | 140,6 / 143,9 / 144,2 | −11,1 / 2,4 / 4,1 | 20 → 20         |
+| Mouse, reabrir                     | 72,4 / 78,7 / 87,2    | 73,9 / 80,6 / 80,7    | 0,9 / 8,6 / 8,9   | 0 → 0           |
+| Mouse, perfil utilizável de novo   | 72,4 / 78,8 / 87,2    | 73,9 / 80,7 / 80,9    | 1,0 / 8,7 / 8,9   | 0 → 0           |
+| Mouse, fechar                      | 71,1 / 74,1 / 74,4    | 71,2 / 73,6 / 87,2    | −0,2 / 8,2 / 21,2 | 0 → 0           |
+| Teclado, abrir                     | 144,8 / 149,6 / 150,2 | 133,1 / 136,1 / 138,3 | −10,5 / 1,0 / 1,3 | 20 → 20         |
+| Teclado, perfil utilizável         | 152,8 / 156,6 / 157,2 | 140,3 / 144,4 / 146,3 | −11,1 / 1,5 / 1,9 | 20 → 20         |
+| Teclado, reabrir                   | 22,5 / 22,9 / 23,5    | 22,4 / 23,0 / 23,5    | −0,1 / 1,0 / 1,1  | 0 → 0           |
+| Teclado, perfil utilizável de novo | 22,6 / 22,9 / 23,6    | 22,5 / 23,1 / 23,5    | 0,0 / 1,0 / 1,0   | 0 → 0           |
+| Teclado, fechar                    | 14,7 / 15,5 / 16,5    | 14,9 / 15,6 / 15,7    | 0,3 / 7,8 / 7,8   | 0 → 0           |
+
+A pressão no rosto deixou de carregar o arquivo da folha do cartão (4.745 bytes a menos nessa requisição, de cinco arquivos para quatro). O perfil ficou utilizável mais cedo em 16 dos 20 pares com mouse e 17 com teclado. A primeira abertura ainda perdeu a meta em todos os pares. A reabertura com mouse piorou 1 ms na mediana pareada e o pior fechamento passou de 74,4 para 87,2 ms. Não houve perdas novas da meta.
+
+O teste de sobreposição encaixa a folha real de episódio no espaço de episódios do cartão. Hoje a escolha em Continuar acontece na própria folha. A composição testa a compatibilidade das duas folhas. No Chrome em 412 e 1280 px, o primeiro Escape fechou só a de episódio, devolveu o foco ao botão interno e manteve a rolagem travada. O segundo devolveu o foco ao cartão e restaurou a rolagem. Faltam a medida no celular físico e o peso do build completo.
