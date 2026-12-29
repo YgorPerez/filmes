@@ -207,7 +207,7 @@ const LEAST = 90_000
  * sound that hardly ever changes, as in a noisy copy, says little. */
 const PIECE = 3000
 /** How much a fit has to stand out: the evidence it explains, times how much
- * better it is than the next place. In 36,786 tries of another film's subtitle
+ * better it is than the next place. In 39,983 tries of another film's subtitle
  * on recorded speech the most was 10; it is not to be lowered for a sooner
  * fit (#5438). */
 const SURE = 12

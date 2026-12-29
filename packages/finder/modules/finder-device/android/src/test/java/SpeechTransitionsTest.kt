@@ -175,14 +175,17 @@ class SpeechTransitionsTest {
         screen.offset = -1000
         second.run()
         main.idle()
+        // The player had no track for a moment, and the subtitle was asked about anew: the first answer moves nothing.
         assertEquals("b".repeat(32), screen.sent.last().getString("subtitle"))
-        assertEquals("Oi", dialogue.at(49_010_000))
+        assertEquals("Oi", dialogue.at(47_010_000))
         assertTrue(player.playWhenReady)
+        screen.offset = -3000
 
         // Another voice of the same file changes nothing of when its lines are said.
         pick("Inglês")
         tracks(false, true)
-        assertEquals("Oi", dialogue.at(49_010_000))
+        main.idle()
+        assertEquals("Oi", dialogue.at(47_010_000))
         player.pause()
         player.seekTo(30_000)
         events.onPositionDiscontinuity(place(20_000), place(30_000), Player.DISCONTINUITY_REASON_SEEK)
@@ -197,7 +200,7 @@ class SpeechTransitionsTest {
         tracks(false, true)
         checkChoice()
         // Neither cut has a file hash. Even identical track IDs need fresh timing.
-        assertNotEquals("Oi", dialogue.at(49_010_000))
+        assertNotEquals("Oi", dialogue.at(47_010_000))
         screen.offset = -3000
         collect().run()
         main.idle()
