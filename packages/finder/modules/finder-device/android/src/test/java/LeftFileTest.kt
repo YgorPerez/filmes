@@ -91,6 +91,16 @@ class LeftFileTest {
         assertEquals(403, left.first().getInt("status"))
     }
 
+    /** What the device's log and the report say of it (#5256). */
+    @Test fun oneLeftForItsAudioSaysTheLanguagesAsCodes() {
+        start.begin("debrid", 0)
+        start.leave(LeftFile.WRONG_FILE, "wrong_language", audio = LeftAudio(listOf("ja", "pt-BR"), emptyList(), listOf("en", "", "Nome do filme")))
+        assertEquals("""["ja","pt-BR"] [] ["en","und"]""", told().run { "${get("wanted")} ${get("advertised")} ${get("actual")}" })
+        assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").last().msg
+            .endsWith("in 0 ms, wanted ja+pt-BR, advertised -, actual en+und"))
+        assertTrue(stepLine(told()).endsWith("wrong_language · debrid · pedido: ja, pt-BR · no arquivo: en, und"))
+    }
+
     @Test fun theSheetSaysItInWords() {
         val line = stepLine(JSONObject().put("step", "left_file").put("reason", "refused").put("status", 403).put("duration", 6200).put("ago", 900))
         assertEquals("0,9 s antes · Arquivo deixado antes da imagem · o link foi recusado · HTTP 403 · 6200 ms", line)

@@ -52,6 +52,7 @@ function reasonOf(error: unknown) {
     : errorCode((error as Error).name)
 }
 
+type Picked = ReturnType<Sources['pick']>
 type Of = {
   /** The list of now: a pick of quality on a Chromecast begins another. */
   files: () => Sources
@@ -73,6 +74,8 @@ export class SlowSource {
   private _change:
     | { change: SlowChange<SourceDetail, SlowReady>; voice?: string }
     | undefined
+  /** The file whose turn is next, while its link is on its way (#5304). */
+  private _ahead: { file: SourceDetail; found: Picked } | undefined
   /** The files that did not open beside the film. */
   private readonly _failed = new Set<string>()
   /** The ones that only get no other turn beside a film: they broke, or the
@@ -153,8 +156,21 @@ export class SlowSource {
     const height = film.detail.resolution
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
-        next: (below) =>
-          fileToTry(this._besides(film, voice), height, voice, below),
+        next: (below, onTrial) =>
+          fileToTry(
+            this._besides(film, voice).filter(
+              ({ fileId }) => fileId !== onTrial?.fileId,
+            ),
+            height,
+            voice,
+            below,
+          ),
+        ask: (file, signal) => {
+          const found = this._pick(file, voice, signal)
+          // Whoever opens it hears why it has no link.
+          found.catch(() => undefined)
+          this._ahead = { file, found }
+        },
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
         failed: ({ fileId }, error) => {
@@ -202,6 +218,12 @@ export class SlowSource {
     )
   }
 
+  private _pick(detail: SourceDetail, voice: string, signal: AbortSignal) {
+    const cancel = new AbortController()
+    signal.addEventListener('abort', () => cancel.abort())
+    return this._of.files().pick(detail, voice, cancel)
+  }
+
   /** `detail` with its first picture, in another `<video>`, paused. */
   private async _open(
     detail: SourceDetail,
@@ -210,10 +232,12 @@ export class SlowSource {
     placed: (video: HTMLVideoElement) => void,
   ): Promise<SlowReady> {
     const { now } = this._of
-    const files = this._of.files()
-    const cancel = new AbortController()
-    signal.addEventListener('abort', () => cancel.abort())
-    const file = await files.pick(detail, voice, cancel)
+    const ahead = this._ahead
+    const asked = ahead?.file.fileId === detail.fileId
+    if (asked) this._ahead = undefined
+    const file = await (asked
+      ? ahead!.found
+      : this._pick(detail, voice, signal))
     if (signal.aborted) throw new Unopened()
     if (typeof file !== 'object')
       throw new Unopened(undefined, file !== undefined && passes(file))
