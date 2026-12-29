@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.content.Context
+import android.os.Build
 import android.view.Gravity
 import android.widget.TextView
 
@@ -14,7 +15,7 @@ internal open class SteadyText(context: Context) : TextView(context) {
 
     init {
         gravity = Gravity.CENTER_HORIZONTAL
-        isFallbackLineSpacing = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isFallbackLineSpacing = false
     }
 
     /** A new screen starts from the height of its own text. */

@@ -43,7 +43,9 @@ class PlayerLoadingTest {
         screen.layout(0, 0, width, height)
     }
 
-    @Test fun theScreenSaysTheTitleAndOneShortLineInTheSitesWords() {
+    @Test
+    @Config(sdk = [25, 35])
+    fun theScreenSaysTheTitleAndOneShortLineInTheSitesWords() {
         val lines = golden.getJSONObject("loadingLines")
         screen.describe("T2E1 · Inverno", null)
         screen.search()
