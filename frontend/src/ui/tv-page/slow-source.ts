@@ -1,5 +1,6 @@
 import { eligibleChallenger, speaks } from '@filmes/finder/playback-lifecycle'
 import { lookAt } from '@filmes/finder/media-reading'
+import { recoveryKind } from '@filmes/finder/playback-recovery'
 import { switchNotice } from '@filmes/finder/play-labels'
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import {
@@ -34,11 +35,21 @@ export type SlowReady = {
 class Unopened extends Error {
   constructor(
     readonly reason?: string,
-    /** What the server said tells nothing of the file: it is being prepared, or
-     * was slow at the provider (#4669). */
-    readonly passing = false,
+    /** What the server said, when it gave no link. */
+    readonly said?: string,
   ) {
     super(reason)
+  }
+
+  /** It tells nothing of the file: it is being prepared, or was slow at the
+   * provider (#4669). */
+  get passing() {
+    return this.said !== undefined && passes(this.said)
+  }
+
+  /** The provider or the account failed, and would for any other file. */
+  get forAll() {
+    return ['provider', 'account'].includes(recoveryKind(this.said))
   }
 }
 /** By the page's own clock, or by what the file said. */
@@ -172,7 +183,7 @@ export class SlowSource {
           else this._failed.add(fileId!)
           const reason = reasonOf(error)
           if (reason) this._of.files().trouble('source', { reason })
-          return true
+          return !(error instanceof Unopened && error.forAll)
         },
         won: (ready) => {
           this._change = undefined
@@ -234,8 +245,7 @@ export class SlowSource {
   ) {
     const file = await this._pick(detail, voice, signal)
     if (signal.aborted) throw new Unopened()
-    if (typeof file !== 'object')
-      throw new Unopened(undefined, file !== undefined && passes(file))
+    if (typeof file !== 'object') throw new Unopened(undefined, file)
     return file
   }
 

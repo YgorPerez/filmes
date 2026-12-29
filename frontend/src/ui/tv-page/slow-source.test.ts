@@ -443,6 +443,20 @@ test('goes one quality down before the film stands when every file of it is slow
   )
 })
 
+test('once the account is refused no other link is asked for', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 1080),
+    ...['c', 'd', 'e'].map((letter, n) => file(n + 3, letter, 720)),
+  ]
+  refused.c = refused.d = { error: 'invalid_key' }
+  takes = { b: 10_000, c: 1000, d: 1000 }
+  const { on, runs } = await playing(15)
+  await runs(30)
+  expect(picked()).toEqual(['b', 'c', 'd'])
+  expect(on()).toBe('b')
+})
+
 test('asks for the next file while one is on trial, once', async () => {
   files = fourAndOneBelow()
   Object.assign(rates, { a: 0.85, b: 0.5 })
