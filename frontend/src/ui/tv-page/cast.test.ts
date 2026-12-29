@@ -4381,7 +4381,11 @@ const OWN = `/api/legendas/${'a'.repeat(32)}.vtt`
 const FITTED = `/api/legendas/${'f'.repeat(32)}.vtt`
 /** A Chromecast whose subtitle was found by the title alone, and what the
  * server says of its time. */
-function offTime(fits: (body: Body) => object | number, autosync = true) {
+function offTime(
+  fits: (body: Body) => object | number,
+  autosync = true,
+  more: object[] = [],
+) {
   const mistimed = {
     id: 'a',
     url: OWN,
@@ -4406,7 +4410,7 @@ function offTime(fits: (body: Body) => object | number, autosync = true) {
       fileLines: 'opened',
     }),
     legendas: (body) =>
-      body.alignment ? fits(body) : { subtitles: [mistimed] },
+      body.alignment ? fits(body) : { subtitles: [mistimed, ...more] },
   })
 }
 
@@ -4494,6 +4498,105 @@ test('a server that could not read the file is asked again, three times at most 
   await vi.advanceTimersByTimeAsync(300_000)
   expect(other.of('legendas')).toHaveLength(4)
   expect(of('legendas')).toHaveLength(4)
+})
+
+const OTHER = `/api/legendas/${'b'.repeat(32)}.vtt`
+const OTHER_FITTED = `/api/legendas/${'d'.repeat(32)}.vtt`
+/** Two of the language, and one of another: the first fits nothing. */
+const another = (answer: object, autosync = true) =>
+  offTime(
+    ({ alignment }) =>
+      'others' in (alignment as object)
+        ? answer
+        : (alignment as { subtitle: string }).subtitle === 'a'.repeat(32)
+          ? { answer: 'unsure', why: 'no clear fit' }
+          : { answer: 'right' },
+    autosync,
+    [
+      { id: 'b', url: OTHER, language: 'pt-BR', match: 'imdb' },
+      {
+        id: 'e',
+        url: `/api/legendas/${'e'.repeat(32)}.vtt`,
+        language: 'en',
+        match: 'imdb',
+      },
+    ],
+  )
+/** The film goes on, as its clock and the page's see it. */
+async function goesOn(video: { position: number }, seconds: number) {
+  for (let i = 0; i < seconds; i += 5) {
+    video.position += 5000
+    await vi.advanceTimersByTimeAsync(5000)
+  }
+}
+
+test('after two minutes with no time another subtitle of the language takes its place, and the sender brings the first one back (#5462)', async () => {
+  const { on, last, video, of } = another({
+    answer: 'another',
+    subtitle: 'b'.repeat(32),
+    url: OTHER_FITTED,
+    sure: true,
+  })
+  on.hears(title)
+  await settle()
+  await goesOn(video, 115)
+  expect(video.subtitles).toBe(OWN)
+  await goesOn(video, 10)
+  expect(of('legendas').at(-1)).toMatchObject({
+    film: 'tt9000101',
+    alignment: {
+      subtitle: 'a'.repeat(32),
+      others: ['b'.repeat(32)],
+      fileLines: 'opened',
+    },
+  })
+  expect(video).toMatchObject({ subtitles: OTHER_FITTED, playing: true })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 2,
+    pick: 'A legenda estava fora de tempo e foi trocada por outra. Para voltar, abra Legenda.',
+    subtitleSettings: { synced: true, replaced: true },
+  })
+  const asked = of('legendas').length
+  await goesOn(video, 300)
+  expect(of('legendas')).toHaveLength(asked)
+  on.hears({ ...last('state'), type: 'subtitleUndo' })
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(last('state')).toMatchObject({ selectedSubtitles: 1 })
+  expect(last('state')!.subtitleSettings).not.toHaveProperty('replaced')
+  // Brought back by her: it stays, and nothing more is told.
+  await goesOn(video, 400)
+  expect(video.subtitles).toBe(OWN)
+  expect(last('state')).not.toHaveProperty('pick')
+})
+
+test('with none better it is told once, and one picked on the sender is never changed (#5462)', async () => {
+  const off =
+    'Ainda não deu para acertar o tempo da legenda. Você pode ajustar em Legenda.'
+  for (const picks of [false, true]) {
+    const { on, last, video, of } = another({ answer: 'none' })
+    on.hears(title)
+    await settle()
+    if (picks) {
+      on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+      await settle()
+    }
+    const said: unknown[] = []
+    for (let i = 0; i < 60; i++) {
+      await goesOn(video, 10)
+      const { pick } = last('state') as { pick?: string }
+      if (pick && pick !== said.at(-1)) said.push(pick)
+    }
+    expect(said).toEqual([off])
+    expect(video.subtitles).toBe(OWN)
+    const { others } = of('legendas').at(-1)!.alignment as { others: string[] }
+    expect(others).toEqual(picks ? [] : ['b'.repeat(32)])
+  }
+  const { on, video, of } = another({ answer: 'none' }, false)
+  on.hears(title)
+  await settle()
+  await goesOn(video, 300)
+  expect(of('legendas')).toHaveLength(1)
 })
 
 test('with Sincronização automática off nothing is asked or moved (#5449)', async () => {

@@ -134,6 +134,10 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import {
+  anotherSubtitle,
+  isForAnother,
+} from '../../server/subtitles/another-subtitle'
 import { keepConfirmed } from '../../server/subtitles/confirmed-times'
 import {
   isByOpenedFile,
@@ -4784,6 +4788,17 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
+    if (isForAnother(body.alignment)) {
+      const { fileLines } = body.alignment as { fileLines?: unknown }
+      const { query } = await knownFile(title, household, fileLines)
+      const answer = await anotherSubtitle(
+        query,
+        body.alignment,
+        household,
+        autosync,
+      )
+      return answer ? response(answer) : invalid()
+    }
     if (isByOpenedFile(body.alignment)) {
       const answer = await openedAlignment(body.alignment, household, autosync)
       return answer ? response(answer) : invalid()

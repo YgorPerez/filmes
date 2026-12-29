@@ -59,6 +59,10 @@ internal sealed class Switch {
     data class Subtitle(val label: String?) : Switch()
     /** The subtitle was put in the time of the film (#5460). */
     data object Synced : Switch()
+    /** Another subtitle took the place of one that could not be put in time (#5462). */
+    data object AnotherSubtitle : Switch()
+    /** The time of the subtitle is not known, and no other is better: the delay is hers to set. */
+    data object SubtitleOffTime : Switch()
 }
 
 /** The notice after a switch, made by her or by the player (a source that did not open, or that stopped). */
@@ -73,4 +77,6 @@ internal fun switchNotice(change: Switch): String = when (change) {
     is Switch.Audio -> "Áudio: " + change.label
     is Switch.Subtitle -> change.label?.let { "Legenda: $it" } ?: "Legendas desligadas"
     Switch.Synced -> "Legenda sincronizada automaticamente"
+    Switch.AnotherSubtitle -> "A legenda estava fora de tempo e foi trocada por outra. Para voltar, abra Legenda."
+    Switch.SubtitleOffTime -> "Ainda não deu para acertar o tempo da legenda. Você pode ajustar em Legenda."
 }

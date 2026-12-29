@@ -188,6 +188,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         askedCaption = language
         captionsOff = language == NO_CAPTIONS
         written = null
+        instead = null
     }
 
     fun remember(current: LivePlayer) {
@@ -238,7 +239,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun attachSubtitles(player: Player, offers: List<ExternalSubtitle>, main: android.os.Handler,
                                  worker: java.util.concurrent.Executor, read: (String, RaceCancel) -> ByteArray, hint: String?) {
         if (offers.isEmpty()) return
-        subtitles = offers
+        val other = instead?.takeIf { (own, _) -> own in offers }
+        instead = other
+        subtitles = if (other == null) offers else offers.map { if (it == other.first) other.second else it }
         late = LateSubtitles(player, this, offers, main, worker, read)
         applyTracks(player, player.currentTracks, hint, textOnly = true)
     }
@@ -256,6 +259,38 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 
     private var hint: String? = null
+
+    /** She picked the subtitle that is on, by its track. */
+    internal val captionPicked get() = written != null
+    /** She was told of a subtitle that had no time, which happens once for the title (#5462). */
+    internal var subtitleHelp = false
+    /** The subtitle that took the place of one with no time, as the list had it and as it shows. */
+    private var instead: Pair<ExternalSubtitle, ExternalSubtitle>? = null
+    /** The one it took the place of. */
+    private var before: Format? = null
+
+    /** Reads the lines of [other], so that none is lost as it takes its place. */
+    internal fun readyInstead(other: ExternalSubtitle, done: (Boolean) -> Unit) = late?.prepare(other.url, done) ?: done(false)
+
+    /** [other], of the list, in its time, takes the place of the subtitle that is on. She did not pick it. */
+    internal fun showInstead(other: ExternalSubtitle) {
+        val player = appliedPlayer ?: return
+        val own = subtitles.firstOrNull { it.id == other.id } ?: return
+        before = caption
+        instead = own to other
+        subtitles = subtitles.map { if (it == own) other else it }
+        applyTracks(player, player.currentTracks, hint, textOnly = true)
+    }
+
+    /** Whether the subtitle [formatId] took the place of another, which [backToBefore] brings back. */
+    internal fun tookPlace(formatId: String?) = before != null && instead != null && subtitleOf(formatId) == instead?.second
+
+    /** Back to the subtitle from before, as if she had picked it: it is not changed again. */
+    internal fun backToBefore(player: Player) {
+        val own = before ?: return
+        before = null
+        listed(player.currentTracks).available(C.TRACK_TYPE_TEXT).firstOrNull { it.format == own }?.let { pickText(player, it) }
+    }
 
     internal fun pickText(player: Player, track: Track?) {
         rememberChoices(player)
@@ -324,6 +359,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
                 it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label)
         }
         val chosen = if (captionsOff) null else captions.match(written)
+            ?: instead?.let { (_, other) -> captions.firstOrNull { subtitleOf(it.format.id) == other } }
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()
@@ -359,6 +395,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         rejectedCaptions.clear()
         this.url = url
         this.subtitles = subtitles
+        instead = null
+        before = null
         loaded.clear()
         undone.clear()
     }

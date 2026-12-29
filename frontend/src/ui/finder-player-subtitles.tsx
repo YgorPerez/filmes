@@ -28,6 +28,8 @@ export type SubtitleTime = {
   original: () => void
   /** Sincronização automática (#2048, #2641), of a subtitle that has it. */
   sync?: SyncState
+  /** Back to the subtitle this one took the place of by itself (#5462). */
+  before?: () => void
   /** Aligns it again around what is playing now. */
   again: () => void
 }
@@ -94,6 +96,11 @@ function TimePage({ time }: { time: SubtitleTime }) {
       <button type="button" className={rowClass} onClick={time.original}>
         Voltar ao tempo original
       </button>
+      {time.before && (
+        <button type="button" className={rowClass} onClick={time.before}>
+          Voltar à legenda anterior
+        </button>
+      )}
     </>
   )
 }

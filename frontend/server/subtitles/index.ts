@@ -374,6 +374,18 @@ export function keepSubtitle(id: string, origin: string, vtt: string) {
   store().keepFile(id, vtt)
 }
 
+/** Whether reading the file of `id` costs nobody's quota: it is here already, or
+ * comes from v3, which has none (#5462). */
+export function readsFree(id: string) {
+  const source = store().file(id)?.source
+  return (
+    source !== undefined &&
+    (keptSubtitle(id) !== null ||
+      source.startsWith('v3:') ||
+      sourceName(source) === V3)
+  )
+}
+
 /** What names a subtitle for every Casa, by the id a player got: the file of
  * its source, also for a copy kept per Casa. Null for an unknown id. */
 export function subtitleKey(id: string): string | null {

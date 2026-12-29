@@ -40,7 +40,7 @@ internal class PickNotice(context: Context) : TextView(context) {
             text = notice.orEmpty()
             background = if (notice == null) null else pill(token(R.color.finder_canvas).seenThrough(.85f), dp(12))
         }
-        if (notice != null && !stays) postDelayed(clear, SAID_MS)
+        if (notice != null && !stays) postDelayed(clear, saidMs(notice))
     }
 
     override fun onDetachedFromWindow() {
@@ -51,6 +51,11 @@ internal class PickNotice(context: Context) : TextView(context) {
     companion object {
         /** As long as the web's. */
         const val SAID_MS = 4_000L
+        /** For one of two sentences, which says where to go (#5462). */
+        private const val LONG_MS = 8_000L
+        private const val LONG = 70
+
+        fun saidMs(notice: String) = if (notice.length > LONG) LONG_MS else SAID_MS
     }
 }
 

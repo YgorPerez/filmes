@@ -332,6 +332,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val right = if (beside) dp(20) else side + camera.right
         top.setPadding(side - dp(6) + camera.left, edge + camera.top, right, dp(44))
         bottom.setPadding(side + camera.left, dp(56), right, edge)
+        // Centred between its margins: its parent moves it by the whole of each.
+        pickNotice.translationX = (pickNotice.layoutParams as LayoutParams).run { rightMargin - leftMargin } / 2f
         transport.translationX = room.exactCenterX() - end / 2f
         transport.translationY = room.exactCenterY() - room.bottom / 2f
     }

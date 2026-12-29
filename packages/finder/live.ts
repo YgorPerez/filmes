@@ -29,8 +29,14 @@ export type Playback = {
   waiting?: boolean
   selectedAudio?: number
   selectedSubtitles?: number
-  /** `synced`: its time was corrected, and may be undone (#5449). */
-  subtitleSettings?: { scale: number; delay: number; synced?: true }
+  /** `synced`: its time was corrected, and may be undone (#5449). `replaced`:
+   * it took the place of another one, and the same undoes it (#5462). */
+  subtitleSettings?: {
+    scale: number
+    delay: number
+    synced?: true
+    replaced?: true
+  }
   hasNext?: boolean
   countdown?: boolean
   generation?: number

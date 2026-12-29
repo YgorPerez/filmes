@@ -360,7 +360,9 @@ function SubtitleSettings({
           variant="secondary"
           onClick={() => playback.command(playing, 'subtitleUndo')}
         >
-          Voltar ao tempo original
+          {settings.replaced
+            ? 'Voltar à legenda anterior'
+            : 'Voltar ao tempo original'}
         </Button>
       )}
       <Button

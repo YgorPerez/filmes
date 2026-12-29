@@ -615,6 +615,7 @@ function subtitleTime(
         sync.undo(chosen)
     },
     sync: state,
+    before: sync.before(chosen),
     again: () => sync.again(chosen, video?.currentTime ?? 0),
   }
 }
@@ -2538,6 +2539,7 @@ function Skin(
   const notice = useSwitchNotice(source, {
     loading: Boolean(preview || status),
     pick: preview ? undefined : player.pick,
+    subtitle: player.subtitleSync.notice,
   })
   const { toTv, toCast, dialogs } = useTvs({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(
@@ -2627,6 +2629,8 @@ function Skin(
 }
 
 const NOTICE_MS = 4000
+/** One of two sentences, which says where to go. */
+const LONG_MS = 8000
 
 /** What the notice says of the source that took over: made by her, or by the
  * player when the last one did not open or stopped. */
@@ -2645,7 +2649,15 @@ const sourceNotice = (source: Source) =>
  * subtitle she chose. It waits for the picture, then stays a few seconds. */
 function useSwitchNotice(
   source: Source,
-  { loading, pick }: { loading: boolean; pick: PlayerControls['pick'] },
+  {
+    loading,
+    pick,
+    subtitle,
+  }: {
+    loading: boolean
+    pick: PlayerControls['pick']
+    subtitle: PlayerControls['subtitleSync']['notice']
+  },
 ) {
   // A list fetched again moves the file's number, not the file.
   const key = (source.fileId ?? source.next) + ' ' + source.url
@@ -2665,16 +2677,22 @@ function useSwitchNotice(
     setHeard(told)
     if (told) say(told.changing ? null : { text: told.notice })
   }
+  const [toldOf, setToldOf] = useState(subtitle)
+  if (toldOf !== subtitle) {
+    setToldOf(subtitle)
+    if (subtitle) say({ ...subtitle, long: true })
+  }
   useEffect(() => {
     if (!said || loading) return
-    const timer = setTimeout(() => say(null), NOTICE_MS)
+    const long = 'long' in said && said.long
+    const timer = setTimeout(() => say(null), long ? LONG_MS : NOTICE_MS)
     return () => clearTimeout(timer)
   }, [said, loading])
   const tell = useCallback((text: string) => say({ text }), [])
   return { text: loading ? null : saidNow(said, source, told), tell }
 }
 
-type Announced = { source: true } | { text: string } | null
+type Announced = { source: true } | { text: string; long?: true } | null
 
 /** The last thing said, for as long as it stays, comes before the pick under
  * way. */
