@@ -193,7 +193,7 @@ internal object VideoCache {
             }
         }
         return size to checked(context, bytes, key)
-            .setUpstreamDataSourceFactory(if (file?.tag == null) origin else opening.over(origin))
+            .setUpstreamDataSourceFactory(Measure.net(origin) { url }.let { if (file?.tag == null) it else opening.over(it) })
     }
 
     /**
@@ -210,7 +210,7 @@ internal object VideoCache {
         val landing = Landing(opening)
         // What the device kept lasts a few seconds: the way to the rest opens meanwhile.
         if (keptUnder != null && opening == null) landing.ahead(link())
-        val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
+        val origin = Measure.net(DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }, link)
         val disk = CheckedRanges(shared(app, bytes))
         // A bounded read can cache the last span without telling Media3 where the file ends.
         // Otherwise reading through that span opens another range at EOF (#4977).
@@ -305,11 +305,11 @@ internal object VideoCache {
                 // Only the port changes on restart. Check the persisted bytes again on every hit.
                 if (file == null || kept == null) return@runCatching null
                 keys.merge(file, setOf(kept)) { a, b -> a + b }
-                0L to checked(app, bytes, kept).setUpstreamDataSourceFactory(EngineUpstream(DefaultHttpDataSource.Factory()))
+                0L to checked(app, bytes, kept).setUpstreamDataSourceFactory(Measure.net(EngineUpstream(DefaultHttpDataSource.Factory())) { url })
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)
-        val plain = opening?.over(other) ?: other
+        val plain = Measure.net(other) { link }.let { opening?.over(it) ?: it }
         val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()
@@ -364,6 +364,7 @@ internal object VideoCache {
         val sending = ResolvingDataSource.Factory(files) { spec ->
             if (spec.uri.host in listOf(finder, "127.0.0.1")) spec else spec.withAdditionalHeaders(headers)
         }
+        // Its link is in each request: an answer with headers of its own is not slowed (#5005).
         return Phone(BufferedReads(sending)) { null }.also { it.did = null }
     }
 
@@ -373,7 +374,7 @@ internal object VideoCache {
         val bytes = videoBudget(app)
         if (bytes == 0L) return null
         val cached = kept(shared(app, bytes))
-            .setUpstreamDataSourceFactory(EngineUpstream(DefaultDataSource.Factory(app)))
+            .setUpstreamDataSourceFactory(Measure.net(EngineUpstream(DefaultDataSource.Factory(app))) { url })
             .setCacheKeyFactory { spec -> if (spec.uri.toString() == url) key else digest(spec.uri.toString()) }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         return BufferedReads(cached)

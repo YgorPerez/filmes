@@ -936,6 +936,8 @@ open class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Measure.state = ::measured
+        measure.listen(this)
         starts.resume(savedInstanceState?.getString(STARTS))
         startedBy = StartIntent.read(intent.getStringExtra("start"))
         listenForBack()
@@ -1800,6 +1802,7 @@ open class ViewingActivity : Activity() {
      */
     private fun endPick(now: Picking) {
         if (ended || picking !== now) return
+        Measure.say("LIMIT taking=${now.taking} trial=${now.trial?.javaClass?.simpleName} ${measured()}")
         now.late = true
         now.timeUp = true
         if (now.taking || now.trial?.hurry() == true) return
@@ -1828,6 +1831,8 @@ open class ViewingActivity : Activity() {
 
     /** Says [notice] of the pick [now], over the film and in the phones' remotes. */
     private fun tellPick(now: Picking, notice: String?, stays: Boolean = false) {
+        Measure.say("NOTICE slow=${now.slow != null} stays=$stays $notice")
+        if (notice != null) lastNotice = notice
         overlay.tellPick(notice.takeUnless { now.onPhone }, stays)
         main.removeCallbacks(pickOld)
         pickSaid = notice
@@ -1974,6 +1979,8 @@ open class ViewingActivity : Activity() {
         val now = picking ?: return
         picking = null
         now.slow?.dropAhead()
+        Measure.deadlineProbe = false
+        Measure.waitUntil = 0
         endTrial(now)
         // Her pick is over: the player does not try them again by itself.
         if (now.slowToo) failedFiles += slowFiles
@@ -2000,6 +2007,13 @@ open class ViewingActivity : Activity() {
     private fun tryBeside(id: String, source: Source) {
         val now = picking ?: return
         val film = prepared ?: return
+        if (Measure.waitUntil > SystemClock.elapsedRealtime()) {
+            val delay = Measure.waitUntil - SystemClock.elapsedRealtime()
+            Measure.say("SOURCE_DELAY ms=$delay")
+            now.torrent = source.torrent
+            main.postDelayed({ if (!ended && picking === now) tryBeside(id, source) }, delay)
+            return
+        }
         val quality = now.pick.kind == PickKind.QUALITY
         val asked = now.pick.asked.quality
         now.torrent = source.torrent
@@ -2126,6 +2140,7 @@ open class ViewingActivity : Activity() {
     private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, silentMs: Long, slow: SlowTrial? = null,
                        done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
         val playback = media ?: return null
+        if (Measure.deadlineProbe) return null
         val film = titleView?.player?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
         if (paused || toTv?.going == true || (playingResolution(source.data, source.next) ?: 0) > 1080 ||
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
@@ -3663,6 +3678,7 @@ open class ViewingActivity : Activity() {
      * this moment. What was getting ready beside is one of the files it finds.
      */
     private fun handSlow() {
+        Measure.say("HAND begin")
         val now = picking ?: return
         val slow = now.slow ?: return
         val tried = now.trial?.let { now.trying }
@@ -3839,6 +3855,7 @@ open class ViewingActivity : Activity() {
 
     /** The steps of a slow change for whoever measures it, with no name in them. */
     private fun logSlow(slow: SlowSearch, what: String) {
+        Measure.say("FinderChange slow: $what, ${slow.time.held ?: 0} ms held")
         android.util.Log.i("FinderChange", "slow: $what, ${slow.time.held ?: 0} ms held")
     }
 
@@ -3862,6 +3879,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] does not keep up: another file gets ready while the film goes on. */
     private fun leaveSlow(source: Source, length: Long?) {
+        Measure.say("SLOWFOUND ${Measure.named(source.data.optString("fileId"))} rate=${slowWatch.rate} ${measured()}")
         stopImproving()
         pictureStays = true
         val playing = PickedFile(playingResolution(source.data, source.next))
@@ -3934,10 +3952,12 @@ open class ViewingActivity : Activity() {
             val source = found?.let { (opened, video) -> runCatching { parseSource(opened).copy(video = video) }.getOrNull() }
             if (source == null) goDown(now) else trySlow(now, slow, source, raced = false)
         }
+        if (now.beside === cancel) faultAt(now, "search")
     }
 
     /** [source] gets ready beside the film, and takes over if it keeps up. One the race holds stays the race's. */
     private fun trySlow(now: Picking, slow: SlowSearch, source: Source, raced: Boolean) {
+        Measure.say("SLOWTRY ${Measure.named(source.data.optString("fileId"))} raced=$raced ${measured()}")
         slow.began += source.data.optString("fileId")
         now.trying = source.data.optString("fileId")
         if (!raced) {
@@ -3962,6 +3982,7 @@ open class ViewingActivity : Activity() {
                 now.trial = afterNoRoom(tried, error, source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
                 return
             }
+            Measure.say("TRY_END")
             val voice = slow.wanted
             // She turned to another voice meanwhile: this file was chosen by the one before.
             if (prepared?.let { heard(it) != slow.voice } == true) {
@@ -3999,6 +4020,7 @@ open class ViewingActivity : Activity() {
         val silent = if (slowOnes(slow).size > 1 || below(slow) != null) PICK_SILENT_LIMIT_MS
             else PICK_FILE_LIMIT_MS
         now.trial = beside(source, place, PICK_FILE_LIMIT_MS, silent, timed, ::opened) ?: alone(source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
+        if (now.trial != null) faultAt(now, "trial")
     }
 
     /** [source] does not take the place of the slow one, and is not tried again in this play. */
@@ -4077,6 +4099,7 @@ open class ViewingActivity : Activity() {
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
     private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
+        Measure.say("ORDINARY existing")
         dropSlow()
         leftByItself(hadPicture)
         outcomes.failed(lastMedia)
@@ -5003,6 +5026,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
+        Measure.say("ORDINARY resolve")
         // The one she tapped, by its id: her quality and language number the files, and they may have changed since the
         // list on screen (#3653).
         val tapped = if (!manual) null
@@ -5674,6 +5698,7 @@ open class ViewingActivity : Activity() {
     private fun raceFiles(
         id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step, first: String? = null,
     ) {
+        Measure.say("ORDINARY race")
         passedAbove = readFor?.let { readAbove(data, it) }
         fun left(): List<JSONObject> {
             val early = raceable(data, failed, first)
@@ -5720,6 +5745,7 @@ open class ViewingActivity : Activity() {
             prepare = { d, cancel, done ->
                 val file = d.getString("fileId")
                 val own = if (d.optBoolean(READY_DEBRID)) null else handed.remove(file)
+                Measure.say("RACE tag=${Integer.toHexString(file.hashCode()).takeLast(4)} direct=${d.optBoolean(READY_DEBRID)} reused=${own != null}")
                 fun ask(stop: RaceCancel, done: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit) =
                     prepareAlternative(id, d, stop, { current() && !stop.cancelled }, done = done)
                 if (own == null) ask(cancel, done)
@@ -5932,6 +5958,7 @@ open class ViewingActivity : Activity() {
 
     /** Whether anyone shares a candidate's torrent (#2699): the engine reads its file list, and holds it for [prepareAlternative]. */
     private fun checkTorrent(detail: JSONObject, cancel: RaceCancel, current: () -> Boolean, done: (Result<Unit>) -> Unit) {
+        Measure.say("ASK check tag=${Integer.toHexString(detail.getString("fileId").hashCode()).takeLast(4)}")
         val engine = torrentEngine ?: return done(Result.failure(EngineUnavailable()))
         val torrent = detail.getJSONObject("torrent")
         fun wanted() = current() && !cancel.cancelled
@@ -5953,6 +5980,7 @@ open class ViewingActivity : Activity() {
     ) {
         val file = detail.getString("fileId")
         val body = resolverBody(id, detail.getInt("next") - 1, null, true, excluded).put("expectedFile", file)
+        Measure.say("ASK prepare tag=${Integer.toHexString(file.hashCode()).takeLast(4)} direct=${detail.optBoolean(READY_DEBRID)}")
         val debrid = detail.optBoolean(READY_DEBRID)
         if (debrid) body.put(READY_DEBRID, true)
         if (episode != null) body.put("successor", true)
@@ -6030,6 +6058,7 @@ open class ViewingActivity : Activity() {
         val values = if (response.has("sources")) response.getJSONArray("sources") else null
         val numbers = if (values == null) listOf(next) else List(values.length()) { values.getInt(it) }
         require(url.toHttpUrlOrNull() != null && next in numbers && numbers.all { it > 0 })
+        Measure.knows(response, next)
         return Source(response, url, next, numbers)
     }
 
@@ -6126,6 +6155,7 @@ open class ViewingActivity : Activity() {
             val gone = picking?.taking == false && picking?.back == null && controls.prepared != null
             // A slow change is over with its film: what comes now is what comes after any other (#4998).
             val slowly = gone && losesSlow()
+            Measure.say("LOST slow=$slowly trial=${picking?.trial != null} search=${picking?.beside != null} reason=${broke?.errorCode}")
             val lost = gone && !slowly
             if (!lost) ++resolution
             broke?.let { lastMedia = mediaCode(it) to mediaStatus(it) }
@@ -6737,6 +6767,7 @@ open class ViewingActivity : Activity() {
 
     /** [shown] has the title from here on, and the file before it goes once the new picture is in its place. */
     private fun enter(shown: FileBeside.Shown, playback: TitlePlayback, waiting: Boolean) {
+        Measure.say("enter new=${Measure.name(shown.player)} old=${Measure.name(leaving?.player)}")
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
@@ -7007,6 +7038,90 @@ open class ViewingActivity : Activity() {
 
     private var paused = false
 
+    // THROWAWAY (#5005): the commands of Measure.kt.
+    private var lastNotice: String? = null
+    private val measure = Measure.Remote(::measureAct)
+
+    private fun measured(): String {
+        val player = titleView?.player
+        player?.duration?.takeIf { it > 0 }?.let { Measure.durationMs = it }
+        fun on(type: Int) = player?.currentTracks?.groups?.firstOrNull { it.type == type && it.isSelected }?.getTrackFormat(0)?.language
+        val ahead = media?.ahead?.heldMs(player?.duration ?: 0) ?: 0
+        return "STATE player=${Measure.name(player)} height=${playingHeight()} picture=$pictureHeight file=${Measure.named(prepared?.data?.optString("fileId"))} " +
+            "pos=${player?.currentPosition} held=${player?.totalBufferedDuration} disk=$ahead state=${player?.playbackState} playing=${player?.isPlaying} " +
+            "duration=${player?.duration} wants=${player?.playWhenReady} picking=${picking != null} slow=${picking?.slow != null} audio=${on(C.TRACK_TYPE_AUDIO)} text=${on(C.TRACK_TYPE_TEXT)}"
+    }
+
+    private var breakAt = ""
+    private fun faultAt(now: Picking, stage: String) {
+        if (breakAt != stage || picking !== now || !losesSlow()) return
+        val film = titleView?.player as? androidx.media3.exoplayer.ExoPlayer ?: return
+        breakAt = ""
+        Measure.say("FAULT stage=$stage trial=${now.trial != null} search=${now.beside != null}")
+        Measure.breaks(film, stage)
+    }
+
+    private fun measureAct(asked: Intent) {
+
+        val player = titleView?.player as? androidx.media3.exoplayer.ExoPlayer
+        val height = asked.getIntExtra("height", 0).takeIf { it > 0 }
+        val what = asked.getStringExtra("do")
+        if (what != "state") Measure.say("DO $what ${asked.extras?.keySet().orEmpty().filter { it != "do" }.joinToString(" ") { "$it=${asked.extras?.get(it)}" }} ${measured()}")
+        when (what) {
+            "counts" -> prepared?.let { source ->
+                val voice = heard(source)?.takeIf(::namesLanguage) ?: wantedAudio
+                val options = othersThan(source, voice).filter { !it.optBoolean(TO_FETCH) && (!it.has("torrent") || torrentEngine != null) }
+                Measure.say("OPTIONS same=${ofQuality(options, 1080, voice).size} below=${ofQuality(options, 720, voice).size} high=${ofQuality(options, 2160, voice).size}")
+            }
+            "fault" -> {
+                breakAt = asked.getStringExtra("stage").orEmpty()
+                if (breakAt in listOf("search", "trial") && picking == null && player != null) {
+                    prepared?.let { leaveSlow(it, player.duration.takeIf { ms -> ms > 0 }) }
+                }
+            }
+            "short" -> Measure.shortFirst = asked.getBooleanExtra("first", false)
+            "pick" -> {
+                val delay = asked.getIntExtra("delay", 0)
+                Measure.deadlineProbe = delay > 0
+                Measure.waitUntil = SystemClock.elapsedRealtime() + delay
+                Measure.say("TAP height=$height way=${Measure.way} from=${playingHeight()} ${measured()} ${Measure.memory()}")
+                asked.getStringExtra("fail")?.let { Measure.arm(it, asked.getIntExtra("after", 0).toLong()) { titleView?.player as? androidx.media3.exoplayer.ExoPlayer } }
+                pickQuality(height, marked = null)
+            }
+            // `--es file film` slows the one in play, `--ei height 1080` all of that quality, and neither frees all.
+            "slow" -> Measure.slow(if (asked.getStringExtra("file") == "film") prepared?.data?.optString("fileId") else null, height, asked.getFloatExtra("share", 1f).toDouble())
+            "sources" -> SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).filter { height == null || it.resolution == height }
+                .forEach { Measure.say("SOURCE ${it.next} ${it.resolution} ${(it.size ?: 0) shr 20}M ${it.codec} ${it.hdr} ${it.audio} offered=${it.next in choices}") }
+            "source" -> {
+                val number = asked.getIntExtra("n", 0)
+                val to = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).find { it.next == number }?.resolution
+                Measure.say("TAP height=$to way=${Measure.way} from=${playingHeight()} source=$number ${measured()} ${Measure.memory()}")
+                switchSource(number)
+            }
+            "voice" -> pickAudio(asked.getStringExtra("code").orEmpty())
+            "caption" -> pickCaption(asked.getStringExtra("code").orEmpty())
+            "seek" -> seekTo(asked.getIntExtra("ms", 0))
+            "by" -> player?.let { seekTo((it.currentPosition + asked.getIntExtra("ms", 0)).toInt()) }
+            "play" -> player?.play()
+            "pause" -> player?.pause()
+            "break" -> player?.let { film -> Measure.breaks(if (asked.getStringExtra("who") == "new") Measure.beside(film) ?: return else film, asked.getStringExtra("who") ?: "film") }
+            // The last notice once more, for a picture of the screen after the timing.
+            "notice" -> overlay.tellPick(lastNotice, false)
+            // As a new play: at most two changes for slowness are made in one, and a slow file is not tried again in it.
+            "fresh" -> {
+                stopMoves = 0
+                slowKept = null
+                failedFiles.clear()
+                slowFiles.clear()
+                mayRise()
+            }
+            "savePaused" -> if (player != null && !player.playWhenReady && player.currentPosition == asked.getIntExtra("ms", -1).toLong()) {
+                checkpointPosition(false) { saved -> Measure.say("RESTORED saved=$saved") }
+            }
+            "leave" -> finish()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         paused = false
@@ -7033,6 +7148,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(measure) }
         if (::loading.isInitialized) loading.cancel()
         problem?.dismiss()
         incoming?.cancel()

@@ -644,6 +644,7 @@ internal class PlacedCues(private val output: TextOutput, private val live: () -
         val cues = group.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
         val visible = current?.overlay?.takeIf { live() }?.visible(cues) ?: cues
         placed = current?.dress(visible) ?: visible
+        if (live() && last.cues.isNotEmpty()) Measure.say("cue at=${last.presentationTimeUs / 1000} n=${last.cues.size}")
         // The age rating also keeps off the lines the styled drawing took over.
         if (live()) current?.captioned?.invoke(if (visible.size == cues.size) placed else current.dress(cues))
         output.onCues(CueGroup(placed, group.presentationTimeUs))
@@ -739,6 +740,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
         }) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
+    Measure.probe(media)
     this.player = media
     backstage.told {
         if (playback != null) StyledOverlay(this, media, playback, player).attach()
