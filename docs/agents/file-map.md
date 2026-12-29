@@ -21,6 +21,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
 packages/finder/           cliente compartilhado do Finder, adaptadores Web e React Native TV e o aplicativo Android em Expo (ADR 0019)
   app.config.ts            o app Expo: o `expo prebuild` gera android/, fora do git e nunca editado à mão; app/ tem as rotas do Expo Router e ui/, as primitivas do React Native Reusables (ADR 0016)
   modules/finder-device/   o código nativo como módulo local do Expo: Kotlin, recursos, testes do Robolectric e o motor de torrent (engine/)
+    …/main/java/androidx/media3/decoder/ffmpeg/  o que usa o decodificador FFmpeg do Media3, que ele só abre ao próprio pacote (#5438)
   plugins/                 os config plugins do que um módulo não diz (manifesto do app, Gradle, assinatura em finder-app.gradle)
 packages/pc-service/       o Motor do filmes (#1938): o motor de torrent do app no PC, em Go, atrás de um portão que só aceita a origem do site no loopback; instala no login no Windows (MSI) e no Linux, e .github/workflows/pc-service.yml publica os instaladores na tag motor-v*
 packages/extension/        a Extensão do Finder (#3116): deixa a página do site ler os links do Real-Debrid no navegador do computador; `pnpm extension:build` escreve o ZIP da Chrome Web Store, e store/listing.md diz como publicar

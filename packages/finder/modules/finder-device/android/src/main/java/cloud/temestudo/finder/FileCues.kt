@@ -29,8 +29,7 @@ internal class FileCues(private val grew: () -> Unit) {
         /** Whether it is a line of its own. */
         fun add(start: Long, end: Long): Boolean {
             val last = spans.lastOrNull()
-            if (last != null && start < last[0]) spans.clear()
-            else if (last != null && start <= last[1]) {
+            if (last != null && start <= last[1]) {
                 last[1] = maxOf(last[1], end)
                 return false
             }
@@ -41,8 +40,15 @@ internal class FileCues(private val grew: () -> Unit) {
         }
     }
 
+    /** What was read without a jump: another one from each jump on. */
+    @Volatile var reading = Any()
+        private set
+
     /** The reading goes on from elsewhere. */
-    @Synchronized fun restart() = tracks.values.forEach { it.restart() }
+    @Synchronized fun restart() {
+        tracks.values.forEach { it.restart() }
+        reading = Any()
+    }
 
     /** The whole track that says the most; empty before it has [ENOUGH] lines. */
     @Synchronized fun spans(): List<LongArray> = tracks.values.filter { !it.forced && it.spans.size >= ENOUGH }
@@ -78,6 +84,8 @@ internal class FileCues(private val grew: () -> Unit) {
         /** The sample whose data came shows at [at] ms. */
         fun sample(at: Long) {
             val more = synchronized(this@FileCues) {
+                // The reading went back without saying so.
+                if (lines.spans.lastOrNull()?.let { at < it[0] } == true) restart()
                 val added = if (mime == MimeTypes.APPLICATION_PGS) image(at) else text(at)
                 added && lines.spans.size.let { it >= ENOUGH && it % 5 == 0 }
             }

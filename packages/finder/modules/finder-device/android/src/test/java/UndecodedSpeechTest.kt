@@ -30,6 +30,7 @@ internal fun silentSink() = Proxy.newProxyInstance(AudioSink::class.java.classLo
 internal class FakeSpeechDecoder(private val most: Int = 8, private val fails: Boolean = false) : SpeechDecoder {
     private val waiting = ArrayDeque<Triple<Int, Int, Long>>()
     var stuck = false
+    var breaks = false
     var released = false
 
     override fun queue(data: ByteBuffer, timeUs: Long): Boolean {
@@ -40,6 +41,7 @@ internal class FakeSpeechDecoder(private val most: Int = 8, private val fails: B
     }
 
     override fun take(each: (ByteBuffer, Int, Int, Long) -> Unit) {
+        if (breaks) throw IllegalStateException("never told")
         if (stuck) return
         while (waiting.isNotEmpty()) {
             val (from, count, timeUs) = waiting.removeFirst()
@@ -136,5 +138,32 @@ class UndecodedSpeechTest {
         sink.reset()
         assertEquals(2, made.size)
         assertTrue(made.last().released)
+    }
+
+    @Test fun aDecoderThatBreaksAsItsSoundIsTakenSaysSoOnce() {
+        val sink = sink()
+        sink.play(0, 1000)
+        // The output takes it in two goes: the second only takes what was decoded.
+        val unit = ByteBuffer.allocateDirect(8).putInt(1000).putInt(100).flip() as ByteBuffer
+        sink.handleBuffer(unit, offset + 1_000_000L, 1)
+        made.single().breaks = true
+        repeat(2) { sink.handleBuffer(unit, offset + 1_000_000L, 1) }
+        assertTrue(made.single().released)
+        sink.play(1100, 1000)
+        assertEquals(1, made.size)
+        assertEquals(listOf("no sound to hear, audio/true-hd, illegal_state_exception"), logs())
+    }
+
+    @Test fun aFilmIsDecodedForItsSpeechOnlySoLong() {
+        val sink = sink()
+        sink.play(0, 30 * 60_000 + 1000)
+        assertTrue(made.single().released)
+        sink.play(30 * 60_000 + 1000, 60_000)
+        assertEquals(1, made.size)
+        assertEquals(listOf("no more sound is heard, 30 min were"), logs())
+        // A jump listens again.
+        heard = HeardSpeech(JSONObject()) { _, _, now -> spans += now }
+        sink.play(60 * 60_000, 1000)
+        assertEquals(2, made.size)
     }
 }

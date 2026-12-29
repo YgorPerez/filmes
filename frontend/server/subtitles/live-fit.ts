@@ -2,7 +2,7 @@
 // the film plays (#5438). Little of the film is known then, so a shift has to
 // explain both when somebody talks and when nobody does: a score that only
 // counts the overlap finds one wherever the subtitle's lines are dense.
-import { LONGEST, overlaps, RATIOS, STEP, type Span } from './align'
+import { length, LONGEST, overlaps, RATIOS, STEP, type Span } from './align'
 import { FILM } from './frame-rate'
 
 export type Fit = { ratio: number; offset: number }
@@ -30,8 +30,6 @@ function apart(spans: Span[]) {
     end: Math.min(s.end, s.start + LONGEST),
   }))
 }
-
-const length = (all: Span[]) => all.reduce((t, s) => t + s.end - s.start, 0)
 
 /** How much of `spans` lies before a time, for times that only go up. */
 function covered(spans: Span[]) {
@@ -115,7 +113,15 @@ function scoredFit(speech: Span[], cues: Span[], asIs: Fit, stated?: number) {
         : most,
     0,
   )
-  return { best, elsewhere, now, count: heard.length }
+  // How far apart the two times put what is said at the ends of the stretch.
+  const apartBy = Math.max(
+    ...[heard[0]!.start, heard.at(-1)!.end].map((time) =>
+      Math.abs(
+        ((time - asIs.offset) / asIs.ratio) * best.ratio + best.offset - time,
+      ),
+    ),
+  )
+  return { best, elsewhere, now, apartBy, count: heard.length }
 }
 
 const NONE: Fit = { ratio: 1, offset: 0 }
@@ -125,6 +131,8 @@ const FIRST_GAIN = 0.05
 const NEXT_GAIN = 0.01
 /** This near its own time, a subtitle goes back to it. */
 const OWN_TIME = 300
+/** The time a subtitle has is right when the best fit is this near it. */
+const IN_TIME = 500
 
 /** Whether a fit is no chance: enough spans explained (`weight`), and no other
  * place nearly as good. The numbers come from ten films at six points of
@@ -139,18 +147,20 @@ function sure({ best, elsewhere, count }: ReturnType<typeof scoredFit>) {
   return (weight >= 7.5 && lead >= 0.08) || (weight >= 5 && lead >= 0.12)
 }
 
-/** The fit to move the player to, or null to leave it as it is. */
+/** The fit to move the player to, or null to leave it as it is. `confirmed`:
+ * the time it then has is right, and not only the best that is known. */
 export function liveFit(
   heard: Span[],
   cues: Span[],
   previous?: Fit,
   stated?: number,
-): Fit | null {
+): { fit: Fit | null; confirmed: boolean } {
   const found = scoredFit(heard, cues, previous ?? NONE, stated)
-  const { best, now } = found
-  if (!sure(found) || best.score < now + (previous ? NEXT_GAIN : FIRST_GAIN))
-    return null
+  const { best, now, apartBy } = found
+  if (!sure(found)) return { fit: null, confirmed: false }
+  if (best.score < now + (previous ? NEXT_GAIN : FIRST_GAIN))
+    return { fit: null, confirmed: apartBy <= IN_TIME }
   if (best.ratio === 1 && Math.abs(best.offset) <= OWN_TIME)
-    return previous ? NONE : null
-  return { ratio: best.ratio, offset: best.offset }
+    return { fit: previous ? NONE : null, confirmed: true }
+  return { fit: { ratio: best.ratio, offset: best.offset }, confirmed: true }
 }

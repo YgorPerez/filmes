@@ -79,7 +79,8 @@ const clip = (span: Span): Span => ({
   start: span.start,
   end: Math.min(span.end, span.start + LONGEST),
 })
-const length = (all: Span[]) => all.reduce((t, s) => t + s.end - s.start, 0)
+export const length = (all: Span[]) =>
+  all.reduce((t, s) => t + s.end - s.start, 0)
 
 /** How much `moved` (already scaled) overlaps `reference` for every shift in
  * [-REACH, REACH], one value per STEP. Each pair of lines adds a trapezoid

@@ -178,6 +178,8 @@ internal interface Heard {
     /** One frame of [channels] samples, in Android's order; heard as their mean. */
     fun feed(frame: FloatArray, channels: Int) = feed(frame.sum() / channels)
     fun stop()
+    /** Whether a sound that is not decoded for the film is to be decoded at [ms] of the file, only for this. */
+    fun wants(ms: Long) = true
 }
 
 /**
@@ -252,8 +254,10 @@ internal class HeardAudioSink(
 ) : ForwardingAudioSink(sink) {
     private var format: Format? = null
     private var decoder: SpeechDecoder? = null
-    /** How often the decoder fell behind the film since the last jump, or [DEAF] once it cannot hear this sound. */
+    /** How often the decoder fell behind the film since the last jump. */
     private var behind = 0
+    /** This sound cannot be heard. */
+    private var deaf = false
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
     private var rate = 0
@@ -271,6 +275,7 @@ internal class HeardAudioSink(
         rate = inputFormat.sampleRate
         format = inputFormat
         behind = 0
+        deaf = false
         restart()
         letGo()
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
@@ -284,7 +289,7 @@ internal class HeardAudioSink(
     override fun flush() {
         restart()
         decoder?.flush()
-        if (behind < DEAF) behind = 0
+        behind = 0
         super.flush()
     }
 
@@ -309,8 +314,8 @@ internal class HeardAudioSink(
         if (buffer !== lastBuffer || presentationTimeUs != lastTimeUs) {
             lastBuffer = buffer
             lastTimeUs = presentationTimeUs
-            runCatching { listen(buffer, presentationTimeUs - offsetUs) }
-        } else decoder?.let { runCatching { it.take(::hear) } }
+            if (!deaf) hearing { listen(buffer, presentationTimeUs - offsetUs) }
+        } else decoder?.let { hearing { it.take(::hear) } }
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 
@@ -320,33 +325,41 @@ internal class HeardAudioSink(
         lastBuffer = null
     }
 
+    /** Whatever breaks in the hearing, even for lack of memory, the film goes on without it. */
+    private fun hearing(listen: () -> Unit) {
+        try {
+            listen()
+        } catch (error: Throwable) {
+            giveUp(error.kind())
+        }
+    }
+
+    private fun giveUp(why: String) {
+        deaf = true
+        Log.i(SUBTITLE_LOG, "no sound to hear, ${format?.sampleMimeType}, $why")
+        restart()
+        letGo()
+    }
+
     private fun listen(buffer: ByteBuffer, mediaUs: Long) {
-        if (heard() == null || mediaUs < 0) {
+        val target = heard()
+        val encoded = encoding == C.ENCODING_INVALID
+        if (target == null || mediaUs < 0 || encoded && (decoders == null || !target.wants(mediaUs / 1000))) {
             letGo()
             return restart()
         }
-        if (encoding != C.ENCODING_INVALID) hear(buffer, channels, rate, mediaUs)
-        else if (decoders != null && behind < DEAF) decode(buffer, mediaUs)
-        else restart()
+        if (encoded) decode(buffer, mediaUs) else hear(buffer, channels, rate, mediaUs)
     }
 
     private fun decode(buffer: ByteBuffer, mediaUs: Long) {
         val format = format ?: return
-        try {
-            val to = decoder ?: decoders!!(format).also { decoder = it }
-            to.take(::hear)
-            if (to.queue(buffer.duplicate(), mediaUs)) return
-            // More waits than it may hold: what is missed is not heard, and the film goes on.
-            to.flush()
-            restart()
-            if (++behind < DEAF) return
-            Log.i(SUBTITLE_LOG, "no sound to hear, ${format.sampleMimeType}, the decoder is too slow")
-        } catch (error: Exception) {
-            behind = DEAF
-            Log.i(SUBTITLE_LOG, "no sound to hear, ${format.sampleMimeType}, ${error.kind()}")
-        }
+        val to = decoder ?: decoders!!(format).also { decoder = it }
+        to.take(::hear)
+        if (to.queue(buffer.duplicate(), mediaUs)) return
+        // More waits than it may hold: what is missed is not heard, and the film goes on.
+        to.flush()
         restart()
-        letGo()
+        if (++behind >= TOO_OFTEN) giveUp("the decoder is too slow")
     }
 
     private fun hear(buffer: ByteBuffer, channels: Int, rate: Int, mediaUs: Long) {
@@ -378,7 +391,7 @@ internal class HeardAudioSink(
     }
 
     private companion object {
-        const val DEAF = 3
+        const val TOO_OFTEN = 3
     }
 }
 

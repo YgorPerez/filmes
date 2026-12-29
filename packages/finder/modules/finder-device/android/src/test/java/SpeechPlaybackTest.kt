@@ -38,8 +38,10 @@ class SpeechPlaybackTest {
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(ExternalSubtitle.list(org.json.JSONArray("""[{"url":"/api/legendas/${"a".repeat(32)}.vtt","language":"pt","match":"imdb","fps":25}]""")))
         val sent = mutableListOf<JSONObject>()
+        var reply: String? = null
         override fun alignSpeech(device: String, body: JSONObject): JSONObject {
             sent += body
+            reply?.let { return JSONObject(it) }
             if (body.getJSONObject("alignment").getJSONArray("speech").length() < 30) return JSONObject()
             return JSONObject("""{"alignment":{"ratio":0.96,"offset":-3200}}""")
         }
@@ -145,5 +147,117 @@ class SpeechPlaybackTest {
         assertSame(item, player.currentMediaItem)
         assertEquals(playing, player.playWhenReady)
         controller.pause().stop().destroy()
+    }
+
+    /** A film with a title match on, whose server answers what [reply] says. */
+    private class Watching(val test: SpeechPlaybackTest) {
+        private val controller = Robolectric.buildActivity(Screen::class.java, Intent().putExtra("viewing", """{"film":"tt9000102","household":"home",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).setup()
+        val screen: Screen = controller.get()
+        private val main = shadowOf(Looper.getMainLooper())
+        val playback: TitlePlayback
+        private val cues: FileCues
+        private val lines: FileCues.Reader
+
+        init {
+            screen.answer(JSONObject("""{"url":"https://download.test/film.mkv","next":1,"sources":[1]}"""))
+            main.idle()
+            val player = screen.window.decorView.allViews.filterIsInstance<PlayerView>().single().player!!
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            player.settle()
+            playback = openedPlayback!!
+            PlayerEvents.listener.onTracksChanged(Tracks(listOf(test.selected("en", "audio/aac"), test.selected("1:finder-imdb-0", "text/vtt"))))
+            cues = playback.file!!.styled!!.cues
+            lines = cues.reader(7).also { it.format(Format.Builder().setSampleMimeType("application/x-subrip").build()) }
+        }
+
+        fun reads(from: Long, count: Int) {
+            repeat(count) {
+                val sample = "1\n00:00:00,000 --> 00:00:00,400\nx".toByteArray()
+                lines.data(sample, 0, sample.size)
+                lines.sample(from + it * 1400)
+            }
+            main.idle()
+        }
+
+        fun hears(from: Long, seconds: Int) {
+            val speech = playback.speech!!
+            speech.start(from * 1000, 1000)
+            repeat(seconds * 1000) { ms ->
+                speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f)
+                if (ms % 1000 == 999) main.idle()
+            }
+        }
+
+        fun jumps() = playback.speechSync!!.seek()
+        /** The extractor hears of the jump later than the player. */
+        fun readsElsewhere() = cues.restart()
+        fun firsts() = screen.sent.map { it.getJSONObject("alignment").getJSONArray("speech").getJSONArray(0).getLong(0) }
+        fun leaves() {
+            controller.pause().stop().destroy()
+            main.idle()
+        }
+    }
+
+    private fun logs() = ShadowLog.getLogsForTag("FinderSubtitle").map { it.msg }
+    private val right = """{"alignment":null,"confirmed":true}"""
+
+    @Test fun aTimingTheServerConfirmsStopsTheDecodingToo() = Watching(this).run {
+        screen.reply = """{"alignment":null}"""
+        reads(500, 20)
+        assertFalse(playback.speech!!.paused)
+        screen.reply = right
+        reads(500 + 20 * 1400, 10)
+        assertTrue(playback.speech!!.paused)
+        assertNull(playback.fit)
+        leaves()
+        assertEquals("kept its own time, it is right, 30 lines of the file, 0 spans of speech", logs().last())
+    }
+
+    @Test fun aJumpBackAsksAboutTheFilesLinesAgain() = Watching(this).run {
+        screen.reply = """{"alignment":null}"""
+        reads(90 * 60_000L, 30)
+        jumps()
+        readsElsewhere()
+        reads(10 * 60_000L, 20)
+        assertEquals(10 * 60_000L, firsts().last())
+        leaves()
+    }
+
+    @Test fun speechDoesNotMoveWhatTheFilesLinesConfirmed() = Watching(this).run {
+        screen.reply = """{"alignment":{"ratio":1.04,"offset":5000},"confirmed":true}"""
+        reads(500, 20)
+        val fit = playback.fit
+        assertNotNull(fit)
+        readsElsewhere()
+        jumps()
+        screen.reply = """{"alignment":{"ratio":1,"offset":-9000},"confirmed":true}"""
+        hears(600_000, 60)
+        assertEquals(fit, playback.fit)
+        // The file's own lines may.
+        reads(600_000, 20)
+        assertEquals(-9000L, playback.fit!!.offset)
+        leaves()
+    }
+
+    @Test fun aLongStretchOfSpeechThatFitsIsEnough() = Watching(this).run {
+        screen.reply = """{"alignment":{"ratio":1.04,"offset":5000},"confirmed":true}"""
+        hears(0, 60)
+        assertTrue(playback.speech!!.wants(60_000))
+        hears(60_000, 11 * 60)
+        assertFalse(playback.speech!!.wants(720_000))
+        // Sound that is decoded anyway is still heard.
+        assertFalse(playback.speech!!.paused)
+        jumps()
+        assertTrue(playback.speech!!.wants(0))
+        leaves()
+    }
+
+    @Test fun whyASubtitleKeptItsTimeCountsTheFilesLines() = Watching(this).run {
+        screen.reply = """{"alignment":null}"""
+        reads(500, 20)
+        leaves()
+        assertEquals("kept its own time, no fit, 20 lines of the file, 0 spans of speech", logs().last())
     }
 }

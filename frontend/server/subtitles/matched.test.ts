@@ -24,6 +24,7 @@ test('preserves accurate, sparse and opted-out dialogue and rejects conflicting 
   const late = speech.map((pair) => pair.map((ms) => ms + 3200))
   expect(liveAlignment({ speech, cues: speech }, true)).toEqual({
     alignment: null,
+    confirmed: true,
   })
   expect(liveAlignment({ speech, cues: late.slice(0, 4) }, true)).toEqual({
     alignment: null,

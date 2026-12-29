@@ -410,10 +410,13 @@ export function liveAlignment(
     typeof previous.offset === 'number'
       ? { ratio: previous.ratio, offset: previous.offset }
       : undefined
+  const found =
+    autosync && dialogueFit(speech, cues, current, releaseRatio(value))
+  // `confirmed` is for the app, which then stops listening (#5438). An app
+  // from before, and the site, only read the fit.
   return {
-    alignment: autosync
-      ? dialogueFit(speech, cues, current, releaseRatio(value))
-      : null,
+    alignment: found ? found.fit : null,
+    ...(found && found.confirmed && { confirmed: true }),
   }
 }
 
@@ -421,7 +424,7 @@ function dialogueFit(
   speech: Span[],
   cues: Span[],
   previous?: { ratio: number; offset: number },
-  preferred?: number,
+  stated?: number,
 ) {
   // Require a run of dialogue, not isolated signs or a continuous song.
   if (
@@ -431,5 +434,5 @@ function dialogueFit(
     cues.length > MOST_SPANS
   )
     return null
-  return liveFit(speech, cues, previous, preferred)
+  return liveFit(speech, cues, previous, stated)
 }

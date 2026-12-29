@@ -3,6 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import type { Span } from './align'
 import { FILM } from './frame-rate'
 import { type Fit, liveFit } from './live-fit'
+import { liveAlignment } from './local'
 
 const MINUTE = 60_000
 /** A subtitle made for 25 fps runs this fast over a film of 23.976. */
@@ -56,6 +57,14 @@ const served = (lines: Span[], ratio: number, early: number) =>
     end: (l.end - early) / ratio,
   }))
 
+const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+const vtt = (lines: Span[]) =>
+  'WEBVTT\n\n' +
+  lines
+    .filter((l) => l.start >= 0)
+    .map((l) => `${stamp(l.start)} --> ${stamp(l.end)}\nx`)
+    .join('\n\n')
+
 /** Watches from `from` on as the app does: it asks from 20 spans on, then
  * once a minute, and moves the subtitle by each answer. Once it has a fit it
  * asks less here than the app, which leaves an error longer to grow. */
@@ -73,7 +82,7 @@ function watch(
     const at = spans[n - 1]!.end
     if (at < ask) continue
     if (n > 20) ask = at + MINUTE
-    const fit = liveFit(
+    const { fit } = liveFit(
       spans.slice(Math.max(0, n - 300), n),
       cues,
       fits.at(-1)?.fit ?? previous,
@@ -144,7 +153,40 @@ test('the speech the app heard in a 5.1 mix finds a rate 4% fast', () => {
   ) as Record<'cues' | 'downmix', [number, number][]>
   const span = ([start, end]: [number, number]) => ({ start, end })
   const early = served(cues.map(span), PAL, 3000)
-  const fit = liveFit(downmix.map(span), early)
+  const { fit } = liveFit(downmix.map(span), early)
   expect(fit?.ratio).toBeCloseTo(PAL, 6)
   expect(error(fit!, PAL, 3000, cues.at(-1)![0])).toBeLessThan(400)
+})
+
+test('says when the timing it has is right, and not when it cannot tell', () => {
+  const lines = film(1)
+  const speech: Span[] = []
+  for (const span of heard(lines, 0.3)) {
+    if (span.start > 20 * MINUTE) break
+    if (span.start > (speech.at(-1)?.end ?? 0)) speech.push(span)
+  }
+  const ask = (heard: Span[], cues: Span[], previous?: Fit) =>
+    liveAlignment(
+      {
+        speech: heard.map((s) => [Math.round(s.start), Math.round(s.end)]),
+        subtitle: 'a'.repeat(32),
+        previous,
+      },
+      true,
+      () => vtt(cues),
+    )
+  // In time from the start, and after a fit.
+  expect(ask(speech, lines)).toEqual({ alignment: null, confirmed: true })
+  const fast = served(lines, PAL, 15_000)
+  const right = { ratio: PAL, offset: 15_000 }
+  expect(ask(speech, fast, right)).toEqual({ alignment: null, confirmed: true })
+  expect(ask(speech, fast)).toMatchObject({
+    alignment: { ratio: PAL },
+    confirmed: true,
+  })
+  // Another film's, and a stretch too short to tell.
+  expect(ask(speech, film(11))).toEqual({ alignment: null })
+  expect(ask(speech.slice(0, 20), lines.slice(200))).toEqual({
+    alignment: null,
+  })
 })
