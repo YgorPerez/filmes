@@ -155,23 +155,23 @@ CPU do JS por ação, p50: Arrastar uma fileira 86 ms, Abrir um título 282 ms, 
 
 Foram três rodadas com vídeo e uma sem.
 
-### Abertura de um t?tulo pela fileira (#4871)
+### Abertura de um título pela fileira (#4871)
 
-No Redmi, o In?cio continuava montado no React, mas o Android trocava o cont?iner nativo da p?gina ao ocult?-la. Em oito aberturas e oito voltas com instrumenta??o no app, a mediana foi de 315 views sob os p?steres removidas e recolocadas por troca. Ao abrir, a fun??o do toque come?ou aos 32 ms, o pedido ao roteador aos 44 ms, o desenho do t?tulo aos 69 ms e a montagem nativa do quadro mais caro aos 113 ms. O intervalo entre a primeira remo??o observada na raiz ou nos p?steres e a ?ltima recoloca??o durou 38 ms ao abrir e 49 ms ao voltar. Ele pode incluir outro trabalho.
+No Redmi, o Início continuava montado no React, mas o Android trocava o contêiner nativo da página ao ocultá-la. Em oito aberturas e oito voltas com instrumentação no app, a mediana foi de 315 views sob os pôsteres removidas e recolocadas por troca. Ao abrir, a função do toque começou aos 32 ms, o pedido ao roteador aos 44 ms, o desenho do título aos 69 ms e a montagem nativa do quadro mais caro aos 113 ms. O intervalo entre a primeira remoção observada na raiz ou nos pôsteres e a última recolocação durou 38 ms ao abrir e 49 ms ao voltar. Ele pode incluir outro trabalho.
 
-Impedir uma renderiza??o do In?cio enquanto o roteador aguardava n?o trouxe ganho consistente no aparelho. Os cart?es j? n?o renderizavam nesse intervalo. Em outro teste, mantivemos o cont?iner da raiz na ?rvore nativa, sem mudar a janela de p?steres. Foram quatro rodadas alternadas no mesmo Redmi, com dados sint?ticos e imagens locais, sem as sondas acima. As duas vers?es partiram de `f045ec9`, antes da corre??o do Voltar durante a abertura (#5429).
+Impedir uma renderização do Início enquanto o roteador aguardava não trouxe ganho consistente no aparelho. Os cartões já não renderizavam nesse intervalo. Em outro teste, mantivemos o contêiner da raiz na árvore nativa, sem mudar a janela de pôsteres. Foram quatro rodadas alternadas no mesmo Redmi, com dados sintéticos e imagens locais, sem as sondas acima. As duas versões partiram de `f045ec9`, antes da correção do Voltar durante a abertura (#5429).
 
-| Comando               | Por vers?o | Base p50 / p95 (ms) | Raiz est?vel p50 / p95 (ms) |
+| Comando               | Por versão | Base p50 / p95 (ms) | Raiz estável p50 / p95 (ms) |
 | --------------------- | ---------: | ------------------: | --------------------------: |
-| Abrir um t?tulo       |         10 |       199,1 / 263,4 |               173,7 / 227,1 |
-| Voltar ao In?cio      |         10 |       185,7 / 254,7 |               189,3 / 244,1 |
+| Abrir um título       |         10 |       199,1 / 263,4 |               173,7 / 227,1 |
+| Voltar ao Início      |         10 |       185,7 / 254,7 |               189,3 / 244,1 |
 | Arrastar uma fileira  |         20 |         49,6 / 60,8 |                 53,4 / 62,9 |
-| Lan?ar a p?gina       |         12 |         49,7 / 59,2 |                 53,0 / 64,6 |
-| Inverter o lan?amento |          4 |         56,6 / 58,2 |                 51,6 / 59,9 |
+| Lançar a página       |         12 |         49,7 / 59,2 |                 53,0 / 64,6 |
+| Inverter o lançamento |          4 |         56,6 / 58,2 |                 51,6 / 59,9 |
 
-O t?tulo apareceu antes em 9 dos 10 pares. A p?gina inteira estabilizou em 374 e 390 ms (p50). Voltar foi mais r?pido em 5 dos 10 pares. Nas duas vers?es, s? os 36 gestos de 56 comandos responderam em at? 100 ms. A m?dia por quadro e a dos 1% mais lentos passaram de 14,3 e 98,3 ms para 14,4 e 94,3 ms. A dist?ncia dos lan?amentos variou. Exclu?mos o lan?amento horizontal em coordenada fixa porque podia atingir o destaque.
+O título apareceu antes em 9 dos 10 pares. A página inteira estabilizou em 374 e 390 ms (p50). Voltar foi mais rápido em 5 dos 10 pares. Nas duas versões, só os 36 gestos de 56 comandos responderam em até 100 ms. A média por quadro e a dos 1% mais lentos passaram de 14,3 e 98,3 ms para 14,4 e 94,3 ms. A distância dos lançamentos variou. Excluímos o lançamento horizontal em coordenada fixa porque podia atingir o destaque.
 
-A imagem do In?cio coincidiu antes e depois das 20 voltas. A fileira partia do in?cio, ent?o s? a hist?ria verificou a volta com deslocamento horizontal diferente de zero. N?o vimos p?ster em branco ou trocado nos 96 quadros amostrados. Intervalos curtos e o efeito da rede continuam sem medi??o.
+A imagem do Início coincidiu antes e depois das 20 voltas. A fileira partia do início, então só a história verificou a volta com deslocamento horizontal diferente de zero. Não vimos pôster em branco ou trocado nos 96 quadros amostrados. Intervalos curtos e o efeito da rede continuam sem medição.
 
 ## Listas (#4439)
 
