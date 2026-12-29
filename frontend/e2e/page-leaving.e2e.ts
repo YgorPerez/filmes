@@ -16,19 +16,27 @@ test('a request a page gives up as she leaves it is no failure on the next one',
   })
   const waiting = () =>
     page.evaluate(() => localStorage.getItem('finder.failures'))
+  // What the page asks for by itself is still on its way as she leaves, however
+  // fast the server is (#5410).
+  let leave = () => {}
+  const left = new Promise<void>((resolve) => (leave = resolve))
+  await context.route('**/_serverFn/**', async (route) => {
+    await left
+    await route.abort()
+  })
+  const asked = page.waitForRequest('**/_serverFn/**')
   await page.goto('/filme/tt9000102')
+  await asked
   // What watches the speed comes in the same file as the offline reader.
   await page.waitForFunction(() =>
     localStorage.getItem('finder.pages.v1')?.includes('/filme/tt9000102'),
   )
-  await context.route('**/_serverFn/**', (route) => route.abort())
   // As Chrome leaves a page it keeps for Back, which still hears the answer;
-  // Playwright turns that off. What is further down is asked for as it comes
-  // near.
+  // Playwright turns that off.
   await page.evaluate(() => {
     dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
-    scrollTo(0, document.body.scrollHeight)
   })
+  leave()
   await expect.poll(waiting).toContain('"raw":')
 
   await context.unroute('**/_serverFn/**')
