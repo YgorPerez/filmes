@@ -110,7 +110,7 @@ function Inicio({
   Partial<
     Pick<
       ComponentProps<typeof Catalog>,
-      'place' | 'resume' | 'seeAll' | 'select'
+      'place' | 'resume' | 'seeAll' | 'select' | 'openStarted'
     >
   >) {
   const [listed, list] = useState(false)
@@ -279,6 +279,19 @@ function opensOnFirstCard({ canvasElement }: Room) {
   if (page.scrollTop) throw new Error('The page does not open at its top')
   const { bottom } = card.getBoundingClientRect()
   if (bottom > innerHeight) throw new Error('The card is cut at ' + bottom)
+}
+
+export const StartedFromHome = {
+  ...tv,
+  render: () => <Inicio television openStarted={press} />,
+  play: ({ canvasElement }: Room) => {
+    const card = opensOn(canvasElement, 'poster/0/' + SHELF.unfinished![0]!.id)
+    if (
+      card.closest('[data-trap-up="true"]') ||
+      !canvasElement.textContent?.includes('Ver todas')
+    )
+      throw new Error('The remote cannot reach Ver todas above the first card')
+  },
 }
 
 export const TV = {

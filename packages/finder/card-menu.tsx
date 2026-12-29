@@ -168,7 +168,11 @@ export function CardMenu({
           style={{ pointerEvents: 'box-none' }}
         >
           <View className="px-1.5" style={{ pointerEvents: 'none' }}>
-            <View className="aspect-[2/3]" />
+            <View
+              className={
+                menu.row === 'continuar' ? 'aspect-[16/9]' : 'aspect-[2/3]'
+              }
+            />
           </View>
           {more}
         </View>

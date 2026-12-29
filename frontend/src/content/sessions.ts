@@ -71,20 +71,17 @@ export const readHomeLanding = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const [
-      { appHome },
-      { appShows, appUnfinishedFilms, appPlaybackFractions },
-    ] = await Promise.all([
-      import('#/platform/sessions'),
-      import('#/platform/film-page'),
-    ])
-    const [home, shows, unfinished, fractions] = await Promise.all([
+    const [{ appHome }, { appUnfinishedFilms, appPlaybackFractions }] =
+      await Promise.all([
+        import('#/platform/sessions'),
+        import('#/platform/film-page'),
+      ])
+    const [home, unfinished, fractions] = await Promise.all([
       appHome(context.owner),
-      appShows(context.owner.person, true),
       appUnfinishedFilms(context.owner.person),
       appPlaybackFractions(context.owner.person),
     ])
-    return { home, shows, unfinished, fractions }
+    return { home, unfinished, fractions }
   })
 
 /** Refazer on Início (#2944): asks again as the Sessão `id` was asked;

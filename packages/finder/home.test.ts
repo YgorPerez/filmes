@@ -693,6 +693,9 @@ void test('TV keyboard in Explore uses its authorized leader and keeps the galle
 void test('only the Continue row resumes on activation, with details always available', () => {
   const partial = { position: 240000, runtimeMinutes: 10 }
   assert.equal(cardActions(partial, 'continuar').primary, 'play')
+  const offline = { ...partial, unavailable: true, episode: { code: 'T2E1' } }
+  assert.equal(cardActions(offline, 'continuar').primary, 'details')
+  assert.equal(cardActions(offline, 'continuar').play, null)
   assert.equal(cardActions(partial, 'para-voce').primary, 'details')
   assert.equal(cardActions({}, 'grupo').primary, 'details')
   assert.equal(cardActions({}, 'grupo').play, 'Assistir')
@@ -1283,4 +1286,41 @@ void test('a late Lista settles behind Semana or Temporada without moving the se
     const switched = { ...child, search: { ...child.search, calendar } }
     assert.equal(read.finish(switched, list), switched)
   }
+})
+
+void test('Home keeps ten distinct visible titles and fills a hidden slot from the next card', () => {
+  const titles = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i),
+    position: 50,
+    lengthMs: 100,
+  }))
+  const row = (unfinished: typeof titles) =>
+    homeRows({ shelves: [], unfinished })[0]?.films.map((f) => f.id)
+  assert.equal(row([]), undefined)
+  assert.deepEqual(row(titles.slice(0, 1)), ['0'])
+  assert.deepEqual(row(titles), [
+    '0',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+  ])
+  const hidden = { ...titles[0]!, dismissed: true }
+  assert.deepEqual(row([hidden, titles[1]!, ...titles.slice(1)]), [
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+    '10',
+  ])
 })

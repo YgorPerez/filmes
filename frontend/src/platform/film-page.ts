@@ -7,7 +7,6 @@ import { readShowPartsView, titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
-  episodeAvailability,
   addonHousehold,
   episodeHouseholds,
   hasFilmSource,
@@ -1347,9 +1346,9 @@ async function showAction(
 
 // --- the app's -----------------------------------------------------------------
 
-function showShelfFromEngine(engine: Engine, home = false): ShowShelf {
+function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
-    progress: (person) => engine.run(progress({ person, home })),
+    progress: (person) => engine.run(progress({ person })),
     episodes: (show, person) =>
       engine.run(showEpisodes({ show, viewer: { person }, airDates: true })),
     covers: async (ids) => {
@@ -1369,27 +1368,20 @@ function showShelfFromEngine(engine: Engine, home = false): ShowShelf {
 
 const appShelf = () => showShelfFromEngine(appEngine())
 
-/** Her shows for the app. */
+/** A missing source changes the destination, never the viewing order. */
 export async function appUnfinishedFilms(owner: string) {
   const engine = appEngine()
-  const result = await engine.run(unfinishedFilms(episodeAvailability()), {
+  const result = await engine.run(unfinishedFilms(), {
     owner,
   })
   if (result.exitCode !== 0) return []
-  const films = result.output.filter(
-    (f) =>
-      f.episode ||
-      hasFilmSource(f.household, f.id) ||
-      process.env.FILMES_PLAYBACK_SOURCES === undefined,
-  )
-  return withMarks(engine, owner, films)
+  return withMarks(engine, owner, result.output)
 }
 
 export const appPlaybackFractions = (owner: string) =>
   playbackFractions(appEngine(), owner)
 
-export const appShows = (person: string, home = false) =>
-  showsOf(person, showShelfFromEngine(appEngine(), home))
+export const appShows = (person: string) => showsOf(person, appShelf())
 
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */

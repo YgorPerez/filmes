@@ -1685,6 +1685,11 @@ export function useApp() {
     enterSession: invitation.enter,
     exploreFrom,
     goHome,
+    openStarted: (back: ShelfScreen) => {
+      interrupt()
+      toWatch.fromHome()
+      setScreen({ kind: 'toWatch', back, visit: nextVisit() })
+    },
     /** The page of a tab, as its button in the menu opens it. */
     goTo: (shell: ShelfScreen, id: Tab) =>
       navigation(shell)

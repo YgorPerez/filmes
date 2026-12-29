@@ -1,3 +1,4 @@
+import { homeProgress, watchPage, type ToWatchRequest } from './to-watch.ts'
 import { NameReader } from '../catalog/title-names.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/timing.ts'
@@ -1173,6 +1174,7 @@ interface Unfinished {
   anime?: true
   lengthMs?: number
   dismissed?: boolean
+  unavailable?: true
   kind?: 'show'
   episode?: EpisodeJson & { code: string }
   /** Where she stopped its other Episodes, in ms, by their ids. */
@@ -1188,8 +1190,7 @@ function continueEpisode(
   catalog: readonly EpisodeJson[],
   last: string | undefined,
   skipFiller: boolean | undefined,
-  available: Availability | undefined,
-  key: Credential,
+  playable: (episode: EpisodeJson) => boolean,
 ) {
   const list = unambiguousEpisodes(catalog)
   const at = list.findIndex((e) => e.episode === point.episode)
@@ -1200,13 +1201,10 @@ function continueEpisode(
         list.findIndex((e) => e.episode === last),
       )
     : at
-  return list.find(
-    (e, i) =>
-      (point.completed
-        ? followsEpisode(e, i, through, skipFiller)
-        : i === at) &&
-      (!available ||
-        available(point.household, point.film, e.season!, e.number!, key)),
+  return list.find((e, i) =>
+    point.completed
+      ? followsEpisode(e, i, through, skipFiller) && playable(e)
+      : i === at,
   )
 }
 
@@ -1276,18 +1274,38 @@ const unfinished = Effect.fnUntraced(function* (
         }
         if (!p.episode) return [card]
         // The one she stopped in goes on, even in a season to come with nothing else (#4950).
+        const playable = (e: EpisodeJson) =>
+          !available ||
+          available(
+            household,
+            id,
+            e.season!,
+            e.number!,
+            credentials.get(household) ?? null,
+          )
+        // Only completed playback advances to the next playable episode.
+        // Manual marks and pauses keep their exact target for details.
+        const advance = p.completed && p.day === undefined
         const episode = continueEpisode(
           p,
           read(id).filter((e) => isShown(e) || e.episode === p.episode),
           furthest?.get(id),
           person.audioProfile?.skipFiller?.includes(id),
-          available,
-          credentials.get(household) ?? null,
+          (e) => !advance || playable(e),
         )
         if (!episode?.code) return []
+        const unavailable = !advance && !playable(episode)
         const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
-        return [{ ...card, ...kept, kind: 'show', episode: item }]
+        return [
+          {
+            ...card,
+            ...kept,
+            ...(unavailable && { unavailable: true }),
+            kind: 'show',
+            episode: item,
+          },
+        ]
       })
     }),
   )
@@ -1314,7 +1332,9 @@ const startedIn = Effect.fnUntraced(function* (
   )
 })
 
-const withTiles = Effect.fnUntraced(function* (entries: readonly Unfinished[]) {
+const withTiles = Effect.fnUntraced(function* <
+  T extends Omit<Unfinished, 'household'> & { household?: string },
+>(entries: readonly T[]) {
   const tiles = yield* filmTileMeta(entries.map((e) => e.id))
   return entries.map((entry) => {
     const { stopped: _, ...shown } = entry
@@ -1351,9 +1371,12 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   const viewer = yield* reader
   const { shown } = yield* otherReleases
   const titles = yield* startedEverywhere(viewer, available)
-  return yield* withTiles(
-    titles.filter(({ id }) => !viewer.hiddenProgress?.includes(shown(id))),
+  const all = yield* homeProgress(viewer, titles, [viewer.slug])
+  const ordered = all.filter(
+    ({ id }) => !viewer.hiddenProgress?.includes(shown(id)),
   )
+  const illustrated = yield* artwork(ordered.map((t) => t.id))
+  return (yield* withTiles(ordered)).map(illustrated)
 })
 
 const rankOf = (order: readonly string[], slug: string) => {
@@ -1369,13 +1392,17 @@ const finderProgress = Effect.fnUntraced(function* (
 ) {
   const { shown } = yield* otherReleases
   const titles = yield* startedIn(viewer, household, available, attendees)
-  // The app uses the same records to resume from details and downloads.
+  const ordered = yield* homeProgress(
+    viewer,
+    titles,
+    attendees ?? [viewer.slug],
+  )
   return yield* withTiles(
-    titles.map((title) =>
-      viewer.hiddenProgress?.includes(shown(title.id))
-        ? { ...title, dismissed: true }
-        : title,
-    ),
+    ordered.map((t) => ({
+      ...t,
+      household: t.household ?? household,
+      ...(viewer.hiddenProgress?.includes(shown(t.id)) && { dismissed: true }),
+    })),
   )
 })
 
@@ -1407,6 +1434,9 @@ export const startedTitles = Effect.fnUntraced(function* (
   const started = yield* startedIn(viewer, h.slug, available, attendees)
   return { viewer, attendees, started }
 })
+
+export const toWatch = (request?: ToWatchRequest) =>
+  watchPage(startedTitles, request)
 
 export const sharedProgress = Effect.fnUntraced(function* (
   access: BrowserAccess,

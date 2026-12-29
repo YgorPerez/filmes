@@ -371,6 +371,10 @@ test('started pages follow viewing, keeping the unfinished episode even when new
   const request = { situation: 'started', limit: 10 } as const
   const first = await b.read(request)
   expect(first.total).toBe(11)
+  const before = await asBruno(b.f, unfinishedFilms())
+  expect(before.slice(0, 10).map((t) => t.id)).toEqual(
+    first.titles.map((t) => t.id),
+  )
   expect(first.titles.slice(0, 2)).toMatchObject([
     { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
     { id: VILA, started: { episode: { code: 'T2E1' }, position: 420_000 } },
@@ -379,6 +383,8 @@ test('started pages follow viewing, keeping the unfinished episode even when new
   expect(await b.read(request)).toEqual(first)
   const home = await asBruno(b.f, unfinishedFilms())
   expect(home.map(({ id }) => id)).not.toContain(VILA)
+  expect(home).toHaveLength(10)
+  expect(home.at(-1)?.id).toBe(SAL)
   const manual = await asBruno(b.f, progress({ person: 'bruno', home: true }))
   expect(manual.shows.map(({ show }) => show)).not.toContain(VILA)
   expect(new Set(first.titles.map((t) => t.id)).size).toBe(10)
@@ -389,12 +395,25 @@ test('started pages follow viewing, keeping the unfinished episode even when new
   })
 })
 
+test('manual tracking keeps the indicated episode even when only a later one plays', async () => {
+  const b = await toWatchCasa(useFixture())
+  await b.watch(VILA, ['tt9050711'], '2026-11-18')
+  const home = unfinishedFilms((_household, _id, season) => season === 2)
+  expect(await asBruno(b.f, home)).toMatchObject([
+    { id: VILA, episode: { code: 'T1E2' }, unavailable: true },
+  ])
+})
+
 test('episode marks belong to their viewer even without a Casa', async () => {
   const b = await toWatchCasa(useFixture())
   await b.f.ok(
     markEpisodes({ person: 'vera', show: VALE, episodes: ['tt9050721'] }),
   )
   const started = toWatch({ situation: 'started' })
+  expect(await b.f.ok(unfinishedFilms(), {}, { owner: 'vera' })).toMatchObject([
+    { id: VALE, episode: { code: 'T1E2' } },
+    { id: 'tt9050703', episode: { code: 'T2E1' } },
+  ])
   const vera = { owner: 'vera' }
   const home = async () =>
     (
@@ -403,6 +422,9 @@ test('episode marks belong to their viewer even without a Casa', async () => {
   expect(await home()).toContain(VALE)
   await b.f.ok(dismissPlayback(null, 'vera', VALE), {}, vera)
   expect(await home()).not.toContain(VALE)
+  expect(
+    (await b.f.ok(unfinishedFilms(), {}, vera)).map((t) => t.id),
+  ).not.toContain(VALE)
   expect((await b.f.ok(started, {}, vera)).titles).toMatchObject([
     { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
     { id: 'tt9050703', started: { episode: { code: 'T2E1' } } },
@@ -419,6 +441,19 @@ test('tracking the interrupted episode advances its position, and tracking throu
       number: 2,
     }),
   )
+  expect(
+    await asBruno(
+      b.f,
+      unfinishedFilms(() => false),
+    ),
+  ).toMatchObject([
+    {
+      id: VILA,
+      episode: { code: 'T1E2' },
+      position: 420_000,
+      unavailable: true,
+    },
+  ])
   const track = { person: 'bruno', show: VILA, finishPlayback: true }
   await b.remove(VILA)
   expect(await asBruno(b.f, unfinishedFilms())).toEqual([])

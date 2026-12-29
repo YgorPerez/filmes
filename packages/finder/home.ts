@@ -228,11 +228,17 @@ export function homeRows<F extends { id: string } & CardProgress>({
   const own = sorted.filter((shelf) => !group || shelf.slug !== 'para-voce')
   const personal = (title: string) =>
     group && chooser ? title + ' · ' + chooser : title
+  const recent = new Map<string, F>()
+  for (const film of unfinished) {
+    if (cardInfo(film).continuing && !recent.has(film.id))
+      recent.set(film.id, film)
+    if (recent.size === 10) break
+  }
   const rows: HomeRow<F>[] = [
     {
       key: 'continuar',
       title: personal(CONTINUE_TITLE),
-      films: unfinished.filter((f) => cardInfo(f).continuing),
+      films: [...recent.values()],
     },
     ...(group ? [{ key: 'grupo', title: GROUP_TITLE, films: group }] : []),
     ...own.map((shelf, index) => ({
@@ -249,7 +255,7 @@ export function homeRows<F extends { id: string } & CardProgress>({
     .map((row) => ({
       ...row,
       films:
-        row.key === UPCOMING
+        row.key === UPCOMING || row.key === 'continuar'
           ? row.films
           : row.films.map((f) => withProgress(f, unfinished)),
     }))
@@ -491,8 +497,11 @@ export function cardActions(
 ) {
   const action = heroAction(film)
   return {
-    primary: row === 'continuar' && action.resume ? 'play' : 'details',
-    play: action.playsAtOnce ? action.label : null,
+    primary:
+      row === 'continuar' && action.resume && !film.unavailable
+        ? 'play'
+        : 'details',
+    play: action.playsAtOnce && !film.unavailable ? action.label : null,
     details: 'Ver detalhes',
   } as const
 }

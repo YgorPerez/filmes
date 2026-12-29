@@ -810,7 +810,15 @@ export {
 } from './speed/speed.ts'
 export * from './households/history.ts'
 export { refreshFollowedShows } from './households/new-episodes.ts'
-export * from './households/to-watch.ts'
+export {
+  TO_WATCH_SITUATIONS,
+  TO_WATCH_SORTS,
+  type ToWatchPage,
+  type ToWatchRequest,
+  type ToWatchSituation,
+  type ToWatchSort,
+  type ToWatchTitle,
+} from './households/to-watch.ts'
 export {
   openableInCasa,
   openableProfiles,

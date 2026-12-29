@@ -37,8 +37,7 @@ import {
 import { FinderCard } from './ds/finder-card'
 import { FinderCardSkeleton, ShelfRowSkeleton } from './ds/finder-card-skeleton'
 import { useShelfRow, type shelfRowQuery } from './shelf-row-query'
-import type { ShowDone } from '#/content/person-action'
-import type { ShowsView } from '#/platform/film-page'
+
 import type { HomeFilm } from './ds/finder-home'
 import { FinderHero, FinderHeroSkeleton } from './ds/finder-hero'
 import {
@@ -62,12 +61,6 @@ const ContinueRow = import.meta.env.SSR
   ? (await import('./ds/continue-row')).ContinueRow
   : lazy(async () => ({
       default: (await import('./ds/continue-row')).ContinueRow,
-    }))
-
-const ShowProgress = import.meta.env.SSR
-  ? (await import('./stale-sessions')).ShowProgress
-  : lazy(async () => ({
-      default: (await import('./stale-sessions')).ShowProgress,
     }))
 
 const TonightSession = import.meta.env.SSR
@@ -537,41 +530,8 @@ type HomeProps = {
   rowOf?: RowOf
   /** What the cards and the hero post (#2943, #2968). */
   sends?: CardSends
-  /** Her shows; null when the engine cannot say. */
-  shows?: ShowsView | null
-  /** What the last marking did. */
-  showDone?: ShowDone
   /** The guide's question of her name (#926), on the first visit. */
   name?: ReactNode
-}
-
-/** The home's list of her shows under the Finder's row of the Continuar
- * assistindo name (#2027): one heading per name on the page. */
-const OWN_SHOWS = 'Suas séries'
-
-function HomeShows({
-  shows,
-  showDone,
-  unfinished = [],
-}: {
-  shows: ShowsView | null
-  showDone?: ShowDone
-  /** With the Finder's Continuar assistindo above, the list takes a name
-   * of its own. */
-  unfinished?: HomeProps['unfinished']
-}) {
-  const under = homeRows({ shelves: [], unfinished }).length > 0
-  if (!shows || (shows.watching.length === 0 && !showDone)) return null
-  return (
-    <Suspense fallback={null}>
-      <ShowProgress
-        shows={shows}
-        where="inicio"
-        done={showDone}
-        title={under ? OWN_SHOWS : undefined}
-      />
-    </Suspense>
-  )
 }
 
 /** Continuar assistindo, the Finder's row (#2027). */
@@ -668,32 +628,22 @@ function useRecommends({ shelves, unfinished }: HomeProps) {
 }
 
 function HomeCatalog({
+  secondary,
   fractions = {},
   shelves,
   rowOf,
-  shows = null,
   unfinished: original,
-  showDone,
   hero,
-}: HomeProps & { hero: boolean }) {
+}: HomeProps & { hero: boolean; secondary: boolean }) {
   // A later position, including an undo, supplies a new progress record.
   const [removed, setRemoved] = useState<ReadonlySet<HomeFilm>>(new Set())
   const onRemoved = (film: HomeFilm) =>
     setRemoved((films) => new Set(films).add(film))
   const unfinished = original?.filter((film) => !removed.has(film))
-  const visible =
-    shows && removed.size
-      ? {
-          ...shows,
-          watching: shows.watching.filter(
-            ({ show }) => ![...removed].some(({ id }) => id === show),
-          ),
-        }
-      : shows
   return (
     <>
       <ContinueWatching unfinished={unfinished} onRemoved={onRemoved} />
-      <HomeShows shows={visible} showDone={showDone} unfinished={unfinished} />
+      <Ask secondary={secondary} />
       {shelves && (
         <PlaybackFractions value={fractions}>
           <HomeShelvesRows
@@ -727,7 +677,6 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
   const props = { ...given, shelves: shelvesNow }
   const { home, shelves, unfinished, name } = props
   const setup = home.setup
-  const catalog = <HomeCatalog {...props} hero={!home.sessions.tonight} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   const { tonight, last } = home.sessions
   if (setup !== null && !tonight && !last && isFirstVisit(setup))
@@ -744,18 +693,14 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
           />
         }
       >
-        <Ask secondary />
-        {catalog}
+        <HomeCatalog {...props} hero secondary />
       </FirstVisit>
     )
-  return <OpenHome {...props}>{catalog}</OpenHome>
+  return <OpenHome {...props} />
 }
 
 /** Início past the first visit: tonight's Sessão, or the recommendation. */
-function OpenHome({
-  children,
-  ...props
-}: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
+function OpenHome(props: Omit<HomeProps, 'sends'>) {
   const { home, shelves, unfinished } = props
   const recommends = useRecommends(props)
   const { tonight } = home.sessions
@@ -770,8 +715,11 @@ function OpenHome({
             <TonightSession session={tonight} />
           </Suspense>
         )}
-        <Ask secondary={tonight !== null || recommends} />
-        {children}
+        <HomeCatalog
+          {...props}
+          hero={!tonight}
+          secondary={tonight !== null || recommends}
+        />
         <Suspense fallback={null}>
           <LastSession sessions={home.sessions} />
         </Suspense>

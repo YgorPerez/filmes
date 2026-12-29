@@ -1,11 +1,4 @@
-// Continuar assistindo (#520) over the build, on the fixture copy: a Dono
-// with Vila Serena watched up to T1E2 sees T2E1 next on the home, "Vi"
-// advances it, and the undo takes it back. Meu gosto has no list of its
-// own (#1419). The two
-// projects run at once on the same copy, so each one has its own Dono.
-// `E2E_SCREENSHOTS=<folder>` saves a capture of each screen there.
-
-import type { Page } from '@playwright/test'
+// Home resumes the series. Tracking lives in Para ver.
 import { markEpisodes, personRate } from '@filmes/engine'
 import {
   addOwner,
@@ -21,11 +14,7 @@ import {
 
 const VILA = 'tt9050701'
 
-// The home has other notices too.
-const showNotice = (page: Page) =>
-  notice(page).filter({ hasText: 'Vila Serena' })
-
-test('a Dono halfway through a show marks the next episode', async ({
+test('Home opens the indicated episode and Para ver advances the series without a Casa', async ({
   page,
 }, info) => {
   const slug = `serie-${info.project.name}`
@@ -43,22 +32,26 @@ test('a Dono halfway through a show marks the next episode', async ({
   await loginAs(page, email)
 
   const list = section(page, 'Continuar assistindo')
-  await expect(list.getByText('T2E1 a seguir')).toBeVisible()
-  await expect(list.getByText('Inverno', { exact: true })).toBeVisible()
+  const card = list.getByRole('link', { name: /Vila Serena.*T2E1/ })
+  await expect(card).toHaveAttribute('href', '/serie/tt9050701#tt9050713')
+  await expect(list.getByRole('button', { name: /^Vi / })).toHaveCount(0)
   await snap(page, info, 'continuar-assistindo-inicio', list)
-
-  await list.getByRole('button', { name: 'Vi T2E1 de Vila Serena' }).click()
-  await expect(page).toHaveURL(/resultado=marcado/)
-  await expect(showNotice(page)).toContainText(
-    'Vila Serena: 1 episódio marcado.',
-  )
-  await expect(list.getByText('T2E2 a seguir')).toBeVisible()
-  await expect(list.getByText('O Farol', { exact: true })).toBeVisible()
-
-  // Meu gosto has no list of its own (#1419): the home's undoes too.
-  await list.getByRole('button', { name: /^Desfazer/ }).click()
-  await expect(showNotice(page)).toContainText('Vila Serena: desfeito.')
-  await expect(list.getByText('T2E1 a seguir')).toBeVisible()
+  await card.click()
+  await expect(page).toHaveURL(/serie\/tt9050701/)
+  await expect(page.getByText(/Você parou em T1E2/)).toBeVisible()
+  await page.goBack()
+  await list.getByRole('link', { name: 'Ver todas' }).click()
+  await expect(page).toHaveURL(/para-ver\?situacao=comecados/)
+  await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
+  const menu = page.getByRole('button', { name: /Opções: Vila Serena/ })
+  await reactHydrated(menu)
+  await menu.click()
+  await page.getByRole('button', { name: 'Vi T2E1' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goto('/')
+  await expect(
+    list.getByRole('link', { name: /Vila Serena.*T2E2/ }),
+  ).toBeVisible()
 })
 
 test('a new account that marks an episode keeps Continuar assistindo under the guide (#1128)', async ({
@@ -82,7 +75,7 @@ test('a new account that marks an episode keeps Continuar assistindo under the g
     page.getByRole('link', { name: 'O que assistir?' }),
   ).toBeVisible()
   const list = section(page, 'Continuar assistindo')
-  await expect(list.getByText('T1E2 a seguir')).toBeVisible()
+  await expect(list.getByText('T1E2', { exact: true })).toBeVisible()
   await snap(page, info, 'continuar-assistindo-primeira-visita')
 })
 
