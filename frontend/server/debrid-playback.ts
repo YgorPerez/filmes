@@ -7,7 +7,13 @@ import { FileTrackChecks, ReconsiderFile } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
-import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
+import {
+  audioOf,
+  isUnclear,
+  isUnstated,
+  knownAudio,
+  tracksByFile,
+} from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -217,7 +223,12 @@ export function compatibleTorrent(
     chosen &&
     mayOpen(source, options) &&
     (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
-    (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
+    (!requestedAudio ||
+      mayHaveAudio(source, requestedAudio) ||
+      (options.inspectShared === true &&
+        !isDirect(source) &&
+        !source.heard &&
+        !source.audio.length)) &&
     (!resolution || source.resolution === resolution) &&
     !passed?.has(playbackFile(source)) &&
     (!media.quality || media.quality === source.resolution)
@@ -2590,7 +2601,16 @@ function playedFile(played: Opened, options: SourceOptions) {
   keyWorks(client)
   const tracksIds = definiteFile(selected, opened)
   // What is known is of that file, and not of another one opened for it.
-  const alone = tracksIds !== undefined && selected.selfSufficient === true
+  const verified =
+    options.verifyOriginal && tracksIds
+      ? tracksByFile([selected]).get(selected)
+      : undefined
+  const nativeAudio =
+    !options.verifyOriginal ||
+    (verified !== undefined &&
+      heardFirst(verified.audio, askedLanguages(options) ?? []))
+  const alone =
+    nativeAudio && tracksIds !== undefined && selected.selfSufficient === true
   return {
     url,
     /** The key that opened it. */
@@ -2615,9 +2635,11 @@ function playedFile(played: Opened, options: SourceOptions) {
     /** Sources before it that did not open (#2092). */
     skipped,
     resolution: selected.resolution,
-    audio: playedAudio(selected, tracksIds !== undefined),
+    audio: verified
+      ? heardIn(verified)
+      : playedAudio(selected, tracksIds !== undefined),
     /** A browser opens it as it is; otherwise it goes through the remux. */
-    native: alone || playsAsItIs(selected, capabilities),
+    native: alone || (nativeAudio && playsAsItIs(selected, capabilities)),
   }
 }
 

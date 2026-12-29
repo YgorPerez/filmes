@@ -185,3 +185,80 @@ test('a file picked by hand, now or the last time, opens though it lacks the lan
       url: linkOf('a'),
     })
 })
+
+test('original only skips a falsely advertised dub before playback, including a replacement', async () => {
+  const { app } = await casa(useFixture(), [
+    ['a', { name: 'Filme 1080p Portuguese', language: 'eng' }],
+    ['b', { name: 'Filme 720p', quality: '720p', language: 'por' }],
+  ])
+  const only = {
+    step: true,
+    failedFiles: [],
+    audio: 'original',
+    acceptedAudio: ['original'],
+  }
+  expect(await app(only)).toMatchObject({ status: 200, url: linkOf('b') })
+  expect(await app({ ...only, failedFiles: [idOf('b')] })).toMatchObject({
+    status: 404,
+  })
+})
+
+test('an advertised original with no identifiable audio cannot start on a browser', async () => {
+  const { page } = await casa(useFixture(), [
+    ['a', { name: 'Filme 1080p Portuguese' }],
+  ])
+  expect(
+    await page({
+      step: true,
+      failedFiles: [],
+      audio: 'original',
+      acceptedAudio: ['original'],
+    }),
+  ).toMatchObject({ status: 404 })
+})
+
+test('exhausting the inspection budget never promotes an unverified listing', async () => {
+  const { app, rd } = await casa(
+    useFixture(),
+    [...'abcdef0'].map((letter) => [
+      letter,
+      { name: 'Filme 1080p Portuguese' },
+    ]),
+  )
+  expect(
+    await app({
+      step: true,
+      failedFiles: [],
+      audio: 'original',
+      acceptedAudio: ['original'],
+    }),
+  ).toMatchObject({ status: 404 })
+  expect(rd.reads).toHaveLength(6)
+  expect(new Set(rd.reads).size).toBe(6)
+})
+
+test('a browser must select the original instead of natively starting the first dub', async () => {
+  const { page } = await casa(useFixture(), [
+    [
+      'a',
+      {
+        name: 'Filme 1080p Portuguese H.264 AAC',
+        filename: 'video.webm',
+        language: 'eng',
+        second: 'por',
+      },
+    ],
+  ])
+  expect(
+    await page({
+      ...receiver(['mp4', 'mkv']),
+      step: true,
+      failedFiles: [],
+      audio: 'original',
+      acceptedAudio: ['original'],
+    }),
+  ).toMatchObject({
+    status: 200,
+    remux: true,
+  })
+})
