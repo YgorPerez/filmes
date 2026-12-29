@@ -1,9 +1,12 @@
+import { fitTimes, placed } from './fit'
 import { FILM } from './frame-rate'
+
 // Text-to-text subtitle sync (#1943): a subtitle found only by the title's
 // IMDb id is moved onto the timing of one that matched the file by its hash.
 // Like alass, it reads only when each line shows, never the media nor the
-// words, so two languages align as well as one: it looks for the frame-rate
-// change and the shift that make the two files' lines overlap the most.
+// words, so two languages align as well as one. fit.ts finds where the lines
+// go (#5459). `align` is for the speech: it looks for the frame-rate change and
+// the shift that make the lines overlap the most with it.
 
 /** A line's time on screen, in ms. */
 export type Span = { start: number; end: number }
@@ -38,10 +41,9 @@ export function spans(vtt: string): Span[] {
   })
 }
 
-/** The file with every time moved by `alignment`; a line that would end
- * before the film starts is dropped. */
-export function shifted(vtt: string, { ratio, offset }: Alignment) {
-  const move = (t: number) => t * ratio + offset
+/** The file with every line where `move` puts it; one it gives no place, or
+ * that would end before the film starts, is dropped. */
+function retimed(vtt: string, move: (line: Span) => Span | null) {
   return vtt
     .split('\n\n')
     .flatMap((block) => {
@@ -49,14 +51,20 @@ export function shifted(vtt: string, { ratio, offset }: Alignment) {
       const at = lines.findIndex((line) => TIMING.test(line.trim()))
       if (at < 0) return [block]
       const timing = TIMING.exec(lines[at]!.trim())!
-      const end = move(ms(timing[6]!))
-      if (end <= 0) return []
-      lines[at] =
-        `${stamp(move(ms(timing[1]!)))} --> ${stamp(end)}${timing[11]}`
+      const to = move({ start: ms(timing[1]!), end: ms(timing[6]!) })
+      if (!to || to.end <= 0) return []
+      lines[at] = `${stamp(to.start)} --> ${stamp(to.end)}${timing[11]}`
       return [lines.join('\n')]
     })
     .join('\n\n')
 }
+
+/** The file with every time moved by `alignment`. */
+export const shifted = (vtt: string, { ratio, offset }: Alignment) =>
+  retimed(vtt, ({ start, end }) => ({
+    start: start * ratio + offset,
+    end: end * ratio + offset,
+  }))
 
 /** The frame-rate changes a release can carry: 23.976, 24 and 25 fps. */
 const RATE_TIE = 0.02
@@ -214,10 +222,6 @@ function median(values: Float64Array) {
 /** A better fit than the file as it is must win by this much of the
  * overlap: two files that already agree stay as they are. */
 export const GAIN = 0.05
-/** The best shift must stand this far out of the typical one, as part of
- * what was left to gain: a match by chance does not. */
-const STANDS_OUT = 0.5
-
 /** How far around the time a re-sync is asked from its lines count. */
 const AROUND = 5 * 60_000
 /** Fewer lines than this around that time: the whole file counts. */
@@ -238,12 +242,43 @@ export function around(reference: Span[], incoming: Span[], from?: number) {
     : { reference: theirs, incoming: own }
 }
 
-/** `incoming` moved onto `reference`'s timing, or as it was when no shift
- * fits clearly better; with `from`, fitted around that time (#2048). */
-export function synced(reference: string, incoming: string, from?: number) {
-  const lines = around(spans(reference), spans(incoming), from)
-  const best = align(lines.reference, lines.incoming)
-  const clear = best.score - best.typical >= STANDS_OUT * (1 - best.typical)
-  if (!clear || best.score < best.before + GAIN) return incoming
-  return shifted(incoming, best)
+/** Two fits that put a line this near each other agree, in ms. */
+const AGREE = 300
+
+/** The fit of a whole subtitle, or, asked again from `from` (#2048), the one
+ * of the lines around it when that puts them elsewhere: a cut the whole fit
+ * got wrong, not one it already has right. */
+async function fitOf(theirs: Span[], own: Span[], from?: number) {
+  const whole = await fitTimes(theirs, own)
+  const lines = around(theirs, own, from)
+  if (from === undefined || lines.incoming === own) return whole
+  const near = await fitTimes(lines.reference, lines.incoming)
+  if (near.answer === 'unsure') return whole
+  const [here, there] = [near, whole].map((fit) =>
+    fit.answer === 'fitted' ? placed(fit, from) : from,
+  )
+  const agree =
+    whole.answer !== 'unsure' &&
+    typeof here === 'number' &&
+    typeof there === 'number' &&
+    Math.abs(here - there) <= AGREE
+  return agree ? whole : near
+}
+
+/** `incoming` moved onto `reference`'s timing, each part of another cut by
+ * its own shift (#5459), or as it was when it is right or no fit is sure;
+ * with `from`, fitted around that time (#2048). */
+export async function synced(
+  reference: string,
+  incoming: string,
+  from?: number,
+) {
+  const fit = await fitOf(spans(reference), spans(incoming), from)
+  if (fit.answer !== 'fitted') return incoming
+  return retimed(incoming, ({ start, end }) => {
+    const at = placed(fit, start)
+    return at === null
+      ? null
+      : { start: at, end: at + (end - start) * fit.ratio }
+  })
 }

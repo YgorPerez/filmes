@@ -1,0 +1,118 @@
+// Made-up films for the tests of the subtitle fit (#5459): when their lines
+// are said, and what subtitles of other releases make of them.
+import type { Span } from './align'
+
+export const MINUTE = 60_000
+
+/** Numbers from 0 to 1, the same every run. */
+export function random(seed: number) {
+  let last = (seed * 7919) % 2147483647
+  const next = () => (last = (last * 48271) % 2147483647) / 2147483647
+  for (let i = 0; i < 5; i++) next()
+  return next
+}
+
+/** How a film talks: lines per talk, the pause between lines and between
+ * talks, in ms. */
+const KINDS = [
+  { talk: 14, pause: 5000, scene: 60_000 },
+  // A comedy that hardly stops.
+  { talk: 60, pause: 1500, scene: 15_000 },
+  // An action film, with long scenes without a word.
+  { talk: 9, pause: 4000, scene: 150_000 },
+]
+
+/** The lines of a film of `minutes`, as they are said. */
+export function film(seed: number, minutes = 110) {
+  const next = random(seed)
+  const kind = KINDS[seed % KINDS.length]!
+  const lines: Span[] = []
+  let at = 20_000 + next() * 90_000
+  while (at < minutes * MINUTE) {
+    for (let left = 3 + next() * kind.talk; left > 0; left--) {
+      const end = at + 900 + next() ** 2 * 4000
+      lines.push({ start: Math.round(at), end: Math.round(end) })
+      at = end + 80 + next() ** 3 * kind.pause
+    }
+    at += 3000 + next() ** 2 * kind.scene
+  }
+  return lines
+}
+
+/** The same film in another language: lines missing, joined and split, each
+ * starting `off` ms away on average. */
+export function translated(lines: Span[], seed: number, off = 120) {
+  const next = random(seed + 500_000)
+  const near = () => {
+    const by = -Math.log(1 - next() * 0.99) * off
+    return next() < 0.5 ? -by : by
+  }
+  const out: Span[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const { start, end } = lines[i]!
+    const chance = next()
+    if (chance < 0.08) continue
+    const at = Math.max(0, start + near())
+    const following = lines[i + 1]
+    if (chance < 0.25 && following && following.start - end < 1500) {
+      out.push({ start: at, end: following.end })
+      i++
+    } else if (chance > 0.85 && end - start > 2200) {
+      const middle = (start + end) / 2 + near()
+      out.push({ start: at, end: middle - 80 }, { start: middle, end })
+    } else out.push({ start: at, end: Math.max(at + 500, end + near()) })
+  }
+  return out
+}
+
+/** A line of a subtitle, and when it is said in the film that plays; null
+ * when that film does not have it. */
+export type Known = Span & { said: number | null }
+
+/** A scene one of the two cuts lacks: at `at`, `length` long, in ms. */
+type Scene = { at: number; length: number; missing: 'film' | 'subtitle' }
+
+/** A subtitle of another release of the film: the `scenes` that differ, then
+ * its rate, then how much `early` it is. `film` is the film that plays. */
+export function release(
+  lines: Span[],
+  { ratio = 1, early = 0, scenes = [] as Scene[] },
+) {
+  const inside = (at: number, missing: Scene['missing']) =>
+    scenes.some(
+      (s) => s.missing === missing && at >= s.at && at < s.at + s.length,
+    )
+  const before = (at: number, missing: Scene['missing']) =>
+    scenes
+      .filter((s) => s.missing === missing && s.at + s.length <= at)
+      .reduce((total, s) => total + s.length, 0)
+  const cut = (at: number) => at - before(at, 'film')
+  const subtitle: Known[] = lines
+    .filter((l) => !inside(l.start, 'subtitle'))
+    .map(({ start, end }) => {
+      const by = before(start, 'subtitle') + early
+      return {
+        start: Math.round((start - by) / ratio),
+        end: Math.round((end - by) / ratio),
+        said: inside(start, 'film') ? null : cut(start),
+      }
+    })
+    .filter((l) => l.start >= 0)
+  const plays = lines
+    .filter((l) => !inside(l.start, 'film'))
+    .map(({ start, end }) => ({
+      start: cut(start),
+      end: cut(start) + end - start,
+    }))
+  return { film: plays, subtitle }
+}
+
+/** Where scenes differ in another cut, `count` of them, spread over it. */
+export function scenes(count: number, seed: number, minutes = 110): Scene[] {
+  const next = random(seed + 300_000)
+  return Array.from({ length: count }, (_, i) => ({
+    at: ((i + 0.6 + 0.8 * next()) / (count + 1)) * minutes * MINUTE,
+    length: 8000 + next() ** 2 * 200_000,
+    missing: next() < 0.5 ? ('film' as const) : ('subtitle' as const),
+  }))
+}
