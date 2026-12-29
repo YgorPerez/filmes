@@ -130,7 +130,7 @@ export function screenOpener({
     open,
     reread,
     /** The page it opened is drawn: the drawing is part of it (#4867). */
-    drawn() {
+    drawn(this: void) {
       came?.()
       came = undefined
     },

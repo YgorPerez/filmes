@@ -200,7 +200,7 @@ function app({
       }),
     place,
     /** "Ir para o início", which on the TV leads to the picker. */
-    goHome: () => open(parts.readHome),
+    goHome: () => open(() => parts.readHome()),
     /** Holds the device's answers until what it returns is called. */
     slowDevice(this: void) {
       const wait = pending<void>()
