@@ -104,7 +104,10 @@ function lineHeight(size: PosterSize) {
   const wide = Math.min(Math.max(1040, width * 0.84), 1440)
   const column = Math.min(width, width < 900 ? 720 : wide) - 32
   const poster = ((column - 12 * (count - 1)) / count) * 1.5
-  return Math.round(poster + (postersOnly(room, size) ? 0 : 45))
+  // Match FinderCard at the default text size. On Back a different set of
+  // rows may have been measured, so a pixel per estimate moves the grid.
+  const caption = 6 + 16 * 1.25 + 2 + 12.5 * 1.3
+  return Math.round(poster + (postersOnly(room, size) ? 0 : caption))
 }
 
 /** What the virtual grid needs of the size on. */
