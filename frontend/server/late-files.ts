@@ -16,6 +16,7 @@ export function lateFiles<F, A>() {
     for (;;) {
       const left = [...going].filter(({ file }) => matter(file))
       if (first !== undefined || !left.length) return first
+      // A rejection was already recorded as a stall. Only completion matters here.
       await Promise.race(left.map(({ opens }) => opens.catch(() => {})))
     }
   }
@@ -31,6 +32,7 @@ export function lateFiles<F, A>() {
             first ??= it
             opened.resolve(first)
           },
+          // The stall was logged when this file yielded its turn.
           () => {},
         )
         .finally(() => going.delete(late))
@@ -54,6 +56,7 @@ export function lateFiles<F, A>() {
       } finally {
         over.abort()
         for (const { stop } of going) stop()
+        // Once a file has won, cancellation of the losing work is expected.
         own.catch(() => {})
       }
     },
