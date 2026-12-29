@@ -188,8 +188,11 @@ export const ContinueWatching: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     const row = within(
-      page.getByRole('heading', { name: 'Continuar assistindo' })
-        .parentElement!,
+      page.getByRole('region', { name: 'Continuar assistindo' }),
+    )
+    await expect(row.getByRole('link', { name: 'Ver todas' })).toHaveAttribute(
+      'href',
+      '/para-ver?situacao=comecados',
     )
     const watched = row.getByRole('link', {
       name: /2h, Nota prevista para você: 4 de 5 estrelas, com 70% de confiança, IMDb 7,9, Já vi · 4 de 5 estrelas/,

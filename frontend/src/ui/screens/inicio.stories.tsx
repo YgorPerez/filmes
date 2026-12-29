@@ -161,8 +161,8 @@ export const Web: Story = {
     await expect(velvets(canvasElement)).toEqual(['Assistir'])
     await page.findByRole('heading', { name: 'Continuar assistindo' })
     await expect(blocks(canvasElement)).toEqual([
-      'O que vai ser hoje?',
       'Continuar assistindo',
+      'O que vai ser hoje?',
       'Para você',
       'Leve',
       'Da sua lista',
@@ -275,7 +275,7 @@ export const Tonight: Story = {
     await page.findByRole('heading', { name: 'Última Sessão' })
     await expect(velvets(canvasElement)).toEqual(['Voltar para a Sessão'])
     await expect(blocks(canvasElement)[0]).toBe('Sessão de hoje')
-    await expect(blocks(canvasElement)[1]).toBe('O que vai ser hoje?')
+    await expect(blocks(canvasElement)[1]).toBe('Continuar assistindo')
     await sectionGaps(canvasElement)
   },
 }

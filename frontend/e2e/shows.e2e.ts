@@ -42,6 +42,7 @@ test('Home opens the indicated episode and Para ver advances the series without 
   await page.goBack()
   await list.getByRole('link', { name: 'Ver todas' }).click()
   await expect(page).toHaveURL(/para-ver\?situacao=comecados/)
+  await expect(page.getByRole('heading', { name: 'Para ver' })).toBeVisible()
   const menu = page.getByRole('button', { name: /Opções: Vila Serena/ })
   await reactHydrated(menu)
   await menu.click()
