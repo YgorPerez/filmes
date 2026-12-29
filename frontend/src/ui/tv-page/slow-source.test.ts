@@ -585,3 +585,14 @@ test('a Chromecast sends no speed: its first request is the one of the server (#
   const [, body] = asked.find(([action]) => action === 'resolver')!
   expect(body).not.toHaveProperty('networkSpeed')
 })
+
+test('a file left for being slow says what the network brings (#5448)', async () => {
+  localStorage.clear()
+  files = files.map((f) => ({ ...f, size: 5.4e9 }))
+  const { reel, on, runs } = await playing(10)
+  const url = new URL(on(), document.baseURI).href
+  Object.defineProperty(reel().video, 'currentSrc', { get: () => url })
+  await runs(15)
+  expect(on()).toBe('b')
+  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})

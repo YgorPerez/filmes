@@ -2,6 +2,7 @@
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
 import { playingNow } from '@filmes/finder/failure-report'
+import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import type { SourceDetail } from '@filmes/finder/source-details'
@@ -923,4 +924,16 @@ it('the speed of the network goes with the next search, and the report says both
   expect(steps()).toMatchObject([
     { reason: 'too_heavy', speed: 3_000_000, route: 'debrid' },
   ])
+})
+
+it('a file left for being slow says what the network brings (#5448)', async () => {
+  files = files.map((each) => ({ ...each, size: 5.4e9 }))
+  const { player, runs, reel, file: current } = await playing(0.5, 10)
+  const { video } = reel()
+  const { url } = player().source!
+  Object.defineProperty(video, 'currentSrc', { get: () => url })
+  await runs(15)
+  expect(current()).toBe('b')
+  // Half a second of the film, of 1 MB each, came in each one.
+  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
