@@ -115,29 +115,33 @@ function castRequests(more: Answers) {
     )
     const answer =
       (await Promise.race([answers[action]?.(said), stopped])) ?? 403
-    if (answer instanceof Response) return answer
-    if (typeof answer === 'object' && 'refused' in answer)
-      return Response.json(
-        { error: 'no_source', notAired: unaired },
-        { status: 404 },
-      )
-    if (typeof answer !== 'number') return Response.json(answer)
-    const refusal: Record<number, string> = {
-      404: 'no_source',
-      409: 'preparing',
-      451: 'file_restricted',
-      503: 'provider_unavailable',
-    }
-    return Response.json(
-      {
-        error: refusal[answer] ?? 'unauthorized',
-        // It told nothing of the download, which counts in the minute of a pick.
-        ...(answer === 409 && { unsure: true }),
-      },
-      { status: answer },
-    )
+    return castResponse(answer)
   }
   return { request, asked }
+}
+
+function castResponse(answer: object | number) {
+  if (answer instanceof Response) return answer
+  if (typeof answer === 'object' && 'refused' in answer)
+    return Response.json(
+      { error: 'no_source', notAired: unaired },
+      { status: 404 },
+    )
+  if (typeof answer !== 'number') return Response.json(answer)
+  const refusal: Record<number, string> = {
+    404: 'no_source',
+    409: 'preparing',
+    451: 'file_restricted',
+    503: 'provider_unavailable',
+  }
+  return Response.json(
+    {
+      error: refusal[answer] ?? 'unauthorized',
+      // It told nothing of the download, which counts in the minute of a pick.
+      ...(answer === 409 && { unsure: true }),
+    },
+    { status: answer },
+  )
 }
 
 function castPlayer() {

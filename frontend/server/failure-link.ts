@@ -109,6 +109,15 @@ async function letGo(client: DebridClient, id: string) {
     await removeAdded(client, left, time, 'failure link')
   // After a restart only the account says which torrent it is.
   const hash = hold?.hash ?? (await hashOf(client, id, time))
+  return removeUnused(client, id, hash, time)
+}
+
+async function removeUnused(
+  client: DebridClient,
+  id: string,
+  hash: string | undefined,
+  time: AbortSignal,
+) {
   const end =
     hash &&
     (await turnToCheck(client, { hash }, time).catch(() => {

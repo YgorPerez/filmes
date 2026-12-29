@@ -1922,6 +1922,16 @@ function noneOpened(failure: string, tried: number, left?: true): never {
   if (failure === 'preparing') fail('preparing')
   throw new Tried(tried, failure === 'file_restricted', left)
 }
+/** A pending addon may still offer a ready file before an automatic download. */
+function waitForAddons(
+  waiting: number,
+  options: SourceOptions,
+  lead: Candidate | undefined,
+  playsNow: (file: Candidate) => boolean,
+) {
+  return waiting > 0 && !options.manual && lead && !playsNow(lead)
+}
+
 async function rankedCandidates(
   media: Media,
   clients: readonly DebridClient[],
@@ -2082,7 +2092,7 @@ async function rankedCandidates(
   }
   const counted = arrange(await counting, keys, list)
   const [lead] = counted.compatible
-  if (list.waiting > 0 && !options.manual && lead && !counted.playsNow(lead))
+  if (waitForAddons(list.waiting, options, lead, counted.playsNow))
     return rankedCandidates(
       media,
       clients,
