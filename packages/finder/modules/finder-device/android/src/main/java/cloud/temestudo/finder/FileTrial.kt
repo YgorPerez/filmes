@@ -28,7 +28,8 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /** A file getting ready beside the film in play. */
 internal interface Trial {
-    /** Nothing more is waited for: a file that got ready is given as it is. Gives whether one was. */
+    /** Its time is up: a file that got ready is given as it is, or once the film gets to where it waits. Gives whether one was, or
+     * will be; it then answers soon, whatever the film does. */
     fun hurry(): Boolean
     fun cancel()
 }

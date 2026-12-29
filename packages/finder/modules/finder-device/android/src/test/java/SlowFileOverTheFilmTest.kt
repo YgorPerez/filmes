@@ -409,6 +409,31 @@ class SlowFileOverTheFilmTest {
         assertEquals(third.url, viewing.player().url)
     }
 
+    /** It was ready ahead of the film as the minute ended, and the film went elsewhere: the quality below has its turn, and the film goes on. */
+    @Test fun aFileOnlyWaitedForAsTheMinuteEndsGivesWayToTheQualityBelow() {
+        files = listOf(playing, second, lower)
+        slow(playing)
+        good(second, lower)
+        val viewing = watching(held = 20_000)
+        fun trial() = ReflectionHelpers.getField<Any?>(viewing, "picking")?.let { ReflectionHelpers.getField<Trial?>(it, "trial") }
+        repeat(60) { if (trial() == null) viewing.goesOn(500) }
+        val trial = trial() as FileTrial
+        val done = ReflectionHelpers.getField<(Result<FileTrial.Ready>) -> Unit>(trial, "done")
+        trial.cancel()
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(viewing, "picking"), "trial", object : Trial {
+            override fun hurry() = true
+            override fun cancel() = Unit
+        })
+        slow(playing, 1.0)
+        viewing.goesOn(62_000)
+        assertFalse("It is waited for", lower.url in tried)
+        val opened = PacedPlayer.players.count { it.opened == second.url }
+        done(Result.failure(FileBeside.NoRoom()))
+        repeat(20) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals("Not opened again", opened, PacedPlayer.players.count { it.opened == second.url })
+    }
+
     private fun entersWith(ms: Long) {
         slow(playing)
         good(second, third)

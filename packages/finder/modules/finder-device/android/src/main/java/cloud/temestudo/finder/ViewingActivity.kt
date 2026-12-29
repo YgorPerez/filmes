@@ -1666,6 +1666,8 @@ open class ViewingActivity : Activity() {
         var back: (() -> Unit)? = null
         /** What is under way is the last of it: its [PICK_LIMIT_MS] are over, or nothing else is left ([readSilent]). */
         var late = false
+        /** Its limit passed, and only what was ready by then may still take over. */
+        var timeUp = false
         /** The best file whose relay by the engine showed nothing, by its own link: read only when nothing else is left. */
         var silent: Source? = null
         /** The files of the quality she asks for that were slow have their turn (#5000). */
@@ -1696,6 +1698,7 @@ open class ViewingActivity : Activity() {
     private fun endPick(now: Picking) {
         if (ended || picking !== now) return
         now.late = true
+        now.timeUp = true
         if (now.taking || now.trial?.hurry() == true) return
         if (now.slow != null) return goDown(now)
         trace.note("pick", "late")
@@ -1900,7 +1903,7 @@ open class ViewingActivity : Activity() {
             val tried = now.trial
             now.trial = null
             // It opens as it would with one decoder, and is not blamed.
-            (opened.exceptionOrNull() as? FileBeside.NoRoom)?.let { full ->
+            (opened.exceptionOrNull() as? FileBeside.NoRoom)?.takeUnless { leftAlone(now) }?.let { full ->
                 trace.note("pick", "no_room", "origin" to (full.cause as? PlaybackException)?.let(::mediaCode))
                 now.trial = afterNoRoom(tried, full, source, place, limit, done = ::opened)
                 return
@@ -1915,13 +1918,13 @@ open class ViewingActivity : Activity() {
                 } else take(id, source, now, opened.getOrThrow().at, shown)
                 return
             }
-            leave(shown)
+            leave(opened)
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
             val error = opened.exceptionOrNull()
             // The engine could not relay the link: it is read directly, after the other files if this one had its time.
             if (error is FileBeside.Silent) now.silent = now.silent ?: source.plain()
             // By any link its first picture is as far.
-            else if (!missing && error !is FileBeside.TooFar && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
+            else if (!missing && !now.timeUp && error !is FileBeside.TooFar && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
             lastMedia = when {
                 missing -> "media_wrong_language" to null
                 error is FileTrial.CannotResume -> "media_cannot_resume" to null
@@ -1942,6 +1945,9 @@ open class ViewingActivity : Activity() {
         val silent = if (!source.manual && anotherWaits(now, source.data, source.next)) PICK_SILENT_LIMIT_MS else limit
         now.trial = beside(source, place, limit, silent, done = ::opened) ?: alone(source, place, limit, done = ::opened)
     }
+
+    /** Whether the film goes on and the time for [now] is up: nothing else is opened for it. */
+    private fun leftAlone(now: Picking) = now.timeUp && controls.prepared != null
 
     /** Whether a file that may take the place of the film is left to try after the one of [data], the number [next]. */
     private fun anotherWaits(now: Picking, data: JSONObject, next: Int): Boolean {
@@ -3485,6 +3491,7 @@ open class ViewingActivity : Activity() {
         slow.began.clear()
         slow.rests = false
         now.late = false
+        now.timeUp = false
         timeSlow(now)
         nextSlow(now)
     }
@@ -3536,7 +3543,7 @@ open class ViewingActivity : Activity() {
             val tried = now.trial
             now.trial = null
             val error = opened.exceptionOrNull()
-            if (error is FileBeside.NoRoom) {
+            if (error is FileBeside.NoRoom && !leftAlone(now)) {
                 trace.note("slow", "no_room", "origin" to (error.cause as? PlaybackException)?.let(::mediaCode))
                 now.trial = afterNoRoom(tried, error, source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
                 return
@@ -3555,9 +3562,9 @@ open class ViewingActivity : Activity() {
                 } else take(titleId, source, now, opened.getOrThrow().at, shown)
                 return
             }
-            leave(shown)
+            leave(opened)
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
-            else if (error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (!now.timeUp && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
                 source.plain()?.let { return trySlow(now, slow, it, raced) }
             val reason = when {
                 missing -> "media_wrong_language"

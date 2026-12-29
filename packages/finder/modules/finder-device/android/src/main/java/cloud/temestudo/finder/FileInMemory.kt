@@ -104,16 +104,9 @@ internal class FileInMemory(
     private var ready = false
     private var still = -1L
     private var stillSince = 0L
-    private val late: Runnable = object : Runnable {
-        override fun run() {
-            val place = place()
-            val begins = held?.from ?: -1
-            // It is ready, and the film is on its way there.
-            val left = if (ready && place?.moving == true) begins / 1000 - place.at else 0
-            if (left in 1..FAR_US / 1000) main.postDelayed(this, (left / place!!.speed).toLong() + LOOK_MS)
-            else if (!hurry()) fail(FileTrial.Stuck())
-        }
-    }
+    /** Its time is up, and it only waits for the film to get to it. */
+    private var awaits = false
+    private val late = Runnable { if (!gives() && !comes()) fail(FileTrial.Stuck()) }
     private val look = object : Runnable {
         override fun run() {
             if (over) return
@@ -403,13 +396,27 @@ internal class FileInMemory(
         kept?.close()
     }
 
-    override fun hurry(): Boolean {
-        if (over) return false
+    override fun hurry() = !over && (awaits || gives() || comes())
+
+    /** It takes over where the film is, if it can. One in play is never closed to open this file again. */
+    private fun gives(): Boolean {
         val held = held
         val at = (place() ?: return false).at * 1000
         val here = held != null && at >= held.from && enough(held.to - at, 1f, held.full)
-        if (!ready && !here) return false
+        if (!here && (!ready || film() != null)) return false
         finish(this.takeIf { here })
+        return true
+    }
+
+    /** It is ready, and the film is on its way there: it has the time that takes, once. A film that pauses or jumps meanwhile may be
+     * joined where it went, and one that is not by then goes on without this file. */
+    private fun comes(): Boolean {
+        val place = film() ?: return false
+        val left = (held?.from ?: return false) / 1000 - place.at
+        if (awaits || !ready || !place.moving || left !in 1..FAR_US / 1000) return false
+        awaits = true
+        main.removeCallbacks(late)
+        main.postDelayed(late, (left / place.speed).toLong() + LOOK_MS)
         return true
     }
 
