@@ -12,9 +12,10 @@ import { receiveConnection } from './connection.ts'
 import { receiveFailures } from './failure-report.ts'
 import { homePlace } from './home-place.ts'
 import { phoneShell } from './launch-shell.ts'
-import { shownAfter, type AppScreen } from './loading.ts'
+import { shownAfter, type AppScreen, nobodyIn } from './loading.ts'
 import { newerShelves } from './newer-shelves.ts'
-import { changeProfile, openedAs } from './profile-change.ts'
+import { nextVisits, NO_VISITS, type Visits } from './page-visits.ts'
+import { changeProfile, openedAs, whoWatches } from './profile-change.ts'
 import { screenOpener } from './screen-opener.ts'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages.ts'
 
@@ -218,6 +219,7 @@ function app({
       else resolve(shelf)
       await settled()
     },
+    shown: () => shown,
     /** The page, whose shell is around it and the shelves it draws. */
     page(this: void) {
       const { screen, shell } = shown
@@ -294,6 +296,30 @@ void test('with no connection her last shelves of this run come at once, and the
   // Behind a PIN they wait for the device to take it.
   to('teo', '1234')
   assert.deepEqual(page(), ['start', 'teo'])
+})
+
+void test('with no connection the TV keeps no page of the last person under the saved shelves (#4877)', (t) => {
+  offline(t)
+  const { to, shown } = app({ saved: { iara: shelfOf('iara antes') } })
+  const see = (visits: Visits<Screen>, path: string) =>
+    nextVisits(
+      visits,
+      { path, screen: shown().screen, beside: true },
+      {
+        cut: false,
+        nobody: nobodyIn(shown().screen),
+        whose: whoWatches(shown().shell as ShelfScreen | undefined),
+        backs: 0,
+      },
+    )
+  const film = see(see(NO_VISITS, '/'), '/filme/tt1')
+  assert.ok(film.kept)
+  to('iara')
+  assert.equal(shown().screen.kind, 'shelf')
+  const now = see(film, '/')
+  assert.deepEqual([now.kept, now.leaving], [undefined, undefined])
+  assert.equal(now.current?.page?.screen, shown().screen)
+  assert.ok(now.current!.id > film.current!.id)
 })
 
 void test('with no connection an opening that fails stays in the profile she chose', async (t) => {

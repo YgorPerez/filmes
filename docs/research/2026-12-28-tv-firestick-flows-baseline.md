@@ -186,6 +186,22 @@ Custo de quadro (proxy): 4.737 quadros, média de 83,1 ms contra 6,06; os 48 mai
 - **A imagem não foi medida à parte** do resto da página.
 - As Notas dela não mudaram: a rota passa pelas estrelas sem apertar OK.
 
+### A última página guardada para o Voltar (#4877)
+
+A TV montava de novo a página a cada Voltar. Agora guarda a última, escondida, e o Voltar a mostra. Medido em 29 de dezembro no mesmo Fire Stick, num app à parte com dados inventados, com duas gravações de cada versão (antes, depois, depois, antes). Em ms desde a tecla:
+
+| Voltar                                        | Amostras de cada | Antes, p50 / pior | Depois, p50 / pior |
+| --------------------------------------------- | ---------------: | ----------------- | ------------------ |
+| de um filme ao Explorar, primeiro quadro novo |               14 | 997 / 1.054       | 475 / 571          |
+| de um filme ao Explorar, tela pronta          |               14 | 2.522 / 2.575     | 2.139 / 2.173      |
+| de um filme ao Início, primeiro quadro novo   |                2 | 484 / 489         | 448 / 465          |
+
+O JavaScript do Voltar ao Explorar cai de 732 para 374 ms (n=4, numa gravação com o profiler). Nas 36 voltas ao Explorar, 18 de cada versão, o foco parou no pôster certo. Abrir um filme leva o mesmo tempo.
+
+Nas duas versões passa 1,3 s sem quadro novo antes da última mudança da tela, e nesse intervalo não roda JavaScript. A causa dessa última mudança não foi procurada.
+
+Os dados inventados não têm pôsteres. A memória no fim da rota ficou entre 163 e 176 MB depois e entre 165 e 168 MB antes, mas o custo de guardar uma página com pôsteres de verdade não foi medido.
+
 ## Listas e rolagem longa ([#4438](https://github.com/YgorPerez/filmes/issues/4438))
 
 **Andar na fileira leva 111 ms, logo acima da meta. Trocar de fileira dá sinal em uns 55 ms, mas a lista só para de rolar 0,9 s depois da tecla.** O que falta está em [#4878](https://github.com/YgorPerez/filmes/issues/4878).
