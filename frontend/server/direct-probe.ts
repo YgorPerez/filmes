@@ -247,7 +247,7 @@ class Links<F extends Stream> {
   }
 
   /** Stops the links whose turn did not come. */
-  stopEarly() {
+  [Symbol.dispose]() {
     for (const { stop } of this.early.values()) stop.abort()
     this.early.clear()
   }
@@ -385,20 +385,8 @@ const triesNext = (
 export async function firstAnswering<F extends Stream>(
   files: readonly F[],
   asked: Asked,
-) {
-  const links = new Links<F>(asked)
-  try {
-    return await firstOf(links, files, asked)
-  } finally {
-    links.stopEarly()
-  }
-}
-
-async function firstOf<F extends Stream>(
-  links: Links<F>,
-  files: readonly F[],
-  asked: Asked,
 ): Promise<{ file?: F; link?: OpenLink; failed: F[]; behind: F[] }> {
+  using links = new Links<F>(asked)
   const { failed } = links
   let fallback: { file: F; link: OpenLink } | undefined
   let alternative: F | undefined
