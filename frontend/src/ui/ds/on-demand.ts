@@ -50,9 +50,10 @@ export function useOnceOpen(piece: Loader, open: boolean) {
 }
 
 /** A place with its own placeholder can wait outside Suspense even when
- * open at mount, so the placeholder gives way as soon as the module arrives. */
-export function useArrived(piece: Loader) {
-  return useDrawing(piece, true, false)
+ * open at mount. A trigger with its own preload waits until first open,
+ * then keeps the same component while closed. */
+export function useArrived(piece: Loader, open = true) {
+  return useDrawing(piece, open, false)
 }
 
 function useDrawing(piece: Loader, open: boolean, initiallyVisible: boolean) {
