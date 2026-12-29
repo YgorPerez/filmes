@@ -3,7 +3,8 @@ import { profileNotice } from '#/content/owner'
 import { readAudioProfile } from '#/content/people'
 import { readProfileSwitch } from '#/content/profile-reads'
 import { MyProfile } from '#/ui/my-profile-page'
-import { onReadAgain, savesAnswered } from '#/ui/read-again'
+import { savesAnswered } from '#/ui/preference-saves'
+import { onReadAgain } from '#/ui/read-again'
 
 // Editar perfil (#2961, #3685), from Você: her Avatar, her PIN and the theme, or
 // those of a Pessoa she keeps (`?pessoa=`). In a profile someone else opened,
@@ -17,8 +18,9 @@ export const Route = createFileRoute('/_owner/voce_/perfil')({
     perfil?: string
   }) => search,
   loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
-  loader: async ({ deps, context }) => {
-    await savesAnswered()
+  loader: async (page) => {
+    await savesAnswered(page)
+    const { deps, context } = page
     const switches = context.owner.borrowed && deps.pessoa === undefined
     const [profile, visibility] = await Promise.all([
       readAudioProfile({ data: deps.pessoa }),

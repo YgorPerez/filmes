@@ -25,19 +25,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { Route as Root } from '#/routes/__root'
 import { Route as Gate } from '#/routes/_owner'
 import { Route as Playback } from '#/routes/_owner/reproducao'
+import { Route as Profile } from '#/routes/_owner/voce_.perfil'
+import { SAVE_WAIT_MS } from './preference-saves'
 import { PreferenceSelect, PreferencesForm } from './preferences-form'
 
 type Owner = { name: string; person: string } | null
 type OwnerCheck = () => Promise<{ owner: Owner }>
 const { submit, read, owner } = vi.hoisted(() => ({
   submit: vi.fn<() => Promise<{ to: string }>>(),
-  read: vi.fn<() => Promise<string>>(),
+  read: vi.fn<(person?: string) => Promise<string>>(),
   owner: vi.fn<() => Promise<Owner>>(),
 }))
 vi.mock('#/content/people-mutations', () => ({
   audioProfileSubmit: submit,
 }))
-vi.mock('#/content/people', () => ({ readAudioProfile: () => read() }))
+vi.mock('#/content/people', () => ({
+  readAudioProfile: ({ data }: { data?: string }) => read(data),
+}))
 vi.mock('#/content/owner', async (original) => ({
   ...(await original<object>()),
   ownerQuery: { queryKey: ['owner'], queryFn: () => owner() },
@@ -49,8 +53,22 @@ beforeEach(() => {
   owner.mockReset().mockResolvedValue({ name: 'Ana', person: 'ana' })
   document.documentElement.dataset.profile = 'ana'
 })
-afterEach(() => {
+/** Saves without an answer, which each test gives as it ends: the page keeps
+ * them for as long as the document. */
+const held: (() => void)[] = []
+function holdSave() {
+  const saving = Promise.withResolvers<{ to: string }>()
+  submit.mockReturnValueOnce(saving.promise)
+  const answer = () => saving.resolve({ to: '/reproducao?feito=1' })
+  held.push(answer)
+  return answer
+}
+
+afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
+  for (const answer of held.splice(0)) answer()
+  await settled()
   delete document.documentElement.dataset.profile
   vi.restoreAllMocks()
 })
@@ -83,6 +101,10 @@ async function openPlayback() {
         <OwnerName />
         <Link to="/">Sair</Link>
         <Link to="/reproducao">Voltar</Link>
+        <Link to="/reproducao" search={{ pessoa: 'bia' }}>
+          De Bia
+        </Link>
+        <Link to="/voce/perfil">Editar perfil</Link>
         <Outlet />
       </>
     ),
@@ -95,7 +117,9 @@ async function openPlayback() {
   const page = createRoute({
     getParentRoute: () => gate,
     path: '/reproducao',
-    loader: Playback.options.loader as unknown as typeof read,
+    validateSearch: (search: { pessoa?: string }) => search,
+    loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
+    loader: Playback.options.loader as unknown as () => Promise<string>,
     shouldReload: Playback.options.shouldReload as unknown as () => boolean,
     component: () => (
       <PreferencesForm person="ana" label="Reprodução">
@@ -106,6 +130,7 @@ async function openPlayback() {
             options={[
               ['1080', '1080p'],
               ['720', '720p'],
+              ['0', 'Auto'],
             ]}
             defaultValue={page.useLoaderData()}
           />
@@ -115,7 +140,18 @@ async function openPlayback() {
   })
   const router = createRouter({
     routeTree: root.addChildren([
-      gate.addChildren([page]),
+      gate.addChildren([
+        page,
+        createRoute({
+          getParentRoute: () => gate,
+          // The site's own id, which tells one page from another.
+          path: '/voce/perfil',
+          validateSearch: (search: { pessoa?: string }) => search,
+          loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
+          loader: Profile.options.loader as unknown as () => Promise<object>,
+          component: () => 'O perfil dela',
+        }),
+      ]),
       createRoute({
         getParentRoute: () => root,
         path: '/',
@@ -245,6 +281,8 @@ it('leaves no old form behind when the save is answered while she goes (#4814)',
   saving.resolve({ to: '/reproducao?feito=1' })
   await screen.findByText(SAVED)
   await settled()
+  // The page she is going to is asked for once.
+  expect(away).toHaveBeenCalledOnce()
   leaving.resolve(null)
   await screen.findByText('Início')
   await settled()
@@ -315,4 +353,105 @@ it('shows nothing of a profile another tab opened: the root starts a new page (#
   expect(screen.queryByText('Bia')).toBeNull()
   expect(quality()).toBe('720')
   expect(router._cache.size).toBe(0)
+})
+
+/** Reprodução with a save that has no answer yet, and she on Início. */
+async function leaveUnanswered() {
+  const page = await openPlayback()
+  const answer = holdSave()
+  page.choose('720')
+  await waitFor(() => expect(submit).toHaveBeenCalledOnce())
+  press('Sair')
+  await screen.findByText('Início')
+  return { ...page, answer }
+}
+
+it('a save with no answer holds its page for a while, says so once and lets it open (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, said, answer } = await leaveUnanswered()
+  onTestFinished(stop)
+  vi.useFakeTimers()
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  press('Voltar')
+  await pass(SAVE_WAIT_MS - 100)
+  expect(read).toHaveBeenCalledOnce()
+  await pass(300)
+  expect(quality()).toBe('1080')
+  expect(said).toEqual([{ operation: 'action', code: 'network_timeout' }])
+
+  // Nor does the next visit wait for it.
+  press('Sair')
+  await pass(100)
+  press('Voltar')
+  await pass(100)
+  expect(quality()).toBe('1080')
+  expect(said).toHaveLength(1)
+
+  // Answered after all, the form there shows it.
+  read.mockResolvedValue('720')
+  answer()
+  await pass(100)
+  expect(quality()).toBe('720')
+})
+
+it('a late answer leaves alone a choice she made since (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, answer } = await leaveUnanswered()
+  onTestFinished(stop)
+  vi.useFakeTimers()
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  press('Voltar')
+  await pass(SAVE_WAIT_MS + 200)
+  const form = screen.getByRole('form')
+  holdSave()
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '0' } })
+  read.mockResolvedValue('720')
+  answer()
+  await pass(200)
+  expect(screen.getByRole('form')).toBe(form)
+  expect(quality()).toBe('0')
+})
+
+it.for([
+  ['De Bia', 'bia', 'Reprodução'],
+  ['Editar perfil', undefined, 'O perfil dela'],
+] as const)(
+  'a save with no answer does not hold another page (#4814): %s',
+  async ([link, whose, shown], { onTestFinished }) => {
+    const { stop, said } = await leaveUnanswered()
+    onTestFinished(stop)
+    const before = read.mock.calls.length
+    press(link)
+    await settled()
+    expect(read).toHaveBeenCalledTimes(before + 1)
+    expect(read).toHaveBeenLastCalledWith(whose)
+    expect(
+      screen.queryByRole('form', { name: shown }) ?? screen.queryByText(shown),
+    ).toBeTruthy()
+    expect(said).toEqual([])
+  },
+)
+
+it('a save answered after she left reads neither page (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, away, answer, router, said } = await leaveUnanswered()
+  onTestFinished(stop)
+  await settled()
+  const load = vi.spyOn(router, 'load')
+  const preload = vi.spyOn(router, 'preloadRoute')
+  const { length } = read.mock.calls
+  answer()
+  await settled()
+  expect(away).toHaveBeenCalledOnce()
+  expect(read).toHaveBeenCalledTimes(length)
+  expect(load).not.toHaveBeenCalled()
+  expect(preload).not.toHaveBeenCalled()
+  expect(said).toEqual([])
+  read.mockResolvedValue('720')
+  press('Voltar')
+  await screen.findByLabelText('Qualidade')
+  expect(quality()).toBe('720')
 })

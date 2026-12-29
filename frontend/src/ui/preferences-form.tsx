@@ -11,7 +11,8 @@ import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
 import { rest } from './paced-save'
 import { useHydrated } from './post-form'
-import { forgetOnLeaving, readAgain, saveStarted } from './read-again'
+import { pageOnScreen, saveStarted, useFormDrawn } from './preference-saves'
+import { forgetOnLeaving, readAgain } from './read-again'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The form of Reprodução and of Editar perfil (#2961), which saves each choice
@@ -34,15 +35,13 @@ async function submitPreference(saves: Saves, fields: FormData) {
 }
 
 /** Saves `fields`; false when it was not saved. What the site shows of her is
- * read again behind the answer, which does not wait for it (#4814).
- * `isLatest`: no newer choice was made since. */
+ * read again behind the answer, which does not wait for it (#4814): `reread`
+ * reads the page of the form. */
 async function savePreference(
   router: ReturnType<typeof useRouter>,
   saves: Saves,
   fields: FormData,
-  isLatest: () => boolean,
-  /** The page now has what was saved: it may be kept as she leaves. */
-  current: () => void,
+  reread: () => void,
 ) {
   try {
     if (!(await submitPreference(saves, fields))) return false
@@ -50,7 +49,7 @@ async function savePreference(
     const { queryClient } = router.options.context
     queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
     void queryClient.invalidateQueries({ refetchType: 'none' })
-    if (isLatest()) void readAgain(router).then((shown) => shown && current())
+    reread()
     return true
   } catch (error) {
     // The form says that it was not saved, with a way to try again.
@@ -61,7 +60,7 @@ async function savePreference(
 
 /** Capture after React has written the ordered languages and preset fields.
  * A slow response must never overwrite a more recent choice. */
-function usePreferenceSave(saves: Saves) {
+function usePreferenceSave(saves: Saves, name: string) {
   const router = useRouter()
   const form = useRef<HTMLFormElement>(null)
   const pending = useRef<Promise<void> | null>(null)
@@ -82,7 +81,15 @@ function usePreferenceSave(saves: Saves) {
     const fields = new FormData(form.current)
     const slides = moving.current
     const isLatest = () => revision === latest.current
-    const current = forgetOnLeaving(router)
+    // As it is before the save goes: the answer may find her elsewhere.
+    const page = pageOnScreen(router)
+    const keep = page && forgetOnLeaving(router, page)
+    async function reread() {
+      if (!page || !isLatest() || !(await readAgain(router, page))) return
+      keep?.()
+      // Back on the page before the answer, the form there is another.
+      if (!form.current) startAnew()
+    }
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
       if (isLatest() && slides) await rest()
       if (!isLatest()) return
@@ -90,13 +97,12 @@ function usePreferenceSave(saves: Saves) {
         router,
         saves,
         fields,
-        isLatest,
-        current,
+        () => void reread(),
       )
       if (isLatest()) setStatus(saved ? 'saved' : 'failed')
     })
-    saveStarted(pending.current)
-  }, [saves, revision, router])
+    const startAnew = saveStarted(page, name, pending.current)
+  }, [saves, name, revision, router])
   return { form, changed, status }
 }
 
@@ -125,20 +131,28 @@ export function PreferenceSelect({
   )
 }
 
-export function PreferencesForm({
-  person,
-  saves = 'playback',
-  label,
-  children,
-}: {
+type PreferencesFormProps = {
   person: string
   saves?: Saves
   label: string
   /** `failure`: the last save failed, and the way to try again, for a sheet
    * that covers the form's own. */
   children: (changed: () => void, failure: ReactNode) => ReactNode
-}) {
-  const { form, changed, status } = usePreferenceSave(saves)
+}
+
+export function PreferencesForm(props: PreferencesFormProps) {
+  const name = JSON.stringify([props.person, props.label])
+  return <OpenForm key={useFormDrawn(name)} name={name} {...props} />
+}
+
+function OpenForm({
+  person,
+  saves = 'playback',
+  label,
+  children,
+  name,
+}: PreferencesFormProps & { name: string }) {
+  const { form, changed, status } = usePreferenceSave(saves, name)
   const failure = status === 'failed' && (
     <div role="alert" className="flex flex-wrap items-center gap-2">
       Não foi possível salvar. Confira a conexão.
