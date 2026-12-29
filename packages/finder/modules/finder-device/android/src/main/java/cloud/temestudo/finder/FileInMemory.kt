@@ -186,6 +186,7 @@ internal class FileInMemory(
         val window = timeline.getWindow(0, Timeline.Window())
         main.post {
             if (over) return@post
+            if (slow?.isOther(window.durationUs / 1000) == true) return@post fail(SlowTrial.WrongLength())
             // Whether the file has a picture this device shows at all is the other trial's to say.
             if (noPicture(read) != null) return@post fail(FileBeside.NoRoom())
             if (!window.isSeekable || window.durationUs <= 0) return@post fail(FileTrial.CannotResume())

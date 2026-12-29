@@ -24,6 +24,23 @@ export const FIRST_WINDOW_MS = 3000
 /** Of the pace it had alone: with less, the other file takes the network from
  * it. */
 export const FIRST_SHARE = 0.75
+/** How far a file's length may be from the one of the film in play: the film
+ * at the pace of European TV is 4% shorter, and one with no credits a little
+ * more. */
+export const LENGTH_SHARE = 0.1
+
+/** Whether a file that `lasts` this long is not the film in play, `film` long
+ * and now `at` a place this file may not have: it would end early, or begin
+ * over. A length nobody knows says nothing. */
+export function lastsOther(
+  lasts: number | undefined,
+  film: number | undefined,
+  at: number,
+) {
+  if (lasts === undefined || !Number.isFinite(lasts) || lasts <= 0) return false
+  if (lasts <= at) return true
+  return film !== undefined && Math.abs(lasts - film) > film * LENGTH_SHARE
+}
 
 /** Those of `files` with the `height` of the slow one, in the language she
  * hears: none when nobody knows one of the two. */

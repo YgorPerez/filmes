@@ -47,6 +47,8 @@ class PacedPlayer {
     companion object {
         /** Seconds of film that arrive a second, by file. */
         val rates = mutableMapOf<String?, Double>()
+        /** How long a file is, when it is not as long as the film. */
+        val lasts = mutableMapOf<String?, Long>()
         val players = mutableListOf<PacedPlayer>()
         /** How long a film stood still while it was to play. */
         var stood = 0L
@@ -60,6 +62,7 @@ class PacedPlayer {
         fun of(player: Player) = players.last { it.real === player }
         fun reset() {
             rates.clear()
+            lasts.clear()
             players.clear()
             stood = 0
             shared = 1.0
@@ -106,6 +109,7 @@ class PacedPlayer {
         val url = opened?.takeUnless { gone } ?: return
         if (url != file) {
             file = url
+            lasts[url]?.let { ends = it }
             at = itself<Long>("getCurrentPosition").toDouble()
             held = 0.0
             last = now
@@ -337,6 +341,83 @@ class SlowFileOverTheFilmTest {
         assertEquals(third.url, viewing.player().url)
         assertEquals(listOf("no_answer" to "debrid"), viewing.left().map { it.getString("reason") to it.getString("route") })
     }
+
+    private fun PickOverTheFilmTest.Searching.reasons() = trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }
+        .filter { it.getString("step") == "slow" }.map { it.getString("reason") }
+
+    /** On the TCL one ended the film 45 minutes early (#5005). It is two thirds of the film, which the opening allows. */
+    @Test fun aFileOfAnotherLengthDoesNotTakeTheSlowOnesPlace() {
+        slow(playing)
+        good(second, third)
+        PacedPlayer.lasts[second.url] = PacedPlayer.FILM_MS * 65 / 100
+        val viewing = watching(held = 20_000)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        viewing.goesOn(1_000)
+        assertEquals(third.url, viewing.player().url)
+        assertEquals("Opened once, and in one way", 1, PacedPlayer.players.count { it.opened == second.url })
+        assertEquals(listOf("wrong_length"), viewing.reasons().filter { it != "found" && it != "changed" })
+        assertEquals(listOf("wrong_file" to "wrong_length"), viewing.left().map { it.getString("reason") to it.getString("origin") })
+    }
+
+    /** With every other of its quality of another length, so is the first of the quality below. */
+    @Test fun theQualityBelowHasToBeAsLongAsTheFilmToo() {
+        files = listOf(playing, second, lower, lowerToo)
+        slow(playing, .8)
+        good(second, lower, lowerToo)
+        for (file in listOf(second, lower)) PacedPlayer.lasts[file.url] = PacedPlayer.FILM_MS * 65 / 100
+        val viewing = watching(held = 9_000)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(lowerToo.url, viewing.player().url)
+    }
+
+    /** It already waited beside the film, and has its turn before the best of the list. */
+    @Test fun aRacedFileOfAnotherLengthDoesNotTakeTheSlowOnesPlace() {
+        slow(playing)
+        good(second, third)
+        PacedPlayer.lasts[third.url] = PacedPlayer.FILM_MS * 65 / 100
+        val viewing = watching(held = 20_000)
+        val ready = mutableListOf<(Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit>()
+        val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>(listOf(playing, third).map(::source), { _, _, done -> ready += done },
+            { _, _ -> true }, ReflectionHelpers.getField(viewing, "raceTimers"), finished = {}, preparedAtOnce = 2, keepsOthers = true)
+        race.start()
+        ready[0](Result.success(source(playing) to null))
+        ready[1](Result.success(source(third) to null))
+        assertEquals("It waits beside the film", 1, race.beside().size)
+        ReflectionHelpers.setField(viewing, "race", race)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("The raced one was first", listOf(playing, third, second).map { it.url }, tried)
+    }
+
+    /** With no film left to look at it beside, its length is known as it opens. */
+    @Test fun aFileThatOpensAfterTheSlowOneBrokeHasToBeAsLongToo() {
+        slow(playing)
+        good(second, third)
+        PacedPlayer.lasts[second.url] = PacedPlayer.FILM_MS * 65 / 100
+        val viewing = watching(held = 20_000)
+        fun asked() = viewing.opening().any { it.first.getString("expectedFile") == second.id }
+        repeat(60) { if (!asked()) { sounds(viewing); pass(500) } }
+        assertTrue("Its link is on the way", asked())
+        viewing.film().breaks()
+        pass(250)
+        viewing.gives()
+        pass(250)
+        assertEquals(second.url, viewing.player().url)
+        val picture = Format.Builder().setSampleMimeType("video/avc").setWidth(1920).setHeight(1080).build()
+        viewing.film().tracks(Tracks(listOf(Tracks.Group(TrackGroup(picture), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        repeat(20) { if (runCatching { viewing.player().url }.getOrNull() != third.url) viewing.goesOn(500) }
+        assertEquals(third.url, viewing.player().url)
+    }
+
+    private fun entersWith(ms: Long) {
+        slow(playing)
+        good(second, third)
+        PacedPlayer.lasts[second.url] = ms
+        val viewing = watching(held = 20_000)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(second.url, viewing.player().url)
+    }
+    @Test fun aCutALittleShorterTakesTheSlowOnesPlace() = entersWith(PacedPlayer.FILM_MS * 93 / 100)
 
     /** The server knows that the device has no decoder for them (#5014). */
     @Test fun aFileTheDeviceCannotShowDoesNotTakeTheSlowOnesPlace() {

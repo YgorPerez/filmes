@@ -20,6 +20,8 @@ type Body = Record<string, unknown>
 let files: ReturnType<typeof file>[]
 let reels: Record<string, Reel>
 let rates: Record<string, number>
+/** How many seconds a file has, when it is not as long as the film. */
+let lasts: Record<string, number>
 let asked: [string, Body][]
 let viewing: Viewing | undefined
 /** A file whose picture this TV does not decode. */
@@ -48,6 +50,7 @@ function videoOf() {
     if (!letter) return
     reels[letter] = reel
     reel.rate = rates[letter] ?? 2
+    reel.lasts = lasts[letter] ?? 5400
     reel.from = reel.at = reel.end = 0
     queueMicrotask(() => {
       video.dispatchEvent(new Event('loadedmetadata'))
@@ -64,6 +67,7 @@ beforeEach(() => {
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
   reels = {}
   rates = { a: 0.5 }
+  lasts = {}
   asked = []
   blind = undefined
   const create = document.createElement.bind(document)
@@ -200,6 +204,28 @@ test('why the other file did not open is told as it was', async () => {
   )
   expect(reasons).toContain('media_decoder')
   expect(reasons).not.toContain('media_stalled')
+})
+
+test('a file of another length does not take the place of the slow one', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  lasts.b = 3500
+  const { on, runs } = await playing(30)
+  await runs(45)
+  expect(on()).toBe('d')
+  const reasons = asked.flatMap(([, { trouble, reason }]) =>
+    trouble === 'source' ? [reason] : [],
+  )
+  expect(reasons).toEqual(['wrong_length'])
+})
+
+test.each([
+  ['a cut a little shorter', 5000],
+  ['one whose length nobody knows', NaN],
+])('%s still takes the place of the slow one', async (_, seconds) => {
+  lasts.b = seconds
+  const { on, runs } = await playing()
+  await runs(16)
+  expect(on()).toBe('b')
 })
 
 test('says which quality it went down to', async () => {

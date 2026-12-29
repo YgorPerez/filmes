@@ -291,5 +291,86 @@
       "now": ["a", "b"],
       "stays": false
     }
+  ],
+  "aboutLengths": "Whether a file that lasts lastsMs is not the film she watches, which lasts filmMs and is at atMs: then it does not take the place of a slow one.",
+  "lengthShare": 0.1,
+  "lengths": [
+    {
+      "name": "the one that ended with 45 minutes left (#5005)",
+      "filmMs": 8154000,
+      "atMs": 5080000,
+      "lastsMs": 5323000,
+      "other": true
+    },
+    {
+      "name": "another copy of the film",
+      "filmMs": 8154000,
+      "atMs": 5080000,
+      "lastsMs": 8085000,
+      "other": false
+    },
+    {
+      "name": "the film played a little faster, as on European TV",
+      "filmMs": 8154000,
+      "atMs": 5080000,
+      "lastsMs": 7828000,
+      "other": false
+    },
+    {
+      "name": "a tenth shorter is still the film",
+      "filmMs": 8000000,
+      "atMs": 1000000,
+      "lastsMs": 7200000,
+      "other": false
+    },
+    {
+      "name": "a shorter cut",
+      "filmMs": 8000000,
+      "atMs": 1000000,
+      "lastsMs": 7190000,
+      "other": true
+    },
+    {
+      "name": "a tenth longer is still the film",
+      "filmMs": 8000000,
+      "atMs": 1000000,
+      "lastsMs": 8800000,
+      "other": false
+    },
+    {
+      "name": "a longer cut",
+      "filmMs": 8000000,
+      "atMs": 1000000,
+      "lastsMs": 8810000,
+      "other": true
+    },
+    {
+      "name": "it ends before the place of the film",
+      "filmMs": 8000000,
+      "atMs": 7700000,
+      "lastsMs": 7600000,
+      "other": true
+    },
+    {
+      "name": "nobody knows how long it is",
+      "filmMs": 8000000,
+      "atMs": 1000000,
+      "lastsMs": null,
+      "other": false
+    },
+    {
+      "name": "nobody knows how long the film in play is",
+      "filmMs": null,
+      "atMs": 1000000,
+      "lastsMs": 5323000,
+      "other": false
+    },
+    {
+      "name": "an unknown film is past the end of the file",
+      "filmMs": null,
+      "atMs": 5400000,
+      "lastsMs": 5323000,
+      "other": true
+    }
   ]
 }

@@ -19,7 +19,13 @@ import {
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
 import { lookAt } from './media-reading'
-import { SlowChange, SlowFiles, TooLate, TooSlow } from './slow-change'
+import {
+  SlowChange,
+  SlowFiles,
+  TooLate,
+  TooSlow,
+  WrongLength,
+} from './slow-change'
 import { type FilmLook, fileToTry } from './slow-file'
 import { switchNotice } from './play-labels'
 import { siteFetch } from './web-profile'
@@ -1296,6 +1302,7 @@ function fileFailure(error: unknown) {
 function besideFailure(error: unknown) {
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'late'
+  if (error instanceof WrongLength) return 'wrong_length'
   if (error instanceof PreviewFailure)
     return error.result === 'incompatible' ? 'unplayable' : 'wrong_file'
   if (error instanceof NoSource) return 'unavailable'
@@ -3383,6 +3390,7 @@ function useSource(
       trace.note({ step: 'slow', reason, route: route ?? 'link' })
     const change = new SlowChange<SourceDetail, Source>(
       {
+        length: props.episode ? undefined : props.details?.duration,
         next: (below) =>
           fileToTry(besidesSlow(from, wanted), height, wanted, below),
         open: (file, signal, placed) =>

@@ -199,6 +199,19 @@ class FileBesideTest {
         assertNull("Its view is gone", view.parent)
     }
 
+    /** Not for want of room, which would have it opened once more in another way. */
+    private fun ofAnotherLength(name: String) {
+        val asked = mutableListOf<Long>()
+        film = FilmPlace(5_000, moving = false)
+        val view = open(name, slow = SlowTrial(FilmFirst(.5), { asked += it; true }) { 1f })
+        pass(8_000)
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.WrongLength)
+        assertTrue("$asked", asked.first() > 0)
+        assertNull("Its view is gone", view.parent)
+    }
+    @Test fun aFileOfAnotherLengthDoesNotTakeTheSlowOnesPlace() = ofAnotherLength("keyframes.mkv")
+    @Test fun aFileOfAnotherLengthThatHasNoRoomEitherIsOfAnotherLength() = ofAnotherLength("main10.mkv")
+
     /** As on a TV with 192 MB for each app, where the film holds 64 MB at most. */
     private fun openFar(megabytes: Int) {
         shadowOf(activity.getSystemService(ActivityManager::class.java)).setMemoryClass(192)
