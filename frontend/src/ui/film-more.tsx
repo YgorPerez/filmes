@@ -167,6 +167,12 @@ function useDismiss(open: boolean, close: () => void) {
   return box
 }
 
+// The trigger can fit at the bottom of a sheet while its menu falls below it.
+// Attach only on opening so later renders do not undo the reader's scroll.
+function revealMenu(panel: HTMLDivElement | null) {
+  panel?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 /** A ⋯ and what it opens. Its panel stays in the page while closed, unlike the
  * other popovers: the player's own media live in it, and a file that plays
  * would go with them. */
@@ -201,6 +207,7 @@ export function MoreMenu({
         <Icon name="more" size={22} />
       </button>
       <div
+        ref={open ? revealMenu : undefined}
         id={panel}
         hidden={!open}
         className={cx(
