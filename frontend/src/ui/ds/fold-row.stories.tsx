@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within, fn, waitFor } from 'storybook/test'
+import { useState } from 'react'
 import { FoldRow } from './fold-row'
 import { RowMenu } from './row-menu'
 import { LinkList } from './link-list'
@@ -338,6 +339,131 @@ export const VirtualGridAtTheEnd: VirtualGridStory = {
     })
     await expect(within(list).queryByText('Filme 1')).toBeNull()
     await waitFor(() => expect(args.onEnd).toHaveBeenCalled())
+    window.scrollTo(0, 0)
+  },
+}
+
+/** The film with the focus keeps it while the list goes far away (#4914), and
+ * Tab crosses the row boundary both ways. The list stays as tall, and each film
+ * where it was. */
+export const VirtualGridFocusFarAway: VirtualGridStory = {
+  render: (args) => <virtualGridMeta.component {...args} />,
+  decorators: virtualGridMeta.decorators,
+  args: {
+    ...virtualGridMeta.args,
+    // As tall as they are: a row she has yet to see moves none.
+    estimateRow: () => {
+      const count = window.innerWidth < 560 ? 3 : 4
+      return ((window.innerWidth - 24 - 12 * (count - 1)) / count) * 1.5
+    },
+    renderItem: (item: string) => (
+      <button
+        type="button"
+        className="flex aspect-[2/3] w-full items-center justify-center rounded-sm bg-sunken text-caption"
+      >
+        {item}
+      </button>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const list = within(canvasElement).getByRole('list', { name: 'Filmes' })
+    const film = (n: number) =>
+      within(list).getByRole('button', { name: `Filme ${n}` })
+    const top = (n: number) =>
+      film(n).getBoundingClientRect().top + window.scrollY
+    /** Each row's part of a pixel adds up. */
+    const near = (is: number, was: number) =>
+      expect(Math.abs(is - was)).toBeLessThan(30)
+    const goTo = (y: number, shown: string) =>
+      waitFor(async () => {
+        window.scrollTo(0, y)
+        await expect(
+          within(list).getByRole('button', { name: shown }),
+        ).toBeVisible()
+      })
+    // The film in the middle of the list, a row of its own above and below.
+    const middle = list.getBoundingClientRect().height / 2
+    await waitFor(async () => {
+      window.scrollTo(0, middle)
+      await expect(within(list).getAllByRole('button').length).toBeLessThan(100)
+      await expect(within(list).queryByText('Filme 1')).toBeNull()
+    })
+    const shown = within(list)
+      .getAllByRole('button')
+      .find((one) => one.getBoundingClientRect().top > 0)!
+    const n = Number(shown.textContent.replace('Filme ', ''))
+    shown.focus({ preventScroll: true })
+    const place = top(n)
+    const { height } = list.getBoundingClientRect()
+    for (const [y, end] of [
+      [document.documentElement.scrollHeight, 'Filme 600'],
+      [0, 'Filme 1'],
+    ] as const) {
+      await goTo(y, end)
+      await expect(film(n)).toHaveFocus()
+      await near(top(n), place)
+      await expect(film(n + 1)).toBeInTheDocument()
+      await expect(film(n - 1)).toBeInTheDocument()
+      await expect(within(list).getAllByRole('button').length).toBeLessThan(100)
+      await near(list.getBoundingClientRect().height, height)
+    }
+    // The first film of a row and the last of the previous row.
+    await expect(top(n - 1)).toBeLessThan(top(n))
+    await expect(film(n).getBoundingClientRect().top).toBeGreaterThan(
+      window.innerHeight,
+    )
+    await userEvent.tab({ shift: true })
+    await expect(film(n - 1)).toHaveFocus()
+    await goTo(document.documentElement.scrollHeight, 'Filme 600')
+    await expect(film(n - 1)).toHaveFocus()
+    await expect(film(n - 1).getBoundingClientRect().bottom).toBeLessThan(0)
+    await userEvent.tab()
+    await expect(film(n)).toHaveFocus()
+    window.scrollTo(0, 0)
+  },
+}
+
+/** Back to a page scrolled far down it (#4914): the rows stand where they will
+ * stay from the first frame, the grid's gaps counted. */
+export const VirtualGridComesBackFarDown: VirtualGridStory = {
+  render: function ComesBack(args) {
+    const [open, setOpen] = useState(false)
+    return (
+      <div className="min-h-[12000px]">
+        <button type="button" onClick={() => setOpen(true)}>
+          Voltar
+        </button>
+        {open && <virtualGridMeta.component {...args} />}
+      </div>
+    )
+  },
+  decorators: virtualGridMeta.decorators,
+  args: {
+    ...virtualGridMeta.args,
+    className: 'grid grid-cols-1 gap-y-5',
+    columns: [{ from: 0, count: 1 }],
+    renderItem: (item: string) => <div className="h-50">{item}</div>,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    window.scrollTo(0, 5000)
+    // Rows of 200 px, 20 apart.
+    const row = Math.floor(5000 / 220)
+    /** Where the row is as the list comes, before a frame is drawn. */
+    const first = new Promise<number>((done) => {
+      const watch = new MutationObserver(() => {
+        const list = page.queryByRole('list', { name: 'Filmes' })
+        const film = list && within(list).queryByText(`Filme ${row + 1}`)
+        if (!film) return
+        watch.disconnect()
+        done(
+          film.getBoundingClientRect().top - list.getBoundingClientRect().top,
+        )
+      })
+      watch.observe(canvasElement, { childList: true, subtree: true })
+    })
+    page.getByRole('button', { name: 'Voltar' }).click()
+    await expect(await first).toBe(row * 220)
     window.scrollTo(0, 0)
   },
 }

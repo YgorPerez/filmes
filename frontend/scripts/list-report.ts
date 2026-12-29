@@ -39,7 +39,8 @@ interface Selection extends Launch {
 }
 interface Return extends Launch {
   readonly name: 'return'
-  readonly wanted: { y: number; card: string }
+  readonly wanted: { y: number; card: string; top?: number }
+  readonly top?: number | null
   readonly kept?: number
   readonly cards?: readonly string[]
 }
@@ -86,6 +87,8 @@ const spread = (times: readonly (number | null)[]) => {
   const { p50, p95, max } = commandTimes(times)
   return [ms(p50), ms(p95), ms(max)].join(' / ')
 }
+const withinPixel = (actual: number | null | undefined, expected: number) =>
+  actual != null && Math.abs(actual - expected) <= 1
 const most = (values: readonly number[]) => ms(Math.max(...values))
 
 for (const [title, of] of [
@@ -180,14 +183,21 @@ table(
 )
 table(
   'Back from the page of a title',
-  ['n', 'at its place, with its title'],
+  ['n', 'same scroll and title', 'top measured', 'same place'],
   plain.filter(isReturn),
   nameOf,
   (group) => [
     group.length,
     group.filter(
       ({ wanted, kept, cards }) =>
-        Math.abs((kept ?? NaN) - wanted.y) <= 1 && cards?.includes(wanted.card),
+        withinPixel(kept, wanted.y) && cards?.includes(wanted.card),
+    ).length,
+    group.filter(({ wanted }) => wanted.top !== undefined).length,
+    group.filter(
+      ({ wanted, kept, top }) =>
+        wanted.top !== undefined &&
+        withinPixel(kept, wanted.y) &&
+        withinPixel(top, wanted.top),
     ).length,
   ],
 )
