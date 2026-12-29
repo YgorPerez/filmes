@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Looper
-import android.os.SystemClock
 import android.view.Surface
 import android.view.ViewGroup
 import android.widget.Button
@@ -585,17 +584,32 @@ class SecondPictureTest {
         viewing.answer(source(2).inBoth())
         idle()
         assertEquals(if (twoPictures) 2 else 1, viewing.pictures().size)
-        val beforeBreak = SystemClock.elapsedRealtime()
+        // Read the decoder's last position and the replacement's seek before it starts moving at 1.5x.
+        var stoppedAt: Long? = null
+        var resumedAt: Long? = null
+        if (plays) {
+            val original = film.player!!
+            original.addListener(object : Player.Listener {
+                override fun onPlayerErrorChanged(error: PlaybackException?) {
+                    if (error != null) stoppedAt = original.currentPosition
+                }
+            })
+            viewing.pictures().single { it !== film }.player!!.addListener(object : Player.Listener {
+                override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK) resumedAt = new.positionMs
+                }
+            })
+        }
         viewing.breaks(film, plays)
         answers.countDown()
         viewing.until("the file takes over") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
         val player = viewing.pictures().single().player!!
         assertEquals(host.url("/2.mkv").toString(), player.currentMediaItem!!.localConfiguration!!.uri.toString())
-        // The looper advances while the decoder fails and the replacement opens. Only a playing film can move, at 1.5x.
-        val elapsed = SystemClock.elapsedRealtime() - beforeBreak
-        val travel = if (plays && twoPictures) elapsed * 3 / 2 else 0L
-        val position = player.currentPosition
-        assertTrue("position=$position after $elapsed ms", position in 12_000L..(12_000L + travel))
+        if (plays) {
+            val from = checkNotNull(stoppedAt)
+            assertTrue("The film reached the requested position", from >= 12_000L)
+            assertEquals("The replacement seeks to the point of failure", from, resumedAt)
+        } else assertEquals(12_000L, player.currentPosition)
         // [PausedFile] opens a file of its own paused.
         if (twoPictures) assertEquals(plays, player.playWhenReady)
         assertEquals(1.5f, player.playbackParameters.speed)
