@@ -2000,17 +2000,27 @@ test('the six unstated files are those of the whole play, however many requests 
       failedFiles.push(answer.advance.fileId)
     }
   }
-  expect(await untilOneOpens()).toMatchObject({ url: cdn('9') })
-  // They were looked at side by side, and the player hears of one (#5012).
-  expect(failedFiles).toHaveLength(1)
-  // With the one that plays.
+  // A background check that discarded its entry cannot promise a download.
+  const ready = await site(play)
+  expect(ready).toMatchObject({ url: cdn('9') })
+  expect(ready.advance).toBeUndefined()
   expect(adds({ rd })).toBe(7)
-  // It failed in the browser: the ones left are tried all the same.
-  failedFiles.push((await site(play)).fileId)
+  failedFiles.push(ready.fileId)
+  const afterFailure = await site(play)
+  expect(afterFailure.advance).toMatchObject({
+    reason: 'preparing',
+    remaining: 1,
+  })
+  expect(adds({ rd })).toBe(8)
+  failedFiles.push(afterFailure.advance!.fileId)
+  const wait = await site(play)
+  expect(wait.advance).toMatchObject({ reason: 'preparing', remaining: 0 })
+  expect(adds({ rd })).toBe(9)
+  failedFiles.push(wait.advance!.fileId)
+  // Only a caller that skips every download reaches the six discarded checks.
   expect(await untilOneOpens()).toMatchObject({ status: 404 })
-  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
-    9,
-  )
+  expect(new Set(failedFiles).size).toBe(9)
+  expect(adds({ rd })).toBe(6 + 9)
 })
 
 /** Real-Debrid refuses each unstated file, and an English one is ready. */
