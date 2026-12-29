@@ -105,12 +105,23 @@ private val BIBLIOGRAPHIC = mapOf(
     "may" to "msa", "per" to "fas", "rum" to "ron", "slo" to "slk", "tib" to "bod", "wel" to "cym",
 )
 
-/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
-internal fun language(tag: String): String {
+/**
+ * What the system says of a language tag, asked once for each. The player's lists ask it of every track and source
+ * several times as a film gets ready, which held a TV's main thread for up to two seconds (#5292).
+ */
+internal class OfTag<V : Any>(private val ask: (String) -> V) {
+    private val said = java.util.concurrent.ConcurrentHashMap<String, V>()
+    operator fun invoke(tag: String): V = said.getOrPut(tag) { ask(tag) }
+}
+
+private val codes = OfTag { tag ->
     val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
     val code = runCatching { locale.isO3Language }.getOrDefault(locale.language)
-    return BIBLIOGRAPHIC[code] ?: code
+    BIBLIOGRAPHIC[code] ?: code
 }
+
+/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
+internal fun language(tag: String): String = codes(tag)
 
 /**
  * Which subtitle starts showing, or none. With the audio in the subtitle language, only a forced
