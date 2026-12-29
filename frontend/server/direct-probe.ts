@@ -24,6 +24,10 @@ import { lacksDecoder, withTrackCodecs } from './self-sufficient'
 import { takesLink, type Ranking } from './sources'
 
 const WAIT_MS = 2500
+/** How long the best link is waited for alone. From then on, one more of the links
+ * after it is asked for each time this passes: a few silent ones in a row took over
+ * ten seconds of a play, 2.5 s each. The order in which they play stays. */
+const ALONE_MS = 500
 const DEAD_MS = 15 * 60_000
 const MOST_DEAD = 5000
 /** The links one play asks for, over all its requests. */
@@ -186,6 +190,9 @@ const checksCodecs = (asked: Asked) =>
  * it of (`unstated`), open once it was. */
 type Behind<F> = { file: F; link?: OpenLink; unstated?: boolean }
 
+/** A link asked for before its turn. */
+type Early = { link: Promise<OpenLink | undefined>; stop: AbortController }
+
 /** The links of one request: which it asks for, and which do not answer. */
 class Links<F extends Stream> {
   readonly failed: F[] = []
@@ -193,15 +200,64 @@ class Links<F extends Stream> {
   private readonly behind: Behind<F>[] = []
   /** The open ones that the device has no decoder for (#5014), after those. */
   private readonly dark: { file: F; link: OpenLink }[] = []
+  private readonly early = new Map<F, Early>()
   private count = 0
 
   constructor(private readonly asked: Asked) {}
 
-  async open(file: F) {
-    if (isDead(file)) this.failed.push(file)
+  /** Asks for the best of the links in `after` not asked for yet, within what the play
+   * may ask for. It counts for the play only at its turn. */
+  private askNext(after: readonly F[]) {
+    const end = after.findIndex((file) => !isDirect(file))
+    const next = (end < 0 ? after : after.slice(0, end)).find(
+      (file) =>
+        !this.early.has(file) &&
+        !isDead(file) &&
+        !lacksAudio(
+          linkTracks(file.hash),
+          askedLanguages(this.asked),
+          file.saysMulti,
+        ),
+    )
+    if (!next) return
+    const most = yieldsUnread(next, this.asked) ? MOST_UNSTATED : MOST_PROBES
+    if (askedSoFar(this.asked, this.count) + this.early.size >= most) return
+    const stop = new AbortController()
+    const signal = this.asked.signal
+      ? AbortSignal.any([this.asked.signal, stop.signal])
+      : stop.signal
+    const link = openLink(next, { ...this.asked, signal })
+    // Its turn may never come, and then nobody hears that it was stopped.
+    link.catch(() => {})
+    this.early.set(next, { link, stop })
+  }
+
+  /** The link of `file`, asking for the ones `after` it while it is silent. */
+  private async answerOf(file: F, after: readonly F[]) {
+    const link = this.early.get(file)?.link ?? openLink(file, this.asked)
+    this.early.delete(file)
+    // Nobody waits for a search made ahead, and what she picked by hand is the one.
+    if (this.asked.ahead || this.asked.manual) return link
+    const timer = setInterval(() => this.askNext(after), ALONE_MS)
+    try {
+      return await link
+    } finally {
+      clearInterval(timer)
+    }
+  }
+
+  /** Stops the links whose turn did not come. */
+  stopEarly() {
+    for (const { stop } of this.early.values()) stop.abort()
+    this.early.clear()
+  }
+
+  async open(file: F, after: readonly F[] = []) {
+    // One that failed before its turn is dead by now, and counts all the same.
+    if (isDead(file) && !this.early.has(file)) this.failed.push(file)
     else if (mayAsk(this.asked, this.count)) {
       this.count++
-      const link = await openLink(file, this.asked)
+      const link = await this.answerOf(file, after)
       if (!link) this.failed.push(file)
       if (link?.tracks && checksCodecs(this.asked)) {
         // The ranked candidate belongs to this request. The raw tracks are
@@ -329,8 +385,20 @@ const triesNext = (
 export async function firstAnswering<F extends Stream>(
   files: readonly F[],
   asked: Asked,
-): Promise<{ file?: F; link?: OpenLink; failed: F[]; behind: F[] }> {
+) {
   const links = new Links<F>(asked)
+  try {
+    return await firstOf(links, files, asked)
+  } finally {
+    links.stopEarly()
+  }
+}
+
+async function firstOf<F extends Stream>(
+  links: Links<F>,
+  files: readonly F[],
+  asked: Asked,
+): Promise<{ file?: F; link?: OpenLink; failed: F[]; behind: F[] }> {
   const { failed } = links
   let fallback: { file: F; link: OpenLink } | undefined
   let alternative: F | undefined
@@ -362,7 +430,7 @@ export async function firstAnswering<F extends Stream>(
       links.putBehind({ file, unstated: true })
       continue
     }
-    const link = await links.open(file)
+    const link = await links.open(file, files.slice(i + 1))
     if (!link) continue
     const against = verdictOf(file, link, {
       languages,
