@@ -196,12 +196,23 @@ internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
 
 /**
- * What the remotes say of each of [choices], without its number, which they say themselves. The list is read once:
- * the player tells them every 2.5 s, on the thread of the keys, and a film may have 200 sources (#4955).
+ * What the remotes say of each source, without its number, which they say themselves. A list is read once, however often
+ * it is told: the player reports every 2.5 s and twice in a press of play, on the thread of the keys, and a film may have
+ * 200 sources (#4955, #4907). A list that changes is another array.
  */
-internal fun sourceNames(details: JSONArray, choices: List<Int>): List<String> {
-    val read = SourceDetail.list(details).asReversed().associateBy { it.next }
-    return choices.map { next ->
-        sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+internal class SourceNames {
+    private var details: JSONArray? = null
+    private var choices = emptyList<Int>()
+    private var names = JSONArray()
+
+    fun of(details: JSONArray, choices: List<Int>): JSONArray {
+        if (details === this.details && choices == this.choices) return names
+        val read = SourceDetail.list(details).asReversed().associateBy { it.next }
+        names = JSONArray(choices.map { next ->
+            sourceSummary(read[next] ?: SourceDetail(next)).removePrefix(sourceNumber(next)).removePrefix(" · ")
+        })
+        this.details = details
+        this.choices = choices
+        return names
     }
 }

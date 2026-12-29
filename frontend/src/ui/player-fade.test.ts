@@ -62,3 +62,25 @@ test('the controls stay while a finger drags the bar, and fade after it', () => 
   expect(idle).toBe(false)
   dispose()
 })
+
+test('a tap on the seek bar keeps the controls, and one on the picture hides them', () => {
+  vi.useFakeTimers()
+  const frame = document.createElement('div')
+  frame.innerHTML =
+    '<div data-seek-bar><div data-track></div><div role="slider"></div></div>'
+  const idles: boolean[] = []
+  const dispose = fadeControls(
+    frame,
+    { requestControlsLock: () => () => {}, toggleControls: () => {} },
+    (hidden) => idles.push(hidden),
+  )
+  const tap = (on: Element) =>
+    on.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
+    )
+  tap(frame.querySelector('[data-track]')!)
+  expect(idles).not.toContain(true)
+  tap(frame)
+  expect(idles.at(-1)).toBe(true)
+  dispose()
+})

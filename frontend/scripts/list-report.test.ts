@@ -38,3 +38,45 @@ it('reports scroll and title separately from measured return positions', () => {
   })
   expect(report).toContain('| desktop | key | return | test | 6 | 4 | 5 | 1 |')
 })
+
+it('separates legacy, immediate, idle and timed out memory measurements', () => {
+  const file = join(tempFolder('memory-report'), 'memory.jsonl')
+  const base = {
+    project: 'desktop',
+    by: 'keyboard',
+    build: 'test',
+    name: 'memory',
+    traced: false,
+    when: 'trip 1',
+  }
+  const sample = { heap: 9_000_000, nodes: 878, listeners: 408 }
+  const rows = [
+    sample,
+    { ...sample, phase: 'regular', pending: 5 },
+    { ...sample, phase: 'immediate', pending: 3, nodes: 2000 },
+    { ...sample, phase: 'idle', pending: 0, elapsed: 1800 },
+    { phase: 'timeout', pending: 2, elapsed: 45_000, reason: 'images pending' },
+  ]
+  writeFileSync(
+    file,
+    rows.map((row) => JSON.stringify({ ...base, ...row })).join('\n'),
+  )
+  const script = fileURLToPath(new URL('./list-report.ts', import.meta.url))
+  const report = execFileSync(process.execPath, [script, file], {
+    encoding: 'utf8',
+    windowsHide: true,
+  })
+  expect(report).toContain(
+    '| trip 1 legacy | test | 1 | 9.0 | 878 | 408 | - | - |',
+  )
+  expect(report).toContain(
+    '| trip 1 regular | test | 1 | 9.0 | 878 | 408 | 5 | - |',
+  )
+  expect(report).toContain(
+    '| trip 1 immediate | test | 1 | 9.0 | 2000 | 408 | 3 | - |',
+  )
+  expect(report).toContain(
+    '| trip 1 idle | test | 1 | 9.0 | 878 | 408 | 0 | 1800 |',
+  )
+  expect(report).toContain('| trip 1 images pending | test | 1 | 2 | 45000 |')
+})

@@ -599,6 +599,7 @@ open class ViewingActivity : Activity() {
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
+    private val sourceNames = SourceNames()
     private var active = 0
     private var external: Intent? = null
 
@@ -2352,11 +2353,13 @@ open class ViewingActivity : Activity() {
         if (replacing) return
         // From the end too: Media3 goes on from there, and the title counts as playing again.
         val online = controls.prepared
-        if (online != null) return online.seekTo(value)
-        titleView?.player?.takeIf { download != null }?.let {
+        if (online != null) online.seekTo(value)
+        else titleView?.player?.takeIf { download != null }?.let {
             starts.interrupted(StartInterruption.SEEK)
             it.seekTo(value.toLong())
         }
+        // The bar goes there in the press, and not up to 500 ms later with the clock (#5053).
+        refreshControls()
     }
 
     /** The title she took to its end with the TV's arrows (#3554) or the phone's taps (#3650): the next episode is offered there and starts only on OK. */
@@ -2375,6 +2378,7 @@ open class ViewingActivity : Activity() {
         // Past the end there is nothing to skip to, and ending twice would count twice.
         if (controls.player == null && delta > 0) return
         online.seekTo(online.currentPosition + delta)
+        refreshControls()
     }
 
     private fun connectPhone(tv: LiveHost) {
@@ -2486,7 +2490,7 @@ open class ViewingActivity : Activity() {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
                     prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
-                        it.put("sourceNames", org.json.JSONArray(sourceNames(details, choices)))
+                        it.put("sourceNames", sourceNames.of(details, choices))
                     }
                     episode?.report(it)
                     titleView?.player?.let { media ->

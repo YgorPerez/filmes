@@ -159,10 +159,17 @@ test('a link to a part the title does not have leaves the next tab where it is',
 test(
   'a tab of a title is marked as she presses it, and gives it back when she lets go elsewhere',
   { tag: '@layout' },
-  async ({ page }) => {
+  async ({ page, isMobile }) => {
     await loginAsBruno(page)
     await page.goto(FILM.path)
-    await reactHydrated(tabOf(page, 'elenco'))
+    const cast = tabOf(page, 'elenco')
+    await reactHydrated(cast)
+    // On Android, Assistir na TV loads above the tabs after hydration.
+    // Let it move the row before the separate hover and mouse down.
+    if (isMobile)
+      await expect(
+        page.getByRole('button', { name: 'Assistir na TV' }),
+      ).toBeVisible()
     /** The words with the line of the open tab under them. */
     const marked = () =>
       page
@@ -176,18 +183,15 @@ test(
             )
             .map((tab) => tab.textContent),
         )
-    const box = await placeOf(tabOf(page, 'elenco'))
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-    await page.mouse.move(x, y)
+    await cast.hover()
     await page.mouse.down()
     await expect.poll(marked).toEqual(['Elenco'])
     await expect(page.locator('#sobre')).toBeVisible()
-    await page.mouse.move(x, y - 150)
+    await page.mouse.move(0, 0)
     await page.mouse.up()
     await expect.poll(marked).toEqual(['Sobre'])
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.up()
+    await expect(page.locator('#elenco')).toBeHidden()
+    await cast.click()
     await expect(page.locator('#elenco')).toBeVisible()
     expect(await marked()).toEqual(['Elenco'])
   },

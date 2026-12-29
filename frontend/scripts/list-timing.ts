@@ -198,3 +198,42 @@ export function listMotion(
     after: gaps(steps.filter(({ was }) => was.at >= last)),
   }
 }
+
+/** Three equal post-GC node counts with no image activity between them.
+ * A timeout carries no sample: it must never enter the idle medians. */
+export async function listIdle<T extends { nodes: number }>(
+  images: () => { pending: number; started: number },
+  read: () => Promise<T>,
+  pause: (ms: number) => Promise<void>,
+  now = () => performance.now(),
+) {
+  const start = now()
+  const limit = 45_000
+  let previous: number | undefined
+  let consecutive = 0
+  let generation = images().started
+  while (now() - start < limit) {
+    await pause(Math.min(350, limit - (now() - start)))
+    const before = images()
+    if (before.pending || now() - start >= limit) continue
+    const sample = await read()
+    const after = images()
+    const elapsed = now() - start
+    if (after.pending || before.started !== after.started) continue
+    consecutive =
+      generation === after.started && previous === sample.nodes
+        ? consecutive + 1
+        : 1
+    generation = after.started
+    previous = sample.nodes
+    if (consecutive === 3 && elapsed < limit)
+      return { ...sample, phase: 'idle', elapsed, pending: 0 }
+  }
+  const { pending } = images()
+  return {
+    phase: 'timeout',
+    elapsed: now() - start,
+    pending,
+    reason: pending ? 'images pending' : 'nodes not stable',
+  }
+}

@@ -1459,6 +1459,7 @@ function Progress(frames: SeekFrames) {
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
       <TimeSlider.Root
+        data-seek-bar
         render={(props, film) => (
           <div {...bar(props, film)} data-dragging={drag && ''} />
         )}
