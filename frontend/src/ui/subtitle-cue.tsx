@@ -1,3 +1,9 @@
+import {
+  cuesAt,
+  isDialogue,
+  watchDialogue,
+} from '@filmes/finder/subtitle-delay'
+import { signs } from '@filmes/finder/subtitles'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   SAMPLE_CUE,
@@ -107,6 +113,8 @@ function cueAttributes(appearance: SubtitleAppearance) {
   return { ...data, style: style as CSSProperties }
 }
 
+const lines = new WeakMap<VTTCue, HTMLElement>()
+
 /** One line, styled by the appearance; a cue keeps its italics and the
  * rest of its markup (`getCueAsHTML`). */
 export function CueLine({
@@ -127,6 +135,7 @@ export function CueLine({
       ref={(element) => {
         if (!element || !cue) return
         try {
+          lines.set(cue, element)
           element.replaceChildren(cue.getCueAsHTML())
         } catch {
           video?.dispatchEvent(
@@ -159,20 +168,6 @@ const CLOCK_EVENTS = [
 const TRACK_EVENTS = ['change', 'addtrack', 'removetrack']
 /** A line may change this early or late, in seconds. */
 const CUE_SLACK = 0.02
-
-/** The cues `track` shows at `time`, and when the next change is. */
-function cuesAt(track: TextTrack | undefined, time: number) {
-  const shown: VTTCue[] = []
-  let next = Infinity
-  for (const cue of Array.from(track?.cues ?? []) as VTTCue[]) {
-    if (cue.startTime > time) next = Math.min(next, cue.startTime)
-    else if (cue.endTime > time) {
-      shown.push(cue)
-      next = Math.min(next, cue.endTime)
-    }
-  }
-  return { shown, next }
-}
 
 /** Follows the cues on screen of the subtitle track that shows, whichever
  * it is, by the video's own clock; returns the cleanup. The browser's
@@ -211,7 +206,22 @@ function watchCues(
   for (const name of TRACK_EVENTS) video.textTracks.addEventListener(name, read)
   for (const name of CLOCK_EVENTS) video.addEventListener(name, read)
   read()
+  const stop = watchDialogue(
+    video,
+    () => {
+      if (!track || track.mode !== 'showing' || signs(track)) return
+      const cue = last.find(isDialogue)
+      if (!cue) return
+      const line = lines.get(cue)
+      if (!line?.isConnected || !line.textContent?.trim()) return cue
+    },
+    () =>
+      video.dispatchEvent(
+        new CustomEvent('subtitle-missing', { detail: track }),
+      ),
+  )
   return () => {
+    stop()
     window.clearTimeout(timer)
     for (const name of TRACK_EVENTS)
       video.textTracks.removeEventListener(name, read)
@@ -231,16 +241,6 @@ function useActiveCues(
     [video, findTrack],
   )
   return cues
-}
-
-function isDialogue(cue: VTTCue) {
-  if (
-    cue.vertical ||
-    (cue.position !== 'auto' && Math.abs(cue.position - 50) >= 2)
-  )
-    return false
-  if (cue.line === 'auto') return true
-  return cue.snapToLines ? cue.line >= -3 && cue.line <= -1 : cue.line >= 75
 }
 
 /** The cues of a plain subtitle over the picture; while the appearance is

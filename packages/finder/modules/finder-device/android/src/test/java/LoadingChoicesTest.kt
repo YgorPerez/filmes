@@ -322,6 +322,8 @@ class LoadingChoicesTest {
         assertTrue(C.TRACK_TYPE_TEXT in viewing.player.trackSelectionParameters.disabledTrackTypes)
     }
 
+    // Keep the opening frame inside the four-second cue. Robolectric can consume the whole silent film on prepare.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aLanguageChosenOnceTheFileIsOpeningBringsItsSubtitles() {
         val viewing = open(true)
         viewing.found["es"] = FoundSubtitles(ExternalSubtitle.list(JSONArray(

@@ -22,6 +22,7 @@ export function watchPlay(
       | 'seek_elsewhere'
       | 'subtitle_failed'
       | 'subtitle_parse'
+      | 'subtitle_missing'
       | 'subtitle_render',
     track?: TextTrack,
   ) => void,
@@ -120,6 +121,10 @@ export function watchPlay(
       target.track.cues?.length === 0
     )
       failed('subtitle_parse', target.track)
+  })
+  on(video, 'subtitle-missing', (event) => {
+    const track = (event as CustomEvent<TextTrack>).detail
+    if (track?.mode === 'showing') failed('subtitle_missing', track)
   })
   on(video, 'subtitle-render-error', (event) => {
     const track = (event as CustomEvent<TextTrack>).detail

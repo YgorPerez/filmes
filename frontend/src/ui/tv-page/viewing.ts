@@ -38,7 +38,11 @@ import type {
   OfferedLanguage,
 } from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
-import { languageName, type ExternalSubtitle } from '@filmes/finder/subtitles'
+import {
+  languageName,
+  signs,
+  type ExternalSubtitle,
+} from '@filmes/finder/subtitles'
 import {
   resolutionLabel,
   sourceSummary,
@@ -485,27 +489,35 @@ export class Viewing {
     const track = this._listed[value - 1]
     const mine = this._turn
     const request = ++this._subtitleRequest
-    this._player.subtitles(track?.url, (ok, reason) => {
-      if (mine !== this._turn || request !== this._subtitleRequest) return
-      if (!ok) {
-        this._files!.trouble('subtitle', { reason: reason ?? 'media_error' })
-        if (
-          !explicit &&
-          this._choice === undefined &&
-          track &&
-          this._recovery.reject(track.raw ?? track.url)
-        )
-          return this._subtitle()
-      }
-      if (!this._casting) return
-      this._subtitleFailed = !ok
-      if (ok) {
-        this._selectedSubtitles = value
-        if (value && this._delay) this._player.delaySubtitles(this._delay)
-        if (explicit) this._choice = track ?? null
-      }
-      this._changed()
-    })
+    const watch =
+      !explicit &&
+      this._choice === undefined &&
+      !signs({ label: track?.release })
+    this._player.subtitles(
+      track?.url,
+      (ok, reason) => {
+        if (mine !== this._turn || request !== this._subtitleRequest) return
+        if (!ok) {
+          this._files!.trouble('subtitle', { reason: reason ?? 'media_error' })
+          if (
+            !explicit &&
+            this._choice === undefined &&
+            track &&
+            this._recovery.reject(track.raw ?? track.url)
+          )
+            return this._subtitle()
+        }
+        if (!this._casting) return
+        this._subtitleFailed = !ok
+        if (ok) {
+          this._selectedSubtitles = value
+          if (value && this._delay) this._player.delaySubtitles(this._delay)
+          if (explicit) this._choice = track ?? null
+        }
+        this._changed()
+      },
+      watch,
+    )
   }
   subtitles(value: number) {
     if (!this._casting || this._view.at !== 'playing' || !this._listed.length)

@@ -55,6 +55,7 @@ function controlledVideo(
     videoWidth: { value: 1280 },
     paused: { get: () => paused },
     currentTime: {
+      configurable: true,
       get: () => position,
       set: (time: number) => {
         position = time
@@ -351,9 +352,10 @@ async function baseline(silent = false, alternative = 'direct') {
   video.className = 'castMediaElement'
   const screen = document.createElement('div')
   screen.append(video)
+  const line = document.createElement('span')
   const timing = receiverTiming(
     video,
-    document.createElement('span'),
+    line,
     receiverRequests(silent, alternative, resolving, writes, troubles),
     () => performance.now() + 50_000,
   )
@@ -378,6 +380,7 @@ async function baseline(silent = false, alternative = 'direct') {
   const { connectionMs, link } = await connectSender(cast, pieces)
   return {
     screen,
+    line,
     calls,
     resolving,
     troubles,
@@ -1010,5 +1013,53 @@ test('empty WebVTT and a renderer failure leave the picture playing without subt
   await advance(10)
   expect(video.querySelector('track')).toBeNull()
   expect(link.state().frame).toMatchObject({ selectedSubtitles: 0 })
+  expect(video.paused).toBe(false)
+})
+
+test('Cast retries only during missing dialogue and exhausts without a new picture', async () => {
+  const { probes, line, troubles, link } = await baseline(true, 'subtitles')
+  await advance(2600)
+  const video = probes[0]!
+  const source = video.src
+  const cue = {
+    text: 'Oi',
+    startTime: 65,
+    endTime: 68,
+    line: 'auto',
+    position: 'auto',
+    getCueAsHTML: () => document.createTextNode('Oi'),
+  }
+  const load = (activeCues: (typeof cue)[]) => {
+    const element = video.querySelector('track')!
+    const track = { cues: [cue], activeCues, mode: 'hidden' }
+    Object.defineProperty(element, 'track', { value: track })
+    element.dispatchEvent(new Event('load'))
+    return element
+  }
+  const play = (start: number) => {
+    for (const time of [start, start + 0.25, start + 0.5]) {
+      Object.defineProperty(video, 'currentTime', {
+        value: time,
+        configurable: true,
+      })
+      video.dispatchEvent(new Event('timeupdate'))
+    }
+  }
+  const first = load([])
+  play(63)
+  expect(video.querySelector('track')).toBe(first)
+  play(65)
+  expect(video.querySelector('track')?.getAttribute('src')).toBe('b.vtt')
+  load([cue])
+  play(66)
+  expect(line.textContent).toBe('Oi')
+  line.textContent = ''
+  play(67)
+  await advance(10)
+  expect(troubles).toEqual([
+    { trouble: 'subtitle', reason: 'subtitle_missing' },
+  ])
+  expect(link.state().frame).toMatchObject({ selectedSubtitles: 0 })
+  expect(video.src).toBe(source)
   expect(video.paused).toBe(false)
 })

@@ -2077,7 +2077,7 @@ it('never prepares a known dead end beside the next file after a player failure'
   expect(result.current.source?.fileId).toBe('3')
 })
 
-it.each(['download', 'empty', 'renderer'])(
+it.each(['download', 'empty', 'renderer', 'missing'])(
   'recovers a failed subtitle (%s) in place and respects a manual choice',
   async (reason) => {
     const offers = ['a', 'a', 'b', 'c'].map((file) => ({
@@ -2117,7 +2117,8 @@ it.each(['download', 'empty', 'renderer'])(
     Object.defineProperties(video, {
       textTracks: { value: text },
       audioTracks: { value: audio },
-      readyState: { value: 4 },
+      readyState: { value: 4, writable: true },
+      paused: { value: false, writable: true },
       currentTime: { value: 45, writable: true },
     })
     let detach: (() => void) | undefined
@@ -2143,12 +2144,13 @@ it.each(['download', 'empty', 'renderer'])(
     }
     Object.assign(tracks[0]!, {
       cues:
-        reason === 'renderer'
+        reason === 'renderer' || reason === 'missing'
           ? [
               {
                 ...cue,
                 track: tracks[0],
                 getCueAsHTML() {
+                  if (reason === 'missing') return document.createTextNode('')
                   throw new Error('private')
                 },
               },
@@ -2164,7 +2166,23 @@ it.each(['download', 'empty', 'renderer'])(
         sample={false}
       />,
     )
-    if (reason !== 'renderer')
+    if (reason === 'missing') {
+      async function tick(time: number, state = 4, paused = false) {
+        expect(modes()[0]).toBe('showing')
+        await act(async () => {
+          Object.assign(video, { currentTime: time, readyState: state, paused })
+          video.dispatchEvent(new Event('timeupdate'))
+        })
+      }
+      for (const time of [45, 45.25, 45.5, 45.75]) await tick(time, 2)
+      for (const time of [45.75, 46, 46.25, 46.5]) await tick(time, 4, true)
+      await tick(46.75)
+      await tick(47)
+      video.dispatchEvent(new Event('seeking'))
+      await tick(44.5)
+      await tick(44.75)
+      await tick(45)
+    } else if (reason !== 'renderer')
       await act(async () => {
         elements[0]!.dispatchEvent(
           new Event(reason === 'empty' ? 'load' : 'error'),

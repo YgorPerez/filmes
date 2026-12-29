@@ -22,6 +22,7 @@ internal class LateSubtitles(
         TrackGroup(it.id, Format.Builder().setId(it.id).setLanguage(it.language)
             .setLabel(it.label).setSampleMimeType(MimeTypes.TEXT_VTT).build())
     }
+    private var watching: Player.Listener? = null
     private var active: String? = null
     private var reading: RaceCancel? = null
 
@@ -36,6 +37,8 @@ internal class LateSubtitles(
         val id = selected?.id
         if (id == active && !reload) return
         active = id
+        watching?.let(player::removeListener)
+        watching = null
         reading?.cancel()
         reading = null
         playback.cues?.external(null)
@@ -59,20 +62,58 @@ internal class LateSubtitles(
                         ?: if (reason == "subtitle_parse") reason else it.kind())
                     return@post
                 }
+                val full = !Caption(subtitle.language, label = subtitle.label).partial()
                 var previous: Int? = null
+                var dialogue = false
+                var missingSince: Long? = null
+                var lastPosition = 0L
+                var delay = playback.subtitleDelayMs
+                var fit = playback.fit
+                watching = object : Player.Listener {
+                    override fun onPositionDiscontinuity(old: Player.PositionInfo, next: Player.PositionInfo, reason: Int) {
+                        missingSince = null
+                    }
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        missingSince = null
+                    }
+                }.also(player::addListener)
                 fun show() {
                     if (mine.cancelled) return
-                    val delayed = player.currentPosition - playback.subtitleDelayMs
-                    val at = playback.fit?.let { ((delayed - it.offset) * 1000 / it.ratio).toLong() } ?: delayed * 1000
+                    val position = player.currentPosition
+                    if (delay != playback.subtitleDelayMs || fit != playback.fit || position - lastPosition !in 0..350L)
+                        missingSince = null
+                    delay = playback.subtitleDelayMs
+                    fit = playback.fit
+                    lastPosition = position
+                    val delayed = position - delay
+                    val at = fit?.let { ((delayed - it.offset) * 1000 / it.ratio).toLong() } ?: delayed * 1000
                     val next = text.getNextEventTimeIndex(at)
                     if (next != previous) {
                         try {
-                            playback.cues?.external(CueGroup(text.getCues(at), at))
+                            val cues = text.getCues(at)
+                            missingSince = null
+                            dialogue = full && cues.any { it.isDialogue() && !it.text.isNullOrBlank() }
+                            playback.cues?.external(CueGroup(cues, at))
                         } catch (_: RuntimeException) {
                             playback.rejectCaption(player, selected, "subtitle_render")
                             return
                         }
                         previous = next
+                    }
+                    // Compare the adjusted WebVTT interval with what Media3 actually delivered.
+                    // Never infer silence from the time since selection or the preceding line.
+                    if (!dialogue || !player.isPlaying || playback.overlay != null || playback.sample ||
+                        !player.isCommandAvailable(Player.COMMAND_GET_TEXT) ||
+                        player.currentCues.cues.any { !it.text.isNullOrBlank() }) {
+                        missingSince = null
+                    } else {
+                        val since = missingSince ?: position
+                        missingSince = since
+                        if (position - since >= 500) {
+                            playback.rejectCaption(player, selected, "subtitle_missing")
+                            if (mine.cancelled) return
+                            dialogue = false
+                        }
                     }
                     main.postDelayed(::show, 80)
                 }
