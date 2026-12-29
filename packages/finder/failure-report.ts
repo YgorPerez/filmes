@@ -157,9 +157,13 @@ type FailedPage = {
   film?: string | undefined
   took?: number
   /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
-   * the server's answer took, how much of it was the server's own work, and
-   * how long the screen took after it. One nobody knows is left out. */
+   * the server's answer took, how much of it was the wait for the busy server
+   * (#5288) and how much the server's own work, and how long the screen took
+   * after it. `redirect` is what came before the page itself was asked for.
+   * One nobody knows is left out. */
+  redirect?: number
   answer?: number
+  queue?: number
   server?: number
   after?: number
   fps?: LowFps
@@ -220,7 +224,9 @@ export type WaitingFailure = {
     | 'request'
     | 'stack'
     | 'took'
+    | 'redirect'
     | 'answer'
+    | 'queue'
     | 'server'
     | 'after'
     | 'fps'

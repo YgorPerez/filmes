@@ -27,10 +27,13 @@ export const wasHidden = () => hidden
 const DOCUMENT = 'document'
 
 /** How long the browser waited for this page's document and to paint it, with
- * the page seen, and how much of it was the server's answer; 0 in a browser
- * that does not say when it was hidden (only Chromium's do), since a page
- * opened behind another would look slow. */
-function documentTime(): [took: number, read?: OpeningRead] {
+ * the page seen, and how much of it was the redirects and the answer; 0 in a
+ * browser that does not say when it was hidden (only Chromium's do), since a
+ * page opened behind another would look slow. */
+function documentTime(): [
+  took: number,
+  read?: OpeningRead & { redirect: number },
+] {
   const [load] = performance.getEntriesByType(
     'navigation',
   ) as PerformanceNavigationTiming[]
@@ -49,10 +52,20 @@ function documentTime(): [took: number, read?: OpeningRead] {
     }, 0)
   const took = seenUntil(ready)
   if (!load.responseStart) return [took]
-  const server = load.serverTiming?.find(({ name }) => name === 'server')
+  const said = (part: string) =>
+    load.serverTiming?.find(({ name }) => name === part)?.duration
+  // `responseStart` counts from the first address asked for; only the last hop
+  // is the page's answer (#5288). `redirectEnd` is 0 when a hop was another
+  // site's. A service worker starts after the hops and before `fetchStart`.
+  const redirect = seenUntil(load.workerStart || load.fetchStart)
   return [
     took,
-    { answer: seenUntil(load.responseStart), server: server?.duration },
+    {
+      redirect,
+      answer: seenUntil(load.responseStart) - redirect,
+      queue: said('queue'),
+      server: said('server'),
+    },
   ]
 }
 
@@ -63,8 +76,12 @@ export async function timedRead(fetch: () => Promise<Response>) {
   try {
     const response = await fetch()
     const said = response.headers.get('server-timing') ?? ''
-    const [, server] = /(?:^|, )server;dur=([\d.]+)/.exec(said) ?? []
-    read.came()(server === undefined ? undefined : Number(server))
+    const ms = (part: string) => {
+      const [, dur] =
+        new RegExp(`(?:^|, )${part};dur=([\\d.]+)`).exec(said) ?? []
+      return dur === undefined ? undefined : Number(dur)
+    }
+    read.came()(ms('server'), ms('queue'))
     return response
   } catch (error) {
     read.gone()

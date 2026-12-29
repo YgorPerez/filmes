@@ -6173,8 +6173,12 @@ async function deviceCommand(
   if (!object(body) || body.serverTime !== true)
     return play(named, action, token, body, request)
   // The app reads no header (#4867).
-  const { serverTime: _, ...asked } = body
-  return withServerMs(await play(named, action, token, asked, request))
+  const { serverTime: _, queueTime, ...asked } = body
+  return withServerMs(
+    await play(named, action, token, asked, request),
+    // An app from before #5288 would leave the wait in the page.
+    queueTime === true,
+  )
 }
 
 /** `engine` with the titles said by the names of the profile the device has

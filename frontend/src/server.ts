@@ -28,13 +28,16 @@ import {
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
+  queuedMs,
   requestMs,
+  requestQueueMs,
   requestTimings,
   withProfileRefusal,
   withRequestScope,
   withServerTiming,
   loggedPath,
   serverEnv,
+  watchThread,
   withRequestLog,
 } from '#/platform/server-env'
 import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
@@ -87,6 +90,8 @@ void ready.then(() => appUnseenSends().start())
 receiveServerFailures(keepServerFailure)
 readSourceMaps()
 if (import.meta.env.PROD) {
+  // What holds the thread for over 1 s, into the log (#5288).
+  watchThread()
   process.on('unhandledRejection', (error) => void serverFailed(error))
   process.on('uncaughtException', (error) => void serverFailed(error))
   const { error: log } = console
@@ -173,10 +178,12 @@ export default createServerEntry({
               await answer(request, ...rest),
               requestTimings(),
               requestMs(),
+              requestQueueMs(),
             ),
           ),
         `${request.method} ${loggedPath(request.url)}`,
         request.signal,
+        queuedMs(request),
       )
     },
   ),
