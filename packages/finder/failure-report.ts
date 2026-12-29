@@ -1,6 +1,9 @@
 // What a client says when something fails (#2923, spec #2924): the player and, later, the pages and the app call
 // `reportFailure` and go on; whoever `receiveFailures` named sends it. With nobody named, a failure goes nowhere. The
-// server keeps only the fields it knows (`packages/engine/src/failures/fields.ts`), so a new one is added there too.
+// server keeps only the fields it knows (`packages/engine/src/failures/fields.ts`), so a new one is added there too. The
+// codes are one list for both (`packages/engine/src/failures/codes.ts`).
+
+import type { ErrorCode, FailureCode } from '@filmes/engine/failure-codes'
 
 /** One of the last steps before the failure, oldest first. */
 export type FailureStep = {
@@ -61,16 +64,22 @@ export type PickEnding =
   | 'no_language'
   | 'nothing_found'
 
-export type Failure = {
-  operation: 'playback' | 'page'
-  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`;
-   * or what went wrong with no error: `converter_failed` (Real-Debrid's gave
-   * no film, and she is asked what to do), `media_silent`, `seek_elsewhere`,
-   * `wrong_audio`, `wrong_subtitle` (#2926), `media_paused`,
-   * `picture_stutter`, `missed_quality`, `missed_audio` (#4057),
-   * `slow_start` (#4420); or `reported`, when she said
-   * so and nothing had failed (#2928). */
-  code: string
+export type Failure = FailedPlay &
+  (
+    | { operation: 'playback'; code: FailureCode<'playback'> }
+    /** "Relatar problema" on a page (#2928). */
+    | { operation: 'page'; code: 'reported' }
+  )
+
+type FailedPlay = {
+  /** Its code is why it failed: `no_source`, `media_error_4`,
+   * `media_stalled`; or what went wrong with no error: `converter_failed`
+   * (Real-Debrid's gave no film, and she is asked what to do),
+   * `media_silent`, `seek_elsewhere`, `wrong_audio`, `wrong_subtitle`
+   * (#2926), `media_paused`, `picture_stutter`, `missed_quality`,
+   * `missed_audio` (#4057), `slow_start` (#4420); or `reported`, when she said
+   * so and nothing had failed (#2928). `status`: the HTTP one that came with
+   * it. */
   status?: number
   /** How long the play waited before its first frame or before she left, in
    * milliseconds (`slow_start`, #4420). */
@@ -130,10 +139,14 @@ export type LowFps = {
 
 /** What failed outside a play (#2929): an error on a page, or an action the
  * page did not expect to be refused. */
-export type PageFailure = {
-  operation: 'page' | 'action'
-  /** With no `error`: `refused_403`, `slow`, `low_fps`. */
-  code?: string
+export type PageFailure = FailedPage &
+  (
+    | { operation: 'page'; code?: FailureCode<'page'> }
+    | { operation: 'action'; code?: FailureCode<'action'> }
+  )
+
+/** Its code goes over the kind of its `error`; one of the two is there. */
+type FailedPage = {
   /** The error itself, which never leaves: `errorFacts` says what goes. */
   error?: unknown
   /** The number the server gave the request it failed. */
@@ -153,6 +166,10 @@ export type PageFailure = {
   /** The built files' lines, as `stackOf` or the app's `bundleStack` gives them. */
   stack?: string[]
   steps?: FailureStep[]
+  /** As it failed (#5282): the page was hidden, and the device had no
+   * connection. Who sends it says them. */
+  hidden?: boolean
+  offline?: boolean
 }
 
 /** Who was watching, by slug: only the server says whose report it is. */
@@ -178,14 +195,15 @@ export function receiveFailures(receiver: FailureReceiver) {
 export const TOLD =
   /^Minified React error #(\d{1,4})|^server_failure:([\da-f-]{36})$|(dynamically imported module|Importing a module script failed)|^(?:Failed to fetch(?! dyn)|Load failed|NetworkError|network error)/
 
-/** `NotAllowedError` is `not_allowed_error`; the server knows which there
- * are, and a name that is none of an error's is `error`. */
+/** `NotAllowedError` is `not_allowed_error`, and a name that is none of an
+ * error's is `error`. Which one is thrown is known only then: the server logs
+ * a kind that is not in the list. */
 export const errorCode = (name: unknown) =>
-  /^[A-Z][A-Za-z]{2,40}Error$/.test(String(name))
+  (/^[A-Z][A-Za-z]{2,40}Error$/.test(String(name))
     ? String(name)
         .replace(/([a-z])(?=[A-Z])/g, '$1_')
         .toLowerCase()
-    : 'error'
+    : 'error') as ErrorCode
 
 /** A failure as it waits on the device (#2929): what a page can say of it
  * with nothing else loaded. */
@@ -199,7 +217,6 @@ export type WaitingFailure = {
   watchers: readonly string[]
   failure: Pick<
     PageFailure,
-    | 'code'
     | 'request'
     | 'stack'
     | 'took'
@@ -207,8 +224,12 @@ export type WaitingFailure = {
     | 'server'
     | 'after'
     | 'fps'
+    | 'hidden'
+    | 'offline'
   > &
-    Omit<Partial<Failure>, 'operation'> & {
+    Omit<Partial<Failure>, 'operation' | 'code'> & {
+      /** As it was named, by this version of the site or by one before it. */
+      code?: string
       operation: (Failure | PageFailure)['operation']
     }
   /** How many times it failed. */

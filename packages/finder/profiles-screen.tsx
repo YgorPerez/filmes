@@ -95,10 +95,11 @@ export const ProfilesPage = memo(function ProfilesPage({
             (opened) => showViewing(opened, forgetTarget, watch),
           )
         void open(
-          async (isCurrent) => {
+          async (isCurrent, wanted) => {
             if (!follow)
               return openViewers(screen, viewers, chooser, {
                 asOwn: verifiedPerson === chooser.person,
+                wanted,
               })
             void client
               .remember(
@@ -119,7 +120,7 @@ export const ProfilesPage = memo(function ProfilesPage({
               })
             return screen
           },
-          { shelves: !target },
+          { shelves: !target, ...(!target && { late: true }) },
         )
       }}
       report={() => report()}

@@ -20,35 +20,41 @@ type Request = (
 ) => Promise<unknown>
 
 /** What leaves of `failure`: an error says its kind and its lines in
- * `bundle`, never its message (#2929). */
+ * `bundle`, never its message (#2929). The name it was given goes over that
+ * kind (#5282). */
 function told(failure: Failure | PageFailure, bundle: string) {
   if (!('error' in failure)) return failure
   const { error, ...said } = failure
-  return { ...said, ...errorFacts(error, (from) => bundleStack(from, bundle)) }
+  const facts = errorFacts(error, (from) => bundleStack(from, bundle))
+  return { ...said, ...facts, code: said.code ?? facts.code }
 }
+
+const IMPORT_REFUSALS = [
+  'picker',
+  'file',
+  'anime_json',
+  'anime_gzip',
+  'anime_xml',
+  'anime_large',
+] as const
 
 // Picker exceptions can quote private file contents. Only native refusal codes leave.
 export function reportImportFailure(error: unknown) {
   const code = error instanceof Object && 'code' in error ? error.code : null
-  if (
-    typeof code !== 'string' ||
-    ![
-      'picker',
-      'file',
-      'anime_json',
-      'anime_gzip',
-      'anime_xml',
-      'anime_large',
-    ].includes(code)
-  )
-    return undefined
-  reportFailure({ operation: 'action', code })
-  return code
+  const known = IMPORT_REFUSALS.find((refusal) => refusal === code)
+  if (known) reportFailure({ operation: 'action', code: known })
+  return known
 }
 
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
- * who opened it has no name. `bundle` names the JavaScript running. */
-export function appFailures(call: Call, guest: () => boolean, bundle: string) {
+ * who opened it has no name. `bundle` names the JavaScript running, and
+ * `hidden` says whether the app is behind another or behind its player. */
+export function appFailures(
+  call: Call,
+  guest: () => boolean,
+  bundle: string,
+  hidden: () => boolean = () => false,
+) {
   const ask = async (watchers: Watchers, report?: Failure | PageFailure) =>
     JSON.parse(
       await call(
@@ -65,8 +71,13 @@ export function appFailures(call: Call, guest: () => boolean, bundle: string) {
   return {
     leaves,
     // The device asks whether it may, and keeps one that did not arrive.
-    send: (failure, watchers) =>
-      void ask(watchers, failure).catch(() => undefined),
+    send: (failure, watchers) => {
+      const how =
+        failure.operation === 'playback'
+          ? undefined
+          : { hidden: hidden(), offline: !isOnline() }
+      void ask(watchers, { ...failure, ...how }).catch(() => undefined)
+    },
   } satisfies FailureReceiver
 }
 

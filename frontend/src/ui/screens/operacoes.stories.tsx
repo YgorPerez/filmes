@@ -496,6 +496,31 @@ export const RelatorioLento: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={{ ...SLOW, image: null }} />,
 }
 
+/** A report of an action that failed while the page was hidden and had no
+ * connection (#5282). */
+export const AcaoSemConexao: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...SLOW,
+        title: null,
+        image: null,
+        report: {
+          client: 'site',
+          operation: 'action',
+          code: 'cast_connect',
+          route: '/_owner/transmitir',
+          hidden: true,
+          offline: true,
+          version: SLOW.report.version,
+          device: SLOW.report.device,
+          steps: [{ step: 'cast_connect', ago: 0, reason: 'timeout' }],
+        },
+      }}
+    />
+  ),
+}
+
 /** A page slow to open (#3167): its route, and how long each one took. */
 export const TelaLenta: StoryObj<typeof Operations> = {
   render: () => (

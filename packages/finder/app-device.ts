@@ -5,7 +5,7 @@ import { Linking } from 'react-native'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
 import { timedReads } from './app-openings'
-import { limited } from './app-reads'
+import { joined, limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
@@ -145,7 +145,7 @@ const sessionsKept = keptSessions(
   devicePageStore((action, body) => device.call(action, body)),
 )
 /** What she has seen stays on the device across launches (#2152). */
-export const pages = authorizedPages(network, sessionsKept.store)
+export const pages = authorizedPages(joined(network), sessionsKept.store)
 /** Whether this launch opens in her shell (`launch-shell.ts`). */
 export const lastLaunch = launchMemory(sessionsKept.store)
 /** The answers of an invite's voting she has not sent (#5006). */
@@ -159,7 +159,7 @@ export const client = finderClient(request)
 
 export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(
-  limited((action, body) => pages.request(action, body, true)),
+  limited((action, body, wait) => pages.request(action, body, wait, true)),
 )
 const editQueues = new Map()
 export const account = personalClient(request, device.origin, editQueues)

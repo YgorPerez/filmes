@@ -355,6 +355,16 @@ const WHOLE_ELSEWHERE = `SELECT r.filme_id, r.chave AS k, v.votos, v.ano
   FROM titulos_de_paises r JOIN filmes v ON v.id = r.filme_id
   WHERE r.chave = ?1 AND ?5 IS NOT NULL`
 
+/** The films' own titles that are the whole query. */
+const WHOLE_OWN = `SELECT filme_id, chave AS k, votos, ano
+  FROM titulos_busca WHERE chave = ?1 AND ?5 IS NOT NULL`
+
+/** The films that are the whole query only in another country, but for one
+ * whose own title has it inside ("The Making of Jay Kelly"). */
+const WHOLE_ONLY_ELSEWHERE = `${WHOLE_ELSEWHERE} AND NOT EXISTS (
+  SELECT 1 FROM titulos_busca o
+  WHERE o.filme_id = r.filme_id AND instr(o.chave, ?1) > 0)`
+
 /** The films the own titles find, up to `limit`, then the ones only a title
  * of another country does. When partial matches fill the list, a film whose
  * title in another country is the whole query still takes the last place. */
@@ -532,6 +542,12 @@ const bestTitles = (
     })
   })
 
+/** The key and the year of a "Título (ano)". */
+const titleQuery = (query: string) => {
+  const [, title, year] = WITH_YEAR.exec(query.trim()) ?? []
+  return { key: searchKey(title ?? query), year: year ? Number(year) : null }
+}
+
 /** The rows of the Títulos that pass `test` and match the query: by id, or
  * by the best-matching title, the films' own ones first. */
 const findTitles = (
@@ -542,9 +558,7 @@ const findTitles = (
 ): Effect.Effect<Found[], SqliteError> =>
   Effect.gen(function* () {
     const trimmed = query.trim()
-    const matched = WITH_YEAR.exec(trimmed)
-    const year = matched ? Number(matched[2]) : null
-    const key = searchKey(matched ? String(matched[1]) : trimmed)
+    const { key, year } = titleQuery(trimmed)
     if (FILM_ID.test(trimmed))
       return (yield* db.all(
         `SELECT ${FILM_COLUMNS} FROM filmes f
@@ -849,6 +863,45 @@ export const titleClause = (
     any: orClause(own, others),
   }
 }
+
+/** The one film whose own title is the whole of `title`, or null when none
+ * or several films have it. A title of another country counts against it too,
+ * as in the search. */
+const filmTitled = (db: Connection, title: string) =>
+  Effect.gen(function* () {
+    const { key, year } = titleQuery(title)
+    if (key.length < SEARCH_MIN_LENGTH) return null
+    const whole = (source: string) =>
+      bestTitles(db, source, titlesOf('film', false), key, year, 2)
+    const [film, second] = yield* whole(WHOLE_OWN)
+    if (!film || second) return null
+    const id = text(film.row, 'id')
+    const elsewhere = yield* whole(WHOLE_ONLY_ELSEWHERE)
+    if (elsewhere.some(({ row }) => text(row, 'id') !== id)) return null
+    return {
+      id,
+      originalTitle:
+        textOrNull(film.row, 'titulo_original') ?? text(film.row, 'titulo'),
+    }
+  })
+
+/** For each of `titles`, the one film it names (`filmTitled`). It reads the
+ * indexes of whole titles, never the trigrams, whose cost on every title of
+ * the cinemas held the site for seconds (#5154), and keeps the answer until
+ * the Catálogo changes. */
+export const filmsTitled = (titles: readonly string[]) =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      db.memo(
+        `films-titled:${JSON.stringify(titles)}`,
+        // Other requests run between two titles.
+        Effect.forEach(titles, (title) =>
+          Effect.andThen(Effect.yieldNow, filmTitled(db, title)),
+        ),
+        'untilJoin',
+      ),
+    ),
+  )
 
 /** The query and the limit of a search; `invalid_usage` on a query too
  * short or a limit out of range. */

@@ -120,6 +120,8 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
       ? report.route
       : 'other',
   stack: report.stack?.map((frame) => frameOf(at, frame)),
+  hidden: report.hidden,
+  offline: report.offline,
   waited: report.waited,
   times: report.times,
   took: report.took,

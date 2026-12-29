@@ -35,6 +35,7 @@ export function useReports({
           (action, body) => device.call(action, body),
           () => guest,
           bundle,
+          () => AppState.currentState !== 'active',
         ),
       ),
     [guest],
