@@ -228,6 +228,28 @@ Custo de quadro (proxy): 1.785 quadros, média de 34,2 ms contra 6,06; os 18 mai
 - **Memória (PSS), do começo ao fim de cada execução:** 250 e 242 MB, 263 e 265, 259 e 247. Não cresceu.
 - **Subir a partir de "Mais resultados"** cai em coluna diferente da que ela deixou.
 
+### A grade e a barra de rolagem (#4878, 29/12)
+
+Reanalisei as mesmas três gravações sem espelho. Mantive o relógio, os limiares e os comandos. Na segunda leitura, a região vai de x = 0 a 475 na imagem de 480 × 270, sem as quatro colunas da direita. A tabela acima continua valendo para a tela inteira. **A diferença entre as leituras é da medição. O app é o mesmo.**
+
+| Comando                             |   n | Tela inteira, p50 (ms) | Grade, p50 / p95 (ms) | Maior intervalo sem quadro até a grade parar, p50 (ms) |
+| ----------------------------------- | --: | ---------------------: | --------------------: | -----------------------------------------------------: |
+| Descer                              |  15 |                    889 |             283 / 305 |                                                     58 |
+| Subir                               |  15 |                    885 |             279 / 323 |                                                     54 |
+| Três setas a cada 150 ms, da última |   6 |                    630 |               78 / 99 |                                                    100 |
+| Segurar para baixo, da primeira     |   6 |                  1.293 |             728 / 768 |                                                    217 |
+| Segurar para cima, da primeira      |   3 |                  1.431 |             830 / 837 |                                                    450 |
+
+No primeiro percurso, comparei o quadro em que a grade para ao final. Nas primeiras três descidas, só x = 478 e 479 na faixa excluída diferem em mais de 12 níveis de cinza. São 94 pixels consecutivos por coluna, começando em y = 29, 75 e 121. É a barra de rolagem. A pausa de 367 ms precede o desaparecimento dela, com os cartões já parados. As seis rajadas deixaram a grade pronta em até 100 ms da última tecla. As imagens sozinhas não provam quando OK já funciona.
+
+A [Apple](https://developer.apple.com/library/archive/documentation/General/Conceptual/AppleTV_PG/WorkingwiththeAppleTVRemote.html) ajusta o tempo da animação à velocidade do foco. No Finder, o caso lento é o toque isolado. Explorar usa o caminho comum de [ScrollView.arrowScroll](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r61/core/java/android/widget/ScrollView.java), sem o alinhamento por item do Início. Nesse caminho, o React Native TV repassa a seta ao Android sem usar a duração configurável do alinhamento.
+
+O [Stremio](https://github.com/Stremio/stremio-web/pull/1658) reduziu os cartões redesenhados por seleção. Aqui o foco anda pelo Android e o contorno acompanha a própria vista. “Mais resultados” pede outra página e troca os cartões. Tirar a barra da análise manteve os 1.532 ms, com 968 ms sem quadro. A [Netflix](https://netflixtechblog.com/crafting-a-high-performance-tv-user-interface-using-react-3350e5a6ad3b) antecipa a montagem de telas. Antecipar outra página aqui exigiria uma leitura a mais antes de OK. Montar só parte da grade poderia deixar uma seta segurada sem destino. Não testei essas mudanças. Abrir e voltar também mantiveram os tempos originais nesta releitura, anterior à mudança de Voltar do #5328.
+
+**Protótipo de 120 ms, só em Explorar na TV.** No Robolectric (Android 35), alternei A/B/A/B no mesmo teste de uma coluna com 12 cartões de 200 px numa janela de 300 px. A usa a rolagem normal e B usa o mesmo destino do Android com um OverScroller de 120 ms. Foram dez descidas isoladas por rodada. Avancei o relógio de 10 em 10 ms e li a posição após o pré-desenho e o cálculo da rolagem. Nos dois pares, a mediana até o pixel final foi de 200 ms em A e 100 ms em B. Cada seta mudou o foco uma vez, sem inversão da posição nos quadros amostrados. O observador de rolagem recebeu primeiro o destino nas duas versões, antes do primeiro quadro. A mediana de chamadas por passo foi de 37 para 11. O botão da próxima página só lê quando acionado.
+
+Essa comparação usa ScrollView e relógio simulado. Faltam os quadros apresentados pelo Fire Stick, a confirmação do destino de OK no app, os tempos de página e os custos de quadro. O devq 246 tem os dois APKs isolados com dados sintéticos. A meta de 100 ms continua aberta.
+
 ## Ajustes ([#4441](https://github.com/YgorPerez/filmes/issues/4441))
 
 **Uma escolha mostra algum sinal em 76 ms e fica marcada em 142 ms. Andar entre os ajustes quase cumpre a meta: 93% em até 100 ms.** O que falta está em [#4879](https://github.com/YgorPerez/filmes/issues/4879).
