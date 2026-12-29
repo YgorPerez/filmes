@@ -45,7 +45,7 @@ const only = (sha: string, port: number) => ({
   image: `filmes-app:sha-${sha}`,
   running: true,
   servesFrom: String(port),
-  include: proxyTo(port),
+  include: proxyTo(port, sha),
   live: `${sha}\n`,
   switching: null,
   downtime: null,

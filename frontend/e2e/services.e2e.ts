@@ -3,7 +3,11 @@
 // what the Finder sent. `E2E_SCREENSHOTS=<folder>` saves each screen there.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { DataStore, ENGINE_AUTHOR, markEpisodes } from '@filmes/engine'
+import { NOT_OPENED } from '@filmes/finder/page-read'
+import { SERVICES_WORDS as COPY } from '@filmes/finder/service-connections'
+import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
 import type { TraktPlay } from '../../packages/engine/test/sources/trakt-site.ts'
 import { serverOf } from './servers'
@@ -23,6 +27,24 @@ const plays = () =>
     : []
 const put = (all: readonly TraktPlay[]) =>
   writeFileSync(file(), JSON.stringify(all))
+
+/** Trakt asks her and says yes: the browser never leaves for it. */
+const traktSaysYes = (page: Page) =>
+  page.route('**/trakt/conectar', async (route) => {
+    const sent = await route.fetch({ maxRedirects: 0 })
+    const asked = new URL(String(sent.headers()['location']))
+    expect(asked.hostname).toBe('auth.trakt.tv')
+    const back = new URL(String(asked.searchParams.get('redirect_uri')))
+    back.search = new URLSearchParams({
+      code: 'e2e',
+      state: String(asked.searchParams.get('state')),
+    }).toString()
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(back.href)})</script>`,
+    })
+  })
 
 test('she connects Trakt, answers a deletion that stopped, and undoes what went', async ({
   page,
@@ -64,22 +86,7 @@ test('she connects Trakt, answers a deletion that stopped, and undoes what went'
       ),
     ),
   )
-  // Trakt asks her and says yes: the browser never leaves for it.
-  await page.route('**/trakt/conectar', async (route) => {
-    const sent = await route.fetch({ maxRedirects: 0 })
-    const asked = new URL(String(sent.headers()['location']))
-    expect(asked.hostname).toBe('auth.trakt.tv')
-    const back = new URL(String(asked.searchParams.get('redirect_uri')))
-    back.search = new URLSearchParams({
-      code: 'e2e',
-      state: String(asked.searchParams.get('state')),
-    }).toString()
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: `<script>location.replace(${JSON.stringify(back.href)})</script>`,
-    })
-  })
+  await traktSaysYes(page)
   await loginAsBruno(page)
   await page.goto('/trakt')
   await expect(page).toHaveURL('/servicos?servico=trakt')
@@ -157,6 +164,93 @@ test('she connects Trakt, answers a deletion that stopped, and undoes what went'
   await expect(
     trakt.getByRole('button', { name: 'Conectar o Trakt' }),
   ).toBeVisible()
+})
+
+test('a page open on a busy service stays as it was when it cannot be read again, and asks for nothing while hidden', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes her account')
+  test.setTimeout(90_000)
+  put([])
+  await traktSaysYes(page)
+  await loginAsBruno(page)
+  await page.goto('/servicos?servico=trakt')
+  const trakt = page.getByRole('region', { name: 'Trakt' })
+  await reactHydrated(trakt.getByRole('checkbox'))
+  await trakt.getByRole('checkbox').click()
+  await trakt.getByRole('button', { name: 'Conectar o Trakt' }).click()
+  await expect(trakt.getByText(/Última sincronização/)).toBeVisible({
+    timeout: 20_000,
+  })
+
+  // A sync that goes on until the test ends it.
+  const syncUntil = (until: number) => {
+    using db = new DatabaseSync(serverOf(import.meta.filename).authDatabase, {
+      timeout: 5000,
+    })
+    db.prepare(
+      "UPDATE service_syncs SET running_until = ? WHERE service = 'trakt' AND person = 'bruno'",
+    ).run(until)
+  }
+  syncUntil(Date.now() + 3_600_000)
+  await page.clock.install()
+  await page.reload()
+  const going = trakt.getByText(COPY.syncing.both)
+  await expect(going).toBeVisible()
+
+  let reads = 0
+  let fails = true
+  await context.route('**/_serverFn/**', (route) => {
+    reads++
+    return fails ? route.abort() : route.continue()
+  })
+  const told: string[] = []
+  context.on('request', (request) => {
+    if (request.url().endsWith('/api/falhas') && request.method() === 'POST')
+      told.push(request.postData() ?? '')
+  })
+  // Two looks, each asked twice.
+  await expect.poll(() => reads, { timeout: 20_000 }).toBeGreaterThan(3)
+  await expect(page.getByText(NOT_OPENED.title)).toHaveCount(0)
+  await expect(going).toBeVisible()
+  // The looks that fail in a row are one failure.
+  await expect.poll(() => told.length).toBe(1)
+  expect(told[0]).toContain('"network_error"')
+
+  const show = (visible: boolean) =>
+    page.evaluate((seen) => {
+      Object.defineProperties(document, {
+        hidden: { get: () => !seen, configurable: true },
+        visibilityState: {
+          get: () => (seen ? 'visible' : 'hidden'),
+          configurable: true,
+        },
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, visible)
+  await show(false)
+  fails = false
+  syncUntil(0)
+  reads = 0
+  // Time for several looks.
+  await page.clock.runFor(20_000)
+  expect(reads).toBe(0)
+  await expect(going).toBeVisible()
+
+  await show(true)
+  await expect(going).toHaveCount(0)
+  await expect(trakt.getByText(/Última sincronização/)).toBeVisible()
+  expect(told).toHaveLength(1)
+
+  // A first opening that fails still says so, and is told.
+  await page.goto('/voce/ajustes')
+  const link = page.getByRole('link', { name: 'Serviços conectados' })
+  await reactHydrated(link)
+  fails = true
+  await link.click()
+  await expect(page.getByText(NOT_OPENED.title)).toBeVisible()
+  await expect.poll(() => told.length).toBe(2)
 })
 
 test(

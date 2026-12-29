@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { appFailures, pageBeforeYou, reportPage } from './app-failure-report'
 import { AppState } from 'react-native'
-import { device, lookAt, pages } from './app-device'
+import { bundle, device, lookAt, pages } from './app-device'
 import { routeOf } from './app-errors'
 import { atPlace, connectionLost, screenSeen } from './app-openings'
 import { isOnline } from './connection'
@@ -34,6 +34,8 @@ export function useReports({
         appFailures(
           (action, body) => device.call(action, body),
           () => guest,
+          bundle,
+          () => AppState.currentState !== 'active',
         ),
       ),
     [guest],

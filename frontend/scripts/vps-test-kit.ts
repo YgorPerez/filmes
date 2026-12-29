@@ -18,9 +18,9 @@ export const SHA_1 = 'aaaaaaa'
 export const SHA_2 = 'bbbbbbb'
 export const SHA_3 = 'ccccccc'
 
-/** The include that tells Nginx the app's port. */
-export const proxyTo = (port: number) =>
-  `# 127.0.0.1:${port}\nproxy_pass http://filmes_${port};\n`
+/** The include that tells Nginx the app's port and version. */
+export const proxyTo = (port: number, sha: string) =>
+  `# 127.0.0.1:${port}\nset $filmes_version ${sha};\nproxy_pass http://filmes_${port};\n`
 
 /** The addon settings of the fixture, which a deploy brings unless a test
  * says otherwise: hosts that never resolve and made-up indexers. */

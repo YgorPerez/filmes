@@ -167,6 +167,16 @@ class SecondPictureTest {
         idle()
     }
 
+    /** The one at this place of all the sources. */
+    private fun ViewingActivity.picksSource(at: Int) {
+        quality().performClick()
+        idle()
+        screen().allViews.first { it.isShown && it.contentDescription?.startsWith("Ver todas as fontes") == true }.performClick()
+        idle()
+        screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[at - 1].performClick()
+        idle()
+    }
+
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private fun changes(tv: Boolean) {
@@ -865,6 +875,48 @@ class SecondPictureTest {
 
     @Test fun onTheTvOneDecoderGoesOnWithTheFileInMemory() = changesAlone(tv = true)
     @Test fun onThePhoneOneDecoderGoesOnWithTheFileInMemory() = changesAlone(tv = false)
+
+    /** What waited in the film's player goes with it (#4998): the file opens as the title at once, and not beside no film. */
+    @Test fun aFilmThatBreaksWithAFileInMemoryOpensItAtOnce() {
+        val viewing = watching(tv = true, twoPictures = false)
+        val film = viewing.pictures().single()
+        val answers = CountDownLatch(1)
+        late["/2.mkv"] = answers
+        viewing.picks("480p")
+        val asked = viewing.asked.size
+        viewing.answer(source(2))
+        idle(200)
+        viewing.breaks(film)
+        val at = android.os.SystemClock.elapsedRealtime()
+        idle()
+        val player = viewing.pictures().single().player!!
+        assertTrue(android.os.SystemClock.elapsedRealtime() - at < 100)
+        assertEquals(host.url("/2.mkv").toString(), player.reads)
+        assertEquals("Its link is not asked for again", asked, viewing.asked.size)
+        answers.countDown()
+        viewing.until("it plays") { player.playbackState == Player.STATE_READY }
+        assertEquals(12_000L, player.currentPosition)
+    }
+
+    /** It does not open in the place of the film: the next one has its turn, though she chose this one by hand. */
+    @Test fun aFileInMemoryThatDoesNotOpenAfterTheFilmBrokeLeavesTheTurnToTheNext() {
+        val heights = listOf(1080, 480, 480)
+        val viewing = watching(tv = true, heights, twoPictures = false)
+        val film = viewing.pictures().single()
+        val answers = CountDownLatch(1)
+        late["/2.mkv"] = answers
+        others["/2.mkv"] = ByteArray(2_000)
+        viewing.picksSource(2)
+        val asked = viewing.asked.size
+        viewing.answer(source(2, heights))
+        idle(200)
+        viewing.breaks(film)
+        answers.countDown()
+        viewing.until("the next is asked for") { viewing.asked.size > asked }
+        viewing.answer(source(3, heights))
+        viewing.until("it plays") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
+        assertEquals(host.url("/3.mkv").toString(), viewing.pictures().single().player!!.reads)
+    }
 
     @Test fun aFileThatDoesNotOpenInMemoryLeavesTheFilmAndTheNextOneIsTried() {
         val heights = listOf(1080, 480, 480)

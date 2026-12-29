@@ -33,6 +33,9 @@ export type SourceRace<C, T> = {
   timers?: Timers
   /** How many prepare at once. */
   atOnce?: number
+  /** It was getting ready before the race began: it goes on beside the others,
+   * whatever its place. */
+  underWay?: (candidate: C) => boolean
   /** Given a way to add candidates that turned up while it runs (#3359): they
    * go after the others, and what is preparing goes on. Too late, nothing. */
   joinable?: (join: (late: readonly C[]) => void) => void
@@ -66,6 +69,7 @@ export function raceSources<C, T>({
   signal,
   timers = browserTimers,
   atOnce = PREPARED_AT_ONCE,
+  underWay = () => false,
   joinable,
 }: SourceRace<C, T>): Promise<{ candidate: C; value: T }> {
   const candidates = [...first]
@@ -117,8 +121,13 @@ export function raceSources<C, T>({
       },
     )
   }
+  /** Those under way that would not have begun by now take no place. */
+  const beside = new Set(
+    candidates.flatMap((c, i) => (i >= atOnce && underWay(c) ? [i] : [])),
+  )
   function launch() {
-    let active = states.filter((s) => 'stop' in s).length
+    for (const i of beside) if (states[i].status === 'idle') start(i)
+    let active = states.filter((s, i) => 'stop' in s && !beside.has(i)).length
     for (let i = 0; i < states.length && active < atOnce; i++)
       if (states[i].status === 'idle') {
         start(i)

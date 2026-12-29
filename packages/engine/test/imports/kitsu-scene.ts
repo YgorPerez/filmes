@@ -95,3 +95,13 @@ const sceneOf = async (anime: ReturnType<typeof useAnime>, second: boolean) => {
     undo: () => run(undoServiceSends({ person, service: 'kitsu' })),
   }
 }
+
+/** With Kitsu's clock near ours: what she did there before is not newer than
+ * what comes next here. */
+export const syncScene = async (second = false) => {
+  const start = useSync
+  const scene = await start(second)
+  const site: KitsuSite = scene.site
+  site.runUntil(Date.now() - 30_000)
+  return scene
+}

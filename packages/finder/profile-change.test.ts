@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
-import { test, type TestContext } from 'node:test'
-import type {
-  OpenOptions,
-  ProfilesHome,
-  Screen,
-  ScreenLoader,
-  ShelfScreen,
-} from './app-screens.ts'
+import { beforeEach, mock, test, type TestContext } from 'node:test'
+import { joined, limited } from './app-reads.ts'
+import type { ProfilesHome, Screen, ShelfScreen } from './app-screens.ts'
 import {
   finderClient,
   screenNavigation,
@@ -17,9 +12,22 @@ import { receiveConnection } from './connection.ts'
 import { receiveFailures } from './failure-report.ts'
 import { homePlace } from './home-place.ts'
 import { phoneShell } from './launch-shell.ts'
-import { opening, shownAfter, type AppScreen } from './loading.ts'
+import { shownAfter, type AppScreen } from './loading.ts'
+import { newerShelves } from './newer-shelves.ts'
 import { changeProfile, openedAs } from './profile-change.ts'
+import { screenOpener } from './screen-opener.ts'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages.ts'
+
+// The limit of a page passes when a test says so, and with it none of a page
+// an earlier test left on its way.
+beforeEach(() => {
+  mock.timers.reset()
+  mock.timers.enable({ apis: ['setTimeout'] })
+})
+const pass = async (ms: number) => {
+  mock.timers.tick(ms)
+  await settled()
+}
 
 const profile = (person: string, locked = false): Profile => ({
   person,
@@ -34,7 +42,10 @@ const CASA: ProfilesHome = {
   household: 'casa',
   profiles: [ANA, IARA, TEO],
 }
-const shelfOf = (person: string): ShelfData => ({ title: person, films: [] })
+const shelfOf = (person: string): ShelfData => ({
+  title: person,
+  films: [{ id: 'tt1', title: 'Farol' }],
+})
 const shelfScreen = (viewer: Profile): ShelfScreen => ({
   kind: 'shelf',
   household: CASA.household,
@@ -58,8 +69,8 @@ const settled = () => new Promise((done) => setImmediate(done))
 
 /** The app on Ana's Explorar, with a title chosen, a film that has just
  * played and Início scrolled, over its own memories. The device answers at
- * once, and each one's shelves when the test says. `open` is `useScreen`'s,
- * which only runs under React Native. */
+ * once, and each one's shelves when the test says, with the limit of a page's
+ * read around the client as in the app. */
 function app({
   profiles = CASA.profiles,
   saved = {},
@@ -86,6 +97,8 @@ function app({
   const picker: ProfilesHome = { ...CASA, profiles: [ANA, LOCKED_IARA] }
   const inside: string[] = []
   const reads: string[] = []
+  /** Whose shelves the server was asked for, in order. */
+  const shelfReads: string[] = []
   const answers = new Map<string, ReturnType<typeof pending<ShelfData>>>()
   let device: () => Promise<void> = async () => {}
 
@@ -99,7 +112,7 @@ function app({
   const roster = homeMemory<ProfilesHome>(60_000)
   roster.keep({ ...CASA, profiles })
 
-  const { begin } = screenNavigation()
+  const navigation = screenNavigation()
   /** Everything the app drew, one drawing after the other. */
   const drawn: string[] = []
   const setScreen = (next: Screen | ((current: Screen) => Screen)) => {
@@ -108,15 +121,30 @@ function app({
     if (shown.screen.kind === 'shelf')
       explore.see(ownerOf(shown.screen), shown.screen as never)
   }
+  const client = finderClient(
+    limited(
+      joined(async (action, body) => {
+        if (action === 'prateleiras') {
+          const person = String(body?.person)
+          shelfReads.push(person)
+          const answer = pending<ShelfData>()
+          answers.set(person, answer)
+          return { shelves: [await answer.promise] }
+        }
+        asked.push(action)
+        if (action === refuses) throw refusal()
+        // As `LastViewers.save` does: who leaves is still the last one.
+        if (action === 'ultimo' && !body?.switching)
+          last = String(body?.chooser)
+        await device()
+        return []
+      }),
+    ),
+  )
+  const newer = newerShelves({ kept: client, live: client })
+  const { open } = screenOpener({ navigation, setScreen, television: false })
   const parts = {
-    client: finderClient(async (action, body) => {
-      asked.push(action)
-      if (action === refuses) throw refusal()
-      // As `LastViewers.save` does: who leaves is still the last one.
-      if (action === 'ultimo' && !body?.switching) last = String(body?.chooser)
-      await device()
-      return []
-    }),
+    client,
     changes: screenNavigation(),
     lastShelf: { keep: (screen: undefined) => void (kept.shelf = screen) },
     place,
@@ -125,17 +153,8 @@ function app({
     setPlayback: (playback: undefined) => void (kept.playback = playback),
     setSnapshot: (snapshot: undefined) => void (kept.snapshot = snapshot),
     setScreen,
-    async open(load: ScreenLoader, options: OpenOptions) {
-      const isCurrent = begin()
-      setScreen((current) => opening(current, options))
-      try {
-        const next = await load(isCurrent)
-        if (isCurrent()) setScreen(next)
-      } catch {
-        if (isCurrent()) setScreen({ kind: 'error' })
-      }
-    },
-    interrupt: begin,
+    open,
+    interrupt: navigation.begin,
     async openViewers(
       home: ProfilesHome,
       viewers: Profile[],
@@ -144,14 +163,12 @@ function app({
     ) {
       inside.push(chooser.person)
       reads.push(live ? 'server' : 'kept')
-      const answer = pending<ShelfData>()
-      answers.set(chooser.person, answer)
       return {
         ...shelfScreen(chooser),
         profiles: home.profiles,
         viewers,
         shelf: await openedAs(
-          () => answer.promise,
+          () => newer.read(viewers, chooser, live),
           () => parts.client.remember(home.household, viewers, chooser),
           { wanted },
         ),
@@ -171,6 +188,7 @@ function app({
     last: () => last,
     /** Who answered for the shelves: the server, or the copy kept here. */
     reads,
+    shelfReads,
     drawn,
     /** How the phone's tabs stand around the page. */
     chrome: () =>
@@ -181,6 +199,8 @@ function app({
         launching: null,
       }),
     place,
+    /** "Ir para o início", which on the TV leads to the picker. */
+    goHome: () => open(() => parts.readHome()),
     /** Holds the device's answers until what it returns is called. */
     slowDevice(this: void) {
       const wait = pending<void>()
@@ -477,5 +497,95 @@ void test('what went wrong is told by its kind, also with her last shelves on th
   assert.deepEqual(told, [
     ['leave_profile', []],
     ['change_profile', ['iara']],
+    ['open_page', []],
   ])
+})
+
+/** What was told, by its step, until the test ends. */
+function reports(t: TestContext) {
+  const told: (string | undefined)[] = []
+  t.after(
+    receiveFailures({
+      leaves: async () => true,
+      send: (failure) => void told.push(failure.steps?.[0]?.step),
+    }),
+  )
+  return told
+}
+
+void test('a profile the server answers after the limit opens by itself (falha 102)', async (t) => {
+  const told = reports(t)
+  const { to, page, last, answers } = app()
+  to('iara')
+  await settled()
+  await pass(10_000)
+  assert.deepEqual(page(), ['error', '-'])
+  await pass(1900)
+  await answers('iara', shelfOf('iara'))
+  assert.deepEqual(page(), ['shelf', 'iara', 'iara'])
+  assert.equal(last(), 'iara')
+  // The page she did wait for is told, once.
+  assert.deepEqual(told, ['open_page'])
+})
+
+void test('not one she left, whatever the late answer says (falha 102)', async (t) => {
+  for (const answer of [shelfOf('iara'), refusal()]) {
+    const told = reports(t)
+    const { to, page, last, asked, answers, goHome } = app()
+    to('iara')
+    await settled()
+    await pass(10_000)
+    await goHome()
+    assert.deepEqual(page(), PICKER)
+    asked.length = 0
+    await answers('iara', answer)
+    assert.deepEqual(page(), PICKER)
+    assert.equal(last(), 'ana')
+    // Reading the profiles again would lock the one in use.
+    assert.deepEqual(asked, [])
+    assert.deepEqual(told, ['open_page'])
+  }
+})
+
+void test('nor one after which she chose another (falha 102)', async () => {
+  const { to, page, last, answers } = app()
+  to('iara')
+  await settled()
+  await pass(10_000)
+  to('ana')
+  await settled()
+  await answers('iara', shelfOf('iara'))
+  assert.deepEqual(page(), ['start', '-'])
+  await answers('ana', shelfOf('ana'))
+  assert.deepEqual(page(), ['shelf', 'ana', 'ana'])
+  assert.equal(last(), 'ana')
+})
+
+void test('a late refusal leads to the picker, while she is there (#3671)', async () => {
+  const { to, page, answers } = app()
+  to('iara')
+  await settled()
+  await pass(10_000)
+  await answers('iara', refusal())
+  assert.deepEqual(page(), PICKER)
+})
+
+void test('choosing her again while the first request runs waits for that one (falha 102)', async () => {
+  const { to, page, shelfReads, answers, goHome } = app()
+  to('iara')
+  await settled()
+  await pass(10_000)
+  await goHome()
+  to('iara')
+  await settled()
+  assert.deepEqual(shelfReads, ['iara'])
+  // She waits for it anew.
+  await pass(9000)
+  assert.deepEqual(page(), ['start', '-'])
+  await answers('iara', shelfOf('iara'))
+  assert.deepEqual(page(), ['shelf', 'iara', 'iara'])
+  // Once it is over, the next time asks the server.
+  to('iara')
+  await settled()
+  assert.deepEqual(shelfReads, ['iara', 'iara'])
 })

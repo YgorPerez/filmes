@@ -47,6 +47,8 @@ export const movesByItself = measuring((video: HTMLVideoElement) => {
   video.addEventListener('seeking', went)
   video.addEventListener('emptied', forget)
 })
+/** Whether the next seek of `video` is the player's own. */
+export const isMovedByItself = (video: HTMLVideoElement) => byItself.has(video)
 /** The player did not send `video` anywhere after all. */
 export const staysPut = (video: HTMLVideoElement) => byItself.get(video)?.()
 
@@ -253,7 +255,7 @@ export function watchFilm(
       picture.last = undefined
       clock.time = video.currentTime
       sound.before = sound.bytes = decoded() ?? 0
-      if (!byItself.has(video)) tell({ type: 'seek', at: startClock() })
+      if (!isMovedByItself(video)) tell({ type: 'seek', at: startClock() })
     },
     ended: () => tell({ type: 'ended', at: startClock() }),
     // Another file, or the same one again: nothing seen is of it.

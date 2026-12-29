@@ -70,7 +70,10 @@ import {
   requestMemo,
   withRequestLog,
   fromThisSite,
+  serverWaitMs,
+  requestServerWaitMs,
   requestTimings,
+  watchThread,
   callerOf,
   serverTimingHeader,
   timedEngine,
@@ -1950,6 +1953,64 @@ describe('attempt-limit', () => {
       expect(lines.join('\n')).not.toMatch(/s3cr3t|xyz|[?&=#]/)
     })
 
+    // The proxy received it 2 s before: the thread was held until now.
+    const HELD = 't=1795219200.000'
+    const NOW = 1_795_219_202_000
+
+    test('with the thread held 2 s, the line and the answer say the wait and the request’s own time (#5288)', async () => {
+      const lines: string[] = []
+      let clock = 1000
+      const fetch = withRequestLog(
+        async (request) =>
+          withRequestScope(
+            () =>
+              withServerTiming(
+                new Response('ok'),
+                [],
+                12,
+                requestServerWaitMs(),
+              ),
+            'GET /casas',
+            undefined,
+            serverWaitMs(request, () => NOW),
+          ),
+        {
+          write: (line) => lines.push(line),
+          now: () => (clock += 12),
+          wallClock: () => NOW,
+        },
+      )
+      const response = await fetch(
+        new Request('https://cinema.temestudo.cloud/casas?x=1', {
+          headers: { 'x-request-start': HELD },
+        }),
+      )
+      expect(lines).toEqual(['GET /casas 200 12ms serverWait 2000ms'])
+      expect(response.headers.get('Server-Timing')).toBe(
+        'serverWait;dur=2000, server;dur=12',
+      )
+    })
+
+    test.each([
+      null,
+      '',
+      'abc',
+      '1795219200.000',
+      't=1795219200',
+      't=1795219200.000, t=1795219201.000',
+      't=-1795219200.000',
+      't=NaN',
+      // Ahead of our clock, and longer than the proxy waits for an answer.
+      't=1795219203.000',
+      't=1795218000.000',
+    ])('a start that our proxy cannot have written is no wait: %s', (value) => {
+      const headers = value === null ? undefined : { 'x-request-start': value }
+      const request = new Request('https://cinema.temestudo.cloud/', {
+        headers,
+      })
+      expect(serverWaitMs(request, () => NOW)).toBeUndefined()
+    })
+
     test('leaves out the body, the cookies, the e-mail and the IP', async () => {
       const { fetch, lines } = setup(() => new Response('{}', { status: 201 }))
 
@@ -2110,6 +2171,69 @@ describe('attempt-limit', () => {
     })
   })
 
+  describe('watchThread', () => {
+    /** The watch over a clock the test moves; `look` is its timer going off. */
+    function watched() {
+      let at = 0
+      let cpu = 0
+      const lines: string[] = []
+      const { look, stop } = watchThread({
+        now: () => at,
+        cpu: () => cpu,
+        write: (line) => lines.push(line),
+      })
+      onTestFinished(stop)
+      const pass = (ms: number, worked = ms) => {
+        at += ms
+        cpu += worked
+      }
+      return { look, pass, lines, now: () => at }
+    }
+
+    it('says how long the thread was held and which engine calls ran, by the one that ran longest in it', async () => {
+      const { look, pass, lines, now } = watched()
+      const held = Promise.withResolvers<void>()
+      const base = {
+        run: () => held.promise,
+        dispose: async () => {},
+      } as unknown as Engine
+      const engine = timedEngine(base, { now, write: () => {} })
+      const catalogMatch = async () => engine.run(readPeople)
+      const similarCards = async () => engine.run(readPeople)
+      await withRequestScope(async () => {
+        const first = catalogMatch()
+        pass(100)
+        look()
+        pass(1500)
+        const second = similarCards()
+        pass(600)
+        held.resolve()
+        await Promise.all([first, second])
+      }, 'GET /pessoas/ana')
+      look()
+      expect(lines).toEqual([
+        'server: thread held 2000ms, cpu 2100ms, engine calls: catalogMatch, similarCards',
+      ])
+      // What ended before a hold is not in it.
+      pass(100)
+      look()
+      pass(24_800, 3)
+      look()
+      expect(lines.slice(1)).toEqual([
+        'server: thread held 24700ms, cpu 3ms, engine calls: none',
+      ])
+    })
+
+    it('says nothing of a thread held for up to 1 s', () => {
+      const { look, pass, lines } = watched()
+      pass(1100)
+      look()
+      pass(100)
+      look()
+      expect(lines).toEqual([])
+    })
+  })
+
   describe('server timing parts and request boundaries', () => {
     it('keeps each part a call names, as the caller’s, after the call', async () => {
       const fixture = useFixture()
@@ -2219,6 +2343,23 @@ describe('attempt-limit', () => {
         rows: [1],
         serverMs: expect.any(Number),
       })
+      // The wait goes only to an app that knows it (#5288).
+      const waited = (withServerWait: boolean) =>
+        withRequestScope(
+          async () =>
+            (
+              await withServerMs(Response.json({ rows: [] }), withServerWait)
+            ).json(),
+          '',
+          undefined,
+          2000,
+        )
+      expect(await waited(true)).toEqual({
+        rows: [],
+        serverMs: expect.any(Number),
+        serverWaitMs: 2000,
+      })
+      expect(await waited(false)).not.toHaveProperty('serverWaitMs')
       expect(await (await timed(Response.json({}))).json()).toEqual({
         serverMs: expect.any(Number),
       })

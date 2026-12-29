@@ -170,7 +170,7 @@ async function playing(held = 20, kind?: 'chromecast') {
         await vi.advanceTimersByTimeAsync(500)
       }
     },
-    fails: () => player.heard({ failed: 'media_error' }),
+    fails: (failed = 'media_error') => player.heard({ failed }),
   }
 }
 
@@ -303,6 +303,16 @@ test('a film that breaks as another opens beside it plays again, alone', async (
   await runs(20)
   expect(on()).toBe('a')
   expect(reels.b).toBeUndefined()
+})
+
+test('a film whose source drops as another opens beside it goes on to the next one at once', async () => {
+  const { on, runs, fails } = await playing()
+  await runs(12)
+  expect(reels.b).toBeDefined()
+  fails('media_error_2')
+  await vi.advanceTimersByTimeAsync(0)
+  // What opens beside it has nothing to do with a connection.
+  expect(on()).not.toBe('a')
 })
 
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {

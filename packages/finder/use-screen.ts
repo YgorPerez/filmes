@@ -3,30 +3,18 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
-  useRef,
+  useMemo,
   useState,
 } from 'react'
-import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
+import { type Screen } from './app-screens'
 import { type LoginPage, screenNavigation } from './client'
 import { device } from './app-device'
 import { newerHome } from './app-shelves'
-import { connectionLost, leaveOpening, screenOpening } from './app-openings'
-import { isOnline } from './connection'
-import { deadline, PAGE_LIMIT_MS } from './page-read'
-import {
-  opening,
-  screenTab,
-  shellAfter,
-  shownAfter,
-  freshScreen,
-  type AppScreen,
-} from './loading'
-import { openingPath, screenPath } from './routes'
+import { leaveOpening } from './app-openings'
+import { opening, shellAfter, shownAfter, type AppScreen } from './loading'
+import { screenOpener } from './screen-opener'
 import { visit } from './use-visit'
 import { comesBack } from './visit'
-
-const codeOf = (error: unknown) =>
-  error instanceof Object && 'code' in error ? error.code : undefined
 
 /** The screen and the shelf screen whose tabs stay on her other
  * pages (#2148). `entrance`: where a device without a Casa starts, when it
@@ -69,93 +57,17 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
     [],
   )
   const [navigation] = useState(screenNavigation)
-  const reading = useRef<{
-    load: ScreenLoader
-    isCurrent: () => boolean
-    pending: boolean
-    fresh: boolean
-  }>(undefined)
-  /** Says that the page it opened is drawn: the drawing is part of it
-   * (#4867). */
-  const drawn = useRef<() => void>(undefined)
-  useEffect(() => {
-    drawn.current?.()
-    drawn.current = undefined
-  })
-  /** A kept page came newer (#2152): the page she is on reads it again,
-   * without the skeleton. */
-  const reread = useCallback(async () => {
-    const last = reading.current
-    if (!last?.isCurrent()) return
-    if (last.pending) {
-      last.fresh = true
-      return
-    }
-    const next = await last.load(last.isCurrent).catch(() => undefined)
-    if (next && last.isCurrent())
-      setScreen((current) => freshScreen(current, next))
-  }, [setScreen])
-  const open = useCallback(
-    async (load: ScreenLoader, options: OpenOptions = {}) => {
-      const { shelves = false, instead } = options
-      const current = navigation.begin()
-      // Nothing it still does after the limit reaches her.
-      let over = false
-      const isCurrent = () => !over && current()
-      // Even without the shelves option, choosing viewers can return a
-      // saved shelf after sessions finish. Remember updates until we know
-      // the screen: replaying Ajustes would restart approval (#5057).
-      const page = { load, isCurrent, pending: true, fresh: false }
-      reading.current = page
-      // The way in for a device without a Casa is part of the same page, and
-      // of its limit.
-      const answer = async () => {
-        const result = await load(isCurrent).catch((error: unknown): Screen => {
-          if (shelves && codeOf(error) === 'pair') return { kind: 'login' }
-          throw error
-        })
-        return entrance && result.kind === 'login' && isCurrent()
-          ? entrance(result)
-          : result
-      }
-      setScreen((current) => opening(current, options))
-      const opened = screenOpening(openingPath(options))
-      let result: Screen
-      try {
-        result = await deadline(answer(), PAGE_LIMIT_MS)
-      } catch (error) {
-        const offline = !isOnline()
-        if (isCurrent() && offline) connectionLost()
-        opened.failed(error, isCurrent())
-        if (!isCurrent()) return
-        over = true
-        const kept = instead
-          ? await deadline(instead(), 1000).catch(() => undefined)
-          : undefined
-        if (!current()) return
-        setScreen(
-          (before) =>
-            kept ?? {
-              kind: 'error',
-              ...(offline && { waiting: { load, options } }),
-              tab: screenTab(before),
-            },
-        )
-        return
-      }
-      const came = () => opened(screenPath(result, device.television))
-      if (!isCurrent()) return came()
-      drawn.current = came
-      setScreen(result)
-      if (result.kind !== 'shelf' && result.kind !== 'profiles') {
-        reading.current = undefined
-        return
-      }
-      page.pending = false
-      if (page.fresh) void reread()
-    },
-    [navigation, setScreen, entrance, reread],
+  const { open, reread, drawn } = useMemo(
+    () =>
+      screenOpener({
+        navigation,
+        setScreen,
+        television: device.television,
+        entrance,
+      }),
+    [navigation, setScreen, entrance],
   )
+  useEffect(() => drawn())
   /** Leaves the page on its way for one she tapped in the shell; what she
    * sees now stays current until she goes elsewhere. */
   const interrupt = useCallback(() => {

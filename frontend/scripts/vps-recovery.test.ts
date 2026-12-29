@@ -69,7 +69,7 @@ describe.skipIf(NO_BASH)('rolling back on the VPS', () => {
     vps.rollback()
 
     expect(vps.live()).toMatchObject({
-      include: proxyTo(3091),
+      include: proxyTo(3091, SHA_1),
       app: { image: `filmes-app:sha-${SHA_1}`, port: '3091', running: true },
     })
     expect(vps.read(vps.paths.vhost)).toBe(`filmes.conf ${SHA_2}\n`)

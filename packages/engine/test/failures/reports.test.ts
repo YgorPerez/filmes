@@ -119,6 +119,29 @@ test('a pick that found no source says which ending it had, and nothing else fit
   ])
 })
 
+test('a play says how it ended beside its code, and names the audio codec of its file (#5287)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  let title = 9000500
+  const kept = async (said: object) => {
+    const film = `tt${title++}`
+    const report = { ...REPORT, code: 'media_error', film, ...said }
+    const { id } = await f.ok(keepFailureReport({ watchers: [], report }))
+    return (await f.ok(failureReport(id), {}, admin))!.report
+  }
+  const playEnd = { code: 'no_source', status: 404 }
+  const said = await kept({ playEnd, file: { audioCodec: 'e-ac-3' } })
+  expect(said).toMatchObject({ code: 'media_error', playEnd })
+  expect(said.file).toEqual({ audioCodec: 'e-ac-3' })
+  // Only a name that a play may have.
+  expect(await kept({ playEnd: { code: 'mare_baixa' } })).not.toHaveProperty(
+    'playEnd',
+  )
+  expect(await f.ok(failures, {}, admin)).toMatchObject([
+    { code: 'media_error', count: 2 },
+  ])
+})
+
 test('a file left before its picture says why, from a closed list, and how long it had (#5013)', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

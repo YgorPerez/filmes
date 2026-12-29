@@ -23,18 +23,28 @@ export function deadline<T>(read: Promise<T>, ms: number) {
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
 }
 
-/** Reads a page inside the limit. `again`: whether this failure is worth
+/** A read that goes on past the limit of a page, until the device gives it up:
+ * `behind` what she sees, which no one waits for, or of someone `entering` her
+ * profile, whose page keeps the limit itself and opens with the late answer. */
+export type Wait = 'behind' | 'entering'
+
+/** Reads a page inside the limit, or past it with `wait`. `again`: whether this failure is worth
  * asking again, and not an answer such as a refusal. */
 export function readPage<T>(
   read: () => Promise<T>,
   again: (error: unknown) => boolean,
+  wait?: Wait,
 ): Promise<T> {
   let over = false
   const answer = read().catch((error: unknown) => {
     if (over || !again(error)) throw error
     return read()
   })
-  return deadline(answer, PAGE_LIMIT_MS).finally(() => {
+  const page = deadline(answer, PAGE_LIMIT_MS).finally(() => {
     over = true
   })
+  if (!wait) return page
+  // Whoever waits hears it from `answer`; the limit only ends the repeat.
+  page.catch(() => undefined)
+  return answer
 }

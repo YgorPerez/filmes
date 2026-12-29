@@ -101,7 +101,16 @@ it('emits page/low_fps on sustained scroll jank and stops rAF once idle', async 
       operation: 'page',
       code: 'low_fps',
       route: '/explorar',
-      fps: { low: 25, mean: 25, worst: 40, ms: 2000 },
+      fps: {
+        low: 25,
+        mean: 25,
+        worst: 40,
+        ms: 2000,
+        frames: 50,
+        late: 50,
+        launch: 3040,
+        open: 2040,
+      },
     },
   ])
   // Past active window -> rAF stops completely (zero idle CPU).

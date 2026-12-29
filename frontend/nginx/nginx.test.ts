@@ -4,6 +4,7 @@
 // request meant for the other sites on the shared VPS (ADR 0006).
 
 import { readFileSync } from 'node:fs'
+import { AVATARS } from '@filmes/finder/avatars'
 import { describe, expect, test } from 'vite-plus/test'
 import { APP, HOST_CONFIG, vpsPaths } from '../scripts/deploy-plan.ts'
 import { MAX_UPLOAD_BYTES } from '../src/content/import-form.ts'
@@ -482,6 +483,25 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     ])
   })
 
+  test('every request to the app says when Nginx received it, over what a client sent (#5288)', () => {
+    const starts = all(top).filter(
+      (d) => d.name === 'proxy_set_header' && d.args[0] === 'X-Request-Start',
+    )
+    expect(starts.map((d) => d.args)).toEqual([['X-Request-Start', 't=$msec']])
+    expect(https?.children).toContain(starts[0])
+    // A location with a proxy header of its own would inherit none of these.
+    expect(
+      locations.filter((l) => named(l.children, 'proxy_set_header').length),
+    ).toEqual([])
+    const toTheApp = all(top).filter((d) =>
+      named(d.children, 'include').some(
+        ({ args }) => args[0] === '/etc/nginx/filmes/filmes-app.conf',
+      ),
+    )
+    expect(toTheApp.length).toBeGreaterThan(0)
+    expect(toTheApp.filter((d) => !locations.includes(d))).toEqual([])
+  })
+
   test('answers HTTP/3 on 443 and says so in Alt-Svc, also where a location adds its own headers', () => {
     const quic = named(https?.children, 'listen').filter((l) =>
       l.args.includes('quic'),
@@ -537,8 +557,49 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
         (d) => d.args[0] === 'Cache-Control',
       )?.args[1],
     ).toContain('immutable')
-    // The stylesheet changes when a face does: the app's month stays.
-    expect(named(at('/fonts/fonts.css')?.children, 'proxy_cache')).toEqual([])
+  })
+
+  test('the font style sheet and the avatars come from the cache, a new set of them per version (#5289)', () => {
+    const zone = named(at('/fonts/a.woff2')?.children, 'proxy_cache')[0]?.args
+    for (const path of [
+      '/fonts/fonts.css',
+      ...AVATARS.flatMap(({ id }) => [
+        `/avatares/${id}.svg`,
+        `/avatares/${id}.png`,
+      ]),
+    ]) {
+      const kept = at(path)?.children
+      const said = (name: string) => named(kept, name).map((d) => d.args)
+      expect(said('include')).toEqual([['/etc/nginx/filmes/filmes-app.conf']])
+      expect(said('proxy_cache')).toEqual([zone])
+      // The include sets the version, so a deploy is seen at once.
+      expect(said('proxy_cache_key')).toEqual([['$filmes_version$uri']])
+      // Only an answer with a file, for longer than the app's own day.
+      expect(said('proxy_cache_valid')).toEqual([['200', '30d']])
+      expect(said('proxy_ignore_headers')).toEqual([['Cache-Control']])
+      expect(said('proxy_no_cache')).toEqual([['$filmes_odd_file']])
+      // How long a browser keeps it stays the app's to say.
+      expect(said('proxy_hide_header')).toEqual([])
+      expect(said('add_header')).toEqual([])
+      expect(mapped('$filmes_odd_file', '$request_uri', path)).toBe('')
+      expect(mapped('$filmes_odd_file', '$request_uri', `${path}?v=2`)).toBe('')
+    }
+  })
+
+  test('no page is kept as an avatar, however its address is written (#5289)', () => {
+    // Nginx reads these as /avatares/fox.svg, and the app as another path.
+    for (const uri of [
+      '/conta/..%2favatares/fox.svg',
+      '/conta/..%2Favatares/fox.svg?a=/avatares/fox.svg',
+      '/conta/../avatares/fox.svg',
+      '//avatares/fox.svg',
+      '/avatares/..%2favatares/fox.svg',
+      '/avatares/../avatares/fox.svg',
+      '/%61vatares/fox.svg',
+    ])
+      expect(mapped('$filmes_odd_file', '$request_uri', uri)).toBe('1')
+    for (const path of ['/avatares/fox', '/avatares/', '/fonts/fonts.css.map'])
+      expect(named(at(path)?.children, 'proxy_cache')).toEqual([])
   })
 
   test('compresses JSON, SVG and the manifest', () => {

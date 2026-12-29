@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import { Effect } from 'effect'
 import {
   browseCatalog,
@@ -17,6 +17,9 @@ import {
   history,
   rebuild,
   recommend,
+  filmsTitled,
+  makeEngine,
+  refreshReleases,
   searchCatalog,
   personRate,
   personSeen,
@@ -184,6 +187,18 @@ describe('a Lançamento joins the Catálogo', () => {
       browseCatalog({ person: 'bruno', onWatchlist: true }),
     )
     expect(listed.films.map((film) => film.id)).toContain(LONGE_DEMAIS)
+  })
+
+  test('a title of the cinemas names it as soon as it joins (#5154)', async () => {
+    const { vars } = useFixture()
+    const engine = makeEngine({ ...vars, ...RECORDED })
+    onTestFinished(engine.dispose)
+    const named = () => engine.run(filmsTitled(['Guardiões: Hora Final']))
+    expect((await named()).output).toEqual([null])
+
+    await engine.run(refreshReleases)
+
+    expect((await named()).output).toMatchObject([{ id: GUARDIOES }])
   })
 
   test('the Galeria and the search find it; the Recomendação does not take it as a Candidato', async () => {

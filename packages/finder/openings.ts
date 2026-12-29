@@ -14,15 +14,20 @@ const SAME_MS = 100
  * came. */
 export type OpeningPlace = () => Pick<PageFailure, 'route' | 'film'>
 
-/** The slowest read of an opening: what the server's answer to it took, and
- * how much of that was the server's own work, when the answer says it. */
-export type OpeningRead = { answer: number; server?: number | undefined }
+/** The slowest read of an opening: what the server's answer to it took, and,
+ * when the answer says it, how much of that was the server's own work and how
+ * much its wait before that work began (#5288). */
+export type OpeningRead = {
+  answer: number
+  server?: number | undefined
+  serverWait?: number | undefined
+}
 
 /** A read on its way to the server. */
 export type ReadOnItsWay = {
-  /** The answer came; what it gives takes the server's own time, which may be
-   * inside the answer. */
-  came: () => (server?: number) => void
+  /** The answer came; what it gives takes the server's own time and the wait
+   * before it, which may be inside the answer. */
+  came: () => (server?: number, serverWait?: number) => void
   /** No answer came. */
   gone: () => void
 }
@@ -58,6 +63,8 @@ export function watchOpenings({
   /** The opening's slowest read so far. `at`: what the opening had taken as
    * the answer came; none for a read without one. */
   let slowest: (OpeningRead & { at?: number }) | undefined
+  /** What the opening had taken before its page was asked for. */
+  let redirect = 0
 
   function moved() {
     const time = now()
@@ -75,12 +82,19 @@ export function watchOpenings({
    * no read, one with no answer, or a server's time that is of another answer
    * (a copy the browser kept) or passed with the page hidden. */
   function split() {
-    if (slowest?.at === undefined) return {}
-    const { answer, server, at } = slowest
+    const before = redirect >= 0.5 && { redirect: Math.round(redirect) }
+    if (slowest?.at === undefined) return { ...before }
+    const { answer, server, serverWait, at } = slowest
+    const worked = server !== undefined && server <= answer
     return {
+      ...before,
       answer: Math.round(answer),
-      ...(server !== undefined &&
-        server <= answer && { server: Math.round(server) }),
+      ...(worked &&
+        serverWait !== undefined &&
+        serverWait + server <= answer && {
+          serverWait: Math.round(serverWait),
+        }),
+      ...(worked && { server: Math.round(server) }),
       after: Math.round(spent - at),
     }
   }
@@ -109,10 +123,11 @@ export function watchOpenings({
     key: unknown,
     at: OpeningPlace,
     already = 0,
-    read?: OpeningRead,
+    read?: OpeningRead & { redirect?: number },
   ) {
     waiting.add(key)
-    slowest = read && { ...read, at: read.answer }
+    redirect = read?.redirect ?? 0
+    slowest = read && { ...read, at: redirect + read.answer }
     place = at
     spent = already
     told = false
@@ -120,13 +135,14 @@ export function watchOpenings({
   }
   return {
     /** She asked for a page, `already` so many ms ago, and `read` is what the
-     * server's answer took of them: the one still on its way was given up. */
+     * server's answer took of them, after the `redirect` ms of whatever came
+     * before the page itself: the one still on its way was given up. */
     page(
       this: void,
       key: unknown,
       at: OpeningPlace,
       already?: number,
-      read?: OpeningRead,
+      read?: OpeningRead & { redirect?: number },
     ) {
       leave()
       begin(key, at, already, read)
@@ -159,7 +175,8 @@ export function watchOpenings({
             at: spent,
           }
           slower(known)
-          return (server) => void (known.server = server)
+          return (server, serverWait) =>
+            void Object.assign(known, { server, serverWait })
         },
         gone: () => slower({ answer: over() }),
       }
@@ -177,6 +194,7 @@ export function watchOpenings({
     lost(this: void) {
       moved()
       spent = 0
+      redirect = 0
       slowest = undefined
     },
   }

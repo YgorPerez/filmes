@@ -177,7 +177,8 @@ internal class FileBeside(
     private var pictured = false
     private var waiting = false
     /** It got ready at least once: the file opens, wherever the film is. */
-    private var opened = false
+    var opened = false
+        private set
     private val follow = Runnable { join() }
     private val silent = Runnable { if (!opened && !pictured) end(Result.failure(Silent())) }
     /** What the decoder had taken when it was last found with no room to read on, or -1. */

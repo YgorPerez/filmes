@@ -56,17 +56,34 @@ test('a slow screen says where its time went, and only what the client knows', a
   const report = async (change: object) =>
     (await f.ok(failureReport((await keep(f, change)).id), {}, admin))!.report
   expect(
-    await report({ answer: 3900.4, server: 3100, after: 310 }),
-  ).toMatchObject({ took: 4210, answer: 3900, server: 3100, after: 310 })
+    await report({
+      redirect: 2604.2,
+      answer: 3900.4,
+      serverWait: 2700,
+      server: 3100,
+      after: 310,
+    }),
+  ).toMatchObject({
+    took: 4210,
+    redirect: 2604,
+    answer: 3900,
+    serverWait: 2700,
+    server: 3100,
+    after: 310,
+  })
   const unknown = await report({
     client: 'tv',
     answer: 3900,
     server: '3100',
     after: -1,
+    serverWait: 'casas',
+    redirect: 'https://example.org/',
   })
   expect(unknown.answer).toBe(3900)
   expect(unknown).not.toHaveProperty('server')
   expect(unknown).not.toHaveProperty('after')
+  expect(unknown).not.toHaveProperty('serverWait')
+  expect(unknown).not.toHaveProperty('redirect')
 })
 
 test('a report of slowness says no address, and only a page is slow', async () => {
@@ -134,7 +151,17 @@ test('a screen with low FPS adds up by route and keeps bounded fps metrics', asy
     operation: 'page',
     code: 'low_fps',
     route: '/explorar',
-    fps: { low: 18.4, mean: 42.6, worst: 95.2, ms: 2400 },
+    fps: {
+      low: 18.4,
+      mean: 42.6,
+      worst: 95.2,
+      ms: 2400,
+      frames: 90,
+      late: 2,
+      launch: 9_000_000_000,
+      open: 3100,
+      refresh: 59.94,
+    },
   }
   const first = await f.ok(keepFailureReport({ watchers: [], report: base }))
   const other = await f.ok(
@@ -150,7 +177,17 @@ test('a screen with low FPS adds up by route and keeps bounded fps metrics', asy
     operation: 'page',
     code: 'low_fps',
     route: '/explorar',
-    fps: { low: 18, mean: 43, worst: 95, ms: 2400 },
+    fps: {
+      low: 18,
+      mean: 43,
+      worst: 95,
+      ms: 2400,
+      frames: 90,
+      late: 2,
+      launch: 86_400_000,
+      open: 3100,
+      refresh: 60,
+    },
   })
 
   const list = await f.ok(failures, {}, admin)
