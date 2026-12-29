@@ -180,6 +180,20 @@ export const TimeUnreadable: Story = {
   },
 }
 
+/** On mobile data nothing is read until she asks (#5464). */
+export const TimeMetered: Story = {
+  args: { sync: 'metered' },
+  play: async () => {
+    const page = await openPage(/^Legenda fora/, 'Legenda fora de tempo?')
+    await expect(
+      within(page).getByText(/^Para poupar seus dados móveis/),
+    ).toBeVisible()
+    await expect(
+      within(page).getByRole('button', { name: 'Sincronizar automaticamente' }),
+    ).toBeVisible()
+  },
+}
+
 export const Look: Story = {
   play: async () => {
     const page = await openPage(/^Aparência/, 'Aparência')

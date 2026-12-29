@@ -9,26 +9,12 @@
 // how often lines start around there. The fit is the rate and the offsets that
 // add up to the most; each change of offset has to pay for itself, as in any
 // segmentation with a split penalty.
+import type { Piece, Placement } from '@filmes/finder/subtitle-fit'
 import { FILM } from './frame-rate'
 
+export { placed, type Piece, type Placement } from '@filmes/finder/subtitle-fit'
+
 type Start = { start: number }
-
-/** Lines of the subtitle from `from` on (its own time, ms) move by `offset`. */
-export type Piece = { from: number; offset: number }
-
-/** Where the lines go: see `placed`. */
-export type Placement = { ratio: number; pieces: Piece[] }
-
-/** When a line at `at` shows: `at × ratio + offset`, by the last piece that
- * begins at or before it, or by the first one. Null when it would come after
- * the next piece has begun: it is of a scene the film does not have. */
-export function placed({ ratio, pieces }: Placement, at: number) {
-  const next = pieces.findIndex((piece, i) => i > 0 && piece.from > at)
-  const own = pieces.at(next < 0 ? -1 : next - 1)!
-  const to = at * ratio + own.offset
-  const until = pieces[next]
-  return until && to >= until.from * ratio + until.offset ? null : to
-}
 
 /** How sure an answer is, to log it and to compare two of them. */
 type Sureness = {

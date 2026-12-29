@@ -1,0 +1,76 @@
+import type { ExternalSubtitle } from '@filmes/finder/subtitles'
+import { type Answer, isRead } from './site'
+import { wait } from './wait'
+
+// A subtitle found by the title, put in the time of the file that plays
+// (#5449). The TV's browser and the Chromecast cannot read a file of another
+// site, and the Chromecast is weak: the server reads the file's index, makes
+// the fit and serves the lines already moved. All that is done here is ask,
+// and load one more track.
+
+/** The server could not read the file now: it may in a while. */
+const AGAIN_MS = [15_000, 45_000]
+
+type Said = {
+  answer?: 'fitted' | 'right' | 'unsure'
+  /** The same subtitle in the time of the file. */
+  url?: string
+  why?: string
+}
+
+const ownTime = ({ raw, url }: ExternalSubtitle) => raw ?? url
+
+const inOwnTime = (track: ExternalSubtitle): ExternalSubtitle => ({
+  ...track,
+  url: ownTime(track),
+  raw: undefined,
+  synced: undefined,
+})
+
+/** One of the file, or made for it, needs none. */
+const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
+  match !== 'hash' && provider !== 'embedded' && !synced
+
+export class SubtitleFits {
+  /** The ones she put back in their own time, by its address. */
+  private readonly _undone = new Set<string>()
+
+  /** The subtitle in the time of the file; none when it stays as it is. */
+  async of(
+    track: ExternalSubtitle,
+    fileLines: string | undefined,
+    ask: (alignment: object) => Promise<Answer>,
+    /** Whether it is still the one on. */
+    on: () => boolean,
+  ): Promise<ExternalSubtitle | undefined> {
+    const subtitle = /\/([a-f0-9]{32})\.vtt$/.exec(track.url)?.[1]
+    if (!subtitle || !fileLines || !needsFit(track)) return
+    if (this._undone.has(ownTime(track))) return
+    for (const pause of [...AGAIN_MS, undefined]) {
+      const answer = await ask({ subtitle, fileLines })
+      if (!on()) return
+      const said: Said = isRead(answer) ? answer.body : {}
+      if (said.url)
+        return { ...track, url: said.url, raw: ownTime(track), synced: true }
+      // The server has the reason in its log, and no other answer changes.
+      if (isRead(answer) && said.why !== 'unread') return
+      if (pause === undefined) return
+      await wait(pause)
+      if (!on()) return
+    }
+  }
+  /** Whether its lines were moved, also by a guess nobody checked yet. */
+  undoes = (track?: ExternalSubtitle) =>
+    Boolean(track?.raw && track.raw !== track.url)
+  /** It in the time it came with, from here on; none when it is in it. */
+  undo(track?: ExternalSubtitle) {
+    if (!track || !this.undoes(track)) return
+    this._undone.add(ownTime(track))
+    return inOwnTime(track)
+  }
+  /** The list of another file, with what she undid. */
+  list = (subtitles: ExternalSubtitle[]) =>
+    subtitles.map((track) =>
+      this._undone.has(ownTime(track)) ? inOwnTime(track) : track,
+    )
+}

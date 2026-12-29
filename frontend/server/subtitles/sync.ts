@@ -146,12 +146,21 @@ function alignedTo<T extends Listed>(
   reference: string,
   file: string | null = null,
 ) {
+  const address = offered(subtitle.id, reference, file)
+  return { ...subtitle, ...address, raw: subtitle.url }
+}
+
+function offered(
+  subtitle: string,
+  reference: string,
+  file: string | null = null,
+) {
   const id = createHash('sha256')
-    .update(`sync 2 ${subtitle.id} ${reference}`)
+    .update(`sync 2 ${subtitle} ${reference}`)
     .digest('hex')
     .slice(0, 32)
-  store().offer(id, subtitle.id, reference, file)
-  return { ...subtitle, id, url: `/api/legendas/${id}.vtt`, raw: subtitle.url }
+  store().offer(id, subtitle, reference, file)
+  return { id, url: `/api/legendas/${id}.vtt` }
 }
 
 /** What a kept time is served by (#5463): where the lines go, or the times of
@@ -246,6 +255,10 @@ export async function syncedSubtitles<T extends Listed>(
 
 /** The id of the lines as they were found, of what is served under `id`. */
 export const foundUnder = (id: string) => store().sync(id)?.subtitle ?? id
+
+/** The address of the subtitle found as `id` with its lines at `time`. */
+export const addressInTime = (id: string, time: Placement) =>
+  offered(id, JSON.stringify({ time } satisfies Kept)).url
 
 /** The WebVTT served under `id`, aligned or as found, without a download: the
  * lines a player shows, which the sync by the audio fits. */

@@ -12,6 +12,12 @@ import {
   snap,
   test,
 } from './support'
+import { readFileSync } from 'node:fs'
+import {
+  indexedFile,
+  subtitleTrack,
+  VIDEO_TRACK,
+} from '../../packages/finder/file-lines.fixture.ts'
 import { openPlayerPanel } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import { pickVersion, subtitleTime } from './playback-steps'
@@ -112,6 +118,48 @@ test('later playback replaces the first correction without a seek', async ({
     v.dispatchEvent(new Event('timeupdate'))
   })
   await expect.poll(async () => (await showing(video)).start).toBeCloseTo(2, 3)
+})
+
+test('the listening ends once far parts of the film agree (#5438)', async ({
+  page,
+}) => {
+  const later = speech.map((pair) => pair.map((t) => t + 600_000))
+  const video = await motorDialogue(page, 1)
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  await page.route(/filmes\/listen\?.*scene=6/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { audio: 'en', streams: 1, speech: later },
+    }),
+  )
+  await page.route('**/api/tv/legendas', (route) =>
+    route.fulfill({ json: { alignment: null, confirmed: true } }),
+  )
+  const at = (value: number) =>
+    video.evaluate(async (v: HTMLVideoElement, value) => {
+      Object.defineProperty(v, 'currentTime', { configurable: true, value })
+      v.dispatchEvent(new Event('timeupdate'))
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise((drawn) => requestAnimationFrame(drawn))
+    }, value)
+  const asked = aligning(page)
+  await at(600)
+  const answer = await asked
+  await answer.finished()
+  const part = (spans: number[][]) => [spans[0]![0], spans.at(-1)![1]]
+  // What was heard before goes with it, each part by itself.
+  expect(answer.request().postDataJSON().alignment).toMatchObject({
+    speech: [...speech, ...later],
+    heard: [part(speech), part(later)],
+    previous: { ratio: 1.04, offset: -3160 },
+  })
+  let listened = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/filmes/listen')) listened++
+  })
+  for (const seconds of [900, 1300, 2600]) await at(seconds)
+  expect(listened).toBe(0)
+  expect((await showing(video)).start).toBeCloseTo(1, 3)
 })
 
 test('seeking into silence keeps the confirmed dialogue correction', async ({
@@ -511,6 +559,184 @@ test('with no Motor, the browser syncs a subtitle found by the title to the audi
     .poll(async () => (await lineStart(video, FIRST_LINE))! - synced)
     .toBeCloseTo(0.1, 1)
 })
+
+/** When each line of dialogue.srt is spoken, in ms: 3 s before it shows. */
+const spokenAt = () =>
+  [
+    ...readFileSync(
+      new URL('./dialogue.srt', import.meta.url),
+      'utf8',
+    ).matchAll(/(\d+):(\d+):(\d+),(\d+) -->/g),
+  ].map(
+    ([, h, m, s, ms]) =>
+      ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 +
+      Number(ms) -
+      3000,
+  )
+
+/** The page's own reads of the clip find, after the ones of its hash, a file
+ * with a subtitle track that starts with the speech. Tells the ranges read. */
+async function withOwnLines(page: Page) {
+  const file = Buffer.from(
+    indexedFile({
+      tracks: [VIDEO_TRACK, subtitleTrack(2)],
+      entries: { 2: spokenAt() },
+      minutes: 2,
+      film: 400_000,
+    }),
+  )
+  // The server keeps a confirmed time for a file it can name (#5463), and the
+  // other tests play this clip too.
+  await page.route('**/api/tv/legendas', (route) => {
+    const { hash, size, ...body } = route.request().postDataJSON() as {
+      hash?: string
+      size?: number
+      alignment?: object
+    }
+    return body.alignment && hash && size
+      ? route.fallback({ postData: body })
+      : route.fallback()
+  })
+  const read: string[] = []
+  let heads = 0
+  await page.route('**/dialogue.webm', (route) => {
+    const request = route.request()
+    const range = request.headers().range ?? ''
+    if (range === 'bytes=0-65535') heads++
+    // The player's own readers ask to the end of the file.
+    const [, from, to] = /(\d+)-(\d+)/.exec(range) ?? []
+    if (!to || request.resourceType() !== 'fetch' || heads < 2)
+      return route.fallback()
+    read.push(range)
+    const body = file.subarray(Number(from), Number(to) + 1)
+    return route.fulfill({
+      status: 206,
+      headers: {
+        'access-control-allow-origin': '*',
+        'content-range': `bytes ${from}-${Number(from) + body.length - 1}/${file.length}`,
+      },
+      body,
+    })
+  })
+  return read
+}
+
+test("the file's own lines time a subtitle found by the title, with no audio read (#5464)", async ({
+  page,
+}) => {
+  const read = await withOwnLines(page)
+  const aligned = aligning(page)
+  const video = await playDialogue(page, 'dialogue.webm')
+  await choosePortuguese(page, video)
+  const response = await aligned
+  const sent = response.request().postDataJSON().alignment as object
+  expect(Object.keys(sent).toSorted()).toEqual(['reference', 'subtitle'])
+  const { answer } = (await response.json()) as { answer: string }
+  expect(answer).toBe('fitted')
+  const off = async () =>
+    Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2)
+  await expect.poll(off).toBeLessThan(0.2)
+  const time = await subtitleTime(page)
+  const sync = time.getByRole('button', { name: SYNC })
+  await expect(sync).toHaveAccessibleName(/sincronizada$/)
+  await time.getByRole('button', { name: LATER }).click()
+  await expect.poll(off).toBeCloseTo(0.1, 1)
+  // Its own time back, and by the file's lines again when she asks.
+  await time.getByRole('button', { name: ORIGINAL }).click()
+  await expect.poll(off).toBeCloseTo(3, 1)
+  const reads = read.length
+  const again = aligning(page)
+  await sync.click()
+  expect((await again).request().postDataJSON().alignment).toHaveProperty(
+    'reference',
+  )
+  await expect.poll(off).toBeLessThan(0.2)
+  // The index is read once, and nothing listens after it answered.
+  expect(read.length).toBe(reads)
+  expect(reads).toBeLessThanOrEqual(3)
+})
+
+test('a server that does not know the question leaves the subtitle to the audio', async ({
+  page,
+}) => {
+  await withOwnLines(page)
+  const asked: string[] = []
+  await page.route('**/api/tv/legendas', (route) => {
+    const { alignment } = route.request().postDataJSON() as {
+      alignment?: object
+    }
+    if (!alignment) return route.fallback()
+    asked.push('reference' in alignment ? 'reference' : 'speech')
+    return 'reference' in alignment
+      ? route.fulfill({ status: 400, json: {} })
+      : route.fulfill({ json: { alignment: { ratio: 1, offset: -3000 } } })
+  })
+  // The audio is the clip's own.
+  await page.route('**/dialogue.webm', (route) =>
+    asked.length ? route.continue() : route.fallback(),
+  )
+  const heard = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/legendas') &&
+      Boolean(request.postDataJSON()?.alignment?.speech),
+  )
+  const video = await playDialogue(page, 'dialogue.webm')
+  const panel = await choosePortuguese(page, video)
+  await heard
+  await expect(
+    panel.getByRole('radio', { name: /sincronizada$/ }),
+  ).toBeVisible()
+  expect(asked).toEqual(['reference', 'speech'])
+})
+
+test('on mobile data nothing is read for the subtitle until she asks', async ({
+  page,
+}, info) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', {
+      value: Object.assign(new EventTarget(), { type: 'cellular' }),
+    }),
+  )
+  const read = await withOwnLines(page)
+  const video = await playDialogue(page, 'dialogue.webm')
+  await choosePortuguese(page, video)
+  const time = await subtitleTime(page)
+  await expect(time.getByText(/^Para poupar seus dados móveis/)).toBeVisible()
+  expect(read).toEqual([])
+  await snap(page, info, 'subtitle-metered', time)
+  const aligned = aligning(page)
+  await time.getByRole('button', { name: SYNC }).click()
+  await aligned
+  await expect
+    .poll(async () => Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2))
+    .toBeLessThan(0.2)
+})
+
+for (const [name, connection] of [
+  ['on Wi-Fi', { type: 'wifi' }],
+  ['on a phone that does not say its network', undefined],
+] as const)
+  test(`${name} the subtitle is timed by itself`, async ({ page }) => {
+    await page.addInitScript((connection) => {
+      Object.defineProperty(navigator, 'connection', {
+        value: connection && Object.assign(new EventTarget(), connection),
+      })
+      Object.defineProperty(screen, 'width', { value: 390 })
+      Object.defineProperty(screen, 'height', { value: 844 })
+      const match = window.matchMedia.bind(window)
+      window.matchMedia = (query) =>
+        match(query === '(pointer: coarse)' ? 'all' : query)
+    }, connection)
+    const read = await withOwnLines(page)
+    const video = await playDialogue(page, 'dialogue.webm')
+    await choosePortuguese(page, video)
+    await expect
+      .poll(async () =>
+        Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2),
+      )
+      .toBeLessThan(0.2)
+    expect(read.length).toBeGreaterThan(0)
+  })
 
 test('a Real-Debrid link, which no page may read, is synced by the sound of its converted version (#2936)', async ({
   page,
