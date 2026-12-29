@@ -1,4 +1,4 @@
-import type { AppPlace } from './app-errors.ts'
+import { bundleStack, type AppPlace } from './app-errors.ts'
 import { isOnline } from './connection.ts'
 import { errorFacts } from './error-facts.ts'
 import {
@@ -19,12 +19,13 @@ type Request = (
   body: Record<string, unknown>,
 ) => Promise<unknown>
 
-/** What leaves of `failure`: an error says its kind and place, never its
- * message (#2929). The name it was given goes over that kind (#5282). */
-function told(failure: Failure | PageFailure) {
+/** What leaves of `failure`: an error says its kind and its lines in
+ * `bundle`, never its message (#2929). The name it was given goes over that
+ * kind (#5282). */
+function told(failure: Failure | PageFailure, bundle: string) {
   if (!('error' in failure)) return failure
   const { error, ...said } = failure
-  const facts = errorFacts(error)
+  const facts = errorFacts(error, (from) => bundleStack(from, bundle))
   return { ...said, ...facts, code: said.code ?? facts.code }
 }
 
@@ -46,11 +47,12 @@ export function reportImportFailure(error: unknown) {
 }
 
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
- * who opened it has no name. `hidden`, whether the app is behind another or
- * behind its player. */
+ * who opened it has no name. `bundle` names the JavaScript running, and
+ * `hidden` says whether the app is behind another or behind its player. */
 export function appFailures(
   call: Call,
   guest: () => boolean,
+  bundle: string,
   hidden: () => boolean = () => false,
 ) {
   const ask = async (watchers: Watchers, report?: Failure | PageFailure) =>
@@ -60,7 +62,7 @@ export function appFailures(
         JSON.stringify({
           guest: guest(),
           watchers,
-          report: report && told(report),
+          report: report && told(report, bundle),
         }),
       ),
     ) as { automatic?: unknown }
