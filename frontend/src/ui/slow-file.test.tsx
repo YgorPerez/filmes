@@ -926,6 +926,49 @@ it('no more than five of the quality below are asked for before its turn', async
   expect(names()).toEqual(['b', 'f', '9', '8', '7', '6'])
 })
 
+it('the quality below is the nearest one, though its only link is still on its way', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 1080),
+    file(3, 'c', 720),
+    file(4, 'd', 480),
+  ]
+  const film = await playing(0.5, 15)
+  linksTake({ b: NEVER, c: 14 })
+  await standsFor(film)
+  expect(film.file()).toBe('c')
+  expect(names()).toEqual(['b', 'c'])
+})
+
+it('the quality below has three tries too, however many links it has', async () => {
+  const below = ['f', '9', '8', '7']
+  const film = await noneOfItsOwn(...below)
+  for (const letter of below) film.rates[letter] = 0.2
+  linksTake({ b: NEVER, f: 12, 9: 12, 8: 4, 7: 4 })
+  const tried = new Set<string | undefined>()
+  for (let look = 0; look < 200; look++) {
+    await film.runs(0.5)
+    if (film.beside()) tried.add(film.beside())
+  }
+  expect(names()).toEqual(['b', ...below])
+  expect(tried.size).toBe(3)
+  expect(film.file()).toBe('a')
+})
+
+it('once the account is refused no other link is asked for, and what is on its way may still win', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 1080),
+    ...['f', 'c', '9'].map((letter, n) => file(n + 3, letter, 720)),
+  ]
+  refused.f = refused.c = { error: 'invalid_key' }
+  const film = await playing(0.5, 15)
+  linksTake({ b: 10, f: 1, c: 1 })
+  await standsFor(film)
+  expect(names()).toEqual(['b', 'f', 'c'])
+  expect(film.file()).toBe('b')
+})
+
 it('a link from below that fails leaves the file on trial as it was', async () => {
   refused.c = { error: 'no_source' }
   const film = await playing(0.5, 15)

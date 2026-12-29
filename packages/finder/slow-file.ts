@@ -54,8 +54,8 @@ export function lastsOther(
 
 /** Those of `files` with the `height` of the slow one, in the language she
  * hears: none when nobody knows one of the two. */
-export const ofQuality = (
-  files: readonly SourceDetail[],
+export const ofQuality = <F extends SourceDetail>(
+  files: readonly F[],
   height: number | undefined,
   voice: string | undefined,
 ) =>
@@ -83,15 +83,6 @@ export function nextDown(
     )
   return below.length ? Math.max(...below) : undefined
 }
-
-/** The first of `files` to try in the place of one of `height`: another of
- * that quality, or of the next one down when it is to be `below`. */
-export const fileToTry = (
-  files: readonly SourceDetail[],
-  height: number | undefined,
-  voice: string | undefined,
-  below: boolean,
-) => ofQuality(files, below ? nextDown(files, height, voice) : height, voice)[0]
 
 type Listed = readonly Pick<SourceDetail, 'fileId'>[]
 

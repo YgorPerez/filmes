@@ -29,7 +29,7 @@ import {
   TooSlow,
   WrongLength,
 } from './slow-change'
-import { type FilmLook, fileToTry, lastsOther } from './slow-file'
+import { type FilmLook, lastsOther } from './slow-file'
 import { switchNotice } from './play-labels'
 import { siteFetch } from './web-profile'
 import {
@@ -3934,22 +3934,15 @@ function useSource(
     const voice = spokenNow()
     // With nobody knowing what she hears, it is what she asked for.
     const wanted = voice && namesLanguage(voice) ? voice : wantedAudio()
-    const height = heightOf(from)
     const route = outcomeAttempt(from)?.route
     const tells = (reason: string) =>
       trace.note({ step: 'slow', reason, route: route ?? 'link' })
     const change = new SlowChange<SourceDetail, Source>(
       {
         length: props.episode ? undefined : props.details?.duration,
-        next: (below, others) =>
-          fileToTry(
-            besidesSlow(from, wanted).filter(
-              ({ fileId }) => !others.some((each) => each.fileId === fileId),
-            ),
-            height,
-            wanted,
-            below,
-          ),
+        height: heightOf(from),
+        voice: wanted,
+        files: () => besidesSlow(from, wanted),
         ask(file, signal, early) {
           const link = linkBeside(file, signal)
           mine.links.set(file.fileId!, link)

@@ -10,7 +10,6 @@ import {
   WrongLength,
 } from '@filmes/finder/slow-change'
 import { lostMedia } from '@filmes/finder/quality-proof'
-import { fileToTry } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
 import { errorCode } from '@filmes/finder/failure-report'
 import { sameFile } from './cast-files'
@@ -157,18 +156,11 @@ export class SlowSource {
   }
 
   private _leave(film: Found, voice: string, now: number) {
-    const height = film.detail.resolution
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
-        next: (below, others) =>
-          fileToTry(
-            this._besides(film, voice).filter(
-              ({ fileId }) => !others.some((each) => each.fileId === fileId),
-            ),
-            height,
-            voice,
-            below,
-          ),
+        height: film.detail.resolution,
+        voice,
+        files: () => this._besides(film, voice),
         ask: (file, signal) => this._ask(file, voice, signal),
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
