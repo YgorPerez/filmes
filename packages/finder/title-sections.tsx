@@ -582,6 +582,10 @@ export function TitleSections({
   )
 }
 
+// Move the TV ring out without moving the text (#3968).
+const readingInset = (television: boolean) =>
+  television ? 'mx-[-8px] px-[5px]' : 'mx-[-3px]'
+
 /** What she says of the title: her Nota, or a Já visto without one. */
 const seenOf = ({ rating, watched }: TitleYou) =>
   rating ?? (watched ? 'seen' : null)
@@ -635,7 +639,7 @@ function AboutPart({
       {synopsis && (
         <ReadingRow
           television={television}
-          className={cn('mx-[-3px]', READING)}
+          className={cn(readingInset(television), READING)}
         >
           <Text
             // The remote has no tap for the rest.
@@ -1028,7 +1032,7 @@ function Friends({
         <ReadingRow
           key={entry.id}
           television={television}
-          className={cn('mx-[-3px] gap-0.5', READING)}
+          className={cn(readingInset(television), 'gap-0.5', READING)}
         >
           <Text className={text}>
             {FEED_ITEM.watched(person.name, entry.rewatched)}
@@ -1329,7 +1333,7 @@ function FichaLine({
       ) : (
         <ReadingRow
           television={television}
-          className="mx-[-3px] flex-row gap-4"
+          className={cn(readingInset(television), 'flex-row gap-4')}
         >
           <Text className={small + ' w-28 pt-2'}>{role}</Text>
           <Text className={cn(text, 'flex-1 py-1.5', READING)}>
