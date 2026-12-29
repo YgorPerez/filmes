@@ -5,6 +5,7 @@ import {
   DebridFields,
   HOUSEHOLDS,
   OPEN_SUBTITLES,
+  providerLines,
   SERVICE_SITES,
   type DebridKey,
   type DebridService,
@@ -541,9 +542,15 @@ function LoginFields({ busy }: { busy: boolean }) {
 
 function OpenSubtitlesService({ household, refusal }: ServiceProps) {
   const { household: slug, openSubtitles } = household
+  const { data } = useServiceStatus(slug)
   const copy = OPEN_SUBTITLES
   return (
     <>
+      <div className="flex flex-col gap-1">
+        {providerLines(data?.subtitleProviders).map((line) => (
+          <Saved key={line}>{line}</Saved>
+        ))}
+      </div>
       {openSubtitles !== null && (
         <div className="flex flex-col gap-1">
           <ServiceStatusBadge

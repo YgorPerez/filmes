@@ -535,10 +535,22 @@ export const RefusedServices: Story = {
 /** The page of a refused account asks to connect it again, its form open. */
 export const RefusedAccount: Story = {
   args: { technical: 'opensubtitles' },
-  decorators: [answering({ opensubtitles: { state: 'refused' } })],
+  decorators: [
+    answering({
+      subtitleProviders: {
+        v3: 'answered',
+        openSubtitles: 'unknown',
+        anonymousSpent: true,
+        subdl: 'missing',
+        subsource: 'failed',
+      },
+      opensubtitles: { state: 'refused' },
+    }),
+  ],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(await canvas.findByText(OPEN_SUBTITLES.refused)).toBeVisible()
+    await expect(canvas.getByText('SubDL sem chave do app')).toBeVisible()
     await waitFor(() =>
       expect(canvas.getByLabelText('Usuário do OpenSubtitles')).toBeVisible(),
     )
