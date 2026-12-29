@@ -307,6 +307,29 @@ As duas metas cumpridas têm só 6 e 4 amostras.
 
 Depois da medida, o filme saiu de Continuar assistindo, os outros cartões ficaram como estavam, o cache do app de teste foi apagado, e o APK sem motor voltou.
 
+### O custo de avisar o controle remoto (#4907)
+
+O teste de pausa já passava na base. O botão atualizava o ícone na hora, mas a TV montava dois relatórios para o controle no celular na mesma thread. O #4955 já tinha eliminado uma leitura da lista inteira por fonte. Agora o player guarda os nomes enquanto a lista e as escolhas forem as mesmas. Com 194 fontes, a mediana do tempo nos dois relatórios caiu de 61,6 para 6,6 ms ao pausar e de 66,4 para 7,5 ms ao continuar. A pausa melhorou nos dois pares (81 → 36 e 80 → 31 ms). Não dá para atribuir os 0,9 s da versão 1144 só a esse trabalho.
+
+O devq 65 alternou A/B/A/B no AFTSS sem espelhamento, cinco ciclos por rodada, sem timeout. A é a base f298bc5d9 e B inclui a correção do PR #5175. Cada pacote isolado tocou o mesmo clipe sintético local com um controle simulado. O relógio vai do envio da tecla dentro do app ao fim do quadro que desenhou a resposta (FrameMetrics). Só compare A com B. O teste não inclui o controle físico, o painel nem o motor de torrents.
+
+| Comando                                | Amostras por versão | A, mediana / pior (ms) | B, mediana / pior (ms) | Até 100 ms, A → B |
+| -------------------------------------- | ------------------: | ---------------------: | ---------------------: | ----------------: |
+| Mostrar                                |                  10 |                20 / 28 |                22 / 28 |           10 → 10 |
+| Pausar                                 |                  10 |               80 / 190 |                32 / 80 |            8 → 10 |
+| Continuar                              |                  10 |               83 / 120 |                33 / 39 |            9 → 10 |
+| Esconder                               |                  20 |                15 / 20 |                15 / 22 |           20 → 20 |
+| Primeira seta com controles escondidos |                  10 |               29 / 140 |               32 / 128 |             8 → 8 |
+| Passo de 10 s em reprodução            |                  10 |                19 / 31 |                22 / 29 |           10 → 10 |
+| Três setas a cada 150 ms, por tecla    |                  30 |                24 / 52 |                23 / 31 |           30 → 30 |
+| Mostrar enquanto carrega               |                  10 |                22 / 30 |                22 / 28 |           10 → 10 |
+| Pausar enquanto carrega                |                  10 |                56 / 63 |                32 / 43 |           10 → 10 |
+| Continuar enquanto carrega             |                  10 |                60 / 74 |                28 / 36 |           10 → 10 |
+| Esconder enquanto carrega              |                  10 |                14 / 21 |                16 / 22 |           10 → 10 |
+| Primeira seta enquanto carrega         |                  10 |                33 / 48 |                33 / 45 |           10 → 10 |
+
+Em cada rodada, só a primeira seta da reprodução passou de 100 ms entre as setas. Em B o desenho começou em 37 e 42 ms, mas os quadros terminaram em 120 e 128 ms. Nenhum relatório rodou nessas teclas. Desde o primeiro comando, o custo médio de quadro e a média do 1% mais lento ficaram em 13,8 e 124,4 ms em A e 11,3 e 89,3 ms em B. As duas metas de quadro continuam abertas. A seta segurada não foi repetida.
+
 ## O que os fluxos têm em comum
 
 - **Abrir e voltar.** Em quase todos, a tela nova leva de 2 a 3 s, com 0,8 a 1,5 s sem quadro. Sessões é a exceção, com 0,3 s. Uma causa só pode estar por trás de vários tickets, e vale investigá-la antes de tratar cada tela.

@@ -134,6 +134,28 @@ class ViewingArrowsTest {
         assertEquals(20_000L, viewing.media.currentPosition)
     }
 
+    /** The clock of the controls runs every 500 ms: what a press changes does not wait for it (#5053). */
+    @Test fun aSkipMovesTheBarInThePress() {
+        val viewing = screens.arrowsTv().get()
+        viewing.playFrom(20_000)
+        viewing.ok()
+        viewing.button("Avançar 10 segundos").performClick()
+        assertEquals(30_000, viewing.bar.progress)
+        assertTrue("0:30" in viewing.texts())
+        viewing.button("Voltar 10 segundos").performClick()
+        viewing.button("Voltar 10 segundos").performClick()
+        assertEquals(10_000, viewing.bar.progress)
+    }
+
+    @Test fun playAndPauseChangeTheirIconInThePress() {
+        val viewing = screens.arrowsTv().get()
+        viewing.playFrom(20_000)
+        viewing.ok()
+        viewing.button("Reproduzir").performClick()
+        viewing.button("Pausar").performClick()
+        assertTrue(viewing.button("Reproduzir").isShown)
+    }
+
     @Test fun onAButtonAndInAPanelTheArrowsOnlyMoveTheFocus() {
         val viewing = screens.arrowsTv().get()
         viewing.playFrom(20_000)

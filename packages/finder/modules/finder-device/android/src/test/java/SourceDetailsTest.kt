@@ -143,8 +143,12 @@ class SourceDetailsTest {
         val listed = object : JSONArray("""[{"next":1,"resolution":1080,"codec":"H.264"},{"next":2,"resolution":2160},{"next":3}]""") {
             override fun optJSONObject(index: Int): JSONObject? = super.optJSONObject(index).also { read++ }
         }
-        assertEquals(listOf("4K", "1080p · H.264", "", ""), sourceNames(listed, listOf(2, 1, 3, 9)))
+        val names = SourceNames()
+        repeat(3) { assertEquals("""["4K","1080p · H.264","",""]""", names.of(listed, listOf(2, 1, 3, 9)).toString()) }
         assertEquals(3, read)
+        // Other choices, or another list of the same film, are named again.
+        assertEquals("""["1080p · H.264"]""", names.of(listed, listOf(1)).toString())
+        assertEquals("""["720p"]""", names.of(JSONArray("""[{"next":1,"resolution":720}]"""), listOf(1)).toString())
     }
 
     @Test fun withoutDetailsTheSourcesAreTheirNumbers() {
