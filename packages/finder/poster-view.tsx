@@ -22,7 +22,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { IconButton } from './app-icon'
-import { large } from './home-hero'
+import { large } from './asset'
 import { Image } from './image'
 import {
   dragged,

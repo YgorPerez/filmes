@@ -122,8 +122,8 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   const lasts: Record<string, number> = {}
   let shown = player().source!.url
   let reel = new Reel(rate)
-  function fresh(fileId: string) {
-    const next = new Reel(2)
+  function reelOf(fileId: string, arrives = 2) {
+    const next = new Reel(arrives)
     next.lasts = lasts[fileId[0]!] ?? 5400
     return next
   }
@@ -145,32 +145,43 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   }
   asked = []
   let beside: { url: string; reel: Reel } | undefined
+  /** The page shows the file that plays now. */
+  async function shows({ source }: ReturnType<typeof player>) {
+    if (!source || source.url === shown) return
+    // The element that got ready is the one that plays.
+    shown = source.url
+    reel = beside?.url === shown ? beside.reel : reelOf(source.fileId!)
+    await opened()
+  }
+  /** The page mounts the file that gets ready, or lets go of it. */
+  async function mounts({ replacement }: ReturnType<typeof player>) {
+    if (!replacement) {
+      beside = undefined
+      return
+    }
+    const { url, fileId } = replacement.source
+    if (url === beside?.url) return
+    const next = reelOf(fileId!, rates[fileId![0]!])
+    beside = { url, reel: next }
+    await act(async () => player().placed(next.video))
+  }
+  /** Half a second of the file that gets ready. */
+  async function getsReady() {
+    if (!beside) return
+    beside.reel.goes(false)
+    const { video } = beside.reel
+    if (video.readyState > 2)
+      await act(async () => player().replacement?.check(video))
+  }
   /** `seconds` of the film, with what the page would do meanwhile. */
   async function runs(seconds: number) {
     for (let look = 0; look < seconds * 2; look++) {
-      const { source, replacement } = player()
-      if (source && source.url !== shown) {
-        // The element that got ready is the one that plays.
-        shown = source.url
-        reel = beside?.url === shown ? beside.reel : fresh(source.fileId!)
-        await opened()
-      }
-      if (!replacement) beside = undefined
-      else if (replacement.source.url !== beside?.url) {
-        const { url, fileId } = replacement.source
-        const next = new Reel(rates[fileId![0]!] ?? 2)
-        next.lasts = lasts[fileId![0]!] ?? 5400
-        beside = { url, reel: next }
-        await act(async () => player().placed(next.video))
-      }
+      const now = player()
+      await shows(now)
+      await mounts(now)
       reel.goes(true)
       await act(async () => player().track(reel.video))
-      if (beside) {
-        beside.reel.goes(false)
-        const { video } = beside.reel
-        if (video.readyState > 2)
-          await act(async () => player().replacement?.check(video))
-      }
+      await getsReady()
       await pass(500)
     }
   }
@@ -180,6 +191,8 @@ async function playing(rate = 0.5, held = 20, converts = false) {
     lasts,
     runs,
     reel: () => reel,
+    /** Nothing more of the film arrives. */
+    breaks: () => reel.breaks(),
     file: () => player().source?.fileId?.[0],
     beside: () => player().replacement?.source.fileId?.[0],
   }
@@ -389,11 +402,11 @@ const names = () => asked.map((body) => body.expectedFile?.[0])
 
 it('a film that breaks while a link is on its way asks for the others at once, and not for that one again', async () => {
   files = [...files, file(4, 'd', 1080), file(5, 'e', 720)]
-  const { player, runs, reel, file: current } = await playing()
+  const { player, runs, breaks, file: current } = await playing()
   const letGo = holds()
   while (!asked.length) await runs(0.5)
   expect(names()).toEqual(['b'])
-  reel().breaks()
+  breaks()
   const at = performance.now()
   await act(async () => void player().play(1, true))
   // What any film that breaks asks for, three at once.
@@ -416,11 +429,11 @@ it('a link on its way far down the list takes no turn from the first ones', asyn
     file(4, 'd', 720),
     file(5, 'e', 1080),
   ]
-  const { player, runs, reel } = await playing()
+  const { player, runs, breaks } = await playing()
   const letGo = holds()
   while (!asked.length) await runs(0.5)
   expect(names()).toEqual(['e'])
-  reel().breaks()
+  breaks()
   await act(async () => void player().play(1, true))
   expect(names()).toEqual(['e', 'b', 'c', 'd'])
   await act(async () => letGo())
@@ -428,12 +441,12 @@ it('a link on its way far down the list takes no turn from the first ones', asyn
 
 it('a film that breaks while a link that opened gets its picture goes on in it at once', async () => {
   files = [...files, file(4, 'd', 1080)]
-  const { player, runs, rates, reel, beside, file: current } = await playing()
+  const { player, runs, rates, breaks, beside, file: current } = await playing()
   rates.b = 0
   await runs(12)
   expect(beside()).toBe('b')
   expect(names()).toEqual(['b'])
-  reel().breaks()
+  breaks()
   const at = performance.now()
   await act(async () => void player().play(1, true))
   await pass()
@@ -445,11 +458,11 @@ it('a film that breaks while a link that opened gets its picture goes on in it a
 })
 
 it('a film that breaks beside a file with a picture goes on in it', async () => {
-  const { player, runs, rates, reel, beside, file: current } = await playing()
+  const { player, runs, rates, breaks, beside, file: current } = await playing()
   rates.b = 1.2
   await runs(14)
   expect(beside()).toBe('b')
-  reel().breaks()
+  breaks()
   await act(async () => void player().play(1, true))
   await runs(1)
   expect(current()).toBe('b')
@@ -460,11 +473,11 @@ it('a film that breaks beside a file with a picture goes on in it', async () => 
 it('a film that breaks between two tries is looked for at once', async () => {
   files = [...files, file(4, 'd', 1080), file(5, 'e', 1080)]
   refused = { b: { error: 'no_source' } }
-  const { player, runs, reel } = await playing()
+  const { player, runs, breaks } = await playing()
   while (!asked.length) await runs(0.5)
   await pass()
   expect(names()).toEqual(['b'])
-  reel().breaks()
+  breaks()
   const at = performance.now()
   await act(async () => void player().play(1, true))
   expect(names()).toEqual(['b', 'c', 'd', 'e'])
@@ -474,11 +487,11 @@ it('a film that breaks between two tries is looked for at once', async () => {
 
 it('a file of another length on its way for a film that broke gives way to the next', async () => {
   files = [...files, file(4, 'd', 1080)]
-  const { player, runs, reel, lasts, file: current } = await playing()
+  const { player, runs, breaks, lasts, file: current } = await playing()
   lasts.b = 3500
   const letGo = holds()
   while (!asked.length) await runs(0.5)
-  reel().breaks()
+  breaks()
   await act(async () => void player().play(1, true))
   await act(async () => letGo())
   await pass()
@@ -492,12 +505,12 @@ it('a file of another length on its way for a film that broke gives way to the n
 
 it('a film that stands completely still does not wait for the file on its way', async () => {
   files = many()
-  const { player, runs, rates, reel, beside, file: current } = await playing()
+  const { player, runs, rates, breaks, beside, file: current } = await playing()
   // None opens, and each has its twenty seconds.
   for (const letter of 'bcdef') rates[letter] = 0
   await runs(12)
   expect(beside()).toBe('b')
-  reel().breaks()
+  breaks()
   let stood = 0
   while (stood < 60 && !player().recovering)
     stood += await runs(1).then(() => 1)

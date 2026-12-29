@@ -71,6 +71,13 @@ const spacing = byCamelName(tokens.spacing) as Record<
 
 export const theme = { color, font, text, radius, spacing }
 
+/** The dark room over the picture, `alpha` of it. */
+export const dark = (alpha: number) =>
+  theme.color.canvas +
+  Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, '0')
+
 const snake = (name: string) =>
   name.replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase())
 

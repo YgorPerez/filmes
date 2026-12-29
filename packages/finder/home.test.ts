@@ -20,6 +20,7 @@ import {
   type Search,
   titleFilters,
   galleryText,
+  localGalleryEdit,
   searchEntry,
   TitleSearch,
   pressSearchKey,
@@ -543,6 +544,24 @@ void test('a device without working storage can still filter and search', async 
   assert.deepEqual(result.memory.todos, { genero: 'Drama' })
 })
 
+void test('the first letter keeps the open gallery until the catalog query changes', () => {
+  const films = [{ id: 'p', title: 'Água' }]
+  const results = { films, groups: [], total: 1, next: null }
+  const page = { query: '', filters: { genero: 'Drama' }, films, results }
+  const edit = localGalleryEdit(page, 'á')
+  assert.equal(edit?.query, 'á')
+  assert.equal(edit?.results, results)
+  assert.equal(edit?.films, films)
+  assert.equal(localGalleryEdit(page, 'ág'), undefined)
+  const changed: Filters[] = [
+    { q: 'ág' },
+    { destaque: 'lancamentos' },
+    { cursor: '2' },
+  ]
+  for (const filters of changed)
+    assert.equal(localGalleryEdit({ ...page, filters }, 'á'), undefined)
+})
+
 void test('TV narrows popular titles and releases locally, then searches and restores on deletion', async () => {
   const popular = { id: 'p', title: 'Água' }
   const recent = {
@@ -597,6 +616,56 @@ void test('TV suggests themes before typing, then a title and a matching name', 
   ])
   assert.deepEqual(suggestedSearches('Luan', [], [name]), [name])
 })
+
+for (const outcome of ['success', 'failure']) {
+  void test(`TV keeps the local selection after clearing a late search (${outcome})`, async () => {
+    const first = { id: '1', title: 'Body' }
+    const second = { id: '2', title: 'Lua' }
+    const person = 'teo'
+    let deliver!: () => void
+    const live = tvTitleSearch(person, {
+      async explore() {
+        return { films: [first, second] }
+      },
+      search(viewer, query) {
+        assert.equal(viewer, person)
+        assert.equal(query, 'bo')
+        return new Promise((resolve, reject) => {
+          deliver = () =>
+            outcome === 'success'
+              ? resolve([{ id: '3', title: 'Bola' }])
+              : reject(new Error('offline'))
+        })
+      },
+    })
+    const selection = await live('')
+    const request = searchRequest({ person }, { query: 'bo', live })
+    const answer = live('bo').then<Search, Search>(
+      (films) => ({ query: 'bo', films }),
+      () => ({ query: 'bo', status: 'failed' }),
+    )
+    const deletion = searchRequest(request.pending, { query: 'b', live })
+    const deleted = deletion.finish(deletion.pending, {
+      query: 'b',
+      live,
+      films: await live('b'),
+    })
+    assert.deepEqual(deleted.search.films, [first])
+    const clear = searchRequest(deleted, { query: '', live })
+    const cleared = clear.finish(clear.pending, {
+      query: '',
+      live,
+      films: await live(''),
+    })
+    deliver()
+    const result = await answer
+    assert.equal(result.status === 'failed', outcome === 'failure')
+    const current = request.finish(cleared, result)
+    assert.equal(current, cleared)
+    assert.equal(current.person, person)
+    assert.equal(current.search.films, selection)
+  })
+}
 
 void test('TV ignores late results after edits, deletion and switching profiles', () => {
   const old = searchRequest({ person: 'bruno' }, { query: 'bo' })

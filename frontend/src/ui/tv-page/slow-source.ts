@@ -246,19 +246,24 @@ export class SlowSource {
     for (;;) {
       const next = await this._of.files().next(cancel)
       if (cancel.signal.aborted) return next
-      const file = 'error' in next ? undefined : next
-      if (file && this._isOver(file)) continue
-      if (file && this._slow.isHigher(file.detail)) {
-        this._above.push(file)
-        continue
-      }
-      const { audio = [] } = file?.detail ?? {}
-      const hers = file && (!audio.length || speaks(audio, this._voice ?? ''))
-      if (hers || !this._above.length) return next
+      if (!('error' in next) && this._passes(next)) continue
+      if (!this._above.length || this._isHers(next)) return next
       this._slow.lowered = undefined
       this._later = [...this._above, next]
       this._above = []
       return this._later.shift()!
     }
+  }
+  /** Whether `file` has no turn now. One above the quality waits for later. */
+  private _passes(file: Found) {
+    if (this._isOver(file)) return true
+    if (!this._slow.isHigher(file.detail)) return false
+    this._above.push(file)
+    return true
+  }
+  private _isHers(next: Found | NoSource) {
+    if ('error' in next) return false
+    const { audio = [] } = next.detail
+    return !audio.length || speaks(audio, this._voice ?? '')
   }
 }

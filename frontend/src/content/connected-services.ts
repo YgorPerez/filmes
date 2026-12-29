@@ -9,6 +9,7 @@ import {
 // The addresses of the connected services (#4193, #4196): their one screen, where its forms post, and where each service's login
 // goes and comes back to. Client-safe.
 
+export const SERVICES_QUERY_KEY = ['servicos'] as const
 export const SERVICES_PATH = '/servicos'
 export const SERVICES_SYNC = '/servicos/sincronizar'
 export const SERVICES_ANSWER = '/servicos/responder'
