@@ -183,7 +183,22 @@ node scripts/transition-report.ts /tmp/page-transitions.jsonl
 
 ## #4986 em 28/12
 
-### Quanto custa tornar a página inerte
+### Pular os cartões fora da tela: testado e retirado
+
+Pôr [content-visibility automático](https://web.dev/articles/content-visibility) nos cartões fora da tela acelerou as reaberturas do menu, mas atrasou a primeira abertura no celular físico. A mudança saiu do código.
+
+O teste rodou no Redmi Note 11 Pro com Chrome 159, numa página sintética local de 240 cartões, com 20 pares alternados em ABBA. O navegador pulou 161 cartões na candidata. Base e candidata trazem a mediana em ms do toque até o primeiro quadro da resposta. A última coluna conta só a partir do clique.
+
+| Comando          | Base | Candidata | Diferença mediana por par | Pares em que a candidata foi mais lenta | Depois do clique |
+| ---------------- | ---- | --------- | ------------------------- | --------------------------------------- | ---------------- |
+| Abrir, primeira  | 536  | 656       | +123                      | 20 de 20                                | 214 → 341        |
+| Fechar, primeira | 334  | 355       | +20                       | 19 de 20                                | 213 → 230        |
+| Abrir, de novo   | 273  | 233       | −45                       | 1 de 20                                 | 154 → 117        |
+| Fechar, de novo  | 321  | 302       | −15                       | 2 de 20                                 | 209 → 188        |
+
+A causa do atraso não foi isolada. Quem tentar de novo precisa medir a primeira abertura num celular físico: a medição sintética abaixo mostrava ganho em todas as linhas e não previu a piora.
+
+### A medição sintética que indicava ganho
 
 O Início da fixture tem 27 cartões. Para medir uma página maior sem dados reais, repetimos o conteúdo das prateleiras no DOM até ter 12 fileiras de 20 cartões, cerca de 5.330 elementos. No mesmo documento, alternamos desenhar tudo e usar [content-visibility automático](https://web.dev/articles/content-visibility) nos cartões de filme. Foram duas rodadas de 12 aberturas e fechamentos por variante, com o mesmo diálogo mínimo. Cada célula traz a mediana em ms do trabalho síncrono até o navegador atualizar os estilos, com tudo desenhado → com a mudança.
 
@@ -194,11 +209,9 @@ O Início da fixture tem 27 cartões. Para medir uma página maior sem dados rea
 
 O PC tinha carga variável. O ganho apareceu nas duas rodadas e numa medição anterior mais rápida (celular simulado, abertura de 129 para 71 ms na segunda rodada). Na fixture original, um trace de reabertura passou de 937 para 701 elementos na principal atualização de estilo. Os clones medem o custo do navegador, sem eventos de React. Não provam a meta de 100 ms do toque até a resposta.
 
-A altura reservada acompanha a proporção do pôster, a legenda, o segundo título e a linha “Exibição no Japão” quando há horário. As medidas seguem o tamanho da fonte do navegador. Se mudar a tipografia, conferir a história que compara a altura com todos os cartões desenhados. A margem de recorte preserva o contorno do foco e a parte do botão que sai do cartão. Sem suporte à margem, o navegador desenha tudo. O cartão que pede a próxima leva continua desenhado para o observador funcionar.
-
 ### Onde ainda demora
 
-A experiência anterior na fixture pequena combinava essa mudança com montar a folha fechada ao apertar. Descartamos a montagem antecipada porque não se separou o benefício dela e um gesto cancelado deixava a folha montada. As medianas abaixo em ms são dessa experiência, com quatro primeiras aberturas por versão pelo mouse e pelo toque, oito reaberturas e doze fechamentos. A rodada interrompida de teclado teve falhas de abertura do rosto na base. Não há veredito de 95% para a versão final.
+A experiência anterior na fixture pequena combinava pular os cartões com montar a folha fechada ao apertar. As duas mudanças foram descartadas. A montagem antecipada saiu porque não se separou o benefício dela e um gesto cancelado deixava a folha montada. As medianas abaixo em ms são dessa experiência, com quatro primeiras aberturas por versão pelo mouse e pelo toque, oito reaberturas e doze fechamentos. A rodada interrompida de teclado teve falhas de abertura do rosto na base. Não há veredito de 95% para a versão atual.
 
 | Comando           | Mouse     | Toque simulado | O que falta                                                                                                            |
 | ----------------- | --------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -208,4 +221,4 @@ A experiência anterior na fixture pequena combinava essa mudança com montar a 
 | Rosto, primeira   | 210 → 200 | Sem menu       | Painel e rostos sob demanda. A base de teclado incompleta não permite concluir.                                        |
 | Rosto, novamente  | 96 → 84   | Sem menu       | A pressão e o posicionamento ainda deixaram uma de oito acima de 100 ms com mouse.                                     |
 
-Antes da hidratação, o script inicial marca o botão como ocupado e repete o clique quando o React assume. Outro comando cancela a espera. Falta medir essa linha e conferir em celular físico. Recomendamos manter o carregamento por intenção por enquanto. A diferença entre primeira e segunda abertura inclui montagem e execução, então atribuí-la inteira aos 34 kB seria exagerar o ganho de baixá-los em todo Início. Mudar esse teto depende do Dono.
+Antes da hidratação, o script inicial marca o botão como ocupado e repete o clique quando o React assume. Outro comando cancela a espera. No Redmi, a mediana do toque antes da hidratação até a primeira resposta foi 351 ms na base, longe da meta de 100 ms. Recomendamos manter o carregamento por intenção por enquanto. A diferença entre primeira e segunda abertura inclui montagem e execução, então atribuí-la inteira aos 34 kB seria exagerar o ganho de baixá-los em todo Início. Mudar esse teto depende do Dono.

@@ -1,8 +1,5 @@
 import { CinemaRow, type RowProps } from '@filmes/finder/posters'
 import { useId, type ReactNode } from 'react'
-import type { HomeFilm } from './finder-home'
-import { cardAiring } from './finder-card'
-import { cx } from './cx'
 import {
   Carousel,
   CarouselContent,
@@ -53,41 +50,10 @@ export function ShelfRow({
   )
 }
 
-/** A card off screen keeps its place and the browser neither lays it out nor
- * styles it: a sheet that opens makes Chrome style the whole page again, and
- * most of Início's cards are past the edge of their shelves (#4986). The
- * height is the poster's (3:2 of the slot's width) and the lines
- * under it, so the row is as tall as with every card drawn. What a card draws
- * out of its slot (the focus ring, the target of the ⋯) needs the clip's
- * margin: a browser without one draws every card. */
-const SKIPPED =
-  'supports-[overflow-clip-margin:1rem]:[content-visibility:auto] [overflow-clip-margin:1rem]'
-
-type ShelfFilm = Pick<HomeFilm, 'secondTitle' | 'airing'>
-
-/** One card's slot on the shelf: a fixed width, snapping at the start.
- * `film`: the slot has the film's `FinderCard` and nothing else, and is not
- * drawn while off screen. */
-export function ShelfItem({
-  film,
-  children,
-}: {
-  film?: ShelfFilm
-  children: ReactNode
-}) {
-  const place = film && cardAiring(film)?.source
+/** One card's slot on the shelf: a fixed width, snapping at the start. */
+export function ShelfItem({ children }: { children: ReactNode }) {
   return (
-    <CarouselItem
-      className={cx(
-        'shelf-card',
-        film && SKIPPED,
-        film?.secondTitle && place
-          ? '[--caption-lines:3]'
-          : film?.secondTitle || place
-            ? '[--caption-lines:2]'
-            : '[--caption-lines:1]',
-      )}
-    >
+    <CarouselItem className="w-[7.25rem] min-[600px]:w-36">
       {children}
     </CarouselItem>
   )

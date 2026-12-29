@@ -514,9 +514,11 @@ Primeira comparação exploratória no mesmo PC, com uma rodada da base e duas d
 
 No celular simulado, duas aberturas da base deram 103 ms para uma caixa, 101 ms para cada uma em sequência, 272 ms para sair e 134 ms para reabrir. A confirmação demorou 666 ms. A pressão ocupa 50 ms antes do clique e a releitura de Reprodução inclui a chamada ao servidor. Faltou uma comparação válida com a candidata. Duas rodadas dela não produziram amostras e a repetição encontrou a base no diretório de build. Descartamos também a última rodada de computador com identificação incerta. A confirmação com a leitura parada ficou provada no e2e de computador.
 
+No Redmi Note 11 Pro, com o servidor na mesma máquina de teste, a confirmação não ficou mais rápida: 518 → 509 ms na primeira troca e 271 → 274 ms na segunda, com diferença mediana por par de +1 e +7 ms (19 pares; o vigésimo ficou de fora porque a rodada da base parou por tempo esgotado). A mudança continua porque a confirmação deixa de depender da releitura, o que aparece quando ela demora ou falha.
+
 ### Perfil e Conta
 
-As linhas de #4841 continuam abertas. A mudança das prateleiras só alcança o Início. As medidas a seguir separam o que foi observado do que ainda precisa de outra experiência.
+As linhas de #4841 continuam abertas. As medidas a seguir separam o que foi observado do que ainda precisa de outra experiência.
 
 - **Ajustes e volta.** No trace de Você para Ajustes não houve pedido de rede. Entre apertar e o clique passaram 64–68 ms com mouse e 81–110 ms com toque simulado. O clique ocupou mais 8–15 e 52–56 ms, respectivamente. Na volta para Você houve de um a três pedidos. Antecipar arquivos de Ajustes não resolveria o primeiro trecho.
 - **Conta, escolher perfil e abrir Você no celular simulado.** Em três aberturas da base, as medianas foram 161, 109 e 105 ms. Conta ainda carrega a página, a troca de perfil abre outro documento e a aba precisa aparecer marcada. Não foi isolado o custo de cada quadro. Nenhum desses caminhos foi alterado.

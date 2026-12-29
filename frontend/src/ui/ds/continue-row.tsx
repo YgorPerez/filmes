@@ -71,7 +71,7 @@ export function ContinueRow({
     <div ref={wrap} className="flex flex-col gap-2">
       <ShelfRow title={CONTINUE_TITLE}>
         {row.films.map((film, i) => (
-          <ShelfItem key={film.id} film={film}>
+          <ShelfItem key={film.id}>
             <ContinueCard
               film={film}
               marks={marks}
