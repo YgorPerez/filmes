@@ -133,6 +133,17 @@ export type LastFile = {
   avoidAudio?: string
 }
 
+type Burdened = {
+  selfSufficient?: true
+  needsConverter?: true
+  tooHeavy?: true
+}
+/** Whether `item`, in the same language, does without what weighs on `last`: the
+ * converter, or more than the network of the device brings. */
+const doesWithout = (item: Burdened, last: Burdened) =>
+  (last.needsConverter && !item.needsConverter) ||
+  (last.tooHeavy && !item.tooHeavy)
+
 /** A reopened title goes back to its last file, unless that file says it has
  * no audio in the wanted language and she did not pick it: then the files in
  * that language come first (#2705). So do the ones known to play by themselves
@@ -143,11 +154,8 @@ export type LastFile = {
  * does not carry after the ones it does, in the wanted language (#5448). */
 export function preferLastFile<
   T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard'> & {
-    selfSufficient?: true
-    needsConverter?: true
-    tooHeavy?: true
     unshown?: true
-  },
+  } & Burdened,
 >(
   files: T[],
   { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
@@ -164,11 +172,12 @@ export function preferLastFile<
   const wanted = requestedAudio ?? language
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
-    if (pickedFile || last.selfSufficient) return false
-    if (item.selfSufficient) return true
+    if (pickedFile) return false
+    if (last.selfSufficient && !last.tooHeavy) return false
+    if (item.selfSufficient) return !last.selfSufficient || !item.tooHeavy
+    if (last.selfSufficient) return false
     if (!speaks(item, wanted)) return false
-    if (last.needsConverter && !item.needsConverter) return true
-    if (last.tooHeavy && !item.tooHeavy) return true
+    if (doesWithout(item, last)) return true
     return audioOf(last).length > 0 && !speaks(last, wanted)
   })
 }

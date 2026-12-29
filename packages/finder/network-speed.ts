@@ -56,12 +56,16 @@ export class NetworkSpeedWatch {
 type Kept = { network: string; play: string; speed: number; at: number }
 type SpeedStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-const isKept = (one: Partial<Kept> | null): one is Kept =>
-  typeof one?.network === 'string' &&
-  typeof one.play === 'string' &&
-  typeof one.speed === 'number' &&
-  one.speed > 0 &&
-  typeof one.at === 'number'
+function isKept(said: unknown): said is Kept {
+  const one = said as Partial<Kept> | null
+  return (
+    typeof one?.network === 'string' &&
+    typeof one.play === 'string' &&
+    typeof one.speed === 'number' &&
+    one.speed > 0 &&
+    typeof one.at === 'number'
+  )
+}
 
 /** The speeds that the last plays measured, the newest last. */
 export class NetworkSpeeds {
@@ -87,7 +91,7 @@ export class NetworkSpeeds {
       if (!Array.isArray(said)) return []
       const now = this.now()
       return said.filter(
-        (one: Partial<Kept> | null): one is Kept =>
+        (one: unknown): one is Kept =>
           isKept(one) && one.at <= now && now - one.at < this.keepsMs,
       )
     } catch {

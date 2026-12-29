@@ -13,6 +13,7 @@ import {
 } from '../../test/direct-resume'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
+import { playbackFile, preferLastFile } from '../../server/playback-file'
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
@@ -111,6 +112,30 @@ test('a quality or a file she picked goes on as with no speed', async () => {
   expect(await opens({ pickedFile: true })).toBe('a')
   // Nobody picked this one.
   expect(await opens({})).toBe('c')
+})
+
+test('a last file that the browser opens by itself gives way only to another like it that fits', () => {
+  const file = (index: number, more: object) => ({
+    hash: 'a'.repeat(40),
+    index,
+    audio: ['de'],
+    ...more,
+  })
+  const own = { selfSufficient: true as const }
+  const heavy = { tooHeavy: true as const }
+  const first = (others: object, last: object) => {
+    const files = [file(0, others), file(1, last)]
+    preferLastFile(files, {
+      preferredFile: playbackFile(files[1]!),
+      language: 'de',
+    })
+    return files[0]!.index
+  }
+  expect(first(own, { ...own, ...heavy })).toBe(0)
+  expect(first({ ...own, ...heavy }, { ...own, ...heavy })).toBe(1)
+  expect(first({}, { ...own, ...heavy })).toBe(1)
+  expect(first(own, own)).toBe(1)
+  expect(first({}, heavy)).toBe(0)
 })
 
 test('each file says whether the network carries it', async () => {

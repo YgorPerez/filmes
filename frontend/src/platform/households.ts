@@ -4487,12 +4487,14 @@ async function lengthFor(
   { networkSpeed }: Record<string, unknown>,
 ) {
   if (networkSpeed === undefined) return undefined
-  const read = await engine.run(titleLength({ film, season, episode }))
+  const of =
+    positive(season) && positive(episode) ? { film, season, episode } : { film }
+  const read = await engine.run(titleLength(of))
   return valueOrCode('titleLength', read)
 }
-/** `asked` with them, and with how long it lasts. "Só estes" looks for one after the other, so there the
- * one that most files have goes first (#5244). Any other play looks for all of
- * them at once, and its answer orders them. */
+/** `asked` with them, and with how long it lasts. "Só estes" looks for one after
+ * the other, so there the one that most files have goes first (#5244). Any other
+ * play looks for all of them at once, and its answer orders them. */
 async function withOriginals(
   engine: Engine,
   request: PlaybackRequest,

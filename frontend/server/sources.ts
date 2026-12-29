@@ -1377,6 +1377,8 @@ type FileRank = {
   route: PlaybackRoute
   /** Whether the debrid it opens through converts links. */
   converts: boolean
+  /** 0, or the size of one that the device's network does not carry. */
+  heaviness: number
   key: number[]
   /** The key it would have if its tracks did not prove that it plays by itself
    * (#3315). */
