@@ -162,6 +162,14 @@ Custo de quadro (proxy): 132 quadros, média de 29,9 ms contra 6,06; os 2 mais l
 - **A espera de rede não foi separada.** A tela só mostra quando os resultados chegam.
 - Em 3 das vezes que ela apagou, a primeira mudança não foi achada, porque a tecla só mudou o campo e a lista já era a do fim.
 
+### Trabalho das teclas a cada edição (#4876, 29/12)
+
+No [Stremio #1658](https://github.com/Stremio/stremio-web/pull/1658), mudar a seleção redesenhava todos os cartões. Em Buscar, cada consulta recriava os comandos das 41 teclas fixas. Separar as fileiras do campo e ler o campo da última atualização concluída ao apertar a tecla permite ao compilador do React reaproveitar as fileiras. As sugestões e os pôsteres continuam acompanhando a busca. O atalho do #5201 para pular a espera pelos títulos locais não deu ganho repetível no aparelho e ficou de fora.
+
+Em duas rodadas alternadas de base e candidata, cada uma com dez sequências de primeira letra, segunda letra, Apagar e Limpar por versão, cada edição passou de 41 renderizações das teclas fixas para zero. A montagem continuou com 41. A prova usou o componente da TV compilado pelo Expo em produção, com catálogo sintético e as primitivas nativas simuladas no DOM. Contou chamadas de renderização de `Pressable` ao atualizar juntos a consulta e os resultados, sem rede. Uma mudança no compilador pode exigir repetir a contagem.
+
+O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
+
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))
 
 **Ir de uma aba a outra leva 565 ms, e abrir a aba, 1,3 s (1.523 ms até a seção inteira ficar parada).** Abrir um filme leva 2,2 s, e voltar dele chega a 4,6 s. O que falta está em [#4877](https://github.com/YgorPerez/filmes/issues/4877).
