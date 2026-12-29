@@ -1,5 +1,11 @@
 import { expect, test } from 'vite-plus/test'
-import { flowAnswer, isAmbiguous, joinLooks, movedOf } from './flow-timing.ts'
+import {
+  flowAnswer,
+  isAmbiguous,
+  joinLooks,
+  movedOf,
+  profileMenuMotion,
+} from './flow-timing.ts'
 
 /** A frame each 16 ms from 0, each with what the switch showed. */
 const frames = (...shown: string[]) =>
@@ -71,4 +77,34 @@ test('what moves without a stop is one stretch, and what moves again is another'
     [80, 96],
   ])
   expect(movedOf([])).toEqual([])
+})
+
+test('closing answers at the first fade and keeps stalled frames until it disappears', () => {
+  const samples = [
+    { at: 0, opacity: 1 },
+    { at: 60, opacity: 1 },
+    { at: 76, opacity: 0.9 },
+    { at: 92, opacity: 0.9 },
+    { at: 160, opacity: 0.2 },
+    { at: 192, opacity: 0 },
+    { at: 400, opacity: 0 },
+  ]
+  expect(profileMenuMotion(samples, 10, 'close')).toEqual({
+    first: 66,
+    complete: 182,
+    gaps: [16, 68, 32],
+  })
+})
+
+test('a menu mounted fully visible has no fade to time', () => {
+  const samples = [
+    { at: 0, opacity: 0 },
+    { at: 112, opacity: 1 },
+    { at: 144, opacity: 1 },
+  ]
+  expect(profileMenuMotion(samples, 2, 'open')).toEqual({
+    first: 110,
+    complete: 110,
+    gaps: [],
+  })
 })
