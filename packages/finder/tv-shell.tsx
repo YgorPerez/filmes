@@ -127,9 +127,9 @@ export function TvShell<S extends object>({
 }) {
   const { fontScale } = useWindowDimensions()
   const still = useStill()
-  const [kept, keep] = useState<Visits<S>>(NO_VISITS)
+  const [before, keep] = useState<Visits<S>>(NO_VISITS)
   const visits = nextVisits(
-    kept,
+    before,
     { path, screen, beside },
     // Under the player nothing moves: she would come back to the page she left.
     {
@@ -138,16 +138,15 @@ export function TvShell<S extends object>({
       leftByBack,
     },
   )
-  if (visits !== kept) keep(visits)
-  const { current, leaving, kept: behind } = visits
+  if (visits !== before) keep(visits)
+  const { current, leaving, kept } = visits
+  // While it dissolves, the kept page is the one leaving.
+  const dissolves = kept?.id === leaving?.id
+  const hidden = dissolves ? undefined : kept
   return (
     <View className="flex-1">
       <View className="flex-1">
-        {[
-          current,
-          leaving,
-          behind?.id === leaving?.id ? undefined : behind,
-        ].map(
+        {[current, leaving, hidden].map(
           (visit) =>
             visit && (
               // A new font size draws it again: React Native measures again
