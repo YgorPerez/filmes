@@ -364,7 +364,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     /** The external subtitles of a file (#1942); never long enough to hold the film back. */
     /** Only a Finder subtitle URL, as checked by ExternalSubtitle.list. */
-    fun webVtt(url: String): ByteArray = brief.newCall(Request.Builder().url(url).build()).execute().use {
+    fun webVtt(url: String, cancel: RaceCancel): ByteArray = brief.newCall(Request.Builder().url(url).build())
+        .also { cancel.onCancel(it::cancel) }.execute().use {
         if (!it.isSuccessful) throw Refusal(it.code)
         val source = it.body!!.source()
         require(!source.request(8L * 1024 * 1024 + 1))

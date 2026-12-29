@@ -1548,8 +1548,10 @@ open class ViewingActivity : Activity() {
                 if (found.isEmpty()) return@execute
                 main.post {
                     val player = titleView?.player
-                    if (!ended && player != null && playingSource === source && playback.askedCaption == code)
-                        playback.join(player, found)
+                    if (!ended && player != null && playingSource === source && playback.askedCaption == code) {
+                        playback.attachSubtitles(player, playback.subtitles.filterNot { it.asked } + found,
+                            main, torrentWorker, requests::webVtt, source.audioHint)
+                    }
                 }
             }
         }
@@ -2086,7 +2088,7 @@ open class ViewingActivity : Activity() {
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, silentMs, done)
+        return FileBeside(playback, view, source.url, source.video, emptyList(), source.audioHint, place, limitMs, silentMs, done)
     }
 
     /** The picture of [player] is not shown any more. */
@@ -4853,7 +4855,9 @@ open class ViewingActivity : Activity() {
                             val playback = media ?: return@Runnable
                             val player = titleView?.player ?: return@Runnable
                             keepSubtitleDelay(playback, source.subtitleFile)
-                            playback.attachSubtitles(player, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
+                            val offers = source.subtitles
+                            val requested = playback.subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
+                            playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
                             refreshPanels()
                             readFile(source)
                         }
@@ -6210,9 +6214,12 @@ open class ViewingActivity : Activity() {
         }
         media.addListener(listener)
         keepSubtitleDelay(playback, source.subtitleFile)
+        // Even when lookup wins the race, WebVTT must fail independently of the video.
+        fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
         if (shown != null) {
-            playback.adopt(source.url, source.subtitles)
+            playback.adopt(source.url, emptyList())
             enter(shown, playback, checking)
+            captions()
             // What it said before it was the title's.
             listener.onVideoSizeChanged(media.videoSize)
             listener.onTracksChanged(media.currentTracks)
@@ -6220,7 +6227,8 @@ open class ViewingActivity : Activity() {
             listener.onRenderedFirstFrame()
             return
         }
-        playback.open(media, source.url, source.subtitles)
+        playback.open(media, source.url)
+        captions()
         if (checking) media.playWhenReady = false
         media.setPlaybackSpeed(playback.speed)
         media.prepare()

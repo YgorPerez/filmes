@@ -193,7 +193,11 @@ function subtitles(alternative: string) {
   return Response.json({
     subtitles:
       alternative === 'subtitles'
-        ? [{ id: 'a', url: 'a.vtt', language: 'pt-BR', match: 'hash' }]
+        ? [
+            { id: 'a', url: 'a.vtt', language: 'pt-BR', match: 'hash' },
+            { id: 'copy', url: 'a.vtt', language: 'pt-BR', match: 'hash' },
+            { id: 'b', url: 'b.vtt', language: 'pt-BR', match: 'imdb' },
+          ]
         : [],
   })
 }
@@ -966,4 +970,45 @@ test('Cast reports the missing first byte after metadata and one silent request'
     trouble: 'first_byte',
     reason: 'no_answer',
   })
+})
+
+test('a rejected subtitle skips duplicate files without replacing the promoted picture', async () => {
+  const { probes, link } = await baseline(true, 'subtitles')
+  await advance(2600)
+  const video = probes[0]!
+  const first = video.querySelector('track')!
+  const source = video.src
+  video.currentTime = 66
+  first.dispatchEvent(new Event('error'))
+  const second = video.querySelector('track')!
+  expect(second?.getAttribute('src')).toBe('b.vtt')
+  second.dispatchEvent(new Event('load'))
+  first.dispatchEvent(new Event('error'))
+  await advance(10)
+  expect(link.state().frame).toMatchObject({ selectedSubtitles: 3 })
+  expect(video.currentTime).toBe(66)
+  expect(video.src).toBe(source)
+})
+
+test('empty WebVTT and a renderer failure leave the picture playing without subtitles', async () => {
+  const { probes, link } = await baseline(true, 'subtitles')
+  await advance(2600)
+  const video = probes[0]!
+  const first = video.querySelector('track')!
+  Object.defineProperty(first, 'track', { value: { cues: [] } })
+  first.dispatchEvent(new Event('load'))
+  const second = video.querySelector('track')!
+  expect(second?.getAttribute('src')).toBe('b.vtt')
+  Object.defineProperty(second, 'track', {
+    value: {
+      get activeCues() {
+        throw new Error('private')
+      },
+    },
+  })
+  second.dispatchEvent(new Event('load'))
+  await advance(10)
+  expect(video.querySelector('track')).toBeNull()
+  expect(link.state().frame).toMatchObject({ selectedSubtitles: 0 })
+  expect(video.paused).toBe(false)
 })

@@ -5,6 +5,7 @@ import type { StartTrigger } from '@filmes/finder/playback-start'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
+  SubtitleRecovery,
   speaks,
   subtitleTrack,
 } from '@filmes/finder/playback-lifecycle'
@@ -313,6 +314,8 @@ export class Viewing {
   private _trying?: string
   private _failure?: string
   /** The subtitles for it, and the language it was heard in as one was chosen. */
+  private _subtitleRequest = 0
+  private _recovery = new SubtitleRecovery()
   private _listed: ExternalSubtitle[] = []
   private readonly _casting: boolean
   subtitleScale?: number
@@ -461,7 +464,11 @@ export class Viewing {
     this._invalidateChoices()
     this._spoken = this._language()
     const track = subtitleTrack(
-      this._listed,
+      this._choice === undefined
+        ? this._listed.filter((item) =>
+            this._recovery.allows(item.raw ?? item.url),
+          )
+        : this._listed,
       this._choice,
       this._spoken,
       // Only a title known to be an anime follows that preference (#4207).
@@ -477,9 +484,19 @@ export class Viewing {
   private _applySubtitle(value: number, explicit = false) {
     const track = this._listed[value - 1]
     const mine = this._turn
-    this._player.subtitles(track?.url, (ok) => {
-      if (mine !== this._turn) return
-      if (!ok) this._files!.trouble('subtitle', { reason: 'media_error' })
+    const request = ++this._subtitleRequest
+    this._player.subtitles(track?.url, (ok, reason) => {
+      if (mine !== this._turn || request !== this._subtitleRequest) return
+      if (!ok) {
+        this._files!.trouble('subtitle', { reason: reason ?? 'media_error' })
+        if (
+          !explicit &&
+          this._choice === undefined &&
+          track &&
+          this._recovery.reject(track.raw ?? track.url)
+        )
+          return this._subtitle()
+      }
       if (!this._casting) return
       this._subtitleFailed = !ok
       if (ok) {
@@ -1775,6 +1792,7 @@ export class Viewing {
     const { openings } = this._given
     if (!camera) openings.unpicked(this._scope())
     else if (fileId) openings.picked(this._scope(), fileId)
+    this._recovery = new SubtitleRecovery()
     this._listed = []
     this._selectedSubtitles = 0
     this._subtitleFailed = false

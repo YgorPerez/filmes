@@ -45,7 +45,10 @@ export type Player = {
   height: (label?: number) => number
   now: () => Playing
   /** None takes the ones on away. */
-  subtitles: (url: string | undefined, applied: (ok: boolean) => void) => void
+  subtitles: (
+    url: string | undefined,
+    applied: (ok: boolean, reason?: string) => void,
+  ) => void
   delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
   heard: (event: PlayerEvent) => void
@@ -268,7 +271,10 @@ export class VideoPlayer implements Player {
   delaySubtitles(delay: number) {
     applyDelay(this._video.textTracks, delay)
   }
-  subtitles(url: string | undefined, applied: (ok: boolean) => void) {
+  subtitles(
+    url: string | undefined,
+    applied: (ok: boolean, reason?: string) => void,
+  ) {
     if (url === undefined) {
       this._quiet()
       return applied(true)
@@ -278,23 +284,32 @@ export class VideoPlayer implements Player {
     this._pending = element
     element.kind = 'subtitles'
     element.src = url
-    element.onerror = () => {
+    const failed = (reason: string) => {
       if (this._pending !== element) return
       element.remove()
       this._pending = undefined
-      applied(false)
+      applied(false, reason)
     }
+    element.onerror = () => failed('media_error')
     element.onload = () => {
       if (this._pending !== element) return
+      if (element.track.cues?.length === 0) return failed('empty')
       this._pending = undefined
       this._quiet()
       this._track = element
       const draw = () => {
-        this._line.textContent = wordsOf(element.track.activeCues)
+        if (this._track !== element) return
+        try {
+          this._line.textContent = wordsOf(element.track.activeCues)
+        } catch {
+          if (this._pending) return
+          this._quiet()
+          applied(false, 'media_decoding')
+        }
       }
       element.track.oncuechange = draw
       draw()
-      applied(true)
+      if (this._track === element) applied(true)
     }
     this._video.append(element)
     // The page draws them, to follow the profile's look.

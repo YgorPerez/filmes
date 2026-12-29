@@ -17,7 +17,14 @@ export function watchPlay(
   video: HTMLVideoElement,
   resuming: { current?: number },
   note: (step: Omit<FailureStep, 'ago'>) => void,
-  failed: (code: 'seek_elsewhere' | 'subtitle_failed', track?: string) => void,
+  failed: (
+    code:
+      | 'seek_elsewhere'
+      | 'subtitle_failed'
+      | 'subtitle_parse'
+      | 'subtitle_render',
+    track?: TextTrack,
+  ) => void,
 ) {
   const stop = new AbortController()
   const on = (
@@ -104,7 +111,19 @@ export function watchPlay(
   // A subtitle's own error does not bubble, but the capture passes here.
   on(video, 'error', ({ target }) => {
     if (target instanceof HTMLTrackElement && target.track.mode === 'showing')
-      failed('subtitle_failed', target.srclang)
+      failed('subtitle_failed', target.track)
+  })
+  on(video, 'load', ({ target }) => {
+    if (
+      target instanceof HTMLTrackElement &&
+      target.track.mode === 'showing' &&
+      target.track.cues?.length === 0
+    )
+      failed('subtitle_parse', target.track)
+  })
+  on(video, 'subtitle-render-error', (event) => {
+    const track = (event as CustomEvent<TextTrack>).detail
+    if (track?.mode === 'showing') failed('subtitle_render', track)
   })
   return () => stop.abort()
 }

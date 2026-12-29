@@ -39,6 +39,22 @@ export function preferred<T extends Track>(tracks: readonly T[], code: string) {
   )
 }
 
+/** One file, at most five failed automatic selections. An embedded text
+ * track has no URL, so the browser supplies the track object itself. */
+export class SubtitleRecovery {
+  private rejected = new Set<string | TextTrack>()
+
+  allows(file: string | TextTrack) {
+    return this.rejected.size < 5 && !this.rejected.has(file)
+  }
+
+  reject(file: string | TextTrack) {
+    if (!this.allows(file)) return false
+    this.rejected.add(file)
+    return true
+  }
+}
+
 /** Track numbers belong to a file. Explicit off, identity and language
  * survive a replacement, in that order, before profile defaults. */
 export function subtitleTrack<T extends Track>(
