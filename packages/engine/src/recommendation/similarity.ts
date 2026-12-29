@@ -100,12 +100,12 @@ export const ownRatings = (db: Connection, person: string) =>
     person,
   )
 
-/** The percentiles of every sample user who rated this film. */
+/** The percentiles of every sample user who rated one of these films. */
 const SHARED = `
-SELECT g.usuario, p.percentil
+SELECT g.usuario, g.filme_id, p.percentil
 FROM notas_gosto_movielens g
 JOIN percentis_gosto_movielens p ON p.usuario = g.usuario AND p.nota = g.nota
-WHERE g.filme_id = ?1
+WHERE g.filme_id IN (SELECT value FROM json_each(?1))
 `
 
 /** What the neighbours gave the Candidates. The `+` keeps SQLite on each
@@ -251,7 +251,7 @@ const leftOut = (
   return chosen.length < MIN_TASTE_RATERS ? null : mean(chosen)
 }
 
-/** How many films are left out of the calibration before the
+/** How many of her films are read, or left out of the calibration, before the
  * event loop gets a turn (#2632). A film most of the sample rated has
  * thousands of ratings. */
 const FILMS_PER_TURN = 20
@@ -272,27 +272,26 @@ const sharedRatings = Effect.fnUntraced(function* (
 ) {
   const sums = new Map<number, UserSums>()
   const byFilm = new Map<string, FilmRaters>()
-  // One indexed lookup at a time: a batch of popular films kept tens of
-  // thousands of SQLite row objects and repeated the film id on every row.
-  for (const [film, mine] of own) {
+  for (const films of Arr.chunksOf(own.keys(), FILMS_PER_TURN)) {
     yield* giveTurn
-    const rows = yield* db.allAlone(SHARED, film)
-    if (rows.length === 0) continue
-    const users = new Float64Array(rows.length)
-    const percentiles = new Float64Array(rows.length)
-    byFilm.set(film, { users, percentiles })
-    for (let at = 0; at < rows.length; at++) {
-      const row = rows[at]!
-      const user = num(row, 'usuario')
-      const percentile = num(row, 'percentil')
-      users[at] = user
-      percentiles[at] = percentile
-      const difference = Math.abs(mine.percentile - percentile)
-      const sum = sums.get(user) ?? { total: 0, shared: 0, decay: 0 }
-      sum.total += difference * mine.decay
-      sum.shared += 1
-      sum.decay += mine.decay
-      sums.set(user, sum)
+    const rows = yield* db.allAlone(SHARED, JSON.stringify(films))
+    for (const [film, ratings] of Map.groupBy(rows, (row) =>
+      text(row, 'filme_id'),
+    )) {
+      const mine = own.get(film)!
+      const raters = {
+        users: Float64Array.from(ratings, (row) => num(row, 'usuario')),
+        percentiles: Float64Array.from(ratings, (row) => num(row, 'percentil')),
+      }
+      byFilm.set(film, raters)
+      for (const [at, user] of raters.users.entries()) {
+        const difference = Math.abs(mine.percentile - raters.percentiles[at]!)
+        const sum = sums.get(user) ?? { total: 0, shared: 0, decay: 0 }
+        sum.total += difference * mine.decay
+        sum.shared += 1
+        sum.decay += mine.decay
+        sums.set(user, sum)
+      }
     }
   }
   return { sums, byFilm }
