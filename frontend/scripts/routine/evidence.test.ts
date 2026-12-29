@@ -65,6 +65,16 @@ test('a slow screen keeps where its time went', async () => {
   expect(report).toMatchObject(slow)
 })
 
+test('a failed action keeps its name and how the page was', async () => {
+  const said = { code: 'cast_connect', hidden: true, offline: false }
+  const { report } = await evidenceOf(
+    { client: 'site', operation: 'action', ...said },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(said)
+})
+
 test('a pick with no source keeps its ending', async () => {
   const pick = { code: 'no_source', ending: 'left_list' }
   const { report } = await evidenceOf(

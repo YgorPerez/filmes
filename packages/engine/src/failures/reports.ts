@@ -18,6 +18,7 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 import {
   failureReportOf,
   reportText,
+  unknownCodeOf,
   type FailureReport,
   type NewestVersions,
 } from './fields.ts'
@@ -199,6 +200,10 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   const said = failureReportOf(input.report, input.newest)
   if (said === undefined)
     return yield* engineError('invalid_usage', 'relatório de falha inválido')
+  const unknown = unknownCodeOf(input.report)
+  // Without its name, different failures would share one Falha for ever (#5282).
+  if (unknown !== undefined)
+    yield* Effect.logWarning('Failure report: unknown code', unknown)
   const words =
     button && (yield* failureReportTakesWords(input.watchers)) ? button : {}
   const text = reportText(words.text)

@@ -86,6 +86,9 @@ const ENDINGS = {
   nothing_found: 'nenhuma fonte foi encontrada',
 } satisfies Record<NonNullable<FailureReport['ending']>, string>
 
+const yesNo = (said: boolean | undefined) =>
+  said === undefined ? undefined : said ? 'sim' : 'não'
+
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['O quê', OPERATIONS[report.operation]],
@@ -93,6 +96,8 @@ export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['Motivo', report.reason],
   ['Fim da troca', report.ending && ENDINGS[report.ending]],
   ['Página', report.route],
+  ['Página escondida', yesNo(report.hidden)],
+  ['Sem conexão', yesNo(report.offline)],
   ['Demorou', tookText(report)],
   ...splitFacts(report),
   ['HTTP', report.status || undefined],

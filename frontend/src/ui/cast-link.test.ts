@@ -488,7 +488,7 @@ it('what fails is told by its kind, with the code Google gave or the status of t
   gaveUp.device.refuses = 'cancel'
   await player(gaveUp).hand.start()
   expect(told()).toEqual([
-    ['error', { step: 'cast_connect', ago: 0, reason: 'session_error' }],
+    ['cast_connect', { step: 'cast_connect', ago: 0, reason: 'session_error' }],
   ])
 
   send.mockClear()
@@ -502,8 +502,8 @@ it('what fails is told by its kind, with the code Google gave or the status of t
   cast.end()
   await settle()
   expect(told()).toEqual([
-    ['error', { step: 'cast_message', ago: 0, reason: 'session_error' }],
-    ['error', { step: 'cast_volume', ago: 0, reason: 'timeout' }],
+    ['cast_message', { step: 'cast_message', ago: 0, reason: 'session_error' }],
+    ['cast_volume', { step: 'cast_volume', ago: 0, reason: 'timeout' }],
     ['refused_503', { step: 'cast_grant', ago: 0, status: 503 }],
   ])
   expect(JSON.stringify(send.mock.calls)).not.toContain('tt9000101')
