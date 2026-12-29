@@ -4,6 +4,8 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "dynamicallyLoaded": [
+    // The Nginx workflow invokes the browser check by path. It imports admission.ts.
+    "nginx/screens.ts",
     // Nitro loads these handlers by path in vite.config.ts.
     "server/live.ts",
     // The isolated cinema reader image and its offline smoke job run these by path.
