@@ -1697,6 +1697,7 @@ open class ViewingActivity : Activity() {
      */
     private fun endPick(now: Picking) {
         if (ended || picking !== now) return
+        Measure.say("LIMIT taking=${now.taking} trial=${now.trial?.javaClass?.simpleName} ${measured()}")
         now.late = true
         if (now.taking || now.trial?.hurry() == true) return
         if (now.slow != null) return goDown(now)
@@ -1853,6 +1854,8 @@ open class ViewingActivity : Activity() {
     private fun dropPick(notice: String? = null) {
         val now = picking ?: return
         picking = null
+        Measure.deadlineProbe = false
+        Measure.waitUntil = 0
         endTrial(now)
         // Her pick is over: the player does not try them again by itself.
         if (now.slowToo) failedFiles += slowFiles
@@ -1879,6 +1882,13 @@ open class ViewingActivity : Activity() {
     private fun tryBeside(id: String, source: Source) {
         val now = picking ?: return
         val film = prepared ?: return
+        if (Measure.waitUntil > SystemClock.elapsedRealtime()) {
+            val delay = Measure.waitUntil - SystemClock.elapsedRealtime()
+            Measure.say("SOURCE_DELAY ms=$delay")
+            now.torrent = source.torrent
+            main.postDelayed({ if (!ended && picking === now) tryBeside(id, source) }, delay)
+            return
+        }
         val quality = now.pick.kind == PickKind.QUALITY
         val asked = now.pick.asked.quality
         now.torrent = source.torrent
@@ -1969,6 +1979,7 @@ open class ViewingActivity : Activity() {
     private fun beside(source: Source, place: () -> FilmPlace?, limitMs: Long, silentMs: Long, slow: SlowTrial? = null,
                        done: (Result<FileTrial.Ready>) -> Unit): FileBeside? {
         val playback = media ?: return null
+        if (Measure.deadlineProbe) return null
         val film = titleView?.player?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
         if (paused || toTv?.going == true || (playingResolution(source.data, source.next) ?: 0) > 1080 ||
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
@@ -3497,8 +3508,11 @@ open class ViewingActivity : Activity() {
     /** The next file gets ready, one that waits beside the film already before the others. */
     private fun nextSlow(now: Picking) {
         val slow = now.slow ?: return
-        val files = if (now.late) emptyList() else ofItsQuality(slow)
-        val turn = if (now.late) emptyList() else slowOnes(slow)
+        val choices = if (now.late) emptyList() else ofItsQuality(slow)
+        val forced = choices.firstOrNull { Measure.shortFirst && slow.began.isEmpty() && Integer.toHexString(it.getString("fileId").hashCode()).takeLast(4) == "f729" }
+        if (Measure.shortFirst) Measure.say("SHORT first=${forced != null} n=${choices.size}")
+        val files = if (forced != null) listOf(forced) else choices
+        val turn = if (forced != null) files else if (now.late) emptyList() else slowOnes(slow)
         val waiting = race?.beside().orEmpty().mapNotNull { (file, ready) -> ready?.let { file.getString("fileId") to it } }.toMap()
         // It opened already, which the best one of the list still has to.
         files.filter { slow.began.size < SLOW_FILES_TRIED || it in turn }.firstNotNullOfOrNull { waiting[it.getString("fileId")] }?.let { (opened, video) ->
@@ -6168,7 +6182,7 @@ open class ViewingActivity : Activity() {
         val ahead = media?.ahead?.heldMs(player?.duration ?: 0) ?: 0
         return "STATE player=${Measure.name(player)} height=${playingHeight()} picture=$pictureHeight file=${Measure.named(prepared?.data?.optString("fileId"))} " +
             "pos=${player?.currentPosition} held=${player?.totalBufferedDuration} disk=$ahead state=${player?.playbackState} playing=${player?.isPlaying} " +
-            "wants=${player?.playWhenReady} picking=${picking != null} slow=${picking?.slow != null} audio=${on(C.TRACK_TYPE_AUDIO)} text=${on(C.TRACK_TYPE_TEXT)}"
+            "duration=${player?.duration} wants=${player?.playWhenReady} picking=${picking != null} slow=${picking?.slow != null} audio=${on(C.TRACK_TYPE_AUDIO)} text=${on(C.TRACK_TYPE_TEXT)}"
     }
 
     private fun measureAct(asked: Intent) {
@@ -6177,7 +6191,11 @@ open class ViewingActivity : Activity() {
         val what = asked.getStringExtra("do")
         if (what != "state") Measure.say("DO $what ${asked.extras?.keySet().orEmpty().filter { it != "do" }.joinToString(" ") { "$it=${asked.extras?.get(it)}" }} ${measured()}")
         when (what) {
+            "short" -> Measure.shortFirst = asked.getBooleanExtra("first", false)
             "pick" -> {
+                val delay = asked.getIntExtra("delay", 0)
+                Measure.deadlineProbe = delay > 0
+                Measure.waitUntil = SystemClock.elapsedRealtime() + delay
                 Measure.say("TAP height=$height way=${Measure.way} from=${playingHeight()} ${measured()} ${Measure.memory()}")
                 asked.getStringExtra("fail")?.let { Measure.arm(it, asked.getIntExtra("after", 0).toLong()) { titleView?.player as? androidx.media3.exoplayer.ExoPlayer } }
                 pickQuality(height, foreign = false)

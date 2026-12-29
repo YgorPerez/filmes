@@ -144,6 +144,10 @@ internal object Measure {
         return file.bytes * 1000.0 / durationMs * share
     }
 
+    @Volatile var waitUntil = 0L
+    @Volatile var deadlineProbe = false
+    @Volatile var shortFirst = false
+
     fun slow(file: String?, height: Int?, share: Double) {
         slowFile = file
         slowHeight = height

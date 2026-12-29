@@ -220,6 +220,7 @@ internal class FileInMemory(
 
     /** How long it should take to hold enough: by what came so far, or as the last file of its size. */
     private fun needs(): Long {
+        if (Measure.deadlineProbe && large) return 10_000_000L
         val usual = (if (large) usualLargeMs else usualMs) * 1000
         // The film was faster than what came: a little more this time.
         return if (aims > 0 && came() > 0) maxOf(usual, took() * READY_US / came()) * 5 / 4 else usual
@@ -408,6 +409,7 @@ internal class FileInMemory(
     }
 
     override fun hurry(): Boolean {
+        Measure.say("HURRY ready=$ready from=${(held?.from ?: -1) / 1000} to=${(held?.to ?: -1) / 1000} film=${filmAt / 1000}")
         if (over) return false
         val held = held
         val at = (place() ?: return false).at * 1000
