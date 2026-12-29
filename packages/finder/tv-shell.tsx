@@ -43,13 +43,24 @@ function Page<S>({
   const [frame] = useState(pageFrame)
   useEffect(() => (seen ? showFrame(frame) : undefined), [seen, frame])
   // Back on a page that was kept, the remote is where she left it (#4877).
-  // `Activity` runs its effects again as it shows.
+  // `Activity` runs its effects again as it shows, but React Native asks for the
+  // focus before it shows the page, and Android gives none to what is hidden:
+  // the page's new layout is the first moment it can take it.
   const wasShown = useRef(false)
-  useEffect(() => {
-    if (wasShown.current) frame.land()
+  const lands = useRef(false)
+  useLayoutEffect(() => {
+    lands.current = wasShown.current
     wasShown.current = true
-  }, [frame])
-  return draw(screen, frame)
+  }, [])
+  const land = () => {
+    if (lands.current) frame.land()
+    lands.current = false
+  }
+  return (
+    <View className="flex-1" onLayout={land}>
+      {draw(screen, frame)}
+    </View>
+  )
 }
 
 /** Where the remote waits while another profile opens: a point with nothing to
