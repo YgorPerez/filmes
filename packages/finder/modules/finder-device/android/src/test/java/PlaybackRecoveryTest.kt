@@ -213,4 +213,14 @@ class PlaybackRecoveryTest {
             assertEquals(case.getString("code"), PlaybackRecovery.httpFailure(case.getInt("status")))
         }
     }
+
+    @Test
+    fun sameCodeForTheReasonInAHeader() {
+        val named = golden.getJSONArray("named")
+        for (i in 0 until named.length()) {
+            val case = named.getJSONObject(i)
+            val header = if (case.isNull("named")) null else case.getString("named")
+            assertEquals("$header", case.getString("code"), PlaybackRecovery.unnamedFailure(case.getInt("status"), header))
+        }
+    }
 }

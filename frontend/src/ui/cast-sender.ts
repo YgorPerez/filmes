@@ -48,7 +48,7 @@ export const castFailed = (
 ) =>
   reportFailure({
     operation: 'action',
-    code: why.status === undefined ? 'error' : `refused_${why.status}`,
+    code: why.status === undefined ? `cast_${what}` : `refused_${why.status}`,
     steps: [{ step: `cast_${what}`, ago: 0, ...why }],
   })
 /** Why the site did not do it; without an answer, only that. */

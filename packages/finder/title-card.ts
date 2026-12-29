@@ -101,6 +101,8 @@ export const seenStamp = (mark: SeenMark) =>
  * length of what she played, in ms, and whether she took it out of
  * Continuar assistindo. A series carries the episode to watch. */
 export type CardProgress = {
+  /** The episode stays on Home even when this Casa has no source for it. */
+  unavailable?: boolean
   secondTitle?: string
   airing?: Airing
   position?: number

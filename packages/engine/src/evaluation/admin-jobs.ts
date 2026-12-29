@@ -137,6 +137,17 @@ export function makeAdminJobs(
   const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) =>
     spawnWorker({ worker, vars, running }, job, entry.listeners)
 
+  // A catalog swap invalidates stored predictions. Each home can ask for
+  // their refresh just as the next home starts. Both workers build the same
+  // taste neighbourhoods in separate heaps. Give them one turn between them,
+  // but only once a refresh reaches the front of the admin queue: a home
+  // must never wait for evaluate or replay (#5242).
+  const withHome = (job: AdminJob, listeners: Entry['listeners']) => {
+    const outcome = homes.then(() => spawn(job, { listeners }))
+    homes = outcome
+    return outcome
+  }
+
   const run = (
     job: Parameters<typeof keyOf>[0],
     listen?: (event: EvaluationProgress) => void,
@@ -149,7 +160,11 @@ export function makeAdminJobs(
     }
     const listeners = new Set(listen ? [listen] : [])
     const outcome = queue
-      .then(() => spawn(job, { listeners }))
+      .then(() =>
+        job.kind === 'predictions'
+          ? withHome(job, listeners)
+          : spawn(job, { listeners }),
+      )
       .finally(() => entries.delete(key))
     queue = outcome
     entries.set(key, { listeners, outcome })
@@ -165,13 +180,10 @@ export function makeAdminJobs(
       run({ kind: 'predictions', person }) as Promise<
         Outcome<ComputedPredictions>
       >,
-    home: (request) => {
-      const outcome = homes.then(() =>
-        spawn({ kind: 'home', request }, { listeners: new Set() }),
-      )
-      homes = outcome
-      return outcome as Promise<Outcome<HomeJobResult>>
-    },
+    home: (request) =>
+      withHome({ kind: 'home', request }, new Set()) as Promise<
+        Outcome<HomeJobResult>
+      >,
     dispose: async () => {
       await Promise.all([...running].map((thread) => thread.terminate()))
     },

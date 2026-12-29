@@ -297,6 +297,8 @@ const WAYS = {
     'readOutsideReviews',
     // content/to-watch.ts
     'readToWatch',
+    'readTracking',
+    'saveTracking',
     // Routes of their own
     '/api/video/$token',
     '/u/$handle/retrospectiva/$ano/imagem.png',

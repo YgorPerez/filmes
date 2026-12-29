@@ -43,6 +43,7 @@ class FailureReportTest {
             lateinit var listener: Player.Listener
             var position = 0L
             var state = Player.STATE_IDLE
+            var held = 0L
             var tracks: Tracks = Tracks.EMPTY
         }
         @Implementation fun addListener(value: Player.Listener) { listener = value }
@@ -53,11 +54,15 @@ class FailureReportTest {
         @Implementation fun getPlayWhenReady() = true
         @Implementation fun getCurrentTracks() = tracks
         @Implementation fun getDuration() = 3_600_000L
+        @Implementation fun getTotalBufferedDuration() = held
     }
 
     class Screen : ViewingActivity() {
+        /** The file on a server of the test's, read as the player does; none, and nothing is read. */
+        var chapters: okhttp3.mockwebserver.MockWebServer? = null
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(emptyList())
+            chapters?.let { super.lookUpSubtitles(device, body, it.url("/film.mkv").toString(), language, null) }
+                ?: FoundSubtitles(emptyList())
         override val torrentEngine: TorrentEngine? = null
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
@@ -100,6 +105,7 @@ class FailureReportTest {
     @Before fun reset() {
         Played.position = 0
         Played.state = Player.STATE_IDLE
+        Played.held = 0
         Played.tracks = Tracks.EMPTY
     }
 
@@ -204,6 +210,57 @@ class FailureReportTest {
             it.getString("step") == "media" && it.getString("origin") == "media_decoder_init_failed" })
         // The message Media3 gives an error and the link it read never leave.
         assertFalse(body.toString().contains("test/"))
+    }
+
+    /** A play failed, and the optional chapters of its file, [answered] so, come to nothing while that is on the screen. */
+    private fun chaptersAfterAFailure(answered: () -> okhttp3.mockwebserver.MockResponse) {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        assertEquals(listOf("media_decoder_init_failed"), codes())
+        screen.chapters = chaptersFurtherIn(answered)
+        try {
+            screen.lookUpSubtitles("fixture", JSONObject().put("film", "tt9000101"), "", "pt", null)
+        } finally {
+            screen.chapters!!.shutdown()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun reportedNow(): JSONObject {
+        report()
+        press("Enviar")
+        return reports().last()
+    }
+
+    private fun chaptersNotRead() {
+        chaptersAfterAFailure {
+            okhttp3.mockwebserver.MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        }
+        assertEquals(listOf("media_decoder_init_failed"), codes())
+        val said = reportedNow()
+        assertEquals("media_decoder_init_failed", said.getString("code"))
+        val steps = said.getJSONArray("steps")
+        assertTrue(steps.toString(), List(steps.length(), steps::getJSONObject).any {
+            it.getString("step") == "track" && it.getString("reason").startsWith("chapter_") })
+    }
+
+    /** Reported failure 107: they cost the skip button, and no play failed. */
+    @Test fun chaptersTheNetworkDidNotBringAreNoFailureOnThePhone() = chaptersNotRead()
+    @Test fun chaptersTheNetworkDidNotBringAreNoFailureOnTheTv() {
+        television()
+        chaptersNotRead()
+    }
+
+    @Test fun chaptersTheAppCannotReadAreReportedApartFromTheFailureOnTheScreen() {
+        // Other bytes than the ones asked for.
+        chaptersAfterAFailure {
+            okhttp3.mockwebserver.MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-3/300000").setBody("else")
+        }
+        assertEquals(listOf("media_decoder_init_failed", "app_error"), codes())
+        assertEquals("media_decoder_init_failed", reportedNow().getString("code"))
     }
 
     @Test fun aLinkThatAnswersAWebPageIsNoFileThePlayerMayRead() {
@@ -341,11 +398,18 @@ class FailureReportTest {
 
     /** #4057: the film goes on by itself, so nothing else would say it stopped. */
     private fun aPauseThatPassesIsReportedAsSheLeaves() {
+        Played.held = 1_000
         play()
+        val began = SystemClock.elapsedRealtime()
         openedPlayback!!.sounded = true
         goOn(12)
+        Played.held = 0
+        val stopped = SystemClock.elapsedRealtime()
         become(Player.STATE_BUFFERING)
         goOn(4)
+        // Between two looks.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+        val wentOn = SystemClock.elapsedRealtime()
         become(Player.STATE_READY)
         goOn(4)
         assertEquals(emptyList<String>(), codes())
@@ -357,7 +421,65 @@ class FailureReportTest {
         assertEquals(file, report.getJSONObject("file").getString("id"))
         val stutter = report.getJSONObject("stutter")
         assertEquals(1, stutter.getInt("times"))
-        assertTrue(stutter.toString(), stutter.getInt("total") in 3_000..4_500)
+        // The looks come twice a second, and none is needed to know it.
+        assertEquals(wentOn - stopped, stutter.getLong("total"))
+        assertEquals(stopped - began, stutter.getLong("first"))
+        assertEquals("start", stutter.getString("after"))
+        assertEquals(listOf(1_000, 0), listOf("heldStart", "heldStop").map(stutter::getInt))
+        assertTrue(stutter.toString(), stutter.getInt("pace") in 85..95)
+        assertFalse(report.getJSONObject("device").has("test"))
+    }
+
+    /** What the first stop followed, by what the player says as [cause] happens. */
+    private fun after(cause: () -> Unit): JSONObject {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        Played.held = 9_000
+        goOn(1)
+        cause()
+        goOn(4)
+        become(Player.STATE_READY)
+        goOn(1)
+        become(Player.STATE_BUFFERING)
+        goOn(4)
+        become(Player.STATE_READY)
+        goOn(1)
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        return reports().single { it.getString("code") == "media_paused" }.getJSONObject("stutter")
+    }
+
+    @Test fun aPauseSaysASubtitleSetTheFilmAgain() {
+        val stutter = after {
+            Played.held = 0
+            Played.listener.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+            become(Player.STATE_BUFFERING)
+        }
+        assertEquals(listOf("subtitle", 9_000, 2), listOf("after", "heldStop", "times").map(stutter::get))
+    }
+
+    @Test fun aPauseSaysSheHadJumped() {
+        val stutter = after {
+            fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+            val from = Played.position
+            Played.position += 30_000
+            Played.listener.onPositionDiscontinuity(at(from), at(Played.position), Player.DISCONTINUITY_REASON_SEEK)
+            become(Player.STATE_BUFFERING)
+        }
+        assertEquals(listOf("jump", 9_000, 1), listOf("after", "heldStop", "times").map(stutter::get))
+    }
+
+    /** #5290: the kept devices' queue marks the device, and its reports still leave. */
+    @Test fun aReportFromADeviceUnderTestSaysSo() {
+        android.provider.Settings.Global.putInt(RuntimeEnvironment.getApplication().contentResolver, "finder_device_test", 1)
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        assertTrue(reports().single().getJSONObject("device").getBoolean("test"))
     }
 
     @Test fun aPauseThatPassesIsReportedOnThePhone() = aPauseThatPassesIsReportedAsSheLeaves()
@@ -532,6 +654,12 @@ class FailureReportTest {
         assertFalse(notAsLongAs("2h35", androidx.media3.common.C.TIME_UNSET))
         // Another cut of the film is the film.
         for (minutes in listOf(100, 155, 300)) assertFalse(notAsLongAs("2h35", minutes * 60_000L))
+    }
+
+    /** What a device plays from `frontend/e2e/device-cases.ts`: a clip of 60 s for a film it says lasts a minute (#4669). */
+    @Test fun aClipOfTheDeviceFixtureIsAsLongAsItsFilm() {
+        assertFalse(notAsLongAs(durationLabel(1), 60_000))
+        assertTrue(notAsLongAs(durationLabel(101), 60_000))
     }
 
     @Test fun aFileThatDoesNotSayItsLanguageIsNotPassedOver() {

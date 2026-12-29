@@ -32,7 +32,12 @@ import {
 import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
-import { openCard, RAIL_WIDTH, shelfCardWidth } from './viewport'
+import {
+  openCard,
+  RAIL_WIDTH,
+  resumeCardWidth,
+  shelfCardWidth,
+} from './viewport'
 import {
   cardsKept,
   cardsNear,
@@ -55,6 +60,7 @@ import {
   homeLink,
   heroRow,
   listOf,
+  CONTINUE_ALL,
   SEE_ALL,
   UPCOMING,
   behindHero,
@@ -91,7 +97,7 @@ import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
 import { timeLeft } from './title-facts'
-import { fetchAhead, WideCard, WideWords } from './wide-card'
+import { CardNames, fetchAhead, WideCard, WideWords } from './wide-card'
 import { SLIDE_CURVE, SLIDE_MS } from './shelf-slide'
 import { useStill } from './use-still'
 import { CardTrailer } from './card-trailer'
@@ -621,25 +627,7 @@ export function TitleCard({
       </Artwork>
       {caption && (
         <View className="gap-0.5">
-          <View className={'flex-row items-baseline ' + (dots ? 'pr-6' : '')}>
-            <Text
-              numberOfLines={1}
-              className={cn(
-                'text-title-s text-fg',
-                film.secondTitle ? 'shrink' : 'flex-1',
-              )}
-            >
-              {film.title}
-            </Text>
-            {!!film.secondTitle && (
-              <Text
-                numberOfLines={1}
-                className="max-w-[48%] shrink text-caption text-fg-2"
-              >
-                {' · ' + film.secondTitle}
-              </Text>
-            )}
-          </View>
+          <CardNames film={film} dots={dots} />
           <CardFacts film={film} release={release} />
           {!!release && (
             <Text numberOfLines={1} className="text-caption text-fg-2">
@@ -675,6 +663,7 @@ type ShelfProps = {
   rest: RestWork
   /** Opens Explorar on the whole list of a row (`listOf`). */
   seeAll?: (filters: Filters) => void
+  openStarted?: () => void
 }
 
 type TrackProps = ShelfProps & {
@@ -717,6 +706,7 @@ function ShelfCard({
   hold,
   film,
   testID,
+  compact,
   open,
   index,
   attach,
@@ -735,6 +725,7 @@ function ShelfCard({
   hold: Hold
   film: Film
   testID: string
+  compact: boolean
   open: boolean
   /** Where it is in the shelf. */
   index: number
@@ -763,7 +754,10 @@ function ShelfCard({
   const [node, bring] = useLanding(wantsFocus, hold.ref, 0)
   const { reachCard } = use(HoldHintContext)
   const { fontScale } = useWindowDimensions()
-  const box = openCard(width - CARD_EDGE, fontScale)
+  const box = openCard(
+    compact ? ((width - CARD_EDGE) * 3) / 8 : width - CARD_EDGE,
+    fontScale,
+  )
   const resumes = tv && !!play
   const across = open ? box.width + CARD_EDGE : width
   const take = useEffectEvent(attach)
@@ -820,7 +814,25 @@ function ShelfCard({
         className={open ? 'absolute top-[3px] left-[3px] opacity-0' : undefined}
         style={open && { width: width - CARD_EDGE }}
       >
-        <TitleCard film={film} />
+        {compact ? (
+          <View className="gap-1.5">
+            <View className="overflow-hidden rounded-md">
+              <Artwork wide lettering film={film}>
+                <SeenSoFar film={film} />
+              </Artwork>
+            </View>
+            <View className="min-h-11 pr-6">
+              <CardNames film={film} />
+              {film.episode && (
+                <Text numberOfLines={1} className="text-body-m text-fg-2">
+                  {cardInfo(film).episodeLabel}
+                </Text>
+              )}
+            </View>
+          </View>
+        ) : (
+          <TitleCard film={film} />
+        )}
       </View>
       {open && (
         <WideCard
@@ -844,7 +856,7 @@ function ShelfCard({
     // RowSlide.kt moves it: a view of its own.
     <View collapsable={false} style={{ width: across }}>
       {card}
-      {open && <WideWords film={film} box={box} resumes={resumes} />}
+      {open && <WideWords film={film} box={box} resumes={compact} />}
     </View>
   )
 }
@@ -857,7 +869,7 @@ function OpenableCard({
   row,
   id,
   ...card
-}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'trailer'> &
+}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'trailer' | 'compact'> &
   Pick<ShelfProps, 'place' | 'isOpen' | 'trailers'> & {
     row: string
     id: string
@@ -868,6 +880,7 @@ function OpenableCard({
     <ShelfCard
       {...card}
       open={open}
+      compact={row === 'continuar'}
       trailer={
         open && trailers && <CardTrailer {...{ film, place, trailers }} />
       }
@@ -1025,11 +1038,16 @@ function Shelf({
             <View
               className={
                 tv
-                  ? 'px-1.5'
+                  ? 'flex-row items-center justify-between px-1.5'
                   : 'flex-row flex-wrap items-center justify-between px-gutter'
               }
             >
               <SectionTitle>{heading}</SectionTitle>
+              {row.key === 'continuar' && track.openStarted && (
+                <Button variant="quiet" onPress={track.openStarted}>
+                  <Words>{CONTINUE_ALL}</Words>
+                </Button>
+              )}
               {!tv && list && track.seeAll && (
                 <Button
                   variant="quiet"
@@ -1123,7 +1141,8 @@ function ShelfTrack({
   const [metAim, meetAim] = useState<number>()
   const focusIndex = focusFilm && metAim !== aim ? films.indexOf(focusFilm) : -1
   const poster = shelfCardWidth(width, tv)
-  const card = poster + CARD_EDGE
+  const compact = row.key === 'continuar'
+  const card = (compact ? resumeCardWidth(width, tv) : poster) + CARD_EDGE
   // The TV's cards have a gap between them, and the phone's row its margins.
   const step = card + (tv ? 6 : 0)
   const margin = tv ? 0 : 10
@@ -1426,7 +1445,8 @@ export function Catalog({
   frame,
   notice,
   seeAll,
-}: Pick<ShelfProps, 'seeAll'> & {
+  openStarted,
+}: Pick<ShelfProps, 'seeAll' | 'openStarted'> & {
   /** Where she was on it, which the app keeps while she is elsewhere. */
   place: HomePlace
   /** What stands above the phone's rows: the Notas to settle. */
@@ -1560,8 +1580,14 @@ export function Catalog({
     isOpen,
     still,
     rest,
+    openStarted,
     seeAll,
   }
+  const question = ask && !tv && (
+    <View className={edge}>
+      <AskFilm ask={ask} />
+    </View>
+  )
   const invited = useRef<ViewNode>(null)
   const invitation = dismissInvitation && (
     <View
@@ -1677,11 +1703,7 @@ export function Catalog({
               }}
             />
           )}
-          {ask && !tv && (
-            <View className={edge}>
-              <AskFilm ask={ask} />
-            </View>
-          )}
+          {rows[0]?.key !== 'continuar' && question}
           {rows.map((row, number) => (
             <Fragment key={row.key}>
               <Shelf
@@ -1690,7 +1712,7 @@ export function Catalog({
                 number={number}
                 near={Math.abs(number - from) < 2}
                 films={
-                  !tv && row.key === lead?.key
+                  !tv && row.key !== 'continuar' && row.key === lead?.key
                     ? behindHero(row.films)
                     : row.films
                 }
@@ -1699,11 +1721,16 @@ export function Catalog({
                   lastCard?.id === SEE_ALL.id && lastCard.row === row.key
                 }
                 aim={aim}
-                highest={!number && !active}
+                highest={
+                  !number &&
+                  !active &&
+                  !(row.key === 'continuar' && openStarted)
+                }
               />
               {/* Over the first shelf, the TV's page would not open at its
                   top. */}
               {tv && !number && invitation}
+              {row.key === 'continuar' && question}
             </Fragment>
           ))}
           {hers?.last && (

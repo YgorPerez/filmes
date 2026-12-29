@@ -85,7 +85,8 @@ async function foundFor(asked: Body, search: Early['found']) {
 }
 
 /** The answer to the first request of the receiver with this code: what was found for it, or what `now` finds. Its own
- * search begins once the first has nothing to give, or takes too long, and the first of the two with a file answers.
+ * search begins once the first has nothing to give, or takes too long, and the first of the two with a file answers, or
+ * its own when it waits for the download of one.
  * When its own fails, the early one still may have it. That wait needs no limit here: the early one is the same search,
  * with the same limits, and began before the receiver asked. With no file from either, its own failure is the answer. */
 export async function takeEarly(
@@ -117,8 +118,10 @@ export async function takeEarly(
     failed = true
     return null
   }
-  // A failure of its own is told below, from `own`, once the early one has nothing either.
-  const played = own.then((it) => (it.status === 200 ? it : fails()), fails)
+  // A failure of its own is told below, from `own`, once the early one has nothing either. 409 is none: the debrid
+  // downloads the file that plays, and no other one takes its place meanwhile (#4669).
+  const answers = ({ status }: Response) => status === 200 || status === 409
+  const played = own.then((it) => (answers(it) ? it : fails()), fails)
   try {
     const found = Promise.race([foundFor(asked, early.found), left]).then(
       (it) => {

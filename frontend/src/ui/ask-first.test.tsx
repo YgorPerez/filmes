@@ -2,6 +2,7 @@
 // The converter gave nothing of a file whose first track is not hers: another
 // is looked for, and she is asked before another language plays (#3319).
 import type { ConversionProbe } from '@filmes/finder/converted-file'
+import { preparingNote } from '@filmes/finder/preparation-words'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
@@ -35,6 +36,8 @@ let resolved: Body[]
 let checks: { body: Body; answer: (found: object, status?: number) => void }[]
 /** Links Real-Debrid refuses. */
 let refused: Set<string>
+/** The file that the debrid downloads. */
+let downloading: string | undefined
 let titles = 0
 let film: FilmPlayerProps
 
@@ -54,6 +57,11 @@ function resolver(body: Body) {
   const chosen = wantedFile(body)
   if (!chosen || refused.has(chosen.fileId))
     return Response.json({ error: 'no_source' }, { status: 404 })
+  if (chosen.fileId === downloading)
+    return Response.json(
+      { advance: { ...chosen, reason: 'preparing', remaining: 0 } },
+      { status: 202 },
+    )
   return Response.json({
     ...chosen,
     url: `https://link.example/${chosen.next}`,
@@ -83,6 +91,7 @@ beforeEach(() => {
   resolved = []
   checks = []
   refused = new Set()
+  downloading = undefined
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const body = JSON.parse((init?.body as string) ?? '{}') as Body
     if (url.includes('127.0.0.1'))
@@ -593,6 +602,27 @@ it('advances to the next candidate source after converter failure and 409 proxy 
   expect(send).not.toHaveBeenCalled()
 })
 
+it('after a file that neither the converter nor the proxy gives, the next in her language is waited for as it downloads (#4669)', async () => {
+  files = [file(1, A, ['de', 'en']), file(2, B, ['de'])]
+  const page = await open()
+  downloading = B
+  page.player().fileStart().note({
+    step: 'link',
+    reason: 'unread',
+    format: 'proxy',
+    origin: 'refused',
+    status: 409,
+  })
+  await page.fails('de')
+  await pass(60_000)
+  expect(page.player().askedFirst).toBeUndefined()
+  expect(page.player().recovering).toBe(preparingNote('opens'))
+  downloading = undefined
+  await pass(10_000)
+  expect(page.shown()).toBe(B)
+  expect(page.player().failure).toBeUndefined()
+})
+
 it('a film that stopped before the next source took over from its proxy is told as one pause of its own file', async () => {
   files = [file(1, A, ['de', 'en']), file(2, B, ['de'])]
   const send = vi.fn<(failure: object) => void>()
@@ -613,6 +643,8 @@ it('a film that stopped before the next source took over from its proxy is told 
     await pass(500)
   }
   Object.defineProperty(video, 'readyState', { value: 2 })
+  // As a browser does: the stop counts from here, not from the next look.
+  video.dispatchEvent(new Event('waiting'))
   await pass(4000)
   page.player().fileStart().note({
     step: 'link',

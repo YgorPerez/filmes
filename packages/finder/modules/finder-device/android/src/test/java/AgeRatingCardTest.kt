@@ -32,7 +32,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class], qualifiers = "w960dp-h540dp-land-mdpi")
 class AgeRatingCardTest {
     @get:Rule val screens = Screens()
-    @After fun letGo() { PlayerEvents.held = null }
+    @After fun letGo() {
+        PlayerEvents.held = null
+        PlayerEvents.at = null
+    }
 
     private fun later(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
 
@@ -127,6 +130,47 @@ class AgeRatingCardTest {
         later(6)
         assertFalse(viewing.controls.shown)
         assertNull(viewing.rating)
+    }
+
+    /** Her pick is said over the film for as long as it is looked for (#4669). */
+    @Test fun onTheTvItWaitsForWhatIsSaidOfAPickToGo() = waitsForThePick(tv = true)
+    @Test fun onThePhoneItWaitsForWhatIsSaidOfAPickToGo() = waitsForThePick(tv = false)
+
+    private fun waitsForThePick(tv: Boolean) {
+        val viewing = open(tv)
+        val heights = JSONArray(listOf(1080, 480).mapIndexed { i, height ->
+            JSONObject().put("next", i + 1).put("fileId", "${i + 1}".repeat(64)).put("resolution", height).put("audio", JSONArray("[\"en\"]"))
+        })
+        viewing.answer(source(1, RATED).put("sourceDetails", heights))
+        later(0)
+        PlayerEvents.held = PlayerEvents.Held(60_000)
+        PlayerEvents.at = 1_000
+        // For so long, a film has to go on and to have its picture: without them it is left for another.
+        fun goesOn(seconds: Int) = repeat(seconds) {
+            PlayerEvents.at = PlayerEvents.at!! + 1_000
+            later(1)
+        }
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        PlayerEvents.listener.onRenderedFirstFrame()
+        later(0)
+        fun tap(what: (Button) -> Boolean) {
+            viewing.root.allViews.filterIsInstance<Button>().first { it.isShown && what(it) }.performClick()
+            later(0)
+        }
+        tap { it.contentDescription?.startsWith("Qualidade: ") == true }
+        tap { (it.tag as? String)?.startsWith("quality:") == true && it.text.contains("480p") }
+        val notice = viewing.root.allViews.filterIsInstance<PickNotice>().single()
+        goesOn(10)
+        assertFalse(viewing.controls.shown)
+        assertEquals("Mudando para 480p…", notice.text.toString())
+        assertNull(viewing.rating)
+        viewing.answer(JSONObject().put("error", "no_source"))
+        goesOn(1)
+        assertEquals("480p não abriu. Continua em 1080p.", notice.text.toString())
+        assertNull(viewing.rating)
+        goesOn(5)
+        assertEquals("", notice.text.toString())
+        assertEquals(SAID, viewing.rating)
     }
 
     @Test fun aRatingFromAbroadOrNoneShowsNothing() {

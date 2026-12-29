@@ -8,6 +8,7 @@
     "./sqlite-observer": "./src/sqlite/observer.ts",
     "./sqlite-pool": "./src/sqlite/pool.ts",
     "./failure-words": "./src/failures/words.ts",
+    "./failure-codes": "./src/failures/codes.ts",
     "./failure-fields": "./src/failures/fields.ts",
     "./service-ids": "./src/sources/service-ids.ts",
     "./schema-version": "./src/rebuild/schema-version.ts",

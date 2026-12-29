@@ -2,10 +2,13 @@
 // view model (ADR 0017) as the server sent it, under the read that asked for
 // it. A kept page shows at once, and the network refreshes it behind.
 
+import type { Wait } from './page-read.ts'
+
 type Body = Record<string, unknown> | undefined
 type Request = (
   action: string,
   body?: Record<string, unknown>,
+  wait?: Wait,
 ) => Promise<unknown>
 
 /** A page as it was kept, with when it came from the server. */
@@ -171,7 +174,8 @@ export function savedPages(
     string,
     { page: unknown; at: number; owner: string }
   >()
-  const asking = new Set<string>()
+  /** The refreshes under way, each with what will have gone wrong. */
+  const asking = new Map<string, Promise<unknown>>()
   // A title read begun before a viewing was saved can still arrive afterwards,
   // and so can shelves asked for before the live ones that came first (#3422).
   let viewingRevision = 0
@@ -228,6 +232,7 @@ export function savedPages(
     emit({ kind: 'refused', personal })
   }
 
+  /** What went wrong, or undefined once the server answered. */
   async function refresh(
     key: string,
     saved: SavedPage,
@@ -235,23 +240,24 @@ export function savedPages(
     body: Body,
     revision: number,
   ) {
-    if (asking.has(key)) return
-    asking.add(key)
     try {
       const page = await request(action, body)
       const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
       const kept = await keep(key, page, revision)
       if (kept) emit({ kind: changed ? 'fresh' : 'current', key })
+      return undefined
     } catch (error) {
       if (['missing', 'refused'].includes(String(codeOf(error)))) {
         await forget(key)
         emit({ kind: 'revoked', key })
-        return
+      } else if (codeOf(error) === 'pair') await refused(key)
+      else if (
+        !(error instanceof Error && error.message === 'Profile changed')
+      ) {
+        offline = true
+        emit({ kind: 'offline', savedAt: saved.savedAt })
       }
-      if (codeOf(error) === 'pair') return await refused(key)
-      if (error instanceof Error && error.message === 'Profile changed') return
-      offline = true
-      emit({ kind: 'offline', savedAt: saved.savedAt })
+      return error
     } finally {
       asking.delete(key)
     }
@@ -289,7 +295,13 @@ export function savedPages(
       toWatchRevision++
       await Promise.all(toWatchKeys(person).map(forget))
     },
-    async request(this: void, action: string, body?: Body, fresh = false) {
+    async request(
+      this: void,
+      action: string,
+      body?: Body,
+      wait?: Wait,
+      fresh = false,
+    ) {
       // What she does with what is hers (#2155) changes what its pages show.
       if (isPersonal(action) && body?.op === 'agir') {
         if (offline && body.path !== 'editar')
@@ -351,7 +363,7 @@ export function savedPages(
         Array.isArray(body.attendees)
       if (fresh || groupCredits) {
         const revision = revisionOf(key)
-        const page = await request(action, body)
+        const page = await request(action, body, wait)
         const shelves = key.startsWith('prateleiras:')
         if (shelves) shelvesRevision++
         await keep(key, page, shelves ? shelvesRevision : revision)
@@ -371,13 +383,19 @@ export function savedPages(
       const age = saved ? now().getTime() - Date.parse(saved.savedAt) : NaN
       if (!saved || !(age >= 0 && age < 7 * 86400000)) {
         if (saved) await forget(key)
-        const page = await request(action, body)
+        const page = await request(action, body, wait)
         await keep(key, page, revision)
         return page
       }
       emit({ kind: 'saved', key, savedAt: saved.savedAt })
-      void refresh(key, saved, action, body, revision)
+      if (!asking.has(key))
+        asking.set(key, refresh(key, saved, action, body, revision))
       return saved.page
+    },
+    /** The refresh under way behind the kept copy of a page, if there is one:
+     * it ends with what went wrong, or with nothing. */
+    behind(this: void, action: string, body?: Body) {
+      return asking.get(pageKey(action, body) ?? '')
     },
     /** "Sair do perfil" (#2170): her pages go, so the next person on a
      * shared phone does not see them. */
@@ -453,14 +471,16 @@ export function authorizedPages(
   let reading: Promise<unknown> | undefined
   let account: string | undefined
   const cache = savedPages(
-    async (action, body) => {
+    async (action, body, wait) => {
       const version = generation
       const payload = action === 'conta' && body ? { ...body } : body
       if (action === 'conta' && payload) delete payload.account
-      const result = await request(action, payload).catch((error: unknown) => {
-        if (version !== generation) throw new Error('Profile changed')
-        throw error
-      })
+      const result = await request(action, payload, wait).catch(
+        (error: unknown) => {
+          if (version !== generation) throw new Error('Profile changed')
+          throw error
+        },
+      )
       if (version !== generation) throw new Error('Profile changed')
       return result
     },
@@ -582,7 +602,13 @@ export function authorizedPages(
       unlocked.delete(person)
       await cache.forgetPerson(person)
     },
-    async request(this: void, action: string, body?: Body, fresh = false) {
+    async request(
+      this: void,
+      action: string,
+      body?: Body,
+      wait?: Wait,
+      fresh = false,
+    ) {
       if (action === 'conta') return personal(body)
       if (
         action === 'assistida' &&
@@ -684,10 +710,10 @@ export function authorizedPages(
         !people.length ||
         !people.every((p) => typeof p === 'string' && unlocked.has(p))
       )
-        return request(action, body)
+        return request(action, body, wait)
       const version = generation
       try {
-        const result = await cache.request(action, body, fresh)
+        const result = await cache.request(action, body, wait, fresh)
         if (version !== generation) throw new Error('Profile changed')
         return result
       } catch (error) {

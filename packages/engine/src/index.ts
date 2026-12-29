@@ -89,6 +89,7 @@ export {
   SEARCH_LIMIT,
   SEARCH_LIMIT_MAX,
   SEARCH_MIN_LENGTH,
+  filmsTitled,
   searchCatalog,
   searchTitles,
   type CatalogSearch,
@@ -818,7 +819,15 @@ export {
 } from './speed/starts.ts'
 export * from './households/history.ts'
 export { refreshFollowedShows } from './households/new-episodes.ts'
-export * from './households/to-watch.ts'
+export {
+  TO_WATCH_SITUATIONS,
+  TO_WATCH_SORTS,
+  type ToWatchPage,
+  type ToWatchRequest,
+  type ToWatchSituation,
+  type ToWatchSort,
+  type ToWatchTitle,
+} from './households/to-watch.ts'
 export {
   openableInCasa,
   openableProfiles,

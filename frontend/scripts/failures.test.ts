@@ -1,6 +1,7 @@
 // `pnpm failures` (#2932) with the login this PC can hold, a device login with the `mcp` scope, against the app's own
 // connector on a fixture copy. Real-Debrid is a stand-in: no test reaches the network.
 
+import { closeCheckEntries } from '../server/check-entries'
 import {
   existsSync,
   readdirSync,
@@ -72,44 +73,62 @@ const MACHINE: Machine = {
   commit: COMMIT + '0'.repeat(31),
 }
 
-/** Real-Debrid's API: the torrents the account has, and what was asked. */
+/** Real-Debrid's API: the torrents the account has, and what was asked. One just
+ * added waits for its file to be chosen, and has its `status` after that. */
 function realDebrid({ held = [] as string[], status = 'downloaded' } = {}) {
   const asked: string[] = []
-  const torrents = new Map(held.map((id) => [id, HASH]))
+  const torrents = new Map(held.map((id) => [id, status]))
+  const downloads = new Set<string>()
   vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
     const url = new URL(input)
     expect(url.host).toBe('api.real-debrid.com')
     expect(init.headers).toEqual({ Authorization: `Bearer ${KEY}` })
     const path = url.pathname.replace('/rest/1.0/', '')
     asked.push(`${init.method} ${path}`)
-    if (init.method === 'DELETE') return new Response(null, { status: 204 })
+    const id = path.split('/').at(-1)!
+    if (init.method === 'DELETE') {
+      torrents.delete(id)
+      downloads.delete(id)
+      return new Response(null, { status: 204 })
+    }
     if (path === 'torrents')
       return Response.json(
-        [...torrents].map(([id, hash]) => ({ id, hash, status })),
+        [...torrents].map(([id, status]) => ({ id, hash: HASH, status })),
       )
+    if (path === 'downloads')
+      return Response.json([...downloads].map((id) => ({ id })))
     if (path === 'torrents/addMagnet') {
-      torrents.set('ADDED', HASH)
+      torrents.set('ADDED', 'waiting_files_selection')
       return Response.json({ id: 'ADDED' }, { status: 201 })
     }
-    if (path.startsWith('torrents/info/'))
+    if (path.startsWith('torrents/selectFiles/')) {
+      torrents.set(id, status)
+      return new Response(null, { status: 204 })
+    }
+    if (path.startsWith('torrents/info/')) {
+      const now = torrents.get(id)
+      const waits = now === 'waiting_files_selection'
       return Response.json({
-        status,
+        status: now,
         files: [1, 2].map((id) => ({
           id,
           path: `/file-${id}.mkv`,
-          selected: 1,
+          selected: waits ? 0 : 1,
         })),
-        links: [
-          'https://real-debrid.com/d/ONE',
-          'https://real-debrid.com/d/TWO',
-        ],
+        links: waits
+          ? []
+          : ['https://real-debrid.com/d/ONE', 'https://real-debrid.com/d/TWO'],
       })
+    }
     expect(path).toBe('unrestrict/link')
     expect((init.body as URLSearchParams).get('link')).toMatch(/TWO$/)
+    downloads.add('DOWNLOAD123')
     return Response.json({ id: 'DOWNLOAD123', download: LINK })
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
+    // The next test is another account, with the same ids.
+    closeCheckEntries()
   })
   return asked
 }
@@ -448,12 +467,16 @@ test('a slow screen’s report says where its time went', async () => {
     operation: 'page',
     code: 'slow',
     took: 4210,
+    redirect: 200,
     answer: 3900,
+    serverWait: 2700,
     after: 310,
   })
   const { out } = await p.text('summary', String(id))
   expect(out).toContain('`4210 ms`')
-  expect(out).toContain('`answer=3900 ms` `after=310 ms`')
+  expect(out).toContain(
+    '`redirect=200 ms` `answer=3900 ms` `serverWait=2700 ms` `after=310 ms`',
+  )
   expect(out).not.toContain('server=')
 })
 

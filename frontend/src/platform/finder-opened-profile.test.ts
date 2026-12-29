@@ -387,3 +387,38 @@ test('the episode conversation opens by choice in the unlocked profile only', as
   ).toBe(0)
   expect((await ask(path + '&mostrar=sim', deviceToken, 'iara')).ok).toBe(false)
 })
+
+test('only the open profile tracks the episode, and invalid selections do not advance it', async () => {
+  const { ask, deviceToken, unlock } = await device(useFixture())
+  const show = 'tt9050701'
+  const path = 'progresso?id=' + show + '&mostrar=episodios'
+  expect((await ask(path, deviceToken, 'bruno')).status).toBe(403)
+  const token = await unlock()
+  expect(await (await ask(path, token, 'bruno')).json()).toMatchObject({
+    person: 'bruno',
+    choices: expect.arrayContaining([
+      expect.objectContaining({ code: 'T1E2' }),
+    ]),
+  })
+  const change = {
+    person: 'bruno',
+    show,
+    episode: 'tt9050711',
+    tracking: true,
+    through: false,
+    requestId: 'remote',
+  }
+  expect((await ask('marcar', token, 'iara', change)).status).toBe(403)
+  expect(
+    (await ask('marcar', token, 'bruno', { ...change, episode: 'tt9050722' }))
+      .status,
+  ).toBe(400)
+  const progress = async () =>
+    (await ask('progresso?id=' + show, token, 'bruno')).json()
+  expect(await progress()).toMatchObject({ watched: [] })
+  expect((await ask('marcar', token, 'bruno', change)).status).toBe(200)
+  expect(await progress()).toMatchObject({
+    watched: ['tt9050711'],
+    next: 'T1E2',
+  })
+})

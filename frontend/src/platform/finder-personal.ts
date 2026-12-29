@@ -15,9 +15,15 @@ import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { deviceProfile, withinLimit } from './device-profile'
 import { statsKindOf } from '@filmes/finder/stats-kind'
 import { asHolder, cursorsOf } from './finder-cursors'
-import { episodeKey, changeEpisodes } from './episode-marks'
+import {
+  episodeKey,
+  changeEpisodes,
+  trackingChoices,
+  trackEpisode,
+} from './episode-marks'
 import {
   correctEpisode,
+  dismissPlayback,
   subtitleAppearanceSet,
   type Engine,
 } from '@filmes/engine'
@@ -33,7 +39,9 @@ import {
   approveOwnProfile,
   failureReportSettings,
   ownToWatch,
+  validFilmId,
 } from './households'
+import { valueOrCode } from './engine-log'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
 import { invalid, reply, unavailable } from './app-reply'
@@ -185,8 +193,17 @@ async function readStatsSummary(url: URL, engine: Engine, self: string) {
 async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   const id = url.searchParams.get('id')
   if (!id) return reply({ error: 'invalid_request' }, 400)
+  if (url.searchParams.get('mostrar') === 'episodios')
+    return reply({
+      person: owner.person,
+      choices: await trackingChoices(engine, owner.person, id),
+    })
   const progress = await personalShowProgress(engine, id, owner)
   return progress ? reply(progress) : reply({ error: 'unavailable' }, 404)
+}
+
+function validTitleId(value: unknown, pattern: RegExp): value is string {
+  return typeof value === 'string' && pattern.test(value)
 }
 
 async function changeProgress(
@@ -198,19 +215,34 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
-  const by = {
-    person: owner.person,
-    author: { name: owner.name, email: owner.email },
-  }
-  if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
+  if (validFilmId(body.hide)) {
     const result = await engine.run(
-      correctEpisode({ ...by, episode: body.remove }),
+      dismissPlayback(null, owner.person, body.hide),
     )
-    return result.exitCode === 0
+    return valueOrCode('dismissPlayback', result)
       ? reply({ ok: true })
-      : reply({ error: 'forbidden' }, 403)
+      : invalid()
   }
+  if (validTitleId(body.remove, /^tt[0-9]+$/))
+    return removeEpisode(engine, owner, body.remove)
+  if (body.tracking === true)
+    return (await trackEpisode(engine, owner, body))
+      ? reply({ ok: true })
+      : reply({ error: 'invalid_request' }, 400)
   return changeEpisodes(body, engine, owner, account, key)
+}
+
+async function removeEpisode(engine: Engine, owner: Owner, episode: string) {
+  const result = await engine.run(
+    correctEpisode({
+      person: owner.person,
+      author: { name: owner.name, email: owner.email },
+      episode,
+    }),
+  )
+  return result.exitCode === 0
+    ? reply({ ok: true })
+    : reply({ error: 'forbidden' }, 403)
 }
 
 /** Her Para ver (#3682), by the words of the site's address. */

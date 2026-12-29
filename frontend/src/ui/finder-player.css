@@ -145,7 +145,7 @@ dialog[data-shape='side'] {
   & > [data-drawn] > canvas {
     object-fit: contain;
   }
-  & > :is([data-cut-area], [data-refused]),
+  & > :is([data-cut-area], [data-refused], [data-notice]),
   & [data-controls-content] {
     right: var(--panel-side);
   }

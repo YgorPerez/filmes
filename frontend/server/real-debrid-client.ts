@@ -20,8 +20,10 @@ import {
 } from './debrid-client'
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
+import { keyAnswered } from './key-rests'
 import { entryLeft, entryReady, keptList } from './kept-list'
 import type { FileTracks } from './file-tracks'
+import { measured, type Reading } from './preparation'
 import { outsideFailed, successful } from './outside-failure'
 import { failedDownload } from './converter-files'
 import {
@@ -155,6 +157,7 @@ export async function call(
       body: fields ? new URLSearchParams(fields) : undefined,
     })
     status = reply.status
+    answered(key)
     if (!reply.ok) throw rejection(reply, await rejectionCode(reply), operation)
     return { data: await replyData(reply), status }
   } catch (error) {
@@ -355,6 +358,26 @@ const readyLinks = ({ status, links }: Record<string, unknown>) =>
     ? (links as unknown[])
     : undefined
 
+/** What Real-Debrid says of a download it has not finished: `progress` is a whole
+ * percent, and `speed` comes only with some of the states. */
+function readingOf(data: Record<string, unknown>): Reading | undefined {
+  const progress = measured(data.progress, 100)
+  const about = {
+    progress: progress === undefined ? undefined : progress / 100,
+    speed: measured(data.speed),
+  }
+  switch (data.status) {
+    case 'queued':
+      return { state: 'queued' }
+    case 'downloading':
+    case 'compressing':
+    case 'uploading':
+      return { state: 'going', ...about }
+    default:
+      return undefined
+  }
+}
+
 /** The file of `source`, selected if nothing in the torrent is. */
 async function whenReady(
   key: string,
@@ -366,25 +389,27 @@ async function whenReady(
     atOnce = false,
   }: Parameters<DebridClient['ready']>[3] = {},
 ) {
+  let reading: Reading | undefined
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
     const data = await torrentInfo(key, id, signal)
     throwDead(data)
+    reading = readingOf(data)
     const files = availableFiles(data)
     if (!files) continue
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
-      if (!mayPrepare()) throw noSource()
+      if (!(await mayPrepare())) throw noSource()
       await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
         files: String(file.id),
       })
       continue
     }
-    if (atOnce && data.status === 'downloading') break
+    if (atOnce && reading) break
     const links = readyLinks(data)
     if (links) return readyFile(files, links, file)
   }
-  throw new DebridFailure('file_not_ready')
+  throw new DebridFailure('file_not_ready', { reading })
 }
 
 /** The file of `source` in a torrent as it is, with nothing selected for it. */
@@ -428,9 +453,12 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key },
     })
+    answered(key)
     if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
       throw rejection(reply, await rejectionCode(reply), 'account')
-    return downloadedIds(await successful(reply).json())
+    const rows: unknown = await successful(reply).json()
+    keepGoing(accountOf(key), rows)
+    return downloadedIds(rows)
   } catch (error) {
     if (error instanceof DebridFailure) throw error
     if (signal.aborted) listCutShort(began, signal)
@@ -450,6 +478,34 @@ function listUnread(error: unknown) {
     throw new DebridFailure('account_down', { diagnostic: UNREACHED })
   outsideFailed('real-debrid', 'torrent list', error)
 }
+const GOING = ['queued', 'downloading', 'compressing', 'uploading']
+/** What each account was downloading when its list was last read (`kept-list.ts`):
+ * a hint, like that one. */
+const downloading = new Map<string, Map<string, string>>()
+
+/** The entry that downloads the file now: the one chosen in it, for another file
+ * of the same torrent is another download. */
+async function goingEntry(
+  key: string,
+  source: DebridSource,
+  signal: AbortSignal,
+) {
+  const id = downloading.get(accountOf(key))?.get(source.hash.toLowerCase())
+  if (id === undefined) return undefined
+  const data = await torrentInfo(key, id, signal)
+  if (!GOING.includes(String(data.status))) return undefined
+  const files = availableFiles(data)
+  return files && chooseFile(files, source).selected === 1 ? id : undefined
+}
+
+function keepGoing(account: string, rows: unknown) {
+  const going = new Map<string, string>()
+  for (const row of Array.isArray(rows) ? rows : [])
+    if (record(row) && GOING.includes(String(row.status)))
+      going.set(String(row.hash).toLowerCase(), String(row.id))
+  downloading.set(account, going)
+}
+
 function downloadedIds(rows: unknown) {
   const downloaded = new Map<string, string>()
   if (Array.isArray(rows))
@@ -469,13 +525,84 @@ function downloadedIds(rows: unknown) {
 
 /** The rows of a list of the account; undefined when Real-Debrid answered
  * none. */
-async function listed(key: string, kind: Entry['kind'], signal: AbortSignal) {
-  const path = `${kind}?limit=${FULL_LIST}`
+async function listed(
+  key: string,
+  kind: Entry['kind'],
+  signal: AbortSignal,
+  page = 1,
+) {
+  const path = `${kind}?limit=${FULL_LIST}` + (page > 1 ? `&page=${page}` : '')
   const { data, status } = await call(key, signal, 'info', path)
   const rows: unknown = status === 204 ? [] : data.rows
   return Array.isArray(rows)
     ? (rows as { id?: unknown; hash?: unknown; status?: unknown }[])
     : undefined
+}
+
+type Rows = NonNullable<Awaited<ReturnType<typeof listed>>>
+/** No account has as many pages: one that never ends is no list. */
+const MOST_PAGES = 40
+
+/** Every page of a list, one after the other; undefined when one does not come,
+ * or says again what another one said. */
+async function everyPage(
+  key: string,
+  kind: Entry['kind'],
+  signal: AbortSignal,
+) {
+  const rows: Rows = []
+  const ids = new Set<unknown>([undefined])
+  for (let page = 1; page <= MOST_PAGES; page++) {
+    const some = await listed(key, kind, signal, page)
+    if (!some) return undefined
+    for (const row of some) {
+      if (ids.has(row.id)) return undefined
+      ids.add(row.id)
+      rows.push(row)
+    }
+    if (some.length < FULL_LIST) return { rows, pages: page }
+  }
+  return undefined
+}
+
+/** The whole list of the account (#4669); undefined when nobody can tell that it
+ * is. Of several pages it may have changed between two of them, and hide an
+ * entry: then they are read again, and have to say the same. */
+async function wholeList(
+  key: string,
+  kind: Entry['kind'],
+  signal: AbortSignal,
+) {
+  let last = await everyPage(key, kind, signal)
+  if (!last) return undefined
+  if (last.pages === 1) return { rows: last.rows, requests: 1 }
+  let requests = last.pages
+  // One change in the middle is read over once more.
+  for (let again = 0; again < 2; again++) {
+    const next = await everyPage(key, kind, signal)
+    if (!next) return undefined
+    requests += next.pages
+    if (sameRows(last.rows, next.rows)) return { rows: next.rows, requests }
+    last = next
+  }
+  return undefined
+}
+const sameRows = (before: Rows, after: Rows) =>
+  before.length === after.length &&
+  before.every(({ id }, at) => id === after[at]!.id)
+
+/** The entry of each torrent of the account, ready or not, by hash. */
+async function everyTorrent(key: string, signal: AbortSignal) {
+  const list = await wholeList(key, 'torrents', signal)
+  if (!list) return undefined
+  const { rows, requests } = list
+  return {
+    ids: new Set(rows.map(({ id }) => id)),
+    entries: new Map(
+      rows.map(({ hash, id }) => [String(hash).toLowerCase(), String(id)]),
+    ),
+    requests,
+  }
 }
 
 /** The newest of the account's downloads, a few. */
@@ -492,27 +619,21 @@ async function accountContents(
   signal: AbortSignal,
 ): Promise<AccountContents | undefined> {
   const [torrents, downloads] = await Promise.all([
-    listed(key, 'torrents', signal),
-    listed(key, 'downloads', signal),
+    wholeList(key, 'torrents', signal),
+    wholeList(key, 'downloads', signal),
   ])
   if (!torrents || !downloads) return undefined
-  if (Math.max(torrents.length, downloads.length) >= FULL_LIST) return undefined
   const byHash = new Map<string, string>()
-  for (const { id, hash, status } of torrents) {
+  for (const { id, hash, status } of torrents.rows) {
     const name = String(hash).toLowerCase()
     if (status === 'downloaded' || !byHash.has(name))
       byHash.set(name, String(id))
   }
   return {
-    ids: new Set([...torrents, ...downloads].map(({ id }) => id)),
+    ids: new Set([...torrents.rows, ...downloads.rows].map(({ id }) => id)),
     entries: byHash,
+    requests: torrents.requests + downloads.requests,
   }
-}
-
-async function torrentOf(key: string, hash: string, signal: AbortSignal) {
-  const rows = (await listed(key, 'torrents', signal)) ?? []
-  const id = rows.find((row) => String(row.hash).toLowerCase() === hash)?.id
-  return typeof id === 'string' ? id : undefined
 }
 
 async function remove(
@@ -531,6 +652,8 @@ async function remove(
 
 const accountOf = (key: string) =>
   createHash('sha256').update(key).digest('hex')
+const answered = (key: string) =>
+  keyAnswered({ service: 'real-debrid', account: accountOf(key) })
 
 /** What the account holds, from the list kept of it (#4616). */
 async function heldTorrents(key: string, signal: AbortSignal, alone?: boolean) {
@@ -555,7 +678,8 @@ export const realDebrid = (key: string): DebridClient => ({
   checksCache: false,
   held: (signal, _, alone) => heldTorrents(key, signal, alone),
   contents: (signal) => accountContents(key, signal),
-  find: (hash, signal) => torrentOf(key, hash, signal),
+  torrents: (signal) => everyTorrent(key, signal),
+  going: (source, signal) => goingEntry(key, source, signal),
   add: (source, signal) => addMagnet(key, source, signal),
   state: (id, signal) => torrentState(key, id, signal),
   ready: async (id, source, signal, options) => {

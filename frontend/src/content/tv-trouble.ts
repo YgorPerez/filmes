@@ -27,6 +27,8 @@ export const TV_TROUBLES = [
 ] as const
 export const TV_REASONS = [
   'no_answer',
+  /** None in the time for it. */
+  'late',
   'empty',
   'source_changed',
   'source_unsupported',
@@ -37,6 +39,8 @@ export const TV_REASONS = [
   'media_decoding',
   'media_decoder',
   'media_error',
+  /** The connection dropped. */
+  'media_error_2',
   'abort_error',
   'error',
   'invalid_state_error',

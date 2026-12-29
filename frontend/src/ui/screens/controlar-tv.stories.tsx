@@ -262,6 +262,33 @@ export const Playing: Story = {
   },
 }
 
+/** The Chromecast's qualities: what its receiver knows of each (#4672). An
+ * older one says nothing, and the names stand alone. */
+export const Qualities: Story = {
+  ...live,
+  args: {
+    ...live.args,
+    frame: {
+      ...playing,
+      qualities: [2160, 1080, 720],
+      qualityProofs: ['announced', 'played', 'preparing'],
+      quality: 1080,
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Qualidade' }))
+    const list = within(
+      await within(document.body).findByRole('dialog', { name: 'Qualidade' }),
+    )
+    const names = ['4K a confirmar', '1080p já tocou', '720p preparando']
+    for (const name of names)
+      await expect(list.getByRole('button', { name })).toBeVisible()
+    await expect(
+      list.getByRole('button', { name: '1080p já tocou' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
 /** A drag seeks once, as she lets go, and never from beside the mark; the
  * arrows on the bar are its own. She lets go within the hold of 2 points and
  * not at its edge, which a fraction of a pixel crosses at some widths: the

@@ -123,6 +123,17 @@ test.each(['ownEnds', 'ownThrows'] as const)(
   },
 )
 
+test('a receiver whose own search waits for the download of her file hears that, whatever the early one finds', async () => {
+  const it = await both()
+  it.ownEnds(409)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(it.over).toHaveBeenCalledOnce()
+  it.finds()
+  expect(await it.said).toBe('own')
+  expect(it.take).not.toHaveBeenCalled()
+  expect(it.stopped).toContain('early')
+})
+
 test('with no file from either, the failure of the receiver is what it hears', async () => {
   const failed = await both()
   failed.ownEnds(502)

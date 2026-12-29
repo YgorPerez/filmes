@@ -230,7 +230,7 @@ export const Removed: Story = {
     await expect(args.onRemove).not.toHaveBeenCalled()
     await closeSheet(sheet)
     await waitFor(() =>
-      expect(titles(canvasElement)).not.toContain('Milagres de Domingo'),
+      expect(titles(canvasElement)).toContain('Milagres de Domingo'),
     )
     await expect(args.onRemove).toHaveBeenCalledTimes(1)
   },
@@ -248,7 +248,7 @@ export const RemovedOnTheWayOut: Story = {
   },
 }
 
-/** On her list too, it stays, and the page is read again. */
+/** On her list too, it stays in place. */
 export const RemovedFromStarted: Story = {
   play: async ({ args, canvasElement }) => {
     const sheet = await openSheet(canvasElement, 'Vila Serena')
@@ -256,7 +256,7 @@ export const RemovedFromStarted: Story = {
       sheet.getByRole('button', { name: REMOVE_CONTINUE.remove }),
     )
     await closeSheet(sheet)
-    await waitFor(() => expect(args.onReadAgain).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(args.onRemove).toHaveBeenCalledTimes(1))
     await expect(titles(canvasElement)).toContain('Vila Serena')
   },
 }
