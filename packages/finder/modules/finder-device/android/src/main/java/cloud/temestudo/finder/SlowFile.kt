@@ -21,6 +21,12 @@ internal const val CANDIDATE_HELD_MS = 4_000L
 /** How many files of a quality are tried in the place of one, and for how long: then the next quality down has the same,
  * once (#5000), and after it the network is slow, not the file. */
 internal const val SLOW_FILES_TRIED = 3
+/** How many files of the quality below get their links and first bytes beside the search of its own (#5304), so one bad file
+ * costs no time: one that brought nothing in a window has another beside it, and this many are asked for in all. */
+internal const val SLOW_BELOW_READY = 2
+internal const val SLOW_BELOW_ASKED = 5
+/** With no byte for this long, a file on trial gives way to another of its quality whose host already answered. */
+internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
 /** Read for this long and still behind, a file on trial has the next one asked for (#5304): most that keep up are never
  * behind for so long. */

@@ -222,16 +222,9 @@ export class SlowSource {
   private _ask(file: SourceDetail, voice: string, signal: AbortSignal) {
     const fileId = file.fileId!
     const found = this._found(file, voice, signal)
-    let reason: string | undefined
-    // Whose turn comes hears of this as well.
-    found.catch((error: unknown) => {
-      reason = reasonOf(error)
-    })
     this._links.set(fileId, found)
     signal.addEventListener('abort', () => {
-      if (this._links.get(fileId) !== found) return
-      this._links.delete(fileId)
-      if (reason) this._of.files().trouble('source', { reason })
+      if (this._links.get(fileId) === found) this._links.delete(fileId)
     })
     return found
   }

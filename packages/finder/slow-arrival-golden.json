@@ -7,6 +7,8 @@
   "files": 3,
   "limitMs": 60000,
   "behindMs": 2000,
+  "belowReady": 2,
+  "belowAsked": 5,
   "first": { "littleMs": 5000, "windowMs": 3000, "share": 0.75 },
   "slow": [
     {

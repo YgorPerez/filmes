@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import type { SourceDetail } from './source-details.ts'
 import {
   BEHIND_MS,
+  BELOW_ASKED,
+  BELOW_READY,
   CandidatePace,
   CHANGES,
   ENOUGH_MS,
@@ -53,6 +55,8 @@ const golden = JSON.parse(
   files: number
   limitMs: number
   behindMs: number
+  belowReady: number
+  belowAsked: number
   first: { littleMs: number; windowMs: number; share: number }
   lengthShare: number
   lengths: {
@@ -253,7 +257,17 @@ void test('a file that is not as long as the film in play is not the film', () =
 
 void test('the numbers are the app’s', () => {
   assert.deepEqual(
-    [WINDOW_MS, READY_MS, ENOUGH_MS, CHANGES, FILES, LIMIT_MS, BEHIND_MS],
+    [
+      WINDOW_MS,
+      READY_MS,
+      ENOUGH_MS,
+      CHANGES,
+      FILES,
+      LIMIT_MS,
+      BEHIND_MS,
+      BELOW_READY,
+      BELOW_ASKED,
+    ],
     [
       golden.windowMs,
       golden.readyMs,
@@ -262,6 +276,8 @@ void test('the numbers are the app’s', () => {
       golden.files,
       golden.limitMs,
       golden.behindMs,
+      golden.belowReady,
+      golden.belowAsked,
     ],
   )
   assert.deepEqual(

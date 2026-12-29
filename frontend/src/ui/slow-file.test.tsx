@@ -297,7 +297,7 @@ it('a file too slow to take over leaves the turn to the next one', async () => {
   rates.b = 0.4
   await runs(45)
   expect(current()).toBe('d')
-  expect(asked.map((body) => body.expectedFile)).toEqual([id('b'), id('d')])
+  expect(ownNames()).toEqual(['b', 'd'])
 })
 
 it('with no other file that keeps up, the film stays and is not searched for again', async () => {
@@ -407,6 +407,8 @@ function holds() {
   return () => held.splice(0).forEach((go) => go())
 }
 const names = () => asked.map((body) => body.expectedFile?.[0])
+/** Without `c`, of the quality below, whose link comes early (#5304). */
+const ownNames = () => names().filter((name) => name !== 'c')
 
 it('a film that breaks while a link is on its way asks for the others at once, and not for that one again', async () => {
   files = [...files, file(4, 'd', 1080), file(5, 'e', 720)]
@@ -453,7 +455,7 @@ it('a film that breaks while a link that opened gets its picture goes on in it a
   rates.b = 0
   await runs(12)
   expect(beside()).toBe('b')
-  expect(names()).toEqual(['b'])
+  expect(ownNames()).toEqual(['b'])
   breaks()
   const at = performance.now()
   await act(async () => void player().play(1, true))
@@ -462,7 +464,7 @@ it('a film that breaks while a link that opened gets its picture goes on in it a
   expect(performance.now()).toBe(at)
   expect(names().filter((name) => name === 'b')).toHaveLength(1)
   expect(player().replacement).toBeUndefined()
-  expect(slowSteps()).toEqual(['found'])
+  expect(slowSteps()).toEqual(['found', 'next_asked'])
 })
 
 it('a film that breaks beside a file with a picture goes on in it', async () => {
@@ -582,7 +584,7 @@ it('why a file did not take the place of the slow one is in the report', async (
   const [{ steps = [] }] = playingNow()!
   expect(
     steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : [])),
-  ).toEqual(['found', 'unplayable'])
+  ).toEqual(['found', 'next_asked', 'unplayable'])
 })
 
 it('goes back up only when no other film in her language is left', async () => {
@@ -832,7 +834,7 @@ it('a link that does not come keeps no other of its quality waiting (#5304)', as
   expect(film.file()).toBe('d')
   // Eight seconds of silence, and those the other takes to be ready.
   expect(performance.now() - from).toBeLessThan(13_000)
-  expect(names()).toEqual(['b', 'd'])
+  expect(ownNames()).toEqual(['b', 'd'])
 })
 
 it('the link that comes first has the turn, and a late one the next', async () => {
@@ -847,7 +849,7 @@ it('the link that comes first has the turn, and a late one the next', async () =
   await standsFor(film)
   // The one below its place in the list was asked for as `d` fell behind.
   expect(film.file()).toBe('b')
-  expect(names()).toEqual(['b', 'd', 'e'])
+  expect(ownNames()).toEqual(['b', 'd', 'e'])
 })
 
 it('with no link the film goes one down before it stands, and its own quality is asked for one at a time', async () => {
@@ -856,7 +858,7 @@ it('with no link the film goes one down before it stands, and its own quality is
   linksTake({ b: NEVER, d: NEVER, e: NEVER })
   while (!asked.length) await film.runs(0.5)
   await film.runs(9)
-  expect(names()).toEqual(['b', 'd'])
+  expect(ownNames()).toEqual(['b', 'd'])
   expect(await standsFor(film)).toBe(0)
   expect(film.file()).toBe('c')
   expect(names().filter((name) => name === 'c')).toHaveLength(1)
@@ -882,13 +884,67 @@ it('a film that recovers waits for the links of its quality', async () => {
   expect(film.file()).toBe('b')
 })
 
-it('a file that keeps up has no other asked for, however long its link took', async () => {
+it('a file that keeps up has no other of its quality asked for, however long its link took', async () => {
   files = fourAndOneBelow()
   const film = await playing(0.8, 12)
   linksTake({ b: 9, d: NEVER })
   await standsFor(film)
   expect(film.file()).toBe('b')
-  expect(names()).toEqual(['b', 'd'])
+  expect(ownNames()).toEqual(['b', 'd'])
+})
+
+/** None of the film's quality has a link, and `below` are the ones under it. */
+async function noneOfItsOwn(...below: string[]) {
+  files = [
+    ...'abde'.split('').map((letter, n) => file(n + 1, letter, 1080)),
+    ...below.map((letter, n) => file(n + 5, letter, 720)),
+  ]
+  refused.d = refused.e = { error: 'no_source' }
+  const film = await playing(0.5, 15)
+  linksTake({ b: NEVER })
+  return film
+}
+
+it('a link of the quality below that fails leaves its place to the next at once (#5304)', async () => {
+  refused.f = { error: 'no_source' }
+  const film = await noneOfItsOwn('f', 'c', '9', '8')
+  while (!asked.length) await film.runs(0.5)
+  // As on the TCL, where the next one was asked for eight seconds later.
+  await film.runs(2)
+  expect(names()).toEqual(['b', 'f', 'c', '9'])
+  expect(await standsFor(film)).toBe(0)
+  expect(film.file()).toBe('c')
+  expect(names()).not.toContain('8')
+})
+
+it('no more than five of the quality below are asked for before its turn', async () => {
+  const below = ['f', '9', '8', '7', '6', '5', '4']
+  for (const letter of below) refused[letter] = { error: 'no_source' }
+  const film = await noneOfItsOwn(...below)
+  while (!asked.length) await film.runs(0.5)
+  await film.runs(5)
+  expect(names()).toEqual(['b', 'f', '9', '8', '7', '6'])
+})
+
+it('a link from below that fails leaves the file on trial as it was', async () => {
+  refused.c = { error: 'no_source' }
+  const film = await playing(0.5, 15)
+  film.rates.b = 0
+  linksTake({ c: 2 })
+  while (film.beside() !== 'b') await film.runs(0.5)
+  await film.runs(3)
+  expect(slowSteps()).toContain('next_asked')
+  expect(film.beside()).toBe('b')
+})
+
+it('a silent file gives way after ten seconds to one whose link is there', async () => {
+  const film = await noneOfItsOwn('c', 'f')
+  film.rates.c = 0
+  while (film.beside() !== 'c') await film.runs(0.5)
+  await film.runs(9)
+  expect(film.beside()).toBe('c')
+  await film.runs(2)
+  expect(film.beside()).toBe('f')
 })
 
 it('a file whose link came late has its own time to open', async () => {

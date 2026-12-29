@@ -19,6 +19,11 @@ export const CHANGES = 2
  * long; the next quality down has the same, once. */
 export const FILES = 3
 export const LIMIT_MS = 60_000
+/** How many files of the quality below get their links beside the search of the
+ * film's own (#5304), so one bad file costs no time: one that is silent for a
+ * window has another beside it, and this many are asked for in all. */
+export const BELOW_READY = 2
+export const BELOW_ASKED = 5
 /** Read for this long and still behind, a file on trial has the next one asked
  * for (#5304): most that keep up are never behind for so long. */
 export const BEHIND_MS = 2000

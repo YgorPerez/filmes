@@ -482,7 +482,7 @@ test.each([
   },
 )
 
-test('a link that broke with nobody left to open it still says why', async () => {
+test('a link that broke before its turn says why at once, and once', async () => {
   const change = vi.fn<(kind: string, why: object) => void>()
   const film = {
     detail: file(1, 'a', 1080),
@@ -518,10 +518,11 @@ test('a link that broke with nobody left to open it still says why', async () =>
   }
   expect(lost).toBe(1)
   await vi.advanceTimersByTimeAsync(0)
-  expect(change).not.toHaveBeenCalled()
   slow.cancel()
   await vi.advanceTimersByTimeAsync(0)
-  expect(change).toHaveBeenCalledWith('source', { reason: 'range_error' })
+  expect(change).toHaveBeenCalledExactlyOnceWith('source', {
+    reason: 'range_error',
+  })
 })
 
 test('a link that does not come keeps no other of its quality waiting', async () => {
@@ -533,7 +534,7 @@ test('a link that does not come keeps no other of its quality waiting', async ()
   // Eight seconds of silence, and those the other takes to be ready.
   await runs(13)
   expect(on()).toBe('d')
-  expect(picked()).toEqual(['b', 'd'])
+  expect(picked()).toEqual(['b', 'c', 'd'])
 })
 
 test('with no link the film goes one down before it stands', async () => {
@@ -550,14 +551,14 @@ test('with no link the film goes one down before it stands', async () => {
   expect(on()).toBe('c')
 })
 
-test('a file that keeps up has no other asked for, however long its link took', async () => {
+test('a file that keeps up has no other of its quality asked for, however long its link took', async () => {
   files = fourAndOneBelow()
   rates.a = 0.8
   Object.assign(takes, { b: 9000, d: 1_000_000 })
   const { on, runs } = await playing(12)
   for (let look = 0; look < 80 && on() === 'a'; look++) await runs(0.5)
   expect(on()).toBe('b')
-  expect(picked()).toEqual(['b', 'd'])
+  expect(picked()).toEqual(['b', 'c', 'd'])
 })
 
 const speedsSent = () =>

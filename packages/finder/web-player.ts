@@ -3733,10 +3733,18 @@ function useSource(
   }
   /** `detail`, prepared beside `first`, does not play. False when no other
    * file would. */
-  function rejectBeside(first: Source, detail: SourceDetail, error: unknown) {
+  function rejectBeside(
+    first: Source,
+    detail: SourceDetail,
+    error: unknown,
+    early = false,
+  ) {
     if (notOfAFile(error)) return false
-    setReplacement(undefined)
-    engine.activate(first.url)
+    // The one that gets ready then is another.
+    if (!early) {
+      setReplacement(undefined)
+      engine.activate(first.url)
+    }
     const id = detail.fileId!
     // Neither says anything of the file: it did not fail (#4669).
     if (error instanceof TooSlow || error instanceof TooLate) {
@@ -3957,9 +3965,9 @@ function useSource(
           })
           return openBeside(mine, file, wanted, signal, placed)
         },
-        failed(file, error) {
+        failed(file, error, early) {
           tells(besideFailure(error))
-          return rejectBeside(from, file, error)
+          return rejectBeside(from, file, error, early)
         },
         won(found, since) {
           tells('changed')
