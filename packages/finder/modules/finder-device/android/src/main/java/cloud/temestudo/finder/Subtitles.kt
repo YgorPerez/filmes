@@ -130,13 +130,13 @@ private const val CHUNK = 65536L
 
 /** The OpenSubtitles hash of the file at [url] and its size, from its first and last 64 KiB. */
 internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone? = null,
-                      chapterFailed: (String) -> Unit = {}, chapters: ((JSONObject?) -> Unit)? = null): Pair<String, Long> {
+                      chapterFailed: (Exception) -> Unit = {}, chapters: ((JSONObject?) -> Unit)? = null): Pair<String, Long> {
     fun inspect(first: ByteArray, length: Long, read: (Long, Long) -> ByteArray) {
         if (chapters == null) return
         try {
             chapters(chapterMarkers(first, length, read))
         } catch (error: Exception) {
-            chapterFailed(error.kind())
+            chapterFailed(error)
         }
     }
     val length = video?.length?.invoke()
@@ -218,7 +218,7 @@ internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSO
  */
 internal fun findSubtitles(
     requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
-    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null, chapterFailed: (String) -> Unit = {}
+    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null, chapterFailed: (Exception) -> Unit = {}
 ): FoundSubtitles {
     val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
     val query = JSONObject(body.toString()).put("language", language)
