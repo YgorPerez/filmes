@@ -236,11 +236,13 @@ function GalleryPosterLink({
   const client = useContext(QueryClientContext)
   const card = mark === undefined ? film : { ...film, seen: mark }
   const sizes = usePosterImage()
+  // Only cinema cards navigate here. A sheet keeps the native link for
+  // modified clicks without asking the router to build every title page.
+  const Link = cinema ? AppLink : 'a'
   return (
-    <AppLink
+    <Link
       href={cinema ? cinemaTabPath(film.id) : pathOf(film, season)}
       {...link}
-      // On a cinema card the tap opens the page, which the router reads ahead.
       {...(cinema ? undefined : titleIntent(client, film.id))}
       data-card-title={film.title}
       aria-label={[cardLabel(card), date, place].filter(Boolean).join(', ')}
@@ -254,7 +256,7 @@ function GalleryPosterLink({
         sizes={sizes}
         release={date ? { date, place } : undefined}
       />
-    </AppLink>
+    </Link>
   )
 }
 

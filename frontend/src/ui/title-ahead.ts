@@ -56,7 +56,6 @@ export function titleIntent(client: QueryClient | undefined, id: string) {
     resting = setTimeout(read, REST_MS)
   }
   return {
-    preload: false,
     onPointerDown: read,
     onMouseEnter: rest,
     onMouseLeave: leave,
