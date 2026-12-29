@@ -5425,7 +5425,7 @@ open class ViewingActivity : Activity() {
         arrivedAt = 0
         playingSource = source
         broke = null
-        Measure.say("FILE tag=${Measure.tag(source.data.optString("fileId"))} height=${playingResolution(source.data,source.next)} wanted=${Measure.code(requestedAudio)} advertised=${Measure.audio(source.data)} kept=${replay != null}")
+        Measure.say("FILE tag=${Measure.tag(source.data.optString("fileId"))} height=${playingResolution(source.data,source.next)} wanted=${Measure.code(requestedAudio)} advertised=${Measure.audio(source.data)} kept=${replay != null} manual=${source.manual}")
         trace.note("source", when {
             source.manual -> "manual"
             replay != null -> "kept"
@@ -5614,6 +5614,7 @@ open class ViewingActivity : Activity() {
 
     private var paused = false
 
+    private val rejectedTags = listOf("0786", "6c8a", "6ba7", "462e", "2bf2")
     private val measure = Measure.Remote { asked ->
         val player = titleView?.player
         when (asked.getStringExtra("do")) {
@@ -5624,8 +5625,11 @@ open class ViewingActivity : Activity() {
             "pick" -> pickQuality(asked.getIntExtra("height",1080),foreign=false)
             "source" -> {
                 val list = prepared?.data?.optJSONArray("sourceDetails")
-                val item = List(list?.length() ?: 0) { list?.optJSONObject(it) }.filterNotNull()
-                    .singleOrNull { Measure.tag(it.optString("fileId")) == "0786" && it.optInt("resolution")==1080 }
+                val offered = List(list?.length() ?: 0) { list?.optJSONObject(it) }.filterNotNull()
+                val item = rejectedTags.filterNot { it in asked.getStringExtra("skip").orEmpty() }.firstNotNullOfOrNull { tag ->
+                    offered.singleOrNull { Measure.tag(it.optString("fileId")) == tag && it.optInt("resolution")==1080 && it.optInt("next") in choices }
+                }
+                Measure.say("TARGET tag=${Measure.desc(item)}")
                 if (item != null) switchSource(item.getInt("next")) else Measure.say("NO_TARGET")
             }
         }
@@ -5647,19 +5651,23 @@ open class ViewingActivity : Activity() {
         val slot = key + if (mode == "init" || mode == "ordinary" || mode == "restore") "ordinary" else "picked"
         if (mode == "init" || mode == "capture") {
             if (current == null || before == null || current.source.optString("fileId") != before.file ||
-                mode == "capture" && Measure.tag(before.file) != "0786") {
+                mode == "capture" && Measure.tag(before.file) !in rejectedTags) {
                 Measure.say("SEED missing")
                 return
             }
             backup.save(slot,current.source)
-            backup.moved(slot,current.position,if (before.picked) 1 else 0,current.delay)
+            backup.moved(slot,current.position,if (mode == "init" && before.picked) 1 else 0,current.delay)
         }
         val frozen = backup.of(slot) ?: return Measure.say("SEED absent")
         val file = frozen.source.getString("fileId")
+        if (mode == "picked" || mode == "capture") frozen.source.remove("manual")
         lastPlays.save(key,frozen.source)
         lastPlays.moved(key,413000,413000,frozen.delay)
         store.saveLastFile(chooser,title,file,frozen.synced == 1)
-        Measure.say("SEED tag=${Measure.tag(file)} picked=${frozen.synced == 1} position=413000")
+        val saved = lastPlays.of(key)
+        val choice = store.lastFile(chooser,title)
+        if (saved?.source?.optString("fileId") != file || choice?.file != file) return Measure.say("SEED mismatch")
+        Measure.say("SEED tag=${Measure.tag(file)} picked=${choice.picked} manual=${saved.source.optBoolean("manual")} position=${saved.position}")
     }
 
     override fun onResume() {
