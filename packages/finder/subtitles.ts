@@ -39,20 +39,31 @@ const ORDER: Record<SubtitleOrigin, number> = {
 /** An ASS one drawn with its styles starts only when no other does. */
 const STYLED = 4
 
-/** Where a track comes in the order one of its language is chosen by: the
- * file's own, then by how it was found; a forced one last. */
-export const subtitleRank = ({ origin, forced }: Partial<SubtitleCandidate>) =>
-  (origin ? ORDER[origin] : STYLED) + (forced ? STYLED + 1 : 0)
+export const brazilian = (tag: string) => /^(?:pt|por)[-_]br$/i.test(tag.trim())
+
+/** Within the requested language, full dialogue first, then the requested
+ * Brazilian variant. Stable ties keep the server's release and sync order. */
+export function subtitleRank(
+  track: Partial<SubtitleCandidate>,
+  requested = '',
+) {
+  const tier = STYLED + 1
+  const other = brazilian(requested) && !brazilian(track.language ?? '')
+  return (
+    (track.origin ? ORDER[track.origin] : STYLED) +
+    (other ? tier : 0) +
+    (signs(track) ? 2 * tier : 0)
+  )
+}
 
 /** Fansubs often leave the forced flag unset on signs and lyrics. */
-export function signs(track: SubtitleCandidate) {
+export function signs(track: Partial<SubtitleCandidate>) {
   return (
     track.forced ||
-    (track.origin === 'embedded' &&
-      !/\b(?:full|dialogues?|di[aá]logos?|complet[ao]s?)\b/i.test(
-        track.label ?? '',
-      ) &&
-      /\b(?:signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b/i.test(
+    (!/\b(?:full|dialogues?|di[aá]logos?|complet[ao]s?)\b/i.test(
+      track.label ?? '',
+    ) &&
+      /\b(?:forced|forçad[ao]|signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b/i.test(
         track.label ?? '',
       ))
   )
@@ -60,10 +71,9 @@ export function signs(track: SubtitleCandidate) {
 
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for
- * subtitles always. Otherwise, in that language: embedded > external by the
- * file's hash > external by the title's IMDb id > translated. */
+ * subtitles always. Keep language preference ahead of variant and release fit. */
 export function chooseSubtitle(
-  candidates: readonly SubtitleCandidate[],
+  candidates: readonly (Partial<SubtitleCandidate> & { language: string })[],
   {
     audio,
     subtitleLanguage,
@@ -75,31 +85,31 @@ export function chooseSubtitle(
   const primary = languageBase(subtitleLanguage)
   const dubbed = Boolean(audio) && languageBase(audio!) === primary
   const anime = animeAudio === 'dubbed' || animeAudio === 'subtitled'
-  const partial = (track: SubtitleCandidate) =>
-    anime ? signs(track) : track.forced
   const onlySigns = dubbed && (anime || onlyWhenAudioDiffers)
-  const languages = [primary, ...subtitleFallbacks.map(languageBase)]
+  const requested = [subtitleLanguage, ...subtitleFallbacks]
+  const languages = requested.map(languageBase)
   const firstLanguage = (full: boolean) =>
     languages.find((code) =>
       candidates.some(
         (track) =>
-          (!full || !partial(track)) && languageBase(track.language) === code,
+          (!full || !signs(track)) && languageBase(track.language) === code,
       ),
     )
   const wanted = onlySigns
     ? primary
     : (firstLanguage(true) ?? (anime ? undefined : firstLanguage(false)))
   if (!wanted) return null
+  const tag = requested[languages.indexOf(wanted)]
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => languageBase(candidate.language) === wanted)
-  const forced = inLanguage.find(({ candidate }) => partial(candidate))
+  const forced = inLanguage.find(({ candidate }) => signs(candidate))
   if (onlySigns) return forced?.index ?? null
   const full = inLanguage
-    .filter(({ candidate }) => !partial(candidate))
+    .filter(({ candidate }) => !signs(candidate))
     .sort(
       (a, b) =>
-        subtitleRank(a.candidate) - subtitleRank(b.candidate) ||
+        subtitleRank(a.candidate, tag) - subtitleRank(b.candidate, tag) ||
         a.index - b.index,
     )
   return full[0]?.index ?? forced?.index ?? null
@@ -160,6 +170,7 @@ export type ListedTrack = {
   value: string
   language: string
   description: string
+  label?: string
   /** How it came, none for an ASS one drawn with its styles. */
   origin?: SubtitleOrigin
   forced?: boolean

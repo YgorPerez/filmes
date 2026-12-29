@@ -161,8 +161,11 @@ it('styled signs follow the voice even when a full external subtitle is already 
   const dialogue = { language: 'pt', label: 'Full', url: 'full.ass' }
   const profile = { ...film.profile, animeAudio: 'dubbed' }
   expect(styledDefault(video, [dialogue, signs], profile, 'por')).toBe(signs)
-  expect(styledDefault(video, [signs, dialogue], profile, 'ja')).toBe(dialogue)
+  expect(styledDefault(video, [signs, dialogue], profile, 'ja')).toBeUndefined()
   expect(styledDefault(video, [signs], profile, 'ja')).toBeUndefined()
+  external.language = 'por'
+  const exact = { ...dialogue, language: 'pt-BR' }
+  expect(styledDefault(video, [signs, exact], film.profile, 'ja')).toBe(exact)
 })
 
 it('another voice searches again at once, and the late answer is dropped', async () => {
@@ -320,4 +323,50 @@ it('ending and reconnecting save completion once and ignore detached media', asy
     player().save(video)
   })
   expect(progress()).toEqual([0])
+})
+
+it('starts the original without text and follows late Brazilian dialogue until a manual choice', async () => {
+  const opening = open({
+    ...film,
+    profile: {
+      ...film.profile,
+      preferredAudioLanguage: 'original',
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    },
+  })
+  const audio = { language: 'ja', enabled: false }
+  const voices = Object.assign(new EventTarget(), [audio], { length: 1 })
+  const text = Object.assign(new EventTarget(), { length: 0 })
+  Object.defineProperties(opening.video, {
+    textTracks: { value: text },
+    audioTracks: { value: voices },
+  })
+  await opening.play()
+  await asked[0]!.answer({ ...found('original', 'ja'), originalAudio: ['ja'] })
+  await opening.show()
+  opening.video.dispatchEvent(new Event('loadedmetadata'))
+  expect(audio.enabled).toBe(true)
+  opening.video.currentTime = 23
+  function arrive(language: string, id: string) {
+    const track = { id, language, kind: 'subtitles', mode: 'disabled' }
+    Object.assign(text, { [text.length++]: track })
+    text.dispatchEvent(new Event('addtrack'))
+    return track
+  }
+  const generic = arrive('pt', 'file')
+  expect(generic.mode).toBe('showing')
+  const exact = arrive('pt-BR', 'finder-imdb-0')
+  expect(exact.mode).toBe('showing')
+  exact.mode = 'disabled'
+  generic.mode = 'showing'
+  text.dispatchEvent(new Event('change'))
+  expect(arrive('pt-BR', 'finder-hash-1').mode).toBe('disabled')
+  expect(generic.mode).toBe('showing')
+  generic.mode = 'disabled'
+  text.dispatchEvent(new Event('change'))
+  expect(arrive('pt-BR', 'file2').mode).toBe('disabled')
+  expect(opening.video.currentTime).toBe(23)
+  expect(audio.enabled).toBe(true)
+  await opening.leave()
 })

@@ -20,6 +20,8 @@ import {
 } from './language-lists.ts'
 import { audioRole } from './embedded-audio.ts'
 import {
+  brazilian,
+  signs,
   subtitleRank,
   subtitleSections,
   type ListedTrack,
@@ -61,10 +63,21 @@ export function subtitleLines(
   const byValue = new Map(tracks.map((track) => [track.value, track]))
   return subtitleSections(tracks, subtitleList(profile)).flatMap(
     ({ name, entries }) => {
+      const tags = entries.map(({ value }) => byValue.get(value)!.language)
+      const requested = subtitleList(profile).find(
+        (tag) => languageBase(tag) === languageBase(tags[0]!),
+      )
+      const mixed = tags.some((tag) => /^(?:pt|por)$/i.test(tag.trim()))
       const listed = entries
         .map(({ value, label }) => {
           const track = byValue.get(value)!
-          const { language, short: note } = track
+          const { language } = track
+          const kind =
+            signs(track) && !track.forced ? 'só letreiros' : track.short
+          const note =
+            mixed && brazilian(language)
+              ? ['PT-BR', kind].filter(Boolean).join(' · ')
+              : kind
           const spoken = language ? inFull(language) : name
           const mark = language ? languageMark(language) : undefined
           const number = label.slice(name.length)
@@ -77,7 +90,8 @@ export function subtitleLines(
       const stands =
         listed.find(({ track }) => track.value === on) ??
         [...listed].sort(
-          (a, b) => subtitleRank(a.track) - subtitleRank(b.track),
+          (a, b) =>
+            subtitleRank(a.track, requested) - subtitleRank(b.track, requested),
         )[0]
       if (!stands) return []
       return {

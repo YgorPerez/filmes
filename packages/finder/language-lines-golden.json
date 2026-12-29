@@ -1,6 +1,30 @@
 {
   "subtitles": [
     {
+      "name": "Brazilian dialogue before generic Portuguese, with the variant visible in Legenda",
+      "list": ["pt-BR"],
+      "only": true,
+      "tracks": [
+        { "language": "por", "from": "embedded" },
+        { "language": "pt-BR", "from": "hash", "forced": true },
+        { "language": "pt-BR", "from": "imdb", "synced": true }
+      ],
+      "lines": [
+        {
+          "label": "Português",
+          "spoken": "Português",
+          "code": "PT",
+          "track": 2,
+          "note": "PT-BR · sincronizada",
+          "versions": [
+            "Português 1 · embutida",
+            "Português 2 · PT-BR · forçada",
+            "Português 3 · PT-BR · sincronizada"
+          ]
+        }
+      ]
+    },
+    {
       "name": "one line per language, hers first and in her order, the others by name; a tap turns on what would start by itself",
       "list": ["pt-BR", "es"],
       "only": false,
