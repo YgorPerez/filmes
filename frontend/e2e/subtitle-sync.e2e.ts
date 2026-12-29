@@ -670,6 +670,32 @@ test('on mobile data nothing is read for the subtitle until she asks', async ({
     .toBeLessThan(0.2)
 })
 
+for (const [name, connection] of [
+  ['on Wi-Fi', { type: 'wifi' }],
+  ['on a phone that does not say its network', undefined],
+] as const)
+  test(`${name} the subtitle is timed by itself`, async ({ page }) => {
+    await page.addInitScript((connection) => {
+      Object.defineProperty(navigator, 'connection', {
+        value: connection && Object.assign(new EventTarget(), connection),
+      })
+      Object.defineProperty(screen, 'width', { value: 390 })
+      Object.defineProperty(screen, 'height', { value: 844 })
+      const match = window.matchMedia.bind(window)
+      window.matchMedia = (query) =>
+        match(query === '(pointer: coarse)' ? 'all' : query)
+    }, connection)
+    const read = await withOwnLines(page)
+    const video = await playDialogue(page, 'dialogue.webm')
+    await choosePortuguese(page, video)
+    await expect
+      .poll(async () =>
+        Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2),
+      )
+      .toBeLessThan(0.2)
+    expect(read.length).toBeGreaterThan(0)
+  })
+
 test('a Real-Debrid link, which no page may read, is synced by the sound of its converted version (#2936)', async ({
   page,
 }) => {

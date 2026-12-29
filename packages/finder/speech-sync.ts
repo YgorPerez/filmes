@@ -11,7 +11,7 @@ import {
   type ReferenceQuestion,
 } from './file-reference'
 import type { FileReferences } from './file-lines'
-import { isUnmetered } from './playback-outcome'
+import { isMetered } from './playback-outcome'
 import type { SubtitleFit } from './subtitle-fit'
 import type { Conversion } from './converted-file'
 import type { Source } from './web-player'
@@ -382,7 +382,7 @@ export function useSpeechSync(
       const key = trackKey(video, track)
       const byTitle = fromAudio(source, track)
       // Mobile data pays for nothing she did not ask for (#5457).
-      if (raw[key] !== false && !isUnmetered())
+      if (raw[key] !== false && isMetered())
         return byTitle ? tell(key, 'metered') : undefined
       if (byTitle && !compared && target.subtitle)
         return compare(track, key, target.subtitle)
