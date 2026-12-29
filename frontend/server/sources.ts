@@ -3,6 +3,7 @@
 import { setImmediate as turn } from 'node:timers/promises'
 import { castDelivery, languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
+import { episodeMapping, matchedFiles } from './episode-mapping'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect } from './direct-http'
@@ -25,7 +26,7 @@ import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
-import { timed } from './playback-stages'
+import { observed, timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
   PlaybackContext,
@@ -35,6 +36,7 @@ import type {
 import {
   AddonFailure,
   MAX_TRACKERS,
+  MOST_STREAMS,
   resource,
   type Addon,
   type Media,
@@ -240,7 +242,12 @@ function listing(replies: Replies) {
       if (reply.reason instanceof AddonFailure) continue
       throw reply.reason
     }
+    // Count only distinct files after episode matching. A later duplicate
+    // still contributes evidence even when the provider filled its slots.
+    const admitted = new Set<string>()
     for (const stream of reply.value) {
+      if (admitted.size >= MOST_STREAMS && !admitted.has(stream.hash)) continue
+      admitted.add(stream.hash)
       const known = found.get(stream.hash)
       found.set(stream.hash, known ? merged(known, stream) : { ...stream })
     }
@@ -265,7 +272,42 @@ export async function discoverUntil(
   from: readonly Addon[] = listed,
   refresh = false,
   enough?: (streams: Stream[], late: boolean) => boolean,
+  cancelled?: AbortSignal,
 ) {
+  const first = await discoverListing(media, signal, from, refresh, enough)
+  const mapping = episodeMapping(media)
+  if (!mapping || first.streams.length || first.waiting) return first
+  // The shared listing can finish for another viewer after this play leaves.
+  const until = cancelled ? AbortSignal.any([signal, cancelled]) : signal
+  until.throwIfAborted()
+  const stopped = Promise.withResolvers<never>()
+  const stop = () => stopped.reject(until.reason)
+  until.addEventListener('abort', stop, { once: true })
+  try {
+    const alternate = discoverListing(
+      { ...media, ...mapping.provider },
+      signal,
+      from,
+      refresh,
+      enough,
+      mapping,
+    )
+    return await Promise.race([alternate, stopped.promise])
+  } finally {
+    until.removeEventListener('abort', stop)
+  }
+}
+
+async function discoverListing(
+  media: Media,
+  signal: AbortSignal,
+  from: readonly Addon[],
+  refresh: boolean,
+  enough?: (streams: Stream[], late: boolean) => boolean,
+  mapping?: ReturnType<typeof episodeMapping>,
+) {
+  const began = performance.now()
+  if (mapping) observed('mapped')
   const replies: Replies = from.map(() => undefined)
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
@@ -283,6 +325,13 @@ export async function discoverUntil(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh, others)
       const [reply] = await Promise.allSettled([work])
+      if (reply.status === 'fulfilled') {
+        const count = reply.value.length
+        if (!count) observed('empty')
+        reply.value = matchedFiles(media, reply.value, mapping)
+        if (count !== reply.value.length)
+          observed('conflicts', count - reply.value.length)
+      } else observed('failed')
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
       // Answers already here come in together.
@@ -305,9 +354,11 @@ export async function discoverUntil(
       // An addon failed as none should: `every` fails with it.
     }
   }, PATIENCE_MS)
-  const found = await Promise.race([early.promise, every]).finally(() =>
-    clearTimeout(patience),
-  )
+  const found = await Promise.race([early.promise, every]).finally(() => {
+    clearTimeout(patience)
+    observed('listMs', performance.now() - began)
+  })
+  observed('listed', found.streams.length)
   over = true
   rememberListing(media.film, found.streams)
   return found
@@ -375,8 +426,8 @@ export type Ranking = {
    * itself instead (#2578): its own engine, or a browser's WebRTC peers. Such
    * a stream ranks by the better of its two routes. */
   independent?: (stream: Stream) => boolean
-  /** Torrents Real-Debrid already holds for the Casa's account. */
-  cached?: ReadonlySet<string>
+  /** Account inventory or a service cache hint. An unanswered hash stays unknown. */
+  cached?: { has(hash: string): boolean | undefined }
   /** What the device does itself (#2575): an older browser says nothing, and
    * plays MP4 and WebM as they are; the Android app says the codecs it
    * decodes, and an older one nothing, and plays every file (#2664). */
@@ -405,7 +456,7 @@ export type Ranking = {
 export type RankedKey = {
   debrid: Exclude<Ranking['debrid'], false>
   /** The torrents it holds; undefined until its service says. */
-  cached?: ReadonlySet<string>
+  cached?: Ranking['cached']
   /** Whether it opens sources of the kind; only torrents when it does not
    * say. */
   takes?: (kind: SourceKind) => boolean
@@ -893,7 +944,8 @@ export function debridWays<K extends RankedKey>(
   const holding = new Set(asked.filter(({ cached }) => cached?.has(s.hash)))
   const fetching = asked.filter(({ debrid }) => !debrid.onlyCached)
   const unsaid = asked.filter(
-    ({ debrid, cached }) => debrid.onlyCached && !cached,
+    ({ debrid, cached }) =>
+      debrid.onlyCached && cached?.has(s.hash) === undefined,
   )
   const ways = [...new Set([...holding, ...fetching, ...unsaid])]
   const playing = ways.filter((key) => {

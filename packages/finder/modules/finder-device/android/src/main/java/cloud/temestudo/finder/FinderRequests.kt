@@ -324,7 +324,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         // A call that is cancelled before it begins asks for nothing.
         cancel?.onCancel(call::cancel)
         return call.execute().use {
-            trace?.received(it.code, it.header("Finder-Resolver"))
+            trace?.received(it.code, it.header("Finder-Resolver"), it.header("Finder-Discovery"))
             store.revokeIfRejected(token, it.code)
             val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
                 (it.code in setOf(403, 429) && action == "desbloquear") ||

@@ -32,6 +32,42 @@ O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/upda
 
 O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
 
+## Tamanho do cache das fontes (#5525)
+
+O servidor no ar mantém o `/data/cache.sqlite` abaixo de `[source_cache] max_mb` (`config/weights.toml`, 2048 MiB). A conta é das páginas em uso do arquivo inteiro. Um minuto depois de subir, e de minuto em minuto, ele apaga as respostas do TMDB que venceram e, acima do teto, as que estão há mais dias sem leitura (`packages/engine/src/sources/cache-ledger.ts`). São lotes de até 40 respostas, com 250 ms entre eles. As outras fontes não entram nisso. Só roda com `FILMES_BACKUPS`: o cache do `catalog:update` passa do teto e precisa ficar inteiro.
+
+O arquivo não encolhe sozinho. As páginas apagadas ficam livres nele e recebem as próximas respostas. Para ver quanto está em uso, na VPS:
+
+```sh
+python3 - <<'PY'
+import sqlite3
+db = sqlite3.connect('file:/opt/filmes/data/cache.sqlite?mode=ro', uri=True)
+pages, free = (db.execute(f'PRAGMA {name}').fetchone()[0] for name in ('page_count', 'freelist_count'))
+print('em uso', (pages - free) * 4096 // 2**20, 'MiB de', pages * 4096 // 2**20)
+PY
+```
+
+**Para encolher o arquivo**, só com o pedido do Dono e depois que o uso chegar ao teto. A cópia precisa de tanto espaço livre quanto o que está em uso, uns 2 GB, e mais 1 GB de folga. O site fica no ar durante a cópia e para só na troca. Um deploy no meio atrapalha, então confira antes que não há nenhum rodando.
+
+```sh
+cd /opt/filmes/data && df -h . && rm -f cache-new.sqlite
+nice -n19 ionice -c3 python3 -c "import sqlite3; sqlite3.connect('cache.sqlite').execute(\"VACUUM INTO 'cache-new.sqlite'\")" &&
+  python3 -c "import sqlite3; print(sqlite3.connect('cache-new.sqlite').execute('PRAGMA quick_check').fetchone())" &&
+  chown 1000:1000 cache-new.sqlite && ls -l cache-new.sqlite
+```
+
+Com `('ok',)` na saída, troque:
+
+```sh
+docker stop filmes-app
+for end in '' -wal -shm; do [ -e "cache.sqlite$end" ] && mv "cache.sqlite$end" "cache-old.sqlite$end"; done
+mv cache-new.sqlite cache.sqlite
+docker start filmes-app
+curl -fsS --retry 60 --retry-delay 5 --retry-all-errors https://finder.temestudo.cloud/saude
+```
+
+Com o site respondendo, `rm cache-old.sqlite*` devolve o espaço. Se ele não subir, pare o app, volte os `cache-old.sqlite*` ao nome de antes e suba de novo. O que o app gravou no cache entre a cópia e a troca se perde, e ele pergunta outra vez.
+
 ## Dumps privados na VPS (#4077)
 
 `/opt/filmes/catalog`, que só o root lê, guarda o que o runner da atualização semanal não consegue baixar de novo ou não pode expor: os vetores de enredo, os dumps do Wikidata, da Wikipedia e do TMDB, e as respostas do TMDB que a atualização usa, tiradas do cache das fontes. O resto do cache (buscas, Notas previstas, outras fontes) não vai. Nada daqui entra num cache ou artefato do Actions. O acesso é o do `db:publish`:

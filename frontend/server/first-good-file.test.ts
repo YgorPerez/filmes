@@ -903,6 +903,35 @@ function key(account: string, ...letters: string[]): DebridClient {
   }
 }
 
+test('opening a ready file cancels the other account lookup without a second open', async () => {
+  const { addon, answer } = held('only')
+  answer(stream('a', { audio: ['ja'] }))
+  const waiting = key('waiting')
+  let cancelled = false
+  waiting.held = (signal) =>
+    new Promise((_, reject) => {
+      signal.addEventListener(
+        'abort',
+        () => {
+          cancelled = true
+          reject(signal.reason)
+        },
+        { once: true },
+      )
+    })
+  const opened = vi.spyOn(waiting, 'open')
+  const result = await resolveAddon(
+    { ...film, season: 1, episode: 1 },
+    [key('ready', 'a'), waiting],
+    { ...pt, language: 'ja' },
+    allow,
+    [addon],
+  )
+  expect(result).toMatchObject({ url: 'https://cdn.example/ready.mp4' })
+  expect(cancelled).toBe(true)
+  expect(opened).not.toHaveBeenCalled()
+})
+
 test('at the exact quality she picked, a file any key of the Casa holds opens through it, ahead of a link and a torrent with more seeds (#4807)', async () => {
   const { addon, answer } = held('only')
   const at720 = { resolution: 720 }

@@ -45,13 +45,15 @@ class EarlyUpgradeTest {
         companion object {
             lateinit var listener: Player.Listener
             var stuck = false
+            var wantsPlay = true
             var ahead = 50_000L
         }
         @RealObject lateinit var real: ExoPlayer
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
         @Implementation fun getTotalBufferedDuration(): Long = ahead
-        @Implementation fun getPlayWhenReady(): Boolean = stuck || directlyOn(real, IMPL, "getPlayWhenReady")
+        // PausedTitle freezes the decoder clock. Both watch and stops simulate a viewer pressing play.
+        @Implementation fun getPlayWhenReady() = wantsPlay
     }
 
     class Viewing : ViewingActivity() {
@@ -75,11 +77,15 @@ class EarlyUpgradeTest {
         }
         /** What is got ready beside the video, by file, and its answer. */
         val beside = linkedMapOf<String, (JSONObject) -> Unit>()
+        val probes = mutableListOf<JSONObject>()
         /** What is asked of the list alone, and its answer. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
-            else beside[body.getString("expectedFile")] = done
+            else {
+                probes += body
+                beside[body.getString("expectedFile")] = done
+            }
         }
     }
 
@@ -115,18 +121,21 @@ class EarlyUpgradeTest {
     }
     @After fun reset() {
         Waiting.stuck = false
+        Waiting.wantsPlay = true
         Waiting.ahead = 50_000L
         engine.stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
-    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160): Viewing {
+    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null): Viewing {
         files = listed.toList()
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101","household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
-        viewing.answer(answer(listed[0]))
+        val first = answer(listed[0])
+        if (original != null) first.put("originalAudio", JSONArray().put(original))
+        viewing.answer(first)
         idle()
         plays()
         return viewing
@@ -594,6 +603,208 @@ class EarlyUpgradeTest {
         viewing.beside.clear()
         viewing.watch(5)
         assertTrue(viewing.beside.isEmpty())
+    }
+
+    /** Redmi #191. A resumes at 19.6 s and every 5.6 s after that. */
+    @Test fun directLinkRecoversFromTheShortStopsMeasuredOnThePhone() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 720, "en")
+        val viewing = playing(a, b, tv = false)
+        val title = openedPlayback!!
+        title.askCaptions("pt-BR")
+        viewing.watch(17)
+        assertTrue(viewing.beside.isEmpty())
+        fun advance(ms: Long) {
+            viewing.player().seekTo(viewing.player().currentPosition + ms)
+            viewing.player().settle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        }
+        advance(330)
+        viewing.stops(2270)
+        assertTrue(viewing.beside.isEmpty())
+        for (wait in listOf(2730L, 2530L, 2600L)) {
+            advance(1500)
+            advance(4100 - wait)
+            viewing.stops(wait)
+            if (wait == 2730L) viewing.gotReady(b)
+            if (wait != 2600L) assertEquals(a.url, viewing.player().url)
+        }
+        assertEquals(b.url, viewing.player().url)
+        assertEquals(26_270L, viewing.player().currentPosition)
+        plays()
+        viewing.watch(2)
+        assertEquals(28_270L, viewing.player().currentPosition)
+        assertSame(title, openedPlayback)
+        assertEquals("pt-BR", title.askedCaption)
+    }
+
+    @Test fun directLinkTriesTheSameQualityInTheOriginalBeforeSteppingDown() {
+        val a = File(1, 1080, "en")
+        val lower = File(2, 720, "en")
+        val same = File(3, 1080, "en")
+        val viewing = playing(a, lower, same, original = "en")
+        viewing.watch(2)
+        viewing.stops(3500)
+        val first = viewing.probes.single()
+        assertEquals(same.id, first.getString("expectedFile"))
+        assertEquals("en", first.getString("requestedAudio"))
+        viewing.gotReady(same.copy(audio = "pt"))
+        viewing.gotReady(lower)
+        viewing.stops(5000)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(2, viewing.probes.size)
+    }
+
+    @Test fun directLinkRejectsADubEvenWhenTheListStillSaysEnglish() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 720, "en")
+        val viewing = playing(a, b)
+        viewing.watch(2)
+        viewing.stops(3500)
+        viewing.gotReady(b.copy(audio = "pt"))
+        viewing.stops(6000)
+        assertEquals(a.url, viewing.player().url)
+        viewing.stops(25_000)
+        assertEquals(2, viewing.asked.size)
+        viewing.answer(answer(b.copy(audio = "pt")))
+        idle()
+        assertFalse(viewing.screen().allViews.filterIsInstance<PlayerView>().any { it.player?.url == b.url })
+    }
+
+    @Test fun directLinkContinuesAtEightSecondsWithCaptionsOffAndDoesNotBounceBack() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 720, "en")
+        val viewing = playing(a, b)
+        val title = openedPlayback!!
+        title.turnCaptionsOff()
+        viewing.watch(16)
+        viewing.stops(3500)
+        assertEquals(1, viewing.probes.single().getInt("from"))
+        viewing.gotReady(b)
+        viewing.stops(4000)
+        assertEquals(a.url, viewing.player().url)
+        // The transport samples every 500 ms plus the time spent refreshing controls.
+        // Its last sample before 8 s on this clock has counted 7,725 ms.
+        viewing.stops(500)
+        assertEquals(a.url, viewing.player().url)
+        viewing.stops(500)
+        assertEquals(b.url, viewing.player().url)
+        assertEquals(16_000L, viewing.player().currentPosition)
+        plays()
+        viewing.watch(2)
+        assertEquals(18_000L, viewing.player().currentPosition)
+        assertEquals("off", openedPlayback!!.subtitleChoice)
+        repeat(5) {
+            viewing.stops(2500)
+            viewing.watch(3)
+        }
+        assertEquals(b.url, viewing.player().url)
+        assertEquals(1, viewing.probes.size)
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun directLinkIgnoresAProbeCancelledByASeek() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 720, "en")
+        val viewing = playing(a, b)
+        viewing.watch(2)
+        viewing.stops(3500)
+        val old = viewing.beside.getValue(b.id)
+        viewing.jump(30_000)
+        old(answer(b))
+        viewing.watch(22)
+        viewing.stops(9000)
+        assertEquals(a.url, viewing.player().url)
+        assertEquals(2, viewing.probes.size)
+    }
+
+    @Test fun directLinkSkipsAContradictedListingAndTriesTheNextOriginal() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 720, "en")
+        val c = File(3, 720, "en")
+        val viewing = playing(a, b, c)
+        viewing.watch(2)
+        viewing.stops(3500)
+        viewing.gotReady(b.copy(audio = "pt"))
+        viewing.gotReady(c)
+        viewing.stops(5000)
+        assertEquals(c.url, viewing.player().url)
+        assertEquals(2000L, viewing.player().currentPosition)
+    }
+
+    @Test fun directLinkIgnoresJitterAndCancelsPendingWorkWhenPausedOrClosed() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 720, "en")
+        val viewing = playing(a, b, tv = false)
+        viewing.watch(2)
+        viewing.stops(670)
+        viewing.watch(2)
+        assertTrue(viewing.probes.isEmpty())
+        viewing.stops(3500)
+        val pending = viewing.beside.getValue(b.id)
+        Waiting.wantsPlay = false
+        viewing.stops(20_000)
+        pending(answer(b))
+        Waiting.wantsPlay = true
+        viewing.watch(1)
+        viewing.stops(9000)
+        assertEquals(a.url, viewing.player().url)
+        assertEquals(2, viewing.probes.size)
+        val title = openedPlayback
+        viewing.finish()
+        viewing.gotReady(b)
+        assertSame(title, openedPlayback)
+        assertEquals(0L, openedAt)
+        assertTrue(viewing.isFinishing)
+    }
+
+    @Test fun directLinkLimitsFailedProbesEvenWhenTheShortStopsContinue() {
+        val a = File(1, 1080, "en")
+        val alternatives = (2..5).map { File(it, 720, "en") }
+        val viewing = playing(a, *alternatives.toTypedArray())
+        viewing.watch(2)
+        viewing.stops(3500)
+        for (file in alternatives.take(3)) {
+            viewing.beside.getValue(file.id)(JSONObject().put("error", "no_source"))
+            idle()
+        }
+        repeat(9) {
+            viewing.watch(3)
+            viewing.stops(2500)
+        }
+        assertEquals(a.url, viewing.player().url)
+        assertEquals(3, viewing.probes.size)
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun directLinkAloneKeepsAdvancingThroughShortStops() {
+        val a = File(1, 1080, "en")
+        val viewing = playing(a)
+        viewing.watch(2)
+        repeat(9) {
+            viewing.stops(2500)
+            viewing.watch(3)
+        }
+        assertEquals(a.url, viewing.player().url)
+        assertEquals(29_000L, viewing.player().currentPosition)
+        assertTrue(viewing.probes.isEmpty())
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun directLinkWithoutAnotherOriginalRejectsADubAfterTheSingleRetry() {
+        val a = File(1, 1080, "en")
+        val dub = File(2, 720, "pt")
+        val viewing = playing(a, dub, original = "en")
+        viewing.watch(2)
+        viewing.stops(17_000)
+        assertTrue(viewing.probes.isEmpty())
+        assertEquals(1, viewing.asked.size)
+        viewing.stops(17_000)
+        assertEquals(2, viewing.asked.size)
+        assertEquals("en", viewing.asked.last().getString("requestedAudio"))
+        viewing.answer(answer(dub))
+        idle()
+        assertFalse(viewing.screen().allViews.filterIsInstance<PlayerView>().any { it.player?.url == dub.url })
     }
 
     /** #3243: the others that raced wait beside the one that plays; it stops often, never for long. */
