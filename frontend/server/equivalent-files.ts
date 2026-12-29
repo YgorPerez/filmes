@@ -4,7 +4,7 @@
 import { languageCode, type Stream } from './addons/stremio'
 import { heardIn } from './direct-tracks'
 import type { FileTracks } from './file-tracks'
-import { mayBeDefinite } from './playback-file'
+import { isUsenet } from './source-kind'
 
 /** What a release name says of the scene, the picture and the words on it that
  * no field of the file has: another cut moves the saved place, and burned-in
@@ -82,7 +82,8 @@ export function namedLikeness(s: Stream) {
  * file with two languages starts in whichever comes first. */
 const isDefinite = (s: Stream) =>
   Boolean(s.resolution && s.codec && s.audioCodec) &&
-  mayBeDefinite(s) &&
+  // Few addons give the place of an NZB's file, which is mostly the only one.
+  (s.index !== undefined || isUsenet(s)) &&
   !s.camera &&
   (s.heard !== undefined || (!s.ambiguousAudio && s.audio.length <= 1))
 

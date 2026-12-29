@@ -49,10 +49,45 @@ const torrentOf = ({ account }: DebridClient, { hash }: DebridSource) =>
 const fileOf = (client: DebridClient, source: DebridSource) =>
   torrentOf(client, source) + ':' + String(source.index)
 
+/** The torrents seen to have a single video, by hash, newest last. */
+const singles = new Set<string>()
+const MOST_SINGLES = 5000
+
+/** `file`, of `source`, once it is noted whether its torrent has another. */
+function noted<File extends ReadyFile | undefined>(
+  { hash }: DebridSource,
+  file: File,
+) {
+  if (!file?.onlyVideo) return file
+  singles.delete(hash)
+  singles.add(hash)
+  if (singles.size > MOST_SINGLES)
+    singles.delete(singles.values().next().value!)
+  return file
+}
+
+/** The file of `source` in an entry, once the service has it ready. */
+export const readyFile = async (
+  client: DebridClient,
+  ...asked: Parameters<DebridClient['ready']>
+) => noted(asked[1], await client.ready(...asked))
+
+/** The names a refusal of the file goes by. Without a place, a file of a pack
+ * opens by its name (`chooseFile`), so another name is another file. The only
+ * video of a torrent is the same one however it is listed (#5229). */
+function refusedAs(client: DebridClient, source: DebridSource) {
+  const { hash, index, filename = '' } = source
+  const file = fileOf(client, source)
+  const listed = index === undefined ? `${file}:${filename}` : file
+  return singles.has(hash)
+    ? [listed, torrentOf(client, source) + ':only']
+    : [listed]
+}
+
 /** The refusal of the file, or of its torrent, that the account remembers. */
 function refusalOf(client: DebridClient, source: DebridSource) {
   const now = Date.now()
-  return [torrentOf(client, source), fileOf(client, source)]
+  return [torrentOf(client, source), ...refusedAs(client, source)]
     .map((ref) => refusals.get(ref))
     .find((refusal) => refusal && refusal.expires > now)
 }
@@ -71,10 +106,10 @@ export async function unlessRefused<A>(
   try {
     return await open()
   } catch (error) {
-    rememberRefusal(
-      rejectedAdd(error) ? torrentOf(client, source) : fileOf(client, source),
-      error,
-    )
+    const refs = rejectedAdd(error)
+      ? [torrentOf(client, source)]
+      : refusedAs(client, source)
+    for (const ref of refs) rememberRefusal(ref, error)
     throw error
   }
 }
@@ -206,7 +241,7 @@ export async function openEntry(
   attempted = new Set<string>(),
   atOnce = false,
 ) {
-  const ready = await client.ready(id, source, signal, { atOnce })
+  const ready = await readyFile(client, id, source, signal, { atOnce })
   return openReady(client, signal, ready, attempted)
 }
 
@@ -311,7 +346,7 @@ async function openCached(
     const { entry, ours } = await addedEntry(client, source, signal)
     if (ours) added = entry
     const file = ours
-      ? await client.ready(entry.id, source, signal, {
+      ? await readyFile(client, entry.id, source, signal, {
           mayPrepare: () => isCheckEntry(entry),
           atOnce: true,
         })
@@ -376,7 +411,7 @@ export async function inspectHeld(
     if (isDeleted({ kind: 'torrents', id })) return undefined
     throw error
   })
-  return state?.file(source)
+  return noted(source, state?.file(source))
 }
 
 /** The file of an entry the account has, for a play to open, unless a check
@@ -450,7 +485,7 @@ export async function openToLook(
       return readIn(made.id)
     added.push(entry)
     signal.throwIfAborted()
-    return client.ready(made.id, source, signal, {
+    return readyFile(client, made.id, source, signal, {
       mayPrepare: () => isCheckEntry(entry),
       atOnce: true,
     })
