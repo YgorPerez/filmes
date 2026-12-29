@@ -1005,6 +1005,43 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
+                // Debug measurement only. An explicit local request reads the live card before a tap.
+                if (action == "prateleiras" && status in 200..299 && body != null && token != null) {
+                    val dir = reactApplicationContext.filesDir
+                    val flag = java.io.File(dir, "measure-arm")
+                    if (flag.delete()) {
+                        val access = token
+                        val query = JSONObject(body)
+                        val rows = JSONObject(data).optJSONArray("unfinished")
+                        Thread {
+                            val ask = java.io.File(dir, "measure-read")
+                            val result = java.io.File(dir, "measure-card")
+                            val part = java.io.File(dir, "measure-tmp")
+                            repeat(600) {
+                                Thread.sleep(200)
+                                if (ask.delete()) {
+                                    val point = runCatching {
+                                        val list = requireNotNull(rows)
+                                        val item = (0 until list.length()).map { list.getJSONObject(it) }.single {
+                                            it.optInt("year") == 1977 && !it.optBoolean("dismissed") &&
+                                                it.optInt("position") > 0 && it.isNull("episode")
+                                        }
+                                        check(query.isNull("attendees") || query.getJSONArray("attendees").length() == 1)
+                                        val answer = requests.position(access, JSONObject().put("person", query.getString("person"))
+                                            .put("film", item.getString("id")))
+                                        val key = item.getString("title") + " (" + item.getInt("year") + ")"
+                                        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+                                        JSONObject().put("key", android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP))
+                                            .put("position", answer.getLong("position")).put("revision", answer.getJSONArray("revisions").getLong(0))
+                                            .put("shown", item.getLong("position")).put("length", item.getLong("lengthMs"))
+                                    }.getOrElse { JSONObject().put("failure", it.javaClass.simpleName) }
+                                    part.writeText(point.toString())
+                                    part.renameTo(result)
+                                }
+                            }
+                        }.start()
+                    }
+                }
                 // Before the page has the list, and looks for its downloads.
                 if (action == "episodios" && status in 200..299) downloads.follow(data)
                 if (action == "retomar" && status in 400..499 && status != 401) {

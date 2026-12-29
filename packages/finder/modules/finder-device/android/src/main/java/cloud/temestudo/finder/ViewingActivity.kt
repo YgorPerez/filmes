@@ -6930,6 +6930,9 @@ open class ViewingActivity : Activity() {
                 slowFiles.clear()
                 mayRise()
             }
+            "savePaused" -> if (player != null && !player.playWhenReady && player.currentPosition == asked.getIntExtra("ms", -1).toLong()) {
+                checkpointPosition(false) { saved -> Measure.say("RESTORED saved=$saved") }
+            }
             "leave" -> finish()
         }
     }
