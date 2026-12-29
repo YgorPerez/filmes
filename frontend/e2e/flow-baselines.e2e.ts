@@ -436,7 +436,7 @@ async function leap(run: PlayerRun) {
     }
   })
   const target = duration * 0.6
-  await run.command(
+  const seek = await run.command(
     'leap',
     () => ({
       taken: (now) => Math.abs(now.bar - target / duration) < 0.03,
@@ -448,6 +448,8 @@ async function leap(run: PlayerRun) {
         ? run.key('6')
         : run.pressAt(track.x + (track.width * target) / duration, track.y),
   )
+  // Keep the timing report even when the seek never reaches its target.
+  expect.soft(seek?.landed).toEqual(expect.any(Number))
   await run.until((now) => now.waiting, 10_000)
 }
 
