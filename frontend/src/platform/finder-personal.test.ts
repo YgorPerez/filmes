@@ -1522,6 +1522,17 @@ function openPhone(
   })
 }
 
+test('a malformed title cannot hide progress for the signed-in person', async () => {
+  const { ask, bearer, viewer } = await showWithPositionAndRating(useFixture())
+  const response = await ask('marcar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body: JSON.stringify({ person: viewer, hide: 'tt123' }),
+  })
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: 'invalid_request' })
+})
+
 test('a phone without a Casa hides a started title only for the signed-in person', async () => {
   const { ask, bearer, show, viewer, checkIndependentActivity } =
     await showWithPositionAndRating(useFixture())

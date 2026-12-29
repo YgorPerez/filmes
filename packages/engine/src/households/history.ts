@@ -2899,14 +2899,7 @@ export const tvSync = Effect.fnUntraced(function* (
           at,
         })
       const { rating, playbackRatings } = rate(viewer, event, at)
-      const fresh = event.manual
-        ? completed
-        : positionOf(next, film)?.at === at &&
-          at !== undefined &&
-          next !== viewer
-      const active = fresh
-        ? restoreProgress(next, db.releases().shown(film))
-        : next
+      const active = resumeAfterSync(db, viewer, next, event, at)
       const updated = { ...active, playbackRatings, playbackEvents }
       let history
       if (completed) {
@@ -2930,6 +2923,22 @@ export const tvSync = Effect.fnUntraced(function* (
     }),
   )
 })
+
+/** A late checkpoint can update an older episode without bringing the show back to Home. */
+function resumeAfterSync(
+  db: Connection,
+  viewer: Person,
+  next: Person,
+  event: PlaybackEvent,
+  at: number | undefined,
+) {
+  const fresh = event.manual
+    ? event.completed
+    : at !== undefined &&
+      next !== viewer &&
+      positionOf(next, event.film)?.at === at
+  return fresh ? restoreProgress(next, db.releases().shown(event.film)) : next
+}
 
 function acceptedRating(event: PlaybackEvent, stale: boolean) {
   return stale && !event.manual ? undefined : event.rating
