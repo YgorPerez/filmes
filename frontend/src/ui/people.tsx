@@ -46,7 +46,7 @@ import {
   type ImportRefusal,
   type OpenedSource,
 } from '#/content/gallery-search'
-import { servicePath } from '#/content/connected-services'
+import { SERVICES_QUERY_KEY, servicePath } from '#/content/connected-services'
 import { scoreScales } from '@filmes/finder/transfer'
 import {
   animeNumbers,
@@ -4212,6 +4212,12 @@ function AnimeFile({
     wait(false)
     show(answer)
     if (preview && !('error' in answer)) {
+      // Returning to Serviços can reuse the state from before the file.
+      if (answer.source === 'myanimelist')
+        void router.options.context.queryClient.invalidateQueries({
+          queryKey: SERVICES_QUERY_KEY,
+          refetchType: 'none',
+        })
       finish(true)
       void router.invalidate()
     }
