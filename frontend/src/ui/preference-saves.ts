@@ -72,7 +72,7 @@ async function savesAnswered({ route, context, deps }: PageRead) {
     // does not wait for it again.
     if (unanswered.get(key) !== saves) return
     unanswered.delete(key)
-    reportFailure({ operation: 'action', code: 'network_timeout' })
+    reportFailure({ operation: 'page', code: 'network_timeout' })
   }
 }
 

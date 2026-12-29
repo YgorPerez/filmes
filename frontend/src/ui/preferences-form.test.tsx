@@ -436,7 +436,7 @@ it('a save with no answer holds its page for a while, says so once and lets it o
   // With what she chose, which the server does not have yet.
   expect(quality()).toBe('720')
   expect(screen.getByRole('status').textContent).toBe('Salvando…')
-  expect(said).toEqual([{ operation: 'action', code: 'network_timeout' }])
+  expect(said).toEqual([{ operation: 'page', code: 'network_timeout' }])
 
   // Nor does the next visit wait for it.
   press('Sair')
