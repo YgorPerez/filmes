@@ -669,7 +669,7 @@ export function FilmPlayer({
     props.episode ? undefined : props,
     player.pending || player.source !== undefined,
   )
-  const removal = useRemoval(props, player.left)
+  const removal = playbackActions(props, player.left)
   const { source } = player
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
@@ -840,21 +840,15 @@ export function PhoneDownload({
 }
 
 /** Where play starts and, for her own film, Remover de Continuar
- * assistindo (#2030): once removed, it plays from the start. */
-function useRemoval(
+ * assistindo (#5188): hiding keeps the start. */
+function playbackActions(
   props: FilmPlayerProps,
   /** Where she closed the player since. */
   left?: { position: number },
 ) {
-  const [removed, setRemoved] = useState<{ left: typeof left }>()
-  const start =
-    removed && removed.left === left ? 0 : (left?.position ?? props.position)
+  const start = left?.position ?? props.position
   if (props.shared || props.episode) return { start }
-  const onRemove = async () => {
-    const done = await removeFromContinue(props)
-    setRemoved(done ? { left } : undefined)
-    return done
-  }
+  const onRemove = () => removeFromContinue(props)
   return { start, onRemove }
 }
 
@@ -965,7 +959,7 @@ function PlayRow({
 }
 
 /** Beside "Continuar de": takes the film out of Continuar assistindo, here
- * and on the TV, and the page offers to play from the start. */
+ * and on the TV, without changing the play button. */
 function RemoveFromContinue({
   resumes,
   onRemove,
@@ -978,7 +972,7 @@ function RemoveFromContinue({
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>(
     'idle',
   )
-  if (!resumes)
+  if (!resumes || state === 'done')
     return state === 'done' ? (
       <p role="status" className="text-body-m text-fg-2">
         {REMOVE_CONTINUE.done}

@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { toWatchFields, type ToWatchFields } from '@filmes/finder/to-watch'
 import { removeFromContinue } from '#/content/continue-watching'
-import { homeSends } from '#/ui/last-shelves'
+import { readTracking, saveTracking } from '#/content/to-watch'
+import { homeSends, shelvesKey } from '#/ui/last-shelves'
 import { LoadFailed } from '#/ui/lost-page'
 import { pendingShape } from '#/ui/page-pending'
 import { PageSkeleton } from '#/ui/page-skeleton'
@@ -35,6 +36,20 @@ function ToWatchRoute() {
       }
       more={list}
       sends={homeSends(queryClient, owner.person)}
+      tracking={{
+        read: (show) => readTracking({ data: { person: owner.person, show } }),
+        async save(show, episode, through, requestId) {
+          const person = owner.person
+          if (
+            !(await saveTracking({
+              data: { person, show, episode, through, requestId },
+            }))
+          )
+            throw new Error('Mark refused')
+          queryClient.removeQueries({ queryKey: shelvesKey(person) })
+          void queryClient.invalidateQueries({ refetchType: 'none' })
+        },
+      }}
       onLeave={(film) => void leave(film)}
       onReadAgain={() => void readAgain()}
       onRemove={({ id, household }) =>

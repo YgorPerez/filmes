@@ -28,6 +28,7 @@ export function CardOptions({
   playHref,
   marks,
   actions: own,
+  episodes,
   close,
 }: CardOptionsProps) {
   const actions = cardActions(film, row)
@@ -62,6 +63,7 @@ export function CardOptions({
           {actions.play}
         </a>
       )}
+      {episodes?.(close)}
       {marks && (
         <Marks film={film} marks={marks} close={close} newList={startList} />
       )}

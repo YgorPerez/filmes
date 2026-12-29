@@ -2663,9 +2663,11 @@ const validOffset = (n: unknown): n is number =>
 const validId = (value: unknown, pattern: RegExp): value is string =>
   typeof value === 'string' && pattern.test(value)
 
+export const validFilmId = (value: unknown): value is string =>
+  validId(value, /^tt[0-9]{7,10}$/)
+
 function playbackTarget({ household, film }: Record<string, unknown>) {
-  if (!validId(household, /^[a-z0-9-]+$/) || !validId(film, /^tt[0-9]{7,10}$/))
-    return null
+  if (!validId(household, /^[a-z0-9-]+$/) || !validFilmId(film)) return null
   // A Casa's browser plays nothing of another (#4068).
   return playableHere([{ household }]).length ? { household, film } : null
 }
@@ -2734,13 +2736,12 @@ export async function episodeHouseholds(
   return available
 }
 
-/** A page of Para ver (#3682), for each of its routes: with what plays
- * here, and the engine's refusal in the log. */
+/** A page of Para ver (#3682), for each of its routes: including shows without a source. */
 export const ownToWatch = (
   engine: Engine,
   whose: Parameters<typeof toWatchPage>[1],
   asked: Readonly<Record<string, unknown>>,
-) => toWatchPage(engine, whose, asked, episodeAvailability(), logEngineError)
+) => toWatchPage(engine, whose, asked, logEngineError, episodeAvailability())
 
 export function episodeAvailability() {
   const key = (...parts: unknown[]) => JSON.stringify(parts)
@@ -5632,13 +5633,20 @@ async function personalDismiss(
   body: Record<string, unknown>,
   owner: Owner,
 ) {
-  const target = playbackTarget(body)
-  const { person } = body
-  if (!target || (person !== undefined && typeof person !== 'string'))
+  const { person, film } = body
+  if (
+    !validFilmId(film) ||
+    (person !== undefined && typeof person !== 'string')
+  )
     return invalid()
-  const { household, film } = target
+  const target = playbackTarget(body)
+  if (body.household !== undefined && !target) return invalid()
   const who = person ?? owner.person
-  const dismiss = dismissPlayback({ household }, who, film)
+  const dismiss = dismissPlayback(
+    target ? { household: target.household } : null,
+    who,
+    film,
+  )
   return result(await engine.run(dismiss, { owner: owner.person }))
 }
 
@@ -8616,8 +8624,7 @@ async function sendDownload(
 ) {
   const { household, person } = scope
   const { film, season } = body
-  if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
-    return invalid()
+  if (!validFilmId(film)) return invalid()
   const codes = await downloadCodes(
     engine,
     film,

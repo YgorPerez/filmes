@@ -239,6 +239,36 @@ function CardBadge({
   )
 }
 
+/** Each profile name truncates independently on the same line. */
+export function CardNames({
+  film,
+  dots = false,
+}: {
+  film: Film
+  dots?: boolean
+}) {
+  return (
+    <View className={'flex-row items-baseline ' + (dots ? 'pr-6' : '')}>
+      <Text
+        numberOfLines={1}
+        className={
+          'text-title-s text-fg ' + (film.secondTitle ? 'shrink' : 'flex-1')
+        }
+      >
+        {film.title}
+      </Text>
+      {!!film.secondTitle && (
+        <Text
+          numberOfLines={1}
+          className="max-w-[48%] shrink text-caption text-fg-2"
+        >
+          {' · ' + film.secondTitle}
+        </Text>
+      )}
+    </View>
+  )
+}
+
 /** The second name, the facts and the synopsis, in the room every row keeps for
  * them: the name takes a line of the synopsis. */
 export function WideWords({
@@ -248,7 +278,7 @@ export function WideWords({
 }: {
   film: Film
   box: Box
-  /** Its OK plays on from where she stopped, as in all of its row. */
+  /** The resume row identifies the title and episode below the image. */
   resumes: boolean
 }) {
   const facts = [
@@ -263,10 +293,17 @@ export function WideWords({
       className="px-1.5 pt-1.5"
       style={{ height: box.words }}
     >
-      {!!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>}
+      {resumes ? (
+        <CardNames film={film} />
+      ) : (
+        !!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>
+      )}
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
-        <Text className="text-fg-2" numberOfLines={film.secondTitle ? 2 : 3}>
+        <Text
+          className="text-fg-2"
+          numberOfLines={resumes || film.secondTitle ? 2 : 3}
+        >
           {film.synopsis}
         </Text>
       )}

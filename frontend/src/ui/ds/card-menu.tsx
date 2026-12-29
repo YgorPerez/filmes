@@ -42,6 +42,8 @@ export type CardMenuProps = {
   marks?: CardMenuMarks
   /** Hears the sheet open and close. */
   onOpenChange?: (open: boolean) => void
+  /** Tracking the current episode, beside the action to play it. */
+  episodes?: (close: () => void) => ReactNode
   /** The row's own actions, after the film's. */
   actions?: (close: () => void) => ReactNode
   /** The card, a link. */
@@ -92,12 +94,7 @@ export function OptionsSheet({
   )
 }
 
-export function CardMenu({
-  label,
-  children,
-  onOpenChange,
-  ...menu
-}: CardMenuProps) {
+function useCardMenu(onOpenChange: CardMenuProps['onOpenChange']) {
   const [open, setOpen] = useState(false)
   const dots = useRef<HTMLButtonElement>(null)
   const turn = (next: boolean) => {
@@ -109,11 +106,29 @@ export function CardMenu({
     dots.current?.focus({ preventScroll: true })
     turn(true)
   }
+  const context = (target: EventTarget) => {
+    if (target instanceof Element)
+      target.closest('a')?.focus({ preventScroll: true })
+    turn(true)
+  }
   const close = () => turn(false)
+  return { open, dots, show, context, close }
+}
+
+export function CardMenu({
+  label,
+  children,
+  onOpenChange,
+  ...menu
+}: CardMenuProps) {
+  const { open, dots, show, context, close } = useCardMenu(onOpenChange)
   const { film } = menu
   return (
     <div className="relative min-w-0">
-      <div className={HOLDABLE} {...useLongPress(show)}>
+      <div
+        className={HOLDABLE}
+        {...useLongPress(show, menu.row === 'continuar' ? context : undefined)}
+      >
         {children}
       </div>
       {/* Over the card, which is a link: a poster's room, then the ⋯ as tall as the caption, clear of the picture. Its
@@ -122,7 +137,13 @@ export function CardMenu({
         data-card-menu=""
         className="pointer-events-none absolute inset-0 flex flex-col items-end"
       >
-        <span className="aspect-[2/3] w-full shrink-0" />
+        <span
+          className={
+            menu.row === 'continuar'
+              ? 'aspect-video w-full shrink-0'
+              : 'aspect-[2/3] w-full shrink-0'
+          }
+        />
         <button
           ref={dots}
           type="button"

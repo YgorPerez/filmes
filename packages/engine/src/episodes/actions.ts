@@ -27,7 +27,12 @@ import {
   type WrittenBy,
 } from '../people/actions.ts'
 import { readShowStates } from './show-states.ts'
-import { onlineRating, finderSource } from '../people/Person.ts'
+import {
+  onlineRating,
+  finderSource,
+  restoreProgress,
+  type Person,
+} from '../people/Person.ts'
 import {
   readPersonBySlug,
   resolvePerson,
@@ -288,7 +293,10 @@ const progressIn = Effect.fnUntraced(function* (
 })
 
 /** Her `progress`, and apart the shows on air whose last episode so far she watched: neither in progress nor finished. */
-export const progressNow = (input: { readonly person: string }) =>
+export const progressNow = (input: {
+  readonly person: string
+  readonly home?: boolean
+}) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const stopped = yield* readShowStates(person.slug)
@@ -304,7 +312,10 @@ export const progressNow = (input: { readonly person: string }) =>
         return {
           person: person.slug,
           shows: shows.filter(
-            ({ show }) => !stopped.some((mark) => same(mark.show, show)),
+            ({ show }) =>
+              !stopped.some((mark) => same(mark.show, show)) &&
+              (!input.home ||
+                !person.hiddenProgress?.has(db.releases().shown(show))),
           ),
           finished,
         }
@@ -321,8 +332,10 @@ export const progressNow = (input: { readonly person: string }) =>
   })
 
 /** Her shows in progress, each with the next episode. One she paused or left is not (#4190). */
-export const progress = (input: { readonly person: string }) =>
-  Effect.map(progressNow(input), (now) => now.progress)
+export const progress = (input: {
+  readonly person: string
+  readonly home?: boolean
+}) => Effect.map(progressNow(input), (now) => now.progress)
 
 const editableEpisode = (source: string) =>
   source === finderSource || source === 'conversa com o Dono'
@@ -514,6 +527,8 @@ export const showEpisodes = Effect.fnUntraced(function* (input: {
 })
 
 export interface MarkEpisodesInput extends WrittenBy {
+  /** Explicit tracking in Para ver finishes only the selected playback positions. */
+  readonly finishPlayback?: boolean
   /** Opaque digest of the authorized actor, target and client operation. */
   readonly receipt?: string
   /** Slug, name or alias; "dono" is the Dono. */
@@ -737,6 +752,31 @@ const markingReceipt = Effect.fnUntraced(function* (
   }
 })
 
+function finishPositions(
+  person: Person,
+  show: string,
+  episodes: readonly EpisodeJson[],
+) {
+  const ids = new Set(episodes.map((e) => e.episode))
+  const positions = person.playbackPositions
+  if (!positions?.some((p) => p.film === show)) return person
+  const playbackPositions = positions.map((point) => {
+    if (point.film !== show) return point
+    const places = point.places?.map((place) =>
+      ids.has(place.episode) ? { ...place, position: 0 } : place,
+    )
+    if (!point.episode || !ids.has(point.episode)) return { ...point, places }
+    return {
+      ...point,
+      places,
+      completed: true,
+      position: 0,
+      revision: point.revision + 1,
+    }
+  })
+  return { ...person, playbackPositions }
+}
+
 const writeMarking = (input: MarkEpisodesInput) =>
   writePerson(input, `episódios ${input.person}: ${input.show}`, (maybeDb) =>
     Effect.gen(function* () {
@@ -768,8 +808,16 @@ const writeMarking = (input: MarkEpisodesInput) =>
             showLabel,
           })
       const [rated] = ratings
+      const active = history.length
+        ? restoreProgress(person, db.releases().shown(show))
+        : person
+      const tracked =
+        input.finishPlayback && !prior
+          ? finishPositions(active, show, episodes)
+          : active
       if (rated?.source === finderSource)
-        yield* savePerson(yield* onlineRating(person, rated.episode))
+        yield* savePerson(yield* onlineRating(tracked, rated.episode))
+      else if (tracked !== person) yield* savePerson(tracked)
       if (!prior) {
         if (receipt) yield* receipt.record(marked)
         yield* saveHistory(db, person.slug, lines)

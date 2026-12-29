@@ -75,7 +75,6 @@ function siteOf(titles: readonly ToWatchCard[]) {
   const out = new Set<string>()
   const states = new Map<string, ShowState | null>()
   return {
-    remove: (film: string) => void out.add(film),
     async read(this: void, fields: ToWatchFields): Promise<ToWatchView> {
       const stated = titles.map((film) => ({
         ...film,
@@ -175,7 +174,6 @@ function ParaVer({
               play: press,
               resumes: (film) => !!film.started && film.household === CASA,
               remove: ({ id }) => {
-                site.remove(id)
                 list.removed(id)
               },
             },
@@ -334,7 +332,24 @@ export const PhoneUndone = {
   },
 }
 
-/** Out of Continuar assistindo, a title that is on no list leaves. */
+/** Out of Continuar assistindo, a title that is on no list stays. */
+export const TVHidden = {
+  ...tv,
+  render: () => <ParaVer television />,
+  play: ({ canvasElement: room, userEvent }: Room & Play) =>
+    onTv(async () => {
+      await drawn({ canvasElement: room })
+      const card = cardOf(room, milagres.title!)!
+      card.focus()
+      await holdOk(card)
+      await pressOn(userEvent)(REMOVE_CONTINUE.remove)
+      await until('asked', () => !!inSheet('✓ ' + REMOVE_CONTINUE.remove))
+      hardwareBack()
+      await standsOn(milagres.title!)
+      await says(room, TO_WATCH.count(4))
+    }),
+}
+
 export const PhoneRemoved = {
   ...phone,
   render: () => <ParaVer />,
@@ -346,8 +361,8 @@ export const PhoneRemoved = {
     await until('asked', () => !!inSheet('✓ ' + REMOVE_CONTINUE.remove))
     if (!cardOf(room, milagres.title!)) throw new Error('It left too soon')
     await click('Fechar')
-    await until('card gone', () => !cardOf(room, milagres.title!))
-    await says(room, TO_WATCH.count(3))
+    await until('closed sheet', () => !document.querySelector('[role=dialog]'))
+    await drawn({ canvasElement: room })
   },
 }
 
@@ -447,7 +462,7 @@ function NoCasaPressed() {
   )
 }
 
-/** Its page, over Sua Conta: a card opens the title and has no sheet. */
+/** Over Sua Conta, a card opens the site and its sheet can hide it. */
 export const PhoneNoCasaPage = {
   ...phone,
   render: () => <NoCasaPressed />,
@@ -455,8 +470,11 @@ export const PhoneNoCasaPage = {
     await rowOf(room)
     await pressOn(userEvent)(TO_WATCH.allLabel)
     await drawn({ canvasElement: room })
-    if (cardOf(room, 'Opções'))
-      throw new Error('A card has a sheet with nothing to do')
+    const click = pressOn(userEvent)
+    await click('Opções: ' + milagres.title)
+    await until('hide action', () => !!inSheet(REMOVE_CONTINUE.remove))
+    await click('Fechar')
+    await until('closed sheet', () => !document.querySelector('[role=dialog]'))
     await userEvent.click(cardOf(room, milagres.title!)!)
     await says(room, 'Abre ' + milagres.title)
   },

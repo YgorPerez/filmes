@@ -56,7 +56,6 @@ vi.mock('#/content/sessions', async (original) => ({
       sessions: { today: '2026-11-20', tonight: null, last: null, waiting: 0 },
       mcpUrl: null,
     },
-    shows: null,
     unfinished: reads.unfinished(),
     fractions: {},
   }),
@@ -436,6 +435,8 @@ it('moves the show only on successful removal and honors resumed progress', asyn
     ],
   }
   await answer(0, upcoming)
+  const all = await screen.findByRole('link', { name: 'Ver todas' })
+  expect(all.getAttribute('href')).toBe('/para-ver?situacao=comecados')
   const remove = async () => {
     const menu = await screen.findByLabelText('Opções: Vila Serena')
     await act(async () => menu.click())

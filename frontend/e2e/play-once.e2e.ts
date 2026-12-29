@@ -24,7 +24,7 @@ test('a film from Continuar assistindo starts at the tap, and not when she comes
   await startedFilm(page)
   const card = page
     .getByRole('region', { name: 'Continuar assistindo' })
-    .getByRole('link')
+    .getByRole('link', { name: /continuar assistindo$/ })
     .first()
   const video = page.getByLabel('Reprodução do filme')
   const resume = page.getByRole('button', { name: /^Continuar de / })

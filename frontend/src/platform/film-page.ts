@@ -7,8 +7,8 @@ import { readShowPartsView, titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
-  episodeAvailability,
   addonHousehold,
+  episodeAvailability,
   episodeHouseholds,
   hasFilmSource,
   playingHouseholds,
@@ -1383,20 +1383,14 @@ function showShelfFromEngine(engine: Engine): ShowShelf {
 
 const appShelf = () => showShelfFromEngine(appEngine())
 
-/** Her shows for the app. */
+/** A missing source changes the destination, never the viewing order. */
 export async function appUnfinishedFilms(owner: string) {
   const engine = appEngine()
   const result = await engine.run(unfinishedFilms(episodeAvailability()), {
     owner,
   })
   if (result.exitCode !== 0) return []
-  const films = result.output.filter(
-    (f) =>
-      f.episode ||
-      hasFilmSource(f.household, f.id) ||
-      process.env.FILMES_PLAYBACK_SOURCES === undefined,
-  )
-  return withMarks(engine, owner, films)
+  return withMarks(engine, owner, result.output)
 }
 
 export const appPlaybackFractions = (owner: string) =>

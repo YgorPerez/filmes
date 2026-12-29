@@ -3,6 +3,8 @@ import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
   toWatchFields,
   type ToWatchCard,
+  type EpisodeChoice,
+  type EpisodeTracking,
   type ToWatchFields,
   type ToWatchView,
 } from '@filmes/finder/to-watch'
@@ -15,6 +17,11 @@ import {
   toWatchSorts,
   withoutFilters,
 } from '@filmes/finder/to-watch-words'
+import {
+  TRACKING,
+  useEpisodeTracking,
+} from '@filmes/finder/use-episode-tracking'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { resumeHref } from '#/content/continue-watching'
 import { titlePath } from '#/content/paths'
 import { toWatchHref, toWatchLink } from '#/content/to-watch-link'
@@ -53,6 +60,7 @@ type ToWatchProps = {
   onFields: (next: ToWatchFields) => void
   more?: MorePages
   sends?: CardSends
+  tracking?: EpisodeTracking
   /** `film` is no longer to watch. */
   onLeave: (film: ToWatchCard) => void
   /** `film` stays, and is no longer a started one. */
@@ -168,26 +176,52 @@ function PendingGrid() {
 
 const itemId = (index: number) => `para-ver-${index}`
 
+/** A moved card keeps focus on its menu. A replacement starts at its link. */
+function focusCard(
+  results: HTMLDivElement | null,
+  place: number,
+  moved: boolean,
+) {
+  if (!results) return
+  const card = results.querySelector(`#${itemId(place)}`)
+  if (moved) {
+    const menu = card?.querySelector<HTMLElement>(
+      'button[aria-haspopup="dialog"]',
+    )
+    if (menu) return menu.focus()
+  }
+  const link = card?.querySelector('a') ?? results.querySelector('a')
+  link?.focus({ preventScroll: true })
+}
+
 /** The focus goes to the card that took the place of the one that left, or
  * to the last; to the way out when none is left. */
 function useFocusAfter(films: readonly ToWatchCard[]) {
   const results = useRef<HTMLDivElement>(null)
-  const left = useRef<{ id: string; index: number } | null>(null)
+  const left = useRef<{ id: string; index: number; episode?: string } | null>(
+    null,
+  )
   useEffect(() => {
     if (!left.current) return
     const { id, index } = left.current
-    if (films.some((film) => film.id === id)) return
+    const own = films.findIndex((film) => film.id === id)
+    if (own === index && own >= 0) {
+      if (films[own]?.episode?.episode !== left.current.episode)
+        left.current = null
+      return
+    }
     left.current = null
-    const place = Math.min(index, films.length - 1)
-    const target =
-      results.current?.querySelector<HTMLElement>(`#${itemId(place)} a`) ??
-      results.current?.querySelector<HTMLElement>('a')
-    target?.focus({ preventScroll: true })
+    const place = own < 0 ? Math.min(index, films.length - 1) : own
+    focusCard(results.current, place, own >= 0)
   }, [films])
   return {
     results,
-    leaving: ({ id }: ToWatchCard) => {
-      left.current = { id, index: films.findIndex((film) => film.id === id) }
+    leaving: ({ id, episode }: ToWatchCard) => {
+      left.current = {
+        id,
+        episode: episode?.episode,
+        index: films.findIndex((film) => film.id === id),
+      }
     },
   }
 }
@@ -197,8 +231,8 @@ function Results(props: ToWatchProps) {
   const { results, leaving } = useFocusAfter(page.films)
   const [failed, setFailed] = useState(false)
   function handleGone(film: ToWatchCard, then: 'leaves' | 'read') {
-    if (then === 'read') return onReadAgain()
     leaving(film)
+    if (then === 'read') return onReadAgain()
     onLeave(film)
   }
   async function handleRemove(film: ToWatchCard) {
@@ -235,9 +269,10 @@ function Posters({
   fields,
   more,
   sends,
+  tracking,
   onGone,
   onRemove,
-}: Pick<ToWatchProps, 'page' | 'fields' | 'more' | 'sends'> &
+}: Pick<ToWatchProps, 'page' | 'fields' | 'more' | 'sends' | 'tracking'> &
   Pick<PosterProps, 'onGone' | 'onRemove'>) {
   const marks = useCardMarks(sends, sameRead)
   const grid = usePosterGrid()
@@ -258,6 +293,7 @@ function Posters({
           film={film}
           fields={fields}
           priority={i < 3}
+          tracking={tracking}
           marks={marks}
           onGone={onGone}
           onRemove={onRemove}
@@ -301,6 +337,7 @@ type PosterProps = {
   film: ToWatchCard
   fields: ToWatchFields
   priority: boolean
+  tracking?: EpisodeTracking
   marks: CardMarks | undefined
   onGone: (film: ToWatchCard, then: 'leaves' | 'read') => void
   onRemove: (film: ToWatchCard) => Promise<boolean>
@@ -393,7 +430,7 @@ function useCardSheet({
 }
 
 function ToWatchPoster(props: PosterProps) {
-  const { film, priority } = props
+  const { film, priority, tracking } = props
   const sizes = usePosterImage()
   const { card, menu, asked, toggle, onOpenChange } = useCardSheet(props)
   return (
@@ -404,20 +441,37 @@ function ToWatchPoster(props: PosterProps) {
       playHref={resumeHref(film)}
       marks={menu}
       onOpenChange={onOpenChange}
-      actions={
+      episodes={(close) =>
         film.started &&
-        (() => (
-          <Button
-            type="button"
-            variant="choice"
-            className="min-h-12"
-            aria-pressed={asked}
-            onClick={toggle}
-          >
-            {asked && <Icon name="check" size={18} />}
-            {REMOVE_CONTINUE.remove}
-          </Button>
-        ))
+        film.kind === 'show' &&
+        film.episode &&
+        tracking && (
+          <EpisodeActions
+            show={film.id}
+            next={film.episode}
+            tracking={tracking}
+            saved={() => {
+              close()
+              props.onGone(film, 'read')
+            }}
+          />
+        )
+      }
+      actions={
+        film.started
+          ? () => (
+              <Button
+                type="button"
+                variant="choice"
+                className="min-h-12"
+                aria-pressed={asked}
+                onClick={toggle}
+              >
+                {asked && <Icon name="check" size={18} />}
+                {REMOVE_CONTINUE.remove}
+              </Button>
+            )
+          : undefined
       }
     >
       <AppLink
@@ -428,5 +482,68 @@ function ToWatchPoster(props: PosterProps) {
         <FinderCard menu film={card} priority={priority} sizes={sizes} />
       </AppLink>
     </CardMenu>
+  )
+}
+
+function EpisodeActions({
+  show,
+  next,
+  tracking,
+  saved,
+}: {
+  show: string
+  next: EpisodeChoice
+  tracking: EpisodeTracking
+  saved: () => void
+}) {
+  const { choices, selected, select, busy, error, run, one } =
+    useEpisodeTracking(show, next, tracking, saved)
+  return (
+    <>
+      <Button
+        type="button"
+        variant="choice"
+        disabled={!!busy}
+        onClick={() => void run('one')}
+      >
+        {one}
+      </Button>
+      {choices ? (
+        <>
+          <label className="flex flex-col gap-2">
+            {TRACKING.last}
+            <NativeSelect
+              value={selected}
+              onChange={(event) => select(event.target.value)}
+              disabled={!!busy}
+            >
+              {choices.map(({ episode, code, title }) => (
+                <NativeSelectOption key={episode} value={episode}>
+                  {code} · {title}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </label>
+          <Button
+            type="button"
+            disabled={!!busy}
+            onClick={() => void run('through')}
+          >
+            {TRACKING.through}
+          </Button>
+        </>
+      ) : (
+        <Button
+          type="button"
+          variant="choice"
+          disabled={!!busy}
+          onClick={() => void run('pick')}
+        >
+          {TRACKING.pick}
+        </Button>
+      )}
+      {busy && <p role="status">{busy}</p>}
+      {error && <p role="alert">{error}</p>}
+    </>
   )
 }

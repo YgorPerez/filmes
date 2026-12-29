@@ -66,7 +66,7 @@ test('what anyone of the Casa is watching is never behind a profile', async () =
   await f.ok(play)
   expect(await behind('iara')).toEqual(shown(second!))
   await f.ok(dismissPlayback(token, 'bruno', first!.id))
-  expect(await behind('iara')).toEqual(shown(first!))
+  expect(await behind('iara')).toEqual(shown(second!))
 })
 
 test('another release playing in the Casa stays off a locked profile', async () => {
