@@ -73,7 +73,13 @@ function tailOf(name: string, number: number) {
   return Buffer.concat([head, mark])
 }
 
-type Sent = { bytes: number; requests: number; ranges: string[] }
+type Sent = {
+  bytes: number
+  requests: number
+  ranges: string[]
+  /** The addresses that were asked for: more than the present one is an old file. */
+  files: string[]
+}
 const sent = new Map<string, Sent>()
 
 function sendFilm(
@@ -99,9 +105,15 @@ function sendFilm(
     'access-control-expose-headers': 'content-range',
     ...(range && { 'content-range': `bytes ${start}-${end}/${size}` }),
   })
-  const count = sent.get(name) ?? { bytes: 0, requests: 0, ranges: [] }
+  const count = sent.get(name) ?? {
+    bytes: 0,
+    requests: 0,
+    ranges: [],
+    files: [],
+  }
   sent.set(name, count)
   count.requests++
+  if (!count.files.includes(pathname)) count.files.push(pathname)
   // Its own connection, so what is read apart from the film can be told.
   const mine = { at: Date.now(), start, bytes: 0 }
   if (method === 'HEAD') return response.end()
