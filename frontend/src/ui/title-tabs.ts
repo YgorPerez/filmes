@@ -76,7 +76,7 @@ function hold(bar: HTMLElement, tab: TitleTab) {
 /** Takes her to the section a link names, on the page it opened. The browser
  * looked for the section before its tab was open, or before the episode's range
  * was drawn (#3474). After that the router does it, and Back's place comes
- * first. */
+ * first. A tab she presses ends it (`landElsewhere`). */
 function useLanding(hash: string, tabs: readonly TitleTab[], away: boolean) {
   const [hydrating] = useState(useSyncExternalStore(nothing, isNo, isYes))
   const landed = useRef(!hydrating)
@@ -103,6 +103,9 @@ function useLanding(hash: string, tabs: readonly TitleTab[], away: boolean) {
     )
       document.getElementById(hash)?.scrollIntoView()
   })
+  return () => {
+    landed.current = true
+  }
 }
 
 /** Back gives her place, on a page as tall as she left it. */
@@ -168,9 +171,11 @@ export function useTitleTabs(
     })
   const tab = open.tab && tabs.includes(open.tab) ? open.tab : tabs[0]!
   const away = tab !== tabs[0]
-  useLanding(hash, tabs, away)
+  const landElsewhere = useLanding(hash, tabs, away)
   useKeptPlace(page.id, bar, tab, { away, sheet: !paged && !first })
   function choose(next: TitleTab) {
+    // The link's section may never come: the tab she presses is no landing.
+    landElsewhere()
     const to = next === tabs[0] ? '' : TAB_IDS[next]
     // Before the change: a shorter part would move the page under them.
     const stuck = bar.current !== null && isStuck(bar.current)

@@ -118,6 +118,45 @@ test(
 )
 
 test(
+  'No cinema as the first tab takes her straight to showtimes',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000104')
+    const cinema = page.getByRole('tab', { name: 'No cinema' })
+    await reactHydrated(cinema)
+    await cinema.scrollIntoViewIfNeeded()
+    const about = tabOf(page, 'sobre')
+    const before = await placeOf(about)
+    const by = info.project.name === 'mobile' ? 'touch' : 'pointer'
+    const cdp = await page.context().newCDPSession(page)
+    await pressAt(page, cdp, await placeOf(cinema), by)
+    const after = await placeOf(about)
+    expect(after.y).toBeLessThan(before.y)
+    await expect(
+      page.getByRole('link', { name: /13:10.*As Horas Lentas/ }),
+    ).toBeInViewport()
+    await pressAt(page, cdp, after, by)
+    await expect(about).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('#sobre')).toBeInViewport()
+  },
+)
+
+test('a link to a part the title does not have leaves the next tab where it is', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  // A show has no showtimes.
+  await page.goto(SHOW.path + '#no-cinema')
+  const cast = tabOf(page, 'elenco')
+  await reactHydrated(cast)
+  await expect(page.locator('#no-cinema-aba')).toHaveCount(0)
+  await cast.click()
+  await expect(page.locator('#elenco')).toBeVisible()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
+test(
   'a tab of a title is marked as she presses it, and gives it back when she lets go elsewhere',
   { tag: '@layout' },
   async ({ page }) => {
