@@ -168,6 +168,7 @@ export const ContinueWatching: Story = {
       unfinished: [
         {
           ...films[1]!,
+          backdrop: undefined,
           title: 'Uma noite muito longa na cidade das janelas sem luz',
           position: 45 * 60_000,
           seen: 8,
@@ -200,13 +201,23 @@ export const ContinueWatching: Story = {
     const menu = row.getByRole('button', {
       name: /Opções: Uma noite/,
     })
-    // One score, her Nota prevista, and the ⋯ clear of the poster and of what
-    // is written on it (#2940).
+    // Without artwork the title appears both on the cover and beside the menu.
     await expect(watched).not.toHaveTextContent('IMDb')
-    const fallback = within(watched).getAllByText(/Uma noite muito longa/)[0]!
-    await expect(fallback.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    const [fallback, caption] = within(watched).getAllByText(
+      /Uma noite muito longa/,
+    )
+    await expect(fallback!).toBeVisible()
+    await expect(fallback!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       menu.getBoundingClientRect().top,
     )
+    await expect(caption!).toBeVisible()
+    const title = caption!.getBoundingClientRect()
+    const dots = menu.querySelector('svg')!.getBoundingClientRect()
+    const textEnd =
+      title.right - parseFloat(getComputedStyle(caption!).paddingRight)
+    await expect(textEnd).toBeLessThanOrEqual(dots.left)
+    await expect(title.top).toBeLessThan(dots.bottom)
+    await expect(title.bottom).toBeGreaterThan(dots.top)
     await expect(
       row.getByRole('link', { name: /visto 38%, continuar assistindo$/ }),
     ).toBeVisible()

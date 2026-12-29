@@ -1205,6 +1205,17 @@ function continueEpisode(
   )
 }
 
+function episodeAvailability(
+  { household, film }: Stop,
+  available: Availability | undefined,
+  credentials: ReadonlyMap<string, Credential>,
+) {
+  if (!available) return () => true
+  const credential = credentials.get(household) ?? null
+  return (episode: EpisodeJson) =>
+    available(household, film, episode.season!, episode.number!, credential)
+}
+
 /** Only an unstarted next episode can announce its air date. */
 const addAirDates = Effect.fnUntraced(function* (cards: readonly Unfinished[]) {
   const today = yield* requestToday
@@ -1254,6 +1265,20 @@ const unfinished = Effect.fnUntraced(function* (
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* markedCatalog(db, shows, [person.slug])
       const visible = yield* episodeVisibility(db, shows, { attendees })
+      function resumeTarget(
+        p: Stop,
+        playable: (episode: EpisodeJson) => boolean,
+      ) {
+        const id = p.film
+        return continueEpisode(
+          p,
+          // Keep a pause even in a season to come (#4950).
+          read(id).filter((e) => isShown(e) || e.episode === p.episode),
+          furthest?.get(id),
+          person.audioProfile?.skipFiller?.includes(id),
+          playable,
+        )
+      }
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const named = titles.get(id)
@@ -1270,26 +1295,10 @@ const unfinished = Effect.fnUntraced(function* (
           }),
         }
         if (!p.episode) return [card]
-        // The one she stopped in goes on, even in a season to come with nothing else (#4950).
-        const playable = (e: EpisodeJson) =>
-          !available ||
-          available(
-            household,
-            id,
-            e.season!,
-            e.number!,
-            credentials.get(household) ?? null,
-          )
-        // Only completed playback advances to the next playable episode.
+        const playable = episodeAvailability(p, available, credentials)
         // Manual marks and pauses keep their exact target for details.
         const advance = p.completed && p.day === undefined
-        const episode = continueEpisode(
-          p,
-          read(id).filter((e) => isShown(e) || e.episode === p.episode),
-          furthest?.get(id),
-          person.audioProfile?.skipFiller?.includes(id),
-          (e) => !advance || playable(e),
-        )
+        const episode = resumeTarget(p, (e) => !advance || playable(e))
         if (!episode?.code) return []
         const unavailable = !advance && !playable(episode)
         const item = { ...visible(episode), code: episode.code }
