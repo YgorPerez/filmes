@@ -447,10 +447,24 @@ test('with the automatic sync off in Reprodução, the subtitle keeps its own ti
 
 const FIRST_LINE = 'Where did you put the keys?'
 
+type Opened = {
+  download?: string
+  /** The server's name for the file; none, as `path` is not what it opened. */
+  fileLines?: string
+  legendas?: (body: { alignment?: object; fileLines?: string }) => {
+    json?: object
+    send?: object
+  }
+}
+
 /** Sal e Ferrugem plays `path` from the stand-in server, with the automatic
  * sync on (a test above turns it off); nothing she does here is saved, so no
  * other test finds its position or delay. */
-async function playDialogue(page: Page, path: string, download?: string) {
+async function playDialogue(
+  page: Page,
+  path: string,
+  { download, fileLines, legendas }: Opened = {},
+) {
   await engineRun((engine) =>
     engine.run(
       audioProfileSet({ person: 'bruno', profile: DEFAULT_AUDIO_PROFILE }),
@@ -466,11 +480,12 @@ async function playDialogue(page: Page, path: string, download?: string) {
   await page.route('**/api/tv/assistida', (route) =>
     route.fulfill({ json: {} }),
   )
-  await page.route('**/api/tv/legendas', (route) =>
-    typeof route.request().postDataJSON()?.delay === 'number'
-      ? route.fulfill({ json: {} })
-      : route.fallback(),
-  )
+  await page.route('**/api/tv/legendas', (route) => {
+    const body = route.request().postDataJSON()
+    if (typeof body?.delay === 'number') return route.fulfill({ json: {} })
+    const { json, send } = legendas?.(body) ?? {}
+    return json ? route.fulfill({ json }) : route.fallback({ postData: send })
+  })
   await page.route('**/api/tv/resolver', async (route) => {
     const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
@@ -479,6 +494,7 @@ async function playDialogue(page: Page, path: string, download?: string) {
         url: `http://localhost:${GOOGLE_PORT}/${path}`,
         remux: false,
         sourceDetails: undefined,
+        fileLines,
         ...(download && { download, audio: ['en'] }),
       },
     })
@@ -761,11 +777,9 @@ test('a Real-Debrid link, which no page may read, is synced by the sound of its 
         })
   })
   const aligned = aligning(page)
-  const video = await playDialogue(
-    page,
-    'no-cors/dialogue.webm',
-    'E2EDIALOGUE1',
-  )
+  const video = await playDialogue(page, 'no-cors/dialogue.webm', {
+    download: 'E2EDIALOGUE1',
+  })
   const panel = await choosePortuguese(page, video)
   const { alignment } = (await (await aligned).json()) as {
     alignment: { ratio: number; offset: number } | null
@@ -775,6 +789,87 @@ test('a Real-Debrid link, which no page may read, is synced by the sound of its 
   await expect(
     panel.getByRole('radio', { name: /sincronizada$/ }),
   ).toBeVisible()
+})
+
+/** The page can play the clip but not read it, and the server has a name for
+ * it. Tells the questions of the time, and how often the page asked for the
+ * start of the file: once for its hash, and again for its index. */
+async function openedByServer(page: Page, answers: object[]) {
+  const fileLines = 'e'.repeat(32)
+  const asked: object[] = []
+  const listed: unknown[] = []
+  const heads: string[] = []
+  page.on('request', (request) => {
+    const { range } = request.headers()
+    if (range === 'bytes=0-65535') heads.push(range)
+  })
+  const video = await playDialogue(page, 'no-cors/dialogue.webm', {
+    fileLines,
+    legendas: (body) => {
+      if (body.alignment) {
+        asked.push(body.alignment)
+        return { json: answers[Math.min(asked.length, answers.length) - 1] }
+      }
+      listed.push(body.fileLines)
+      // The stand-in gives the lines of the dialogue only for this file.
+      return {
+        send: { ...body, hash: '346472a16389c79f', size: 228_312 },
+      }
+    },
+  })
+  return { video, asked, listed, heads, fileLines }
+}
+
+const FITTED = {
+  answer: 'fitted',
+  url: `/api/legendas/${'b'.repeat(32)}.vtt`,
+  alignment: { ratio: 1, offset: -3000 },
+}
+
+test('a file the page cannot read is read by the server, asked again when it did not answer (#5487)', async ({
+  page,
+}) => {
+  const { video, asked, listed, heads, fileLines } = await openedByServer(
+    page,
+    [{ answer: 'unsure', why: 'unread' }, FITTED],
+  )
+  expect(listed[0]).toBe(fileLines)
+  await choosePortuguese(page, video)
+  const off = async () =>
+    Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2)
+  await expect.poll(off, { timeout: 15_000 }).toBeLessThan(0.05)
+  const question = { subtitle: expect.any(String), fileLines }
+  expect(asked).toEqual([question, question])
+  const time = await subtitleTime(page)
+  const sync = time.getByRole('button', { name: SYNC })
+  await expect(sync).toHaveAccessibleName(/sincronizada$/)
+  await time.getByRole('button', { name: LATER }).click()
+  await expect.poll(off).toBeCloseTo(0.1, 2)
+  await time.getByRole('button', { name: ORIGINAL }).click()
+  await expect.poll(off).toBeCloseTo(3, 2)
+  await sync.click()
+  await expect.poll(off).toBeLessThan(0.05)
+  expect(heads.length).toBeGreaterThan(1)
+  // Nothing listened to the sound.
+  expect(asked).toEqual([question, question, question])
+})
+
+test('on mobile data the server reads the file, and the page nothing (#5487)', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', {
+      value: Object.assign(new EventTarget(), { type: 'cellular' }),
+    }),
+  )
+  const { video, asked, heads } = await openedByServer(page, [
+    { answer: 'unsure', why: 'no subtitles' },
+  ])
+  await choosePortuguese(page, video)
+  const time = await subtitleTime(page)
+  await expect(time.getByText(/^Para poupar seus dados móveis/)).toBeVisible()
+  expect(asked).toHaveLength(1)
+  expect(heads).toHaveLength(1)
 })
 
 test('the browser hears the dialogue of a 5.1 track on its centre channel', async ({

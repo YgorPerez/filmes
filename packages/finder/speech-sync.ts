@@ -6,9 +6,9 @@ import { languageBase } from './subtitles'
 import { betweenLines, cueIntervals } from './subtitle-delay'
 import {
   fitByFile,
+  fitByOpenedFile,
   subtitleId,
   type FileFit,
-  type ReferenceQuestion,
 } from './file-reference'
 import type { FileReferences } from './file-lines'
 import { together, withReading, type HeardSpeech } from './heard-speech'
@@ -152,20 +152,27 @@ function ownLinesOf(source: Source, signal: AbortSignal) {
 const ASKED = 3
 const ASKED_AGAIN_MS = 5000
 
+/** By the file's own lines: the page reads them, unless it is `metered`. Where
+ * it cannot, the server does (#5487), which costs her network nothing. */
 async function compareWithFile(
   source: Source,
   subtitle: string,
-  ask: (question: ReferenceQuestion) => ReturnType<Ask>,
+  ask: Ask,
   signal: AbortSignal,
+  metered: boolean,
 ): Promise<FileFit> {
   const {
     references,
     why,
   }: Pick<FileReferences, 'references'> & {
     why?: string
-  } = await ownLinesOf(source, signal)
-  if (!references.length) return { why: why ?? 'no reference' }
-  return fitByFile(references, subtitle, ask)
+  } = metered
+    ? { references: [], why: 'unreadable' }
+    : await ownLinesOf(source, signal)
+  if (references.length) return fitByFile(references, subtitle, ask)
+  if (why === 'unreadable' && source.fileLines)
+    return fitByOpenedFile(source.fileLines, subtitle, ask)
+  return { why: why ?? 'no reference' }
 }
 
 type Measured = {
@@ -337,7 +344,12 @@ export function useSpeechSync(
       if (raw[key] === false) to()
       else giveUp = betweenLines(video!, track, to)
     }
-    function compare(track: TextTrack, key: string, subtitle: string) {
+    function compare(
+      track: TextTrack,
+      key: string,
+      subtitle: string,
+      metered: boolean,
+    ) {
       tell(key, 'comparing')
       if (!holdsAhead(video!)) return
       next = Infinity
@@ -345,7 +357,13 @@ export function useSpeechSync(
       const { signal } = stop
       const since = performance.now()
       const active = () => !signal.aborted && selected(video!) === track
-      void compareWithFile(source!, subtitle, request, events.signal).then(
+      void compareWithFile(
+        source!,
+        subtitle,
+        request,
+        events.signal,
+        metered,
+      ).then(
         (found) => {
           if (!active()) return
           compared = true
@@ -404,10 +422,15 @@ export function useSpeechSync(
       const key = trackKey(video, track)
       const byTitle = fromAudio(source, track)
       // Mobile data pays for nothing she did not ask for (#5457).
-      if (raw[key] !== false && isMetered())
-        return byTitle ? tell(key, 'metered') : undefined
-      if (byTitle && !compared && target.subtitle)
-        return compare(track, key, target.subtitle)
+      const metered = raw[key] !== false && isMetered()
+      if (
+        byTitle &&
+        !compared &&
+        target.subtitle &&
+        (!metered || source.fileLines)
+      )
+        return compare(track, key, target.subtitle, metered)
+      if (metered) return byTitle ? tell(key, 'metered') : undefined
       const browser =
         reads && playing && byTitle ? { read: reader, playing } : undefined
       const seconds = video.currentTime
