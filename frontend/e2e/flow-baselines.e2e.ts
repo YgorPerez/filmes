@@ -164,6 +164,8 @@ test.describe('a slow or a hurried answer', () => {
       await page.setViewportSize({ width: 390, height: 840 })
       held = second
       await page.goto(link.href, { waitUntil: 'domcontentloaded' })
+      // Leaving the wide deck can cancel the tutorial dismissal in flight.
+      await pastTutorial(page)
       await reactHydrated(voteButton(page, 'Topo'))
       await loaded(front)
       await expect.poll(() => asked.includes(second)).toBe(true)
