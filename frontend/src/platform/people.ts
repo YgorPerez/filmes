@@ -829,7 +829,8 @@ export const appGallery = (
 ) => galleryPage(appEngine(), person, search, { cursor, within })
 
 /** Explorar's pages as visitors read them, kept 10 minutes (#2061). */
-const visitorGalleries = visitorCache<GalleryPage | null>()
+// Bound the full grids retained across thousands of distinct studio URLs.
+const visitorGalleries = visitorCache<GalleryPage | null>({ max: 64 })
 
 /** The Galeria page for the app as a visitor reads it (#2061): the same for
  * every visitor, so it is kept by the query and the cursor. */
