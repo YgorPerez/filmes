@@ -257,7 +257,14 @@ function Following() {
   const [asked, ask] = useState('/')
   const { pathname, router, container } = useQueuedRouter()
   const seen = useArrived(asked, Object.is, asked, pathname, false)
-  useFollowPage({ path: asked, pathname, router, container, television: false })
+  useFollowPage({
+    path: asked,
+    pathname,
+    router,
+    container,
+    television: false,
+    navigating: false,
+  })
   return (
     <View className="gap-3 p-4">
       {['/', '/amigos', '/filme/tt1'].map((path) => (
