@@ -297,6 +297,15 @@ class FileInMemoryTest {
         assertEquals("https://fixture.test/next.mkv", player.reads)
     }
 
+    @Test fun aFileOfAnotherLengthLeavesTheSlowOneInPlay() {
+        val asked = mutableListOf<Long>()
+        open(slow = SlowTrial(FilmFirst(.5), { asked += it; true }) { 1f })
+        pass(8_000)
+        assertTrue("$said", said?.exceptionOrNull() is SlowTrial.WrongLength)
+        assertTrue("$asked", asked.first() in 10_000..60_000)
+        assertEquals(file("keyframes.mkv"), player.reads)
+    }
+
     /** What opens the file comes at once, and the rest far slower than it plays. */
     @Test fun aFileThatDoesNotKeepUpLeavesTheSlowOneInPlay() {
         val began = SystemClock.elapsedRealtime()

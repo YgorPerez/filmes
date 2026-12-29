@@ -122,7 +122,14 @@ class SlowFileTest {
         }
     }
 
+    @Test fun aFileThatIsNotAsLongAsTheFilmInPlayIsNotTheFilm() {
+        for (case in golden.objects("lengths"))
+            assertEquals(case.getString("name"), case.getBoolean("other"),
+                lastsOther(case.time("lastsMs") ?: androidx.media3.common.C.TIME_UNSET, case.time("filmMs"), case.getLong("atMs")))
+    }
+
     @Test fun theNumbersAreTheSites() {
+        assertEquals(golden.getDouble("lengthShare"), FILM_LENGTH_SHARE, 0.0)
         assertEquals(golden.getLong("windowMs"), SLOW_WINDOW_MS)
         assertEquals(golden.getLong("readyMs"), OTHER_READY_MS)
         assertEquals(golden.getLong("enoughMs"), CANDIDATE_HELD_MS)

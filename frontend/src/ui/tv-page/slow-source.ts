@@ -7,6 +7,7 @@ import {
   SlowFiles,
   TooLate,
   TooSlow,
+  WrongLength,
 } from '@filmes/finder/slow-change'
 import { fileToTry } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
@@ -38,6 +39,7 @@ class Unopened extends Error {
 function reasonOf(error: unknown) {
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'media_stalled'
+  if (error instanceof WrongLength) return 'wrong_length'
   return error instanceof Unopened
     ? error.reason
     : errorCode((error as Error).name)

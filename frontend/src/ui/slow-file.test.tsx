@@ -108,6 +108,8 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   await act(() => player().play(0))
   /** How fast each file arrives. */
   const rates: Record<string, number> = { a: rate }
+  /** How many seconds each file has, when it is not as long as the film. */
+  const lasts: Record<string, number> = {}
   let shown = player().source!.url
   let reel = new Reel(rate)
   async function opened() {
@@ -142,6 +144,7 @@ async function playing(rate = 0.5, held = 20, converts = false) {
       else if (replacement.source.url !== beside?.url) {
         const { url, fileId } = replacement.source
         const next = new Reel(rates[fileId![0]!] ?? 2)
+        next.lasts = lasts[fileId![0]!] ?? 5400
         beside = { url, reel: next }
         await act(async () => player().placed(next.video))
       }
@@ -159,6 +162,7 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   return {
     player,
     rates,
+    lasts,
     runs,
     reel: () => reel,
     file: () => player().source?.fileId?.[0],
@@ -359,6 +363,30 @@ it('a file that stayed gives way to one that joins the list', async () => {
   expect(
     asked.filter(({ expectedFile }) => expectedFile === id('b')),
   ).toHaveLength(1)
+})
+
+it('a file of another length does not take the place of the slow one', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  const { player, runs, lasts, file: current } = await playing(0.5, 30)
+  lasts.b = 3500
+  await runs(45)
+  expect(current()).toBe('d')
+  expect(asked.map((body) => body.expectedFile)).toEqual([id('b'), id('d')])
+  expect(player().recovering).toBe('')
+  const [{ steps = [] }] = playingNow()!
+  expect(
+    steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : [])),
+  ).toEqual(['found', 'wrong_length', 'changed'])
+})
+
+it.each([
+  ['a cut a little shorter', 5000],
+  ['one whose length nobody knows', NaN],
+])('%s still takes the place of the slow one', async (_, seconds) => {
+  const { runs, lasts, file: current } = await playing()
+  lasts.b = seconds
+  await runs(16)
+  expect(current()).toBe('b')
 })
 
 it('why a file did not take the place of the slow one is in the report', async () => {

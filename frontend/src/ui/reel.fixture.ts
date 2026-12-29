@@ -5,6 +5,8 @@ export class Reel {
   at = 0
   from = 0
   end = 0
+  /** In seconds. */
+  lasts = 5400
   constructor(public rate: number) {
     const buffered = () => ({
       length: this.end > this.from ? 1 : 0,
@@ -19,7 +21,7 @@ export class Reel {
       paused: { get: () => this.paused },
       readyState: { get: () => (this.end - this.at > 0.1 ? 4 : 2) },
       networkState: { value: 2 },
-      duration: { value: 5400 },
+      duration: { get: () => this.lasts },
       currentTime: { get: () => this.at, set: at },
       buffered: { get: buffered },
       textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
