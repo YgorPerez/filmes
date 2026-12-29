@@ -4456,11 +4456,12 @@ async function sourceAnswer(
 }
 /** The title's original languages, for any play: only one that asks for the
  * original is ordered by them, and the card of a Fonte says "Dublado" by them
- * (#3645). None when the Catálogo does not know them. */
+ * (#3645). Includes cached series metadata when the catalog has no language. */
 async function originals(engine: Engine, body: Record<string, unknown>) {
   if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
-  return read.exitCode === 0 && read.output.length ? read.output : undefined
+  const languages = valueOrCode('originalLanguages', read)
+  return languages?.length ? languages : undefined
 }
 /** `asked` with them. "Só estes" looks for one after the other, so there the
  * one that most files have goes first (#5244). Any other play looks for all of
