@@ -384,6 +384,10 @@ export type Ranking = {
   /** Throughput and peers (#2575), or how a direct file opened on this TV lately (#4929,
    * #4961). */
   observed?: ReadonlyMap<string, Observation>
+  /** The largest file, in bytes, that the device's network carries for this
+   * title (`carriedSize`, #5448); none when its speed or the title's length is
+   * not known. */
+  carried?: number
   /** Counts why an automatic resume on a TV changed its first file (#4962). */
   resume?: ResumeCount
   /** How each provider's files played on comparable devices and networks
@@ -449,6 +453,33 @@ function sustainable(stream: Stream, seen?: Observation) {
   const height = stream.resolution ?? 0
   const needed = NEEDED.find(([h]) => height >= h)?.[1] ?? 0
   return seen.throughput >= needed
+}
+
+/** Of what a file needs on average, what the network has to bring for it, as the
+ * app asks of a better picture (`UPGRADE_SPARE`, #5442). */
+const NETWORK_SPARE = 1.25
+/** The largest file, in bytes, that a network of `speed` bytes a second
+ * carries over `length` ms, with room to spare; undefined when either is not
+ * known. */
+export function carriedSize(speed: unknown, length: unknown) {
+  if (!isPositive(speed) || !isPositive(length)) return undefined
+  return (speed * length) / 1000 / NETWORK_SPARE
+}
+const isPositive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/** The size of a file that the network does not carry, or 0: of two of them the
+ * lighter goes first (#5448). */
+const excessOf = (
+  { size = 0 }: Pick<Stream, 'size'>,
+  { carried = Infinity }: Pick<Ranking, 'carried'>,
+) => (size > carried ? size : 0)
+
+/** The same in the order of a play: not for one she picked the quality of, nor
+ * for a torrent, which goes by what the device saw of it (`sustainable`). */
+function heavinessOf(s: Ranked, ranking: Ranking) {
+  const isTorrent = s.route === 'torrent' || (!ranking.debrid && !isDirect(s))
+  return hasPicked(ranking) || isTorrent ? 0 : excessOf(s, ranking)
 }
 
 /** What a browser or the Android app converts or decodes on the device, as
@@ -1014,6 +1045,7 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
       askedLanguages(ranking) !== undefined
     ) &&
     playsWithout(s, ranking) &&
+    heavinessOf(s, ranking) === 0 &&
     // Another addon may still list one that opens by itself.
     (hasPicked(ranking) || needOf(s, ranking) === 0)
   )
@@ -1049,7 +1081,11 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
     )
   const least = pickedQuality ? limit : Math.min(720, limit)
-  return goodEnough(s, { ...ranking, converterDown: false }, least)
+  return goodEnough(
+    s,
+    { ...ranking, converterDown: false, carried: undefined },
+    least,
+  )
 }
 
 /** The height that is all she asked for. */
@@ -1283,6 +1319,7 @@ function placeIn(streams: readonly Stream[], asked: Ranking) {
       picture,
       delivery: browserDelivery(s, asked),
       needsConverter: !hasPicked(asked) && needOf(s, asked) === 2,
+      heaviness: heavinessOf(s, asked),
       unstated: isUnstated(s),
       likelyRefused: titleRefused && isUnheld(s, asked),
     }
@@ -1308,6 +1345,8 @@ type Ranked = Stream & {
   /** Only the converter opens it, and it is down (#4917) or failed the file
    * (#4918). */
   needsConverter?: true
+  /** The device's network does not carry it (#5448). */
+  tooHeavy?: true
 }
 
 /** Which of these comes first (#4669): what is ready in her language, what the
@@ -1338,6 +1377,8 @@ type FileRank = {
   route: PlaybackRoute
   /** Whether the debrid it opens through converts links. */
   converts: boolean
+  /** 0, or the size of one that the device's network does not carry. */
+  heaviness: number
   key: number[]
   /** The key it would have if its tracks did not prove that it plays by itself
    * (#3315). */
@@ -1427,7 +1468,8 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
  * (#3598) > with the converter down, what the page opens without it, below a
  * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
- * saw > at the exact height she picked, held by the debrid (#4807) > held by
+ * saw > what its network carries, and of the rest the lighter (#5448), but for
+ * a quality she picked and a torrent > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
  * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
@@ -1457,7 +1499,7 @@ function rankFiles(
     route: PlaybackRoute,
     ranking: Ranking,
     compared = true,
-    refused = false,
+    { refused = false, heaviness = 0 } = {},
   ) => {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
@@ -1485,6 +1527,7 @@ function rankFiles(
       ranking.pickedQuality ? 0 : need,
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
+      heaviness,
       last(!(asked.atExact && heldAtExact(s, route, ranking))),
       last(
         !leads ||
@@ -1534,32 +1577,39 @@ function rankFiles(
         : stream
       const route = routeOf(compared, ranking)
       const converts = ranking.debrid && ranking.debrid.converts
-      // It has no say in the route: the device's peers get no refused file.
-      const refused = route === 'debrid' && refusedNow(stream, asked)
+      // They have no say in the route: the device's peers get no refused file,
+      // and would bring a heavy one through the same network.
+      const heaviness = route === 'debrid' ? heavinessOf(stream, asked) : 0
+      const against = {
+        refused: route === 'debrid' && refusedNow(stream, asked),
+        heaviness,
+      }
       return {
         stream: withFetch(stream, mustWait(stream, ranking, route)),
         route,
         converts,
-        key: key(stream, route, ranking, true, refused),
+        heaviness,
+        key: key(stream, route, ranking, true, against),
         unproven: () =>
           key(
             { ...stream, selfSufficient: undefined },
             route,
             ranking,
             true,
-            refused,
+            against,
           ),
       }
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return byOpening(keyed, asked).map(
-    ({ stream: { assumedEnglish, ...listed }, route, converts }) => {
+    ({ stream: { assumedEnglish, ...listed }, route, converts, heaviness }) => {
       const stream = {
         ...listed,
         saysMulti: listed.ambiguousAudio,
         ...whyLast(listed, asked),
         ...(route === 'debrid' &&
           needOf(listed, asked) === 2 && { needsConverter: true as const }),
+        ...(heaviness > 0 && { tooHeavy: true as const }),
         ...(asked.capabilities?.skipUnplayable && {
           converts: route === 'debrid' && converts,
         }),
@@ -1622,6 +1672,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
         key: [
           last(unshown),
           place.misses,
+          place.heaviness,
           qualityOrder(s),
           last(linkUnproven(s, asked)),
           last(place.delivery === 'converted'),
@@ -1701,7 +1752,8 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
     .flatMap(({ height = asked.cap, place: [, down], streams: group }) =>
       rankEvery(
         group,
-        { ...asked, cap: height, atExact: down === 0 },
+        // The quality is hers, whatever the network carries (#5448).
+        { ...asked, carried: undefined, cap: height, atExact: down === 0 },
         streams.length === 1,
       ),
     )

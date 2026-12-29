@@ -4,6 +4,7 @@
 import { playingNow } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
+import type { SourceDetail } from '@filmes/finder/source-details'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
@@ -17,6 +18,7 @@ type Body = {
   manual?: boolean
   requestedAudio?: string
   failedFiles: string[]
+  networkSpeed?: number
 }
 const id = (letter: string) => letter.repeat(64)
 const file = (
@@ -26,8 +28,11 @@ const file = (
   audio = ['pt-BR'],
 ) => ({ next, fileId: id(letter), resolution, audio, addons: ['torrentio'] })
 
-let files: (ReturnType<typeof file> & { toFetch?: true })[]
+let files: (ReturnType<typeof file> &
+  Pick<SourceDetail, 'toFetch' | 'size' | 'fits'>)[]
 let asked: Body[]
+/** Every search, also the ones before the film plays. */
+let sent: Body[]
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 /** What the server counts of the play. */
@@ -64,6 +69,7 @@ beforeEach(() => {
   localStorage.clear()
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
   asked = []
+  sent = []
   told = []
   refused = {}
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -75,6 +81,7 @@ beforeEach(() => {
       return Response.json({ position: 0, revisions: [1], automatic: true })
     const body = JSON.parse(init!.body as string) as Body
     if (!body.list) asked.push(body)
+    if (!body.list) sent.push(body)
     const no = refused[body.expectedFile?.[0] ?? '']
     if (no) return Response.json(no, { status: 404 })
     const found = wanted(body)
@@ -676,4 +683,25 @@ it('the quality it went down from is still one that she may pick', async () => {
   expect(current()).toBe('c')
   expect(player().copies.spent).toEqual([])
   expect(player().copies.shown).toEqual(expect.arrayContaining([1080, 720]))
+})
+
+it('the speed of the network goes with the next search, and the report says both (#5448)', async () => {
+  files = files.map((each) => ({ ...each, size: 5.4e9, fits: false }))
+  const { player, runs, reel } = await playing(3)
+  Object.defineProperty(reel().video, 'currentSrc', {
+    get: () => player().source!.url,
+  })
+  await runs(12)
+  const steps = () =>
+    (playingNow()?.[0].steps ?? []).filter(({ step }) => step === 'network')
+  expect(steps()).toEqual([])
+  cleanup()
+  // The link it kept would play with no search.
+  localStorage.removeItem('finder:links')
+  await playing()
+  // One second of the film has 1 MB.
+  expect(sent.at(-1)).toMatchObject({ networkSpeed: 3_000_000 })
+  expect(steps()).toMatchObject([
+    { reason: 'too_heavy', speed: 3_000_000, route: 'debrid' },
+  ])
 })
