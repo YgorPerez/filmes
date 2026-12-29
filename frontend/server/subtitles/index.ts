@@ -386,7 +386,7 @@ export function subtitleKey(id: string): string | null {
 /** What names the file that plays, for what is kept of it: the OpenSubtitles
  * hash of its first and last 64 KiB, with its size. Null without them: a title,
  * a release name or a place in a torrent may be of another file. */
-export const fileKey = ({ hash, size }: SubtitleQuery) =>
+export const fileKey = ({ hash, size }: Pick<SubtitleQuery, 'hash' | 'size'>) =>
   hash && size ? `${hash}-${size}` : null
 
 /** The id of a file the server makes from `origin`. */
