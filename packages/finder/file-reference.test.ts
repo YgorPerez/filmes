@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { fitByFile, subtitleId } from './file-reference.ts'
+import { fitByFile, fitByOpenedFile, subtitleId } from './file-reference.ts'
 import type { FileReference } from './file-lines.ts'
 
 const track = (...starts: number[]): FileReference => ({
@@ -53,4 +53,32 @@ void test('the id is in the address the subtitle plays from', () => {
   assert.equal(subtitleId(`/api/legendas/${id}.vtt`), id)
   assert.equal(subtitleId(`/api/legendas/${id}.vtt?desde=30`), id)
   assert.equal(subtitleId('/api/legendas/other.vtt'), undefined)
+})
+
+void test('a page that cannot read the file asks by its name, and gets how the lines move', async () => {
+  const fileLines = 'e'.repeat(32)
+  const alignment = { ratio: 1.04, offset: -3000 }
+  const { ask, asked } = server(
+    {
+      status: 200,
+      body: { answer: 'fitted', url: '/api/legendas/moved.vtt', alignment },
+    },
+    { status: 200, body: { answer: 'right' } },
+    { status: 200, body: { answer: 'unsure', why: 'no fit' } },
+    { status: 400 },
+  )
+  const next = () => fitByOpenedFile(fileLines, id, ask)
+  assert.deepEqual(await next(), { fit: alignment, right: false })
+  assert.deepEqual(await next(), { fit: { ratio: 1, offset: 0 }, right: true })
+  assert.deepEqual(await next(), { why: 'no fit' })
+  assert.deepEqual(await next(), { why: 'http 400' })
+  assert.deepEqual(asked[0], { subtitle: id, fileLines })
+})
+
+void test('a file the server could not read now is worth asking again', async () => {
+  const { ask } = server({
+    status: 200,
+    body: { answer: 'unsure', why: 'unread' },
+  })
+  await assert.rejects(fitByOpenedFile('e'.repeat(32), id, ask))
 })
