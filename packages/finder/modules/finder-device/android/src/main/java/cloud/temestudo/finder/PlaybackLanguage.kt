@@ -21,6 +21,13 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
     /** What the play was opened for, `original` too: Voz marks that language in a file that says two (#3939). */
     val asked: String? get() = picked ?: accepted ?: profile
 
+    /** The one she picked or accepted in this title: a quality she picks after it keeps it, and no other plays (#4669). */
+    val held: String? get() = picked.takeUnless { earlier } ?: accepted
+
+    /** The language of a row marked `só em` that she picked: the first of this playback alone, before a voice of hers too,
+     * and "Só estes" lets it in (#4669). */
+    var marked: String? = null
+
     /** The language the play looks for first: the one she picked or accepted, else the profile's, unless it is the original. */
     val preferred: String? get() = picked ?: accepted ?: profile?.takeIf { it != "original" } ?: original
     private var original: String? = null
@@ -32,9 +39,9 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
     var originals: List<String> = emptyList()
         private set
     /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this title. */
-    val onlyHers get() = lists.onlyAudio && (picked == null || earlier) && !any
+    val onlyHers get() = lists.onlyAudio && (picked == null || earlier || marked != null) && !any
     /** Her languages for this title, in order. */
-    val order get() = lists.audioOrder(originals)
+    val order get() = (listOfNotNull(marked) + lists.audioOrder(originals)).distinctBy(::language)
 
     /**
      * The languages the play cannot do without: a file with none of them is left for last (#4865). The one it looks for
@@ -44,7 +51,7 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
 
     /** Whether [file] may start by itself. */
     fun accepts(file: JSONObject): Boolean {
-        if (!onlyHers) return true
+        if (!onlyHers || marked?.let { speaksLanguage(file.optJSONArray("audio"), it) } == true) return true
         val known = file.optJSONArray("originalAudio")?.strings() ?: originals
         return lists.acceptsAudio(spokenAudio(file.optJSONArray("audio").strings(), file.optBoolean("assumedAudio"), known), known)
     }
@@ -66,10 +73,10 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
      * the file that played last) the request asks for no language.
      */
     fun write(body: JSONObject, asking: Boolean): JSONObject {
-        profile?.let { body.put("audio", it) }
-        if (asking) requested?.let { body.put("requestedAudio", it) }
+        (marked ?: profile)?.let { body.put("audio", it) }
+        if (asking && marked == null) requested?.let { body.put("requestedAudio", it) }
         // The server starts no other by itself either.
-        if (onlyHers) body.put("acceptedAudio", JSONArray(lists.audio))
+        if (onlyHers) body.put("acceptedAudio", JSONArray((listOfNotNull(marked) + lists.audio).distinctBy(::language)))
         avoided?.let { body.put("avoidAudio", it) }
         return body
     }

@@ -323,6 +323,30 @@ const LOADING = {
   },
 } as const
 
+/** What the receiver knows of each quality it offers (#4672). */
+export const Qualities = {
+  ...phone,
+  render: () => (
+    <Live
+      frame={{
+        ...playing,
+        qualities: [2160, 1080, 720],
+        qualityProofs: ['announced', 'played', 'preparing'],
+        quality: 1080,
+      }}
+    />
+  ),
+  play: async ({ userEvent }: Play) => {
+    await onFace('player')
+    await presses(userEvent)('Qualidade')
+    await settles(() => {
+      for (const words of ['a confirmar', 'já tocou', 'preparando'])
+        if (!document.body.textContent.includes(words))
+          throw new Error(words + ' is missing')
+    })
+  },
+}
+
 /** The TV looks for the title, or changes its source: the picture and the
  * name stay, with nothing to control yet. */
 export const Loading = {

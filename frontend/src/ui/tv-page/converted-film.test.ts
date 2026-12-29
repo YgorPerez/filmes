@@ -4,7 +4,11 @@
 // holds.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { ConversionFailures } from '@filmes/finder/converted-file'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { convertedFilm } from './converted-film'
+import { titleSources } from './converted-sources'
+import { QualitySearch } from './quality-search'
+import { VideoPlayer } from './player'
 import type { Troubles } from './trouble'
 
 const LENGTH = 400
@@ -141,7 +145,7 @@ const trouble = vi.fn<Troubles>()
 const passes = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 async function started(languages: string[], at = 0) {
   const film = convertedFilm(about, { languages, trouble })!
-  const lost = vi.fn<() => void>()
+  const lost = vi.fn<(reason: string) => void>()
   film.start(video, at * 1000, lost)
   await passes(0)
   // The player puts it at its place once it knows the film.
@@ -262,7 +266,7 @@ test('a converter that gives nothing is over in 20 seconds, and one that fails o
   gives = () => false
   const other = await started(['de'], 200)
   await passes(20_000)
-  expect(other.lost).toHaveBeenCalledOnce()
+  expect(other.lost.mock.calls).toEqual([['media_error']])
   expect(trouble.mock.lastCall).toEqual(['converted_film', { reason: 'error' }])
 })
 
@@ -315,6 +319,24 @@ test('a piece that is cut counts as trouble only when it brought nothing', async
   await started(['en'])
   await passes(5000)
   expect(trouble.mock.calls).toEqual([['first_byte', { reason: 'type_error' }]])
+})
+
+test.each([
+  ['the connection drops', () => Promise.reject(new TypeError('network'))],
+  [
+    'nothing comes in time',
+    (signal: AbortSignal) =>
+      new Promise<never>((_done, fails) => {
+        signal.addEventListener('abort', () => fails(signal.reason as Error))
+      }),
+  ],
+])('a film that ends because %s is not a broken one', async (_, gone) => {
+  vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) =>
+    gone(signal!),
+  )
+  const { lost } = await started(['en'])
+  await passes(60_000)
+  expect(lost.mock.calls).toEqual([['media_stalled']])
 })
 
 test('a converter that says nothing is told apart from one that refuses (#4173)', async () => {
@@ -472,4 +494,136 @@ test('a receiver cannot treat a restricted last piece as the end and reopen it',
   await passes(1000)
   expect(requests).toBe(2)
   film.stop()
+})
+
+/** This DOM opens any address at once. */
+const opensNothing = () =>
+  Object.defineProperty(video, 'src', {
+    set(url: string) {
+      video.setAttribute('src', url)
+    },
+  })
+
+// One <video> holds the film and the file that opens (#4839).
+test('a file that does not decode leaves nothing against the converted film it replaced, which comes back at its place', async () => {
+  opensNothing()
+  const player = new VideoPlayer(video, document.createElement('p'))
+  Object.defineProperty(video, 'videoWidth', { value: 1920 })
+  const film = convertedFilm(about, { languages: ['de'], trouble })!
+  async function opens() {
+    from = until = readyState = 0
+    const opened = player.open('film', 40_500, film)
+    await passes(0)
+    video.dispatchEvent(new Event('loadedmetadata'))
+    await passes(1000)
+    video.dispatchEvent(new Event('canplay'))
+    return opened
+  }
+  expect(await opens()).toBeUndefined()
+  const picked = player.open('https://debrid.example/other', 40_500)
+  Object.defineProperty(video, 'error', {
+    configurable: true,
+    value: { code: 3 },
+  })
+  video.dispatchEvent(new Event('error'))
+  expect(await picked).toBe('media_decoding')
+  Object.defineProperty(video, 'error', { value: null })
+  pieces = []
+  expect(await opens()).toBeUndefined()
+  expect(pieces[0]).toBe('ger1 40')
+  expect(video.currentTime).toBe(40.5)
+  expect(film.voices.language()).toBe('de')
+  expect(trouble).not.toHaveBeenCalled()
+  player.close()
+})
+
+test('a converted film says that the connection dropped, also when it is asked again at that place', async () => {
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('network')
+  })
+  const { film, lost } = await started(['en'], 40)
+  await passes(20_000)
+  film.stop()
+  film.start(video, 40_000, lost)
+  await passes(100)
+  expect(lost.mock.calls).toEqual([['media_stalled'], ['media_stalled']])
+  film.stop()
+})
+
+test('a converter that answers a refusal after a cut piece is no dropped connection', async () => {
+  const answers = [
+    () => Promise.reject(new TypeError('network')),
+    async () => new Response(null, { status: 503 }),
+  ]
+  vi.stubGlobal('fetch', async () => answers.shift()!())
+  const { lost } = await started(['en'], 40)
+  await passes(5000)
+  expect(lost.mock.calls).toEqual([['media_error']])
+})
+
+// A picked quality converts as many files as it takes (#4669).
+test('each conversion of a picked quality is stopped before the next one begins', async () => {
+  let now = 0
+  let largest = 0
+  const answered: string[] = []
+  vi.stubGlobal('fetch', async (url: string, { signal }: RequestInit) => {
+    answered.push(new URL(url).hostname)
+    largest = Math.max(largest, ++now)
+    return new Promise<Response>((_, fail) =>
+      signal!.addEventListener('abort', () => {
+        now -= 1
+        fail(new DOMException('', 'AbortError'))
+      }),
+    )
+  })
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') {
+        const { download } = body as { download: string }
+        const url = `https://${download}.example/{audio}/{quality}.{format}`
+        return { status: 200, body: { ...about, url } }
+      }
+      if (action !== 'resolver') return { status: 204, body: null }
+      const { failedFiles } = body as { failedFiles: string[] }
+      const fileId = ids.find((id) => !failedFiles.includes(id))
+      if (!fileId) return { status: 404, body: { error: 'no_source' } }
+      const detail = { next: 1, fileId, resolution: 720, codec: 'HEVC' }
+      return {
+        status: 200,
+        body: {
+          url: fileId,
+          fileId,
+          next: 1,
+          download: fileId,
+          sourceDetails: [detail],
+        },
+      }
+    },
+    {
+      audio: 'de',
+      fallback: 'en',
+      capabilities: CAST_CAPABILITIES,
+      held: { quality: 720, failed: [], search: new QualitySearch() },
+    },
+    async () => convertedFilm,
+    castPlays,
+  )
+  opensNothing()
+  const player = new VideoPlayer(video, document.createElement('p'))
+  const waits: number[] = []
+  for (;;) {
+    const file = await sources.next()
+    if ('error' in file) break
+    const began = Date.now()
+    const opened = player.open(file.url, 0, file.film)
+    await passes(20_000)
+    expect(await opened).toBe('media_stalled')
+    waits.push(now)
+    expect(Date.now() - began).toBe(20_000)
+  }
+  expect([...new Set(answered)]).toEqual(ids.map((id) => id + '.example'))
+  expect(largest).toBe(1)
+  expect(waits).toEqual(ids.map(() => 0))
+  player.close()
 })

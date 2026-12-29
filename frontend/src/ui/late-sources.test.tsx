@@ -61,7 +61,8 @@ it('shows the late files in the list, and what plays goes on', async () => {
   // The same question, for the list alone: the server numbers it alike.
   const { list: only, ...rest } = asked[1]!
   expect(only).toBe(true)
-  expect(rest).toEqual(asked[0])
+  // Nobody pressed for it (#4669).
+  expect({ ...rest, pressed: true }).toEqual(asked[0])
   await act(async () => list.resolve(Response.json(listing(3, 1, 2))))
   expect(player.current.source).toMatchObject({
     url: 'https://link.example/1',

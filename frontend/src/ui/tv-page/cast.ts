@@ -13,11 +13,18 @@ import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import type { Player } from './player'
 import { castHeight } from './request'
-import { asker, askingBy, type Answer, type Casa } from './site'
+import {
+  type Answer,
+  answered,
+  asker,
+  askingBy,
+  type Casa,
+  isRead,
+} from './site'
 import { receiverStarts, type Got } from './receiver-starts'
-import { Stage } from './stage'
 import type { StartStamp } from '../cast-start'
-import type { Named } from './viewing'
+import { Stage } from './stage'
+import type { Named, Unfinished } from './viewing'
 import { Openings } from './openings'
 import type { Messages } from './words'
 import { wait } from './wait'
@@ -126,6 +133,8 @@ export function castTv({
   // A new grant creates another receiver on the same channel.
   let generation = 0
   let screen: TvFrame | undefined
+  /** For as long as this page is open. */
+  const unfinished: Unfinished = {}
   /** One title at a time, each with its own grant. */
   let turn: Promise<void> = Promise.resolve()
   /** The last title sent, while it has the TV: whose it is, and whether it is
@@ -237,8 +246,8 @@ export function castTv({
     })
     if (holder !== mine) return
     mine.coming = false
-    if (!answer || answer.status !== 200) {
-      console.warn('Cast: code', answer ? answer.status : 'no answer')
+    if (!isRead(answer)) {
+      console.warn('Cast: code', answered(answer))
       return refuse()
     }
     const granted = answer.body as Casa & { place?: Answer; play?: string }
@@ -283,6 +292,7 @@ export function castTv({
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
       sources: (asking, body) => titleSources(asking, body, film, castPlays),
       kind: CAST_RECEIVER,
+      unfinished,
       readMessages,
       words: WORDS,
       named,

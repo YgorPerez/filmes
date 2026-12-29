@@ -148,6 +148,29 @@ const Credit = ({ text, url }: { text: string; url: string }) => (
   </a>
 )
 
+/** A row may leave the list while it has the focus, as a quality does once
+ * nothing of it opened: the choice in use takes it, and the keys stay here. */
+function useKeptFocus({ choices }: PanelGroup) {
+  const list = useRef<HTMLFieldSetElement>(null)
+  const row = useRef<string>(undefined)
+  useEffect(() => {
+    if (row.current === undefined) return
+    if (choices.some(({ value }) => value === row.current)) return
+    row.current = undefined
+    if (document.activeElement === document.body)
+      list.current
+        ?.querySelector<HTMLInputElement>('input:checked')
+        ?.focus({ preventScroll: true })
+  }, [choices])
+  return {
+    ref: list,
+    onFocus: ({ target }: { target: EventTarget }) => {
+      row.current =
+        target instanceof HTMLInputElement ? target.value : undefined
+    },
+  }
+}
+
 /** A group's choices, one radio each; the legend names them unless the
  * panel's heading already does. */
 export function Choices({
@@ -165,6 +188,7 @@ export function Choices({
   const name = useId()
   return (
     <fieldset
+      {...useKeptFocus(group)}
       className="flex flex-col gap-1"
       disabled={disabled}
       aria-label={legend ? undefined : group.label}
@@ -640,12 +664,15 @@ export function LoadingScreen({
   paused,
   game = true,
   recovering = false,
+  still = false,
   children,
 }: {
   /** Under the game. */
   children?: ReactNode
   /** The search went on past the first source: how long is not known. */
   recovering?: boolean
+  /** It waits for her: nothing loads. */
+  still?: boolean
   title?: string
   backdrop?: string | null
   step: string
@@ -680,7 +707,7 @@ export function LoadingScreen({
         <LoadingLines
           title={title}
           step={step}
-          estimate={estimate}
+          estimate={still ? '' : estimate}
           alone={!game}
         />
         {game && (

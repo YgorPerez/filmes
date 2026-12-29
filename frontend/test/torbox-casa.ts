@@ -19,7 +19,12 @@ import { fakeTorBox, type TorBoxFile } from './torbox'
 
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 /** What the players send: one file at a time. */
-export const stepped = { step: true, failedFiles: [] as string[] }
+export const stepped = {
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [] as string[],
+}
 export const MINUTE = 60_000
 export const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
 

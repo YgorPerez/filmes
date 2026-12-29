@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import { CUT_WORDS } from '@filmes/finder/cut-game'
 import { pickTold } from '@filmes/finder/player-pick'
+import { UNKNOWN_PREPARATION } from '@filmes/finder/preparation-words'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import clip from '../../e2e/fixture.webm?url'
 import { dark } from './ds/theme-decorators'
@@ -93,6 +94,33 @@ export const Loading: Story = {
     await waitFor(() =>
       expect(screen.queryByText(CUT_WORDS.prompt.web)).toBeNull(),
     )
+  },
+}
+
+/** Nobody can tell how the download goes (#4669): the question, and its answers
+ * in the place of the ways out of a search. */
+export const NobodyTells: Story = {
+  args: {
+    source: undefined,
+    player: {
+      ...storyPlayer,
+      pending: true,
+      recovering: UNKNOWN_PREPARATION,
+      preparation: { choose: () => undefined },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      UNKNOWN_PREPARATION,
+    )
+    await expect(names(player(canvasElement))).toEqual([
+      'Fechar o player',
+      'Tentar novamente',
+      'Próxima fonte',
+      'Cancelar',
+      choicesLabel,
+      'Tela cheia',
+    ])
   },
 }
 

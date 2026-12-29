@@ -23,7 +23,12 @@ const RESTS: Partial<Record<DebridFailureKind, number>> = {
  * opened goes on with it. */
 const REMEMBERED_MS = 6 * 60 * MINUTE
 
-type KeyFailure = { kind: DebridFailureKind; until: number }
+type KeyFailure = {
+  kind: DebridFailureKind
+  until: number
+  /** It rests only for its silence, which any answer ends. */
+  silent?: true
+}
 export type Key = Pick<DebridClient, 'service' | 'account'>
 
 const failures = new Map<string, KeyFailure>()
@@ -92,8 +97,44 @@ export function keyFailed(
   return kind
 }
 
+/** The last file each key was silent about, with no answer about anything since
+ * (#4673). It is forgotten after as long as a key that is down rests. */
+const silences = new Map<string, { file: string; until: number }>()
+
+/** The key said nothing about `file` in its share of the time. One file may
+ * just be slow; a second one, with no answer of any kind between them, says
+ * that the service is down, and the key rests as after any outage. */
+export function keySilent(client: DebridClient, file: string) {
+  const name = nameOf(client)
+  const now = Date.now()
+  for (const [one, { until }] of silences)
+    if (until <= now) silences.delete(one)
+  const before = silences.get(name)
+  if (!before || before.file === file) {
+    silences.set(name, { file, until: now + MINUTE })
+    return
+  }
+  silences.delete(name)
+  const error = new DebridFailure('account_down', {
+    diagnostic: 'files/timeout',
+  })
+  keyFailed(client, error)
+  const failure = failures.get(name)
+  if (failure) failure.silent = true
+}
+
+/** The service answered the key, whatever it said: it is not silent. */
+export function keyAnswered(key: Key) {
+  const name = nameOf(key)
+  silences.delete(name)
+  if (failures.get(name)?.silent) failures.delete(name)
+}
+
 /** The key works: it rests no more. */
-export const keyWorks = (key: Key) => void failures.delete(nameOf(key))
+export function keyWorks(key: Key) {
+  silences.delete(nameOf(key))
+  failures.delete(nameOf(key))
+}
 
 /** How long a kind of source is not asked for again after the service said
  * that the plan of the key leaves it out: the Casa may change plans. */
@@ -122,6 +163,7 @@ export function keyRenewed(key: Key) {
 /** Forgets every failure: for tests. */
 export function forgetKeyFailures() {
   failures.clear()
+  silences.clear()
   leftOut.clear()
 }
 

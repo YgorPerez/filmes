@@ -46,6 +46,9 @@ export type SourceDetail = {
   /** Nothing of the Casa or the device plays it here (#3652): no quality is
    * offered for its sake, and automatic recovery skips it. */
   unplayable?: true
+  /** The debrid has to download it before it plays (#4669): the server asks for
+   * that, for one file at a time, and no player prepares it beside others. */
+  toFetch?: true
   /** The device said that it has no decoder for the picture (#5014): it is tried
    * after all the others. */
   unshown?: true

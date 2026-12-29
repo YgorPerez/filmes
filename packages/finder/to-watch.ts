@@ -75,3 +75,15 @@ export function toWatchView(answer: unknown): ToWatchView {
     throw new Error('Invalid to-watch response')
   return view
 }
+
+export type EpisodeChoice = { episode: string; code: string; title: string }
+
+export type EpisodeTracking = {
+  read: (show: string) => Promise<readonly EpisodeChoice[]>
+  save: (
+    show: string,
+    episode: string,
+    through: boolean,
+    requestId: string,
+  ) => Promise<void>
+}

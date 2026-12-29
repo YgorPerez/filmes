@@ -7,11 +7,11 @@ import { startClock } from '@filmes/finder/start-intent'
 import type { Action, Question, Receiver, Step } from '@filmes/finder/receiver'
 import type { Taker, TvKey } from './keys'
 import type { Player, Playing } from './player'
-import type { Casa, Profile, TvSite } from './site'
+import type { Casa, NoCasa, Profile, TvSite } from './site'
 import type { Listing } from './converted-sources'
 import type { NoSource } from './sources'
 import { Openings } from './openings'
-import { type Named, type View, Viewing } from './viewing'
+import { type Named, type Unfinished, type View, Viewing } from './viewing'
 import { whyNot, type Messages, type Words } from './words'
 
 // What the page of a TV does with what the receiver heard and with the keys
@@ -47,6 +47,7 @@ type Given = {
    * say what it is. */
   kind?: TestedTvKind
   sources?: Listing
+  unfinished?: Unfinished
   readMessages: Messages
   /** What it says otherwise of a title that does not play (#4029). */
   words?: Words
@@ -65,9 +66,9 @@ const DIGITS = 4
 const LEAVES: readonly TvKey[] = ['back', 'home', 'stop']
 
 /** Why nobody plays as `person` in this answer of the site. */
-function refusal(read: Casa | 'out' | null, person: string) {
-  if (read === null) return 'network_error'
+function refusal(read: Casa | 'out' | NoCasa, person: string) {
   if (read === 'out') return 'unauthorized'
+  if ('error' in read) return read.error
   if (!read.profiles.some((each) => each.person === person)) return 'unknown'
   if (!read.playback) return 'playback_off'
   if (read.playbackTerms?.pending.includes(person)) return 'playback_terms'

@@ -88,8 +88,8 @@ export function convertedFilm(
             confirm(true)
             works?.()
           },
-          lost: () => {
-            if (before === undefined) return lost()
+          lost: (reason) => {
+            if (before === undefined) return lost(reason)
             const back = before
             turn(back)
             confirm(false)

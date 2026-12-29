@@ -1,3 +1,4 @@
+import { reportFailure } from '@filmes/finder/failure-report'
 import type { CardProgress } from '@filmes/finder/home'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { titlePath } from './paths'
@@ -30,12 +31,16 @@ export async function removeFromContinue({
   household?: string
   film: string
 }) {
-  if (!household) return false
   const response = await siteFetch('/api/tv/remover', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ household, film }),
     keepalive: true,
   }).catch(() => null)
-  return Boolean(response?.ok)
+  if (response?.ok) return true
+  reportFailure({
+    operation: 'action',
+    code: response ? `refused_${response.status}` : 'network_error',
+  })
+  return false
 }

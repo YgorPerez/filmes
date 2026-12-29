@@ -3,6 +3,7 @@
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { SLOW_FILE, SLOW_STEP } from '../../test/slow-last-file'
 import { film } from './film-props.fixture'
 
 const FILE = 'a'.repeat(64)
@@ -70,6 +71,15 @@ function open(props = film) {
         result.current.loaded(video)
         result.current.recovered()
       }),
+    /** Somebody read the tracks of the file that plays. */
+    read: (languages: string[]) =>
+      act(async () => {
+        const { fileStart, source } = result.current
+        fileStart(source!.fileId).read({
+          tracks: languages.map((language) => ({ language })),
+          duration: 6000,
+        })
+      }),
     leave: () =>
       act(async () => {
         leave?.()
@@ -79,10 +89,11 @@ function open(props = film) {
 }
 
 /** Plays the title, stops at `seconds` and leaves. */
-async function watchedUntil(seconds: number, props = film) {
+async function watchedUntil(seconds: number, props = film, tracks?: string[]) {
   const first = open(props)
   await first.play()
   await first.show()
+  if (tracks) await first.read(tracks)
   first.video.currentTime = seconds
   await first.leave()
   asked = []
@@ -228,6 +239,25 @@ it('a file Real-Debrid blocked gives way to another', async () => {
   const again = open()
   await again.play()
   expect(again.player().source?.url).toBe('https://link.example/other')
+})
+
+it('while the last file plays, one the server was only slow with gives way and is not taken as refused', async () => {
+  await watchedUntil(620)
+  const list = answer('https://link.example/second')
+  list.sourceDetails[1]!.fileId = SLOW_FILE
+  resolver = ({ failedFiles }) =>
+    (failedFiles as string[]).includes(SLOW_FILE)
+      ? Response.json(list)
+      : Response.json(SLOW_STEP, { status: 202 })
+  const again = open()
+  await again.play()
+  await again.show()
+  expect(asked).toHaveLength(2)
+  expect(again.player().source).toMatchObject({
+    url: 'https://link.example/first',
+    sources: [1, 2],
+  })
+  expect(again.player().copies.spent).toEqual([])
 })
 
 it('the film goes on while the server cannot be reached', async () => {
@@ -489,3 +519,242 @@ it('asks the conversion with the reference the file came with, from the kept lin
   await again.play()
   await converts(again)
 })
+
+// "Se ele está em outro idioma, os arquivos no idioma pedido vêm antes" (#2705):
+// what played by itself in another language does not start before the server
+// was asked for hers.
+const HERS = 'b'.repeat(64)
+type Listed = { fileId: string; audio: string[]; toFetch?: true }
+const hers: Listed = { fileId: HERS, audio: ['pt-BR'] }
+/** The film played from `audio`, in a list with `others`. */
+const played = (others: Listed[], audio = ['en'], originalAudio = ['en']) => ({
+  ...answer('https://link.example/first'),
+  audio,
+  originalAudio,
+  sourceDetails: [{ fileId: FILE, audio }, ...others].map((file, at) => ({
+    ...file,
+    next: at + 1,
+  })),
+})
+const asking = (preferredAudioLanguage: string, title: string) => ({
+  ...film,
+  film: title,
+  profile: { ...film.profile, preferredAudioLanguage },
+})
+let titles = 0
+/** The page forgets what each title listed, as one opened later does. */
+const another = () => `tt97${String(++titles).padStart(5, '0')}`
+
+it.each([
+  { what: 'one in hers is ready', others: [hers] },
+  {
+    what: 'one in hers has to be downloaded',
+    others: [{ ...hers, toFetch: true as const }],
+  },
+  { what: 'one names no language', others: [{ fileId: HERS, audio: [] }] },
+  {
+    what: 'the original she asks for is another',
+    others: [hers],
+    wanted: 'original',
+    original: ['pt'],
+  },
+])(
+  'does not start by itself in another language while $what',
+  async ({ others, wanted = 'pt-BR', original }) => {
+    const props = asking(wanted, another())
+    resolver = () => Response.json(played(others, ['en'], original))
+    await watchedUntil(40, props)
+    resolver = () =>
+      Response.json({
+        ...played(others, ['en'], original),
+        url: 'https://link.example/hers',
+        fileId: HERS,
+        next: 2,
+        audio: ['pt-BR'],
+      })
+    const again = open(props)
+    await again.play()
+    expect(again.player().source?.fileId).toBe(HERS)
+    // The server looks for her language, and may still go back to that file.
+    expect(asked[0]).toMatchObject({ preferredFile: FILE })
+    expect(asked[0]!.pickedFile).toBeUndefined()
+  },
+)
+
+it.each([
+  { what: 'in her language too', audio: ['en', 'pt'], others: [hers] },
+  { what: 'that names no language', audio: [], others: [hers] },
+  {
+    what: 'of a title with none in hers',
+    audio: ['en'],
+    others: [{ fileId: HERS, audio: ['es'] }],
+  },
+])('starts at once from one $what', async ({ audio, others }) => {
+  const props = asking('pt-BR', another())
+  resolver = () => Response.json(played(others, audio))
+  await watchedUntil(40, props)
+  resolver = () => new Promise(() => {})
+  const again = open(props)
+  await again.play()
+  expect(again.player().source?.url).toBe('https://link.example/first')
+})
+
+const foundHers = () => ({
+  ...played([hers]),
+  url: 'https://link.example/hers',
+  fileId: HERS,
+  next: 2,
+  audio: ['pt-BR'],
+})
+
+it.each([
+  { what: 'this page listed no file of the title', others: [hers] },
+  {
+    what: 'an addon has still to answer',
+    others: [{ fileId: HERS, audio: ['es'] }],
+    more: true,
+  },
+])(
+  'the link alone does not say that no other file has hers: $what',
+  async ({ others, more }) => {
+    const props = asking('pt-BR', another())
+    resolver = () => Response.json({ ...played(others), more })
+    await watchedUntil(40, props)
+    // As in a page that was loaded again: it remembers some titles only.
+    for (let i = 0; i < (more ? 0 : 9); i++)
+      await watchedUntil(1, asking('pt-BR', another()))
+    resolver = () => Response.json(foundHers())
+    const again = open(props)
+    await again.play()
+    expect(again.player().source?.fileId).toBe(HERS)
+    expect(asked[0]).toMatchObject({ preferredFile: FILE })
+  },
+)
+
+/** The page is loaded again: of the title, only what the browser stored is left,
+ * here under another name, of which this page listed nothing. */
+function loadedAgain(from: string, to: string) {
+  const keys = Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i)!,
+  )
+  const stored = keys.map((key) => [key, localStorage.getItem(key)!] as const)
+  localStorage.clear()
+  for (const [key, value] of stored)
+    localStorage.setItem(key.replaceAll(from, to), value.replaceAll(from, to))
+}
+
+it.each([
+  { what: 'one in hers is ready', others: [hers] },
+  {
+    what: 'one in hers has to be downloaded',
+    others: [{ ...hers, toFetch: true as const }],
+  },
+  { what: 'one names no language', others: [{ fileId: HERS, audio: [] }] },
+  {
+    what: 'the file said hers, and its tracks lack it (#4891)',
+    others: [hers],
+    says: ['pt-BR'],
+    tracks: ['en'],
+  },
+])(
+  'after the page is loaded again, the server is asked first: $what',
+  async ({ others, says, tracks }) => {
+    const [before, after] = [another(), another()]
+    resolver = () => Response.json(played(others, says))
+    await watchedUntil(40, asking('pt-BR', before), tracks)
+    loadedAgain(before, after)
+    resolver = () => Response.json(foundHers())
+    const again = open(asking('pt-BR', after))
+    await again.play()
+    expect(again.player().source?.fileId).toBe(HERS)
+    await again.leave()
+  },
+)
+
+it('starts over in her language too, after the page is loaded again', async () => {
+  const [before, after] = [another(), another()]
+  resolver = () => Response.json(played([hers]))
+  await watchedUntil(40, asking('pt-BR', before))
+  loadedAgain(before, after)
+  resolver = () => Response.json(foundHers())
+  const again = open(asking('pt-BR', after))
+  await act(() => again.player().restart())
+  expect(again.player().source?.fileId).toBe(HERS)
+  expect(asked[0]!.resolution).toBeUndefined()
+})
+
+it('plays the one in another language when nobody answers', async () => {
+  const props = asking('pt-BR', another())
+  resolver = () => Response.json(played([hers]))
+  await watchedUntil(40, props)
+  resolver = () => Promise.reject(new TypeError('off'))
+  const again = open(props)
+  await again.play()
+  expect(asked.length).toBeGreaterThan(0)
+  expect(again.player().source?.fileId).toBe(FILE)
+  expect(again.player().failure).toBeUndefined()
+})
+
+// An anime has a voice of its own (#4203), and each episode its own link.
+const JAPANESE: Listed = { fileId: HERS, audio: ['ja'] }
+const animeEpisode = (title: string, number: number, animeAudio: string) => ({
+  ...asking('es', title),
+  details: { anime: true, title: 'Anime' },
+  episode: {
+    episodeId: `${title}0${number}`,
+    season: 1,
+    episode: number,
+    code: `S1E${number}`,
+  },
+  profile: {
+    ...film.profile,
+    preferredAudioLanguage: 'es',
+    animeAudio,
+  },
+})
+
+it.each([
+  { animeAudio: 'subtitled', audio: 'original', mine: 'ja' },
+  { animeAudio: 'dubbed', audio: 'pt-BR', mine: 'pt-BR' },
+])(
+  'an episode of an anime, $animeAudio, starts from its own link, and the next one asks for its own',
+  async ({ animeAudio, audio, mine }) => {
+    const title = another()
+    const others = [{ fileId: HERS, audio: ['es'] }]
+    resolver = () => Response.json(played(others, [mine], ['ja']))
+    await watchedUntil(40, animeEpisode(title, 1, animeAudio))
+    resolver = never
+    const next = open(animeEpisode(title, 2, animeAudio))
+    await act(async () => {})
+    expect(next.player().source).toBeUndefined()
+    expect(asked[0]).toMatchObject({ audio, episodeId: `${title}02` })
+    expect(asked[0]!.preferredFile).toBeUndefined()
+    await next.leave()
+    const again = open(animeEpisode(title, 1, animeAudio))
+    await act(async () => {})
+    expect(again.player().source?.url).toBe('https://link.example/first')
+  },
+)
+
+it.each([JAPANESE, { ...JAPANESE, toFetch: true as const }])(
+  'an anime with subtitles, whose last play was a dub by itself, asks for the original first (%o)',
+  async (original) => {
+    const props = animeEpisode(another(), 1, 'subtitled')
+    const listed = played([original], ['en'], ['ja'])
+    resolver = () => Response.json(listed)
+    await watchedUntil(40, props)
+    resolver = () =>
+      Response.json({
+        ...listed,
+        url: 'https://link.example/hers',
+        fileId: HERS,
+        next: 2,
+        audio: ['ja'],
+      })
+    const again = open(props)
+    await act(async () => {})
+    expect(again.player().source?.fileId).toBe(HERS)
+    expect(asked[0]).toMatchObject({ audio: 'original', preferredFile: FILE })
+    expect(asked[0]!.pickedFile).toBeUndefined()
+  },
+)

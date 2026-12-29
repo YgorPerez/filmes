@@ -318,15 +318,18 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     return (rule ?? named(map?.children, 'default')[0])?.args[0]
   }
 
-  test('anonymous catalog reads share one budget across addresses and paths', () => {
-    const key = (request: string, credentials = ':') => {
+  test('anonymous catalog reads share budgets across addresses and paths', () => {
+    const key = (request: string, credentials = '', navigation = ':') => {
       const route = mapped('$finder_catalog', '$request_method:$uri', request)
       if (route === '') return ''
       expect(route).toBe('$finder_visitor')
+      const visitor = mapped('$finder_visitor', '$http_cookie', credentials)
+      if (visitor === '') return ''
+      expect(visitor).toBe('$finder_navigation')
       return mapped(
-        '$finder_visitor',
-        '$http_authorization:$http_cookie',
-        credentials,
+        '$finder_navigation',
+        '$http_sec_fetch_user:$http_sec_fetch_mode',
+        navigation,
       )
     }
     for (const path of [
@@ -338,7 +341,7 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       'pais',
     ]) {
       expect(key('GET:/' + path + '/a')).toBe('catalog')
-      expect(key('HEAD:/' + path + '/b', ':theme=dark')).toBe('catalog')
+      expect(key('HEAD:/' + path + '/b', 'theme=dark')).toBe('catalog')
     }
     for (const request of [
       'POST:/nome/a',
@@ -349,10 +352,12 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       'GET:/assets/a',
     ])
       expect(key(request)).toBe('')
+    expect(key('GET:/nome/a', '', '?1:navigate')).toBe('click')
+    expect(key('GET:/nome/a', '', ':navigate')).toBe('catalog')
+    expect(key('GET:/nome/a', '__Host-session=fake')).toBe('catalog')
     for (const credentials of [
-      ':__Host-session=a',
-      ':theme=dark; __Host-session=b',
-      'Bearer x:',
+      '__Host-session=' + 'a'.repeat(43),
+      'theme=dark; __Host-session=' + 'b'.repeat(43) + '; foo=bar',
     ])
       expect(key('GET:/nome/a', credentials)).toBe('')
   })
@@ -363,19 +368,39 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       'zone=finder_catalog:1m',
     ])
     const root = at('/nome/a')?.children
-    expect(named(root, 'limit_conn')[0]?.args).toEqual(['finder_catalog', '8'])
+    expect(named(root, 'limit_conn')[0]?.args).toEqual(['finder_catalog', '2'])
+    expect(named(top, 'limit_req_zone')[0]?.args).toEqual([
+      '$finder_catalog',
+      'zone=finder_rate:1m',
+      'rate=1r/s',
+    ])
+    expect(named(root, 'limit_req')[0]?.args).toEqual([
+      'zone=finder_rate',
+      'burst=3',
+      'nodelay',
+    ])
+    expect(named(root, 'limit_req_status')[0]?.args).toEqual(['429'])
     expect(named(root, 'limit_conn_status')[0]?.args).toEqual(['429'])
     expect(named(root, 'add_header').map((d) => d.args)).toContainEqual([
       'Retry-After',
       '$finder_retry_after',
       'always',
     ])
-    expect(
-      mapped('$finder_retry_after', '$limit_conn_status', 'REJECTED'),
-    ).toBe('5')
-    expect(mapped('$finder_retry_after', '$limit_conn_status', 'PASSED')).toBe(
-      '',
-    )
+    const retry = (status: string) =>
+      mapped(
+        '$finder_retry_after',
+        '$limit_req_status:$limit_conn_status',
+        status,
+      )
+    for (const status of [
+      'REJECTED:',
+      ':REJECTED',
+      'PASSED:REJECTED',
+      'REJECTED:PASSED',
+    ])
+      expect(retry(status)).toBe('5')
+    expect(retry('PASSED:PASSED')).toBe('')
+    expect(retry(':')).toBe('')
   })
 
   test("one upstream per port of the deploy's pair, each keeping connections open, idle for less than Node's 5 s", () => {

@@ -4,6 +4,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import FinderPlayer from './finder-player'
 import { useWait } from './player-loading'
 import clip from '../../e2e/fixture.webm?url'
+import { preparingNote } from '@filmes/finder/preparation-words'
 import { choicesLabel } from './player-choices'
 import { profile, storyPlayer } from './player.fixture'
 import { hold, turn } from './player-device.fixture'
@@ -121,6 +122,40 @@ export const BesideThePicture: Story = {
     await userEvent.click(button(dialog, 'Fechar'))
     await expect(box(picture).width).toBeCloseTo(box(frame).width, 0)
     await expect(button(canvasElement, 'Voz')).toHaveFocus()
+  },
+}
+
+/** What is said over the film stays on the film (#4669): the panel hides no word
+ * of the longest one. */
+export const SaidBesideThePanel: Story = {
+  args: {
+    source: { url: clip, next: 1, sources: [1] },
+    player: {
+      ...storyPlayer,
+      pending: true,
+      pick: {
+        kind: 'quality',
+        told: {
+          changing: true,
+          notice: preparingNote('playing'),
+        },
+      },
+    },
+  },
+  beforeEach: hold('sideways'),
+  play: async ({ canvasElement }) => {
+    // It is said once the loading screen leaves.
+    await within(canvasElement).findByRole(
+      'group',
+      { name: 'Controles' },
+      { timeout: 5000 },
+    )
+    const said = await within(canvasElement).findByText(
+      preparingNote('playing'),
+    )
+    const { dialog, frame } = await open(canvasElement, 'Voz')
+    await expect(box(said).right).toBeLessThanOrEqual(box(dialog).left)
+    await expectInside(box(said), box(frame))
   },
 }
 
