@@ -12,6 +12,7 @@ import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mkv.EbmlProcessor
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleTranscodingExtractorOutput
 import java.util.concurrent.ConcurrentHashMap
@@ -65,7 +66,13 @@ internal class StyledFile(val url: String = "", grew: () -> Unit = {}) {
         private val defaults = PictureExtractors()
         override fun createExtractors() = createExtractors(android.net.Uri.EMPTY, emptyMap())
         override fun createExtractors(uri: android.net.Uri, headers: Map<String, List<String>>): Array<Extractor> =
-            defaults.createExtractors(uri, headers).map { if (it.underlyingImplementation is MatroskaExtractor) extractor() else it }.toTypedArray()
+            defaults.createExtractors(uri, headers).map {
+                when (val film = it.underlyingImplementation) {
+                    is MatroskaExtractor -> extractor()
+                    is Mp4Extractor -> Mp4Lines(film, lines)
+                    else -> it
+                }
+            }.toTypedArray()
     }
 
     fun extractor(): Extractor = object : IndexedFile(FontExtractor(fonts, lines)) {

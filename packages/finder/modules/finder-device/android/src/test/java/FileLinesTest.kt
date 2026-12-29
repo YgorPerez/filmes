@@ -7,6 +7,7 @@ import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.mp4.Mp4Extractor
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +74,9 @@ private fun bytesFrom(root: Any): Long {
         }
     }
 }
+
+/** What reads an MP4 for the player. */
+internal fun StyledFile.mp4() = factory().createExtractors().single { it.underlyingImplementation is Mp4Extractor }
 
 /** When the file's own subtitles start (#5460), as the player's extractor finds it. */
 @RunWith(RobolectricTestRunner::class)
@@ -164,6 +168,43 @@ class FileLinesTest {
         // Then only the three tracks to compare with, and what any reader has.
         assertEquals(List(3) { 3_400 }, file.lines.references().map { it.starts.size })
         val kept = bytesFrom(extractor) - bytesFrom(StyledFile().extractor())
+        assertTrue("$kept", kept in 3 * 3_400 * 4L until 60_000)
+    }
+
+    /** The player's own extractor of an MP4, which it gets by the kind of file. */
+    private fun mp4(film: ByteArray) = StyledFile { told++ }.also { it.read(film, whole = false, { map = it }, jumps::add, it.mp4()) }
+
+    @Test fun anMp4HasTheWholeTrackInItsHeader() {
+        val file = mp4(mp4Film(100, Said(full, "tx3g")))
+        // Not what clears the screen after each line.
+        assertEquals(listOf(full), file.said())
+        assertTrue(file.lines.references().single().let { it.whole && it.kind == "text" })
+        assertEquals(1, told)
+        assertTrue(map!!.isSeekable)
+        // The header is read as the film opens, and nothing else is.
+        assertEquals(emptyList<Long>(), jumps)
+        assertEquals(listOf(full), mp4(mp4Film(100, Said(full, "tx3g"), late = true)).said())
+        assertEquals(1, jumps.size)
+    }
+
+    @Test fun anMp4SubtitleOfAnyTextKindServesWithTheLinesOfAFullOne() {
+        val other = lines(100, 7_000)
+        val few = lines(100, 100_000)
+        assertEquals(listOf(full, other), mp4(mp4Film(100, Said(few, "tx3g"), Said(other, "wvtt"), Said(full, "tx3g"))).said())
+        assertEquals(listOf(full), mp4(mp4Film(100, Said(full, "tx3g"), cleared = false)).said())
+        // Half of it: with what clears the screen counted, it would have the lines of a full one.
+        assertEquals(emptyList<Any>(), mp4(mp4Film(100, Said(lines(100, 30_000), "tx3g"))).said())
+        // A sample of these is a stretch of the film, with any number of lines.
+        assertEquals(emptyList<Any>(), mp4(mp4Film(100, Said(full, "stpp"), Said(full, "c608"))).said())
+    }
+
+    /** Beside the header, which the player holds anyway: 40 languages of a film of three hours. */
+    @Test fun theLinesOfAnMp4TakeLittleMemory() {
+        val each = List(40) { track -> Said(List(3_400) { 1_000 + track + it * 3_000 }, "tx3g") }
+        val file = StyledFile()
+        file.read(mp4Film(180, *each.toTypedArray()), whole = false, extractor = file.mp4())
+        assertEquals(List(3) { 3_400 }, file.lines.references().map { it.starts.size })
+        val kept = bytesFrom(file.lines)
         assertTrue("$kept", kept in 3 * 3_400 * 4L until 60_000)
     }
 
