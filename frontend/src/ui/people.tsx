@@ -4184,6 +4184,16 @@ function AnimeFile({
   const preview = result && !('error' in result) ? result : null
   const [scale, choose] = useState<string>()
   const asking = result && 'error' in result && result.error === 'anime_scale'
+  function completeImport(source: AnimeSource) {
+    // Returning to Serviços can reuse the state from before the file.
+    if (source === 'myanimelist')
+      void router.options.context.queryClient.invalidateQueries({
+        queryKey: SERVICES_QUERY_KEY,
+        refetchType: 'none',
+      })
+    finish(true)
+    void router.invalidate()
+  }
   async function send(choice = scale) {
     if (!file || busy) return
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -4211,16 +4221,7 @@ function AnimeFile({
     }
     wait(false)
     show(answer)
-    if (preview && !('error' in answer)) {
-      // Returning to Serviços can reuse the state from before the file.
-      if (answer.source === 'myanimelist')
-        void router.options.context.queryClient.invalidateQueries({
-          queryKey: SERVICES_QUERY_KEY,
-          refetchType: 'none',
-        })
-      finish(true)
-      void router.invalidate()
-    }
+    if (preview && !('error' in answer)) completeImport(answer.source)
   }
   return (
     <>
