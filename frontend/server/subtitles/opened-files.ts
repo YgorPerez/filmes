@@ -36,7 +36,7 @@ const opened = new Map<string, Opened>()
 export const forgetOpened = () => opened.clear()
 
 /** The page waits 15 s for an answer. */
-const READ_MS = 11_000
+export const READ_MS = 11_000
 
 /** It says nothing to who lacks the link. */
 const nameOf = (household: string, url: string) =>

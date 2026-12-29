@@ -1,80 +1,95 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { videoPlayer } from './player'
 
 // The change of a subtitle for the same one in another time (#5449): between
 // two lines, with the film on.
 
-beforeEach(() => {
-  vi.useFakeTimers()
-})
-afterEach(() => {
-  vi.useRealTimers()
-})
+type Line = [from: number, to: number, says: string]
 
-/** A `<track>` whose file came, with `says` on now. */
-function comes(element: HTMLTrackElement, says: () => string) {
-  const cue = () => ({ getCueAsHTML: () => document.createTextNode(says()) })
-  const track = {
-    cues: [{}],
-    get activeCues() {
-      return says() ? [cue()] : []
-    },
+/** A `<track>` whose file came with `lines`, in seconds of the film. */
+function comes(
+  element: HTMLTrackElement,
+  video: HTMLVideoElement,
+  lines: Line[],
+) {
+  const cues = lines.map(([startTime, endTime, says]) => ({
+    startTime,
+    endTime,
+    getCueAsHTML: () => document.createTextNode(says),
+  }))
+  const track = Object.assign(new EventTarget(), {
+    cues,
     mode: 'hidden',
     oncuechange: null as (() => void) | null,
-  }
+  })
+  Object.defineProperty(track, 'activeCues', {
+    get: () =>
+      cues.filter(
+        (c) =>
+          c.startTime <= video.currentTime && video.currentTime < c.endTime,
+      ),
+  })
+  track.addEventListener('cuechange', () => track.oncuechange?.())
   Object.defineProperty(element, 'track', { value: track })
   element.dispatchEvent(new Event('load'))
   return track
 }
 
-function playing() {
+/** At 1 s of a film with these lines on. */
+function playing(...lines: Line[]) {
   const { video, line, player } = videoPlayer()
+  let at = 1
+  Object.defineProperty(video, 'currentTime', { get: () => at })
   const tracks = () => [...video.querySelectorAll('track')]
   const applied = vi.fn<(ok: boolean, reason?: string) => void>()
-  let says = 'Oi'
   player.subtitles('/first.vtt', () => undefined)
-  const first = comes(tracks()[0]!, () => says)
-  const change = (next: string) => {
-    says = next
-    first.oncuechange?.()
+  const first = comes(tracks()[0]!, video, lines)
+  return {
+    line,
+    player,
+    tracks,
+    applied,
+    comes: (...next: Line[]) => comes(tracks()[1]!, video, next),
+    goesTo: (seconds: number) => {
+      at = seconds
+      first.dispatchEvent(new Event('cuechange'))
+    },
   }
-  return { line, player, tracks, applied, change }
 }
 
 test('it waits for the line on to end', () => {
-  const { line, player, tracks, applied, change } = playing()
-  player.subtitles('/fitted.vtt', applied, false, true)
-  comes(tracks()[1]!, () => 'Tchau')
-  expect(line.textContent).toBe('Oi')
-  expect(applied).not.toHaveBeenCalled()
-  change('')
-  expect(line.textContent).toBe('Tchau')
-  expect(applied).toHaveBeenCalledExactlyOnceWith(true)
-  expect(tracks().map((t) => t.getAttribute('src'))).toEqual(['/fitted.vtt'])
+  const it = playing([0, 2, 'Oi'])
+  it.player.subtitles('/fitted.vtt', it.applied, false, true)
+  it.comes([0, 9, 'Tchau'])
+  expect(it.line.textContent).toBe('Oi')
+  expect(it.applied).not.toHaveBeenCalled()
+  it.goesTo(3)
+  expect(it.line.textContent).toBe('Tchau')
+  expect(it.applied).toHaveBeenCalledExactlyOnceWith(true)
+  expect(it.tracks().map((t) => t.getAttribute('src'))).toEqual(['/fitted.vtt'])
 })
 
-test('lines with no gap between them do not hold it for long', () => {
-  const { line, player, tracks, applied } = playing()
-  player.subtitles('/fitted.vtt', applied, false, true)
-  comes(tracks()[1]!, () => 'Tchau')
-  vi.advanceTimersByTime(10_000)
-  expect(line.textContent).toBe('Tchau')
-  expect(applied).toHaveBeenCalledExactlyOnceWith(true)
+test('lines with no gap between them do not hold it', () => {
+  const it = playing([0, 2, 'Oi'], [2, 4, 'Tudo bem?'])
+  it.player.subtitles('/fitted.vtt', it.applied, false, true)
+  it.comes([0, 9, 'Tchau'])
+  it.goesTo(2)
+  expect(it.line.textContent).toBe('Tchau')
+  expect(it.applied).toHaveBeenCalledExactlyOnceWith(true)
 })
 
 test('one that does not load, or that she turned off meanwhile, changes nothing', () => {
-  const { line, player, tracks, applied, change } = playing()
-  player.subtitles('/lost.vtt', applied, false, true)
-  tracks()[1]!.dispatchEvent(new Event('error'))
-  expect(line.textContent).toBe('Oi')
-  expect(applied).toHaveBeenCalledExactlyOnceWith(false, 'media_error')
-  player.subtitles('/fitted.vtt', applied, false, true)
-  comes(tracks()[1]!, () => 'Tchau')
-  player.subtitles(undefined, () => undefined)
-  change('')
-  vi.advanceTimersByTime(20_000)
-  expect(line.textContent).toBe('')
-  expect(tracks()).toEqual([])
-  expect(applied).toHaveBeenCalledOnce()
+  const it = playing([0, 2, 'Oi'])
+  it.player.subtitles('/lost.vtt', it.applied, false, true)
+  it.tracks()[1]!.dispatchEvent(new Event('error'))
+  expect(it.line.textContent).toBe('Oi')
+  expect(it.applied).toHaveBeenCalledExactlyOnceWith(false, 'media_error')
+  it.player.subtitles('/fitted.vtt', it.applied, false, true)
+  it.comes([0, 9, 'Tchau'])
+  it.player.subtitles(undefined, () => undefined)
+  it.goesTo(3)
+  expect(it.line.textContent).toBe('')
+  expect(it.tracks()).toEqual([])
+  expect(it.applied).toHaveBeenCalledOnce()
 })

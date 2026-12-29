@@ -768,6 +768,24 @@ export const Lists: Story = {
   },
 }
 
+/** A Chromecast has no buttons: what the server moved is undone here (#5449). */
+export const CastSubtitleSynced: Story = {
+  ...live,
+  args: {
+    frame: {
+      ...playing,
+      subtitleSettings: { scale: 100, delay: 0, synced: true },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    await userEvent.click(await row('Voltar ao tempo original'))
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'subtitleUndo', nonce: 'a' }],
+    ])
+  },
+}
+
 export const Episode: Story = {
   ...live,
   args: { title: show, frame: episode },

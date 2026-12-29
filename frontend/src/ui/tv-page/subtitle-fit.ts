@@ -59,8 +59,9 @@ export class SubtitleFits {
       if (!on()) return
     }
   }
+  /** Whether its lines were moved, also by a guess nobody checked yet. */
   undoes = (track?: ExternalSubtitle) =>
-    Boolean(track?.synced && track.raw && track.raw !== track.url)
+    Boolean(track?.raw && track.raw !== track.url)
   /** It in the time it came with, from here on; none when it is in it. */
   undo(track?: ExternalSubtitle) {
     if (!track || !this.undoes(track)) return

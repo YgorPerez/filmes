@@ -134,6 +134,7 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import { keepConfirmed } from '../../server/subtitles/confirmed-times'
 import {
   isByOpenedFile,
   isByReference,
@@ -166,11 +167,7 @@ import {
   type ForHousehold,
 } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
-import {
-  keepMoved,
-  keptServed,
-  subtitleAnswer,
-} from '../../server/subtitles/sync'
+import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { openedEnds, rememberOpened } from '../../server/subtitles/opened-files'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
@@ -4787,18 +4784,15 @@ async function translatedSubtitles(
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
     if (isByOpenedFile(body.alignment)) {
-      const answer = await openedAlignment(body.alignment, {
-        household,
-        autosync,
-        kept: keptServed,
-        serve: keepMoved,
-      })
+      const answer = await openedAlignment(body.alignment, household, autosync)
       return answer ? response(answer) : invalid()
     }
     const result = isByReference(body.alignment)
       ? await referenceAlignment(body.alignment, autosync, keptServed)
       : liveAlignment(body.alignment, autosync, keptServed)
-    return result ? response(result) : invalid()
+    if (!result) return invalid()
+    await keepConfirmed(title.query, body.alignment, result, { household })
+    return response(result)
   }
   const wanted = await knownFile(title, household, body.fileLines)
   // What the device's local server read from the file (#1945) comes first:

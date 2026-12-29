@@ -4,8 +4,10 @@
 // the TV and the browser show the same timing. Both live beside the found
 // subtitles (store.ts), in tables of their own.
 import { createHash } from 'node:crypto'
-import { spans, synced } from './align'
+import { fittedTo, placedLines, spans, type Span } from './align'
+import type { Placement } from './fit'
 import {
+  fileKey,
   findSubtitles,
   keptSubtitle,
   openBeside,
@@ -18,6 +20,7 @@ import {
   type Subtitle,
   type SubtitleQuery,
 } from './index'
+import { keepByMatch, keptStarts, keptTime } from './kept-times'
 import { embeddedSubtitle } from './local'
 import { referenceFor, sameRelease } from './release-match'
 import { agreement } from './same-release'
@@ -27,7 +30,8 @@ CREATE TABLE IF NOT EXISTS subtitle_syncs (
     id        TEXT PRIMARY KEY,
     subtitle  TEXT NOT NULL,
     reference TEXT NOT NULL,
-    vtt       TEXT
+    vtt       TEXT,
+    file      TEXT
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS subtitle_delays (
     file    TEXT PRIMARY KEY,
@@ -38,11 +42,19 @@ CREATE TABLE IF NOT EXISTS subtitle_delays (
 
 function syncStore(path?: string) {
   const db = openBeside(SCHEMA, path)
+  // The file the reference is of (#5463), which the tables from before lack.
+  if (
+    !db
+      .prepare('PRAGMA table_info(subtitle_syncs)')
+      .all()
+      .some((c) => c.name === 'file')
+  )
+    db.exec('ALTER TABLE subtitle_syncs ADD COLUMN file TEXT')
   const sync = db.prepare(
-    'SELECT subtitle, reference, vtt FROM subtitle_syncs WHERE id = ?',
+    'SELECT subtitle, reference, file, vtt FROM subtitle_syncs WHERE id = ?',
   )
   const offer = db.prepare(
-    'INSERT OR IGNORE INTO subtitle_syncs (id, subtitle, reference) VALUES (?, ?, ?)',
+    'INSERT OR IGNORE INTO subtitle_syncs (id, subtitle, reference, file) VALUES (?, ?, ?, ?)',
   )
   const keep = db.prepare('UPDATE subtitle_syncs SET vtt = ? WHERE id = ?')
   const delay = db.prepare('SELECT delay FROM subtitle_delays WHERE file = ?')
@@ -50,12 +62,22 @@ function syncStore(path?: string) {
     'INSERT OR REPLACE INTO subtitle_delays (file, delay, updated) VALUES (?, ?, ?)',
   )
   return {
+    close: () => db.close(),
     sync: (id: string) =>
       sync.get(id) as
-        | { subtitle: string; reference: string; vtt: string | null }
+        | {
+            subtitle: string
+            reference: string
+            file: string | null
+            vtt: string | null
+          }
         | undefined,
-    offer: (id: string, subtitle: string, reference: string) =>
-      void offer.run(id, subtitle, reference),
+    offer: (
+      id: string,
+      subtitle: string,
+      reference: string,
+      file: string | null,
+    ) => void offer.run(id, subtitle, reference, file),
     keep: (id: string, vtt: string) => void keep.run(vtt, id),
     delay: (file: string) =>
       (delay.get(file) as { delay: number } | undefined)?.delay,
@@ -68,6 +90,7 @@ const store = () => (shared ??= syncStore())
 
 /** Starts from an empty store: for tests. */
 export function forgetSync(path = ':memory:') {
+  shared?.close()
   shared = syncStore(path)
 }
 
@@ -114,78 +137,145 @@ async function sameKind(query: SubtitleQuery) {
 /** A subtitle as a list gives it: found, or translated (#1944). */
 type Listed = Omit<Subtitle, 'match'> & { match: string }
 
-/** The address `subtitle` is served at, aligned to `reference`: an id, or the
- * sets of ids that have to agree. The 2: what was kept before #5459 had one
- * shift for every cut. */
-function alignedTo<T extends Listed>(subtitle: T, reference: string) {
-  const id = createHash('sha256')
-    .update(`sync 2 ${subtitle.id} ${reference}`)
-    .digest('hex')
-    .slice(0, 32)
-  store().offer(id, subtitle.id, reference)
-  return { ...subtitle, id, url: `/api/legendas/${id}.vtt`, raw: subtitle.url }
+/** The address `subtitle` is served at, aligned to `reference`: an id, the
+ * sets of ids that have to agree, or what was kept of the file (`Kept`). With
+ * the `file` a reference was matched to, the time it gives is kept for it. The
+ * 2: what was kept before #5459 had one shift for every cut. */
+function alignedTo<T extends Listed>(
+  subtitle: T,
+  reference: string,
+  file: string | null = null,
+) {
+  const address = offered(subtitle.id, reference, file)
+  return { ...subtitle, ...address, raw: subtitle.url }
 }
 
-/** The list with each subtitle found only by the title served aligned to one
- * of this very file, and said to be `synced`. Without one, to those made for
- * the same kind of release, if they agree (#5461): a guess the audio still
- * checks, so it goes without `synced`, and without its frame rate, which the
- * alignment may have changed. `raw` keeps its own timing, for Desfazer
- * (#2048). */
+function offered(
+  subtitle: string,
+  reference: string,
+  file: string | null = null,
+) {
+  const id = createHash('sha256')
+    .update(`sync 2 ${subtitle} ${reference}`)
+    .digest('hex')
+    .slice(0, 32)
+  store().offer(id, subtitle, reference, file)
+  return { id, url: `/api/legendas/${id}.vtt` }
+}
+
+/** What a kept time is served by (#5463): where the lines go, or the times of
+ * the file's own lines, under an id that changes with them. */
+type Kept = { time: Placement } | { startsOf: string; id: string }
+
+type Synced<T> = T & { synced?: true; raw?: string; kept?: true }
+
+const stays = ({ ratio, pieces }: Placement) =>
+  ratio === 1 && pieces.every((p) => p.offset === 0)
+
+/** `subtitle` in the time kept for the file. `synced` once nobody has to check
+ * it; until then the players do, as they do a guess. */
+function inKeptTime<T extends Listed>(
+  subtitle: T,
+  { placement, sure }: NonNullable<ReturnType<typeof keptTime>>,
+): Synced<T> {
+  if (stays(placement) && !sure) return { ...subtitle, kept: true }
+  const kept: Kept = { time: placement }
+  return {
+    ...alignedTo(subtitle, JSON.stringify(kept)),
+    ...(sure ? { synced: true as const } : { fps: undefined }),
+    kept: true,
+  }
+}
+
+/** By what the file itself said: the time kept of this subtitle or, of another
+ * one, its lines fitted to the file's own as they are first asked for. */
+function byFile<T extends Listed>(file: string, subtitle: T) {
+  const time = keptTime(file, subtitle.id)
+  if (time?.byFile) return inKeptTime(subtitle, time)
+  const starts = keptStarts(file)
+  if (!starts) return undefined
+  const kept: Kept = { startsOf: file, id: starts.id }
+  return { ...alignedTo(subtitle, JSON.stringify(kept)), fps: undefined }
+}
+
+/** The list with each subtitle found only by the title served in the time the
+ * file's own lines gave (#5463), or aligned to one of this very file, and said
+ * to be `synced`. Without one, in the time kept from another reference, or
+ * aligned to those made for the same kind of release, if they agree (#5461): a
+ * guess the audio still checks, so it goes without `synced`, and without its
+ * frame rate, which the alignment may have changed. `raw` keeps its own timing,
+ * for Desfazer (#2048). */
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
   asker: ForHousehold,
-): Promise<(T & { synced?: true; raw?: string })[]> {
-  if (!listed.some((s) => s.match === 'imdb')) return listed
+): Promise<Synced<T>[]> {
+  const file = fileKey(query)
+  const done = new Map<string, Synced<T>>()
+  /** Fills what is left by `find`; false once nothing is. */
+  const more = (find: (subtitle: T) => Synced<T> | undefined) => {
+    const left = listed.filter((s) => s.match === 'imdb' && !done.has(s.id))
+    for (const subtitle of left) {
+      const found = find(subtitle)
+      if (found) done.set(subtitle.id, found)
+    }
+    return listed.some((s) => s.match === 'imdb' && !done.has(s.id))
+  }
+  const answer = () => listed.map((s) => done.get(s.id) ?? s)
+
+  if (!more((s) => (file === null ? undefined : byFile(file, s))))
+    return answer()
   const reference = await referenceOf(query, listed, asker)
-  if (reference)
-    return listed.map((subtitle) =>
-      subtitle.match !== 'imdb' || subtitle.id === reference.id
-        ? subtitle
-        : { ...alignedTo(subtitle, reference.id), synced: true as const },
+  if (reference) {
+    // The file's own track came from a device, which may say anything.
+    const matched = reference.provider === 'embedded' ? null : file
+    more((s) =>
+      s.id === reference.id
+        ? undefined
+        : { ...alignedTo(s, reference.id, matched), synced: true as const },
     )
-  const { nearest, all } = await sameKind(query)
-  return listed.map((subtitle) => {
-    if (subtitle.match !== 'imdb') return subtitle
-    // The source alone says less than its own name does.
-    const own = sameRelease(query.release ?? '', subtitle.release)
-    const sets = (own ? [nearest] : [nearest, all]).filter((s) => s.length > 1)
-    return sets.length
-      ? { ...alignedTo(subtitle, JSON.stringify(sets)), fps: undefined }
-      : subtitle
+    return answer()
+  }
+  const left = more((s) => {
+    const time = file === null ? null : keptTime(file, s.id)
+    return time ? inKeptTime(s, time) : undefined
   })
+  if (!left) return answer()
+  const { nearest, all } = await sameKind(query)
+  more((s) => {
+    // The source alone says less than its own name does.
+    const own = sameRelease(query.release ?? '', s.release)
+    const sets = (own ? [nearest] : [nearest, all]).filter((x) => x.length > 1)
+    return sets.length
+      ? { ...alignedTo(s, JSON.stringify(sets)), fps: undefined }
+      : undefined
+  })
+  return answer()
 }
 
-/** The set of `reference` for lines moved by the file's own times. */
-const BY_FILE = 'file'
+/** The id of the lines as they were found, of what is served under `id`. */
+export const foundUnder = (id: string) => store().sync(id)?.subtitle ?? id
 
-/** Keeps `vtt`, the subtitle served as `id` with its lines moved by the file's
- * own times (#5449), and gives its address. It goes with the found one. */
-export function keepMoved(id: string, vtt: string) {
-  const own = store().sync(id)?.subtitle ?? id
-  const moved = createHash('sha256')
-    .update(`moved ${own} ${vtt}`)
-    .digest('hex')
-    .slice(0, 32)
-  store().offer(moved, own, BY_FILE)
-  store().keep(moved, vtt)
-  return `/api/legendas/${moved}.vtt`
-}
+/** The address of the subtitle found as `id` with its lines at `time`. */
+export const addressInTime = (id: string, time: Placement) =>
+  offered(id, JSON.stringify({ time } satisfies Kept)).url
 
 /** The WebVTT served under `id`, aligned or as found, without a download: the
  * lines a player shows, which the sync by the audio fits. */
 export function keptServed(id: string) {
   const sync = store().sync(id)
-  return sync ? (sync.vtt ?? keptSubtitle(sync.subtitle)) : keptSubtitle(id)
+  if (!sync) return keptSubtitle(id)
+  const found = sync.vtt ?? keptSubtitle(sync.subtitle)
+  const time = keptPlacement(sync.reference)
+  return found !== null && time ? placedLines(found, time) : found
 }
 
-/** The file the kept `reference` stands for: one, or the first of a set that
- * agrees; `settled` when asking again would say the same. */
-async function referenceFile(reference: string) {
-  if (!reference.startsWith('['))
-    return { vtt: await subtitleFile(reference), settled: false }
-  const sets = JSON.parse(reference) as string[][]
+/** When the lines of a reference show, null when it cannot be read; `settled`
+ * when asking again would say the same. */
+type Reference = { lines: Span[] | null; settled: boolean }
+
+/** The first of the sets of a kept reference that agrees. */
+async function agreedReference(sets: string[][]): Promise<Reference> {
   const files = new Map(
     await Promise.all(
       [...new Set(sets.flat())].map(
@@ -197,9 +287,34 @@ async function referenceFile(reference: string) {
     const read = set.flatMap((id) => files.get(id) ?? [])
     const verdict = await agreement(read.map(spans))
     console.info('subtitles of the same release', verdict, read.length)
-    if (verdict === 'agree') return { vtt: read[0]!, settled: true }
+    if (verdict === 'agree') return { lines: spans(read[0]!), settled: true }
   }
-  return { vtt: null, settled: [...files.values()].every((f) => f !== null) }
+  return { lines: null, settled: [...files.values()].every((f) => f !== null) }
+}
+
+/** What the kept `reference` stands for. */
+async function referenceLines(reference: string): Promise<Reference> {
+  if (reference.startsWith('['))
+    return agreedReference(JSON.parse(reference) as string[][])
+  if (reference.startsWith('{')) {
+    const kept = JSON.parse(reference) as Kept
+    const own = 'startsOf' in kept ? keptStarts(kept.startsOf) : null
+    // Other times took their place: the next list has another address.
+    const same = 'startsOf' in kept && own?.id === kept.id
+    return {
+      lines: same ? own!.starts.map((at) => ({ start: at, end: at })) : null,
+      settled: false,
+    }
+  }
+  const vtt = await subtitleFile(reference)
+  return { lines: vtt === null ? null : spans(vtt), settled: false }
+}
+
+/** Where a kept time puts the lines; undefined for another reference. */
+function keptPlacement(reference: string) {
+  if (!reference.startsWith('{')) return undefined
+  const kept = JSON.parse(reference) as Kept
+  return 'time' in kept ? kept.time : undefined
 }
 
 /** A subtitle's WebVTT by the id the players got: an aligned one is
@@ -215,22 +330,34 @@ export async function servedSubtitle(
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
   if (!sync) return subtitleOrNext(id).then(servedAs)
-  const settled = from === undefined || sync.reference === BY_FILE
-  if (sync.vtt !== null && settled) return { vtt: sync.vtt, final: true }
+  if (sync.vtt !== null && from === undefined)
+    return { vtt: sync.vtt, final: true }
+  const time = keptPlacement(sync.reference)
+  if (time) {
+    const found = servedAs(await subtitleOrNext(sync.subtitle))
+    // The time is of these lines, not of those of another source.
+    return found?.final
+      ? { ...found, vtt: placedLines(found.vtt, time) }
+      : found
+  }
   // The reference is the file's own or none: another source's has no known
   // timing.
   const [found, reference] = await Promise.all([
     subtitleOrNext(sync.subtitle),
-    referenceFile(sync.reference),
+    referenceLines(sync.reference),
   ])
   const incoming = servedAs(found)
-  if (incoming === null || (reference.vtt === null && !reference.settled))
+  if (incoming === null || (reference.lines === null && !reference.settled))
     return incoming && { ...incoming, final: false }
-  const vtt =
-    reference.vtt === null
-      ? incoming.vtt
-      : await synced(reference.vtt, incoming.vtt, from)
-  if (from === undefined && incoming.final) store().keep(id, vtt)
+  if (reference.lines === null) {
+    if (from === undefined && incoming.final) store().keep(id, incoming.vtt)
+    return incoming
+  }
+  const { vtt, fit } = await fittedTo(reference.lines, incoming.vtt, from)
+  if (from === undefined && incoming.final) {
+    store().keep(id, vtt)
+    if (sync.file) keepByMatch(sync.file, sync.subtitle, fit)
+  }
   return { ...incoming, vtt }
 }
 
@@ -242,9 +369,6 @@ const validDelay = (delay: unknown): delay is number =>
   Number.isInteger(delay) &&
   Math.abs(delay as number) <= MAX_DELAY &&
   (delay as number) % 100 === 0
-
-const fileKey = ({ hash, size }: SubtitleQuery) =>
-  hash && size ? `${hash}-${size}` : null
 
 /** The delay saved for the file, in ms; 0 when there is none. Null without
  * the file's hash: the delay is saved per file, never per title. */

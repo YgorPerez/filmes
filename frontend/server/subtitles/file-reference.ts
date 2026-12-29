@@ -2,10 +2,13 @@
 // index of the file it plays, or in the film as it goes, when each line of a
 // track of the file starts, and sends only these times. The server has the
 // lines of the subtitle that plays, and fit.ts lays them on the reference.
-import { placedLines, spans } from './align'
+import { spans } from './align'
 import { fitTimes, type Fit, type Piece } from './fit'
+import { fileKey, keptSubtitle } from './index'
+import { keepByLines, placementOf } from './kept-times'
 import type { FileReferences } from '@filmes/finder/file-lines'
-import { openedReferences } from './opened-files'
+import { openedEnds, openedReferences, READ_MS } from './opened-files'
+import { addressInTime, foundUnder, keptServed } from './sync'
 
 /** Asked beside `speech` (local.ts), in the same `alignment` of a player's
  * `legendas`. A server from before #5460 refuses it (400). */
@@ -117,13 +120,6 @@ type OpenedAnswer =
     }
 type Missing = NonNullable<FileReferences['why']>
 
-/** What of a sure fit is kept or logged. */
-export type Confirmed = {
-  subtitle: string
-  starts: number[]
-  fit: Sure
-}
-
 const seconds = (ms: number) => Math.round(ms / 100) / 10
 
 function logged(kind: string, count: number, fit: Sure, began: number) {
@@ -139,24 +135,49 @@ function logged(kind: string, count: number, fit: Sure, began: number) {
   )
 }
 
+/** Keeps for the file the time that its own lines gave (#5463): the next one to
+ * open it has it from the first line. No answer waits for it. */
+async function keepRead(
+  household: string,
+  fileLines: string,
+  subtitle: string,
+  starts: number[],
+) {
+  try {
+    const ends = await openedEnds(household, fileLines, READ_MS)
+    const file = ends && fileKey(ends)
+    if (file)
+      await keepByLines({ file, subtitle, starts, whole: true }, 'server')
+  } catch (error) {
+    console.error('subtitles: a time read from the file was not kept', error)
+  }
+}
+
+/** Where the lines found as `found` go by `starts`, when the player shows them
+ * as `shown`; undefined when that is not sure. */
+async function readFit(
+  starts: number[],
+  shown: { id: string; vtt: string },
+  found: string,
+) {
+  const reference = starts.map((start) => ({ start }))
+  const fit = await fitTimes(reference, spans(shown.vtt))
+  if (fit.answer === 'unsure') return undefined
+  if (fit.answer === 'right' || shown.id === found) return fit
+  // What it has was moved by another reference: the time is of the found ones.
+  const own = keptSubtitle(found)
+  const whole = own === null ? null : await fitTimes(reference, spans(own))
+  if (!whole || whole.answer === 'unsure') return undefined
+  // It was right as it came.
+  return { ...whole, ...placementOf(whole), answer: 'fitted' as const }
+}
+
 /** The subtitle in the time of the file a page plays, moved here: the page
- * only loads it. `serve` keeps the moved lines and gives their address, and
- * `confirmed` hears a time that is sure. Null when it is not asked right. */
+ * only loads it. Null when it is not asked right. */
 export async function openedAlignment(
   value: unknown,
-  {
-    household,
-    autosync,
-    kept,
-    serve,
-    confirmed,
-  }: {
-    household: string
-    autosync: boolean
-    kept: (id: string) => string | null
-    serve: (subtitle: string, vtt: string) => string
-    confirmed?: (time: Confirmed) => void
-  },
+  household: string,
+  autosync: boolean,
 ): Promise<OpenedAnswer | null> {
   const { subtitle, fileLines } = (value ?? {}) as Record<string, unknown>
   if (typeof subtitle !== 'string' || !/^[0-9a-f]{32}$/.test(subtitle))
@@ -168,24 +189,21 @@ export async function openedAlignment(
     return { answer: 'unsure', why } as const
   }
   if (!autosync) return unsure('off')
-  const vtt = kept(subtitle)
+  const vtt = keptServed(subtitle)
   if (vtt === null) return unsure('no lines')
-  const found = await openedReferences(household, fileLines)
-  if (found === undefined) return unsure('no file')
-  if (found === null) return unsure('unread')
-  if (!found.references.length) return unsure(found.why ?? 'no index')
-  const own = spans(vtt)
-  for (const { starts, kind } of found.references) {
-    const fit = await fitTimes(
-      starts.map((start) => ({ start })),
-      own,
-    )
-    if (fit.answer === 'unsure') continue
+  const read = await openedReferences(household, fileLines)
+  if (read === undefined) return unsure('no file')
+  if (read === null) return unsure('unread')
+  if (!read.references.length) return unsure(read.why ?? 'no index')
+  const found = foundUnder(subtitle)
+  for (const { starts, kind } of read.references) {
+    const fit = await readFit(starts, { id: subtitle, vtt }, found)
+    if (!fit) continue
     logged(kind, starts.length, fit, began)
-    confirmed?.({ subtitle, starts, fit })
+    void keepRead(household, fileLines, found, starts)
     return fit.answer === 'right'
       ? { answer: 'right' }
-      : { answer: 'fitted', url: serve(subtitle, placedLines(vtt, fit)) }
+      : { answer: 'fitted', url: addressInTime(found, placementOf(fit)) }
   }
   return unsure('no fit')
 }

@@ -21,6 +21,7 @@ import {
   translated,
 } from '../../server/subtitles/fit-films'
 import { FILM } from '../../server/subtitles/frame-rate'
+import { forgetTimes } from '../../server/subtitles/kept-times'
 import { forgetOpened } from '../../server/subtitles/opened-files'
 import { forgetSync, servedSubtitle } from '../../server/subtitles/sync'
 import {
@@ -47,6 +48,7 @@ beforeEach(() => {
   made++
   forgetSubtitles()
   forgetSync()
+  forgetTimes()
   forgetOpened()
   for (const level of ['info', 'warn'] as const)
     vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
@@ -134,9 +136,9 @@ function ranged([from, to]: [number, number], file: Uint8Array) {
   })
 }
 
-function found(lines: { start: number; end: number }[]) {
+function found(lines: { start: number; end: number }[], id = subtitle) {
   keepSubtitle(
-    subtitle,
+    id,
     'another release',
     'WEBVTT\n\n' +
       lines
@@ -172,9 +174,13 @@ test('a subtitle 4% fast comes back in the time of the file, without the page re
     (l, i) => Math.abs((at.get(i) ?? Infinity) - l.said!) <= 500,
   )
   expect(right.length / other.subtitle.length).toBeGreaterThan(0.95)
+  // The two ends, for the hash its time is kept by, come after the answer.
+  await vi.waitFor(() =>
+    expect(it.read.some(([, to]) => to === it.file.length - 1)).toBe(true),
+  )
   // The picture and the sound were not read, nor the index a second time.
   const bytes = it.read.reduce((sum, [from, to]) => sum + to - from + 1, 0)
-  expect(bytes).toBeLessThan(it.file.length / 4)
+  expect(bytes).toBeLessThan(it.file.length / 3)
   const requests = it.read.length
   await it.fit()
   expect(it.read).toHaveLength(requests)
@@ -250,4 +256,39 @@ test('the subtitles of the page are looked for by the hash of the file, which th
   expect(asked[0]).toMatch(
     new RegExp(`videoHash=[0-9a-f]{16}&videoSize=${it.file.length}`),
   )
+})
+
+test('what was read is kept: the next play has the subtitle in the time of the file from the first line', async () => {
+  const other = release(film(SEED), { ratio: 25 / FILM, early: 12_000 })
+  const it = await page(useFixture(), startsOf(translated(other.film, SEED)))
+  const others = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.includes('opensubtitles')) return others(url, init)
+    return Response.json({
+      subtitles: [
+        { id: '7', lang: 'pob', url: 'https://subs.example/7.srt', m: 'i' },
+      ],
+    })
+  })
+  type Track = { id: string; url: string; raw?: string; synced?: true }
+  const list = async () => {
+    const { body } = await it.ask('legendas', {
+      language: 'pt-BR',
+      autosync: true,
+      fileLines: it.fileLines,
+    })
+    return (body.subtitles as Track[])[0]!
+  }
+  const first = await list()
+  expect(first.synced).toBeUndefined()
+  found(other.subtitle, first.id)
+  const fitted = await it.fit({}, { subtitle: first.id })
+  expect(fitted.body).toMatchObject({ answer: 'fitted' })
+  await vi.waitFor(async () => expect((await list()).synced).toBe(true))
+  const next = await list()
+  // The same address, and the way back to its own time.
+  expect(next).toMatchObject({ url: fitted.body.url, raw: first.url })
+  expect((await it.fit({}, { subtitle: next.id })).body).toEqual({
+    answer: 'right',
+  })
 })
