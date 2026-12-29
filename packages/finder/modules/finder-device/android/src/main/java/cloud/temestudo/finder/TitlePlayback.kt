@@ -40,11 +40,13 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.datasource.DataSource
 import androidx.media3.decoder.ffmpeg.SpeechFfmpeg
+import androidx.media3.extractor.FlacStreamMetadata
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -85,6 +87,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
     @Volatile internal var unread: (Throwable) -> Unit = {}
+    /** Told that the sound began again from a new piece, as its decoder dropped the last one. */
+    @Volatile internal var resounded: () -> Unit = {}
 
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
@@ -511,6 +515,7 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
             .setAudioTrackProvider(EarlyTrueHd)
             .setAudioProcessors(arrayOf(LoudSound { playback.volume.boost })).build())
+            ?.let { sink -> WholeSound(sink) { playback?.resounded?.invoke() } }
             ?.let { sink -> RoutedSink(sink) { format -> backstage.told { playback?.volume?.heard(format) } } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
             // And the speech a subtitle is put in time by (#1945), also of a sound passed on undecoded (#5438).
@@ -526,6 +531,12 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         val built = ArrayList<Renderer>()
         super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink,
             eventHandler, eventListener, built)
+        val own = built.indexOfFirst { it is MediaCodecAudioRenderer }
+        if (own >= 0) built[own] = object : MediaCodecAudioRenderer(context, codecAdapterFactory, mediaCodecSelector,
+            enableDecoderFallback, eventHandler, eventListener, audioSink) {
+            override fun getCodecMaxInputSize(info: MediaCodecInfo, format: Format, formats: Array<Format>) =
+                maxOf(super.getCodecMaxInputSize(info, format, formats), flacInput(format) ?: Format.NO_VALUE)
+        }
         built.mapTo(out) { SoundRenderer(it, audioSink as LateSound) }
     }
 
@@ -658,6 +669,46 @@ internal object EarlyTrueHd : DefaultAudioSink.AudioTrackProvider {
 
     /** How much of a buffer of [frames] the sound waits for, or null for Android's own way. */
     fun startOf(encoding: Int, frames: Int): Int? = (frames / 4).takeIf { encoding == C.ENCODING_DOLBY_TRUEHD && it > 0 }
+}
+
+/**
+ * The largest sample a FLAC [format] can have, or null when it is of another kind or does not say. Matroska gives no size,
+ * and the TCL's decoder then takes 32 KB: less than a loud moment of eight channels (#5520). FLAC never writes a frame
+ * larger than its sound uncompressed, but for the headers.
+ */
+internal fun flacInput(format: Format): Int? {
+    if (format.sampleMimeType != MimeTypes.AUDIO_FLAC) return null
+    // "fLaC", the block's own header, and its stream info.
+    val info = format.initializationData.firstOrNull()?.takeIf { it.size >= 8 + 34 } ?: return null
+    if (!info.copyOf(4).contentEquals("fLaC".toByteArray())) return null
+    return FlacStreamMetadata(info, 8).run { maxBlockSizeSamples * channels * ((bitsPerSample + 7) / 8) + 1024 }
+}
+
+/**
+ * Media3's sink takes a buffer in parts, and throws when another comes before the last one ended. Its renderer sends
+ * another when it flushes the decoder alone, as for a sample too large for it: that stopped the film (#5520). The part
+ * left is gone with the decoder, so the sink forgets it as well, and the sound goes on from the new buffer.
+ */
+internal class WholeSound(sink: AudioSink, private val restarted: () -> Unit) : ForwardingAudioSink(sink) {
+    private var left: java.nio.ByteBuffer? = null
+
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (left != null && left !== buffer) {
+            restarted()
+            flush()
+        }
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount).also { whole -> left = buffer.takeUnless { whole } }
+    }
+
+    override fun flush() {
+        left = null
+        super.flush()
+    }
+
+    override fun reset() {
+        left = null
+        super.reset()
+    }
 }
 
 /** Says that audio is on its way out, decoded or passed through. */

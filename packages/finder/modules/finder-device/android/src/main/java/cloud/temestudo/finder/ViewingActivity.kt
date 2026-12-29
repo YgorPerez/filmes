@@ -5323,7 +5323,7 @@ open class ViewingActivity : Activity() {
     /** What the network brings while the film from the debrid is all that reads, and reads all it can (#5448). */
     private fun measureNetwork(source: Source, player: Player, now: Long) {
         val arrivals = media?.arrivals ?: return
-        val alone = controls.prepared != null && !replacing && !source.local && source.route == "debrid" && source.torrent == null &&
+        val alone = controls.prepared != null && !replacing && !source.local && source.route == "debrid" &&
             picking == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
         val reads = if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
@@ -6844,6 +6844,7 @@ open class ViewingActivity : Activity() {
             trace.note("track", reason)
             tellFailure("wrong_subtitle")
         }
+        playback.resounded = { trace.note("track", "sound_restarted") }
         playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = shown?.player ?: view.createTitlePlayer(playback, source.url, source.video, switching = changingPicture)
         attach(view, placed = shown != null, same = shown?.memory != null && shown.backstage == null)

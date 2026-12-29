@@ -12,6 +12,7 @@ import { type Judge, titleSources } from './converted-sources'
 import { QualitySearch } from './quality-search'
 import type { Asking } from './site'
 import type { HeldQuality } from './sources'
+import { whyNot, readMessages } from './words'
 import type { Troubles } from './trouble'
 
 beforeEach(() => {
@@ -42,6 +43,10 @@ test('only H.264 up to 1080p with AAC in stereo plays as it is', () => {
     { codec: 'AV1' },
     { hdr: ['HDR10'] },
     { channels: '5.1' },
+    { audioCodec: 'DTS' },
+    { audioCodec: 'Opus' },
+    { release: 'Film.H264.AAC.mkv' },
+    { release: 'Film.H264.AAC.webm' },
     { release: 'Filme.1080p.x264.10bit.AAC' },
     { release: 'Filme.1080p.60fps.x264.AAC' },
     { release: 'Filme.1080p.x264.DDP5.1' },
@@ -50,6 +55,7 @@ test('only H.264 up to 1080p with AAC in stereo plays as it is', () => {
   ])
     expect([more, verdict(more)]).toEqual([more, 'convert'])
   expect(verdict({}, true)).toBe('convert')
+  expect(verdict({ release: 'Film', audioCodec: 'AAC' })).toBe('plays')
 })
 
 test('a name that does not say enough is not trusted', () => {
@@ -439,6 +445,7 @@ async function converting(
     return found
   }
   const first = await opens()
+  const firstTrouble = heard!.trouble
   return {
     counts,
     told,
@@ -446,6 +453,7 @@ async function converting(
     mute: () => void (isMute = true),
     sources,
     first,
+    firstTrouble,
     opens,
     again: () => first.film!.start(video, 0, lost),
     lost,
@@ -456,6 +464,37 @@ async function converting(
   }
 }
 const hevc = { ...plain, codec: 'HEVC', audio: ['en'], download: 'a' }
+
+test.each([
+  [{ status: 451 }, 'recusou este arquivo'],
+  [{ reason: 'no_answer' }, 'demorou demais'],
+  [{ reason: 'type_error' }, 'Confira a conexão'],
+] as const)(
+  'the TV explains a failed conversion (%j) without claiming an outage',
+  async (cause, text) => {
+    const film = await converting([hevc])
+    film.trouble('first_byte', cause)
+    film.lose()
+    const last = await film.sources.next()
+    if (!('error' in last)) throw new Error('Expected a failure')
+    const words = whyNot(last, readMessages, { episode: false })
+    expect(words).toContain(text)
+    expect(words).not.toContain('fora do ar')
+  },
+)
+
+test('a converted film that recovers leaves no old diagnosis on the next failure', async () => {
+  const film = await converting([hevc, { ...hevc, download: 'second' }])
+  film.trouble('first_byte', { reason: 'no_answer' })
+  film.lose()
+  await film.opens()
+  film.works()
+  film.firstTrouble('first_byte', { reason: 'no_answer' })
+  film.lose()
+  const last = await film.sources.next()
+  expect(last).toMatchObject({ error: 'conversion' })
+  expect(last).not.toHaveProperty('conversionMessage')
+})
 
 test('a conversion counts the time to its first film, once (#4758)', async () => {
   vi.useFakeTimers()

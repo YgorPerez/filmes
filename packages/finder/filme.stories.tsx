@@ -1410,6 +1410,18 @@ const shownIn = (words: string, places: boolean[]) =>
       throw new Error(`Whole: ${found.join()}, and not ${places.join()}`)
   })
 
+/** The TV draws its ring inside the row. Leave room for it on both
+ * sides of the text and keep the leading edge inside the column (#3968). */
+function ringClearsText(row: HTMLElement) {
+  const { left } = row.getBoundingClientRect()
+  if (left < scrollerOf(row).getBoundingClientRect().left)
+    throw new Error('The column clips the focus ring')
+  const words = document.createRange()
+  words.selectNodeContents(row)
+  if (words.getBoundingClientRect().left - left < 6)
+    throw new Error('The focus ring covers the first letters')
+}
+
 /** What the header cuts, Sobre has whole, and the remote gets there. */
 export const TVLongSynopsis = {
   ...tv,
@@ -1424,6 +1436,7 @@ export const TVLongSynopsis = {
       ...play.canvasElement.querySelectorAll<HTMLElement>('[tabindex="0"]'),
     ].find((node) => node.textContent === LONG.synopsis)
     if (!row) throw new Error('The remote does not reach it')
+    ringClearsText(row)
   },
 }
 
@@ -2070,7 +2083,16 @@ function crewFailsOnce(): typeof client {
 export const TVFicha = {
   ...tv,
   render: () => <Filme television reads={wholeCrew} />,
-  play: tenRoles,
+  play: async (play: Play) => {
+    await tenRoles(play)
+    for (const label of ['Iara viu', 'Figurino']) {
+      const row = play.canvas
+        .getByText(label)
+        .closest<HTMLElement>('[tabindex="0"]')
+      if (!row) throw new Error('The remote does not reach ' + label)
+      ringClearsText(row)
+    }
+  },
 }
 
 const anime = titleClient({

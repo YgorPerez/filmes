@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { preparingNote } from '@filmes/finder/preparation-words'
 import { liveController, type TvTitle } from '@filmes/finder/live'
 import { startClock } from '@filmes/finder/start-intent'
@@ -1067,6 +1068,35 @@ async function askedOnCast() {
   }
   return { ...receiver, now, choose }
 }
+
+test('a refusal explains the same language choice on Cast and its phone without starting another voice', async () => {
+  const message = 'Quer assistir em outro idioma?'
+  const asks = { message, languages: [{ label: 'Inglês', code: 'en' }] }
+  const { on, last, shows, video } = chromecast({
+    resolver: ({ from }) =>
+      from === 0
+        ? {
+            url: 'file',
+            next: 1,
+            download: 'a',
+            sourceDetails: [{ next: 1, codec: 'HEVC' }],
+          }
+        : Response.json({ error: 'no_source', asks }, { status: 404 }),
+    conversao: () => 451,
+  })
+  on.hears(title)
+  await settle()
+  const pick =
+    'O conversor do Real-Debrid recusou este arquivo. Tente outra fonte. ' +
+    message
+  expect(shows.at(-1)).toMatchObject({
+    view: { at: 'ask', asks: { message: pick } },
+  })
+  expect(last('idle')).toMatchObject({
+    loading: { pick, choices: ['Inglês', 'Cancelar'] },
+  })
+  expect(video.playing).toBe(false)
+})
 
 test('after a last file that was only slow the sender takes another language, and Cast plays it', async () => {
   const { of, video, choose, now } = await askedOnCast()
@@ -4057,6 +4087,39 @@ test('Voz respects the profile and original language on Chromium 68', async () =
   })
 })
 
+test('Cast skips uncertain audio and incompatible containers, then keeps the seek on a manual direct pick (#5496)', async () => {
+  const rows = [
+    { ...files[0], next: 1, audio: ['de'] },
+    { ...files[0], next: 2, audio: ['en'] },
+    { ...files[0], next: 3, audio: ['en'] },
+    { ...files[1], next: 4, audio: ['en'] },
+  ]
+  const { on, last, of, video } = chromecast({
+    resolver: ({ from }) => {
+      const next = Number(from) + 1
+      return {
+        url:
+          next === 2
+            ? 'second.mkv?signature=hidden'
+            : 'direct-' + next + '.mp4',
+        next,
+        sourceDetails: rows,
+        audio: next === 1 ? ['en', 'de'] : ['en'],
+        ...(next >= 3 && { download: 'convertible' }),
+      }
+    },
+  })
+  on.hears(title)
+  await settle()
+  expect(video).toMatchObject({ url: 'direct-3.mp4', position: title.position })
+  on.hears({ ...last('state'), type: 'seek', position: 147_000 })
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 4 })
+  await settle()
+  expect(video).toMatchObject({ url: 'direct-4.mp4', position: 147_000 })
+  expect(of('conversao')).toEqual([])
+})
+
 test('a compatible MP4 with multiple voices needs conversion for the requested track', async () => {
   const { on, last, of } = chromecast(
     {
@@ -5917,4 +5980,432 @@ test('a late automatic callback cannot re-enable subtitles after an off command'
   finish!(true)
   await settle()
   expect(last('state')).toMatchObject({ selectedSubtitles: 0 })
+})
+
+function motorServer(version: string) {
+  const bytes = Uint8Array.from({ length: 2 ** 20 }, (_, i) => i % 251)
+  const reads: Body[] = []
+  let running: AbortSignal | undefined
+  function localCast(body: Body, signal: AbortSignal) {
+    if (version === 'failed') return new Response(null, { status: 422 })
+    if (
+      version === 'stalled' ||
+      (version === 'disconnect' && body.ticket === 'stream')
+    ) {
+      running = signal
+      return new Promise<Response>((_, fail) =>
+        signal.addEventListener('abort', () => fail(new TypeError())),
+      )
+    }
+    if (body.ticket === 'stream') return new Response(bytes)
+    return Response.json({
+      duration: 900,
+      audio: [{ track: '2', language: 'en' }],
+    })
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (String(input).endsWith('/filmes')) {
+      if (version === 'missing') throw new TypeError()
+      return Response.json({
+        service: 'filmes-motor',
+        ready: true,
+        cast: version !== 'old',
+      })
+    }
+    const body = JSON.parse(init.body as string) as Body
+    if (String(input).endsWith('/filmes/cast'))
+      return localCast(body, init.signal!)
+    if (!body.motor) return Response.json({ code: 'one-time' })
+    reads.push(body)
+    return Response.json({ ticket: body.track ? 'stream' : 'info' })
+  })
+  function verify(requests: number, played?: Uint8Array) {
+    const streams = requests === 2
+    const current = version === 'current'
+    expect(reads).toHaveLength(requests)
+    expect(reads[1]?.track).toBe(streams ? '2' : undefined)
+    expect(reads[1]?.at).toBe(streams ? 60 : undefined)
+    expect(played?.length).toBe(current ? bytes.length : undefined)
+    expect(played?.every((value, i) => value === bytes[i])).toBe(
+      current ? true : undefined,
+    )
+  }
+  return { verify, aborted: () => running?.aborted }
+}
+
+test.each([
+  { version: 'current', requests: 2, aborted: undefined },
+  { version: 'old', requests: 0, aborted: undefined },
+  { version: 'missing', requests: 0, aborted: undefined },
+  { version: 'stalled', requests: 1, aborted: true },
+  { version: 'disconnect', requests: 2, aborted: false },
+  { version: 'failed', requests: 1, aborted: undefined },
+])(
+  'a $version Motor delivers only the requested stream or yields to conversion',
+  async ({ version, requests, aborted }) => {
+    localStorage.setItem('finder-motor', '1')
+    onTestFinished(() => localStorage.removeItem('finder-motor'))
+    const send = vi.fn<Parameters<typeof receiveFailures>[0]['send']>()
+    onTestFinished(receiveFailures({ leaves: async () => true, send }))
+    const server = motorServer(version)
+    let played: Uint8Array | undefined
+    const { cast, of, on } = chromecast(
+      {
+        resolver: () => ({
+          url: 'movie.mkv',
+          castMedia: 'a'.repeat(43),
+          download: 'a',
+          remux: true,
+          next: 1,
+          sourceDetails: [files[0]],
+        }),
+        conversao: () => ({}),
+      },
+      fakeCast(),
+      async () => asyncFilm,
+    )
+    const asyncFilm: typeof import('./converted-film').convertedFilm = (
+      _,
+      options,
+    ) => {
+      if (options.motor)
+        void options
+          .motor('2', 60, new AbortController().signal)
+          .then((response) => response.arrayBuffer())
+          .then((out) => {
+            played = new Uint8Array(out)
+          })
+      return HEARS_GERMAN
+    }
+    cast.device.hears = (message) => on.hears(message, 'sender')
+    const { connection, connect } = castLink(
+      { household: 'casa-do-bruno', person: 'bruno' },
+      cast.context,
+      () => ({ title: 'O Farol' }),
+    )
+    const { link } = connection
+    link.follow(connection.viewer)
+    await connect()
+    link.control(link.state().tvs![0]!.id)
+    link.send({ type: 'title', film: title.film, position: title.position })
+    await settle()
+    if (version === 'disconnect') {
+      link.send({ type: 'title', film: 'tt9000102', position: 0 })
+      await settle()
+    }
+    expect(cast.last('title')).toMatchObject({
+      film: version === 'disconnect' ? 'tt9000102' : title.film,
+      replace: false,
+    })
+    if (version === 'stalled') await vi.advanceTimersByTimeAsync(7100)
+    expect(
+      send.mock.calls.some(
+        ([failure]) => failure.steps?.[0]?.reason === 'motor_timeout',
+      ),
+    ).toBe(version === 'stalled')
+    expect(of('conversao')).toHaveLength(requests === 2 ? 0 : 1)
+    server.verify(requests, played)
+    expect(
+      cast.device.messages.every(
+        (frame) => JSON.stringify(frame).length < 65536,
+      ),
+    ).toBe(true)
+    expect(server.aborted()).toBe(aborted)
+    cast.end()
+    expect(server.aborted()).toBe(aborted === undefined ? undefined : true)
+  },
+)
+
+const motorMedia = 'b'.repeat(43)
+const germanMotor = { duration: 900, audio: [{ track: '1', language: 'de' }] }
+
+test('a direct Cast failure can use the authorized PC without a remote conversion', async () => {
+  const { on, of, player, video, last } = chromecast(
+    {
+      resolver: ({ from }) =>
+        from
+          ? 404
+          : {
+              url: 'film.mp4',
+              next: 1,
+              castMedia: motorMedia,
+              converts: false,
+              sourceDetails: [files[0]],
+            },
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  const open = player.open
+  player.open = async (...args) => (args[2] ? open(...args) : 'media_error')
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  const probe = last('motor')
+  expect(probe?.media).toBe(motorMedia)
+  on.hears({ type: 'motorReply', id: probe!.id, info: germanMotor }, 'sender')
+  await settle()
+  expect(video).toMatchObject({ playing: true, position: 60_000 })
+  expect(of('conversao')).toHaveLength(0)
+})
+
+test('a picked Cast source keeps its position through direct and PC failures before remote playback', async () => {
+  const { on, of, player, video, last } = chromecast(
+    {
+      resolver: (body) => ({
+        ...listed(body),
+        converts: true,
+        castMedia: motorMedia,
+        download: 'selected',
+      }),
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  const open = player.open
+  const positions: number[] = []
+  player.open = async (...args) => {
+    if (args[0].endsWith('/1')) {
+      positions.push(args[1])
+      if (positions.length < 3) return 'media_error'
+    }
+    return open(...args)
+  }
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  video.position = 138_000
+  on.hears({ ...last('state'), type: 'source', value: 2 }, 'sender')
+  await settle()
+  const probe = last('motor')
+  expect(probe?.media).toBe(motorMedia)
+  on.hears({ type: 'motorReply', id: probe!.id, info: germanMotor }, 'sender')
+  await settle()
+  expect(of('conversao')).toMatchObject([{ download: 'selected' }])
+  expect(positions).toEqual([138_000, 138_000, 138_000])
+  expect(last('state')).toMatchObject({ source: 2, playing: true })
+})
+
+test.each(['de', 'en', 451])(
+  'after PC playback breaks, remote Cast recovery with %s keeps the last voice or explains the failure',
+  async (answer) => {
+    const { on, of, player, video, last } = chromecast(
+      {
+        resolver: ({ from }) =>
+          from
+            ? 404
+            : {
+                url: 'film.mp4',
+                next: 1,
+                castMedia: motorMedia,
+                download: 'film',
+                sourceDetails: [files[0]],
+              },
+        conversao: () =>
+          answer === 451 ? 451 : { audio: [{ language: answer }] },
+      },
+      fakeCast(),
+      async () => (_, options) => {
+        if (options.motor) return HEARS_GERMAN
+        const language =
+          answer === 'de' && options.languages[0] === 'de' ? 'de' : 'en'
+        return {
+          ...HEARS_GERMAN,
+          voices: { ...HEARS_GERMAN.voices, language: () => language },
+        }
+      },
+    )
+    const open = player.open
+    player.open = async (...args) => (args[2] ? open(...args) : 'media_error')
+    on.hears({ ...title, motor: true }, 'sender')
+    await settle()
+    on.hears(
+      { type: 'motorReply', id: last('motor')!.id, info: germanMotor },
+      'sender',
+    )
+    await settle()
+    expect(video.playing).toBe(true)
+    video.position = 192_000
+    player.heard({ failed: 'media_stalled' })
+    await settle()
+    expect(of('conversao')).toHaveLength(1)
+    const why = expect.stringContaining(answer === 451 ? 'recusou' : 'idioma')
+    const success = {
+      playing: true,
+      source: 1,
+      position: 192_000,
+      audioNames: ['Alemão'],
+    }
+    expect(last(answer === 'de' ? 'state' : 'idle')).toMatchObject(
+      answer === 'de' ? success : { failed: { why } },
+    )
+  },
+)
+
+test('the selected PC file resumes remotely after the sender loses its Motor', async () => {
+  const { on, of, player, video, last } = chromecast(
+    {
+      resolver: (body) => ({
+        ...listed(body),
+        converts: true,
+        castMedia: motorMedia,
+        download: 'selected',
+      }),
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  on.hears({ ...last('state'), type: 'source', value: 3 }, 'sender')
+  await settle()
+  on.hears(
+    { type: 'motorReply', id: last('motor')!.id, info: germanMotor },
+    'sender',
+  )
+  await settle()
+  expect(last('state')).toMatchObject({ source: 3, playing: true })
+  video.position = 165_000
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(of('conversao')).toMatchObject([{ download: 'selected' }])
+  expect(last('state')).toMatchObject({
+    source: 3,
+    playing: true,
+    position: 165_000,
+  })
+})
+
+test('Cast exhausts known direct and authorized PC choices before remote conversion', async () => {
+  const sourceDetails = [{ ...files[2], next: 1 }, files[1]]
+  const { on, player, video, last, of } = chromecast(
+    {
+      resolver: ({ from }) =>
+        from === 0 || from === 1
+          ? {
+              next: from + 1,
+              sourceDetails,
+              url: from ? 'direct.mp4' : 'other.mkv',
+              download: from ? 'direct' : 'other',
+              castMedia: from ? motorMedia : undefined,
+            }
+          : 404,
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  expect(video.url).toBe('direct.mp4')
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(last('motor')).toMatchObject({ media: motorMedia })
+  expect(of('conversao')).toHaveLength(0)
+  on.hears(
+    { type: 'motorReply', id: last('motor')!.id, info: germanMotor },
+    'sender',
+  )
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(last('state')).toMatchObject({ source: 2 })
+})
+
+test('without a PC a resolved non-MP4 yields to another direct Cast file before conversion', async () => {
+  const { on, of, video } = chromecast(
+    {
+      resolver: ({ from }) =>
+        from === 0 || from === 1
+          ? {
+              next: from + 1,
+              sourceDetails: files.slice(0, 2),
+              url: from ? 'direct.mp4' : 'unexpected.mkv',
+              download: from ? 'direct' : 'other',
+            }
+          : 404,
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  on.hears(title)
+  await settle()
+  expect(video.url).toBe('direct.mp4')
+  expect(of('conversao')).toHaveLength(0)
+})
+
+test('a replacement title cancels PC discovery and ignores its late reply without remote work', async () => {
+  const { on, of, video, last } = chromecast(
+    {
+      resolver: ({ film }) =>
+        film === title.film
+          ? {
+              url: 'film.mkv',
+              next: 1,
+              castMedia: motorMedia,
+              download: 'old',
+              sourceDetails: [files[0]],
+            }
+          : { url: 'next.mp4', next: 1, sourceDetails: [files[0]] },
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  const id = last('motor')!.id
+  on.hears(
+    { ...title, replace: true, code: 'another', film: 'tt9000102' },
+    'sender',
+  )
+  await settle()
+  expect(last('motor')).toEqual({ type: 'motor', id })
+  on.hears({ type: 'motorReply', id, info: germanMotor }, 'sender')
+  await vi.advanceTimersByTimeAsync(7100)
+  expect(of('conversao')).toHaveLength(0)
+  expect(video).toMatchObject({ url: 'next.mp4', playing: true })
+  expect(
+    of('posicao').filter(
+      (body) => body.film === title.film && 'position' in body,
+    ),
+  ).toEqual([])
+})
+
+test('a PC stream that cannot open yields to the next PC file before remote conversion', async () => {
+  const second = 'c'.repeat(43)
+  const { on, of, player, video, last } = chromecast(
+    {
+      resolver: ({ from }) =>
+        from === 0 || from === 1
+          ? {
+              next: from + 1,
+              sourceDetails: files.slice(0, 2),
+              url: from ? 'second.mkv' : 'first.mkv',
+              download: from ? 'second' : 'first',
+              castMedia: from ? second : motorMedia,
+            }
+          : 404,
+      conversao: () => germanMotor,
+    },
+    fakeCast(),
+    oneVoice,
+  )
+  const open = player.open
+  player.open = async (...args) =>
+    args[0] === 'first.mkv' ? 'media_error' : open(...args)
+  on.hears({ ...title, motor: true }, 'sender')
+  await settle()
+  for (const media of [motorMedia, second]) {
+    expect(of('conversao')).toHaveLength(0)
+    expect(last('motor')).toMatchObject({ media })
+    on.hears(
+      { type: 'motorReply', id: last('motor')!.id, info: germanMotor },
+      'sender',
+    )
+    await settle()
+  }
+  expect(video).toMatchObject({ playing: true, position: 60_000 })
+  expect(last('state')).toMatchObject({ source: 2 })
+  expect(of('conversao')).toHaveLength(0)
 })

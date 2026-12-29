@@ -55,6 +55,7 @@ export async function chromecasts(fixture: Fixture) {
   /** How often the debrid gave the link, and what it waits for or says. */
   const links = {
     opened: 0,
+    download: linkOf,
     gate: undefined as Promise<void> | undefined,
     refuses: false,
   }
@@ -89,7 +90,7 @@ export async function chromecasts(fixture: Fixture) {
     await links.gate
     return refuses
       ? new Response(null, { status: 503 })
-      : Response.json({ download: linkOf(nth), filesize: 1e9 })
+      : Response.json({ download: links.download(nth), filesize: 1e9 })
   })
 
   type Browser = typeof it.vera

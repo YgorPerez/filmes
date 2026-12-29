@@ -8,7 +8,8 @@ import {
   type TvReply,
   type TvTitle,
 } from '@filmes/finder/live'
-import { CAST_CHANNEL, CAST_RECEIVER } from '#/content/cast'
+import { motorReceiver } from './cast-motor'
+import { CAST_CHANNEL, CAST_RECEIVER, type MotorReply } from '#/content/cast'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import type { Player } from './player'
@@ -48,7 +49,10 @@ export type CastReceiver = {
     sender: string | undefined,
     message: object,
   ) => void
-  addEventListener: (type: string, heard: () => void) => void
+  addEventListener: (
+    type: string,
+    heard: (event?: { senderId?: string }) => void,
+  ) => void
 }
 
 /** The one remote there is: whoever is in the Cast session. */
@@ -84,6 +88,7 @@ const WORDS = { unauthorized: ENDED, unknown: ENDED }
 /** `replace`: whether its sender said yes to replacing what is on (#4921). A
  * page from before asked too, and does not say it. */
 type Sent = TvTitle & {
+  motor?: boolean
   code?: string
   named?: Named
   replace?: boolean
@@ -124,6 +129,7 @@ export function castTv({
 }: Given) {
   const grant = asker(CAST_RECEIVER, request)
   const ask = askingBy(grant)
+  let motor: ReturnType<typeof motorReceiver> | undefined
   const openings = new Openings()
   const noAnswer = () => Promise.resolve(null)
   let on: { stage: Stage; tv: Receiver } | undefined
@@ -220,6 +226,8 @@ export function castTv({
   async function leave() {
     if (!on) return
     const kept = on.stage.close()
+    motor?.close()
+    motor = undefined
     on = undefined
     await Promise.race([kept, wait(LAST_PLACE_MS)])
     await grant('sair')
@@ -232,7 +240,14 @@ export function castTv({
 
   async function play(mine: NonNullable<typeof holder>) {
     if (holder !== mine) return
-    const { code, named, replace: _, start: __, ...title } = mine.sent
+    const {
+      code,
+      motor: available,
+      named,
+      replace: _,
+      start: __,
+      ...title
+    } = mine.sent
     show.casting(true)
     rest(true)
     await leave()
@@ -254,6 +269,8 @@ export function castTv({
     const granted = answer.body as Casa & { place?: Answer; play?: string }
     const casa = forDevice(granted)
     const tv = receiver(casa.household, Date.now, generation)
+    if (available && mine.sender)
+      motor = motorReceiver((message) => tell(message, mine.sender))
     on = { stage: staged(granted, tv, mine.got, named), tv }
     const remotes = [{ id: SENDER, name: '', connected: true }]
     hear({ type: 'opened', id: CAST_RECEIVER, remotes })
@@ -291,7 +308,8 @@ export function castTv({
       },
       player,
       capabilities: () => Promise.resolve(CAST_CAPABILITIES),
-      sources: (asking, body) => titleSources(asking, body, film, castPlays),
+      sources: (asking, body) =>
+        titleSources(asking, body, film, castPlays, motor?.probe),
       kind: CAST_RECEIVER,
       unfinished,
       readMessages,
@@ -348,6 +366,8 @@ export function castTv({
   }
   function heard(data: unknown, sender?: string) {
     const message = data as { type: string }
+    if (message.type === 'motorReply' && sender === holder?.sender)
+      return motor?.hear(data as MotorReply)
     if (message.type === 'hello') return replay()
     if (message.type === 'title') take(message as unknown as Sent, sender)
     else if (HEARD.includes(message.type)) hear(message as TvReply)
@@ -357,6 +377,9 @@ export function castTv({
   )
   // A site that came back, as after a reload, hears where it is.
   context.addEventListener('senderconnected', replay)
+  context.addEventListener('senderdisconnected', (event) => {
+    if (event?.senderId === holder?.sender) motor?.close()
+  })
   context.addEventListener('shutdown', () => void leave())
   context.start({
     // The page has its own `<video>`, which Google's player does not touch.

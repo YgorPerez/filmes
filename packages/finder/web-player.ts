@@ -7109,12 +7109,14 @@ function useLocalEngine(
     download,
     converts,
     converterDown,
+    converterFailedFile,
     ...link
   }: Source & {
     remux?: boolean
     download?: string
     /** The browser opens the file, and the converter is known to be down. */
     converterDown?: boolean
+    converterFailedFile?: boolean
     /** False from a debrid that converts nothing, which no Extension reads. */
     converts?: false
   }): Source & {
@@ -7131,7 +7133,7 @@ function useLocalEngine(
             link,
             conversions.current(link.debridRef),
             note,
-            converterDown,
+            converterDown || converterFailedFile,
           )
         : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),

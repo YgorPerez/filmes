@@ -597,6 +597,9 @@ type Delivery = 'direct' | 'converted' | undefined
 const containerOf = (stream: Stream) =>
   /\.(\w+)$/.exec(stream.filename ?? '')?.[1].toLowerCase() ?? ''
 
+const onCast = (stream: Stream) =>
+  castDelivery(!!stream.castIncompatible, stream)
+
 const decodesVideo = ({ codec }: Stream, { video }: Capabilities) =>
   !codec || !video || video.includes(codec)
 
@@ -665,6 +668,7 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
  * file says whether its colours are right (#3160). */
 export const playsAsItIs = (stream: Stream, capabilities?: Capabilities) =>
   browserPlays(stream) &&
+  (!capabilities?.cast || onCast(stream) !== 'convert') &&
   (!capabilities ||
     ((!stream.hdr?.includes('DV') || decodesDolbyVision(capabilities)) &&
       audioConversion(stream, capabilities) === false &&
@@ -815,7 +819,7 @@ const converterFails = (
 /** How the device plays the file with no converter: `ask` when it may turn out
  * not to. */
 function withoutConverter(stream: Stream, capabilities: Capabilities) {
-  if (capabilities.cast) return castDelivery(false, stream)
+  if (capabilities.cast) return onCast(stream)
   return ownDelivery(stream, capabilities) ? 'plays' : 'convert'
 }
 
@@ -824,11 +828,19 @@ function withoutConverter(stream: Stream, capabilities: Capabilities) {
  * opens the file by itself, 1 when it does and may be heard in another
  * language, or may turn out not to, and 2 when only the converter opens it. */
 function converterNeed(stream: Ranked, ranking: Ranking, route: PlaybackRoute) {
-  if (!converterFails(stream, ranking, route)) return 0
   const { capabilities = {} } = ranking
-  if (!capabilities.cast && stream.selfSufficient) return 0
+  // Cast prefers a direct file even while the converter works (#5496).
+  if (!capabilities.cast) {
+    if (!converterFails(stream, ranking, route) || stream.selfSufficient)
+      return 0
+  }
   const alone = withoutConverter(stream, capabilities)
   if (alone !== 'plays') return alone === 'ask' ? 1 : 2
+  return needsTrackSelection(stream)
+}
+
+function needsTrackSelection(stream: Ranked) {
+  if (stream.selfSufficient) return 0
   // The first track is heard, and only the converter plays another one.
   const languages = new Set((stream.heard ?? stream.audio).map(languageBase))
   return last(languages.size > 1 || stream.ambiguousAudio === true)
@@ -1284,8 +1296,7 @@ function preferredDelivery(
 ): Delivery {
   const { capabilities } = asked
   if (!way || !asked.browser || !capabilities?.skipUnplayable) return way
-  if (capabilities.cast && castDelivery(false, s) !== 'plays')
-    return 'converted'
+  if (capabilities.cast && onCast(s) !== 'plays') return 'converted'
   // A TV may decode MKV itself. Only break ties between eligible routes.
   return route === 'debrid' ? (ownDelivery(s, capabilities) ?? way) : way
 }
@@ -1368,7 +1379,7 @@ function directMp4(s: Ranked, ranking: Ranking) {
   return (
     containerOf(s) === 'mp4' &&
     delivery(s, ranking, 'debrid') === 'direct' &&
-    (!ranking.capabilities?.cast || castDelivery(false, s) === 'plays')
+    (!ranking.capabilities?.cast || onCast(s) === 'plays')
   )
 }
 
