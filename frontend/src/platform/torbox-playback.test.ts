@@ -1,5 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { resolveAddon } from '../../server/debrid-playback'
 import { recordTracks } from '../../server/file-tracks'
 import { restOf } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
@@ -66,6 +67,57 @@ test('what TorBox has cached goes as what a Real-Debrid account holds, ahead of 
   )
 })
 
+test.each([false, true])(
+  'an inconclusive cache check still permits a cached-only open (platform %s)',
+  async (lent) => {
+    const { box, device } = await casa(
+      useFixture(),
+      [['a', { cached: true }]],
+      lent,
+    )
+    box.hooks.set('torrents/checkcached', refusedBy(400, 'INVALID_OPTION'))
+    expect(await device()).toMatchObject({ status: 200, fileId: idOf('a') })
+    expect(box.fetched).toEqual([])
+    expect(
+      box.log.filter((path) => path === 'torrents/requestdl'),
+    ).toHaveLength(1)
+  },
+)
+
+test('a silent cache check is cancelled and leaves time to open a ready platform file', async () => {
+  const { box, device } = await casa(
+    useFixture(),
+    [['a', { cached: true }]],
+    true,
+  )
+  let cancelled = false
+  box.hooks.set(
+    'torrents/checkcached',
+    (signal) =>
+      new Promise<Response>((_, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => {
+            cancelled = true
+            reject(signal.reason)
+          },
+          { once: true },
+        )
+      }),
+  )
+  const start = performance.now()
+  expect(await device()).toMatchObject({ status: 200, fileId: idOf('a') })
+  expect(performance.now() - start).toBeLessThan(5000)
+  expect(cancelled).toBe(true)
+  expect(box.fetched).toEqual([])
+  expect(box.log).toEqual([
+    'torrents/checkcached',
+    'torrents/createtorrent',
+    'torrents/myitem',
+    'torrents/requestdl',
+  ])
+}, 6000)
+
 test('the cache is asked about every file, a hundred at a time', async () => {
   const { box, device } = await casa(useFixture(), [['a', { cached: true }]])
   box.others = Array.from({ length: 100 }, (_, i) =>
@@ -92,6 +144,83 @@ test('the file with the name listed opens, whatever its place; without one, the 
 })
 const box = (letter: string, file: number) =>
   `https://cdn.example/${letter}/film/${file}`
+
+test.each([false, true])(
+  'a cached pack missing the episode gives the next pack a turn (platform %s)',
+  async (lent) => {
+    const filename = 'Black Clover S02E13 Final Declaration 183.mkv'
+    const wrong = 'Black Clover 182.mkv'
+    const service = fakeTorBox([
+      ['a', { cached: true, files: { 0: wrong } }],
+      ['b', { cached: true, files: { 0: wrong, 1: filename } }],
+    ])
+    const own = torBoxClient(state.key)
+    const client = lent
+      ? { ...own, cachedOnly: true as const, fetch: undefined }
+      : own
+    const result = await resolveAddon(
+      { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+      client,
+      {
+        language: 'ja',
+        requestedAudio: 'ja',
+        step: true,
+        failedFiles: new Set<string>(),
+      },
+      async () => null,
+      [
+        {
+          name: 'offline',
+          async streams({ season }) {
+            return season === 2
+              ? ['a', 'b'].map((letter) => ({
+                  hash: hashOf(letter),
+                  index: 0,
+                  filename,
+                  audio: ['ja'],
+                  addons: ['offline'],
+                }))
+              : []
+          },
+        },
+      ],
+    )
+    expect(result).toMatchObject({
+      url: box('b', 1),
+      audio: ['ja'],
+      rejectedFiles: [idOf('a')],
+    })
+    expect(service.fetched).toEqual([])
+    expect(
+      service.log.filter((path) => path === 'torrents/requestdl'),
+    ).toHaveLength(1)
+  },
+)
+
+test('two stale episode hints leave the third candidate to the next request', async () => {
+  const { box, device } = await casa(
+    useFixture(),
+    ['a', 'b', 'c'].map((letter) => [
+      letter,
+      {
+        cached: true,
+        filename: 'Series.S02E01.mkv',
+        files: { 0: 'Series.S02E02.mkv', 1: 'Series.S02E03.mkv' },
+      },
+    ]),
+    true,
+  )
+  expect(
+    await device({ ...stepped, film: 'tt9050703', season: 2, episode: 1 }),
+  ).toMatchObject({
+    advance: { fileId: idOf('b'), reason: 'no_source', remaining: 1 },
+  })
+  expect(
+    box.log.filter((path) => path === 'torrents/createtorrent'),
+  ).toHaveLength(2)
+  expect(box.log).not.toContain('torrents/requestdl')
+  expect(box.fetched).toEqual([])
+})
 
 test('a cached file TorBox is still getting ready is waited for', async () => {
   const { box, device } = await casa(useFixture(), [['a', { cached: true }]])

@@ -424,8 +424,8 @@ export type Ranking = {
    * itself instead (#2578): its own engine, or a browser's WebRTC peers. Such
    * a stream ranks by the better of its two routes. */
   independent?: (stream: Stream) => boolean
-  /** Torrents Real-Debrid already holds for the Casa's account. */
-  cached?: ReadonlySet<string>
+  /** Account inventory or a service cache hint. An unanswered hash stays unknown. */
+  cached?: { has(hash: string): boolean | undefined }
   /** What the device does itself (#2575): an older browser says nothing, and
    * plays MP4 and WebM as they are; the Android app says the codecs it
    * decodes, and an older one nothing, and plays every file (#2664). */
@@ -450,7 +450,7 @@ export type Ranking = {
 export type RankedKey = {
   debrid: Exclude<Ranking['debrid'], false>
   /** The torrents it holds; undefined until its service says. */
-  cached?: ReadonlySet<string>
+  cached?: Ranking['cached']
   /** Whether it opens sources of the kind; only torrents when it does not
    * say. */
   takes?: (kind: SourceKind) => boolean
@@ -899,7 +899,8 @@ export function debridWays<K extends RankedKey>(
   const holding = new Set(asked.filter(({ cached }) => cached?.has(s.hash)))
   const fetching = asked.filter(({ debrid }) => !debrid.onlyCached)
   const unsaid = asked.filter(
-    ({ debrid, cached }) => debrid.onlyCached && !cached,
+    ({ debrid, cached }) =>
+      debrid.onlyCached && cached?.has(s.hash) === undefined,
   )
   const ways = [...new Set([...holding, ...fetching, ...unsaid])]
   const playing = ways.filter((key) => {
