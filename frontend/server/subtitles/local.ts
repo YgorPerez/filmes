@@ -392,6 +392,9 @@ const A_FILM = 2 * 60 * 60_000
 
 /** The most stretches of a film a player hears: what plays, and a few others. */
 const MOST_HEARD = 32
+/** A run of dialogue, not isolated signs or a continuous song. */
+const FEWEST_HEARD = 20
+const MOST_SPOKEN = 300
 
 /** What the player listened to (`heard`: `[from, to]` in ms, #5438), each with
  * the speech in it. Between two of them nothing is known, which is not
@@ -410,6 +413,15 @@ function heardStretches(speech: Span[], heard: unknown): Heard[] | null {
   }))
   const kept = out.reduce((count, stretch) => count + stretch.speech.length, 0)
   return kept === speech.length ? out : null
+}
+
+/** The speech a player heard, as it sends it in a question; null when it is
+ * not one, or says too little (`liveAlignment`). */
+export function heardSpeech(value: { speech?: unknown; heard?: unknown }) {
+  const speech = speechSpans(value.speech)
+  if (!speech || speech.length < FEWEST_HEARD || speech.length > MOST_SPOKEN)
+    return null
+  return heardStretches(speech, value.heard)
 }
 
 /** The fit the player has now. */
@@ -448,11 +460,10 @@ export function liveAlignment(
     'heard' in value ? value.heard : undefined,
   )
   if (!heard) return null
-  // Require a run of dialogue, not isolated signs or a continuous song.
   if (
     !autosync ||
-    speech.length < 20 ||
-    speech.length > 300 ||
+    speech.length < FEWEST_HEARD ||
+    speech.length > MOST_SPOKEN ||
     cues.length < 20 ||
     cues.length > MOST_SPANS
   )

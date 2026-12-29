@@ -137,6 +137,9 @@ export type ExternalSubtitle = {
    * (#5461). The audio checks it. */
   synced?: true
   raw?: string
+  /** Its time was found for this file before (#5463), and with `synced` too
+   * nobody has to check it, until she asks. */
+  kept?: true
 }
 
 const MATCH_WORD: Record<ExternalSubtitle['match'], string> = {

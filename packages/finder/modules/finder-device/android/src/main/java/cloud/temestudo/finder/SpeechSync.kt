@@ -88,8 +88,8 @@ internal class SpeechSync(
     private val ahead: ((String, cancelled: () -> Boolean) -> SpeechAhead)? = null,
     /** It reads, and waits for the film, for minutes: not in [worker]. */
     private val reader: Executor = Executor { thread(isDaemon = true, name = "speech-ahead") { it.run() } },
-    /** The subtitle was put in its time, which is told once. */
-    private val told: () -> Unit = {},
+    /** The subtitle was put in its time, which is told once, or another took its place (#5462). */
+    private val told: (Switch) -> Unit = {},
 ) {
     /** One subtitle that is listened for: [id] on the server, or null for one whose lines are only seen as they show. */
     private class Search(val id: String?, val releaseFps: Double?, /** How much had played before it. */ val fromMs: Long) {
@@ -113,6 +113,8 @@ internal class SpeechSync(
     private var fit: SpeechFit? = null
     private var moved = false
     private val reference = FileReference(playback, query, main, worker, request, lines, answered = { stop("the file's own lines answered") }, ::move)
+    private val another = AnotherSubtitle(playback, query, main, worker, request, { KnownTimes(lines()?.references().orEmpty(), speech.evidence()) },
+        timed = { left || undone || reference.sure || confirmed || fit != null }, ::position, told)
 
     private var reading: SpeechAhead? = null
     /** A part is being read, off the main thread: only that thread closes it meanwhile. */
@@ -168,12 +170,13 @@ internal class SpeechSync(
         // The lines seen of an embedded subtitle say when they show only from here on.
         if (observed != null) speech = FilmSpeech(::heardMore)
         observed = null
-        val text = pair?.second?.format ?: return
-        if (undone || playback.referenceState(text.id) == SyncState.RAW) return
+        val text = pair?.second?.format ?: return another.end()
+        if (undone || playback.referenceState(text.id) == SyncState.RAW) return another.end()
         val subtitle = playback.subtitleOf(text.id) ?: subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
-        if (subtitle?.settled == true) return
+        val again = subtitle != null && playback.askedAgainAt(subtitle) != null
+        if (subtitle?.settled == true && !again) return another.end()
         // Only an unaligned title match has its original timeline in the provider cache.
-        val id = if (subtitle?.origin == SubtitleOrigin.IMDB && !subtitle.synced)
+        val id = if (subtitle?.origin == SubtitleOrigin.IMDB && (!subtitle.synced || subtitle.settled))
             subtitle.url.substringAfterLast('/').removeSuffix(".vtt") else null
         if (id == null) {
             observed = CueIntervals()
@@ -182,8 +185,10 @@ internal class SpeechSync(
         search = Search(id, subtitle?.takeUnless { it.synced }?.fps, speech.playedMs)
         playback.speech = speech
         unwanted = false
-        if (id == null) return
+        if (id == null) return another.end()
         reference.begin(id, text.id)
+        // She asked for the time of a settled one to be tried again, not for another subtitle.
+        if (subtitle == null || subtitle.settled) another.end() else another.begin(subtitle)
         // What the file itself says comes in the first seconds, and costs next to nothing.
         search?.let { mine -> main.postDelayed({ readAhead(mine) }, READ_AFTER_MS) }
         consider()
@@ -262,8 +267,9 @@ internal class SpeechSync(
         val sure = if (confirmed) "for the whole film" else "not yet sure"
         Log.i(SUBTITLE_LOG, if (next == null) "${if (confirmed) "right" else "no fit"} $by, ${took(mine)}"
             else "fitted $by, ratio ${next.ratio}, shift ${next.offset} ms, $sure, ${took(mine)}")
-        if (next != null && next != previous) {
-            mine.held = next
+        // One that waits is dropped when more of the film does not give it (#5457).
+        mine.held = next.takeIf { it != previous }
+        if (mine.held != null) {
             if (confirmed) release(mine) else hold(mine, SystemClock.elapsedRealtime())
         }
         if (confirmed) {
@@ -296,7 +302,7 @@ internal class SpeechSync(
             playback.fit = next
             val at = position()
             val by = Math.abs((next?.shows(at) ?: at.toDouble()) - (before?.shows(at) ?: at.toDouble()))
-            if (next != before && (!moved && next != null || by > SMALL_MS)) told()
+            if (next != before && (!moved && next != null || by > SMALL_MS)) told(Switch.Synced)
             moved = true
             changed()
         }
@@ -370,6 +376,7 @@ internal class SpeechSync(
     fun leave() {
         stop("the source or the subtitle changed")
         left = true
+        another.end()
         reference.end()
         unwanted = true
         letGo("the source changed")

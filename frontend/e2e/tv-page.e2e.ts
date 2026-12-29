@@ -2,7 +2,12 @@
 // login pairs by a phone's confirmation, waits, plays what is sent to it, and
 // is told by the server when it is out. What its cookie must not open is in `platform/web-tv.test.ts` and
 // `server/live.test.ts`; here the browser itself sends it.
-import { type Browser, devices, type Page } from '@playwright/test'
+import {
+  type Browser,
+  devices,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
 import { GOOGLE_PORT } from './servers'
@@ -496,6 +501,10 @@ test("a TV's browser that opens no file plays the converted version, with its la
     await expect(
       tv.getByText('Legenda sincronizada automaticamente'),
     ).toBeVisible()
+    // Her subtitles do not cover what it says.
+    const box = async (part: Locator) => (await part.boundingBox())!
+    const notice = await box(tv.locator('.notice'))
+    expect(notice.y + notice.height).toBeLessThan((await box(says)).y)
     await snap(tv, info, 'tv-page-subtitle-fitted')
     await tv.keyboard.press('ArrowDown')
     await expect(says).toHaveText('O farol apagou.')

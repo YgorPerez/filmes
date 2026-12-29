@@ -54,6 +54,9 @@ export type SourceDetail = {
   unshown?: true
   /** Whether this file's route offers link conversion, independent of the playing one. */
   converts?: boolean
+  /** Whether the network of the device, by the speed it said, carries the file;
+   * none when nobody knows (#5448). */
+  fits?: boolean
   /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
   camera?: true
 }

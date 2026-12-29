@@ -11,7 +11,11 @@
 // - one that finds another time takes a confirmation away, and the time goes
 //   with the last one. A Casa counts once for each time until the server starts
 //   again; that is only in memory;
-// - what the server read itself needs no second one.
+// - what the server read itself needs no second one, and no Casa takes it away.
+//   It is said by who has a reference no Casa could make: `keepRead`, of a file
+//   of a debrid (file-reference.ts), and `keepByMatch`, of a subtitle that a
+//   provider has for the hash. All else goes with the Casa that said it, and a
+//   time already kept is the word of nobody new.
 import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { spans, type Span } from './align'
@@ -161,7 +165,7 @@ const OFF = 500
 
 /** Whether the fit holds for all the lines: another rate that explains the
  * part compared takes none of the others far (`drift`). */
-function holds(fit: Fit, own: Span[]): fit is Sure {
+export function holds(fit: Fit, own: Span[]): fit is Sure {
   if (fit.answer === 'unsure') return false
   const starts = own.map((l) => l.start)
   const [from, to] = fit.covers
@@ -195,7 +199,7 @@ function disputed(
   rank: number,
 ): KeptTime {
   if (rank > 0) return { ...next, votes: vote }
-  if (rank < 0 || !vote || (now.votes >= SERVER && vote < SERVER)) return now
+  if (rank < 0 || !vote) return now
   return now.votes > vote
     ? { ...now, votes: now.votes - vote }
     : { ...next, votes: vote }
@@ -208,6 +212,8 @@ function better(
   vote: number,
 ): KeptTime {
   if (!now) return { ...next, votes: vote }
+  // Neither one that puts the lines elsewhere nor one of a stronger kind.
+  if (now.votes >= SERVER && vote < SERVER) return now
   const both: KeptTime['covers'] = [
     Math.max(now.covers[0], next.covers[0]),
     Math.min(now.covers[1], next.covers[1]),
@@ -269,10 +275,8 @@ export async function keepByLines(
   const key = subtitleKey(subtitle)
   if (lines === null || key === null || starts.length > MOST_STARTS) return
   const own = spans(lines)
-  const fit = await fitTimes(asLines(starts), own)
-  if (!holds(fit, own)) return
-  const { evidence, covers } = fit
-  const time = { ...placementOf(fit), evidence, covers }
+  const time = await timeBy(starts, own)
+  if (!time) return
   const last = own.reduce((most, l) => Math.max(most, l.start), 0)
   const end = last * time.ratio + time.pieces.at(-1)!.offset
   if (!whole || starts.at(-1)! < end * WHOLE)
@@ -280,21 +284,46 @@ export async function keepByLines(
 
   const before = store().read(file).starts
   const agree = before === null || (await together(before, starts))
+  // What the others confirmed are the lines kept, and not these, which only
+  // agree with them.
+  const kept =
+    agree && before && !same(before, starts) ? await timeBy(before, own) : time
   const vote = voteOf(teller, `${file} starts`)
   if (vote === null) return
   store().change(file, (now) => {
     // Another player said something meanwhile: this one is let go.
     if (!same(now.starts, before)) return now
-    const kept = ownLines(now, starts, agree, vote)
-    if (!agree && kept.starts !== starts) return kept
-    const old = kept.times[key]
-    return old?.by === 'own' && old.evidence >= evidence
-      ? kept
-      : {
-          ...kept,
-          times: { ...kept.times, [key]: { ...time, by: 'own', votes: 0 } },
-        }
+    const next = ownLines(now, starts, agree, vote)
+    if (!kept || (!agree && next.starts !== starts)) return next
+    return { ...next, times: withOwn(next, key, kept) }
   })
+}
+
+type Time = Omit<KeptTime, 'by' | 'votes'>
+
+/** Where the lines go by these starts; none unless it holds all the film. */
+async function timeBy(
+  starts: number[],
+  own: Span[],
+): Promise<Time | undefined> {
+  const fit = await fitTimes(asLines(starts), own)
+  if (!holds(fit, own)) return undefined
+  const { evidence, covers } = fit
+  return { ...placementOf(fit), evidence, covers }
+}
+
+/** The times with the one the file's own lines gave a subtitle. While those are
+ * the word of one Casa, one the server confirmed stays. */
+function withOwn({ times, votes }: FileTimes, key: string, time: Time) {
+  const old = times[key]
+  const stays =
+    old &&
+    (old.by === 'own'
+      ? old.evidence >= time.evidence
+      : old.votes >= SERVER && votes < ENOUGH)
+  return stays
+    ? times
+    : { ...times, [key]: { ...time, by: 'own' as const, votes: 0 } }
 }
 
 /** The file's times once a player said when its lines start. */
@@ -365,10 +394,11 @@ export function keptTime(file: string, subtitle: string) {
   }
 }
 
-/** When the file's own lines start, and an id that changes with them. */
+/** When the file's own lines start, and an id that changes with them. `sure`:
+ * enough said so; until then they are a guess, however well one fits them. */
 export function keptStarts(file: string) {
-  const { starts } = store().read(file)
+  const { starts, votes } = store().read(file)
   if (starts === null) return null
   const id = createHash('sha256').update(JSON.stringify(starts)).digest('hex')
-  return { starts, id: id.slice(0, 16) }
+  return { starts, id: id.slice(0, 16), sure: votes >= ENOUGH }
 }

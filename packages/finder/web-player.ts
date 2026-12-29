@@ -20,7 +20,8 @@ import {
   subtitleTrack,
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
-import { lookAt } from './media-reading'
+import { lookAt, readsAlone } from './media-reading'
+import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   SlowChange,
   SlowFiles,
@@ -38,7 +39,7 @@ import {
 } from './playback-trace'
 import {
   describePlaying,
-  errorCode,
+  kindOf,
   reportFailure,
   reportsLeave,
   type Failure as PlayFailure,
@@ -324,6 +325,8 @@ type Selection = {
   subtitles?: string | null
   manual?: TextTrack
   lastShown?: TextTrack | null
+  /** The one the player put in the place of another of its language (#5462). */
+  instead?: TextTrack
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
   /** The audio of her last play of the title, until this one says its own. */
@@ -565,6 +568,11 @@ const wantedTrack = (
     ? undefined
     : audio
 
+function showOnly(video: HTMLVideoElement, track: TextTrack) {
+  for (const other of subtitleTracks(video.textTracks))
+    other.mode = other === track ? 'showing' : 'disabled'
+}
+
 function playbackTracks(
   video: HTMLVideoElement,
   profile: PlaybackProfile,
@@ -592,6 +600,7 @@ function playbackTracks(
       !subtitleTracks(text).includes(track)
     )
       return
+    if (selection.instead === track) selection.instead = undefined
     if (recovery.reject(files().get(track) || track)) subtitles()
   }
   function subtitles() {
@@ -601,7 +610,7 @@ function playbackTracks(
         ? selection.subtitles
         : (selection.manual ?? { language: selection.subtitles })
     const identities = files()
-    const match = subtitleTrack(
+    const found = subtitleTrack(
       choice === undefined
         ? tracks.filter((track) =>
             recovery.allows(identities.get(track) || track),
@@ -612,6 +621,14 @@ function playbackTracks(
       profile,
       subtitleCandidate,
     )
+    const { instead, manual } = selection
+    const match =
+      !manual &&
+      instead &&
+      tracks.includes(instead) &&
+      instead.language === found?.language
+        ? instead
+        : found
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
@@ -932,6 +949,7 @@ function useSubtitleSync(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  swap: Parameters<typeof useSpeechSync>[4],
   readSpeech?: SpeechReader,
   said?: (outcome: string, ms: number) => void,
 ) {
@@ -940,7 +958,7 @@ function useSubtitleSync(
     raw: Record<string, boolean>
   }>({ raw: {} })
   const raw = changed.source === shown ? changed.raw : original
-  const { fit, status } = useSpeechSync(
+  const { fit, status, replaced, notice } = useSpeechSync(
     video,
     props.profile.subtitleAutosync !== false ? shown : undefined,
     raw,
@@ -948,6 +966,7 @@ function useSubtitleSync(
       const response = await post(props, 'legendas', {
         language: props.profile.subtitleLanguage,
         ...shown?.subtitleFile,
+        ...(shown && releaseOf(shown)),
         autosync: true,
         alignment,
       }).catch((error: unknown) => {
@@ -960,16 +979,28 @@ function useSubtitleSync(
       if (!('json' in response)) return { status: response.status }
       return { status: 200, body: (await response.json()) as unknown }
     },
+    swap,
     readSpeech,
     said,
   )
-  return syncControls(shown, video, { fit, status }, raw, setChanged)
+  return {
+    ...syncControls(shown, video, { fit, status }, raw, setChanged),
+    /** What there is to tell of the subtitle, said once (#5462). */
+    notice,
+    /** Brings back the one that `track` took the place of. */
+    before(track: string) {
+      if (!video || replaced?.key !== track) return
+      const { from } = replaced
+      // As if she picked it in the list: it is not changed again.
+      return () => showOnly(video, from)
+    },
+  }
 }
 
 function syncControls(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  { fit, status }: ReturnType<typeof useSpeechSync>,
+  { fit, status }: Pick<ReturnType<typeof useSpeechSync>, 'fit' | 'status'>,
   raw: Record<string, boolean>,
   setChanged: (change: {
     source?: Source
@@ -995,8 +1026,9 @@ function syncControls(
     state(track: string): SyncState | undefined {
       if (fit?.key === track) return fit.by === 'file' ? 'synced' : 'speech'
       if (raw[track]) return 'raw'
-      if (subtitleOf(track)) return 'synced'
-      return status?.key === track ? status.state : undefined
+      // One that was settled is checked again while she waits (#5457).
+      if (status?.key === track) return status.state
+      return subtitleOf(track) ? 'synced' : undefined
     },
     undo(track: string) {
       retime(track, subtitleFor(shown, track)?.raw ?? '', true)
@@ -1005,10 +1037,12 @@ function syncControls(
       const subtitle = subtitleFor(shown, track)
       const from = Math.max(0, Math.floor(seconds))
       // One with `raw` alone was moved by a guess (#5461), which has no place
-      // to be aligned from.
-      const url = subtitle?.synced
-        ? `${subtitle.url}?desde=${from}`
-        : subtitle?.url
+      // to be aligned from. A kept time (#5463) stays as it is until the page
+      // finds a better one from here.
+      const url =
+        subtitle?.synced && !subtitle.kept
+          ? `${subtitle.url}?desde=${from}`
+          : subtitle?.url
       retime(track, (subtitle?.raw && url) || '', false)
     },
   }
@@ -1911,15 +1945,6 @@ function checkpointWriter(
   }
 }
 
-/** The kind of `error`, the one thing told of it: `post` keeps the status of
- * a refusal as its cause. */
-function kindOf(error: unknown) {
-  const { name, cause } = error as Error
-  return typeof cause === 'number'
-    ? (`http_${cause}` as const)
-    : errorCode(name)
-}
-
 type Reason = 'no_handoff' | ReturnType<typeof kindOf>
 const isStatus = (reason: Reason): reason is `http_${number}` =>
   reason.startsWith('http_')
@@ -2802,7 +2827,18 @@ function useSource(
       leave()
     }
   }, [])
-  const engine = useLocalEngine(props, trace.note, timer.mark)
+  /** The network of the title in play (#5448). */
+  const ofTitle = useRef<{ title: string; network: PlayNetwork }>(undefined)
+  function network() {
+    const title = titleOf(props)
+    if (ofTitle.current?.title !== title)
+      ofTitle.current = {
+        title,
+        network: new PlayNetwork(browserStorage(), MOVES_KEEPS_MS),
+      }
+    return ofTitle.current.network
+  }
+  const engine = useLocalEngine(props, trace.note, timer.mark, network)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
   const began = useRef(0)
@@ -3268,6 +3304,12 @@ function useSource(
             : 'automatic',
       format: chosen.container,
     })
+    const { speed } = network()
+    if (speed && !chosen.supplied && !replaying.current)
+      trace.note({
+        ...networkStep(speed, detailOf(chosen)),
+        route: outcomeAttempt(chosen)?.route,
+      })
     if (chosen.supplied) timer.drop()
     timer.via(
       replaying.current
@@ -3834,6 +3876,23 @@ function useSource(
       converting !== source.fileId &&
       slow.current.mayLeave(source)
     if (slow.current.watch.slow(now, film, counts)) leaveSlow(source!, now)
+  }
+  /** What the network brings, by a film that the browser reads by itself from
+   * the debrid, with nothing else on its way (#5448). */
+  function measureNetwork(
+    now: number,
+    film: FilmLook,
+    video: HTMLVideoElement,
+    counts: boolean,
+  ) {
+    const alone =
+      source?.linkId !== undefined &&
+      readsAlone(video, source.url) &&
+      converting !== source.fileId &&
+      !slowChange.current &&
+      !pending &&
+      !failure
+    network().look(now, film, alone ? detailOf(source) : undefined, counts)
   }
   /** The file that came after a slow one that broke is another film, by its
    * length: the next one plays. */
@@ -6243,6 +6302,7 @@ function useSource(
     copies,
     stalledVideo,
     followSlow,
+    measureNetwork,
     receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
@@ -6806,7 +6866,12 @@ function conversion(
 /** The source to play from `from` on: from the server, as the browser plays
  * it or through the engine's remux; or, once the Casa turned out to play
  * only torrents and this computer has an engine, a torrent in it. */
-function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
+function useLocalEngine(
+  props: FilmPlayerProps,
+  note: Note,
+  reached: Reached,
+  network: () => PlayNetwork,
+) {
   const engine = useEngineService(reached)
   const conversions = useRef(conversionAttempt())
   const [speed] = useState(() =>
@@ -6841,6 +6906,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const options = (maxResolution: number) => ({
     sources: true,
     observed: observed(),
+    networkSpeed: network().speed,
     context,
     audio: props.profile.preferredAudioLanguage,
     maxResolution,
@@ -7714,6 +7780,7 @@ export function usePlayer(
     found,
     stalledVideo,
     followSlow,
+    measureNetwork,
     receiving,
     languageInApp,
     tell,
@@ -7773,6 +7840,9 @@ export function usePlayer(
     const now = performance.now()
     const spared = now - jumpedAt.current < JUMP_MS
     const goes = isOpen(video) && !paused && !spared && !handing.current
+    // Before a slow file gives way: it is the one that teaches what the
+    // network brings (#5448).
+    measureNetwork(now, film, video, goes && reads)
     followSlow(now, film, { goes, reads, stands })
   })
   useEffect(() => {
@@ -7872,11 +7942,20 @@ export function usePlayer(
     reading,
     shown,
     video,
+    {
+      picked: () => Boolean(selection.current.manual),
+      show(track) {
+        if (!video) return
+        // The player's own choice: the change that follows is not hers.
+        Object.assign(selection.current, { instead: track, lastShown: track })
+        showOnly(video, track)
+      },
+    },
     readSpeech,
     (outcome, duration) =>
       note({
         step: 'track',
-        reason: 'subtitle_file_' + outcome.replaceAll(' ', '_'),
+        reason: 'subtitle_' + outcome.replaceAll(' ', '_'),
         duration,
       }),
   )

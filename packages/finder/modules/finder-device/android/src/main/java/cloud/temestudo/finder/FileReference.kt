@@ -63,10 +63,11 @@ internal class FileReference(
         val reference = found.getOrNull(mine.passed) ?: return
         if (!reference.whole && reference.starts.size < mine.next) return
         mine.pending = true
+        val from = playback.subtitleOf(mine.track)?.let(playback::askedAgainAt)
         worker.execute {
             val answer = runCatching {
                 request(JSONObject(query.toString()).put("alignment", JSONObject().put("subtitle", mine.id).put("reference",
-                    JSONObject().put("starts", JSONArray(reference.starts)).put("whole", reference.whole))))
+                    JSONObject().put("starts", JSONArray(reference.starts)).put("whole", reference.whole)).putOpt("from", from)))
             }
             main.post { if (search === mine) heard(mine, reference, answer) }
         }

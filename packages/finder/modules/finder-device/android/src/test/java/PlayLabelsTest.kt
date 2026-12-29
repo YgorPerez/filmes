@@ -60,6 +60,8 @@ class PlayLabelsTest {
                     change.text("previous")?.let { PlaybackRecovery.LeftSource.valueOf(it.uppercase()) })
                 "slow-quality" -> Switch.SlowQuality(change.getInt("from"), change.getInt("to"))
                 "audio" -> Switch.Audio(change.getString("label"))
+                "another-subtitle" -> Switch.AnotherSubtitle
+                "subtitle-off-time" -> Switch.SubtitleOffTime
                 else -> Switch.Subtitle(change.text("label"))
             }
             assertEquals(case.getString("notice"), switchNotice(switch))

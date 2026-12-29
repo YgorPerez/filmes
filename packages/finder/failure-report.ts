@@ -26,6 +26,9 @@ export type FailureStep = {
   actual?: string[]
   /** In seconds. */
   position?: number
+  /** Of a `network` step (#5448): the bytes a second that the device said its
+   * network brings. */
+  speed?: number
 }
 
 /** The file that was playing or that she chose. */
@@ -238,6 +241,15 @@ export const errorCode = (name: unknown) =>
         .replace(/([a-z])(?=[A-Z])/g, '$1_')
         .toLowerCase()
     : 'error') as ErrorCode
+
+/** The kind of `error`, the one thing told of it: a request keeps the status
+ * of a refusal as its cause. */
+export function kindOf(error: unknown) {
+  const { name, cause } = (error ?? {}) as Partial<Error>
+  return typeof cause === 'number'
+    ? (`http_${cause}` as const)
+    : errorCode(name)
+}
 
 /** Why the server did not do what she asked: its refusal, or no answer. */
 export const answerCode = (answer: { status: number } | null) =>

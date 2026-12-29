@@ -105,6 +105,7 @@ import {
   browserOpens,
   capabilitiesOf,
   groupOf,
+  carriedSize,
   observedOf,
   playsAsItIs,
   usesConverter,
@@ -134,6 +135,10 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import {
+  anotherSubtitle,
+  isForAnother,
+} from '../../server/subtitles/another-subtitle'
 import { keepConfirmed } from '../../server/subtitles/confirmed-times'
 import {
   isByOpenedFile,
@@ -367,6 +372,7 @@ import {
   readRequest,
   childMayPlay,
   originalLanguages,
+  titleLength,
   forChildren,
   householdArrivals,
   type Release,
@@ -3477,6 +3483,7 @@ function sourceOptions(body: Record<string, unknown>) {
     ...torrentReach(devicePlays(body)),
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
+    carried: carriedSize(body.networkSpeed, body.titleLength),
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
   }
@@ -4494,16 +4501,32 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   const languages = valueOrCode('originalLanguages', read)
   return languages?.length ? languages : undefined
 }
-/** `asked` with them. "Só estes" looks for one after the other, so there the
- * one that most files have goes first (#5244). Any other play looks for all of
- * them at once, and its answer orders them. */
+/** How long the title lasts, in ms, for a device that says how much its network
+ * brings (#5448): with no other does it change anything. */
+async function lengthFor(
+  engine: Engine,
+  { film, season, episode }: PlaybackRequest,
+  { networkSpeed }: Record<string, unknown>,
+) {
+  if (networkSpeed === undefined) return undefined
+  const of =
+    positive(season) && positive(episode) ? { film, season, episode } : { film }
+  const read = await engine.run(titleLength(of))
+  return valueOrCode('titleLength', read)
+}
+/** `asked` with them, and with how long it lasts. "Só estes" looks for one after
+ * the other, so there the one that most files have goes first (#5244). Any other
+ * play looks for all of them at once, and its answer orders them. */
 async function withOriginals(
   engine: Engine,
   request: PlaybackRequest,
   asked: Record<string, unknown>,
 ) {
-  const known = await originals(engine, asked)
-  const body = { ...asked, originalAudio: known }
+  const [known, length] = await Promise.all([
+    originals(engine, asked),
+    lengthFor(engine, request, asked),
+  ])
+  const body = { ...asked, originalAudio: known, titleLength: length }
   const looksForEach =
     dynamicSources() &&
     typeof asked.requestedAudio !== 'string' &&
@@ -4783,20 +4806,36 @@ async function translatedSubtitles(
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
-  if (body.alignment !== undefined) {
-    if (isByOpenedFile(body.alignment)) {
-      const answer = await openedAlignment(body.alignment, household, autosync)
-      return answer ? response(answer) : invalid()
-    }
-    const result = isByReference(body.alignment)
-      ? await referenceAlignment(body.alignment, autosync, keptServed)
-      : liveAlignment(body.alignment, autosync, keptServed)
-    if (!result) return invalid()
-    await keepConfirmed(title.query, body.alignment, result, { household })
-    return response(result)
-  }
+  if (body.alignment !== undefined)
+    return alignmentAnswer(title, household, body.alignment, autosync)
   const wanted = await knownFile(title, household, body.fileLines)
   return listedSubtitles(engine, wanted, household, body, autosync)
+}
+
+/** The answer of `translatedSubtitles` when a player asks for the time of a
+ * subtitle, or for another one that has it. */
+async function alignmentAnswer(
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  alignment: unknown,
+  autosync: boolean,
+) {
+  if (isForAnother(alignment)) {
+    const { fileLines } = alignment as { fileLines?: unknown }
+    const { query } = await knownFile(title, household, fileLines)
+    const answer = await anotherSubtitle(query, alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  if (isByOpenedFile(alignment)) {
+    const answer = await openedAlignment(alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  const result = isByReference(alignment)
+    ? await referenceAlignment(alignment, autosync, keptServed)
+    : liveAlignment(alignment, autosync, keptServed)
+  if (!result) return invalid()
+  await keepConfirmed(title.query, alignment, result, { household })
+  return response(result)
 }
 
 /** The answer of `translatedSubtitles` when it is asked for the list. */
@@ -4993,6 +5032,17 @@ const sourceDetail = (
     camera: stream.camera,
   }) satisfies SourceDetail
 
+/** Whether the network of the device carries the file (#5448); undefined when
+ * nobody knows, and of one that its own peers bring. */
+const fits = (
+  { size, route }: Choice,
+  { networkSpeed, titleLength }: Record<string, unknown>,
+) => {
+  const carried = carriedSize(networkSpeed, titleLength)
+  if (!carried || !size || route === 'torrent') return undefined
+  return size <= carried
+}
+
 /** The torrent behind a file the device plays by its own peers, for it to
  * check whether anyone shares it before asking for the file (#2699). */
 const checked = (
@@ -5016,6 +5066,7 @@ function playbackOptions(
     ? choices.map((c) => ({
         ...sourceDetail(c, isListed(c) ? heard.get(c) : undefined),
         torrent: checked(c, body),
+        fits: fits(c, body),
       }))
     : undefined
   // The language "Áudio original" stands for, for the player's tracks (#2702),

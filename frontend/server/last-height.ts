@@ -25,6 +25,7 @@ export function atLastHeight<
     'hash' | 'index' | 'audio' | 'heard' | 'resolution' | 'direct'
   > & {
     toFetch?: true
+    tooHeavy?: true
   },
 >(files: T[], asked: Asked, holds: (file: T) => boolean = () => false): T[] {
   const { lastHeight, preferredFile, pickedFile, avoidAudio } = asked
@@ -46,6 +47,12 @@ export function atLastHeight<
   const those = files.filter(hers)
   if (keepsIt || !those.length) return there
   if (!those.some((file) => file.resolution === lastHeight)) return files
+  // Nobody picked it, and the network carries none of that height (#5448).
+  if (
+    there.every(({ tooHeavy }) => tooHeavy) &&
+    those.some(({ tooHeavy, toFetch }) => !tooHeavy && !toFetch)
+  )
+    return files
   if (those.every((file) => file.resolution === lastHeight)) return there
   const isReady = (file: T) => hers(file) && !file.toFetch
   // Nothing is added to an account for these.

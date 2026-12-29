@@ -192,6 +192,22 @@ class SpeechSyncTest {
         assertEquals(SpeechFit(1.0, 9000), playback.fit)
     }
 
+    /** What is heard meanwhile says nothing of it any more (#5457). */
+    @Test fun aFitThatWaitsIsForgottenWhenTheNextAnswerDoesNotGiveIt() {
+        sync(ahead = true)
+        plays(0, 100)
+        answer = { """{"alignment":{"ratio":1.0,"offset":9000}}""" }
+        after(16)
+        plays(100, 40)
+        answer = { NOTHING }
+        val before = sent.size
+        plays(140, 40)
+        assertEquals(before + 1, sent.size)
+        after(61)
+        assertNull(playback.fit)
+        assertEquals(0, told)
+    }
+
     @Test fun aFileThatCannotBeReadAheadIsHeardAsItPlays() {
         sync(ahead = true, file = AskedFilm(ByteArray(4096)))
         after(16)

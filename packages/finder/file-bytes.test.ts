@@ -64,7 +64,7 @@ void test('with no Motor the page reads the file itself where its host allows, a
       { url: LINK },
       { motor: none, signal, fetcher: closed.fetcher },
     ),
-    { references: [], why: 'unreadable' },
+    { references: [], why: 'unreadable', failed: 'type_error' },
   )
   // A debrid's link is known to be closed to pages: it is not even asked.
   const debrid = host('')
@@ -82,6 +82,31 @@ void test('a host that ignores the range is left before it sends the film', asyn
     { motor: async () => null, signal, fetcher },
   )
   assert.equal(found.why, 'unreadable')
+  assert.equal(found.failed, 'http_200')
+})
+
+void test('the next address answers, and why the first did not is told', async () => {
+  const { fetcher } = host(LINK)
+  const found = await referencesOf(
+    { url: LINK },
+    { motor: async () => motor, signal, fetcher },
+  )
+  assert.equal(found.references.length, 1)
+  assert.equal(found.failed, 'type_error')
+})
+
+void test('a Motor that fails to answer is told, and the page reads the file itself', async () => {
+  const { fetcher } = host(LINK)
+  const found = await referencesOf(
+    { url: LINK },
+    {
+      motor: () => Promise.reject(new DOMException('late', 'TimeoutError')),
+      signal,
+      fetcher,
+    },
+  )
+  assert.equal(found.references.length, 1)
+  assert.equal(found.failed, 'timeout_error')
 })
 
 void test("a torrent is read from the engine's own address", async () => {

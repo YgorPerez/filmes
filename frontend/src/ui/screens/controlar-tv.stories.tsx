@@ -786,6 +786,24 @@ export const CastSubtitleSynced: Story = {
   },
 }
 
+/** The one before may come back the same way (#5462). */
+export const CastSubtitleReplaced: Story = {
+  ...live,
+  args: {
+    frame: {
+      ...playing,
+      subtitleSettings: { scale: 100, delay: 0, synced: true, replaced: true },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    await userEvent.click(await row('Voltar à legenda anterior'))
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'subtitleUndo', nonce: 'a' }],
+    ])
+  },
+}
+
 export const Episode: Story = {
   ...live,
   args: { title: show, frame: episode },

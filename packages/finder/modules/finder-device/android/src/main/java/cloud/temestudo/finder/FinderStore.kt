@@ -30,6 +30,7 @@ class FinderStore internal constructor(
     /** The quality she picked for each title (#3653). */
     internal val qualities = KeptQualities(context)
     internal val setAside = SetAsideFiles(context)
+    internal val speeds = NetworkSpeeds(context)
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
      * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
@@ -357,6 +358,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.LAST_FILES, null)
             qualities.forget()
             setAside.forget()
+            speeds.forget()
             forgetWholeTvs()
             preferences.write(DeviceRecord.GRANT, null)
             stopRevoked()
@@ -385,6 +387,7 @@ class FinderStore internal constructor(
         forgetVolumes()
         qualities.forget()
         setAside.forget()
+        speeds.forget()
         downloads.clear()
     }
 

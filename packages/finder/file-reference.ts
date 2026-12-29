@@ -8,6 +8,8 @@ import type { SubtitleFit } from './subtitle-fit.ts'
 type ReferenceQuestion = {
   subtitle: string
   reference: { starts: number[]; whole: boolean }
+  /** She asked again at this moment (ms): the lines around it say it. */
+  from?: number
 }
 
 type ReferenceAnswer =
@@ -15,7 +17,7 @@ type ReferenceAnswer =
   | { answer: 'unsure'; alignment: null; why?: string }
 
 /** The file is one the server opened for the page, by the name it gave it. */
-type OpenedQuestion = { subtitle: string; fileLines: string }
+type OpenedQuestion = { subtitle: string; fileLines: string; from?: number }
 
 /** What the server found in the file itself. */
 type OpenedAnswer =
@@ -45,6 +47,7 @@ export async function fitByFile(
   references: readonly FileReference[],
   subtitle: string,
   ask: AskServer,
+  from?: number,
 ): Promise<FileFit> {
   let why = 'no reference'
   for (const by of references) {
@@ -52,6 +55,7 @@ export async function fitByFile(
     const { status, body } = await ask({
       subtitle,
       reference: { starts, whole },
+      ...(from !== undefined && { from }),
     })
     if (status !== 200) return { why: `http ${status}` }
     const said = body as ReferenceAnswer
@@ -71,13 +75,19 @@ export async function fitByOpenedFile(
   fileLines: string,
   subtitle: string,
   ask: AskServer,
+  from?: number,
 ): Promise<FileFit> {
-  const { status, body } = await ask({ subtitle, fileLines })
+  const { status, body } = await ask({
+    subtitle,
+    fileLines,
+    ...(from !== undefined && { from }),
+  })
   if (status !== 200) return { why: `http ${status}` }
   const said = body as OpenedAnswer
   if (said.answer === 'right')
     return { fit: { ratio: 1, offset: 0 }, right: true }
   if (said.answer === 'fitted') return { fit: said.alignment, right: false }
-  if (said.why === 'unread') throw new Error(said.why)
+  if (said.why === 'unread')
+    throw Object.assign(new Error(said.why), { name: 'UnreadError' })
   return { why: said.why }
 }

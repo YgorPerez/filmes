@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.os.Handler
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -29,6 +30,21 @@ internal class LateSubtitles(
     private var shows = false
     /** What waits for the line on the screen to go (#5460). */
     private var waiting: (() -> Unit)? = null
+
+    /** A file read before its turn (#5462), by its address. */
+    private var ready: Pair<String, ByteArray>? = null
+
+    /** Reads the file at [url], for the track that shows it next; [done] says whether it came. */
+    fun prepare(url: String, done: (Boolean) -> Unit) = worker.execute {
+        val bytes = runCatching { read(url, RaceCancel()) }.getOrElse { error ->
+            Log.i(SUBTITLE_LOG, "another subtitle not read, ${error.kind()}, ${error.status() ?: "-"}")
+            null
+        }
+        main.post {
+            if (bytes != null) ready = url to bytes
+            done(bytes != null)
+        }
+    }
 
     /** Whether the lines of the track [id] are here, which the server has too by then. */
     fun has(id: String?) = shows && id != null && active == id
@@ -59,13 +75,15 @@ internal class LateSubtitles(
         if (id == null) return
         val subtitle = playback.subtitleOf(id) ?: return
         val url = playback.addressOf(subtitle)
+        val here = ready?.takeIf { it.first == url }?.second
+        ready = null
         val mine = RaceCancel()
         reading = mine
         worker.execute {
             if (mine.cancelled) return@execute
             var reason = "subtitle_download"
             val loaded = runCatching {
-                val bytes = read(url, mine)
+                val bytes = here ?: read(url, mine)
                 reason = "subtitle_parse"
                 WebvttParser().parseToLegacySubtitle(bytes, 0, bytes.size).also { check(it.eventTimeCount > 0) }
             }
@@ -102,6 +120,8 @@ internal class LateSubtitles(
                         if (previous == null || text.getNextEventTimeIndex(at) != previous || text.getCues(at).isEmpty()) {
                             waiting = null
                             change()
+                            // Another subtitle took its place.
+                            if (mine.cancelled) return
                         }
                     }
                     val position = player.currentPosition

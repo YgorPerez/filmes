@@ -3,6 +3,7 @@
 // one has, the Extensão, or the file's own host when it takes ranges and lets a
 // page read them.
 import { neutralLink, readsLink } from './extension.ts'
+import { kindOf } from './failure-report.ts'
 import {
   fileReferences,
   type FileReferences,
@@ -44,7 +45,7 @@ const rangesOf =
     if (reply.status !== 206) {
       // The body may be the whole film.
       stop.abort()
-      throw new Error(`no range ${reply.status}`)
+      throw new Error('no range', { cause: reply.status })
     }
     return new Uint8Array(await reply.arrayBuffer())
   }
@@ -52,6 +53,7 @@ const rangesOf =
 async function* addresses(
   source: Playing,
   { motor }: Reach,
+  failed: (error: unknown) => void,
 ): AsyncGenerator<string, void, void> {
   const url = source.file ?? source.url
   if (source.local && !source.file) {
@@ -59,7 +61,10 @@ async function* addresses(
     return
   }
   if (!url.startsWith('https:') && !url.startsWith('http:')) return
-  const service = await motor().catch(() => null)
+  const service = await motor().catch((error: unknown) => {
+    failed(error)
+    return null
+  })
   if (service?.kind === 'motor' && url.startsWith('https:'))
     yield await openLocal(service, { url })
   if (!source.converted) yield url
@@ -67,19 +72,24 @@ async function* addresses(
 }
 
 /** The file's own times to lay a subtitle on; `unreadable` when nobody gives
- * the page its bytes. It never throws. */
+ * the page its bytes, and `failed`, the kind of what went wrong last, also when
+ * another address answered after it. It never throws. */
 export async function referencesOf(
   source: Playing,
   reach: Reach,
-): Promise<Omit<FileReferences, 'why'> & { why?: string }> {
-  for await (const url of addresses(source, reach)) {
+): Promise<Omit<FileReferences, 'why'> & { why?: string; failed?: string }> {
+  let last: { failed?: string } = {}
+  const failed = (error: unknown) => {
+    last = { failed: kindOf(error) }
+  }
+  for await (const url of addresses(source, reach, failed)) {
     try {
-      return await fileReferences(rangesOf(url, reach))
-    } catch {
-      // No CORS, no ranges or no answer in time: the next address may do. When
-      // none does, `unreadable` is what the caller logs.
+      return { ...(await fileReferences(rangesOf(url, reach))), ...last }
+    } catch (error) {
+      // No CORS, no ranges or no answer in time: the next address may do.
       if (reach.signal.aborted) break
+      failed(error)
     }
   }
-  return { references: [], why: 'unreadable' }
+  return { references: [], why: 'unreadable', ...last }
 }

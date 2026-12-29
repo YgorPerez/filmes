@@ -4,7 +4,7 @@
 // the TV and the browser show the same timing. Both live beside the found
 // subtitles (store.ts), in tables of their own.
 import { createHash } from 'node:crypto'
-import { fittedTo, placedLines, spans, type Span } from './align'
+import { fittedTo, placedLines, spans, startsAsLines, type Span } from './align'
 import type { Placement } from './fit'
 import {
   fileKey,
@@ -139,7 +139,8 @@ type Listed = Omit<Subtitle, 'match'> & { match: string }
 
 /** The address `subtitle` is served at, aligned to `reference`: an id, the
  * sets of ids that have to agree, or what was kept of the file (`Kept`). With
- * the `file` a reference was matched to, the time it gives is kept for it. The
+ * the `file` a reference was matched to, the time it gives is kept for it; with
+ * that of a kept time, it is asked again by the file's own lines. The
  * 2: what was kept before #5459 had one shift for every cut. */
 function alignedTo<T extends Listed>(
   subtitle: T,
@@ -175,24 +176,33 @@ const stays = ({ ratio, pieces }: Placement) =>
 /** `subtitle` in the time kept for the file. `synced` once nobody has to check
  * it; until then the players do, as they do a guess. */
 function inKeptTime<T extends Listed>(
+  file: string,
   subtitle: T,
   { placement, sure }: NonNullable<ReturnType<typeof keptTime>>,
 ): Synced<T> {
   if (stays(placement) && !sure) return { ...subtitle, kept: true }
   const kept: Kept = { time: placement }
   return {
-    ...alignedTo(subtitle, JSON.stringify(kept)),
+    ...alignedTo(subtitle, JSON.stringify(kept), file),
     ...(sure ? { synced: true as const } : { fps: undefined }),
     kept: true,
   }
 }
 
 /** By what the file itself said: the time kept of this subtitle or, of another
- * one, its lines fitted to the file's own as they are first asked for. */
-function byFile<T extends Listed>(file: string, subtitle: T) {
+ * one, its lines fitted to the file's own (`starts`) as they are first asked
+ * for. Lines that are the word of one Casa go after a time that is sure. */
+function byFile<T extends Listed>(
+  file: string,
+  subtitle: T,
+  starts: ReturnType<typeof keptStarts>,
+) {
   const time = keptTime(file, subtitle.id)
-  if (time?.byFile) return inKeptTime(subtitle, time)
-  const starts = keptStarts(file)
+  if (
+    time &&
+    (starts?.sure ? time.byFile && time.sure : time.byFile || time.sure)
+  )
+    return inKeptTime(file, subtitle, time)
   if (!starts) return undefined
   const kept: Kept = { startsOf: file, id: starts.id }
   return { ...alignedTo(subtitle, JSON.stringify(kept)), fps: undefined }
@@ -200,7 +210,8 @@ function byFile<T extends Listed>(file: string, subtitle: T) {
 
 /** The list with each subtitle found only by the title served in the time the
  * file's own lines gave (#5463), or aligned to one of this very file, and said
- * to be `synced`. Without one, in the time kept from another reference, or
+ * to be `synced`. What one Casa alone said of the file goes after a subtitle
+ * that a provider matched to it. Without one, in the time kept from another reference, or
  * aligned to those made for the same kind of release, if they agree (#5461): a
  * guess the audio still checks, so it goes without `synced`, and without its
  * frame rate, which the alignment may have changed. `raw` keeps its own timing,
@@ -223,22 +234,28 @@ export async function syncedSubtitles<T extends Listed>(
   }
   const answer = () => listed.map((s) => done.get(s.id) ?? s)
 
-  if (!more((s) => (file === null ? undefined : byFile(file, s))))
-    return answer()
+  const starts = file === null ? null : keptStarts(file)
+  const byLines = () =>
+    more((s) => (file === null ? undefined : byFile(file, s, starts)))
+  if (starts?.sure && !byLines()) return answer()
   const reference = await referenceOf(query, listed, asker)
-  if (reference) {
-    // The file's own track came from a device, which may say anything.
-    const matched = reference.provider === 'embedded' ? null : file
+  // The file's own track came from a device, which may say anything.
+  const matched = reference?.provider === 'embedded' ? null : file
+  const byReference = ({ id }: Listed) =>
     more((s) =>
-      s.id === reference.id
+      s.id === id
         ? undefined
-        : { ...alignedTo(s, reference.id, matched), synced: true as const },
+        : { ...alignedTo(s, id, matched), synced: true as const },
     )
+  if (reference && matched) byReference(reference)
+  if (!byLines()) return answer()
+  if (reference) {
+    byReference(reference)
     return answer()
   }
   const left = more((s) => {
     const time = file === null ? null : keptTime(file, s.id)
-    return time ? inKeptTime(s, time) : undefined
+    return time ? inKeptTime(file!, s, time) : undefined
   })
   if (!left) return answer()
   const { nearest, all } = await sameKind(query)
@@ -292,6 +309,13 @@ async function agreedReference(sets: string[][]): Promise<Reference> {
   return { lines: null, settled: [...files.values()].every((f) => f !== null) }
 }
 
+/** The lines of those made for the same kind of release, when they agree. */
+export async function agreedLines(query: SubtitleQuery) {
+  const { nearest, all } = await sameKind(query)
+  const sets = [nearest, all].filter((set) => set.length > 1)
+  return sets.length ? (await agreedReference(sets)).lines : null
+}
+
 /** What the kept `reference` stands for. */
 async function referenceLines(reference: string): Promise<Reference> {
   if (reference.startsWith('['))
@@ -302,7 +326,7 @@ async function referenceLines(reference: string): Promise<Reference> {
     // Other times took their place: the next list has another address.
     const same = 'startsOf' in kept && own?.id === kept.id
     return {
-      lines: same ? own!.starts.map((at) => ({ start: at, end: at })) : null,
+      lines: same ? startsAsLines(own!.starts) : null,
       settled: false,
     }
   }
@@ -315,6 +339,19 @@ function keptPlacement(reference: string) {
   if (!reference.startsWith('{')) return undefined
   const kept = JSON.parse(reference) as Kept
   return 'time' in kept ? kept.time : undefined
+}
+
+/** A subtitle with a kept time, by the file's own lines around `from`; none
+ * when nobody sent them, or they do not say. */
+async function askedAgain(
+  { file }: { file: string | null },
+  { vtt }: Served,
+  from: number,
+) {
+  const own = file === null ? null : keptStarts(file)
+  if (!own) return undefined
+  const again = await fittedTo(startsAsLines(own.starts), vtt, from)
+  return again.fit.answer === 'unsure' ? undefined : again.vtt
 }
 
 /** A subtitle's WebVTT by the id the players got: an aligned one is
@@ -336,9 +373,9 @@ export async function servedSubtitle(
   if (time) {
     const found = servedAs(await subtitleOrNext(sync.subtitle))
     // The time is of these lines, not of those of another source.
-    return found?.final
-      ? { ...found, vtt: placedLines(found.vtt, time) }
-      : found
+    if (!found?.final) return found
+    const again = from !== undefined && (await askedAgain(sync, found, from))
+    return { ...found, vtt: again || placedLines(found.vtt, time) }
   }
   // The reference is the file's own or none: another source's has no known
   // timing.

@@ -1866,6 +1866,71 @@ test('the page of a TV offers no quality, and one that a remote sends changes no
   expect(of('resolver')).toHaveLength(1)
 })
 
+test('the TV that changed a subtitle says how to undo it, and its remote does (#5462)', async () => {
+  const at = (letter: string) => `/api/legendas/${letter.repeat(32)}.vtt`
+  let answer: object = {
+    answer: 'another',
+    subtitle: 'b'.repeat(32),
+    url: at('d'),
+    sure: true,
+  }
+  const viewing = async () => {
+    const set = tv({
+      tastes: { subtitleAutosync: true },
+      site: {
+        resolver: () => ok({ url: 'file-1', next: 1, fileLines: 'opened' }),
+        legendas: ({ alignment }) =>
+          ok(
+            alignment
+              ? 'others' in (alignment as object)
+                ? answer
+                : { answer: 'unsure', why: 'no clear fit' }
+              : {
+                  subtitles: ['a', 'b'].map((id) => ({
+                    id,
+                    url: at(id),
+                    language: 'pt-BR',
+                    match: 'imdb',
+                  })),
+                },
+          ),
+      },
+    })
+    set.player.subtitles = (url = '', applied) => {
+      set.video.subtitles = url
+      applied(true)
+    }
+    await set.opened()
+    await set.hears(set.title)
+    await set.settle()
+    for (let i = 0; i < 25; i++) {
+      set.video.position += 5000
+      await vi.advanceTimersByTimeAsync(5000)
+    }
+    return set
+  }
+  const { on, video, settle } = await viewing()
+  expect(video).toMatchObject({ subtitles: at('d'), playing: true })
+  expect(on.shown()).toMatchObject({
+    view: {
+      pick: 'A legenda estava fora de tempo e foi trocada por outra. Para desfazer, aperte a seta para baixo.',
+    },
+  })
+  on.key('down')
+  await settle()
+  expect(video).toMatchObject({ subtitles: at('a'), playing: true })
+  expect(on.shown()).toMatchObject({
+    view: { pick: 'Legenda anterior de volta' },
+  })
+  // This page has no control of the delay to send her to.
+  answer = { answer: 'none' }
+  const other = await viewing()
+  expect(other.video.subtitles).toBe(at('a'))
+  expect(other.on.shown()).toMatchObject({
+    view: { pick: 'Ainda não deu para acertar o tempo da legenda.' },
+  })
+})
+
 test('the TV that corrected a subtitle says how to undo it, and its remote does (#5449)', async () => {
   const own = `/api/legendas/${'a'.repeat(32)}.vtt`
   const fitted = `/api/legendas/${'f'.repeat(32)}.vtt`

@@ -35,9 +35,28 @@ const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
 const saidIn = (answer: Answer): Said =>
   isRead(answer) ? answer.body : { why: 'unread' }
 
+/** What the server says once it could read the file, or the last time it is
+ * asked; none when the subtitle is not `on` any more. */
+async function answerTo(
+  question: object,
+  ask: (alignment: object) => Promise<Answer>,
+  on: () => boolean,
+): Promise<Said | undefined> {
+  for (const pause of [...AGAIN_MS, undefined]) {
+    const said = saidIn(await ask(question))
+    if (!on()) return
+    // The server has the reason in its log, and no other answer changes.
+    if (said.why !== 'unread' || pause === undefined) return said
+    await wait(pause)
+    if (!on()) return
+  }
+}
+
 export class SubtitleFits {
   /** The ones she put back in their own time, by its address. */
   private readonly _undone = new Set<string>()
+  /** The ones whose own time is the right one. */
+  private readonly _right = new Set<string>()
 
   /** The subtitle in the time of the file; none when it stays as it is. */
   async of(
@@ -49,18 +68,15 @@ export class SubtitleFits {
   ): Promise<ExternalSubtitle | undefined> {
     const subtitle = this._toFit(track)
     if (!subtitle || !fileLines) return
-    for (const pause of [...AGAIN_MS, undefined]) {
-      const said = saidIn(await ask({ subtitle, fileLines }))
-      if (!on()) return
-      if (said.url)
-        return { ...track, url: said.url, raw: ownTime(track), synced: true }
-      // The server has the reason in its log, and no other answer changes.
-      if (said.why !== 'unread') return
-      if (pause === undefined) return
-      await wait(pause)
-      if (!on()) return
-    }
+    const said = await answerTo({ subtitle, fileLines }, ask, on)
+    if (said?.url)
+      return { ...track, url: said.url, raw: ownTime(track), synced: true }
+    if (said?.answer === 'right') this._right.add(ownTime(track))
   }
+  /** Whether nobody has to look for its time: it has one, or she wants it as it
+   * is. */
+  timed = (track: ExternalSubtitle) =>
+    !this._toFit(track) || this._right.has(ownTime(track))
   /** The id to ask the fit by; none for one that needs no fit. */
   private _toFit(track: ExternalSubtitle) {
     if (!needsFit(track) || this._undone.has(ownTime(track))) return

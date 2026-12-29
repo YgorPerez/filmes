@@ -1,8 +1,15 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  AnotherSubtitle,
+  anotherMemory,
+  type AnotherFound,
+} from './another-subtitle'
+import { switchNotice } from './play-labels'
 import { knownLocalService } from './local-service'
 import { listenTo } from './local-reading'
 import { browserStorage } from './settings'
-import { languageBase } from './subtitles'
+import { languageBase, signs, type ExternalSubtitle } from './subtitles'
+import { kindOf } from './failure-report'
 import { betweenLines, cueIntervals } from './subtitle-delay'
 import {
   fitByFile,
@@ -10,7 +17,7 @@ import {
   subtitleId,
   type FileFit,
 } from './file-reference'
-import type { FileReferences } from './file-lines'
+import type { FileReference, FileReferences } from './file-lines'
 import { together, withReading, type HeardSpeech } from './heard-speech'
 import { isMetered } from './playback-outcome'
 import type { SubtitleFit } from './subtitle-fit'
@@ -90,16 +97,20 @@ const audioKey = (audio: SpeechAudio | null) => JSON.stringify(audio)
 /** Only a subtitle found by the title (or translated) is synced by the
  * browser on its own: the file's own and one matched by its hash already
  * follow it, and one the server aligned to them (`synced`) too. One aligned
- * to a subtitle of the same release name is not `synced`: that is a guess. */
-function fromAudio(source: Source, track: TextTrack) {
+ * to a subtitle of the same release name is not `synced`: that is a guess. A
+ * time kept for the file (#5463) is checked once she asks for it (`again`). */
+function fromAudio(source: Source, track: TextTrack, again = false) {
   const external = subtitleFor(source, track.id)
   return (
     !!external &&
     external.match !== 'hash' &&
     external.provider !== 'embedded' &&
-    !external.synced
+    !isSettled(external, again)
   )
 }
+
+const isSettled = ({ synced, kept }: ExternalSubtitle, again: boolean) =>
+  !!synced && !(kept && again)
 
 /** The film has the network first (#3917): it holds this much ahead, in s, or
  * all there is, before the page reads the file's index. */
@@ -152,6 +163,18 @@ function ownLinesOf(source: Source, signal: AbortSignal) {
 const ASKED = 3
 const ASKED_AGAIN_MS = 5000
 
+type OwnLines = Pick<FileReferences, 'references'> & {
+  why?: string
+  failed?: string
+}
+type Comparing = {
+  metered: boolean
+  /** She asked again at this moment, in ms. */
+  from?: number
+  /** Hears why the page itself did not read the file, at an address or at all. */
+  failed: (kind: string) => void
+}
+
 /** By the file's own lines: the page reads them, unless it is `metered`. Where
  * it cannot, the server does (#5487), which costs her network nothing. */
 async function compareWithFile(
@@ -159,19 +182,16 @@ async function compareWithFile(
   subtitle: string,
   ask: Ask,
   signal: AbortSignal,
-  metered: boolean,
+  { metered, from, failed }: Comparing,
 ): Promise<FileFit> {
-  const {
-    references,
-    why,
-  }: Pick<FileReferences, 'references'> & {
-    why?: string
-  } = metered
+  const own: OwnLines = metered
     ? { references: [], why: 'unreadable' }
     : await ownLinesOf(source, signal)
-  if (references.length) return fitByFile(references, subtitle, ask)
+  const { references, why } = own
+  if (own.failed) failed(own.failed)
+  if (references.length) return fitByFile(references, subtitle, ask, from)
   if (why === 'unreadable' && source.fileLines)
-    return fitByOpenedFile(source.fileLines, subtitle, ask)
+    return fitByOpenedFile(source.fileLines, subtitle, ask, from)
   return { why: why ?? 'no reference' }
 }
 
@@ -233,14 +253,37 @@ async function measure(
   }
 }
 
+/** What the player does for another subtitle to take the place of the one on
+ * (#5462). */
+type Swap = {
+  /** She picked the one on by her own hand. */
+  picked: () => boolean
+  /** Shows this one, as the player's own choice. */
+  show: (track: TextTrack) => void
+}
+/** One that took the place of another, in the time the server gave it. */
+type Adopted = { track: TextTrack; fit?: Fit; sure: boolean }
+
+const othersOf = (source: Source, track: TextTrack) => {
+  const on = subtitleFor(source, track.id)!
+  return source.subtitles!.flatMap((it) =>
+    it !== on &&
+    it.language === on.language &&
+    it.match === 'imdb' &&
+    !signs({ label: it.release })
+      ? (subtitleId(it.url) ?? [])
+      : [],
+  )
+}
+
 export function subtitleFor(source: Source | undefined, id: string) {
   const index = /^finder-[a-z]+-(\d+)$/.exec(id)?.[1]
   return index ? source?.subtitles?.[Number(index)] : undefined
 }
 
-function reference(source: Source, track: TextTrack) {
+function reference(source: Source, track: TextTrack, again: boolean) {
   const external = subtitleFor(source, track.id)
-  if (external && !external.synced) {
+  if (external && !isSettled(external, again)) {
     const subtitle = subtitleId(external.url)
     if (subtitle) return { subtitle, subtitleFps: external.fps }
   }
@@ -270,12 +313,14 @@ function selected(video: HTMLVideoElement) {
  * of what plays, read by the Motor on the computer or else by the browser
  * (`read`). The server lays the subtitle's lines on them. The fit moves its
  * cues, and the delay goes on top; `status` tells the chosen track's reading
- * meanwhile, and `said` hears what the file's own lines gave. */
+ * meanwhile, and `said` hears what the file's own lines gave, and why a
+ * question had no answer. */
 export function useSpeechSync(
   video: HTMLVideoElement | null,
   source: Source | undefined,
   raw: Record<string, boolean>,
   ask: Ask,
+  swap: Swap,
   read?: SpeechReader,
   said?: (outcome: string, ms: number) => void,
 ) {
@@ -286,7 +331,18 @@ export function useSpeechSync(
   const reader = useEffectEvent((...args: Parameters<SpeechReader>) =>
     read!(...args),
   )
+  const isPicked = useEffectEvent(() => swap.picked())
+  const show = useEffectEvent((track: TextTrack) => swap.show(track))
   const reads = !!read
+  const film = useRef(anotherMemory())
+  const adopted = useRef<Adopted>(undefined)
+  /** `key` took the place of `from` by itself. */
+  const [replaced, setReplaced] = useState<{
+    source: Source
+    key: string
+    from: TextTrack
+  }>()
+  const [notice, setNotice] = useState<{ text: string }>()
   const [fit, setFit] = useState<Fit>()
   const [status, setStatus] = useState<{
     source: Source
@@ -310,6 +366,7 @@ export function useSpeechSync(
     /** The file's own lines do not say it. */
     let compared = false
     let readings: HeardSpeech[] = []
+    let references: FileReference[] = []
     let failures = 0
     /** Gives up a change that waits for the line on the screen to go. */
     let giveUp: () => void = () => undefined
@@ -344,6 +401,86 @@ export function useSpeechSync(
       if (raw[key] === false) to()
       else giveUp = betweenLines(video!, track, to)
     }
+    const another = new AnotherSubtitle(
+      {
+        now() {
+          const track = selected(video!)
+          if (!track || !fromAudio(source!, track) || settled || previous)
+            return
+          const asked = raw[trackKey(video!, track)]
+          // On mobile data only the server reads the file (#5487).
+          if (asked) return
+          if (asked === undefined && isMetered() && !source!.fileLines) return
+          return {
+            others: othersOf(source!, track),
+            picked: isPicked(),
+            known: {
+              ...(references.length
+                ? {
+                    references: references
+                      .slice(0, 3)
+                      .map(({ starts, whole }) => ({ starts, whole })),
+                  }
+                : source!.fileLines && { fileLines: source!.fileLines }),
+              ...(readings.length && together(readings)),
+            },
+          }
+        },
+        ask: request,
+        change: takesPlace,
+        helpless: () =>
+          setNotice({ text: switchNotice({ kind: 'subtitle-off-time' }) }),
+      },
+      film.current,
+    )
+    /** Its lines come first, then it takes the place between two of them. */
+    function takesPlace({ subtitle, alignment, sure = false }: AnotherFound) {
+      const from = current
+      const external = source!.subtitles!.find(
+        ({ url }) => subtitleId(url) === subtitle,
+      )
+      const element = Array.from(video!.querySelectorAll('track')).find(
+        ({ id }) => subtitleFor(source, id) === external,
+      )
+      if (!from || !external || !element) return
+      const { track } = element
+      const ready = () => {
+        if (selected(video!) !== from || settled || previous) return
+        const key = trackKey(video!, track)
+        // One the server had moved by the same guess is in its time already.
+        const fit =
+          alignment && !(external.raw && !sure)
+            ? { ...alignment, track, key, source: source!, by: 'file' as const }
+            : undefined
+        setFit(fit)
+        giveUp()
+        giveUp = betweenLines(video!, from, () => {
+          adopted.current = { track, fit, sure }
+          setReplaced({ source: source!, key, from })
+          setNotice({ text: switchNotice({ kind: 'another-subtitle' }) })
+          show(track)
+        })
+      }
+      const { signal } = events
+      // The fit is for the lines as they came.
+      const own = sure && external.raw
+      if (own) element.src = own
+      track.mode = 'hidden'
+      if (!own && track.cues?.length) ready()
+      else element.addEventListener('load', ready, { once: true, signal })
+    }
+    /** What is on now is looked after for as long as it has no time. */
+    function watch(track?: TextTrack) {
+      const external = track && subtitleFor(source, track.id)
+      const id =
+        external && fromAudio(source!, track) && subtitleId(external.url)
+      if (id) another.begin(id)
+      else another.end()
+      const kept = adopted.current
+      if (!kept || kept.track !== track || !track) return
+      settled = kept.sure
+      setFit(kept.fit)
+    }
     function compare(
       track: TextTrack,
       key: string,
@@ -357,18 +494,28 @@ export function useSpeechSync(
       const { signal } = stop
       const since = performance.now()
       const active = () => !signal.aborted && selected(video!) === track
-      void compareWithFile(
-        source!,
-        subtitle,
-        request,
-        events.signal,
+      void compareWithFile(source!, subtitle, request, events.signal, {
         metered,
-      ).then(
+        from:
+          raw[key] === false
+            ? Math.round(video!.currentTime * 1000)
+            : undefined,
+        failed: (kind) => tellOutcome(`file not read ${kind}`, 0),
+      }).then(
         (found) => {
           if (!active()) return
           compared = true
+          if (!metered)
+            void ownLinesOf(source!, events.signal).then(
+              (read) => {
+                references = read.references
+              },
+              // It was told above, as what the comparison gave.
+              () => undefined,
+            )
           tellOutcome(
-            found.fit ? (found.right ? 'right' : 'fitted') : found.why,
+            'file ' +
+              (found.fit ? (found.right ? 'right' : 'fitted') : found.why),
             Math.round(performance.now() - since),
           )
           if (!found.fit) {
@@ -383,11 +530,11 @@ export function useSpeechSync(
             tell(key)
           })
         },
-        () => {
+        (error: unknown) => {
           // No answer: the connection may be back in a while, paused or not.
           if (!active()) return
           compared = ++failures === ASKED
-          if (compared) tellOutcome('no answer', 0)
+          if (compared) tellOutcome(`file no answer ${kindOf(error)}`, 0)
           window.setTimeout(
             () => {
               if (!active()) return
@@ -407,7 +554,9 @@ export function useSpeechSync(
         reset()
         current = track
         heard = audioKey(playing)
+        watch(track)
       }
+      if (!video.seeking) another.reaches(video.currentTime)
       if (
         !track ||
         settled ||
@@ -417,12 +566,13 @@ export function useSpeechSync(
         video.currentTime < next
       )
         return
-      const target = reference(source, track)
-      if (!target) return
       const key = trackKey(video, track)
-      const byTitle = fromAudio(source, track)
+      const again = raw[key] === false
+      const target = reference(source, track, again)
+      if (!target) return
+      const byTitle = fromAudio(source, track, again)
       // Mobile data pays for nothing she did not ask for (#5457).
-      const metered = raw[key] !== false && isMetered()
+      const metered = !again && isMetered()
       if (
         byTitle &&
         !compared &&
@@ -445,17 +595,17 @@ export function useSpeechSync(
         audioKey(playingAudio(video)) === heard &&
         !video.seeking
       if (browser) tell(key, 'reading')
-      let again = 60
+      let wait = 60
       void measure(source, audio, seconds, signal, browser)
         .then((reading) => {
           if (!active()) return
           if (reading === 'unreadable') {
             tell(key, 'unreadable')
             // Real-Debrid's converter may be down, and come back.
-            if (!source.converted) again = Infinity
+            if (!source.converted) wait = Infinity
             return
           }
-          if (reading) again = reading.again
+          if (reading) wait = reading.again
           const speech = reading?.speech
           if (!speech || speech.length < 20) return
           const videoFps = target.subtitleFps ? reading.videoFps : undefined
@@ -472,7 +622,9 @@ export function useSpeechSync(
           })
         })
         .then((answer) => {
-          if (!active() || answer?.status !== 200) return
+          if (!active() || !answer) return
+          if (answer.status !== 200)
+            return tellOutcome(`speech no answer http ${answer.status}`, 0)
           const { alignment: result, confirmed } = answer.body as {
             alignment: Alignment | null
             confirmed?: true
@@ -485,7 +637,9 @@ export function useSpeechSync(
           const own = previous && { ...previous, track, key, source }
           change(track, key, () => setFit(own && { ...own, by: 'speech' }))
         })
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          if (active()) tellOutcome(`speech no answer ${kindOf(error)}`, 0)
+        })
         .then(() => {
           if (signal.aborted) return
           setStatus((shown) =>
@@ -496,8 +650,7 @@ export function useSpeechSync(
           // Retry sooner when there was too little dialogue; an unreadable
           // file waits for Sincronizar de novo.
           const retry = browser ? browserRetry(misses) : 60
-          next =
-            again === Infinity ? again : seconds + (previous ? again : retry)
+          next = wait === Infinity ? wait : seconds + (previous ? wait : retry)
         })
     }
     const restart = () => {
@@ -524,6 +677,8 @@ export function useSpeechSync(
   }, [source, video, raw, reads])
   return {
     fit: fit && fit.source === source && !raw[fit.key] ? fit : undefined,
+    replaced: replaced?.source === source ? replaced : undefined,
+    notice,
     status: status?.source === source ? status : undefined,
   }
 }

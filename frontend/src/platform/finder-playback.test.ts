@@ -3639,6 +3639,47 @@ test("Finder aligns the playing subtitle to the times in the file's index (#5460
     ).toBe('attendees' in wrong ? 401 : 400)
 })
 
+test('Finder offers another subtitle of the list that fits the file (#5462)', async () => {
+  const { post, request, subtitle, dialogue } = alignmentRequest(useFixture())
+  const starts = Array.from(
+    { length: 200 },
+    (_, i) => 1000 + i * 9000 + ((i * i) % 11) * 400,
+  )
+  // Lines at an even pace are of no film.
+  dialogue(starts.map((_, i) => [i * 7000, i * 7000 + 1500]))
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+  const other = madeSubtitleId('other')
+  keepSubtitle(
+    other,
+    'other',
+    'WEBVTT\n\n' +
+      starts
+        .map((at) => `${stamp(at + 3200)} --> ${stamp(at + 4700)}\nOi`)
+        .join('\n\n'),
+  )
+  const alignment = {
+    subtitle,
+    others: [other],
+    references: [{ starts, whole: true }],
+  }
+  const ask = (more = {}) =>
+    post('legendas', { ...request, alignment, ...more })
+  const answer = (await (await ask()).json()) as { url: string }
+  expect(answer).toMatchObject({
+    answer: 'another',
+    subtitle: other,
+    sure: true,
+  })
+  const served = await servedSubtitle(
+    /([0-9a-f]{32})\.vtt$/.exec(answer.url)![1]!,
+  )
+  expect(served?.vtt).toContain('00:00:01.0')
+  expect((await ask({ attendees: ['iara'] })).status).toBe(401)
+  expect(
+    (await ask({ alignment: { ...alignment, others: ['x'] } })).status,
+  ).toBe(400)
+})
+
 test('the time one Casa confirmed comes in the list of the file, only by its hash (#5463)', async () => {
   const { post, request } = alignmentRequest(useFixture())
   forgetSync()

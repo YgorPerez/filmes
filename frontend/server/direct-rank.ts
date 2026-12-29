@@ -15,6 +15,8 @@ export type Place = {
   /** Only the debrid's converter opens it, and it is down (#4917): a link
    * never needs it. */
   needsConverter?: boolean
+  /** The size of one that the device's network does not carry (#5448), or 0. */
+  heaviness: number
   /** The debrid refused several files of the title, and no key holds this one
    * (#5112): a link is likelier to open. */
   likelyRefused?: boolean
@@ -47,6 +49,12 @@ const isDark = ({ arrives }: Place) =>
  * does not show it. */
 const isOut = (file: Place) => file.arrives === 'refused' || isDark(file)
 
+/** Whether `file` is less of a picture, or a less certain one. */
+const isLesser = (file: Place, link: Place) =>
+  file.height < link.height ||
+  isDoubted(file, link) ||
+  isConvertedFor(file, link)
+
 /** Whether `file`, which plays here, is further from what was asked than a link
  * at `link`, or comes later. */
 const isWorse = (file: Place, link: Place) =>
@@ -55,9 +63,9 @@ const isWorse = (file: Place, link: Place) =>
     (file.arrives === 'later' ||
       file.needsConverter === true ||
       file.likelyRefused === true ||
-      file.height < link.height ||
-      isDoubted(file, link) ||
-      isConvertedFor(file, link)))
+      (file.heaviness === link.heaviness
+        ? isLesser(file, link)
+        : file.heaviness > link.heaviness)))
 
 /** Whether `file` goes after a link at `link`: never one that is ready and all
  * that was asked for. */

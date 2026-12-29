@@ -14,6 +14,7 @@ import {
 import { fileHash } from '@filmes/finder/subtitles'
 import { AnswerError, outsideFailed } from '../outside-failure'
 import { fetchPublic } from '../public-fetch'
+import type { Teller } from './kept-times'
 
 type Link = {
   url: string
@@ -102,6 +103,12 @@ function openedAs(household: string, name: unknown) {
   // A name is good for the Casa it was given to.
   return file && nameOf(household, file.url) === name ? file : undefined
 }
+
+/** Whose word is what the server reads of the file: its own for one of a debrid.
+ * An addon's host sends the bytes that whoever chose it wants, also those that
+ * make another file's hash. */
+export const openedTeller = (household: string, name: unknown): Teller =>
+  openedAs(household, name)?.ours ? 'server' : { household }
 
 /** The OpenSubtitles hash of the file, by which its subtitles and what was
  * learned of their time are kept; undefined when it is not known soon. */

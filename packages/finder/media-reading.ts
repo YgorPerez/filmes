@@ -33,6 +33,11 @@ const native = (element: HTMLVideoElement): Reading => ({
 const readingOf = (element: HTMLVideoElement) =>
   readings.get(element) ?? native(element)
 
+/** Whether the browser reads the file by itself, from its own address. */
+export const readsAlone = (element: HTMLVideoElement, url: string) =>
+  !readings.has(element) &&
+  element.currentSrc === new URL(url, document.baseURI).href
+
 export const readingRests = (element: HTMLVideoElement) =>
   readingOf(element).rests()
 export const holdReading = (element: HTMLVideoElement, on: boolean) =>

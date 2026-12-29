@@ -158,7 +158,7 @@ function viewOf(view: OnView, bar: boolean): Child[] {
       return nextOf(view.episode, view.seconds)
     case 'playing':
       return [
-        view.pick && text('p', view.pick, 'bar'),
+        view.pick && text('p', view.pick, 'bar notice'),
         bar ? barOf(view, view.camera) : undefined,
       ]
   }
