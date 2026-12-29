@@ -1,6 +1,7 @@
 // Assistir na TV (#4023), on a title's page: beside its play and in the menu
 // of each episode, while Finder is open on a TV that remembers this browser, or
 // this computer has a Motor that opens it on one (#4937). What it needs loads after the page (`sending.ts`).
+import { reportFailure } from '@filmes/finder/failure-report'
 import type { FilmPage } from '@filmes/engine'
 import {
   acceptPlaybackTerms,
@@ -48,39 +49,47 @@ function useSending(
   })
   useEffect(() => {
     if (household === undefined || person === undefined) return
-    const shut = new AbortController()
-    const tv = { open: false }
+    const tv = { available: false, disposed: false, loading: false }
     async function offer(now: boolean) {
-      tv.open = now
+      if (tv.disposed) return
+      tv.available = now
       if (!now) return setOffered(false)
+      // Several availability updates can arrive during the same download.
+      if (tv.loading) return
+      tv.loading = true
       try {
         // The question and the remote come first: a tap needs both.
         await loadRemote()
-        if (shut.signal.aborted) return
-        if (tv.open) setOffered(true)
+        if (tv.disposed) return
+        if (tv.available) setOffered(true)
       } catch {
-        // Offline, or a page of before a deploy: there is no TV to offer.
-        if (!shut.signal.aborted) setOffered(false)
+        if (tv.disposed) return
+        // Import errors can contain the chunk URL.
+        reportFailure({ operation: 'page', code: 'tv_remote_load' })
+        setOffered(false)
       }
+      tv.loading = false
     }
     async function connect(viewer: Viewer) {
       try {
         const { sending } = await loadSending()
-        if (shut.signal.aborted) return
-        current.current = sending(
-          viewer,
-          { offer: (now) => void offer(now), show },
-          undefined,
-          latest.current,
-        )
+        if (!tv.disposed) {
+          current.current = sending(
+            viewer,
+            { offer: (now) => void offer(now), show },
+            undefined,
+            latest.current,
+          )
+        }
       } catch {
-        // As above.
-        if (!shut.signal.aborted) setOffered(false)
+        if (tv.disposed) return
+        reportFailure({ operation: 'page', code: 'tv_sending_connect' })
+        setOffered(false)
       }
     }
     void connect({ household, person })
     return () => {
-      shut.abort()
+      tv.disposed = true
       current.current?.rest()
       current.current = undefined
       setOffered(undefined)
