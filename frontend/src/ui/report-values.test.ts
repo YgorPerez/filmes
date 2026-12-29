@@ -35,3 +35,21 @@ it.each([
   })
   expect(facts).toContainEqual(['Fim da troca', text])
 })
+
+it('a play says how it ended, with the status when somebody answered', () => {
+  const said = (ended: object) =>
+    whatFacts({
+      client: 'site',
+      operation: 'playback',
+      code: 'media_error',
+      ended,
+    })
+  expect(said({ code: 'no_source', status: 404 })).toContainEqual([
+    'Como terminou',
+    'no_source, HTTP 404',
+  ])
+  expect(said({ code: 'no_source' })).toContainEqual([
+    'Como terminou',
+    'no_source',
+  ])
+})

@@ -62,6 +62,7 @@ export function FileFacts({
           joined([
             file.container,
             file.codec,
+            file.audioCodec,
             file.resolution && `${file.resolution}p`,
           ]),
         ],

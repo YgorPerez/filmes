@@ -127,6 +127,12 @@ import {
 } from './extension'
 import { linkCapabilities } from './native-containers'
 import { convertedPictures } from './picture-conversion'
+import {
+  isOfReader,
+  readerFailure,
+  type LeftFile,
+  type ReaderFailure,
+} from './left-file'
 import { decodedCodecs } from './decoded-codecs'
 import { browserStorage, readMaxQuality } from './settings'
 import {
@@ -1189,10 +1195,6 @@ type Beside = {
 /** What a failure of a play may be called. */
 type PlayCode = FailureCode<'playback'>
 type MediaTrigger = 'silent' | 'stalled' | 'error'
-/** Why a file was left before its picture (#5013), of the words of
- * `LEFT_FILE_WORDS` that a browser can tell. It hides a link's status, and
- * whether bytes came. */
-type LeftFile = 'data_stopped' | 'unplayable' | 'late' | 'closed' | 'unknown'
 const LEFT_BY = { silent: 'unplayable', stalled: 'late' } as const
 /** By the number of a `MediaError`. A refused link and a format it does not
  * know are both 4. */
@@ -1227,6 +1229,9 @@ class NoSource extends Error {
     readonly ending?: PickEnding,
     /** The files of the title, when only recordings are left (#4331). */
     readonly listing?: Listing,
+    /** The server looked for her languages: `asks` is all it had to say of the
+     * others (#5287). */
+    readonly looked?: boolean,
   ) {
     super('no_source')
   }
@@ -1338,6 +1343,11 @@ async function send(url: string, action: string, init: RequestInit) {
   }
 }
 
+/** Whether a request to the resolver keeps to her languages, as
+ * `acceptedAudio` of the server reads it. */
+const looksForHers = (body: { acceptedAudio?: unknown; refresh?: unknown }) =>
+  body.acceptedAudio !== undefined && !body.refresh
+
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
   action:
@@ -1384,10 +1394,15 @@ async function post(
   ).catch((error: unknown) => {
     trace?.(
       undefined,
-      error instanceof PlaybackProblem ? error.code : 'app_error',
+      signal?.aborted
+        ? 'cancelled'
+        : error instanceof PlaybackProblem
+          ? error.code
+          : 'app_error',
     )
     throw error
   })
+  const looked = looksForHers(data)
   if (!response.ok && action === 'resolver') {
     const data = (await response.json().catch(() => null)) as
       | ({
@@ -1420,7 +1435,7 @@ async function post(
       data?.error === 'torrent_only' || isResolverCode(data?.error)
         ? data.error
         : fallback
-    trace?.(response, code, data !== null)
+    trace?.(response, code, data !== null, data?.debrid)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
       throw new TorrentOnly(
         data.torrents,
@@ -1435,6 +1450,7 @@ async function post(
         data?.notAired,
         undefined,
         data?.cameraOnly ? data : undefined,
+        looked,
       )
     throw new PlaybackProblem(code, tried, status)
   }
@@ -1929,6 +1945,8 @@ type Failure = {
   status?: number
   /** How a pick found no source (#4866). */
   ending?: PickEnding
+  /** How the play ended, when `code` is not it (#5287). */
+  ended?: PlayFailure['ended']
   /** The server refuses this play on purpose: nothing broke. */
   refused?: boolean
   message?: string
@@ -1964,6 +1982,16 @@ type Failure = {
 /** Nothing to find yet, unless another language of the title may play. */
 const notAiredOf = (error: unknown) =>
   error instanceof NoSource && !error.asks ? error.notAired : undefined
+
+/** How a play ended after its last file failed (#5287): on the answer that
+ * brought no other, or on a list that ran out here, with nobody asked. */
+const endedBy = (error?: unknown): PlayFailure['ended'] => ({
+  code: error instanceof PlaybackProblem ? error.code : 'no_source',
+  status:
+    error instanceof PlaybackProblem || error instanceof NoSource
+      ? error.status
+      : undefined,
+})
 
 /** What a failed play says, from what failed. */
 function failureOf(
@@ -2058,18 +2086,22 @@ function failedFile(
   source: Source | undefined,
   chosen: number | undefined,
   { sourceDetails = [] }: Listing,
+  /** The audio codec the page read in each file. */
+  heard: ReadonlyMap<string, string>,
 ): FailureFile | undefined {
   const played = chosen === undefined ? source : undefined
   const detail = sourceDetails.find((d) =>
     played ? d.fileId === played.fileId : d.next === chosen,
   )
   if (!played && !detail) return undefined
+  const id = played?.fileId ?? detail?.fileId
   return {
-    id: played?.fileId ?? detail?.fileId,
+    id,
     name: detail?.release,
     size: detail?.size,
     container: /\.(\w{2,4})$/.exec(detail?.release ?? '')?.[1]?.toLowerCase(),
     codec: detail?.codec?.toLowerCase(),
+    audioCodec: (heard.get(id ?? '') ?? detail?.audioCodec)?.toLowerCase(),
     resolution: detail?.resolution,
     audio: played?.audio ?? detail?.audio,
     subtitles: played?.subtitles?.map((s) => s.language),
@@ -2368,8 +2400,8 @@ function useSource(
       starts.fails(whyFailed(failed))
     if (failed.terms || failed.refused) return timer.drop()
     endPlay('failed')
-    const { status, ending } = failed
-    tell(failed.code ?? lastMedia.current, { status, ending }, chosen)
+    const { status, ending, ended } = failed
+    tell(failed.code ?? lastMedia.current, { status, ending, ended }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
   function described(
@@ -2390,7 +2422,12 @@ function useSource(
       position: place && place.position / 1000,
       audio: wantedAudio(),
       subtitle: subtitles === null ? 'off' : subtitles,
-      file: failedFile(source, chosen, source ?? listed.current),
+      file: failedFile(
+        source,
+        chosen,
+        source ?? listed.current,
+        audioCodecs.current,
+      ),
       steps: trace.steps(),
       ...said,
     }
@@ -2571,6 +2608,10 @@ function useSource(
   /** Files whose server video proxy fallback was refused (e.g. 409) or
    * unreadable after a converter failure (#4050). */
   const proxyUnread = useRef(new Set<string>())
+  /** What the converter or the proxy last failed with, by file (#5287). */
+  const readerFailures = useRef(new Map<string, ReaderFailure>())
+  /** The audio codec of each file whose tracks were read (#5287). */
+  const audioCodecs = useRef(new Map<string, string>())
   /** Asks the converter again for the last film it did not give (#3391). */
   const givesAgain = useRef<ConversionProbe>(undefined)
   /** She chose the file that plays, not only its language. */
@@ -2644,6 +2685,9 @@ function useSource(
   }
   /** Somebody read the tracks of `file`, on the screen or prepared beside it. */
   function tracksRead(file: string | undefined, read: FileTracks) {
+    // The first is the one a browser plays by itself.
+    const codec = read.tracks[0]?.codec
+    if (file && codec) audioCodecs.current.set(file, codec)
     const shown = [replacement?.source, source].find(
       (each) => each && each.fileId === file,
     )
@@ -2687,8 +2731,12 @@ function useSource(
   }
   /** The question before another language than hers plays (#3940), once a
    * play that looks only for hers has no more to try. The server writes it
-   * when it has no file left, and is asked when they ended here. */
-  async function askedLanguage(): Promise<AskedLanguage | undefined> {
+   * when it has no file left, and is asked when they ended here: `answered`
+   * is its own answer to a play that looked for hers, which has it (#5287). */
+  async function askedLanguage(
+    answered?: unknown,
+  ): Promise<AskedLanguage | undefined> {
+    if (answered instanceof NoSource && answered.looked) return answered.asks
     const { profile } = props
     const acceptedAudio = onlyAudio(profile)
     if (!acceptedAudio || avoided.current || exact.current?.foreign) return
@@ -2739,13 +2787,14 @@ function useSource(
       episode: Boolean(props.episode),
       tried: tries,
     })
-    const { mediaFailed, code, status, resume } = failed
+    const { mediaFailed, code, status, ended, resume } = failed
     // Her own limit: with nothing tried, nothing broke.
     const refused = !tries
     return {
       mediaFailed,
       code,
       status,
+      ended,
       resume,
       refused,
       message,
@@ -2754,8 +2803,14 @@ function useSource(
     }
   }
   /** The automatic attempts ended on `shown`: what else plays it, and the
-   * files Real-Debrid did not block (#2762). */
-  async function ranOut(shown: Source, chosen?: number, error?: string) {
+   * files Real-Debrid did not block (#2762). `last` is what the search for
+   * another file ended with. */
+  async function ranOut(
+    shown: Source,
+    chosen?: number,
+    error?: string,
+    last?: unknown,
+  ) {
     const refused = restrictions(shown)
     const left = {
       ...shown,
@@ -2767,13 +2822,15 @@ function useSource(
       blocked: Object.keys(refused).length,
       motor: engine.hasMotor(),
     })
+    // With only the file she chose, that one is all there is to say.
+    if (last || !shown.manual) failed.ended = endedBy(last)
     const offered = shown.supplied ? failed : offeringRecordings(failed, shown)
     if (offered.recordings) return fail(offered, chosen, error)
     if (shown.manual || shown.supplied || chosen || !onlyAudio(props.profile))
       return fail(failed, chosen, error)
     const version = revision.current
     setPending(true)
-    const asked = await askedLanguage()
+    const asked = await askedLanguage(last)
     if (version !== revision.current) return
     setPending(false)
     fail({ ...failed, ...asked }, chosen, error)
@@ -3864,7 +3921,7 @@ function useSource(
   }
   /** The file on the screen is left. One that showed its picture, or that was
    * told already, says nothing. */
-  function leftFile(reason: LeftFile, origin?: string) {
+  function leftFile(reason: LeftFile, origin?: string, status?: number) {
     const file = begun.current
     if (!file || !source || source.supplied || file.url !== source.url) return
     begun.current = undefined
@@ -3873,17 +3930,33 @@ function useSource(
       step: 'left_file',
       reason,
       ...(origin && { origin }),
+      ...(status && { status }),
       duration: Math.round(performance.now() - file.at),
       route: source.linkId ? 'debrid' : source.local ? 'torrent' : 'link',
     })
   }
+  /** Why the converter or the proxy gave nothing of the file on the screen. */
+  function readerFailed(): ReaderFailure | undefined {
+    const { fileId = '', converted } = source ?? {}
+    const status = converted?.failures?.restricted(converted.download)
+    return (
+      readerFailures.current.get(fileId) ??
+      (status
+        ? { reason: 'refused', origin: 'converter/refused', status }
+        : undefined)
+    )
+  }
+  function leftByFailure(trigger: MediaTrigger) {
+    if (trigger !== 'error') return leftFile(LEFT_BY[trigger])
+    const error = mediaError()
+    if (error) return leftFile(leftByError(error), `media_error_${error}`)
+    const { reason = 'unknown', origin, status } = readerFailed() ?? {}
+    leftFile(reason, origin, status)
+  }
   function mediaFailure(trigger: MediaTrigger) {
     const error = mediaError()
     starts.retry()
-    leftFile(
-      trigger === 'error' ? leftByError(error) : LEFT_BY[trigger],
-      trigger === 'error' && error ? `media_error_${error}` : undefined,
-    )
+    leftByFailure(trigger)
     lastMedia.current =
       trigger === 'error' && error
         ? // A `MediaError` has a number from 1 to 4.
@@ -4027,6 +4100,7 @@ function useSource(
       recoveringFrom.current = false
       told.current.clear()
       passedOver.current.clear()
+      readerFailures.current.clear()
       tested.current.clear()
       preparing.current.clear()
       stalled.current = 0
@@ -4921,7 +4995,7 @@ function useSource(
         (error instanceof NoSource ||
           (!manual && fileFailure(error) === 'restricted'))
       ) {
-        await ranOut(source, manual ? from + 1 : undefined)
+        await ranOut(source, manual ? from + 1 : undefined, undefined, error)
         if (version !== revision.current) return
       } else {
         let failed: Failure =
@@ -4955,7 +5029,7 @@ function useSource(
           error instanceof NoSource &&
           !notAiredOf(error)
         ) {
-          const asked = error.asks ?? (await askedLanguage())
+          const asked = await askedLanguage(error)
           if (version !== revision.current) return
           if (asked)
             Object.assign(failed, asked, {
@@ -5138,6 +5212,7 @@ function useSource(
         message:
           'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
         actions: ['sources', 'retry'],
+        ended: over ? endedBy() : undefined,
         ...nativeOffer(props, intended(source)),
       }
       setFailure(failed)
@@ -5185,8 +5260,11 @@ function useSource(
     describePlaying(() => {
       if (source?.supplied) return null
       if (failure && !failure.terms && !failure.refused) {
-        const { code, status } = failure
-        return [described(code ?? lastMedia.current, { status }), watchers()]
+        const { code, status, ended } = failure
+        return [
+          described(code ?? lastMedia.current, { status, ended }),
+          watchers(),
+        ]
       }
       return source || pending ? [described('reported'), watchers()] : undefined
     }),
@@ -5212,6 +5290,13 @@ function useSource(
     /** Records that the server video proxy refused or could not read `file` (#4050). */
     proxyUnread: (file: string) => {
       proxyUnread.current.add(file)
+    },
+    /** A step of the page's own reading of `file` (#5287). */
+    readerSaid: (file: string, step: Omit<FailureStep, 'ago'>) => {
+      if (!isOfReader(step)) return
+      const failed = readerFailure(step)
+      if (failed) readerFailures.current.set(file, failed)
+      else readerFailures.current.delete(file)
     },
     vlc: vlc && {
       ...vlc,
@@ -5559,7 +5644,7 @@ function capOf(quality: number) {
 /** What a report says beside the play as it is. */
 type SaidOfFailure = Pick<
   PlayFailure,
-  'status' | 'ending' | 'audio' | 'subtitle' | 'took'
+  'status' | 'ending' | 'ended' | 'audio' | 'subtitle' | 'took'
 >
 
 type RecoveryOptions = {
@@ -5918,7 +6003,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       throw error
     })
     const value = (await response.json().catch(() => {
-      finish(response, 'malformed')
+      finish(response, signal.aborted ? 'cancelled' : 'malformed')
       throw new PlaybackProblem('app_error')
     })) as T &
       Listing & {
@@ -6672,6 +6757,7 @@ export function usePlayer(
     another,
     converterFailed,
     proxyUnread,
+    readerSaid,
     askedFirst,
     acceptAnyLanguage,
     playAs,
@@ -7057,6 +7143,7 @@ export function usePlayer(
     another,
     converterFailed,
     proxyUnread,
+    readerSaid,
   }
   const waits = useRef(told)
   useEffect(() => {
@@ -7104,6 +7191,7 @@ export function usePlayer(
             step.format === 'proxy'
           )
             waits.current.proxyUnread(file)
+          if (file) waits.current.readerSaid(file, step)
           note(step)
         },
       }
