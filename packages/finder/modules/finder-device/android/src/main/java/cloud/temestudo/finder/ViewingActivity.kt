@@ -3685,7 +3685,7 @@ open class ViewingActivity : Activity() {
     /** The film of the change under way is gone, and no file is about to take its place: it is over. */
     private fun losesSlow() = picking?.let { it.slow != null && !it.taking && it.back == null && !it.shows } == true
 
-    /** The file that opens in the place of a slow one that broke, and how long that one was: it was not looked at beside it. */
+    /** The file that opens in the place of a slow one that broke, whose link was on its way, and how long that one was. */
     private var afterSlow: Pair<String, Long?>? = null
 
     /** Whether [source], which lasts [ms], is not the film of [length] in play until now. */
@@ -3814,6 +3814,7 @@ open class ViewingActivity : Activity() {
         val file = next.getString("fileId")
         val stop = RaceCancel()
         slow.ahead = Ahead(file, lower, stop)
+        trace.note("slow", "next_asked", "route" to slow.from.route)
         logSlow(slow, if (lower) "next asked, one quality down" else "next asked")
         val way = slow.way(file)
         way.taken(stop)

@@ -166,10 +166,7 @@ export class SlowSource {
             below,
           ),
         ask: (file, signal) => {
-          const found = this._pick(file, voice, signal)
-          // Whoever opens it hears why it has no link.
-          found.catch(() => undefined)
-          this._ahead = { file, found }
+          this._askAhead(file, this._pick(file, voice, signal), signal)
         },
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
@@ -216,6 +213,22 @@ export class SlowSource {
             },
       ),
     )
+  }
+
+  /** `found` waits for the turn of `file`, unless that is given up first. */
+  private _askAhead(file: SourceDetail, found: Picked, signal: AbortSignal) {
+    const ahead = { file, found }
+    let reason: string | undefined
+    // Whoever opens it hears of this as well.
+    found.catch((error: unknown) => {
+      reason = reasonOf(error)
+    })
+    this._ahead = ahead
+    signal.addEventListener('abort', () => {
+      if (this._ahead !== ahead) return
+      this._ahead = undefined
+      if (reason) this._of.files().trouble('source', { reason })
+    })
   }
 
   private _pick(detail: SourceDetail, voice: string, signal: AbortSignal) {
