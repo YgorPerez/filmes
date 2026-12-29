@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
@@ -221,4 +223,114 @@ test('a play whose first files told nothing is ordered once one does', async () 
   const rest = ask({ play, list: true })
   late.resolve(list(file('c', 'Portuguese')))
   expect((await rest).originalAudio).toEqual(['pt', 'en'])
+})
+
+const episode = {
+  film: 'tt9050701',
+  episodeId: 'tt9050711',
+  season: 1,
+  episode: 1,
+  acceptedAudio: ['original'],
+}
+
+function seriesFixture(fixture: Fixture, results: object[]) {
+  using db = new DatabaseSync(fixture.database)
+  db.prepare('DELETE FROM idiomas_originais WHERE filme_id = ?').run(
+    episode.film,
+  )
+  using cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+  cache.exec(
+    'CREATE TABLE IF NOT EXISTS respostas (fonte, chave, corpo, obtido_em, expira_em, PRIMARY KEY (fonte, chave))',
+  )
+  cache
+    .prepare(
+      "INSERT OR REPLACE INTO respostas VALUES ('tmdb', ?, ?, '2026-11-01', '2027-05-01')",
+    )
+    .run('find-tt9050701-pt-BR', JSON.stringify({ tv_results: results }))
+  return fixture
+}
+
+test('an episode with no catalog language starts in the cached original ahead of a popular dub', async () => {
+  const fixture = seriesFixture(useFixture(), [
+    { id: 71, original_language: 'it' },
+  ])
+  const ask = casa(fixture, () =>
+    list(file('a', 'Portuguese', 90), file('b', 'Italian')),
+  )
+  recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 720 },
+    audio: [
+      {
+        language: 'it',
+        codec: 'aac',
+        channels: 2,
+        role: 'main',
+        default: true,
+      },
+    ],
+  })
+  const first = await ask(episode)
+  expect(first).toMatchObject({
+    originalAudio: ['it'],
+    torrent: { infoHash: hashOf('b') },
+  })
+  expect(await ask({ ...episode, list: true })).toMatchObject({
+    originalAudio: ['it'],
+  })
+  expect(first.fileId).toBeTruthy()
+  expect(await ask({ ...episode, preferredFile: first.fileId })).toMatchObject({
+    originalAudio: ['it'],
+    fileId: first.fileId,
+  })
+  expect(
+    await ask({ ...episode, episodeId: 'tt9050712', episode: 2 }),
+  ).toMatchObject({ originalAudio: ['it'], torrent: { infoHash: hashOf('b') } })
+})
+
+test.each(
+  [
+    [{ id: 71, original_language: 'en', imdb_id: 'tt9050702' }],
+    [
+      { id: 71, original_language: 'en' },
+      { id: 72, original_language: 'it' },
+    ],
+    [{ id: 71, original_language: 'en', media_type: 'movie' }],
+    [
+      {
+        id: 71,
+        original_language: 'en',
+        external_ids: { imdb_id: 'tt9050702' },
+      },
+    ],
+    [],
+  ].map((results, i) => ({ results, i })),
+)(
+  'an unknown original asks before playing another language case $i',
+  async ({ results }) => {
+    const ask = casa(seriesFixture(useFixture(), results), () =>
+      list(file('a', 'English'), file('b', 'Portuguese')),
+    )
+    const answer = await ask(episode)
+    expect(answer).toMatchObject({
+      error: 'no_source',
+      asks: { message: expect.stringContaining('idioma original') },
+    })
+    expect(answer.torrent).toBeUndefined()
+  },
+)
+
+test('a matching cached TV detail supplies the language missing from the IMDb lookup', async () => {
+  const fixture = seriesFixture(useFixture(), [{ id: 71 }])
+  using cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+  cache
+    .prepare(
+      "INSERT INTO respostas VALUES ('tmdb', 'extras-tv-71', ?, '2026-11-01', '2027-05-01')",
+    )
+    .run(JSON.stringify({ id: 71, original_language: 'it' }))
+  const ask = casa(fixture, () => list(file('b', 'Italian')))
+  expect(await ask(episode)).toMatchObject({
+    originalAudio: ['it'],
+    torrent: { infoHash: hashOf('b') },
+  })
 })
