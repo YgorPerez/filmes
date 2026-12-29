@@ -185,7 +185,7 @@ internal class FileInMemory(
             if (!window.isSeekable || window.durationUs <= 0) return@post fail(FileTrial.CannotResume())
             val place = film() ?: return@post lost()
             tracks = read
-            large = read.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.any { !SecondPicture.small(it.getTrackFormat(0)) }
+            large = Measure.deadlineProbe || read.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.any { !SecondPicture.small(it.getTrackFormat(0)) }
             val choice = playback.choiceBeside(player, read, audioHint)
             loader.post { if (!gone) choose(choice, place) }
         }
