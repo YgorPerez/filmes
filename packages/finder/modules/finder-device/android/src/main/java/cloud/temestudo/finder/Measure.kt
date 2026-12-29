@@ -28,6 +28,7 @@ import java.io.File
 import java.io.FileWriter
 import java.io.InterruptedIOException
 import java.lang.ref.WeakReference
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
@@ -207,6 +208,17 @@ internal object Measure {
         }
     }
 
+    // Media3 has one slot. Keep the start observer on the same playback thread as the probe.
+    private val probes = java.util.WeakHashMap<ExoPlayer, WeakReference<Probe>>()
+    fun watch(player: ExoPlayer, listener: VideoFrameMetadataListener) {
+        val probe = probes[player]?.get() ?: return player.setVideoFrameMetadataListener(listener)
+        probe.observer = listener
+    }
+    fun unwatch(player: ExoPlayer, listener: VideoFrameMetadataListener) {
+        val probe = probes[player]?.get() ?: return player.clearVideoFrameMetadataListener(listener)
+        if (probe.observer === listener) probe.observer = null
+    }
+
     // The players.
 
     private val players = mutableListOf<WeakReference<ExoPlayer>>()
@@ -215,7 +227,7 @@ internal object Measure {
         if (!on) return
         players.removeAll { it.get() == null }
         players += WeakReference(player)
-        Probe(player)
+        probes[player] = WeakReference(Probe(player))
     }
 
     /** The player that gets ready beside [film]. */
@@ -257,6 +269,7 @@ internal object Measure {
         private val name = name(player)
         private var last = 0L
         private var lastPts = 0L
+        @Volatile var observer: VideoFrameMetadataListener? = null
         private var frames = 0
         private var size = ""
         @Volatile private var jumped = false
@@ -264,7 +277,8 @@ internal object Measure {
             say("player created ${memory()}")
             player.addAnalyticsListener(this)
             // On the playback thread, as each picture is let go to the screen.
-            player.setVideoFrameMetadataListener { pts, releaseNs, format, _ ->
+            player.setVideoFrameMetadataListener { pts, releaseNs, format, mediaFormat ->
+                observer?.onVideoFrameAboutToBeRendered(pts, releaseNs, format, mediaFormat)
                 val now = SystemClock.elapsedRealtime() + (releaseNs - System.nanoTime()) / 1_000_000
                 val here = "${format.width}x${format.height}"
                 frames++
