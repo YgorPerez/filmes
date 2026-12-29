@@ -34,6 +34,7 @@ export function useReports({
         appFailures(
           (action, body) => device.call(action, body),
           () => guest,
+          () => AppState.currentState !== 'active',
         ),
       ),
     [guest],

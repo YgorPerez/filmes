@@ -1,3 +1,4 @@
+import type { FailureCode } from '@filmes/engine/failure-codes'
 import { errorCode, TOLD } from './failure-report.ts'
 
 // What a Relatório de falha says of an error (#2929): what kind it is, which of the messages every JavaScript engine has
@@ -36,8 +37,8 @@ export const failedRequest = (request: string) => `server_failure:${request}`
 function kindOf(error: unknown) {
   const { name, message } = (error ?? {}) as Partial<Error>
   const [told, react, request, chunk] = TOLD.exec(String(message)) ?? []
-  const code = () => {
-    if (react) return `react_${react}`
+  const code = (): FailureCode<'request'> => {
+    if (react) return `react_${Number(react)}`
     if (request) return 'server_error'
     if (chunk) return 'chunk_missing'
     if (told && name === 'TypeError') return 'network_error'
