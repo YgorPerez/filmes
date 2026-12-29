@@ -59,6 +59,7 @@ type Listed = StatedRelease & {
 }
 
 type Asked = AskedAudio & {
+  verifyOriginal?: boolean
   /** She picked the file by hand. */
   manual?: boolean
   preferredFile?: string
@@ -168,7 +169,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     return (
       this.#languages !== undefined &&
       !isDirect(file) &&
-      !(pickedFile && playbackFile(file) === preferredFile)
+      (this.asked.verifyOriginal ||
+        !(pickedFile && playbackFile(file) === preferredFile))
     )
   }
 
@@ -176,7 +178,9 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   #doubts(file: F) {
     return (
       this.#yields(file) &&
-      (file.saysMulti === true || file.unstatedAudio === true) &&
+      (this.asked.verifyOriginal === true ||
+        file.saysMulti === true ||
+        file.unstatedAudio === true) &&
       !this.#proven.has(file)
     )
   }
@@ -196,7 +200,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** Whether the file is unstated and was not read yet. */
   #toRead(file: F) {
     return (
-      yieldsUnread(file, this.asked) &&
+      (this.asked.verifyOriginal || yieldsUnread(file, this.asked)) &&
       this.#doubts(file) &&
       !this.#unread.has(file)
     )
@@ -235,7 +239,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** Counts a file that is read, or that took as long and did not open. */
   #tried(file: F) {
     this.#reads++
-    if (isUnstated(file)) this.search.tried(playbackFile(file))
+    if (isUnstated(file) || this.asked.verifyOriginal)
+      this.search.tried(playbackFile(file))
   }
 
   /** An unstated file did not open to be read. */
@@ -311,7 +316,13 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
         ? files
         : files.filter(
             (file) =>
-              !lacks(file) && !this.#forPeers.has(file) && !this.missed(file),
+              !(
+                this.asked.verifyOriginal &&
+                (this.#unread.has(file) || this.#late(file))
+              ) &&
+              !lacks(file) &&
+              !this.#forPeers.has(file) &&
+              !this.missed(file),
           )
     const sunk = sink(
       kept,
@@ -611,7 +622,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       throw new ReconsiderFile<F>('other language')
     }
     if (this.#proves(tracks)) this.#proven.add(file)
-    else if (this.#givesWay(file))
+    else if (this.asked.verifyOriginal || this.#givesWay(file))
       throw this.leave(file, tracks ? NO_LANGUAGE : 'unread', opened)
   }
 }

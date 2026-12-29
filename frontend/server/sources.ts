@@ -323,6 +323,8 @@ export type Ranking = {
   original?: readonly string[]
   /** "Só estes": a language that is only guessed does not start (#3937). */
   onlyAudio?: boolean
+  verifyOriginal?: boolean
+  inspectShared?: boolean
   /** The audio she picked for this play: it ranks in place of the profile's
    * language (#2575). */
   requestedAudio?: string
@@ -1470,6 +1472,7 @@ function rankFiles(
       last(way === undefined),
       last(lacksDecoder(s, ranking.capabilities)),
       last(refused),
+      last(asked.verifyOriginal === true && !s.heard),
       turnOf(
         {
           hers: wanted(s, language, ranking),

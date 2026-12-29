@@ -334,3 +334,88 @@ test('a matching cached TV detail supplies the language missing from the IMDb lo
     torrent: { infoHash: hashOf('b') },
   })
 })
+
+test('only an inspecting device may open a silent shared file to check for the original', async () => {
+  const ask = casa(useFixture(), () => list(file('a'), file('a')))
+  const only = { film: ONE, acceptedAudio: ['original'] }
+  expect((await ask(only)).torrent).toBeUndefined()
+  const device = { ...only, verifiesOriginal: true }
+  const first = await ask(device)
+  expect(first).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+    audio: [],
+    originalAudio: ['pt'],
+  })
+  expect(
+    (await ask({ ...device, failedFiles: [first.fileId] })).torrent,
+  ).toBeUndefined()
+})
+
+test('an original verified by file tracks leads a more popular advertised copy', async () => {
+  recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 720 },
+    audio: [
+      {
+        language: 'pt',
+        codec: 'aac',
+        channels: 2,
+        role: 'main',
+        default: true,
+      },
+    ],
+  })
+  const ask = casa(useFixture(), () =>
+    list(file('a', 'Portuguese', 90), file('b')),
+  )
+  expect(
+    (
+      await ask({
+        film: ONE,
+        acceptedAudio: ['original'],
+        verifiesOriginal: true,
+      })
+    ).torrent?.infoHash,
+  ).toBe(hashOf('b'))
+})
+
+test('assumed English cannot start as original even when English is original', async () => {
+  const ask = casa(useFixture(), () => list(file('a')))
+  const only = { acceptedAudio: ['original'] }
+  expect((await ask(only)).torrent).toBeUndefined()
+  const device = { ...only, verifiesOriginal: true }
+  expect(await ask(device)).toMatchObject({
+    audio: [],
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(
+    (await ask({ ...device, failedFiles: Array.from('bcdef0', hashOf) }))
+      .torrent,
+  ).toBeUndefined()
+})
+
+test('a shared file with verified dubbed tracks overrides its original-language label', async () => {
+  recordTracks(tracksFile({ hash: hashOf('a'), index: 0 }), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 720 },
+    audio: [
+      {
+        language: 'en',
+        codec: 'aac',
+        channels: 2,
+        role: 'main',
+        default: true,
+      },
+    ],
+  })
+  const ask = casa(useFixture(), () => list(file('a', 'Portuguese'), file('b')))
+  expect(
+    (
+      await ask({
+        film: ONE,
+        acceptedAudio: ['original'],
+        verifiesOriginal: true,
+      })
+    ).torrent?.infoHash,
+  ).toBe(hashOf('b'))
+})

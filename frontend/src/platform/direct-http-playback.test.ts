@@ -3033,3 +3033,31 @@ test.each([
     ).toEqual([at('list.m3u8')])
   },
 )
+
+test('an original-only play cancels a slow probe and takes a verified direct file once', async () => {
+  const limit = nextHeaderDeadline()
+  const probe = mkvs({ 'original.mkv': inMkv('eng', 'por') })
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      link('slow.mkv'),
+      link('slow.mkv'),
+      link('original.mkv', { title: 'Filme', name: '720p' }),
+    ],
+    {
+      probe: (request, signal) => {
+        if (request.method === 'GET' && request.url === at('slow.mkv')) {
+          limit.abort()
+          signal.throwIfAborted()
+        }
+        return probe(request, signal)
+      },
+    },
+  )
+  const only = { audio: 'original', acceptedAudio: ['original'] }
+  expect(await device(only)).toMatchObject({
+    url: at('original.mkv'),
+    audio: ['en', 'pt'],
+  })
+  expect(headersRead(asked)).toEqual([at('slow.mkv'), at('original.mkv')])
+})

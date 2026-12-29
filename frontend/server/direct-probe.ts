@@ -364,7 +364,11 @@ export async function firstAnswering<F extends Stream>(
     }
     const link = await links.open(file)
     if (!link) continue
-    const against = verdictOf(file, link, { languages, picked, yields })
+    const against = verdictOf(file, link, {
+      languages,
+      picked,
+      yields: yields || asked.verifyOriginal === true,
+    })
     if (!against && links.leavesDark(file, link, files.slice(i + 1))) continue
     if (!against) {
       const next = files[i + 1]

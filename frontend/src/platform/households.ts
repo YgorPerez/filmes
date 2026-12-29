@@ -59,7 +59,12 @@ import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
-import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import {
+  acceptedAudio,
+  inspectsShared,
+  originalOnly,
+  throughAccepted,
+} from '../../server/accepted-audio'
 import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
 import {
@@ -3409,6 +3414,8 @@ function sourceOptions(body: Record<string, unknown>) {
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
     onlyAudio: strings(body.acceptedAudio),
+    verifyOriginal: originalOnly(body),
+    inspectShared: inspectsShared(body),
     avoidAudio:
       typeof body.avoidAudio === 'string' ? body.avoidAudio : undefined,
     expectedFile:

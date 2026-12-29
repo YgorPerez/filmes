@@ -69,6 +69,7 @@ import {
   audioList,
   audioOrder,
   onlyAudio,
+  onlyOriginal,
   spokenAudio,
   withAudioFirst,
 } from './language-lists'
@@ -4682,6 +4683,16 @@ function useSource(
       failedOne?: (d: SourceDetail, error: unknown) => void,
       least = 2,
     ) {
+      // A manual open bypasses the resolver's track check. Keep automatic
+      // replacements on its verified path, even for a named release.
+      if (
+        automatic &&
+        onlyOriginal(onlyAudio(props.profile)) &&
+        !avoided.current &&
+        !exact.current?.marked &&
+        !exact.current?.voice
+      )
+        return
       // One at a time is downloaded, by the server's own step (#4669).
       files = files.filter((d) => !d.toFetch && (!automatic || accepts(d)))
       if (files.length < least || !source || source.local || source.supplied)

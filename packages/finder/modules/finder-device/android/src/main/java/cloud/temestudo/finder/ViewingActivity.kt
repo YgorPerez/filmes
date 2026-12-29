@@ -3511,13 +3511,13 @@ open class ViewingActivity : Activity() {
      * language this play looks for and its [tracks] do not, and another file is said to have it (#3245). One she
      * chose stays, and so does the last one left, but not one that has none of hers with "Só estes" on (#3937).
      */
-    private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
+    private fun passOver(source: Source, tracks: Tracks, length: Long, unverified: Boolean): Boolean {
         val another = notAsLongAs(filmDuration(source), length)
         val held = heldVoice
         val wanted = held ?: requestedAudio
         val hers = source.manual || source.local || chosenSource || replay != null || isPicked(source)
-        if (hers || controls.prepared != null) return false
-        val refused = if (held != null) tracks.lackAudio(listOf(held)) else onlyHers && tracks.lackAudio(language.order)
+        if (!unverified && (hers || controls.prepared != null)) return false
+        val refused = unverified || if (held != null) tracks.lackAudio(listOf(held)) else onlyHers && tracks.lackAudio(language.order)
         val lacks = wanted != null && source.speaks(wanted) && tracks.lackAudio(listOf(wanted))
         val file = source.data.optString("fileId")
         // One of another length says nothing of the film's languages.
@@ -3525,7 +3525,7 @@ open class ViewingActivity : Activity() {
             store.setAside.add(file, if (refused && held == null) language.order else listOfNotNull(wanted))
         if (!refused && passedOver >= MOST_PASSED_OVER) return false
         if (!refused && !another && !lacks) return false
-        if (file.isBlank() || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
+        if (file.isBlank() && !unverified || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
         passedOver++
         val reason = if (another) "wrong_length" else "wrong_language"
         lastMedia = "media_$reason" to null
@@ -5985,13 +5985,13 @@ open class ViewingActivity : Activity() {
     }
 
     /** [shown] has the title from here on, and the file before it goes once the new picture is in its place. */
-    private fun enter(shown: FileBeside.Shown, playback: TitlePlayback) {
+    private fun enter(shown: FileBeside.Shown, playback: TitlePlayback, waiting: Boolean) {
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
         shown.backstage.enter()
         shown.player.setPlaybackSpeed(playback.speed)
-        shown.player.playWhenReady = playback.playWhenReady
+        shown.player.playWhenReady = !waiting && playback.playWhenReady
         (old?.player as? androidx.media3.exoplayer.ExoPlayer)?.volume = 0f
         shown.view.postDelayed({
             if (leaving === old) {
@@ -6049,6 +6049,8 @@ open class ViewingActivity : Activity() {
         stutterWatch = StutterWatch(changed = watched.ms > 0) { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
+        // Keep the player paused until Media3 confirms the override, even on replacement.
+        var checking = language.originalOnly && !source.manual && !playback.audioPicked
         val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
@@ -6123,8 +6125,18 @@ open class ViewingActivity : Activity() {
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
                     fileStart.came()
-                    if (first && passOver(source, tracks, media.duration)) return
+                    val original = if (!checking) emptyList() else tracks.available(C.TRACK_TYPE_AUDIO).filter { track ->
+                        language.order.any { language(it) == language(track.language) }
+                    }
+                    if ((checking || first) && passOver(source, tracks, media.duration, checking && original.isEmpty())) {
+                        dark = true
+                        return
+                    }
                     playback.selectTracks(media, tracks, source.audioHint)
+                    if (checking && original.any { it.group.isTrackSelected(it.index) }) {
+                        checking = false
+                        media.playWhenReady = playback.playWhenReady
+                    }
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
                 refreshPanels()
@@ -6200,7 +6212,7 @@ open class ViewingActivity : Activity() {
         keepSubtitleDelay(playback, source.subtitleFile)
         if (shown != null) {
             playback.adopt(source.url, source.subtitles)
-            enter(shown, playback)
+            enter(shown, playback, checking)
             // What it said before it was the title's.
             listener.onVideoSizeChanged(media.videoSize)
             listener.onTracksChanged(media.currentTracks)
@@ -6209,6 +6221,7 @@ open class ViewingActivity : Activity() {
             return
         }
         playback.open(media, source.url, source.subtitles)
+        if (checking) media.playWhenReady = false
         media.setPlaybackSpeed(playback.speed)
         media.prepare()
     }
