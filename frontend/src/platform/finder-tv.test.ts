@@ -676,7 +676,9 @@ test('Finder TV: completion skips unavailable episodes and rejects a stale recon
   const unfinished = [{ id: film, position: 0, episode }]
   expect(await shelf()).toMatchObject({ unfinished })
   removeSource()
-  expect(await shelf()).toMatchObject({ unfinished: [] })
+  expect(await shelf()).toMatchObject({
+    unfinished: [{ id: film, episode: { code: 'T2E1' }, unavailable: true }],
+  })
 })
 
 test('Finder TV: the resolver offers only the next authorized episode across seasons', async () => {

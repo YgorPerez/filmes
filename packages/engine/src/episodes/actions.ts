@@ -315,7 +315,7 @@ export const progressNow = (input: {
             ({ show }) =>
               !stopped.some((mark) => same(mark.show, show)) &&
               (!input.home ||
-                !person.hiddenProgress?.includes(db.releases().shown(show))),
+                !person.hiddenProgress?.has(db.releases().shown(show))),
           ),
           finished,
         }

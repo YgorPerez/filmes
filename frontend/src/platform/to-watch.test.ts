@@ -18,12 +18,15 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import {
+  direct,
+  sources,
   pairedDevice,
   protectedPair,
   tvOrigin,
   tvPairingSetup,
   tvOwner,
 } from '../../test/finder'
+import { appUnfinishedFilms } from './film-page'
 import * as engines from './engine'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
@@ -91,6 +94,7 @@ async function toWatchCasa(fixture: Fixture) {
     api('para-ver', token, body)
   return {
     engine,
+    deviceToken,
     device,
     phone: (query = '', token?: string) =>
       phoneOf(engine, account, query, token),
@@ -207,6 +211,30 @@ test('a cursor of no page, a stranger and a profile behind its PIN are refused',
     casa.api('para-ver', casa.partial, { person })
   expect((await read('bruno')).status).toBe(200)
   expect((await read('iara')).status).toBe(403)
+})
+
+test('signed-in Home and all Para ver routes use the same playable next episode', async () => {
+  const { engine, deviceToken, device, phone } = await toWatchCasa(useFixture())
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const film = 'tt9050701'
+  sources({ ...direct, film, season: 2, episode: 1 })
+  const done = { episode: 'tt9050711', season: 1, number: 1, completed: true }
+  const saved = await engine.run(
+    tvPosition(deviceToken, ['bruno'], film, 0, [0], done),
+  )
+  expect(saved.exitCode).toBe(0)
+  const card = expect.objectContaining({
+    id: film,
+    episode: expect.objectContaining({ code: 'T2E1' }),
+  })
+  expect(await appUnfinishedFilms('bruno')).toContainEqual(card)
+  const asked = { situacao: 'comecados' }
+  const page = await site('bruno', asked)
+  expect(page?.films).toContainEqual(card)
+  expect(await (await phone('?situacao=comecados')).json()).toEqual(page)
+  expect(await (await device({ person: 'bruno', ...asked })).json()).toEqual(
+    page,
+  )
 })
 
 test('the site, phone and TV include manual progress without a playback source in the started filter', async () => {

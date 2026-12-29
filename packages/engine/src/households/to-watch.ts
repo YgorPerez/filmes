@@ -433,7 +433,7 @@ export const homeProgress = Effect.fnUntraced(function* (
   return [...records, ...cards.slice(at)]
 })
 
-/** One page of Para ver of the Pessoa who asks. The episode to watch is independent of source availability.
+/** One page of Para ver of the Pessoa who asks.
  * Fails `invalid_usage` on a value out of its list, a cursor of another order, and a profile its access
  * may not open. */
 export const watchPage = Effect.fnUntraced(function* (

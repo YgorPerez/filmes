@@ -2663,9 +2663,11 @@ const validOffset = (n: unknown): n is number =>
 const validId = (value: unknown, pattern: RegExp): value is string =>
   typeof value === 'string' && pattern.test(value)
 
+export const validFilmId = (value: unknown): value is string =>
+  validId(value, /^tt[0-9]{7,10}$/)
+
 function playbackTarget({ household, film }: Record<string, unknown>) {
-  if (!validId(household, /^[a-z0-9-]+$/) || !validId(film, /^tt[0-9]{7,10}$/))
-    return null
+  if (!validId(household, /^[a-z0-9-]+$/) || !validFilmId(film)) return null
   // A Casa's browser plays nothing of another (#4068).
   return playableHere([{ household }]).length ? { household, film } : null
 }
@@ -2739,7 +2741,7 @@ export const ownToWatch = (
   engine: Engine,
   whose: Parameters<typeof toWatchPage>[1],
   asked: Readonly<Record<string, unknown>>,
-) => toWatchPage(engine, whose, asked, logEngineError)
+) => toWatchPage(engine, whose, asked, logEngineError, episodeAvailability())
 
 export function episodeAvailability() {
   const key = (...parts: unknown[]) => JSON.stringify(parts)
@@ -5633,8 +5635,7 @@ async function personalDismiss(
 ) {
   const { person, film } = body
   if (
-    typeof film !== 'string' ||
-    !/^tt[0-9]{7,10}$/.test(film) ||
+    !validFilmId(film) ||
     (person !== undefined && typeof person !== 'string')
   )
     return invalid()
@@ -8623,8 +8624,7 @@ async function sendDownload(
 ) {
   const { household, person } = scope
   const { film, season } = body
-  if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
-    return invalid()
+  if (!validFilmId(film)) return invalid()
   const codes = await downloadCodes(
     engine,
     film,

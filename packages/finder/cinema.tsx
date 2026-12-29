@@ -60,6 +60,7 @@ import {
   homeLink,
   heroRow,
   listOf,
+  CONTINUE_ALL,
   SEE_ALL,
   UPCOMING,
   behindHero,
@@ -1044,7 +1045,7 @@ function Shelf({
               <SectionTitle>{heading}</SectionTitle>
               {row.key === 'continuar' && track.openStarted && (
                 <Button variant="quiet" onPress={track.openStarted}>
-                  <Words>Ver todas</Words>
+                  <Words>{CONTINUE_ALL}</Words>
                 </Button>
               )}
               {!tv && list && track.seeAll && (
