@@ -1,37 +1,88 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
+import type { PlaybackProfileJson } from '@filmes/engine'
 import { reportFailure } from '@filmes/finder/failure-report'
+import type { ThemePreference } from '@filmes/finder/viewer-theme'
+import {
+  audioProfileInput,
+  avatarInput,
+  titleNamesInput,
+} from '#/content/form-fields'
 import { ownerQuery } from '#/content/owner'
 import {
   audioProfileSubmit,
   avatarSubmit,
   titleNamesSubmit,
 } from '#/content/people-mutations'
+import { playbackChoices } from '#/content/playback-choices'
 import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
 import { rest } from './paced-save'
 import { useHydrated } from './post-form'
-import {
-  pageOnScreen,
-  queueSave,
-  startAnew,
-  useFormDrawn,
-} from './preference-saves'
+import { pageOnScreen, queueSave, useSaveStatus } from './preference-saves'
 import { forgetOnLeaving, readAgain } from './read-again'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The form of Reprodução and of Editar perfil (#2961), which saves each choice
 // as she makes it.
 
-/** What a form saves: her playback and her theme, her Avatar, or the names of a
- * title she reads. */
-type Saves = 'playback' | 'avatar' | 'names'
+/** What a form saves, and which form of hers it is: her playback, her theme,
+ * her Avatar, or the names of a title she reads. */
+type Saves = 'playback' | 'theme' | 'avatar' | 'names'
+
+const submitProfile = (fields: FormData) =>
+  audioProfileSubmit('/reproducao/enviar', fields)
 
 const SUBMITS = {
-  playback: (fields: FormData) =>
-    audioProfileSubmit('/reproducao/enviar', fields),
+  playback: submitProfile,
+  theme: submitProfile,
   avatar: (fields: FormData) => avatarSubmit('/reproducao/avatar', fields),
   names: (fields: FormData) => titleNamesSubmit('/voce/perfil', fields),
+}
+
+type Chosen = (
+  fields: FormData,
+  profile: PlaybackProfileJson,
+) => PlaybackProfileJson
+
+/** Without the fields the form does not have, such as the theme, which stay
+ * the profile's. */
+const sentOf = (choices: object) =>
+  Object.fromEntries(
+    Object.entries(choices).filter(([, value]) => value !== undefined),
+  ) as Partial<PlaybackProfileJson['profile']>
+
+/** The profile with what each form has: its page opens with this while the
+ * server may not have it. The form's own options are all it can send. */
+const CHOSEN: Record<Saves, Chosen> = {
+  playback: (fields, profile) => ({
+    ...profile,
+    profile: {
+      ...profile.profile,
+      ...sentOf(playbackChoices(audioProfileInput.read(fields))),
+    },
+  }),
+  theme: (fields, profile) => ({
+    ...profile,
+    profile: {
+      ...profile.profile,
+      theme: audioProfileInput.read(fields).theme as ThemePreference,
+    },
+  }),
+  avatar: (fields, profile) => {
+    const { avatar } = avatarInput.read(fields)
+    const { avatar: _before, ...others } = profile
+    return avatar ? { ...others, avatar } : others
+  },
+  names: (fields, profile) => {
+    const { main, second } = titleNamesInput.read(fields)
+    return {
+      ...profile,
+      titleNames: { main, second } as NonNullable<
+        PlaybackProfileJson['titleNames']
+      >,
+    }
+  },
 }
 
 async function submitPreference(saves: Saves, fields: FormData) {
@@ -62,17 +113,16 @@ async function savePreference(
 
 /** Capture after React has written the ordered languages and preset fields.
  * A slow response must never overwrite a more recent choice. */
-function usePreferenceSave(saves: Saves, name: string) {
+function usePreferenceSave(saves: Saves, person: string) {
   const router = useRouter()
   const form = useRef<HTMLFormElement>(null)
   const [revision, setRevision] = useState(0)
   const moving = useRef(false)
-  const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
+  const status = useSaveStatus({ form: saves, person })
   /** `slides`: more values may follow this one at once, and only the one she
    * stops at is saved. */
   function changed(slides = false) {
     moving.current = slides
-    setStatus('saving')
     setRevision((n) => n + 1)
   }
   useEffect(() => {
@@ -82,20 +132,20 @@ function usePreferenceSave(saves: Saves, name: string) {
     // As it is before the save goes: the answer may find her elsewhere.
     const page = pageOnScreen(router)
     if (page) forgetOnLeaving(router, page)
-    queueSave(page, name, async ({ isLatest, isAwaited }) => {
-      if (slides) await rest()
-      if (!isLatest()) return
-      const saved = await savePreference(router, saves, fields)
-      if (!isLatest()) return
-      setStatus(saved ? 'saved' : 'failed')
-      if (!saved || !page) return
-      // Behind the answer, which does not wait for it (#4814).
-      void readAgain(router, page, isAwaited()).then((shown) => {
-        // Back on the page before the answer, the form there is another.
-        if (shown && !form.current && isLatest()) startAnew(name)
-      })
-    })
-  }, [saves, name, revision, router])
+    queueSave(
+      { form: saves, person },
+      page,
+      (profile) => CHOSEN[saves](fields, profile),
+      async (isLatest) => {
+        if (slides) await rest()
+        if (!isLatest()) return null
+        const saved = await savePreference(router, saves, fields)
+        // Behind the answer, which does not wait for it (#4814).
+        if (saved && page && isLatest()) void readAgain(router, page)
+        return saved
+      },
+    )
+  }, [saves, person, revision, router])
   return { form, changed, status }
 }
 
@@ -124,28 +174,20 @@ export function PreferenceSelect({
   )
 }
 
-type PreferencesFormProps = {
+export function PreferencesForm({
+  person,
+  saves = 'playback',
+  label,
+  children,
+}: {
   person: string
   saves?: Saves
   label: string
   /** `failure`: the last save failed, and the way to try again, for a sheet
    * that covers the form's own. */
   children: (changed: () => void, failure: ReactNode) => ReactNode
-}
-
-export function PreferencesForm(props: PreferencesFormProps) {
-  const name = JSON.stringify([props.person, props.label])
-  return <OpenForm key={useFormDrawn(name)} name={name} {...props} />
-}
-
-function OpenForm({
-  person,
-  saves = 'playback',
-  label,
-  children,
-  name,
-}: PreferencesFormProps & { name: string }) {
-  const { form, changed, status } = usePreferenceSave(saves, name)
+}) {
+  const { form, changed, status } = usePreferenceSave(saves, person)
   const failure = status === 'failed' && (
     <div role="alert" className="flex flex-wrap items-center gap-2">
       Não foi possível salvar. Confira a conexão.

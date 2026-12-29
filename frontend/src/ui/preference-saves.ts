@@ -1,36 +1,49 @@
+import type { PlaybackProfileJson } from '@filmes/engine'
 import { deadline, PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import { reportFailure } from '@filmes/finder/failure-report'
-import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
-import { useSyncExternalStore } from 'react'
+import type {
+  AnyRouteMatch,
+  AnyRouter,
+  ParsedLocation,
+} from '@tanstack/react-router'
+import { useState, useSyncExternalStore } from 'react'
 import { readAudioProfile } from '#/content/people'
 
 // The preference saves on their way, for when she leaves the page and comes back before the answer (#4814). A save has
-// no deadline (#3166, D18), so the page only waits a while for it, and one answered later corrects the form.
+// no deadline (#3166, D18), so the page only waits a while for it, and then opens with what she chose: each save sends
+// the whole form, which has to start from her last choices and not from the server's.
 
-/** The page a save was made on, as it was before the save went. */
+/** The page a save was made on, as it was before the save went. Its address
+ * may name the person or leave her out (`?pessoa=`). */
 export type SavedPage = {
-  /** Its match in the router. */
-  match: string
+  route: string
   /** Who was logged in. */
   person: string | undefined
-  /** The page and whose it is, which is what a read of it knows. */
-  key: string
+  /** Whose preferences it has. */
+  whose: string | undefined
 }
 
-const keyOf = (routeId: string, person?: string, whose?: string) =>
-  JSON.stringify([routeId, person, whose ?? person])
+const whoseOf = (deps: unknown, person: string | undefined) =>
+  (deps as { pessoa?: string } | undefined)?.pessoa || person
 
 export function pageOnScreen(router: AnyRouter): SavedPage | undefined {
   const match = router.state.matches.at(-1)
   if (!match) return undefined
   const person: string | undefined = match.context.owner?.person
-  const { pessoa } = (match.loaderDeps ?? {}) as { pessoa?: string }
   return {
-    match: match.id,
+    route: match.routeId,
     person,
-    key: keyOf(match.routeId, person, pessoa),
+    whose: whoseOf(match.loaderDeps, person),
   }
 }
+
+/** Whether `match` is of `page`, by either address. */
+export const isPage = (match: AnyRouteMatch | undefined, page: SavedPage) =>
+  match?.routeId === page.route &&
+  whoseOf(match.loaderDeps, page.person) === page.whose
+
+const keyOf = ({ route, person, whose }: SavedPage) =>
+  JSON.stringify([route, person, whose])
 
 /** The saves without an answer, by page. */
 const unanswered = new Map<string, Set<Promise<void>>>()
@@ -46,10 +59,10 @@ type PageRead = {
   location: ParsedLocation
 }
 
-/** Waits for the page's own saves, so it does not come with what was there
- * before them. No other page waits. */
+/** Waits for the page's own saves. No other page waits. */
 async function savesAnswered({ route, context, deps }: PageRead) {
-  const key = keyOf(route.id, context.owner.person, deps.pessoa)
+  const { person } = context.owner
+  const key = keyOf({ route: route.id, person, whose: whoseOf(deps, person) })
   const saves = unanswered.get(key)
   if (!saves) return
   try {
@@ -63,70 +76,103 @@ async function savesAnswered({ route, context, deps }: PageRead) {
   }
 }
 
-/** The preferences a page with a form opens with; null when the engine did not
- * give them, which the page says. Read again after a save (`readAgain`), the
- * page is on screen and null is a failure, so it keeps its form. */
+/** The preferences a page with a form opens with, with the choices the server
+ * may not have yet; null when the engine did not give them, which the page
+ * says. Read again after a save (`readAgain`), the page is on screen and null
+ * is a failure, so it keeps its form. */
 export async function readPreferences(page: PageRead) {
   const again = page.location.state.readAgain
   if (!again) await savesAnswered(page)
+  const began = answers
   const profile = await readAudioProfile({ data: page.deps.pessoa })
   if (!profile && again) throw new Error('Preferences not read')
-  return profile
+  if (!profile) return null
+  let drawn = profile
+  for (const { person, chosen, answer } of forms.values())
+    if (person === profile.person && !(answer && answer <= began))
+      drawn = chosen(drawn)
+  return drawn
 }
 
-/** The saves of each form, whichever time it was open: one on its way at a
- * time, and of those behind it only the last, so that none reaches the server
- * after a newer one. */
-const queues = new Map<string, { last: symbol; done: Promise<void> }>()
+/** One of her forms, whichever time and by whichever address it is open. */
+export type FormOf = { form: string; person: string }
 
-export type Save = {
-  /** She has made no other choice in the form since. */
-  isLatest: () => boolean
-  /** Its page, if it is opening, still waits for the answer. */
-  isAwaited: () => boolean
+type FormSave = FormOf & {
+  /** The last save, which alone says how the form is. */
+  last: symbol
+  status: 'saving' | 'saved' | 'failed'
+  /** Puts what the form has in the profile a page read. */
+  chosen: (profile: PlaybackProfileJson) => PlaybackProfileJson
+  /** Which answer said that it was saved. */
+  answer?: number
+  /** This save and the ones before it are over. */
+  done: Promise<void>
 }
 
-/** Sends a save of `form`, made on `page`, in its turn. `send` never
- * rejects, and is not called once there is a newer one. */
-export function queueSave(
-  page: SavedPage | undefined,
-  form: string,
-  send: (save: Save) => Promise<void>,
-) {
-  const last = Symbol('save')
-  const isLatest = () => queues.get(form)?.last === last
-  const isAwaited = () => !!page && !!unanswered.get(page.key)?.has(done)
-  const done: Promise<void> = (
-    queues.get(form)?.done ?? Promise.resolve()
-  ).then(() => (isLatest() ? send({ isLatest, isAwaited }) : undefined))
-  queues.set(form, { last, done })
-  if (!page) return
-  const saves = unanswered.get(page.key) ?? new Set()
-  unanswered.set(page.key, saves.add(done))
-  void done.then(() => {
-    saves.delete(done)
-    if (!saves.size && unanswered.get(page.key) === saves)
-      unanswered.delete(page.key)
-  })
-}
-
-/** How many times each form started anew. */
-const drawn = new Map<string, number>()
+const forms = new Map<string, FormSave>()
+/** How many saves were confirmed: a read that began after one has it. */
+let answers = 0
 const listeners = new Set<() => void>()
 
-/** The form on screen starts anew, from what its page has now. */
-export function startAnew(form: string) {
-  drawn.set(form, (drawn.get(form) ?? 0) + 1)
+const nameOf = ({ form, person }: FormOf) => JSON.stringify([form, person])
+
+function put(name: string, save: FormSave) {
+  forms.set(name, save)
   for (const changed of listeners) changed()
 }
 
-/** The `key` of a form, which changes when it has to start anew. */
-export const useFormDrawn = (form: string) =>
-  useSyncExternalStore(
-    (changed) => {
-      listeners.add(changed)
-      return () => listeners.delete(changed)
-    },
-    () => drawn.get(form) ?? 0,
-    () => 0,
+/** Sends a save of `of`, made on `page`, in its turn: one on its way at a
+ * time, and of those behind it only the last, so that none reaches the server
+ * after a newer one. `send` never rejects and says whether it was saved, or
+ * null when a newer one came before it went. */
+export function queueSave(
+  of: FormOf,
+  page: SavedPage | undefined,
+  chosen: FormSave['chosen'],
+  send: (isLatest: () => boolean) => Promise<boolean | null>,
+) {
+  const name = nameOf(of)
+  const last = Symbol('save')
+  const isLatest = () => forms.get(name)?.last === last
+  const turn = async () => {
+    if (!isLatest()) return
+    const saved = await send(isLatest)
+    if (saved) answers++
+    const now = forms.get(name)
+    if (saved === null || now?.last !== last) return
+    put(
+      name,
+      saved
+        ? { ...now, status: 'saved', answer: answers }
+        : { ...now, status: 'failed' },
+    )
+  }
+  const done = (forms.get(name)?.done ?? Promise.resolve()).then(turn)
+  put(name, { ...of, last, status: 'saving', chosen, done })
+  if (!page) return
+  const key = keyOf(page)
+  const saves = unanswered.get(key) ?? new Set()
+  unanswered.set(key, saves.add(done))
+  void done.then(() => {
+    saves.delete(done)
+    if (!saves.size && unanswered.get(key) === saves) unanswered.delete(key)
+  })
+}
+
+const listen = (changed: () => void) => {
+  listeners.add(changed)
+  return () => void listeners.delete(changed)
+}
+
+/** How the last save of the form is. One confirmed before the form opened is
+ * no news. */
+export function useSaveStatus(of: FormOf) {
+  const name = nameOf(of)
+  const save = useSyncExternalStore(
+    listen,
+    () => forms.get(name),
+    () => undefined,
   )
+  const [old] = useState(() => (save?.status === 'saved' ? save.last : null))
+  return save && save.last !== old ? save.status : undefined
+}

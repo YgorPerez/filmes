@@ -177,6 +177,38 @@ test.describe('a slow or a hurried answer', () => {
       await kept(page)
     })
 
+  test('a choice made after coming back keeps the one whose save has no answer yet', async ({
+    page,
+  }) => {
+    const { email } = await ownOwner('Pendente')
+    await loginAs(page, email)
+    await page.goto('/reproducao')
+    const picture = page.locator('select[name=qualidade]')
+    const box = switchOf(page, SKIP)
+    await reactHydrated(box)
+    const was = await box.isChecked()
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/_serverFn/**', async (route) => {
+      if (isSave(route.request())) await gate.promise
+      await route.continue()
+    })
+    await picture.selectOption('720')
+    await expect(page.getByText('Salvando…')).toBeVisible()
+    await page.locator('main a[href="/voce/ajustes"]').first().click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Ajustes' }),
+    ).toBeVisible()
+    await page.locator('main a[href="/reproducao"]').first().click()
+    // The page waits a while for the answer, and opens without it.
+    await expect(picture).toHaveValue('720', { timeout: 10_000 })
+    await box.click()
+    gate.resolve()
+    await expect(page.getByText(SAVED)).toBeVisible()
+    await page.reload()
+    await expect(picture).toHaveValue('720')
+    await expect(box).toBeChecked({ checked: !was })
+  })
+
   test('two faces pressed in a row open one profile, the same everywhere', async ({
     page,
   }) => {

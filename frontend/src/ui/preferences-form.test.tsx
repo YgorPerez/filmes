@@ -40,7 +40,15 @@ vi.mock('#/content/people-mutations', () => ({
   audioProfileSubmit: submit,
 }))
 vi.mock('#/content/people', () => ({
-  readAudioProfile: ({ data }: { data?: string }) => read(data),
+  readAudioProfile: async ({ data }: { data?: string }) => {
+    const quality = await read(data)
+    const profile = {
+      maxResolution: Number(quality),
+      autoplay: false,
+      theme: 'dark',
+    }
+    return quality === null ? null : { person: data ?? 'ana', profile }
+  },
 }))
 vi.mock('#/content/owner', async (original) => ({
   ...(await original<object>()),
@@ -84,25 +92,46 @@ const quality = () => screen.getByRole<HTMLSelectElement>('combobox').value
 const press = (name: string) =>
   fireEvent.click(screen.getByRole('link', { name }))
 
-type ProfileRead = { profile: string | null }
+type Kept = {
+  person: string
+  profile: { maxResolution: number; autoplay: boolean; theme: string }
+} | null
+type ProfileRead = { profile: Kept }
 const UNREAD = 'Não deu para ler suas preferências agora.'
 /** The page of a form, or what it says when her preferences were not read. */
-function Page({ label, value }: { label: string; value: string | null }) {
-  if (value === null) return UNREAD
+function Page({
+  label,
+  kept,
+  saves,
+}: {
+  label: string
+  kept: Kept
+  saves?: 'theme'
+}) {
+  if (!kept) return UNREAD
+  const { person, profile } = kept
   return (
-    <PreferencesForm person="ana" label={label}>
+    <PreferencesForm key={person} person={person} label={label} saves={saves}>
       {() => (
-        <PreferenceSelect
-          name="qualidade"
-          label="Qualidade"
-          options={[
-            ['2160', '4K'],
-            ['1080', '1080p'],
-            ['720', '720p'],
-            ['0', 'Auto'],
-          ]}
-          defaultValue={value}
-        />
+        <>
+          <PreferenceSelect
+            name="qualidade"
+            label="Qualidade"
+            options={[
+              ['2160', '4K'],
+              ['1080', '1080p'],
+              ['720', '720p'],
+              ['0', 'Auto'],
+            ]}
+            defaultValue={String(profile.maxResolution)}
+          />
+          <input
+            type="checkbox"
+            name="reproducao-automatica"
+            value="sim"
+            defaultChecked={profile.autoplay}
+          />
+        </>
       )}
     </PreferencesForm>
   )
@@ -128,6 +157,9 @@ async function openPlayback(path = '/reproducao') {
         <Link to="/reproducao" search={{ pessoa: 'bia' }}>
           De Bia
         </Link>
+        <Link to="/reproducao" search={{ pessoa: 'ana' }}>
+          De Ana
+        </Link>
         <Link to="/voce/perfil">Editar perfil</Link>
         <Outlet />
       </>
@@ -143,9 +175,18 @@ async function openPlayback(path = '/reproducao') {
     path: '/reproducao',
     validateSearch: (search: { pessoa?: string }) => search,
     loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
-    loader: Playback.options.loader as unknown as () => Promise<string | null>,
+    loader: Playback.options.loader as unknown as () => Promise<Kept>,
     shouldReload: Playback.options.shouldReload as unknown as () => boolean,
-    component: () => <Page label="Reprodução" value={page.useLoaderData()} />,
+    component: () => {
+      // As the page does for `?pessoa=`: the title names whose it is.
+      const { pessoa } = page.useSearch()
+      return (
+        <Page
+          label={pessoa ? `Reprodução de ${pessoa}` : 'Reprodução'}
+          kept={page.useLoaderData()}
+        />
+      )
+    },
   })
   const profile = createRoute({
     getParentRoute: () => gate,
@@ -157,7 +198,8 @@ async function openPlayback(path = '/reproducao') {
     component: () => (
       <Page
         label="Aparência"
-        value={(profile.useLoaderData() as ProfileRead).profile}
+        saves="theme"
+        kept={(profile.useLoaderData() as ProfileRead).profile}
       />
     ),
   })
@@ -251,7 +293,9 @@ it('shows what the page reads again, with the form as she left it (#4814)', asyn
   await screen.findByText('Ana Lima')
   first.resolve('720')
   await settled()
-  expect(router.state.matches.at(-1)?.loaderData).toBe('1080')
+  expect(router.state.matches.at(-1)?.loaderData).toMatchObject({
+    profile: { maxResolution: 1080 },
+  })
   expect(screen.getByRole('form')).toBe(form)
   expect(quality()).toBe('1080')
   expect(said).toEqual([])
@@ -389,7 +433,9 @@ it('a save with no answer holds its page for a while, says so once and lets it o
   await pass(SAVE_WAIT_MS - 100)
   expect(read).toHaveBeenCalledOnce()
   await pass(300)
-  expect(quality()).toBe('1080')
+  // With what she chose, which the server does not have yet.
+  expect(quality()).toBe('720')
+  expect(screen.getByRole('status').textContent).toBe('Salvando…')
   expect(said).toEqual([{ operation: 'action', code: 'network_timeout' }])
 
   // Nor does the next visit wait for it.
@@ -397,14 +443,15 @@ it('a save with no answer holds its page for a while, says so once and lets it o
   await pass(100)
   press('Voltar')
   await pass(100)
-  expect(quality()).toBe('1080')
+  expect(quality()).toBe('720')
   expect(said).toHaveLength(1)
 
-  // Answered after all, the form there shows it.
+  // Answered after all, the form there says so.
   read.mockResolvedValue('720')
   answer()
   await pass(100)
   expect(quality()).toBe('720')
+  expect(screen.getByRole('status').textContent).toBe(SAVED)
 })
 
 it('a late answer leaves alone a choice she made since (#4814)', async ({
@@ -427,7 +474,7 @@ it('a late answer leaves alone a choice she made since (#4814)', async ({
 })
 
 it.for([
-  ['De Bia', 'bia', 'Reprodução'],
+  ['De Bia', 'bia', 'Reprodução de bia'],
   ['Editar perfil', undefined, 'Aparência'],
 ] as const)(
   'a save with no answer does not hold another page (#4814): %s',
@@ -466,6 +513,12 @@ it('a save answered after she left reads neither page (#4814)', async ({
   expect(quality()).toBe('720')
 })
 
+const autoplay = () => screen.getByRole<HTMLInputElement>('checkbox')
+const sent = () =>
+  submit.mock.calls.map(([, fields]) => [
+    fields.get('qualidade'),
+    fields.get('reproducao-automatica'),
+  ])
 const sentQualities = () =>
   submit.mock.calls.map(([, fields]) => fields.get('qualidade'))
 
@@ -569,4 +622,124 @@ it('a profile another tab opened is no failed read (#3677)', async ({
   choose('720')
   await waitFor(() => expect(reload).toHaveBeenCalledWith('/reproducao'))
   expect(said).toEqual([])
+})
+
+it.for(['Voltar', 'De Ana'])(
+  'a choice made on her return takes the ones still on their way with it (#4814): %s',
+  async (back, { onTestFinished }) => {
+    const { stop, choose } = await openPlayback()
+    onTestFinished(stop)
+    const answer = holdSave()
+    submit.mockResolvedValue({ to: '/reproducao?feito=1' })
+    choose('720')
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    // Two behind it, one control each: the last of each is hers.
+    choose('0')
+    choose('2160')
+    press('Sair')
+    await screen.findByText('Início')
+    vi.useFakeTimers()
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    press(back)
+    await pass(SAVE_WAIT_MS - 100)
+    expect(read).toHaveBeenCalledOnce()
+    await pass(300)
+    expect(quality()).toBe('2160')
+    fireEvent.click(autoplay())
+    await pass(100)
+    expect(sent()).toEqual([['720', null]])
+    answer()
+    await pass(200)
+    expect(sent()).toEqual([
+      ['720', null],
+      ['2160', 'sim'],
+    ])
+
+    // The server's answer, still from before: nothing goes back.
+    fireEvent.click(autoplay())
+    await pass(200)
+    expect(sent().at(-1)).toEqual(['2160', null])
+    expect(screen.getByRole('status').textContent).toBe(SAVED)
+  },
+)
+
+it('the same page by the other address keeps one order of saves (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop } = await openPlayback('/reproducao?pessoa=ana')
+  onTestFinished(stop)
+  const answer = holdSave()
+  submit.mockResolvedValue({ to: '/reproducao?feito=1' })
+  fireEvent.click(autoplay())
+  await waitFor(() => expect(submit).toHaveBeenCalledOnce())
+  press('Sair')
+  await screen.findByText('Início')
+  vi.useFakeTimers()
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  press('Voltar')
+  await pass(SAVE_WAIT_MS + 200)
+  expect(autoplay().checked).toBe(true)
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '720' } })
+  await pass(100)
+  expect(sent()).toEqual([['1080', 'sim']])
+  answer()
+  await pass(200)
+  expect(sent()).toEqual([
+    ['1080', 'sim'],
+    ['720', 'sim'],
+  ])
+})
+
+it('a save that failed while she was away is there with the way to try again (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, choose, said } = await openPlayback()
+  onTestFinished(stop)
+  const saving = Promise.withResolvers<{ to: string }>()
+  submit
+    .mockReturnValueOnce(saving.promise)
+    .mockResolvedValue({ to: '/reproducao?feito=1' })
+  choose('720')
+  await waitFor(() => expect(submit).toHaveBeenCalledOnce())
+  press('Sair')
+  await screen.findByText('Início')
+  saving.reject(REFUSED)
+  await settled()
+  press('Voltar')
+  await screen.findByText(/Não foi possível salvar/)
+  expect(quality()).toBe('720')
+  expect(said).toEqual([{ operation: 'action', error: REFUSED }])
+  // Her next choice does not lose it either.
+  fireEvent.click(autoplay())
+  await screen.findByText(SAVED)
+  expect(sent().at(-1)).toEqual(['720', 'sim'])
+})
+
+it("a save on its way changes no other person's page (#4814)", async ({
+  onTestFinished,
+}) => {
+  const { stop } = await leaveUnanswered()
+  onTestFinished(stop)
+  press('De Bia')
+  await screen.findByRole('form', { name: 'Reprodução de bia' })
+  expect(quality()).toBe('1080')
+  expect(screen.queryByRole('status')).toBeNull()
+  submit.mockResolvedValueOnce({ to: '/reproducao?feito=1' })
+  fireEvent.click(autoplay())
+  await screen.findByText(SAVED)
+  expect(submit.mock.lastCall?.[1].get('pessoa')).toBe('bia')
+  expect(sent().at(-1)).toEqual(['1080', 'sim'])
+})
+
+it('what one form has on its way takes nothing from the others (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { router, stop } = await leaveUnanswered()
+  onTestFinished(stop)
+  press('Editar perfil')
+  await screen.findByRole('form', { name: 'Aparência' })
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(router.state.matches.at(-1)?.loaderData).toMatchObject({
+    profile: { profile: { theme: 'dark', maxResolution: 720 } },
+  })
 })
