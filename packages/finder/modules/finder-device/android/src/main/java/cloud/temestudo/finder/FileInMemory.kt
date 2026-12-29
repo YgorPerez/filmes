@@ -106,6 +106,11 @@ internal class FileInMemory(
     private var stillSince = 0L
     /** Its time is up, and it only waits for the film to get to it. */
     private var awaits = false
+    /** The film went away with what was held for it. */
+    var isLost = false
+        private set
+    /** It holds enough in a player of its own, which the film's end takes nothing from. */
+    val opened get() = kept != null && ready
     private val late = Runnable { if (!gives() && !comes()) fail(FileTrial.Stuck()) }
     private val look = object : Runnable {
         override fun run() {
@@ -374,7 +379,9 @@ internal class FileInMemory(
 
     /** The film's player goes, and what is held with it: the file gets ready in one of its own. */
     fun lost() {
-        if (kept == null) fail(FileBeside.NoRoom())
+        if (kept != null || over) return
+        isLost = true
+        fail(FileBeside.NoRoom())
     }
 
     private fun stop() {

@@ -116,9 +116,9 @@ export class SlowChange<F, S> {
   private below = false
   private began: number
   private done = false
-  /** The last look: when it was, and whether the film was lost by then. */
+  /** The last look: when it was, and at what. */
   private now: number
-  private lost = false
+  private film?: FilmLook
 
   /** `rate`: the film's pace alone. */
   constructor(of: SlowChangeOf<F, S>, rate: number, now: number) {
@@ -133,16 +133,35 @@ export class SlowChange<F, S> {
     this.trial = undefined
   }
 
-  /** Each look at the film, which may `stand` still or be `lost`: then only
-   * its own quality is tried. */
-  look(
-    now: number,
-    film: FilmLook,
-    { stands, lost }: { stands: boolean; lost: boolean },
-  ) {
+  /** The film is gone, and the change with it (#4998). What was getting ready
+   * is for whoever looks for the next file: with its picture there already, or
+   * still on its way. `length` is the film's, in ms. */
+  lose() {
+    const { trial, film } = this
+    const length = film?.left === undefined ? undefined : film.at + film.left
+    const other =
+      trial?.element && film ? this.isOther(trial.element, film) : false
+    if (this.done || !trial || other) {
+      this.cancel()
+      return { length, another: other ? trial?.file : undefined }
+    }
+    this.done = true
+    this.trial = undefined
+    // One with its picture stays open: it is what plays next.
+    if (!trial.opened) trial.stop.abort()
+    return {
+      length,
+      file: trial.file,
+      opened: trial.opened,
+      began: trial.began,
+    }
+  }
+
+  /** Each look at the film, which may `stand` still. */
+  look(now: number, film: FilmLook, stands: boolean) {
     if (this.done) return
     this.now = now
-    this.lost = lost
+    this.film = film
     this.first.look(now, film.at, film.held, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
@@ -234,7 +253,7 @@ export class SlowChange<F, S> {
   private goDown() {
     this.trial?.stop.abort()
     this.trial = undefined
-    if (this.below || this.lost) return this.end()
+    if (this.below) return this.end()
     this.below = true
     this.tried = 0
     this.began = this.now
