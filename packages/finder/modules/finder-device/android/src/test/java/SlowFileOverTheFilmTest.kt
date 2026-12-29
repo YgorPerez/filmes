@@ -89,6 +89,8 @@ class PacedPlayer {
         // A film shows more than one frame in each look.
         if (this !== players.first() || ran > dark) for (place in listOf(at - ms / 2.0, at))
             frames?.onVideoFrameAboutToBeRendered((place * 1000).toLong(), System.nanoTime(), Format.Builder().build(), null)
+        // The test clock can play seconds before Media3 writes its first audio buffer.
+        openedPlayback!!.sounded = true
         val time = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
         analytics.toList().forEach { it.onAudioPositionAdvancing(time, System.currentTimeMillis()) }
     }
@@ -280,10 +282,7 @@ class SlowFileOverTheFilmTest {
         beside -= asked.toSet()
         for ((body, answer) in asked) answer(source(files.single { it.id == body.getString("expectedFile") }))
     }
-    /** The pretend player has no sound, which is another reason to leave a file. */
-    private fun sounds(viewing: ViewingActivity) { ReflectionHelpers.getField<TitlePlayback>(viewing, "media").sounded = true }
     private fun PickOverTheFilmTest.Searching.goesOn(ms: Long) = repeat((ms / 500).toInt()) {
-        sounds(this)
         pass(500)
         gives()
     }
@@ -441,7 +440,7 @@ class SlowFileOverTheFilmTest {
         PacedPlayer.lasts[second.url] = PacedPlayer.FILM_MS * 65 / 100
         val viewing = watching(held = 20_000)
         fun asked() = viewing.opening().any { it.first.getString("expectedFile") == second.id }
-        repeat(60) { if (!asked()) { sounds(viewing); pass(500) } }
+        repeat(60) { if (!asked()) pass(500) }
         assertTrue("Its link is on the way", asked())
         viewing.film().breaks()
         pass(250)
@@ -474,7 +473,7 @@ class SlowFileOverTheFilmTest {
             slow(playing, .0)
             film().held = 0.0
             ReflectionHelpers.setField(this, "stalls", 1)
-            repeat(400) { if (ReflectionHelpers.getField<Any?>(this, "playingSource") != null) { sounds(this); pass(250) } }
+            repeat(400) { if (ReflectionHelpers.getField<Any?>(this, "playingSource") != null) pass(250) }
         }
     }
 
@@ -488,10 +487,10 @@ class SlowFileOverTheFilmTest {
         val viewing = if (moment != Moment.REST) watching(held = 9_000)
             else (watching(held = 9_000, player = Torrents::class.java) as Torrents).apply { checks = true }
         when (moment) {
-            Moment.SEARCH -> repeat(60) { if (viewing.opening().isEmpty()) { sounds(viewing); pass(500) } }
+            Moment.SEARCH -> repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
             Moment.TRIAL -> repeat(60) { if (viewing.trial() == null) viewing.goesOn(500) }
             Moment.REST -> {
-                repeat(60) { if (viewing.opening().isEmpty()) { sounds(viewing); pass(500) } }
+                repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
                 // The search on its way closed for the film to read first, as it does with torrents.
                 val now = ReflectionHelpers.getField<Any>(viewing, "picking")
                 val slow = ReflectionHelpers.getField<Any>(now, "slow")
@@ -546,7 +545,7 @@ class SlowFileOverTheFilmTest {
         files = listOf(playing, lower, lowerToo, lowest)
         slow(playing, .8)
         val viewing = watching(held = 9_000)
-        repeat(60) { if (viewing.opening().isEmpty()) { sounds(viewing); pass(500) } }
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
         assertEquals(listOf(lower.id), viewing.opening().map { it.first.getString("expectedFile") })
         viewing.lose(Loss.ERROR)
         shadowOf(Looper.getMainLooper()).idle()
@@ -569,7 +568,7 @@ class SlowFileOverTheFilmTest {
         slow(playing, .8)
         good(third)
         val viewing = watching(held = 9_000)
-        repeat(60) { if (viewing.opening().isEmpty()) { sounds(viewing); pass(500) } }
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
         assertEquals(listOf(third.id), viewing.opening().map { it.first.getString("expectedFile") })
         viewing.lose(Loss.ERROR)
         shadowOf(Looper.getMainLooper()).idle()
@@ -596,7 +595,7 @@ class SlowFileOverTheFilmTest {
         slow(playing, .8)
         val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
         viewing.checks = true
-        repeat(60) { if (viewing.opening().isEmpty()) { sounds(viewing); pass(500) } }
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
         assertEquals(listOf(File(6, 1080).id), viewing.opening().map { it.first.getString("expectedFile") })
         val open = viewing.open()
         assertEquals(setOf("6".repeat(40)), open)
@@ -622,7 +621,7 @@ class SlowFileOverTheFilmTest {
         slow(playing, .8)
         good(second)
         val viewing = watching(held = 9_000)
-        repeat(60) { if (viewing.opening().isEmpty()) { sounds(viewing); pass(500) } }
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
         val asked = viewing.asked.size
         viewing.lose(Loss.ERROR)
         shadowOf(Looper.getMainLooper()).idle()
@@ -771,14 +770,14 @@ class SlowFileOverTheFilmTest {
         val viewing = watching(held = 7_500, player = Torrents::class.java) as Torrents
         viewing.checks = true
         PacedPlayer.others = { viewing.open().isNotEmpty().also { if (it) viewing.most = maxOf(viewing.most, viewing.open().size) } }
-        repeat(80) { if (viewing.most == 0) { sounds(viewing); pass(250) } }
+        repeat(80) { if (viewing.most == 0) pass(250) }
         assertTrue("They were checked", viewing.most > 0)
-        repeat(40) { sounds(viewing); pass(500) }
+        repeat(40) { pass(500) }
         assertEquals("The film never stands", 0, PacedPlayer.stood)
         assertTrue("${viewing.open()}", viewing.open().isEmpty())
         // It has enough again: they have their turn.
         viewing.film().held = 6_000.0
-        repeat(4) { sounds(viewing); pass(250) }
+        repeat(4) { pass(250) }
         assertTrue(viewing.open().isNotEmpty())
     }
 
@@ -795,7 +794,6 @@ class SlowFileOverTheFilmTest {
         val asked = mutableListOf<String>()
         repeat(120) {
             if (viewing.player().url != playing.url) return@repeat
-            sounds(viewing)
             pass(500)
             val now = viewing.opening()
             viewing.beside -= now.toSet()
@@ -1127,7 +1125,6 @@ class SlowFileOverTheFilmTest {
         val asked = mutableListOf<String>()
         repeat(120) {
             if (player().url != playing.url) return@repeat
-            sounds(this)
             pass(500)
             val now = opening()
             beside -= now.toSet()

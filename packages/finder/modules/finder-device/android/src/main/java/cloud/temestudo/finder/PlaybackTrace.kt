@@ -66,20 +66,28 @@ internal class PlaybackTrace {
         if (notes.size == 23) notes.removeFirst()
         val note = JSONObject().put("step", step).put("reason", reason)
         said.forEach { (name, value) -> note.put(name, value) }
+        // Codes and numbers alone, as in the report: the device's log tells the same story (#5442).
+        android.util.Log.i("FinderOpening", "step $step, $reason" + said.filter { it.second != null }.joinToString("") { ", ${it.first} ${it.second}" })
         notes.addLast(SystemClock.elapsedRealtime() to note)
     }
 
     /**
      * A file was left before its picture, after [ms], for [why]; [origin] is a finer code of ours or of Media3. Past
      * [MOST_LEFT], the oldest that only got ready in a race goes first. The device's own log has it too: neither says
-     * which file it was.
+     * which file it was. [audio] is of one left for its language.
      */
-    @Synchronized fun left(why: LeftFile, route: String, ms: Long, origin: String? = null, status: Int? = null, opened: Boolean = true) {
+    @Synchronized fun left(why: LeftFile, route: String, ms: Long, origin: String? = null, status: Int? = null, opened: Boolean = true,
+                           audio: LeftAudio? = null) {
         if (leaves.size == MOST_LEFT) leaves.removeAt(leaves.indexOfFirst { !it.second.first }.coerceAtLeast(0))
         leaves.addLast(SystemClock.elapsedRealtime() to (opened to JSONObject().put("step", LeftFile.STEP).put("reason", why.code)
-            .put("route", route).put("duration", ms).put("origin", origin).put("status", status)))
-        android.util.Log.i("FinderOpening", "left $route, ${why.code}, ${origin ?: "-"}, ${status ?: "-"}, in $ms ms")
+            .put("route", route).put("duration", ms).put("origin", origin).put("status", status).apply {
+                audio?.let { put("wanted", JSONArray(it.wanted)).put("advertised", JSONArray(it.advertised)).put("actual", JSONArray(it.actual)) }
+            }))
+        android.util.Log.i("FinderOpening", "left $route, ${why.code}, ${origin ?: "-"}, ${status ?: "-"}, in $ms ms${audio?.let { ", $it" }.orEmpty()}")
     }
+
+    /** The file in play, [ms] after its picture, is left for [why], a code of ours or of Media3. */
+    fun changed(why: String, route: String, ms: Long) = note("file_change", why, "route" to route, "duration" to ms)
 
     /** As a Relatório de falha tells them, counted back from now. The server keeps the last [MOST_STEPS]. */
     @Synchronized fun steps(): JSONArray {

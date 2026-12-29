@@ -4,6 +4,9 @@ import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
 import type { StartTrigger } from '@filmes/finder/playback-start'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { errorCode } from '@filmes/finder/failure-report'
+import { lookAt as lookAtFilm, readsAlone } from '@filmes/finder/media-reading'
+import { PlayNetwork } from '@filmes/finder/network-speed'
+import { browserStorage } from '@filmes/finder/settings'
 import {
   PlaybackLifecycle,
   SubtitleRecovery,
@@ -354,6 +357,7 @@ export class Viewing {
   private _clock: ReturnType<typeof setInterval> | undefined
   private _looks: ReturnType<typeof setInterval> | undefined
   private _slow: SlowSource | undefined
+  private _network = new PlayNetwork(browserStorage())
   /** When she last jumped, and when the first file of the title began. */
   private _jumpedAt = -Infinity
   private _beganAt = 0
@@ -452,6 +456,20 @@ export class Viewing {
       !this._cancelOpening &&
       performance.now() - this._jumpedAt >= JUMP_MS
     this._slow.look(video(), this._found, this._heardIn(), counts)
+    this._measure(video(), this._found, counts)
+  }
+  /** What the network brings, by a film that the browser reads by itself. */
+  private _measure(video: HTMLVideoElement, found: Found, counts: boolean) {
+    const { position, duration, playing } = this.now()
+    const { film, reads } = lookAtFilm(video, position, duration)
+    const alone =
+      !found.film &&
+      readsAlone(video, found.url) &&
+      !this._slow!.changing &&
+      !this._pending
+    const file = alone ? found.detail : undefined
+    const goes = counts && playing && reads
+    this._network.look(performance.now(), film, file, goes)
   }
   /** With nobody knowing what the film is heard in, it is what she asked for. */
   private _heardIn() {
@@ -690,6 +708,7 @@ export class Viewing {
     if (typeof read === 'string') return this._fails({ error: read, tried: 0 })
     this._opens = opens
     this._seen = this._observed()
+    this._network = new PlayNetwork(browserStorage())
     this._files = this._listing()
     this._pressed = false
     this._beganAt = performance.now()
@@ -778,6 +797,8 @@ export class Viewing {
       restricted: this._blocked,
       memory: this._conversions,
       observed: this._seen,
+      // Nobody sees how a Chromecast reads, and its first request is the server's.
+      ...(!this._casting && { networkSpeed: this._network.speed }),
       pressed: this._pressed,
       ...this._given.openings.pickOf(this._scope()),
     }

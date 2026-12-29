@@ -3,6 +3,8 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.content.Context
+import android.media.AudioTrack
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
@@ -28,6 +30,7 @@ import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -449,6 +452,7 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         (if (playback == null) super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
         else DefaultAudioSink.Builder(context).setEnableFloatOutput(false)
             .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
+            .setAudioTrackProvider(EarlyTrueHd)
             .setAudioProcessors(arrayOf(LoudSound { playback.volume.boost })).build())
             ?.let { sink -> RoutedSink(sink) { format -> backstage.told { playback?.volume?.heard(format) } } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
@@ -580,6 +584,23 @@ internal class SoundRenderer(renderer: Renderer, private val late: LateSound) : 
         late.from(positionUs)
         super.resetPosition(positionUs)
     }
+}
+
+/**
+ * Media3 makes the TrueHD buffer for the format's highest rate, and the TV plays nothing until it is full: most films
+ * are far below that rate, and the picture stood for seconds as they began (#5292). The buffer stays whole, and the
+ * sound starts at a quarter of it. Android 12 is the first that lets an app say so.
+ */
+internal object EarlyTrueHd : DefaultAudioSink.AudioTrackProvider {
+    private val media3 = DefaultAudioTrackProvider()
+
+    override fun getAudioTrack(config: AudioSink.AudioTrackConfig, attributes: AudioAttributes, session: Int, context: Context?): AudioTrack =
+        media3.getAudioTrack(config, attributes, session, context).also { track ->
+            if (Build.VERSION.SDK_INT >= 31) startOf(config.encoding, track.bufferSizeInFrames)?.let(track::setStartThresholdInFrames)
+        }
+
+    /** How much of a buffer of [frames] the sound waits for, or null for Android's own way. */
+    fun startOf(encoding: Int, frames: Int): Int? = (frames / 4).takeIf { encoding == C.ENCODING_DOLBY_TRUEHD && it > 0 }
 }
 
 /** Says that audio is on its way out, decoded or passed through. */
@@ -755,10 +776,13 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
+/** The language each audio track says, empty for one that says none. */
+internal fun Tracks.spokenAudio(): List<String> = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+
 /** Every audio track says its language, and none is one of [codes]: the listing was wrong, or only guessed (#3245). */
 internal fun Tracks.lackAudio(codes: List<String>): Boolean {
-    val said = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+    val said = spokenAudio()
     return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
 }
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")

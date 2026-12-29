@@ -221,10 +221,12 @@ class SecondPictureTest {
         val before = asked.size
         answer(answer)
         idle()
+        // Robolectric can advance the clock inside idle too. Keep the samples 500 ms apart on the handler's clock.
+        val started = android.os.SystemClock.uptimeMillis()
         var waited = 0L
         while (asked.size == before && waited < 70_000) {
-            idle(500)
             waited += 500
+            idle((started + waited - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0))
         }
         return waited
     }

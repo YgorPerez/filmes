@@ -20,7 +20,8 @@ import {
   subtitleTrack,
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
-import { lookAt } from './media-reading'
+import { lookAt, readsAlone } from './media-reading'
+import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   SlowChange,
   SlowFiles,
@@ -2797,7 +2798,18 @@ function useSource(
       leave()
     }
   }, [])
-  const engine = useLocalEngine(props, trace.note, timer.mark)
+  /** The network of the title in play (#5448). */
+  const ofTitle = useRef<{ title: string; network: PlayNetwork }>(undefined)
+  function network() {
+    const title = titleOf(props)
+    if (ofTitle.current?.title !== title)
+      ofTitle.current = {
+        title,
+        network: new PlayNetwork(browserStorage(), MOVES_KEEPS_MS),
+      }
+    return ofTitle.current.network
+  }
+  const engine = useLocalEngine(props, trace.note, timer.mark, network)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
   const began = useRef(0)
@@ -3266,6 +3278,12 @@ function useSource(
             : 'automatic',
       format: chosen.container,
     })
+    const { speed } = network()
+    if (speed && !chosen.supplied && !replaying.current)
+      trace.note({
+        ...networkStep(speed, detailOf(chosen)),
+        route: outcomeAttempt(chosen)?.route,
+      })
     if (chosen.supplied) timer.drop()
     timer.via(
       replaying.current
@@ -3934,6 +3952,25 @@ function useSource(
       converting !== source.fileId &&
       slow.current.mayLeave(source)
     if (slow.current.watch.slow(now, film, counts)) leaveSlow(source!, now)
+  }
+  /** What the network brings, by a film that the browser reads by itself from
+   * the debrid, with nothing else on its way (#5448). */
+  function measureNetwork(
+    now: number,
+    film: FilmLook,
+    video: HTMLVideoElement,
+    counts: boolean,
+  ) {
+    const alone =
+      source?.linkId !== undefined &&
+      readsAlone(video, source.url) &&
+      !beside.current &&
+      !rescue.current &&
+      converting !== source.fileId &&
+      !slowChange.current &&
+      !pending &&
+      !failure
+    network().look(now, film, alone ? detailOf(source) : undefined, counts)
   }
   /** The file that came after a slow one that broke is another film, by its
    * length: the next one plays. */
@@ -6386,6 +6423,7 @@ function useSource(
     rescueVideo,
     cancelRescue,
     followSlow,
+    measureNetwork,
     receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
@@ -6949,7 +6987,12 @@ function conversion(
 /** The source to play from `from` on: from the server, as the browser plays
  * it or through the engine's remux; or, once the Casa turned out to play
  * only torrents and this computer has an engine, a torrent in it. */
-function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
+function useLocalEngine(
+  props: FilmPlayerProps,
+  note: Note,
+  reached: Reached,
+  network: () => PlayNetwork,
+) {
   const engine = useEngineService(reached)
   const conversions = useRef(conversionAttempt())
   const [speed] = useState(() =>
@@ -6984,6 +7027,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const options = (maxResolution: number) => ({
     sources: true,
     observed: observed(),
+    networkSpeed: network().speed,
     context,
     audio: props.profile.preferredAudioLanguage,
     maxResolution,
@@ -7857,6 +7901,7 @@ export function usePlayer(
     found,
     stalledVideo,
     followSlow,
+    measureNetwork,
     receiving,
     languageInApp,
     tell,
@@ -7926,6 +7971,7 @@ export function usePlayer(
       reads: reads && video.buffered.length > 0,
       stands,
     })
+    measureNetwork(now, film, video, goes && reads)
   })
   useEffect(() => {
     if (!video) return

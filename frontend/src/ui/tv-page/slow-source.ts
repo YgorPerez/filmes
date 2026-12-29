@@ -134,6 +134,11 @@ export class SlowSource {
     if (next.detail.fileId) this._taken.add(next.detail.fileId)
   }
 
+  /** Another file is on its way beside the film. */
+  get changing() {
+    return this._change !== undefined
+  }
+
   cancel() {
     if (this._change) this._change.change.cancel()
     this._change = undefined

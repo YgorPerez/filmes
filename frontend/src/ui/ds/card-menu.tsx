@@ -5,9 +5,9 @@ import { Button } from './button'
 import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { HOLDABLE, useLongPress } from './long-press'
-import { onDemand } from './on-demand'
+import { onDemand, useArrived } from './on-demand'
 import { onReach } from './popover-shared'
-import { preloadSheet, Sheet } from './sheet'
+import { Sheet } from './sheet'
 
 // A card and its menu (#2940, #2968; DESIGN.md, Card do Finder e menu de opções): the ⋯ beside the title and a finger
 // held on the card open one sheet, named by the film. It plays, marks Já vi, rates and lists without leaving the page,
@@ -59,19 +59,9 @@ export type CardOptionsProps = Omit<
 
 /** What the sheet holds, with the stars' scale: a page of posters draws no
  * sheet until one opens. */
-const options = onDemand<CardOptionsProps>(
-  async () => (await import('./card-options')).CardOptions,
+const options = onDemand(
+  async () => (await import('./card-options')).CardDialog,
 )
-
-/** The sheet and what it holds, as she reaches the ⋯ (#4693). */
-const preload = async () => {
-  await Promise.all([preloadSheet(), options.preload()])
-}
-
-function Options(props: CardOptionsProps) {
-  const [now] = useState(options.isLoaded)
-  return options.draw(now, props, null)
-}
 
 /** What a ⋯ opens, a card's or an episode's (#2977): named by the title it
  * is of, its actions one under the other. A choice's rows come in one too. */
@@ -123,6 +113,7 @@ export function CardMenu({
 }: CardMenuProps) {
   const { open, dots, show, context, close } = useCardMenu(onOpenChange)
   const { film } = menu
+  const drawn = useArrived(options, open)
   return (
     <div className="relative min-w-0">
       <div
@@ -150,21 +141,25 @@ export function CardMenu({
           aria-label={label ?? CARD_MENU.options(film.title)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          {...onReach(preload)}
+          {...onReach(options.preload)}
           onClick={show}
           className="group pointer-events-auto -mr-3 flex min-h-11 w-11 flex-1 cursor-pointer justify-center rounded-sm pt-1.5 pl-1.5 text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
         >
           <Icon name="more" size={20} />
         </button>
       </div>
-      <OptionsSheet
-        open={open}
-        onClose={close}
-        title={titleLine(film)}
-        action={<Undo marks={menu.marks} close={close} />}
-      >
-        <Options {...menu} close={close} />
-      </OptionsSheet>
+      {drawn &&
+        options.draw(
+          drawn === 'now',
+          {
+            ...menu,
+            open,
+            close,
+            title: titleLine(film),
+            action: <Undo marks={menu.marks} close={close} />,
+          },
+          null,
+        )}
     </div>
   )
 }

@@ -207,8 +207,16 @@ const anyStep = shape({
   route: oneOf(['debrid', 'torrent', 'link']),
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language,
+  /** Of a `left_file` step left for its audio (#5256): the languages the play
+   * looked for, the ones the listing gave the file and the ones of its tracks. */
+  wanted: listOf(language, 8),
+  advertised: listOf(language, 8),
+  actual: listOf(language, 8),
   /** In seconds. */
   position: upTo(1_000_000),
+  /** Of a `network` step (#5448): the bytes a second that the device said its
+   * network brings. */
+  speed: upTo(10_000_000_000),
 })
 
 /** A file left before its picture (#5013) says why from a closed list, and a

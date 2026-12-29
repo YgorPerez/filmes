@@ -21,8 +21,16 @@ export type FailureStep = {
   route?: 'debrid' | 'torrent' | 'link'
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language?: string
+  /** Of a `left_file` step left for its audio (#5256): the languages the play
+   * looked for, the ones the listing gave the file and the ones of its tracks. */
+  wanted?: string[]
+  advertised?: string[]
+  actual?: string[]
   /** In seconds. */
   position?: number
+  /** Of a `network` step (#5448): the bytes a second that the device said its
+   * network brings. */
+  speed?: number
 }
 
 /** The file that was playing or that she chose. */

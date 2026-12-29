@@ -16,6 +16,18 @@ internal const val UPGRADE_STOPPED_MS = 3_000L
 /** Bytes a second a 4K P2P torrent must sustain before taking over from 1080p (16 Mbps, #4051). */
 internal const val UPGRADE_TORRENT_THROUGHPUT = 2_000_000L
 
+/** Of what a file needs on average, what the network has to carry for it (#5442). */
+internal const val UPGRADE_SPARE = 1.25
+
+/**
+ * Whether the network, which brought [best] bytes a second at its best, carries [file] over a film of [lengthMs] (#5442). One
+ * whose need nobody knows gets its chance, and so does a torrent, which has a pace of its own to show.
+ */
+internal fun fitsNetwork(file: JSONObject, lengthMs: Long, best: Long): Boolean {
+    val size = file.optLong("size")
+    return file.has("torrent") || size <= 0 || lengthMs <= 0 || best <= 0 || size * 1000.0 / lengthMs * UPGRADE_SPARE <= best
+}
+
 /** Whether an open 4K P2P torrent sustains enough throughput to take over (#4051). */
 internal fun torrentUpgradeReady(observation: TorrentObservation?) =
     (observation?.throughput ?: 0) >= UPGRADE_TORRENT_THROUGHPUT

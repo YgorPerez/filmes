@@ -210,6 +210,26 @@ test('a file left before its picture says why, from a closed list, and how long 
   expect(kept[12]).toEqual(steps[12])
 })
 
+test('a file left for its audio says the languages wanted, advertised and found, as codes alone (#5256)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const step = {
+    step: 'left_file',
+    ago: 900,
+    reason: 'wrong_file',
+    origin: 'wrong_language',
+    wanted: ['ja', 'pt-BR'],
+    advertised: ['ja'],
+    actual: ['en', 'und'],
+  }
+  const said = { ...step, actual: [...step.actual, 'Nome do filme'] }
+  const { id } = await f.ok(
+    keepFailureReport({ watchers: [], report: { ...REPORT, steps: [said] } }),
+  )
+  const kept = (await f.ok(failureReport(id), {}, admin))!.report.steps!
+  expect(kept).toEqual([step])
+})
+
 test('a report stuffed with a key, a cookie, a tokened link and an address keeps none of them', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

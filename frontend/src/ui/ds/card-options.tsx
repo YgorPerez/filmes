@@ -1,4 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { sheetSurface } from '../shadcn/sheet-surface'
+import { SheetFrame } from '../shadcn/sheet-frame'
+import { useDragClose, usePlacedModal } from './sheet-behaviour'
+import { Sheet } from './sheet'
+import { useId, useEffect, useState, type ReactNode } from 'react'
 import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import { cardActions } from '@filmes/finder/home'
 import { NEW_LIST } from '@filmes/finder/new-list-words'
@@ -168,5 +172,78 @@ function Toggle({
       {on && <Icon name="check" size={18} />}
       {children}
     </Button>
+  )
+}
+
+// Load the dialog with its actions, even for a replayed click that never
+// reached the trigger. Keep the mounted form between openings.
+type CardDialogProps = CardOptionsProps & {
+  open: boolean
+  title: string
+  action: ReactNode
+}
+
+export function CardDialog(props: CardDialogProps) {
+  const { open, title, action, ...options } = props
+  const body = (
+    <div className="flex flex-col gap-3">
+      <CardOptions {...options} />
+    </div>
+  )
+  if (
+    typeof HTMLDialogElement === 'undefined' ||
+    typeof HTMLDialogElement.prototype.showModal !== 'function'
+  )
+    return (
+      <Sheet open={open} title={title} action={action} onClose={options.close}>
+        {body}
+      </Sheet>
+    )
+  return (
+    <NativeCardDialog
+      open={open}
+      title={title}
+      action={action}
+      close={options.close}
+    >
+      {body}
+    </NativeCardDialog>
+  )
+}
+
+function NativeCardDialog({
+  open,
+  title,
+  action,
+  close,
+  children,
+}: Pick<CardDialogProps, 'open' | 'title' | 'action' | 'close'> & {
+  children: ReactNode
+}) {
+  const heading = useId()
+  const { ref, place } = usePlacedModal(open)
+  const drag = useDragClose(ref, close)
+  return (
+    <dialog
+      ref={place}
+      {...sheetSurface('auto', close)}
+      tabIndex={-1}
+      aria-labelledby={heading}
+      onCancel={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }}
+    >
+      <SheetFrame
+        heading={heading}
+        title={title}
+        action={action}
+        drag={drag}
+        onClose={close}
+      >
+        {children}
+      </SheetFrame>
+    </dialog>
   )
 }

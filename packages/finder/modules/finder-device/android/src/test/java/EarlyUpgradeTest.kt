@@ -70,6 +70,11 @@ class EarlyUpgradeTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        /** The better file keeps up at once: BetterFileOverTheFilmTest has how it gets ready (#5442). */
+        override fun betterTrial(done: (Result<FileTrial.Ready>) -> Unit, start: () -> Trial): Trial? {
+            done(Result.success(FileTrial.Ready(androidx.media3.common.Tracks.EMPTY, null)))
+            return null
+        }
         /** What is got ready beside the video, by file, and its answer. */
         val beside = linkedMapOf<String, (JSONObject) -> Unit>()
         val probes = mutableListOf<JSONObject>()
@@ -189,6 +194,27 @@ class EarlyUpgradeTest {
         plays()
         assertEquals("Tocando: Fonte 2 · 4K", ShadowToast.getTextOfLatestToast())
         assertEquals(1, viewing.asked.size)
+    }
+
+    private fun changes() = org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").map { it.msg }
+        .filter { it.startsWith("step file_change") }.map { it.split(", ")[1] }
+
+    @Test fun theLogSaysThatTheFileWasLeftForABetterPicture() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(7)
+        viewing.gotReady(fourK)
+        assertEquals(listOf("better_picture"), changes())
+        // It gives no picture, and the first one plays again: that one was not in play to be left.
+        fails()
+        plays()
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(listOf("better_picture"), changes())
+    }
+
+    @Test fun theLogSaysWhatBrokeAFileInPlay() {
+        playing(fullHd)
+        fails()
+        assertEquals(listOf("media_io_unspecified"), changes())
     }
 
     @Test fun itMovesOnlyOnce() {
@@ -912,6 +938,34 @@ class EarlyUpgradeTest {
         assertEquals(emptyList<Int>(), ids(2160, allowTorrents = false))
         assertEquals(listOf(3), ids(2160, allowTorrents = true))
         assertEquals(emptyList<Int>(), ids(1080, allowTorrents = true))
+    }
+
+    /** #5442: the 110 GB of the TV that received at most 63 Mb/s. */
+    @Test fun aFileTheNetworkDoesNotCarryIsNotTaken() {
+        val film = 7_200_000L
+        fun fits(gb: Long, mbps: Long, length: Long = film) = fitsNetwork(JSONObject().put("size", gb * 1_000_000_000), length, mbps * 125_000)
+        assertFalse(fits(110, 63))
+        // 22 Mb/s, and 28 with room to spare.
+        assertTrue(fits(20, 35))
+        assertFalse(fits(20, 25))
+        // Nobody knows what it needs, or what comes: it gets ready beside the film, and shows it.
+        assertTrue(fits(0, 1) && fits(110, 63, length = 0) && fits(110, 0))
+        assertTrue(fitsNetwork(JSONObject().put("size", 110_000_000_000).put("torrent", JSONObject()), film, 1))
+    }
+
+    @Test fun theBestSecondIsMeasuredAndARestIsNot() {
+        val arrivals = Arrivals()
+        val source = androidx.media3.datasource.ByteArrayDataSource(ByteArray(1))
+        val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
+        fun comes(bytes: Int, everyMs: Long, times: Int) = repeat(times) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(everyMs))
+            arrivals.onBytesTransferred(source, spec, true, bytes)
+        }
+        comes(100_000, everyMs = 100, times = 30)
+        assertEquals(1_000_000, arrivals.best)
+        // The player holds enough, and reads a little now and then.
+        comes(100_000, everyMs = 5_000, times = 5)
+        assertEquals(1_000_000, arrivals.best)
     }
 
     /** #5014 */

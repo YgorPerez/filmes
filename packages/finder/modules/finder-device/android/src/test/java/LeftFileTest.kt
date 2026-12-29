@@ -77,7 +77,27 @@ class LeftFileTest {
         start.shown()
         start.stalled()
         start.released()
-        assertEquals(1, steps().size)
+        assertEquals(1, steps().count { it.getString("step") == LeftFile.STEP })
+    }
+
+    @Test fun aFileInPlayIsNeverLeftInSilence() {
+        fun leftFor(why: String?): JSONObject {
+            start.begin("debrid", 0)
+            start.shown()
+            now += 7_000
+            // The picture comes again, as after a seek.
+            start.shown()
+            why?.let(start::because)
+            start.released()
+            return steps().last()
+        }
+        val named = leftFor("better_picture")
+        assertEquals(listOf("file_change", "better_picture", "debrid"), listOf("step", "reason", "route").map(named::getString))
+        assertEquals(7_000, named.getLong("duration"))
+        // The reason was of that file alone.
+        assertEquals("unnamed", leftFor(null).getString("reason"))
+        assertEquals("step file_change, unnamed, route debrid, duration 7000",
+            org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").last().msg)
     }
 
     @Test fun aRaceNeitherHidesTheFileThePlayerOpenedNorFillsTheReport() {
@@ -89,6 +109,16 @@ class LeftFileTest {
         val left = steps().filter { it.getString("step") == LeftFile.STEP }
         assertEquals(PlaybackTrace.MOST_LEFT, left.size)
         assertEquals(403, left.first().getInt("status"))
+    }
+
+    /** What the device's log and the report say of it (#5256). */
+    @Test fun oneLeftForItsAudioSaysTheLanguagesAsCodes() {
+        start.begin("debrid", 0)
+        start.leave(LeftFile.WRONG_FILE, "wrong_language", audio = LeftAudio(listOf("ja", "pt-BR"), emptyList(), listOf("en", "", "Nome do filme")))
+        assertEquals("""["ja","pt-BR"] [] ["en","und"]""", told().run { "${get("wanted")} ${get("advertised")} ${get("actual")}" })
+        assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").last().msg
+            .endsWith("in 0 ms, wanted ja+pt-BR, advertised -, actual en+und"))
+        assertTrue(stepLine(told()).endsWith("wrong_language · debrid · pedido: ja, pt-BR · no arquivo: en, und"))
     }
 
     @Test fun theSheetSaysItInWords() {

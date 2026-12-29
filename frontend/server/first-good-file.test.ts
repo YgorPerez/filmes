@@ -123,6 +123,27 @@ async function waits(work: Promise<unknown>) {
   return !over
 }
 
+test('a file that the network does not carry waits for the other addons, for a while (#5448)', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a', { size: 110e9 }))
+  const asked = play([quick.addon, slow.addon], { ...pt, carried: 20e9 })
+  expect(await waits(asked)).toBe(true)
+  slow.answer(stream('b', { size: 10e9, seeds: 1 }))
+  await asked
+  expect(added).toEqual(['b'])
+})
+
+test("the device's own torrents keep their order, whatever its network carries (#5448)", async () => {
+  const addon = held('one')
+  addon.answer(
+    stream('a', { size: 110e9 }),
+    stream('b', { size: 10e9, seeds: 1 }),
+  )
+  const options = { ...pt, torrents: true, carried: 20e9 }
+  const found = await torrentSources(film, options, [addon.addon], true)
+  expect(numbers(found)).toEqual({ a: 1, b: 2 })
+})
+
 test('one good file is enough: the resolver answers while another addon is still searching', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   quick.answer(stream('a'))

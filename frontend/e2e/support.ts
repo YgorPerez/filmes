@@ -839,7 +839,10 @@ export const unfold = (section: Locator) =>
 
 /** From the Casa's page to its Ajustes técnicos (#2988). */
 export async function openTechnical(page: Page) {
-  await page.getByRole('link', { name: /^Ajustes técnicos/ }).click()
+  const link = page.getByRole('link', { name: /^Ajustes técnicos/ })
+  // On return from login the router scrolls back to #membros during hydration.
+  await reactHydrated(link)
+  await link.click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Ajustes técnicos',
   )
