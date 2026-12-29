@@ -623,6 +623,56 @@ test('a link that does not answer in 2.5 s gives way to the next', async () => {
   expect(logged).toContain('Finder resolver direct timeout')
 })
 
+const silent: Probe = (_, signal) =>
+  new Promise((_resolve, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason)),
+  )
+
+test('silent links in a row take little more than one, and the best that answers plays (failure 76)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    ['1', '2', '3', '4'].map((n) => link(`${n}.mp4`)),
+    {
+      probe: (one, signal) =>
+        /[12]\.mp4$/.test(one.url) ? silent(one, signal) : video(),
+    },
+  )
+  const started = performance.now()
+  // The fourth answers long before the first two are over, and waits its turn.
+  expect(await device()).toMatchObject({ status: 200, url: at('3.mp4') })
+  // One after the other they took over 5 s.
+  expect(performance.now() - started).toBeLessThan(4200)
+  expect(asked.map(({ url }) => url)).toEqual(
+    ['1', '2', '3', '4'].map((n) => at(`${n}.mp4`)),
+  )
+})
+
+test('a slow link that answers still plays, and the ones asked for beside it count for nothing (failure 76)', async () => {
+  const { device, asked, hooks } = await casa(
+    useFixture(),
+    ['1', '2', '3', '4', '5', '6'].map((n) => link(`${n}.mp4`)),
+    {
+      probe: async (one, signal) => {
+        if (!one.url.endsWith('1.mp4')) return silent(one, signal)
+        await new Promise((resolve) => setTimeout(resolve, 1300))
+        return video()
+      },
+    },
+  )
+  const play = 'p'.repeat(16)
+  const played = await device({ play })
+  expect(played).toMatchObject({ status: 200, url: at('1.mp4') })
+  expect(asked).toHaveLength(3)
+  // They were stopped, and not found dead: the play may still open four.
+  hooks.probe = video
+  const failedFiles = [played.fileId]
+  for (const n of ['2', '3', '4', '5']) {
+    const next = await device({ play, failedFiles })
+    expect(next).toMatchObject({ status: 200, url: at(`${n}.mp4`) })
+    failedFiles.push(next.fileId)
+  }
+})
+
 test('one play asks for at most five links, over all its requests', async () => {
   const links = Array.from({ length: 7 }, (_, i) => link(`${i}.mp4`))
   const { device, asked, hooks } = await casa(
