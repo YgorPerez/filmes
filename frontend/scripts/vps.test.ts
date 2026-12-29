@@ -151,6 +151,7 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(kept).toContain(`== sha-${SHA_1}, replaced\n`)
     expect(kept).toContain('engine: storage: no answer')
     expect(kept).not.toContain('/sessoes/nova')
+    expect(kept).not.toContain('/casas')
     const calls = vps.calls()
     const reload = calls.indexOf('systemctl reload nginx')
     const stop = calls.indexOf('docker stop --timeout 30 filmes-app-old')

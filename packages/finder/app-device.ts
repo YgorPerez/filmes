@@ -55,14 +55,16 @@ const globals = globalThis as {
   ErrorUtils?: Parameters<typeof watchErrors>[0]['errors']
   HermesInternal?: Parameters<typeof watchErrors>[0]['hermes']
 }
+/** The JavaScript running, by the name its source map has. */
+export const bundle = bundleName(
+  version.code,
+  Updates.isEmbeddedLaunch ? null : Updates.updateId,
+)
 /** Hears the errors of every screen (#2935), and where she is as one comes. */
 export const lookAt = watchErrors({
   errors: globals.ErrorUtils,
   hermes: globals.HermesInternal,
-  bundle: bundleName(
-    version.code,
-    Updates.isEmbeddedLaunch ? null : Updates.updateId,
-  ),
+  bundle,
   call: (action, body) => device.call(action, body),
   crashed: device.crashed,
 })

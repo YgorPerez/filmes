@@ -56,17 +56,34 @@ test('a slow screen says where its time went, and only what the client knows', a
   const report = async (change: object) =>
     (await f.ok(failureReport((await keep(f, change)).id), {}, admin))!.report
   expect(
-    await report({ answer: 3900.4, server: 3100, after: 310 }),
-  ).toMatchObject({ took: 4210, answer: 3900, server: 3100, after: 310 })
+    await report({
+      redirect: 2604.2,
+      answer: 3900.4,
+      queue: 2700,
+      server: 3100,
+      after: 310,
+    }),
+  ).toMatchObject({
+    took: 4210,
+    redirect: 2604,
+    answer: 3900,
+    queue: 2700,
+    server: 3100,
+    after: 310,
+  })
   const unknown = await report({
     client: 'tv',
     answer: 3900,
     server: '3100',
     after: -1,
+    queue: 'casas',
+    redirect: 'https://example.org/',
   })
   expect(unknown.answer).toBe(3900)
   expect(unknown).not.toHaveProperty('server')
   expect(unknown).not.toHaveProperty('after')
+  expect(unknown).not.toHaveProperty('queue')
+  expect(unknown).not.toHaveProperty('redirect')
 })
 
 test('a report of slowness says no address, and only a page is slow', async () => {
