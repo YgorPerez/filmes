@@ -134,13 +134,11 @@ async function tv() {
   )
   await pages.request('perfis')
   // Inside the limit of a page's read, as in the app.
-  const kept = finderClient(
-    limited((action, body, wait) => pages.request(action, body, false, wait)),
-  )
+  const kept = finderClient(limited(pages.request))
   const newer = newerShelves({
     kept,
     live: finderClient(
-      limited((action, body, wait) => pages.request(action, body, true, wait)),
+      limited((action, body, wait) => pages.request(action, body, wait, true)),
     ),
     locked: pages.locked,
   })

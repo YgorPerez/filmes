@@ -296,8 +296,8 @@ export function savedPages(
       this: void,
       action: string,
       body?: Body,
-      fresh = false,
       wait?: Wait,
+      fresh = false,
     ) {
       // What she does with what is hers (#2155) changes what its pages show.
       if (isPersonal(action) && body?.op === 'agir') {
@@ -597,8 +597,8 @@ export function authorizedPages(
       this: void,
       action: string,
       body?: Body,
-      fresh = false,
       wait?: Wait,
+      fresh = false,
     ) {
       if (action === 'conta') return personal(body)
       if (
@@ -704,7 +704,7 @@ export function authorizedPages(
         return request(action, body, wait)
       const version = generation
       try {
-        const result = await cache.request(action, body, fresh, wait)
+        const result = await cache.request(action, body, wait, fresh)
         if (version !== generation) throw new Error('Profile changed')
         return result
       } catch (error) {

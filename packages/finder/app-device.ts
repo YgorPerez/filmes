@@ -16,7 +16,6 @@ import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
-import type { Wait } from './page-read'
 import { openedProfile, personalClient, type PersonalClient } from './personal'
 import { AT_TMDB } from './release-list'
 import { type SitePath } from './site-pages'
@@ -153,16 +152,12 @@ export const drafts = inviteDrafts({
   write: (memory) => network('catalogo-local', { key: DRAFTS_KEY, memory }),
   failed: (error) => reportFailure({ operation: 'action', error }),
 })
-export const request = limited(
-  drafts.leaving((action, body?: Record<string, unknown>, wait?: Wait) =>
-    pages.request(action, body, false, wait),
-  ),
-)
+export const request = limited(drafts.leaving(pages.request))
 export const client = finderClient(request)
 
 export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(
-  limited((action, body, wait) => pages.request(action, body, true, wait)),
+  limited((action, body, wait) => pages.request(action, body, wait, true)),
 )
 const editQueues = new Map()
 export const account = personalClient(request, device.origin, editQueues)
