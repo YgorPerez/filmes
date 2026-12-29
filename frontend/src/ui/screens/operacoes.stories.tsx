@@ -459,8 +459,10 @@ const SLOW: KeptReport = {
     code: 'slow',
     route: '/filme/$id/',
     took: 4210,
-    answer: 3900,
-    server: 3100,
+    redirect: 800,
+    answer: 3100,
+    serverWait: 2700,
+    server: 240,
     after: 310,
     version: '20261120.101500-7ac8dd0a4',
     film: 'tt9000301',
@@ -491,9 +493,52 @@ export const TrocaSemFonte: StoryObj<typeof Operations> = {
   ),
 }
 
+/** A report of a play whose files all broke, and how it ended (#5287). */
+export const FimDaReproducao: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          code: 'media_error',
+          status: undefined,
+          playEnd: { code: 'no_source', status: 404 },
+          file: { ...FAILED.report.file, audioCodec: 'e-ac-3' },
+        },
+      }}
+    />
+  ),
+}
+
 /** A report of a slow page, and where its time went (#4867). */
 export const RelatorioLento: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={{ ...SLOW, image: null }} />,
+}
+
+/** A report of an action that failed while the page was hidden and had no
+ * connection (#5282). */
+export const AcaoSemConexao: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...SLOW,
+        title: null,
+        image: null,
+        report: {
+          client: 'site',
+          operation: 'action',
+          code: 'cast_connect',
+          route: '/_owner/transmitir',
+          hidden: true,
+          offline: true,
+          version: SLOW.report.version,
+          device: SLOW.report.device,
+          steps: [{ step: 'cast_connect', ago: 0, reason: 'timeout' }],
+        },
+      }}
+    />
+  ),
 }
 
 /** A page slow to open (#3167): its route, and how long each one took. */
@@ -534,6 +579,67 @@ export const Travada: StoryObj<typeof Operations> = {
     await expect(canvas.getByText('9 vezes')).toBeVisible()
     await expect(canvas.getByText('41,2 s')).toBeVisible()
   },
+}
+
+/** A film that stopped soon after it began, on a device a test drives
+ * (#5290). */
+export const ParadaMedida: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          client: 'tv',
+          code: 'media_paused',
+          stutter: {
+            times: 2,
+            total: 2620,
+            longest: 2100,
+            played: 640_000,
+            first: 2500,
+            after: 'start',
+            heldStart: 1000,
+            heldStop: 0,
+            pace: 60,
+          },
+          device: { ...FAILED.report.device, kind: 'tv', test: true },
+        },
+      }}
+    />
+  ),
+}
+
+/** A screen that lost frames, and when (#5290). */
+export const QuadrosPerdidos: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...SLOW,
+        title: null,
+        image: null,
+        report: {
+          client: 'tv',
+          operation: 'page',
+          code: 'low_fps',
+          route: '/voce',
+          fps: {
+            low: 11,
+            mean: 24,
+            worst: 90,
+            ms: 2070,
+            frames: 48,
+            late: 23,
+            launch: 9100,
+            open: 3100,
+            refresh: 60,
+          },
+          version: SLOW.report.version,
+          device: SLOW.report.device,
+        },
+      }}
+    />
+  ),
 }
 
 /** A film with no file in 4K in the language asked for (#4057). */

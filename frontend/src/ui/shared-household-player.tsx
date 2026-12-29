@@ -1,5 +1,5 @@
 import { showStateChoices } from '@filmes/finder/show-state'
-import { reportFailure } from '@filmes/finder/failure-report'
+import { answerCode, reportFailure } from '@filmes/finder/failure-report'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
@@ -314,10 +314,7 @@ export function RemoveFromContinue({
       }),
     }).catch(() => null)
     if (!response?.ok) {
-      reportFailure({
-        operation: 'action',
-        code: response ? 'http_' + response.status : 'network_error',
-      })
+      reportFailure({ operation: 'action', code: answerCode(response) })
       fail(true)
       return
     }

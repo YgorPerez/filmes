@@ -6,6 +6,7 @@
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
+import type { FailureCode } from '@filmes/engine/failure-codes'
 import { languageName } from './subtitles.ts'
 
 /** Start preparing one alternative alongside a silent conversion (#3242, #4487). */
@@ -188,7 +189,7 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
 
 /** The TV only needs recoveryFallback. Keep the lookup table out of its
  * bundle when it never asks for a kind. */
-const KINDS: Partial<Record<string, RecoveryKind>> = {
+const KINDS: Partial<Record<FailureCode<'playback'>, RecoveryKind>> = {
   no_source: 'none',
   camera_only: 'none',
   preparing: 'preparing',
@@ -220,12 +221,16 @@ const KINDS: Partial<Record<string, RecoveryKind>> = {
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
 export const recoveryKind = (error: string | undefined): RecoveryKind =>
-  (error &&
-    Object.prototype.hasOwnProperty.call(KINDS, error) &&
-    KINDS[error]) ||
-  'unknown'
+  (isResolverCode(error) && KINDS[error]) || 'unknown'
 
-const STATUS_CODES: Record<number, string> = {
+/** Whether `error` is one of the codes above. */
+export const isResolverCode = (
+  error: unknown,
+): error is FailureCode<'playback'> =>
+  typeof error === 'string' &&
+  Object.prototype.hasOwnProperty.call(KINDS, error)
+
+const STATUS_CODES: Record<number, FailureCode<'playback'>> = {
   401: 'unauthorized',
   403: 'forbidden',
   404: 'not_found',
@@ -235,12 +240,12 @@ const STATUS_CODES: Record<number, string> = {
 
 /** The code of an answer that carried no error of its own: the one its
  * status stands for, a gateway's page for a 5xx, `http_error` for the rest. */
-export const httpFailure = (status: number) =>
+export const httpFailure = (status: number): FailureCode<'playback'> =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
 /** The reasons the server also says in `X-Finder-Error` (`addonFailure`): a
  * gateway may replace the body of a 502, and leaves the header. */
-export const NAMED_FAILURES = [
+export const NAMED_FAILURES: readonly FailureCode<'playback'>[] = [
   'provider_unavailable',
   'addon_unavailable',
   'addon_throttled',
@@ -250,9 +255,8 @@ export const NAMED_FAILURES = [
 /** The code of an answer whose body gives no reason: the one `named` in its
  * header, or else its status, which never tells whose failure it was. */
 export const unnamedFailure = (status: number, named?: string | null) =>
-  status === 502 && named && NAMED_FAILURES.includes(named)
-    ? named
-    : httpFailure(status)
+  (status === 502 && NAMED_FAILURES.find((code) => code === named)) ||
+  httpFailure(status)
 
 /** One cause, one sentence (#2147). */
 export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {

@@ -1185,7 +1185,9 @@ export function useApp() {
    * left, or her launch again. */
   function returnHome() {
     if (leave()) return
-    const launch: ScreenLoader = device.television ? readHome : launchPhone
+    const launch: ScreenLoader = device.television
+      ? readHome
+      : (current) => launchPhone(current)
     const left = screen.kind === 'downloads' && screen.kind
     void open(
       async (current) => {
@@ -1257,7 +1259,7 @@ export function useApp() {
       case 'leave':
         return leave()
       case 'launch':
-        void open(launchPhone, { shelves: true })
+        void open((current) => launchPhone(current), { shelves: true })
         return true
       case 'downloads':
         downloadsFrom(step.menu as Menu | undefined)

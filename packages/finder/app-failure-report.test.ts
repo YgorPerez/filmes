@@ -8,6 +8,8 @@ import {
   pageBeforeYou,
   reportPage,
 } from './app-failure-report.ts'
+import { receiveConnection } from './connection.ts'
+import { screenOpening } from './app-openings.ts'
 import {
   receiveFailures,
   reportFailure,
@@ -52,7 +54,7 @@ function native(automatic: boolean) {
 
 void test('save_settings sends only known device reasons across the bridge', (t) => {
   const { asked, call } = native(true)
-  t.after(receiveFailures(appFailures(call, () => false)))
+  t.after(receiveFailures(appFailures(call, () => false, 'finder-1146.js')))
   const secret = 'private@example.test'
   const known = ['timeout', 'offline', 'refused', 'locked', 'pair', 'missing']
   for (const code of [...known, secret, 'private_token', undefined])
@@ -77,11 +79,13 @@ const settled = () => new Promise((done) => setImmediate(done))
 
 void test('a failure of a screen goes to the device, which asks for whoever was there', async () => {
   const off = native(false)
-  const stop = receiveFailures(appFailures(off.call, () => false))
+  const stop = receiveFailures(
+    appFailures(off.call, () => false, 'finder-1146.js'),
+  )
   assert.equal(await reportsLeave(['ana']), false)
   stop()
   const on = native(true)
-  receiveFailures(appFailures(on.call, () => true))
+  receiveFailures(appFailures(on.call, () => true, 'finder-1146.js'))
   assert.equal(await reportsLeave(['ana']), true)
   reportFailure(FAILURE, ['ana'])
   await settled()
@@ -95,7 +99,7 @@ void test('a failure of a screen goes to the device, which asks for whoever was 
 
 void test('an error of a screen says its kind, never its message', async () => {
   const { asked, call } = native(true)
-  const { send } = appFailures(call, () => false)
+  const { send } = appFailures(call, () => false, 'finder-1146.js')
   const error = new TypeError('Duna de Ana is not a function')
   send({ operation: 'page', error }, [])
   await settled()
@@ -103,6 +107,60 @@ void test('an error of a screen says its kind, never its message', async () => {
   assert.equal(report['code'], 'type_error')
   assert.equal(report['reason'], 'not_a_function')
   assert.doesNotMatch(JSON.stringify(asked), /Duna|Ana/)
+})
+
+void test('an error of a page or an action says its lines in the bundle that runs, and none of Hermes', (t) => {
+  const { asked, call } = native(true)
+  t.after(receiveFailures(appFailures(call, () => false, 'finder-1146.js')))
+  // As Hermes writes them in a release.
+  const at = (message: string, lines: string[], cause?: Error) =>
+    Object.assign(new TypeError(message, { cause }), {
+      stack: [`TypeError: ${message}`, ...lines]
+        .join('\n    at ')
+        .replaceAll('BUNDLE', 'index.android.bundle'),
+    })
+  const error = at('Duna de Ana is not a function', [
+    'tryCallOne (address at InternalBytecode.js:1:1180)',
+    'open (address at BUNDLE:1:1200)',
+    'apply (native)',
+    'anonymous (address at /data/user/0/app/files/.expo-internal/9f8e.bundle:1:90)',
+  ])
+  screenOpening('/').failed(error)
+  actionFailed('save_settings', error, [])
+  const wrapping = at('x', ['fail (address at BUNDLE:1:7)'], error)
+  actionFailed('save_settings', wrapping, [])
+  const stack = ['finder-1146.js:1:1201', 'finder-1146.js:1:91']
+  assert.deepEqual(
+    asked.map(
+      (input) => (input as { report: { stack: unknown } }).report.stack,
+    ),
+    [stack, stack, stack],
+  )
+})
+
+void test('a failure of a screen keeps its own name, and says the app was behind and had no connection', async (t) => {
+  const { asked, call } = native(true)
+  const { send } = appFailures(
+    call,
+    () => false,
+    'finder-1146.js',
+    () => true,
+  )
+  receiveConnection(() => false)
+  t.after(() => receiveConnection(() => true))
+  send(
+    { operation: 'page', code: 'logo_load', error: new TypeError('Ana') },
+    [],
+  )
+  send(FAILURE, [])
+  await settled()
+  const [page, play] = asked as { report: Record<string, unknown> }[]
+  assert.partialDeepStrictEqual(page!.report, {
+    code: 'logo_load',
+    hidden: true,
+    offline: true,
+  })
+  assert.deepEqual(play!.report, FAILURE)
 })
 
 void test('what she asks to report opens the sheet about the page, never its address', () => {

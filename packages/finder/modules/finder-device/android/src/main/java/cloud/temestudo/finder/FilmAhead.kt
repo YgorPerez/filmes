@@ -46,7 +46,9 @@ internal class VideoAhead(context: Context, @Volatile var disk: FilmAhead? = nul
                           private val memory: Int = memoryAhead(context),
                           private var switching: Boolean = false,
                           private val yields: () -> Boolean = { false },
-                          private val backstage: Backstage? = null) : DefaultLoadControl(
+                          private val backstage: Backstage? = null,
+                          /** Told how much film the player holds as it is let start, which it says itself some reads late. */
+                          private val starts: (heldMs: Long) -> Unit = {}) : DefaultLoadControl(
     DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), (AHEAD_US / 1000).toInt(), (AHEAD_US / 1000).toInt(),
     DEFAULT_BUFFER_FOR_PLAYBACK_MS, DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS, memory,
     DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, DEFAULT_BACK_BUFFER_DURATION_MS, DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME) {
@@ -65,7 +67,10 @@ internal class VideoAhead(context: Context, @Volatile var disk: FilmAhead? = nul
         switching = false
     }
 
-    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters) =
+        holdsEnough(parameters).also { if (it) starts(parameters.bufferedDurationUs / 1000) }
+
+    private fun holdsEnough(parameters: LoadControl.Parameters): Boolean {
         if (backstage?.live == false) return parameters.bufferedDurationUs >= DEFAULT_BUFFER_FOR_PLAYBACK_MS * 1000L ||
             allocator.totalBytesAllocated >= backstage.room
         if (!super.shouldStartPlayback(parameters)) return false

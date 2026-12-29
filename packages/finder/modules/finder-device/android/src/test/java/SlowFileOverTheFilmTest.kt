@@ -337,6 +337,29 @@ class SlowFileOverTheFilmTest {
         assertEquals(emptyList<JSONObject>(), viewing.sent)
     }
 
+    /** The change itself is no failure, and a stop that comes later says what it followed (#5290). */
+    @Test fun aStopAfterTheChangeSaysItFollowedOne() {
+        slow(playing)
+        good(second)
+        val viewing = watching()
+        repeat(40) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        viewing.goesOn(6_000)
+        assertEquals(second.url, viewing.player().url)
+        assertEquals(emptyList<JSONObject>(), viewing.sent)
+        PacedPlayer.rates[second.url] = 0.0
+        viewing.film().held = 0.0
+        viewing.goesOn(3_000)
+        good(second)
+        viewing.goesOn(3_000)
+        viewing.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(viewing)
+        val report = viewing.sent.single { it.getString("code") == "media_paused" }
+        assertEquals(second.id, report.getJSONObject("file").getString("id"))
+        assertEquals("change", report.getJSONObject("stutter").getString("after"))
+        assertEquals("Nothing broke", emptyList<String>(), viewing.sent.map { it.getString("code") } - setOf("media_paused", "missed_quality", "missed_audio"))
+    }
+
     /** What the play says of the files it left before their picture (#5013). */
     private fun PickOverTheFilmTest.Searching.left() = trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }
         .filter { it.getString("step") == "left_file" }

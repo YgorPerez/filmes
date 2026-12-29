@@ -236,8 +236,19 @@ open class ViewingActivity : Activity() {
         val player = titleView?.player as? androidx.media3.exoplayer.ExoPlayer ?: return
         val counts = player.videoDecoderCounters?.takeUnless { paused || player.playbackParameters.speed > 1 }
         counts?.ensureUpdated()
-        watch.look(now, player.currentPosition, !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
-            player.isPlaying, counts?.renderedOutputBufferCount, counts?.droppedBufferCount ?: 0)
+        watch.look(now, player.currentPosition, heldBy(player), waitsForFilm(player), player.isPlaying,
+            counts?.renderedOutputBufferCount, counts?.droppedBufferCount ?: 0)
+    }
+
+    private fun waitsForFilm(player: Player) = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+
+    /** The film ahead of her, in the player's memory and on the disk. */
+    private fun heldBy(player: Player) = player.totalBufferedDuration + (media?.ahead?.heldMs(player.duration) ?: 0)
+
+    /** [player] stopped or went on just now: the looks alone would round it to theirs (#5290). */
+    private fun filmTurned(player: Player, ready: Boolean = false) {
+        val held = maxOf(heldBy(player), media?.startedWith?.takeIf { ready } ?: 0)
+        stutterWatch?.turn(android.os.SystemClock.elapsedRealtime(), player.currentPosition, held, waitsForFilm(player), player.isPlaying)
     }
 
     /** Whether this title already said how it is not as she asked. */
@@ -1695,6 +1706,37 @@ open class ViewingActivity : Activity() {
         var presetCaption: String? = null
         /** The server's answer whose file the pick waits for; none while it is the server that is waited for. */
         var file: JSONObject? = null
+            set(value) {
+                field = value
+                if (value == null) return
+                earlier = tried to ending
+                tried = value
+                ending = null
+            }
+        /** The last file the pick waited for, and how it ended by itself: none while it has not. */
+        var tried: JSONObject? = null
+            private set
+        var ending: Pair<String, Int?>? = null
+        /** [tried] and [ending] as they were before the file of now. */
+        private var earlier: Pair<JSONObject?, Pair<String, Int?>?> = null to null
+        /** The pick passes by [id], which was never tried: it does not fail for it. */
+        fun passes(id: String) {
+            file = null
+            if (tried?.optString("fileId") != id) return
+            tried = earlier.first
+            ending = earlier.second
+        }
+        /** The server said something in this pick, whatever it was. */
+        var answered = false
+            private set
+        /** Since when the server is asked, while it says nothing. */
+        var askedAt: Long? = null
+            private set
+        fun asks() { askedAt = SystemClock.elapsedRealtime() }
+        fun hears(response: JSONObject?) {
+            askedAt = null
+            if (response != null && !response.optString("error").startsWith("network_")) answered = true
+        }
         /** The file got ready beside the film. */
         @Volatile var trial: Trial? = null
         /** The files that get ready by their ids, after one the server did not open. */
@@ -1753,13 +1795,18 @@ open class ViewingActivity : Activity() {
         if (now.taking || now.trial?.hurry() == true) return
         if (now.slow != null) return goDown(now)
         trace.note("pick", "late")
-        lastMedia = "media_stalled" to null
+        now.askedAt?.let { trace.note("request", "unanswered", "duration" to SystemClock.elapsedRealtime() - it) }
         ++resolution
-        // The engine and the subtitles take time too, before the file is tried: the server is not who was late.
-        val answered = now.file != null || now.back != null
-        now.file?.let { lastFailed = it }
         cancelOpening()
-        failPick(if (answered) null else "network_timeout")
+        // The engine and the subtitles take time too, before the file is tried: the server is not who was late.
+        if (now.askedAt == null) blameFile(now)
+        failPick(if (now.askedAt == null) null else "network_timeout")
+    }
+
+    /** What the pick [now] fails for is its last file, which only ran out of time if it did not end by itself. */
+    private fun blameFile(now: Picking) {
+        lastMedia = now.ending ?: ("media_stalled" to null)
+        lastFailed = now.tried
     }
 
     /** What the phones' remotes say of a pick, for as long as the notice over the film would stay. */
@@ -1838,15 +1885,18 @@ open class ViewingActivity : Activity() {
     }
 
     /**
-     * Nothing she asked for opened, for the server's [error] or its files' own. The film goes on, and a reason the
+     * Nothing she asked for opened, for what the server [said] or its files' own. The film goes on, and a reason the
      * button does not say comes after the notice, or [why] before it; with no film left, the player goes on to the
      * title's other files. [ending] is how it found no source (#4866).
      */
-    private fun failPick(error: String? = null, status: Int? = null, ending: PickEnding = PickEnding.NOTHING_FOUND,
+    private fun failPick(said: String? = null, status: Int? = null, ending: PickEnding = PickEnding.NOTHING_FOUND,
                          why: String? = null) {
         val now = picking ?: return
         if (now.slow != null) return endSlow(now)
         if (why != null) now.why = why
+        // A server that had answered in this pick is not who failed it (#5285).
+        val error = said.takeUnless { it == "network_timeout" && now.answered }
+        if (error != said) blameFile(now)
         val kind = PlaybackRecovery.kind(error)
         if ((error == null || error == "no_source") && !now.late && now.pick.kind == PickKind.QUALITY && askSlowAgain()) {
             remaining = Int.MAX_VALUE
@@ -1964,10 +2014,11 @@ open class ViewingActivity : Activity() {
             // ends.
             if (raceable(source.data, null).none { replacesFilm(it) }) return failPick("no_source", ending = passed)
             endTrial(now)
-            now.file = null
+            now.passes(file)
             operation = "replacement"
             return resolve(id, source.next)
         }
+        now.file = source.data
         val place = {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         }
@@ -1980,8 +2031,9 @@ open class ViewingActivity : Activity() {
             val tried = now.trial
             now.trial = null
             // It opens as it would with one decoder, and is not blamed.
-            (opened.exceptionOrNull() as? FileBeside.NoRoom)?.takeUnless { leftAlone(now) }?.let { full ->
+            (opened.exceptionOrNull() as? FileBeside.NoRoom)?.let { full ->
                 trace.note("pick", "no_room", "origin" to (full.cause as? PlaybackException)?.let(::mediaCode))
+                if (leftAlone(now)) return@let
                 now.trial = afterNoRoom(tried, full, source, place, limit, done = ::opened)
                 return
             }
@@ -2017,6 +2069,7 @@ open class ViewingActivity : Activity() {
                 lastMedia.first, lastMedia.second)
             testLink(source)
             endTrial(now)
+            now.ending = lastMedia
             nextForPick(id, source)
         }
         val silent = if (!source.manual && anotherWaits(now, source.data, source.next)) PICK_SILENT_LIMIT_MS else limit
@@ -3694,8 +3747,8 @@ open class ViewingActivity : Activity() {
             val tried = now.trial
             now.trial = null
             val error = opened.exceptionOrNull()
+            if (error is FileBeside.NoRoom) trace.note("slow", "no_room", "origin" to (error.cause as? PlaybackException)?.let(::mediaCode))
             if (error is FileBeside.NoRoom && !leftAlone(now)) {
-                trace.note("slow", "no_room", "origin" to (error.cause as? PlaybackException)?.let(::mediaCode))
                 now.trial = afterNoRoom(tried, error, source, place, PICK_FILE_LIMIT_MS, timed, ::opened)
                 return
             }
@@ -3874,6 +3927,8 @@ open class ViewingActivity : Activity() {
         passedOver++
         val reason = if (another) "wrong_length" else "wrong_language"
         lastMedia = "media_$reason" to null
+        // The reason is of this file, not of one that broke before it.
+        if (lastFailed != null) lastFailed = source.data
         trace.note("recovery", reason)
         fileStart.leave(LeftFile.WRONG_FILE, reason)
         titleView?.player?.playWhenReady = false
@@ -4854,12 +4909,13 @@ open class ViewingActivity : Activity() {
             pressed = null
             return prepare(it, body, ::current, ::accept)
         }
-        ask = { requestSource(body.apply {
+        ask = { picking?.asks(); requestSource(body.apply {
             put("pressed", pressed)
             looks.asks()
             once = looks.waiting
         }) { response ->
             if (!current()) return@requestSource
+            picking?.hears(response)
             // From here on the play is the server's: what was kept takes no later pick's place.
             if (!isUnanswered(response)) withoutHers = false
             response?.optJSONArray("sourceDetails")?.let { listing = it }
@@ -5055,8 +5111,10 @@ open class ViewingActivity : Activity() {
             cancelAction()
         }
         val body = resolverBody(id, from, choice, false, leftOut()).put("refresh", true)
+        picking?.asks()
         requestSource(body) { response ->
             if (ended || request != resolution) return@requestSource
+            picking?.hears(response)
             if (!language.refreshed(response?.optJSONArray("sourceDetails"), failedFiles + setAside + blockedFiles + lacking + leftAbove))
                 return@requestSource otherLanguage(id, from, choice)
             remaining = Int.MAX_VALUE
@@ -5244,12 +5302,19 @@ open class ViewingActivity : Activity() {
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
     internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video) { reason ->
+        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video) { error ->
             main.post {
-                trace.note("track", "chapter_" + reason)
-                tellFailure("app_error")
+                trace.note("track", "chapter_" + error.kind())
+                // Optional, they cost only the skip button when the network does not bring them (#5285).
+                if (error !is java.io.IOException) tellUnread()
             }
         }
+
+    /** The app could not read the chapters of the file. The play goes on, and the failure on the screen stays. */
+    private fun tellUnread() {
+        val device = token?.takeUnless { revoked } ?: return
+        failures.tell(viewers(device), described("app_error"), failedFile(playingSource?.data))
+    }
 
     /** The engine stays up from the tap on play until this player closes (#2794). */
     private fun keepEngine() {
@@ -5815,6 +5880,7 @@ open class ViewingActivity : Activity() {
                     if (now == null) unavailable()
                     else {
                         now.taking = false
+                        now.ending = lastMedia
                         now.back = { nextForPick(id, source) }
                     }
                     stopSource()
@@ -6324,7 +6390,7 @@ open class ViewingActivity : Activity() {
         media?.speechSync = null
         val before = watch
         watch = null
-        stutterWatch?.end()
+        stutterWatch?.end(android.os.SystemClock.elapsedRealtime())
         stutterWatch = null
         titleView = null
         fileStart.released()
@@ -6421,8 +6487,9 @@ open class ViewingActivity : Activity() {
         }
         watch = watching
         starts.watch(media, playback)
-        stutterWatch?.end()
-        stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
+        stutterWatch?.end(android.os.SystemClock.elapsedRealtime())
+        playback.startedWith = 0
+        stutterWatch = StutterWatch(changed = watched.ms > 0) { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
         val picture = PictureWatch()
@@ -6471,7 +6538,13 @@ open class ViewingActivity : Activity() {
                 arrived()
             }
 
+            /** The film's own item is set before it begins: one after that only brings a subtitle. */
+            override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) {
+                if (titleView === view && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) stutterWatch?.setAgain()
+            }
+
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
+                if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) ageRating?.leave()
                 // The floating window's button, or another app that takes the sound.
                 if (titleView === view && changingPicture && controls.prepared == null)
@@ -6525,6 +6598,7 @@ open class ViewingActivity : Activity() {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     stallWatch.jumped(now)
+                    stutterWatch?.jumped(now, new.positionMs)
                     playback.arrivals.jumped(now)
                     // A torrent's engine counts the thumbnail's bytes as well: they would pass for the film's.
                     thumbnails.jumped()
@@ -6537,6 +6611,7 @@ open class ViewingActivity : Activity() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (ended || titleView !== view || dark) return
+                filmTurned(media, ready = state == Player.STATE_READY)
                 if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null || replacing) return

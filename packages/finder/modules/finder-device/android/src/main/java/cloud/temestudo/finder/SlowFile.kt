@@ -61,8 +61,9 @@ private class FilmPace(private val windowMs: Long) {
     fun clear() = looks.clear()
 
     fun look(now: Long, end: Long) {
-        // What it held is gone, as when the same file is opened again.
-        if (looks.isNotEmpty() && end < looks.last().second) clear()
+        // What it held is gone, as when the same file is opened again. Media3 guesses the place between two answers of its
+        // own: a little back is only that (#5290).
+        if (looks.isNotEmpty() && end < looks.last().second - StutterWatch.BACK_MS) clear()
         looks += now to end
         while (looks.size > 1 && looks[1].first <= now - windowMs) looks.removeFirst()
     }

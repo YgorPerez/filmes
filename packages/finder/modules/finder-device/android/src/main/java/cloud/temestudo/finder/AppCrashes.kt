@@ -18,6 +18,8 @@ import org.json.JSONObject
  */
 internal object AppCrashes {
     private const val OURS = "cloud.temestudo.finder."
+    /** Java's and Android's own code. A crash there says nothing of who called it. */
+    private val SYSTEM = listOf("java.", "javax.", "jdk.", "sun.", "libcore.", "dalvik.", "android.", "com.android.")
     private const val OWN = "own"
     private const val JAVASCRIPT = "com.facebook.react.common.JavascriptException"
 
@@ -116,10 +118,13 @@ internal object AppCrashes {
 
     private fun isOurs(frame: StackTraceElement) = frame.className.startsWith(OURS)
 
-    /** Where it broke and every step of ours that led there. */
-    private fun places(frames: List<String>) =
+    /** Where it broke, the first steps outside [SYSTEM], which name the library that led there, and every one of ours. */
+    private fun places(frames: List<String>): List<String> {
         // Android may put the module before the class: `java.base/java.util…`.
-        frames.map { it.substringAfterLast('/') }.filterIndexed { at, frame -> at < 3 || frame.startsWith(OURS) }.distinct().take(12)
+        val said = frames.map { it.substringAfterLast('/') }
+        val outside = said.indices.filter { at -> SYSTEM.none(said[at]::startsWith) }.take(3)
+        return said.filterIndexed { at, frame -> at < 3 || at in outside || frame.startsWith(OURS) }.distinct().take(12)
+    }
 
     /** React Native's text of an error it met before the screens could write it: `TypeError: …, stack:\nrender@1:2345`.
      * Hermes counts the bytes from 0 and a source map from 1. */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { LOW_FPS, SLOW, type FailureReport } from './fields.ts'
+import { LOW_FPS, SLOW } from './codes.ts'
+import type { FailureReport } from './fields.ts'
 import type { FailureLack } from './words.ts'
 
 // Equal Relatórios de falha are one Falha (#2927). What makes them equal is technical and nothing else: never the
