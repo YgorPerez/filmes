@@ -51,7 +51,8 @@ class EarlyUpgradeTest {
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
         @Implementation fun getTotalBufferedDuration(): Long = ahead
-        @Implementation fun getPlayWhenReady(): Boolean = stuck || directlyOn(real, IMPL, "getPlayWhenReady")
+        // PausedTitle freezes the decoder clock. Both watch and stops simulate a viewer pressing play.
+        @Implementation fun getPlayWhenReady() = true
     }
 
     class Viewing : ViewingActivity() {
