@@ -176,6 +176,7 @@ function ThemeSection({ profile }: { profile: PlaybackProfileJson }) {
       key={profile.person}
       person={profile.person}
       label="Aparência"
+      saves="theme"
     >
       {() => (
         <Panel

@@ -53,7 +53,7 @@ const told = new Set<string>()
 /** Says why IndexedDB did not take or give the edits, once a page: only the kind of
  * the error, and nothing of the title she is on. */
 function refused(error: unknown) {
-  const code = 'edits_' + errorCode((error as Error | null)?.name)
+  const code = `edits_${errorCode((error as Error | null)?.name)}` as const
   if (told.has(code)) return
   told.add(code)
   reportFailure({ operation: 'page', code, film: undefined })

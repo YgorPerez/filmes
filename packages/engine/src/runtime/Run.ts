@@ -1,4 +1,13 @@
-import { Context, Deferred, Effect, Exit, Layer, Ref, Semaphore } from 'effect'
+import {
+  Clock,
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Layer,
+  Ref,
+  Semaphore,
+} from 'effect'
 import {
   type Connection,
   type SqliteError,
@@ -109,6 +118,8 @@ export class Run extends Context.Service<
     readonly missedByFailure: Effect.Effect<number>
     /** How the first of them failed. */
     readonly failure: Effect.Effect<string | undefined>
+    /** How each source that did not answer failed. */
+    readonly failures: Effect.Effect<ReadonlyMap<string, string>>
     /** How `source` failed, when it did. */
     readonly failureOf: (source: string) => Effect.Effect<string | undefined>
     /** Counts one more failure of a recorded answer (`source`, `key`) and
@@ -164,6 +175,7 @@ export class Run extends Context.Service<
           (count) => count.byFailure,
         ),
         failure: Effect.map(Ref.get(failed), (map) => [...map.values()][0]),
+        failures: Ref.get(failed),
         failureOf: (source) =>
           Effect.map(Ref.get(failed), (map) => map.get(source)),
         countRecordedFailure: (source, key) =>
@@ -205,7 +217,13 @@ const LARGEST_SHARE = 4
 interface Entry {
   readonly value: unknown
   readonly bytes: number
+  /** When it stops serving, in the clock's milliseconds; absent, never. */
+  readonly until: number | undefined
 }
+
+/** What an entry takes, by its JSON, at two bytes a character. */
+const sizeOf = (key: string, value: unknown) =>
+  2 * (key.length + (JSON.stringify(value)?.length ?? 0))
 
 /** A computation of `sharedRead` still running. */
 interface Running {
@@ -217,16 +235,17 @@ export class ResultCache extends Context.Service<
   ResultCache,
   {
     /** The result kept under `key`, if any. Read-only hits return the kept
-     * reference directly unless `clone` is true. */
+     * reference directly unless `clone` is true. One kept `until` a time
+     * is found only by a caller whose `now` is before it. */
     readonly get: (
       key: string,
-      options?: { readonly clone?: boolean },
+      options?: { readonly clone?: boolean; readonly now?: number },
     ) => { readonly value: unknown } | undefined
     /** Keeps `value` under `key`, when it fits. */
     readonly set: (
       key: string,
       value: unknown,
-      options?: { readonly clone?: boolean },
+      options?: { readonly clone?: boolean; readonly until?: number },
     ) => void
     /** The computations of `sharedRead` still running, by key. */
     readonly running: Map<string, Running>
@@ -274,6 +293,9 @@ export class ResultCache extends Context.Service<
           get: (key, options) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined
+            const { until } = entry
+            if (until !== undefined && !(Number(options?.now) < until))
+              return undefined
             entries.delete(key)
             entries.set(key, entry)
             return {
@@ -284,13 +306,13 @@ export class ResultCache extends Context.Service<
           },
           set: (key, value, options) => {
             if (limit === 0) return
-            const bytes =
-              2 * (key.length + (JSON.stringify(value)?.length ?? 0))
+            const bytes = sizeOf(key, value)
             if (bytes > limit / LARGEST_SHARE) return
             drop(key)
             entries.set(key, {
               value: options?.clone ? structuredClone(value) : value,
               bytes,
+              until: options?.until,
             })
             used += bytes
             for (const oldest of entries.keys()) {
@@ -363,6 +385,9 @@ interface SharedOptions {
   /** Whether to `structuredClone` shared values (default true for mutable
    * recommendations; set false for read-only payloads). */
   readonly clone?: boolean
+  /** For how many milliseconds a result that lacks the answer of a source
+   * serves (#2686); absent, it is not kept. */
+  readonly incompleteFor?: number
   /** Runs when the result comes from another request: `waited` for, or
    * `reused`. */
   readonly taken?: (how: 'waited' | 'reused') => Effect.Effect<void>
@@ -376,7 +401,7 @@ interface SharedOptions {
  * result computed on the same data is reused. Unlike `cachedRead`, a
  * result with warnings is kept (they are part of it, as a Recomendação's
  * are, a source without its key too); one computed while a source did not
- * answer is not. A failed or
+ * answer is not, or only for `incompleteFor`. A failed or
  * interrupted computation leaves nothing: the next asker computes. */
 export const sharedRead = <A, E, R>(
   name: string,
@@ -395,6 +420,15 @@ export const sharedRead = <A, E, R>(
     const taken = options.taken ?? (() => Effect.void)
     const key = yield* sharedKey(name, input, options)
     const before = yield* run.missedByFailure
+    const now = yield* Clock.currentTimeMillis
+    const keep = (value: A) =>
+      Effect.gen(function* () {
+        if ((yield* run.missedByFailure) === before)
+          return cache.set(key, value, { clone })
+        if (options.incompleteFor === undefined) return
+        const until = (yield* Clock.currentTimeMillis) + options.incompleteFor
+        cache.set(key, value, { clone, until })
+      })
     // Looks and takes the computation in one step, or two would start it,
     // and no interruption (a page that went away) leaves its askers waiting.
     const turn = Effect.uninterruptibleMask(
@@ -410,17 +444,13 @@ export const sharedRead = <A, E, R>(
               onFailure: () => undefined,
             },
           )
-        const kept = cache.get(key, { clone })
+        const kept = cache.get(key, { clone, now })
         if (kept !== undefined)
           return Effect.as(taken('reused'), { value: kept.value as A })
         const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
         cache.running.set(key, { done: deferred, joined: options.joined })
         return restore(effect).pipe(
-          Effect.tap((value) =>
-            Effect.map(run.missedByFailure, (missed) => {
-              if (missed === before) cache.set(key, value, { clone })
-            }),
-          ),
+          Effect.tap(keep),
           Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
           Effect.map((value) => ({ value })),
         )
@@ -442,7 +472,10 @@ export const readyRead = <A>(
 ) =>
   Effect.gen(function* () {
     const key = yield* sharedKey(name, input, options)
-    return (yield* ResultCache).get(key) as { readonly value: A } | undefined
+    const now = yield* Clock.currentTimeMillis
+    return (yield* ResultCache).get(key, { now }) as
+      | { readonly value: A }
+      | undefined
   })
 
 /** Waits for a computation of another request, which is told of it. */

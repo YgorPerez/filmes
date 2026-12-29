@@ -43,13 +43,60 @@ export const tookText = ({ took }: Pick<FailureReport, 'took'>) => msText(took)
 
 /** Where a slow screen's time went, by its slowest read (#4867). */
 const splitFacts = ({
+  redirect,
   answer,
+  serverWait,
   server,
   after,
 }: FailureReport): readonly Fact[] => [
+  ['Redirecionamentos', msText(redirect)],
   ['Resposta', msText(answer)],
+  ['Espera pelo servidor', msText(serverWait)],
   ['Só o servidor', msText(server)],
   ['Depois da resposta', msText(after)],
+]
+
+/** The frames of a screen that lost some (#4420). */
+const fpsFacts = ({
+  fps: { low, mean, worst, ms, frames, late, launch, open, refresh } = {},
+}: FailureReport): readonly Fact[] => [
+  ['Quadros por segundo', mean],
+  ['No 1% mais lento', low],
+  ['Quadro mais demorado', worst === undefined ? undefined : `${worst} ms`],
+  ['Tempo medido', msText(ms)],
+  ['Quadros medidos', frames],
+  ['Quadros atrasados', late],
+  ['Desde que abriu o Finder', msText(launch)],
+  ['Desde que abriu a tela', msText(open)],
+  ['Taxa da tela', refresh && `${refresh} Hz`],
+]
+
+/** What the first stop followed (#5290). */
+const STOPPED_AFTER = {
+  start: 'o começo do filme',
+  jump: 'um pulo',
+  change: 'uma troca de fonte',
+  subtitle: 'a chegada de uma legenda',
+} satisfies Record<
+  NonNullable<NonNullable<FailureReport['stutter']>['after']>,
+  string
+>
+
+/** The first stop of a film that kept stopping (#5290). */
+const firstStopFacts = ({
+  stutter: { first, after, heldStart, heldStop, pace } = {},
+}: FailureReport): readonly Fact[] => [
+  [
+    'Primeira parada',
+    first === undefined ? undefined : `${msText(first)} depois de começar`,
+  ],
+  ['Parou depois de', after && STOPPED_AFTER[after]],
+  ['Filme guardado ao começar', msText(heldStart)],
+  ['Filme guardado ao parar', msText(heldStop)],
+  [
+    'Chegada do filme',
+    pace === undefined ? undefined : `${pace}% da velocidade dele`,
+  ],
 ]
 
 /** How much the film stopped, or its picture did not follow it (#4057). */
@@ -86,13 +133,26 @@ const ENDINGS = {
   nothing_found: 'nenhuma fonte foi encontrada',
 } satisfies Record<NonNullable<FailureReport['ending']>, string>
 
+const yesNo = (said: boolean | undefined) =>
+  said === undefined ? undefined : said ? 'sim' : 'não'
+
+/** How a play whose code is of its last file ended (#5287). */
+const endedText = ({ playEnd }: FailureReport) =>
+  playEnd &&
+  [playEnd.code, playEnd.status && `HTTP ${playEnd.status}`]
+    .filter(Boolean)
+    .join(', ')
+
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['O quê', OPERATIONS[report.operation]],
   ['Código', report.code],
   ['Motivo', report.reason],
   ['Fim da troca', report.ending && ENDINGS[report.ending]],
+  ['Como terminou', endedText(report)],
   ['Página', report.route],
+  ['Página escondida', yesNo(report.hidden)],
+  ['Sem conexão', yesNo(report.offline)],
   ['Demorou', tookText(report)],
   ...splitFacts(report),
   ['HTTP', report.status || undefined],
@@ -103,7 +163,9 @@ export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ],
   ['Áudio', report.audio],
   ['Legenda', report.subtitle === 'off' ? 'desligada' : report.subtitle],
+  ...fpsFacts(report),
   ...stutterFacts(report),
+  ...firstStopFacts(report),
   ...missedFacts(report),
 ]
 
@@ -118,4 +180,5 @@ export const whereFacts = ({
   ['Sistema', joined([device.system, device.systemVersion])],
   ['Aparelho', joined([device.kind, device.model])],
   ['Rede', device.network],
+  ['Aparelho em teste', yesNo(device.test)],
 ]

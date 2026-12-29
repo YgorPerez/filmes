@@ -1,6 +1,7 @@
 // A video she opens on the TV (#4521), from the Vídeos of a title: YouTube's
 // player alone in a page, as the trailer's (`trailer.ts`), with its sound, and
 // what its messages make of the screen over it (`tv-video-player.tsx`).
+import type { FailureCode } from '@filmes/engine/failure-codes'
 import { command, playerPage } from './trailer.ts'
 import { youtubeId } from './youtube.ts'
 
@@ -48,7 +49,7 @@ export type VideoState = {
 export const STARTS: VideoState = { phase: 'loading', at: 0, duration: 0 }
 
 /** Causes that are ours: from `TrailerView.kt`, and none said in time. */
-const OURS = ['no_web_view', 'web_view_gone', 'no_answer']
+const OURS = ['no_web_view', 'web_view_gone', 'no_answer'] as const
 
 export const videoFailed = (
   state: VideoState,
@@ -120,13 +121,15 @@ export function videoSeek(state: VideoState, by: 1 | -1): VideoState {
 }
 
 /** The code of its Relatório de falha: never a text that came from the page. */
-export function videoCode({ phase, cause }: VideoState) {
-  if (phase !== 'failed') return
+export function videoCode({
+  phase,
+  cause,
+}: VideoState): FailureCode<'page'> | undefined {
+  if (phase !== 'failed') return undefined
   if (typeof cause === 'number' && cause > 0 && cause < 1000)
     return `video_refused_${Math.floor(cause)}`
-  return cause && OURS.includes(String(cause))
-    ? `video_${cause}`
-    : 'video_failed'
+  const ours = OURS.find((known) => known === cause)
+  return ours ? `video_${ours}` : 'video_failed'
 }
 
 /** YouTube's: 100, it is gone or private; 101 and 150, its owner lets it play

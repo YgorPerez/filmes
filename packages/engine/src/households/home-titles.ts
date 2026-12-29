@@ -73,6 +73,10 @@ const homeKey = (whose: string, input: unknown, scope: CacheScope) =>
 
 const HOME = 'homeTitles'
 
+/** How long rows made without the answer of a source serve before they are
+ * made again (#2686). */
+const INCOMPLETE_MS = 5 * 60_000
+
 /** What her rows are computed from. Of the Sessions, only those she is or was
  * in count: a Voto in one of strangers leaves her rows alone. Nor does a
  * change to a Casa touch them: each cost her some 11 s on the VPS (Falha 10). */
@@ -90,6 +94,7 @@ const homeAsked = Effect.fnUntraced(function* (viewer: Person, limit: Limit) {
       },
       perViewer: false,
       clone: false,
+      incompleteFor: INCOMPLETE_MS,
     },
   } as const
 })
@@ -110,8 +115,6 @@ export const makeHome = Effect.fnUntraced(function* (
   const whose = whoseHome(person, limit)
   const { input, options } = yield* homeAsked(viewer, limit)
   const rows = Effect.gen(function* () {
-    const run = yield* Run
-    const missed = yield* run.missedByFailure
     const choices = choicesOf(viewer, yield* readerTitleNames)
     const shows = yield* timedPart(
       'finderShows',
@@ -126,9 +129,8 @@ export const makeHome = Effect.fnUntraced(function* (
       'finderFilms',
       limit ? allowedShelves({ person }, limit) : shelves({ person }),
     )
-    // As in the cache: not without the answer of a source.
-    if ((yield* run.missedByFailure) === missed)
-      yield* keepAsLast(whose, person, { choices, shows })
+    // Also without the answer of a source: nobody waits for the next ones.
+    yield* keepAsLast(whose, person, { choices, shows })
     return { shows, shelves: result.shelves }
   })
   return yield* sharedRead(

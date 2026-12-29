@@ -464,6 +464,19 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
     'serverMs',
     expect.any(Number),
   )
+  // And, asked for, its wait before that (#5288).
+  const waited = await withRequestScope(
+    () =>
+      api('prateleiras', token, {
+        person: 'iara',
+        serverTime: true,
+        serverWait: true,
+      }),
+    '',
+    undefined,
+    2000,
+  )
+  expect(await waited.json()).toHaveProperty('serverWaitMs', 2000)
   expect(await shelves({})).not.toHaveProperty('serverMs')
   const shelvesWith = (attendees: unknown) =>
     api('prateleiras', token, { person: 'iara', attendees })

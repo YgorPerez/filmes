@@ -3,6 +3,7 @@
 // is not trusted to clean what it sends. No field takes a link, a key, a cookie or an address, and the one free text,
 // the file's name, loses whatever looks like one. A new field goes in this list with the narrowest form it has.
 
+import { isFailureCode } from './codes.ts'
 import { LEFT_FILE, LEFT_FILE_WORDS } from './words.ts'
 
 /** A value in the field's form, or undefined. */
@@ -120,6 +121,12 @@ export const reportText: Read<string> = (value) =>
 /** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
  * long as a key. */
 const code = matching(/^(?=.{1,64}$)[a-z\d]{1,15}(?:[_/.-][a-z\d]{1,15})*$/)
+const playCode: Read<string> = (value) => {
+  const said = code(value)
+  return said !== undefined && isFailureCode('playback', said)
+    ? said
+    : undefined
+}
 const title = matching(/^tt\d{7,10}$/)
 const language = matching(/^[a-z]{2,3}(?:-[a-z\d]{2,8}){0,2}$/i)
 const languages = listOf(language, 60)
@@ -207,69 +214,6 @@ const frame = shape({
   name: matching(/^[\w$]{1,60}$/),
 })
 
-/** The kinds of error there are, as `errorCode` of the client writes them. */
-const ERROR =
-  /(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error/
-    .source
-
-/** What an error that is no playback may be: anything else is `error`, so a
- * name made up by a client never reaches the Falha (#2929). */
-const ERRORS = new RegExp(
-  `^(?:${ERROR}|react_\\d{1,4}|refused(?:_\\d{3})?|chunk_missing|reported)$`,
-)
-
-/** Why the browser's database did not take the offline edits (#3491), which
- * then wait in its simple storage. */
-const EDITS = new RegExp(`^edits_${ERROR}$`)
-
-/** What closed the app (#2935): the errors of Kotlin and Java, a library of
- * the app's and an app that stopped answering. */
-const CRASHES =
-  /^(?:native_crash|not_responding|(?:(?:null_pointer|illegal_(?:state|argument)|(?:array_|string_)?index_out_of_bounds|class_(?:cast|not_found)|concurrent_modification|unsupported_operation|number_format|arithmetic|no_such_element|uninitialized_property_access|runtime|security|interrupted|execution|cancellation|rejected_execution|timeout|io|file_not_found|socket|json|sq_?lite\w{0,30}|bad_token|dead_object|dead_system|transaction_too_large|remote|activity_not_found|resources_not_found|not_found|inflate|key_store|codec|playback)_)?exception|(?:out_of_memory|stack_overflow|no_such_(?:method|field)|no_class_def_found|unsatisfied_link|exception_in_initializer|assertion|linkage|verify|abstract_method|not_implemented)_error)$/
-
-/** Why a play failed (`web-player.ts`, `playback-recovery.ts` and the app's
- * PlaybackRecovery.kt): what the resolver or the network answered, and what
- * the player saw. */
-const PLAYBACK =
-  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent|paused|too_far)|picture_stutter|missed_(?:quality|audio)|slow_start|converter_failed|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
-
-/** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
-const MEDIA3 =
-  /^media_(?:invalid_(?:state|error_code)|custom_error_code|bad_value|permission_denied|not_supported|disconnected|authentication_expired|premium_account_required|concurrent_stream_limit|parental_control_restricted|not_available_in_region|skip_limit_reached|setup_required|end_of_playlist|content_already_playing|unspecified|remote_error|behind_live_window|timeout|failed_runtime_check|io_(?:unspecified|network_connection_(?:failed|timeout)|invalid_http_content_type|bad_http_status|file_not_found|no_permission|cleartext_not_permitted|read_position_out_of_range)|parsing_(?:container|manifest)_(?:malformed|unsupported)|decoder_(?:init|query)_failed|decoding_(?:failed|format_(?:exceeds_capabilities|unsupported)|resources_reclaimed)|audio_track_(?:offload_)?(?:init|write)_failed|drm_(?:unspecified|scheme_unsupported|provisioning_failed|content_error|license_(?:acquisition_failed|expired)|disallowed_operation|system_error|device_revoked)|video_frame_process(?:or_init|ing)_failed)$/
-
-/** Why a Download did not end (PhoneDownloads.kt), besides what a play's
- * request may answer. */
-const DOWNLOAD =
-  /^(?:download_(?:queue|failed)|unsupported_video|file_refused)$/
-
-/** A screen that took too long to open (#3167). */
-export const SLOW = 'slow'
-/** A screen whose UI dropped frames during active interaction (#4420). */
-export const LOW_FPS = 'low_fps'
-
-/** The codes of each operation; any other is `error`. */
-const CODES: Readonly<Record<string, readonly RegExp[]>> = {
-  playback: [PLAYBACK, MEDIA3],
-  page: [
-    ERRORS,
-    EDITS,
-    /^(?:picture_prefetch|picture_display|motion_unavailable)$/,
-    // A video on the TV (#4521): YouTube's own number, or a cause of ours.
-    /^video_(?:refused_\d{1,3}|no_web_view|web_view_gone|no_answer|failed)$/,
-    new RegExp(`^(?:${SLOW}|${LOW_FPS})$`),
-  ],
-  action: [
-    ERRORS,
-    // Cinemas: the seat maps, the address search and the browser's own number
-    // for a place it did not find.
-    /^(?:cinema_seats_(?:network|failed)|photon_(?:\d{3}|timeout|network|response)|geolocation_\d)$/,
-    // A list file she picked to import.
-    /^(?:picker|file|anime_(?:json|json_syntax|gzip|xml|large|entities|empty))$/,
-  ],
-  download: [PLAYBACK, DOWNLOAD],
-  crash: [ERRORS, CRASHES],
-}
-
 const report = shape({
   /** Who sends it; `server` is only the server itself. */
   client: oneOf(['site', 'phone', 'tv', 'server']),
@@ -310,18 +254,29 @@ const report = shape({
   took: atMost(DAY_MS),
   /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
    * the server's answer took, how much of it was the server's own work, and how
-   * long the screen took after it. A client that does not know one says none. */
+   * long the screen took after it. A client that does not know one says none.
+   * `serverWait` is the wait before that work, for the busy server, and `redirect`
+   * what came before the page itself was asked for, out of `answer` (#5288). */
+  redirect: atMost(DAY_MS),
   answer: atMost(DAY_MS),
+  serverWait: atMost(DAY_MS),
   server: atMost(DAY_MS),
   after: atMost(DAY_MS),
   /** Of a screen whose UI dropped frames during active interaction
    * (`low_fps`, #4420): 1% low FPS, average FPS, worst frame time in ms, and
-   * measured active window duration in ms. */
+   * measured active window duration in ms. Then (#5290) its frames and the late
+   * ones, the ms since the launch and since the screen opened, and the screen's
+   * refresh rate, which only the app knows. */
   fps: shape({
     low: upTo(1000),
     mean: upTo(1000),
     worst: upTo(DAY_MS),
     ms: upTo(DAY_MS),
+    frames: atMost(100_000),
+    late: atMost(100_000),
+    launch: atMost(DAY_MS),
+    open: atMost(DAY_MS),
+    refresh: upTo(1000),
   }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
@@ -336,6 +291,13 @@ const report = shape({
     'no_language',
     'nothing_found',
   ]),
+  /** Of a play whose code is of its last file, how it ended (#5287): a name a
+   * play may have, and the status of the answer that said so. */
+  playEnd: shape({ code: playCode, status }),
+  /** Of a page or an action, as it failed (#5282): whether the page was hidden
+   * and whether the browser had no connection. */
+  hidden: flag,
+  offline: flag,
   /** How long it waited on the device before it left, in milliseconds. */
   waited: atMost(31 * DAY_MS),
   /** How many times it failed before it left. */
@@ -354,6 +316,7 @@ const report = shape({
     size: upTo(Number.MAX_SAFE_INTEGER),
     container: code,
     codec: code,
+    audioCodec: code,
     /** The picture's height. */
     resolution: upTo(10_000),
     audio: languages,
@@ -383,6 +346,14 @@ const report = shape({
     /** Frames on the screen, and the ones that came too late for it. */
     shown: atMost(100_000_000),
     dropped: atMost(100_000_000),
+    /** Of the first stop (#5290): how long after the file began to play, what
+     * it followed, the film held as it began and as it stopped, and how fast it
+     * came until then, 100 being as fast as it plays. */
+    first: atMost(DAY_MS),
+    after: oneOf(['start', 'jump', 'change', 'subtitle']),
+    heldStart: atMost(DAY_MS),
+    heldStop: atMost(DAY_MS),
+    pace: atMost(100_000),
   }),
   /** Of a play that is not as she asked (`missed_quality`, `missed_audio`):
    * the height she asked for, the highest listed, the highest listed in her
@@ -408,6 +379,8 @@ const report = shape({
     engine: oneOf(['blink', 'webkit', 'gecko']),
     system: code,
     systemVersion: numbers,
+    /** A test drives it (#5290), as the kept devices' queue marks it. */
+    test: flag,
   }),
   steps: listOf(step, 40),
 })
@@ -430,13 +403,26 @@ export const failureReportOf = (
   const kept = report(value)
   if (!kept?.client || !kept.operation || !kept.code) return undefined
   const { client, operation, code: said, version: _, ...rest } = kept
-  const known = CODES[operation] ?? [ERRORS]
   const from = versionOf(kept, newest)
   return {
     client,
     operation,
-    code: known.some((codes) => codes.test(said)) ? said : 'error',
+    code: isFailureCode(operation, said) ? said : 'error',
     ...(from && { version: from }),
     ...rest,
   }
+}
+
+/** Whether a string a client chose may be a name of ours, which a new version
+ * gives a failure: short, and of few words. */
+const looksOurs = (code: string) =>
+  code.length <= 40 && code.split(/[_/.-]/).length <= 5
+
+/** The code of `value` that no list has, which `failureReportOf` keeps as
+ * `error`, when it looks like one of ours. */
+export const unknownCodeOf = (value: unknown) => {
+  const { operation, code: said } = report(value) ?? {}
+  return operation && said && !isFailureCode(operation, said) && looksOurs(said)
+    ? said
+    : undefined
 }

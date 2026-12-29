@@ -42,7 +42,7 @@ import {
   favoriteSaves,
   type FavoritesSource,
 } from './favorites.ts'
-import { deadline } from './page-read.ts'
+import { deadline, type Wait } from './page-read.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
 import {
@@ -417,6 +417,7 @@ type Request = (
     | 'acao'
     | 'retomar',
   body?: Record<string, unknown>,
+  wait?: Wait,
 ) => Promise<unknown>
 
 /** The place a Continuar no app took (#2571). */
@@ -1666,10 +1667,11 @@ export function finderClient(request: Request) {
     },
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
-    async shelf(person: string, attendees?: readonly string[]) {
+    async shelf(person: string, attendees?: readonly string[], wait?: Wait) {
       const { shelves, unfinished, invite } = (await request(
         'prateleiras',
         shelfRequest(person, attendees),
+        wait,
       )) as {
         invite?: boolean
         shelves: ShelfData[]
