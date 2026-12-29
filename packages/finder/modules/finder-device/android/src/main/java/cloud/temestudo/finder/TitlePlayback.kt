@@ -212,12 +212,26 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun listed(native: Tracks) = late?.tracks(native) ?: native
 
     internal fun attachSubtitles(player: Player, offers: List<ExternalSubtitle>, main: android.os.Handler,
-                                 worker: java.util.concurrent.Executor, read: (String) -> ByteArray, hint: String?) {
+                                 worker: java.util.concurrent.Executor, read: (String, RaceCancel) -> ByteArray, hint: String?) {
         if (offers.isEmpty()) return
-        subtitles = offers + subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
+        subtitles = offers
         late = LateSubtitles(player, this, offers, main, worker, read)
         applyTracks(player, player.currentTracks, hint, textOnly = true)
     }
+
+    private val rejectedCaptions = mutableSetOf<Any>()
+    private fun identity(format: Format): Any = subtitleOf(format.id)?.let { it.raw ?: it.url } ?: format
+
+    /** Reselect just the text. Explicit track and off choices end automatic recovery. */
+    internal fun rejectCaption(player: Player, format: Format, reason: String) {
+        if (player !== appliedPlayer || format != caption) return
+        subtitleFailure(reason)
+        if (captionsOff || written != null || askedCaption != null) return
+        if (rejectedCaptions.add(identity(format)))
+            applyTracks(player, player.currentTracks, hint, textOnly = true)
+    }
+
+    private var hint: String? = null
 
     internal fun pickText(player: Player, track: Track?) {
         rememberChoices(player)
@@ -233,9 +247,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun applyTracks(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean) {
         if (player === appliedPlayer) rememberChoices(player)
         appliedPlayer = player
+        hint = audioHint
         val (next, chosen) = choose(player, listed(tracks), audioHint, textOnly)
         late?.select(chosen)
-        if (late != null) speechSync?.select(listed(tracks))
+        if (late != null) speechSync?.select(if (captionsOff) Tracks.EMPTY else listed(tracks))
         caption = chosen
         applied = next
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
@@ -249,7 +264,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     private fun choose(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-        val captions = tracks.available(C.TRACK_TYPE_TEXT)
+        val automatic = written == null && askedCaption == null && player === appliedPlayer
+        val captions = tracks.available(C.TRACK_TYPE_TEXT).filter {
+            !automatic || (rejectedCaptions.size < 5 && identity(it.format) !in rejectedCaptions)
+        }
         val preferred = audio.match(spoken)
             ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } }
             ?: plan?.audioIndex(audio.map { it.language }, originalAudio)?.let { audio[it] }
@@ -293,6 +311,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** The title plays [url] now, opened by [openBeside]. */
     internal fun adopt(url: String, subtitles: List<ExternalSubtitle>) {
+        late = null
+        rejectedCaptions.clear()
         this.url = url
         this.subtitles = subtitles
         loaded.clear()
@@ -303,17 +323,6 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun openBeside(media: Player, url: String, subtitles: List<ExternalSubtitle>, at: Long) {
         media.setMediaItem(itemOf(url, subtitles) { it.url }, at)
         media.playWhenReady = false
-    }
-
-    /**
-     * The subtitles found in the language she asked for once the title was on its way, in place of any found so
-     * before: as [retime], the same item comes back with them.
-     */
-    internal fun join(media: Player, asked: List<ExternalSubtitle>) {
-        subtitles = subtitles.filterNot { it.asked } + asked
-        val playing = media.playWhenReady
-        media.setMediaItem(item(), media.currentPosition)
-        media.playWhenReady = playing
     }
 
     private fun item() = itemOf(url, subtitles, ::addressOf)

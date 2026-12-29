@@ -19,6 +19,8 @@ import {
   type Mock,
 } from 'vite-plus/test'
 import { receiveFailures } from '@filmes/finder/failure-report'
+import { SubtitleCues } from './subtitle-cue'
+import { appearanceOf } from '@filmes/finder/subtitle-appearance'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
@@ -2074,3 +2076,115 @@ it('never prepares a known dead end beside the next file after a player failure'
   expect(asked.map((body) => body.expectedFile)).not.toContain('2')
   expect(result.current.source?.fileId).toBe('3')
 })
+
+it.each(['download', 'empty', 'renderer'])(
+  'recovers a failed subtitle (%s) in place and respects a manual choice',
+  async (reason) => {
+    const offers = ['a', 'a', 'b', 'c'].map((file) => ({
+      language: 'pt-BR',
+      match: 'imdb',
+      url: '/api/legendas/' + file + '.vtt',
+    }))
+    vi.stubGlobal('fetch', async (path: string) =>
+      path.endsWith('resolver')
+        ? Response.json({
+            url: 'https://fixture.test/movie.mp4',
+            next: 1,
+            sources: [1],
+            remaining: 0,
+            subtitles: offers,
+          })
+        : Response.json({ position: 0, revisions: [0] }),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    const video = document.createElement('video')
+    const tracks = offers.map((_, index) =>
+      Object.assign(new EventTarget(), {
+        id: 'finder-imdb-' + index,
+        kind: 'subtitles',
+        language: 'pt-BR',
+        mode: 'disabled',
+      }),
+    )
+    const text = Object.assign(new EventTarget(), tracks, {
+      length: tracks.length,
+    })
+    const audio = Object.assign(new EventTarget(), {
+      length: 1,
+      0: { language: 'ja', enabled: true },
+    })
+    Object.defineProperties(video, {
+      textTracks: { value: text },
+      audioTracks: { value: audio },
+      readyState: { value: 4 },
+      currentTime: { value: 45, writable: true },
+    })
+    let detach: (() => void) | undefined
+    await act(async () => {
+      detach = result.current.attach(video)
+      result.current.loaded(video)
+    })
+    const elements = Array.from(video.querySelectorAll('track'))
+    expect(elements).toHaveLength(4)
+    elements.forEach((element, index) =>
+      Object.defineProperty(element, 'track', { value: tracks[index] }),
+    )
+    video.currentTime = 45
+    const modes = () => tracks.map((track) => track.mode)
+    expect(modes()[0]).toBe('showing')
+    const cue = {
+      startTime: 44,
+      endTime: 48,
+      text: 'Olá',
+      line: 'auto',
+      position: 'auto',
+      getCueAsHTML: () => document.createTextNode('Olá'),
+    }
+    Object.assign(tracks[0]!, {
+      cues:
+        reason === 'renderer'
+          ? [
+              {
+                ...cue,
+                track: tracks[0],
+                getCueAsHTML() {
+                  throw new Error('private')
+                },
+              },
+            ]
+          : [],
+    })
+    Object.assign(tracks[2]!, { cues: [cue] })
+    render(
+      <SubtitleCues
+        video={video}
+        room={{ top: 0, bottom: 0 }}
+        appearance={appearanceOf(film.profile)}
+        sample={false}
+      />,
+    )
+    if (reason !== 'renderer')
+      await act(async () => {
+        elements[0]!.dispatchEvent(
+          new Event(reason === 'empty' ? 'load' : 'error'),
+        )
+      })
+    await act(async () => {
+      text.dispatchEvent(new Event('change'))
+    })
+    expect(screen.getByText('Olá')).toBeTruthy()
+    expect(modes()).toEqual(['disabled', 'disabled', 'showing', 'disabled'])
+    expect(audio[0].enabled).toBe(true)
+    expect(video.currentTime).toBe(45)
+    await act(async () => {
+      tracks[2]!.mode = 'disabled'
+      tracks[3]!.mode = 'showing'
+      text.dispatchEvent(new Event('change'))
+      elements[2]!.dispatchEvent(new Event('error'))
+      elements[3]!.dispatchEvent(new Event('error'))
+    })
+    expect(modes()[3]).toBe('showing')
+    await act(async () => detach?.())
+  },
+)

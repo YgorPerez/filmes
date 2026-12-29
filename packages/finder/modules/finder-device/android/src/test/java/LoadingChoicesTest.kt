@@ -325,14 +325,15 @@ class LoadingChoicesTest {
     @Test fun aLanguageChosenOnceTheFileIsOpeningBringsItsSubtitles() {
         val viewing = open(true)
         viewing.found["es"] = FoundSubtitles(ExternalSubtitle.list(JSONArray(
-            """[{"url":"/api/legendas/es.vtt","language":"es","match":"imdb"}]""")))
+            """[{"url":"/api/legendas/late.vtt","language":"es","match":"imdb"}]""")))
         viewing.reply(source(1))
+        val first = viewing.player.currentMediaItem
         assertEquals(listOf("pt-BR"), viewing.lookedUp)
         viewing.bar("Legenda").press()
         viewing.row("Espanhol").press()
         assertEquals(listOf("pt-BR", "es"), viewing.lookedUp)
-        val beside = viewing.player.currentMediaItem!!.localConfiguration!!.subtitleConfigurations
-        assertEquals(listOf("es"), beside.map { it.language })
+        assertSame(first, viewing.player.currentMediaItem)
+        assertEquals("Choveu.", viewing.player.currentCues.cues.firstOrNull()?.text?.toString())
         assertEquals(1, viewing.asked.size)
     }
 
@@ -446,5 +447,19 @@ class LoadingChoicesTest {
     @Test fun theNoteOfTheSearchNamesTheLanguageAndTheFilesLeft() {
         assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo", PlaybackRecovery.languageNote("de", 0, 15))
         assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo · 15 descartadas", PlaybackRecovery.languageNote("de", 15, 15))
+    }
+
+    @Test fun offersThatArriveBeforeThePlayerCanRecoverToo() {
+        val viewing = open(true)
+        viewing.found["pt-BR"] = FoundSubtitles(ExternalSubtitle.list(JSONArray(
+            """[{"url":"/api/legendas/bad.vtt","language":"pt-BR","match":"hash"},
+                {"url":"/api/legendas/late.vtt","language":"pt-BR","match":"imdb"}]""")))
+        viewing.reply(source(1))
+        val first = viewing.player.currentMediaItem
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(tracks(C.TRACK_TYPE_AUDIO, "audio/mp4a-latm", "en"))))
+        ready()
+        settle()
+        assertEquals("Choveu.", viewing.player.currentCues.cues.firstOrNull()?.text?.toString())
+        assertSame(first, viewing.player.currentMediaItem)
     }
 }

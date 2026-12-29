@@ -9,6 +9,7 @@ import type { FailureCode } from '@filmes/engine/failure-codes'
 import type { LastAired, NotAired } from './not-aired.ts'
 import {
   PlaybackLifecycle,
+  SubtitleRecovery,
   ProgressOwner,
   samePoint,
   pastCredits,
@@ -560,14 +561,40 @@ function playbackTracks(
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const text = video.textTracks
+  const recovery = new SubtitleRecovery()
+  function files() {
+    return new Map(
+      Array.from(
+        video.querySelectorAll('track'),
+        (element) =>
+          [element.track, subtitleFiles.get(element) ?? element.src] as const,
+      ),
+    )
+  }
+  function show(track?: TextTrack) {
+    if (!track) return subtitles()
+    if (
+      selection.subtitles !== undefined ||
+      track !== selection.lastShown ||
+      track.mode !== 'showing' ||
+      !subtitleTracks(text).includes(track)
+    )
+      return
+    if (recovery.reject(files().get(track) || track)) subtitles()
+  }
   function subtitles() {
     const tracks = subtitleTracks(text)
     const choice =
       selection.subtitles == null
         ? selection.subtitles
         : (selection.manual ?? { language: selection.subtitles })
+    const identities = files()
     const match = subtitleTrack(
-      tracks,
+      choice === undefined
+        ? tracks.filter((track) =>
+            recovery.allows(identities.get(track) || track),
+          )
+        : tracks,
       choice,
       spokenLanguage(audio, selection.hint),
       profile,
@@ -630,7 +657,7 @@ function playbackTracks(
     audio?.removeEventListener('removetrack', subtitles)
     text.removeEventListener('change', changed)
   }
-  return { detach, subtitles }
+  return { detach, subtitles: show }
 }
 
 /** How a text track came: the external ones carry the server's match in
@@ -652,6 +679,9 @@ export function subtitleCandidate(track: {
   }
 }
 
+/** Retiming a track changes its src but keeps the same underlying file. */
+const subtitleFiles = new WeakMap<HTMLTrackElement, string>()
+
 /** Puts the server's subtitles in the element as `<track>`s; the choice
  * above starts the right one when each arrives. */
 export function addSubtitles(
@@ -665,6 +695,7 @@ export function addSubtitles(
     track.srclang = subtitle.language
     track.label = externalLabel(subtitle)
     track.src = subtitle.url
+    subtitleFiles.set(track, subtitle.raw ?? subtitle.url)
     video.append(track)
     return track
   })
@@ -7123,7 +7154,7 @@ export function usePlayer(
   const reading = { ...given, profile: readProfile }
   /** The same, for the tracks, until the film shows. */
   const pickedTracks = useRef<Pick<Selection, 'audio' | 'subtitles'>>({})
-  const showSubtitles = useRef<() => void>(undefined)
+  const showSubtitles = useRef<(failed?: TextTrack) => void>(undefined)
   /** Whether the next time may start from what plays now: not with what she
    * picked for this viewing alone. */
   const keeps = useRef(true)
@@ -7314,11 +7345,12 @@ export function usePlayer(
   }, [video])
   /** Where the player itself sends the element, until its seek begins. */
   const resuming = useRef<number>(undefined)
-  const wrong = useEffectEvent(
-    (code: 'seek_elsewhere' | 'subtitle_failed', track?: string) => {
+  const wrong = useEffectEvent<Parameters<typeof watchPlay>[3]>(
+    (code, track) => {
       if (code === 'seek_elsewhere') return tell(code)
-      note({ step: 'track', reason: 'subtitle_failed', language: track })
-      tell('wrong_subtitle', { subtitle: track })
+      note({ step: 'track', reason: code, language: track?.language })
+      tell('wrong_subtitle', { subtitle: track?.language })
+      if (track) showSubtitles.current?.(track)
     },
   )
   useEffect(
@@ -7641,6 +7673,7 @@ export function usePlayer(
       life,
       reached,
       setOpened,
+      setVideo,
       shows,
     ],
   )

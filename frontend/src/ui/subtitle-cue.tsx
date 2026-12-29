@@ -112,9 +112,11 @@ function cueAttributes(appearance: SubtitleAppearance) {
 export function CueLine({
   appearance,
   cue,
+  video,
   children,
 }: {
   appearance: SubtitleAppearance
+  video?: HTMLVideoElement | null
   cue?: VTTCue
   children?: ReactNode
 }) {
@@ -123,7 +125,14 @@ export function CueLine({
       data-cue
       {...cueAttributes(appearance)}
       ref={(element) => {
-        if (element && cue) element.replaceChildren(cue.getCueAsHTML())
+        if (!element || !cue) return
+        try {
+          element.replaceChildren(cue.getCueAsHTML())
+        } catch {
+          video?.dispatchEvent(
+            new CustomEvent('subtitle-render-error', { detail: cue.track }),
+          )
+        }
       }}
     >
       {cue ? null : children}
@@ -273,7 +282,7 @@ export function SubtitleCues({
               className="absolute"
               style={signPlacement(cue)}
             >
-              <CueLine appearance={appearance} cue={cue} />
+              <CueLine appearance={appearance} video={video} cue={cue} />
             </div>
           ))}
         </div>
@@ -287,6 +296,7 @@ export function SubtitleCues({
             <CueLine
               key={`${cue.startTime}-${cue.endTime}-${cue.text}`}
               appearance={appearance}
+              video={video}
               cue={cue}
             />
           ))

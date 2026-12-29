@@ -265,16 +265,16 @@ class SubtitlesTest {
         // The subtitles are looked up on the bytes the player reads.
         assertEquals(listOf(relayed), phone.read)
         // The server's description and its Sincronização automática reach the player whole.
-        assertEquals(listOf("finder-imdb-0"), openedSubtitles.map { it.id })
-        assertEquals("do título · OpenSubtitles · Farol.1080p", openedSubtitles.single().label)
-        assertEquals("$ORIGIN/api/legendas/y.vtt", openedSubtitles.single().raw)
+        assertEquals(listOf("finder-imdb-0"), openedPlayback!!.subtitles.map { it.id })
+        assertEquals("do título · OpenSubtitles · Farol.1080p", openedPlayback!!.subtitles.single().label)
+        assertEquals("$ORIGIN/api/legendas/y.vtt", openedPlayback!!.subtitles.single().raw)
         // A profile without the toggle keeps the server's default: aligned.
         assertTrue(phone.asked.single().getBoolean("autosync"))
 
         PlayerEvents.listener.onPlayerError(PlaybackException("relay", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
         idle()
         assertEquals(host.link, video.view!!.player!!.url)
-        assertEquals(listOf("finder-imdb-0"), openedSubtitles.map { it.id })
+        assertEquals(listOf("finder-imdb-0"), openedPlayback!!.subtitles.map { it.id })
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         idle()
         controller.pause().stop().destroy()

@@ -5672,3 +5672,19 @@ test('Cast starts before the captions and ignores signs and generic Portuguese w
   expect(video.position).toBe(54000)
   expect(last('state')).toMatchObject({ selectedSubtitles: 3 })
 })
+
+test('a late automatic callback cannot re-enable subtitles after an off command', async () => {
+  const { on, last, player } = chromecast()
+  let finish: ((ok: boolean) => void) | undefined
+  player.subtitles = (url, applied) => {
+    if (url) finish = applied
+    else applied(true)
+  }
+  on.hears(title)
+  await settle()
+  on.hears({ type: 'hello' })
+  on.hears({ ...last('state'), type: 'subtitles', value: 0 })
+  finish!(true)
+  await settle()
+  expect(last('state')).toMatchObject({ selectedSubtitles: 0 })
+})
