@@ -478,9 +478,21 @@ async function playerLaunch(times: Timing, by: Input) {
   await jump(run, 'forward', 10)
   await jump(run, 'back', -10)
   if (by === 'touch') await hideAndShow(run)
+  const controls = page.locator('[data-controls-content]')
+  if (by === 'touch')
+    await controls.evaluate((node) => {
+      const observer = new MutationObserver(() => {
+        node.setAttribute('data-faded-during-seek', '')
+        observer.disconnect()
+      })
+      observer.observe(node, { attributeFilter: ['data-idle'] })
+    })
   await leap(run)
-  // A tap on faded controls only brings them back. After the leap they go
-  // and come again, for 5 s: wait those out.
+  if (by === 'touch') {
+    await expect(controls).not.toHaveAttribute('data-faded-during-seek')
+    await expect(controls).toHaveAttribute('data-visible')
+  }
+  // A tap on faded controls only brings them back. Wait out the idle delay.
   await sleep(6000)
   await controlsFade(run)
   await wake(run)
