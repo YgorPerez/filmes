@@ -15,6 +15,7 @@ import {
   DeviceEventEmitter,
 } from 'react-native'
 import {
+  unstable_useIsNavigating as useIsNavigating,
   useNavigationContainerRef,
   usePathname,
   useRouter,
@@ -1228,7 +1229,9 @@ export function useApp() {
   })
   const notices = useWaitingNotices(screen, shelfShell)
   const shownPath = screenPath(screen, device.television)
+  const navigating = useIsNavigating()
   useFollowPage({
+    navigating,
     path: nextPath,
     pathname,
     router,

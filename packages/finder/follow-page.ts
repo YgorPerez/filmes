@@ -10,12 +10,14 @@ type Container = ReturnType<typeof useNavigationContainerRef>
  * the skeleton between the two was gone. */
 export function useFollowPage({
   path,
+  navigating,
   pathname,
   router,
   container,
   television,
 }: {
   path: string | undefined
+  navigating: boolean
   /** Where the router is. */
   pathname: string
   router: Pick<ReturnType<typeof useRouter>, 'push' | 'dismissTo' | 'replace'>
@@ -43,9 +45,9 @@ export function useFollowPage({
       // drawing is on the screen.
       if (!next) return router.dismissTo(path)
       const action = { type: 'RESET', payload: next, target: state.key }
-      // Back before the push arrived (#5429): reset behind that push in
-      // the same queue. A synchronous reset here would run ahead of it.
-      if (samePath(path, pathname)) container.dispatch(action)
+      // Keep Back and any tab tapped before the push drains in order
+      // (#5429). A synchronous tab switch would lose to the queued reset.
+      if (navigating || samePath(path, pathname)) container.dispatch(action)
       else container.dispatchSync(action)
     }
   }

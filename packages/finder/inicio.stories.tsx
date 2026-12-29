@@ -2600,15 +2600,18 @@ function QueuedTitle() {
     if (typeof to !== 'string') throw Error('Expected a path')
     update((before) => [...before, to])
   }
+  const tab = ({ payload }: { payload: { index: number } }) =>
+    payload.index === 0 ? '/' : '/explorar'
   navigation.useFollowPage({
+    navigating: queue.length > 0,
     path: target,
     pathname: path,
     television: false,
     router: { push: enqueue, dismissTo: enqueue, replace: enqueue },
     container: {
       getRootState: () => ({ type: 'tab', routes: [{ name: 'index' }] }),
-      dispatch: () => enqueue('/'),
-      dispatchSync: () => arrive('/'),
+      dispatch: (action: Parameters<typeof tab>[0]) => enqueue(tab(action)),
+      dispatchSync: (action: Parameters<typeof tab>[0]) => arrive(tab(action)),
     } as unknown as Parameters<typeof navigation.useFollowPage>[0]['container'],
   })
   const { atHome } = useHardwareBack({
@@ -2621,6 +2624,21 @@ function QueuedTitle() {
   })
   return (
     <>
+      <Text
+        testID="explore"
+        onPress={() => ask({ ...HOME, search: { query: '' } })}
+      >
+        Explorar
+      </Text>
+      <Text
+        testID="profile"
+        onPress={() => ask({ ...HOME, chooser: { ...ANA, person: 'teo' } })}
+      >
+        Trocar perfil
+      </Text>
+      <Text testID="owner">
+        {screen.kind === 'shelf' && screen.chooser.person}
+      </Text>
       <Text testID="destination">{target}</Text>
       <Text testID="visible">{screenPath(screen, false)}</Text>
       <Text testID="location">{path}</Text>
@@ -2703,3 +2721,55 @@ export const PhoneBackBeforeTitle = {
     )
   },
 }
+
+const beforeDrain = (
+  tap: (root: HTMLElement) => void,
+  path: string,
+  owner = ANA.person,
+) => ({
+  ...phone,
+  render: () => <QueuedTitle />,
+  play: async ({ canvasElement: root }: Room) => {
+    const read = (id: string) =>
+      root.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    await comes('Missing shelf', () => cardAt(root, 1, 2))
+    cardAt(root, 1, 2)!.click()
+    await comes('No pending title', () => read('deliver'))
+    if (!hardwareBack()) throw Error('Back left the app')
+    await comes(
+      'Title still pending',
+      () => read('destination')?.textContent === '/',
+    )
+    tap(root)
+    await comes(
+      'Next destination not requested',
+      () =>
+        read('destination')?.textContent === path &&
+        read('owner')?.textContent === owner,
+    )
+    read('deliver')!.click()
+    await comes('Queue still pending', () => !read('deliver'))
+    if (
+      read('location')?.textContent !== path ||
+      read('visible')?.textContent !== path ||
+      read('owner')?.textContent !== owner
+    )
+      throw Error('The cancelled title or Home reset displaced the next choice')
+  },
+})
+
+export const PhoneExploreBeforeDrain = beforeDrain(
+  (root) => root.querySelector<HTMLElement>('[data-testid="explore"]')!.click(),
+  '/explorar',
+)
+
+export const PhoneTitleBeforeDrain = beforeDrain(
+  (root) => cardAt(root, 1, 3)!.click(),
+  '/serie/tt1-3',
+)
+
+export const PhoneProfileBeforeDrain = beforeDrain(
+  (root) => root.querySelector<HTMLElement>('[data-testid="profile"]')!.click(),
+  '/',
+  'teo',
+)
