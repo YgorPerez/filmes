@@ -160,7 +160,7 @@ internal class StutterWatch(changed: Boolean = false, private val trouble: (code
         tell(PICTURE)
     }
 
-    private companion object {
+    companion object {
         const val PAUSED = "media_paused"
         const val PICTURE = "picture_stutter"
         /** Together, what is told: less is a hiccup she may not notice. */

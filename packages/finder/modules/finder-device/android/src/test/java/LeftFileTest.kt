@@ -53,6 +53,8 @@ class LeftFileTest {
     @Test fun aFileThatWasOnlySlowWasNotRefused() {
         assertEquals(LeftFile.LATE, LeftFile.by(AlternativeFailure("file_stalled"), came = false))
         assertEquals(LeftFile.REFUSED, LeftFile.by(AlternativeFailure("file_restricted"), came = false))
+        // One that found no decoder free is opened again, unless the time is up (#4998).
+        assertEquals(LeftFile.LATE, LeftFile.by(FileBeside.NoRoom(), came = false))
     }
 
     @Test fun theSameFileReadAnotherWayKeepsItsTime() {

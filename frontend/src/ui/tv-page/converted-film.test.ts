@@ -4,6 +4,7 @@
 // holds.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { ConversionFailures } from '@filmes/finder/converted-file'
+import { readingRests } from '@filmes/finder/media-reading'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { convertedFilm } from './converted-film'
 import { titleSources } from './converted-sources'
@@ -494,6 +495,16 @@ test('a receiver cannot treat a restricted last piece as the end and reopen it',
   await passes(1000)
   expect(requests).toBe(2)
   film.stop()
+})
+
+test('once it ends, the next file of the same element is read by the browser', async () => {
+  Object.assign(HTMLMediaElement, { NETWORK_IDLE: 1 })
+  Object.defineProperty(video, 'networkState', { value: 1 })
+  gives = () => false
+  const { film } = await started(['pt'])
+  expect(readingRests(video)).toBe(false)
+  film.stop()
+  expect(readingRests(video)).toBe(true)
 })
 
 /** This DOM opens any address at once. */

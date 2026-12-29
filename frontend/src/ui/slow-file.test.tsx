@@ -1,0 +1,679 @@
+// @vitest-environment happy-dom
+// A film whose file arrives slower than it plays goes on from another file
+// before it stops (#5001).
+import { playingNow } from '@filmes/finder/failure-report'
+import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+import { Reel } from './reel.fixture'
+
+type Body = {
+  list?: boolean
+  exactQuality?: number
+  expectedFile?: string
+  from: number
+  manual?: boolean
+  requestedAudio?: string
+  failedFiles: string[]
+}
+const id = (letter: string) => letter.repeat(64)
+const file = (
+  next: number,
+  letter: string,
+  resolution: number,
+  audio = ['pt-BR'],
+) => ({ next, fileId: id(letter), resolution, audio, addons: ['torrentio'] })
+
+let files: (ReturnType<typeof file> & { toFetch?: true })[]
+let asked: Body[]
+/** What the server says of a file that it does not open, by its letter. */
+let refused: Record<string, object>
+/** What the server counts of the play. */
+let told: {
+  client?: string
+  stages?: { slow?: number }
+  start?: StartReport
+}[]
+
+function wanted({ expectedFile, exactQuality, ...body }: Body) {
+  const { requestedAudio: voice, failedFiles } = body
+  if (expectedFile) return files.find((f) => f.fileId === expectedFile)
+  if (body.manual) return files[body.from]
+  return files
+    .toSorted(
+      (a, b) =>
+        Number(b.resolution === exactQuality) -
+        Number(a.resolution === exactQuality),
+    )
+    .find(
+      (f) =>
+        !failedFiles.includes(f.fileId) && (!voice || f.audio.includes(voice)),
+    )
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  // happy-dom has none of the browser's names for these states.
+  Object.assign(HTMLMediaElement, {
+    HAVE_METADATA: 1,
+    HAVE_FUTURE_DATA: 3,
+    NETWORK_IDLE: 1,
+  })
+  localStorage.clear()
+  files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
+  asked = []
+  told = []
+  refused = {}
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('desfecho')) {
+      told.push(JSON.parse(init!.body as string) as (typeof told)[number])
+      return new Response(null, { status: 204 })
+    }
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1], automatic: true })
+    const body = JSON.parse(init!.body as string) as Body
+    if (!body.list) asked.push(body)
+    const no = refused[body.expectedFile?.[0] ?? '']
+    if (no) return Response.json(no, { status: 404 })
+    const found = wanted(body)
+    if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...found,
+      url: 'https://link.example/' + found.fileId[0],
+      linkId: 'link' + found.fileId[0],
+      sources: files.map((f) => f.next),
+      sourceDetails: files,
+    })
+  })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const props: FilmPlayerProps = {
+  ...film,
+  profile: { ...film.profile, maxResolution: 2160 },
+}
+const kept = () => {
+  const { household, person, film } = props
+  return localStorage.getItem(
+    'finder:quality:' + JSON.stringify([household, person, film]),
+  )
+}
+
+const pass = (ms = 0) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+/** The title plays from its first file, with `held` seconds of film; one that
+ * `converts` gave no picture yet. */
+async function playing(rate = 0.5, held = 20, converts = false) {
+  const { result } = renderHook(() => usePlayer(props, () => {}))
+  const player = () => result.current
+  await act(() => player().play(0))
+  /** How fast each file arrives. */
+  const rates: Record<string, number> = { a: rate }
+  /** How many seconds each file has, when it is not as long as the film. */
+  const lasts: Record<string, number> = {}
+  let shown = player().source!.url
+  let reel = new Reel(rate)
+  function reelOf(fileId: string, arrives = 2) {
+    const next = new Reel(arrives)
+    next.lasts = lasts[fileId[0]!] ?? 5400
+    return next
+  }
+  async function opened() {
+    await act(async () => void player().attach(reel.video))
+    await act(async () => player().loaded(reel.video))
+    // The browser tells of the seek that `loaded` asks for.
+    await act(async () => player().seeking(reel.video))
+    await act(async () => player().recovered())
+  }
+  if (converts) {
+    await act(async () => void player().attach(reel.video))
+    await act(async () => player().fileStart().converting?.(true))
+  } else {
+    await opened()
+    reel.at = 40
+    reel.from = 0
+    reel.end = 40 + held
+  }
+  asked = []
+  let beside: { url: string; reel: Reel } | undefined
+  /** The page shows the file that plays now. */
+  async function shows({ source }: ReturnType<typeof player>) {
+    if (!source || source.url === shown) return
+    // The element that got ready is the one that plays.
+    shown = source.url
+    reel = beside?.url === shown ? beside.reel : reelOf(source.fileId!)
+    await opened()
+  }
+  /** The page mounts the file that gets ready, or lets go of it. */
+  async function mounts({ replacement }: ReturnType<typeof player>) {
+    if (!replacement) {
+      beside = undefined
+      return
+    }
+    const { url, fileId } = replacement.source
+    if (url === beside?.url) return
+    const next = reelOf(fileId!, rates[fileId![0]!])
+    beside = { url, reel: next }
+    await act(async () => player().placed(next.video))
+  }
+  /** Half a second of the file that gets ready. */
+  async function getsReady() {
+    if (!beside) return
+    beside.reel.goes(false)
+    const { video } = beside.reel
+    if (video.readyState > 2)
+      await act(async () => player().replacement?.check(video))
+  }
+  /** `seconds` of the film, with what the page would do meanwhile. */
+  async function runs(seconds: number) {
+    for (let look = 0; look < seconds * 2; look++) {
+      const now = player()
+      await shows(now)
+      await mounts(now)
+      reel.goes(true)
+      await act(async () => player().track(reel.video))
+      await getsReady()
+      await pass(500)
+    }
+  }
+  return {
+    player,
+    rates,
+    lasts,
+    runs,
+    reel: () => reel,
+    /** Nothing more of the film arrives. */
+    breaks: () => reel.breaks(),
+    file: () => player().source?.fileId?.[0],
+    beside: () => player().replacement?.source.fileId?.[0],
+  }
+}
+
+it('another file of the same quality takes over where the film is, before it stops', async () => {
+  const { player, runs, file, reel } = await playing()
+  await runs(7)
+  expect(player().replacement).toBeUndefined()
+  await runs(8)
+  expect(file()).toBe('b')
+  expect(asked.map((body) => body.expectedFile)).toEqual([id('b')])
+  // Fifteen seconds of film went by, and it was never without film.
+  expect(reel().at).toBeCloseTo(55, 0)
+  expect(player().source).toMatchObject({ previous: 'slow' })
+  expect(player().source?.told).toBeUndefined()
+  expect(player().recovering).toBe('')
+  expect(told.filter(({ stages }) => stages?.slow !== undefined)).toMatchObject(
+    [{ client: 'site', route: 'debrid' }],
+  )
+})
+
+/** What the only start came to. */
+function outcome() {
+  const starts = told.flatMap(({ start }) => start ?? [])
+  expect(new Set(starts.map((start) => start.id)).size).toBe(1)
+  const last = starts.at(-1)!
+  return startOutcome('events' in last ? last.events : [])
+}
+
+it.each([
+  ['of the same quality', () => {}],
+  ['one quality down', () => void files.splice(1, 1)],
+])(
+  'a file %s that takes over within the ten seconds of a start is no stop, nor another start',
+  async (_, list) => {
+    list()
+    const { runs, reel, file: current } = await playing(0.5, 5)
+    // The start counts from its sound.
+    reel().mute = 3
+    await runs(12.5)
+    expect(current()).not.toBe('a')
+    await runs(6)
+    expect(outcome()).toMatchObject({ verdict: 'passed', retries: 1 })
+  },
+)
+
+it('a recording never takes the place of the slow one (#4331)', async () => {
+  const recordings = [file(2, 'b', 1080), file(3, 'c', 720)]
+  files = [
+    file(1, 'a', 1080),
+    ...recordings.map((each) => ({ ...each, camera: true as const })),
+  ]
+  const { runs, file: current } = await playing()
+  await runs(30)
+  expect(current()).toBe('a')
+  expect(asked).toEqual([])
+})
+
+it('one quality down is said once, stays down, and is not her choice', async () => {
+  files = [file(1, 'a', 1080), file(3, 'c', 720), file(4, 'd', 720)]
+  const { player, runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('c')
+  expect(player().source?.told).toBe(
+    'A fonte de 1080p estava lenta. Tocando em 720p.',
+  )
+  expect(player().source?.otherQuality).toBeUndefined()
+  expect(kept()).toBeNull()
+  // The next one that breaks goes to its own quality, not back up.
+  files.push(file(5, 'e', 1080))
+  await act(async () => void player().play(3, true))
+  await pass()
+  expect(current()).toBe('d')
+})
+
+it('the quality she picked is still her choice when it plays one below', async () => {
+  const { player, runs, rates, file: current } = await playing(0.5, 40)
+  rates.b = 0.4
+  await act(async () => void player().chooseQuality(1080))
+  await runs(75)
+  expect(current()).toBe('c')
+  expect(player().source?.told).toBe(
+    'A fonte de 1080p estava lenta. Tocando em 720p.',
+  )
+  expect(player().source?.otherQuality).toBeUndefined()
+  expect(player().pickedQuality).toBe(1080)
+  expect(kept()).toBe('1080')
+})
+
+it('a file too slow to take over leaves the turn to the next one', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  const { runs, file: current, rates } = await playing(0.5, 30)
+  rates.b = 0.4
+  await runs(45)
+  expect(current()).toBe('d')
+  expect(asked.map((body) => body.expectedFile)).toEqual([id('b'), id('d')])
+})
+
+it('with no other file that keeps up, the film stays and is not searched for again', async () => {
+  const { runs, file: current, rates, player } = await playing(0.8, 12)
+  rates.b = rates.c = 0.4
+  await runs(60)
+  expect(current()).toBe('a')
+  expect(asked).toHaveLength(2)
+  expect(player().replacement).toBeUndefined()
+  expect(player().failure).toBeUndefined()
+})
+
+/** The files that play in a minute and a half, each slow as soon as it is on. */
+async function eachSlow({
+  player,
+  runs,
+  reel,
+  file: current,
+}: Awaited<ReturnType<typeof playing>>) {
+  const seen = new Set<string | undefined>()
+  for (let second = 0; second < 90; second++) {
+    await runs(1)
+    if (player().replacement) continue
+    seen.add(current())
+    reel().rate = 0.5
+  }
+  return [...seen]
+}
+const many = () =>
+  'abcdef'.split('').map((letter, n) => file(n + 1, letter, 1080))
+
+it('changes at most twice in a play: then the network is slow', async () => {
+  files = many()
+  expect(await eachSlow(await playing())).toEqual(['a', 'b', 'c'])
+})
+
+it('the slow start of a conversion keeps its own rule, and is none of the two', async () => {
+  files = many()
+  const film = await playing(0, 0, true)
+  await film.runs(1.5)
+  expect(asked).toEqual([])
+  await film.runs(2.5)
+  expect(film.file()).toBe('b')
+  expect(film.player().source?.previous).not.toBe('slow')
+  expect(await eachSlow(film)).toEqual(['b', 'c', 'd'])
+})
+
+it.each<
+  [string, (film: Awaited<ReturnType<typeof playing>>) => void | Promise<void>]
+>([
+  ['paused', ({ reel }) => void (reel().paused = true)],
+  [
+    'after she jumped',
+    ({ player, reel }) => act(async () => player().seeking(reel().video)),
+  ],
+])('a slow file %s is left alone', async (_, does) => {
+  const film = await playing()
+  await film.runs(5)
+  await does(film)
+  await film.runs(18)
+  expect(asked).toEqual([])
+  expect(film.file()).toBe('a')
+})
+
+it('a file on its way goes when she picks another', async () => {
+  const { player, runs, rates, beside, file: current } = await playing(0.5, 20)
+  rates.b = 0.9
+  await runs(12)
+  expect(beside()).toBe('b')
+  await act(async () => void player().chooseQuality(720))
+  await pass()
+  expect(beside()).toBe('c')
+  await runs(6)
+  expect(current()).toBe('c')
+  expect(player().source?.told).toBe('Tocando em 720p.')
+})
+
+it('a source she picked by hand gives way too', async () => {
+  const { player, runs, reel, file: current } = await playing(2)
+  await act(async () => void player().chooseSource(2))
+  await runs(3)
+  expect(current()).toBe('b')
+  expect(player().source?.manual).toBe(true)
+  reel().rate = 0.5
+  await runs(30)
+  expect(current()).toBe('a')
+})
+
+/** The reasons the report has of the slow change. */
+const slowSteps = () => {
+  const [{ steps = [] }] = playingNow()!
+  return steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : []))
+}
+/** The server holds its answers until they are let go. */
+function holds() {
+  const answer = fetch
+  const held: (() => void)[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = init?.body ? (JSON.parse(init.body as string) as Body) : null
+    if (url.endsWith('resolver') && !body?.list) {
+      const said = answer(url, init)
+      await new Promise<void>((go) => held.push(go))
+      return said
+    }
+    return answer(url, init)
+  })
+  return () => held.splice(0).forEach((go) => go())
+}
+const names = () => asked.map((body) => body.expectedFile?.[0])
+
+it('a film that breaks while a link is on its way asks for the others at once, and not for that one again', async () => {
+  files = [...files, file(4, 'd', 1080), file(5, 'e', 720)]
+  const { player, runs, breaks, file: current } = await playing()
+  const letGo = holds()
+  while (!asked.length) await runs(0.5)
+  expect(names()).toEqual(['b'])
+  breaks()
+  const at = performance.now()
+  await act(async () => void player().play(1, true))
+  // What any film that breaks asks for, three at once.
+  expect(names()).toEqual(['b', 'c', 'd'])
+  expect(performance.now()).toBe(at)
+  expect(slowSteps()).toEqual(['found'])
+  await act(async () => letGo())
+  await pass()
+  expect(current()).toBe('b')
+  expect(names()).toEqual(['b', 'c', 'd'])
+  expect(slowSteps()).toEqual(['found'])
+  expect(player().replacement).toBeUndefined()
+})
+
+it('a link on its way far down the list takes no turn from the first ones', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 720),
+    file(3, 'c', 720),
+    file(4, 'd', 720),
+    file(5, 'e', 1080),
+  ]
+  const { player, runs, breaks } = await playing()
+  const letGo = holds()
+  while (!asked.length) await runs(0.5)
+  expect(names()).toEqual(['e'])
+  breaks()
+  await act(async () => void player().play(1, true))
+  expect(names()).toEqual(['e', 'b', 'c', 'd'])
+  await act(async () => letGo())
+})
+
+it('a film that breaks while a link that opened gets its picture goes on in it at once', async () => {
+  files = [...files, file(4, 'd', 1080)]
+  const { player, runs, rates, breaks, beside, file: current } = await playing()
+  rates.b = 0
+  await runs(12)
+  expect(beside()).toBe('b')
+  expect(names()).toEqual(['b'])
+  breaks()
+  const at = performance.now()
+  await act(async () => void player().play(1, true))
+  await pass()
+  expect(current()).toBe('b')
+  expect(performance.now()).toBe(at)
+  expect(names().filter((name) => name === 'b')).toHaveLength(1)
+  expect(player().replacement).toBeUndefined()
+  expect(slowSteps()).toEqual(['found'])
+})
+
+it('a film that breaks beside a file with a picture goes on in it', async () => {
+  const { player, runs, rates, breaks, beside, file: current } = await playing()
+  rates.b = 1.2
+  await runs(14)
+  expect(beside()).toBe('b')
+  breaks()
+  await act(async () => void player().play(1, true))
+  await runs(1)
+  expect(current()).toBe('b')
+  expect(asked).toHaveLength(1)
+  expect(player().recovering).toBe('')
+})
+
+it('a film that breaks between two tries is looked for at once', async () => {
+  files = [...files, file(4, 'd', 1080), file(5, 'e', 1080)]
+  refused = { b: { error: 'no_source' } }
+  const { player, runs, breaks } = await playing()
+  while (!asked.length) await runs(0.5)
+  await pass()
+  expect(names()).toEqual(['b'])
+  breaks()
+  const at = performance.now()
+  await act(async () => void player().play(1, true))
+  expect(names()).toEqual(['b', 'c', 'd', 'e'])
+  expect(performance.now()).toBe(at)
+  expect(slowSteps()).not.toContain('kept')
+})
+
+it('a file of another length on its way for a film that broke gives way to the next', async () => {
+  files = [...files, file(4, 'd', 1080)]
+  const { player, runs, breaks, lasts, file: current } = await playing()
+  lasts.b = 3500
+  const letGo = holds()
+  while (!asked.length) await runs(0.5)
+  breaks()
+  await act(async () => void player().play(1, true))
+  await act(async () => letGo())
+  await pass()
+  expect(current()).toBe('b')
+  for (let i = 0; i < 6; i++) {
+    await runs(1)
+    await act(async () => letGo())
+  }
+  expect(current()).toBe('c')
+})
+
+it('a film that stands completely still does not wait for the file on its way', async () => {
+  files = many()
+  const { player, runs, rates, breaks, beside, file: current } = await playing()
+  // None opens, and each has its twenty seconds.
+  for (const letter of 'bcdef') rates[letter] = 0
+  await runs(12)
+  expect(beside()).toBe('b')
+  breaks()
+  let stood = 0
+  while (stood < 60 && !player().recovering)
+    stood += await runs(1).then(() => 1)
+  expect(stood).toBeLessThan(40)
+  expect(player().recovering).toBe(
+    'Sem progresso. Tentando a mesma fonte novamente.',
+  )
+  expect(beside()).toBeUndefined()
+  expect(current()).toBe('a')
+})
+
+it('a file that stayed gives way to one that joins the list', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const { player, runs, reel, rates, file: current } = await playing(0.8, 12)
+  rates.b = 0.4
+  await runs(40)
+  expect(current()).toBe('a')
+  // An addon that was late: the list comes again, with its file.
+  files.push(file(4, 'd', 1080))
+  await act(async () => void player().chooseQuality(1080))
+  await pass()
+  reel().end = reel().at + 12
+  await runs(20)
+  expect(current()).toBe('d')
+  expect(
+    asked.filter(({ expectedFile }) => expectedFile === id('b')),
+  ).toHaveLength(1)
+})
+
+it('a file of another length does not take the place of the slow one', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  const { player, runs, lasts, file: current } = await playing(0.5, 30)
+  lasts.b = 3500
+  await runs(45)
+  expect(current()).toBe('d')
+  expect(asked.map((body) => body.expectedFile)).toEqual([id('b'), id('d')])
+  expect(player().recovering).toBe('')
+  const [{ steps = [] }] = playingNow()!
+  expect(
+    steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : [])),
+  ).toEqual(['found', 'wrong_length', 'changed'])
+})
+
+it.each([
+  ['a cut a little shorter', 5000],
+  ['one whose length nobody knows', NaN],
+])('%s still takes the place of the slow one', async (_, seconds) => {
+  const { runs, lasts, file: current } = await playing()
+  lasts.b = seconds
+  await runs(16)
+  expect(current()).toBe('b')
+})
+
+it('why a file did not take the place of the slow one is in the report', async () => {
+  const { player, runs, rates, beside } = await playing()
+  rates.b = 0
+  await runs(12)
+  expect(beside()).toBe('b')
+  await act(async () => player().replacement!.check())
+  await pass()
+  const [{ steps = [] }] = playingNow()!
+  expect(
+    steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : [])),
+  ).toEqual(['found', 'unplayable'])
+})
+
+it('goes back up only when no other film in her language is left', async () => {
+  files = [
+    ...'abdf'.split('').map((letter, n) => file(n + 1, letter, 1080)),
+    file(5, 'c', 720),
+    file(6, 'e', 720, ['de']),
+    file(7, 'g', 1080),
+  ]
+  const { player, runs, rates, file: current } = await playing(0.8, 12)
+  for (const letter of 'bdf') rates[letter] = 0.2
+  await runs(60)
+  expect(current()).toBe('c')
+  await act(async () => void player().play(5, true))
+  await pass()
+  // `g` was never tried, and it is in her language.
+  expect(current()).toBe('g')
+})
+
+it('a slow file of the quality she asks for has its turn again', async () => {
+  files = [file(1, 'a', 1080), file(3, 'c', 720)]
+  const { player, runs, file: current, beside } = await playing()
+  await runs(16)
+  expect(current()).toBe('c')
+  await act(async () => void player().chooseQuality(1080))
+  await pass()
+  expect(beside()).toBe('a')
+  await runs(3)
+  expect(current()).toBe('a')
+})
+
+// Where this rule meets the one of a file that its provider is slow to open, or
+// still prepares (#4669).
+const expected = () => asked.flatMap(({ expectedFile = '' }) => expectedFile[0])
+const slowAtTheDebrid = (letter: string) => ({
+  error: 'no_source',
+  failures: { [id(letter)]: 'file_stalled' },
+})
+
+it.each([
+  ['its provider was slow with', () => slowAtTheDebrid('b')],
+  ['is still being prepared', () => ({ error: 'preparing' })],
+])(
+  'a file that %s gives the turn to the next one, and was not refused',
+  async (_, answer) => {
+    files.splice(2, 0, file(4, 'd', 1080))
+    refused.b = answer()
+    const { player, runs, file: current } = await playing(0.5, 30)
+    await runs(45)
+    expect(current()).toBe('d')
+    expect(expected()).toEqual(['b', 'd'])
+    expect(player().copies.spent).toEqual([])
+    // By itself the play does not go back to it, nor to the slow one.
+    await act(async () => void player().play(4, true))
+    await pass()
+    expect(asked.at(-1)!.failedFiles).toEqual(
+      expect.arrayContaining([id('a'), id('b'), id('d')]),
+    )
+  },
+)
+
+it('a file that shows no picture in its time was not refused either', async () => {
+  files.splice(2, 0, file(4, 'd', 1080))
+  const { player, runs, rates, file: current } = await playing(0.5, 60)
+  rates.b = 0
+  await runs(120)
+  expect(current()).toBe('d')
+  expect(expected()).toEqual(['b', 'd'])
+  expect(player().copies.spent).toEqual([])
+})
+
+it('nothing is downloaded beside a slow film', async () => {
+  files[1] = { ...file(2, 'b', 1080), toFetch: true }
+  const { runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('c')
+  expect(expected()).toEqual(['c'])
+})
+
+it('"Tentar de novo" goes back to a slow file when no other is left', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const { player, runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('b')
+  await act(async () => void player().play(2, true))
+  await pass()
+  expect(player().failure?.mediaFailed).toBe(true)
+  asked = []
+  await act(async () => void player().play(0))
+  await pass()
+  expect(asked[0]!.failedFiles).toContain(id('a'))
+  expect(current()).toBe('a')
+})
+
+it('the quality it went down from is still one that she may pick', async () => {
+  const { player, runs, rates, file: current } = await playing(0.5, 40)
+  rates.b = 0.4
+  await runs(75)
+  expect(current()).toBe('c')
+  expect(player().copies.spent).toEqual([])
+  expect(player().copies.shown).toEqual(expect.arrayContaining([1080, 720]))
+})
