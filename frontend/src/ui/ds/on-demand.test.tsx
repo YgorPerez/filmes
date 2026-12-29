@@ -196,16 +196,14 @@ test.each(['keyboard', 'touch'])(
       </div>
     )
     const press = () =>
-      root
-        .querySelector('button')!
-        .dispatchEvent(
-          input === 'keyboard'
-            ? new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })
-            : new PointerEvent('pointerdown', {
-                bubbles: true,
-                pointerType: 'touch',
-              }),
-        )
+      root.querySelector('button')!.dispatchEvent(
+        input === 'keyboard'
+          ? new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })
+          : new PointerEvent('pointerdown', {
+              bubbles: true,
+              pointerType: 'touch',
+            }),
+      )
     document.body.append(root)
     try {
       flushSync(() => react.render(row(1)))
