@@ -18,7 +18,7 @@ import {
   waitsFor,
   type Waiter,
 } from './preparation'
-import { atLastHeight } from './last-height'
+import { atLastHeight, heldFiles } from './last-height'
 import { rankedRecovery } from './ranked-recovery'
 import {
   definiteFile,
@@ -1574,6 +1574,7 @@ async function rankedCandidates(
     whole,
   )
   let others = async () => {}
+  let hasFile: (file: Candidate) => boolean = () => true
   function arrange(streams: Stream[], keys: readonly PlayKey[], list: List) {
     const ranking = { ...options, debrid, keys }
     const files = list.choices(rank(streams, ranking))
@@ -1581,7 +1582,7 @@ async function rankedCandidates(
     const compatible = atLastHeight(
       allowed.filter((s) => compatibleTorrent(s, media, options)),
       options,
-      ({ hash }) => keys.some(({ held }) => held?.has(hash)),
+      (file) => keys.some(({ held }) => held?.has(file.hash)) && hasFile(file),
     )
     const known = (file: Candidate, some = keys) =>
       debridWays(file, ranking, some).map(({ client, held }) => ({
@@ -1669,6 +1670,14 @@ async function rankedCandidates(
   )
   const { list, keys } = holdings
   others = holdings.others
+  if (options.lastHeight !== undefined)
+    hasFile = await heldFiles<Candidate>(
+      (holds) => {
+        hasFile = holds
+        arrange(list.streams, keys, list)
+      },
+      (file) => entryHasFile(keys, file, signal),
+    )
   const holds = ({ hash }: Stream) => keys.some(({ held }) => held?.has(hash))
   // Seeds only matter for what the device plays as a torrent, and never for
   // what the debrid already holds (#2814).
@@ -1699,6 +1708,27 @@ async function rankedCandidates(
   return counted
 }
 type List = Awaited<ReturnType<typeof numberedList>>
+
+/** Whether an entry of one of the accounts has the file itself. A service that
+ * tells its cache has every file of the torrent. */
+async function entryHasFile(
+  keys: readonly PlayKey[],
+  file: Candidate,
+  signal: AbortSignal,
+) {
+  const having = await Promise.all(
+    keys.map(async ({ client, held }) => {
+      const id = held?.get(file.hash)
+      if (id === undefined || client.checksCache) return id !== undefined
+      return inspectHeld(client, file, id, signal).then(
+        (ready) => ready !== undefined,
+        // The play that opens it finds out why.
+        (error: unknown) => reason(error) !== 'no_source',
+      )
+    }),
+  )
+  return having.includes(true)
+}
 
 /** Whether her last file may go ahead of the others: not one the debrid would
  * have to fetch, while another plays now (#3454). */

@@ -151,8 +151,10 @@ const CLIPS = {
   english: '/fixture.webm',
 }
 /** What of a paced clip comes at once, some 20 s, and then in each second: a
- * little more than it plays. */
-const [PACED_AT_ONCE, PACED_BYTES] = [410_000, 26_000]
+ * little more than it plays. The clip in 1080p is over 2 MB for it: the app asks
+ * for the first 2 MB of a file in one piece, and does not open one that ends
+ * within them before all of it came (`OpeningBytes.kt`). */
+const [PACED_AT_ONCE, PACED_BYTES] = [1_080_000, 67_000]
 
 const fileOf = (name: string) =>
   readFileSync(new URL(`./fixture-${name}.webm`, import.meta.url))
