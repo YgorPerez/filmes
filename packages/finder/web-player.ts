@@ -3994,7 +3994,7 @@ function useSource(
     const waits = link !== undefined && link.fileId === file?.fileId
     if (!waits) link?.drop()
     const going = [waits ? link : undefined, ahead].filter(
-      (each) => each !== undefined && !each.isGone,
+      (each): each is GoingLink => each !== undefined && !each.isGone,
     )
     if (going.length) {
       goingLinks.current = new GoingLinks(going)
