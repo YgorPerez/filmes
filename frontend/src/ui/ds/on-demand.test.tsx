@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { expect, test } from 'vite-plus/test'
@@ -8,12 +9,16 @@ import { onDemand, useArrived, useOnceOpen } from './on-demand'
 /** A sheet whose module arrives when the test says so. */
 function lateSheet() {
   const module = Promise.withResolvers<() => string>()
-  const piece = onDemand<object>(() => module.promise)
+  let loads = 0
+  const piece = onDemand<object>(() => {
+    loads++
+    return module.promise
+  })
   const Sheet = ({ open }: { open: boolean }) => {
     const drawn = useOnceOpen(piece, open)
     return drawn && piece.draw(drawn === 'now', {}, null)
   }
-  return { module, Sheet }
+  return { module, Sheet, piece, loads: () => loads }
 }
 
 /** Without `act`, which would show what React still holds back. */
@@ -100,4 +105,72 @@ test('a place whose piece fails to come says so to the page', async () => {
   const failure = new Error('the module did not come')
   module.reject(failure)
   await expect.poll(() => errors).toEqual([failure])
+})
+
+test('a row shares one sheet load from the first button press through opening', async () => {
+  const { module, Sheet, piece, loads } = lateSheet()
+  const { root, react } = mount()
+  const row = (open: boolean) => (
+    <div>
+      <button type="button" aria-label="Options" />
+      <Sheet open={false} />
+      <Sheet open={open} />
+    </div>
+  )
+  document.body.append(root)
+  try {
+    flushSync(() => react.render(row(false)))
+    root
+      .querySelector('button')!
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(loads()).toBe(1)
+    const reached = piece.preload()
+    flushSync(() => react.render(row(true)))
+    module.resolve(() => 'the sheet')
+    await reached
+    await expect.poll(() => root.textContent).toBe('the sheet')
+    expect(loads()).toBe(1)
+  } finally {
+    react.unmount()
+    root.remove()
+  }
+})
+
+test('a failed shared load leaves the next reach free to retry', async () => {
+  const failure = new Error('offline')
+  let attempts = 0
+  const piece = onDemand<object>(async () => {
+    if (++attempts === 1) throw failure
+    return () => 'ready'
+  })
+  const first = piece.preload()
+  const second = piece.preload()
+  await expect(Promise.allSettled([first, second])).resolves.toEqual([
+    { status: 'rejected', reason: failure },
+    { status: 'rejected', reason: failure },
+  ])
+  await piece.preload()
+  expect(piece.isLoaded()).toBe(true)
+})
+
+test('the last closed sheet leaving cancels its keyboard preload', () => {
+  const { Sheet, loads } = lateSheet()
+  const first = mount()
+  const second = mount()
+  const button = document.createElement('button')
+  document.body.append(button)
+  try {
+    flushSync(() => {
+      first.react.render(<Sheet open={false} />)
+      second.react.render(<Sheet open={false} />)
+    })
+    first.react.unmount()
+    second.react.unmount()
+    button.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }),
+    )
+    expect(loads()).toBe(0)
+  } finally {
+    button.remove()
+  }
 })

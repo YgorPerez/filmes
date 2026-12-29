@@ -17,9 +17,18 @@ export function onDemand<P extends object>(
   load: () => Promise<ComponentType<P>>,
 ) {
   let loaded: ComponentType<P> | null = null
-  const preload = async () => {
-    loaded ??= await load()
-  }
+  // Reaching a trigger and opening it can overlap the first press.
+  let loading: Promise<void> | undefined
+  const preload = () =>
+    (loading ??= load().then(
+      (component) => {
+        loaded = component
+      },
+      (error: unknown) => {
+        loading = undefined
+        throw error
+      },
+    ))
   const Waiting = lazy(async () => {
     await preload()
     return { default: loaded! }
@@ -31,7 +40,12 @@ export function onDemand<P extends object>(
       { fallback },
       createElement(now && loaded ? loaded : Waiting, props),
     )
-  return { preload, draw, isLoaded: () => loaded !== null }
+  return {
+    preload,
+    draw,
+    isLoaded: () => loaded !== null,
+    onPress: firstPress(preload),
+  }
 }
 
 type Loader = { preload: () => Promise<void>; isLoaded: () => boolean }
@@ -43,9 +57,14 @@ const drawing = (piece: Loader, open: boolean) =>
  * opens, then fixed. One pressed before its module came waits here and not in `Suspense`: React holds what replaces a
  * fallback, even an empty one, for up to 300 ms (#4693). One open since the page came is drawn as it `loading`s, and so
  * is one whose module failed, for the page to show the failure. */
-export function useOnceOpen(piece: Loader, open: boolean) {
+export function useOnceOpen(
+  piece: Loader & { onPress: () => () => void },
+  open: boolean,
+) {
   const drawn = useDrawing(piece, open, open)
-  usePreloadOnPress(piece, drawn === null)
+  useEffect(() => {
+    if (drawn === null && !piece.isLoaded()) return piece.onPress()
+  }, [piece, drawn])
   return drawn
 }
 
@@ -74,23 +93,27 @@ function useDrawing(piece: Loader, open: boolean, initiallyVisible: boolean) {
   return drawn
 }
 
-/** Starts loading the piece at the first press of a button, the intent
- * that comes before it opens. */
-function usePreloadOnPress(piece: Loader, waiting: boolean) {
-  useEffect(() => {
-    if (!waiting) return
-    const press = (event: Event) => {
-      if (!(event.target instanceof Element)) return
-      if (event.target.closest('button, [role="button"]') === null) return
-      void piece.preload()
-      stop()
+/** One pair of listeners per module, however many cards have a sheet.
+ * The last unmount cancels a press that has not happened yet. */
+function firstPress(preload: Loader['preload']) {
+  let waiting = 0
+  const press = (event: Event) => {
+    if (!(event.target instanceof Element)) return
+    if (event.target.closest('button, [role="button"]') === null) return
+    stop()
+    void preload()
+  }
+  const stop = () => {
+    document.removeEventListener('pointerdown', press, true)
+    document.removeEventListener('keydown', press, true)
+  }
+  return () => {
+    if (++waiting === 1) {
+      document.addEventListener('pointerdown', press, true)
+      document.addEventListener('keydown', press, true)
     }
-    const stop = () => {
-      document.removeEventListener('pointerdown', press, true)
-      document.removeEventListener('keydown', press, true)
+    return () => {
+      if (--waiting === 0) stop()
     }
-    document.addEventListener('pointerdown', press, true)
-    document.addEventListener('keydown', press, true)
-    return stop
-  }, [piece, waiting])
+  }
 }

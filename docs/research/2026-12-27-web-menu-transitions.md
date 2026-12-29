@@ -222,3 +222,26 @@ A experiência anterior na fixture pequena combinava pular os cartões com monta
 | Rosto, novamente  | 96 → 84   | Sem menu       | A pressão e o posicionamento ainda deixaram uma de oito acima de 100 ms com mouse.                                     |
 
 Antes da hidratação, o script inicial marca o botão como ocupado e repete o clique quando o React assume. Outro comando cancela a espera. No Redmi, a mediana do toque antes da hidratação até a primeira resposta foi 351 ms na base, longe da meta de 100 ms. Recomendamos manter o carregamento por intenção por enquanto. A diferença entre primeira e segunda abertura inclui montagem e execução, então atribuí-la inteira aos 34 kB seria exagerar o ganho de baixá-los em todo Início. Mudar esse teto depende do Dono.
+
+## #4986 · Uma escuta por módulo no primeiro comando
+
+Em 29/12, comparamos a base `f045ec9` com uma versão em que todas as folhas compartilham o primeiro evento e a carga em andamento. Usamos Chrome sem janela, os componentes reais `CardMenu`, `FinderCard` e `ProfileMenu` em três fileiras de nove cartões sintéticos, com os estilos do site, perfis de rede e CPU do medidor e arquivos locais sem compressão. Os rostos vieram da memória. A página isolada já estava montada. Os números não estimam o Início inteiro nem um celular físico.
+
+O [Stremio #1658](https://github.com/Stremio/stremio-web/pull/1658) estabilizou o callback que mudava em todos os cartões. Aqui, no primeiro comando, o React já atualizava só o menu do cartão escolhido e nenhum cartão ao abrir o rosto. O trabalho repetido estava no documento. Cada folha fechada examinava o mesmo botão e iniciava a mesma carga. Os ouvintes de captura por evento e as consultas ao botão caíram de 27 para 1. O navegador já juntava os downloads. As duas versões pediram três arquivos JS ao abrir o cartão e cinco ao abrir o rosto, além da entrada. O isolamento de fileiras do [Stremio #1668](https://github.com/Stremio/stremio-web/pull/1668) ficou de fora. No piloto de um par, a primeira abertura com toque passou de 722 para 725 ms e com mouse de 153 para 162 ms.
+
+Dez pares alternados por entrada, com duas saídas por par. Cada célula mostra o p50 em ms da pressão ao primeiro quadro visível ou ao começo da saída, da base para a mudança, e quantas respostas da mudança vieram em até 100 ms. Focar no teclado já inicia a carga. Mouse e toque incluem 50 ms de pressão.
+
+| Comando           | Toque simulado   | Mouse            | Teclado          |
+| ----------------- | ---------------- | ---------------- | ---------------- |
+| Cartão, primeira  | 731 → 747 · 0/10 | 148 → 153 · 0/10 | 158 → 164 · 0/10 |
+| Cartão, novamente | 110 → 108 · 1/10 | 64 → 65 · 10/10  | 9 → 10 · 10/10   |
+| Cartão, fechar    | 154 → 144 · 0/20 | 74 → 80 · 20/20  | 22 → 23 · 20/20  |
+| Rosto, primeira   | Sem menu         | 263 → 267 · 0/10 | 272 → 275 · 0/10 |
+| Rosto, novamente  | Sem menu         | 80 → 79 · 10/10  | 23 → 23 · 10/10  |
+| Rosto, fechar     | Sem menu         | 72 → 72 · 20/20  | 15 → 15 · 20/20  |
+
+O primeiro evento do cartão até a propagação no documento caiu de 9,6 para 2,3 ms no toque, de 1,2 para 0,4 ms no mouse e de 1,1 para 0,3 ms no teclado. No rosto, de 1,7 para 1,1 ms e de 2,0 para 0,8 ms, respectivamente. As medianas da primeira abertura pioraram em todas as entradas na rodada acima. A carga do PC chegou a 100% e a própria base variou de 693 a 872 ms no toque.
+
+Na captura de rede da versão nova, o último módulo do cartão chegou 581 ms depois do toque e 126 ms depois da pressão do mouse. O do rosto chegou aos 240 ms com mouse. Ao reabrir no toque, só o `showModal()` levou 21 ms no p50. Continuam o custo de tornar a página inerte, o de reativá-la e o de devolver o foco. Antes da hidratação, o clique ainda espera o React e a carga da folha. Essa linha e a conferência física continuam abertas. Mantivemos a carga por intenção, os gestos e as transições.
+
+Repetimos quatro pares em ordem inversa com o PC ocupado. O processamento do primeiro toque caiu de 14,8 para 4,0 ms e a abertura foi de 833 para 829 ms. No mouse, a primeira abertura do cartão foi de 161 para 165 ms e a do rosto de 276 para 278 ms. Um fechamento do cartão ficou em 102 ms, passando do limite em 1 de 8 na versão nova. No teclado, a primeira abertura foi de 158 para 159 ms no cartão e de 280 para 282 ms no rosto. Há menos trabalho por comando, sem evidência de ganho no tempo até aparecer.
