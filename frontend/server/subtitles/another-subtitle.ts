@@ -17,10 +17,10 @@
 import type { SubtitleFit } from '@filmes/finder/subtitle-fit'
 import { spans, type Span } from './align'
 import { keepConfirmed } from './confirmed-times'
-import { referenceTimes } from './file-reference'
+import { keepRead, referenceTimes } from './file-reference'
 import { fitTimes, type Placement, placed } from './fit'
 import { fileKey, readsFree, subtitleFile, type SubtitleQuery } from './index'
-import { holds, keptStarts, placementOf, type Teller } from './kept-times'
+import { holds, keptStarts, placementOf } from './kept-times'
 import { fitBySpeech, type Heard } from './live-fit'
 import { heardSpeech } from './local'
 import { openedReferences } from './opened-files'
@@ -67,29 +67,30 @@ const isId = (value: unknown): value is string =>
 export const isForAnother = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && 'others' in value
 
+/** The times of the file's own lines as a player sends them; none when it sends
+ * none, and null when they are not times. */
+function sentReferences(value: unknown): Question['references'] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MOST_REFERENCES) return null
+  const times = value.map(referenceTimes)
+  return times.every((t) => t !== null) ? times : null
+}
+
 function asked(value: object): Question | null {
   const { subtitle, others, references, fileLines, ...told } = value as Record<
     string,
     unknown
   >
-  if (!isId(subtitle) || !Array.isArray(others) || !others.every(isId))
+  if (!isId(subtitle) || (fileLines !== undefined && !isId(fileLines)))
     return null
-  if (fileLines !== undefined && !isId(fileLines)) return null
-  const given: unknown[] | null = Array.isArray(references)
-    ? references
-    : references === undefined
-      ? []
-      : null
-  const times = given?.map(referenceTimes)
-  if (!times || times.length > MOST_REFERENCES || times.includes(null))
-    return null
-  const heard = told.speech === undefined ? null : heardSpeech(told)
+  const sent = sentReferences(references)
+  if (!sent || !Array.isArray(others) || !others.every(isId)) return null
   return {
     subtitle,
     others: [...new Set(others)].slice(0, MOST_OTHERS),
-    references: times.filter((t) => t !== null),
+    references: sent,
     fileLines,
-    heard,
+    heard: told.speech === undefined ? null : heardSpeech(told),
   }
 }
 
@@ -240,55 +241,93 @@ export async function anotherSubtitle(
   }
 }
 
+/** When the file's own lines start, and who says so: the player that asks, this
+ * server, which read the file, or what is kept of the file. */
+type FileLines = Question['references'][number] & {
+  by: 'player' | 'server' | 'kept'
+}
+
+async function fileLinesKnown(
+  { references, fileLines }: Question,
+  query: SubtitleQuery,
+  household: string,
+): Promise<FileLines[]> {
+  const read = await openedReferences(household, fileLines)
+  const own = [
+    ...references.map((r) => ({ ...r, by: 'player' as const })),
+    ...(read?.references ?? []).map(({ starts, whole }) => ({
+      starts,
+      whole,
+      by: 'server' as const,
+    })),
+  ]
+  const file = fileKey(query)
+  if (own.length || file === null) return own
+  const kept = keptStarts(file)
+  // Until enough said so, what fits them is no surer than they are.
+  return kept ? [{ starts: kept.starts, whole: kept.sure, by: 'kept' }] : []
+}
+
+/** Keeps the sure time of the other one for the file, as the word of who gave
+ * the lines. The ones kept already say nothing new: whoever sent them would be
+ * confirmed by any other player that asks. */
+async function keepByFile(
+  { by, starts, whole }: FileLines,
+  found: string,
+  { fileLines }: Question,
+  query: SubtitleQuery,
+  household: string,
+) {
+  if (by === 'server') void keepRead(household, fileLines!, found, starts)
+  if (by === 'player')
+    await keepConfirmed(
+      query,
+      { subtitle: found, reference: { starts, whole } },
+      { answer: 'fitted', alignment: null },
+      { household },
+    )
+}
+
+async function saidBySpeech(
+  heard: Heard[],
+  query: SubtitleQuery,
+  household: string,
+  present: Span[],
+  others: Candidate[],
+): Promise<Said> {
+  const spoken = await bySpeech(heard, present, others)
+  if (!spoken || spoken === 'stands') return spoken
+  const { ratio, pieces } = spoken.time
+  await keepConfirmed(
+    query,
+    { subtitle: spoken.found },
+    { alignment: { ratio, offset: pieces[0]!.offset }, confirmed: true },
+    { household },
+  )
+  return spoken
+}
+
 /** What the references say, the strongest first (#5457). */
 async function said(
-  { references, fileLines, heard }: Question,
+  question: Question,
   query: SubtitleQuery,
   household: string,
   present: Span[],
   others: Candidate[],
 ): Promise<{ answer: Said; by: string }> {
-  const opened =
-    fileLines === undefined
-      ? undefined
-      : await openedReferences(household, fileLines)
-  const own = [...references, ...(opened?.references ?? [])]
-  const file = fileKey(query)
-  const kept = own.length || file === null ? null : keptStarts(file)
-  if (kept) own.push({ starts: kept.starts, whole: true })
-  for (const reference of own) {
-    const answer = await byLines(reference, present, others)
+  for (const lines of await fileLinesKnown(question, query, household)) {
+    const answer = await byLines(lines, present, others)
     if (!answer) continue
     if (answer !== 'stands' && answer.sure)
-      await keepConfirmed(
-        query,
-        { subtitle: answer.found, reference },
-        { answer: 'fitted', alignment: null },
-        teller(household, opened !== undefined && !references.length),
-      )
+      await keepByFile(lines, answer.found, question, query, household)
     return { answer, by: "the file's lines" }
   }
-  const spoken = heard && (await bySpeech(heard, present, others))
-  if (spoken) {
-    if (spoken !== 'stands') {
-      const { ratio, pieces } = spoken.time
-      await keepConfirmed(
-        query,
-        { subtitle: spoken.found },
-        {
-          alignment: { ratio, offset: pieces[0]!.offset },
-          confirmed: true,
-        },
-        { household },
-      )
-    }
-    return { answer: spoken, by: 'speech' }
-  }
+  const { heard } = question
+  const spoken =
+    heard && (await saidBySpeech(heard, query, household, present, others))
+  if (spoken) return { answer: spoken, by: 'speech' }
   return {
     answer: await byAgreement(query, present, others),
     by: 'the same release',
   }
 }
-
-const teller = (household: string, read: boolean): Teller =>
-  read ? 'server' : { household }

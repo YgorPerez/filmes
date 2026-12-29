@@ -23,7 +23,10 @@ import {
 } from '../../server/subtitles/fit-films'
 import { FILM } from '../../server/subtitles/frame-rate'
 import { forgetTimes } from '../../server/subtitles/kept-times'
-import { forgetOpened } from '../../server/subtitles/opened-files'
+import {
+  forgetOpened,
+  rememberOpened,
+} from '../../server/subtitles/opened-files'
 import { forgetSync, servedSubtitle } from '../../server/subtitles/sync'
 import {
   pairedDevice,
@@ -34,6 +37,13 @@ import {
 } from '../../test/finder'
 import { hashOf, realDebrid } from '../../test/real-debrid'
 import { tvPairing, tvRequest } from './households'
+
+// The host of an addon is looked up (public-fetch.ts), and no test uses the
+// network.
+vi.mock('node:dns/promises', async (original) => ({
+  ...(await original<typeof import('node:dns/promises')>()),
+  lookup: async () => [{ address: '93.184.215.14', family: 4 }],
+}))
 
 // The page of a TV and the Chromecast cannot read their file: the server reads
 // its index and serves the subtitle already moved (#5449).
@@ -298,4 +308,67 @@ test('what was read is kept: the next play has the subtitle in the time of the f
   expect((await it.fit({}, { subtitle: next.id })).body).toEqual({
     answer: 'right',
   })
+})
+
+/** The two found by the title: the first of another film, the second 12 s
+ * early. */
+async function twoFound(fixture: Fixture) {
+  const other = release(film(SEED), { early: 12_000 })
+  const it = await page(fixture, startsOf(translated(other.film, SEED)))
+  const others = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.includes('opensubtitles')) return others(url, init)
+    return Response.json({
+      subtitles: ['7', '8'].map((id) => ({
+        id,
+        lang: 'pob',
+        url: `https://subs.example/${id}.srt`,
+        m: 'i',
+      })),
+    })
+  })
+  type Track = { id: string; synced?: true; kept?: true }
+  const list = async (more: object) => {
+    const { body } = await it.ask('legendas', {
+      language: 'pt-BR',
+      autosync: true,
+      ...more,
+    })
+    return body.subtitles as Track[]
+  }
+  const [first, second] = await list({})
+  found(film(SEED + 1), first!.id)
+  found(other.subtitle, second!.id)
+  return { it, list, first: first!, second: second! }
+}
+
+test('what the server read is kept for the file it read, and not for the one a page says it plays', async () => {
+  const { it, list, first, second } = await twoFound(useFixture())
+  const claimed = { hash: 'f'.repeat(16), size: 7 }
+  const { body } = await it.ask('legendas', {
+    language: 'pt-BR',
+    autosync: true,
+    ...claimed,
+    alignment: {
+      subtitle: first.id,
+      others: [second.id],
+      fileLines: it.fileLines,
+    },
+  })
+  expect(body).toMatchObject({ answer: 'another', sure: true })
+  await vi.waitFor(async () =>
+    expect((await list({ fileLines: it.fileLines }))[1]!.synced).toBe(true),
+  )
+  expect((await list(claimed))[1]).not.toHaveProperty('kept')
+})
+
+test('a file of an addon, whose host may send anything, is the word of the Casa that plays it', async () => {
+  const { it, list, second } = await twoFound(useFixture())
+  const fileLines = rememberOpened(tvCasa, { url: 'https://cdn.example/addon' })
+  const { body } = await it.fit({}, { subtitle: second.id, fileLines })
+  expect(body).toMatchObject({ answer: 'fitted' })
+  await vi.waitFor(async () =>
+    expect((await list({ fileLines }))[1]!.kept).toBe(true),
+  )
+  expect((await list({ fileLines }))[1]).not.toHaveProperty('synced')
 })

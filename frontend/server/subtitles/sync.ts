@@ -188,11 +188,19 @@ function inKeptTime<T extends Listed>(
 }
 
 /** By what the file itself said: the time kept of this subtitle or, of another
- * one, its lines fitted to the file's own as they are first asked for. */
-function byFile<T extends Listed>(file: string, subtitle: T) {
+ * one, its lines fitted to the file's own (`starts`) as they are first asked
+ * for. Lines that are the word of one Casa go after a time that is sure. */
+function byFile<T extends Listed>(
+  file: string,
+  subtitle: T,
+  starts: ReturnType<typeof keptStarts>,
+) {
   const time = keptTime(file, subtitle.id)
-  if (time?.byFile) return inKeptTime(subtitle, time)
-  const starts = keptStarts(file)
+  if (
+    time &&
+    (starts?.sure ? time.byFile && time.sure : time.byFile || time.sure)
+  )
+    return inKeptTime(subtitle, time)
   if (!starts) return undefined
   const kept: Kept = { startsOf: file, id: starts.id }
   return { ...alignedTo(subtitle, JSON.stringify(kept)), fps: undefined }
@@ -200,7 +208,8 @@ function byFile<T extends Listed>(file: string, subtitle: T) {
 
 /** The list with each subtitle found only by the title served in the time the
  * file's own lines gave (#5463), or aligned to one of this very file, and said
- * to be `synced`. Without one, in the time kept from another reference, or
+ * to be `synced`. What one Casa alone said of the file goes after a subtitle
+ * that a provider matched to it. Without one, in the time kept from another reference, or
  * aligned to those made for the same kind of release, if they agree (#5461): a
  * guess the audio still checks, so it goes without `synced`, and without its
  * frame rate, which the alignment may have changed. `raw` keeps its own timing,
@@ -223,17 +232,23 @@ export async function syncedSubtitles<T extends Listed>(
   }
   const answer = () => listed.map((s) => done.get(s.id) ?? s)
 
-  if (!more((s) => (file === null ? undefined : byFile(file, s))))
-    return answer()
+  const starts = file === null ? null : keptStarts(file)
+  const byLines = () =>
+    more((s) => (file === null ? undefined : byFile(file, s, starts)))
+  if (starts?.sure && !byLines()) return answer()
   const reference = await referenceOf(query, listed, asker)
-  if (reference) {
-    // The file's own track came from a device, which may say anything.
-    const matched = reference.provider === 'embedded' ? null : file
+  // The file's own track came from a device, which may say anything.
+  const matched = reference?.provider === 'embedded' ? null : file
+  const byReference = ({ id }: Listed) =>
     more((s) =>
-      s.id === reference.id
+      s.id === id
         ? undefined
-        : { ...alignedTo(s, reference.id, matched), synced: true as const },
+        : { ...alignedTo(s, id, matched), synced: true as const },
     )
+  if (reference && matched) byReference(reference)
+  if (!byLines()) return answer()
+  if (reference) {
+    byReference(reference)
     return answer()
   }
   const left = more((s) => {

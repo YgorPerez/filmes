@@ -8,7 +8,12 @@ import { fileKey, keptSubtitle } from './index'
 import { keepByLines, placementOf } from './kept-times'
 import type { FileReferences } from '@filmes/finder/file-lines'
 import type { SubtitleFit } from '@filmes/finder/subtitle-fit'
-import { openedEnds, openedReferences, READ_MS } from './opened-files'
+import {
+  openedEnds,
+  openedReferences,
+  openedTeller,
+  READ_MS,
+} from './opened-files'
 import { addressInTime, foundUnder, keptServed } from './sync'
 
 /** Asked beside `speech` (local.ts), in the same `alignment` of a player's
@@ -142,8 +147,10 @@ function logged(kind: string, count: number, fit: Sure, began: number) {
 }
 
 /** Keeps for the file the time that its own lines gave (#5463): the next one to
- * open it has it from the first line. No answer waits for it. */
-async function keepRead(
+ * open it has it from the first line. The file is the one these lines were read
+ * of, by the hash the server read too, whatever the page says it plays. No
+ * answer waits for it. */
+export async function keepRead(
   household: string,
   fileLines: string,
   subtitle: string,
@@ -153,7 +160,10 @@ async function keepRead(
     const ends = await openedEnds(household, fileLines, READ_MS)
     const file = ends && fileKey(ends)
     if (file)
-      await keepByLines({ file, subtitle, starts, whole: true }, 'server')
+      await keepByLines(
+        { file, subtitle, starts, whole: true },
+        openedTeller(household, fileLines),
+      )
   } catch (error) {
     console.error('subtitles: a time read from the file was not kept', error)
   }

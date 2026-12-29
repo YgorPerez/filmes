@@ -262,6 +262,63 @@ test('what the server read of the file needs no second Casa, and none takes it a
   expect(inTime(await casa('two').shows(next!), subtitle)).toBeGreaterThan(0.95)
 })
 
+test("one Casa's lines take the place of no time the server confirmed", async () => {
+  const { film: plays, subtitle } = other(12_000)
+  const own = translated(plays, SEED)
+  // By a subtitle matched to the file, which is gone by the next time.
+  addon({ a: subtitle, h: own }, ['h'])
+  await casa('one').shows((await casa('one').list())[0]!)
+  forgetSubtitles()
+  addon({ a: subtitle })
+  const wrong = own.map((l) => ({ start: l.start + 9000, end: 0 }))
+  const isRight = async (name: string) => {
+    const [item] = await casa(name).list()
+    expect(item).toMatchObject({ synced: true })
+    expect(inTime(await casa(name).shows(item!), subtitle)).toBeGreaterThan(
+      0.95,
+    )
+  }
+  for (const whole of [false, true]) {
+    await casa('x').confirms(wrong, { whole })
+    await isRight('two')
+  }
+  // Nor when they agree with it, which would leave it to be confirmed again.
+  await casa('y').confirms(own.slice(0, own.length / 2), { whole: false })
+  await isRight('three')
+  // All the lines of the file, by two Casas, say more than a match does.
+  for (const name of ['y', 'z']) await casa(name).confirms(own)
+  await isRight('four')
+})
+
+test('a subtitle matched to the file goes before what one Casa said of it', async () => {
+  const { film: plays, subtitle } = other(12_000)
+  const own = translated(plays, SEED)
+  addon({ a: subtitle })
+  const wrong = own.map((l) => ({ start: l.start + 9000, end: 0 }))
+  await casa('x').confirms(wrong)
+  forgetSubtitles()
+  addon({ a: subtitle, h: own }, ['h'])
+  const [next] = await casa('two').list()
+  expect(next).toMatchObject({ synced: true })
+  expect(inTime(await casa('two').shows(next!), subtitle)).toBeGreaterThan(0.95)
+})
+
+test('a time is called confirmed by the lines that were, not by those of who agrees with them', async () => {
+  const { film: plays, subtitle } = other(12_000)
+  const own = translated(plays, SEED)
+  addon({ a: other(-30_000).subtitle, b: subtitle })
+  for (const name of ['one', 'two']) await casa(name).confirms(own)
+  // Near enough to agree: its Casa moves no other subtitle by it.
+  const near = own.map((l) => ({ start: l.start + 280, end: 0 }))
+  await casa('x').confirms(near, { at: 1 })
+  const [, b] = await casa('three').list()
+  expect(b).toMatchObject({ synced: true })
+  const off = (await casa('three').shows(b!))
+    .map((l, i) => l.start - subtitle[i]!.said!)
+    .sort((one, two) => one - two)
+  expect(Math.abs(off[off.length >> 1]!)).toBeLessThan(150)
+})
+
 test('a subtitle that is right is told so, and is not moved by a guess', async () => {
   const lines = film(SEED)
   addon({ a: lines })
