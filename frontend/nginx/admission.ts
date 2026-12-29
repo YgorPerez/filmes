@@ -95,6 +95,16 @@ function client(port: number, origin: Server, release: () => void) {
   return { port, response, read, hold, finish }
 }
 
+// Each step observes the slots or rate budget left by the previous one.
+export function inSequence<T>(
+  items: readonly T[],
+  step: (item: T) => Promise<void>,
+) {
+  let pending = Promise.resolve()
+  for (const item of items) pending = pending.then(() => step(item))
+  return pending
+}
+
 type Client = ReturnType<typeof client>
 
 export async function withNginx(
@@ -154,12 +164,14 @@ async function manualRetry({ hold, response }: Client) {
   assert.match(page.body, /5 segundos/)
   assert(page.body.includes('href="">Tentar novamente</a>'))
   assert.doesNotMatch(page.body, /private-|<script|refresh|src=|https?:\/\//i)
-  for (const path of ['/filme/limited', '/api/limited']) {
-    const { status, fields, body } = await response(path, click)
-    assert.equal(status, 429)
-    assert.deepEqual(fields['retry-after'], ['60'])
-    assert.equal(body, 'Origin limit')
-  }
+  await Promise.all(
+    ['/filme/limited', '/api/limited'].map(async (path) => {
+      const { status, fields, body } = await response(path, click)
+      assert.equal(status, 429)
+      assert.deepEqual(fields['retry-after'], ['60'])
+      assert.equal(body, 'Origin limit')
+    }),
+  )
 }
 
 async function thirdVisitor({ hold, read }: Client) {
@@ -171,32 +183,36 @@ async function thirdVisitor({ hold, read }: Client) {
 async function sharedLimits({ hold, read, finish }: Client) {
   await hold('/nome/hold')
   assert.equal(await read('/pais/a', { 'Sec-Fetch-User': '?1' }), 429)
-  for (let i = 0; i < 3; i++) await hold('/filme/hold', click)
+  await inSequence(Array.from({ length: 3 }), () => hold('/filme/hold', click))
   assert.equal(await read('/serie/a', click), 429)
   assert.equal(
     await read('/nome/a', { Cookie: '__Host-session=' + 'a'.repeat(43) }),
     200,
   )
-  for (const path of ['/api/a', '/api/video/a', '/assets/a', '/saude'])
-    assert.equal(await read(path), 200)
+  const paths = ['/api/a', '/api/video/a', '/assets/a', '/saude']
+  const statuses = await Promise.all(paths.map((path) => read(path)))
+  for (const status of statuses) assert.equal(status, 200)
   await finish()
   assert.equal(await read('/filme/b', click), 200)
 }
 
 async function rapidClicks({ read }: Client) {
   const start = performance.now()
-  for (let i = 0; i < 6; i++) assert.equal(await read('/filme/a', click), 200)
+  await inSequence(Array.from({ length: 6 }), async () => {
+    assert.equal(await read('/filme/a', click), 200)
+  })
   assert(performance.now() - start >= 1950)
 }
 
 async function mixedOverload({ read }: Client) {
   // Fill both bursts sequentially so concurrency cannot mask the rate limit.
   const start = performance.now()
-  for (let i = 0; i < 4; i++)
-    for (const headers of [click, undefined])
-      assert.equal(await read('/nome/a', headers), 200)
+  await inSequence(Array.from({ length: 4 }), async () => {
+    assert.equal(await read('/nome/a', click), 200)
+    assert.equal(await read('/nome/a'), 200)
+  })
   let accepted = 0
-  for (let i = 0; i < 3; i++) {
+  await inSequence(Array.from({ length: 3 }), async () => {
     const results = await Promise.all(
       Array.from({ length: 12 }, (_, j) =>
         read('/serie/a', j % 2 ? undefined : click),
@@ -205,7 +221,7 @@ async function mixedOverload({ read }: Client) {
     assert(results.includes(429))
     accepted += results.filter((status) => status === 200).length
     assert(accepted <= (2 * (performance.now() - start + 50)) / 1000)
-  }
+  })
   assert(accepted >= 6)
 }
 
@@ -215,13 +231,10 @@ assert.equal(
   'Node must support import.meta.main',
 )
 if (import.meta.main)
-  for (const check of [
-    manualRetry,
-    thirdVisitor,
-    sharedLimits,
-    rapidClicks,
-    mixedOverload,
-  ]) {
-    await withNginx(vhost, check)
-    console.log('Passed', check.name)
-  }
+  await inSequence(
+    [manualRetry, thirdVisitor, sharedLimits, rapidClicks, mixedOverload],
+    async (check) => {
+      await withNginx(vhost, check)
+      console.log('Passed', check.name)
+    },
+  )
