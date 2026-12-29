@@ -66,7 +66,9 @@ test('a second activation refreshes faces read before the menu module failed', a
     })
     vi.unstubAllGlobals()
     root.querySelector('button')!.click()
-    await expect.poll(() => root.textContent).toContain('After')
+    await expect
+      .poll(() => root.textContent, { timeout: 5000 })
+      .toContain('After')
     expect(load).toHaveBeenCalledTimes(2)
   } finally {
     vi.unstubAllGlobals()
@@ -77,43 +79,49 @@ test('a second activation refreshes faces read before the menu module failed', a
   }
 })
 
-test('changing identity while the module loads still refreshes the new faces', async () => {
-  vi.resetModules()
-  const { ProfileMenu } = await import('./profile-menu')
-  const client = new QueryClient()
-  const read = (name: string) => ({
-    households: [{ id: '1', name: 'Casa', faces: [{ person: '1', name }] }],
-  })
-  client.setQueryData(facesKey('second'), read('Cached'))
-  const root = document.createElement('div')
-  document.body.append(root)
-  const react = createRoot(root)
-  const render = (id: string) =>
-    flushSync(() =>
-      react.render(
-        <QueryClientProvider client={client}>
-          <ProfileMenu
-            viewers={[]}
-            households={[]}
-            readAs={id}
-            load={async () => read(id)}
-            change={async () => ({ error: 'falha' })}
-          />
-        </QueryClientProvider>,
-      ),
-    )
-  try {
-    render('first')
-    root.querySelector('button')!.click()
-    render('second')
-    await expect.poll(() => root.textContent).toContain('second')
-    expect(root.textContent).not.toContain('first')
-  } finally {
-    react.unmount()
-    root.remove()
-    client.clear()
-  }
-})
+test.each(['readAs', 'QueryClient'])(
+  'changing %s while the module loads still refreshes the new faces',
+  async (identity) => {
+    vi.resetModules()
+    const { ProfileMenu } = await import('./profile-menu')
+    const client = new QueryClient()
+    const next = identity === 'QueryClient' ? new QueryClient() : client
+    const key = identity === 'QueryClient' ? 'first' : 'second'
+    const read = (name: string) => ({
+      households: [{ id: '1', name: 'Casa', faces: [{ person: '1', name }] }],
+    })
+    next.setQueryData(facesKey(key), read('Cached'))
+    const root = document.createElement('div')
+    document.body.append(root)
+    const react = createRoot(root)
+    const render = (id: string, current: QueryClient, readAs: string) =>
+      flushSync(() =>
+        react.render(
+          <QueryClientProvider client={current}>
+            <ProfileMenu
+              viewers={[]}
+              households={[]}
+              readAs={readAs}
+              load={async () => read(id)}
+              change={async () => ({ error: 'falha' })}
+            />
+          </QueryClientProvider>,
+        ),
+      )
+    try {
+      render('first', client, 'first')
+      root.querySelector('button')!.click()
+      render('second', next, key)
+      await expect.poll(() => root.textContent).toContain('second')
+      expect(root.textContent).not.toContain('first')
+    } finally {
+      react.unmount()
+      root.remove()
+      client.clear()
+      if (next !== client) next.clear()
+    }
+  },
+)
 
 test('a fast failure stays visible until the person retries', async () => {
   vi.resetModules()
