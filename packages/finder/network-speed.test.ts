@@ -37,7 +37,7 @@ function storage() {
   }
 }
 
-test('the numbers are the ones of the app (#5448)', () => {
+void test('the numbers are the ones of the app (#5448)', () => {
   assert.equal(golden.windowMs, WINDOW_MS)
   assert.equal(golden.leastBytes, LEAST_BYTES)
   assert.equal(golden.plays, PLAYS)
@@ -45,7 +45,7 @@ test('the numbers are the ones of the app (#5448)', () => {
   assert.equal(golden.keepsMs, KEEPS_MS)
 })
 
-test('a speed is kept only when the network was the limit (#5448)', () => {
+void test('a speed is kept only when the network was the limit (#5448)', () => {
   assert.ok(golden.watch.length)
   for (const { name, steps, speed } of golden.watch) {
     const watch = new NetworkSpeedWatch()
@@ -61,7 +61,7 @@ test('a speed is kept only when the network was the limit (#5448)', () => {
   }
 })
 
-test('what the network usually brings is by its last plays (#5448)', () => {
+void test('what the network usually brings is by its last plays (#5448)', () => {
   assert.ok(golden.kept.length)
   for (const { name, plays, nowMs, speed } of golden.kept) {
     let now = 0
@@ -75,7 +75,7 @@ test('what the network usually brings is by its last plays (#5448)', () => {
   }
 })
 
-test('the networks used last are kept, and a storage that fails keeps none', () => {
+void test('the networks used last are kept, and a storage that fails keeps none', () => {
   const speeds = new NetworkSpeeds(storage(), KEEPS_MS, () => 0)
   for (let i = 0; i <= NETWORKS; i++) speeds.saw(`n${i}`, 'a', 1e6 + i)
   assert.equal(speeds.usual('n0'), undefined)
@@ -94,7 +94,7 @@ test('the networks used last are kept, and a storage that fails keeps none', () 
   }
 })
 
-test("a browser's film is measured by how much of it arrives, but not at its own pace", () => {
+void test("a browser's film is measured by how much of it arrives, but not at its own pace", () => {
   const LENGTH = 7_200_000
   const measured = (pace: number, size: number | undefined = 7.2e9) => {
     const watch = new FilmSpeedWatch()
@@ -113,7 +113,7 @@ test("a browser's film is measured by how much of it arrives, but not at its own
   assert.equal(measured(3, 0), undefined)
 })
 
-test('a play sends one speed to the end, and another file is measured anew', () => {
+void test('a play sends one speed to the end, and another file is measured anew', () => {
   const kept = storage()
   const film = { at: 0, held: 0, left: 7_200_000, speed: 1 }
   const watch = (
@@ -142,7 +142,7 @@ test('a play sends one speed to the end, and another file is measured anew', () 
   assert.equal(changes.speed, undefined)
 })
 
-test('a browser that moves forgets sooner', () => {
+void test('a browser that moves forgets sooner', () => {
   let now = 0
   const speeds = new NetworkSpeeds(storage(), MOVES_KEEPS_MS, () => now)
   speeds.saw('unknown', 'a', 1e6)
@@ -152,7 +152,7 @@ test('a browser that moves forgets sooner', () => {
   assert.equal(speeds.usual('unknown'), undefined)
 })
 
-test('a report says the speed that was sent and whether the file fits it', () => {
+void test('a report says the speed that was sent and whether the file fits it', () => {
   assert.deepEqual(networkStep(5e6, { fits: false }), {
     step: 'network',
     reason: 'too_heavy',
