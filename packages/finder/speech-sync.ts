@@ -132,9 +132,16 @@ function ownLinesOf(source: Source, signal: AbortSignal) {
   if (known) return known
   const reading = readOwnLines(source, signal)
   ownLines.set(source, reading)
-  const again = () => void ownLines.delete(source)
-  // Read again when it is asked again: who gives the file may be back.
-  void reading.then(({ why }) => why === 'unreadable' && again(), again)
+  const again = () => {
+    if (ownLines.get(source) === reading) ownLines.delete(source)
+  }
+  // One given up half way is no answer for the next one who asks.
+  signal.addEventListener('abort', again, { once: true })
+  void reading.then(({ why }) => {
+    signal.removeEventListener('abort', again)
+    // Read again when it is asked again: who gives the file may be back.
+    if (why === 'unreadable') again()
+  }, again)
   return reading
 }
 
