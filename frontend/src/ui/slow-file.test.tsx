@@ -955,6 +955,20 @@ it('the quality below has three tries too, however many links it has', async () 
   expect(film.file()).toBe('a')
 })
 
+it('the last try has its whole time, for a fourth link has no turn', async () => {
+  const below = ['f', '9', '8', '7']
+  const film = await noneOfItsOwn(...below)
+  film.rates.f = film.rates['9'] = 0.2
+  film.rates['8'] = 0
+  linksTake({ b: NEVER, f: 11, 9: 11, 8: 4, 7: 4 })
+  for (let look = 0; look < 120 && film.beside() !== '8'; look++)
+    await film.runs(0.5)
+  expect(names()).toEqual(['b', ...below])
+  // Longer than a silent file has when another may take its turn.
+  await film.runs(11)
+  expect(film.beside()).toBe('8')
+})
+
 it('once the account is refused no other link is asked for, and what is on its way may still win', async () => {
   files = [
     file(1, 'a', 1080),

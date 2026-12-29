@@ -268,9 +268,7 @@ export class SlowChange<F extends SourceDetail, S> {
 
   /** The next one of the quality that has its turn. */
   private get same() {
-    const { tried, line, trial } = this
-    const turns = tried + line.length + (trial ? 1 : 0)
-    return turns < FILES ? this.next(this.height) : undefined
+    return this.turns > this.line.length ? this.next(this.height) : undefined
   }
 
   /** The quality that would come next, though all of it is on its way. */
@@ -321,8 +319,15 @@ export class SlowChange<F extends SourceDetail, S> {
     link.stop.abort()
   }
 
-  /** The links that wait for the turn of their quality, which it is now. */
+  /** How many more files of the quality may have a turn. */
+  private get turns() {
+    return FILES - this.tried - (this.trial ? 1 : 0)
+  }
+
+  /** The links that wait for the turn of their quality, which it is now: none
+   * once no turn is left. */
   private get line() {
+    if (this.turns <= 0) return []
     return this.links.filter(({ file }) => file.resolution === this.height)
   }
 
@@ -430,7 +435,6 @@ export class SlowChange<F extends SourceDetail, S> {
   /** Whoever has its link is on trial; with none asked for, the next one is. */
   private takeTurn() {
     const { line } = this
-    if (this.tried >= FILES) return this.goDown()
     const next = line.find(({ came, broke }) => came || broke)
     if (next?.broke) return this.passOver(next, next.broke.error)
     if (next) return this.open(next)
