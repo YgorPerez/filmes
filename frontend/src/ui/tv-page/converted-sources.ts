@@ -1,3 +1,4 @@
+import type { MotorProbe } from './cast-motor'
 import { CONVERSION_MESSAGES } from '@filmes/finder/playback-recovery'
 import { sameFile } from './cast-files'
 import {
@@ -144,6 +145,7 @@ function converter(
   memory: ReturnType<typeof conversionMemory>,
   /** Whether another copy could already be converted in place of this one. */
   waits: (first: Found) => boolean,
+  motor?: MotorProbe,
 ) {
   const { attempt, remember, denied, restricted, counted } = memory
   let asked = 0
@@ -217,6 +219,41 @@ function converter(
       return undefined
     }
   }
+  const tried = new Set<string>()
+  async function adapt(
+    file: Found,
+    language?: string,
+    cancel?: AbortController,
+  ) {
+    const { castMedia } = file
+    if (!motor || !castMedia || tried.has(castMedia) || tried.size >= MOST)
+      return
+    tried.add(castMedia)
+    const result = await motor(castMedia, cancel?.signal)
+    if (cancel?.signal.aborted) return
+    if (!result) {
+      trouble('source', { reason: 'no_answer' })
+      return
+    }
+    const { info, read } = result
+    const requested = languages(wanted, file.converts.original, language)
+    const tracks = info.audio.map((audio) => audio.language)
+    if (
+      language
+        ? !speaks(tracks, language)
+        : acceptedAudio && !requested.some((code) => speaks(tracks, code))
+    )
+      return
+    try {
+      const local = (await film())(
+        { ...info, download: castMedia, url: '' },
+        { languages: requested, trouble, motor: read },
+      )
+      if (local) return { ...file, film: local, adapted: true }
+    } catch (error) {
+      trouble('converted_part', { reason: errorCode((error as Error).name) })
+    }
+  }
   return {
     replaced() {
       latest = {}
@@ -244,6 +281,8 @@ function converter(
       const { download, debridRef } = file.converts
       const failures = attempt(debridRef)
       if (!download || !failures.mayAsk(download)) return
+      const local = await adapt(file, language, cancel)
+      if (local || cancel?.signal.aborted) return local
       remember(file.detail.fileId, failures, download)
       tellServer(ask, failures, { ...body, download, debridRef })
       asked += 1
@@ -291,6 +330,7 @@ export function titleSources(
   film: () => Promise<ToFilm> = async () =>
     (await import('./converted-film')).convertedFilm,
   judge: Judge = () => 'plays',
+  motor?: MotorProbe,
 ): Sources {
   const { restricted, held, memory = conversionMemory(), ...request } = asked
   const { fallback: _, ...body } = request
@@ -300,7 +340,15 @@ export function titleSources(
     (file.detail.fileId && restricted?.has(file.detail.fileId))
   const { trouble } = files
   const opensMkv = body.capabilities.nativeContainers?.includes('mkv')
-  const conversions = converter(ask, request, film, trouble, memory, waits)
+  const conversions = converter(
+    ask,
+    request,
+    film,
+    trouble,
+    memory,
+    waits,
+    motor,
+  )
   /** The best first, as they came. */
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
@@ -373,7 +421,8 @@ export function titleSources(
     cancel: AbortController,
   ) {
     if (refused(file)) return 'file_restricted'
-    if (film) return verdict(file, language) === 'ask' ? file : undefined
+    if (film && !file.adapted)
+      return verdict(file, language) === 'ask' ? file : undefined
     if (file.converts.never) return
     conversions.again(file)
     const converted = await conversions.of(file, language, cancel, true)
@@ -462,11 +511,17 @@ export function titleSources(
     for (;;) {
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
       const opens = converting ? await fallback(cancel) : await listed(cancel)
+      if (opens && 'adapted' in opens && opens.adapted) {
+        const { film: _, adapted: __, ...file } = opens
+        otherWay = async (stop) =>
+          refused(file) ? undefined : conversions.of(file, undefined, stop)
+      }
       if (opens) return opens
     }
   }
 
   async function fallback(cancel?: AbortController) {
+    if (otherWay) return listed(cancel)
     if (conversions.isOut()) end ??= await files.end(cancel)
     else if (kept.length) {
       const file = kept.shift()!
