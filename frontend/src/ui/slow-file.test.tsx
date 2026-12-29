@@ -122,8 +122,8 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   const lasts: Record<string, number> = {}
   let shown = player().source!.url
   let reel = new Reel(rate)
-  function fresh(fileId: string) {
-    const next = new Reel(2)
+  function reelOf(fileId: string, arrives = 2) {
+    const next = new Reel(arrives)
     next.lasts = lasts[fileId[0]!] ?? 5400
     return next
   }
@@ -145,32 +145,43 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   }
   asked = []
   let beside: { url: string; reel: Reel } | undefined
+  /** The page shows the file that plays now. */
+  async function shows({ source }: ReturnType<typeof player>) {
+    if (!source || source.url === shown) return
+    // The element that got ready is the one that plays.
+    shown = source.url
+    reel = beside?.url === shown ? beside.reel : reelOf(source.fileId!)
+    await opened()
+  }
+  /** The page mounts the file that gets ready, or lets go of it. */
+  async function mounts({ replacement }: ReturnType<typeof player>) {
+    if (!replacement) {
+      beside = undefined
+      return
+    }
+    const { url, fileId } = replacement.source
+    if (url === beside?.url) return
+    const next = reelOf(fileId!, rates[fileId![0]!])
+    beside = { url, reel: next }
+    await act(async () => player().placed(next.video))
+  }
+  /** Half a second of the file that gets ready. */
+  async function getsReady() {
+    if (!beside) return
+    beside.reel.goes(false)
+    const { video } = beside.reel
+    if (video.readyState > 2)
+      await act(async () => player().replacement?.check(video))
+  }
   /** `seconds` of the film, with what the page would do meanwhile. */
   async function runs(seconds: number) {
     for (let look = 0; look < seconds * 2; look++) {
-      const { source, replacement } = player()
-      if (source && source.url !== shown) {
-        // The element that got ready is the one that plays.
-        shown = source.url
-        reel = beside?.url === shown ? beside.reel : fresh(source.fileId!)
-        await opened()
-      }
-      if (!replacement) beside = undefined
-      else if (replacement.source.url !== beside?.url) {
-        const { url, fileId } = replacement.source
-        const next = new Reel(rates[fileId![0]!] ?? 2)
-        next.lasts = lasts[fileId![0]!] ?? 5400
-        beside = { url, reel: next }
-        await act(async () => player().placed(next.video))
-      }
+      const now = player()
+      await shows(now)
+      await mounts(now)
       reel.goes(true)
       await act(async () => player().track(reel.video))
-      if (beside) {
-        beside.reel.goes(false)
-        const { video } = beside.reel
-        if (video.readyState > 2)
-          await act(async () => player().replacement?.check(video))
-      }
+      await getsReady()
       await pass(500)
     }
   }
