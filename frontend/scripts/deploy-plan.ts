@@ -1177,7 +1177,7 @@ function deleteOldAssets(paths: VpsPaths) {
 }
 if mark_used_assets; then
   GONE=$(find "${paths.public}/assets" -type f -mmin +${KEPT_DAYS * 24 * 60} -print -delete | wc -l) || true
-  echo "Old site assets: $GONE files deleted."
+  echo "Old site assets: $GONE deleted."
 else
   echo "Old site assets: nothing deleted, could not read what the live and the previous versions use."
 fi

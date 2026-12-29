@@ -31,17 +31,17 @@ function aged(file: string, age: number, text = 'x') {
   utimesSync(file, then, then)
 }
 
-describe.skipIf(NO_BASH)('the old assets of the site', () => {
-  function aSite() {
-    const vps = aVps()
-    const assets = join(vps.paths.public, 'assets')
-    return {
-      vps,
-      assets,
-      file: (sha: string) => join(assets, `index-${sha}.js`),
-    }
+function aSite() {
+  const vps = aVps()
+  const assets = join(vps.paths.public, 'assets')
+  return {
+    vps,
+    assets,
+    file: (sha: string) => join(assets, `index-${sha}.js`),
   }
+}
 
+describe.skipIf(NO_BASH)('the old assets of the site', () => {
   it('go once older than 14 days, and not before', () => {
     const { vps, assets } = aSite()
     aged(join(assets, 'before-aaaaaaaa.js'), 14 * DAY - HOUR)
@@ -53,7 +53,7 @@ describe.skipIf(NO_BASH)('the old assets of the site', () => {
       'before-aaaaaaaa.js',
       `index-${SHA_1}.js`,
     ])
-    expect(vps.log.join('\n')).toContain('Old site assets: 1 files deleted.')
+    expect(vps.log.join('\n')).toContain('Old site assets: 1 deleted.')
   })
 
   it('stay while their version is live or the one a rollback returns to, and 14 days from then', () => {
@@ -74,7 +74,9 @@ describe.skipIf(NO_BASH)('the old assets of the site', () => {
     vps.publish('ddddddd')
     expect(existsSync(file(SHA_2))).toBe(true)
   })
+})
 
+describe.skipIf(NO_BASH)('the old assets of a site it cannot read', () => {
   it.each(['the image', 'the pointer'])(
     'all stay when %s of the version before cannot be read',
     (what) => {
@@ -109,54 +111,54 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
   ])
 }
 
-describe.skipIf(NO_BASH)('the updates of old runtime versions', () => {
-  /** A VPS with two releases, a log and the updates of `runtimes`, each with
-   * the age of its last one. */
-  function aServer(runtimes: Record<string, number>) {
-    const vps = aVps()
-    const { android, siteLogs, data } = vps.paths
-    const updates = join(data, 'updates')
-    for (const [runtime, age] of Object.entries(runtimes)) {
-      aged(join(updates, runtime, 'an-id', 'update.json'), age, '{}')
-      aged(join(updates, runtime, 'current'), age, 'an-id\n')
-    }
-    aged(join(updates, 'maps', 'finder-1107.js'), 40 * DAY)
-    apk(join(android, '1106', 'Finder.apk'), 'stable')
-    apk(join(android, '1107', 'Finder.apk'), 'newest')
-    // From before the updates, still there to download.
-    apk(join(android, 'cc445b94', 'Finder-beta10.apk'))
-    symlinkSync('1106', join(android, 'estavel'))
-    symlinkSync('1107', join(android, 'teste'))
-    aged(join(siteLogs, 'access.log'), 0, '')
-    return {
-      vps,
-      updates,
-      android,
-      siteLogs,
-      /** Publishes an update of `now`: what is said, and what stays. */
-      publish() {
-        const dir = tempFolder('an-update')
-        writeFileSync(join(dir, 'update.json'), '{}')
-        const tar = join(tempFolder('a-tar'), 'update.tar')
-        execFileSync('tar', ['-cf', tar, '-C', dir, '.'])
-        let said = ''
-        for (const step of appUpdatePlan({
-          runtime: 'now',
-          id: 'new-id',
-          tar,
-          paths: vps.paths,
-        })) {
-          said += vps.vps.run(step.script)
-          if (step.send) vps.vps.send(step.send.file, step.send.to)
-        }
-        return { said, left: readdirSync(updates).sort() }
-      },
-    }
+/** A VPS with two releases, a log and the updates of `runtimes`, each with
+ * the age of its last one. */
+function aServer(runtimes: Record<string, number>) {
+  const vps = aVps()
+  const { android, siteLogs, data } = vps.paths
+  const updates = join(data, 'updates')
+  for (const [runtime, age] of Object.entries(runtimes)) {
+    aged(join(updates, runtime, 'an-id', 'update.json'), age, '{}')
+    aged(join(updates, runtime, 'current'), age, 'an-id\n')
   }
-  const REST = ['.incoming', '.lock', 'maps', 'now']
-  const line = (path: string) =>
-    `192.0.2.7 [29/Dec/2026:10:00:00 +0000] "GET ${path} HTTP/2.0" 200 9 0.010 "finder.example"\n`
+  aged(join(updates, 'maps', 'finder-1107.js'), 40 * DAY)
+  apk(join(android, '1106', 'Finder.apk'), 'stable')
+  apk(join(android, '1107', 'Finder.apk'), 'newest')
+  // From before the updates, still there to download.
+  apk(join(android, 'cc445b94', 'Finder-beta10.apk'))
+  symlinkSync('1106', join(android, 'estavel'))
+  symlinkSync('1107', join(android, 'teste'))
+  aged(join(siteLogs, 'access.log'), 0, '')
+  return {
+    vps,
+    updates,
+    android,
+    siteLogs,
+    /** Publishes an update of `now`: what is said, and what stays. */
+    publish() {
+      const dir = tempFolder('an-update')
+      writeFileSync(join(dir, 'update.json'), '{}')
+      const tar = join(tempFolder('a-tar'), 'update.tar')
+      execFileSync('tar', ['-cf', tar, '-C', dir, '.'])
+      let said = ''
+      for (const step of appUpdatePlan({
+        runtime: 'now',
+        id: 'new-id',
+        tar,
+        paths: vps.paths,
+      })) {
+        said += vps.vps.run(step.script)
+        if (step.send) vps.vps.send(step.send.file, step.send.to)
+      }
+      return { said, left: readdirSync(updates).sort() }
+    },
+  }
+}
+const REST = ['.incoming', '.lock', 'maps', 'now']
+const line = (path: string) =>
+  `192.0.2.7 [29/Dec/2026:10:00:00 +0000] "GET ${path} HTTP/2.0" 200 9 0.010 "finder.example"\n`
 
+describe.skipIf(NO_BASH)('the updates of old runtime versions', () => {
   it('go once 14 days old, and the app hears there is no update', async () => {
     const server = aServer({
       before: 14 * DAY - HOUR,
@@ -185,7 +187,9 @@ describe.skipIf(NO_BASH)('the updates of old runtime versions', () => {
     )
     expect(response.status).toBe(204)
   })
+})
 
+describe.skipIf(NO_BASH)('the updates of an old runtime version in use', () => {
   it('stay while an APK here has it, a rollback waits or someone downloaded from it', () => {
     const old = 40 * DAY
     const server = aServer({
@@ -215,7 +219,9 @@ describe.skipIf(NO_BASH)('the updates of old runtime versions', () => {
     // The log of the workflow is public.
     expect(said).not.toContain('192.0.2.7')
   })
+})
 
+describe.skipIf(NO_BASH)('the updates on a server it cannot read', () => {
   it.each<[string, (server: ReturnType<typeof aServer>) => void]>([
     ['a channel is missing', (s) => rmSync(join(s.android, 'estavel'))],
     [
