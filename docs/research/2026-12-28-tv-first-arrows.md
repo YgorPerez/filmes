@@ -1,6 +1,6 @@
 # As primeiras setas do Início da TV ([#4406](https://github.com/YgorPerez/filmes/issues/4406))
 
-**O anel chegou ao título certo em até 100 ms em 35 de 36 toques (97,2%) ao conferir o foco antes de iniciar o trailer, contra 32 de 36 (88,9%) no controle.** A segunda seta deixou de travar nas duas aberturas medidas. Ainda houve uma pausa de 1.274 ms em outra seta. A imagem após segurar Esquerda continua acima de 350 ms.
+**Sem acrescentar 250 ms ao início do trailer, o anel chegou ao título certo em até 100 ms em 32 de 36 toques (88,9%) no pedido 140.** Os 35 de 36 do pedido 134 incluíam essa espera. No diagnóstico seguinte, sete dos nove toques lentos chegaram durante a criação do WebView.
 
 ## Limite de fileiras
 
@@ -87,3 +87,35 @@ A imagem estabilizou nos seguintes tempos desde a última repetição e desde a 
 As oito rajadas por versão acabaram no destino certo. Faltou uma resposta intermediária em A2. O roteiro não classificou OK após segurar em nenhuma abertura. Na conferência manual em B, Direita e OK imediato abriram o terceiro título, Voltar recuperou o foco nele, Direita e Esquerda voltaram a ele e segurar Direita parou no quinto. Sem animação, Direita avançou um e Esquerda voltou. O responsável restaurou as escalas.
 
 Nos dois cartões da segunda fileira em A e B houve vídeo em movimento, com WebView de 854 × 480, durante a observação de 30 s por cartão. Ao sair do cartão o WebView sumiu. Não houve erro visível. O áudio ficou bloqueado. O trace de B não trouxe marcadores de montagem do React Native e faltou tempo para outro de A. Não há comparação final de CPU. Esta rodada não reconferiu o corte vertical observado no pedido 32.
+
+## Sem a espera adicional, pedidos 140 e 143
+
+No pedido 134, a candidata esperava mais 250 ms mesmo quando a resposta da busca já tinha chegado. A decisão de [#4004](https://github.com/YgorPerez/filmes/issues/4004) é começar assim que ela chega. No 140, a candidata B (`e7ffa2a8109e`) deixou a fila da interface processar as entradas pendentes e conferiu o foco antes de criar o WebView, sem outro temporizador. O controle A foi o mesmo do 134. As comparações a seguir incluem a primeira seta e usam o percentil 95 pelo posto mais próximo, o 35º de 36 tempos em ordem crescente.
+
+Em BAAB, a candidata acertou 32/36 (88,9%) e o controle 29/36 (80,6%). Nenhum toque simples ficou sem resposta. As primeiras setas levaram 92,9 ms ou menos. A segunda demorou 1.287,5 e 69,2 ms em B, 1.099 e 1.235,2 ms em A. Em B2, o toque 6 demorou 1.209,3 ms. O toque 14, que demorou 1.274,3 ms em B2 no pedido 134, levou 56,2 e 60 ms nas duas aberturas da nova candidata.
+
+| Medida em ms, p50 / p95 / máximo |                         A |                        B |
+| -------------------------------- | ------------------------: | -----------------------: |
+| Anel no título, 36/36            |   73,05 / 1.099 / 1.235,2 | 67,4 / 1.209,3 / 1.287,5 |
+| Imagem pronta, 35/36             | 436,7 / 1.532,8 / 1.652,3 |    433 / 1.788 / 1.926,8 |
+
+Nos traces separados, faltaram marcadores de montagem. O responsável identificou o processo em primeiro plano e conferiu as fatias de Choreographer e RenderThread. A soma da CPU dos dois ficou em 5,1 ms na média em A e B. Nos 16 quadros mais caros dos 1.566 de A e dos 1.560 de B, chegou a 48,8 e 51,3 ms. O JavaScript ocupou em média 1,1 ms durante o trabalho da interface em cada versão. O intervalo mediano entre apresentações observadas foi 16,7 ms nas quatro aberturas. Só um dos oito testes de segurar confirmou a imagem pronta em até 350 ms da última repetição. Faltou o instante de apresentação em um deles.
+
+Houve vídeo em movimento nos dois cartões nos dois APKs. Na candidata, OK 12 ms depois de soltar Direita abriu o título final e Voltar voltou a ele. As duas bordas e o menu funcionaram. Após segurar Baixo e Cima, o cartão em foco ficou inteiro. No pedido 143, a folha ficou aberta por 24,73 e 25,06 s nos dois cartões, além dos 20 s de limite de carregamento. Um Voltar recuperou o mesmo cartão com vídeo em movimento por mais 30 s, sem outra tecla. A folha cobria a imagem e impediu medir o início exato.
+
+## Onde a seta esperou, pedido 147
+
+Um único APK de diagnóstico (`2f5c5817c27e`), na ordem ABBA, registrou o relógio monotônico na chegada da seta ao app, na mudança de foco, no desenho e em cada etapa da criação da página. A é a candidata do pedido 140 com esses registros. Em B, depois de desenhar o seletor com foco num perfil, na primeira folga da fila da interface, outra thread pediu o agente de usuário padrão do WebView para carregar o provedor. As duas preparações levaram 1.019 e 962 ms. Nenhuma abriu a página do trailer.
+
+**Em sete dos nove toques lentos, a criação do WebView já havia começado quando a pessoa apertou a seta.** A tabela mostra os casos acima de meio segundo. O zero é a tecla pressionada. Um valor negativo indica que o trabalho começou antes dela. O desenho é o da aplicação. A apresentação do anel sobre o título certo foi conferida à parte no vídeo e na camada do app.
+
+| Abertura e toque | Início do construtor | Fim do construtor | Fim da chamada de carga | Seta no app |  Foco | Desenho | Apresentação |
+| ---------------- | -------------------: | ----------------: | ----------------------: | ----------: | ----: | ------: | -----------: |
+| A1, 2            |                  -87 |               783 |                     891 |         979 | 1.011 |   1.057 |      1.115,9 |
+| B1, 8            |                  -32 |               258 |                     415 |         425 |   430 |     477 |        557,8 |
+| B2, 16           |                 -156 |               236 |                     421 |         443 |   448 |     484 |        596,5 |
+| A2, 2            |                  -79 |               897 |                   1.022 |       1.102 | 1.167 |   1.250 |      1.304,2 |
+
+Nas outras três sobreposições, A1 toque 6 e A2 toques 6 e 9, a apresentação demorou 136,3, 137,3 e 128,5 ms. Em B1, os toques 1 e 2 levaram 111,3 e 103,2 ms sem sobreposição. No segundo, a página chegou depois da tecla e a conferência de foco evitou a criação.
+
+A acertou 31/36 e B 32/36. O p95 foi de 1.115,9 para 557,8 ms. A imagem teve mediana de 447,7 e 412,2 ms (35 e 36 correspondências). A abertura do Android levou em média 1.731 e 1.870,5 ms, duas amostras por versão. A preparação só começou depois da abertura. Os dois cartões tocaram nas duas versões. O preparo no seletor saiu do experimento porque ainda deixou a tecla esperando pelo construtor e pela carga, além de fazer trabalho para quem pode nem chegar a um trailer.
