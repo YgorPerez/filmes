@@ -22,6 +22,7 @@ import { Choice, label } from './access'
 import type { Hold } from './card-menu'
 import { TitleCard } from './cinema'
 import { pageFrame } from './page-frame'
+import { focusedSpot } from './question'
 import { focusFoot, focusRoom, PageFrameContext } from './use-landing'
 import { cn } from './cn'
 import { cardInfo, cardLabel } from './home'
@@ -143,6 +144,8 @@ function FinderKeyboard({
   const submit = useRef<ViewNode>(null)
   const [editing, setEditing] = useState(false)
   const [initial, setInitial] = useState(restore ? '' : 'A')
+  // A kept keyboard must not ask for its first key again over the poster.
+  if (restore && initial) setInitial('')
   // Android can dismiss the IME with Back without blurring the field.
   useEffect(() => {
     if (!editing) return
@@ -375,6 +378,15 @@ export function TvSearch({
   const { attach, scrolled } = frame
   const grid = searchGrid(pageWidth(width, true))
   const shown = films.find((film) => film.id === focused)
+  const returning = !!selected && selected === shown?.id
+  // TvShell reveals the same Activity on Back. Its focus effects restart,
+  // but the original preference was consumed when the page first opened.
+  const resume = useEffectEvent(() => {
+    if (returning && !restore) frame.land()
+  })
+  useEffect(() => {
+    resume()
+  }, [])
   return (
     <View
       className="flex-1 flex-row py-6"
@@ -387,7 +399,7 @@ export function TvSearch({
         <View onFocus={() => setFocused(undefined)}>
           <FinderKeyboard
             field={field}
-            restore={!!restore}
+            restore={returning}
             width={grid.keyboard}
             films={films}
             suggestions={suggestions}
@@ -444,7 +456,11 @@ export function TvSearch({
                               grid.columns,
                             )}
                             preferred={restore === film.id}
-                            onFocus={() => setFocused(film.id)}
+                            onFocus={() => {
+                              const spot = focusedSpot()
+                              if (spot) frame.rest(spot)
+                              setFocused(film.id)
+                            }}
                             onPress={() => open(film)}
                             accessibilityLabel={cardLabel(film)}
                           >

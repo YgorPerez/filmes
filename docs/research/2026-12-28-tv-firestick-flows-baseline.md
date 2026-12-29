@@ -172,6 +172,10 @@ Em duas rodadas alternadas de base e candidata, cada uma com dez sequências de 
 
 **Buscar logo após escolher uma sugestão.** Com a tela e as operações de Explorar e um cliente sintético, escolher um nome e confirmar no mesmo lote disparava duas leituras. A segunda, só pelo texto, substituía a busca por pessoa. Agora sai uma única leitura com o filtro. Apagar uma letra no mesmo lote ou depois da atualização volta a buscar pelo texto. Mesmo entregando as respostas em ordem inversa, prevaleceu o resultado da edição. As duas rodadas alternadas mantiveram a contagem de 41 contra zero.
 
+**Voltar ao pôster (#3969).** Na TCL física, o pedido 262 com 82f3d4380 manteve a consulta, o filtro por pessoa e o único resultado. O foco ficou em A, inclusive na segunda observação. O teste parou ali, antes de Apagar e Limpar. O APK sintético chamava duas vezes o comando de letra em um OK. Sem essa adaptação, a prova local com React Activity, Button e useLanding também pediu foco para A nas duas voltas ao segundo pôster, tanto em f045ec9c0 quanto em 82f3d4380.
+
+A página que a TV guarda conserva a tecla inicial e só escolhia o pôster ao montar. Ao reaparecer, os efeitos de foco rodam de novo. Agora a busca retira a preferência da tecla ao voltar ao resultado e pede o pôster selecionado quando esses efeitos recomeçam. A história que perdia o foco passou nas duas voltas ao mesmo pôster. Falta conferir no aparelho com comandos individuais. A comparação física 253 continua com 82f3d4380, anterior a essa correção.
+
 O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
 
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))

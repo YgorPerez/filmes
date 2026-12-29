@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { Activity, useState } from 'react'
 import { DeviceEventEmitter, Text } from 'react-native'
-import { label } from './access'
+import { Choice, label } from './access'
 import { CardMenu } from './card-menu'
 import { withProgress } from './home'
 import { onScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { find, holdOk, type Play } from './story-press'
+import { find, holdOk, onTv, type Play, settles } from './story-press'
 import { framed, framedLargeText, tv } from './story-rooms'
 import { FILM, SHELF, SHOW } from './story-titles'
 import { FILMS } from './story-films'
@@ -65,9 +65,11 @@ const names = Promise.resolve([{ label: 'Fabi Luz', filters: { com: 'Q1' } }])
 function Buscar({
   films = FOUND,
   interactive = false,
+  open = press,
   selected,
 }: {
   interactive?: boolean
+  open?: (film: { id: string }) => void
   films?: typeof FOUND
   selected?: string
 }) {
@@ -94,7 +96,7 @@ function Buscar({
             films={films}
             selected={selected}
             scope={suggestion?.com ? 'Por pessoa' : searchScope(query)}
-            open={press}
+            open={open}
             menu={(film, result) => (
               <CardMenu
                 film={film}
@@ -274,6 +276,54 @@ export const TVReturn = {
     )
       throw new Error('The search or its selected title was lost')
   },
+}
+
+// Like TvShell, keep the search mounted under the title.
+function KeptSearch() {
+  const [selected, select] = useState<string>()
+  const [detail, show] = useState(false)
+  return (
+    <>
+      <Activity mode={detail ? 'hidden' : 'visible'}>
+        <Buscar
+          selected={selected}
+          open={(film) => {
+            select(film.id)
+            show(true)
+          }}
+        />
+      </Activity>
+      {detail && (
+        <Choice testID="back" preferred onPress={() => show(false)}>
+          <Text>Voltar</Text>
+        </Choice>
+      )}
+    </>
+  )
+}
+
+export const TVKeptReturn = {
+  ...tv,
+  render: () => <KeptSearch />,
+  play: ({ canvasElement }: Room) =>
+    onTv(async () => {
+      const poster = posters(canvasElement)[1]!
+      await lineOf(canvasElement, 1)
+      for (let visit = 0; visit < 2; visit++) {
+        poster.click()
+        const back = await find('[data-testid="back"]', 'Voltar')
+        if (!(back instanceof HTMLElement)) throw new Error('No Back control')
+        if (poster.checkVisibility()) throw new Error('Search still visible')
+        await settles(() => {
+          if (document.activeElement !== back) throw new Error('No title focus')
+        })
+        back.click()
+        await settles(() => {
+          if (document.activeElement !== poster)
+            throw new Error('Back lost the focused search result')
+        })
+      }
+    }),
 }
 
 /** A search with no title says so, beside the keys. */
