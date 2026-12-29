@@ -336,3 +336,35 @@ A ordem foi **ABBACCA ABBACCA**. Em cada bloco a quarta abertura é controle dos
 | Toque ao artigo da primeira ficha | 491       | 496   | 493       | 488   |
 
 **Descartei as duas alternativas.** B antecipou os pôsteres nos quatro pares (3.081 → 1.010, 1.457 → 1.191, 1.340 → 1.313 e 1.558 → 1.245 ms), mas limpar e abrir a primeira ficha pioraram em três dos quatro pares cada. C atrasou os pôsteres nos quatro pares. Mesmo com o intervalo das imagens menor, os títulos chegaram mais tarde. Nenhum toque em B ou C atingiu 100 ms. A recuperação dos pôsteres continua parcial na emulação e aberta no aparelho. Não medi trabalho por quadro nesta rodada.
+
+### O primeiro toque durante a hidratação · #4913 · 28/12/2026
+
+**O React termina a hidratação dentro do `pointerdown`.** No perfil móvel emulado, a maior tarefa que cruzou o toque durou 165 ms na mediana de 14 aberturas sem trace. Em cada uma houve uma tarefa de pelo menos 117 ms entre apertar e soltar. Medi com `PerformanceObserver` em `longtask`. O roteiro espera o Chrome confirmar o início do toque antes de contar os 50 ms para soltar. Por isso o trabalho ao apertar pode alongar o próprio toque medido.
+
+Gravei à parte quatro aberturas do mesmo build de `416a5fd6c`, com as sondas temporárias e as duas variantes desligadas. Usei o trace do Chrome e o perfil de CPU pelo CDP (intervalo pedido de 500 µs), só em torno do foco. Localizei as funções pelos mapas do build de e2e. Nas quatro, o despacho do `pointerdown` ocupou 276 de 287, 271 de 280, 361 de 373 e 464 de 481 ms da tarefa. O perfil encarece a execução. Uso esses tempos para localizar o trabalho, sem compará-los com a meta.
+
+No React DOM 19.3.1, a pilha passou por `dispatchDiscreteEvent`, `dispatchEvent`, `flushSyncWork$1`, `flushSyncWorkAcrossRoots_impl`, `performSyncWorkOnRoot` e `performWorkOnRoot`. Dali vieram a renderização síncrona (`renderRootSync` e `workLoopSync`) e o commit. No código do site, a função com mais amostras contando as chamadas internas nas quatro aberturas foi `GalleryQuickFilters` (39, 41, 63 e 73 de 519, 516, 628 e 733 amostras da tarefa). Uma das pilhas passa por `listOf`, `listChoices` e `cycled`, que monta a próxima consulta de cada opção de menu. O custo se reparte entre muitos componentes.
+
+**O que a gravação do Redmi permite concluir.** Revisei as seis aberturas A válidas do pedido 48. Do carimbo de `pointerup` ao início do ouvinte de captura de `click` foram 214, 250, 230, 202, 225 e 238 ms. A sonda observava a entrada no ouvinte de `pointerup`, mas só guardou os intervalos agregados. Não dá para separar a espera pela entrega de `pointerup` da espera posterior pelo clique, nem atribuir esses 225 ms à mesma pilha. Nas seis A emuladas o mesmo intervalo foi de 15 a 24 ms.
+
+#### Foco ao soltar e carregamento dos pôsteres
+
+No mesmo build, sem trace, rodei **ABBACCA ABBACCA** com a fixture, Chrome headless, um worker e contexto novo por abertura. Comparei os pares vizinhos de ABBA e de ACCA, com a quarta abertura de cada bloco servindo às duas comparações. Medianas pelo posto mais próximo, em ms. A ficha precisava ter o artigo no DOM antes de fechar.
+
+- **B, foco no `pointerup` do toque primário**, sem cancelar o clique. O foco passou de 274 para 255 ms. Ganhou três dos quatro pares, mas o pior tempo passou de 334 para 458 ms. Da entrega de `pointerup` ao quadro com foco foram 24 e 23 ms. Limpar passou de 100 para 123 ms e piorou em três pares. Descartei.
+- **C, carregar logo os seis pôsteres de “casa”**, mantendo a prioridade alta só no primeiro. Conferi o atributo `loading` das seis imagens. Do Enter aos pôsteres foram 886 e 964 ms, com piora nos quatro pares. Do toque ao artigo foram 611 e 659 ms. Descartei.
+
+Em cada abertura houve três novos pedidos de imagem entre o Enter e o toque na ficha, sem troca de imagem. Em 11 das 14, dois arquivos JavaScript de 174.041 e 97.975 bytes transferidos ainda baixavam durante esses pedidos. Do início do primeiro pedido de imagem ao fim do último foram 559 a 658 ms com a sobreposição e 457 a 463 ms nas outras três. A associação reforça a hipótese de disputa de rede. A recuperação para 727 ms continua aberta.
+
+#### Calcular o destino só ao ler a opção
+
+Em `3d886f90c`, repeti o roteiro sem trace em **ABBA ABBA**. B calculava `next` de cada opção de lista e da fileira de serviços só quando alguém lia a propriedade. Rótulos e seleção continuavam imediatos. Até a medição do foco, o navegador chamou `cycled` 108 vezes em cada A e seis em cada B. São cálculos locais, sem pedido ao servidor.
+
+| Par | Foco A → B (ms) | Maior tarefa durante o foco A → B (ms) | Enter aos pôsteres A → B (ms) | Primeira ficha A → B (ms) | Artigo A → B (ms) |
+| --- | --------------- | -------------------------------------- | ----------------------------- | ------------------------- | ----------------- |
+| 1   | 401 → 242       | 221 → 116                              | 983 → 968                     | 259 → 219                 | 676 → 592         |
+| 2   | 234 → 323       | 124 → 205                              | 978 → 944                     | 242 → 274                 | 581 → 694         |
+| 3   | 249 → 227       | 134 → 111                              | 975 → 962                     | 302 → 222                 | 729 → 571         |
+| 4   | 349 → 216       | 183 → 112                              | 722 → 965                     | 223 → 353                 | 1.928 → 956       |
+
+**Descartei B.** A mediana do foco caiu de 249 para 227 ms, com melhora em três pares e nenhuma resposta até 100 ms. A primeira ficha e o artigo pioraram em dois pares cada. No quarto par, a antecipação do artigo veio junto com 243 ms a mais para os pôsteres. As oito aberturas tiveram seis imagens nos resultados de “casa”, sem troca. A amostra não demonstra ganho repetível sem regressão. Retirei as sondas e as variantes.
