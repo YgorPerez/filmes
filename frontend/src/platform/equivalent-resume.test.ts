@@ -42,8 +42,9 @@ test('an equivalent copy anywhere in the list goes before the slow one, and noth
     c: { seeds: 70, name: 'Film.2021.Extended.1080p.H264.AAC.German.mp4' },
     d: {},
   })
-  expect(await order(post)).toBe('abcd')
-  expect(await order(post, slow('a'))).toBe('dabc')
+  // Dual audio needs conversion on Cast, so b follows all direct copies.
+  expect(await order(post)).toBe('acdb')
+  expect(await order(post, slow('a'))).toBe('dacb')
 })
 
 const named = (name: string): Files => ({ a: { seeds: 90 }, b: { name } })
@@ -156,7 +157,7 @@ test('several slow copies stay in their order behind the one not seen yet', asyn
   const post = await casa(useFixture())
   services({
     a: { seeds: 90 },
-    b: { seeds: 80, name: 'Film.2021.1080p.H264.AAC.Dual.German.mp4' },
+    b: { seeds: 80, name: 'Film.2021.Extended.1080p.H264.AAC.German.mp4' },
     c: { seeds: 70 },
     d: { seeds: 60 },
     e: { seeds: 50 },
@@ -171,7 +172,7 @@ test('a copy that opened promptly here goes first, then the ones not seen, then 
   const post = await casa(useFixture())
   services({
     a: { seeds: 90 },
-    b: { seeds: 80, name: 'Film.2021.1080p.H264.AAC.Dual.German.mp4' },
+    b: { seeds: 80, name: 'Film.2021.Extended.1080p.H264.AAC.German.mp4' },
     c: { seeds: 70 },
     d: { seeds: 60 },
     e: { seeds: 50 },
@@ -230,7 +231,8 @@ test('what the tracks prove counts, and only against a copy that was read too', 
   expect(await order(post, slow('a'))).toBe('abc')
   recordTracks(idOf('b'), german(6))
   recordTracks(idOf('c'), german(2, 1280))
-  expect(await order(post, slow('a'))).toBe('abc')
+  // Cast cannot open the six-channel copy directly.
+  expect(await order(post, slow('a'))).toBe('acb')
   recordTracks(idOf('c'), german(2, 1916))
   expect(await order(post, slow('a'))).toBe('cab')
 })

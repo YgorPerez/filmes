@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The converter gave nothing of a file whose first track is not hers: another
 // is looked for, and she is asked before another language plays (#3319).
+import { askFirstText } from '@filmes/finder/ask-first'
 import type { ConversionProbe } from '@filmes/finder/converted-file'
 import { preparingNote } from '@filmes/finder/preparation-words'
 import { receiveFailures } from '@filmes/finder/failure-report'
@@ -728,6 +729,9 @@ it('a refused probe ends automatic recovery without choosing another language', 
   await answer({})
   await pass(10_000)
   expect(page.player().askedFirst?.waiting).toBe(false)
+  expect(askFirstText(page.player().askedFirst!).why).toContain(
+    'recusou este arquivo',
+  )
   await pass(600_000)
   expect(gives).toHaveBeenCalledOnce()
   expect(page.chosen()).toBe('waiting')

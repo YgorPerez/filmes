@@ -5,6 +5,7 @@
 import { askLanguage } from '@filmes/finder/ask-language'
 import { audioOrder, onlyOriginal } from '@filmes/finder/language-lists'
 import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
+import type { converterDiagnosis } from './converter-state'
 import { toCome } from './debrid-playback'
 import { MOST_UNSTATED_FILES } from './unstated-search'
 
@@ -148,16 +149,16 @@ function asksOf(body: Body, codes: readonly string[]) {
 }
 
 /** `play` in the first of her `codes` that has something to play.
- * `converterDown`: this device plays through a converter that is down. */
+ * `diagnosis` reports what the server knows about the converter. */
 export async function throughAccepted(
   body: Body,
   codes: readonly string[],
   play: (body: Body) => Promise<Response>,
-  converterDown: () => Promise<boolean>,
+  diagnosis: typeof converterDiagnosis,
 ): Promise<Response> {
   // The page of a TV stops before the files end, and has the question left.
   if (body.askOnly === true)
-    return withQuestion(body, codes, nothingLeft(), play, converterDown)
+    return withQuestion(body, codes, nothingLeft(), play, diagnosis)
   const asks = asksOf(body, codes)
   let first: Response | undefined
   let asking = body
@@ -178,7 +179,7 @@ export async function throughAccepted(
     // A file on its way, or a torrent for the app, says more than nothing.
     if (!first || first.status === 404) first = answer
   }
-  return withQuestion(body, codes, first ?? nothingLeft(), play, converterDown)
+  return withQuestion(body, codes, first ?? nothingLeft(), play, diagnosis)
 }
 const nothingLeft = () => Response.json({ error: 'no_source' }, { status: 404 })
 
@@ -192,7 +193,7 @@ async function withQuestion(
   codes: readonly string[],
   answer: Response,
   play: (body: Body) => Promise<Response>,
-  converterDown: () => Promise<boolean>,
+  diagnosis: typeof converterDiagnosis,
 ) {
   // The app at one of her languages has the others to come.
   if (
@@ -229,7 +230,7 @@ async function withQuestion(
       original: strings(originalAudio) ? originalAudio : [],
       episode: body.episodeId !== undefined,
       tried,
-      converterDown: tried > 0 && (await converterDown()),
+      converter: tried > 0 ? diagnosis() : undefined,
     },
   )
   return Response.json(

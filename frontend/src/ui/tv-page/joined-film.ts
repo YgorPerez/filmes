@@ -1,3 +1,4 @@
+import type { MotorRead } from './cast-motor'
 import {
   type ConversionFailures,
   type ConversionFailure,
@@ -60,6 +61,7 @@ const isLate = ({ answer, status }: ConversionFailure) =>
 type Run = { answer: ConversionFailure; over: boolean; leave: () => void }
 
 type Heard = {
+  motor?: MotorRead
   /** The film is on from here, by the first piece. */
   works: () => void
   /** Nothing more comes, because the connection dropped (`media_stalled`), or
@@ -222,9 +224,13 @@ export class JoinedFilm {
     return piece
   }
 
+  private _firstDeadline() {
+    return Date.now() + (this._heard.patience?.() ?? FIRST_MS)
+  }
+
   private async _follow(from: number, run: Run) {
     await this._forget(Infinity, run)
-    let late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
+    let late = this._firstDeadline()
     let at = Math.floor(from)
     let empty = 0
     while (!run.over) {
@@ -234,6 +240,7 @@ export class JoinedFilm {
       at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
       if (run.over || this._isWhole(at, from, reached, empty, run.answer)) break
+      if (this._heard.motor) throw new Error('incomplete motor stream')
       if (!empty) {
         late = Infinity
         continue
@@ -320,10 +327,12 @@ export class JoinedFilm {
     const patience = pieceTimeout(run.leave)
     try {
       patience(late === Infinity ? SILENCE_MS : late - Date.now())
-      const response = await fetch(pieceAddress(this._file, this._track, at), {
-        signal: request.signal,
-        referrerPolicy: 'no-referrer',
-      })
+      const response = this._heard.motor
+        ? await this._heard.motor(this._track, at, request.signal)
+        : await fetch(pieceAddress(this._file, this._track, at), {
+            signal: request.signal,
+            referrerPolicy: 'no-referrer',
+          })
       const reader = this._reader(response, run)
       if (!reader) return at
       await this._read(reader, run, at, late, patience)
@@ -371,7 +380,7 @@ export class JoinedFilm {
       await this._room(bytes.length, run)
       if (run.over) return
       try {
-        if (first) buffer.timestampOffset = at
+        if (first) buffer.timestampOffset = this._heard.motor ? 0 : at
         buffer.appendBuffer(bytes)
         break
       } catch (error) {

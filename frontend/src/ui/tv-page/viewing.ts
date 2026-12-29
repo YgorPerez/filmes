@@ -236,6 +236,13 @@ const nameOf = ({ title, item }: Told) =>
 
 /** The refusals that say more than that the place did not come. */
 const PLACE_ERRORS = ['age_rating', 'locked', 'playback_terms', 'playback_off']
+// Only the PC can add a third attempt after a direct opening.
+function hasAnotherWay(way: Found, turn: number, quality?: number) {
+  if (way.adapted) return true
+  if (turn > 0) return false
+  return Boolean(quality || (way.castMedia && !way.film))
+}
+
 function placeRefusal(status: number, error = '') {
   if (PLACE_ERRORS.includes(error)) return error
   return status === 401 ? 'unauthorized' : 'place'
@@ -1225,6 +1232,7 @@ export class Viewing {
   private _recover(reason: string) {
     this._failedFile(this._found!, reason)
     if (this._held && this._relists) this._files = this._listing()
+    if (this._found === this._chosen) this._files!.resumePick?.(this._found!)
     this._relists = false
     const { position } = this.now()
     this._proof.spoil()
@@ -1559,14 +1567,18 @@ export class Viewing {
       quality,
     }: { language?: string; wanted?: string; quality?: number },
   ) {
-    const open = (way: Found) => this._openChoice(way, wanted, quality)
-    const opened = await open(file)
-    if (opened || !quality || this._failure === 'source_changed' || !current())
-      return opened
     const { besidesThis } = this._files!
-    const other = await besidesThis?.(file, language, this._pending!)
-    if (typeof other !== 'object') return other
-    return current() ? open(other) : undefined
+    let way = file
+    for (let turn = 0; turn < 3; turn++) {
+      const opened = await this._openChoice(way, wanted, quality)
+      if (opened || this._failure === 'source_changed' || !current())
+        return opened
+      if (!hasAnotherWay(way, turn, quality)) return
+      const other = await besidesThis?.(way, language, this._pending!)
+      if (!current()) return
+      if (typeof other !== 'object') return other
+      way = other
+    }
   }
 
   private async _openChoice(file: Found, wanted?: string, quality?: number) {

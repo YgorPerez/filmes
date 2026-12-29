@@ -2,7 +2,7 @@
 // Real-Debrid link, which the page cannot read, and hears its first audio
 // track. The Faixas do arquivo are the same for everyone; this answer is not,
 // so it is worked out for each request and never kept.
-import { languageBase } from '@filmes/finder/source-details'
+import { CAST_HEIGHT, languageBase } from '@filmes/finder/source-details'
 import type { Release } from './addons/release'
 import type { FileTracks } from './file-tracks'
 import type { Capabilities, RankedKey } from './sources'
@@ -200,6 +200,25 @@ export function heardFirst(
   return [language].flat().some((wanted) => sameLanguage(stated, wanted))
 }
 
+// Cast cannot switch tracks in the original file. A Matroska header also
+// rules out an MP4 regardless of what the listing calls it.
+export function castTracksPlay({ source, audio, video }: FileTracks) {
+  const first = audio[0]
+  return (
+    source !== 'header' &&
+    (!video?.codec || video.codec === 'h264') &&
+    !video?.deep &&
+    (video?.height ?? 0) <= CAST_HEIGHT &&
+    (video?.width ?? 0) <= 1920 &&
+    !!first &&
+    (!first.codec || first.codec === 'aac') &&
+    (first.channels ?? 2) === 2 &&
+    first.role !== 'commentary' &&
+    first.role !== 'description' &&
+    !audio.slice(1).some((track) => track.default)
+  )
+}
+
 /** By the label or by the width, never by the height: a cropped 720p picture
  * is less than 720 lines tall. */
 const isHighDefinition = (
@@ -224,7 +243,7 @@ export function selfSufficient(
   },
 ) {
   const { audio, video } = tracks
-  if (!video) return false
+  if (!video || (capabilities.cast && !castTracksPlay(tracks))) return false
   // Only a Matroska header is read (`matroska-tracks.ts`).
   const container =
     containerOf(stated.filename) ??

@@ -177,6 +177,15 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     baseURL!,
   )
   try {
+    // The web player gets the fixture in WebM. Cast needs an MP4.
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const response = await route.fetch()
+      const file = (await response.json()) as { url: string }
+      await route.fulfill({
+        response,
+        json: { ...file, url: new URL('/cast.mp4', file.url).href },
+      })
+    })
     await keepPositionsInPage(page)
     await offerSubtitles(tv)
     const here = await startFilm(page, await filmPage(page))
@@ -348,8 +357,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
           selfSufficient: false,
           fileId: String(from + 1).repeat(64),
           url:
-            new URL(from === 0 ? '/fixture-96.webm' : '/fixture.webm', file.url)
-              .href +
+            new URL(from === 0 ? '/cast-96.mp4' : '/cast.mp4', file.url).href +
             '#source-' +
             (from + 1),
           next: from + 1,
@@ -519,12 +527,12 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
 
 /** What the receiver finds for the title: the clip behind each file's name. */
 const WIDESCREEN = [
-  { resolution: 1080, clip: 'fixture-wide-1080.webm', audio: 'en' },
+  { resolution: 1080, clip: 'cast-wide-1080.mp4', audio: 'en' },
   // Another voice, listed before the 720p that keeps hers.
-  { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'de' },
-  { resolution: 720, clip: 'fixture-wide-720.webm', audio: 'en' },
+  { resolution: 720, clip: 'cast-wide-720.mp4', audio: 'de' },
+  { resolution: 720, clip: 'cast-wide-720.mp4', audio: 'en' },
   // Named 480p, and 48 lines tall.
-  { resolution: 480, clip: 'fixture.webm', audio: 'en' },
+  { resolution: 480, clip: 'cast.mp4', audio: 'en' },
 ]
 
 test('a quality pick on the Chromecast plays a widescreen file, and gives back the film for one that is not of that quality (#4605)', async ({
@@ -649,6 +657,7 @@ async function offerConversion(tv: Page) {
 
 async function offerAliasedFiles(tv: Page, origin: string) {
   const ids = ['a', 'a', 'b'].map((id) => id.repeat(64))
+  const clips = ['/sustained.mkv', '/fixture.webm', '/cast.mp4']
   let aliasOpened = false
   tv.on('request', (request) => {
     if (request.url() === origin + '/fixture.webm') aliasOpened = true
@@ -662,7 +671,7 @@ async function offerAliasedFiles(tv: Page, origin: string) {
       return route.fulfill({ status: 404, json: { error: 'no_source' } })
     return route.fulfill({
       json: {
-        url: origin + (from === 2 ? '/sustained.mkv' : '/fixture.webm'),
+        url: origin + clips[from]!,
         next: from + 1,
         fileId: failedFiles && ids[from],
         download: from === 0 ? 'E2EDOWNLOAD1' : undefined,
@@ -762,7 +771,7 @@ test('the receiver skips an alias after empty conversion and keeps picture, soun
     await page.goto('/transmitir?titulo=tt9000101&ponto=20')
     await page.getByRole('button', { name: 'Transmitir' }).click()
     const video = tv.locator('video')
-    await expect(video).toHaveAttribute('src', /sustained\.mkv$/, {
+    await expect(video).toHaveAttribute('src', /cast\.mp4$/, {
       timeout: 25_000,
     })
     expect(empty).toBeGreaterThan(0)
@@ -785,6 +794,62 @@ test('the receiver skips an alias after empty conversion and keeps picture, soun
     expect(aliasOpened()).toBe(false)
     await page.getByRole('button', { name: 'Pausar' }).click()
     await expect(video).toHaveJSProperty('paused', true)
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+test('Cast finishes the last released episode without opening the next one (#5499)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    // Keep the grant and use a Cast-compatible copy with a future successor.
+    const opened = new Set<string>()
+    let checked = false
+    await tv.route('**/api/tv/resolver', async (route) => {
+      const request = route.request().postDataJSON() as {
+        season: number
+        episode: number
+        navigationOnly?: boolean
+      }
+      const { season, episode, navigationOnly } = request
+      if (navigationOnly) checked = true
+      else opened.add(`T${season}E${episode}`)
+      const response = await route.fetch()
+      const file = (await response.json()) as { url: string }
+      await route.fulfill({
+        response,
+        json: {
+          ...file,
+          ...(!navigationOnly && { url: new URL('/cast.mp4', file.url).href }),
+          nextEpisode: undefined,
+          stillToAir: 'tt9050733',
+        },
+      })
+    })
+    await page.goto(
+      '/transmitir?titulo=tt9050703&episodio=tt9050732&temporada=1&numero=2&ponto=20',
+    )
+    await page.getByRole('button', { name: 'Transmitir' }).tap()
+    const video = tv.locator('video')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(19)
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = v.duration - 1
+    })
+    await expect(tv.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pausar' })).toHaveCount(0)
+    expect(checked).toBe(true)
+    expect([...opened]).toEqual(['T1E2'])
+    await tell(tv, 'castShutsDown')
+    await expect.poll(async () => (await room.cookies()).length).toBe(0)
     expect(refused).toEqual([])
   } finally {
     await room.close()

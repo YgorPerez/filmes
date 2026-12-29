@@ -508,3 +508,80 @@ it('what fails is told by its kind, with the code Google gave or the status of t
   ])
   expect(JSON.stringify(send.mock.calls)).not.toContain('tt9000101')
 })
+
+it.each([
+  ['ready', 503, 'ready_http'],
+  ['grant', 403, 'grant_http'],
+  ['motor', 422, 'motor_http'],
+  ['motor', undefined, 'motor_invalid'],
+  ['transport', undefined, 'ready_transport'],
+  ['timeout', undefined, 'ready_timeout'],
+] as const)(
+  'reports the safe Motor failure %s %s',
+  async (stage, status, reason) => {
+    localStorage.setItem('finder-motor', '1')
+    onTestFinished(() => localStorage.removeItem('finder-motor'))
+    const { cast } = await playing()
+    const send = vi.fn<Parameters<typeof receiveFailures>[0]['send']>()
+    onTestFinished(receiveFailures({ leaves: async () => true, send }))
+    vi.stubGlobal('fetch', async (input: string) => {
+      if (stage === 'timeout') throw new DOMException('private', 'TimeoutError')
+      if (stage === 'transport') throw new TypeError('private')
+      const phase = String(input).endsWith('/filmes')
+        ? 'ready'
+        : String(input).endsWith('/cast')
+          ? 'motor'
+          : 'grant'
+      if (phase === stage) return new Response('private', { status })
+      return Response.json(
+        phase === 'ready'
+          ? { service: 'filmes-motor', ready: true, cast: true }
+          : { ticket: 'private' },
+      )
+    })
+    const id = 'a'.repeat(32)
+    cast.says({ type: 'motor', id, media: 'b'.repeat(43) })
+    await settle()
+    expect(cast.last('motorReply')).toEqual({ type: 'motorReply', id })
+    expect(send.mock.calls[0]?.[0].steps?.[0]).toEqual({
+      step: stage === 'grant' ? 'cast_grant' : 'cast_message',
+      ago: 0,
+      reason,
+      status,
+    })
+    expect(JSON.stringify(send.mock.calls)).not.toContain('private')
+  },
+)
+
+it('ends an active Motor stream when the grant check does not affirm access', async () => {
+  localStorage.setItem('finder-motor', '1')
+  onTestFinished(() => localStorage.removeItem('finder-motor'))
+  const { cast } = await playing()
+  const send = vi.fn<Parameters<typeof receiveFailures>[0]['send']>()
+  onTestFinished(receiveFailures({ leaves: async () => true, send }))
+  let reading: AbortSignal | undefined
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (String(input).endsWith('/filmes'))
+      return Response.json({ service: 'filmes-motor', ready: true, cast: true })
+    if (String(input).endsWith('/cast')) {
+      reading = init.signal!
+      return new Response(new ReadableStream())
+    }
+    return Response.json({ ticket: 'private' })
+  })
+  cast.says({
+    type: 'motor',
+    id: 'a'.repeat(32),
+    media: 'b'.repeat(43),
+    track: '2',
+    at: 0,
+  })
+  await settle()
+  expect(reading?.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(reading?.aborted).toBe(true)
+  expect(send.mock.calls[0]?.[0].steps?.[0]).toMatchObject({
+    step: 'cast_grant',
+    reason: 'grant_invalid',
+  })
+})
