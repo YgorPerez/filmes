@@ -317,13 +317,7 @@ function active(code: string) {
       .get(code, Date.now() + LAST_PLACE_MS),
   )
 }
-async function forMotor(
-  { motor, media: id, track, at, check }: Body,
-  handed: Sender,
-  casas: CastCasas,
-) {
-  if (typeof id !== 'string' || typeof motor !== 'string')
-    return refused('forbidden')
+function motorGrant(id: string, motor: string, handed: Sender) {
   const file = media.get(id)
   if (
     !file ||
@@ -331,16 +325,13 @@ async function forMotor(
     file.session !== handed.session ||
     file.code !== tokenHash(motor)
   )
-    return refused('forbidden')
+    return
   const grant = active(file.code)
-  if (!grant || grant.opened.person !== handed.opened.person)
-    return refused('forbidden')
-  if (check === true) {
-    const live = await standing(grant, casas)
-    return live instanceof Response || !mayPlay(live.casa, live.owner)
-      ? refused('forbidden')
-      : pageAnswer({ active: true })
-  }
+  if (!grant || grant.opened.person !== handed.opened.person) return
+  return grant
+}
+
+function selectTrack(id: string, track: unknown, at: unknown) {
   if (track === undefined) return ticketFor({ id })
   if (
     typeof track !== 'string' ||
@@ -352,19 +343,43 @@ async function forMotor(
     return refused('invalid_request')
   return ticketFor({ id, track, at })
 }
-async function redeem(request: Request, casas: CastCasas) {
+
+async function forMotor(
+  { motor, media: id, track, at, check }: Body,
+  handed: Sender,
+  casas: CastCasas,
+) {
+  if (typeof id !== 'string' || typeof motor !== 'string')
+    return refused('forbidden')
+  const grant = motorGrant(id, motor, handed)
+  if (!grant) return refused('forbidden')
+  if (check === true) {
+    const live = await standing(grant, casas)
+    return live instanceof Response || !mayPlay(live.casa, live.owner)
+      ? refused('forbidden')
+      : pageAnswer({ active: true })
+  }
+  return selectTrack(id, track, at)
+}
+async function consumeTicket(request: Request) {
   if (
     request.headers.has('origin') ||
     request.headers.has('cookie') ||
     request.headers.has('authorization')
   )
-    return refused('forbidden')
+    return
   const body = await bodyOf(request)
-  if (typeof body?.ticket !== 'string') return refused('forbidden')
+  if (typeof body?.ticket !== 'string') return
   const key = tokenHash(body.ticket)
   const job = tickets.get(key)
   tickets.delete(key)
-  if (!job || job.until <= Date.now()) return refused('forbidden')
+  if (!job || job.until <= Date.now()) return
+  return job
+}
+
+async function redeem(request: Request, casas: CastCasas) {
+  const job = await consumeTicket(request)
+  if (!job) return refused('forbidden')
   const { id, track, at } = job
   const file = media.get(id)
   if (!file || file.until <= Date.now()) return refused('forbidden')

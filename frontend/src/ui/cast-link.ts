@@ -225,6 +225,13 @@ class CastWire {
     })
   }
 
+  #startMotor(to: CastSession | undefined, code: string) {
+    this.#motor?.close()
+    this.#motor =
+      to && metLocalService(openStorage() ?? undefined)
+        ? castMotor(to, code)
+        : undefined
+  }
   /** The receiver takes the title with a code of its own, for this one alone. */
   async #play(sent: Sent) {
     const yes = sent.type === 'replace' || sent.replace === true
@@ -242,11 +249,7 @@ class CastWire {
     // What it was good for is over.
     if (!stands()) return endGrant(code)
     this.#code = code
-    this.#motor?.close()
-    this.#motor =
-      to && metLocalService(openStorage() ?? undefined)
-        ? castMotor(to, code)
-        : undefined
+    this.#startMotor(to, code)
     this.#say({
       ...title,
       type: 'title',

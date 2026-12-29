@@ -5751,48 +5751,70 @@ test('a late automatic callback cannot re-enable subtitles after an off command'
   expect(last('state')).toMatchObject({ selectedSubtitles: 0 })
 })
 
-test.each(['current', 'old', 'missing', 'stalled', 'disconnect', 'failed'])(
-  'a %s Motor delivers only the requested stream or yields to conversion',
-  async (version) => {
+function motorServer(version: string) {
+  const bytes = Uint8Array.from({ length: 2 ** 20 }, (_, i) => i % 251)
+  const reads: Body[] = []
+  let running: AbortSignal | undefined
+  function localCast(body: Body, signal: AbortSignal) {
+    if (version === 'failed') return new Response(null, { status: 422 })
+    if (
+      version === 'stalled' ||
+      (version === 'disconnect' && body.ticket === 'stream')
+    ) {
+      running = signal
+      return new Promise<Response>((_, fail) =>
+        signal.addEventListener('abort', () => fail(new TypeError())),
+      )
+    }
+    if (body.ticket === 'stream') return new Response(bytes)
+    return Response.json({
+      duration: 900,
+      audio: [{ track: '2', language: 'en' }],
+    })
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (String(input).endsWith('/filmes')) {
+      if (version === 'missing') throw new TypeError()
+      return Response.json({
+        service: 'filmes-motor',
+        ready: true,
+        cast: version !== 'old',
+      })
+    }
+    const body = JSON.parse(init.body as string) as Body
+    if (String(input).endsWith('/filmes/cast'))
+      return localCast(body, init.signal!)
+    if (!body.motor) return Response.json({ code: 'one-time' })
+    reads.push(body)
+    return Response.json({ ticket: body.track ? 'stream' : 'info' })
+  })
+  function verify(requests: number, played?: Uint8Array) {
+    const streams = requests === 2
+    const current = version === 'current'
+    expect(reads).toHaveLength(requests)
+    expect(reads[1]?.track).toBe(streams ? '2' : undefined)
+    expect(reads[1]?.at).toBe(streams ? 60 : undefined)
+    expect(played?.length).toBe(current ? bytes.length : undefined)
+    expect(played?.every((value, i) => value === bytes[i])).toBe(
+      current ? true : undefined,
+    )
+  }
+  return { verify, aborted: () => running?.aborted }
+}
+
+test.each([
+  { version: 'current', requests: 2, aborted: undefined },
+  { version: 'old', requests: 0, aborted: undefined },
+  { version: 'missing', requests: 0, aborted: undefined },
+  { version: 'stalled', requests: 1, aborted: true },
+  { version: 'disconnect', requests: 2, aborted: false },
+  { version: 'failed', requests: 1, aborted: undefined },
+])(
+  'a $version Motor delivers only the requested stream or yields to conversion',
+  async ({ version, requests, aborted }) => {
     localStorage.setItem('finder-motor', '1')
     onTestFinished(() => localStorage.removeItem('finder-motor'))
-    const bytes = Uint8Array.from({ length: 2 ** 20 }, (_, i) => i % 251)
-    const reads: Body[] = []
-    let running: AbortSignal | undefined
-    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-      if (String(input).endsWith('/filmes')) {
-        if (version === 'missing') throw new TypeError()
-        return Response.json({
-          service: 'filmes-motor',
-          ready: true,
-          cast: version !== 'old',
-        })
-      }
-      const body = JSON.parse(init.body as string) as Body
-      if (String(input).endsWith('/filmes/cast')) {
-        if (version === 'failed') return new Response(null, { status: 422 })
-        if (
-          version === 'stalled' ||
-          (version === 'disconnect' && body.ticket === 'stream')
-        ) {
-          running = init.signal!
-          return new Promise<Response>((_, fail) =>
-            running!.addEventListener('abort', () => fail(new TypeError())),
-          )
-        }
-        if (body.ticket === 'stream') return new Response(bytes)
-        return Response.json({
-          duration: 900,
-          audio: [{ track: '2', language: 'en' }],
-        })
-      }
-      if (body.motor) reads.push(body)
-      return Response.json(
-        body.motor
-          ? { ticket: body.track ? 'stream' : 'info' }
-          : { code: 'one-time' },
-      )
-    })
+    const server = motorServer(version)
     let played: Uint8Array | undefined
     const { cast, of, on } = chromecast(
       {
@@ -5835,33 +5857,15 @@ test.each(['current', 'old', 'missing', 'stalled', 'disconnect', 'failed'])(
     link.send({ type: 'title', film: title.film, position: title.position })
     await settle()
     if (version === 'stalled') await vi.advanceTimersByTimeAsync(7100)
-    const current = version === 'current'
-    const streams = current || version === 'disconnect'
-    expect(of('conversao')).toHaveLength(streams ? 0 : 1)
-    expect(reads.length).toBe(
-      streams ? 2 : version === 'old' || version === 'missing' ? 0 : 1,
-    )
-    expect(reads[1]?.track).toBe(streams ? '2' : undefined)
-    expect(reads[1]?.at).toBe(streams ? 60 : undefined)
-    expect(played?.length).toBe(current ? bytes.length : undefined)
-    expect(played?.every((value, i) => value === bytes[i])).toBe(
-      current ? true : undefined,
-    )
+    expect(of('conversao')).toHaveLength(requests === 2 ? 0 : 1)
+    server.verify(requests, played)
     expect(
       cast.device.messages.every(
         (frame) => JSON.stringify(frame).length < 65536,
       ),
     ).toBe(true)
-    expect(running?.aborted).toBe(
-      version === 'stalled'
-        ? true
-        : version === 'disconnect'
-          ? false
-          : undefined,
-    )
+    expect(server.aborted()).toBe(aborted)
     cast.end()
-    expect(running?.aborted).toBe(
-      version === 'stalled' || version === 'disconnect' ? true : undefined,
-    )
+    expect(server.aborted()).toBe(aborted === undefined ? undefined : true)
   },
 )

@@ -227,21 +227,34 @@ function converter(
     }
   }
   const tried = new Set<string>()
+  function canTry(media: string | undefined): media is string {
+    return !!media && !tried.has(media) && tried.size < MOST
+  }
+  function firstWait(inFull: boolean) {
+    const given = doubted && !inFull ? DOUBTED_MS : undefined
+    doubted = true
+    return given
+  }
+  async function probe(
+    castMedia: string,
+    motorProbe: MotorProbe,
+    cancel?: AbortController,
+  ) {
+    tried.add(castMedia)
+    const result = await motorProbe(castMedia, cancel?.signal)
+    if (cancel?.signal.aborted) return
+    if (!result) trouble('source', { reason: 'no_answer' })
+    return result
+  }
   async function adapt(
     file: Found,
     language?: string,
     cancel?: AbortController,
   ) {
     const { castMedia } = file
-    if (!motor || !castMedia || tried.has(castMedia) || tried.size >= MOST)
-      return
-    tried.add(castMedia)
-    const result = await motor(castMedia, cancel?.signal)
-    if (cancel?.signal.aborted) return
-    if (!result) {
-      trouble('source', { reason: 'no_answer' })
-      return
-    }
+    if (!motor || !canTry(castMedia)) return
+    const result = await probe(castMedia, motor, cancel)
+    if (!result) return
     const { info, read } = result
     const requested = languages(wanted, file.converts.original, language)
     const tracks = info.audio.map((audio) => audio.language)
@@ -306,8 +319,7 @@ function converter(
         latest.message = metadataMessage(answer)
         return
       }
-      const given = doubted && !inFull ? DOUBTED_MS : undefined
-      doubted = true
+      const given = firstWait(inFull)
       return filmOf(
         file,
         { ...(answer.body as ConvertedFile), download },

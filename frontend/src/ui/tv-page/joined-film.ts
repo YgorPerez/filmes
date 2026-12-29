@@ -224,9 +224,13 @@ export class JoinedFilm {
     return piece
   }
 
+  private _firstDeadline() {
+    return Date.now() + (this._heard.patience?.() ?? FIRST_MS)
+  }
+
   private async _follow(from: number, run: Run) {
     await this._forget(Infinity, run)
-    let late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
+    let late = this._firstDeadline()
     let at = Math.floor(from)
     let empty = 0
     while (!run.over) {
