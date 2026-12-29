@@ -5,6 +5,10 @@ import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Before the player knows the length, clamp only to the start. */
+internal fun seekPosition(target: Int, duration: Int) =
+    if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0)
+
 /** Bound to one prepared title. A command answers one of the last samples, and spends them all. */
 class LivePlayer private constructor(
     private val film: String,
@@ -28,8 +32,12 @@ class LivePlayer private constructor(
     val isPlaying get() = playing()
     val currentPosition get() = position().coerceAtLeast(0)
     val duration get() = length().coerceAtLeast(0)
-    /** Clamped to the title; before the player knows its length, only to the start (a skip must not land on 0). */
-    fun seekTo(target: Int) = seek(if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0))
+    fun seekTo(target: Int) {
+        touched(StartInterruption.SEEK)
+        seek(seekPosition(target, duration))
+    }
+    /** Told what she does to the film, here or on a phone, before it is done (#4327). The player's own moves go around it. */
+    internal var touched: (StartInterruption) -> Unit = {}
 
     private var sample = 0L
     /** When it said each sample. One that crosses a command leaves the command good (#4138). */
@@ -68,7 +76,10 @@ class LivePlayer private constructor(
         when (message.optString("type")) {
             "pause" -> if (isPlaying) pause()
             "play" -> if (!isPlaying) start()
-            "audio", "subtitles" -> tracks.choose(message.getString("type") == "audio", message.optInt("value"))
+            "audio", "subtitles" -> {
+                if (message.getString("type") == "audio") touched(StartInterruption.CHANGE)
+                tracks.choose(message.getString("type") == "audio", message.optInt("value"))
+            }
             "seek" -> seekTo(message.getInt("position"))
         }
         return true

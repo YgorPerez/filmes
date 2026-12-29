@@ -694,3 +694,67 @@ it('plays the one in another language when nobody answers', async () => {
   expect(again.player().source?.fileId).toBe(FILE)
   expect(again.player().failure).toBeUndefined()
 })
+
+// An anime has a voice of its own (#4203), and each episode its own link.
+const JAPANESE: Listed = { fileId: HERS, audio: ['ja'] }
+const animeEpisode = (title: string, number: number, animeAudio: string) => ({
+  ...asking('es', title),
+  details: { anime: true, title: 'Anime' },
+  episode: {
+    episodeId: `${title}0${number}`,
+    season: 1,
+    episode: number,
+    code: `S1E${number}`,
+  },
+  profile: {
+    ...film.profile,
+    preferredAudioLanguage: 'es',
+    animeAudio,
+  },
+})
+
+it.each([
+  { animeAudio: 'subtitled', audio: 'original', mine: 'ja' },
+  { animeAudio: 'dubbed', audio: 'pt-BR', mine: 'pt-BR' },
+])(
+  'an episode of an anime, $animeAudio, starts from its own link, and the next one asks for its own',
+  async ({ animeAudio, audio, mine }) => {
+    const title = another()
+    const others = [{ fileId: HERS, audio: ['es'] }]
+    resolver = () => Response.json(played(others, [mine], ['ja']))
+    await watchedUntil(40, animeEpisode(title, 1, animeAudio))
+    resolver = never
+    const next = open(animeEpisode(title, 2, animeAudio))
+    await act(async () => {})
+    expect(next.player().source).toBeUndefined()
+    expect(asked[0]).toMatchObject({ audio, episodeId: `${title}02` })
+    expect(asked[0]!.preferredFile).toBeUndefined()
+    await next.leave()
+    const again = open(animeEpisode(title, 1, animeAudio))
+    await act(async () => {})
+    expect(again.player().source?.url).toBe('https://link.example/first')
+  },
+)
+
+it.each([JAPANESE, { ...JAPANESE, toFetch: true as const }])(
+  'an anime with subtitles, whose last play was a dub by itself, asks for the original first (%o)',
+  async (original) => {
+    const props = animeEpisode(another(), 1, 'subtitled')
+    const listed = played([original], ['en'], ['ja'])
+    resolver = () => Response.json(listed)
+    await watchedUntil(40, props)
+    resolver = () =>
+      Response.json({
+        ...listed,
+        url: 'https://link.example/hers',
+        fileId: HERS,
+        next: 2,
+        audio: ['ja'],
+      })
+    const again = open(props)
+    await act(async () => {})
+    expect(again.player().source?.fileId).toBe(HERS)
+    expect(asked[0]).toMatchObject({ audio: 'original', preferredFile: FILE })
+    expect(asked[0]!.pickedFile).toBeUndefined()
+  },
+)

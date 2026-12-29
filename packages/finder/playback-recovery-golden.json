@@ -188,6 +188,27 @@
   ],
   "cases": [
     {
+      "error": "camera_only",
+      "kind": "none",
+      "message": "Só achamos gravação de cinema deste título, com imagem e som piores. Ela só toca se você escolher.",
+      "actions": ["sources", "retry"]
+    },
+    {
+      "error": "camera_only",
+      "episode": true,
+      "onlyHers": true,
+      "kind": "none",
+      "message": "Só achamos gravação de cinema deste episódio, com imagem e som piores. Ela só toca se você escolher.",
+      "actions": ["sources", "retry"]
+    },
+    {
+      "error": "camera_only",
+      "tried": 1,
+      "kind": "file",
+      "message": "Tentamos 1 fonte deste título e nenhuma abriu. Só resta gravação de cinema, com imagem e som piores. Ela só toca se você escolher.",
+      "actions": ["sources", "retry"]
+    },
+    {
       "error": "no_source",
       "kind": "none",
       "message": "Nenhuma fonte deste título combina com o áudio, a qualidade e a reprodução do perfil.",

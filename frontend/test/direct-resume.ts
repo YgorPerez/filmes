@@ -250,6 +250,9 @@ const clock = () => vi.useFakeTimers({ toFake: ['Date', 'performance'] })
 export async function chromecast(post: Post, acts: Acts = {}) {
   clock()
   vi.stubGlobal('document', { documentElement: { dataset: {} } })
+  // The sender's start hears of the page closing (#4328).
+  vi.stubGlobal('addEventListener', () => undefined)
+  vi.stubGlobal('removeEventListener', () => undefined)
   const { opens, video, player } = television(acts)
   const { asked, answer } = site(post)
   const cast = fakeCast()

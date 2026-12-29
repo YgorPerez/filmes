@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { AppState, DeviceEventEmitter } from 'react-native'
 import { device, openChrome, openWeb } from './app-device'
 import { type ShelfScreen } from './app-screens'
+import { askedNow, startOrResume } from './app-start-intent'
 import { type SentTitle } from './live'
 import { tvOpener } from './open-tv'
 import { playerToTv, type PlayerAsks } from './player-to-tv'
@@ -176,7 +177,12 @@ export function useTitlesFromPhones(
     const { answer, viewing } = titleFromPhone(title, shell)
     const { controller } = title
     send('send')({ type: 'title', controller, answer })
-    if (viewing) play(JSON.stringify(viewing), answer === 'opening')
+    // The phone's clock is another one: it counts from when the title came.
+    if (viewing)
+      play(
+        JSON.stringify(askedNow(viewing, startOrResume(title.position))),
+        answer === 'opening',
+      )
   })
   useEffect(() => {
     if (!device.television) return

@@ -27,6 +27,25 @@ function told(failure: Failure | PageFailure) {
   return { ...said, ...errorFacts(error) }
 }
 
+// Picker exceptions can quote private file contents. Only native refusal codes leave.
+export function reportImportFailure(error: unknown) {
+  const code = error instanceof Object && 'code' in error ? error.code : null
+  if (
+    typeof code !== 'string' ||
+    ![
+      'picker',
+      'file',
+      'anime_json',
+      'anime_gzip',
+      'anime_xml',
+      'anime_large',
+    ].includes(code)
+  )
+    return undefined
+  reportFailure({ operation: 'action', code })
+  return code
+}
+
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
  * who opened it has no name. */
 export function appFailures(call: Call, guest: () => boolean) {
@@ -51,12 +70,25 @@ export function appFailures(call: Call, guest: () => boolean) {
   } satisfies FailureReceiver
 }
 
+/** Only fixed device codes may cross the bridge. Other errors can put
+ * private text in their code as well as their message. */
+export function deviceReason(error: unknown, operation: 'page' | 'action') {
+  const { code } = (error ?? {}) as { code?: unknown }
+  if (code === 'timeout' || code === 'offline' || code === 'refused')
+    return code
+  if (
+    operation === 'action' &&
+    (code === 'pair' || code === 'locked' || code === 'missing')
+  )
+    return code
+  return 'unknown'
+}
+
 /** Reports what failed where no page says it. `step` is what was being done;
  * the device rejects with a code of its own, such as `timeout`, which goes
  * with it. */
 export function actionFailed(step: string, error: unknown, watchers: Watchers) {
-  const { code } = (error ?? {}) as { code?: unknown }
-  const reason = typeof code === 'string' ? code : undefined
+  const reason = deviceReason(error, 'action')
   reportFailure(
     { operation: 'action', error, steps: [{ step, ago: 0, reason }] },
     watchers,

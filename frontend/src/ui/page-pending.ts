@@ -1,4 +1,5 @@
 import { createElement, useSyncExternalStore, useEffect } from 'react'
+import { APP_ANDROID, TELEVISION as APP_TV } from '@filmes/finder/app-links'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
 import { weekdayDate } from './weekday-date'
@@ -91,7 +92,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/fila': 'Filmes para confirmar',
   '/_owner/meu-gosto/dados': 'Dados',
   '/_owner/meu-gosto/conta': 'Conta',
-  '/trakt': 'Trakt',
+  '/servicos': 'Serviços conectados',
   '/creditos': 'Créditos',
   '/na-tv': 'Finder na sua TV',
   '/_owner/transmitir': (data) => {
@@ -237,8 +238,8 @@ export const useAppInvite = () =>
 /** Hides Chrome's own install prompt on Android, where Finder is an APK, and
  * leaves the desktop browser's intact. In the page's HTML: Chrome can ask once
  * the page loads, before a slow phone hydrates it (#3275), and Entrar never
- * hydrates. */
-export const HIDE_ANDROID_PROMPT = `if(${ANDROID}.test(navigator.userAgent))addEventListener('beforeinstallprompt',function(e){e.preventDefault()})`
+ * hydrates. Mark browsers that can open the app before title actions paint. */
+export const HIDE_ANDROID_PROMPT = `if(${ANDROID}.test(navigator.userAgent))addEventListener('beforeinstallprompt',function(e){e.preventDefault()});if(${APP_ANDROID}.test(navigator.userAgent)&&!${APP_TV}.test(navigator.userAgent))document.documentElement.dataset.finderApp=''`
 
 const register = () => {
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})

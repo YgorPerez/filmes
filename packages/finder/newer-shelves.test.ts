@@ -91,6 +91,11 @@ async function tv() {
         throw Object.assign(new Error('Refused'), { code: 'refused' })
       if (server.down)
         throw Object.assign(new Error('No network'), { code: 'offline' })
+      if (action === 'sessao-ler') {
+        assert.equal(body?.session, 'sessao-old')
+        assert.equal(person, 'ana')
+        return { cards: [{ id: 'old', title: 'Tōdai' }] }
+      }
       const page =
         action === 'sessao'
           ? { films: [film(server.group)], session: 'sessao-' + server.group }
@@ -217,6 +222,26 @@ void test('the server is asked once a minute at most, however often she comes', 
   await newer.renew(home)
   await settle()
   assert.equal(asked.length, 2)
+})
+
+void test('choosing no second name updates Para vocês without opening a new Sessão', async () => {
+  const { newer, pick, asked, server } = await tv()
+  const home = await pick(ana, bruno)
+  const films = [
+    { id: 'old', title: 'Farol', secondTitle: 'Tōdai', year: 2012 },
+  ]
+  home.shelf = { ...home.shelf, films, home: { shelves: [], group: films } }
+  server.film = 'new'
+  const next = await newer.renamed(home)
+  assert.equal(next?.session, 'sessao-old')
+  assert.deepEqual(next?.films, [{ id: 'old', title: 'Tōdai', year: 2012 }])
+  assert.deepEqual(next?.home?.group, next?.films)
+  const returned = newer.enter(title(home), home)
+  assert.equal(returned.kind, 'shelf')
+  assert.deepEqual(returned.shelf.home?.group, next?.films)
+  assert.equal(returned.shelf.session, 'sessao-old')
+  assert.equal(next?.home?.shelves[0]?.films[0]?.id, 'new')
+  assert.equal(asked.filter((action) => action === 'sessao').length, 1)
 })
 
 void test("a group's rows renew, and only picking the group opens a Sessão", async () => {

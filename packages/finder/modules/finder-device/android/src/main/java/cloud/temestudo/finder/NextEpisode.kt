@@ -25,6 +25,10 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     /** The countdown is what started the last one, and not a press of hers. */
     var counted = false
         private set
+    /** How the next one starts, while [start] opens it (#4327). */
+    var trigger = StartTrigger.PLAY
+        private set
+    private var due = 0L
 
     private var gap = false
     val gapVisible get() = gap && shown
@@ -98,6 +102,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         if (!autoplay) return cancelCountdown()
         stop.requestFocus()
         val deadline = android.os.SystemClock.uptimeMillis() + 10000
+        due = deadline
         var seconds = 10
         tick = object : Runnable {
             override fun run() {
@@ -109,6 +114,23 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         }
         tick?.run()
         report()
+    }
+
+    /** At the end, below the next episode's controls, or alone on a finale. */
+    fun comments(open: (() -> Unit)?) {
+        if (open == null) return
+        val host = panel ?: LinearLayout(activity).apply {
+            gravity = Gravity.CENTER
+            panel = this
+            root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        if (host.findViewWithTag<View>("conversation") != null) return
+        host.addView(Button(activity).apply {
+            tag = "conversation"
+            text = "Comentários"
+            cinemaStyle()
+            setOnClickListener { clear(); open() }
+        })
     }
 
     fun cancelCountdown() {
@@ -124,8 +146,11 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
             return
         }
         val play = advance ?: return
+        trigger = if (!counting) StartTrigger.PLAY
+            else if (android.os.SystemClock.uptimeMillis() >= due) StartTrigger.COUNTDOWN_ENDED else StartTrigger.WAIT_SKIPPED
         clear()
         play()
+        trigger = StartTrigger.PLAY
     }
 
     private fun stopTimer() {

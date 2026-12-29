@@ -1,3 +1,5 @@
+import { secondOf } from '../catalog/title.ts'
+import type { SecondTitle } from '../catalog/title.ts'
 import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
 import {
@@ -10,7 +12,8 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { titleKindOf } from '../catalog/title-kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
 import { resolvePerson } from '../people/people.ts'
-import { cachedRead, Run } from '../runtime/Run.ts'
+import { cachedWithAiring } from '../catalog/episode-calendar.ts'
+import { Run } from '../runtime/Run.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import { showsHistory } from '../social/history.ts'
 import { publicProfile } from '../social/profile.ts'
@@ -163,7 +166,7 @@ export interface StatsAgainst {
 }
 
 /** A title behind a value. */
-export interface StatsTitle extends TitleKindMark {
+export interface StatsTitle extends TitleKindMark, SecondTitle {
   readonly id: string
   /** Null for one the Catálogo no longer has. */
   readonly title: string | null
@@ -503,6 +506,7 @@ const titleOf = (row: Row): TitleRow => {
     id: text(row, 'id'),
     ...titleKindOf(row),
     title: text(row, 'titulo'),
+    ...secondOf(row),
     year: numOrNull(row, 'ano'),
     rating: rating === null ? null : outOfTen(rating),
     imdb: numOrNull(row, 'nota_imdb'),
@@ -778,7 +782,7 @@ const counted = (
   { person, period, kind = 'all' }: StatsValuesRequest,
   reader: StatsReader,
 ) =>
-  cachedRead(
+  cachedWithAiring(
     'statsTitles',
     { person, period, kind, reader },
     { perViewer: true, scope: { people: [person], sessions: true } },
@@ -891,7 +895,7 @@ const listed = (
 ) => {
   const { person, period, kind = 'all' } = request
   const list = isRanking(of) ? of : 'progress'
-  return cachedRead(
+  return cachedWithAiring(
     'statsList',
     { person, period, kind, reader, list },
     // Her progress reads the Listas of whom she follows.

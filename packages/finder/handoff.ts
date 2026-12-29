@@ -1,6 +1,8 @@
+import { reportFailure } from './failure-report.ts'
 import type { Episode, finderClient, Profile } from './client'
+import { titleLine } from './title-card.ts'
 import type { Film } from './screens'
-import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
+import { APP_ANDROID, HOUSEHOLD_LINK_PATH, TELEVISION } from './app-links.ts'
 import { withAudioFirst } from './language-lists.ts'
 import type { TvTitle } from './live.ts'
 
@@ -186,8 +188,6 @@ export function playbackLinks(
   return [...finderLinks(target, agent, page), vlc]
 }
 
-const TELEVISION = /\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i
-
 /** Abrir no Finder: only an Android phone has the app, whose engine plays
  * what this browser cannot. A TV's browser has no Finder app to open. */
 export function finderLinks(
@@ -195,7 +195,7 @@ export function finderLinks(
   agent = navigator.userAgent,
   page = location.href,
 ): PlayerLink[] {
-  if (!/Android/i.test(agent) || TELEVISION.test(agent)) return []
+  if (!APP_ANDROID.test(agent) || TELEVISION.test(agent)) return []
   return [
     {
       kind: 'app',
@@ -229,7 +229,7 @@ export function householdIntent(
   agent = navigator.userAgent,
   page = location.href,
 ) {
-  if (!/Android/i.test(agent) || TELEVISION.test(agent)) return null
+  if (!APP_ANDROID.test(agent) || TELEVISION.test(agent)) return null
   const uri = `finder:/${HOUSEHOLD_LINK_PATH}?chave=${encodeURIComponent(key)}`
   return intent(uri, finderApp(page), page, key)
 }
@@ -361,12 +361,18 @@ export function viewingSelection(
   chooser: Profile,
   episode?: Episode,
   attendees = viewers.map((viewer) => viewer.person),
+  profiles: readonly Profile[] = viewers,
   startOver = false,
 ) {
   const selected = playbackChooser(attendees, chooser, viewers[0])
   return {
     attendees,
     chooser: selected.person,
+    ...([...viewers, ...profiles].some(
+      (p) => p.child && attendees.includes(p.person),
+    ) && {
+      noConversation: true,
+    }),
     playbackProfile: selected.playbackProfile,
     ...(episode && { episode }),
     ...(startOver && { resume: { position: 0, paused: false } }),
@@ -427,11 +433,41 @@ export async function handoffViewing(
   client: ReturnType<typeof finderClient>,
   chooser = viewers[0],
 ) {
+  const selection = viewingSelection(viewers, chooser)
+  const mode = selection.playbackProfile?.animeAudio
+  const page =
+    mode === 'dubbed' || mode === 'subtitled'
+      ? await client
+          .title(selection.chooser, target.film)
+          .catch((error: unknown) => {
+            reportFailure(
+              {
+                operation: 'action',
+                error,
+                steps: [{ step: 'anime_title', ago: 0 }],
+              },
+              [selection.chooser],
+            )
+            return undefined
+          })
+      : undefined
   const viewing = {
+    ...(page?.anime && {
+      details: {
+        id: target.film,
+        anime: true,
+        title:
+          page.title &&
+          titleLine({
+            title: page.title,
+            secondTitle: page.header?.secondTitle,
+          }),
+      },
+    }),
     film: target.film,
     household,
     films: [],
-    ...viewingSelection(viewers, chooser),
+    ...selection,
   }
   if (target.episode === undefined) return viewing
   const find = (seasons: Awaited<ReturnType<typeof client.seasons>>) =>
@@ -440,8 +476,8 @@ export async function handoffViewing(
       ?.episodes.find((entry) => entry.number === target.episode)
   // A season to come is out of the list and found by its number (#4950).
   const episode =
-    find(await client.seasons(viewing.chooser, target.film)) ??
-    find(await client.seasons(viewing.chooser, target.film, target.season))
+    find(await client.seasons(viewing.attendees, target.film)) ??
+    find(await client.seasons(viewing.attendees, target.film, target.season))
   if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
   return { ...viewing, episode }
 }
@@ -563,8 +599,10 @@ export function openedOnce<T>(
 }
 
 export function playbackDetails({
+  anime,
   id,
   title,
+  secondTitle,
   year,
   synopsis,
   genres,
@@ -574,8 +612,9 @@ export function playbackDetails({
   logo,
 }: Film) {
   return {
+    ...(anime && { anime }),
     id,
-    title,
+    title: titleLine({ title, secondTitle }),
     year,
     synopsis,
     genres,

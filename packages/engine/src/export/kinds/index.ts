@@ -13,6 +13,8 @@ import {
   readHouseholds,
   withoutHouseholdLogin,
 } from '../../households/Household.ts'
+import { isMark } from '../../imports/service-lease.ts'
+import { withoutAccount } from '../../imports/service-limits.ts'
 import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, ownSignIn, Run } from '../../runtime/Run.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
@@ -177,10 +179,30 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'episodes',
     'os episódios de série que cada Pessoa sua viu, com o dia, a Fonte e a nota de cada um.',
   ),
+  personal(
+    'show-states',
+    'as séries que cada Pessoa sua pausou ou largou, e desde quando.',
+  ),
+  personal(
+    'connected-services',
+    'o que veio das contas do Simkl, do AniList e do Kitsu e dos arquivos do MyAnimeList e do Kitsu, título por título, com o que você viu, a nota e o estado de lá, e o registro do que o Finder enviou a esses serviços, ao MyAnimeList e ao Trakt, com o que havia lá antes ou o que o seu último arquivo do MyAnimeList dizia.',
+  ),
+  personal(
+    'unmatched',
+    'os títulos desses serviços que o Finder ainda não achou no Catálogo.',
+  ),
+  personal(
+    'part-ratings',
+    'as Notas que cada Pessoa sua deu às partes de uma série, com os episódios de cada parte.',
+  ),
   personal('favorites', 'os Favoritos de cada Pessoa sua, na ordem dela.'),
   personal(
     'push',
     'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
+  ),
+  personal(
+    'episode-notices',
+    'os episódios de que cada Pessoa sua recebeu Aviso e em que dia.',
   ),
   personal(
     'release-notices',
@@ -258,10 +280,12 @@ const documentsOf = (mine: Mine) =>
     const documents: Document[] = []
     for (const { kind, prefix, owns } of MY_DATA_KINDS)
       for (const path of yield* store.list(prefix)) {
-        if (!owns(path, mine)) continue
+        if (!owns(path, mine) || isMark(path)) continue
         let content = yield* store.readBytes(path)
         if (content && kind === 'households')
           content = yield* withoutHouseholdLogin(path, content)
+        if (content && kind === 'connected-services')
+          content = yield* withoutAccount(path, content)
         if (content !== null) documents.push({ path, kind, content })
       }
     return documents

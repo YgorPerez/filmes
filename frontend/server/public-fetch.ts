@@ -21,6 +21,8 @@ type Kind =
   | 'status'
   /** An error page. */
   | 'page'
+  /** A video that an addon lists in place of the title's. */
+  | 'notice'
   /** The file is there, and this device does not play it. */
   | 'unplayable'
 
@@ -68,20 +70,24 @@ async function checkName(url: URL, signal: AbortSignal) {
     throw new LinkFailure('unsafe')
 }
 
-/** What answers at the end of the redirects from `start`, and where. */
+/** What answers at the end of the redirects from `start`, and where. With
+ * `ours`, `start` is an address that a service of the Casa gave us: only the
+ * ones it leads to are checked (#5143). */
 export async function fetchPublic(
   start: string,
   asked: {
     method: 'HEAD' | 'GET'
     headers: Record<string, string>
     signal: AbortSignal
+    ours?: true
   },
 ) {
-  let url = safeAddress(start)
+  const { ours, ...request } = asked
+  let url = ours ? new URL(start) : safeAddress(start)
   for (let hops = 0; ; hops++) {
     if (!url) throw new LinkFailure('unsafe')
-    await checkName(url, asked.signal)
-    const reply = await fetch(url, { ...asked, redirect: 'manual' })
+    if (!ours || hops > 0) await checkName(url, asked.signal)
+    const reply = await fetch(url.href, { ...request, redirect: 'manual' })
     if (!REDIRECTS.has(reply.status)) return { reply, url }
     // Only where it leads counts; an error here loses nothing.
     reply.body?.cancel().catch(() => {})

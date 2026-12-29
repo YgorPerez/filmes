@@ -26,7 +26,8 @@ import { gesturedFilms } from '../sessions/facts.ts'
 import type { Candidate } from './candidates.ts'
 import type { Constraint, DropDetail } from './constraints.ts'
 import { constraintLabel, type UnseenBefore } from './constraints/index.ts'
-import { applyVetoes, type TagMinimums } from './vetoes.ts'
+import { applyVetoes, LEFT_TEXT, type TagMinimums } from './vetoes.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 // Indicação [nomination] (#506, map #456): a Presente puts a film forward for the open Session. At the redo, the
 // nominated film is a kept film: it takes the first free number after the Mantidos (the list grows by one when none
@@ -312,7 +313,11 @@ export const byVeto = (
   attendees: ReadonlyArray<string>,
   film: Candidate,
   minimums: TagMinimums,
-): Effect.Effect<RemovalCause, EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  RemovalCause,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { acted } = yield* applyVetoes(
       db,
@@ -439,6 +444,8 @@ export const isKeptWarning = (warning: string): boolean =>
 /** Why the film left, said of the film (#1352): the duration's "até 1h40"
  * is "passa de 1h40", the minimum's "pelo menos 1h30" "tem menos de 1h30". */
 const leftBecause = (cause: RemovalCause): string | null => {
+  if (cause.cause === 'veto' && cause.text === LEFT_TEXT)
+    return `${cause.person} largou a série`
   if (cause.cause === 'veto') return `Veto de ${cause.person} (${cause.text})`
   if (cause.cause === 'constraint' && cause.label !== null) {
     if (cause.constraint === 'duration')
@@ -508,6 +515,8 @@ const vetoWhy = (context: RefusalContext, film: string, person: string) =>
     )
     const veto = acted.find((v) => v.person === person) ?? acted[0]
     const who = nameOf(context, veto?.person ?? person)
+    if (veto?.text === LEFT_TEXT && veto.target === film)
+      return `${who} largou esta série`
     if (veto === undefined || veto.target === film)
       return `${who} vetou este filme`
     return `Veto de ${who} a ${veto.label}`
@@ -539,7 +548,7 @@ export const refusalWhy = (
   context: RefusalContext,
   film: string,
   cause: RemovalCause,
-): Effect.Effect<string, EngineError | SqliteError, Environment> =>
+): Effect.Effect<string, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     if (cause.cause === 'veto')
       return yield* vetoWhy(context, film, cause.person)

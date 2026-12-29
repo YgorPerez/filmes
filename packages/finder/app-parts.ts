@@ -232,6 +232,8 @@ const PARTS = {
   pair: ['back', 'downloads', 'enterSession', 'setScreen'],
   /** Relatórios de falha. */
   reports: ['back', 'requestAndReread', 'setScreen'],
+  /** Serviços conectados. */
+  services: ['back', 'openPlace', 'setScreen'],
   /** A page that did not open. */
   error: ['open'],
   /** Sobre o Finder. */

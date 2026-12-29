@@ -13,11 +13,13 @@ import {
   type Obtain,
   type SourceProfile,
   type Transport,
+} from './Source.ts'
+import {
   streamingServicesOf,
   watchProvidersOf,
   type StreamingService,
   type WatchProviders,
-} from './Source.ts'
+} from './watch-providers.ts'
 import { createHash } from 'node:crypto'
 import { Clock, Context, Effect, Fiber, Layer, Option } from 'effect'
 import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
@@ -191,6 +193,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 // the same SEARCH profile:
 //
 //     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
+//     adulto-tv-<id>               GET /tv/<id>, for its `adult` (#4197)
 //     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
 //
 // A name's page (#1536) asks for the person, by her IMDb id when the Catálogo has one, else by her Wikidata id:
@@ -363,6 +366,14 @@ export interface TmdbTitle {
   readonly title: string
   readonly originalTitle: string
   readonly year: number | null
+}
+
+/** What TMDB says of a title when its tconst is asked (#4185). */
+interface FoundTitle extends TmdbTitle {
+  /** The poster's URL, at w185. */
+  readonly poster: string | null
+  /** TMDB's own flag. */
+  readonly adult: boolean
 }
 
 /** A title of a person's, in one role. */
@@ -670,6 +681,22 @@ const foundOf = (answer: CachedAnswer | undefined): Found | undefined => {
 const idOf = (found: Found | undefined) => {
   const id = field(found?.entry, 'id')
   return Number.isSafeInteger(id) ? String(id) : undefined
+}
+
+/** The title a /find answered; `null` with none, or with no name. */
+const foundTitleOf = (answer: CachedAnswer | undefined): FoundTitle | null => {
+  const found = foundOf(answer)
+  if (found === undefined) return null
+  const title = titleOf(found.entry, found.path === '/movie' ? 'film' : 'show')
+  const name = title?.title || title?.originalTitle
+  if (title === null || !name) return null
+  return {
+    ...title,
+    title: name,
+    originalTitle: title.originalTitle || name,
+    poster: posterUrl(field(found.entry, 'poster_path')),
+    adult: field(found.entry, 'adult') === true,
+  }
 }
 
 /** The trailer's languages, the first preferred: pt-BR, then English. */
@@ -1452,6 +1479,12 @@ const showArtIn = (
       ),
   )
 
+/** An episode in TMDB's list of a season. */
+export interface ListedEpisode extends EpisodeDetails {
+  /** TMDB's own season and number. */
+  readonly place: { readonly season: number; readonly number: number }
+}
+
 /** How many episodes each regular season has, in order. */
 export type SeasonSizes = ReadonlyMap<number, number>
 
@@ -1472,6 +1505,17 @@ const seasonSizesOf = (
   return sizes.length === 0 ? undefined : new Map(sizes)
 }
 
+const seasonNamesOf = (
+  answer: CachedAnswer | undefined,
+): ReadonlyMap<number, string> =>
+  new Map(
+    list(field(answer?.body, 'seasons')).flatMap((row) => {
+      const name = pyStrip(jsonText(field(row, 'name')))
+      return name === ''
+        ? []
+        : [[Number(field(row, 'season_number')), name] as const]
+    }),
+  )
 /** What TMDB last said of a show, as kept here. */
 interface KeptShow {
   readonly sizes: SeasonSizes
@@ -1608,7 +1652,7 @@ function episodeCredits(row: unknown) {
 }
 
 function listedEpisodes(body: unknown, season: number) {
-  const details = new Map<number, EpisodeDetails>()
+  const details = new Map<number, ListedEpisode>()
   for (const row of list(field(body, 'episodes'))) {
     const number = field(row, 'episode_number')
     if (field(row, 'season_number') !== season || typeof number !== 'number')
@@ -1619,6 +1663,7 @@ function listedEpisodes(body: unknown, season: number) {
     const date = jsonText(field(row, 'air_date'))
     const year = Number(date.slice(0, 4))
     details.set(number, {
+      place: { season, number },
       ...episodeCredits(row),
       ...(exactDay(date) && { airDate: date }),
       ...(title && { title }),
@@ -1641,12 +1686,20 @@ export class Tmdb extends Context.Service<
       season: number,
       language?: 'pt-BR' | 'en-US',
       expected?: number,
-    ) => Effect.Effect<ReadonlyMap<number, EpisodeDetails>, SourceError, Run>
+    ) => Effect.Effect<ReadonlyMap<number, ListedEpisode>, SourceError, Run>
+    /** A Série de TV's TMDB id; `undefined` with no answer. */
+    readonly tvId: (
+      show: string,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** How TMDB splits a Série de TV; `undefined` with no answer. The
      * answer is the one the extras come from. */
     readonly seasonSizes: (
       show: string,
     ) => Effect.Effect<SeasonSizes | undefined, SourceError, Run>
+    /** What TMDB calls each season in pt-BR, from the same answer; many only count, as "Temporada 2". */
+    readonly seasonNames: (
+      show: string,
+    ) => Effect.Effect<ReadonlyMap<number, string>, SourceError, Run>
     /** `seasonSizes` when an earlier request cached it; never asks TMDB nor
      * creates the cache. */
     readonly cachedSeasonSizes: (
@@ -1686,6 +1739,14 @@ export class Tmdb extends Context.Service<
     readonly showImdbId: (
       tvdbId: string,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** Whether TMDB has the title as an adult one (#4197), by the first of
+     * its numbers it knows; `null` when it knows none, or is out. */
+    readonly adult: (title: {
+      readonly kind: 'film' | 'show'
+      readonly imdb?: string | undefined
+      readonly tvdb?: string | undefined
+      readonly tmdb?: string | undefined
+    }) => Effect.Effect<boolean | null, SourceError, Run>
     /** A list of TMDB's films in Brazil, every page, in pt-BR; `undefined`
      * when TMDB is out. */
     readonly releases: (
@@ -1812,6 +1873,11 @@ export class Tmdb extends Context.Service<
     readonly cards: (
       tconsts: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, Card>, SourceError, Run>
+    /** What the title is, from the card's lookup; `null` with no answer or
+     * a tconst that is neither a film's nor a Série de TV's there. */
+    readonly found: (
+      tconst: string,
+    ) => Effect.Effect<FoundTitle | null, SourceError, Run>
     /** The pt-BR title and the original one, from the card's lookup;
      * `null` with no answer or no title. */
     readonly titles: (
@@ -1891,6 +1957,10 @@ export class Tmdb extends Context.Service<
     readonly showExtras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** The dated answer for all voice roles and original names, before the page's cast limit. */
+    readonly animeCredits: (
+      tconst: string,
+    ) => Effect.Effect<CachedAnswer | undefined, SourceError, Run>
     /** A Série de TV's Brazilian rating; `null` for a film and with none. */
     readonly showCertificationBr: (
       tconst: string,
@@ -2068,6 +2138,11 @@ export class Tmdb extends Context.Service<
           ? ask(POSTERS, ...findRequest(tconst))
           : Effect.undefined
 
+      const findTvdb = (tvdbId: string) =>
+        ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
+          external_source: 'tvdb_id',
+        })
+
       const sheet = (tmdbId: string | number) => {
         const id = String(tmdbId)
         if (!TMDB_ID.test(id)) return Effect.undefined
@@ -2113,6 +2188,15 @@ export class Tmdb extends Context.Service<
               String(who.tmdbId),
             )
           : Effect.map(findPerson(who), foundPersonId)
+
+      /** The page of a Série de TV on TMDB, with its seasons. */
+      const showExtras = (show: string) =>
+        Effect.gen(function* () {
+          const found = foundOf(yield* find(show))
+          const id = idOf(found)
+          if (found?.path !== '/tv' || id === undefined) return undefined
+          return yield* ask(...showExtrasRequest(id))
+        })
 
       const videos = (tconst: string) =>
         Effect.gen(function* () {
@@ -2196,6 +2280,14 @@ export class Tmdb extends Context.Service<
         )
       }
 
+      const credits = Effect.fnUntraced(function* (tconst: string) {
+        const found = foundOf(yield* find(tconst))
+        const id = idOf(found)
+        if (found === undefined || id === undefined) return undefined
+        return yield* found.path === '/tv'
+          ? ask(...showExtrasRequest(id), 1, isCurrentShowExtras)
+          : ask(...extrasRequest(id))
+      })
       /** Shows of `/discover/tv` with `date` in a window, the most popular
        * first: those on a service in Brazil, or the first of all. */
       const discoverShows =
@@ -2254,13 +2346,33 @@ export class Tmdb extends Context.Service<
         tvImdbId: (tmdbId) => tvImdbId(tmdbId),
         showImdbId: (tvdbId) =>
           Effect.gen(function* () {
-            const found = foundOf(
-              yield* ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
-                external_source: 'tvdb_id',
-              }),
-            )
+            const found = foundOf(yield* findTvdb(tvdbId))
             const id = found?.path === '/tv' ? idOf(found) : undefined
             return id === undefined ? undefined : yield* tvImdbId(id)
+          }),
+        adult: ({ kind, imdb, tvdb, tmdb }) =>
+          Effect.gen(function* () {
+            const said = (entry: unknown) => {
+              const adult = field(entry, 'adult')
+              return typeof adult === 'boolean' ? adult : null
+            }
+            const byImdb =
+              imdb === undefined
+                ? null
+                : said(foundOf(yield* find(imdb))?.entry)
+            if (byImdb !== null) return byImdb
+            const byTvdb =
+              tvdb === undefined || kind === 'film'
+                ? null
+                : said(foundOf(yield* findTvdb(tvdb))?.entry)
+            if (byTvdb !== null || tmdb === undefined || !TMDB_ID.test(tmdb))
+              return byTvdb
+            return said(
+              (kind === 'film'
+                ? yield* sheet(tmdb)
+                : yield* ask(SEARCH, `adulto-tv-${tmdb}`, `/tv/${tmdb}`)
+              )?.body,
+            )
           }),
         releases: (which) =>
           Effect.map(
@@ -2446,6 +2558,7 @@ export class Tmdb extends Context.Service<
               : detailsOf(yield* sheet(id))
           }),
         searchDisabled,
+        found: (tconst) => Effect.map(find(tconst), foundTitleOf),
         card: (tconst) => Effect.map(find(tconst), cardOf),
         cards: (tconsts) =>
           Effect.gen(function* () {
@@ -2481,7 +2594,7 @@ export class Tmdb extends Context.Service<
         season: (show, season, language = 'pt-BR', expected = 1) =>
           Effect.gen(function* () {
             const id = showIdOf(yield* find(show))
-            if (id === undefined) return new Map<number, EpisodeDetails>()
+            if (id === undefined) return new Map<number, ListedEpisode>()
             const key = `temporada-${id}-${season}-${language}`
             const { today } = yield* Run
             // Even an expired answer can stand in while TMDB is down.
@@ -2504,13 +2617,13 @@ export class Tmdb extends Context.Service<
             const answer = yield* Fiber.join(reading)
             return answer ? listedEpisodes(answer.body, season) : rows
           }),
-        seasonSizes: (show) =>
-          Effect.gen(function* () {
-            const found = foundOf(yield* find(show))
-            const id = idOf(found)
-            if (found?.path !== '/tv' || id === undefined) return undefined
-            return seasonSizesOf(yield* ask(...showExtrasRequest(id)))
+        tvId: (show) =>
+          Effect.map(find(show), (answer) => {
+            const id = showIdOf(answer)
+            return id === undefined ? undefined : String(id)
           }),
+        seasonSizes: (show) => Effect.map(showExtras(show), seasonSizesOf),
+        seasonNames: (show) => Effect.map(showExtras(show), seasonNamesOf),
         cachedSeasonSizes: (show) =>
           Effect.map(keptShow(show), (kept) => kept?.sizes),
         keptShow,
@@ -2728,19 +2841,14 @@ export class Tmdb extends Context.Service<
               certificationBr: brBadgeOf(contentRatingOf(answer, factId)),
             }
           }),
+        animeCredits: credits,
         fullCrew: (tconst) =>
-          Effect.gen(function* () {
-            const found = foundOf(yield* find(tconst))
-            const id = idOf(found)
-            if (found === undefined || id === undefined) return []
-            const answer = yield* found.path === '/tv'
-              ? showSheet(id)
-              : ask(...extrasRequest(id))
-            return fullCrewOf(answer?.body).map((person) => ({
+          Effect.map(credits(tconst), (answer) =>
+            fullCrewOf(answer?.body).map((person) => ({
               ...person,
               photo: person.photo && `${IMAGES}${person.photo}`,
-            }))
-          }),
+            })),
+          ),
         personId: (ids) =>
           Effect.map(findPerson(ids), (body) => {
             const id = foundPersonId(body)

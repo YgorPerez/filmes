@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AccountPage } from './administration'
 import { LanguageOrder } from './language-order'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
+import { find } from './story-press'
+import { receiveFailures } from './failure-report'
 import { ScreenFrame } from './story-screen'
 import { onTv } from './story-press'
 import { framed, phone, tv } from './story-rooms'
@@ -74,10 +76,15 @@ function account(wait = 0, look: Partial<typeof ANA.playback> = {}) {
     if (command.action === 'playback') {
       const playback = command.profile as typeof ANA.playback
       saves.push(playback)
-      kept = { ...ANA, playback }
+      kept = { ...kept, playback }
     }
+    if (command.action === 'titleNames' && command.person === kept.person)
+      kept = {
+        ...kept,
+        titleNames: command.titleNames as typeof ANA.titleNames,
+      }
     // A new answer each time, as the server's.
-    return { ...kept }
+    return structuredClone(kept)
   }
 }
 
@@ -130,6 +137,7 @@ const page = (
     await canvas.findByText(
       section === 'playback' ? 'Episódios' : 'Privacidade',
     )
+    if (section === 'profile') canvas.getByText('Nome principal')
   },
 })
 
@@ -182,6 +190,25 @@ const ordered = (television: boolean) => {
 
 export const PhoneLanguages = ordered(false)
 export const TVLanguages = ordered(true)
+const names = (television: boolean) => {
+  const profile = page('profile', television)
+  return {
+    ...profile,
+    play: async (play: Play) => {
+      await profile.play(play)
+      const { canvas, userEvent } = play
+      await userEvent.click(canvas.getByText('Brasileiro'))
+      await userEvent.click(await find('[dir="auto"]', 'Romaji'))
+      await canvas.findByText('Romaji')
+      await userEvent.click(canvas.getByText('Automático'))
+      await userEvent.click(await find('[dir="auto"]', 'Nenhum'))
+      await canvas.findByText('Nenhum')
+      canvas.getByText('Romaji')
+    },
+  }
+}
+export const PhoneNames = names(false)
+export const TVNames = names(true)
 
 function FourLanguages() {
   const [list, setList] = useState(['original', 'pt-BR', 'en', 'de'])
@@ -274,6 +301,154 @@ const opened = (television: boolean) => ({
     )
   },
 })
+
+/** Her next change gets no answer (#5057): the page stays, at what is really
+ * saved, says so, and the reason leaves. `arrived`: only the answer was lost;
+ * `offline`: nor can the page be read again. */
+const unanswered = (
+  television: boolean,
+  { arrived = false, offline = false, queued = false } = {},
+) => {
+  let release: () => void
+  const reasons: unknown[] = []
+  let left = 0
+  const refused = (code: string) =>
+    Object.assign(new Error('no answer'), { code })
+  /** The Conta whose first change gets no answer, by either way in. */
+  const losing = () => {
+    const keep = account()
+    let first = queued
+    let lost = false
+    let read = !offline
+    const send = async (command: Record<string, unknown>) => {
+      if (command.action !== 'playback' || lost) return keep(command)
+      if (first) {
+        first = false
+        await new Promise<void>((done) => {
+          release = done
+        })
+        return keep(command)
+      }
+      lost = true
+      if (arrived) await keep(command)
+      throw refused('refused')
+    }
+    const openedProfile = async (
+      _: string,
+      command: Record<string, unknown>,
+    ) => {
+      if (lost && !read) {
+        read = true
+        throw refused('offline')
+      }
+      return { ...(await send(command)), confirmPin: true }
+    }
+    return { send, openedProfile }
+  }
+  const leave = () => {
+    left += 1
+  }
+  function Lost() {
+    const [conta] = useState(losing)
+    useEffect(
+      () =>
+        receiveFailures({
+          leaves: () => Promise.resolve(true),
+          send: (failure) => void reasons.push(failure.steps),
+        }),
+      [],
+    )
+    return (
+      <Manage
+        account={{ ...ACCOUNT, authorizeProfile: async () => 'approved' }}
+        id="aparelho-7f3a"
+        code="482913"
+        personal="ana"
+        section="playback"
+        television={television}
+        origin={ORIGIN}
+        {...conta}
+        serviceStatus={async () => ({})}
+        onTheme={press}
+        exit={leave}
+        signedOut={press}
+      />
+    )
+  }
+  return {
+    ...(television ? tv : phone),
+    render: () => (
+      <ScreenFrame television={television}>
+        <Lost />
+      </ScreenFrame>
+    ),
+    play: async ({ canvas, canvasElement, userEvent }: Play) => {
+      reasons.length = 0
+      left = 0
+      const name = 'Reproduzir o próximo episódio automaticamente'
+      const on = () =>
+        canvasElement
+          .querySelector(`[aria-label^="${name}"]`)
+          ?.closest('[aria-checked]')
+          ?.getAttribute('aria-checked') ??
+        canvasElement
+          .querySelector(`[aria-label^="${name}"] [aria-checked]`)
+          ?.getAttribute('aria-checked')
+      await canvas.findByText('Episódios')
+      const press = () =>
+        userEvent.click(canvasElement.querySelector(`[aria-label^="${name}"]`)!)
+      const was = on()
+      if (queued) {
+        await userEvent.click(
+          canvasElement.querySelector('[aria-label^="Ocultar spoilers"]')!,
+        )
+        // The TV remote activates the row even while touch is blocked.
+        canvasElement
+          .querySelector<HTMLElement>(`[aria-label^="${name}"]`)!
+          .click()
+        await new Promise(requestAnimationFrame)
+        expect(
+          'the second choice on screen while the first waits',
+          on() !== was,
+        )
+        release()
+        await canvas.findByText('Não foi possível salvar. Tente de novo.')
+        expect(
+          'only the first change saved',
+          saves.length === 1 && saves[0]!.hideSpoilers === true && on() === was,
+        )
+        return
+      }
+      await press()
+      await settled(200)
+      expect('the page to stay', left === 0)
+      expect('the value really saved', (on() !== was) === arrived)
+      expect(
+        'the reason in a report',
+        JSON.stringify(reasons) ===
+          JSON.stringify([
+            [{ step: 'save_settings', ago: 0, reason: 'refused' }],
+          ]),
+      )
+      expect(
+        'to say that it was not saved, and only then',
+        /Não foi possível salvar|Alteração não confirmada/.test(
+          canvasElement.textContent ?? '',
+        ) === !arrived,
+      )
+      const before = on()
+      await press()
+      await settled(200)
+      expect('the next change to be saved', on() !== before)
+    },
+  }
+}
+export const PhoneUnanswered = unanswered(false)
+export const PhoneAnswerLost = unanswered(false, { arrived: true })
+export const PhoneUnansweredOffline = unanswered(false, { offline: true })
+export const TVQueuedFailure = unanswered(true, { queued: true })
+export const TVUnanswered = unanswered(true)
+export const TVUnansweredOffline = unanswered(true, { offline: true })
 
 export const PhoneOpened = opened(false)
 export const TVOpened = opened(true)
@@ -420,6 +595,36 @@ const customized = (television: boolean) => {
 
 export const PhoneCustomize = customized(false)
 export const TVCustomize = customized(true)
+
+const spoilers = (television: boolean) => {
+  const playback = page('playback', television)
+  return {
+    ...playback,
+    play: async (play: Play) => {
+      await playback.play(play)
+      const control = play.canvas
+        .getByText('Ocultar spoilers de episódios que ainda não vi')
+        .closest('[role=switch]')!
+      expect(
+        'off by default',
+        control
+          .querySelector('[aria-checked]')
+          ?.getAttribute('aria-checked') === 'false',
+      )
+      await play.userEvent.click(control)
+      expect(
+        'on after pressing',
+        control
+          .querySelector('[aria-checked]')
+          ?.getAttribute('aria-checked') === 'true',
+      )
+      control.scrollIntoView({ block: 'center' })
+    },
+  }
+}
+
+export const PhoneSpoilers = spoilers(false)
+export const TVSpoilers = spoilers(true)
 
 /** The largest line at the greatest height stays whole inside the preview, on
  * the page and in Personalizar (#3936). */

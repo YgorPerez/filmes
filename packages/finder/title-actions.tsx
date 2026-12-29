@@ -8,18 +8,23 @@ import { Pressable, ScrollView, View } from 'react-native'
 import { announceTrouble, NOT_SAVED, TRY_AGAIN, type Told } from './announce'
 import { More } from './card-menu'
 import { CARD_MENU } from './card-menu-words'
+import type { CardMarks } from './card-marks'
 import type { finderClient } from './client'
 import { editResult } from './edit-feedback'
 import type { FilmInput } from './edits'
 import { MarkGlyph, type MarkIcon } from './mark-glyph'
 import { optimisticWrites } from './optimistic'
 import type { PersonalClient } from './personal'
+import type { ShowState } from './show-state'
+import { sayAside, ShowStates } from './show-states'
+import { DERIVED_RATING } from './show-parts'
 import { Stars, StarScale } from './star-scale'
 import {
   APP_TITLE_PAGE,
   TITLE_PAGE,
   actionKeys,
   actionLabel,
+  titleActions,
   inMenu,
   UNDO_MS,
   type TitleAction,
@@ -87,6 +92,9 @@ type Asked = {
   person: string
   film: string
   title: string
+  /** Where the app keeps her Pausado and Larguei; none for a profile that
+   * cannot mark. */
+  marks?: CardMarks
   /** Já vi today, as this Casa logs it. */
   watched?: () => Promise<unknown>
   /** Shows a page, and what the site said of it. */
@@ -107,6 +115,7 @@ export function useTitleActions({
   person,
   film,
   title,
+  marks: kept,
   watched,
   show,
   again,
@@ -246,8 +255,30 @@ export function useTitleActions({
       )
     void settle(put(page, () => client.rateTitle(person, film, rating), marks))
   }
+  // On a série alone.
+  const serie = kept &&
+    you?.showState !== undefined && {
+      id: film,
+      title,
+      state: you.showState,
+    }
+  const aside = serie
+    ? {
+        now: kept.aside(serie),
+        put: (state: ShowState | null) =>
+          sayAside({
+            marks: kept,
+            film: serie,
+            state,
+            before: kept.aside(serie),
+            // Its line of the day comes with the page.
+            saved: again,
+          }),
+      }
+    : undefined
   return {
     busy,
+    aside,
     undoMs: held?.ms,
     see,
     undo: () => {
@@ -328,15 +359,11 @@ export const isWant = ({ kind }: TitleAction) =>
 
 /** Nunca mais, or a Tirar o Veto for each of hers. */
 export const vetoesOf = (you?: TitleYou) =>
-  you?.actions.filter((action) => !isWant(action)) ?? []
+  you ? titleActions(you).filter((action) => !isWant(action)) : []
 
 /** What her Nota is called on the title's page. */
 export const ratingTitle = (you: TitleYou, group: boolean, name: string) =>
-  you.derived
-    ? 'Nota calculada pelos episódios'
-    : group
-      ? 'Nota de ' + name
-      : 'Sua nota'
+  you.derived ? DERIVED_RATING : group ? 'Nota de ' + name : 'Sua nota'
 
 /** Minha lista and Já vi, side by side, then her stars. A Casa of two or more
  * logs the watch and each one's Nota together (`registration`). */
@@ -471,11 +498,16 @@ function Vetoes({
 }
 
 /** Whether the rare actions are enough for a ⋯; while the page is `reading`,
- * any at all are. */
-export function rareInMenu(rare: RareActions, you?: TitleYou, reading = false) {
+ * any at all are. `aside`: Pausado and Larguei are among them. */
+export function rareInMenu(
+  rare: RareActions,
+  you?: TitleYou,
+  reading = false,
+  aside = false,
+) {
   const hosts = rare(true, () => undefined).filter(Boolean).length
   if (reading) return hosts > 0
-  return inMenu(hosts + vetoesOf(you).length)
+  return inMenu(hosts + vetoesOf(you).length + (aside ? 2 : 0))
 }
 
 type RareProps = { rare: RareActions; you?: TitleYou; actions: TitleActions }
@@ -493,6 +525,9 @@ export function RareRow({ rare, you, actions }: RareProps) {
             {action}
           </View>
         ))}
+      {actions.aside && (
+        <ShowStates now={actions.aside.now} choose={actions.aside.put} />
+      )}
       <Vetoes you={you} actions={actions} menu={false} close={stay} />
     </View>
   )
@@ -536,6 +571,15 @@ export function RareMenu({
                 {title}
               </Text>
               {rare(true, close)}
+              {actions.aside && (
+                <ShowStates
+                  now={actions.aside.now}
+                  choose={(state) => {
+                    close()
+                    actions.aside?.put(state)
+                  }}
+                />
+              )}
               <Vetoes you={you} actions={actions} menu close={close} />
               <Button
                 variant="quiet"

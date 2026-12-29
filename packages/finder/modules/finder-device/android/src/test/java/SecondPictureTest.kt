@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
 import android.view.ViewGroup
 import android.widget.Button
@@ -584,13 +585,17 @@ class SecondPictureTest {
         viewing.answer(source(2).inBoth())
         idle()
         assertEquals(if (twoPictures) 2 else 1, viewing.pictures().size)
+        val beforeBreak = SystemClock.elapsedRealtime()
         viewing.breaks(film, plays)
         answers.countDown()
         viewing.until("the file takes over") { viewing.pictures().singleOrNull()?.player?.playbackState == Player.STATE_READY }
         val player = viewing.pictures().single().player!!
         assertEquals(host.url("/2.mkv").toString(), player.currentMediaItem!!.localConfiguration!!.uri.toString())
-        // One that plays has moved on a little by now.
-        assertTrue("${player.currentPosition}", player.currentPosition in 12_000L..(if (plays && twoPictures) 14_000L else 12_000L))
+        // The looper advances while the decoder fails and the replacement opens. Only a playing film can move, at 1.5x.
+        val elapsed = SystemClock.elapsedRealtime() - beforeBreak
+        val travel = if (plays && twoPictures) elapsed * 3 / 2 else 0L
+        val position = player.currentPosition
+        assertTrue("position=$position after $elapsed ms", position in 12_000L..(12_000L + travel))
         // [PausedFile] opens a file of its own paused.
         if (twoPictures) assertEquals(plays, player.playWhenReady)
         assertEquals(1.5f, player.playbackParameters.speed)

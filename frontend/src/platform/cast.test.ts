@@ -408,6 +408,26 @@ test('a Chromecast has its conversions counted, and only by the fixed words (#47
   ])
 })
 
+test('a Chromecast tells its half of a start with the grant, and the browser that sent it the other (#4329)', async () => {
+  const it = await casting(useFixture())
+  const { tv } = await it.connected()
+  const start = (from: string) => ({
+    start: {
+      id: 'c'.repeat(32),
+      mode: 'cast',
+      sample: 'real',
+      from,
+      half: { events: [{ type: 'seen', at: 1 }] },
+    },
+  })
+  const receiver = start('receiver')
+  expect((await it.receives(tv, 'desfecho', receiver)).status).toBe(204)
+  const none = await it.receives(it.browser(), 'desfecho', receiver)
+  expect(none.status).toBe(401)
+  const sender = start('sender')
+  expect((await it.ask(it.vera, 'desfecho', sender)).status).toBe(204)
+})
+
 test('the terms and the switch of the Casa count as on the site', async () => {
   const it = await casting(useFixture())
   await it.fixture.ok(

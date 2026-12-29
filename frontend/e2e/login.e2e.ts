@@ -118,9 +118,29 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
   ).toBeVisible()
-  await expect(page.getByText(/^Versão 12, em vigor desde /)).toBeVisible()
-  // What changed in it is said too.
-  await expect(page.getByText(/^Versão 12: /)).toBeVisible()
+  await snap(page, test.info(), 'privacy', page.locator('#secao-2'))
+  await expect(
+    page.getByText('Versão 14, em vigor desde 28 de dezembro de 2026'),
+  ).toBeVisible()
+  await expect(page.getByText(/não guarda cada visita/)).toBeVisible()
+  await expect(
+    page.getByText(
+      /um registro por tentativa.*sem a sua conta.*título.*identificador do aparelho/,
+    ),
+  ).toBeVisible()
+  await expect(
+    page.getByText(/comparar essa ordem.*registro de acessos/),
+  ).toBeVisible()
+  await expect(
+    page.getByText(
+      /As tentativas de reprodução: 30 dias.*não entram nas cópias de segurança/,
+    ),
+  ).toBeVisible()
+  await expect(page.getByText(/código aleatório.*só na memória/)).toBeVisible()
+  await expect(
+    page.getByText(/No Android, o app guarda.*47 horas/),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 14: .*reprodução/)).toBeVisible()
   await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
   await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
@@ -526,7 +546,7 @@ test(
       '/meu-gosto/dados',
       '/meu-gosto/conta',
       '/meu-gosto/excluir-conta',
-      '/trakt',
+      '/servicos',
       '/pessoas/iara/entregar',
     ]) {
       expect((await page.goto(path))?.status(), path).toBe(403)

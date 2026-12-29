@@ -63,6 +63,29 @@ const torrentOf = ({ account }: DebridClient, { hash }: DebridSource) =>
 const fileOf = (client: DebridClient, source: DebridSource) =>
   torrentOf(client, source) + ':' + String(source.index)
 
+/** The torrents seen to have a single video, by hash, newest last. */
+const singles = new Set<string>()
+const MOST_SINGLES = 5000
+
+/** `file`, of `source`, once it is noted whether its torrent has another. */
+function noted<File extends ReadyFile | undefined>(
+  { hash }: DebridSource,
+  file: File,
+) {
+  if (!file?.onlyVideo) return file
+  singles.delete(hash)
+  singles.add(hash)
+  if (singles.size > MOST_SINGLES)
+    singles.delete(singles.values().next().value!)
+  return file
+}
+
+/** The file of `source` in an entry, once the service has it ready. */
+export const readyFile = async (
+  client: DebridClient,
+  ...asked: Parameters<DebridClient['ready']>
+) => noted(asked[1], await client.ready(...asked))
+
 /** The names a refused file is kept by, and the ones it is looked up by. An
  * addon that does not say the file's place names it, and two such episodes of
  * a torrent are two files; the same file may come with its place from another
@@ -73,10 +96,12 @@ function refusalRefs(client: DebridClient, source: DebridSource) {
   const named = (how: string) => JSON.stringify([torrent, how, filename])
   const placed = index !== undefined
   const file = placed ? [fileOf(client, source)] : []
+  const only = singles.has(source.hash) ? [torrent + ':only'] : []
   return {
-    keep: [...file, named(placed ? 'placed' : 'unplaced')],
+    keep: [...only, ...file, named(placed ? 'placed' : 'unplaced')],
     find: [
       torrent,
+      ...only,
       ...file,
       ...(placed && filename === undefined ? [] : [named('unplaced')]),
       ...(placed ? [] : [named('placed')]),
@@ -404,7 +429,7 @@ async function openEntry(
   attempted = new Set<string>(),
   options: Parameters<DebridClient['ready']>[3] = {},
 ) {
-  const ready = await client.ready(id, source, signal, options)
+  const ready = await readyFile(client, id, source, signal, options)
   return openReady(client, signal, ready, attempted)
 }
 
@@ -621,7 +646,7 @@ async function openCached(
     const { entry, ours } = await addedEntry(client, source, signal)
     if (ours) added = entry
     const file = ours
-      ? await client.ready(entry.id, source, signal, {
+      ? await readyFile(client, entry.id, source, signal, {
           mayPrepare: () => isCheckEntry(entry),
           atOnce: true,
         })
@@ -693,7 +718,7 @@ export async function inspectHeld(
     if (isDeleted({ kind: 'torrents', id })) return undefined
     throw error
   })
-  return state?.file(source)
+  return noted(source, state?.file(source))
 }
 
 /** The file of an entry the account has, for a play to open, unless a check
@@ -804,7 +829,7 @@ export async function openToLook(
     used = entry
     look.uses(entry)
     signal.throwIfAborted()
-    return client.ready(entry.id, source, signal, {
+    return readyFile(client, entry.id, source, signal, {
       mayPrepare: () => isCheckEntry(entry),
       atOnce: true,
     })

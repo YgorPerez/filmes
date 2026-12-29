@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { parse } from 'smol-toml'
 import { expect, test } from 'vite-plus/test'
 import {
   billboardModel,
@@ -10,11 +13,16 @@ import {
   filmTileMeta,
   history,
   listsWithFilm,
+  personCreate,
+  recommend,
   recommendSession,
   searchCatalog,
+  statsTitles,
   titleSuggestions,
+  yearInReview,
 } from '../src/index.ts'
-import { useFixture, type Fixture } from './fixture.ts'
+import { ROOT, useFixture } from './fixture.ts'
+import { makeAnimation, makeAnime } from './make-anime.ts'
 import { watch } from './social/watch.ts'
 
 // Anime (#3188, spec #3166, D29): every Título the engine returns says whether it is one, by the glossary's
@@ -43,13 +51,6 @@ type Named = {
 
 const kindsOf = (titles: readonly Named[]) =>
   titles.map(({ id, film, kind, anime }) => ({ id: id ?? film, kind, anime }))
-
-/** Makes a Candidate of the fixture an anime: one it has is below the votes. */
-function makeAnime(fixture: Fixture, id: string) {
-  using db = new DatabaseSync(fixture.database)
-  db.prepare("INSERT INTO generos_imdb VALUES (?, 9, 'Animation')").run(id)
-  db.prepare("INSERT OR REPLACE INTO main_countries VALUES (?, 'Q17')").run(id)
-}
 
 test('a page of the Catálogo, the tiles and the cards say it', async () => {
   const fixture = useFixture()
@@ -144,4 +145,114 @@ test('a Recomendação and its Cartaz say it, with the seasons of a Série', asy
   const card = cartaz.films.find((film) => film.id === shows[0])
   expect(card?.anime).toBe(true)
   expect(card?.show).toMatch(/^anime · \d+ temporadas?/)
+})
+
+// Donghua and aeni (#4186, spec #4183): the same word for the animation of China, Taiwan, Hong Kong and South Korea.
+test.each([
+  ['in Japanese', { language: 'Q5287' }, true],
+  ['in Chinese', { language: 'Q7850' }, true],
+  ['in Mandarin', { language: 'Q9192' }, true],
+  ['in Cantonese', { language: 'Q9186' }, true],
+  ['in Korean', { language: 'Q9176' }, true],
+  ['of Japan', { country: 'Q17' }, true],
+  ['of China', { country: 'Q148' }, true],
+  ['of Taiwan', { country: 'Q865' }, true],
+  ['of Hong Kong', { country: 'Q8646' }, true],
+  ['of South Korea', { country: 'Q884' }, true],
+  ['in English', { language: 'Q1860' }, undefined],
+  ['of Thailand', { country: 'Q869' }, undefined],
+  ['of North Korea', { country: 'Q423' }, undefined],
+] as const)('an animation %s', async (_, from, anime) => {
+  const fixture = useFixture()
+  makeAnimation(fixture, ANIMATION, from)
+
+  const [card] = await fixture.ok(filmCards([ANIMATION]))
+  const page = await fixture.ok(browseCatalog({ kind: 'anime' }))
+
+  expect(card?.anime).toBe(anime)
+  expect(page.films.some((f) => f.id === ANIMATION)).toBe(anime === true)
+})
+
+test('a film in Chinese or of South Korea that is no animation is no anime', async () => {
+  const fixture = useFixture()
+  makeAnimation(fixture, JAPANESE, { language: 'Q9192', country: 'Q884' })
+  using db = new DatabaseSync(fixture.database)
+  db.prepare('DELETE FROM generos_imdb WHERE filme_id = ?').run(JAPANESE)
+
+  const [card] = await fixture.ok(filmCards([JAPANESE]))
+
+  expect(card).not.toHaveProperty('anime')
+})
+
+// Wikidata says "standard Mandarin" or "British Hong Kong" of many titles, and Explorar already joins those to the
+// language and the country (`config/origins.toml`). The rule has to know every one of them.
+test('a variant that Explorar joins to one of them counts too', async () => {
+  const fixture = useFixture()
+  const origins = parse(
+    readFileSync(join(ROOT, 'config', 'origins.toml'), 'utf8'),
+  ) as Record<
+    'languages' | 'countries',
+    { joined: { id: string; with: string[] }[] }
+  >
+  const variants = (field: 'languages' | 'countries', wholes: string[]) =>
+    origins[field].joined
+      .filter((one) => wholes.includes(one.id))
+      .flatMap((one) => [one.id, ...one.with])
+  // Mandarin, Cantonese, Hokkien, Hakka and Wu; China, Hong Kong and Japan.
+  const froms = [
+    ...variants('languages', [
+      'Q9192',
+      'Q9186',
+      'Q36778',
+      'Q33375',
+      'Q34290',
+    ]).map((language) => ({ language })),
+    ...variants('countries', ['Q148', 'Q8646', 'Q17']).map((country) => ({
+      country,
+    })),
+  ]
+
+  const missed = []
+  for (const from of froms) {
+    makeAnimation(fixture, ANIMATION, from)
+    const [card] = await fixture.ok(filmCards([ANIMATION]))
+    if (card?.anime !== true) missed.push(from)
+  }
+
+  expect(froms.length).toBeGreaterThan(25)
+  expect(missed).toEqual([])
+})
+
+// Every place that cuts by Anime (#4186): a donghua series and an aeni film are in it with no rule of their own.
+test('Explorar, the request, Diário, Estatísticas and Retrospectiva count them', async () => {
+  const fixture = useFixture()
+  const donghua = 'tt9050702'
+  const aeni = 'tt9000101'
+  makeAnimation(fixture, donghua, { language: 'Q9192' })
+  makeAnimation(fixture, aeni, { country: 'Q884' })
+  await fixture.ok(personCreate({ name: 'Olga' }))
+  await fixture.ok(watch('olga', { film: aeni, watched: '2025-03-10' }))
+  await fixture.ok(watch('olga', { film: donghua, watched: '2025-03-11' }))
+  const asked = { attendees: ['bruno'], anime: true, unseen: false }
+  const of = { person: 'olga', kind: 'anime' } as const
+
+  const explore = await fixture.ok(browseCatalog({ kind: 'anime' }))
+  const shows = await fixture.ok(recommend({ ...asked, kind: 'show' }))
+  const films = await fixture.ok(recommend(asked))
+  const diary = await fixture.ok(
+    history({ person: 'olga', viewer: 'olga', kinds: { include: ['anime'] } }),
+  )
+  const stats = await fixture.ok(
+    statsTitles({ ...of, period: 'all', of: 'total' }),
+  )
+  const year = await fixture.ok(yearInReview({ ...of, year: 2025 }))
+
+  expect(explore.films.map((f) => f.id)).toEqual(
+    expect.arrayContaining([donghua, aeni]),
+  )
+  expect(shows.films.map((f) => f.id)).toEqual([donghua])
+  expect(films.films.map((f) => f.id)).toEqual([aeni])
+  expect(diary.items.map((i) => i.film)).toEqual([donghua, aeni])
+  expect(stats.titles.map((t) => t.id)).toContain(aeni)
+  expect(year.highlights.first).toMatchObject({ filmId: aeni, anime: true })
 })

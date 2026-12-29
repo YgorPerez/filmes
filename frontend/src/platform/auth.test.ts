@@ -3863,6 +3863,7 @@ describe('mcp-endpoint', () => {
       expect(reconnected.client.client_id).toBe(connection.client.client_id)
       const client = await connector.mcp(reconnected.tokens.access_token)
       const { tools } = await client.listTools()
+      expect(client.getInstructions()).not.toContain('watch_order')
       expect(tools.map((tool) => tool.name)).toEqual([
         'open_sessions',
         'recommend',

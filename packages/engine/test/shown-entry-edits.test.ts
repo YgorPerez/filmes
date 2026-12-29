@@ -127,7 +127,7 @@ describe('the Nota of an episode she has in both releases', () => {
     await rate(f, ORIGINAL, CHAPTERS[0]!, 9)
     expect(lines(f, 'teo')).toEqual([
       `- ${PROTECTED}`,
-      `- ${OWN.replace('nota 7', 'nota 9')}`,
+      `- ${OWN.replace('nota 7', 'nota 9')} · avaliado em 2026-11-20`,
     ])
     expect(await read(f)).toEqual([9, 6])
   })
@@ -137,7 +137,9 @@ describe('the Nota of an episode she has in both releases', () => {
     const older = `2025-03-01 · TV Time de Teo · ${PART_1} · nota 6`
     writeLines(f, 'teo', [older])
     await rate(f, ORIGINAL, CHAPTERS[0]!, 9)
-    expect(lines(f, 'teo')).toEqual([`- ${older.replace('nota 6', 'nota 9')}`])
+    expect(lines(f, 'teo')).toEqual([
+      `- ${older.replace('nota 6', 'nota 9')} · avaliado em 2026-11-20`,
+    ])
     expect(await read(f)).toEqual([9])
   })
 })

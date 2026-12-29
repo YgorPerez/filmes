@@ -1,23 +1,31 @@
 import { button as action } from './file-button'
 import { useEffect, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
+import { reportImportFailure } from './app-failure-report'
+import { scoreScales } from './transfer'
 import { FinderDevice } from './device'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { SearchField } from './search-field'
+import { SERVICES_WORDS } from './service-connections'
 
 type FileInput = {
   original: string
   selection: string
+  scale?: string
   mapping?: Record<string, string>
 }
 type Item = { id: string; name: string; year: number | null }
 type Film = { id: string; title: string; year: number | null }
 export type Report = {
   source: string
-  facts: number
-  notice: string
+  manga?: number
+  adult?: number
+  rewatches?: number
+  rewatching?: number
+  facts?: number
+  notice?: string
   ratings?: number
   seen?: number
   changed?: number
@@ -34,6 +42,7 @@ export type Report = {
 }
 type Step =
   | { kind: 'start' }
+  | { kind: 'scale'; file: FileInput }
   | { kind: 'map'; file: FileInput; columns: string[] }
   | { kind: 'preview'; file: FileInput; report: Report }
   | { kind: 'done'; report: Report }
@@ -45,6 +54,9 @@ const sources: Record<string, string> = {
   trakt: 'Trakt',
   imdb: 'IMDb',
   simkl: 'Simkl',
+  myanimelist: 'MyAnimeList',
+  kitsu: 'Kitsu',
+  anilist: 'AniList',
   tvtime: 'TV Time',
   netflix: 'Netflix',
   csv: 'CSV',
@@ -113,7 +125,61 @@ export function Mapping({
   )
 }
 
+const reasons: Readonly<Record<string, string>> = {
+  anime_json: 'O JSON não é uma lista válida do AniList.',
+  anime_xml: 'O XML não é uma lista válida do MyAnimeList ou do Kitsu.',
+  anime_gzip: 'O arquivo gzip está danificado.',
+  anime_large:
+    'A lista excede o limite de 20 MB, 20 mil títulos ou 100 mil episódios.',
+  anime_entities:
+    'O XML contém declarações de entidades ou de tipo de documento.',
+  anime_empty: 'A lista está vazia.',
+  anime_manga:
+    'Este arquivo é a lista de mangás. Exporte a lista de anime e envie esse arquivo.',
+}
+export const animeRefusal = (code: unknown) =>
+  typeof code === 'string' && Object.hasOwn(reasons, code)
+    ? reasons[code]
+    : undefined
+
+export function ScoreScale({ preview }: { preview: (scale: string) => void }) {
+  return (
+    <>
+      <Text className={label}>
+        Qual era a escala das suas notas no AniList?
+      </Text>
+      {scoreScales.map((scale) =>
+        action(scale + ' pontos', () => preview(scale)),
+      )}
+    </>
+  )
+}
+
 export function Summary({ report: r }: { report: Report }) {
+  if (r.manga !== undefined)
+    return (
+      <>
+        <Text className={label}>
+          {sources[r.source]} · Títulos identificados: {r.matched} · Novos
+          episódios: {r.episodes}
+        </Text>
+        <Text className={body}>
+          Reprises: {r.rewatches} · Revendo: {r.rewatching} · Sem
+          correspondência total ou parcial: {r.outside}
+        </Text>
+        <Text className={body}>
+          Mangás ignorados: {r.manga} · Títulos adultos ignorados: {r.adult}
+        </Text>
+        <Text className={body}>
+          Suas Notas do Finder ficam como estão. Um episódio já visto no Finder
+          continua visto, mesmo que o arquivo tenha menos.
+          {r.source === 'myanimelist' &&
+            ' Se você conectou o MyAnimeList, o próximo envio sobe o progresso de lá de novo e manda de novo a nota que você deu aqui.'}
+          {r.source === 'kitsu' &&
+            ' O Kitsu só exporta títulos com código do MyAnimeList.'}
+        </Text>
+      </>
+    )
   return (
     <>
       <Text className={label}>
@@ -140,6 +206,9 @@ export function Summary({ report: r }: { report: Report }) {
           correspondência: {r.unresolvedEpisodes}
         </Text>
       )}
+      {!!r.adult && (
+        <Text className={body}>Títulos adultos ignorados: {r.adult}</Text>
+      )}
       {r.unmatched?.length ? (
         <Text className={body}>
           Fora do catálogo: {r.unmatched.slice(0, 10).join(', ')}
@@ -154,6 +223,9 @@ export function Summary({ report: r }: { report: Report }) {
     </>
   )
 }
+
+const MAL = 'MyAnimeList'
+const FILE_STEP = SERVICES_WORDS.file.step
 
 /** The step's one main action; the TV's focus lands on it. */
 function mainAction(title: string, press: () => void) {
@@ -170,6 +242,7 @@ export function ImportScreen({
   back,
   history,
   web,
+  openMyAnimeList,
   television = Platform.isTV,
   from = television ? 'Ajustes' : 'Sua Conta',
 }: {
@@ -180,6 +253,8 @@ export function ImportScreen({
   back: () => void
   history: () => void
   web: () => void
+  /** She came for the file of MyAnimeList, and is asked for it alone (#5146). */
+  openMyAnimeList?: (() => void) | undefined
   television?: boolean
 }) {
   useEffect(
@@ -203,16 +278,23 @@ export function ImportScreen({
     try {
       await work()
     } catch (e) {
-      const code = e instanceof Object && 'code' in e ? e.code : null
+      const refusal = reportImportFailure(e)
+      const code =
+        refusal && refusal !== 'picker'
+          ? 'file'
+          : e instanceof Object && 'code' in e
+            ? e.code
+            : null
       warn(
-        code === 'picker'
-          ? 'Este aparelho não abriu o seletor. Tente de novo ou use o site.'
-          : code === 'file'
-            ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 20 MB.'
-            : code === 'offline' || code === 'timeout'
-              ? 'Conexão interrompida. Confira o histórico antes de tentar novamente.'
-              : (failure ??
-                'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.'),
+        animeRefusal(e instanceof Error ? e.message : null) ??
+          (code === 'picker'
+            ? 'Este aparelho não abriu o seletor. Tente de novo ou use o site.'
+            : code === 'file'
+              ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 20 MB.'
+              : code === 'offline' || code === 'timeout'
+                ? 'Conexão interrompida. Confira o histórico antes de tentar novamente.'
+                : (failure ??
+                  'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.')),
       )
     }
     status('')
@@ -222,6 +304,11 @@ export function ImportScreen({
     const report = (await send({ ...file, action: 'preview' })) as
       | Report
       | { columns: string[] }
+      | { needsScale: true }
+    if ('needsScale' in report) {
+      set({ kind: 'scale', file })
+      return
+    }
     set(
       'columns' in report
         ? { kind: 'map', file, columns: report.columns }
@@ -282,11 +369,23 @@ export function ImportScreen({
       {error &&
         (step.kind === 'queue' || step.kind === 'search') &&
         action('Abrir o site', web)}
-      {step.kind === 'start' && (
+      {step.kind === 'start' && openMyAnimeList && (
+        <>
+          {FILE_STEP.steps(MAL).map((line, index) => (
+            <Text key={line} className={body}>
+              {`${index + 1}. ${line}`}
+            </Text>
+          ))}
+          {mainAction(FILE_STEP.pick, pick)}
+          {action(FILE_STEP.open(MAL), openMyAnimeList)}
+        </>
+      )}
+      {step.kind === 'start' && !openMyAnimeList && (
         <>
           <Text className={body}>
-            Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix ou outro CSV. Até
-            20 MB. Você confere a prévia antes de salvar.
+            Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix, AniList (JSON),
+            MyAnimeList e Kitsu (XML ou XML.gz) ou outro CSV. Até 20 MB. Você
+            confere a prévia antes de salvar.
           </Text>
           {/* A TV has no file picker (#2884): there the site takes the file. */}
           {television
@@ -295,6 +394,13 @@ export function ImportScreen({
           {action('Resolver títulos pendentes', queue)}
           {!television && action('Importar pelo site', web)}
         </>
+      )}
+      {step.kind === 'scale' && (
+        <ScoreScale
+          preview={(scale) =>
+            void run('Conferindo…', () => preview({ ...step.file, scale }))
+          }
+        />
       )}
       {step.kind === 'map' && (
         <Mapping
@@ -307,7 +413,11 @@ export function ImportScreen({
       {step.kind === 'preview' && (
         <>
           <Text className={body}>
-            Prévia de {step.file.original} · Nada foi salvo.
+            Prévia de{' '}
+            {step.report.manga !== undefined
+              ? 'lista de anime'
+              : step.file.original}{' '}
+            · Nada foi salvo.
           </Text>
           <Summary report={step.report} />
           {mainAction(
@@ -327,7 +437,18 @@ export function ImportScreen({
         <>
           <SectionTitle>Importação concluída</SectionTitle>
           <Summary report={step.report} />
-          {action('Resolver títulos pendentes', queue)}
+          {openMyAnimeList && (
+            <>
+              <Text className={body}>
+                {step.report.source === 'myanimelist'
+                  ? FILE_STEP.done(MAL)
+                  : FILE_STEP.other(MAL, sources[step.report.source]!)}
+              </Text>
+              {mainAction(FILE_STEP.back, back)}
+            </>
+          )}
+          {!(openMyAnimeList && step.report.source === 'myanimelist') &&
+            action('Resolver títulos pendentes', queue)}
         </>
       )}
       {step.kind === 'queue' && (

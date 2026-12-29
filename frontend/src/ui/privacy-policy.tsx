@@ -58,7 +58,39 @@ function DataWeKeep() {
         declara gostar ou não, as Listas e as Sessões de que você participa.
         Quando você importa de outro serviço (Letterboxd, Trakt, IMDb, Netflix,
         TV Time, Simkl ou uma planilha), guardamos o arquivo enviado como ele
-        chegou, para refazer a importação, e o que ele trouxe.
+        chegou, para refazer a importação, e o que ele trouxe. Do AniList, do
+        MyAnimeList e do Kitsu, guardamos só os códigos dos animes e o que você
+        marcou (episódios, notas, datas, estado e reprises). O arquivo, os
+        comentários, os mangás e os títulos identificados como adultos são
+        descartados. Favoritos, atividades e mensagens do AniList ficam de fora.
+        Se você conectar a sua conta do Simkl, guardamos a lista que ele nos dá:
+        o que você viu e quando, as notas, os estados e a lista para ver, com o
+        nome e os números de cada título, e um código feito do número da sua
+        conta lá com uma chave nossa, que não deixa ler o número, para saber se
+        ela é a mesma quando você conecta de novo. Título adulto não entra, nem
+        o nome. Se você conectar a sua conta do AniList, guardamos do mesmo
+        jeito a sua lista de animes: até que episódio você viu, a nota, o estado
+        e as datas, com o nome e os números de cada um, e o código do número da
+        sua conta. Os títulos adultos são descartados. Antes de mudar um anime
+        lá, olhamos se ele tem anotações, reprises ou listas suas, para não
+        mexer nelas, e não as guardamos. Se você conectar a sua conta do Trakt,
+        guardamos o histórico, as notas, a lista para ver e as séries largadas
+        que ele nos dá, com o nome, os números e as datas de cada título, e isso
+        entra no seu gosto. Se você conectar a sua conta do Kitsu, guardamos a
+        lista de animes que ele nos dá: os episódios vistos, a nota, o estado e
+        as datas, com o nome e os números de cada anime, e o mesmo código feito
+        do número da conta. Das suas anotações de lá só vemos se existem, para
+        não apagar um anime que tem uma, e não as guardamos. Título adulto não
+        entra, nem o nome. Se você conectar a sua conta do MyAnimeList, não
+        lemos a sua lista: guardamos o que o seu último arquivo dizia de cada
+        anime e o que o Finder enviou depois.
+      </p>
+      <p>
+        <strong>A sua senha do Kitsu.</strong> O Kitsu não tem uma página de
+        autorização. Para conectar, você digita aqui a sua senha de lá. Ela
+        passa uma vez pelo nosso servidor, que a envia ao Kitsu, recebe uma
+        autorização em troca e a descarta. Não guardamos a senha nem o usuário,
+        e eles não entram em registro nem em relatório de falha.
       </p>
       <p>
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
@@ -102,6 +134,7 @@ function DataWeKeep() {
         guardamos por uma hora um resumo (hash) do IP de quem se cadastrou.
       </p>
       <Speed />
+      <PlaybackStarts />
       <FailureReports />
     </>
   )
@@ -132,10 +165,11 @@ function InTheHousehold() {
       <p>
         Algumas coisas pedem sempre a sua própria conta Google: baixar, exportar
         ou restaurar os seus dados, excluir a conta, mudar o seu PIN, conectar o
-        Trakt, um aparelho ou outro aplicativo, entregar a alguém um perfil de
-        que você cuida e, em seu nome, criar uma Casa, pôr alguém nela e ver ou
-        trocar a senha e o link dela. O perfil de uma criança não muda a própria
-        idade. O seu e-mail não aparece para quem abriu o seu perfil.
+        Trakt, o Simkl, o AniList, o Kitsu, o MyAnimeList, um aparelho ou outro
+        aplicativo, entregar a alguém um perfil de que você cuida e, em seu
+        nome, criar uma Casa, pôr alguém nela e ver ou trocar a senha e o link
+        dela. O perfil de uma criança não muda a própria idade. O seu e-mail não
+        aparece para quem abriu o seu perfil.
       </p>
       <p>
         Um Dono da Casa pode pôr nela alguém que já tem conta. Se for você, e se
@@ -201,6 +235,41 @@ function Speed() {
         soma a medida às outras do mesmo dia: não guarda cada visita. Para
         limitar quantas medidas uma mesma rede manda, ele mantém por até uma
         hora, só na memória, um resumo (hash) do IP.
+      </p>
+    </>
+  )
+}
+
+/** Playback timing (#4323, ADR 0010, server/playback-starts.ts and the
+ * Android app's StartOutbox in StartReports.kt). */
+function PlaybackStarts() {
+  return (
+    <>
+      <p>
+        <strong>Do início da reprodução.</strong> Quando você tenta começar ou
+        retomar um filme ou episódio, o site ou o app manda ao servidor os
+        tempos de cada etapa e sinais de que a imagem se moveu, o som começou ou
+        a reprodução travou. Não enviamos a imagem nem o som nessa medida.
+      </p>
+      <p>
+        Guardamos um registro por tentativa, sem a sua conta, o título ou um
+        identificador do aparelho. Anotamos o dia, o modo de reprodução (como
+        celular, TV ou Chromecast) e se era uma reprodução comum, uma cópia sua
+        ou um teste. Guardamos o tempo até começar e o de cada etapa em décimos
+        de segundo. Anotamos também o resultado e o motivo, se você desistiu e
+        quantas vezes o Finder tentou de novo.
+      </p>
+      <p>
+        Guardamos a ordem em que as tentativas terminaram, sem a hora. Quem
+        tiver acesso aos dois registros pode comparar essa ordem com a dos
+        pedidos no registro de acessos do servidor, que tem IP e horário, e
+        tentar descobrir de quem foi uma tentativa.
+      </p>
+      <p>
+        Um código aleatório vale só para aquela tentativa. Ele junta os envios,
+        inclusive os do celular e da TV numa transmissão. Para limitar quantos
+        envios recebe por minuto e quantas tentativas ficam abertas por conta ou
+        aparelho, o servidor mantém essas contagens só na memória.
       </p>
     </>
   )
@@ -318,9 +387,10 @@ function Purposes() {
         <li>
           <strong>Com o seu consentimento</strong> (art. 7º, I): o Perfil
           público, que você escolhe ao criar a conta e pode fechar quando
-          quiser; a conexão com o Trakt; a importação do diário de outra Pessoa;
-          o ano de nascimento de uma criança; e o texto e a imagem que você
-          juntar no &quot;Relatar problema&quot;.
+          quiser; a conexão com o Trakt, com o Simkl, com o AniList, com o Kitsu
+          e com o MyAnimeList; a importação do diário de outra Pessoa; o ano de
+          nascimento de uma criança; e o texto e a imagem que você juntar no
+          &quot;Relatar problema&quot;.
         </li>
         <li>
           <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
@@ -333,6 +403,12 @@ function Purposes() {
       <p>
         A velocidade das páginas não é dado de ninguém (art. 12) e serve só para
         saber quais precisam ficar mais rápidas.
+      </p>
+      <p>
+        Usamos a ordem das tentativas para conferir, nas últimas 100 com
+        resultado definido em cada modo de reprodução, quantas começaram em até
+        8 segundos e seguiram sem travar por 10 segundos. Os tempos de cada
+        etapa ajudam a localizar a demora.
       </p>
       <p>Não vendemos dados e não mostramos anúncios.</p>
     </>
@@ -424,8 +500,42 @@ function Sharing() {
         </li>
         <li>
           <strong>Trakt</strong> (Estados Unidos): se você conectar a sua conta,
-          lemos o seu histórico e as suas notas e enviamos o filme da Sessão e
-          as notas que você der no Cartaz.
+          lemos o seu histórico, as suas notas e a sua lista para ver, de filmes
+          e séries, e as séries que você largou, e, com a autorização dada ao
+          conectar, enviamos o que já está aqui, inclusive o que veio de outros
+          serviços. Depois, enviamos as mudanças nos filmes e episódios vistos,
+          nas notas, na lista para ver e nas séries largadas.
+        </li>
+        <li>
+          <strong>Simkl</strong> (fora do Brasil): se você conectar a sua conta,
+          lemos a sua lista de filmes, séries e animes e, com a autorização dada
+          ao conectar, enviamos o histórico que já está aqui, inclusive o que
+          veio de outros serviços. Depois, enviamos as mudanças nos filmes e
+          episódios vistos, nas notas, nos estados e na lista para ver.
+        </li>
+        <li>
+          <strong>AniList</strong> (fora do Brasil): se você conectar a sua
+          conta, lemos a sua lista de animes e, com a autorização dada ao
+          conectar, enviamos os animes que já estão aqui, com os episódios
+          vistos, as notas, os estados e a lista para ver, inclusive o que veio
+          de outros serviços. Depois, enviamos as mudanças neles.
+        </li>
+        <li>
+          <strong>Kitsu</strong> (fora do Brasil): se você conectar a sua conta,
+          enviamos a sua senha de lá uma vez, para receber a autorização, e
+          lemos a sua lista de animes. Com a autorização dada ao conectar,
+          enviamos os animes que já estão aqui, inclusive o que veio de outros
+          serviços, e depois as mudanças nos episódios vistos, nas notas e nos
+          estados.
+        </li>
+        <li>
+          <strong>MyAnimeList</strong> (fora do Brasil): se você conectar a sua
+          conta, com a autorização dada ao conectar, enviamos até que episódio
+          você viu, a nota e o estado dos animes como aparecem no Finder,
+          inclusive o que veio de outros serviços e arquivos, menos a nota que o
+          Finder calcula pelas notas dos episódios. Um anime que o seu arquivo
+          não tem só vai depois que você confirmar. Título adulto não vai. A sua
+          lista de lá não é lida.
         </li>
         <li>
           <strong>O serviço de push do seu navegador</strong> (do Google, da
@@ -476,6 +586,39 @@ function Retention() {
           &quot;Excluir minha conta&quot; os apaga na hora.
         </li>
         <li>
+          <strong>A conexão com o Simkl ou com o Kitsu:</strong> enquanto você a
+          mantiver. Ao desconectar, apagamos na hora a autorização, a lista do
+          serviço e o que veio só de lá. Nos 30 dias depois de você conectar,
+          guardamos também o que o Finder enviou e o que havia lá antes, para
+          poder desfazer. Se você desconectar antes disso, esse registro é
+          apagado na hora, e não dá mais para desfazer.
+        </li>
+        <li>
+          <strong>A conexão com o AniList:</strong> enquanto você a mantiver,
+          por até um ano, que é quanto dura a autorização dele. Se ela acabar
+          sozinha, o que veio de lá fica aqui até você conectar de novo ou
+          apagar. Ao desconectar, apagamos na hora a autorização, a lista dele e
+          o que veio só de lá. O que o Finder enviou e o que havia lá antes
+          ficam guardados por 30 dias, para poder desfazer, ou só até você
+          desconectar. O AniList não nos deixa cancelar a autorização de lá:
+          você pode remover o Finder nas configurações da sua conta dele.
+        </li>
+        <li>
+          <strong>A conexão com o Trakt:</strong> enquanto você a mantiver. Ao
+          desconectar, apagamos na hora a autorização. O que veio do Trakt faz
+          parte do seu gosto e fica, até você tirar em Importar. O que o Finder
+          enviou fica guardado pelos mesmos 30 dias, para poder desfazer, ou só
+          até você desconectar, se for antes.
+        </li>
+        <li>
+          <strong>A conexão com o MyAnimeList:</strong> enquanto você a
+          mantiver. Ao desconectar, apagamos na hora a autorização e o registro
+          do que o Finder enviou, que também serve para desfazer o envio por 30
+          dias. O MyAnimeList não tem como receber a autorização de volta: a que
+          ele deu ao Finder acaba sozinha lá. O que veio do seu arquivo fica,
+          até você tirar em Importar.
+        </li>
+        <li>
           <strong>As cópias de segurança:</strong> uma cópia por noite, e a mais
           velha tem menos de 30 dias. Uma conta excluída pode ficar nelas até 30
           dias. A cópia no GitHub é trocada a cada noite.
@@ -503,6 +646,13 @@ function Retention() {
         <li>
           <strong>A velocidade das páginas:</strong> 30 dias, só como contagens
           por dia. Ela não entra nas cópias de segurança.
+        </li>
+        <li>
+          <strong>As tentativas de reprodução:</strong> 30 dias no servidor.
+          Elas não entram nas cópias de segurança. Depois de 5 minutos sem
+          novidades, na próxima verificação, o servidor troca os envios pelo
+          registro da tentativa. Guarda o código à parte por 3 dias, contando o
+          dia em que fechou a tentativa, para não contar a mesma duas vezes.
         </li>
         <li>
           <strong>O resumo do IP de um cadastro:</strong> 1 hora. O servidor o
@@ -545,7 +695,14 @@ function Cookies() {
         O navegador também guarda no aparelho as suas preferências e as páginas
         para abrir sem internet. Um relatório de falha feito sem conexão espera
         no aparelho e sai quando ela volta. Não usamos cookies de anúncio nem de
-        estatística, e a medida de velocidade também não usa nenhum.
+        estatística. A medida de velocidade das páginas não usa cookies.
+      </p>
+      <p>
+        Se o envio da medida de reprodução falhar, o navegador pode tentar de
+        novo enquanto a página estiver aberta. No Android, o app guarda a medida
+        no aparelho, fora da cópia de segurança, para tentar de novo mesmo se
+        você fechar o app. Ao tentar enviar, descarta o que já passou de 47
+        horas desde a última atualização.
       </p>
     </>
   )
@@ -592,10 +749,11 @@ function Security() {
   return (
     <>
       <p>
-        Todo acesso é por HTTPS. As credenciais de outros serviços e as do Trakt
-        ficam cifradas, e dos links e tokens de acesso guardamos só um resumo.
-        Se acontecer um incidente de segurança que possa causar risco ou dano
-        relevante a você, avisamos você e a ANPD (LGPD, art. 48).
+        Todo acesso é por HTTPS. As credenciais de outros serviços e as do
+        Trakt, do Simkl, do AniList, do Kitsu e do MyAnimeList ficam cifradas, e
+        dos links e tokens de acesso guardamos só um resumo. Se acontecer um
+        incidente de segurança que possa causar risco ou dano relevante a você,
+        avisamos você e a ANPD (LGPD, art. 48).
       </p>
     </>
   )
@@ -646,6 +804,14 @@ const VERSIONS: ReadonlyArray<readonly [version: number, change: string]> = [
   [
     12,
     'na página de um filme ou de uma série, as imagens da seção "Vídeos" vêm direto do YouTube, e as fotos da seção "Notícias", do The Guardian. Cada um recebe o seu IP quando você chega perto da seção dele. Esta página passou a dizer também que, no computador e na TV, o trailer do topo da página de um título toca sozinho.',
+  ],
+  [
+    13,
+    'você pode conectar a sua conta do Simkl. O Finder lê a lista de lá, guarda essa lista enquanto a conexão durar e envia para lá o seu histórico e as mudanças. A sua conta do AniList se conecta do mesmo jeito, só com os animes. Também dá para conectar a do Kitsu, só com os animes. Para isso você digita a sua senha de lá, que passa uma vez pelo nosso servidor e não é guardada. Quem conecta a conta do Trakt autoriza o mesmo: o Finder lê de lá e envia o histórico, as notas, a lista para ver e as séries largadas, e não só o filme da Sessão. Quem conecta a conta do MyAnimeList autoriza só o envio: o Finder não lê a lista de lá e manda o que muda aqui depois do último arquivo. Ao importar uma lista do AniList, do MyAnimeList ou do Kitsu, o Finder guarda os códigos e as marcações dos animes e descarta o arquivo original.',
+  ],
+  [
+    14,
+    'o Finder passou a medir o início da reprodução. Guardamos cada tentativa por 30 dias. A ordem das tentativas pode ajudar a identificar quem assistiu quando comparada ao registro de acessos do servidor.',
   ],
 ]
 

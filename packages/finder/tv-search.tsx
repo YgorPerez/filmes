@@ -264,12 +264,9 @@ function ResultFacts({ film }: { film: Film }) {
 }
 
 /** The one line over the posters (#3969): what the focused one is. Its two
- * names give way before its facts do, the original one first. A larger font has the facts under them. */
+ * names give way before its facts do, the second one first. A larger font has the facts under them. */
 function ResultLine({ film, larger }: { film: Film; larger: boolean }) {
-  const original =
-    film.originalTitle && film.originalTitle !== film.title
-      ? film.originalTitle
-      : undefined
+  const second = film.secondTitle
   return (
     <View
       testID="search-line"
@@ -280,13 +277,13 @@ function ResultLine({ film, larger }: { film: Film; larger: boolean }) {
       >
         <Text
           numberOfLines={1}
-          className={cn(label, original ? 'max-w-[65%] shrink-0' : 'shrink')}
+          className={cn(label, second ? 'max-w-[65%] shrink-0' : 'shrink')}
         >
           {film.title}
         </Text>
-        {original && (
+        {second && (
           <Text numberOfLines={1} className="shrink text-caption text-fg-2">
-            {original}
+            {second}
           </Text>
         )}
       </View>

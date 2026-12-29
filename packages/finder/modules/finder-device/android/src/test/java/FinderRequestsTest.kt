@@ -539,10 +539,11 @@ class FinderRequestsTest {
             okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
                 .code(200).message("OK").body("{}".toResponseBody()).build()
         }.build(), store)
-        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "files", "exit")) {
+        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "files",
+            "servico-lista", "servico-codigo", "servico-espera", "exit")) {
             api.request("administrar", token, """{"action":"$action","person":"iara"}""")
         }
-        assertEquals(listOf("Bearer $token") + List(6) { "Bearer $token.$proof" } + "Bearer $token", headers)
+        assertEquals(listOf("Bearer $token") + List(9) { "Bearer $token.$proof" } + "Bearer $token", headers)
         store.signOut()
     }
 
@@ -1079,6 +1080,13 @@ class FinderRequestsTest {
                 val buffer = okio.Buffer()
                 request.body?.writeTo(buffer)
                 bodies.add(if (request.body == null) JSONObject() else JSONObject(buffer.readUtf8()))
+                // PlaybackStartsTest has what a start tells.
+                if (bodies.last().has("start")) {
+                    paths.removeAt(paths.lastIndex)
+                    bodies.removeAt(bodies.lastIndex)
+                    return@addInterceptor okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(204).message("").body("".toResponseBody()).build()
+                }
                 if (bodies.last().optBoolean("completed") && completionFailures > 0) {
                     completionFailures--
                     throw java.io.IOException("Offline")

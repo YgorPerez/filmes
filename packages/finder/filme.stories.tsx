@@ -1,4 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
+import { ALL_SCORES, SOME_SCORES } from './story-anime-scores'
+import type { AnimeScores } from './title-page'
 import { AccessibilityInfo, Linking, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
@@ -275,15 +277,19 @@ type Play = {
   }
 }
 
+/** What is in Sobre, which the TV opens from its list. */
+async function opensAbout(userEvent: Play['userEvent']) {
+  await settles(() => void line('Sobre'))
+  await userEvent.click(line('Sobre'))
+}
+
 /** The sections come once the page is read. */
 const sections = async ({ canvas, userEvent }: Play) => {
   if (
     document.querySelector<HTMLElement>('[data-testid="title-list"]')
       ?.offsetParent
-  ) {
-    await settles(() => void line('Sobre'))
-    await userEvent.click(line('Sobre'))
-  }
+  )
+    await opensAbout(userEvent)
   await canvas.findByText('Onde assistir')
 }
 
@@ -2066,3 +2072,109 @@ export const TVFicha = {
   render: () => <Filme television reads={wholeCrew} />,
   play: tenRoles,
 }
+
+const anime = titleClient({
+  ...FILM_PAGE,
+  anime: true,
+  about: {
+    ...FILM_PAGE.about,
+    watchOrder: [
+      {
+        card: { id: 'tt9016501', title: 'Cais' },
+        label: '1. Cais · Já vi',
+        next: false,
+      },
+      {
+        card: { id: 'tt9016502', title: 'Cais 2' },
+        label: '2. Cais 2 · Próximo',
+        next: true,
+      },
+      {
+        card: { id: 'tt9016503', title: 'Cais 3' },
+        label: '3. Cais 3 · Resumo',
+        next: false,
+      },
+    ],
+    animeThemes: [
+      {
+        label: 'Abertura · Ep. 1-12',
+        name: 'DREAM SOLISTER',
+        artist: 'TRUE',
+        song: 'https://open.spotify.com/track/59Swm876fBPn9qGsRByJNV',
+        video: 'https://animethemes.moe/anime/hibike_euphonium/OP1-NCBD1080',
+      },
+      {
+        label: 'Encerramento · Ep. 8',
+        name: 'Música oculta para evitar spoilers',
+        artist: '',
+        song: null,
+        video: null,
+      },
+    ],
+  },
+})
+
+export const PhoneAnimeThemes = {
+  ...phone,
+  render: () => <Filme television={false} reads={anime} />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('DREAM SOLISTER')
+    await canvas.findByText('Música oculta para evitar spoilers')
+    button('2. Cais 2 · Próximo')
+    button('Ouvir · DREAM SOLISTER')
+    button('AnimeThemes · DREAM SOLISTER')
+  },
+}
+
+export const TVAnimeThemes = {
+  ...tv,
+  render: () => <Filme television reads={anime} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    await opensAbout(userEvent)
+    const name = await canvas.findByText('DREAM SOLISTER')
+    button('2. Cais 2 · Próximo')
+    if (!name.closest('[tabindex="0"]'))
+      throw new Error('The song cannot receive focus')
+    if (canvas.queryByText('Ouvir') || canvas.queryByText('AnimeThemes'))
+      throw new Error('The TV offers a link')
+  },
+}
+
+function scoresStory(television: boolean, scores?: AnimeScores) {
+  const reads = titleClient({
+    ...FILM_PAGE,
+    anime: true,
+    about: { ...FILM_PAGE.about, ...(scores ? { animeScores: scores } : {}) },
+  })
+  return {
+    ...(television ? tv : phone),
+    render: () => <Filme television={television} reads={reads} />,
+    play: async ({ canvas, userEvent }: Play) => {
+      if (television) await opensAbout(userEvent)
+      if (!scores) {
+        await canvas.findByText('Onde assistir')
+        if (canvas.queryByText('Notas do público'))
+          throw new Error('Empty section')
+        return
+      }
+      await canvas.findByText('Notas do público')
+      for (const item of scores.visible) button(item.label)
+      if (!scores.more.length) {
+        if (canvas.queryByText('Mais notas'))
+          throw new Error('Empty disclosure')
+        return
+      }
+      if (canvas.queryByText(/Simkl/))
+        throw new Error('Extra score already open')
+      await userEvent.click(button('Mais notas'))
+      for (const item of scores.more) button(item.label)
+      await userEvent.click(button('Menos notas'))
+    },
+  }
+}
+export const PhoneAnimeScores = scoresStory(false, ALL_SCORES)
+export const TVAnimeScores = scoresStory(true, ALL_SCORES)
+export const PhoneSomeScores = scoresStory(false, SOME_SCORES)
+export const TVSomeScores = scoresStory(true, SOME_SCORES)
+export const PhoneNoScores = scoresStory(false)
+export const TVNoScores = scoresStory(true)

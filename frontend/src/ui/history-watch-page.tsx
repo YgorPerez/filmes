@@ -1,3 +1,4 @@
+import { titleLine } from '@filmes/finder/title-card'
 import type { HistoryItem, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { watchPagePath } from '#/content/person-action'
@@ -99,13 +100,13 @@ function EntryTitle({
   watch: HistoryItem
   linked: boolean
 }) {
-  if (!linked) return watch.title
+  if (!linked) return titleLine(watch)
   return (
     <a
       href={filmPath(watch.film)}
       className="rounded-sm text-fg no-underline underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
-      {watch.title}
+      {titleLine(watch)}
     </a>
   )
 }

@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
+import {
+  episodeId,
+  TITAN,
+  TITAN_SEASONS,
+  useAnime,
+} from '../../engine/test/anime-shows.ts'
 import { useFixture, doc, type Fixture } from '../../engine/test/fixture.ts'
 import { connect, failureText, type Connected } from './connect.ts'
 import { consult, personVeto, castVotes } from '@filmes/engine'
@@ -280,6 +286,70 @@ describe('episodes', () => {
       })
       assert.equal(out.error.code, 'invalid_usage')
       assert.match(out.error.message, /show/)
+    })
+  })
+
+  describe('Pausado and Larguei', () => {
+    test('a show she left leaves progress and is listed, until undone', async () => {
+      const c = await connect(useFixture())
+      const show = 'tt9050701'
+      const person = (args: Record<string, unknown>) =>
+        c.ok('person', { person: 'iara', ...args })
+      const shows = async (action: string) =>
+        ((await person({ action })) as { shows: { show: string }[] }).shows.map(
+          (s) => s.show,
+        )
+      await person({ action: 'mark_episodes', show, upTo: 'tt9050711' })
+      const said = await person({
+        action: 'set_show_state',
+        show,
+        showState: 'left',
+      })
+      assert.equal(said.state, 'left')
+      assert.deepEqual(await shows('progress'), [])
+      assert.deepEqual(await shows('show_states'), [show])
+      await person({ action: 'set_show_state', show, showState: 'none' })
+      assert.deepEqual(await shows('progress'), [show])
+      assert.deepEqual(await shows('show_states'), [])
+    })
+  })
+
+  describe('the parts of an anime', () => {
+    test('show_parts names them, and one is marked and rated by its episodes', async () => {
+      const { fixture, add, update, vars } = useAnime()
+      add(TITAN, TITAN_SEASONS)
+      await update()
+      const c = await connect(fixture, null, vars)
+      const person = (action: string, more: object = {}) =>
+        c.ok('person', { person: 'iara', show: TITAN, action, ...more })
+      type Part = { label: string; episodes: string[]; rating: object | null }
+      const read = async () =>
+        ((await person('show_parts')) as { parts: Part[] }).parts
+      const part = (await read())[3]!
+      assert.equal(part.label, 'Temporada 3, parte 2')
+      assert.equal(part.episodes[0], episodeId(TITAN, 3, 13))
+      const { episodes } = part
+      const marked = await person('mark_episodes', { episodes })
+      assert.equal(marked.marked.length, 10)
+      const rated = await person('rate_part', { episodes, partRating: 9 })
+      assert.deepEqual([rated.previous, rated.rating], [null, 9])
+      assert.deepEqual((await read())[3]!.rating, {
+        value: 9,
+        date: '2026-11-20',
+      })
+      await person('rate_part', { episodes, partRating: null })
+      assert.equal((await read())[3]!.rating, null)
+      assert.match(
+        failureText(
+          await c.call('person', {
+            person: 'iara',
+            show: TITAN,
+            action: 'rate_part',
+            episodes,
+          }),
+        ),
+        /partRating/,
+      )
     })
   })
 

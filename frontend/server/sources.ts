@@ -1123,6 +1123,21 @@ const neverPlays = (s: Ranked, asked: Ranking) =>
   !s.selfSufficient &&
   arrivalOf(s, asked) === 'never'
 
+/** How many files the debrid refuses before the title itself looks refused. */
+const REFUSED_TITLE = 3
+
+/** Whether the debrid refused enough files of the title to expect the same of
+ * the rest (#5112): some rights holders have every release taken out, and the
+ * site asked for them one at a time, for minutes. */
+const refusesTitle = (streams: readonly Stream[], asked: Ranking) =>
+  asked.debrid !== false &&
+  new Set(streams.filter((s) => refusedNow(s, asked)).map((s) => s.hash))
+    .size >= REFUSED_TITLE
+
+/** Whether no key says that it holds the file. */
+const isUnheld = (s: Ranked, { keys = [] }: Ranking) =>
+  !isDirect(s) && !keys.some((key) => takes(key, s) && key.cached?.has(s.hash))
+
 /** How the best route of a file brings it. A debrid that does not tell its
  * cache may have any file ready, until it refuses it. */
 function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
@@ -1249,9 +1264,11 @@ function browserDelivery(s: Ranked, asked: Ranking): Delivery {
   return preferredDelivery(s, asked, way, 'debrid')
 }
 
-/** Where a file or a link stands for the links to find their place. */
-function placeIn(asked: Ranking) {
+/** Where a file or a link stands for the links to find their place among
+ * `streams`. */
+function placeIn(streams: readonly Stream[], asked: Ranking) {
   const least = leastHeight(asked)
+  const titleRefused = refusesTitle(streams, asked)
   return (s: Ranked): Place => {
     const arrives = arrivalOf(s, asked)
     const height = Math.min(s.resolution ?? 0, least)
@@ -1265,6 +1282,7 @@ function placeIn(asked: Ranking) {
       delivery: browserDelivery(s, asked),
       needsConverter: !hasPicked(asked) && needOf(s, asked) === 2,
       unstated: isUnstated(s),
+      likelyRefused: titleRefused && isUnheld(s, asked),
     }
   }
 }
@@ -1577,7 +1595,7 @@ const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
 
 /** The links the device plays, best first. */
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
-  const placeOf = placeIn(asked)
+  const placeOf = placeIn(links, asked)
   return links
     .filter((s) => withinCap(s, asked))
     .flatMap((listing): Stream[] => {
@@ -1732,7 +1750,7 @@ function rankEvery(
     onlyOne,
     height,
   )
-  const placeOf = placeIn(asked)
+  const placeOf = placeIn(streams, asked)
   const placed = withLinks(files, rankLinks(links, asked), placeOf)
   return triedFirst(placed, placeOf, asked)
 }

@@ -112,7 +112,7 @@ test('each view says what is going on', () => {
   ).toEqual(['Sal', 'Tentando outro arquivo · 3ª tentativa'])
   expect(
     drawn({ view: { at: 'loading', tried: 1, camera: true, playing } })[1],
-  ).toMatch(/gravação feita no cinema/)
+  ).toMatch(/^Gravação de cinema/)
   expect(
     drawn({
       view: { at: 'loading', tried: 0, preparing: 'episode', playing },

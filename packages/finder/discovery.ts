@@ -41,6 +41,7 @@ export type Discovery = {
   next: string | null
   /** Explorar's chips (#2154): sort, quick, logos and what is on. */
   chrome?: ExploreChrome
+  animeCalendar?: boolean
   /** The Lançamentos' two parts (#4086), over `films` in their order. */
   sections?: readonly SentSection[]
 }

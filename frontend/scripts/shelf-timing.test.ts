@@ -31,7 +31,34 @@ describe('a command that pages the row', () => {
       landed: 200,
       ready: 300,
       blank: 1,
+      blankCardMs: 100,
       wrong: 0,
+    })
+  })
+
+  it('counts each visible blank until the next sample, including overlapping blanks', () => {
+    const samples = [
+      sample(90, { blank: ['a'] }),
+      sample(110, { blank: ['c', 'd'] }),
+      sample(130, { blank: ['d'] }),
+      sample(180),
+    ]
+    expect(shelfAnswer(samples, 100, wanted).blankCardMs).toBe(90)
+  })
+
+  it('counts blanks from the first press but times the response from the last', () => {
+    const samples = [
+      sample(90, { blank: ['a'] }),
+      sample(110, { blank: ['c'] }),
+      sample(160),
+      sample(210, { x: 312, ...second }),
+    ]
+    expect(shelfAnswer(samples, 200, wanted, 100)).toMatchObject({
+      answered: 10,
+      landed: 10,
+      ready: 10,
+      blank: 1,
+      blankCardMs: 50,
     })
   })
 

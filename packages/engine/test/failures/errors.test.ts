@@ -45,6 +45,20 @@ const SERVER = {
 const keep = (f: Fixture, report: object, who = {}) =>
   f.ok(keepFailureReport({ watchers: [], report }), {}, who)
 
+test.each([
+  'anime_json_syntax',
+  'anime_json',
+  'anime_gzip',
+  'anime_xml',
+  'anime_private',
+])('import failure reports preserve only known codes (%s)', async (code) => {
+  const f = useFixture()
+  const result = await keep(f, { ...PAGE, operation: 'action', code })
+  expect(result.news).toMatchObject({
+    code: code === 'anime_private' ? 'error' : code,
+  })
+})
+
 test('errors are one Falha by our innermost function, whatever its line, and a fixed one comes back', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

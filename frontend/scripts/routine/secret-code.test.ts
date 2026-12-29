@@ -174,7 +174,7 @@ function loadedBy(file: string) {
   )
   return [...statements, ...dynamic].flatMap((said) => {
     const found = said === undefined ? undefined : fileOf(said, file)
-    return found === undefined || found.includes('/node_modules/')
+    return found === undefined || found.split(sep).includes('node_modules')
       ? []
       : [found]
   })

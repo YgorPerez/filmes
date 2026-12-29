@@ -1,7 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
+import { reportFailure } from '@filmes/finder/failure-report'
 import { ownerQuery } from '#/content/owner'
-import { audioProfileSubmit, avatarSubmit } from '#/content/people-mutations'
+import {
+  audioProfileSubmit,
+  avatarSubmit,
+  titleNamesSubmit,
+} from '#/content/people-mutations'
 import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
 import { rest } from './paced-save'
@@ -11,10 +16,19 @@ import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 // The form of Reprodução and of Editar perfil (#2961), which saves each choice
 // as she makes it.
 
-async function submitPreference(avatar: boolean, fields: FormData) {
-  const result = avatar
-    ? await avatarSubmit('/reproducao/avatar', fields)
-    : await audioProfileSubmit('/reproducao/enviar', fields)
+/** What a form saves: her playback and her theme, her Avatar, or the names of a
+ * title she reads. */
+type Saves = 'playback' | 'avatar' | 'names'
+
+const SUBMITS = {
+  playback: (fields: FormData) =>
+    audioProfileSubmit('/reproducao/enviar', fields),
+  avatar: (fields: FormData) => avatarSubmit('/reproducao/avatar', fields),
+  names: (fields: FormData) => titleNamesSubmit('/voce/perfil', fields),
+}
+
+async function submitPreference(saves: Saves, fields: FormData) {
+  const result = await SUBMITS[saves](fields)
   return /[?&]feito=/u.test(result.to ?? '')
 }
 
@@ -22,27 +36,28 @@ async function submitPreference(avatar: boolean, fields: FormData) {
  * was not saved. `isLatest`: no newer choice was made since. */
 async function savePreference(
   router: ReturnType<typeof useRouter>,
-  avatar: boolean,
+  saves: Saves,
   fields: FormData,
   isLatest: () => boolean,
 ) {
   try {
-    if (!(await submitPreference(avatar, fields))) return false
+    if (!(await submitPreference(saves, fields))) return false
     router.clearCache()
     const { queryClient } = router.options.context
     queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
     void queryClient.invalidateQueries({ refetchType: 'none' })
     if (isLatest()) await router.invalidate({ sync: true })
     return true
-  } catch {
+  } catch (error) {
     // The form says that it was not saved, with a way to try again.
+    reportFailure({ operation: 'action', error })
     return false
   }
 }
 
 /** Capture after React has written the ordered languages and preset fields.
  * A slow response must never overwrite a more recent choice. */
-function usePreferenceSave(avatar: boolean) {
+function usePreferenceSave(saves: Saves) {
   const router = useRouter()
   const form = useRef<HTMLFormElement>(null)
   const pending = useRef<Promise<void> | null>(null)
@@ -66,10 +81,10 @@ function usePreferenceSave(avatar: boolean) {
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
       if (isLatest() && slides) await rest()
       if (!isLatest()) return
-      const saved = await savePreference(router, avatar, fields, isLatest)
+      const saved = await savePreference(router, saves, fields, isLatest)
       if (isLatest()) setStatus(saved ? 'saved' : 'failed')
     })
-  }, [avatar, revision, router])
+  }, [saves, revision, router])
   return { form, changed, status }
 }
 
@@ -100,18 +115,18 @@ export function PreferenceSelect({
 
 export function PreferencesForm({
   person,
-  avatar = false,
+  saves = 'playback',
   label,
   children,
 }: {
   person: string
-  avatar?: boolean
+  saves?: Saves
   label: string
   /** `failure`: the last save failed, and the way to try again, for a sheet
    * that covers the form's own. */
   children: (changed: () => void, failure: ReactNode) => ReactNode
 }) {
-  const { form, changed, status } = usePreferenceSave(avatar)
+  const { form, changed, status } = usePreferenceSave(saves)
   const failure = status === 'failed' && (
     <div role="alert" className="flex flex-wrap items-center gap-2">
       Não foi possível salvar. Confira a conexão.
@@ -141,7 +156,7 @@ export function PreferencesForm({
             <p role="status">
               {status === 'saving'
                 ? 'Salvando…'
-                : avatar
+                : saves === 'avatar'
                   ? 'Avatar salvo.'
                   : 'Preferências salvas.'}
             </p>

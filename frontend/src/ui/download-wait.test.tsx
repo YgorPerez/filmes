@@ -48,7 +48,7 @@ const id = (letter: string) => letter.repeat(64)
 const row = (
   letter: string,
   resolution: number,
-  audio: 'pt-BR' | 'en',
+  audio: 'pt-BR' | 'en' | 'ja',
   toFetch?: true,
 ) => ({ fileId: id(letter), resolution, audio: [audio], toFetch })
 /** The files as the server numbers them. */
@@ -71,13 +71,14 @@ let place: number
 /** The order of `placeIn`: her language, what is ready, down from the quality
  * she picked and then up. */
 function ranked({ exactQuality: exact, requestedAudio, ...body }: Body) {
+  const wanted = body.audio === 'original' ? 'ja' : body.audio
   const place = ({ audio, toFetch, resolution, next }: File) => {
     const height =
       !exact || resolution <= exact
         ? (exact ?? 0) - resolution
         : 9999 + resolution
     return [
-      Number(audio[0] !== body.audio),
+      Number(audio[0] !== wanted),
       Number(toFetch === true),
       exact ? height : 0,
       next,
@@ -236,6 +237,41 @@ it.each([undefined, { episodeId: 'tt1', season: 1, episode: 2, code: 'S1E2' }])(
     expect(file()).toBe('b')
     expect(player().recovering).toBe('')
     expect(downloads).toEqual(new Set('b'))
+  },
+)
+
+it.each([
+  { animeAudio: 'dubbed', audio: 'pt-BR', hers: 'pt-BR', other: 'ja' },
+  { animeAudio: 'subtitled', audio: 'original', hers: 'ja', other: 'pt-BR' },
+] as const)(
+  'an anime, $animeAudio, waits for its own voice with another ready, and so does its next episode (#4203)',
+  async ({ animeAudio, audio, hers, other }) => {
+    const episode = (number: number) => ({
+      film: 'tt9050703',
+      details: { anime: true, title: 'Anime' },
+      episode: {
+        episodeId: `tt905073${number}`,
+        season: 1,
+        episode: number,
+        code: `S1E${number}`,
+      },
+      // Films stay in Spanish.
+      profile: { ...film.profile, preferredAudioLanguage: 'es', animeAudio },
+    })
+    for (const number of [1, 2]) {
+      files = listing(row('b', 1080, hers, true), row('a', 1080, other))
+      asked = []
+      const { player, file } = open(episode(number))
+      await pass(MINUTE)
+      expect(player().recovering).toBe(preparingNote('opens', true))
+      expect(file()).toBeUndefined()
+      expect(asked).toHaveLength(7)
+      expect(new Set(asked.map((body) => body.audio))).toEqual(new Set([audio]))
+      ready('b')
+      await pass(10_000)
+      expect(file()).toBe('b')
+      cleanup()
+    }
   },
 )
 

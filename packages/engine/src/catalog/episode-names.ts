@@ -100,13 +100,63 @@ export interface EpisodeAirDate {
   readonly today?: string
 }
 
-const calendarKey = (show: string, season: number) =>
-  `calendar-${show}-${season}`
+/** The dates of a season, one entry each; Lançamentos indexes them all. */
+export const EPISODE_DATES = 'episode-dates'
+
+export interface EpisodeDate {
+  readonly show: string
+  readonly season: number
+  readonly episode: string
+  readonly number: number
+  readonly date: string
+}
+
+const datesKey = (show: string, season: number) => `${show}:${season}`
+
+/** The dates of `seasons` that were kept, by season. */
+const keptDates = Effect.fnUntraced(function* (
+  show: string,
+  seasons: readonly number[],
+) {
+  const { today } = yield* Run
+  const kept = yield* (yield* SourceCache).readMany(
+    EPISODE_DATES,
+    seasons.map((season) => datesKey(show, season)),
+    today,
+  )
+  return new Map(
+    seasons.flatMap((season) => {
+      const held = kept.get(datesKey(show, season))
+      return held ? [[season, held.body as readonly EpisodeDate[]]] : []
+    }),
+  )
+})
+
+/** The dates kept before they had a place of their own, `calendar-` among
+ * TMDB's answers, until its season is read again. */
+const formerDates = Effect.fnUntraced(function* (
+  show: string,
+  seasons: readonly number[],
+) {
+  const { today } = yield* Run
+  const key = (season: number) => `calendar-${show}-${season}`
+  const kept = yield* (yield* SourceCache).readMany(
+    'tmdb',
+    seasons.map(key),
+    today,
+  )
+  return new Map(
+    seasons.flatMap((season) => {
+      const held = kept.get(key(season))
+      return held ? [[season, held.body as Record<string, string>]] : []
+    }),
+  )
+})
 
 /** What gives an Episódio of `seasons` its air date. `today` comes with it,
  * and alone where the calendar was read and has no day for it: an Episódio
  * with neither is of a season never read. */
-export const episodeCalendar = Effect.fnUntraced(function* (
+export const episodeAirDates = Effect.fnUntraced(function* (
   show: string,
   seasons: readonly number[],
 ) {
@@ -114,21 +164,22 @@ export const episodeCalendar = Effect.fnUntraced(function* (
   const dates = new Map<string, string | null>()
   for (const e of yield* (yield* DataStore).addedEpisodes(show))
     if (!e.gone) dates.set(episodeId(e), e.date)
-  const calendars = yield* (yield* SourceCache).readMany(
-    'tmdb',
-    seasons.map((n) => calendarKey(show, n)),
-    today,
+  const kept = yield* keptDates(show, seasons)
+  const former = yield* formerDates(
+    show,
+    seasons.filter((season) => !kept.has(season)),
   )
-  for (const { body } of calendars.values())
-    for (const [id, date] of Object.entries(body as Record<string, string>))
-      dates.set(id, date)
+  for (const body of former.values())
+    for (const [id, date] of Object.entries(body)) dates.set(id, date)
+  for (const body of kept.values())
+    for (const { episode, date } of body) dates.set(episode, date)
   return <E extends { episode: string; season: number | null }>(
     e: E,
   ): E & EpisodeAirDate => {
     const airDate = dates.get(e.episode)
     if (airDate) return { ...e, airDate, today }
-    const read =
-      airDate === null || calendars.has(calendarKey(show, e.season ?? 0))
+    const season = e.season ?? 0
+    const read = airDate === null || kept.has(season) || former.has(season)
     return read ? { ...e, today } : e
   }
 })
@@ -163,26 +214,28 @@ function needsFallback(
   })
 }
 
-// Store dates only after the catalog has matched TMDB's numbering. Visitors
-// and the first render can then use them without asking any source.
-const keepCalendar = Effect.fnUntraced(function* (
+// Store dates only after the catalog has matched TMDB's numbering. Visitors,
+// the first render and Lançamentos can then use them without asking any source.
+const keepDates = Effect.fnUntraced(function* (
   show: string,
   season: number,
   episodes: ReadonlyArray<CatalogEpisode>,
   details: ReadonlyMap<number, EpisodeDetails>,
 ) {
-  const dates = Object.fromEntries(
-    episodes.flatMap(({ episode, number }) => {
-      const date = details.get(number)?.airDate
-      return date ? [[episode, date]] : []
-    }),
-  )
+  const dates = episodes.flatMap(({ episode, number }): EpisodeDate[] => {
+    const date = details.get(number)?.airDate
+    return date ? [{ show, season, episode, number, date }] : []
+  })
   const { today } = yield* Run
-  const cache = yield* SourceCache
-  const key = calendarKey(show, season)
-  const held = yield* cache.peek('tmdb', key, today)
-  if (JSON.stringify(held?.body) !== JSON.stringify(dates))
-    yield* cache.write('tmdb', key, dates, today, 182)
+  const held = (yield* keptDates(show, [season])).get(season)
+  if (JSON.stringify(held) !== JSON.stringify(dates))
+    yield* (yield* SourceCache).write(
+      EPISODE_DATES,
+      datesKey(show, season),
+      dates,
+      today,
+      182,
+    )
 })
 
 /** The kind of a season with names here that TMDB answers with nothing. */
@@ -220,7 +273,7 @@ const readLanguages = Effect.fnUntraced(function* (
   // The season is still there: an answer without it is a failed read.
   if (!pt.size && episodes.some((e) => e.name))
     return { details: pt, names: [], broke: EMPTIED }
-  if (pt.size) yield* keepCalendar(show, season, episodes, pt)
+  if (pt.size) yield* keepDates(show, season, episodes, pt)
   const needsEnglish = needsFallback(episodes, pt, previews)
   // The other release of a work (#3377) is not in TMDB.
   const otherRelease = needsEnglish && (yield* originalOf(show)) !== undefined
@@ -310,7 +363,7 @@ export const keptStill = Effect.fnUntraced(function* (
   return details.get(number)?.still ?? null
 })
 
-/** Keeps the names and the calendar of the seasons of `show` that TMDB was not read for, `first` before the others;
+/** Keeps the names and the air dates of the seasons of `show` that TMDB was not read for, `first` before the others;
  * `again` also checks the ones already read for pending air dates. */
 export const nameEpisodes = Effect.fnUntraced(function* (
   show: string,
@@ -318,17 +371,12 @@ export const nameEpisodes = Effect.fnUntraced(function* (
 ) {
   const all = yield* (yield* Sqlite).read((db) => episodesOf(db, show))
   const bySeason = Map.groupBy(all, (e) => e.season)
-  const { today } = yield* Run
-  const calendars = yield* (yield* SourceCache).readMany(
-    'tmdb',
-    [...bySeason.keys()].map((n) => calendarKey(show, n)),
-    today,
-  )
+  const dated = yield* keptDates(show, [...bySeason.keys()])
   const seasons = [...bySeason]
     .filter(
       ([season, episodes]) =>
         again ||
-        !calendars.has(calendarKey(show, season)) ||
+        !dated.has(season) ||
         episodes.some(({ name }) => name === null),
     )
     .toSorted(([a], [b]) => Number(b === first) - Number(a === first))

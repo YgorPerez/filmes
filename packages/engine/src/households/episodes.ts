@@ -4,19 +4,18 @@ import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
   episodesUpTo,
+  episodeVisibility,
   isShown,
   markedCatalog,
   type EpisodeJson,
+  defaultShowTitle,
 } from '../episodes/actions.ts'
-import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
 import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
-  syncEpisodes,
+  alsoFrom,
   readHistory,
-  writeHistory,
-  ratingOnMark,
-  withoutWatch,
+  saveHistory,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import {
@@ -26,8 +25,10 @@ import {
   type PersonServices,
 } from '../people/actions.ts'
 import { readPeople } from '../people/people.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
+import { stillAiring } from '../catalog/episode-calendar.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import type { Run } from '../runtime/Run.ts'
 import type { Transport } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -39,7 +40,7 @@ import {
   type HouseholdEpisode,
 } from './Household.ts'
 import { reader, requester, visible } from './households.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { secondOf, type SecondTitle, titlesSql } from '../catalog/title.ts'
 
 // The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
 // document (`episodes`, `Household.ts`). Two things move it:
@@ -59,7 +60,7 @@ import { displayTitleSql } from '../catalog/title.ts'
 // episode after it; a show with none after it is finished.
 
 /** Where the Casa stopped in a show. */
-export interface HouseholdShowProgress {
+export interface HouseholdShowProgress extends SecondTitle {
   readonly show: string
   readonly title: string
   /** The furthest episode the Casa watched. */
@@ -109,12 +110,13 @@ const showProgress = (
     const last = ordered[at]
     if (entry === undefined || last === undefined) return null
     const row = yield* db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+      `SELECT ${titlesSql('filmes')} FROM filmes WHERE id = ?`,
       show,
     )
     const found: HouseholdShowProgress = {
       show,
       title: row === undefined ? show : text(row, 'titulo'),
+      ...(row && secondOf(row)),
       last,
       next: ordered.slice(at + 1).find(isShown) ?? null,
       date: entry.date,
@@ -153,11 +155,36 @@ export const householdProgress = (input: {
 }): Effect.Effect<
   HouseholdProgressResult,
   EngineError | SqliteError,
-  DataStore | Sqlite | Run | PlaceholderServices
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
-    const h = yield* visible(input.household, yield* reader)
-    return yield* (yield* Sqlite).read((db) => progressOf(db, h))
+    const person = yield* reader
+    const h = yield* visible(input.household, person)
+    return yield* (yield* Sqlite).read(
+      Effect.fnUntraced(function* (db: Connection) {
+        const result = yield* progressOf(db, h)
+        const active = yield* stillAiring(
+          result.finished.map(({ show }) => show),
+        )
+        const preview = yield* episodeVisibility(
+          db,
+          h.episodes.map((e) => e.show),
+          { person: person.slug },
+        )
+        const protect = (entry: HouseholdShowProgress) => ({
+          ...entry,
+          last: preview(entry.last),
+          next: entry.next && preview(entry.next),
+        })
+        return {
+          ...result,
+          shows: result.shows.map(protect),
+          finished: result.finished
+            .filter(({ show }) => !active.has(show))
+            .map(protect),
+        }
+      }),
+    )
   })
 
 /** The Feedback of a show Sessão moves every Casa it had all the members
@@ -249,18 +276,33 @@ const markMember = (
         .flatMap((h) => episodeIds(h.episode)),
     )
     const added = range.filter((e) => !had.has(e.episode)).map(lines)
-    if (added.length === 0) return added
-    // An episode she only rated is watched now, and keeps its rating.
-    const rest = [...added]
+    const marked = new Map(
+      range.flatMap((e) =>
+        episodeIds(e.episode).map((id) => [id, lines(e).source]),
+      ),
+    )
+    const newlyWatched = new Map(
+      added.flatMap((line) =>
+        episodeIds(line.episode).map((id) => [id, line] as const),
+      ),
+    )
     const kept = history.map((line) => {
-      const at = line.ratingOnly
-        ? rest.findIndex((e) => episodeIds(e.episode).includes(line.episode))
-        : -1
-      const [watch] = at === -1 ? [] : rest.splice(at, 1)
-      return watch ? { ...watch, ...ratingOnMark(line, null) } : line
+      const watch = newlyWatched.get(line.episode)
+      if (line.ratingOnly && watch)
+        return {
+          ...watch,
+          rating: line.rating,
+          ratingService: line.ratingService,
+        }
+      return alsoFrom(line, marked.get(line.episode) ?? line.source)
     })
-    yield* writeHistory(member, [...kept, ...rest])
-    yield* syncEpisodes(db, member)
+    if (added.length === 0 && kept.every((line, i) => line === history[i]))
+      return added
+    const held = new Set(history.flatMap((line) => episodeIds(line.episode)))
+    yield* saveHistory(db, member, [
+      ...kept,
+      ...added.filter((line) => !held.has(line.episode)),
+    ])
     return added
   })
 
@@ -290,7 +332,7 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
         Effect.gen(function* () {
           const db = yield* required(maybeDb)
           const h = yield* visible(input.household, dono)
-          const title = yield* showTitle(db, input.show)
+          const title = yield* defaultShowTitle(db, input.show)
           const range = yield* rangeOf(db, input.show, input.upTo)
           const line = (e: EpisodeJson): WatchedEpisode => ({
             date,
@@ -335,23 +377,6 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
     )
   })
 
-const showTitle = (db: Connection, show: string) =>
-  Effect.flatMap(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
-      show,
-    ),
-    (row) =>
-      row === undefined
-        ? Effect.fail(
-            engineError(
-              'unknown_target',
-              `'${show}' não é uma Série de TV do Catálogo`,
-            ),
-          )
-        : Effect.succeed(text(row, 'titulo')),
-  )
-
 /** Marks the episodes up to `upTo` "pela Casa": in the Casa and in each
  * member's history, then sends what is new to each member's Trakt
  * (#533). */
@@ -385,28 +410,6 @@ export interface UnmarkHouseholdEpisodesInput {
   readonly episodes: readonly string[]
 }
 
-/** Takes the lines `source` wrote of the episodes in `gone` out of a
- * member's history. */
-const unmarkMember = (
-  db: Connection,
-  member: string,
-  source: string,
-  gone: ReadonlySet<string>,
-) =>
-  Effect.gen(function* () {
-    const history = yield* readHistory(member)
-    const left = history.flatMap((l) =>
-      l.source === source && gone.has(l.episode) ? withoutWatch(l) : [l],
-    )
-    if (
-      left.length === history.length &&
-      left.every((line, i) => line === history[i])
-    )
-      return
-    yield* writeHistory(member, left)
-    yield* syncEpisodes(db, member)
-  })
-
 /** Takes a marking "pela Casa" back: its entry out of the Casa, and the
  * lines it wrote out of each member's history. A line from anywhere else
  * stays. */
@@ -439,8 +442,26 @@ export const unmarkHouseholdEpisodes = (
           const { episodeIds, same } = db.releases()
           const current = yield* currentEpisodes(db, input.episodes)
           const gone = new Set(input.episodes.map(current).flatMap(episodeIds))
-          for (const member of h.members)
-            yield* unmarkMember(db, member, source, gone)
+          for (const member of h.members) {
+            const history = yield* readHistory(member)
+            const left = history.flatMap((line): WatchedEpisode[] => {
+              if (
+                line.source !== source ||
+                !gone.has(line.episode) ||
+                line.ratingOnly
+              )
+                return [line]
+              return line.rating === null
+                ? []
+                : [{ ...line, undated: true, ratingOnly: true }]
+            })
+            if (
+              left.length === history.length &&
+              left.every((line, i) => line === history[i])
+            )
+              continue
+            yield* saveHistory(db, member, left)
+          }
           const unmarked: Household = {
             ...h,
             episodes: h.episodes.filter(

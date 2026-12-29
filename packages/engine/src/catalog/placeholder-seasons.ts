@@ -3,7 +3,7 @@ import type { DataStore } from '../data/DataStore.ts'
 import type { SourceCache } from '../sources/SourceCache.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
-import { episodeCalendar } from './episode-names.ts'
+import { episodeAirDates } from './episode-names.ts'
 import { unlistedIn } from './season-places.ts'
 
 // The IMDb lists one Episódio for each season a show was renewed for, long before there is anything of it (#4950):
@@ -53,7 +53,7 @@ const placeholdersOf = Effect.fnUntraced(function* (
   const unlisted = new Set(yield* unlistedIn(db, show))
   const coming = alone.filter(({ season }) => unlisted.has(season))
   if (coming.length === 0) return []
-  const dated = yield* episodeCalendar(
+  const dated = yield* episodeAirDates(
     show,
     coming.map(({ season }) => season),
   )

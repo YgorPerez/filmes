@@ -13,7 +13,9 @@ import org.json.JSONObject
 /** [asks]: the question before another language plays (#3940), which comes with the refusal; [look]: what it says of the
  * file that the debrid downloads (#4669). [notAired]: what the server says of an Episódio that has not aired (#4920). */
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
-    val failures: JSONObject? = null, val asks: JSONObject? = null, val look: Preparing? = null, val notAired: JSONObject? = null) :
+    val failures: JSONObject? = null, val asks: JSONObject? = null, val look: Preparing? = null, val notAired: JSONObject? = null,
+    /** The files of the title, when only gravações de cinema are left (#4331). */
+    val recordings: org.json.JSONArray? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -145,7 +147,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val transfer = action in setOf("compartilhar", "files", "exportar", "backup", "preview", "restore", "cancel")
+        // What the site gives only with her own profile open here, by its PIN.
+        val transfer = action in setOf("compartilhar", "files", "exportar", "backup", "preview", "restore", "cancel",
+            "servico-lista", "servico-codigo", "servico-espera")
         val bearer = if (transfer) store.bearer(token) else token
         val checking = action == "files" && body.optString("step") == "status"
         if (action == "files" && !checking) {
@@ -166,6 +170,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             store.revoke(token)
             return status to result.toString()
         }
+        if (action == "playback") store.rememberSpoilers(token, result)
         if (action != "exit") proof = next as? String
         return status to result.toString()
     }
@@ -231,6 +236,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             for (i in 0 until profiles.length()) profiles.getJSONObject(i).remove("recovery")
             return status to roster.toString()
         }
+        if (action == "meu-perfil" && body != null && JSONObject(body).optString("action") == "playback")
+            store.rememberSpoilers(token, JSONObject(data))
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
         store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))
@@ -333,7 +340,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                     reason
                 else PlaybackRecovery.unnamedFailure(it.code, header)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
-                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), lookOf(answer), answer?.optJSONObject("notAired"))
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), lookOf(answer), answer?.optJSONObject("notAired"),
+                    answer?.takeIf { it.optBoolean("cameraOnly") }?.optJSONArray("sourceDetails"))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }

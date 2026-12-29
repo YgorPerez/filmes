@@ -11,7 +11,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
-  src/speed/               a Velocidade das páginas: os quatro fatos que o site manda e as contagens de 30 dias, em banco próprio (ADR 0010)
+  src/speed/               a Velocidade das páginas, em contagens, e os Inícios da reprodução, um por linha: 30 dias, em banco próprio (ADR 0010)
   src/failures/            Relatórios de falha: os campos que se guardam (fields.ts), as Falhas em que os iguais se juntam (join.ts) e o banco próprio deles, de 30 dias (store.ts, ADR 0010)
   src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<domínio>.ts, vocabulário em config/request_reading.toml
   src/data/                o `DataStore`, a costura de todo dado de usuário (a pasta filmes-dados ou `users.sqlite`, ADR 0010), e as migrações de `users.sqlite` em users-schema/
@@ -36,7 +36,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   src/ui/tv-page/          o script e o CSS da Página da TV (#4024), que rodam no Chromium 68: sem React nem Tailwind, com build próprio (vite.tv.config.ts); a lógica do receptor é packages/finder/receiver.ts; cast.ts é a mesma página no Chromecast (#4029)
   src/ui/ds/               o sistema de design ("Sala de cinema", DESIGN.md, ADR 0013), sobre as primitivas de src/ui/shadcn/
   src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
-config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json), a queda que a atualização semanal aceita (catalog-checks.json), as Tags do modelo (model-tags.jsonl, ADR 0009), os pares de IDs da mesma obra (other_releases.toml, #3377) e o que não é tema nos Parecidos (theme_rows.toml, #3842), com as chaves em inglês (ADR 0002), lidos como estão
+config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json), a queda que a atualização semanal aceita (catalog-checks.json), as Tags do modelo (model-tags.jsonl, ADR 0009), os pares de IDs da mesma obra (other_releases.toml, #3377), as correções do mapa de anime (anime_ids.toml, #4184) e o que não é tema nos Parecidos (theme_rows.toml, #3842), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
 scripts/                   gancho de push (verify-push.ts, install-hooks.ts), plano do CI (affected.ts, plan-run.ts, test-parts.ts, ci-record.ts, compare-with.ts) e o que toda execução local de teste usa (local-workers.ts, end-with-runner.ts); static-check.ts e type-check.ts são o `vp check` e o `tsc` que esperam a vez, como o e2e (machine-turn.ts); lane.ts entrega os worktrees permanentes
 ```

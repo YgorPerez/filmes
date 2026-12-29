@@ -354,3 +354,21 @@ Do toque ao primeiro quadro que o app apresenta: 38 ms (p50) e 118 ms (p95) grav
 - **Um comando ficou de fora.** O primeiro toque de cada rodada mostra os controles por cima do filme em movimento, e a primeira mudança pode ser do próprio filme.
 - **Fonte:** um filme em 1080p que esta build, sem o motor de torrent, conseguiu tocar, com o som do aparelho mudo.
 - **O que faltou:** o tempo até o filme começar, travadas por falta de dados e a cadência do vídeo.
+
+### A barra depois do pulo (#5053)
+
+No Redmi, o botão pulava 10 s, mas a barra esperava a próxima atualização periódica, até 500 ms. Agora ela lê a posição logo depois do comando, como permite o [contrato do Player do Media3](https://developer.android.com/reference/androidx/media3/common/Player). Nas duas comparações, a mediana caiu de 235 para 23 ms e de 335 para 24 ms.
+
+O devq 11 alternou A/B/A/B no mesmo aparelho, com pacotes isolados, clipe sintético local e sem conta. A é a base f298bc5d9 e B inclui a correção do PR #5175. O relógio vai do envio do toque dentro do app ao fim do primeiro quadro que desenha a resposta (FrameMetrics). A rota reproduz os comandos dentro do player e dispensa a gravação. Ficam de fora o toque físico e a apresentação no painel. Compare só A com B. A mediana usa a média dos dois valores centrais quando há um número par de amostras.
+
+| Comando    | Amostras por versão | A, mediana / pior (ms) | B, mediana / pior (ms) | Até 100 ms, A → B |
+| ---------- | ------------------: | ---------------------: | ---------------------: | ----------------: |
+| Pular 10 s |                  40 |              287 / 510 |                24 / 33 |            7 → 40 |
+| Pausar     |                  20 |                23 / 31 |                25 / 37 |           20 → 20 |
+| Reproduzir |                  20 |                26 / 36 |                24 / 29 |           20 → 20 |
+| Mostrar    |                  20 |               44 / 136 |               45 / 118 |           18 → 19 |
+| Esconder   |                  20 |                21 / 78 |                21 / 66 |           20 → 20 |
+
+Na reprodução normal, 119 de 120 comandos da versão B responderam em até 100 ms. Esconder tira os controles de uma vez. O esmaecimento no código é o dos dois toques na lateral. Na etapa adicional com a entrega do arquivo suspensa, o player ainda esperava dados em 8 comandos de mostrar e 7 de pausar por versão. Todos responderam em até 100 ms. Na segunda rodada de cada versão houve um pulo sem player e uma ocultação sem resposta observável nessa etapa.
+
+O custo médio dos quadros da execução inteira e a média do 1% mais lento ficaram em 10,9 e 32,0 ms em A e 11,0 e 33,5 ms em B. Ambos seguem acima das metas. A medição não separa o início, as interrupções da reprodução nem a cadência do vídeo.

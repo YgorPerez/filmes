@@ -53,7 +53,16 @@ interface Note extends Launch {
   readonly drafted?: number
   readonly kept?: number
 }
-type Line = Command | Trace | End | Note
+interface MenuMotion extends Launch {
+  readonly name: 'menu motion'
+  readonly command: string
+  readonly release: number | null
+  readonly transition: number | null
+  readonly first: number | null
+  readonly complete: number | null
+  readonly gaps: readonly number[]
+}
+type Line = Command | Trace | End | Note | MenuMotion
 
 const file = process.argv[2]
 if (!file) throw new Error('Say which file the timings are in')
@@ -167,8 +176,48 @@ table(
     ms(Math.max(...group.map(({ calm }) => calm.max))),
   ],
 )
+const motion = plain.filter(
+  (line): line is MenuMotion => line.name === 'menu motion',
+)
+if (motion.length) {
+  // A directly mounted panel has no transition start or motion intervals.
+  const median = (times: readonly (number | null)[]) =>
+    ms(commandTimes(times.filter((time) => time !== null)).p50)
+  table(
+    'Profile menu motion, in ms (p50 from press for observed events)',
+    [
+      'n',
+      'release',
+      'transition start',
+      'first sign',
+      'complete',
+      'intervals',
+      'mean gap',
+      'mean slowest 1%',
+    ],
+    motion,
+    ({ command }) => command,
+    (group) => {
+      const gaps = frameWork(group.flatMap((row) => row.gaps))
+      return [
+        group.length,
+        median(group.map((row) => row.release)),
+        median(group.map((row) => row.transition)),
+        median(group.map((row) => row.first)),
+        median(group.map((row) => row.complete)),
+        gaps.frames,
+        ms(gaps.mean),
+        ms(gaps.low),
+      ]
+    },
+  )
+}
 const notes = plain.filter(
-  (line): line is Note => !isCommand(line) && !isEnd(line) && !isTrace(line),
+  (line): line is Note =>
+    !isCommand(line) &&
+    !isEnd(line) &&
+    !isTrace(line) &&
+    line.name !== 'menu motion',
 )
 const isAsItShould = ({ name, saved, ok, still, drafted, kept }: Note) =>
   ({

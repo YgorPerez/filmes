@@ -30,8 +30,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { Effect } from 'effect'
 import { SaxesParser } from 'saxes'
-import { Fetch, networkReason } from '../sources/Source.ts'
+import { Fetch, networkReason } from '../sources/failure.ts'
 import { posixName, requireImportTables, isTraktFile } from './trakt.ts'
+import {
+  hasServiceList,
+  layServiceFacts,
+  ANIME_LISTS,
+  reloadListFacts,
+} from './service-list.ts'
 import {
   attempt,
   hasWikidata,
@@ -44,7 +50,9 @@ import {
   type LeftOutFilm,
   type FilmResolution,
   type ResolvedBy,
+  copiesOf,
   storedImports,
+  redactOtherImports,
   storeImport,
   listedDays,
   withLatestWatchlist,
@@ -65,6 +73,7 @@ import type { Person } from '../people/Person.ts'
 import type { Attribution } from '../recommendation/attributions.ts'
 import { Run } from '../runtime/Run.ts'
 import { TMDB_ATTRIBUTION, Tmdb } from '../sources/Tmdb.ts'
+import { joinTitles, titlesToJoin } from '../catalog/additions.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { isAppExport, looseMember, isTvTimeBackup } from './tvtime-backup.ts'
 
@@ -691,7 +700,7 @@ export const readNetflixHistory = (
 // The films of a Simkl backup (#299): `SimklBackup.json`, alone or in the `SimklBackup.zip` Simkl's export gives
 // (Apps › Export › ".zip archive with .json file"). It has the shape of Simkl's `/sync/all-items`: the films in
 // `movies` (each under `movie`), shows in `shows` and anime in `anime` (each under `show`, the films with
-// `anime_type: "movie"`). Shows, episodes and anime series are left out: filmes is about films.
+// `anime_type: "movie"`). Series share the live service reader (#4234).
 //
 // Each entry carries the film's ids, the Pessoa's `status` and, when she rated it, `user_rating` on Simkl's 1 to
 // 10. A rated film is a Nota; a `completed` one without a rating is a Já visto; a `plantowatch` one is on her
@@ -761,15 +770,23 @@ const simklBackupParse = (content: Uint8Array): Json | null => {
   }
 }
 
-/** A backup's top level: its films are in `movies` or `anime`. */
+/** A shows-only file needs a recognizable ID: other exports have shows too. */
+const hasShowId = (entry: Json) => {
+  const show = isObject(entry) && entry['show']
+  const ids = isObject(show) && show['ids']
+  if (!isObject(ids)) return false
+  const imdb = ids['imdb']
+  return (
+    tmdbId(ids['simkl']) !== null ||
+    (typeof imdb === 'string' && TCONST.test(imdb))
+  )
+}
+
 const isBackup = (json: Json | null): json is { [key: string]: Json } =>
   isObject(json) &&
-  (Array.isArray(json['movies']) || Array.isArray(json['anime']))
-
-/** A stored one: the anime release (#4182) also keeps a backup of shows alone. It has no film to read here, and
- * refusing it would stop everyone's reload (#5081). */
-const isStoredBackup = (json: Json | null): json is { [key: string]: Json } =>
-  isBackup(json) || (isObject(json) && Array.isArray(json['shows']))
+  (Array.isArray(json['movies']) ||
+    Array.isArray(json['anime']) ||
+    (Array.isArray(json['shows']) && json['shows'].some(hasShowId)))
 
 /** The member of the ZIP that holds the backup, if any. */
 const backupMember = (zip: Zip) =>
@@ -918,13 +935,9 @@ const rowsOf = (file: string, json: { [key: string]: Json }): SimklRow[] => {
   return rows
 }
 
-/** The films of a Simkl backup: `name` is the file's name, for the
+/** The films and source document of a Simkl backup: `name` is for the
  * messages. A file that breaks the format throws `invalid_file`. */
-const readSimklBackup = (
-  name: string,
-  content: Uint8Array,
-  accepts = isBackup,
-): SimklRow[] => {
+export const readSimklBackup = (name: string, content: Uint8Array) => {
   let file = name
   let bytes = content
   if (isZip(content)) {
@@ -946,11 +959,11 @@ const readSimklBackup = (
   }
   const json = simklBackupParse(bytes)
   if (json === null) throw simklBackupInvalid(`${file}: JSON do Simkl inválido`)
-  if (!accepts(json))
+  if (!isBackup(json))
     throw simklBackupInvalid(
       `${file}: JSON sem movies nem anime de um backup do Simkl`,
     )
-  return rowsOf(file, json)
+  return { rows: rowsOf(file, json), json }
 }
 
 // The Simkl import (#299): a Pessoa's Simkl backup (`simkl-backup.ts`). A film resolves by its ids (`film-ids.ts`:
@@ -1004,12 +1017,15 @@ const personSimklBackups = (
   Effect.gen(function* () {
     const records = simklRecords(person)
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
-      attempt(() => readSimklBackup(basename(path), content, isStoredBackup)),
+      attempt(() => readSimklBackup(basename(path), content).rows),
     )
-    const days = records.map((record) => pyStrValue(record.get('date') ?? null))
+    const copies = copiesOf(records).map(({ index, day }) => ({
+      day,
+      rows: backups[index] ?? [],
+    }))
     const listed = listedDays(
-      backups.map((rows, index) => ({
-        day: days[index] ?? '',
+      copies.map(({ day, rows }) => ({
+        day,
         entries: new Map(
           rows
             .filter(({ kind }) => kind === 'watchlist')
@@ -1017,8 +1033,7 @@ const personSimklBackups = (
         ),
       })),
     )
-    const dated = backups.map((rows, index) => {
-      const day = days[index] ?? ''
+    const dated = copies.map(({ day, rows }) => {
       const dayOf = ({ kind, film }: SimklRow) =>
         (kind === 'watchlist' ? listed.get(JSON.stringify(film)) : null) ?? day
       return {
@@ -1035,6 +1050,14 @@ const personSimklBackups = (
       answers: new Map(records.flatMap(answersOf)),
     }
   })
+
+/** The tconsts her backups name, by their ids or TMDB's answer, for what
+ * the Catálogo lacks to join it. */
+export const simklTconsts = (person: Person) =>
+  Effect.map(personSimklBackups(person), ({ rows, answers }) => [
+    ...rows.flatMap(({ film }) => (film.imdb === null ? [] : [film.imdb])),
+    ...answers.values(),
+  ])
 
 /** The film's tconst: by its ids, then by TMDB's recorded answer. */
 const resolveFilm = (
@@ -1153,7 +1176,8 @@ const loadPerson = (
   person: Person,
   backups: PersonBackups,
   reportRows?: readonly SimklRow[],
-): Effect.Effect<SimklReport, SqliteError> =>
+  scope: 'all' | 'simkl' = 'all',
+): Effect.Effect<SimklReport, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
       yield* db.run(
@@ -1165,6 +1189,12 @@ const loadPerson = (
     for (const [row, [id]] of films.found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
+    // What her connected Simkl says now (#4197).
+    yield* layServiceFacts(db, person, SIMKL_KIND)
+    // This loader also runs on rebuild, rename and when a Finder rating changes.
+    if (scope === 'all')
+      for (const service of ANIME_LISTS)
+        yield* reloadListFacts(db, person, service)
     const reported = reportRows
       ? yield* resolveSimklRows(db, {
           rows: reportRows,
@@ -1184,7 +1214,8 @@ export const loadSimkl = (
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const backups = yield* personSimklBackups(person)
-      if (backups.rows.length > 0) yield* loadPerson(db, person, backups)
+      if (backups.rows.length > 0 || (yield* hasServiceList(person.slug)))
+        yield* loadPerson(db, person, backups)
     }
   })
 
@@ -1198,7 +1229,11 @@ export const reloadSimkl: Effect.Effect<
   sqlite.write((db) =>
     Effect.gen(function* () {
       for (const table of FACT_TABLES)
-        yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'simkl:%'`)
+        for (const service of [SIMKL_KIND, ...ANIME_LISTS])
+          yield* db.run(
+            `DELETE FROM ${table} WHERE fato_id LIKE ?`,
+            service + ':%',
+          )
       yield* loadSimkl(db)
     }),
   ),
@@ -1209,9 +1244,10 @@ export const reloadSimkl: Effect.Effect<
 export const reloadPersonSimkl = (
   db: Connection,
   person: Person,
+  scope: 'all' | 'simkl' = 'all',
 ): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.flatMap(personSimklBackups(person), (backups) =>
-    Effect.asVoid(loadPerson(db, person, backups)),
+    Effect.asVoid(loadPerson(db, person, backups, undefined, scope)),
   )
 
 export type SimklFactCounts = Readonly<
@@ -1226,7 +1262,9 @@ export const simklFactCounts = (
     const count = (table: (typeof FACT_TABLES)[number]) =>
       Effect.map(
         db.get(
-          `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'`,
+          // Films only: her connected Simkl brings shows too (#4197).
+          `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'
+           AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')`,
           slug,
         ),
         (row) => Number(row?.n ?? 0),
@@ -1285,6 +1323,11 @@ export interface SimklImport extends SimklReport {
   readonly file: string
   /** False when the same file had been imported before. */
   readonly newFile: boolean
+  readonly shows: number
+  readonly episodes: number
+  readonly outside: number
+  readonly unresolvedEpisodes: number
+  readonly adult: number
   readonly facts: SimklFactCounts
   readonly newFacts: SimklFactCounts
   /** What she sees on her Notas: new, changed and repeated Notas (#274). */
@@ -1308,18 +1351,29 @@ export interface SimklImportInput {
 
 /** Imports a Pessoa's Simkl backup: keeps it, asks TMDB for what its ids
  * leave out, and reloads her Simkl Fatos from all her backups. */
-export const importSimkl = (
+export const saveSimkl = (
   input: SimklImportInput,
+  content: Uint8Array,
+  rows: readonly SimklRow[],
+  bring: (
+    db: Connection,
+    person: Person,
+    replay: { file: string; date: string } | undefined,
+  ) => Effect.Effect<
+    Pick<
+      SimklImport,
+      'shows' | 'episodes' | 'outside' | 'unresolvedEpisodes' | 'adult'
+    >,
+    EngineError | SqliteError,
+    Environment | Run | DataStore
+  >,
+  redact?: (bytes: Uint8Array) => Uint8Array,
 ): Effect.Effect<
   SimklImport,
   EngineError | SqliteError | GitError,
   Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
-    // Read first: a file that does not read is refused before it is kept.
-    const rows = yield* attempt(() =>
-      readSimklBackup(input.original, input.content),
-    )
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1333,17 +1387,43 @@ export const importSimkl = (
           const before = yield* simklFactCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
           const kept = yield* storeImport(
-            person,
+            redact
+              ? yield* redactOtherImports(
+                  person,
+                  SIMKL_KIND,
+                  input.content,
+                  redact,
+                )
+              : person,
             SIMKL_KIND,
             input.original,
-            input.content,
-            simklExtension(input.content),
+            content,
+            simklExtension(content),
+            {
+              content: input.content,
+              extension: simklExtension(input.content),
+              redact,
+            },
           )
           const saved = yield* recordTmdbAnswers(
             db,
             kept.person,
             kept.file,
             rows,
+          )
+          yield* joinTitles(db, yield* titlesToJoin(yield* simklTconsts(saved)))
+          const original = kept.new
+            ? undefined
+            : simklRecords(saved).find((r) => r.get('file') === kept.file)
+          const series = yield* bring(
+            db,
+            saved,
+            kept.new
+              ? undefined
+              : {
+                  file: kept.file,
+                  date: pyStrValue(original?.get('date') ?? null),
+                },
           )
           const backups = yield* personSimklBackups(saved)
           const report = yield* loadPerson(
@@ -1355,6 +1435,7 @@ export const importSimkl = (
           const after = yield* simklFactCounts(db, person.slug)
           return {
             ...report,
+            ...series,
             person: person.slug,
             file: kept.file,
             newFile: kept.new,

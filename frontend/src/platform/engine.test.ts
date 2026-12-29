@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
-import { readPeople, makeEngine, type Engine, type Vars } from '@filmes/engine'
+import {
+  joinImported,
+  readPeople,
+  makeEngine,
+  warmOtherHomes,
+  type Engine,
+  type Vars,
+} from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   appEngine,
@@ -12,6 +20,7 @@ import {
   engineVars,
   reloadOnStart,
   warmOnStart,
+  warmWhileServing,
 } from './engine'
 import { setRequestAccount, withRequestScope } from './server-env'
 import { healthAnswer } from './operations'
@@ -109,7 +118,11 @@ describe('engine', () => {
       const engine = makeEngine(fixture.vars)
       const lines: string[] = []
       try {
-        await warmOnStart(engine, (line) => lines.push(line))
+        await warmOnStart(
+          engine,
+          (line) => lines.push(line),
+          async () => null,
+        )
       } finally {
         await engine.dispose()
       }
@@ -118,6 +131,7 @@ describe('engine', () => {
         expect.stringMatching(/^engine: warmed \d+ seed grids in \d+ms$/),
         expect.stringMatching(/^engine: warmed [1-9]\d* tastes in \d+ms$/),
         expect.stringMatching(/^engine: warmed [1-5] homes in \d+ms$/),
+        expect.stringMatching(/^engine: warmed the visitor's home in \d+ms$/),
       ])
     })
 
@@ -127,7 +141,11 @@ describe('engine', () => {
       const engine = makeEngine({ ...fixture.vars, FILMES_BANCO: missing })
       const lines: string[] = []
       try {
-        await warmOnStart(engine, (line) => lines.push(line))
+        await warmOnStart(
+          engine,
+          (line) => lines.push(line),
+          () => Promise.reject(new TypeError('not for the log')),
+        )
       } finally {
         await engine.dispose()
       }
@@ -136,7 +154,31 @@ describe('engine', () => {
         expect.stringMatching(/^engine: warm: missing_database: /),
         expect.stringMatching(/^engine: warm: missing_database: /),
         expect.stringMatching(/^engine: warm: missing_database: /),
+        "engine: warm: the visitor's home: TypeError",
       ])
+    })
+  })
+
+  describe('warmWhileServing', () => {
+    it('joins the imported titles only once the other homes are made (#5179)', async () => {
+      const asked: unknown[] = []
+      const homes = Promise.withResolvers<void>()
+      const engine: Engine = {
+        run: async (effect) => {
+          asked.push(effect)
+          if (asked.length === 1) await homes.promise
+          // What comes after the join is not of this test.
+          if (asked.length > 1) await new Promise(() => {})
+          return { exitCode: 0, output: 1 } as never
+        },
+        dispose: async () => {},
+      }
+      void warmWhileServing(engine, () => {})
+      await setImmediate()
+      expect(asked).toEqual([warmOtherHomes])
+      homes.resolve()
+      await setImmediate()
+      expect(asked[1]).toBe(joinImported)
     })
   })
 

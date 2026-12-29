@@ -39,17 +39,30 @@ interface Selection extends Launch {
 }
 interface Return extends Launch {
   readonly name: 'return'
-  readonly wanted: { y: number; card: string }
+  readonly wanted: { y: number; card: string; top?: number }
+  readonly top?: number | null
   readonly kept?: number
   readonly cards?: readonly string[]
 }
-interface Memory extends Launch {
+interface MemoryReading extends Launch {
   readonly name: 'memory'
   readonly when: string
+  readonly phase?: 'regular' | 'immediate' | 'idle'
+  readonly pending?: number
+  readonly elapsed?: number
   readonly heap: number
   readonly nodes: number
   readonly listeners: number
 }
+interface MemoryTimeout extends Launch {
+  readonly name: 'memory'
+  readonly when: string
+  readonly phase: 'timeout'
+  readonly pending: number
+  readonly elapsed: number
+  readonly reason: string
+}
+type Memory = MemoryReading | MemoryTimeout
 interface Trace extends Launch {
   readonly name: 'trace'
   readonly frames: readonly { at: number; work: number }[]
@@ -86,6 +99,8 @@ const spread = (times: readonly (number | null)[]) => {
   const { p50, p95, max } = commandTimes(times)
   return [ms(p50), ms(p95), ms(max)].join(' / ')
 }
+const withinPixel = (actual: number | null | undefined, expected: number) =>
+  actual != null && Math.abs(actual - expected) <= 1
 const most = (values: readonly number[]) => ms(Math.max(...values))
 
 for (const [title, of] of [
@@ -180,31 +195,57 @@ table(
 )
 table(
   'Back from the page of a title',
-  ['n', 'at its place, with its title'],
+  ['n', 'same scroll and title', 'top measured', 'same place'],
   plain.filter(isReturn),
   nameOf,
   (group) => [
     group.length,
     group.filter(
       ({ wanted, kept, cards }) =>
-        Math.abs((kept ?? NaN) - wanted.y) <= 1 && cards?.includes(wanted.card),
+        withinPixel(kept, wanted.y) && cards?.includes(wanted.card),
+    ).length,
+    group.filter(({ wanted }) => wanted.top !== undefined).length,
+    group.filter(
+      ({ wanted, kept, top }) =>
+        wanted.top !== undefined &&
+        withinPixel(kept, wanted.y) &&
+        withinPixel(top, wanted.top),
     ).length,
   ],
 )
+const memory = plain.filter(isMemory)
+const median = (values: readonly number[]) => commandTimes(values).p50 ?? '-'
 table(
-  'What the page holds, its garbage gone (medians)',
-  ['n', 'heap, MB', 'DOM nodes', 'listeners'],
-  plain.filter(isMemory),
-  ({ when }) => when,
+  'Memory after GC (medians)',
+  ['n', 'heap, MB', 'DOM nodes', 'listeners', 'pending images', 'wait, ms'],
+  memory.filter((row) => row.phase !== 'timeout'),
+  ({ when, phase }) => [when, phase ?? 'legacy'].join(' '),
   (group) => {
-    const median = (values: readonly number[]) => commandTimes(values).p50!
     return [
       group.length,
-      (median(group.map(({ heap }) => heap)) / 1e6).toFixed(1),
+      (commandTimes(group.map(({ heap }) => heap)).p50! / 1e6).toFixed(1),
       median(group.map(({ nodes }) => nodes)),
       median(group.map(({ listeners }) => listeners)),
+      median(group.flatMap(({ pending }) => pending ?? [])),
+      median(
+        group.flatMap(({ elapsed }) =>
+          elapsed === undefined ? [] : [Math.round(elapsed)],
+        ),
+      ),
     ]
   },
+)
+
+table(
+  'Memory measurements that timed out',
+  ['n', 'pending images (max)', 'wait, ms (max)'],
+  memory.filter((row) => row.phase === 'timeout'),
+  ({ when, reason }) => [when, reason].join(' '),
+  (group) => [
+    group.length,
+    Math.max(...group.map(({ pending }) => pending)),
+    Math.round(Math.max(...group.map(({ elapsed }) => elapsed))),
+  ],
 )
 
 /** The frames of each traced launch, by the run they fell in. */

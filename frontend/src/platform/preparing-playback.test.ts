@@ -106,6 +106,80 @@ test.each([
   },
 )
 
+/** What an anime sends (#4203): dubbed, the language of her subtitles, here
+ * Spanish; and subtitled, the original, which the server knows. */
+const DUBBED = { ...STEPPED, audio: 'es' }
+const SUBTITLED = { ...STEPPED, audio: 'original' }
+/** The show of the fixture was made in Portuguese. */
+const ORIGINAL = 'Anime Portuguese'
+const episodeOf = (episode: number) => ({
+  film: 'tt9050703',
+  season: 1,
+  episode,
+  episodeId: `tt905073${episode}`,
+})
+
+test.each([
+  ['dubbed', DUBBED, 'Anime Spanish', [ORIGINAL, 'Anime English']],
+  ['subtitled', SUBTITLED, ORIGINAL, ['Anime Spanish', 'Anime English']],
+] as const)(
+  'a season of an anime, %s, is waited for with other voices ready, and downloaded once for its episodes',
+  async (_, asks, voice, others) => {
+    const { box, device } = await casa(useFixture(), {
+      a: { ...ready, name: `${others[0]} 1080p` },
+      b: {
+        name: `${voice} S01 1080p`,
+        files: { 0: 'Anime.S01E01.mkv', 1: 'Anime.S01E02.mkv' },
+      },
+      c: { ...ready, name: `${others[1]} 1080p` },
+    })
+    // The addon says which file of the season each episode is.
+    const answers = fetch
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const answer = await answers(input, init)
+      if (new URL(input).host !== 'torrentio.test') return answer
+      const at = Number(/:1:(\d)/.exec(decodeURIComponent(input))![1]) - 1
+      const { streams } = (await answer.json()) as {
+        streams: { infoHash: string }[]
+      }
+      return Response.json({
+        streams: streams.map((stream) =>
+          stream.infoHash === hashOf('b')
+            ? {
+                ...stream,
+                fileIdx: at,
+                behaviorHints: { filename: `Anime.S01E0${at + 1}.mkv` },
+              }
+            : stream,
+        ),
+      })
+    })
+    const waited = (at: number) => ({
+      status: 202,
+      advance: {
+        fileId: playbackFile({ hash: hashOf('b'), index: at }),
+        reason: 'preparing',
+      },
+    })
+    const first = { ...asks, ...episodeOf(1) }
+    const second = { ...asks, ...episodeOf(2) }
+    expect(await device(first)).toMatchObject(waited(0))
+    box.prepares('b', 10)
+    expect(await device(first)).toMatchObject(waited(0))
+    expect(await device(second)).toMatchObject(waited(1))
+    box.prepares('b', 'ready')
+    expect(await device(first)).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/b/film/0',
+    })
+    expect(await device(second)).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/b/film/1',
+    })
+    expect(box.fetched).toEqual(['b'])
+  },
+)
+
 test('what is ready in her language, though smaller, plays before anything is downloaded', async () => {
   const { box, device } = await casa(useFixture(), {
     a: en(1080, ready),

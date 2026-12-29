@@ -53,7 +53,7 @@ internal fun openingQualities(ceiling: Int): List<QualityLine> = listOf(QualityL
 
 /** The qualities of [details] that play here, up to the [ceiling] of Ajustes. [playing] is the source on screen, by its
  * number, [blocked] are those that do not play and [preparing] those the debrid still prepares. [shown] are the heights
- * whose picture this play showed. */
+ * whose picture this play showed. A recording is picked in Fonte only (#4331). */
 internal fun qualityLines(
     details: List<SourceDetail>, playing: Int?, blocked: Set<Int>, ceiling: Int, asked: AskedQuality,
     preparing: Set<Int> = emptySet(), shown: Set<Int> = emptySet()
@@ -63,7 +63,7 @@ internal fun qualityLines(
     val ready = mutableSetOf<Int>()
     for (detail in details.sortedBy { it.next }) {
         val height = detail.resolution ?: continue
-        if (height > ceiling || ((detail.unplayable || detail.next in blocked) && detail.next != playing)) continue
+        if (height > ceiling || ((detail.unplayable || detail.camera || detail.next in blocked) && detail.next != playing)) continue
         if (detail.next !in preparing) ready += height
         val best = opens[height]
         if (best == null || asked.distance(detail) < asked.distance(best)) opens[height] = detail
@@ -89,7 +89,7 @@ internal enum class HasQuality { HERS, OTHER, NONE, MISLABELED }
 
 /** Which of them it is. A quality of a source that names no language is not only in another (#3778). */
 internal fun qualityHas(details: List<SourceDetail>, asked: AskedQuality): HasQuality {
-    val files = details.filter { it.resolution == asked.picked }
+    val files = details.filter { it.resolution == asked.picked && !it.camera }
     return when {
         files.isEmpty() -> HasQuality.NONE
         files.any { asked.distance(it) < 2 } -> HasQuality.HERS

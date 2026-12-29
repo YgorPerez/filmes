@@ -1,13 +1,9 @@
+import { Timing } from './timing.ts'
 import { restartStoreLayer } from './RestartStore.ts'
-import {
-  Context,
-  Duration,
-  Effect,
-  Cause,
-  Exit,
-  Layer,
-  ManagedRuntime,
-} from 'effect'
+import { Effect, Cause, Exit, Layer, ManagedRuntime } from 'effect'
+import { AniList } from '../sources/AniList.ts'
+import { AnimeMapStore } from '../catalog/anime-map.ts'
+import { NameReader } from '../catalog/title-names.ts'
 import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
@@ -34,6 +30,8 @@ import {
   TraktAccess,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { LiveServices, type LiveService } from '../sources/connected-service.ts'
+import { traktService } from '../sources/trakt-service.ts'
 import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
@@ -42,6 +40,8 @@ import { accessFor } from '../people/people.ts'
 import { BackgroundReads } from './BackgroundReads.ts'
 import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
+import { ServiceWake, tellWrites, type WakeReason } from './ServiceWake.ts'
+import { undoExpiryLayer } from '../imports/service-undo.ts'
 import {
   EngineError,
   type ErrorCode,
@@ -50,33 +50,6 @@ import {
   type Vars,
   Today,
 } from './EngineError.ts'
-
-// How long the parts of one engine call took (#1085, map #1070): the app times each `engine.run` whole
-// (`Server-Timing`, #888), and a call that does several heavy things, as the Estatísticas' sections, names each
-// part with `timedPart`. The edge that wants them passes `onTiming` to `engine.run(op, { onTiming })`; without it,
-// nothing is measured.
-
-/** Where a request's part timings go: the name of the part and its
- * milliseconds; `null` when nobody listens. */
-export const Timing = Context.Reference<
-  ((name: string, ms: number) => void) | null
->('@filmes/engine/runtime/Timing', {
-  defaultValue: () => null,
-})
-
-/** `effect`, its time reported as the part `name` when the request
- * listens. */
-export const timedPart = <A, E, R>(
-  name: string,
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.gen(function* () {
-    const report = yield* Timing
-    if (report === null) return yield* effect
-    const [took, value] = yield* Effect.timed(effect)
-    report(name, Duration.toMillis(took))
-    return value
-  })
 
 // The edge: how the web app, the MCP and the CLI run the engine (ADR 0003). Each process builds one `Engine` from
 // its environment variables and runs every request through `engine.run`, which gives the request a fresh `Run` and
@@ -99,6 +72,8 @@ export type EngineServices =
   | ResultCache
   | BackgroundReads
   | PredictionStore
+  | AnimeMapStore
+  | AniList
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -113,8 +88,10 @@ const sourcesLayer = Layer.mergeAll(
 )
 
 /** The store `FILMES_DATA_STORE` names: filmes-dados in git, or
- * users.sqlite (#465); either with each Conta's write limit (#527). */
-const dataStoreLayer = limitWrites.pipe(
+ * users.sqlite (#465); either with each Conta's write limit (#527), and
+ * telling who syncs her connected services of what was written (#4232). */
+const dataStoreLayer = tellWrites.pipe(
+  Layer.provide(limitWrites),
   Layer.provide(
     Layer.unwrap(
       Effect.map(Environment, (env) =>
@@ -181,10 +158,12 @@ export const engineLayer = (
           reportExpiryLayer,
           speedExpiryLayer,
           guardianExpiryLayer,
+          undoExpiryLayer,
         )
       : Layer.empty,
     restoreLayer(nightly),
   ).pipe(
+    Layer.provideMerge(AniList.layer(vars['FILMES_CONNECTIONS_OFF'])),
     Layer.provide(Layer.succeed(TraktAccess, trakt)),
     Layer.provideMerge(
       Layer.mergeAll(
@@ -195,6 +174,7 @@ export const engineLayer = (
         ResultCache.layer,
         BackgroundReads.layer,
         PredictionStore.layer,
+        AnimeMapStore.layer,
         restartStoreLayer,
       ),
     ),
@@ -257,6 +237,9 @@ export interface RunOptions {
   /** With `borrowed`: the slug of who opened it (#3677). The settings of a
    * Casa she is not in stay closed, and of every Casa without it. */
   readonly openedBy?: string
+  /** Whose choice of names a title is said by (#4187), when it is not who
+   * asks: the profile a device of the Casa has open. */
+  readonly reader?: string
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
@@ -288,7 +271,13 @@ export interface Engine {
 export const makeEngine = (
   vars: Vars,
   options: {
+    /** Her Trakt; without it, or with it off, the engine has no Trakt. */
     readonly trakt?: TraktConnection
+    /** The other connected services that are on (#4193), after Trakt. */
+    readonly services?: readonly LiveService[]
+    /** Hears whose documents were written, or read before a Sessão, to sync
+     * her connected services a little later (#4232). */
+    readonly wake?: (people: readonly string[], why: WakeReason) => void
     /** Whether this engine runs the nightly backup; false for a second
      * engine in the same process, as the admin worker's. */
     readonly nightly?: boolean
@@ -300,6 +289,10 @@ export const makeEngine = (
     readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
   } = {},
 ): Engine => {
+  const services = [
+    ...(options.trakt === undefined ? [] : [traktService(options.trakt)]),
+    ...(options.services ?? []),
+  ]
   const runtime = ManagedRuntime.make(
     engineLayer(vars, {
       nightly: options.nightly ?? true,
@@ -316,10 +309,13 @@ export const makeEngine = (
               Owner,
               runOptions.borrowed ?? runOptions.owner ?? null,
             ),
+            Effect.provideService(NameReader, runOptions.reader ?? null),
             Effect.provideService(Timing, runOptions.onTiming ?? null),
             Effect.provideService(OpeningReport, runOptions.onOpening ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
+            Effect.provideService(LiveServices, services),
+            Effect.provideService(ServiceWake, options.wake ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
           ),

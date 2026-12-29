@@ -15,7 +15,7 @@ import {
   resolve,
   isAbsolute,
 } from 'node:path'
-import { Effect, Schema } from 'effect'
+import { Effect } from 'effect'
 import {
   type Connection,
   type SqliteError,
@@ -23,6 +23,8 @@ import {
   withRebuildFile,
 } from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
+import { loadTitleNames } from './title-names.ts'
+import { markEveryAdultFlag } from '../catalog/adult-flags.ts'
 import {
   loadAkas,
   loadCast,
@@ -49,7 +51,7 @@ import {
   engineError,
   OWN_TAG_POSITIONS,
 } from '../runtime/EngineError.ts'
-import { timedPart } from '../runtime/Engine.ts'
+import { timedPart } from '../runtime/timing.ts'
 import { text, num, LINK_PREDICATE } from '../sqlite/row.ts'
 import { compareTuple, factId, pyReprStr } from '../compat/text.ts'
 import { CsvReader, loadImdbRatings } from '../imports/ratings.ts'
@@ -70,6 +72,7 @@ import {
   loadTmdbExtras,
   TMDB_ALT_BR_TITLE,
 } from '../catalog/film-details.ts'
+import { loadMainCountries } from '../catalog/main-country.ts'
 import { ENTITY_LINKS } from '../catalog/search.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { keepAddedTitles } from '../catalog/additions.ts'
@@ -119,6 +122,7 @@ const applySchema = (db: Connection): Effect.Effect<void, SqliteError> =>
     { discard: true },
   ).pipe(
     Effect.andThen(() => db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)),
+    Effect.andThen(() => markEveryAdultFlag(db)),
   )
 
 /** Moves what the loading steps wrote into the compact tables and views of
@@ -248,57 +252,11 @@ const releaseYear: Step = {
     ),
 }
 
-// `24_main_country` (#1155): the País do filme, one country per film. Among the film's `pais` edges (P495), it is
-// the one where an original language of the film (`idiomas_originais`) is official, by
-// `config/official_languages.toml`; when two or more of its countries qualify, or none, the first listed (the order
-// the edges were loaded in). The Wikidata dumps carry no country for the production company (P272's P17), so that
-// step of the rule is skipped.
+const mainCountry: Step = { name: '24_main_country', load: loadMainCountries }
 
-/** `config/official_languages.toml`: a language's Wikidata item → the
- * items of the countries where it is official. */
-const OfficialLanguagesToml = Schema.Record(
-  Schema.String,
-  Schema.Array(Schema.String),
-)
+// `25_nomes` (#4187): the other names of each title. It asks the País do filme, so it comes after `24_main_country`.
 
-const MAIN_COUNTRIES_SQL = `
-  WITH official AS (
-    SELECT language.key AS language_id, country.value AS country_id
-    FROM json_each(?1) language, json_each(language.value) country
-  ),
-  listed AS (
-    SELECT filme_id, entidade_id, min(rowid) AS place
-    FROM arestas WHERE predicado = 'pais'
-    GROUP BY filme_id, entidade_id
-  ),
-  spoken AS (
-    SELECT DISTINCT l.filme_id, l.entidade_id
-    FROM listed l
-    JOIN idiomas_originais i ON i.filme_id = l.filme_id
-    JOIN official o ON o.language_id = i.idioma_id AND o.country_id = l.entidade_id
-  ),
-  only_one AS (
-    SELECT filme_id, min(entidade_id) AS country_id
-    FROM spoken GROUP BY filme_id HAVING count(*) = 1
-  ),
-  first_listed AS (
-    SELECT filme_id, entidade_id, min(place) FROM listed GROUP BY filme_id
-  )
-  INSERT INTO main_countries (film_id, country_id)
-  SELECT f.filme_id, coalesce(o.country_id, f.entidade_id)
-  FROM first_listed f LEFT JOIN only_one o ON o.filme_id = f.filme_id`
-
-const mainCountry: Step = {
-  name: '24_main_country',
-  load: (db) =>
-    Effect.gen(function* () {
-      const official = yield* (yield* Environment).readConfig(
-        'official_languages',
-        OfficialLanguagesToml,
-      )
-      yield* db.run(MAIN_COUNTRIES_SQL, JSON.stringify(official))
-    }),
-}
+const titleNames: Step = { name: '25_nomes', load: loadTitleNames }
 
 // `12_subgeneros`: the Wikidata genre hierarchy (P279), so a Veto on a genre reaches its subgenres. Only for a
 // catalog of dumps.
@@ -785,6 +743,7 @@ const STEPS: ReadonlyArray<Step> = [
   titles,
   searchIndex,
   mainCountry,
+  titleNames,
   letterboxd,
   trakt,
   imdb,

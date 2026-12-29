@@ -60,6 +60,8 @@ import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import { originalOrder, originalOrderOf } from '../../server/original-order'
+import { mayOpen, withRecordings } from '../../server/cinema-recording'
 import {
   listsOf,
   listTime,
@@ -104,6 +106,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
@@ -153,7 +156,8 @@ import {
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
-import { episodeMarkers } from '../../server/introdb'
+import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
+import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
   decodePoints,
@@ -177,7 +181,8 @@ import {
 import { shortDate } from '@filmes/finder/dates'
 import { placeOf, releaseSections } from '@filmes/finder/release-list'
 import { releaseTitleKind } from '@filmes/engine/title-word'
-import { tmdbTitleUrl } from '#/content/paths'
+import { releaseCalendar, releaseList } from './open-releases'
+import { releasesSearch, tmdbTitleUrl } from '#/content/paths'
 import {
   type GallerySearch,
   badgeOf,
@@ -270,6 +275,8 @@ import {
   tvProfileTitle,
   tvPosition,
   dismissPlayback,
+  audioProfile,
+  audioProfileSet,
   subtitleAppearanceSet,
   sharedProgress,
   tvSync,
@@ -287,6 +294,7 @@ import {
   castTitles,
   filmTileMeta,
   nameEpisodes,
+  outsideOfEpisode,
   unlistedSeasons,
   showEpisodes,
   unambiguousEpisodes,
@@ -346,7 +354,6 @@ import {
   originalLanguages,
   forChildren,
   householdArrivals,
-  releases,
   type Release,
   sessionRequestEditDraft,
   type BrowseOptions,
@@ -414,11 +421,16 @@ import { forProfile, TV_SOCIAL } from './finder-tv-social'
 import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
-import type { TitlePage } from '@filmes/finder/title-page'
+import { titleLine } from '@filmes/finder/title-card'
+import { titleActions, type TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
+import {
+  isShowStateAction,
+  SHOW_STATE_ACTIONS,
+} from '@filmes/finder/show-state'
 import { appTitleAction, askedOf, titleRead, writeSeen } from './app-title'
 import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
@@ -1956,9 +1968,25 @@ export const runHouseholdAction = (
 // they watched (`/api/tv/<action>`).
 
 const invalid = () => response({ error: 'invalid_request' }, 400)
-/** A client's report of how a source played: kept, or no report at all. */
-const outcomeAnswer = (body: unknown) =>
-  recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
+const isStart = (body: unknown) =>
+  typeof body === 'object' && body !== null && 'start' in body
+/** Whether a report of how something played says it is longer than any is:
+ * nothing of it is read. */
+const isTooLong = (request: Request, action: string) =>
+  action === 'desfecho' &&
+  Number(request.headers.get('content-length')) > MOST_BYTES
+/** A client's report of a playback start (#4329), which `source` told, or of how a source played:
+ * kept, or no report at all. */
+async function outcomeAnswer(engine: Engine, body: unknown, source: string) {
+  const done = new Response(null, { status: 204 })
+  if (!isStart(body)) return recordOutcome(body) ? done : invalid()
+  const kept = await keepStart(engine, body, source)
+  if (kept === 'invalid') return invalid()
+  if (kept === 'busy') return response({ error: 'busy' }, 429)
+  if (kept.exitCode === 0) return done
+  logEngineError(kept)
+  return result(kept)
+}
 const expired = () => response({ error: 'expired' }, 410)
 
 type Exchange = {
@@ -2430,13 +2458,15 @@ async function openDeviceGroup(
   body: Record<string, unknown>,
   attendees: readonly string[],
 ) {
-  const opened = await engine.run(tvSession(token, attendees))
+  // Only an attendee can choose the names. Override even a conflicting
+  // body.person from readBy, falling back to the session owner without one.
+  const reader = attendees.find((person) => person === body.chooser)
+  const opened = await engine.run(tvSession(token, attendees), { reader })
   // An older app does not say who chooses: she is the first.
-  const chooser =
-    attendees.find((person) => person === body.chooser) ?? attendees[0]
+  const chooser = reader ?? attendees[0]
   if (opened.exitCode === 0 && chooser !== undefined)
     remakeBehind(engine, token, { attendees, chooser })
-  return groupShelf(engine, body, opened)
+  return groupShelf(engine, reader, opened)
 }
 
 /** The rows of each one in a Sessão just opened, made ahead of who asks for
@@ -2506,16 +2536,10 @@ function prepareGroupHome(
  * of the group, whose PINs `tvSession` has checked. */
 async function groupShelf(
   engine: Engine,
-  { attendees, chooser }: Record<string, unknown>,
+  chooser: string | undefined,
   read: Outcome<{ films: readonly { id: string }[] }>,
 ) {
-  if (
-    read.exitCode !== 0 ||
-    typeof chooser !== 'string' ||
-    !strings(attendees) ||
-    !attendees.includes(chooser)
-  )
-    return result(read)
+  if (read.exitCode !== 0 || chooser === undefined) return result(read)
   const films = await withMarks(engine, chooser, read.output.films)
   return response({ ...read.output, films })
 }
@@ -2866,11 +2890,11 @@ async function addonTitle(
   if (body.resolution !== undefined && !validResolution(body.resolution))
     return null
   const [title, valid] = await Promise.all([
-    engine.run(filmTileMeta([request.film])),
+    engine.run(filmTileMeta([request.film]), { reader: request.attendees[0] }),
     validEpisode(engine, request),
   ])
   if (!valid || title.exitCode !== 0 || !title.output.length) return null
-  return title.output[0].title
+  return titleLine(title.output[0])
 }
 function addonAuthorization(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
@@ -2930,6 +2954,8 @@ type PlaybackRecovery = {
   /** The file the play waits for, while the debrid downloads it. */
   preparation: Preparation
   waiter: Waiter
+  /** The recordings that this play left out (#4331). */
+  recordings?: Set<string>
   signal: AbortSignal | undefined
   from: PlayedFrom
   resume?: ResumeCount
@@ -3116,7 +3142,7 @@ async function addonPlayback(
     // Any client's play teaches the next one, on every device (#5010).
     learnBeside(resolved, url, client, resolved.learned)
     if (body.browser === true && client.converted)
-      openedForPage(resolved.download, resolved.tracksId)
+      openedForPage(resolved.download, resolved.tracksIds?.[0])
   }
   if (recovery.ahead) recovery.ahead.plays = plays
   else await plays(recovery.from)
@@ -3372,6 +3398,7 @@ function sourceOptions(body: Record<string, unknown>) {
         ? body.preferredFile
         : undefined,
     pickedFile: body.pickedFile === true,
+    handPicked: body.handPicked === true,
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
     onlyAudio: strings(body.acceptedAudio),
@@ -3473,15 +3500,13 @@ async function independentPlayback(
   viaDebrid: Response,
   {
     authorize,
-    refused,
     own,
-    signal,
+    recovery,
   }: {
     authorize: () => Promise<Outcome<PlaybackCredential>>
-    refused: ReadonlyMap<string, string>
     /** The debrid is the Casa's: a page says that it failed. */
     own: boolean
-    signal: AbortSignal | undefined
+    recovery: PlaybackRecovery
   },
 ) {
   if (!devicePlays(body).independent || asksReadyDebrid(body)) return null
@@ -3492,7 +3517,7 @@ async function independentPlayback(
   if (access instanceof Response) return access
   const blocked = [
     ...(strings(body.blocked) ? body.blocked : []),
-    ...[...refused].flatMap(([file, why]) =>
+    ...[...recovery.failures].flatMap(([file, why]) =>
       why === 'preparing' ? [] : [file],
     ),
   ]
@@ -3500,7 +3525,7 @@ async function independentPlayback(
     engine,
     request,
     { ...body, blocked },
-    signal,
+    recovery,
     own ? error : undefined,
   )
 }
@@ -3515,21 +3540,22 @@ async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
-  signal: AbortSignal | undefined,
+  { signal, recordings }: Pick<PlaybackRecovery, 'signal' | 'recordings'>,
   debrid?: string,
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const options = sourceOptions(body)
+  const options = { ...sourceOptions(body), recordings }
   const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
     .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  if (!choices.length) return response({ error: 'no_source' }, 404)
+  const own = choices.filter((c) => mayOpen(c, options))
+  if (!own.length) return response({ error: 'no_source' }, 404)
   const eligible = atLastHeight(
-    choices.filter(
+    own.filter(
       (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
     ),
     options,
@@ -3542,7 +3568,7 @@ async function torrentPlayback(
   const step = {
     remaining:
       options.step || found.more
-        ? remainingFiles(options.step ? left : choices, found.toCome)
+        ? remainingFiles(options.step ? left : own, found.toCome)
         : undefined,
     more: found.more,
     rejectedFiles,
@@ -3563,7 +3589,7 @@ async function torrentPlayback(
       title,
       step,
     })
-  const torrents = choices.filter((c) => !isDirect(c))
+  const torrents = own.filter((c) => !isDirect(c))
   return options.torrents || !torrents.length
     ? response({ error: 'no_source' }, 404)
     : torrentList(torrents, options, debrid)
@@ -3828,7 +3854,12 @@ async function datedEpisodes(
       console.error(`engine: episode names: ${named.output.error.code}`)
   })
   const result = await engine.run(
-    showEpisodes({ show: film, airDates: true, people, whole: true }),
+    showEpisodes({
+      show: film,
+      viewer: { attendees: people },
+      airDates: true,
+      whole: true,
+    }),
   )
   if (result.exitCode === 0) return result.output.episodes
   console.error(`engine: next episode: ${result.output.error.code}`)
@@ -3851,6 +3882,35 @@ async function playbackEpisodes(
   return playerEpisodes(episodes, season, episode, (s, n) =>
     available(household, film, s, n, credential),
   )
+}
+
+/** A split or joined episode cannot safely inherit another cut's times. */
+async function animeTimes(
+  engine: Engine,
+  { film, season, episode }: PlaybackRequest,
+) {
+  if (!hasAniSkip() || !positive(season) || !positive(episode)) return
+  const result = await engine.run(
+    outsideOfEpisode(film, { season, number: episode }),
+  )
+  if (result.exitCode !== 0) {
+    console.error('engine: anime episode: ' + result.output.error.code)
+    return
+  }
+  const sites = result.output
+    .flatMap((entry) => entry.sites)
+    .filter((site) => site.site === 'mal')
+  const site = sites[0]
+  const range = site?.ranges[0]
+  if (
+    sites.length === 1 &&
+    site &&
+    site.ranges.length === 1 &&
+    range &&
+    range.first === range.last &&
+    range.from === range.to
+  )
+    return aniSkipTimes(site.id, range.first)
 }
 
 /** Whether the play asks for any file of the title. One that goes on from a
@@ -3927,19 +3987,34 @@ async function episodeExtras(
 ) {
   if (body.successor !== true) return {}
   const { film: show, season, episode } = request
-  const [episodes, markers] = await Promise.all([
+  const [episodes, markers, aniSkip] = await Promise.all([
     playbackEpisodes(engine, request, credential),
     typeof season === 'number' && typeof episode === 'number'
       ? episodeMarkers({ show, season, episode })
       : undefined,
+    animeTimes(engine, request),
   ])
-  return { ...episodes, markers }
+  return { ...episodes, markers: aniSkip ? { ...markers, aniSkip } : markers }
+}
+
+type SourceMarkers = EpisodeMarkers & { aniSkip?: unknown }
+
+/** The sources' markers with the Impressão's under a name of its own, which a
+ * client asks last. The installed app (#4225) reads only the top level: with
+ * no marker of IntroDB's there, the Impressão's go there too. */
+function withFingerprint(
+  markers: SourceMarkers | undefined,
+  fingerprint: EpisodeMarkers | undefined,
+) {
+  if (!markers) return fingerprint
+  const introDb = markers.recap ?? markers.intro ?? markers.credits
+  return { ...(!introDb && fingerprint), ...markers, fingerprint }
 }
 
 /** Without IntroDB's markers, an episode's source names its file
  * (`audioFile`), for the device to upload the Impressão do áudio of it
  * (#1947), and brings the markers the season's fingerprints show. */
-function audioExtras<T extends { markers?: unknown }>(
+function audioExtras<T extends { markers?: SourceMarkers | undefined }>(
   extras: T,
   request: PlaybackRequest,
   key: string | undefined,
@@ -3947,11 +4022,15 @@ function audioExtras<T extends { markers?: unknown }>(
   if (
     typeof request.season !== 'number' ||
     typeof request.episode !== 'number' ||
-    extras.markers ||
     !key
   )
     return extras
-  return { ...extras, audioFile: key, markers: audioMarkers(key) }
+  const fingerprint = audioMarkers(key)
+  return {
+    ...extras,
+    audioFile: key,
+    markers: withFingerprint(extras.markers, fingerprint),
+  }
 }
 
 async function receiverTitle(
@@ -3964,9 +4043,10 @@ async function receiverTitle(
   const available = availableTitles(household, options)
   const catalog = await engine.run(
     castTitles(household, attendees, token, available),
+    { reader: attendees[0] },
   )
   if (catalog.exitCode !== 0) return playbackDenied(catalog.output.error)
-  return catalog.output[0]?.title
+  return catalog.output[0] && titleLine(catalog.output[0])
 }
 
 /** The Casa's credential for who watches, refused as before, and refused
@@ -4170,9 +4250,8 @@ async function debridPlayback(
   return (
     (await independentPlayback(engine, request, body, viaDebrid, {
       authorize,
-      refused: recovery.failures,
       own: !keys[0]?.client.cachedOnly,
-      signal: recovery.signal,
+      recovery,
     })) ?? viaDebrid
   )
 }
@@ -4238,7 +4317,7 @@ function dynamicPlayback(
             authorize,
             recovery,
           )
-        : torrentPlayback(engine, request, body, recovery.signal))
+        : torrentPlayback(engine, request, body, recovery))
       unaired = await unairedEpisode(engine, request, body, credential, answer)
       return withNotAired(answer, unaired)
     },
@@ -4287,7 +4366,7 @@ async function checkPlayback(
   if (!(await addonTitle(engine, request, asked))) return invalid()
   const openDebrids = openDebridsOf(access.output)
   if (!dynamicSources() || !openDebrids) return response({})
-  const known = { ...asked, originalAudio: await originals(engine, asked) }
+  const known = await withOriginals(engine, request, asked)
   // With "Só estes" the file to find is in her first language (#3937).
   const [first] = acceptedAudio(known) ?? []
   const body = first ? { ...known, requestedAudio: first } : known
@@ -4333,10 +4412,11 @@ async function sourceAnswer(
   const { request, access, authorizePlayback } = allowed
   if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
-  const body = { ...asked, originalAudio: await originals(engine, asked) }
+  const body = await withOriginals(engine, request, asked)
   if (dynamicSources()) {
     const title = asked.manual === true ? undefined : playedTitle(asked)
     const over = title === undefined ? [] : passedOver(title)
+    const recordings = new Set<string>()
     const play = (asking: Record<string, unknown>) =>
       dynamicPlayback(
         engine,
@@ -4345,10 +4425,16 @@ async function sourceAnswer(
         { ...asking, passed: [...stalledIn(recovery.failures), ...over] },
         access.output,
         authorizePlayback,
-        recovery,
+        { ...recovery, recordings },
       )
     const accepted = acceptedAudio(body)
-    return accepted ? throughAccepted(body, accepted, play) : play(body)
+    const answer = accepted
+      ? await throughAccepted(body, accepted, play, async () => {
+          const debrids = openDebridsOf(access.output)
+          return debrids ? withoutConverter(body, debrids) : false
+        })
+      : await play(body)
+    return withRecordings(body, answer, recordings, play)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
@@ -4374,6 +4460,26 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
   return read.exitCode === 0 && read.output.length ? read.output : undefined
+}
+/** `asked` with them. "Só estes" looks for one after the other, so there the
+ * one that most files have goes first (#5244). Any other play looks for all of
+ * them at once, and its answer orders them. */
+async function withOriginals(
+  engine: Engine,
+  request: PlaybackRequest,
+  asked: Record<string, unknown>,
+) {
+  const known = await originals(engine, asked)
+  const body = { ...asked, originalAudio: known }
+  const looksForEach =
+    dynamicSources() &&
+    typeof asked.requestedAudio !== 'string' &&
+    strings(asked.acceptedAudio) &&
+    asked.acceptedAudio.includes('original') &&
+    acceptedAudio(body) !== undefined
+  if (!known || !looksForEach) return body
+  const order = await originalOrderOf(request, known, playedTitle(asked))
+  return { ...body, originalAudio: order }
 }
 /** The playing file's release name (#2640), as the resolver listed it: none,
  * or a name cut to 300 characters; anything else is refused. */
@@ -4846,7 +4952,9 @@ function playbackOptions(
   // The language "Áudio original" stands for, for the player's tracks (#2702),
   // and what the list of sources says "Dublado" by (#3645).
   const originalAudio =
-    listed || body.audio === 'original' ? body.originalAudio : undefined
+    (listed || body.audio === 'original') && strings(body.originalAudio)
+      ? originalOrder(body.originalAudio, choices, playedTitle(body))
+      : undefined
   if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
@@ -5116,19 +5224,25 @@ async function pairedEpisodes(
   person: string,
   show: string,
   season?: number,
+  reveal?: string,
+  attendees: string[] = [person],
 ) {
   if (season !== undefined) {
-    const kept = await engine.run(tvTitles(token, person, [show]))
+    const kept = await engine.run(tvTitles(token, person, [show], attendees))
     if (kept.exitCode !== 0) return result(kept)
     if (!kept.output.includes(show))
       return response({ error: 'not_found' }, 404)
   }
-  const catalog = await engine.run(tvEpisodes(token, person, show, season))
+  const catalog = await engine.run(
+    tvEpisodes(token, person, show, season, reveal, attendees),
+  )
   if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   const { household } = profiles.output
-  const grant = await engine.run(playbackCredential(household, [person], token))
+  const grant = await engine.run(
+    playbackCredential(household, attendees, token),
+  )
   const available = episodeAvailability()
   // Without them the answer still stands: only a download kept under an
   // Episódio's old id waits for the next read.
@@ -5140,6 +5254,9 @@ async function pairedEpisodes(
     ...catalog.output,
     episodes: catalog.output.episodes.map((item) => ({
       ...item,
+      // An app from before #4225 names a download by this alone; the client
+      // takes it out again (`seasons`).
+      ...(item.hidden && { title: `Episódio ${item.number}` }),
       // The phone's downloads move from these ids to this one (#4137).
       ...(former?.has(item.episode) && { former: former.get(item.episode) }),
       playable:
@@ -5217,16 +5334,25 @@ const PLAY: Readonly<Record<string, Play>> = {
   conferir: checkPlayback,
   'termos-reproducao': acceptTerms,
   relatorios: deviceReports,
+  'audio-anime': forProfile(({ as, owner }, body) =>
+    saveAnimeVoice(as, owner.person, body),
+  ),
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   conversao: tvPageConversion,
   baixar: pairedDownload,
   transmitir: casting,
-  episodios: async (engine, token, { person, show, season }) =>
+  episodios: async (
+    engine,
+    token,
+    { person, show, season, reveal, attendees },
+  ) =>
+    (attendees === undefined || strings(attendees)) &&
+    (reveal === undefined || typeof reveal === 'string') &&
     typeof person === 'string' &&
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? pairedEpisodes(engine, token, person, show, season)
+      ? pairedEpisodes(engine, token, person, show, season, reveal, attendees)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&
@@ -5268,6 +5394,22 @@ const PLAY: Readonly<Record<string, Play>> = {
     const profile = access.output.profiles.find((p) => p.person === person)
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
+    if (asked.calendar !== undefined) {
+      const { calendar, timeZone } = asked
+      if (
+        !object(calendar) ||
+        typeof timeZone !== 'string' ||
+        timeZone.length > 100
+      )
+        return invalid()
+      const search = releasesSearch(calendar)
+      if (!search.vista) return invalid()
+      const page = await engine.run(releaseCalendar(search, timeZone, person), {
+        owner: person,
+      })
+      if (page.exitCode !== 0) logEngineError(page)
+      return result(page)
+    }
     return discover(engine, access.output, { ...asked, person })
   },
   // The title page (#2153): the view model the web's `/filme` reads.
@@ -5318,7 +5460,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
-  prateleiras: async (engine, token, { person, attendees }) =>
+  prateleiras: async (engine, token, { person, attendees, timeZone }) =>
     typeof person === 'string' &&
     (attendees === undefined || strings(attendees))
       ? cardedShelves(
@@ -5327,6 +5469,10 @@ const PLAY: Readonly<Record<string, Play>> = {
           await engine.run(
             tvShelves(token, person, episodeAvailability(), attendees),
           ),
+          attendees,
+          // An app from before #4225 sends none, and shows no day on a card of
+          // Próximos episódios: it goes on without that row.
+          typeof timeZone === 'string' ? timeZone : null,
         )
       : invalid(),
   sessao: deviceFilmRequest,
@@ -5403,8 +5549,17 @@ function cardedRows<Row extends ShelfRow>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
+  attendees?: readonly string[],
+  timeZone?: string | null,
 ) {
-  return homeRows(engine, person, rows, (film, card) => [{ ...film, ...card }])
+  return homeRows(
+    engine,
+    person,
+    rows,
+    (film, card) => [{ ...film, ...card }],
+    attendees,
+    timeZone,
+  )
 }
 
 /** `cardedRows` of a device's read, or the engine's refusal. */
@@ -5415,10 +5570,12 @@ async function cardedShelves<Row extends ShelfRow>(
     shelves: readonly Row[]
     unfinished: readonly { id: string }[]
   }>,
+  attendees?: readonly string[],
+  timeZone?: string | null,
 ) {
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
-    cardedRows(engine, person, read.output.shelves),
+    cardedRows(engine, person, read.output.shelves, attendees, timeZone),
     withMarks(engine, person, read.output.unfinished),
   ])
   return response({ ...read.output, ...rows, unfinished })
@@ -5674,6 +5831,32 @@ async function personalAppearance(
   return result(await engine.run(save, { owner: owner.person }))
 }
 
+/** Save only the current show's language for the authenticated chooser. */
+async function saveAnimeVoice(
+  engine: Engine,
+  person: string,
+  body: Record<string, unknown>,
+  options?: { owner?: string; borrowed?: string },
+) {
+  const { film, language } = body
+  if (
+    person !== body.person ||
+    typeof film !== 'string' ||
+    typeof language !== 'string'
+  )
+    return invalid()
+  const current = await engine.run(audioProfile({ person }), options)
+  if (current.exitCode !== 0) return result(current)
+  const { profile } = current.output
+  if (!profile.animeAudio) return invalid()
+  const animeVoices = { ...profile.animeVoices, [film]: language }
+  const saved = await engine.run(
+    audioProfileSet({ person, profile: { ...profile, animeVoices } }),
+    options,
+  )
+  return saved.exitCode === 0 ? response({ ok: true }) : result(saved)
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -5694,6 +5877,8 @@ const PERSONAL_PLAY: Readonly<
   conversao: conversionPlayback,
   remover: personalDismiss,
   aparencia: personalAppearance,
+  'audio-anime': (engine, _, body, owner) =>
+    saveAnimeVoice(engine, owner.person, body, { owner: owner.person }),
   'termos-reproducao': acceptTerms,
 }
 
@@ -5793,7 +5978,10 @@ const PERSONAL_OWN = new Map<
   ) => Promise<Response>
 >([
   ['continuar', ownHandoff],
-  ['desfecho', async (_, body) => outcomeAnswer(body)],
+  [
+    'desfecho',
+    (engine, body, { person }) => outcomeAnswer(engine, body, person),
+  ],
 ])
 
 async function personalPlayback(
@@ -5912,6 +6100,7 @@ export async function tvRequest(
 ) {
   // It gave a paired TV its Casa's debrid key (#3446); no key leaves the server.
   if (action === 'debrid') return response({ error: 'retired' }, 410)
+  if (isTooLong(request, action)) return invalid()
   if (request.method !== (action === 'perfis' ? 'GET' : 'POST'))
     return response({ error: 'method' }, 405)
   if (action === 'aprovar')
@@ -6058,9 +6247,9 @@ export const appProvenTvKinds = async (): Promise<TestedTvKind[]> =>
 
 /** How a file opened, or a player's word that a title played whole on its kind
  * of TV. */
-async function outcomeOrProof(engine: Engine, body: unknown) {
+async function outcomeOrProof(engine: Engine, body: unknown, source: string) {
   if (typeof body !== 'object' || body === null || !('finished' in body))
-    return outcomeAnswer(body)
+    return outcomeAnswer(engine, body, source)
   const proof = await engine.run(proveTvKind(body.finished))
   return proof.exitCode === 0
     ? new Response(null, { status: 204 })
@@ -6098,7 +6287,8 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      return outcomeOrProof(engine, await request.json().catch(() => null))
+      const body: unknown = await request.json().catch(() => null)
+      return outcomeOrProof(engine, body, devicePlayer(token))
     },
   ],
 ])
@@ -6148,11 +6338,24 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
+  const named = readBy(engine, body)
   if (!object(body) || body.serverTime !== true)
-    return play(engine, action, token, body, request)
+    return play(named, action, token, body, request)
   // The app reads no header (#4867).
   const { serverTime: _, ...asked } = body
-  return withServerMs(await play(engine, action, token, asked, request))
+  return withServerMs(await play(named, action, token, asked, request))
+}
+
+/** `engine` with the titles said by the names of the profile the device has
+ * open (#4187): its token is the Casa's, who reads none. */
+function readBy(engine: Engine, body: unknown): Engine {
+  const person = object(body) ? body.person : undefined
+  if (typeof person !== 'string') return engine
+  return {
+    ...engine,
+    run: (effect, options) =>
+      engine.run(effect, { reader: person, ...options }),
+  }
 }
 
 /** What a Chromecast plays in (#4029). */
@@ -6225,12 +6428,13 @@ export async function serveTv(request: Request, action: string) {
       tvRequest(asked, action, appLinkEngine(), pairing, site),
     )
   }
+  if (isTooLong(request, action)) return invalid()
   if (isCastReceiver(request))
     return serveCastReceiver(request, action, {
       casas: castCasas,
       play:
         action === 'desfecho'
-          ? (body) => outcomeOrProof(appEngine(), body)
+          ? (body, { person }) => outcomeOrProof(appEngine(), body, person)
           : castPlay(request, action === 'receber' ? 'posicao' : action),
     })
   if (action === 'transmissao')
@@ -6733,7 +6937,7 @@ async function addonSeries(
   const enabled = grant.exitCode === 0 && !!grant.output?.plays
   const show =
     enabled && film
-      ? await engine.run(showEpisodes({ show: film, people: attendees }))
+      ? await engine.run(showEpisodes({ show: film, viewer: { attendees } }))
       : null
   const items =
     show?.exitCode === 0 ? unambiguousEpisodes(show.output.episodes) : []
@@ -6746,6 +6950,7 @@ async function addonSeries(
             number: e.number,
             code: e.code,
             title: e.title,
+            ...(e.hidden && { hidden: e.hidden }),
           },
         ]
       : [],
@@ -6800,6 +7005,7 @@ async function browserSeries(
             number: item.number,
             code: item.code,
             title: item.title,
+            ...(item.hidden && { hidden: item.hidden }),
           },
         ]
       : [],
@@ -6874,6 +7080,7 @@ async function unfinishedTitles(
 ) {
   const progress = await engine.run(
     sharedProgress(entry.access, chooser, episodeAvailability()),
+    { reader: chooser },
   )
   return progress.exitCode === 0 ? progress.output : []
 }
@@ -6888,6 +7095,7 @@ async function browserProgress(
 }
 
 type ViewAsk = {
+  timeZone?: string
   person: string
   session: string
   explore?: string | undefined
@@ -6906,6 +7114,7 @@ export async function goToProfiles(request: Request, ask: ViewAsk) {
     explore,
     film,
     mode,
+    ask.timeZone,
   )
   // A refresh is the page she has open: it opens nobody.
   if (mode !== 'refresh') await openWatched(request, ask, view?.selected)
@@ -6957,6 +7166,7 @@ export async function householdView(
   explore?: string,
   film?: string,
   mode?: 'saved' | 'refresh',
+  timeZone?: string,
 ) {
   const entry = sharedSession(request)
   if (!entry) return null
@@ -6980,7 +7190,7 @@ export async function householdView(
   if (group && !(await validGroup(entry, group, viewers, person, explore)))
     return picker
   const chooser = group?.chooser ?? person
-  const scope = JSON.stringify([session, chooser, viewers])
+  const scope = JSON.stringify([session, chooser, viewers, timeZone])
   if (previous?.scope === scope) entry.savedHome = previous
   const { rows, seasons, enabled } = await browserSeries(
     engine,
@@ -7001,7 +7211,7 @@ export async function householdView(
       },
     )
   return homeView(entry, casa, selection, {
-    home: { scope, chooser, enabled, group },
+    home: { scope, chooser, enabled, group, timeZone },
     rows,
     film,
     useSaved: mode === 'saved' && !film,
@@ -7080,7 +7290,11 @@ async function householdTitleAction(
     if (current.exitCode !== 0) return null
     return { ...rating, replaces: current.output.viewer?.rating?.id }
   }
-  return selectedTitleAction(page.you.actions, action)
+  if (isShowStateAction(action))
+    return page.you.showState === undefined
+      ? null
+      : { kind: 'showState' as const, state: SHOW_STATE_ACTIONS[action] }
+  return selectedTitleAction(titleActions(page.you), action)
 }
 
 /** Já vi without a Nota, Não vi and its Desfazer, from a card's sheet
@@ -7181,11 +7395,13 @@ async function sessionHome(
   entry: SharedSession,
   {
     scope,
+    timeZone,
     chooser,
     enabled,
     group,
   }: {
     scope: string
+    timeZone?: string
     chooser: string
     enabled: boolean
     group: StoredGroup | undefined
@@ -7198,7 +7414,7 @@ async function sessionHome(
   const ahead = takeRows(group, reuse)
   const read =
     ahead ?? (await sharedRows(entry.access, chooser, group?.attendees))
-  const own = await homeShelves(read, chooser, enabled, group)
+  const own = await homeShelves(read, chooser, enabled, group, timeZone)
   if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
   return { own, cached: ahead !== null }
 }
@@ -7210,8 +7426,11 @@ async function homeShelves(
   person: string,
   enabled: boolean,
   group: StoredGroup | undefined,
+  timeZone?: string,
 ) {
-  const own = read && (await personalRows(read, person, enabled))
+  const own =
+    read &&
+    (await personalRows(read, person, enabled, group?.attendees, timeZone))
   if (!group)
     return (
       own && {
@@ -7242,6 +7461,7 @@ async function sharedRows(
       episodeAvailability(),
       attendees,
     ),
+    { reader: person },
   )
   // With none, the page goes on without them and asks again.
   return valueOrCode('sharedShelves', result)
@@ -7251,12 +7471,16 @@ async function personalRows(
   read: SharedRows,
   person: string,
   enabled: boolean,
+  attendees?: readonly string[],
+  timeZone?: string,
 ) {
   const { unfinished } = read
   const { shelves, invite } = await cardedRows(
     appEngine(),
     person,
     read.shelves,
+    attendees,
+    timeZone,
   )
   return {
     invite,
@@ -7387,6 +7611,18 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
+  [
+    'audio-anime',
+    async (entry, body, { session, attendees }) => {
+      const person = session ? entry.groups.get(session)?.chooser : attendees[0]
+      if (!person || body.person !== person) return invalid()
+      const roster = await browserProfiles(entry)
+      if (roster.exitCode !== 0) return result(roster)
+      if (!roster.output.profiles.some((p) => p.person === person && !p.locked))
+        return forbidden()
+      return saveAnimeVoice(appEngine(), person, body, { borrowed: person })
+    },
+  ],
   ['conversao', sharedConversion],
   [
     'legendas',
@@ -7404,8 +7640,12 @@ const SHARED_SOURCE = new Map([
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
+  if (isTooLong(request, action)) return invalid()
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
+  // It says nothing of what this browser plays, not even for whom.
+  if (action === 'desfecho' && isStart(body))
+    return outcomeAnswer(appEngine(), body, entry.hash)
   if (action === 'baixar') return sharedDownload(entry, body)
   if (action === 'termos-reproducao')
     return acceptTerms(appEngine(), entry.access, {
@@ -7428,7 +7668,7 @@ function playSelection(
   if (action === 'posicao')
     return sharedPosition(request, entry, body, selection)
   // It names no title, and a play that found no source reports too (#3236).
-  if (action === 'desfecho') return outcomeAnswer(body)
+  if (action === 'desfecho') return outcomeAnswer(appEngine(), body, entry.hash)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
   const bound = SHARED_BOUND.get(action)
   if (bound) return bound(entry, body, selection)
@@ -7887,7 +8127,7 @@ async function releaseDiscovery(
   const rating = search.classificacao
   const [listed, options, arrivals] = await Promise.all([
     engine.run(
-      releases({
+      releaseList({
         viewer: person,
         kinds: shows ? kindSides(search) : { include: ['film'] },
         ...(rating !== undefined && { maxAgeRating: badgeOf(rating) }),
@@ -7904,6 +8144,7 @@ async function releaseDiscovery(
     : filmReleases(engine, person, items))
   return {
     ...page,
+    animeCalendar: listed.output.animeCalendar,
     total: page.films.length,
     warnings,
     next: null,
@@ -8488,7 +8729,7 @@ async function downloadCodes(
 ) {
   if (!positive(season)) return new Set([''])
   const show = await engine.run(
-    showEpisodes({ show: film, people: [person], whole: true }),
+    showEpisodes({ show: film, viewer: { person }, whole: true }),
   )
   if (show.exitCode !== 0) return null
   // The page may be from before the episode got its IMDb id (#4083).
@@ -8602,13 +8843,21 @@ async function casting(
     token,
     await titlesToCast(engine, household, film),
   )
-  const titles = await engine.run(read)
+  const titles = await engine.run(read, { reader: attendees[0] })
   if (titles.exitCode !== 0 || film === undefined) return result(titles)
   if (typeof film !== 'string') return invalid()
   const allowed = await engine.run(childMayPlay(attendees, film))
   if (allowed.exitCode !== 0) return result(allowed)
   if (!allowed.output) return response({ error: 'age_rating' }, 403)
-  return response(titles.output.filter((entry) => entry.film === film))
+  // CastHandoff and ViewingActivity read one display string, plus the episode.
+  return response(
+    titles.output
+      .filter((entry) => entry.film === film)
+      .map(({ secondTitle, ...entry }) => ({
+        ...entry,
+        title: titleLine({ title: entry.title, secondTitle }),
+      })),
+  )
 }
 
 export async function householdEpisodeChange(

@@ -188,13 +188,17 @@ async function outside({ page, row }: Shelf, dir: Direction) {
 /** What came of the last command so far. */
 async function outcome(page: Page, wanted: Wanted) {
   const all = await seen(page)
-  const at = all.heard.findLast(({ type }) => type !== 'touchend')?.at
+  const last = all.heard.findLast(({ type }) => type !== 'touchend')
+  const at = last?.at
+  // A swipe starts at touchmove, even though it also fires pointerdown.
+  const first = all.heard.find(({ type }) => type === last?.type)?.at
   const lift = all.heard.findLast(({ type }) => type === 'touchend')?.at
   return {
     ...all,
     at,
     lifted: lift && at && lift - at,
-    answer: at === undefined ? null : shelfAnswer(all.samples, at, wanted),
+    answer:
+      at === undefined ? null : shelfAnswer(all.samples, at, wanted, first),
   }
 }
 

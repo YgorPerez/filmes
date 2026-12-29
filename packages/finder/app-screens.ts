@@ -144,10 +144,20 @@ export type Screen =
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
   /** Relatórios de falha of the profile in use (#2930). */
   | { kind: 'reports'; profile: Profile; menu: Menu }
+  /** Serviços conectados of `person` (#4231): on the phone by her own Conta, on
+   * the TV by a code and her approval. `id`: this device in its Casa. */
+  | { kind: 'services'; person: string; id?: string; menu: Menu }
   /** Sobre o Finder (#2945), back to Você or to the page before it. */
   | { kind: 'about'; back: Screen }
-  /** Importar, back to Ajustes or to the Meu gosto that opened it (#2985). */
-  | { kind: 'import'; menu: Menu; profile: Profile; back?: Screen }
+  /** Importar, back to Ajustes or to the Meu gosto that opened it (#2985).
+   * `myAnimeList`: Serviços conectados did, for that file alone (#5146). */
+  | {
+      kind: 'import'
+      menu: Menu
+      profile: Pick<Profile, 'person' | 'name'>
+      back?: Screen
+      myAnimeList?: true
+    }
   | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {

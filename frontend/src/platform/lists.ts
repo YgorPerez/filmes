@@ -1,5 +1,6 @@
 import type { ReactionsCommand } from '#/content/reactions'
 import {
+  type EpisodeConversation,
   type HistorySeries,
   type ProfileSearchView,
   FLAG_REASON_LABELS,
@@ -40,6 +41,8 @@ import {
   listsOf,
   titlesOverLimit,
   publicProfile,
+  profileShowStates,
+  type ShowState,
   type Engine,
   type ErrorOutput,
   type FilmListJson,
@@ -967,6 +970,8 @@ export type ProfilePage = {
   listCovers?: Readonly<Record<string, string | null>>
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
+  /** The séries she paused and the ones she left, as he may see them (#4190). */
+  aside?: ProfileAside
   /** The Avatar she chose (#1951), only in her own view: to anyone else, her initial. */
   avatar?: string
   /** Hoje: the latest of the Diário say the year of another one. */
@@ -975,6 +980,32 @@ export type ProfilePage = {
    * `closed` when no one else sees it (closed or Oculto), and then the
    * page holds her name and nothing of hers. */
   asFollower?: 'open' | 'closed'
+}
+
+export type ProfileAside = Readonly<
+  Record<ShowState, readonly ProfileFavorite[]>
+>
+
+/** The séries she put aside, with their posters; none when there is none or
+ * the engine cannot say (logged): the Perfil does without. */
+async function asideOf(
+  engine: Engine,
+  asked: Parameters<typeof profileShowStates>[0],
+): Promise<{ aside?: ProfileAside }> {
+  const read = await engine.run(profileShowStates(asked))
+  if (read.exitCode !== 0) {
+    logEngineError(read)
+    return {}
+  }
+  const { paused, left } = read.output
+  if (paused.length + left.length === 0) return {}
+  const posters = (shows: typeof paused) =>
+    withPosters(
+      engine,
+      shows.map(({ show, ...title }) => ({ ...title, film: show })),
+    )
+  const [stopped, gone] = await Promise.all([posters(paused), posters(left)])
+  return { aside: { paused: stopped, left: gone } }
 }
 
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
@@ -991,17 +1022,19 @@ export async function profilePage(
   if (as === 'follower' && profile === 'unknown')
     return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [lists, favorites, avatar, day] = await Promise.all([
+  const [lists, favorites, avatar, day, aside] = await Promise.all([
     engine.run(listsOf({ handle, viewer, as })),
     withPosters(engine, profile.favorites),
     viewer === handle && as === 'self' ? avatarIn(engine, handle) : undefined,
     engine.run(requestToday),
+    asideOf(engine, { handle, viewer, as }),
   ])
   if (lists.exitCode !== 0) {
     logEngineError(lists)
     return null
   }
   return {
+    ...aside,
     profile,
     lists: lists.output.lists,
     listCovers: await listCovers(engine, lists.output.lists),
@@ -1021,10 +1054,11 @@ export async function ownProfilePage(
 ): Promise<ProfilePage | 'unknown' | null> {
   const page = await profilePage(engine, person, person)
   if (page !== 'unknown') return page
-  const [found, lists, avatar] = await Promise.all([
+  const [found, lists, avatar, aside] = await Promise.all([
     engine.run(resolvePerson(person)),
     listsView(engine, person, person),
     avatarIn(engine, person),
+    asideOf(engine, { handle: person, viewer: person }),
   ])
   if (found.exitCode !== 0) {
     logEngineError(found)
@@ -1033,6 +1067,7 @@ export async function ownProfilePage(
   if (lists === null || lists === 'unknown') return lists
   return {
     noConta: true,
+    ...aside,
     profile: {
       handle: person,
       name: found.output.name,
@@ -1124,8 +1159,12 @@ async function historyWatchPage(
   }
 }
 
+/** Display fields belong to the reader and stay out of the recorded watch. */
+type WatchNames = Pick<FilmTileMeta, 'secondTitle'>
+
 /** A watch of a block with its film's poster. */
-export type BlockWatchCard = FeedBlockWatch & { readonly poster: string | null }
+export type BlockWatchCard = FeedBlockWatch &
+  WatchNames & { readonly poster: string | null }
 
 /** What a page of many watches shows: a Feed block (#2960), or one import day (#1747), whose links and Curtidas stay. */
 export type WatchesView = Omit<WatchBlock, 'watches'> & {
@@ -1199,6 +1238,7 @@ export async function watchesPage(
   const cards = await tileMetaById(
     engine,
     block.output.watches.map((watch) => watch.film),
+    viewer,
   )
   return {
     kind: 'watches',
@@ -1353,7 +1393,7 @@ export const appProfileSwitch = (owner: Owner) =>
 
 // The Feed page (#599, map #459; from the Histórico since #1746, map #1740): what the Pessoas she follows watched, from
 // every source, and the Listas they made or changed (`feed`), each with the poster of its film (of a Lista, the first one's; of a
-// block, each one's), the Catálogo's Portuguese title and its Curtidas and comments (#1039). The engine already passed every
+// block, each one's), the reader's title and its Curtidas and comments (#1039). The engine already passed every
 // item through the Visibilidade. Server only.
 
 /** An item's Curtidas and comments, as the viewer sees them. */
@@ -1375,10 +1415,12 @@ type FeedListCard = Omit<FeedListItem, 'list'> & {
   }
 }
 
-/** An item with the poster of its film, the Catálogo's Portuguese title
+/** An item with the poster of its film, the reader's title
  * when it has one, and its counts when they could be read. */
 export type FeedCard = (
-  | Exclude<FeedItem, { kind: 'block' | 'list' }>
+  | (Extract<FeedItem, { kind: 'watch' | 'session' }> & {
+      readonly watch: WatchNames
+    })
   | FeedListCard
   | (Omit<Extract<FeedItem, { kind: 'block' }>, 'watches'> & {
       readonly watches: readonly BlockWatchCard[]
@@ -1447,19 +1489,25 @@ const filmsOf = (item: FeedItem): readonly string[] => {
 async function tileMetaById(
   engine: Engine,
   ids: readonly string[],
+  viewer: string | null,
 ): Promise<ReadonlyMap<string, FilmTileMeta>> {
   if (ids.length === 0) return new Map()
-  const tiles = await engine.run(filmTileMeta(ids))
+  const tiles = await engine.run(
+    filmTileMeta(ids),
+    viewer ? { reader: viewer } : {},
+  )
   return new Map(tiles.exitCode === 0 ? tiles.output.map((t) => [t.id, t]) : [])
 }
 
-/** A watch with the Catálogo's Portuguese title, when it has one. */
+/** A watch with the reader's title, when it has one. */
 const titled =
   (cards: ReadonlyMap<string, FilmTileMeta>) =>
-  <T extends { film: string; title: string }>(watch: T): T => ({
-    ...watch,
-    title: cards.get(watch.film)?.title ?? watch.title,
-  })
+  <T extends { film: string; title: string }>(watch: T): T & WatchNames => {
+    const card = cards.get(watch.film)
+    return card
+      ? { ...watch, title: card.title, secondTitle: card.secondTitle }
+      : watch
+  }
 
 /** The same, with the poster. */
 const cardOf =
@@ -1488,7 +1536,7 @@ export async function feedPage(
   const films = items.flatMap(filmsOf)
   const targets = items.map(targetOf)
   const [cards, counts] = await Promise.all([
-    tileMetaById(engine, films),
+    tileMetaById(engine, films, viewer),
     countsOf(engine, targets, viewer),
   ])
   return {
@@ -1801,7 +1849,7 @@ export const serveHistory = async (request: HistoryCommand) => {
 
 // The Resenhas tab of Amigos (#1680, map #1676): the public watches with what she thought (a Diário entry's Resenha before
 // #1744), from anyone whose Perfil she sees (`publicWriteups`, #1679), "Populares da semana" first. Each comes as a Feed
-// card, with the poster of its film, the Catálogo's Portuguese title and its Curtidas and comments, so the tab looks like
+// card, with the poster of its film, the reader's title and its Curtidas and comments, so the tab looks like
 // the Feed. Server only.
 
 /** A watch with what she thought as the Feed shows a watch, and whether it is among "Populares da semana". */
@@ -1833,6 +1881,7 @@ export async function writeupsPage(
   const cards = await cardsById(
     engine,
     page.output.items.map((item) => item.entry.film),
+    viewer,
   )
   return {
     next: page.output.next,
@@ -1847,6 +1896,7 @@ export async function writeupsPage(
           id: entry.id,
           film: entry.film,
           title: card?.title ?? entry.title,
+          secondTitle: card?.secondTitle,
           originalTitle: null,
           year: entry.year,
           kind: entry.kind,
@@ -1990,12 +2040,22 @@ export const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
       return engine.run(unheart({ target: post.target, author }), options)
     case 'comment':
       return engine.run(
-        comment({ target: post.target, text: post.text, author }),
+        comment({
+          target: post.target,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'edit':
       return engine.run(
-        commentEdit({ id: post.id, text: post.text, author }),
+        commentEdit({
+          id: post.id,
+          text: post.text,
+          spoiler: post.spoiler,
+          author,
+        }),
         options,
       )
     case 'remove':
@@ -2047,6 +2107,34 @@ async function reactionAction(
   return destination(
     reactionsHref(post.back, { answer: ReactionsDONE[post.kind], at }),
   )
+}
+
+/** The episode has no social owner. Its comments carry their own hearts. */
+export async function episodeCommentsPage(
+  engine: Engine,
+  owner: Owner,
+  input: Omit<import('#/content/episode-comments').EpisodeThread, 'viewer'>,
+): Promise<EpisodeConversation | 'unknown' | null> {
+  const result = await engine.run(
+    publicComments({ ...input, viewer: owner.person }),
+  )
+  if (result.exitCode !== 0) {
+    if (result.output.error.code === 'not_found') return 'unknown'
+    logEngineError(result)
+    return null
+  }
+  const { watched } = result.output
+  return watched === undefined
+    ? 'unknown'
+    : { ...result.output, watched, admin: owner.admin }
+}
+
+export async function appEpisodeComments(
+  input: import('#/content/episode-comments').EpisodeThread,
+  owner: Owner,
+) {
+  const view = await episodeCommentsPage(appEngine(), owner, input)
+  return view === 'unknown' ? null : view
 }
 
 /** The item's Curtidas and comments for the app. */
@@ -2303,9 +2391,15 @@ async function householdShowsOf(
     shelf.covers([...shows, ...finished].map((s) => s.show)),
     Promise.all(shows.map((s) => shelf.episodes(s.show))),
   ])
-  const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
+  const entry = (s: {
+    show: string
+    title: string
+    secondTitle?: string
+    last: EpisodeJson
+  }) => ({
     show: s.show,
     title: s.title,
+    secondTitle: s.secondTitle,
     cover: covers[s.show] ?? null,
     last: s.last,
   })
@@ -2396,7 +2490,10 @@ function householdShelfFromEngine(
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
-    episodes: (show) => engine.run(showEpisodes({ show, airDates: true })),
+    episodes: (show) =>
+      engine.run(
+        showEpisodes({ show, viewer: { person: owner }, airDates: true }),
+      ),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

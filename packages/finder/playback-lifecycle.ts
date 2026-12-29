@@ -49,6 +49,7 @@ export function subtitleTrack<T extends Track>(
     subtitleLanguage: string
     subtitleFallbacks: readonly string[]
     subtitlesOnlyWhenAudioDiffers: boolean
+    animeAudio?: string
   },
   describe: (track: T) => SubtitleCandidate,
 ) {
@@ -69,6 +70,7 @@ export function subtitleTrack<T extends Track>(
     subtitleLanguage: profile.subtitleLanguage,
     subtitleFallbacks: profile.subtitleFallbacks,
     onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
+    animeAudio: profile.animeAudio,
   })
   return index === null ? undefined : tracks[index]
 }
