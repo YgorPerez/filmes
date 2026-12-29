@@ -44,13 +44,25 @@ interface Return extends Launch {
   readonly kept?: number
   readonly cards?: readonly string[]
 }
-interface Memory extends Launch {
+interface MemoryReading extends Launch {
   readonly name: 'memory'
   readonly when: string
+  readonly phase?: 'regular' | 'immediate' | 'idle'
+  readonly pending?: number
+  readonly elapsed?: number
   readonly heap: number
   readonly nodes: number
   readonly listeners: number
 }
+interface MemoryTimeout extends Launch {
+  readonly name: 'memory'
+  readonly when: string
+  readonly phase: 'timeout'
+  readonly pending: number
+  readonly elapsed: number
+  readonly reason: string
+}
+type Memory = MemoryReading | MemoryTimeout
 interface Trace extends Launch {
   readonly name: 'trace'
   readonly frames: readonly { at: number; work: number }[]
@@ -201,20 +213,39 @@ table(
     ).length,
   ],
 )
+const memory = plain.filter(isMemory)
+const median = (values: readonly number[]) => commandTimes(values).p50 ?? '-'
 table(
-  'What the page holds, its garbage gone (medians)',
-  ['n', 'heap, MB', 'DOM nodes', 'listeners'],
-  plain.filter(isMemory),
-  ({ when }) => when,
+  'Memory after GC (medians)',
+  ['n', 'heap, MB', 'DOM nodes', 'listeners', 'pending images', 'wait, ms'],
+  memory.filter((row) => row.phase !== 'timeout'),
+  ({ when, phase }) => [when, phase ?? 'legacy'].join(' '),
   (group) => {
-    const median = (values: readonly number[]) => commandTimes(values).p50!
     return [
       group.length,
-      (median(group.map(({ heap }) => heap)) / 1e6).toFixed(1),
+      (commandTimes(group.map(({ heap }) => heap)).p50! / 1e6).toFixed(1),
       median(group.map(({ nodes }) => nodes)),
       median(group.map(({ listeners }) => listeners)),
+      median(group.flatMap(({ pending }) => pending ?? [])),
+      median(
+        group.flatMap(({ elapsed }) =>
+          elapsed === undefined ? [] : [Math.round(elapsed)],
+        ),
+      ),
     ]
   },
+)
+
+table(
+  'Memory measurements that timed out',
+  ['n', 'pending images (max)', 'wait, ms (max)'],
+  memory.filter((row) => row.phase === 'timeout'),
+  ({ when, reason }) => [when, reason].join(' '),
+  (group) => [
+    group.length,
+    Math.max(...group.map(({ pending }) => pending)),
+    Math.round(Math.max(...group.map(({ elapsed }) => elapsed))),
+  ],
 )
 
 /** The frames of each traced launch, by the run they fell in. */

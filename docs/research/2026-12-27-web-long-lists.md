@@ -289,3 +289,34 @@ O teste com 391 cartões simplificados comparou a base `64c9d3105` e o candidato
 Nas novas medições, o relatório separa rolagem e visibilidade da conferência do topo do cartão, com tolerância de 1 px. O medidor de lacunas desconta o espaço normal entre linhas e conta a união dos intervalos desenhados. Para a memória, o arquivo registra os nós após a primeira e a segunda coleta e os elementos ligados ao documento. Os números históricos vieram de uma coleta.
 
 Em uma execução do Explorar completo com o novo medidor, no computador com teclado e sem trace, ficaram 738 elementos ligados ao documento ao fim de cada uma das quatro viagens. Antes de focar um cartão, o Chrome contou 3.490, 1.538, 5.414 e 6.678 nós após a primeira coleta e 3.466, 1.538, 5.414 e 6.582 após a segunda. O heap após a segunda ficou em 10,0, 9,8, 10,3 e 10,5 MB. A variação persiste e uma execução não identifica o que reteve os nós. Na volta da página do título, a rolagem permaneceu em 14.548 px e o topo do cartão em 299,8 px.
+
+### Memória do Explorar enquanto os pôsteres chegam (#4914)
+
+Em 28/12, no build de `4a98bab4a`, repeti quatro viagens de End e Home antes de focar um cartão, no Chrome sem janela, computador com teclado, fixture de 391 títulos e um worker. Comparei uma abertura com o medidor de quadros a outra sem ele. Sem o medidor, usei a posição da página e o fim da grade para conferir os extremos, com pausas de 220 ms no lugar da espera por 12 quadros quietos. Houve uma leitura extra após um segundo em cada viagem. As condições de repouso diferem, por isso a comparação só verifica se o fenômeno aparece nos dois casos.
+
+| Medidor   | Nós após duas coletas nas viagens 1 a 4 | Imagens desconectadas no primeiro perfil da viagem 4 | Nós em repouso |
+| --------- | --------------------------------------- | ---------------------------------------------------: | -------------: |
+| Ligado    | 5.730, 6.802, 5.860, 5.410              |                                                  185 |            878 |
+| Desligado | 2.984, 8.188, 10.886, 12.526            |                                                  478 |            878 |
+
+Nos dois perfis de heap da quarta volta, o caminho curto de retenção de todas essas imagens passou por `GC roots → C++ Persistent roots → Pending activities → HeapVectorBacking → img`. Da imagem chegava-se aos ancestrais até o cartão. Havia tantos cartões desconectados quanto imagens. Depois do repouso, os perfis já não tinham nós nativos desconectados. A captura do perfil em si dá tempo para parte dos pedidos terminar.
+
+Em outra rodada, sem capturar perfis, esperei os pedidos de imagem terminarem a cada volta. Nas oito viagens, três leituras consecutivas deram 878 nós, com 738 elementos ligados ao documento. A última leitura de cada viagem deu 408 ouvintes com o medidor e 398 sem ele. Sem o medidor, o heap estabilizado foi de 9,52 MB na primeira viagem a 9,58 MB na quarta. A retenção temporária ocorreu mesmo sem o medidor. O resultado não descarta outros vazamentos, nem mede o pico durante o movimento, a memória da GPU ou o custo em outro aparelho.
+
+#### Repetir a medição de memória
+
+Em `frontend/`, use um arquivo de saída novo e o mesmo perfil do computador. O servidor dos pôsteres da fixture precisa de `openssl` no PATH.
+
+```sh
+export E2E_SPECS=long-lists.e2e.ts E2E_LISTS_OUT=/tmp/list-memory.jsonl
+E2E_LISTS_LAUNCHES=1 E2E_LISTS_TRIPS=4 E2E_LISTS_BY=keyboard E2E_LISTS_IDLE=1 pnpm exec playwright test --project desktop --workers=1 -g "the time of"
+node scripts/list-report.ts /tmp/list-memory.jsonl
+```
+
+O modo de memória usa o medidor de quadros. Para reproduzir o controle sem ele ou obter perfis de heap é preciso instrumentar o teste à parte. A espera muda as condições da viagem seguinte, por isso esse modo termina após as viagens, grava somente memória e recusa `E2E_LISTS_TRACE=1` e `E2E_LISTS_TITLES=1`.
+
+- `legacy` identifica leituras antigas, `regular` as do percurso normal, sem espera extra, e `immediate` as imediatas do modo de memória. O JSON registra pedidos de imagem pendentes antes e depois da leitura (`pendingBefore` e `pending`). A tabela usa a contagem posterior. O CDP conta pedidos do tipo Image até a conclusão ou falha, inclusive fora da tela. Isso não mede a decodificação.
+- Depois da leitura imediata de cada viagem, o teste consulta a fila a cada 350 ms. Com a fila vazia, faz duas coletas por leitura. Uma nova imagem reinicia a sequência mesmo que termine entre leituras. A terceira leitura consecutiva com o mesmo número de nós após a segunda coleta vira `idle`. O heap e os ouvintes podem variar.
+- O prazo é de 45 s por viagem. Uma leitura em curso pode terminar depois do prazo e já não vale como estabilizada. A tabela de `timeout` separa pedidos ainda pendentes de uma sequência que não se completou com a fila vazia. Essas viagens conservam a leitura imediata e ficam fora da mediana em repouso.
+
+Na conferência do novo modo sobre `c802ca5c6`, com uma abertura de teclado em 28/12, as leituras imediatas deram 5.488, 6.718, 878 e 2.562 nós, com 204, 226, 9 e 78 pedidos de imagem pendentes após as coletas. As quatro leituras em repouso deram 878 nós, com 408, 409, 416 e 415 ouvintes. A espera foi de 5,40, 4,74, 1,43 e 2,70 s. A terceira viagem já tinha a contagem final de nós enquanto ainda chegavam imagens. A fila sozinha não diz quantos cartões continuam retidos.
