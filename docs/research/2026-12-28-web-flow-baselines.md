@@ -246,6 +246,16 @@ A segunda rodada do computador teve a CPU cheia na mediana, e os números dela f
 
 A [revelação em etapas do React](https://react.dev/reference/react/Suspense#revealing-nested-content-as-it-loads) deixa uma segunda espera dentro da primeira. Aqui o retângulo vazio podia ficar até o player chegar, mesmo com a tela de procura pronta. Repeti no Chrome headless com React de produção e módulos entregues em 55 e 135 ms. Em dez pares alternados, a primeira troca do retângulo passou de 314 para 82 ms na mediana. Antes, nas dez vezes, já entrou o player. Depois, nas dez entrou primeiro a procura. É o momento em que o React muda a página, não o primeiro quadro do vídeo.
 
+No fluxo real da fixture, com o vídeo de teste de 131 s, alternei base, mudança, base e mudança no mesmo PC. Foram cinco aberturas por entrada a cada rodada. A primeira dupla percorreu os controles, a segunda terminou após iniciar o vídeo. A base já tinha a correção da barra e ainda usava os dois fallbacks. O primeiro sinal é a tela do player no quadro observado após o comando. O vídeo precisa ter avançado e ter dados para continuar. Medianas em ms, incluindo os 50 ms do toque ou clique.
+
+| Entrada       | Primeiro sinal, dupla 1 | Primeiro sinal, dupla 2 | Primeiro sinal, dez aberturas | Vídeo, dez aberturas |
+| ------------- | ----------------------: | ----------------------: | ----------------------------: | -------------------: |
+| Mouse         |               353 → 193 |               344 → 191 |                     347 → 192 |            517 → 507 |
+| Teclado       |               311 → 134 |               294 → 124 |                     299 → 126 |            462 → 454 |
+| Toque emulado |               811 → 696 |               721 → 666 |                     761 → 670 |        2.310 → 2.149 |
+
+O primeiro sinal veio antes nas duas duplas e ainda passa de 100 ms. Não atribuo a mesma melhora ao vídeo. Com teclado, por exemplo, a segunda dupla passou de 429 para 462 ms até o vídeo avançar. No celular emulado, a base variou 90 ms entre rodadas. Nos cinco toques da primeira rodada com a mudança, tocar na trilha a 60% do vídeo levou à posição pedida, sem ocultar os controles nem por um instante durante a espera. Os demais botões oscilaram nas duas direções, sem prova de ganho.
+
 A abertura usa a mesma espera das folhas do site, com o espaço reservado fora do Suspense. Os dois módulos continuam sob demanda. Passar o mouse, mudar o foco ou cancelar o toque não baixa o player. O custo de manutenção é manter o espaço reservado e propagar a falha da importação à página. O jogo e o painel ficam no mesmo dono durante a troca.
 
 Na imagem, o próprio pointerup alterna os controles, sem prazo para um segundo toque. A medição inclui os 50 ms com o dedo na tela e o começo da transição de 300 ms até cruzar o limiar de opacidade. Na barra, tocar na trilha fora do controle deslizante também disparava essa troca. A trilha inteira agora conta como controle. Pausa, continuação e saltos pelos botões continuam esperando o clique para permitir cancelar. A espera pela rede, os quadros caros da transição e o custo de atualizar os controles não foram alvo da troca da tela inicial.
