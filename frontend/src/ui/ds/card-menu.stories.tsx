@@ -16,7 +16,7 @@ import { CardNewList } from './card-new-list'
 import { CardOptions } from './card-options'
 import { CARD_LINK, FinderCard } from './finder-card'
 import type { HomeFilm } from './finder-home'
-import { preloadSheet } from './sheet'
+import { Menu, MenuLink } from './popover'
 import { dark } from './theme-decorators'
 
 const CAIS: HomeFilm = { id: '1', title: 'Cais', year: 2024 }
@@ -144,8 +144,7 @@ export const Options: Story = {
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     // A closed sheet is in the page but hidden: none is mounted, even once the
     // press has brought its module.
-    await preloadSheet()
-    await new Promise((drawn) => setTimeout(drawn, 50))
+    await import('./card-options')
     await expect(
       within(canvasElement.ownerDocument.body).queryByRole('dialog', {
         hidden: true,
@@ -270,5 +269,74 @@ export const Content: Story = {
     await expect(
       within(canvasElement).getByRole('link', { name: 'Ver detalhes' }),
     ).toHaveAttribute('href', '/filme/1')
+  },
+}
+
+/** A click replayed after hydration has no pointer entry or new focus.
+ * The first open dialog must already offer its actions. */
+export const ReplayedClick: Story = {
+  play: async ({ canvasElement }) => {
+    const trigger = options(canvasElement)
+    const first = new Promise<boolean>((resolve) => {
+      const observer = new MutationObserver(() => {
+        const dialog = canvasElement.querySelector('dialog[open]')
+        if (!dialog) return
+        observer.disconnect()
+        resolve(dialog.querySelector('a[href="/filme/1"]') !== null)
+      })
+      observer.observe(canvasElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['open'],
+      })
+    })
+    trigger.click()
+    await expect(first).resolves.toBe(true)
+    const dialog = await sheet(canvasElement)
+    await expect(dialog.contains(document.activeElement)).toBe(true)
+    await expect(getComputedStyle(document.documentElement).overflow).toBe(
+      'hidden',
+    )
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(trigger).toHaveFocus())
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+export const NestedMenu: Story = {
+  render: () => (
+    <CardMenu
+      film={CAIS}
+      href="/filme/1"
+      row="para-voce"
+      actions={() => (
+        <Menu title="Listas" trigger="Listas" triggerClassName={CARD_ACTION}>
+          <MenuLink href="/listas">Ver listas</MenuLink>
+        </Menu>
+      )}
+    >
+      <a href="/filme/1" aria-label={cardLabel(CAIS)} className={CARD_LINK}>
+        <FinderCard menu film={CAIS} />
+      </a>
+    </CardMenu>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(options(canvasElement))
+    const dialog = await sheet(canvasElement)
+    // Let the trigger reach its place before opening the menu anchored to it.
+    await Promise.all(
+      dialog.getAnimations().map((animation) => animation.finished),
+    )
+    const inside = within(dialog)
+    await userEvent.click(inside.getByRole('button', { name: 'Listas' }))
+    await expect(
+      await inside.findByRole('menuitem', { name: 'Ver listas' }),
+    ).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(inside.queryByRole('menu')).toBeNull())
+    await expect(dialog).toHaveAttribute('open')
+    await userEvent.click(inside.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(options(canvasElement)).toHaveFocus())
   },
 }

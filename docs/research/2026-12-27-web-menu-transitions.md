@@ -223,7 +223,7 @@ A experiência anterior na fixture pequena combinava pular os cartões com monta
 
 Antes da hidratação, o script inicial marca o botão como ocupado e repete o clique quando o React assume. Outro comando cancela a espera. No Redmi, a mediana do toque antes da hidratação até a primeira resposta foi 351 ms na base, longe da meta de 100 ms. Recomendamos manter o carregamento por intenção por enquanto. A diferença entre primeira e segunda abertura inclui montagem e execução, então atribuí-la inteira aos 34 kB seria exagerar o ganho de baixá-los em todo Início. Mudar esse teto depende do Dono.
 
-## #4986 · Uma escuta por módulo no primeiro comando
+## #4986 · Experimento descartado de uma escuta por módulo
 
 Em 29/12, comparamos a base `f045ec9` com uma versão em que todas as folhas compartilham o primeiro evento e a carga em andamento. Usamos Chrome sem janela, os componentes reais `CardMenu`, `FinderCard` e `ProfileMenu` em três fileiras de nove cartões sintéticos, com os estilos do site, perfis de rede e CPU do medidor e arquivos locais sem compressão. Os rostos vieram da memória. A página isolada já estava montada. Os números não estimam o Início inteiro nem um celular físico.
 
@@ -294,3 +294,35 @@ A espera pelos módulos domina a primeira abertura. O cartão passou de três ar
 #### Antes da hidratação
 
 Em outra prova, servimos o HTML capturado da fixture com o script inicial do site e liberamos a hidratação do React depois que o botão marcou a espera. A entrada JS já estava no navegador. Três tentativas por entrada e versão, 27 ao todo. Todas retiraram a marca e abriram a folha. Na base e na correção só o botão de fechar estava disponível no primeiro quadro nas 18 tentativas. O clique repetido pode encontrar o botão já focado e não antecipar a carga das opções. O protótipo mostrou os 15 controles nas nove tentativas, mas esperar por eles atrasou a primeira resposta no computador. Medianas da base, correção e protótipo em ms, respectivamente, de 538 / 718 / 724 no toque, 194 / 185 / 227 com mouse e 152 / 158 / 182 no teclado. Essa prova verifica a repetição do clique, sem reproduzir o carregamento inicial do site. Vale iniciar as duas cargas juntas no próprio comando de abrir, inclusive quando não houve um novo foco.
+
+### #4986 · Opções e folha do cartão chegam juntas
+
+Retiramos a mudança dos ouvintes compartilhados. O cartão agora carrega a folha nativa e as opções pelo mesmo import, inclusive quando o clique se repete depois da hidratação. Sem suporte a `showModal`, usa a folha anterior. Os outros diálogos continuam com o Base UI. A folha do cartão usa o mesmo cabeçalho, corpo, classes, arrasto e devolução de foco.
+
+Comparamos diretamente com `f045ec9` na `FinderHome` do site, montada com 28 cartões de fixture e o menu do rosto, em Chrome sem janela. Compilamos só essa entrada com React Compiler e Brotli. Não é o build completo do site. Nenhum download extra em repouso. No primeiro comando do cartão, três arquivos com 27.985 bytes passaram a dois com 7.802 bytes. A primeira ação já estava na folha ao abrir. Contamos o primeiro quadro em que o centro do primeiro link recebia o toque, inclusive durante a animação. Para fechar, contamos o começo da saída. Os perfis e a pressão são os mesmos da rodada anterior.
+
+Dez pares por entrada em ordem alternada, com duas saídas por par. Cada célula de tempo traz p50 / p95 / máximo em ms. A diferença é da versão nova menos a base em cada par. A última coluna conta as respostas acima de 100 ms na base e na nova.
+
+| Comando          | Base            | Nova            | Diferença por par  | Acima de 100 ms |
+| ---------------- | --------------- | --------------- | ------------------ | --------------- |
+| Toque, abrir     | 465 / 551 / 551 | 308 / 388 / 388 | −157 / −130 / −130 | 10 → 10         |
+| Toque, reabrir   | 146 / 190 / 190 | 125 / 169 / 169 | −14 / 13 / 13      | 10 → 10         |
+| Toque, fechar    | 153 / 208 / 216 | 109 / 131 / 163 | −45 / −21 / 13     | 20 → 15         |
+| Mouse, abrir     | 105 / 116 / 116 | 83 / 88 / 88    | −22 / −18 / −18    | 10 → 0          |
+| Mouse, reabrir   | 74 / 88 / 88    | 70 / 74 / 74    | −5 / 6 / 6         | 0 → 0           |
+| Mouse, fechar    | 80 / 89 / 96    | 65 / 78 / 79    | −11 / −3 / 0,4     | 0 → 0           |
+| Teclado, abrir   | 104 / 120 / 120 | 80 / 87 / 87    | −25 / −21 / −21    | 10 → 0          |
+| Teclado, reabrir | 12 / 20 / 20    | 8 / 11 / 11     | −4 / −1 / −1       | 0 → 0           |
+| Teclado, fechar  | 23 / 31 / 31    | 6 / 12 / 12     | −15 / −10 / −8     | 0 → 0           |
+
+A primeira ação chegou mais cedo nos 30 pares. A folha começou a aparecer em 438 → 280 ms no toque, 105 → 83 ms no mouse e 103 → 79 ms no teclado. O toque ainda paga a rede e o trabalho de tornar a página inerte. Ao reabrir, o foco ficou dentro da folha nas 30 tentativas da nova versão. Na base ficou no corpo do documento. Ao fechar, voltou ao botão nas duas versões. As capturas depois da transição foram idênticas em 390 e 1280 px.
+
+No teste do clique antes da hidratação, com o HTML capturado e o mesmo script inicial, foram seis pares por entrada. Na base só Fechar estava na folha no primeiro quadro. Na versão nova os 15 controles estavam lá nas 18 aberturas. A tabela separa o começo da abertura do momento em que o primeiro link aceita a ação. A espera pela hidratação ainda leva todas as respostas úteis além de 100 ms.
+
+| Entrada | Folha, p50 | Link, p50 | Link, p95 e máximo | Diferença por par, p50 |
+| ------- | ---------- | --------- | ------------------ | ---------------------- |
+| Toque   | 592 → 475  | 860 → 497 | 987 → 540          | −400                   |
+| Mouse   | 184 → 161  | 485 → 161 | 494 → 193          | −323                   |
+| Teclado | 124 → 100  | 427 → 101 | 439 → 119          | −319                   |
+
+Ainda faltam o celular físico, o peso do build completo e as metas do rosto, que não foi alterado nesta rodada.
