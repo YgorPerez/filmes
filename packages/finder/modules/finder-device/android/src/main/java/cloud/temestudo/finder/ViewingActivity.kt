@@ -2306,8 +2306,8 @@ open class ViewingActivity : Activity() {
             return take(id, source, now, at)
         }
         besideReady = shown
-        // It stops with what plays from here on, and not with the search.
-        now.slow?.ways?.remove(source.data.optString("fileId"))?.handOver()
+        // It goes on if the search ends now: what plays reads it.
+        now.slow?.entering = source.data.optString("fileId")
         stalls = 0
         recovering = false
         // The engine keeps it for the player now.
@@ -3672,19 +3672,22 @@ open class ViewingActivity : Activity() {
     private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val length: Long?,
                              pace: Double) {
         val first = FilmFirst(pace)
+        val turn = Turn(first)
         /** The files of the quality that had their turn: on trial, or with no link to open. */
         val tried = mutableSetOf<String>()
         /** The torrents on their way wait for the film's own reading. */
         var rests = false
         /** The quality below that is looked at, as none of its own kept up (#5000). */
         var below: Int? = null
-        /** What gets ready for it, by file: each stops with the search, but the one that plays. */
+        /** What gets ready for it, by file. The search alone stops them: as it ends, as it leaves their quality, or once one
+         * had its trial. The one [entering] in the film's place is no longer its own to stop, unless it does not play. */
         val ways = linkedMapOf<String, OnItsWay>()
         /** How long the film lasts meanwhile (#5304). */
         val time = FilmTime(pace)
         /** How many links of the quality below were asked for before its turn. */
         var askedBelow = 0
-        fun drop(which: (String) -> Boolean = { true }) = ways.filterKeys(which).values.forEach { it.stop.cancel() }
+        var entering: String? = null
+        fun drop(which: (String) -> Boolean = { true }) = ways.filterKeys { it != entering && which(it) }.values.forEach { it.stop.cancel() }
         /** The file on trial gives way to another. */
         var giveWay: () -> Unit = {}
         /** The file on trial, by its own reading, and since when its turn runs. */
@@ -3696,6 +3699,14 @@ open class ViewingActivity : Activity() {
         /** Those that had one more asked for beside them: another try of theirs comes after the others'. */
         val silent = mutableSetOf<String>()
         fun way(file: String) = ways[file]?.takeUnless { it.stop.cancelled } ?: OnItsWay(length).also { ways[file] = it }
+    }
+
+    /** Which [file] has the turn beside a film that reads [first] (#5304): the others open no torrent, and their first bytes
+     * wait while the film needs the network. With null there is no film to wait for. */
+    private class Turn(private val first: FilmFirst) {
+        @Volatile var file: String? = ""
+        fun isOf(other: String) = file.let { it == null || it == other }
+        fun waits(other: String) = !isOf(other) && first.waits
     }
 
     /**
@@ -3711,8 +3722,8 @@ open class ViewingActivity : Activity() {
         private var ready: Result<Pair<JSONObject, VideoCache.Phone?>>? = null
         private var onChecked: (Result<Unit>) -> Unit = {}
         private var onReady: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit = {}
-        /** Another file has its turn meanwhile, beside a film: no torrent opens for this one (#5304). */
-        val early = AtomicBoolean()
+        /** Others share it: its engine cannot be held back, so it closes with the race it is in, and not only with the search. */
+        var shared = false
         /** Its link was asked for, at [since]. */
         var asked = false
             private set
@@ -3724,15 +3735,14 @@ open class ViewingActivity : Activity() {
         val error get() = ready?.exceptionOrNull()
         val opened get() = ready?.getOrNull()?.first
         val video get() = ready?.getOrNull()?.second
-        fun taken(by: RaceCancel) {
+        fun taken(by: RaceCancel, onlyShared: Boolean = false) {
             if (owner === by) return
             owner = by
-            by.onCancel { if (owner === by) stop.cancel() }
+            by.onCancel { if (owner === by && (shared || !onlyShared)) stop.cancel() }
         }
         /** No search waits for it for now. */
         fun handOver() {
             owner = null
-            early.set(false)
             onChecked = {}
             onReady = {}
         }
@@ -3777,6 +3787,7 @@ open class ViewingActivity : Activity() {
         val slow = now.slow ?: return
         val tried = now.trial?.let { now.trying }
         val torrent = now.torrent
+        slow.turn.file = null
         slow.ways.filterValues { !it.stop.cancelled && !it.failed }.forEach { (file, way) ->
             // One that opened and is not in trial any more gave way already.
             if (way.opened != null && file != tried && file in slow.tried) return@forEach
@@ -3892,6 +3903,8 @@ open class ViewingActivity : Activity() {
     private fun restSlow(now: Picking, slow: SlowSearch) {
         if (now.beside == null || slow.rests || slowOnes(slow).none { it.has("torrent") }) return
         slow.rests = true
+        // Nobody has the turn: a link that comes meanwhile waits too.
+        slow.turn.file = ""
         endTrial(now)
     }
 
@@ -3983,28 +3996,32 @@ open class ViewingActivity : Activity() {
         trace.note("slow", "next_asked", "route" to slow.from.route)
         logSlow(slow, if (lower) "next asked, one quality down" else "next asked")
         val way = slow.way(file)
-        // Its first bytes hold on to these two: not to the search, which has what came of the other files.
-        val early = way.early.apply { set(true) }
-        val first = slow.first
         way.prepare({ ready ->
             val error = ready.exceptionOrNull() ?: return@prepare
             // What fails them all says nothing of this one: no other is asked for ([besides]).
             if (failsAll(error)) return@prepare onlyThoseAsked(slow)
             if (height == inTurn(slow)) slow.tried += file
             failedBeside(file, error)
-        }) { done ->
-            prepareAlternative(titleId, next, way.stop, { !ended && !way.stop.cancelled }, emptySet(), { !early.get() }, { ready ->
-                // The engine relays it from here on, until somebody plays it.
-                ready.getOrNull()?.first?.optString("relay")?.takeIf { it.isNotEmpty() }?.let { relay -> way.stop.onCancel { closeTorrent(relay) } }
-                done(ready)
-            }, filmFirst = { early.get() && first.waits })
-        }
+        }) { askBeside(next, way, slow.turn, it) }
+    }
+
+    /** Asks for the link of [next], and for its first bytes. They hold on to the [turn] and not to the search, which has what
+     * came of the other files. */
+    private fun askBeside(next: JSONObject, way: OnItsWay, turn: Turn, done: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit) {
+        val file = next.getString("fileId")
+        val listed = next.has("torrent")
+        prepareAlternative(titleId, next, way.stop, { !ended && !way.stop.cancelled }, emptySet(), {
+            (listed || turn.isOf(file)).also { if (it) way.shared = true }
+        }, { ready ->
+            // The engine relays it from here on, until somebody plays it.
+            ready.getOrNull()?.first?.optString("relay")?.takeIf { it.isNotEmpty() }?.let { relay -> way.stop.onCancel { closeTorrent(relay) } }
+            done(ready)
+        }, filmFirst = { turn.waits(file) })
     }
 
     /** The race under way would ask for more once the account is refused: another goes on with what was asked. */
     private fun onlyThoseAsked(slow: SlowSearch) {
         val now = picking?.takeIf { it.slow === slow && it.beside != null } ?: return
-        slow.ways.values.filter { it.going }.forEach(OnItsWay::handOver)
         endTrial(now)
         nextSlow(now)
     }
@@ -4113,15 +4130,23 @@ open class ViewingActivity : Activity() {
         if (others.isEmpty()) return goDown(now)
         val cancel = RaceCancel()
         now.beside = cancel
+        // The first link on its way has the turn, until it fails.
+        fun turns(file: String?) {
+            if (slow.ways[slow.turn.file]?.going != true || slow.turn.file in slow.tried) slow.turn.file = file ?: return
+        }
         fun begins(file: JSONObject) {
-            if (!file.has("torrent")) slow.since = SystemClock.elapsedRealtime()
+            if (file.has("torrent")) return
+            slow.since = SystemClock.elapsedRealtime()
+            turns(file.getString("fileId"))
         }
         fun failed(file: String) {
             if (picking !== now || now.beside !== cancel || now.late) return
+            if (refused(slow)) return onlyThoseAsked(slow)
             slow.tried += file
+            turns(slowOnes(slow).map { it.getString("fileId") }.find { slow.ways[it]?.going == true })
             if (goesDown(slow) || slow.tried.size >= SLOW_FILES_TRIED) goDown(now)
         }
-        val widen = raceBeside(titleId, others, cancel, begins = ::begins, way = slow::way, failed = ::failed) { found ->
+        val widen = raceBeside(titleId, others, cancel, begins = ::begins, search = slow, failed = ::failed) { found ->
             if (ended || picking !== now || now.beside !== cancel) return@raceBeside
             now.beside = null
             slow.widen = null
@@ -4145,8 +4170,7 @@ open class ViewingActivity : Activity() {
         val file = source.data.optString("fileId")
         slow.tried += file
         now.trying = file
-        // It has the turn: its first bytes wait for nothing.
-        slow.ways[file]?.early?.set(false)
+        slow.turn.file = file
         if (!raced) {
             now.torrent = source.torrent
             loadingTorrent = source.torrent
@@ -6123,48 +6147,40 @@ open class ViewingActivity : Activity() {
     private fun raceBeside(
         id: String, candidates: List<JSONObject>, cancel: RaceCancel, preparedAtOnce: Int = 1, first: Boolean = false,
         begins: (JSONObject) -> Unit = {},
-        /** What gets a file ready on its own, for another search to go on with it. */
-        way: ((String) -> OnItsWay)? = null,
+        /** Whose files they are, on their way before this race and after it. */
+        search: SlowSearch? = null,
         /** One of them did not open, and the next one has its turn. */
         failed: (String) -> Unit = {},
         done: (Pair<JSONObject, VideoCache.Phone?>?) -> Unit,
     ): ((JSONObject) -> Boolean) -> Boolean {
-        /** Those on their way that need no check. */
-        val going = mutableSetOf<String>()
         fun current() = !ended && !cancel.cancelled
         val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>(
             candidates,
             prepare = { d, stop, ready ->
                 begins(d)
-                val own = way?.invoke(d.getString("fileId"))
+                val own = search?.way(d.getString("fileId"))
                 if (own == null) prepareAlternative(id, d, stop, { current() && !stop.cancelled }, emptySet(), done = ready)
                 else {
-                    own.taken(stop)
-                    val file = d.getString("fileId")
-                    own.early.set(!d.has("torrent") && going.isNotEmpty())
-                    if (!d.has("torrent")) going += file
-                    own.prepare({
-                        going -= file
-                        // The last one on its way has the turn.
-                        going.singleOrNull()?.let(way)?.early?.set(false)
-                        ready(it)
-                    }) { prepareAlternative(id, d, own.stop, { !ended && !own.stop.cancelled }, emptySet(), { !own.early.get() }, it) }
+                    own.taken(stop, onlyShared = true)
+                    own.prepare(ready) { askBeside(d, own, search.turn, it) }
                 }
             },
             sameLanguage = { _, _ -> true },
             timers = raceTimers,
-            fatal = ::failsAll,
+            // What a search asked for goes on.
+            fatal = { search == null && failsAll(it) },
             failed = { d, error ->
-                failedBeside(d.getString("fileId"), error)
+                if (!failsAll(error)) failedBeside(d.getString("fileId"), error)
                 failed(d.getString("fileId"))
             },
             finished = { result -> done(result.getOrNull()?.second) },
             check = SourceRace.Check({ it.has("torrent") }) { d, stop, answer ->
                 begins(d)
-                val own = way?.invoke(d.getString("fileId"))
+                val own = search?.way(d.getString("fileId"))
                 if (own == null) checkTorrent(d, stop, ::current, answer)
                 else {
-                    own.taken(stop)
+                    own.shared = true
+                    own.taken(stop, onlyShared = true)
                     own.torrent = d.getJSONObject("torrent").getString("infoHash").lowercase()
                     own.check(answer) { checkTorrent(d, own.stop, { !ended }, it) }
                 }
