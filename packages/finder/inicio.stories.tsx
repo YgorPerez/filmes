@@ -1,6 +1,10 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useEffect, useState, type ComponentProps } from 'react'
+import type { Href } from 'expo-router'
+import * as navigation from './follow-page'
+import { useHardwareBack } from './use-exit-hint'
+import { screenPath } from './routes'
 import { TRY_AGAIN } from './announce'
 import { Announcements } from './announcements'
 import { useCardMarks, type CardMarks } from './card-marks'
@@ -27,7 +31,7 @@ import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
 import { cardsWithoutDots, evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
-import { FontScale } from './story-react-native'
+import { FontScale, ToastAndroid } from './story-react-native'
 import { ScreenFrame } from './story-screen'
 import { showStateNotice } from './show-state'
 import { find, holdOk, inSheet, onTv, pinnedLogo, settles } from './story-press'
@@ -2584,4 +2588,188 @@ export const TVUpcomingLeft = pausing(
   true,
   changesAndBack('Larguei', true),
   LISTED_ONLY,
+)
+
+function QueuedTitle() {
+  const [asked, ask] = useState<Screen>({ ...HOME, shelf: MANY })
+  const [path, arrive] = useState('/')
+  const [queue, update] = useState<string[]>([])
+  const target = screenPath(asked, false)
+  const screen = navigation.useArrived(asked, Object.is, target, path, false)
+  const enqueue = (to: Href) => {
+    if (typeof to !== 'string') throw Error('Expected a path')
+    update((before) => [...before, to])
+  }
+  const tab = ({ payload }: { payload: { index: number } }) =>
+    payload.index === 0 ? '/' : '/explorar'
+  navigation.useFollowPage({
+    navigating: queue.length > 0,
+    path: target,
+    pathname: path,
+    television: false,
+    router: { push: enqueue, dismissTo: enqueue, replace: enqueue },
+    container: {
+      getRootState: () => ({ type: 'tab', routes: [{ name: 'index' }] }),
+      dispatch: (action: Parameters<typeof tab>[0]) => enqueue(tab(action)),
+      dispatchSync: (action: Parameters<typeof tab>[0]) => arrive(tab(action)),
+    } as unknown as Parameters<typeof navigation.useFollowPage>[0]['container'],
+  })
+  const { atHome } = useHardwareBack({
+    screen,
+    next: asked,
+    setScreen: ask,
+    back: (): boolean => atHome(),
+    television: false,
+    hasShell: true,
+  })
+  return (
+    <>
+      <Text
+        testID="explore"
+        onPress={() => ask({ ...HOME, search: { query: '' } })}
+      >
+        Explorar
+      </Text>
+      <Text
+        testID="profile"
+        onPress={() => ask({ ...HOME, chooser: { ...ANA, person: 'teo' } })}
+      >
+        Trocar perfil
+      </Text>
+      <Text testID="owner">
+        {screen.kind === 'shelf' && screen.chooser.person}
+      </Text>
+      <Text testID="destination">{target}</Text>
+      <Text testID="visible">{screenPath(screen, false)}</Text>
+      <Text testID="location">{path}</Text>
+      {queue.length > 0 && (
+        <Text
+          testID="deliver"
+          onPress={() => {
+            for (const to of queue) arrive(to)
+            update([])
+          }}
+        >
+          Avançar
+        </Text>
+      )}
+      <Inicio
+        television={false}
+        shelf={MANY}
+        select={(film) => ask({ ...HOME, shelf: MANY, film })}
+      />
+    </>
+  )
+}
+
+export const PhoneBackBeforeTitle = {
+  ...phone,
+  render: () => <QueuedTitle />,
+  play: async ({ canvasElement: root }: Room) => {
+    const card = () => cardAt(root, 1, 2)
+    const read = (id: string) =>
+      root.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    await comes('Missing shelf', card)
+    scrollerOf(card()!, true).scrollTop = 340
+    scrollerOf(card()!, false).scrollLeft = 220
+    card()!.click()
+    await comes(
+      'No queued title',
+      () =>
+        read('deliver') && read('destination')?.textContent === '/filme/tt1-2',
+    )
+    const show = ToastAndroid.show
+    const hints: string[] = []
+    ToastAndroid.show = (message?: string) => {
+      if (message) hints.push(message)
+      return undefined
+    }
+    try {
+      if (!hardwareBack()) throw Error('Back left the app')
+      await comes(
+        'Back left a title pending',
+        () => read('destination')?.textContent === '/',
+      )
+      read('deliver')!.click()
+      await comes('The queue never drained', () => !read('deliver'))
+      if (
+        read('location')?.textContent !== '/' ||
+        read('visible')?.textContent !== '/'
+      )
+        throw Error('A cancelled title arrived')
+      if (
+        scrollerOf(card()!, true).scrollTop !== 340 ||
+        scrollerOf(card()!, false).scrollLeft !== 220
+      )
+        throw Error('Back lost the shelf position')
+      if (
+        hints.length ||
+        !hardwareBack() ||
+        hints[0] !== 'Volte de novo para sair' ||
+        hardwareBack()
+      )
+        throw Error('Cancellation counted towards exit')
+    } finally {
+      ToastAndroid.show = show
+    }
+    cardAt(root, 1, 3)!.click()
+    await comes('No second push', () => read('deliver'))
+    read('deliver')!.click()
+    await comes(
+      'Wrong next title',
+      () => read('visible')?.textContent === '/serie/tt1-3',
+    )
+  },
+}
+
+const beforeDrain = (
+  tap: (root: HTMLElement) => void,
+  path: string,
+  owner = ANA.person,
+) => ({
+  ...phone,
+  render: () => <QueuedTitle />,
+  play: async ({ canvasElement: root }: Room) => {
+    const read = (id: string) =>
+      root.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    await comes('Missing shelf', () => cardAt(root, 1, 2))
+    cardAt(root, 1, 2)!.click()
+    await comes('No pending title', () => read('deliver'))
+    if (!hardwareBack()) throw Error('Back left the app')
+    await comes(
+      'Title still pending',
+      () => read('destination')?.textContent === '/',
+    )
+    tap(root)
+    await comes(
+      'Next destination not requested',
+      () =>
+        read('destination')?.textContent === path &&
+        read('owner')?.textContent === owner,
+    )
+    read('deliver')!.click()
+    await comes('Queue still pending', () => !read('deliver'))
+    if (
+      read('location')?.textContent !== path ||
+      read('visible')?.textContent !== path ||
+      read('owner')?.textContent !== owner
+    )
+      throw Error('The cancelled title or Home reset displaced the next choice')
+  },
+})
+
+export const PhoneExploreBeforeDrain = beforeDrain(
+  (root) => root.querySelector<HTMLElement>('[data-testid="explore"]')!.click(),
+  '/explorar',
+)
+
+export const PhoneTitleBeforeDrain = beforeDrain(
+  (root) => cardAt(root, 1, 3)!.click(),
+  '/serie/tt1-3',
+)
+
+export const PhoneProfileBeforeDrain = beforeDrain(
+  (root) => root.querySelector<HTMLElement>('[data-testid="profile"]')!.click(),
+  '/',
+  'teo',
 )

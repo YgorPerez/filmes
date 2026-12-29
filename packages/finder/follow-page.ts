@@ -10,16 +10,18 @@ type Container = ReturnType<typeof useNavigationContainerRef>
  * the skeleton between the two was gone. */
 export function useFollowPage({
   path,
+  navigating,
   pathname,
   router,
   container,
   television,
 }: {
   path: string | undefined
+  navigating: boolean
   /** Where the router is. */
   pathname: string
   router: Pick<ReturnType<typeof useRouter>, 'push' | 'dismissTo' | 'replace'>
-  container: Pick<Container, 'getRootState' | 'dispatchSync'>
+  container: Pick<Container, 'getRootState' | 'dispatchSync' | 'dispatch'>
   television: boolean
 }) {
   const written = useRef<string>(undefined)
@@ -41,13 +43,12 @@ export function useFollowPage({
       const next = tabState(state, path)
       // The router's own actions, and `dispatch`, wait in a queue until this
       // drawing is on the screen.
-      if (next)
-        container.dispatchSync({
-          type: 'RESET',
-          payload: next,
-          target: state.key,
-        })
-      else router.dismissTo(path)
+      if (!next) return router.dismissTo(path)
+      const action = { type: 'RESET', payload: next, target: state.key }
+      // Keep Back and any tab tapped before the push drains in order
+      // (#5429). A synchronous tab switch would lose to the queued reset.
+      if (navigating || samePath(path, pathname)) container.dispatch(action)
+      else container.dispatchSync(action)
     }
   }
   useLayoutEffect(() => {
