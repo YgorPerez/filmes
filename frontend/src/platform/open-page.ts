@@ -43,14 +43,19 @@ export function visitorCache<A>({
   const kept = new Map<string, { at: number; value: Promise<A> }>()
   return {
     read(key, compute) {
+      // Insertion order is expiry order. A crawl may never repeat a key.
+      const at = now()
+      for (const [old, entry] of kept) {
+        if (at - entry.at < ttl) break
+        kept.delete(old)
+      }
       const hit = kept.get(key)
-      if (hit && now() - hit.at < ttl) return hit.value
-      kept.delete(key)
+      if (hit) return hit.value
       let spoiled = false
       const value = compute(() => {
         spoiled = true
       })
-      kept.set(key, { at: now(), value })
+      kept.set(key, { at, value })
       if (kept.size > max) {
         const [oldest] = kept.keys()
         if (oldest !== undefined) kept.delete(oldest)
