@@ -59,6 +59,8 @@ internal class PlaybackTrace {
         if (notes.size == 23) notes.removeFirst()
         val note = JSONObject().put("step", step).put("reason", reason)
         said.forEach { (name, value) -> note.put(name, value) }
+        // Codes and numbers alone, as in the report: the device's log tells the same story (#5442).
+        android.util.Log.i("FinderOpening", "step $step, $reason" + said.filter { it.second != null }.joinToString("") { ", ${it.first} ${it.second}" })
         notes.addLast(SystemClock.elapsedRealtime() to note)
     }
 
@@ -76,6 +78,9 @@ internal class PlaybackTrace {
             }))
         android.util.Log.i("FinderOpening", "left $route, ${why.code}, ${origin ?: "-"}, ${status ?: "-"}, in $ms ms${audio?.let { ", $it" }.orEmpty()}")
     }
+
+    /** The file in play, [ms] after its picture, is left for [why], a code of ours or of Media3. */
+    fun changed(why: String, route: String, ms: Long) = note("file_change", why, "route" to route, "duration" to ms)
 
     /** As a Relatório de falha tells them, counted back from now. The server keeps the last [MOST_STEPS]. */
     @Synchronized fun steps(): JSONArray {

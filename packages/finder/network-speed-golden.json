@@ -1,0 +1,132 @@
+{
+  "about": "The speed of a device's network (#5448), in bytes a second. watch: looked at twice a second; in each step of forMs, bytes arrive a second, and rests says that the player reads no more on purpose, or that something else than the film explains the pace. Only a whole windowMs of reading without a rest is a measure, for only then the network is the limit; the best one of a play is its speed, and less than leastBytes is a network that failed. kept: what the plays of the device measured, by network, asked for at nowMs: the newest of each play, the last plays of that network that are not older than keepsMs, and of those the one in the middle, the faster of two. The Android player reads this too (NetworkSpeedTest.kt).",
+  "windowMs": 8000,
+  "leastBytes": 65536,
+  "plays": 5,
+  "networks": 8,
+  "keepsMs": 604800000,
+  "watch": [
+    {
+      "name": "a heavy film takes all that the network brings",
+      "steps": [{ "forMs": 20000, "bytes": 5000000 }],
+      "speed": 5000000
+    },
+    {
+      "name": "a light film fills the player and rests",
+      "steps": [
+        { "forMs": 6000, "bytes": 5000000 },
+        { "forMs": 60000, "bytes": 400000, "rests": true }
+      ],
+      "speed": null
+    },
+    {
+      "name": "the pauses of a full player start the window again",
+      "steps": [
+        { "forMs": 5000, "bytes": 400000 },
+        { "forMs": 1000, "bytes": 0, "rests": true },
+        { "forMs": 5000, "bytes": 400000 },
+        { "forMs": 1000, "bytes": 0, "rests": true },
+        { "forMs": 5000, "bytes": 400000 }
+      ],
+      "speed": null
+    },
+    {
+      "name": "the best window of the play counts",
+      "steps": [
+        { "forMs": 10000, "bytes": 2000000 },
+        { "forMs": 10000, "bytes": 6000000 },
+        { "forMs": 10000, "bytes": 1000000 }
+      ],
+      "speed": 6000000
+    },
+    {
+      "name": "the wait for the first bytes is the opening's",
+      "steps": [
+        { "forMs": 6000, "bytes": 0 },
+        { "forMs": 10000, "bytes": 3000000 }
+      ],
+      "speed": 3000000
+    },
+    {
+      "name": "a network that fails has no speed",
+      "steps": [{ "forMs": 20000, "bytes": 20000 }],
+      "speed": null
+    }
+  ],
+  "kept": [
+    { "name": "nothing measured", "plays": [], "nowMs": 0, "speed": null },
+    {
+      "name": "one play",
+      "plays": [
+        { "network": "home", "play": "a", "speed": 5000000, "atMs": 0 }
+      ],
+      "nowMs": 1000,
+      "speed": 5000000
+    },
+    {
+      "name": "another network says nothing of this one",
+      "plays": [
+        { "network": "work", "play": "a", "speed": 5000000, "atMs": 0 }
+      ],
+      "nowMs": 1000,
+      "speed": null
+    },
+    {
+      "name": "one bad night does not set the speed",
+      "plays": [
+        { "network": "home", "play": "a", "speed": 5000000, "atMs": 0 },
+        { "network": "home", "play": "b", "speed": 6000000, "atMs": 1 },
+        { "network": "home", "play": "c", "speed": 700000, "atMs": 2 }
+      ],
+      "nowMs": 1000,
+      "speed": 5000000
+    },
+    {
+      "name": "of two the faster",
+      "plays": [
+        { "network": "home", "play": "a", "speed": 700000, "atMs": 0 },
+        { "network": "home", "play": "b", "speed": 6000000, "atMs": 1 }
+      ],
+      "nowMs": 1000,
+      "speed": 6000000
+    },
+    {
+      "name": "a play counts once, by what it said last",
+      "plays": [
+        { "network": "home", "play": "a", "speed": 700000, "atMs": 0 },
+        { "network": "home", "play": "a", "speed": 900000, "atMs": 1 },
+        { "network": "home", "play": "b", "speed": 400000, "atMs": 2 },
+        { "network": "home", "play": "c", "speed": 300000, "atMs": 3 }
+      ],
+      "nowMs": 1000,
+      "speed": 400000
+    },
+    {
+      "name": "only the last five plays count",
+      "plays": [
+        { "network": "home", "play": "a", "speed": 100000, "atMs": 0 },
+        { "network": "home", "play": "b", "speed": 100000, "atMs": 1 },
+        { "network": "home", "play": "c", "speed": 100000, "atMs": 2 },
+        { "network": "home", "play": "d", "speed": 5000000, "atMs": 3 },
+        { "network": "home", "play": "e", "speed": 5000000, "atMs": 4 },
+        { "network": "home", "play": "f", "speed": 5000000, "atMs": 5 }
+      ],
+      "nowMs": 1000,
+      "speed": 5000000
+    },
+    {
+      "name": "it expires",
+      "plays": [{ "network": "home", "play": "a", "speed": 700000, "atMs": 0 }],
+      "nowMs": 604800000,
+      "speed": null
+    },
+    {
+      "name": "one from a clock that was ahead does not count",
+      "plays": [
+        { "network": "home", "play": "a", "speed": 700000, "atMs": 5000 }
+      ],
+      "nowMs": 1000,
+      "speed": null
+    }
+  ]
+}

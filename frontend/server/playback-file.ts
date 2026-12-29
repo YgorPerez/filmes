@@ -133,19 +133,36 @@ export type LastFile = {
   avoidAudio?: string
 }
 
+type Burdened = {
+  selfSufficient?: true
+  needsConverter?: true
+  tooHeavy?: true
+}
+/** Whether `item`, in the same language, does without what weighs on `last`: the
+ * converter, or more than the network of the device brings. */
+const doesWithout = (item: Burdened, last: Burdened) =>
+  (last.needsConverter && !item.needsConverter) ||
+  (last.tooHeavy && !item.tooHeavy)
+
+/** Whether the browser playing one of them by itself decides that `item` goes
+ * ahead of `last`; undefined when neither is so. */
+function byItself(item: Burdened, last: Burdened) {
+  if (!last.selfSufficient) return item.selfSufficient
+  return Boolean(last.tooHeavy && item.selfSufficient && !item.tooHeavy)
+}
+
 /** A reopened title goes back to its last file, unless that file says it has
  * no audio in the wanted language and she did not pick it: then the files in
  * that language come first (#2705). So do the ones known to play by themselves
  * on the website, ahead of one she did not pick that is not known to (#3317),
  * and with the converter down the ones that open without it, in the wanted
  * language, ahead of one that needs it (#4917). One the device has no decoder
- * for stays after the ones it shows (#5014). */
+ * for stays after the ones it shows (#5014), and one that the device's network
+ * does not carry after the ones it does, in the wanted language (#5448). */
 export function preferLastFile<
   T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard'> & {
-    selfSufficient?: true
-    needsConverter?: true
     unshown?: true
-  },
+  } & Burdened,
 >(
   files: T[],
   { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
@@ -162,10 +179,11 @@ export function preferLastFile<
   const wanted = requestedAudio ?? language
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
-    if (pickedFile || last.selfSufficient) return false
-    if (item.selfSufficient) return true
+    if (pickedFile) return false
+    const decided = byItself(item, last)
+    if (decided !== undefined) return decided
     if (!speaks(item, wanted)) return false
-    if (last.needsConverter && !item.needsConverter) return true
+    if (doesWithout(item, last)) return true
     return audioOf(last).length > 0 && !speaks(last, wanted)
   })
 }

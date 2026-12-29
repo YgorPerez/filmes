@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.os.SystemClock
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
@@ -9,12 +10,18 @@ import java.util.concurrent.atomic.AtomicLong
 /** Bytes a second that count as a source still on its way. */
 internal const val ARRIVING = 64 * 1024L
 internal const val ARRIVAL_EVERY_MS = 2_000L
+private const val SECOND_MS = 1_000L
 
 /** Whether bytes still come from the network, by what the player reads (#3720): a link has no engine to ask. */
 internal class Arrivals : TransferListener {
     private val bytes = AtomicLong()
     /** All that came. */
     val total get() = bytes.get()
+    /** The most that came in a second, by bytes a second (#5442): a player that holds enough stops reading, so the rest says less. */
+    @Volatile var best = 0L
+        private set
+    private var secondAt = 0L
+    private var inSecond = 0L
     private var counted = 0L
     private var countedAt = 0L
     /** When they last came at [ARRIVING] or more. */
@@ -62,8 +69,22 @@ internal class Arrivals : TransferListener {
     }
 
     override fun onBytesTransferred(source: DataSource, spec: DataSpec, network: Boolean, count: Int) {
-        if (network) bytes.addAndGet(count.toLong())
+        if (network) {
+            bytes.addAndGet(count.toLong())
+            measure(count, SystemClock.elapsedRealtime())
+        }
         next?.onBytesTransferred(source, spec, network, count)
+    }
+
+    @Synchronized private fun measure(count: Int, now: Long) {
+        val passed = now - secondAt
+        if (passed >= SECOND_MS) {
+            // A longer one had a rest in it.
+            if (passed < 2 * SECOND_MS) best = maxOf(best, inSecond * 1000 / passed)
+            secondAt = now
+            inSecond = 0
+        }
+        inSecond += count
     }
 
     override fun onTransferEnd(source: DataSource, spec: DataSpec, network: Boolean) {

@@ -463,14 +463,15 @@ internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted", 
  * The files a play gets ready side by side (#2588), from the resolver's answer [data]: each file of
  * `sourceDetails` once, best first, among its `sources`, but the one that failed ([failed], its
  * number; none before the first was tried, #2699), those already [excluded] and those above the [cap]. In a language the play [wanted]
- * (hers or the profile's, before it ran out) only files in it take part. Her last file, [first], leads.
+ * (hers or the profile's, before it ran out) only files in it take part. Her last file, [first], leads; one she had not
+ * [chosen] leaves its place to the server's order when the network does not carry it and carries another (#5448).
  * With [unread] those that name no language are listed too (#3778), for [beforeUnread]: the ones that people share
  * only as her last file, since nobody can read them first. One this device has no decoder for ([isUnshown]) takes part
  * only once no other is left (#5014). A recording never does (#4331), but the one she [picked] by hand before.
  */
 internal fun raceCandidates(
     data: JSONObject, failed: Int?, excluded: Set<String>, cap: Int, wanted: String?, first: String? = null,
-    unread: Boolean = false, picked: String? = null,
+    unread: Boolean = false, picked: String? = null, chosen: Boolean = false,
 ): List<JSONObject> {
     val sources = data.optJSONArray("sources") ?: return emptyList()
     val choices = List(sources.length()) { sources.optInt(it) }.toSet()
@@ -485,7 +486,11 @@ internal fun raceCandidates(
             (cap <= 0 || d.optInt("resolution") <= cap) &&
             (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted) ||
                 unread && namesNone(d) && (file == first || !d.has("torrent"))) && seen.add(file)
-    }.sortedWith(compareBy({ it.optString("fileId") != first }, { it.optInt("next") }))
+    }.let { left ->
+        fun heavy(file: JSONObject) = !file.optBoolean("fits", true)
+        val leads = first.takeUnless { !chosen && left.any { it.optString("fileId") == first && heavy(it) } && !left.all(::heavy) }
+        left.sortedWith(compareBy({ it.optString("fileId") != leads }, { it.optInt("next") }))
+    }
         .let { left -> left.filterNot(::isUnshown).ifEmpty { left } }
 }
 
