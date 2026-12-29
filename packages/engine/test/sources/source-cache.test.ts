@@ -149,6 +149,26 @@ test('the cap holds with every answer valid, and what is read stays', async () =
   )
 })
 
+test('a thousand reads are marked a batch at a time', async () => {
+  const fixture = useFixture()
+  const file = opened(fixture)
+  const keys = Array.from({ length: 1000 }, (_, n) => `find-tt${n}-pt-BR`)
+  file.atOnce(() => {
+    for (const key of keys) file.put('tmdb', key, 10)
+  })
+  const { call } = capped(fixture)
+  await call((cache) => cache.readMany('tmdb', keys, FIXTURE_TODAY))
+  const mark = () => call((cache) => cache.markUses(FIXTURE_TODAY))
+  const marked = () =>
+    file.db
+      .prepare('SELECT count(*) AS n FROM tmdb_answers WHERE used_on = ?')
+      .get(FIXTURE_TODAY)?.['n']
+  expect(await mark()).toBe(true)
+  expect(marked()).toBe(500)
+  expect(await mark()).toBe(false)
+  expect(marked()).toBe(1000)
+})
+
 test('small answers go too when no large one is left', async () => {
   const fixture = useFixture()
   const file = opened(fixture)

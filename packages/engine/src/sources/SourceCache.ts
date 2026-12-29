@@ -181,6 +181,8 @@ const writeAnswer = (
 /** Most keys remembered as marked, or waiting for it: past it the day's
  * marks start over, which only writes some again. */
 const MAX_MARKS = 50_000
+/** Answers marked in one batch. */
+const MARKED = 500
 
 /** The TMDB answers read since the last marks, each once a day. */
 const makeUses = () => {
@@ -192,14 +194,18 @@ const makeUses = () => {
       if (source !== 'tmdb' || marked.has(key)) return
       if (waiting.size < MAX_MARKS) waiting.add(key)
     },
-    /** Gives what waits to `mark`, and keeps it waiting when that fails. */
-    flush: (today: string, mark: (keys: ReadonlySet<string>) => void) => {
+    /** Gives a batch of what waits to `mark`, and keeps it waiting when that
+     * fails; true when more waits. */
+    flush: (today: string, mark: (keys: readonly string[]) => void) => {
       if (day !== today || marked.size > MAX_MARKS) marked.clear()
       day = today
-      if (waiting.size === 0) return
-      mark(waiting)
-      for (const key of waiting) marked.add(key)
-      waiting.clear()
+      const batch = [...waiting].slice(0, MARKED)
+      if (batch.length > 0) mark(batch)
+      for (const key of batch) {
+        marked.add(key)
+        waiting.delete(key)
+      }
+      return waiting.size > 0
     },
   }
 }
@@ -354,9 +360,9 @@ export class SourceCache extends Context.Service<
       today: string,
       validityDays: number,
     ) => Effect.Effect<CachedAnswer, CacheError>
-    /** Marks the TMDB answers read since the last call, so that `sweep`
-     * deletes them after the others. */
-    readonly markUses: (today: string) => Effect.Effect<void, CacheError>
+    /** Marks one small batch of the TMDB answers read since the last call, so
+     * that `sweep` deletes them after the others: true when more wait. */
+    readonly markUses: (today: string) => Effect.Effect<boolean, CacheError>
     /** One small batch of what keeps the TMDB answers under
      * `[source_cache] max_mb` and deletes the expired: true when there may
      * be more. Never creates the file. */
@@ -418,7 +424,7 @@ export class SourceCache extends Context.Service<
           withoutWaiting(
             opened,
             () => uses.flush(today, (keys) => markUsed(opened, keys, today)),
-            undefined,
+            true,
           )
         let cleaned: string | undefined
         let revision = 0
@@ -476,9 +482,7 @@ export class SourceCache extends Context.Service<
           markUses: (today) =>
             Effect.flatMap(openExisting, (opened) =>
               Effect.try({
-                try: () => {
-                  if (opened) markUses(opened, today)
-                },
+                try: () => opened !== undefined && markUses(opened, today),
                 catch: fail,
               }),
             ),
@@ -518,7 +522,8 @@ export const sourceCacheLayer = (sweeps: boolean) =>
       const { date } = yield* Today
       const turn = Effect.gen(function* () {
         yield* sleepWithoutHolding(SWEEP_EVERY_MS)
-        yield* cache.markUses(yield* date)
+        while (yield* cache.markUses(yield* date))
+          yield* sleepWithoutHolding(BATCH_PAUSE_MS)
         while (sweeps && (yield* cache.sweep(yield* date)))
           yield* sleepWithoutHolding(BATCH_PAUSE_MS)
       }).pipe(

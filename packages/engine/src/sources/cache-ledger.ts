@@ -67,7 +67,7 @@ export const enter = (
 /** Marks the answers read today. */
 export const markUsed = (
   db: DatabaseSync,
-  keys: Iterable<string>,
+  keys: readonly string[],
   today: string,
 ) => {
   const mark = db.prepare(
