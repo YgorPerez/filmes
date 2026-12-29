@@ -89,6 +89,7 @@ export {
   SEARCH_LIMIT,
   SEARCH_LIMIT_MAX,
   SEARCH_MIN_LENGTH,
+  filmsTitled,
   searchCatalog,
   searchTitles,
   type CatalogSearch,
