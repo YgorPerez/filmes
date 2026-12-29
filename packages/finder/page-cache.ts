@@ -174,7 +174,8 @@ export function savedPages(
     string,
     { page: unknown; at: number; owner: string }
   >()
-  const asking = new Set<string>()
+  /** The refreshes under way, each with what will have gone wrong. */
+  const asking = new Map<string, Promise<unknown>>()
   // A title read begun before a viewing was saved can still arrive afterwards,
   // and so can shelves asked for before the live ones that came first (#3422).
   let viewingRevision = 0
@@ -231,6 +232,7 @@ export function savedPages(
     emit({ kind: 'refused', personal })
   }
 
+  /** What went wrong, or undefined once the server answered. */
   async function refresh(
     key: string,
     saved: SavedPage,
@@ -238,23 +240,24 @@ export function savedPages(
     body: Body,
     revision: number,
   ) {
-    if (asking.has(key)) return
-    asking.add(key)
     try {
       const page = await request(action, body)
       const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
       const kept = await keep(key, page, revision)
       if (kept) emit({ kind: changed ? 'fresh' : 'current', key })
+      return undefined
     } catch (error) {
       if (['missing', 'refused'].includes(String(codeOf(error)))) {
         await forget(key)
         emit({ kind: 'revoked', key })
-        return
+      } else if (codeOf(error) === 'pair') await refused(key)
+      else if (
+        !(error instanceof Error && error.message === 'Profile changed')
+      ) {
+        offline = true
+        emit({ kind: 'offline', savedAt: saved.savedAt })
       }
-      if (codeOf(error) === 'pair') return await refused(key)
-      if (error instanceof Error && error.message === 'Profile changed') return
-      offline = true
-      emit({ kind: 'offline', savedAt: saved.savedAt })
+      return error
     } finally {
       asking.delete(key)
     }
@@ -385,8 +388,14 @@ export function savedPages(
         return page
       }
       emit({ kind: 'saved', key, savedAt: saved.savedAt })
-      void refresh(key, saved, action, body, revision)
+      if (!asking.has(key))
+        asking.set(key, refresh(key, saved, action, body, revision))
       return saved.page
+    },
+    /** The refresh under way behind the kept copy of a page, if there is one:
+     * it ends with what went wrong, or with nothing. */
+    behind(this: void, action: string, body?: Body) {
+      return asking.get(pageKey(action, body) ?? '')
     },
     /** "Sair do perfil" (#2170): her pages go, so the next person on a
      * shared phone does not see them. */

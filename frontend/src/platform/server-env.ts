@@ -33,13 +33,13 @@ type Options = {
 
 /** Longer than this no request waits: Nginx gives up on the app
  * (`proxy_read_timeout`, `nginx/filmes.conf`). */
-const LONGEST_QUEUE_MS = 300_000
+const LONGEST_SERVER_WAIT_MS = 300_000
 
 /** How long `request` waited between Nginx receiving it and now, in
  * milliseconds: with the one thread busy, no time of the app's own counts it
  * (#5288). Nginx writes `X-Request-Start` over whatever a client sends.
  * Undefined without it, or with a start Nginx cannot have written. */
-export function queuedMs(
+export function serverWaitMs(
   request: Pick<Request, 'headers'>,
   wallClock: () => number = Date.now,
 ): number | undefined {
@@ -47,7 +47,7 @@ export function queuedMs(
   const [, start] = /^t=(\d{10}\.\d{3})$/.exec(sent) ?? []
   if (start === undefined) return undefined
   const ms = Math.round(wallClock() - Number(start) * 1000)
-  return ms >= 0 && ms <= LONGEST_QUEUE_MS ? ms : undefined
+  return ms >= 0 && ms <= LONGEST_SERVER_WAIT_MS ? ms : undefined
 }
 
 /** The path as the log writes it: without the query and the fragment. */
@@ -70,11 +70,11 @@ export function withRequestLog<Rest extends unknown[]>(
 ): (request: Request, ...rest: Rest) => Promise<Response> {
   return async (request, ...rest) => {
     const start = now()
-    const queue = queuedMs(request, wallClock)
+    const serverWait = serverWaitMs(request, wallClock)
     // The deploy knows a request's line by this form, to leave it out of the
     // log it keeps (`KEEP_LOG`, `scripts/deploy-plan.ts`).
     const line = (status: number) =>
-      `${request.method} ${loggedPath(request.url)} ${status} ${Math.round(now() - start)}ms${queue === undefined ? '' : ` queue ${queue}ms`}`
+      `${request.method} ${loggedPath(request.url)} ${status} ${Math.round(now() - start)}ms${serverWait === undefined ? '' : ` serverWait ${serverWait}ms`}`
     let response: Response
     try {
       response = await fetch(request, ...rest)
@@ -116,8 +116,8 @@ type Scope = {
   readonly timings: EngineTiming[]
   /** When the request came, by `performance.now`. */
   readonly since: number
-  /** How long it had waited by then (`queuedMs`). */
-  readonly queue: number | undefined
+  /** How long it had waited by then (`serverWaitMs`). */
+  readonly serverWait: number | undefined
   /** `GET /sessoes/nova`: the method and the path, never the query. */
   readonly label: string
   /** What `requestMemo` worked out, by key. */
@@ -128,12 +128,12 @@ const scope = new AsyncLocalStorage<Scope>()
 
 /** Runs one request in a scope of its own, with no Conta yet. `label` names
  * the request in the slow-call log line; `signal` aborts once nobody waits
- * for the answer; `queue` is how long it waited to begin (`queuedMs`). */
+ * for the answer; `serverWait` is how long it waited to begin (`serverWaitMs`). */
 export const withRequestScope = <A>(
   run: () => A,
   label = '',
   signal?: AbortSignal,
-  queue?: number,
+  serverWait?: number,
 ): A =>
   withFailureScope(
     () =>
@@ -142,7 +142,7 @@ export const withRequestScope = <A>(
           account: null,
           timings: [],
           since: performance.now(),
-          queue,
+          serverWait,
           label,
           memo: new Map(),
         },
@@ -233,7 +233,8 @@ export const requestMs = (): number | undefined => {
 
 /** How long the request waited for the server before `requestMs` began, in
  * milliseconds; undefined when nobody said (#5288). */
-export const requestQueueMs = (): number | undefined => scope.getStore()?.queue
+export const requestServerWaitMs = (): number | undefined =>
+  scope.getStore()?.serverWait
 
 /** The request's label (`GET /sessoes/nova`), empty outside a scope. */
 const requestLabel = (): string => scope.getStore()?.label ?? ''
@@ -508,12 +509,12 @@ export function timedEngine(
  * per part a call named, in the order they ended
  * (`e1;desc="options";dur=12.3`), and the calls' sum as `engine`, without
  * the parts, which are inside their calls. `ms`, the whole request's time on
- * the server, is `server`, and `queue`, its wait before
+ * the server, is `server`, and `serverWait`, its wait before
  * that. Undefined with none of them. */
 export function serverTimingHeader(
   timings: readonly EngineTiming[],
   ms?: number,
-  queue?: number,
+  serverWait?: number,
 ): string | undefined {
   // A failed request says its number (#2929): the page reads it there
   // (`useFailedRequests`), whatever the answer says.
@@ -521,7 +522,7 @@ export function serverTimingHeader(
   const dur = (ms: number) => Math.round(ms * 10) / 10
   const whole = [
     ...(failure ? [`failure;desc="${failure}"`] : []),
-    ...(queue === undefined ? [] : [`queue;dur=${dur(queue)}`]),
+    ...(serverWait === undefined ? [] : [`serverWait;dur=${dur(serverWait)}`]),
     ...(ms === undefined ? [] : [`server;dur=${dur(ms)}`]),
   ]
   if (timings.length === 0) return whole.join(', ') || undefined
@@ -542,28 +543,28 @@ export function withServerTiming(
   response: Response,
   timings: readonly EngineTiming[],
   ms?: number,
-  queue?: number,
+  serverWait?: number,
 ): Response {
   return withHeader(
     response,
     'Server-Timing',
-    serverTimingHeader(timings, ms, queue),
+    serverTimingHeader(timings, ms, serverWait),
   )
 }
 
 /** The JSON object of `response` with the time the server took, for an app
  * that asked for it, and the request's wait before that for one that also
- * takes it out of the page (`withQueue`); any other answer goes as it is. */
+ * takes it out of the page (`withServerWait`); any other answer goes as it is. */
 export async function withServerMs(
   response: Response,
-  withQueue = false,
+  withServerWait = false,
 ): Promise<Response> {
   const ms = requestMs()
   if (ms === undefined || !response.ok || response.status === 204)
     return response
   const text = await response.text()
-  const queue = withQueue ? requestQueueMs() : undefined
-  const waited = queue === undefined ? '' : `,"queueMs":${queue}`
+  const serverWait = withServerWait ? requestServerWaitMs() : undefined
+  const waited = serverWait === undefined ? '' : `,"serverWaitMs":${serverWait}`
   const rest = /^\{(?!\})/.test(text) ? `,${text.slice(1)}` : text.slice(1)
   return new Response(
     text.startsWith('{')

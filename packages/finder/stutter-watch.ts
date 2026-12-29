@@ -27,6 +27,8 @@ type Look = Turn & {
    * the player does not count them, or they are not to be judged: out of
    * sight, or faster than the film's own speed. */
   frames?: { shown: number; dropped: number }
+  /** The player itself is sending the film to its place. */
+  itself?: boolean
 }
 
 /** Together, what is told: less is a hiccup she may not notice. */
@@ -128,8 +130,8 @@ function firstStop(changed: boolean) {
       }
     },
     /** What came before is of another place. Before it began, nobody jumped. */
-    moves(why: 'jump' | 'change') {
-      if (began) after = why
+    moves(why?: 'jump' | 'change') {
+      if (began && why) after = why
       pace.clear()
     },
     forget() {
@@ -209,12 +211,14 @@ export function stutterWatch(
     if (stands) paused.add(Math.min(now - settled, LOOK_MS))
     settled = now
   }
-  /** The wait after it is not a stop. */
-  function leaves(why: 'jump' | 'change') {
+  /** The wait after it is not a stop. `itself`: the player sent it, which on a
+   * file that has not played since it opened again is still part of that. */
+  function leaves(why: 'jump' | 'change', itself = false) {
+    const opens = itself && jumped
     jumped = true
     stands = false
     paused.rest()
-    start.moves(why)
+    start.moves(opens ? undefined : why)
   }
   function turn(now: number, film: Turn) {
     settle(now)
@@ -231,10 +235,15 @@ export function stutterWatch(
     /** It stopped, or went on, now. */
     turn,
     /** It was sent to `at`, or its file was read again from there. */
-    jumped(now: number, at: number, why: 'jump' | 'change' = 'jump') {
+    jumped(
+      now: number,
+      at: number,
+      why: 'jump' | 'change' = 'jump',
+      itself = false,
+    ) {
       settle(now)
       if (last) last.at = at
-      leaves(why)
+      leaves(why, itself)
     },
     look(now: number, look: Look) {
       const before = last
@@ -243,7 +252,7 @@ export function stutterWatch(
       const ms = now - before.now
       const moved = look.at - before.at
       const jump = moved < 0 || moved > Math.max(JUMP_MS, ms * 2)
-      if (jump) leaves('jump')
+      if (jump) leaves('jump', look.itself)
       turn(now, look)
       if (look.playing && before.playing && !jump) follow(look, before, ms)
       else picture.rest()
@@ -307,6 +316,8 @@ export function watchStutter(
   video: HTMLVideoElement,
   trouble: Parameters<typeof stutterWatch>[0],
   changed?: boolean,
+  /** Whether the player, and not her, sends `video` to where it goes next. */
+  isMovedByItself: (video: HTMLVideoElement) => boolean = () => false,
 ) {
   const watch = stutterWatch(trouble, changed)
   function film(): Turn {
@@ -323,7 +334,11 @@ export function watchStutter(
   }
   const timer = window.setInterval(() => {
     const frames = framesOf(video)
-    watch.look(performance.now(), { ...film(), ...(frames && { frames }) })
+    watch.look(performance.now(), {
+      ...film(),
+      itself: isMovedByItself(video),
+      ...(frames && { frames }),
+    })
   }, 500)
   const turned = () => watch.turn(performance.now(), film())
   const sent = ({ type }: Event) =>
@@ -331,6 +346,7 @@ export function watchStutter(
       performance.now(),
       video.currentTime * 1000,
       type === 'emptied' ? 'change' : 'jump',
+      type === 'seeking' && isMovedByItself(video),
     )
   for (const name of TURNS) video.addEventListener(name, turned)
   video.addEventListener('seeking', sent)

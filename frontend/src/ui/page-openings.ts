@@ -63,7 +63,7 @@ function documentTime(): [
     {
       redirect,
       answer: seenUntil(load.responseStart) - redirect,
-      queue: said('queue'),
+      serverWait: said('serverWait'),
       server: said('server'),
     },
   ]
@@ -81,7 +81,7 @@ export async function timedRead(fetch: () => Promise<Response>) {
         new RegExp(`(?:^|, )${part};dur=([\\d.]+)`).exec(said) ?? []
       return dur === undefined ? undefined : Number(dur)
     }
-    read.came()(ms('server'), ms('queue'))
+    read.came()(ms('server'), ms('serverWait'))
     return response
   } catch (error) {
     read.gone()

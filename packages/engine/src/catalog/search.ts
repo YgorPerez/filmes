@@ -359,12 +359,6 @@ const WHOLE_ELSEWHERE = `SELECT r.filme_id, r.chave AS k, v.votos, v.ano
 const WHOLE_OWN = `SELECT filme_id, chave AS k, votos, ano
   FROM titulos_busca WHERE chave = ?1 AND ?5 IS NOT NULL`
 
-/** The films that are the whole query only in another country, but for one
- * whose own title has it inside ("The Making of Jay Kelly"). */
-const WHOLE_ONLY_ELSEWHERE = `${WHOLE_ELSEWHERE} AND NOT EXISTS (
-  SELECT 1 FROM titulos_busca o
-  WHERE o.filme_id = r.filme_id AND instr(o.chave, ?1) > 0)`
-
 /** The films the own titles find, up to `limit`, then the ones only a title
  * of another country does. When partial matches fill the list, a film whose
  * title in another country is the whole query still takes the last place. */
@@ -864,9 +858,39 @@ export const titleClause = (
   }
 }
 
+/** Whether `film` comes right after the film whose own title is the whole of
+ * `key`, by its own titles too ("The Making of Jay Kelly"). Only the trigrams
+ * say it, and only a film that has the key in a title of its own asks them. */
+const comesNext = (
+  db: Connection,
+  film: string,
+  key: string,
+  year: number | null,
+) =>
+  Effect.gen(function* () {
+    const has = yield* db.all(
+      // An entry hidden under this one brings its own titles.
+      `WITH entries AS (SELECT ?2 AS id UNION ALL
+         SELECT value FROM json_each(other_releases()) WHERE shown_title(value) = ?2)
+       SELECT 1 FROM entries JOIN titulos_busca t ON t.filme_id = entries.id
+       WHERE instr(t.chave, ?1) > 0
+       UNION ALL
+       SELECT 1 FROM entries JOIN siglas_de_titulos s ON s.filme_id = entries.id
+       WHERE s.sigla = ?1 LIMIT 1`,
+      key,
+      film,
+    )
+    if (has.length === 0) return false
+    const own = titlesWith('titulos_busca', key)
+    const films = titlesOf('film', false)
+    const [, second] = yield* bestTitles(db, own, films, key, year, 2)
+    return second !== undefined && text(second.row, 'id') === film
+  })
+
 /** The one film whose own title is the whole of `title`, or null when none
- * or several films have it. A title of another country counts against it too,
- * as in the search. */
+ * or several films have it. A film that has it in another country counts
+ * against it too, unless it is the next one by its own titles: these are the
+ * films a search of two gives as exact. */
 const filmTitled = (db: Connection, title: string) =>
   Effect.gen(function* () {
     const { key, year } = titleQuery(title)
@@ -876,8 +900,13 @@ const filmTitled = (db: Connection, title: string) =>
     const [film, second] = yield* whole(WHOLE_OWN)
     if (!film || second) return null
     const id = text(film.row, 'id')
-    const elsewhere = yield* whole(WHOLE_ONLY_ELSEWHERE)
-    if (elsewhere.some(({ row }) => text(row, 'id') !== id)) return null
+    const others = (yield* whole(WHOLE_ELSEWHERE))
+      .map(({ row }) => text(row, 'id'))
+      .filter((other) => other !== id)
+    const [other] = others
+    // Only one film comes next.
+    if (others.length > 1) return null
+    if (other && !(yield* comesNext(db, other, key, year))) return null
     return {
       id,
       originalTitle:
@@ -886,8 +915,9 @@ const filmTitled = (db: Connection, title: string) =>
   })
 
 /** For each of `titles`, the one film it names (`filmTitled`). It reads the
- * indexes of whole titles, never the trigrams, whose cost on every title of
- * the cinemas held the site for seconds (#5154), and keeps the answer until
+ * indexes of whole titles, and the trigrams, whose cost on every title of the
+ * cinemas held the site for seconds (#5154), only for a rare one
+ * (`comesNext`), and keeps the answer until
  * the Catálogo changes. */
 export const filmsTitled = (titles: readonly string[]) =>
   Effect.flatMap(Sqlite, (sqlite) =>

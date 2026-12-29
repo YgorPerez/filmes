@@ -1250,6 +1250,26 @@ describe('catalog predictions', () => {
   })
 })
 
+/** The film `title` names among the ones in the cinemas, checked against the
+ * search that named them before (#5154): the same films, no more and no less. */
+async function namedAsBefore(
+  fixture: Fixture,
+  vars: Parameters<Fixture['ok']>[1],
+  title: string,
+) {
+  const [named] = await fixture.ok(filmsTitled([title]), vars)
+  const search = searchCatalog({ query: title, kinds: ['film'], limit: 2 })
+  const { films } = await fixture
+    .ok(search, vars)
+    // Too short a title is refused.
+    .catch(() => ({ films: [] }))
+  const [film, other] = films
+  const before =
+    film?.exact && !film.otherCountry && !other?.exact ? film : undefined
+  expect(named?.id).toBe(before?.id)
+  return named?.id
+}
+
 describe('catalog search', () => {
   // Catalog search
 
@@ -1391,8 +1411,7 @@ describe('catalog search', () => {
             'filme_id,titulo,paises\ntt9000103,Maré Baixa,PT\ntt9000101,Der Sandleuchtturm,DE\ntt9000106,Ponte Aérea,IT\n',
         },
       })
-      const named = async (title: string) =>
-        (await fixture.ok(filmsTitled([title]), vars))[0]?.id
+      const named = (title: string) => namedAsBefore(fixture, vars, title)
 
       expect(await named('O FAROL de areia!')).toBe('tt9000101')
       expect(await named('O Farol de Areia (2012)')).toBe('tt9000101')
@@ -1407,6 +1426,35 @@ describe('catalog search', () => {
       expect(await named('Ponte Aérea')).toBe('tt9000201')
       expect(await named('Der Sandleuchtturm')).toBeUndefined()
     })
+
+    // `Vento Alto` is one film's own title and another's elsewhere, and the
+    // search refuses it unless that other one comes second by its own title.
+    test.each([
+      ['names its film when that one comes next', 'O Alto', 'tt9000101'],
+      [
+        'names none when a third is closer to it',
+        'Vento Alto e Outras Histórias',
+        undefined,
+      ],
+    ])(
+      'a title that another film has elsewhere %s',
+      async (_, third, expected) => {
+        const fixture = useFixture()
+        const vars = await titledCatalog(fixture, {
+          titles: [
+            ['tt9000101', 'Vento Alto', 'IMDb BR'],
+            ['tt9000106', 'Os Bastidores de Vento Alto', 'IMDb BR'],
+            ['tt9000105', third, 'IMDb BR'],
+          ],
+          files: {
+            'titulos_de_paises.csv':
+              'filme_id,titulo,paises\ntt9000106,Vento Alto,IT\n',
+          },
+        })
+
+        expect(await namedAsBefore(fixture, vars, 'Vento Alto')).toBe(expected)
+      },
+    )
 
     test('naming the films of whole titles reads no trigram, and nothing the second time', async () => {
       const { vars } = useFixture()

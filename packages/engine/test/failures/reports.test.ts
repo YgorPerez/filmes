@@ -129,13 +129,13 @@ test('a play says how it ended beside its code, and names the audio codec of its
     const { id } = await f.ok(keepFailureReport({ watchers: [], report }))
     return (await f.ok(failureReport(id), {}, admin))!.report
   }
-  const ended = { code: 'no_source', status: 404 }
-  const said = await kept({ ended, file: { audioCodec: 'e-ac-3' } })
-  expect(said).toMatchObject({ code: 'media_error', ended })
+  const playEnd = { code: 'no_source', status: 404 }
+  const said = await kept({ playEnd, file: { audioCodec: 'e-ac-3' } })
+  expect(said).toMatchObject({ code: 'media_error', playEnd })
   expect(said.file).toEqual({ audioCodec: 'e-ac-3' })
   // Only a name that a play may have.
-  expect(await kept({ ended: { code: 'mare_baixa' } })).not.toHaveProperty(
-    'ended',
+  expect(await kept({ playEnd: { code: 'mare_baixa' } })).not.toHaveProperty(
+    'playEnd',
   )
   expect(await f.ok(failures, {}, admin)).toMatchObject([
     { code: 'media_error', count: 2 },

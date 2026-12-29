@@ -229,7 +229,8 @@ it('the server’s time comes with its answer, and the slow page says it', async
     await film.read()
     return new Response('ok', {
       headers: {
-        'Server-Timing': 'queue;dur=2600, server;dur=300.4, engine;dur=5000',
+        'Server-Timing':
+          'serverWait;dur=2600, server;dur=300.4, engine;dur=5000',
       },
     })
   })
@@ -242,7 +243,7 @@ it('the server’s time comes with its answer, and the slow page says it', async
       ...slow('/filme/$id', 3400, 'tt9000301'),
       answer: 3400,
       server: 300,
-      queue: 2600,
+      serverWait: 2600,
       after: 0,
     },
   ])
@@ -252,7 +253,7 @@ it.each([
   [
     'the document’s answer and the wait in it',
     { fetchStart: 0 },
-    { answer: 3100, server: 500, queue: 2000, after: 900 },
+    { answer: 3100, server: 500, serverWait: 2000, after: 900 },
   ],
   [
     'the redirects before it apart',
@@ -262,7 +263,7 @@ it.each([
   [
     'no redirect while the service worker starts',
     { workerStart: 0.2, fetchStart: 400 },
-    { answer: 3100, server: 500, queue: 2000, after: 900 },
+    { answer: 3100, server: 500, serverWait: 2000, after: 900 },
   ],
 ])('the page the browser loaded says %s', async (_, load, parts) => {
   vi.spyOn(performance, 'now').mockReturnValue(4000)
@@ -274,7 +275,7 @@ it.each([
             responseStart: 3100,
             responseEnd: 3200,
             serverTiming: [
-              { name: 'queue', duration: 2000 },
+              { name: 'serverWait', duration: 2000 },
               { name: 'server', duration: 500 },
             ],
           } as unknown as PerformanceEntry,

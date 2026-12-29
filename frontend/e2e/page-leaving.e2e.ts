@@ -61,15 +61,14 @@ test('a speed sample that gets no answer from a hidden page is no failure', asyn
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await lost
-  // A lost request waits a second before it is told: this failure comes after
-  // that, and is the only one.
+  // Another request lost after that one, by a file of the site. The page holds
+  // each for as long before it tells it, so the sample's would come first.
   await page.evaluate(() => {
-    const error = new TypeError('later')
-    // Only what one of the site's files throws is told.
-    error.stack = `TypeError: later\n    at later (${location.origin}/assets/later.js:1:1)`
-    setTimeout(() => dispatchEvent(new ErrorEvent('error', { error })), 1500)
+    const error = new TypeError('Failed to fetch')
+    error.stack = `TypeError: Failed to fetch\n    at later (${location.origin}/assets/later.js:1:1)`
+    dispatchEvent(new ErrorEvent('error', { error }))
   })
   await expect.poll(() => told.length).toBeGreaterThan(0)
+  expect(told[0]).toContain('"later.js:1:1"')
   expect(told).toHaveLength(1)
-  expect(told[0]).toContain('"type_error"')
 })

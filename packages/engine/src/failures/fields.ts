@@ -255,11 +255,11 @@ const report = shape({
   /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
    * the server's answer took, how much of it was the server's own work, and how
    * long the screen took after it. A client that does not know one says none.
-   * `queue` is the wait before that work, for the busy server, and `redirect`
+   * `serverWait` is the wait before that work, for the busy server, and `redirect`
    * what came before the page itself was asked for, out of `answer` (#5288). */
   redirect: atMost(DAY_MS),
   answer: atMost(DAY_MS),
-  queue: atMost(DAY_MS),
+  serverWait: atMost(DAY_MS),
   server: atMost(DAY_MS),
   after: atMost(DAY_MS),
   /** Of a screen whose UI dropped frames during active interaction
@@ -293,7 +293,7 @@ const report = shape({
   ]),
   /** Of a play whose code is of its last file, how it ended (#5287): a name a
    * play may have, and the status of the answer that said so. */
-  ended: shape({ code: playCode, status }),
+  playEnd: shape({ code: playCode, status }),
   /** Of a page or an action, as it failed (#5282): whether the page was hidden
    * and whether the browser had no connection. */
   hidden: flag,
@@ -413,9 +413,16 @@ export const failureReportOf = (
   }
 }
 
-/** The well-formed code of `value` that no list has, which `failureReportOf`
- * keeps as `error`. */
+/** Whether a string a client chose may be a name of ours, which a new version
+ * gives a failure: short, and of few words. */
+const looksOurs = (code: string) =>
+  code.length <= 40 && code.split(/[_/.-]/).length <= 5
+
+/** The code of `value` that no list has, which `failureReportOf` keeps as
+ * `error`, when it looks like one of ours. */
 export const unknownCodeOf = (value: unknown) => {
   const { operation, code: said } = report(value) ?? {}
-  return operation && said && !isFailureCode(operation, said) ? said : undefined
+  return operation && said && !isFailureCode(operation, said) && looksOurs(said)
+    ? said
+    : undefined
 }

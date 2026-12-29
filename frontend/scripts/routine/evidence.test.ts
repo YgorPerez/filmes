@@ -60,7 +60,7 @@ test('a slow screen keeps where its time went', async () => {
     took: 4210,
     redirect: 200,
     answer: 3700,
-    queue: 600,
+    serverWait: 600,
     server: 3100,
     after: 310,
   }
@@ -106,16 +106,27 @@ test('a pick with no source keeps its ending', async () => {
   expect(report).toMatchObject(pick)
 })
 
+test.each([
+  ['playback', { step: 'request', reason: 'unanswered', duration: 60_000 }],
+  ['action', { step: 'renew_shelves', reason: 'timeout' }],
+  ['action', { step: 'renew_shelves', reason: 'pair' }],
+])('what nobody answered keeps its step: %s %o', async (operation, step) => {
+  const said = { operation, code: 'error', steps: [step] }
+  const { report } = await evidenceOf({ client: 'tv', ...said }, git, 'HEAD')
+  expect(report).toMatchObject(said)
+})
+
 test('a play that ended keeps how, what its reader and the debrid did, and the audio codec', async () => {
   const play = {
     code: 'media_error',
-    ended: { code: 'no_source', status: 404 },
+    playEnd: { code: 'no_source', status: 404 },
     file: { audioCodec: 'e-ac-3' },
     steps: [
       { step: 'start', reason: 'torrent_only', origin: 'provider_unavailable' },
       { step: 'replacement', reason: 'cancelled' },
       { step: 'left_file', reason: 'late', origin: 'converter/silent' },
       { step: 'left_file', reason: 'refused', origin: 'proxy/refused' },
+      { step: 'left_file', reason: 'unknown', origin: 'media_error_4' },
     ],
   }
   const { report } = await evidenceOf(

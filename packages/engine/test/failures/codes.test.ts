@@ -157,6 +157,26 @@ test('a name nobody listed is kept as `error`, and the log has that name and not
   })
 })
 
+test('the log has an unknown name once, and only one that looks like ours', async () => {
+  const f = useFixture()
+  const logged = async (code: string) =>
+    (await keepCode(f, 'page', code)).logged.length
+  expect(await logged('shelf_torn')).toBe(1)
+  expect(await logged('shelf_torn')).toBe(0)
+  expect(await logged('one_two_three_four_five')).toBe(1)
+  expect(await logged('one_two_three_four_five_six')).toBe(0)
+  expect(await logged(`${'a'.repeat(15)}_${'b'.repeat(15)}_cccccccc`)).toBe(1)
+  expect(await logged(`${'a'.repeat(15)}_${'b'.repeat(15)}_ccccccccc`)).toBe(0)
+})
+
+test('names made up one after the other do not fill the log', async () => {
+  const f = useFixture()
+  let lines = 0
+  for (let i = 0; i < 60; i++)
+    lines += (await keepCode(f, 'page', `made_up_x${i}`)).logged.length
+  expect(lines).toBeLessThanOrEqual(50)
+})
+
 test('a page or an action says whether it was hidden and without a connection', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

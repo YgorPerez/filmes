@@ -59,7 +59,7 @@ test('a slow screen says where its time went, and only what the client knows', a
     await report({
       redirect: 2604.2,
       answer: 3900.4,
-      queue: 2700,
+      serverWait: 2700,
       server: 3100,
       after: 310,
     }),
@@ -67,7 +67,7 @@ test('a slow screen says where its time went, and only what the client knows', a
     took: 4210,
     redirect: 2604,
     answer: 3900,
-    queue: 2700,
+    serverWait: 2700,
     server: 3100,
     after: 310,
   })
@@ -76,13 +76,13 @@ test('a slow screen says where its time went, and only what the client knows', a
     answer: 3900,
     server: '3100',
     after: -1,
-    queue: 'casas',
+    serverWait: 'casas',
     redirect: 'https://example.org/',
   })
   expect(unknown.answer).toBe(3900)
   expect(unknown).not.toHaveProperty('server')
   expect(unknown).not.toHaveProperty('after')
-  expect(unknown).not.toHaveProperty('queue')
+  expect(unknown).not.toHaveProperty('serverWait')
   expect(unknown).not.toHaveProperty('redirect')
 })
 

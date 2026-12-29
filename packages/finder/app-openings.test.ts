@@ -101,14 +101,14 @@ void test('a page’s read asks for the server’s own time and the wait before 
   const read = timedReads((_, body) => {
     asked.push(body)
     pass(3200)
-    return Promise.resolve('{"serverMs":239,"queueMs":2700,"rows":[]}')
+    return Promise.resolve('{"serverMs":239,"serverWaitMs":2700,"rows":[]}')
   })
   const opened = screenOpening()
   assert.deepEqual(await read('prateleiras', { person: 'ana' }), { rows: [] })
   pass(400)
   opened('/')
   assert.deepEqual(asked, [
-    '{"person":"ana","serverTime":true,"queueTime":true}',
+    '{"person":"ana","serverTime":true,"serverWait":true}',
   ])
   assert.deepEqual(said, [
     [
@@ -120,7 +120,7 @@ void test('a page’s read asks for the server’s own time and the wait before 
         took: 3600,
         answer: 3200,
         server: 239,
-        queue: 2700,
+        serverWait: 2700,
         after: 400,
       },
       ['ana'],

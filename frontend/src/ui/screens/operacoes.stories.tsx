@@ -461,7 +461,7 @@ const SLOW: KeptReport = {
     took: 4210,
     redirect: 800,
     answer: 3100,
-    queue: 2700,
+    serverWait: 2700,
     server: 240,
     after: 310,
     version: '20261120.101500-7ac8dd0a4',
@@ -503,7 +503,7 @@ export const FimDaReproducao: StoryObj<typeof Operations> = {
           ...FAILED.report,
           code: 'media_error',
           status: undefined,
-          ended: { code: 'no_source', status: 404 },
+          playEnd: { code: 'no_source', status: 404 },
           file: { ...FAILED.report.file, audioCodec: 'e-ac-3' },
         },
       }}

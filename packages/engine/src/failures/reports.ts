@@ -183,6 +183,18 @@ interface Words {
   readonly image?: Uint8Array | undefined
 }
 
+/** At most this many unknown codes go to the log of one process. */
+const MOST_UNKNOWN = 50
+const inLog = new Set<string>()
+
+/** Whether the log does not have `code` yet. A client writes it, so each goes
+ * there once, and they end: nobody fills the log with names. */
+function isNewToLog(code: string) {
+  if (inLog.has(code) || inLog.size >= MOST_UNKNOWN) return false
+  inLog.add(code)
+  return true
+}
+
 /** Keeps what `report` may say (`failureReportOf`) and counts it in its Falha
  * (`joinFailure`). `watchers` are the Pessoas who were watching, already
  * checked by the edge; none for someone it does not know. Gives the number of
@@ -202,7 +214,7 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
     return yield* engineError('invalid_usage', 'relatório de falha inválido')
   const unknown = unknownCodeOf(input.report)
   // Without its name, different failures would share one Falha for ever (#5282).
-  if (unknown !== undefined)
+  if (unknown !== undefined && isNewToLog(unknown))
     yield* Effect.logWarning('Failure report: unknown code', unknown)
   const words =
     button && (yield* failureReportTakesWords(input.watchers)) ? button : {}

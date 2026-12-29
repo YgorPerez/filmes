@@ -140,6 +140,7 @@ async function tv() {
     live: finderClient(
       limited((action, body, wait) => pages.request(action, body, wait, true)),
     ),
+    behind: pages.behind,
     locked: pages.locked,
   })
   const events: PageEvent[] = []
@@ -642,4 +643,60 @@ void test('an answer the app gave up, as Você read the profiles, is no failure 
   await release()
   await renewed
   assert.deepEqual(told, [])
+})
+
+void test('the player closes while the kept copy is renewed: asked once that is over (falha 16)', async (t) => {
+  const { told } = waiting(t)
+  const { server, asked, later, newer, pick, hold, release } = await tv()
+  const home = await pick(ana)
+  later()
+  asked.length = 0
+  hold()
+  void newer.renew(home)
+  await settle()
+  server.going = ['b']
+  const played = newer.renew(home, true)
+  await settle()
+  assert.deepEqual(asked, ['prateleiras'])
+  await release()
+  assert.deepEqual(
+    (await played)?.unfinished?.map(({ id }) => id),
+    ['b'],
+  )
+  assert.deepEqual(asked, ['prateleiras', 'prateleiras'])
+  assert.deepEqual(told, [])
+})
+
+void test('the renewal of a kept copy nobody answers is told once, whoever waits for it (falha 16)', async (t) => {
+  const { told } = waiting(t)
+  const { asked, later, newer, pick, hold, silence } = await tv()
+  const home = await pick(ana)
+  later()
+  asked.length = 0
+  hold()
+  await newer.renew(home)
+  const again = newer.renew(home)
+  await settle()
+  await silence()
+  await again
+  assert.deepEqual(asked, ['prateleiras'])
+  assert.deepEqual(told, [['renew_shelves', 'timeout']])
+})
+
+void test('the player closes on a renewal nobody answers: only its own is told (falha 16)', async (t) => {
+  const { told } = waiting(t)
+  const { asked, later, newer, pick, hold, silence } = await tv()
+  const home = await pick(ana)
+  later()
+  asked.length = 0
+  hold()
+  await newer.renew(home)
+  const played = newer.renew(home, true)
+  await settle()
+  await silence()
+  assert.deepEqual(asked, ['prateleiras', 'prateleiras'])
+  await silence()
+  assert.equal(await played, undefined)
+  assert.deepEqual(asked, ['prateleiras', 'prateleiras'])
+  assert.deepEqual(told, [['renew_shelves', 'timeout']])
 })

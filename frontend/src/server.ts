@@ -28,9 +28,9 @@ import {
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
-  queuedMs,
+  serverWaitMs,
   requestMs,
-  requestQueueMs,
+  requestServerWaitMs,
   requestTimings,
   withProfileRefusal,
   withRequestScope,
@@ -178,12 +178,12 @@ export default createServerEntry({
               await answer(request, ...rest),
               requestTimings(),
               requestMs(),
-              requestQueueMs(),
+              requestServerWaitMs(),
             ),
           ),
         `${request.method} ${loggedPath(request.url)}`,
         request.signal,
-        queuedMs(request),
+        serverWaitMs(request),
       )
     },
   ),
