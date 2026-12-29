@@ -69,4 +69,51 @@ class SubtitleRetryTest {
         assertTrue(player.playWhenReady)
         player.release()
     }
+
+    @Test fun missingDialogueRetriesOnlyWhilePlayingInsideTheAdjustedInterval() {
+        var position = 4000L
+        var moving = true
+        var output = CueGroup.EMPTY_TIME_ZERO
+        val media = object : androidx.media3.common.ForwardingPlayer(player) {
+            override fun getCurrentPosition() = position
+            override fun isPlaying() = moving
+            override fun getCurrentCues() = output
+        }
+        playback.open(media, "file:///fixture.mp4")
+        playback.subtitleDelayMs = 1000
+        playback.fit = SpeechFit(1.0, 1000)
+        val failures = mutableListOf<String>()
+        playback.subtitleFailure = { failures += it }
+        playback.cues = PlacedCues(object : TextOutput {
+            override fun onCues(cueGroup: CueGroup) {
+                if (cueGroup.cues.none { it.text.toString() == "Lost" }) output = cueGroup
+            }
+        }) { playback }
+        playback.attachSubtitles(media, listOf(first, other), main, { it.run() }, { url, _ ->
+            val line = if (url == "one") "Lost" else "Oi"
+            "WEBVTT\n\n00:04.000 --> 00:10.000\n$line\n".toByteArray()
+        }, "ja")
+        fun advance() {
+            repeat(10) {
+                position += 80
+                shadowOf(main.looper).idleFor(80, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        }
+        advance()
+        position = 6200
+        moving = false
+        advance()
+        moving = true
+        position = 8900
+        assertTrue(failures.isEmpty())
+        advance()
+        assertEquals(listOf("subtitle_missing"), failures)
+        assertEquals("Oi", output.cues.first().text.toString())
+        advance()
+        assertEquals(1, failures.size)
+        playback.pickText(media, null)
+        advance()
+        assertEquals(1, failures.size)
+        media.release()
+    }
 }

@@ -4,7 +4,12 @@
 
 import { pictureHeight } from '@filmes/finder/player-pick'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
-import { applyDelay } from '@filmes/finder/subtitle-delay'
+import {
+  applyDelay,
+  cuesAt,
+  isDialogue,
+  watchDialogue,
+} from '@filmes/finder/subtitle-delay'
 
 /** In ms. */
 export type Playing = {
@@ -48,6 +53,7 @@ export type Player = {
   subtitles: (
     url: string | undefined,
     applied: (ok: boolean, reason?: string) => void,
+    watch?: boolean,
   ) => void
   delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
@@ -145,7 +151,10 @@ export class VideoPlayer implements Player {
     this.watched?.(next)
   }
 
+  private _stopDialogue?: () => void
   private _quiet() {
+    this._stopDialogue?.()
+    this._stopDialogue = undefined
     if (this._pending) this._pending.remove()
     this._pending = undefined
     if (this._track) {
@@ -274,6 +283,7 @@ export class VideoPlayer implements Player {
   subtitles(
     url: string | undefined,
     applied: (ok: boolean, reason?: string) => void,
+    watch?: boolean,
   ) {
     if (url === undefined) {
       this._quiet()
@@ -309,7 +319,28 @@ export class VideoPlayer implements Player {
       }
       element.track.oncuechange = draw
       draw()
-      if (this._track === element) applied(true)
+      if (this._track !== element) return
+      if (watch) {
+        this._stopDialogue = watchDialogue(
+          this._video,
+          () => {
+            if (
+              this._pending ||
+              this._line.textContent?.trim() ||
+              element.track.mode === 'disabled'
+            )
+              return
+            return cuesAt(element.track, this._video.currentTime).shown.find(
+              isDialogue,
+            )
+          },
+          () => {
+            this._quiet()
+            applied(false, 'subtitle_missing')
+          },
+        )
+      }
+      applied(true)
     }
     this._video.append(element)
     // The page draws them, to follow the profile's look.
