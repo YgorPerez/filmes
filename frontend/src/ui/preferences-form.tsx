@@ -11,7 +11,12 @@ import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
 import { rest } from './paced-save'
 import { useHydrated } from './post-form'
-import { pageOnScreen, saveStarted, useFormDrawn } from './preference-saves'
+import {
+  pageOnScreen,
+  queueSave,
+  startAnew,
+  useFormDrawn,
+} from './preference-saves'
 import { forgetOnLeaving, readAgain } from './read-again'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
@@ -34,14 +39,12 @@ async function submitPreference(saves: Saves, fields: FormData) {
   return /[?&]feito=/u.test(result.to ?? '')
 }
 
-/** Saves `fields`; false when it was not saved. What the site shows of her is
- * read again behind the answer, which does not wait for it (#4814): `reread`
- * reads the page of the form. */
+/** Saves `fields`; false when it was not saved. What the site keeps of her is
+ * dropped, to be read again. */
 async function savePreference(
   router: ReturnType<typeof useRouter>,
   saves: Saves,
   fields: FormData,
-  reread: () => void,
 ) {
   try {
     if (!(await submitPreference(saves, fields))) return false
@@ -49,7 +52,6 @@ async function savePreference(
     const { queryClient } = router.options.context
     queryClient.removeQueries({ queryKey: ownerQuery.queryKey })
     void queryClient.invalidateQueries({ refetchType: 'none' })
-    reread()
     return true
   } catch (error) {
     // The form says that it was not saved, with a way to try again.
@@ -63,8 +65,6 @@ async function savePreference(
 function usePreferenceSave(saves: Saves, name: string) {
   const router = useRouter()
   const form = useRef<HTMLFormElement>(null)
-  const pending = useRef<Promise<void> | null>(null)
-  const latest = useRef(0)
   const [revision, setRevision] = useState(0)
   const moving = useRef(false)
   const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
@@ -77,31 +77,24 @@ function usePreferenceSave(saves: Saves, name: string) {
   }
   useEffect(() => {
     if (!revision || !form.current) return
-    latest.current = revision
     const fields = new FormData(form.current)
     const slides = moving.current
-    const isLatest = () => revision === latest.current
     // As it is before the save goes: the answer may find her elsewhere.
     const page = pageOnScreen(router)
-    const keep = page && forgetOnLeaving(router, page)
-    async function reread() {
-      if (!page || !isLatest() || !(await readAgain(router, page))) return
-      keep?.()
-      // Back on the page before the answer, the form there is another.
-      if (!form.current) startAnew()
-    }
-    pending.current = (pending.current ?? Promise.resolve()).then(async () => {
-      if (isLatest() && slides) await rest()
+    if (page) forgetOnLeaving(router, page)
+    queueSave(page, name, async ({ isLatest, isAwaited }) => {
+      if (slides) await rest()
       if (!isLatest()) return
-      const saved = await savePreference(
-        router,
-        saves,
-        fields,
-        () => void reread(),
-      )
-      if (isLatest()) setStatus(saved ? 'saved' : 'failed')
+      const saved = await savePreference(router, saves, fields)
+      if (!isLatest()) return
+      setStatus(saved ? 'saved' : 'failed')
+      if (!saved || !page) return
+      // Behind the answer, which does not wait for it (#4814).
+      void readAgain(router, page, isAwaited()).then((shown) => {
+        // Back on the page before the answer, the form there is another.
+        if (shown && !form.current && isLatest()) startAnew(name)
+      })
     })
-    const startAnew = saveStarted(page, name, pending.current)
   }, [saves, name, revision, router])
   return { form, changed, status }
 }

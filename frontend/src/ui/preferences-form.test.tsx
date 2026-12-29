@@ -32,8 +32,8 @@ import { PreferenceSelect, PreferencesForm } from './preferences-form'
 type Owner = { name: string; person: string } | null
 type OwnerCheck = () => Promise<{ owner: Owner }>
 const { submit, read, owner } = vi.hoisted(() => ({
-  submit: vi.fn<() => Promise<{ to: string }>>(),
-  read: vi.fn<(person?: string) => Promise<string>>(),
+  submit: vi.fn<(to: string, fields: FormData) => Promise<{ to: string }>>(),
+  read: vi.fn<(person?: string) => Promise<string | null>>(),
   owner: vi.fn<() => Promise<Owner>>(),
 }))
 vi.mock('#/content/people-mutations', () => ({
@@ -84,9 +84,33 @@ const quality = () => screen.getByRole<HTMLSelectElement>('combobox').value
 const press = (name: string) =>
   fireEvent.click(screen.getByRole('link', { name }))
 
-/** Reprodução under the site's own root and gate: who is logged in, the page's
- * read and the save are the test's. */
-async function openPlayback() {
+type ProfileRead = { profile: string | null }
+const UNREAD = 'Não deu para ler suas preferências agora.'
+/** The page of a form, or what it says when her preferences were not read. */
+function Page({ label, value }: { label: string; value: string | null }) {
+  if (value === null) return UNREAD
+  return (
+    <PreferencesForm person="ana" label={label}>
+      {() => (
+        <PreferenceSelect
+          name="qualidade"
+          label="Qualidade"
+          options={[
+            ['2160', '4K'],
+            ['1080', '1080p'],
+            ['720', '720p'],
+            ['0', 'Auto'],
+          ]}
+          defaultValue={value}
+        />
+      )}
+    </PreferencesForm>
+  )
+}
+
+/** Reprodução, or Editar perfil, under the site's own root and gate: who is
+ * logged in, the page's read and the save are the test's. */
+async function openPlayback(path = '/reproducao') {
   const said: unknown[] = []
   const stop = receiveFailures({
     leaves: () => Promise.resolve(true),
@@ -119,39 +143,27 @@ async function openPlayback() {
     path: '/reproducao',
     validateSearch: (search: { pessoa?: string }) => search,
     loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
-    loader: Playback.options.loader as unknown as () => Promise<string>,
+    loader: Playback.options.loader as unknown as () => Promise<string | null>,
     shouldReload: Playback.options.shouldReload as unknown as () => boolean,
+    component: () => <Page label="Reprodução" value={page.useLoaderData()} />,
+  })
+  const profile = createRoute({
+    getParentRoute: () => gate,
+    path: '/voce/perfil',
+    validateSearch: (search: { pessoa?: string }) => search,
+    loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
+    loader: Profile.options.loader as unknown as () => Promise<ProfileRead>,
+    shouldReload: Profile.options.shouldReload as unknown as () => boolean,
     component: () => (
-      <PreferencesForm person="ana" label="Reprodução">
-        {() => (
-          <PreferenceSelect
-            name="qualidade"
-            label="Qualidade"
-            options={[
-              ['1080', '1080p'],
-              ['720', '720p'],
-              ['0', 'Auto'],
-            ]}
-            defaultValue={page.useLoaderData()}
-          />
-        )}
-      </PreferencesForm>
+      <Page
+        label="Aparência"
+        value={(profile.useLoaderData() as ProfileRead).profile}
+      />
     ),
   })
   const router = createRouter({
     routeTree: root.addChildren([
-      gate.addChildren([
-        page,
-        createRoute({
-          getParentRoute: () => gate,
-          // The site's own id, which tells one page from another.
-          path: '/voce/perfil',
-          validateSearch: (search: { pessoa?: string }) => search,
-          loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
-          loader: Profile.options.loader as unknown as () => Promise<object>,
-          component: () => 'O perfil dela',
-        }),
-      ]),
+      gate.addChildren([page, profile]),
       createRoute({
         getParentRoute: () => root,
         path: '/',
@@ -165,7 +177,7 @@ async function openPlayback() {
       }),
     ]),
     context: { queryClient: new QueryClient() },
-    history: createMemoryHistory({ initialEntries: ['/reproducao'] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
     defaultPreloadStaleTime: 60_000,
     defaultErrorComponent: () => 'Esta página não abriu',
   })
@@ -416,7 +428,7 @@ it('a late answer leaves alone a choice she made since (#4814)', async ({
 
 it.for([
   ['De Bia', 'bia', 'Reprodução'],
-  ['Editar perfil', undefined, 'O perfil dela'],
+  ['Editar perfil', undefined, 'Aparência'],
 ] as const)(
   'a save with no answer does not hold another page (#4814): %s',
   async ([link, whose, shown], { onTestFinished }) => {
@@ -427,9 +439,7 @@ it.for([
     await settled()
     expect(read).toHaveBeenCalledTimes(before + 1)
     expect(read).toHaveBeenLastCalledWith(whose)
-    expect(
-      screen.queryByRole('form', { name: shown }) ?? screen.queryByText(shown),
-    ).toBeTruthy()
+    expect(screen.getByRole('form', { name: shown })).toBeTruthy()
     expect(said).toEqual([])
   },
 )
@@ -454,4 +464,109 @@ it('a save answered after she left reads neither page (#4814)', async ({
   press('Voltar')
   await screen.findByLabelText('Qualidade')
   expect(quality()).toBe('720')
+})
+
+const sentQualities = () =>
+  submit.mock.calls.map(([, fields]) => fields.get('qualidade'))
+
+it('a choice queued before she left never goes after a newer one (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, choose } = await openPlayback()
+  onTestFinished(stop)
+  const answer = holdSave()
+  submit.mockResolvedValue({ to: '/reproducao?feito=1' })
+  choose('720')
+  await waitFor(() => expect(submit).toHaveBeenCalledOnce())
+  choose('0')
+  press('Sair')
+  await screen.findByText('Início')
+  vi.useFakeTimers()
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  press('Voltar')
+  await pass(SAVE_WAIT_MS + 200)
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '2160' } })
+  await pass(200)
+  // Sent now, it could reach the server before the one on its way.
+  expect(sentQualities()).toEqual(['720'])
+  expect(screen.getByRole('status').textContent).toBe('Salvando…')
+  read.mockResolvedValue('2160')
+  answer()
+  await pass(200)
+  expect(sentQualities()).toEqual(['720', '2160'])
+  expect(screen.getByRole('status').textContent).toBe(SAVED)
+  expect(quality()).toBe('2160')
+})
+
+it('corrects a page that was still reading as the late answer came (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, away, answer } = await leaveUnanswered()
+  onTestFinished(stop)
+  vi.useFakeTimers()
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const old = Promise.withResolvers<string>()
+  read.mockReturnValueOnce(old.promise).mockResolvedValue('720')
+  press('Voltar')
+  await pass(SAVE_WAIT_MS + 200)
+  expect(read).toHaveBeenCalledTimes(2)
+  answer()
+  await pass(200)
+  old.resolve('1080')
+  await pass(200)
+  expect(quality()).toBe('720')
+  expect(away).toHaveBeenCalledOnce()
+})
+
+it('reads once the page that waited for the answer (#4814)', async ({
+  onTestFinished,
+}) => {
+  const { stop, answer } = await leaveUnanswered()
+  onTestFinished(stop)
+  press('Voltar')
+  await settled()
+  read.mockClear().mockResolvedValue('720')
+  answer()
+  await screen.findByLabelText('Qualidade')
+  await settled()
+  expect(quality()).toBe('720')
+  expect(read).toHaveBeenCalledOnce()
+})
+
+it.for([
+  ['/reproducao', 'Reprodução'],
+  ['/voce/perfil', 'Aparência'],
+] as const)(
+  'keeps the confirmed form when the engine did not give her preferences (#4814): %s',
+  async ([path, label], { onTestFinished }) => {
+    submit.mockResolvedValueOnce({ to: `${path}?feito=1` })
+    const { stop, choose, said } = await openPlayback(path)
+    onTestFinished(stop)
+    read.mockResolvedValue(null)
+    choose('720')
+    await screen.findByText(SAVED)
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await settled()
+    expect(screen.queryByText(UNREAD)).toBeNull()
+    expect(screen.getByRole('form', { name: label })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe(SAVED)
+    expect(quality()).toBe('720')
+    expect(said).toEqual([
+      { operation: 'page', error: new Error('Preferences not read') },
+    ])
+  },
+)
+
+it('a profile another tab opened is no failed read (#3677)', async ({
+  onTestFinished,
+}) => {
+  submit.mockResolvedValueOnce({ to: '/reproducao?feito=1' })
+  const { stop, choose, said } = await openPlayback()
+  onTestFinished(stop)
+  const reload = documentReloads()
+  owner.mockResolvedValue({ name: 'Bia', person: 'bia' })
+  read.mockResolvedValue(null)
+  choose('720')
+  await waitFor(() => expect(reload).toHaveBeenCalledWith('/reproducao'))
+  expect(said).toEqual([])
 })
