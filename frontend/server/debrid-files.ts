@@ -13,11 +13,13 @@ import {
   takeEntry,
   takeTurn,
   type Entry,
+  stillOurs,
 } from './check-entries'
 import {
   DebridFailure,
   entryGone,
   fail,
+  noSource,
   notReady,
   patiently,
   refusedFile,
@@ -25,10 +27,13 @@ import {
   type AccountContents,
   type DebridClient,
   type DebridSource,
+  type OpenedFile,
   type ReadyFile,
 } from './debrid-client'
+import type { FileTracks } from './file-tracks'
 import { isFollowed } from './preparation'
 import { playbackFile } from './playback-file'
+import { addedFor, addsFor, inLook, isAdded, joinLook } from './shared-look'
 
 type Job = {
   expires: number
@@ -411,6 +416,8 @@ export async function removeAdded(
   signal: AbortSignal,
   who: string,
 ) {
+  // The last look that uses it removes it.
+  if (inLook(client.account, entry)) return
   try {
     await deleteEntry(entry, () =>
       patiently(signal, () => client.remove(entry, signal)),
@@ -426,9 +433,35 @@ export async function removeAdded(
 const notCached = () =>
   new DebridFailure('file_not_ready', { reason: 'no_source' })
 
+/** Whether the add that was just answered made the entry. Only its state tells
+ * that from an entry that was there, which another Casa or app may be playing:
+ * when it does not come, the entry stays, off the record that a check deletes
+ * from. If it is new, nothing was selected in it: the service fetches nothing,
+ * and the next play of it finds it so. The request has its own time, as the add
+ * has: nobody else knows of the entry. */
+export async function isNewEntry(
+  client: DebridClient,
+  entry: Entry,
+  ask = (_: AbortSignal, state: () => ReturnType<DebridClient['state']>) =>
+    state(),
+) {
+  const time = AbortSignal.timeout(10_000)
+  try {
+    const { isNew } = await ask(time, () => client.state(entry.id, time))
+    if (!isNew) leaveEntry(entry)
+    return isNew
+  } catch (error) {
+    leaveEntry(entry)
+    throw error
+  }
+}
+
 /** The list without what a check of ours is taking out of the account: it may show
  * that still, and nobody else has it. */
-function withoutDeleted({ ids, entries }: AccountContents): AccountContents {
+export function withoutDeleted({
+  ids,
+  entries,
+}: AccountContents): AccountContents {
   const gone = (id: unknown) => isDeleted({ kind: 'torrents', id: String(id) })
   return {
     ids: new Set([...ids].filter((id) => !gone(id))),
@@ -438,7 +471,7 @@ function withoutDeleted({ ids, entries }: AccountContents): AccountContents {
 
 /** Every torrent the account has now; undefined when nobody can tell. What the
  * answer says of the account itself is thrown, as when anything else is asked. */
-async function torrentsNow(client: DebridClient, signal: AbortSignal) {
+export async function torrentsNow(client: DebridClient, signal: AbortSignal) {
   try {
     const all = await client.torrents?.(signal)
     if (!all) console.warn('debrid check: list not whole', client.service)
@@ -454,36 +487,58 @@ function noList({ service }: DebridClient, error: unknown) {
   return undefined
 }
 
-/** Whether the account had the torrent, by its hash or by the id of its entry. */
+/** Whether the account had the torrent, by its hash or by the id of its entry: not by
+ * the hash of `other`, which is known to be for another file. */
 const isThere = (
   { ids, entries }: AccountContents,
   { hash }: DebridSource,
   id: string,
-) => ids.has(id) || entries.has(hash.toLowerCase())
+  other?: string,
+) => ids.has(id) || (other === undefined && entries.has(hash.toLowerCase()))
+
+/** The file by which looks share an entry: by its name when nobody says its place, for
+ * two episodes of a torrent are two files. */
+export const lookedFile = ({ hash, index, filename }: DebridSource) =>
+  index === undefined
+    ? JSON.stringify([hash, filename])
+    : playbackFile({ hash, index })
 
 /** What a check adds to an account, to look at a file of it (#4669). Decision of
  * the Owner: the whole list of the account is read before the add, and only an
  * entry it lacks is touched or removed. Somebody else may still add the same
  * torrent between the two, which he accepted. Undefined without a list to go by:
- * then nothing is added. */
+ * then nothing is added. `list`: how to read it, for whoever has less time. */
 export async function addProven(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
-): Promise<{ entry: Entry; ours: boolean } | undefined> {
+  list = () => torrentsNow(client, signal),
+): Promise<{ entry: Entry; ours: boolean; shared?: true } | undefined> {
   // The others say in the answer that the account had it.
   const listing = client.torrents !== undefined
-  const before = listing ? await torrentsNow(client, signal) : undefined
+  const before = listing ? await list() : undefined
   if (listing && !before) return undefined
   const had = before?.entries.get(source.hash.toLowerCase())
-  if (had !== undefined)
-    return { entry: { kind: 'torrents', id: had }, ours: false }
+  const file = lookedFile(source)
+  const left = addedFor(client.account, file)
+  if (left !== undefined && before?.ids.has(left)) {
+    const entry: Entry = { kind: 'torrents', id: left }
+    // Another look added it for this very file: this one goes on with it.
+    if (stillOurs(entry)) return { entry, ours: true, shared: true }
+  }
+  if (had !== undefined) {
+    const entry: Entry = { kind: 'torrents', id: had }
+    // One that a look added for another file of the torrent has that one chosen.
+    if (!isAdded(had) || !stillOurs(entry)) return { entry, ours: false }
+  }
   const sent = moment()
   const { id, existed } = await addToCheck(client, source, signal)
   const entry: Entry = { kind: 'torrents', id }
-  if (existed || (before && isThere(before, source, id)))
+  if (existed || (before && isThere(before, source, id, had)))
     return { entry, ours: false }
-  return { entry, ours: recordEntry(client.account, entry, sent) }
+  const ours = recordEntry(client.account, entry, sent)
+  if (ours) addsFor(client.account, file, entry)
+  return { entry, ours }
 }
 
 /** The entry of a source added to look at a file of it, and whether this made it.
@@ -497,19 +552,9 @@ export async function addedEntry(
   const added = await addProven(client, source, signal)
   if (!added) throw noList()
   const { entry, ours } = added
-  if (!ours) return added
-  try {
-    // Not cancelled, as the add is not: nobody else knows of the entry.
-    const time = AbortSignal.timeout(10_000)
-    const { isNew } = await patiently(time, () => client.state(entry.id, time))
-    if (!isNew) leaveEntry(entry)
-    return { entry, ours: isNew }
-  } catch (error) {
-    // In doubt it stays, off the record that a check deletes from. Nothing was
-    // selected in it: the service fetches nothing.
-    leaveEntry(entry)
-    throw error
-  }
+  if (!ours || added.shared) return added
+  // In doubt it stays, and nothing was selected in it (`isNewEntry`).
+  return { entry, ours: await isNewEntry(client, entry, patiently) }
 }
 
 /** The file in an entry that was there, which is only read. */
@@ -655,3 +700,151 @@ export async function inspectHeld(
  * deleted the entry meanwhile (#3316). */
 export const heldForPlay = async (file: ReadyFile | undefined, id = '') =>
   file && (await takeEntry({ kind: 'torrents', id })) ? file : undefined
+
+// Opening a file only to see whether it serves a play that is trying another one
+// (#5012). It starts no wait for the service to fetch anything, and keeps
+// account of what it added, for whoever asked to keep it or remove it. An entry
+// that the account had is only read.
+
+/** A request that adds something is not cancelled once sent: nobody would have
+ * the id of what it added. */
+const SENT_MS = 10_000
+const CLEANUP_MS = 30_000
+
+/** What was read of a file, and through which key it opened. */
+export type Read = { client: DebridClient; tracks?: FileTracks }
+
+export type Opened = {
+  opened: OpenedFile & { linkId: string }
+  /** The file plays: what was added for it is the Casa's from now on. */
+  keep: () => void
+  /** It does not: what was added for it goes. */
+  drop: () => void
+}
+export type LookedAt = Opened & { read: Read }
+
+/** Nobody can tell what the account has. It says nothing of the file, nor of the
+ * key: neither is remembered for it. */
+const notListed = () =>
+  new DebridFailure('account_down', {
+    diagnostic: 'contents/partial',
+    inconclusive: true,
+  })
+
+/** Opens the file of `source`, in the entry `id` if the account is said to have
+ * one, when the service has it ready. `contents` tells what was made for it from
+ * what the account had: without it nothing is asked. It is added as any check adds
+ * one (`addProven`): only after the whole `list`, and one look at a torrent at a
+ * time. */
+export async function openToLook(
+  client: DebridClient,
+  source: DebridSource,
+  id: string | undefined,
+  {
+    contents,
+    list,
+  }: {
+    contents: Promise<AccountContents | undefined>
+    list: () => Promise<AccountContents | undefined>
+  },
+  signal: AbortSignal,
+): Promise<Opened> {
+  /** The link it asked for, and the entry that it goes on with. */
+  const links: Entry[] = []
+  let used: Entry | undefined
+  const look = joinLook(client.account, lookedFile(source))
+  /** The turn to look at the torrent, while it is this one's. */
+  let turn: (() => void) | undefined
+  const giveTurn = () => {
+    turn?.()
+    turn = undefined
+  }
+  /** The next look at the torrent begins once what this added is gone. */
+  async function remove(entries: Entry[]) {
+    const time = AbortSignal.timeout(CLEANUP_MS)
+    // Past that time it is removed all the same, and `deleteEntry` spares a play.
+    turn ??= await turnToCheck(client, source, time).catch(() => undefined)
+    await Promise.all(
+      entries.map((entry) => removeAdded(client, entry, time, 'search beside')),
+    )
+    giveTurn()
+  }
+  const drop = () => {
+    const torrent = look.leave()
+    const entries = links.splice(0)
+    if (torrent) entries.push(torrent)
+    if (entries.length) void remove(entries)
+    else giveTurn()
+  }
+  const keep = () => {
+    for (const entry of links.splice(0)) leaveEntry(entry)
+    if (used) leaveEntry(used)
+    look.leave()
+  }
+  const readIn = async (entry: string) => {
+    const file = await inspectHeld(client, source, entry, signal)
+    return file ?? Promise.reject(new DebridFailure('file_not_ready'))
+  }
+
+  async function add(): Promise<ReadyFile> {
+    // A play adds it now, or did: it is not added again.
+    const going =
+      jobs.get(fileOf(client, source)) ?? jobs.get(torrentOf(client, source))
+    if (going) return readIn(await going.id)
+    const made = await addProven(client, source, signal, list)
+    if (!made) throw notListed()
+    const { entry } = made
+    // Somebody may have added it since the list was read: until its state says
+    // that it is new, it is not ours to remove.
+    if (
+      !made.ours ||
+      !(made.shared || client.checksCache || (await isNewEntry(client, entry)))
+    )
+      return readIn(entry.id)
+    used = entry
+    look.uses(entry)
+    signal.throwIfAborted()
+    return client.ready(entry.id, source, signal, {
+      mayPrepare: () => isCheckEntry(entry),
+      atOnce: true,
+    })
+  }
+  async function addedInTurn() {
+    turn = await turnToCheck(client, source, signal)
+    // Another process looks at it.
+    if (!turn) throw notListed()
+    return add()
+  }
+
+  try {
+    const [held, before] = await Promise.all([
+      inspectHeld(client, source, id, signal),
+      contents,
+    ])
+    if (!before) throw notListed()
+    // One that another look added and still has is not to go before this one is over.
+    if (held && id !== undefined && stillOurs({ kind: 'torrents', id })) {
+      used = { kind: 'torrents', id }
+      look.uses(used)
+    }
+    const file = held ?? (await addedInTurn())
+    if (file.link === undefined) throw noSource()
+    signal.throwIfAborted()
+    const sent = moment()
+    const opened = await client.open(file, AbortSignal.timeout(SENT_MS))
+    const { download } = opened
+    if (download) {
+      const entry: Entry = { kind: 'downloads', id: download }
+      if (!before.ids.has(download) && recordEntry(client.account, entry, sent))
+        links.push(entry)
+    }
+    signal.throwIfAborted()
+    const linkId = playbackFile({ url: file.link })
+    // From here on the entry has its file: another look goes on with it.
+    giveTurn()
+    return { opened: { ...opened, linkId }, keep, drop }
+  } catch (error) {
+    drop()
+    throw error
+  }
+}

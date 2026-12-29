@@ -26,6 +26,11 @@ export const RELEASE_CERTIFICATES = [
  * `PersonalAccount.kt` has the same path. */
 export const SIGN_IN_RETURN = '/oauth/app'
 
+/** Opens Finder on a TV from the phone (#4924), with a one-use code after the
+ * `#`. On a TV without the app the site answers it with the guide.
+ * `TvCallActivity.kt` and the module's manifest have the same path. */
+export const TV_CALL_PATH = '/abrir-na-tv'
+
 /** The page a Link da Casa opens (#3205), in the app too (#3206). The token
  * goes after the `#`, which no browser sends to a server.
  * `HouseholdLink.kt` has the same path. */

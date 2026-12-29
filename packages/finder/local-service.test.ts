@@ -4,7 +4,9 @@ import {
   closeLocal,
   findLocalService,
   knownLocalService,
+  declineMotor,
   motorInstallers,
+  offersMotor,
   openLocal,
   rememberedRemux,
   rememberRemux,
@@ -235,8 +237,43 @@ await test('the page offers the installer for this computer, and none on a phone
   for (const agent of [
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/142.0.0.0 Mobile',
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
+    // TVs whose browsers call themselves Linux.
+    'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/108.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) Chrome/94.0.4606.31 Safari/537.36',
+    'Mozilla/5.0 (X11; Linux armv7l) Chrome/110.0.0.0 Safari/537.36 CrKey/1.56',
+    // One it does not know.
+    'Mozilla/5.0 (PlayStation; PlayStation 5/9.00) Safari/605.1.15',
   ])
     assert.deepEqual(motorInstallers(agent), [])
+  // An Android tablet that asks for the computer's site says Linux.
+  assert.deepEqual(
+    motorInstallers('Mozilla/5.0 (X11; Linux x86_64) Chrome/142.0.0.0', true),
+    [],
+  )
+})
+
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0'
+
+await test('the Motor is offered until she says no or this browser finds it (#4919)', () => {
+  const memory = () => {
+    const kept = new Map<string, string>()
+    return {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    }
+  }
+  const refusing = memory()
+  assert.equal(offersMotor(refusing, WINDOWS), true)
+  assert.equal(offersMotor(refusing, 'Mozilla/5.0 (Macintosh)'), false)
+  declineMotor(refusing)
+  assert.equal(offersMotor(refusing, WINDOWS), false)
+  const installed = memory()
+  rememberLocalService(installed, {
+    base: 'http://127.0.0.1:11471/',
+    kind: 'motor',
+    remux: true,
+  })
+  assert.equal(offersMotor(installed, WINDOWS), false)
 })
 
 await test('an engine that refuses to say its speed is told of by the status, once and not at each question', async () => {

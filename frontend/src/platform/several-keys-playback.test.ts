@@ -264,16 +264,64 @@ test('a file every key that holds it refuses gives way to the next', async () =>
   ])
   rd.hooks.set('unrestrict/link', () => rejected(451, 35))
   box.hooks.set('torrents/createtorrent', refusedBy(403, 'ITEM_NOT_ALLOWED'))
-  for (let i = 0; i < 2; i++)
-    expect(await device()).toMatchObject({
-      status: 202,
+  expect(await device()).toMatchObject({
+    status: 202,
+    advance: { fileId: idOf('a'), reason: 'file_restricted' },
+  })
+  box.hooks.clear()
+  for (const body of [{ step: true, failedFiles: [idOf('a')] }, stepped])
+    expect(await device(body)).toMatchObject({ url: viaTorBox('b') })
+})
+
+/** A play that says her profile's language, and allows others after it. */
+const inPortuguese = { ...stepped, audio: 'pt-BR' }
+/** One key refused the file in her language, and the other was not asked: what the
+ * next play says, and the one after it. */
+const OTHER_KEY: [string, File, object, object][] = [
+  [
+    'has it ready',
+    {},
+    { url: viaRealDebrid('a') },
+    { url: viaRealDebrid('a') },
+  ],
+  [
+    // Its own word is waited for, and nothing else.
+    'downloads it',
+    { neverReady: true },
+    { advance: { fileId: idOf('a'), reason: 'preparing', remaining: 0 } },
+    { advance: { fileId: idOf('a'), reason: 'preparing', remaining: 0 } },
+  ],
+  [
+    // Only now has every key refused it, and another language has its turn.
+    'refuses it too',
+    { refused: true },
+    { advance: { fileId: idOf('a'), reason: 'file_restricted' } },
+    { url: viaRealDebrid('b') },
+  ],
+]
+test.each(OTHER_KEY)(
+  'a file that one key refused is asked of the other before another language: it %s (#4669)',
+  async (_, more, next, after) => {
+    const { rd, box, device } = await casa(
+      useFixture(),
+      ['torbox', 'real-debrid'],
+      [
+        ['a', { cached: true, name: 'Filme Dublado 1080p', ...more }],
+        ['b', { held: true, name: 'Film English 720p', quality: '720p' }],
+      ],
+    )
+    box.hooks.set('torrents/createtorrent', refusedBy(403, 'ITEM_NOT_ALLOWED'))
+    const added = () => rd.log.filter((path) => path === 'torrents/addMagnet')
+    // The key that refused says so, and no other is asked in the same request.
+    expect(await device(inPortuguese)).toMatchObject({
       advance: { fileId: idOf('a'), reason: 'file_restricted' },
     })
-  box.hooks.clear()
-  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
-    url: viaTorBox('b'),
-  })
-})
+    expect(added()).toEqual([])
+    expect(await device(inPortuguese)).toMatchObject(next)
+    expect(await device(inPortuguese)).toMatchObject(after)
+    expect(added()).toHaveLength(1)
+  },
+)
 
 const unreachable = () => {
   throw new TypeError('SECRET fetch failed')

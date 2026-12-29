@@ -21,7 +21,14 @@ import {
   type DebridSource,
   type ReadyFile,
 } from './debrid-client'
-import { addedEntry, removeAdded, turnToCheck } from './debrid-files'
+import {
+  addedEntry,
+  lookedFile,
+  removeAdded,
+  torrentsNow,
+  turnToCheck,
+} from './debrid-files'
+import { inLook, joinLook } from './shared-look'
 import { realDebrid } from './real-debrid-client'
 import {
   deleteEntry,
@@ -63,6 +70,62 @@ const noList = () => new Failure('provider_unavailable')
 /** The open links that use each torrent added for one, by its account and id. After a restart only
  * the ones opened since: closing the last of them removes it. */
 const using = new Map<string, Set<string>>()
+/** The part of those links among the looks at the file (`shared-look.ts`): none of
+ * them removes the entry while a link is open, nor a link while one looks (#4669). */
+type Hold = { hash: string; part: ReturnType<typeof joinLook> }
+const holds = new Map<string, Hold>()
+/** How long a link that nobody closes keeps its torrent. Nobody reads a report's film
+ * for longer. */
+const HELD_MS = 6 * 60 * 60_000
+
+function holdEntry(client: DebridClient, source: DebridSource, id: string) {
+  const entry: Entry = { kind: 'torrents', id }
+  const name = `${client.account}:${id}`
+  if (holds.has(name) && inLook(client.account, entry)) return
+  // What is known by that name is of an entry that is gone.
+  using.delete(name)
+  const part = joinLook(client.account, lookedFile(source))
+  part.uses(entry)
+  const hold = { hash: source.hash, part }
+  holds.set(name, hold)
+  const end = setTimeout(() => {
+    if (holds.get(name) !== hold) return
+    using.delete(name)
+    void letGo(client, id)
+  }, HELD_MS)
+  end.unref()
+}
+
+/** Ends the part of the links that had the torrent, and deletes it when no look uses
+ * it. In its turn: the next look may add it again. */
+async function letGo(client: DebridClient, id: string) {
+  const name = `${client.account}:${id}`
+  const hold = holds.get(name)
+  holds.delete(name)
+  const left = hold?.part.leave()
+  const time = AbortSignal.timeout(10_000)
+  // The looks may have gone on with another entry, and left it to the link.
+  if (left && left.id !== id)
+    await removeAdded(client, left, time, 'failure link')
+  // After a restart only the account says which torrent it is.
+  const hash = hold?.hash ?? (await hashOf(client, id, time))
+  const end =
+    hash &&
+    (await turnToCheck(client, { hash }, time).catch(() => {
+      // Its time is over: the ticket is there for another try.
+    }))
+  if (hash && !end) return false
+  try {
+    if (inLook(client.account, { kind: 'torrents', id })) return false
+    return await remove(client, 'torrents', id)
+  } finally {
+    if (end) end()
+  }
+}
+async function hashOf(client: DebridClient, id: string, signal: AbortSignal) {
+  const all = await torrentsNow(client, signal)
+  return [...(all?.entries ?? [])].find(([, entry]) => entry === id)?.[0]
+}
 
 /** The file's link, and what is this server's own of it: what the Casa already had stays.
  * Decision of the Owner (#5008): the whole account is read before the add, an entry
@@ -82,7 +145,9 @@ async function openedFile(
   const added: Entry[] = []
   try {
     const { ready, torrent } = await readyFile(client, source, signal, added)
-    return { ...(await newLink(client, ready, before, added)), torrent }
+    const link = await newLink(client, ready, before, added)
+    if (torrent) holdEntry(client, source, torrent)
+    return { ...link, torrent }
   } catch (error) {
     const time = AbortSignal.timeout(10_000)
     await Promise.all(
@@ -160,7 +225,7 @@ async function lastClosed(
   others?.delete(ticket)
   if (!torrent || others?.size) return false
   using.delete(name)
-  return remove(client, 'torrents', torrent)
+  return letGo(client, torrent)
 }
 
 /** Deletes what this added, unless a play came to use it. */

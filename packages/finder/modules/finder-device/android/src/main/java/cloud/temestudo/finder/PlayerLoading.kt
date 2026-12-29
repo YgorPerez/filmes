@@ -435,6 +435,9 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
     /** It waits for her to choose a language. */
     val asking get() = visibility == VISIBLE && question.visibility == VISIBLE
 
+    /** What it asks, for the phones too. */
+    val asked get() = if (asking) step.text.toString() else null
+
     fun focusQuestion() = asking && answers.getChildAt(0).requestFocus()
 
     /** The remote's focus is on a button of the question: its OK is not the player's bar's. */

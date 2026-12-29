@@ -12,7 +12,7 @@ export const MOTOR_PORT = 11471
 const STREMIO_PORT = 11470
 /** The release whose installers the site offers (`motor-v*` tags,
  * .github/workflows/pc-service.yml). */
-export const MOTOR_RELEASE = 'motor-v0.2.0'
+export const MOTOR_RELEASE = 'motor-v0.3.0'
 
 export type LocalService = {
   /** Its base URL, ending in `/`. */
@@ -323,6 +323,75 @@ export async function audioFingerprint(
   }
 }
 
+const DECLINED_KEY = 'finder-motor-declined'
+
+/** Whether the first title offers the Motor (#4919): a computer it runs on,
+ * where this browser never found it and she has not said no. The loopback is
+ * not asked: Chrome would ask her first. */
+export function offersMotor(storage: Storage | undefined, agent?: string) {
+  if (motorInstallers(agent).length === 0 || metLocalService(storage))
+    return false
+  try {
+    return storage?.getItem(DECLINED_KEY) !== '1'
+  } catch {
+    // Storage that throws keeps no answer: like one with none.
+    return true
+  }
+}
+
+export function declineMotor(storage: Storage | undefined) {
+  try {
+    storage?.setItem(DECLINED_KEY, '1')
+  } catch {
+    // Without storage, the next title offers it again.
+  }
+}
+
+/** How often the page asks for the Motor she went to install. */
+const INSTALL_POLL_MS = 3000
+/** How long an install takes before the page says what to check. */
+const INSTALL_WAIT_MS = 90_000
+
+/** After she goes to install the Motor (#4919): asks for it while this page is
+ * in view, and at once when she is back, until it answers. `arrived` is called
+ * once, for the first one that `takes` it; `late` says that it is taking long,
+ * and the page still asks. */
+export function awaitMotor(
+  {
+    takes = () => true,
+    arrived,
+    late,
+  }: {
+    takes?: (service: LocalService) => boolean
+    arrived: (service: LocalService) => void
+    late: () => void
+  },
+  fetcher: Fetch = fetch,
+) {
+  const stop = new AbortController()
+  const { signal } = stop
+  let asking = false
+  async function ask() {
+    if (asking || document.hidden) return
+    asking = true
+    const found = await findMotor(fetcher)
+    asking = false
+    if (signal.aborted || !found || !takes(found)) return
+    end()
+    arrived(found)
+  }
+  const poll = setInterval(() => void ask(), INSTALL_POLL_MS)
+  const wait = setTimeout(late, INSTALL_WAIT_MS)
+  function end() {
+    stop.abort()
+    clearInterval(poll)
+    clearTimeout(wait)
+  }
+  window.addEventListener('focus', () => void ask(), { signal })
+  document.addEventListener('visibilitychange', () => void ask(), { signal })
+  return end
+}
+
 const REMUX_KEY = 'finder-motor-remux'
 
 /** Whether this browser last found a Motor that remuxes: then it asks the
@@ -349,14 +418,32 @@ export type Installer = { label: string; href: string }
 const download = (file: string) =>
   `https://github.com/YgorPerez/filmes/releases/download/${MOTOR_RELEASE}/${file}`
 
-/** The installers for this computer, its own first. No macOS installer
- * (map #1932); a phone or TV plays torrents in the app instead. */
-export function motorInstallers(agent = navigator.userAgent): Installer[] {
-  const windows = {
-    label: 'Baixar para Windows',
-    href: download('filmes-motor-windows-amd64.msi'),
-  }
-  const linux = [
+/** A TV, a stick or a console, whose browser may call itself a computer's. */
+const NOT_A_COMPUTER =
+  /Android|iPhone|iPad|CrOS|Macintosh|Mac OS X|\bTV\b|SmartTV|Web0S|Tizen|CrKey|Xbox/i
+
+/** An Android tablet that asks for the computer's site says Linux: a finger is
+ * its main pointer. */
+const touchFirst = () =>
+  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
+/** The installers for this computer, its own first; none where the Motor does
+ * not run (#4919). No macOS installer (map #1932); a phone or TV plays
+ * torrents in the app instead. */
+export function motorInstallers(
+  agent = navigator.userAgent,
+  touch = touchFirst(),
+): Installer[] {
+  if (NOT_A_COMPUTER.test(agent)) return []
+  if (/Windows/i.test(agent))
+    return [
+      {
+        label: 'Baixar para Windows',
+        href: download('filmes-motor-windows-amd64.msi'),
+      },
+    ]
+  if (touch || !/Linux|X11/i.test(agent)) return []
+  return [
     {
       label: 'Baixar para Linux',
       href: download('filmes-motor-linux-amd64.tar.gz'),
@@ -366,8 +453,4 @@ export function motorInstallers(agent = navigator.userAgent): Installer[] {
       href: download('filmes-motor-linux-arm64.tar.gz'),
     },
   ]
-  if (/Android|iPhone|iPad|CrOS|Macintosh|Mac OS X/i.test(agent)) return []
-  if (/Windows/i.test(agent)) return [windows]
-  if (/Linux|X11/i.test(agent)) return linux
-  return [windows, ...linux]
 }

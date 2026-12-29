@@ -230,6 +230,7 @@ export async function chromecasts(fixture: Fixture) {
     /** The debrid's, as the server names it. */
     account: () =>
       debridClient({ service: 'real-debrid', key: `early-${keys}` })!.account,
+    key: () => `early-${keys}`,
     links,
     send,
     chooses,

@@ -154,20 +154,24 @@ test.each([
       status: 202,
       advance: { fileId: idOf('a'), reason: 'file_restricted', remaining: 1 },
     }
-    // Two plays, each of which was told nothing by the other.
-    expect(await play()).toMatchObject(restricted)
+    const opensB = { status: 200, fileId: idOf('b'), url: urlOf('b') }
     expect(await play()).toMatchObject(restricted)
     expect(await play(byHand('a'))).toMatchObject({
       status: 451,
       error: 'file_restricted',
     })
     expect(asked).toEqual([name])
-    expect(await play({ step: true, failedFiles: [idOf('a')] })).toMatchObject({
-      status: 200,
-      fileId: idOf('b'),
-      url: urlOf('b'),
-    })
+    // Another play, which was told nothing by the first: the refused file goes to
+    // the end (#5009), and the next one, in the same language, opens.
+    expect(await play()).toMatchObject(opensB)
     expect(asked).toEqual(all)
+    expect(await play({ step: true, failedFiles: [idOf('a')] })).toMatchObject(
+      opensB,
+    )
+    // Its turn is still there, at the end, and it is not asked for again.
+    expect(await play({ ...stepped, failedFiles: [idOf('b')] })).toMatchObject({
+      advance: { fileId: idOf('a'), reason: 'file_restricted' },
+    })
     // An older client, which goes through the files in one request.
     expect(await play({})).toMatchObject({ url: urlOf('b') })
     expect(asked.filter((one) => one === name)).toHaveLength(1)
@@ -264,4 +268,26 @@ test('a file still being prepared, or that met an outage, is asked for again', a
   rd.hooks.clear()
   expect(await play(byHand('a'))).toMatchObject({ url: urlOf('a') })
   expect(asked).toEqual(['+a', 'a1', 'a1'])
+})
+
+test("an addon's notice that it still searches leaves nothing in what the server remembers of the debrid", async () => {
+  const { asked, relist, play } = await casa(useFixture(), 'a', {
+    torrentio: [{ letter: 'a', index: 0 }],
+  })
+  const answers = fetch
+  // As Comet answers while it has no room for one more search (#5104).
+  const notice = { name: 'Comet', url: 'https://comet.example' }
+  let busy = true
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    busy && new URL(input).host === 'torrentio.test'
+      ? Promise.resolve(Response.json({ streams: [notice] }))
+      : answers(input, init),
+  )
+  const nothing = await play()
+  // The addon did not answer: it is asked again, and the debrid was asked for nothing.
+  expect(nothing).toEqual({ status: 502, error: 'addon_unavailable' })
+  expect(asked).toEqual([])
+  busy = false
+  relist([{ letter: 'a', index: 0 }])
+  expect(await play()).toMatchObject({ status: 200, url: urlOf('a') })
 })

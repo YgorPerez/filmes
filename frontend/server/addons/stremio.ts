@@ -46,6 +46,11 @@ export type Stream = {
   unstatedAudio?: true
   /** Once ranked: nothing of the Casa or the device plays it here. */
   unplayable?: true
+  /** What its tracks say of the picture (`FileTracks`), once they were read. */
+  deep?: boolean
+  /** Once ranked: the device has no decoder for its picture (`lacksDecoder`),
+   * and it is tried after all the others. */
+  unshown?: true
   /** Whether this file's route offers link conversion, independent of the playing one. */
   converts?: boolean
   /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
@@ -345,6 +350,13 @@ function privateTorrent(value: Record<string, unknown>) {
  * film still in cinemas carry a `readme/readme.mkv` (#3598). */
 const notTheFilm = (filename = '') =>
   /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
+/** What an addon says in place of a video, in a stream that opens the home page
+ * of a site: Comet, "Scraping in progress, please try again" (#5104). */
+function isNotice(value: unknown) {
+  if (!record(value) || sourceOf(value)) return false
+  const url = URL.parse(text(value.url))
+  return url !== null && url.pathname === '/' && !url.search
+}
 /** Whether the stream is a link left out for its address, which shows the
  * addon's. */
 function hidesLink(value: unknown, base: string) {
@@ -367,7 +379,7 @@ function fileOf(value: Record<string, unknown>, base: string) {
   return link && { source: link.source, filename: named ?? link.named }
 }
 function parse(value: unknown, addon: string, base: string): Stream[] {
-  if (!record(value)) return []
+  if (!record(value) || isNotice(value)) return []
   const found = fileOf(value, base)
   if (!found || notTheFilm(found.filename)) return []
   const { source, filename } = found
@@ -464,6 +476,9 @@ export function stremioAddon(
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
     const streams: unknown[] = data.streams.slice(0, MOST_STREAMS)
+    // No listing yet: kept as one, it would hide the real one for half an hour.
+    if (streams.length && streams.every(isNotice))
+      throw new AddonFailure('addon_unavailable')
     const hidden = streams.filter((s) => hidesLink(s, base)).length
     if (hidden)
       console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)

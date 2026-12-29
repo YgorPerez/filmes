@@ -116,12 +116,9 @@ const intentTried = (page: Page) =>
     request.url().startsWith('intent:'),
   )
 
-/** The Motor's installers wait folded, after what needs no install (#2880). */
-async function openMotorOffer(page: Page) {
-  const download = page.getByRole('link', { name: 'Baixar para Windows' })
-  await expect(download).toBeHidden()
-  await page.getByText('Tocar com um programa neste computador').click()
-}
+/** The Motor's card, in the open (#4919). */
+const motorCard = (page: Page) =>
+  page.getByRole('region', { name: 'Motor do filmes' })
 
 /** Four files of a title: the first opens and breaks, and Real-Debrid
  * blocked the others, or all four with `all` (#2762). */
@@ -1121,7 +1118,6 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await expect(
     page.getByText(/Este título não abre direto neste navegador/),
   ).toBeVisible()
-  await openMotorOffer(page)
   // Playwright's desktop Chrome says Windows: its installer alone.
   await expect(
     page.getByRole('link', { name: 'Baixar para Windows' }),
@@ -1132,8 +1128,19 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await expect(page.getByRole('link', { name: /Linux/ })).toHaveCount(0)
   await snap(page, info, 'install-motor')
 
+  await page.route('https://github.com/**/filmes-motor-*', (route) =>
+    route.fulfill({
+      headers: { 'content-disposition': 'attachment' },
+      body: 'msi',
+    }),
+  )
+  await page.getByRole('link', { name: 'Instalar o Motor do filmes' }).click()
+  await expect(motorCard(page).getByRole('status')).toContainText(
+    'este título começa sozinho',
+  )
+  await snap(page, info, 'installing-motor')
+  // Installed: the title starts with no other press (#4919).
   engine = true
-  await page.getByRole('button', { name: 'Tentar novamente' }).click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -1263,10 +1270,12 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
   })
   await reactHydrated(start)
   await start.click()
-  // The outcome, with no word on debrid or torrent (#2567).
+  // The outcome and what plays it here (#4919), with no word on debrid or
+  // torrent (#2567).
   const outcome = page.getByText(/Este título não abre direto neste navegador/)
   await expect(outcome).toBeVisible()
-  await expect(outcome).not.toContainText(/debrid|torrent|Motor/i)
+  await expect(outcome).toContainText('Com o Motor do filmes')
+  await expect(outcome).not.toContainText(/debrid|torrent/i)
   expect(asked[0]?.independent).toBe(true)
 })
 
@@ -1625,12 +1634,8 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   await expect.poll(() => asked.map((a) => a.from)).toEqual([0, 1])
   await expect(await vlcLink(page)).toHaveAttribute('href', 'vlc://' + files[1])
   expect(asked.map((a) => a.from)).toEqual([0, 1])
-  await openMotorOffer(page)
   await expect(
-    page.getByText(/Com o Motor do filmes instalado neste computador/),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: 'Baixar para Windows' }),
+    motorCard(page).getByRole('link', { name: 'Baixar para Windows' }),
   ).toBeVisible()
   await snap(page, info, 'handoff-mkv', page.locator('#player').locator('..'))
   const pick = page.waitForRequest('**/api/tv/resolver')

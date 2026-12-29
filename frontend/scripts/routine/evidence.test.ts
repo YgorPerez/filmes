@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import type { FailureReport } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
+import { LEFT_FILE, LEFT_FILE_WORDS } from '@filmes/engine/failure-words'
 import { evidenceOf } from './evidence.ts'
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..')
@@ -155,11 +156,30 @@ test('the steps that the players write are all known', async () => {
   const steps = [...new Set(players.matchAll(/['"]([a-z_]+)['"]/g))]
   expect(steps.length).toBeGreaterThan(8)
   const { report } = await evidenceOf(
-    { ...REAL, steps: steps.map(([, step]) => ({ step: step! })) },
+    {
+      ...REAL,
+      steps: [
+        ...steps.map(([, step]) => ({ step: step! })),
+        // The site's line to the Motor (motor-tvs.ts).
+        { step: 'motor_tvs' },
+        { step: 'motor_ask' },
+      ],
+    },
     git,
     'HEAD',
   )
   expect(report.steps!.map(({ step }) => step)).not.toContain('other')
+})
+
+test('why a file was left before its picture is known (#5013)', async () => {
+  const reasons = Object.keys(LEFT_FILE_WORDS)
+  const { report } = await evidenceOf(
+    { ...REAL, steps: reasons.map((reason) => ({ step: LEFT_FILE, reason })) },
+    git,
+    'HEAD',
+  )
+  expect(report.steps!.map(({ step }) => step)).not.toContain('other')
+  expect(report.steps!.map(({ reason }) => reason)).toEqual(reasons)
 })
 
 test('why a title did not go to the TV, or come from it, is known', async () => {
@@ -178,6 +198,7 @@ test('why a title did not go to the TV, or come from it, is known', async () => 
     'timeout_error',
     'http_503',
     'refusal',
+    'no_handoff',
   ]
   const { report } = await evidenceOf(
     { ...REAL, steps: reasons.map((reason) => ({ step: 'to_tv', reason })) },

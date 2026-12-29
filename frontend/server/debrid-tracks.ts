@@ -6,6 +6,7 @@
 // language plays all the same, and one that names none (#3778) waits behind the
 // files that may have hers.
 import type { DebridClient } from './debrid-client'
+import type { Read } from './debrid-files'
 import { isDirect, type DirectHttp } from './direct-http'
 import {
   askedLanguages,
@@ -25,6 +26,7 @@ import {
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
+import type { LookVerdict } from './side-search'
 import type { SourceKind } from './source-kind'
 import type { UnstatedSearch } from './unstated-search'
 
@@ -41,6 +43,7 @@ type Listed = StatedRelease & {
   kind?: SourceKind
   hash: string
   unplayable?: true
+  unshown?: true
   index?: number
   direct?: DirectHttp
   /** The languages its listing names. */
@@ -78,6 +81,8 @@ type Opened = {
 export class ReconsiderFile<F> extends Error {
   /** The files tried before it that did not open. */
   failed: readonly F[] = []
+  /** The one that was to be opened. */
+  file?: F
   rejected: ReadonlySet<string> = new Set()
 }
 
@@ -101,6 +106,9 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   readonly #unsupported = new Set<F>()
   /** An open file with inconclusive video, kept while a ready peer is tried. */
   readonly #deferred = new Map<F, { next: F; opened: O }>()
+  /** What opened of the files that turned out to have a picture this device has
+   * no decoder for (#5014). */
+  readonly #dark = new Map<F, O>()
   /** The files without her language, with what opened of each. */
   readonly #behind = new Map<F, O | undefined>()
   /** The unstated files that nobody could read. */
@@ -122,6 +130,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     private readonly search: UnstatedSearch,
     private readonly video?: {
       plays: (file: F) => boolean
+      /** Not known to have a picture that the device cannot decode. */
+      shows: (file: F) => boolean
       routes: (file: F) => readonly DebridClient[]
       held: (file: F) => boolean
     },
@@ -141,12 +151,12 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** What the tracks that were read, by any play, say of the files. */
   #recallTracks() {
-    const doubted = this.#files.filter(
-      (f) => this.#doubts(f) && mayBeDefinite(f),
+    const unsure = this.#files.filter(
+      (f) => (this.#doubts(f) || this.#claims(f)) && mayBeDefinite(f),
     )
-    if (!doubted.length) return
-    const known = knownTracks(doubted.map(playbackFile))
-    for (const file of doubted) {
+    if (!unsure.length) return
+    const known = knownTracks(unsure.map(playbackFile))
+    for (const file of unsure) {
       const tracks = known.get(playbackFile(file))
       if (!tracks) continue
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
@@ -155,16 +165,30 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     }
   }
 
-  /** Whether only the tracks of the file say if it has her language. */
-  #doubts(file: F) {
+  /** Whether the tracks of the file may send it behind the others: not those
+   * of a link, nor of the last file she picked by hand. */
+  #yields(file: F) {
     const { pickedFile, preferredFile } = this.asked
     return (
       this.#languages !== undefined &&
       !isDirect(file) &&
-      (file.saysMulti === true || file.unstatedAudio === true) &&
-      !this.#proven.has(file) &&
       !(pickedFile && playbackFile(file) === preferredFile)
     )
+  }
+
+  /** Whether only the tracks of the file say if it has her language. */
+  #doubts(file: F) {
+    return (
+      this.#yields(file) &&
+      (file.saysMulti === true || file.unstatedAudio === true) &&
+      !this.#proven.has(file)
+    )
+  }
+
+  /** Whether its listing names her language: it is not read before it plays,
+   * but an earlier play may have proved the listing wrong (#5010). */
+  #claims(file: F) {
+    return this.#yields(file) && speaksAny(file.audio, this.#languages ?? [])
   }
 
   #proves(tracks: FileTracks | undefined) {
@@ -223,8 +247,24 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     if (this.#toRead(file)) this.#tried(file)
   }
 
-  /** Whether the file may still have her language, for all that is known. */
+  #shows(file: F) {
+    return this.video?.shows(file) !== false
+  }
+
+  /** Keeps what the tracks say of the picture; false for one that the device
+   * turns out not to show. */
+  #learnPicture(file: F, tracks: FileTracks | undefined) {
+    if (!this.video || !tracks) return true
+    const read = withTrackCodecs(file, tracks)
+    if (!this.#shows(file) || this.video.shows(read)) return true
+    Object.assign(file, read, { unshown: true })
+    return false
+  }
+
+  /** Whether the file may still have her language, for all that is known, and
+   * the device shows it. */
   #mayHave(file: F) {
+    if (!this.#shows(file)) return false
     if (!this.#languages || this.#behind.has(file) || this.#unread.has(file))
       return false
     return !this.#late(file) && mayHaveOneOf(file, this.#languages)
@@ -254,11 +294,14 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   /** `files` with the ones that lack her language, and the unstated ones that
-   * nobody read, after all that may have it, the unstated first; without the
+   * nobody read, after all that may have it, the unstated first, and the ones
+   * the device cannot show after everything; without the
    * ones that lack it when the play asks for that language alone. Once the
    * search is over, so are the unstated files it did not come to: they go after
    * all the others, and are none of that language. */
   arrange(listed: readonly F[]) {
+    this.#files = listed
+    this.#recallSearch()
     const files = listed.filter((file) => !this.#unsupported.has(file))
     for (const [file, { next }] of this.#deferred) {
       const at = files.indexOf(file)
@@ -281,8 +324,140 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
     const end = sunk.findLastIndex((file) => this.#unread.has(file)) + 1
     const ordered = sink(sunk, end, lacks)
-    this.#files = sink(ordered, ordered.length, (file) => this.missed(file))
+    const late = sink(ordered, ordered.length, (file) => this.missed(file))
+    this.#files = this.#foundFirst(
+      sink(late, late.length, (file) => !this.#shows(file)),
+    )
     return [...this.#files]
+  }
+
+  /** The file that the search beside the play found, before the first one that
+   * is not known to have her language (#5012): not before her last file. */
+  #foundFirst(files: readonly F[]) {
+    const found = this.#foundIn(files)
+    if (!found) return files
+    const rest = files.filter((file) => file !== found)
+    const at = rest.findIndex((file) => !this.#leads(file))
+    return at < 0
+      ? [...rest, found]
+      : [...rest.slice(0, at), found, ...rest.slice(at)]
+  }
+
+  /** The file among `files` that the search has open, when it serves this
+   * request: another one may have asked for another language. */
+  #foundIn(files: readonly F[]) {
+    const found = this.search.beside()?.found
+    const file = found && files.find((one) => playbackFile(one) === found.id)
+    return file && this.verdict(file, found.read) === 'proven'
+      ? file
+      : undefined
+  }
+
+  /** Whether no file that the search finds goes before this one. */
+  #leads(file: F) {
+    return (
+      this.#shows(file) &&
+      (this.#proven.has(file) ||
+        speaksAny(linkAudio(file) ?? [], this.#languages ?? []) ||
+        playbackFile(file) === this.asked.preferredFile)
+    )
+  }
+
+  /** What the search beside the play learned of the files. */
+  #recallSearch() {
+    const beside = this.search.beside()
+    if (!beside || !this.#languages) return
+    for (const file of this.#files) {
+      const id = playbackFile(file)
+      const outcome = beside.outcomeOf(id)
+      if (outcome?.kind !== 'read') continue
+      const { tracks } = outcome.read
+      this.#learnPicture(file, tracks)
+      const verdict = this.verdict(file, outcome.read)
+      if (verdict !== 'unshown') this.#recall(file, verdict)
+      else {
+        // It goes last for its picture, and still counts as opened: only one
+        // that lacks her language is left out (#5014).
+        const heard = this.#heard(tracks)
+        if (heard === 'unread') this.search.unread.add(id)
+        this.#recall(file, heard)
+      }
+    }
+    const found = this.#foundIn(this.#files)
+    if (found) this.#proven.add(found)
+  }
+
+  /** What is known of the file already stays: its tracks may have proved more
+   * than the key it was read through delivers. */
+  #recall(file: F, verdict: Exclude<LookVerdict, 'unshown'>) {
+    if (verdict === 'unsupported') this.#unsupported.add(file)
+    else if (this.settled(file)) return
+    else if (verdict === 'proven') this.#proven.add(file)
+    else if (verdict === 'lacks') this.#behind.set(file, undefined)
+    else this.#unread.set(file, undefined)
+  }
+
+  /** Whether the file has its place in the list by what is known of its
+   * language: hearing it again changes nothing. */
+  settled(file: F) {
+    return (
+      this.#proven.has(file) || this.#behind.has(file) || this.#unread.has(file)
+    )
+  }
+
+  /** Whether the file is known to have her language, and the device shows it. */
+  serves(file: F) {
+    return this.#proven.has(file) && this.#shows(file)
+  }
+
+  /** The unstated files that the search beside the play may look at. */
+  searchable(files: readonly F[]) {
+    return files.filter((file) => this.#toRead(file) && !isDirect(file))
+  }
+
+  /** What `tracks` say of the file for this play, through `client`. */
+  verdict(file: F, { tracks, client }: Read): LookVerdict {
+    if (tracks && this.video) {
+      const read = withTrackCodecs(file, tracks)
+      if (!this.video.plays(read)) return 'unsupported'
+      // Another key may still open it, when its turn comes.
+      if (
+        !this.video
+          .routes(read)
+          .some(({ account }) => account === client.account)
+      )
+        return 'unread'
+    }
+    const heard = this.#heard(tracks)
+    if (heard === 'lacks') return heard
+    if (this.video?.shows(withTrackCodecs(file, tracks)) === false)
+      return 'unshown'
+    return heard
+  }
+
+  /** What `tracks` say of her language alone. */
+  #heard(tracks: FileTracks | undefined) {
+    if (lacksAudio(tracks, this.#languages)) return 'lacks'
+    return this.#proves(tracks) ? 'proven' : 'unread'
+  }
+
+  /** The other file that the search found, when it goes before this one. */
+  #foundBefore(file: F) {
+    const found = this.#foundIn(this.#files)
+    return found === file || this.#leads(file) ? undefined : found
+  }
+
+  /** Whether the search found a file to open before this one. */
+  yields(file: F) {
+    return this.#foundBefore(file) !== undefined
+  }
+
+  /** The same for one that opened and nobody read: not for a lower picture. */
+  gives(file: F) {
+    const found = this.#foundBefore(file)
+    return (
+      found !== undefined && (found.resolution ?? 0) >= (file.resolution ?? 0)
+    )
   }
 
   /** What opened of a file that was then left behind. */
@@ -290,6 +465,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     return (
       this.#behind.get(file) ??
       this.#unread.get(file) ??
+      this.#dark.get(file) ??
       this.#deferred.get(file)?.opened
     )
   }
@@ -358,8 +534,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
   }
 
-  #checkCodecs(file: F, tracks: FileTracks, client: DebridClient) {
-    if (!this.video) return
+  #checkCodecs(file: F, tracks: FileTracks | undefined, client: DebridClient) {
+    if (!this.video || !tracks) return
     Object.assign(file, withTrackCodecs(file, tracks))
     if (this.video.plays(file)) {
       const routes = this.video.routes(file)
@@ -417,10 +593,19 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     opened.checkedTracks = true
     this.#tried(file)
     const tracks = await this.#readTracks(fileId, opened.url, opened, signal)
-    if (fileId && tracks) this.#checkCodecs(file, tracks, opened.client)
+    const shown = this.#learnPicture(file, tracks)
+    if (fileId) this.#checkCodecs(file, tracks, opened.client)
     if (language) this.#checkLanguage(file, opened, tracks)
-    else if (checkVideo)
+    if (!shown) this.#leaveDark(file, opened)
+    if (!language && checkVideo)
       this.#deferForKnownVideo(file, opened, tracks !== undefined)
+  }
+
+  /** Leaves an open file that the device turns out not to show for last. */
+  #leaveDark(file: F, opened: O) {
+    console.info('Finder resolver debrid tracks no decoder')
+    this.#dark.set(file, opened)
+    throw new ReconsiderFile<F>('no decoder')
   }
 
   #checkLanguage(file: F, opened: O, tracks: FileTracks | undefined) {

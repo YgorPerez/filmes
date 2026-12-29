@@ -1,3 +1,5 @@
+import { declineMotor } from '@filmes/finder/local-service'
+import { browserStorage } from '@filmes/finder/settings'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, waitFor, within } from 'storybook/test'
@@ -112,6 +114,17 @@ const meta = {
   title: 'Title page/Episode card',
   component: Season,
   decorators: [dark],
+  // The first play on a computer offers the Motor in a card under the player
+  // (#4919), by the Owner's decision. It has its own stories: here she already
+  // said "Agora não", so what is measured is the episode's card alone.
+  beforeEach: () => {
+    const kept = Object.entries(localStorage)
+    declineMotor(browserStorage())
+    return () => {
+      localStorage.clear()
+      for (const [key, value] of kept) localStorage.setItem(key, value)
+    }
+  },
 } satisfies Meta<typeof Season>
 export default meta
 type Story = StoryObj<typeof meta>

@@ -1,7 +1,7 @@
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
 import { searchKey } from '../catalog/title.ts'
 import { Effect, Schema } from 'effect'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
-import type { DataStore } from '../data/DataStore.ts'
 import {
   type Environment,
   engineError,
@@ -251,7 +251,7 @@ export interface ReadingContext {
 export type ReadEffect = Effect.Effect<
   ReadonlyArray<Claim>,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore
+  Sqlite | Environment | PlaceholderServices
 >
 
 export interface Reader {

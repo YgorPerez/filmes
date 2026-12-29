@@ -8,9 +8,12 @@ import { signedUp } from '../../packages/engine/test/consent.ts'
 import { debridCasa } from '../test/debrid-casa'
 import { tvCasa, tvOwner } from '../test/finder'
 import { hashOf, rejected } from '../test/real-debrid'
-import { closeCheckEntries } from './check-entries'
+import { closeCheckEntries, moment, recordEntry } from './check-entries'
+import { debridClient } from './debrid-clients'
+import { lookedFile, removeAdded } from './debrid-files'
 import { failureLinks } from './failure-link'
 import { forgetKeptLists } from './kept-list'
+import { joinLook } from './shared-look'
 
 // What the link of a Relatório de falha may touch in the account (#5008). Decision
 // of the Owner, 2026-12-28: "Sim, consultar a lista completa antes, preservar
@@ -48,7 +51,7 @@ beforeEach(() => {
 })
 
 async function links(fixture: Fixture, neverReady = false) {
-  const { rd, engine, device } = await debridCasa(
+  const { rd, engine, device, keys } = await debridCasa(
     fixture,
     ['real-debrid'],
     [['a', { neverReady }]],
@@ -71,6 +74,7 @@ async function links(fixture: Fixture, neverReady = false) {
   return {
     rd,
     device,
+    client: debridClient({ service: 'real-debrid', key: keys['real-debrid'] })!,
     open: async () => {
       const opened = await server.open(FILE, randomBytes(32).toString('hex'))
       return 'ticket' in opened
@@ -332,4 +336,64 @@ test('ACCEPTED RISK: somebody adds the same torrent between the list and the add
   await close(ticket!)
   // The Owner accepted this; it is what happens, and not what is right.
   expect(rd.torrents.size).toBe(0)
+})
+
+test('a link that nobody closes keeps its torrent from a look for 6 hours, and no longer', async () => {
+  const { rd, open, client } = await links(useFixture())
+  // The timers of hours are run by hand.
+  const later: (() => void)[] = []
+  const soon = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms = 0) => {
+    if (ms < 3_600_000) return soon(then, ms)
+    expect(ms).toBe(6 * 3_600_000)
+    later.push(then)
+    return { unref: () => undefined }
+  })
+  await open()
+  const entry = { kind: 'torrents', id: 'T1' } as const
+  const removed = () =>
+    removeAdded(client, entry, AbortSignal.timeout(5000), 'track check')
+  await removed()
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+  for (const end of later) end()
+  // The last to need it removes it.
+  await vi.waitFor(() => expect(rd.torrents.size).toBe(0))
+})
+
+const FILE_ID = lookedFile({
+  hash: hashOf('a'),
+  filename: FILE.name,
+  index: FILE.fileIndex,
+})
+
+test('the link that is closed last removes what the looks left to it', async () => {
+  const { rd, open, close, client } = await links(useFixture())
+  const { ticket } = await open()
+  // Somebody took the entry out, and a look added the torrent again.
+  rd.torrents.delete('T1')
+  const other = { kind: 'torrents', id: 'OTHER' } as const
+  rd.torrents.set(other.id, {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  recordEntry(client.account, other, moment())
+  const look = joinLook(client.account, FILE_ID)
+  look.uses(other)
+  expect(look.leave()).toBeUndefined()
+  await close(ticket!)
+  expect(rd.torrents.size).toBe(0)
+})
+
+test('after a restart a link that is closed leaves the entry to the look that uses it', async () => {
+  const { rd, open, close, client, restart } = await links(useFixture())
+  const { ticket } = await open()
+  await restart()
+  // Of the new process.
+  const shared = await import('./shared-look')
+  const look = shared.joinLook(client.account, FILE_ID)
+  look.uses({ kind: 'torrents', id: 'T1' })
+  await close(ticket!)
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+  expect(look.leave()).toEqual({ kind: 'torrents', id: 'T1' })
 })

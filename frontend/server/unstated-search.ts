@@ -5,6 +5,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { AskedAudio } from './direct-tracks'
 import { playMemory } from './play-counter'
+import { SideSearch } from './side-search'
 
 const SEARCH_MS = 9000
 const MOST_FILES = 6
@@ -15,6 +16,8 @@ type Spent = {
   tried: Set<string>
   /** Those of them that opened, and whose language nobody could tell. */
   unread: Set<string>
+  /** Looks at such files while the play tries others (#5012). */
+  side?: SideSearch
 }
 const none = (): Spent => ({ ms: 0, tried: new Set(), unread: new Set() })
 const searches = playMemory(none)
@@ -46,17 +49,38 @@ function searchOf({ play, onlyAudio, requestedAudio, language = [] }: Asked) {
   return picked ? play + ' ' + languageBase(requestedAudio) : play
 }
 
+/** The search beside the play, with what the play may still spend. */
+const sideOf = (spent: Spent) =>
+  (spent.side ??= new SideSearch({
+    files: () => MOST_FILES - spent.tried.size,
+    ms: () => SEARCH_MS - spent.ms,
+    spent: () => spent.ms,
+    spend: (from, ms) => {
+      spent.ms = Math.max(spent.ms, Math.min(from + ms, SEARCH_MS))
+    },
+    tried: (id) => spent.tried.add(id),
+    unread: (id) => spent.unread.add(id),
+  }))
+
 /** The part of one request in it. */
 export function unstatedSearch(asked: Asked) {
   const endless = picksQuality(asked)
-  const spent = (!endless && searches.of(searchOf(asked))) || none()
+  const ofPlay = searches.of(searchOf(asked)) ?? none()
+  const spent = endless ? none() : ofPlay
   const before = spent.ms
   const left = () => AbortSignal.timeout(Math.max(0, SEARCH_MS - before))
   const enough = left()
   // Until a first file is tried, the time that the lists take is not its own.
   let began = spent.tried.size ? Date.now() : undefined
   let limit = began === undefined ? undefined : enough
+  const play = searchOf(asked)
   return {
+    /** The play it is part of, with the language picked in it; undefined for a
+     * client that names no play. */
+    play,
+    /** The one that goes on between the requests of that play, with the limits of a
+     * play for a picked quality too: the play goes on by itself after it. */
+    beside: () => (play === undefined ? undefined : sideOf(ofPlay)),
     /** Of this request, no more time goes to such files: the rest is for the
      * ones that name her language. */
     enough,

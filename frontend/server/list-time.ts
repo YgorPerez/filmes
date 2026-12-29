@@ -7,8 +7,8 @@
  * play. After it that account is asked for no list again in that play. */
 const LIST_MS = 7500
 
-/** `left`: what is left of it for each account, by what the play read so far. */
-export function listTime(left = new Map<string, number>()) {
+/** `left`: what is left of it for each account, by what was read so far. */
+function spending(left: Map<string, number>) {
   const reading = new Map<string, number>()
   return {
     /** What `work` reads, or undefined once the time is over. Its signal is aborted
@@ -49,16 +49,50 @@ export function listTime(left = new Map<string, number>()) {
     reading: (account: string) => (reading.get(account) ?? 0) > 0,
   }
 }
+
+/** The time of a play, by what is `left` of it, and as much again for the search
+ * beside it (#5012), by what is left `beside`: once for each account in the whole
+ * play too, and neither spends the other's. But what the play waits for is its own
+ * time, whoever reads: the two never add up for one file. */
+export const listTime = (
+  left = new Map<string, number>(),
+  beside = new Map<string, number>(),
+) => ({
+  ...spending(left),
+  beside: () => spending(beside),
+  /** Runs what the play waits for of the search beside it. */
+  async waits(work: Promise<void>) {
+    const before = new Map(beside)
+    const began = Date.now()
+    try {
+      await work
+    } finally {
+      const waited = Date.now() - began
+      for (const [account, rest] of beside) {
+        const read = Math.min((before.get(account) ?? LIST_MS) - rest, waited)
+        left.set(account, Math.max(0, (left.get(account) ?? LIST_MS) - read))
+      }
+    }
+  },
+})
 export type ListTime = ReturnType<typeof listTime>
 
 const MOST_PLAYS = 500
 /** What each play knows of that, by the name its player gave it; the last one to ask at
  * the end. A player from before this may not say which files were passed over. */
 const plays = new Map<string, Passed>()
-type Passed = { files: Set<string>; left: Map<string, number> }
+type Passed = {
+  files: Set<string>
+  left: Map<string, number>
+  beside: Map<string, number>
+}
 
 function passedBy(play: string) {
-  const known = plays.get(play) ?? { files: new Set(), left: new Map() }
+  const known = plays.get(play) ?? {
+    files: new Set(),
+    left: new Map(),
+    beside: new Map(),
+  }
   plays.delete(play)
   plays.set(play, known)
   const oldest = plays.keys().next().value
@@ -76,9 +110,9 @@ export function listsOf(
 ) {
   if (play === undefined || manual === true) return { lists: listTime() }
   if (pressed === true) plays.delete(play)
-  const { files, left } = passedBy(play)
+  const { files, left, beside } = passedBy(play)
   return {
-    lists: listTime(left),
+    lists: listTime(left, beside),
     passesOver: (file: string) => void files.add(file),
   }
 }

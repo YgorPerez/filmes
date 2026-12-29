@@ -327,7 +327,7 @@ function assignEpisodeHouseholds(
   addon: string | undefined,
 ) {
   const seen = new Set<string>()
-  for (const season of page.seasons) {
+  for (const season of [...page.seasons, ...(page.placeholders ?? [])]) {
     for (const episode of season.episodes) {
       const key = `${episode.season}:${episode.number}`
       if (seen.has(key)) delete households[key]
@@ -1176,7 +1176,7 @@ type By = { person: string; author: { name: string; email: string } }
 /** What the list and the forms need from the engine. */
 interface ShowShelf {
   progress(person: string): Promise<Outcome<ProgressResult>>
-  episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
+  episodes(show: string, person: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
   mark(
     input: By & { show: string; upTo: string; receipt?: string; date?: string },
@@ -1202,7 +1202,7 @@ async function showsOf(
   const { shows, finished } = read.output
   const [covers, episodes] = await Promise.all([
     shelf.covers([...shows, ...finished].map((s) => s.show)),
-    Promise.all(shows.map((s) => shelf.episodes(s.show))),
+    Promise.all(shows.map((s) => shelf.episodes(s.show, person))),
   ])
   const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
     show: s.show,
@@ -1318,7 +1318,8 @@ async function showAction(
 function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
-    episodes: (show) => engine.run(showEpisodes({ show, airDates: true })),
+    episodes: (show, person) =>
+      engine.run(showEpisodes({ show, airDates: true, people: [person] })),
     covers: async (ids) => {
       const read = await engine.run(filmCovers({ films: ids }))
       return read.exitCode === 0 ? read.output : {}

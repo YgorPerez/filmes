@@ -352,9 +352,11 @@ internal fun fileFacts(file: JSONObject) = named(
 
 /** One of the last steps, as the site's `Steps`. */
 internal fun stepLine(step: JSONObject): String {
-    val rest = listOfNotNull(step.said("reason"), step.optInt("status").takeIf { it > 0 }?.let { "HTTP $it" },
+    val left = step.optString("step") == LeftFile.STEP
+    val reason = step.said("reason")
+    val rest = listOfNotNull(if (left) LeftFile.of(reason)?.words ?: reason else reason, step.optInt("status").takeIf { it > 0 }?.let { "HTTP $it" },
         step.optInt("duration").takeIf { it > 0 }?.let { "$it ms" }, step.said("format")?.takeIf { it != "none" }, step.said("origin"),
         step.said("route"), step.said("language"), step.said("position")?.let { clock(it.toDouble().toInt()) }).joinToString(" · ")
     val ago = "%.1f s antes".format(java.util.Locale.forLanguageTag("pt-BR"), step.optLong("ago") / 1000.0)
-    return listOf(ago, step.optString("step"), rest).filter { it.isNotEmpty() }.joinToString(" · ")
+    return listOf(ago, if (left) LeftFile.LABEL else step.optString("step"), rest).filter { it.isNotEmpty() }.joinToString(" · ")
 }

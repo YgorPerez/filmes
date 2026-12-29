@@ -95,6 +95,8 @@ class CastWire {
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
+  /** How many titles this page sent. */
+  #titles = 0
   /** The title of whoever is choosing a device now. */
   #choosing: (() => TvTitle) | undefined
   #early: Early | undefined
@@ -135,6 +137,10 @@ class CastWire {
     } else if (frame.type === 'title')
       receive({ type: 'title', answer: frame.answer })
     else if (frame.type === 'idle') receive(frame)
+    else if (frame.type === 'replaced' && this.#session) {
+      const { type: _, controller: __, ...replaced } = frame
+      receive({ type: 'tvs', tvs: [tvOf(this.#session)], replaced })
+    }
   }
 
   #leave() {
@@ -188,26 +194,50 @@ class CastWire {
     const title = { ...sent }
     delete title.nonce
     const to = this.#session
-    const early = this.#early
-    this.#early = undefined
-    const code =
-      (early && isFor(early, sent) && (await early.code)) ||
-      (await this.#newCode(title))
-    if (code === undefined || this.#session !== to) return
+    const turn = ++this.#titles
+    /** She sent no other meanwhile, and the session is the same. */
+    const stands = () => this.#session === to && turn === this.#titles
+    const early = this.#takeEarly(sent)
+    let code = early && (await early)
+    if (code === undefined && stands()) code = await this.#newCode(title, to)
+    if (code === undefined) return
+    // What it was good for is over.
+    if (!stands()) return endGrant(code)
     this.#code = code
-    this.#say({ ...title, type: 'title', code, named: this.#ears.named() })
+    this.#say({
+      ...title,
+      type: 'title',
+      // Without her yes, the receiver answers that it is busy (#4921).
+      replace: sent.type === 'replace' || sent.replace === true,
+      code,
+      named: this.#ears.named(),
+    })
+  }
+  /** The code asked for early, when it is for this title. One for another
+   * ends. */
+  #takeEarly(sent: Sent) {
+    const early = this.#early
+    if (!early) return undefined
+    if (isFor(early, sent)) {
+      this.#early = undefined
+      return early.code
+    }
+    this.#dropEarly()
+    return undefined
   }
   /** None when the site gave none, which the title's sender hears. */
-  async #newCode(title: Sent) {
-    const to = this.#session
+  async #newCode(title: Sent, to: CastSession | undefined) {
+    const turn = this.#titles
     const answer = await ask({
       household: this.#household,
       film: title.film,
     }).catch(() => null)
-    if (this.#session !== to) return undefined
     if (answer?.ok) return ((await answer.json()) as { code: string }).code
+    if (this.#session !== to) return undefined
     castFailed('code', refusalOf(answer))
-    this.#ears.receive({ type: 'title', answer: 'declined' })
+    // Of one she replaced meanwhile, nobody waits for an answer.
+    if (turn === this.#titles)
+      this.#ears.receive({ type: 'title', answer: 'declined' })
     return undefined
   }
   #control(id: unknown) {
@@ -217,7 +247,7 @@ class CastWire {
       type: 'connected',
       tv: tv.id,
       name: tv.name,
-      accepts: ['place', 'lists'],
+      accepts: ['place', 'replace', 'lists'],
     } satisfies PhoneReply)
     this.#say({ type: 'hello' })
   }
@@ -326,6 +356,7 @@ export function castLink(
       else wire.gaveUp()
       return there
     },
+    gaveUp: () => wire.gaveUp(),
   }
 }
 

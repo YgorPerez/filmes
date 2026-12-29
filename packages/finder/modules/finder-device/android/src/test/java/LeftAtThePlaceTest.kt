@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -13,9 +14,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -89,11 +93,24 @@ class LeftAtThePlaceTest {
         }
     }
 
+    /** The simulated file is written to the sound by a thread of its own, at any moment: with its player stopped there, no
+     * more of it is, and the film goes on as [PlayerEvents] says. */
+    private fun LanguageOrderTest.Viewing.hush() {
+        val player = screen().allViews.filterIsInstance<PlayerView>().single().player as ExoPlayer
+        player.stop()
+        val stopped = CountDownLatch(1)
+        Handler(player.playbackLooper).post { stopped.countDown() }
+        assertTrue(stopped.await(5, TimeUnit.SECONDS))
+    }
+
     private fun LanguageOrderTest.Viewing.meets(fault: Fault, film: Player.Listener) {
         when (fault) {
             Fault.CRAWLS -> passes(15, frames = 1)
             Fault.NO_PICTURE -> passes(8)
-            Fault.SILENT -> passes(6, sounds = false)
+            Fault.SILENT -> {
+                hush()
+                passes(6, sounds = false)
+            }
             Fault.STALLS -> {
                 PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
                 passes(45, moves = false)

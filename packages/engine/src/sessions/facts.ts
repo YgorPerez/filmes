@@ -45,16 +45,20 @@ import {
   sessionIds,
 } from './file.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import type { PlaceholderServices } from '../catalog/placeholder-seasons.ts'
+import { shownEpisodes, type EpisodeJson } from '../episodes/actions.ts'
 import type { EpisodesDue } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import {
   syncEpisodes,
   readHistory,
   writeHistory,
+  ratingOnMark,
+  withoutWatch,
   type WatchedEpisode,
 } from '../episodes/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
+import type { Run } from '../runtime/Run.ts'
 import type { RuleName } from '../recommendation/preferences.ts'
 
 // The Fatos a Session's Feedback gives, read from its frontmatter (`sessao/fatos.py`):
@@ -739,7 +743,12 @@ const startOf = (
   histories: readonly (readonly WatchedEpisode[])[],
 ): EpisodeJson | null => {
   const seen = histories.map(
-    (h) => new Set(h.map((line) => shownEpisode(line.episode))),
+    (h) =>
+      new Set(
+        h
+          .filter((line) => !line.ratingOnly)
+          .map((line) => shownEpisode(line.episode)),
+      ),
   )
   const at = ordered.findLastIndex((e) =>
     seen.every((episodes) => episodes.has(shownEpisode(e.episode))),
@@ -763,7 +772,7 @@ const episodesToTell = (
     const out: Record<string, ShowEpisodes> = {}
     for (const show of new Set(shows)) {
       if (!(yield* isShow(db, show))) continue
-      const episodes = yield* orderedEpisodes(db, show)
+      const episodes = yield* shownEpisodes(db, show, attendees)
       out[show] = {
         episodes,
         start: startOf(db.releases(), episodes, histories)?.episode ?? null,
@@ -811,6 +820,7 @@ const lineOf = (
   e: EpisodeJson,
   date: string,
   source: string,
+  prior: WatchedEpisode | undefined,
   rating: number | null,
 ): WatchedEpisode => ({
   date,
@@ -821,6 +831,7 @@ const lineOf = (
   episode: e.episode,
   episodeLabel: labelOfEpisode(e),
   rating,
+  ...(prior && ratingOnMark(prior, rating)),
 })
 
 /** Rewrites the Sessão's episodes: out of the histories of `people` (the
@@ -842,7 +853,7 @@ export const writeNightEpisodes = (
     readonly due: ReadonlyMap<string, EpisodesDue>
   },
   EngineError | SqliteError,
-  DataStore
+  DataStore | PlaceholderServices
 > =>
   Effect.gen(function* () {
     const { id, night, date } = input
@@ -853,13 +864,15 @@ export const writeNightEpisodes = (
     const kept = new Map(
       [...before].map(([person, lines]) => [
         person,
-        lines.filter((line) => line.source !== source),
+        lines.flatMap((line) =>
+          line.source === source ? withoutWatch(line) : [line],
+        ),
       ]),
     )
     const { shownEpisode } = db.releases()
     let marked: readonly EpisodeJson[] = []
     if (night !== null) {
-      const ordered = yield* orderedEpisodes(db, night.show.id)
+      const ordered = yield* shownEpisodes(db, night.show.id, input.attendees)
       const start = startOf(
         db.releases(),
         ordered,
@@ -877,20 +890,32 @@ export const writeNightEpisodes = (
       if (night !== null && input.attendees.includes(person))
         for (const e of marked) {
           const episode = shownEpisode(e.episode)
-          if (lines.some((line) => shownEpisode(line.episode) === episode))
-            continue
+          const index = lines.findIndex(
+            (line) => shownEpisode(line.episode) === episode,
+          )
+          const prior = lines[index]
+          if (prior && !prior.ratingOnly) continue
           const rating =
             e === marked.at(-1) ? (night.ratings.get(person) ?? null) : null
-          const line = lineOf(night, e, date, source, rating)
-          lines.push(line)
+          const line = lineOf(night, e, date, source, prior, rating)
+          if (prior) lines[index] = line
+          else lines.push(line)
           added.push(line)
         }
-      if (lines.length === old.length && added.length === 0) continue
+      if (
+        added.length === 0 &&
+        lines.length === old.length &&
+        lines.every((line, i) => line === old[i])
+      )
+        continue
       yield* writeHistory(person, lines)
       yield* syncEpisodes(db, person)
       const had = new Map(old.map((line) => [shownEpisode(line.episode), line]))
       due.set(person, {
-        history: added.filter((line) => !had.has(shownEpisode(line.episode))),
+        history: added.filter((line) => {
+          const previous = had.get(shownEpisode(line.episode))
+          return !previous || previous.ratingOnly
+        }),
         ratings: added.filter(
           (line) =>
             line.rating !== null &&
@@ -913,7 +938,7 @@ export const feedbackEpisodes = (input: {
 }): Effect.Effect<
   { readonly shows: Readonly<Record<string, ShowEpisodes>> },
   EngineError | SqliteError,
-  EngineServices
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(input.session)

@@ -3,6 +3,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { closeCheckEntries } from '../../server/check-entries'
 import { stremioAddon } from '../../server/addons/stremio'
 import { forgetDirectLinks } from '../../server/direct-probe'
 import { closeFileTracks } from '../../server/file-tracks'
@@ -15,7 +16,12 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { audioTrack, matroska, videoTrack } from '../../test/matroska'
+import {
+  audioTrack,
+  hevcSetup,
+  matroska,
+  videoTrack,
+} from '../../test/matroska'
 import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
 import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
@@ -94,6 +100,8 @@ beforeEach(() => {
   logged = []
   names.clear()
   forgetDirectLinks()
+  // Each simulated account numbers its entries from 1.
+  closeCheckEntries()
   closeFileTracks()
   forgetAddonAnswers()
   forgetKeyFailures()
@@ -369,6 +377,22 @@ test('what Real-Debrid refuses with 451 file_restricted gives way to a link', as
   expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
     1,
   )
+})
+
+test('a file the debrid refused goes after a link in another language in the next play (#5011)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('en.mp4', { title: 'Film English' })],
+    {
+      key: 'fake-key-direct-refused',
+      held: [['b', { ...dubbed, refused: true }]],
+    },
+  )
+  const alone = { torrents: undefined }
+  expect(await device(alone)).toMatchObject({
+    advance: { reason: 'file_restricted' },
+  })
+  expect(await device(alone)).toMatchObject({ status: 200, url: at('en.mp4') })
 })
 
 test("a file Real-Debrid still has to fetch gives way to a link, and to the device's own peers without one", async () => {
@@ -1490,12 +1514,15 @@ test('a "Dual" file whose tracks do not prove it lacks her language plays (#3660
   expect(await device()).toMatchObject({ url: cdn('0') })
 })
 
-test('a file of the debrid that does not say "Dual" is not read for a play (#3660)', async () => {
+test('a file of the debrid that does not say "Dual" is not waited for by a play (#3660)', async () => {
   const { device, rd } = await casa(useFixture(), [link('one.mp4')], {
     held: [['e', { ...dubbed, language: 'hin' }]],
   })
+  // It is read beside the answer, which does not wait (#5010).
+  const release = rd!.hold('read')
   expect(await device()).toMatchObject({ url: cdn('e') })
-  expect(rd!.reads).toEqual([])
+  expect(rd!.reads).toEqual(['e'])
+  release()
 })
 
 test("Real-Debrid's own list of tracks proves it too, when the start of the file cannot be read (#3660)", async () => {
@@ -1590,7 +1617,8 @@ test('up to six "Dual" debrid files without her language are inspected and skipp
     status: 200,
     url: cdn('7'),
   })
-  expect(capped.rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
+  // The seventh is read only beside the answer.
+  expect(capped.rd!.reads).toEqual(['1', '2', '3', '4', '5', '6', '7'])
   closeFileTracks()
   const none = await casa(
     useFixture(),
@@ -1752,7 +1780,8 @@ test('of two files the debrid has ready, the unstated 4K is read before the 1080
     holds(rd!, '12')
     const plays = { url: cdn(i ? '2' : '1') }
     expect(await device()).toMatchObject(plays)
-    expect(rd!.reads).toEqual(['1'])
+    // The one that plays unread is read beside the answer.
+    expect(rd!.reads).toEqual(i ? ['1', '2'] : ['1'])
     closeFileTracks()
     expect(await site({ capabilities: reader })).toMatchObject(plays)
     closeFileTracks()
@@ -1821,7 +1850,7 @@ test('after six unstated files are read, the one that names her language plays b
   holds(rd!, '8')
   const played = await device({ requestedAudio: 'pt-BR' })
   expect(played).toMatchObject({ url: cdn('8') })
-  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
+  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6', '8'])
   // Without it, the one nobody read goes before those that lack hers.
   expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
     url: cdn('7'),
@@ -1853,7 +1882,7 @@ test('the time for unstated files ends before the search does: the one that name
   await vi.waitFor(() => expect(rd!.log).toContain('torrents/addMagnet'))
   slow.release()
   expect(await playing).toMatchObject({ url: cdn('3') })
-  expect(rd!.reads).toEqual([])
+  expect(rd!.reads).toEqual(['3'])
   expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
     1,
   )
@@ -2043,14 +2072,27 @@ test('the six unstated files are those of the whole play, however many requests 
       failedFiles.push(answer.advance.fileId)
     }
   }
-  expect(await untilOneOpens()).toMatchObject({ url: cdn('9') })
-  expect(failedFiles).toHaveLength(6)
-  // It failed in the browser: the ones left are tried all the same.
-  failedFiles.push((await site(play)).fileId)
+  // A background check that discarded its entry cannot promise a download.
+  const ready = await site(play)
+  expect(ready).toMatchObject({ url: cdn('9') })
+  expect(ready.advance).toBeUndefined()
+  expect(adds({ rd })).toBe(7)
+  failedFiles.push(ready.fileId)
+  const afterFailure = await site(play)
+  expect(afterFailure.advance).toMatchObject({
+    reason: 'preparing',
+    remaining: 1,
+  })
+  expect(adds({ rd })).toBe(8)
+  failedFiles.push(afterFailure.advance!.fileId)
+  const wait = await site(play)
+  expect(wait.advance).toMatchObject({ reason: 'preparing', remaining: 0 })
+  expect(adds({ rd })).toBe(9)
+  failedFiles.push(wait.advance!.fileId)
+  // Only a caller that skips every download reaches the six discarded checks.
   expect(await untilOneOpens()).toMatchObject({ status: 404 })
-  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
-    9,
-  )
+  expect(new Set(failedFiles).size).toBe(9)
+  expect(adds({ rd })).toBe(6 + 9)
 })
 
 /** Real-Debrid refuses each unstated file, and an English one is ready. */
@@ -2062,7 +2104,7 @@ const refusing = (letters: string): [string, Listed][] => [
   ['f', { name: 'Film English', quality: '1080p' }],
 ]
 type Casa = Awaited<ReturnType<typeof casa>>
-const adds = ({ rd }: Casa) =>
+const adds = ({ rd }: Pick<Casa, 'rd'>) =>
   rd!.log.filter((path) => path === 'torrents/addMagnet').length
 
 /** Goes on from each file that did not open, as every player does. */
@@ -2212,9 +2254,7 @@ test('the entries of an account that cannot be read count too, after a failure (
     await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
   ).toMatchObject({ status: 404 })
   const looked = watched.rd!.log.filter((path) => path.startsWith('torrents/i'))
-  // Two are looked at side by side.
-  expect(new Set(looked).size).toBeGreaterThanOrEqual(6)
-  expect(new Set(looked).size).toBeLessThanOrEqual(7)
+  expect(new Set(looked).size).toBe(6)
   expect(await watched.device(play)).toMatchObject({ url: cdn('f') })
 })
 
@@ -2229,7 +2269,7 @@ test('the 9 seconds for unstated files are those of the whole play (#4864)', asy
   const play = { play: 'bound-time', failedFiles: [] }
   expect(
     await untilAnswered(watched.device, { ...play, requestedAudio: 'pt-BR' }),
-  ).toMatchObject({ status: 404, error: 'no_source', asked: 2 })
+  ).toMatchObject({ status: 404, error: 'no_source' })
   expect(adds(watched)).toBe(2)
   expect(await untilAnswered(watched.device, play)).toMatchObject({
     url: cdn('f'),
@@ -2246,7 +2286,7 @@ test.each([
   ],
 ])(
   'an answer does not wait past the 9 seconds for a debrid that says nothing on %s (#4864)',
-  async (name, path, ends) => {
+  async (name, path, says) => {
     const watched = await casa(useFixture(), [], {
       key: 'fake-key-bound-silent ' + name,
       held: [['1', unstated('por')], ...refusing('')],
@@ -2266,7 +2306,7 @@ test.each([
       torrents: undefined,
     })
     silent.release()
-    expect(answer).toMatchObject(ends)
+    expect(answer).toMatchObject(says)
     expect(logged).toContain('Finder resolver debrid tracks time over')
   },
 )
@@ -2332,6 +2372,8 @@ test('the looks at a download, 10 s apart, take none of the 9 seconds (#4669)', 
 
 test('an unstated file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
   const { device } = await casa(useFixture(), [], {
+    // No other test had a file refused to this account.
+    key: 'fake-key-direct-unstated',
     files: [
       ['a', { name: 'Filme 2160p' }],
       ['b', { name: 'Filme Dublado 720p' }],
@@ -2487,6 +2529,98 @@ test('a header overrides the listing for this decoder only, without a second rea
   expect(headersRead(asked)).toEqual([at('first.mkv')])
 })
 
+test('a link the device has no decoder for goes after the ones it shows, by its listing or once it was read, and is the last resort (#5014)', async () => {
+  const deep = matroska([
+    videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080, hevcSetup(10)),
+    audioTrack({ codec: 'A_AAC', language: 'por' }),
+  ])
+  const { device } = await casa(
+    useFixture(),
+    [
+      link('says.mkv', { title: 'Filme Dublado x265 10bit' }),
+      link('read.mkv', { title: 'Filme Dublado' }),
+      link('shown.mp4', { name: '720p', title: 'Filme Dublado H.264' }),
+    ],
+    { probe: mkvs({ 'says.mkv': deep, 'read.mkv': deep }) },
+  )
+  const capabilities = {
+    video: ['H.264', 'HEVC'],
+    tenBits: [] as string[],
+    skipUnplayable: true,
+  }
+  const shown = await device({ capabilities })
+  expect(shown).toMatchObject({ url: at('shown.mp4') })
+  expect(await device({ capabilities })).toMatchObject({
+    url: at('shown.mp4'),
+  })
+  const left = await device({ capabilities, failedFiles: [shown.fileId] })
+  expect([at('says.mkv'), at('read.mkv')]).toContain(left.url)
+  expect(
+    await device({ capabilities: { ...capabilities, tenBits: ['HEVC'] } }),
+  ).toMatchObject({ url: at('says.mkv') })
+})
+
+const eightBits = {
+  video: ['H.264', 'HEVC'],
+  tenBits: [] as string[],
+  skipUnplayable: true,
+}
+const track = (language: string, bits?: 8 | 10) =>
+  matroska([
+    bits
+      ? videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080, hevcSetup(bits))
+      : videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+    audioTrack({ codec: 'A_AAC', language }),
+  ])
+
+test('a link the device cannot show goes after one in another language (#5014)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('other.mkv'), link('dark.mkv')],
+    {
+      probe: mkvs({
+        'other.mkv': track('eng'),
+        'dark.mkv': track('por', 10),
+      }),
+    },
+  )
+  const other = await device({ capabilities: eightBits, audio: 'pt-BR' })
+  expect(other).toMatchObject({ url: at('other.mkv') })
+  expect(
+    await device({
+      capabilities: eightBits,
+      audio: 'pt-BR',
+      failedFiles: [other.fileId],
+    }),
+  ).toMatchObject({ url: at('dark.mkv') })
+  expect(
+    await device({
+      capabilities: { ...eightBits, tenBits: ['HEVC'] },
+      audio: 'pt-BR',
+    }),
+  ).toMatchObject({ url: at('dark.mkv') })
+})
+
+test('a torrent the device cannot show goes after a link in another language (#5014)', async () => {
+  const deep = { ...torrent('a'), title: 'Filme Dublado x265 10bit 👤 40' }
+  const { device } = await casa(useFixture(), [link('other.mkv'), deep], {
+    probe: mkvs({ 'other.mkv': track('eng') }),
+  })
+  expect(
+    await device({ capabilities: eightBits, audio: 'pt-BR' }),
+  ).toMatchObject({ url: at('other.mkv') })
+})
+
+test('a link whose picture nobody knows does not give way to one the device cannot show (#5014)', async () => {
+  const { device } = await casa(useFixture(), [
+    link('unknown.mp4'),
+    link('dark.mp4', { title: 'Filme Dublado x265 10bit' }),
+  ])
+  expect(await device({ capabilities: eightBits })).toMatchObject({
+    url: at('unknown.mp4'),
+  })
+})
+
 test('a browser can still convert the video discovered without a language request (#4774)', async () => {
   const { site, asked } = await casa(useFixture(), [link('movie.mkv')], {
     probe: mkvs({ 'movie.mkv': hevc() }),
@@ -2513,7 +2647,10 @@ test('debrid reuses the language probe and cached video for each decoder before 
     ],
   })
   holds(rd!, '12')
-  rd!.hooks.set('read', () => new Response(hevc()))
+  // Only the first is HEVC.
+  rd!.hooks.set('read', () =>
+    rd!.reads.at(-1) === '1' ? new Response(hevc()) : undefined,
+  )
   const limited = { capabilities: { video: ['H.264'], skipUnplayable: true } }
   const played = await device(limited)
   expect(played).toMatchObject({
@@ -2529,7 +2666,7 @@ test('debrid reuses the language probe and cached video for each decoder before 
   expect(
     await device({ capabilities: { video: ['HEVC'], skipUnplayable: true } }),
   ).toMatchObject({ url: cdn('1') })
-  expect(rd!.reads).toEqual(['1'])
+  expect(rd!.reads).toEqual(['1', '2'])
 })
 
 test('an unreadable debrid header is tried just once before the web answer and leaves the file available (#4774)', async () => {
@@ -2550,6 +2687,27 @@ test('an unreadable debrid header is tried just once before the web answer and l
   expect(opensOf(rd!)).toBe(1)
   expect(rd!.reads).toEqual(['1'])
   expect(logged.some((line) => line.includes('unreadable'))).toBe(true)
+})
+
+test('a held file whose picture nobody knows does not give way to one the device cannot show (#5014)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-unknown-dark',
+    held: [
+      ['1', dubbed],
+      ['2', { ...dubbed, name: 'Filme Dublado 1080p x265 10bit' }],
+    ],
+  })
+  holds(rd!, '12')
+  rd!.hooks.set('read', () => new Response('not Matroska'))
+  expect(
+    await device({ capabilities: eightBits, avoidAudio: 'en' }),
+  ).toMatchObject({ url: cdn('1') })
+  expect(
+    await device({
+      capabilities: { ...eightBits, tenBits: ['HEVC'] },
+      avoidAudio: 'en',
+    }),
+  ).toMatchObject({ url: cdn('2') })
 })
 
 function nextHeaderDeadline() {
@@ -2604,7 +2762,7 @@ test('a stalled debrid header uses the same deadline and yields to a known held 
   })
   expect(played).toMatchObject({ url: cdn('2') })
   expect(played.rejectedFiles).toBeUndefined()
-  expect(rd!.reads).toEqual(['1'])
+  expect(rd!.reads).toEqual(['1', '2'])
   expect(opensOf(rd!)).toBe(2)
   expect(logged).toContain('Finder resolver debrid tracks timeout')
 })

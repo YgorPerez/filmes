@@ -44,11 +44,9 @@ export type Conversion = {
   leave: () => void
 }
 
-/** How long the page leaves what the converter gave nothing of: it refuses
- * some files (HEVC, at times), after 20 s, and in an outage every one. */
+/** How long the page leaves a file that the converter refused (HEVC, at
+ * times), after 20 s. An outage is the server's to know (#4917). */
 const REST_MS = 5 * 60_000
-/** Different files in a row that tell an outage from a file it refuses. */
-const OUTAGE = 2
 const refused = new Map<string, number>()
 
 export function converterFailed({ download }: ConvertedFile) {
@@ -57,13 +55,11 @@ export function converterFailed({ download }: ConvertedFile) {
 
 export const converterWorked = () => refused.clear()
 
-/** Whether to leave the converter alone, for this download or for any. */
-export function converterRests(download?: string) {
+/** Whether to leave the converter alone for this download. */
+export function converterRests(download: string) {
   for (const [file, until] of refused)
     if (until <= Date.now()) refused.delete(file)
-  return (
-    refused.size >= OUTAGE || (download !== undefined && refused.has(download))
-  )
+  return refused.has(download)
 }
 
 /** The waits before the converter is asked again for what it did not give, the
@@ -144,6 +140,14 @@ export function conversionExhausted(
   )
 }
 
+/** Whether the answer says something of the service: not a file it refuses, a
+ * limit of the account, nor film that this device does not decode. */
+const isOfService = ({ answer, stage, status }: ConversionFailure) =>
+  answer !== 'refused' &&
+  answer !== 'decode' &&
+  stage !== 'playback' &&
+  (status === undefined || status >= 500)
+
 /** One play's converter route only. Remember an exhausted piece across
  * reader changes, never its signed address or a cancellation. */
 export class ConversionFailures {
@@ -169,6 +173,31 @@ export class ConversionFailures {
       download,
       status && status >= 400 && status < 500 ? 2 : previous + 1,
     )
+  }
+
+  private readonly tells = new Map<string, (gave: boolean) => void>()
+  private readonly told = new Map<string, boolean>()
+
+  /** `tell` hears how the converter does with the download, for the server
+   * (#4917): once, and again when that changes. */
+  heard(download: string, tell: (gave: boolean) => void) {
+    this.tells.set(download, tell)
+  }
+
+  private say(download: string, gave: boolean) {
+    if (this.told.get(download) === gave) return
+    this.told.set(download, gave)
+    this.tells.get(download)?.(gave)
+  }
+
+  /** The converter gave film of the file. */
+  gave({ download }: ConvertedFile) {
+    this.say(download, true)
+  }
+
+  /** It gave none, after every retry. Whoever stops asking says nothing. */
+  gaveNone({ download }: ConvertedFile, why: ConversionFailure) {
+    if (isOfService(why)) this.say(download, false)
   }
 
   private readonly failed = new Map<string, ConversionFailure>()
