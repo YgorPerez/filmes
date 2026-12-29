@@ -516,6 +516,8 @@ No celular simulado, duas aberturas da base deram 103 ms para uma caixa, 101 ms 
 
 No Redmi Note 11 Pro, com o servidor na mesma máquina de teste, a confirmação não ficou mais rápida: 518 → 509 ms na primeira troca e 271 → 274 ms na segunda, com diferença mediana por par de +1 e +7 ms (19 pares; o vigésimo ficou de fora porque a rodada da base parou por tempo esgotado). A mudança continua porque a confirmação deixa de depender da releitura, o que aparece quando ela demora ou falha.
 
+Em 29/12, no mesmo celular (Chrome 159), medimos o toque direto na caixa de "Reproduzir o próximo episódio automaticamente" com e sem `touch-action: manipulation` na caixa e no rótulo, aplicado só no teste. A resposta foi mais rápida nos 40 pares, 20 logo depois de rolar e 20 com mais 400 ms de espera. O limite superior do primeiro sinal na tela, a partir do toque, caiu de 388 para 179 ms na mediana (p95 de 412 para 210 ms) e, com a espera, de 402 para 190 ms. O ganho está antes do clique. A gravação não ficou mais rápida, e a meta de 100 ms continua aberta: nenhum dos 80 toques chegou a ela. Cancelar, rolar e ampliar com a pinça a partir da caixa funcionaram, uma vez cada. Não testamos o toque duplo nem o toque no texto do rótulo. O Dono aceitou perder o zoom por toque duplo nesses alvos. Falta medir a versão implementada, no celular.
+
 ### Perfil e Conta
 
 As linhas de #4841 continuam abertas. As medidas a seguir separam o que foi observado do que ainda precisa de outra experiência.
