@@ -4,12 +4,13 @@
 // the TV and the browser show the same timing. Both live beside the found
 // subtitles (store.ts), in tables of their own.
 import { createHash } from 'node:crypto'
-import { synced } from './align'
+import { spans, synced } from './align'
 import {
   findSubtitles,
   keptSubtitle,
   openBeside,
   servedAs,
+  sharedSubtitles,
   subtitleFile,
   subtitleOrNext,
   type ForHousehold,
@@ -18,7 +19,8 @@ import {
   type SubtitleQuery,
 } from './index'
 import { embeddedSubtitle } from './local'
-import { releaseScore, sameRelease } from './release-match'
+import { referenceFor, sameRelease } from './release-match'
+import { agreement } from './same-release'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS subtitle_syncs (
@@ -69,46 +71,67 @@ export function forgetSync(path = ':memory:') {
   shared = syncStore(path)
 }
 
-/** The subtitle the others align to: a hash-matched one in the list, else
- * one in English, which most releases carry, else the file's own embedded
- * track its device sent (#1945). Without those, the one made for the same
- * release as the file (#2640), in the list, else in English. */
+/** The subtitle of this very file the others align to: a hash-matched one in
+ * the list, else one in English, which most releases carry, else the file's
+ * own embedded track its device sent (#1945). */
 async function referenceOf(
   query: SubtitleQuery,
   listed: Listed[],
   asker: ForHousehold,
 ) {
   const own = listed.find((s) => s.match === 'hash')
-  if (own || !(query.hash || query.release)) return own
+  if (own || !query.hash) return own
   const english = await findSubtitles(query, 'en', asker)
-  const matched = query.hash
-    ? (english.find((s) => s.match === 'hash') ?? embeddedSubtitle(query))
-    : null
-  return matched ?? sameReleaseOf(query.release, [...listed, ...english])
+  return english.find((s) => s.match === 'hash') ?? embeddedSubtitle(query)
 }
 
-/** The title-matched subtitle whose release matches the file's best, when
- * one is of the same release. */
-function sameReleaseOf(release: string | undefined, subtitles: Listed[]) {
-  if (!release) return undefined
-  const score = (s: Listed) => releaseScore(release, s.release)
-  return subtitles
-    .filter((s) => s.match === 'imdb' && sameRelease(release, s.release))
-    .reduce<Listed | undefined>(
-      (best, s) => (best && score(best) >= score(s) ? best : s),
-      undefined,
-    )
+/** The most subtitles downloaded to see whether they agree. */
+const REFERENCES = 6
+
+/** The ones made for the same kind of release (#5461), by id: the nearest, of
+ * the same group or service, and all, with those of the same source.
+ * Languages take turns, since those of one are often copies. */
+async function sameKind(query: SubtitleQuery) {
+  if (!query.release) return { nearest: [], all: [] }
+  const nth = new Map<string, number>()
+  const found = (await sharedSubtitles(query)).flatMap((s) => {
+    const kind = referenceFor(query.release!, s.release)
+    if (!kind || s.match !== 'imdb') return []
+    const language = `${kind} ${s.language}`
+    const turn = nth.get(language) ?? 0
+    nth.set(language, turn + 1)
+    return [{ id: s.id, kind, turn }]
+  })
+  const near = (s: (typeof found)[number]) => (s.kind === 'release' ? 0 : 1)
+  const asked = found
+    .sort((a, b) => near(a) - near(b) || a.turn - b.turn)
+    .slice(0, REFERENCES)
+  const ids = (set: typeof found) => set.map((s) => s.id)
+  const nearest = ids(asked.filter((s) => s.kind === 'release'))
+  return { nearest, all: ids(asked) }
 }
 
 /** A subtitle as a list gives it: found, or translated (#1944). */
 type Listed = Omit<Subtitle, 'match'> & { match: string }
 
-/** The list with each subtitle found only by the title served aligned to a
- * hash-matched one, or to one of the same release (#2640); `raw` keeps its
- * own timing, for Desfazer (#2048). `synced` says the reference is of this
- * very file. A release name is a guess: aligned to one, a subtitle starts
- * nearer, but the audio still syncs it, so it goes without `synced`, and
- * without its frame rate, which the alignment may have changed. */
+/** The address `subtitle` is served at, aligned to `reference`: an id, or the
+ * sets of ids that have to agree. The 2: what was kept before #5459 had one
+ * shift for every cut. */
+function alignedTo<T extends Listed>(subtitle: T, reference: string) {
+  const id = createHash('sha256')
+    .update(`sync 2 ${subtitle.id} ${reference}`)
+    .digest('hex')
+    .slice(0, 32)
+  store().offer(id, subtitle.id, reference)
+  return { ...subtitle, id, url: `/api/legendas/${id}.vtt`, raw: subtitle.url }
+}
+
+/** The list with each subtitle found only by the title served aligned to one
+ * of this very file, and said to be `synced`. Without one, to those made for
+ * the same kind of release, if they agree (#5461): a guess the audio still
+ * checks, so it goes without `synced`, and without its frame rate, which the
+ * alignment may have changed. `raw` keeps its own timing, for Desfazer
+ * (#2048). */
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
@@ -116,21 +139,21 @@ export async function syncedSubtitles<T extends Listed>(
 ): Promise<(T & { synced?: true; raw?: string })[]> {
   if (!listed.some((s) => s.match === 'imdb')) return listed
   const reference = await referenceOf(query, listed, asker)
-  if (!reference) return listed
+  if (reference)
+    return listed.map((subtitle) =>
+      subtitle.match !== 'imdb' || subtitle.id === reference.id
+        ? subtitle
+        : { ...alignedTo(subtitle, reference.id), synced: true as const },
+    )
+  const { nearest, all } = await sameKind(query)
   return listed.map((subtitle) => {
-    if (subtitle.match !== 'imdb' || subtitle.id === reference.id)
-      return subtitle
-    // The 2: what was kept before #5459 had one shift for every cut.
-    const id = createHash('sha256')
-      .update(`sync 2 ${subtitle.id} ${reference.id}`)
-      .digest('hex')
-      .slice(0, 32)
-    store().offer(id, subtitle.id, reference.id)
-    const url = `/api/legendas/${id}.vtt`
-    const aligned = { ...subtitle, id, url, raw: subtitle.url }
-    return reference.match === 'hash'
-      ? { ...aligned, synced: true as const }
-      : { ...aligned, fps: undefined }
+    if (subtitle.match !== 'imdb') return subtitle
+    // The source alone says less than its own name does.
+    const own = sameRelease(query.release ?? '', subtitle.release)
+    const sets = (own ? [nearest] : [nearest, all]).filter((s) => s.length > 1)
+    return sets.length
+      ? { ...alignedTo(subtitle, JSON.stringify(sets)), fps: undefined }
+      : subtitle
   })
 }
 
@@ -139,6 +162,28 @@ export async function syncedSubtitles<T extends Listed>(
 export function keptServed(id: string) {
   const sync = store().sync(id)
   return sync ? (sync.vtt ?? keptSubtitle(sync.subtitle)) : keptSubtitle(id)
+}
+
+/** The file the kept `reference` stands for: one, or the first of a set that
+ * agrees; `settled` when asking again would say the same. */
+async function referenceFile(reference: string) {
+  if (!reference.startsWith('['))
+    return { vtt: await subtitleFile(reference), settled: false }
+  const sets = JSON.parse(reference) as string[][]
+  const files = new Map(
+    await Promise.all(
+      [...new Set(sets.flat())].map(
+        async (id) => [id, await subtitleFile(id)] as const,
+      ),
+    ),
+  )
+  for (const set of sets) {
+    const read = set.flatMap((id) => files.get(id) ?? [])
+    const verdict = await agreement(read.map(spans))
+    console.info('subtitles of the same release', verdict, read.length)
+    if (verdict === 'agree') return { vtt: read[0]!, settled: true }
+  }
+  return { vtt: null, settled: [...files.values()].every((f) => f !== null) }
 }
 
 /** A subtitle's WebVTT by the id the players got: an aligned one is
@@ -160,12 +205,15 @@ export async function servedSubtitle(
   // timing.
   const [found, reference] = await Promise.all([
     subtitleOrNext(sync.subtitle),
-    subtitleFile(sync.reference),
+    referenceFile(sync.reference),
   ])
   const incoming = servedAs(found)
-  if (incoming === null || reference === null)
+  if (incoming === null || (reference.vtt === null && !reference.settled))
     return incoming && { ...incoming, final: false }
-  const vtt = await synced(reference, incoming.vtt, from)
+  const vtt =
+    reference.vtt === null
+      ? incoming.vtt
+      : await synced(reference.vtt, incoming.vtt, from)
   if (from === undefined && incoming.final) store().keep(id, vtt)
   return { ...incoming, vtt }
 }
