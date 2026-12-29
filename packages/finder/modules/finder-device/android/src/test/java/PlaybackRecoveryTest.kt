@@ -36,6 +36,18 @@ class PlaybackRecoveryTest {
         assertEquals(0, stops.lately())
     }
 
+    @Test fun shortStopsStartLookingBeforeTheSwitchAndAJumpClearsThem() {
+        val stops = Stops()
+        stops.look(0, 500, false)
+        for (i in 1L..8) stops.look(i * 500, if (i < 5) 500 else 1000, i != 5L)
+        assertTrue(stops.trouble())
+        assertTrue(stops.lately() < Stops.TOO_MUCH_MS)
+        stops.resetWindow()
+        stops.look(4500, 1500, true)
+        assertFalse(stops.trouble())
+        assertEquals(3500L, stops.ms)
+    }
+
     @Test fun theWaitToBeginAndAfterAJumpAreNoStops() {
         val stops = Stops()
         for (look in 0L..9) stops.look(look * 500, 0, waiting = true)

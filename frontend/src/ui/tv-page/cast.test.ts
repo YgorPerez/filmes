@@ -454,6 +454,27 @@ test('a file that did not open is remembered, a cancelled or picked open says no
   expect(await resume({ film: 'tt9000103' })).toEqual(promptly('b'))
 })
 
+test('a continuous stall skips the dubbed copy on the way to another original', async () => {
+  const { resume, player, video } = opening(() => 100, {
+    resolver: ({ from }) => ({
+      url: 'abc'[Number(from)],
+      next: Number(from) + 1,
+      originalAudio: ['ja'],
+      sourceDetails: ['ja', 'pt-BR', 'ja'].map((audio, i) => ({
+        ...files[0],
+        next: i + 1,
+        fileId: idOf('abc'[i]!),
+        audio: [audio],
+      })),
+    }),
+  })
+  await resume()
+  expect(video.url).toBe('a')
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(video.url).toBe('c')
+})
+
 test('how a file opened is kept through grants, for its household, profile, title and episode alone (#4961)', async () => {
   let household = 'casa-do-bruno'
   let person = 'bruno'

@@ -168,7 +168,7 @@ async function clipServer(file: string, duration: number) {
 type ClipServer = Awaited<ReturnType<typeof clipServer>>
 
 /** The film plays the clip from `clip`; nothing she does is saved. */
-async function playClip(page: Page, clip: ClipServer) {
+async function playClip(page: Page, clip: ClipServer, backup = false) {
   await page.route('**/api/tv/posicao', (route) => {
     const sample = route.request().postDataJSON() as { position?: number }
     return route.fulfill({
@@ -179,6 +179,29 @@ async function playClip(page: Page, clip: ClipServer) {
     route.fulfill({ json: {} }),
   )
   await page.route('**/api/tv/resolver', async (route) => {
+    if (backup) {
+      const files = ['en', 'pt-BR', 'en'].map((language, index) => ({
+        next: index + 1,
+        fileId: 'abc'[index]!.repeat(64),
+        resolution: 720,
+        audio: [language],
+      }))
+      const { expectedFile } = route.request().postDataJSON() as {
+        expectedFile?: string
+      }
+      const file = files.find((f) => f.fileId === expectedFile) ?? files[0]!
+      return route.fulfill({
+        json: {
+          ...file,
+          url: clip.url + '?copy=' + file.next,
+          container: 'direct',
+          originalAudio: ['en'],
+          sources: [1, 2, 3],
+          sourceDetails: files,
+          remux: false,
+        },
+      })
+    }
     const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
       json: {
@@ -476,6 +499,55 @@ function summary(clip: ClipServer, seen: Viewing) {
     final,
   }
 }
+
+test('short stalls switch at the current mark with the original tone and PT-BR cue', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const clip = await clipServer(CLIP, await clipSeconds(CLIP))
+  try {
+    await instrument(page, new URL(clip.url).origin)
+    await markSubtitles(page, COMMITTED_SECONDS)
+    await loginAsBruno(page)
+    const { video } = await playClip(page, clip, true)
+    await listen(video)
+    await expectMarks(page, 'eng')
+    // Freeze the media clock and report buffer starvation only on the first
+    // element. The replacement decodes the real clip at the saved position.
+    const at = await video.evaluate(async (v: HTMLVideoElement) => {
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+      // The simulated network pause is not a viewer speed setting.
+      v.addEventListener(
+        'ratechange',
+        (event) => event.stopImmediatePropagation(),
+        true,
+      )
+      const state = Object.getOwnPropertyDescriptor(
+        HTMLMediaElement.prototype,
+        'readyState',
+      )!
+      Object.defineProperty(v, 'readyState', {
+        get: () => (v.playbackRate === 0 ? 2 : state.get!.call(v)),
+      })
+      for (let i = 0; i < 3; i++) {
+        v.playbackRate = 0
+        await wait(2000)
+        v.playbackRate = 1
+        await wait(1000)
+      }
+      v.playbackRate = 0
+      return v.currentTime
+    })
+    await expect(video).toHaveAttribute('src', /copy=3$/, { timeout: 10_000 })
+    await listen(video)
+    expect((await expectMarks(page, 'eng')).time).toBeGreaterThanOrEqual(
+      at - 0.5,
+    )
+    await expectMoving(video)
+  } finally {
+    await clip.close()
+  }
+})
 
 for (const mode of ['direct', 'processing'] as const)
   test(`a long viewing (${mode}) keeps picture, sound and subtitle on time from the source alone, through seeks and a dropped connection, and stops when she leaves`, async ({
