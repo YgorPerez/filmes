@@ -45,7 +45,10 @@ test(
     await expect(loading).toContainText('T1E2 · ')
     const estimate = loading.getByRole('progressbar')
     await expect(estimate).toBeVisible()
-    expect((await estimate.boundingBox())!.width).toBeGreaterThan(100)
+    // The full player replaces the loading screen while the resolver is held.
+    await expect
+      .poll(async () => (await estimate.boundingBox())?.width ?? 0)
+      .toBeGreaterThan(100)
     answer()
     const video = page.getByLabel('Reprodução de T1E2')
     await video.evaluate(async (v: HTMLVideoElement) => {
