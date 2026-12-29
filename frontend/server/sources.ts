@@ -36,6 +36,7 @@ import type {
 import {
   AddonFailure,
   MAX_TRACKERS,
+  MOST_STREAMS,
   resource,
   type Addon,
   type Media,
@@ -241,7 +242,12 @@ function listing(replies: Replies) {
       if (reply.reason instanceof AddonFailure) continue
       throw reply.reason
     }
+    // Count only distinct files after episode matching. A later duplicate
+    // still contributes evidence even when the provider filled its slots.
+    const admitted = new Set<string>()
     for (const stream of reply.value) {
+      if (admitted.size >= MOST_STREAMS && !admitted.has(stream.hash)) continue
+      admitted.add(stream.hash)
       const known = found.get(stream.hash)
       found.set(stream.hash, known ? merged(known, stream) : { ...stream })
     }

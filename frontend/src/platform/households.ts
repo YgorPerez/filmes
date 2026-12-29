@@ -4736,6 +4736,19 @@ function subtitleListing(
   }
 }
 
+async function providerSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+) {
+  const { imdb: film, season, episode, release } = wanted.query
+  const media = { film, season, episode }
+  const mapping = episodeMapping(media)
+  if (!mapping || !release) return wanted
+  const selected = await selectedEpisode(engine, media)
+  if (!matchesEpisode(mapping, release, selected)) return wanted
+  return { ...wanted, query: { ...wanted.query, ...mapping.provider } }
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -4743,7 +4756,7 @@ function subtitleListing(
  * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
-  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
 ) {
@@ -4754,14 +4767,7 @@ async function translatedSubtitles(
     const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
-  const { imdb: film, season, episode, release } = wanted.query
-  const media = { film, season, episode }
-  const mapping = episodeMapping(media)
-  if (mapping && release) {
-    const selected = await selectedEpisode(engine, media)
-    if (matchesEpisode(mapping, release, selected))
-      Object.assign(wanted.query, mapping.provider)
-  }
+  const wanted = await providerSubtitles(engine, requested)
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()

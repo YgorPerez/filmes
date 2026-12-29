@@ -4223,19 +4223,27 @@ test('a spoiler preference also covers casting, player labels and the next episo
   ])
 })
 
-test('Finder subtitles: a matched release uses provider numbering only for captions', async () => {
-  const { post } = personalPlayback(useFixture())
-  forgetSubtitles()
-  const asked = recordedSubtitles()
-  const answer = await post('legendas', {
-    household: playback.household,
-    film: 'tt7441658',
-    season: 5,
-    episode: 13,
-    attendees: ['bruno'],
-    language: 'pt-BR',
-    release: 'Black Clover - 183.mkv',
-  })
-  expect(answer.status).toBe(200)
-  expect(asked).toContainEqual(expect.stringContaining('tt7441658:2:13'))
-})
+test.each([
+  ['Black Clover - 183.mkv', '2:13'],
+  ['Black Clover S02E13.mkv', '5:13'],
+  ['Black Clover 183 S02E12.mkv', '5:13'],
+  [undefined, '5:13'],
+] as const)(
+  'Finder subtitles: %s looks up captions for %s',
+  async (release, code) => {
+    const { post } = personalPlayback(useFixture())
+    forgetSubtitles()
+    const asked = recordedSubtitles()
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      release,
+    })
+    expect(answer.status).toBe(200)
+    expect(asked).toContainEqual(expect.stringContaining('tt7441658:' + code))
+  },
+)
