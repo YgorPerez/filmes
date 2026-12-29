@@ -109,6 +109,7 @@ type Around = {
  * `connect` runs from the tap, before the film stops. */
 export type Through = {
   connection: BrowserLink
+  onDelay: (show: (words: string) => void) => void
   connect: (title: () => TvTitle) => Promise<Connected>
   /** Nothing goes there after all: what `connect` asked for ahead ends. */
   gaveUp: () => void
@@ -129,6 +130,7 @@ export function handing(
   const connection = through?.connection ?? browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
+  through?.onDelay((words) => show({ step: 'wait', words }))
   const state = { is: 'looking' as 'looking' | 'going' | 'over' }
   const tvs = tvList(
     connection,

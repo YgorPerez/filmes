@@ -1034,6 +1034,9 @@ open class ViewingActivity : Activity() {
                 main.postDelayed(this, 500)
                 checkStall()
                 starts.look()
+                val delayed = starts.delayed
+                loading.delay(delayed)
+                overlay.delay(delayed && !loading.isShown && controls.prepared != null)
                 lookForPicture(android.os.SystemClock.elapsedRealtime())
                 lookForStutters(android.os.SystemClock.elapsedRealtime())
                 if (playingSource != null) watch?.look()

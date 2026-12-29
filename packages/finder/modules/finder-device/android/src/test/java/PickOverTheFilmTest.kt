@@ -7,9 +7,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import org.json.JSONArray
@@ -22,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 
 /** A pick in Qualidade, Voz or Fonte answers at once, and the film goes on until the new file is ready (#3915). */
 @RunWith(RobolectricTestRunner::class)
@@ -167,7 +170,14 @@ class PickOverTheFilmTest {
 
     private fun atOnce(tv: Boolean) {
         val viewing = watching(tv)
-        val before = viewing.player()
+        val before = viewing.player() as ExoPlayer
+        // READY alone leaves the start waiting. The film already has motion and sound before the pick.
+        val frames = Shadow.extract<PlayerEvents>(before).frames
+        val format = Format.Builder().build()
+        frames.onVideoFrameAboutToBeRendered(17_000_000, System.nanoTime(), format, null)
+        frames.onVideoFrameAboutToBeRendered(17_040_000, System.nanoTime(), format, null)
+        before.analyticsCollector.onAudioPositionAdvancing(System.currentTimeMillis())
+        idle()
         viewing.quality("1080p")
         assertEquals("Qualidade: 1080p, mudando", viewing.says("Qualidade"))
         assertEquals("Mudando para 1080p…", viewing.notice())

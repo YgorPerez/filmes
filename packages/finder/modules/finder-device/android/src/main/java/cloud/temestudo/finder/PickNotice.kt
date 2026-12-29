@@ -32,14 +32,29 @@ internal class PickNotice(context: Context) : TextView(context) {
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
+    /** A pick has priority. When it ends the start may still lack motion or sound. */
+    private var picking: String? = null
+    var delayed = false
+        set(value) {
+            if (field == value) return
+            field = value
+            display()
+        }
+
     /** [stays] while the change is under way; the last word goes after [SAID_MS]. */
     fun say(notice: String?, stays: Boolean = false) {
         removeCallbacks(clear)
+        picking = notice
+        display()
+        if (notice != null && !stays) postDelayed(clear, SAID_MS)
+    }
+
+    private fun display() {
+        val notice = picking ?: if (delayed) "Ainda tentando iniciar o áudio e o vídeo…" else null
         if (text.toString() != notice.orEmpty()) {
             text = notice.orEmpty()
             background = if (notice == null) null else pill(token(R.color.finder_canvas).seenThrough(.85f), dp(12))
         }
-        if (notice != null && !stays) postDelayed(clear, SAID_MS)
     }
 
     override fun onDetachedFromWindow() {

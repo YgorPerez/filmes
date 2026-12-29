@@ -1,3 +1,4 @@
+import { delayedStart } from '@filmes/finder/loading-screen'
 import { titleLine } from '@filmes/finder/title-card'
 import { titleWord } from '@filmes/engine/title-word'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
@@ -2506,6 +2507,8 @@ function Skin(
     loading: Boolean(preview || status),
     pick: preview ? undefined : player.pick,
   })
+  const message =
+    notice.text ?? (player.delayed && !preview ? delayedStart() : null)
   const { toTv, toCast, dialogs } = useTvs({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(
     preview ? null : video,
@@ -2517,7 +2520,7 @@ function Skin(
   const line = useLanguageLine(frame, {
     way,
     seen: player.languageLine,
-    waits: Boolean(preview || status || notice.text),
+    waits: Boolean(preview || status || message),
   })
   useEffect(() => {
     if (!preview) reveal(frame)
@@ -2577,7 +2580,7 @@ function Skin(
                 way={way}
               />
               {/* The loading screen has its own. */}
-              {!status && <SwitchNotice text={notice.text} />}
+              {!status && <SwitchNotice text={message} />}
               {line.over}
               <Shortcuts floats={!drawing} />
               <StatusAnnouncer />

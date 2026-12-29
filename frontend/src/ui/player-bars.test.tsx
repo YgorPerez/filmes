@@ -71,6 +71,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(document, 'fullscreenElement')
 })
@@ -97,6 +98,25 @@ async function show(source: object = SOURCE) {
     expect(document.querySelector('[data-cut-area]')).toBeNull(),
   )
 }
+
+it('the delayed search keeps keyboard focus on Close and accepts a tap', async () => {
+  vi.useFakeTimers()
+  upright = true
+  render(<FilmPlayer {...film} />)
+  fireEvent.click(play())
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  const close = button(CLOSE)
+  close.focus()
+  await act(() => vi.advanceTimersByTimeAsync(8100))
+  expect(screen.getAllByText('Ainda tentando · Procurando fonte')).toHaveLength(
+    1,
+  )
+  expect(document.activeElement).toBe(close)
+  fireEvent.click(close)
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(player()).toBeNull()
+  expect(dropped).toBe(true)
+})
 
 for (const held of ['upright', 'sideways']) {
   it(`${held}, × closes the player while it loads, and drops the search`, async () => {

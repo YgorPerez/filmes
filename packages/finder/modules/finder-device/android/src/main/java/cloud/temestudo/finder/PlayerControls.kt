@@ -565,6 +565,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     /** What the player says of a pick over the film (#3915), null when there is nothing more to say. */
     fun tellPick(notice: String?, stays: Boolean = false) = pickNotice.say(notice, stays)
+    fun delay(value: Boolean) { pickNotice.delayed = value }
 
     /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */
     fun describe(film: FilmFacts, episode: String?) {

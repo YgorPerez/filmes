@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import androidx.media3.exoplayer.source.WrappingMediaSource
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import org.junit.rules.ExternalResource
 import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
@@ -94,6 +95,8 @@ class PlayerEvents {
     class Held(val aheadMs: Long, val loading: Boolean = true, val state: Int = Player.STATE_READY)
     @RealObject lateinit var real: ExoPlayer
     @Implementation fun addListener(value: Player.Listener) { listener = value }
+    lateinit var frames: VideoFrameMetadataListener
+    @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { frames = value }
     @Implementation fun getTotalBufferedDuration(): Long = held?.aheadMs ?: itself("getTotalBufferedDuration")
     @Implementation fun getBufferedPosition(): Long =
         held?.let { real.currentPosition + it.aheadMs } ?: itself("getBufferedPosition")

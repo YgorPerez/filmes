@@ -119,6 +119,24 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
   }
 }
 
+test('keeps the provider explanation through the deadline and accepts Back', async () => {
+  const { send, run, on, starts } = tv(() => ({
+    status: 409,
+    body: { error: 'preparing' },
+  }))
+  await send()
+  await run(8500)
+  expect(on.shown().view).toMatchObject({
+    at: 'loading',
+    preparing: true,
+    delayed: true,
+  })
+  on.key('back')
+  await run(500)
+  expect(on.shown().view).toBeUndefined()
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'slow' }])
+})
+
 test('passes ten seconds after the picture moves with its sound', async () => {
   const { send, run, starts } = tv()
   await send()
@@ -143,6 +161,20 @@ test('its own way to where the phone stopped is no seek of hers', async () => {
   await run(13_000)
   expect(video.currentTime).toBeGreaterThan(700)
   expect(starts()).toMatchObject([{ trigger: 'resume', verdict: 'passed' }])
+})
+
+test('a single frame cannot dismiss the delay before sound and motion', async () => {
+  const { send, run, on, film } = tv()
+  film.goes = film.picture = film.sound = false
+  await send()
+  await run(8500)
+  expect(on.shown().view).toMatchObject({
+    at: 'playing',
+    pick: 'Ainda tentando iniciar o áudio e o vídeo…',
+  })
+  film.goes = film.picture = film.sound = true
+  await run(1000)
+  expect(on.shown().view?.pick).toBeUndefined()
 })
 
 test('counts the wait through a first copy that breaks', async () => {

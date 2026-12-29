@@ -241,6 +241,31 @@ class PlaybackStartsTest {
         assertTrue(broken.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().any { it.player != null })
     }
 
+    @Test fun aDelayedSearchExplainsTheWaitUntilTheFilmPlays() {
+        fun notices() = screen.window.decorView.allViews.filterIsInstance<android.widget.TextView>()
+            .count { it.isShown && "Ainda tentando" in it.text }
+        screen
+        wait(5)
+        assertEquals(0, notices())
+        wait(2)
+        assertEquals(1, notices())
+        begins()
+        run(2)
+        assertEquals(0, notices())
+        assertEquals(StartVerdict.MISSED, outcome().verdict)
+    }
+
+    @Test fun theDelayedSearchStillAcceptsCancelOnTv() {
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.UiModeManager::class.java))
+            .setCurrentModeType(Configuration.UI_MODE_TYPE_TELEVISION)
+        screen
+        wait(7)
+        press("Cancelar")
+        assertTrue(screen.isFinishing)
+        assertTrue(outcome().cancelled)
+        assertEquals(StartReason.SLOW, outcome().reason)
+    }
+
     @Test fun nothingIsSentBeforeSomethingIsDecided() {
         screen
         wait(5)
@@ -272,6 +297,8 @@ class PlaybackStartsTest {
         wait(8)
         assertEquals(StartVerdict.MISSED, outcome().verdict)
         assertNull(outcome().startMs)
+        assertTrue(screen.window.decorView.allViews.filterIsInstance<android.widget.TextView>()
+            .any { it.isShown && "Ainda tentando" in it.text })
     }
 
     @Test fun lateSoundIsWhenTheFilmStarts() {

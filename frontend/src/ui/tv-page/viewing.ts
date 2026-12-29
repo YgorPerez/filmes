@@ -1,3 +1,4 @@
+import { delayedStart } from '@filmes/finder/loading-screen'
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import type { LastAired } from '@filmes/finder/not-aired'
 import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
@@ -73,7 +74,13 @@ import { wait } from './wait'
 
 type Now =
   /** `tried`: the files that did not open. */
-  | { at: 'loading'; tried: number; camera?: true; preparing?: true }
+  | {
+      at: 'loading'
+      tried: number
+      camera?: true
+      preparing?: true
+      delayed?: true
+    }
   /** Whether another language than hers plays (#3940), or the `last` Episódio
    * that aired in the place of one that has not (#4920). */
   | {
@@ -280,6 +287,10 @@ export class Viewing {
     this._player.heard = (event) => this._heard(event)
     const { asked, starts } = this._given
     if (starts) {
+      starts.onDelay((delayed) => {
+        this._delayed = delayed
+        this._changed()
+      })
       this._player.watched = starts.watch
       const trigger = this._title.position ? 'resume' : 'play'
       starts.begin({ trigger, at: asked })
@@ -294,8 +305,15 @@ export class Viewing {
   }
 
   private _notice = 0
-  view = () =>
-    this._notice > Date.now() ? { ...this._view, pick: this._pick } : this._view
+  private _delayed = false
+  view = (): View => {
+    if (this._view.at === 'loading' && this._delayed)
+      return { ...this._view, delayed: true }
+    if (this._notice > Date.now()) return { ...this._view, pick: this._pick }
+    if (this._view.at === 'playing' && this._delayed)
+      return { ...this._view, pick: delayedStart() }
+    return this._view
+  }
   private _notify(message: string) {
     this._pick = message
     this._notice = Date.now() + 6000

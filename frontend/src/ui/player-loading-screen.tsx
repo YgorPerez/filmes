@@ -1,3 +1,4 @@
+import { delayedStart } from '@filmes/finder/loading-screen'
 import { titleLine } from '@filmes/finder/title-card'
 import type { Source, usePlayer } from '@filmes/finder/web-player'
 import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
@@ -89,7 +90,7 @@ export function PlayerLoading({
         cut={wait.cut}
         onCut={wait.setCut}
         paused={wait.panel !== undefined}
-        step={status}
+        step={player.delayed ? delayedStart(status) : status}
         recovering={Boolean(ways)}
       >
         {!small && ways}

@@ -321,7 +321,11 @@ export function castTv({
     return measure(() => {
       const received = startClock()
       tell({ type: 'start', id, sent: received }, sender)
-      return { id, message: { sent, received } }
+      const elapsed =
+        typeof start.elapsed === 'number' && Number.isFinite(start.elapsed)
+          ? Math.max(0, start.elapsed)
+          : 0
+      return { id, message: { sent, received }, noticeFrom: received - elapsed }
     })
   }
   /** Whoever sent the old title hears that another took its place. */

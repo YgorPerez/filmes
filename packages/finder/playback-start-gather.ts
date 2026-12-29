@@ -47,7 +47,22 @@ export function playbackStarts(
   /** A start with nothing told yet. */
   open: (sample: StartSample) => StartReport,
   send: SendStart,
+  /** A Cast sender already waited this far back. Only the first notice uses
+   * that estimate. Reports keep the two clocks separate. */
+  firstNoticeFrom?: number,
 ) {
+  let notice: ((delayed: boolean) => void) | undefined
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  let delayed = false
+  function delay(value: boolean) {
+    if (delayed === value) return
+    delayed = value
+    notice?.(value)
+  }
+  function clearNotice() {
+    clearTimeout(deadline)
+    delay(false)
+  }
   let start:
     | {
         teller: StartTeller
@@ -67,6 +82,7 @@ export function playbackStarts(
     const watched = film
     film = start = undefined
     clearInterval(timer)
+    clearNotice()
     measure(() => document.removeEventListener('visibilitychange', heardHidden))
     measure(() => watched?.end())
   }
@@ -97,6 +113,7 @@ export function playbackStarts(
       ? { type: 'lost', at: earliest }
       : event
     start.teller.tell(told)
+    if (!waits()) clearNotice()
     if (isOver(start.teller)) {
       start.teller.flush()
       stop()
@@ -146,6 +163,11 @@ export function playbackStarts(
     if (element) staysPut(element)
     const teller = tellStart(open(sample), send)
     start = { teller, at, sample, soonest: [] }
+    deadline = setTimeout(
+      guarded(() => delay(waits())),
+      Math.max(0, (firstNoticeFrom ?? at) + SLOW_START_MS - startClock()),
+    )
+    firstNoticeFrom = undefined
     timer = setInterval(guarded(look), LOOK_MS)
     document.addEventListener('visibilitychange', heardHidden)
   }
@@ -179,6 +201,10 @@ export function playbackStarts(
   }
 
   return {
+    /** The loading line changes in place, never the recovery or the verdict. */
+    onDelay(show: (delayed: boolean) => void) {
+      notice = show
+    },
     /** What she did to have a film. While she waits for one it is the same
      * start, tried again. */
     begin: guarded(
