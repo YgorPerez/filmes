@@ -22,8 +22,13 @@ internal fun trackSections(
     }, look: () -> MenuRow? = { null }, heard: (String) -> Unit = {}, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
-    val tracks = media.currentTracks
+    val tracks = playback?.listed(media.currentTracks) ?: media.currentTracks
     fun choose(type: Int, track: Track?) {
+        if (type == C.TRACK_TYPE_TEXT && playback?.late != null) {
+            playback.pickText(media, track)
+            picked()
+            return
+        }
         val settings = media.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
             .setTrackTypeDisabled(type, track == null)
         if (track != null) settings.setOverrideForType(track.override())
@@ -42,7 +47,7 @@ internal fun trackSections(
     val text = tracks.available(C.TRACK_TYPE_TEXT)
     val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
     sections += subtitlePanel(media, playback) { track, label ->
-        val on = media.currentTracks.available(C.TRACK_TYPE_TEXT).firstOrNull { it.group.isTrackSelected(it.index) }
+        val on = (playback?.listed(media.currentTracks) ?: media.currentTracks).available(C.TRACK_TYPE_TEXT).firstOrNull { it.group.isTrackSelected(it.index) }
         choose(C.TRACK_TYPE_TEXT, track)
         if (track != on) told(switchNotice(Switch.Subtitle(label)))
     }
@@ -57,7 +62,7 @@ internal fun trackSections(
  */
 internal fun nowPlaying(detail: SourceDetail, listener: Listener, media: Player?, playback: TitlePlayback?,
                         downloaded: Boolean = false, previous: PlaybackRecovery.LeftSource? = null): NowPlaying {
-    val tracks = media?.currentTracks
+    val tracks = media?.currentTracks?.let { playback?.listed(it) ?: it }
     val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
         ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
         ?.let { (i, track) -> audioName(track.format, i + 1) }
@@ -181,8 +186,10 @@ private fun listedSubtitles(text: List<Track>, playback: TitlePlayback?) = text.
     val origin = subtitle?.takeIf { it.provider != "embedded" }?.origin ?: SubtitleOrigin.EMBEDDED
     // The order the player starts one by ([TitlePlayback.selectTracks]).
     val chosenBy = ExternalSubtitle.origin(track.format.id)
+    val note = if (!forced && Caption(track.language, chosenBy, label = track.format.label).partial()) "só letreiros"
+        else subtitleNote(origin, forced, fixed(track), synced, subtitle?.sameRelease == true)
     ListedTrack(track.key(text), track.language.takeUnless { it == "und" }.orEmpty(), description.joinToString(" · "),
-        subtitleNote(origin, forced, fixed(track), synced, subtitle?.sameRelease == true), chosenBy, forced)
+        note, chosenBy, forced, track.format.label)
 }
 
 /** What Legenda says when "Só estes" hides every subtitle there is, as on the web. */
@@ -190,7 +197,7 @@ private const val NONE_OF_HERS = "Nenhuma legenda nos seus idiomas nesta fonte."
 
 /** Legenda's tracks (#3939): Desligada, then a line for each language, as [subtitleLines] puts them. */
 private fun subtitlePanel(media: Player, playback: TitlePlayback?, choose: (Track?, String?) -> Unit): PanelSection {
-    fun text() = media.currentTracks.available(C.TRACK_TYPE_TEXT)
+    fun text() = (playback?.listed(media.currentTracks) ?: media.currentTracks).available(C.TRACK_TYPE_TEXT)
     fun on(tracks: List<Track>) = tracks.firstOrNull { it.group.isTrackSelected(it.index) }
     fun lines() = text().let { now ->
         val on = on(now)?.key(now)
@@ -232,7 +239,7 @@ internal fun subtitleOptions(time: PanelPage?, look: () -> MenuRow?) = PanelSect
  * the time it came with. It is about [opened] while Media3 lists no track, as when a synchronized file is read again.
  */
 private fun timePage(media: Player, playback: TitlePlayback, opened: String?, picked: () -> Unit) = PanelPage(OUT_OF_TIME, OUT_OF_TIME) {
-    val text = media.currentTracks.available(C.TRACK_TYPE_TEXT)
+    val text = playback.listed(media.currentTracks).available(C.TRACK_TYPE_TEXT)
     val on = text.firstOrNull { it.group.isTrackSelected(it.index) }
     if (on == null && text.isNotEmpty()) return@PanelPage emptyList()
     val id = if (on == null) opened else on.format.id

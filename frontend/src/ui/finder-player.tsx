@@ -533,6 +533,7 @@ function listedTrack(
     language: track.language,
     origin,
     forced,
+    label: track.label,
     description: trackDescription(track, sync),
     short: subtitleNote({
       origin: found && found.provider !== 'embedded' ? found.match : 'embedded',
@@ -564,6 +565,8 @@ function useSubtitleGroup(
     ...styled.styled.map((track, index) => ({
       value: 'ass' + index,
       language: track.language,
+      label: track.label,
+      forced: track.forced,
       description: ['com estilo', track.label].filter(Boolean).join(' · '),
       short: 'com estilo',
     })),

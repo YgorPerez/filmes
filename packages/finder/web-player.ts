@@ -1005,34 +1005,28 @@ export function styledDefault(
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
-  if (profile.animeAudio) {
-    const active = showing(subtitleTracks(video.textTracks))
-    const candidates: SubtitleCandidate[] = tracks.map(
-      ({ language, label, forced }) => ({
-        language,
-        label,
-        forced,
-        origin: 'embedded',
-      }),
-    )
-    if (active) candidates.push(subtitleCandidate(active))
-    const index = chooseSubtitle(candidates, {
+  if (!profile.animeAudio && hideSubtitles(audio, profile, hint))
+    return undefined
+  const active = showing(subtitleTracks(video.textTracks))
+  // Anime's styled tracks are embedded fansubs. Otherwise, keep the browser's
+  // equivalent full track ahead of one drawn by JASSUB.
+  const candidates = tracks.map(({ language, label, forced }) => ({
+    language,
+    label,
+    forced,
+    origin: profile.animeAudio ? ('embedded' as const) : undefined,
+  }))
+  const index = chooseSubtitle(
+    active ? [...candidates, subtitleCandidate(active)] : candidates,
+    {
       audio: spokenLanguage(audio, hint),
       subtitleLanguage: profile.subtitleLanguage,
       subtitleFallbacks: profile.subtitleFallbacks,
       onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
       animeAudio: profile.animeAudio,
-    })
-    return index === null ? undefined : tracks[index]
-  }
-  if (hideSubtitles(audio, profile, hint)) return undefined
-  if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
-    return undefined
-  for (const code of [profile.subtitleLanguage, ...profile.subtitleFallbacks]) {
-    const track = preferred([...tracks], code)
-    if (track) return track
-  }
-  return undefined
+    },
+  )
+  return index === null ? undefined : tracks[index]
 }
 
 export type FilmPlayerProps = {

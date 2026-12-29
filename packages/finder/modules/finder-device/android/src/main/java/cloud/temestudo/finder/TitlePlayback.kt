@@ -203,10 +203,39 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         spoken = null
     }
 
-    fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) {
+    internal var late: LateSubtitles? = null
+        set(value) {
+            field?.select(null)
+            field = value
+        }
+
+    internal fun listed(native: Tracks) = late?.tracks(native) ?: native
+
+    internal fun attachSubtitles(player: Player, offers: List<ExternalSubtitle>, main: android.os.Handler,
+                                 worker: java.util.concurrent.Executor, read: (String) -> ByteArray, hint: String?) {
+        if (offers.isEmpty()) return
+        subtitles = offers + subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
+        late = LateSubtitles(player, this, offers, main, worker, read)
+        applyTracks(player, player.currentTracks, hint, textOnly = true)
+    }
+
+    internal fun pickText(player: Player, track: Track?) {
+        rememberChoices(player)
+        written = track?.format
+        captionsOff = track == null
+        askedCaption = null
+        applyTracks(player, player.currentTracks, null, textOnly = true)
+    }
+
+    fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) =
+        applyTracks(player, tracks, audioHint, textOnly = false)
+
+    private fun applyTracks(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean) {
         if (player === appliedPlayer) rememberChoices(player)
         appliedPlayer = player
-        val (next, chosen) = choose(player, tracks, audioHint)
+        val (next, chosen) = choose(player, listed(tracks), audioHint, textOnly)
+        late?.select(chosen)
+        if (late != null) speechSync?.select(listed(tracks))
         caption = chosen
         applied = next
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
@@ -218,7 +247,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
-    private fun choose(player: Player, tracks: Tracks, audioHint: String?): Pair<TrackSelectionParameters, Format?> {
+    private fun choose(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
         val preferred = audio.match(spoken)
@@ -236,12 +265,15 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
         // Without a plan or a manual choice, the source keeps its own captions.
-        if (plan != null || captionsOff || written != null || chosen != null) settings.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, chosen == null)
-        if (preferred != null) settings.setOverrideForType(preferred.override())
-        if (chosen != null) settings.setOverrideForType(chosen.override())
+        val native = chosen?.takeUnless { late?.player === player && late?.has(it.format) == true }
+        if (plan != null || captionsOff || written != null || chosen != null) settings.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, native == null)
+        if (!textOnly) {
+            settings.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            if (preferred != null) settings.setOverrideForType(preferred.override())
+        }
+        if (native != null) settings.setOverrideForType(native.override())
         return settings.build() to chosen?.format
     }
 
@@ -342,6 +374,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         speechSync?.select(Tracks.EMPTY)
         loaded[subtitle.id] = file
         if (raw) undone += subtitle.id else undone -= subtitle.id
+        late?.let {
+            it.select(caption, reload = true)
+            speechSync?.select(listed(media.currentTracks))
+            return
+        }
         val playing = media.playWhenReady
         media.setMediaItem(item(), media.currentPosition)
         media.playWhenReady = playing
@@ -415,8 +452,16 @@ internal class PlacedCues(private val output: TextOutput, private val live: () -
     var placed: List<Cue> = emptyList()
         private set
 
+    private var external: CueGroup? = null
+
+    fun external(group: CueGroup?) {
+        external = group
+        if (group != null) playback()?.speechSync?.cue(group.presentationTimeUs, group.cues.isNotEmpty())
+        send()
+    }
+
     override fun onCues(cueGroup: CueGroup) {
-        if (live()) playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
+        if (live() && external == null) playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
         last = cueGroup
         send()
     }
@@ -425,12 +470,13 @@ internal class PlacedCues(private val output: TextOutput, private val live: () -
 
     private fun send() {
         val current = playback()
-        val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
+        val group = external ?: last
+        val cues = group.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
         val visible = current?.overlay?.takeIf { live() }?.visible(cues) ?: cues
         placed = current?.dress(visible) ?: visible
         // The age rating also keeps off the lines the styled drawing took over.
         if (live()) current?.captioned?.invoke(if (visible.size == cues.size) placed else current.dress(cues))
-        output.onCues(CueGroup(placed, last.presentationTimeUs))
+        output.onCues(CueGroup(placed, group.presentationTimeUs))
     }
 
     companion object {

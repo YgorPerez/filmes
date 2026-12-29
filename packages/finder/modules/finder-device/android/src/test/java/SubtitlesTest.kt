@@ -128,9 +128,12 @@ class SubtitlesTest {
     @Test fun inTheProfileLanguageTheFilesOwnThenByHashThenByTitleThenTranslated() {
         val all = listOf(
             Caption("pt-BR", SubtitleOrigin.TRANSLATED), Caption("pt-BR", SubtitleOrigin.IMDB),
-            Caption("en"), Caption("pt-BR", SubtitleOrigin.HASH), Caption("pt")
+            Caption("en"), Caption("pt-BR", SubtitleOrigin.HASH), Caption("pt-BR")
         )
         assertEquals(4, plan.subtitleIndex("en", all))
+        val partial = listOf(Caption("pt"), Caption("pt-BR", label = "Signs"), Caption("pt-BR", forced = true))
+        assertEquals(3, plan.subtitleIndex("en", partial + all[1]))
+        assertEquals(0, plan.subtitleIndex("en", listOf(all[3]) + partial))
         assertEquals(3, plan.subtitleIndex("en", all.take(4)))
         assertEquals(1, plan.subtitleIndex("en", all.take(3)))
         assertEquals(0, plan.subtitleIndex("en", all.take(1)))

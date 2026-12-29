@@ -68,7 +68,9 @@ open class ViewingActivity : Activity() {
     /** The backdrop, the title and the step until the first frame, or what failed. */
     private lateinit var loading: PlayerLoading
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>,
-                              val video: VideoCache.Phone? = null, val local: Boolean = false, val manual: Boolean = false) {
+                              val video: VideoCache.Phone? = null, val local: Boolean = false, val manual: Boolean = false,
+                              /** The same lookup across late list updates and the relay's direct fallback. */
+                              val lookup: JSONObject = data) {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
         val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
@@ -4794,8 +4796,8 @@ open class ViewingActivity : Activity() {
 
     /**
      * Before the player opens the source: a Real-Debrid link goes through the app's engine, as a
-     * torrent does, so the app reads its bytes (the direct link stays as the fallback); then the
-     * subtitles of the file it reads, by its hash (#1942). Hands [done] the response with both.
+     * torrent does, so the app reads its bytes (the direct link stays as the fallback).
+     * Hand the source to [done] independently of the file hash and subtitle lookup.
      */
     private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject, VideoCache.Phone?) -> Unit) {
         val journey = trace
@@ -4826,21 +4828,38 @@ open class ViewingActivity : Activity() {
                     .put(opened.optJSONObject("file")).toString()
                 VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named, trace = journey)
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
+            val url = opened.getString("url")
             if (device != null && language.isNotBlank()) {
-                val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
-                if (asking.has("episode")) found.chapters?.let {
-                    opened.put("markers", (opened.optJSONObject("markers") ?: JSONObject()).put("chapter", it))
-                }
                 if (asking.optBoolean("autosync", true))
                     opened.put("speechQuery", JSONObject(asking.toString()).put("language", language))
-                opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
-                found.file?.let { opened.put("subtitleFile", it.json()) }
-                val needs = found.needs - "speech"
-                if (needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(needs))
-            }
-            if (device != null && askingHers != null) {
-                val found = lookUpSubtitles(device, askingHers, opened.getString("url"), asked, video)
-                opened.put("askedIn", asked).put("askedSubtitles", JSONArray(found.subtitles.map { it.json() }))
+                if (askingHers != null) opened.put("askedIn", asked)
+                torrentWorker.execute {
+                    val found = lookUpSubtitles(device, asking, url, language, video)
+                    val extra = if (askingHers != null)
+                        lookUpSubtitles(device, askingHers, url, asked, video) else null
+                    val deliver = Runnable {
+                        if (ended) return@Runnable
+                        val live = playingSource?.takeIf { it.lookup === opened }
+                        val target = live?.data ?: opened
+                        if (asking.has("episode")) found.chapters?.let {
+                            target.put("markers", (target.optJSONObject("markers") ?: JSONObject()).put("chapter", it))
+                        }
+                        target.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
+                        extra?.let { target.put("askedSubtitles", JSONArray(it.subtitles.map { track -> track.json() })) }
+                        found.file?.let { target.put("subtitleFile", it.json()) }
+                        val needs = found.needs - "speech"
+                        if (needs.isNotEmpty()) target.put("subtitleNeeds", JSONArray(needs))
+                        live?.let { source ->
+                            val playback = media ?: return@Runnable
+                            val player = titleView?.player ?: return@Runnable
+                            keepSubtitleDelay(playback, source.subtitleFile)
+                            playback.attachSubtitles(player, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
+                            refreshPanels()
+                            readFile(source)
+                        }
+                    }
+                    if (Looper.myLooper() == Looper.getMainLooper()) deliver.run() else main.post(deliver)
+                }
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
@@ -5946,6 +5965,7 @@ open class ViewingActivity : Activity() {
         replayAddress?.close()
         replayAddress = null
         val view = titleView ?: return
+        media?.late = null
         media?.speechSync = null
         watch = null
         stutterWatch?.end(android.os.SystemClock.elapsedRealtime())
@@ -6090,7 +6110,7 @@ open class ViewingActivity : Activity() {
             override fun onTracksChanged(tracks: Tracks) {
                 if (ended || titleView !== view || dark) return
                 noPicture(tracks)?.let { return leaveDark(it) }
-                playback.speechSync?.select(tracks)
+                playback.speechSync?.select(playback.listed(tracks))
                 if (tracks.groups.isNotEmpty() && replay?.aligned == false) {
                     // The picture can only start at a whole frame, some seconds apart: decoding from there
                     // to the exact place would take longer than everything else (#2846).
@@ -6168,7 +6188,7 @@ open class ViewingActivity : Activity() {
                     decided = null
                     deciding = false
                     nextEpisode.clear()
-                    val current = controls.titleReady { LivePlayer(media, id, version, source.next).also { it.touched = starts::interrupted } } ?: return
+                    val current = controls.titleReady { LivePlayer(media, id, version, source.next, playback).also { it.touched = starts::interrupted } } ?: return
                     ready(current)
                     phone?.refreshAction()
                     if (reachedCredits()) savePosition()
