@@ -178,6 +178,8 @@ A página que a TV guarda conserva a tecla inicial e só escolhia o pôster ao m
 
 **Quando a primeira solicitação de foco se perde.** No teste com TvShell, descartamos a primeira solicitação ao pôster em cada retorno. Com o registro de foco separado da busca em 4e48a6793, a recuperação do shell não reencontrou o pôster. A busca agora usa o registro do shell e o atualiza ao mover o foco entre os resultados e as teclas. A história começa em A, usa Tab para navegar e Enter para confirmar, conta uma abertura por confirmação e recupera o segundo pôster nas duas voltas. Uma nova tentativa depois de navegar para o primeiro ou limpar a consulta respeitou o foco atual. A prova no navegador não mede a entrega do OK físico.
 
+**Resultados que chegam durante a volta.** Em 43810f953, o teste com TvShell perdeu o foco ao trocar a ordem da grade após descartar o primeiro pedido. Quando o primeiro título da linha muda, o React recria a linha e o registro antigo aponta para um pôster desmontado. Agora a preferência acompanha o identificador até chegar o foco. Se o título sai, a busca usa o primeiro resultado restante. Se a grade esvazia, volta à tecla A. A história entrega a resposta em uma microtarefa, confere o título aberto e conta uma abertura por Enter em quatro voltas. Uma tentativa tardia respeitou a navegação seguinte e o foco em Limpar. O teste simula as respostas e usa Tab e Enter no navegador. O pedido 285 usa a revisão anterior.
+
 O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
 
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))

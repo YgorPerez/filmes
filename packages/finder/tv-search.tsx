@@ -18,7 +18,7 @@ import {
   TVFocusGuideView,
   View,
 } from 'react-native'
-import { Modal } from './page-modal'
+import { LeavingContext, Modal } from './page-modal'
 import { Choice, label } from './access'
 import type { Hold } from './card-menu'
 import { TitleCard } from './cinema'
@@ -26,7 +26,7 @@ import { pageFrame } from './page-frame'
 import { focusedSpot } from './question'
 import { focusFoot, focusRoom, PageFrameContext } from './use-landing'
 import { cn } from './cn'
-import { cardInfo, cardLabel } from './home'
+import { cardInfo, cardLabel, restoreCard } from './home'
 import { Stars } from './star-scale'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
@@ -139,7 +139,7 @@ function FinderKeyboard({
   choose,
 }: Suggestions & {
   field: TitleSearchField
-  restore: boolean
+  restore?: 'poster' | 'keyboard'
   width: number
 }) {
   const submit = useRef<ViewNode>(null)
@@ -187,7 +187,7 @@ function FinderKeyboard({
               ? 'keyboard/edge/' + key
               : 'keyboard/' + key
           }
-          hasTVPreferredFocus={initial === key}
+          hasTVPreferredFocus={(restore === 'keyboard' ? 'A' : initial) === key}
           onPress={() => {
             if (key === deviceKey) {
               setInitial(deviceKey)
@@ -380,16 +380,12 @@ export function TvSearch({
   const larger = fontScale > 1
   const { attach, scrolled } = frame
   const grid = searchGrid(pageWidth(width, true))
+  // While dissolving, the retained page is still mounted over the detail.
+  const left = use(LeavingContext)
+  const target = !left && restore ? restoreCard(films, restore) : undefined
   const shown = films.find((film) => film.id === focused)
-  const returning = !!selected && selected === shown?.id
-  // TvShell reveals the same Activity on Back. Its focus effects restart,
-  // but the original preference was consumed when the page first opened.
-  const resume = useEffectEvent(() => {
-    if (returning && !restore) frame.land()
-  })
-  useEffect(() => {
-    resume()
-  }, [])
+  const returning = !!selected && selected === focused
+  const fallback = !left && restore && !target
   return (
     <View
       className="flex-1 flex-row py-6"
@@ -407,7 +403,7 @@ export function TvSearch({
         <View onFocus={() => setFocused(undefined)}>
           <FinderKeyboard
             field={field}
-            restore={returning}
+            restore={fallback ? 'keyboard' : returning ? 'poster' : undefined}
             width={grid.keyboard}
             films={films}
             suggestions={suggestions}
@@ -463,9 +459,14 @@ export function TvSearch({
                               row * grid.columns + column,
                               grid.columns,
                             )}
-                            preferred={restore === film.id}
+                            preferred={target?.id === film.id}
                             onFocus={() => setFocused(film.id)}
-                            onPress={() => open(film)}
+                            onPress={() => {
+                              // Keep the id until focus lands on Back. A late
+                              // answer can remount the row in the meantime.
+                              setRestore(film.id)
+                              open(film)
+                            }}
                             accessibilityLabel={cardLabel(film)}
                           >
                             <TitleCard film={film} caption={false} lettering />
