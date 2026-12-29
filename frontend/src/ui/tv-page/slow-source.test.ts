@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { playbackStarts } from '@filmes/finder/playback-start-gather'
+import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { RestrictedFiles } from '@filmes/finder/player-pick'
 import { Reel } from '../reel.fixture'
 import { titleSources } from './converted-sources'
@@ -22,7 +23,7 @@ const file = (next: number, letter: string, resolution: number) => ({
   audio: ['pt-BR'],
 })
 type Body = Record<string, unknown>
-let files: (ReturnType<typeof file> & { toFetch?: true })[]
+let files: (ReturnType<typeof file> & { toFetch?: true; size?: number })[]
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 let reels: Record<string, Reel>
@@ -409,4 +410,41 @@ test('a file of the list that breaks still has its converted version', async () 
   slow.broke(found('a'), 'media_decoding')
   const next = await slow.next(new AbortController())
   expect(next).toMatchObject({ url: 'a' })
+})
+
+const speedsSent = () =>
+  asked.filter(([a]) => a === 'resolver').map(([, body]) => body.networkSpeed)
+
+test('the next title is asked for with the speed this one arrived at (#5448)', async () => {
+  localStorage.clear()
+  rates = { a: 3 }
+  // One second of the film has 1 MB.
+  files = files.map((f) => ({ ...f, size: 5.4e9 }))
+  const first = await playing()
+  Object.defineProperty(first.reel().video, 'currentSrc', {
+    get: () => new URL(first.on(), document.baseURI).href,
+  })
+  await first.runs(12)
+  expect(speedsSent()).toEqual([undefined])
+  void first.viewing.close()
+  await playing()
+  expect(speedsSent()).toEqual([undefined, 3_000_000])
+})
+
+test('a Chromecast sends no speed: its first request is the one of the server (#5448)', async () => {
+  new NetworkSpeeds(localStorage).saw('unknown', 'a', 3_000_000)
+  await playing(20, 'chromecast')
+  const [, body] = asked.find(([action]) => action === 'resolver')!
+  expect(body).not.toHaveProperty('networkSpeed')
+})
+
+test('a file left for being slow says what the network brings (#5448)', async () => {
+  localStorage.clear()
+  files = files.map((f) => ({ ...f, size: 5.4e9 }))
+  const { reel, on, runs } = await playing(10)
+  const url = new URL(on(), document.baseURI).href
+  Object.defineProperty(reel().video, 'currentSrc', { get: () => url })
+  await runs(15)
+  expect(on()).toBe('b')
+  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })

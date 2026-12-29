@@ -105,6 +105,7 @@ import {
   browserOpens,
   capabilitiesOf,
   groupOf,
+  carriedSize,
   observedOf,
   playsAsItIs,
   usesConverter,
@@ -371,6 +372,7 @@ import {
   readRequest,
   childMayPlay,
   originalLanguages,
+  titleLength,
   forChildren,
   householdArrivals,
   type Release,
@@ -3481,6 +3483,7 @@ function sourceOptions(body: Record<string, unknown>) {
     ...torrentReach(devicePlays(body)),
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
+    carried: carriedSize(body.networkSpeed, body.titleLength),
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
   }
@@ -4498,16 +4501,32 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   const languages = valueOrCode('originalLanguages', read)
   return languages?.length ? languages : undefined
 }
-/** `asked` with them. "Só estes" looks for one after the other, so there the
- * one that most files have goes first (#5244). Any other play looks for all of
- * them at once, and its answer orders them. */
+/** How long the title lasts, in ms, for a device that says how much its network
+ * brings (#5448): with no other does it change anything. */
+async function lengthFor(
+  engine: Engine,
+  { film, season, episode }: PlaybackRequest,
+  { networkSpeed }: Record<string, unknown>,
+) {
+  if (networkSpeed === undefined) return undefined
+  const of =
+    positive(season) && positive(episode) ? { film, season, episode } : { film }
+  const read = await engine.run(titleLength(of))
+  return valueOrCode('titleLength', read)
+}
+/** `asked` with them, and with how long it lasts. "Só estes" looks for one after
+ * the other, so there the one that most files have goes first (#5244). Any other
+ * play looks for all of them at once, and its answer orders them. */
 async function withOriginals(
   engine: Engine,
   request: PlaybackRequest,
   asked: Record<string, unknown>,
 ) {
-  const known = await originals(engine, asked)
-  const body = { ...asked, originalAudio: known }
+  const [known, length] = await Promise.all([
+    originals(engine, asked),
+    lengthFor(engine, request, asked),
+  ])
+  const body = { ...asked, originalAudio: known, titleLength: length }
   const looksForEach =
     dynamicSources() &&
     typeof asked.requestedAudio !== 'string' &&
@@ -5008,6 +5027,17 @@ const sourceDetail = (
     camera: stream.camera,
   }) satisfies SourceDetail
 
+/** Whether the network of the device carries the file (#5448); undefined when
+ * nobody knows, and of one that its own peers bring. */
+const fits = (
+  { size, route }: Choice,
+  { networkSpeed, titleLength }: Record<string, unknown>,
+) => {
+  const carried = carriedSize(networkSpeed, titleLength)
+  if (!carried || !size || route === 'torrent') return undefined
+  return size <= carried
+}
+
 /** The torrent behind a file the device plays by its own peers, for it to
  * check whether anyone shares it before asking for the file (#2699). */
 const checked = (
@@ -5031,6 +5061,7 @@ function playbackOptions(
     ? choices.map((c) => ({
         ...sourceDetail(c, isListed(c) ? heard.get(c) : undefined),
         torrent: checked(c, body),
+        fits: fits(c, body),
       }))
     : undefined
   // The language "Áudio original" stands for, for the player's tracks (#2702),

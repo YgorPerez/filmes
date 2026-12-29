@@ -239,6 +239,10 @@ O que o player ou a página fez logo antes da Falha, do mais antigo ao mais novo
 Quanto a página que o navegador abriu demorou para mostrar o conteúdo principal [`content`] e para responder aos primeiros toques [`answer`]. O site manda só isso, o tipo da página [page, `SpeedPage`] e se é um celular ou um computador [device, `SpeedDevice`]. O servidor guarda contagens por dia, por 30 dias, sem nada que diga de quem são, e um admin as lê em Operações: a metade [`median`] e a cauda lenta [`slow`], que 1 em cada 10 passa (#3484). Não é a Tela lenta, que é uma Falha e tem relatório.
 _Evitar_: performance, métrica, analytics
 
+**Velocidade da rede** [network speed, `networkSpeed`]:
+Quantos bytes por segundo a rede em que o aparelho está costuma entregar, medidos pelo próprio aparelho quando a rede foi o limite. Vai com a busca como um número só, sem dizer qual é a rede, e põe os arquivos que cabem nela antes dos pesados demais (#5448).
+_Evitar_: banda, conexão
+
 **Termos de reprodução** [playback terms, `PLAYBACK_TERMS`]:
 O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. Cada perfil que assiste precisa do aceite, na Conta que responde por ele. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
 

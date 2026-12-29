@@ -26,6 +26,9 @@ export type FailureStep = {
   actual?: string[]
   /** In seconds. */
   position?: number
+  /** Of a `network` step (#5448): the bytes a second that the device said its
+   * network brings. */
+  speed?: number
 }
 
 /** The file that was playing or that she chose. */
