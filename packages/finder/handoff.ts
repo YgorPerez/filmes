@@ -2,7 +2,7 @@ import { reportFailure } from './failure-report.ts'
 import type { Episode, finderClient, Profile } from './client'
 import { titleLine } from './title-card.ts'
 import type { Film } from './screens'
-import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
+import { APP_ANDROID, HOUSEHOLD_LINK_PATH, TELEVISION } from './app-links.ts'
 import { withAudioFirst } from './language-lists.ts'
 import type { TvTitle } from './live.ts'
 
@@ -188,8 +188,6 @@ export function playbackLinks(
   return [...finderLinks(target, agent, page), vlc]
 }
 
-const TELEVISION = /\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i
-
 /** Abrir no Finder: only an Android phone has the app, whose engine plays
  * what this browser cannot. A TV's browser has no Finder app to open. */
 export function finderLinks(
@@ -197,7 +195,7 @@ export function finderLinks(
   agent = navigator.userAgent,
   page = location.href,
 ): PlayerLink[] {
-  if (!/Android/i.test(agent) || TELEVISION.test(agent)) return []
+  if (!APP_ANDROID.test(agent) || TELEVISION.test(agent)) return []
   return [
     {
       kind: 'app',
@@ -231,7 +229,7 @@ export function householdIntent(
   agent = navigator.userAgent,
   page = location.href,
 ) {
-  if (!/Android/i.test(agent) || TELEVISION.test(agent)) return null
+  if (!APP_ANDROID.test(agent) || TELEVISION.test(agent)) return null
   const uri = `finder:/${HOUSEHOLD_LINK_PATH}?chave=${encodeURIComponent(key)}`
   return intent(uri, finderApp(page), page, key)
 }
