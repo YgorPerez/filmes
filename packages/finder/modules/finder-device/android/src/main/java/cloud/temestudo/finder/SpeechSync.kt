@@ -389,7 +389,7 @@ internal class SpeechSync(
     private companion object {
         /** As the server takes them (`live-fit.ts`): less than this says nothing. */
         const val FEWEST_SPANS = 20
-        const val LEAST_MS = 90_000L
+        const val LEAST_MS = 75_000L
         /** How much more is heard before it is asked again. */
         const val AGAIN_MS = 30_000L
         /** The film is listened to for so long at most. */

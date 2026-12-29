@@ -93,10 +93,10 @@ class SpeechPlaybackTest {
             repeat(count) { ms -> speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
             main.idle()
         }
-        hear(84_000)
+        hear(70_000)
         assertNull(playback.syncState(id))
         assertTrue(screen.sent.isEmpty())
-        hear(28_000)
+        hear(42_000)
         val evidence = screen.sent.last().getJSONObject("alignment")
         assertEquals(25.0, evidence.getDouble("subtitleFps"), 0.0)
         assertEquals(23.976, evidence.getDouble("videoFps"), 0.0001)

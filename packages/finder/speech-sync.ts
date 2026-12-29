@@ -19,7 +19,8 @@ type Ask = (alignment: object) => Promise<Alignment | null>
 type SpeechAudio = { id?: number; position?: number }
 
 /** Reads the speech of `seconds` of the file's audio from `from` (s) in the
- * browser, as `[start, end]` in ms (#2641); `unreadable` when this page
+ * browser, as `[start, end]` in ms (#2641), and `to` where it stopped (s);
+ * `unreadable` when this page
  * cannot read the file (a stream of another site without CORS). A Real-Debrid
  * link is one: its audio comes from the `converted` version (#2936). */
 export type SpeechReader = (request: {
@@ -29,7 +30,7 @@ export type SpeechReader = (request: {
   from: number
   seconds: number
   signal: AbortSignal
-}) => Promise<{ speech: number[][] } | { unreadable: true }>
+}) => Promise<{ speech: number[][]; to: number } | { unreadable: true }>
 
 /** What the sync by the audio is doing for the chosen subtitle while it has
  * no fit: reading the audio, or it could not. */
@@ -81,7 +82,13 @@ function fromAudio(source: Source, track: TextTrack) {
   )
 }
 
-type Measured = { speech?: number[][]; videoFps?: number; again: number }
+type Measured = {
+  speech?: number[][]
+  /** What was listened to, in ms: the rest of the film is not silence. */
+  heard?: number[][]
+  videoFps?: number
+  again: number
+}
 
 async function measure(
   source: Source,
@@ -103,7 +110,17 @@ async function measure(
       signal,
     })
     if ('unreadable' in reading) return 'unreadable'
-    return { speech: reading.speech.slice(0, 300), again: BROWSER_AGAIN }
+    const speech = reading.speech.slice(0, 300)
+    const start = Math.min(seconds * 1000, speech[0]?.[0] ?? Infinity)
+    const end = Math.max(
+      speech.length < 300 ? reading.to * 1000 : 0,
+      speech.at(-1)?.[1] ?? 0,
+    )
+    return {
+      speech,
+      heard: [[Math.floor(start), Math.ceil(end)]],
+      again: BROWSER_AGAIN,
+    }
   }
   const language = spoken(audio)
   if (language === null) return
@@ -253,7 +270,13 @@ export function useSpeechSync(
           const speech = reading?.speech
           if (!speech || speech.length < 20) return
           const videoFps = target.subtitleFps ? reading.videoFps : undefined
-          return request({ ...target, speech, previous, videoFps })
+          return request({
+            ...target,
+            speech,
+            heard: reading.heard,
+            previous,
+            videoFps,
+          })
         })
         .then((result) => {
           if (!active() || !result) return

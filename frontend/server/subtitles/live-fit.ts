@@ -201,8 +201,9 @@ function scoredFit(
 }
 type Found = NonNullable<ReturnType<typeof scoredFit>>
 
-/** The least film heard that can say anything, in ms. */
-const LEAST = 90_000
+/** The least film heard that can say anything, in ms. In one minute another
+ * film's subtitle passed for this one's; in this much, not in 3,907 tries. */
+const LEAST = 75_000
 /** One piece of evidence, for each so many ms heard and each span of speech:
  * sound that hardly ever changes, as in a noisy copy, says little. */
 const PIECE = 3000

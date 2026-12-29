@@ -73,9 +73,9 @@ class SpeechSyncTest {
     @Test fun theListeningEndsWhenTheTimeIsSure() {
         sync()
         answer = { FITTED }
-        plays(0, 80)
+        plays(0, 70)
         assertTrue(sent.isEmpty())
-        plays(80, 20)
+        plays(70, 30)
         assertEquals(1, sent.size)
         assertEquals(SpeechFit(1.0, 3000), playback.fit)
         assertNull(playback.speech)
