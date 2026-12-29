@@ -134,6 +134,10 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import {
+  isByReference,
+  referenceAlignment,
+} from '../../server/subtitles/file-reference'
 import { subtitleProviders } from '../../server/subtitles/sources'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
@@ -4751,7 +4755,9 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
-    const result = liveAlignment(body.alignment, autosync, keptServed)
+    const result = isByReference(body.alignment)
+      ? await referenceAlignment(body.alignment, autosync, keptServed)
+      : liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
   // What the device's local server read from the file (#1945) comes first:
