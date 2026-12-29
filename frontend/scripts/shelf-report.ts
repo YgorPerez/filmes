@@ -23,6 +23,7 @@ interface Command extends Launch {
   readonly landed: number | null
   readonly ready: number | null
   readonly blank: number
+  readonly blankCardMs?: number
   readonly wrong: number
   readonly gap: number
 }
@@ -83,6 +84,7 @@ table(
     'ready p50',
     'ready p95',
     'blank',
+    'blank card-ms total',
     'wrong',
   ],
   plain.filter(({ name }) => ['next', 'back', 'burst'].includes(name)),
@@ -102,6 +104,7 @@ table(
       ms(ready.p50),
       ms(ready.p95),
       `${group.filter(({ blank }) => blank).length}/${group.length}`,
+      ms(group.reduce((sum, one) => sum + (one.blankCardMs ?? NaN), 0)),
       group.filter(({ wrong }) => wrong).length,
     ]
   },
