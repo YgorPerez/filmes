@@ -7800,8 +7800,10 @@ export function usePlayer(
     const now = performance.now()
     const spared = now - jumpedAt.current < JUMP_MS
     const goes = isOpen(video) && !paused && !spared && !handing.current
-    followSlow(now, film, { goes, reads, stands })
+    // Before a slow file gives way: it is the one that teaches what the
+    // network brings (#5448).
     measureNetwork(now, film, video, goes && reads)
+    followSlow(now, film, { goes, reads, stands })
   })
   useEffect(() => {
     if (!video) return

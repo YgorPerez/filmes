@@ -58,6 +58,10 @@ class PacedPlayer {
         var shared = 1.0
         /** Whether something else than a player reads, too. */
         var others = { false }
+        /** How many bytes a second of the first film has, for whoever counts what came. */
+        var second = 0
+        private val stream = androidx.media3.datasource.ByteArrayDataSource(ByteArray(1))
+        private val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
         /** For how long the first film plays before its picture moves. */
         var dark = 0L
         const val FILM_MS = 7_200_000L
@@ -69,6 +73,7 @@ class PacedPlayer {
             lasts.clear()
             players.clear()
             stood = 0
+            second = 0
             dark = 0
             shared = 1.0
             others = { false }
@@ -143,6 +148,8 @@ class PacedPlayer {
         val rate = (rates[url] ?: 0.0) * if (this === players.first() && (others() || players.any { it !== this && it.loads })) shared else 1.0
         loads = !full && at + held < ends && url in rates && reads()
         val came = if (loads) minOf(rate * ms, ends - at - held) else 0.0
+        if (second > 0 && this === players.first())
+            openedPlayback!!.arrivals.onBytesTransferred(stream, spec, true, (came * second / 1000).toInt())
         val moved = if (state == Player.STATE_READY && plays && real.playWhenReady) minOf(ms.toDouble(), held + came) else 0.0
         if (state == Player.STATE_READY && plays && moved < ms) stood += ms - moved.toLong()
         at += moved
@@ -333,6 +340,27 @@ class SlowFileOverTheFilmTest {
         viewing.goesOn(1_000)
         assertTrue(viewing.notice(), viewing.notice().startsWith("A fonte anterior estava lenta. Tocando: "))
         assertEquals(emptyList<JSONObject>(), viewing.sent)
+    }
+
+    /** It is the heavy file that teaches what the network brings (#5448). */
+    @Test fun aFileLeftForBeingSlowSaysWhatTheNetworkBrings() {
+        slow(playing)
+        good(second)
+        PacedPlayer.second = 2_000_000
+        val app = RuntimeEnvironment.getApplication()
+        val networks = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(networks).setLinkProperties(networks.activeNetwork, android.net.LinkProperties())
+        // With this little ahead it gives way as soon as it can be called slow.
+        val viewing = watching(held = 10_000)
+        // After a pause both are looked at anew, without its fast opening.
+        viewing.player().playWhenReady = false
+        pass(1_000)
+        viewing.film().held = 10_000.0
+        viewing.player().playWhenReady = true
+        repeat(40) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(second.url, viewing.player().url)
+        val brings = NetworkSpeeds(app).usual(app.networkKey())
+        assertEquals("What it brings", 1_000_000, checkNotNull(brings) { "Nothing was learned" }, 100_000)
     }
 
     /** The change itself is no failure, and a stop that comes later says what it followed (#5290). */
