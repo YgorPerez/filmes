@@ -9,7 +9,9 @@ import {
 } from 'vite-plus/test'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { type Judge, titleSources } from './converted-sources'
+import { QualitySearch } from './quality-search'
 import type { Asking } from './site'
+import type { HeldQuality } from './sources'
 import type { Troubles } from './trouble'
 
 beforeEach(() => {
@@ -276,11 +278,84 @@ test.each([451, 503])(
   },
 )
 
+// A slow file did not open: it is not one the queue already gave (#4669).
+test('another row of a file the debrid was slow with has its turn', async () => {
+  const rows = ['a', 'b', 'a'].map((fileId, index) => ({
+    ...plain,
+    fileId,
+    next: index + 1,
+  }))
+  const sources = titleSources(
+    async (_, body) => {
+      const { from } = body as { from: number }
+      // The first one was too slow, and the second one opened.
+      const file = rows[from || 1]
+      if (!file) return { status: 404, body: { error: 'no_source' } }
+      return {
+        status: 200,
+        body: {
+          url: `file-${file.next}`,
+          fileId: file.fileId,
+          next: file.next,
+          sourceDetails: rows,
+          ...(!from && { failures: { a: 'file_stalled' } }),
+        },
+      }
+    },
+    { audio: 'en', fallback: 'pt', capabilities: CAST_CAPABILITIES },
+    undefined,
+    castPlays,
+  )
+  expect(await sources.next()).toMatchObject({ url: 'file-2' })
+  expect(await sources.next()).toMatchObject({ url: 'file-3' })
+  expect(await sources.next()).toMatchObject({ error: 'no_source', tried: 2 })
+})
+
+test('a file whose conversion went silent is asked again when she picks it by hand', async () => {
+  const detail = { ...plain, next: 1, fileId: 'a', codec: 'HEVC' }
+  let status = 503
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') return { status, body: {} }
+      if ((body as { from: number }).from)
+        return { status: 404, body: { error: 'no_source' } }
+      return {
+        status: 200,
+        body: {
+          url: 'film',
+          fileId: 'a',
+          next: 1,
+          download: 'converted',
+          sourceDetails: [detail],
+        },
+      }
+    },
+    { audio: 'en', fallback: 'pt', capabilities: CAST_CAPABILITIES },
+    async () => () => ({
+      start: () => undefined,
+      stop: () => undefined,
+      voices: {
+        names: [],
+        on: () => 0,
+        language: () => 'en',
+        hear: () => undefined,
+      },
+    }),
+    castPlays,
+  )
+  const picks = () => sources.pick(detail, undefined, new AbortController())
+  expect(await sources.next()).toMatchObject({ error: 'conversion' })
+  expect(await picks()).toBeUndefined()
+  status = 200
+  expect(await picks()).toMatchObject({ url: 'film' })
+})
+
 /** A film from the converter, and what the page counts of it (#4758). */
 async function converting(
   files: File[],
   cast = true,
   judge: Judge = cast ? castPlays : () => 'convert',
+  held?: HeldQuality,
 ) {
   const counts: object[] = []
   const told: { trouble?: string }[] = []
@@ -291,8 +366,11 @@ async function converting(
     return (_: object, given: { works?: () => void; trouble: Troubles }) => {
       heard = given
       return {
-        start: (_video: HTMLVideoElement, _at: number, lost: () => void) =>
-          void (ends = lost),
+        start: (
+          _video: HTMLVideoElement,
+          _at: number,
+          lost: (reason: string) => void,
+        ) => void (ends = lost),
         stop,
         voices: {
           names: [],
@@ -303,7 +381,7 @@ async function converting(
       }
     }
   }
-  let ends = () => {}
+  let ends: (reason: string) => void = () => {}
   const answer: Asking = async (action, body) => {
     if (action === 'desfecho') {
       const { conversion } = body as { conversion?: object }
@@ -313,15 +391,23 @@ async function converting(
       return null
     }
     if (action === 'conversao') return { status: 200, body: {} }
-    const { from } = body as { from: number }
-    const file = files[from]
+    const { from, failedFiles = [] } = body as {
+      from: number
+      failedFiles?: string[]
+    }
+    const at = files.findIndex(
+      ({ fileId = '' }, index) =>
+        index >= from && !failedFiles.includes(fileId),
+    )
+    const file = files[at]
     if (!file) return { status: 404, body: { error: 'no_source' } }
     const { download, ...detail } = file
-    const next = from + 1
+    const next = at + 1
     return {
       status: 200,
       body: {
         url: 'f',
+        fileId: detail.fileId,
         next,
         download,
         sourceDetails: [{ next, ...detail }],
@@ -337,11 +423,12 @@ async function converting(
       audio: 'en',
       fallback: 'en',
       capabilities: cast ? CAST_CAPABILITIES : {},
+      held,
     },
     async () => filmOf(),
     judge,
   )
-  const lost = vi.fn<() => void>()
+  const lost = vi.fn<(reason: string) => void>()
   const video = { error: null } as HTMLVideoElement
   /** Opens the next film, past the files that did not open as they are. */
   async function opens() {
@@ -364,7 +451,7 @@ async function converting(
     lost,
     works: () => heard!.works!(),
     trouble: (...said: Parameters<Troubles>) => heard!.trouble(...said),
-    lose: () => ends(),
+    lose: () => ends('media_stalled'),
     beside: () => sources.beside!(first, new AbortController()),
   }
 }
@@ -398,7 +485,8 @@ test.each([
     trouble('converted_film', { reason: 'error' })
     lose()
     first.film!.stop()
-    expect(lost).toHaveBeenCalledOnce()
+    // Why it is lost tells a slow file from one that broke (#4669).
+    expect(lost.mock.calls).toEqual([['media_stalled']])
     expect(counts).toMatchObject([{ ended }])
   },
 )
@@ -472,6 +560,39 @@ test('the wait that a conversion had is counted with it', async () => {
   trouble('first_byte', { reason: 'no_answer' })
   lose()
   expect(counts).toMatchObject([{ wait: 20 }, { wait: 8 }])
+})
+
+test('past eight files of a quality she picked, each conversion is counted once, also when she picks one of them again', async () => {
+  const files = Array.from({ length: 10 }, (_, at) => ({
+    ...hevc,
+    fileId: `file-${at}`,
+    download: `download-${at}`,
+  }))
+  const held = { quality: 720, failed: [], search: new QualitySearch() }
+  const film = await converting(files, true, castPlays, held)
+  const goesSilent = () => {
+    film.trouble('first_byte', { reason: 'no_answer' })
+    film.lose()
+  }
+  goesSilent()
+  for (const _ of files.slice(1)) {
+    await film.opens()
+    goesSilent()
+  }
+  const waits = [20, ...files.slice(1).map(() => 8)]
+  expect(film.counts).toMatchObject(
+    waits.map((wait) => ({ ended: 'silent', wait })),
+  )
+  const detail = { ...plain, ...files[3], next: 4 }
+  const again = await film.sources.pick(
+    detail,
+    undefined,
+    new AbortController(),
+  )
+  if (typeof again !== 'object') throw new Error('Expected a film')
+  again.film!.start({ error: null } as HTMLVideoElement, 0, () => undefined)
+  film.works()
+  expect(film.counts).toHaveLength(10)
 })
 
 test.each([

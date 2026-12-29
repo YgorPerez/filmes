@@ -1,5 +1,6 @@
 import { clockText } from './clock.ts'
 import type { PanelFrame } from './remote-panels.ts'
+import type { QualityProof } from './quality-proof.ts'
 import { barClock } from './seek-drag.ts'
 
 export { clockText }
@@ -9,6 +10,12 @@ export type Playback = {
   subtitles?: number[]
   qualities?: number[]
   quality?: number
+  /** Beside `qualities`: what the play knows of each (#4672). An older
+   * receiver says none. */
+  qualityProofs?: QualityProof[]
+  /** Beside `qualities`: the one language each is only in, when it is not hers
+   * (#4669), as `só em inglês`; empty when it is. */
+  qualityNotes?: string[]
   sources?: number[]
   /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
   audioNames?: string[]
@@ -18,7 +25,7 @@ export type Playback = {
   skip?: { label: string; to: number }
   /** What its player says of the pick under way, or how it ended (#3911). */
   pick?: string
-  /** A manual Cast switch is waiting for preparation and can be cancelled. */
+  /** A manual Cast switch is under way and can be cancelled. */
   waiting?: boolean
   selectedAudio?: number
   selectedSubtitles?: number

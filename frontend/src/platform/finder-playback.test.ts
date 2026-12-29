@@ -801,6 +801,23 @@ test('with nothing found, an Episódio that has not aired says so and offers the
   expect(await ask()).toMatchObject([200, { url: direct.url }])
 })
 
+test('an Episódio that has not aired says so to an app that goes back to a height, and not to one that picked it (#4669)', async () => {
+  const f = useFixture()
+  await calendarOf(f, ['2026-11-13', '2026-11-27'])
+  const { api, deviceToken } = await pairedDevice(f)
+  sources()
+  const ask = async (more: object) =>
+    (await api('resolver', deviceToken, { ...unairedPlay, ...more })).json()
+  const hint = { resolution: 480, pickedQuality: false }
+  expect(await ask(hint)).toMatchObject({
+    error: 'no_source',
+    notAired: {
+      message: 'Este episódio ainda não estreou · Estreia em 27 nov',
+    },
+  })
+  expect(await ask({ resolution: 480 })).toEqual({ error: 'no_source' })
+})
+
 test('an aired Episódio with nothing found keeps its own words', async () => {
   const f = useFixture()
   await calendarOf(f, ['2026-11-13', '2026-11-20'])
@@ -2931,16 +2948,65 @@ test('with "Só estes" only a file in one of her languages starts, in their orde
   const last = { preferredFile: next.fileId, pickedFile: true }
   expect(await ask(['it', 'en'], last)).toMatchObject({ hash: 'e' })
   expect(await ask(['it'], last)).toMatchObject({ hash: 'c' })
-  // A quality she picked goes before the order of her languages (#3652).
+  // The order of her languages goes before a quality she picked (#4669).
   const quality = { exactQuality: 1080, anyAudio: true }
-  expect(await ask(['it', 'en'], quality)).toMatchObject({ hash: 'e' })
+  expect(await ask(['it', 'en'], quality)).toMatchObject({ hash: 'c' })
   // Her own pick of a source or of a language is not limited.
-  expect(await ask(['ko'], { requestedAudio: 'ru' })).toMatchObject({
-    hash: 'a',
-  })
+  for (const more of [{}, { ...quality, marksAudio: true }])
+    expect(await ask(['ko'], { requestedAudio: 'ru', ...more })).toMatchObject({
+      hash: 'a',
+    })
   expect(await ask(['ko'], { avoidAudio: 'ko' })).toMatchObject({
     status: 200,
   })
+})
+
+test('with "Só estes" a quality she picked is looked for in all of her first language before the next one (#4669)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const file = (hash: string, says: string, height: string) => ({
+    name: 'Torrentio ' + height,
+    title: `Film.2021.${says}.${height}.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois`,
+    infoHash: hash.repeat(40),
+    fileIdx: 0,
+  })
+  stubRealDebrid('pick-in-accepted-audio', undefined, [
+    file('a', 'Italian', '1080p'),
+    file('b', 'English', '480p'),
+    file('c', 'English', '1080p'),
+    file('d', 'Italian', '2160p'),
+  ])
+  const failedFiles: string[] = []
+  const pick = { exactQuality: 720, anyAudio: true }
+  const ask = async (more: object = pick) => {
+    const answer = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      torrents: true,
+      audio: 'it',
+      acceptedAudio: ['it', 'en'],
+      step: true,
+      failedFiles,
+      maxResolution: 2160,
+      ...more,
+    })
+    const said = (await answer.json()) as {
+      torrent?: { infoHash: string }
+      fileId?: string
+    }
+    if (said.fileId && more === pick) failedFiles.push(said.fileId)
+    return said.torrent?.infoHash[0] ?? answer.status
+  }
+  // So does one kept from another play.
+  expect(await ask({ exactQuality: 720, maxResolution: 1080 })).toBe('a')
+  expect(await ask()).toBe('a')
+  // The 4K may be above Ajustes, and English may be left out.
+  expect(await ask({ ...pick, maxResolution: 1080 })).toBe('b')
+  expect(await ask()).toBe('d')
+  expect(await ask({ ...pick, acceptedAudio: ['it'] })).toBe(404)
+  expect(await ask()).toBe('b')
+  expect(await ask()).toBe('c')
+  expect(await ask()).toBe(404)
 })
 
 test('with "Só estes" the question also comes when the debrid blocked every file of hers, and when the device stops before the end (#3940)', async () => {
@@ -3761,6 +3827,7 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
     film: 'tt9000102',
     attendees: ['bruno'],
     sources: true,
+    pressed: true,
   })
   expect(calls.filter((path) => path.includes('/torrents'))).toEqual([
     '/rest/1.0/torrents',

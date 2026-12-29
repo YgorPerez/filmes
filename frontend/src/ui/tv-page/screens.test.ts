@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 // What the page of a TV draws, hears from its keys and asks of the browser's
 // player (#4025).
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { followKeys } from './keys'
+import { pairing, screenAwake } from './pairing'
 import { VideoPlayer } from './player'
 import { dressLine, screens } from './screens'
 import { tvSite } from './site'
@@ -43,6 +51,57 @@ test('a static panel can be shown again after the screen changes', () => {
   expect(root.querySelector('p')?.textContent).toBe('Retry')
 })
 
+test('the screen dims while the site gives no code, and stays on through its failures once one shows', async () => {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<template id="service"><h1>Service</h1></template><template id="pairing"></template>',
+  )
+  let locks = 0
+  const lock = {
+    release: async () => void (locks -= 1),
+  } as WakeLockSentinel
+  vi.stubGlobal('navigator', {
+    wakeLock: {
+      request: async () => {
+        locks += 1
+        return lock
+      },
+    },
+  })
+  onTestFinished(() => void vi.unstubAllGlobals())
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const gateway = () => new Response('<h1>Bad gateway</h1>', { status: 502 })
+  const code = {
+    code: 'ABCDEFGH',
+    pollToken: 'poll',
+    qrSvg: '<svg/>',
+    expiresIn: 600,
+    interval: 5,
+  }
+  const replies = [
+    gateway,
+    () => Response.json(code),
+    gateway,
+    () => Response.json({ error: 'unavailable' }, { status: 503 }),
+    () => Promise.reject(new TypeError('no connection')),
+    () => Response.json({ error: 'expired' }, { status: 410 }),
+  ]
+  const show = screens(document.getElementById('tv')!)
+  const waits: [string, number][] = []
+  const end = await pairing(
+    tvSite(async () => replies.shift()!()),
+    { code: show.pairing, trouble: show.trouble, awake: screenAwake() },
+    async () => {
+      await Promise.resolve()
+      waits.push([document.querySelector('#tv h1')!.textContent, locks])
+    },
+  )
+  const shown = ['Conecte esta TV à sua Casa', 1]
+  expect(waits).toEqual([['Service', 0], shown, shown, shown, shown])
+  expect(end).toBe('expired')
+  await vi.waitFor(() => expect(locks).toBe(0))
+})
+
 test('each view says what is going on', () => {
   expect(drawn({ view: { at: 'loading', tried: 0, playing } })).toEqual([
     'Abrindo o título…',
@@ -55,8 +114,12 @@ test('each view says what is going on', () => {
     drawn({ view: { at: 'loading', tried: 1, camera: true, playing } })[1],
   ).toMatch(/^Gravação de cinema/)
   expect(
-    drawn({ view: { at: 'loading', tried: 0, preparing: true, playing } })[1],
-  ).toMatch(/está preparando o arquivo/)
+    drawn({
+      view: { at: 'loading', tried: 0, preparing: 'episode', playing },
+    })[1],
+  ).toBe(
+    'O serviço de debrid está preparando o arquivo. O episódio começa sozinho quando ele estiver pronto.',
+  )
   expect(drawn({ view: { at: 'sound', playing } })[0]).toBe(
     'Aperte OK para começar',
   )
@@ -246,6 +309,43 @@ test('a file that fails says so as it opens, and later, but not once closed', as
   expect(heard).toHaveLength(1)
 })
 
+test.each([
+  [1, 'media_error'],
+  [2, 'media_error_2'],
+  [3, 'media_decoding'],
+  [4, 'media_error'],
+])('the browser says %i of a file that failed: %s', async (code, reason) => {
+  const { video, player, heard, says } = browserPlayer()
+  Object.assign(video, { error: { code } })
+  const failed = player.open('https://files.example/a.mkv', 0)
+  says('error')
+  expect(await failed).toBe(reason)
+  const opened = player.open('https://files.example/b.mkv', 0)
+  says('canplay')
+  await opened
+  says('error')
+  expect(heard).toEqual([{ failed: reason }])
+})
+
+test('a film the page feeds says itself why it ended', async () => {
+  const { player, heard, says } = browserPlayer()
+  let ends = (_reason: string) => {}
+  const film = {
+    start: (_video: unknown, _at: number, lost: typeof ends) => {
+      ends = lost
+    },
+    stop: () => undefined,
+  }
+  const opening = player.open('', 0, film)
+  ends('media_error')
+  expect(await opening).toBe('media_error')
+  const opened = player.open('', 0, film)
+  says('canplay')
+  await opened
+  ends('media_stalled')
+  expect(heard).toEqual([{ failed: 'media_stalled' }])
+})
+
 test('a file that never opens, or stops loading, is given up', async () => {
   vi.useFakeTimers()
   const { video, player, heard, says } = browserPlayer()
@@ -311,6 +411,57 @@ test('only a refusal to start with sound asks for a key', async () => {
   expect(await paused).toBe(true)
 })
 
+test('a code is confirmed only by a reply of the site', async () => {
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  const replies = [
+    new Response('<h1>Welcome</h1>'),
+    Response.json({ id: 'tv' }),
+  ]
+  const site = tvSite(async () => replies.shift()!)
+  const code = { pollToken: 'poll' } as Parameters<typeof site.confirmed>[0]
+  expect(await site.confirmed(code)).toBe('waiting')
+  expect(await site.confirmed(code)).toBe('confirmed')
+})
+
+test('a reply of no use leaves its reason in the log, by the action and the status alone', async () => {
+  vi.useFakeTimers()
+  const warned = vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  const page = '<h1>private</h1>'
+  const replies = [
+    () => new Response(page, { status: 502 }),
+    () => Response.json({ error: 'private' }, { status: 503 }),
+    () => new Response(page),
+    () => new Response(null, { status: 204 }),
+    () => Response.json({ error: 'unauthorized' }, { status: 401 }),
+    () => Response.json({ name: 'private' }),
+  ]
+  const site = tvSite(async (_, init) => {
+    const reply = replies.shift()
+    if (reply) return reply()
+    return new Promise((_resolve, fail) =>
+      init!.signal!.addEventListener('abort', () =>
+        fail(new DOMException('', 'AbortError')),
+      ),
+    )
+  })
+  await site.casa()
+  await site.code()
+  await site.casa()
+  await site.asking('desfecho', {})
+  await site.casa()
+  await site.casa()
+  expect(warned.mock.calls).toEqual([
+    ['TV page:', 'perfis', 502],
+    ['TV page:', 'codigo', 503],
+    ['TV page:', 'perfis', 200],
+  ])
+  // One that did not come in its time is not a lost one.
+  const late = site.casa()
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await late).toEqual({ error: 'network_timeout' })
+  expect(warned.mock.lastCall).toEqual(['TV page:', 'perfis', 'late'])
+})
+
 test('what the site says of a PIN, and of no connection', async () => {
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   const request = vi.fn<typeof fetch>()
@@ -332,12 +483,75 @@ test('what the site says of a PIN, and of no connection', async () => {
   })
   request.mockRejectedValueOnce(new TypeError('offline'))
   expect(await site.unlock('ana', '0482')).toBeNull()
+  // A gateway's own 403 says nothing of the PIN, and its 429 has no time.
+  const gateway = (status: number, page: string | null) =>
+    request.mockResolvedValueOnce(new Response(page, { status }))
+  gateway(403, '<h1>Forbidden</h1>')
+  expect(await site.unlock('ana', '0482')).toBeNull()
+  for (const page of ['<h1>Too many</h1>', null]) {
+    gateway(429, page)
+    expect(await site.unlock('ana', '0482')).toEqual({
+      code: 'wait',
+      message: '60',
+    })
+  }
   said(200, { position: 0, revisions: [] })
   await site.asking('posicao', { film: 'tt1' })
   expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
   said(204)
   await site.asking('desfecho', { finished: 'other' })
   expect(request.mock.lastCall![1]).toMatchObject({ keepalive: true })
+})
+
+test('a gateway page is a failure of the service, not a lost connection (#4671)', async () => {
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  const request = vi.fn<typeof fetch>()
+  const site = tvSite(request)
+  for (const [body, status] of [
+    ['<html>', 502],
+    [null, 503],
+  ] as const) {
+    request.mockImplementation(async () => new Response(body, { status }))
+    expect(await site.casa()).toEqual({ error: 'gateway_error' })
+    expect(await site.code()).toBe('service')
+  }
+  request.mockImplementation(async () => new Response('<html>'))
+  expect(await site.casa()).toEqual({ error: 'http_error' })
+  expect(await site.code()).toBe('service')
+  request.mockRejectedValue(new TypeError('offline'))
+  expect(await site.casa()).toEqual({ error: 'network_error' })
+  expect(await site.code()).toBe('offline')
+})
+
+test('a request past its limit is late, and one whose status came keeps it (#4671)', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  const site = tvSite(
+    (_, init) =>
+      new Promise((_done, fail) =>
+        init!.signal!.addEventListener('abort', () =>
+          fail(new DOMException('', 'AbortError')),
+        ),
+      ),
+  )
+  const asked = Promise.all([site.casa(), site.code()])
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await asked).toEqual([{ error: 'network_timeout' }, 'late'])
+
+  // The page of a gateway that never ends.
+  const cut = tvSite(async (_, init) => {
+    const body = new ReadableStream({
+      start: (stream) =>
+        init!.signal!.addEventListener('abort', () =>
+          stream.error(new DOMException('', 'AbortError')),
+        ),
+    })
+    return new Response(body, { status: 502 })
+  })
+  const refused = cut.casa()
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await refused).toEqual({ error: 'gateway_error' })
 })
 
 const tastes = {

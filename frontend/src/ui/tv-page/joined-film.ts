@@ -48,14 +48,20 @@ const emptyOf = (error: unknown, { aborted }: AbortSignal) =>
 const isCut = (error: unknown, { aborted }: AbortSignal) =>
   aborted || error instanceof TypeError
 
+/** The piece did not come: it was cut, or said nothing in its time. A status is
+ * an answer of the converter. */
+const isLate = ({ answer, status }: ConversionFailure) =>
+  status === undefined && (answer === 'silent' || answer === 'unreachable')
+
 /** The pieces from one place on, until another place or track is asked. */
 type Run = { answer: ConversionFailure; over: boolean; leave: () => void }
 
 type Heard = {
   /** The film is on from here, by the first piece. */
   works: () => void
-  /** Nothing more comes. */
-  lost: () => void
+  /** Nothing more comes, because the connection dropped (`media_stalled`), or
+   * because the converter or the browser could not take the film. */
+  lost: (reason: 'media_stalled' | 'media_error') => void
   failures: ConversionFailures
   trouble: Troubles
   /** How long it has now for its first film, when not `FIRST_MS`. */
@@ -157,7 +163,7 @@ export class JoinedFilm {
       if (run.over) return
       this._heard.trouble('converted_film', { reason: reasonOf(error) })
       this._leave()
-      this._heard.lost()
+      this._heard.lost(isLate(run.answer) ? 'media_stalled' : 'media_error')
     })
   }
   /** Before its first metadata the element says 0. */
@@ -193,7 +199,10 @@ export class JoinedFilm {
       empty === EMPTY - 1,
       run.answer,
     )
-    if (piece.previous) throw new Error('Exhausted conversion')
+    if (piece.previous) {
+      run.answer = piece.previous
+      throw new Error('Exhausted conversion')
+    }
     run.answer = { stage: 'first_byte', answer: 'empty' }
     return piece
   }

@@ -129,6 +129,63 @@
       "code": "gateway_error"
     }
   ],
+  "named": [
+    {
+      "status": 502,
+      "named": "provider_unavailable",
+      "code": "provider_unavailable"
+    },
+    {
+      "status": 502,
+      "named": "addon_unavailable",
+      "code": "addon_unavailable"
+    },
+    {
+      "status": 502,
+      "named": "addon_throttled",
+      "code": "addon_throttled"
+    },
+    {
+      "status": 502,
+      "named": "provider_denied",
+      "code": "provider_denied"
+    },
+    {
+      "status": 502,
+      "named": "invalid_key",
+      "code": "invalid_key"
+    },
+    {
+      "status": 502,
+      "named": null,
+      "code": "gateway_error"
+    },
+    {
+      "status": 502,
+      "named": "other",
+      "code": "gateway_error"
+    },
+    {
+      "status": 502,
+      "named": "file_restricted",
+      "code": "gateway_error"
+    },
+    {
+      "status": 503,
+      "named": "provider_unavailable",
+      "code": "gateway_error"
+    },
+    {
+      "status": 451,
+      "named": null,
+      "code": "file_restricted"
+    },
+    {
+      "status": 404,
+      "named": "invalid_key",
+      "code": "not_found"
+    }
+  ],
   "cases": [
     {
       "error": "camera_only",
@@ -333,7 +390,7 @@
     {
       "error": "gateway_error",
       "kind": "server",
-      "message": "Não foi possível obter a fonte agora. Tente novamente.",
+      "message": "O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.",
       "actions": ["retry"]
     },
     {

@@ -6,6 +6,10 @@ import org.json.JSONArray
 // The lines of Qualidade (#3653, spec #3644): Automática, then each quality the title has here. The port of
 // packages/finder/quality-list.ts and kept-quality.ts; QualityListTest reads the web's examples, quality-list-golden.json.
 
+/** What this play knows of a quality (#4672): its picture came, the debrid still prepares every copy of it that is left,
+ * or only its sources say that they have it. The port of packages/finder/quality-proof.ts. */
+internal enum class QualityProof(val words: String) { PLAYED("já tocou"), PREPARING("preparando"), ANNOUNCED("a confirmar") }
+
 internal data class QualityLine(
     /** The height it asks for; none is Automática. */
     val quality: Int? = null,
@@ -14,12 +18,19 @@ internal data class QualityLine(
     /** Of the source it would open. */
     val size: String? = null,
     /** `só em inglês`, or what Automática plays now. */
-    val note: String? = null
-)
+    val note: String? = null,
+    /** The language `só em` names: this playback alone asks for it (#4669). */
+    val language: String? = null,
+    /** None of Automática, nor while the title opens. */
+    val proof: QualityProof? = null
+) {
+    /** What its row says under the name, besides the [size]. */
+    fun said(): String? = listOfNotNull(note, proof?.words).joinToString(" · ").ifEmpty { null }
+}
 
 /**
  * What a play asks for: the quality [picked] for the title, none being Automática, and the audio [languages], where
- * `original` stands for the title's own. With [anyAudio] she picked it for this very play, whatever language it has.
+ * `original` stands for the title's own. With [anyAudio] she picked it for this very play: the ones above it have an order.
  */
 internal data class AskedQuality(
     val picked: Int? = null, val languages: List<String> = emptyList(), val original: List<String> = emptyList(),
@@ -41,14 +52,19 @@ internal fun openingQualities(ceiling: Int): List<QualityLine> = listOf(QualityL
     listOf(2160, 1080, 720).filter { it <= ceiling }.map { QualityLine(it, resolutionLabel(it)) }
 
 /** The qualities of [details] that play here, up to the [ceiling] of Ajustes. [playing] is the source on screen, by its
- * number, and [blocked] are those that do not play. A recording plays only when she picks it in Fonte (#4331). */
+ * number, [blocked] are those that do not play and [preparing] those the debrid still prepares. [shown] are the heights
+ * whose picture this play showed. A recording is picked in Fonte only (#4331). */
 internal fun qualityLines(
-    details: List<SourceDetail>, playing: Int?, blocked: Set<Int>, ceiling: Int, asked: AskedQuality
+    details: List<SourceDetail>, playing: Int?, blocked: Set<Int>, ceiling: Int, asked: AskedQuality,
+    preparing: Set<Int> = emptySet(), shown: Set<Int> = emptySet()
 ): List<QualityLine> {
     val opens = mutableMapOf<Int, SourceDetail>()
+    // One that may open now keeps its quality from being only prepared.
+    val ready = mutableSetOf<Int>()
     for (detail in details.sortedBy { it.next }) {
         val height = detail.resolution ?: continue
         if (height > ceiling || ((detail.unplayable || detail.camera || detail.next in blocked) && detail.next != playing)) continue
+        if (detail.next !in preparing) ready += height
         val best = opens[height]
         if (best == null || asked.distance(detail) < asked.distance(best)) opens[height] = detail
     }
@@ -56,9 +72,14 @@ internal fun qualityLines(
     val automatic = QualityLine(label = AUTOMATIC,
         note = now?.takeIf { asked.picked == null }?.let { "agora em " + resolutionLabel(it) })
     return listOf(automatic) + opens.entries.sortedByDescending { it.key }.map { (height, detail) ->
-        val other = detail.audio.firstOrNull(::namesLanguage)
+        val other = detail.audio.firstOrNull(::namesLanguage).takeIf { asked.distance(detail) == 2 }
         QualityLine(height, resolutionLabel(height), detail.size?.let(::sizeLabel),
-            other?.takeIf { asked.distance(detail) == 2 }?.let { "só em " + languageInWords(it) })
+            other?.let { "só em " + languageInWords(it) }, other,
+            when (height) {
+                in shown -> QualityProof.PLAYED
+                in ready -> QualityProof.ANNOUNCED
+                else -> QualityProof.PREPARING
+            })
     }
 }
 
@@ -71,7 +92,7 @@ internal fun qualityHas(details: List<SourceDetail>, asked: AskedQuality): HasQu
     val files = details.filter { it.resolution == asked.picked && !it.camera }
     return when {
         files.isEmpty() -> HasQuality.NONE
-        asked.anyAudio || files.any { asked.distance(it) < 2 } -> HasQuality.HERS
+        files.any { asked.distance(it) < 2 } -> HasQuality.HERS
         else -> HasQuality.OTHER
     }
 }
@@ -103,24 +124,55 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
     return "$why Tocando em ${playing?.let(::resolutionLabel) ?: "outra qualidade"}."
 }
 
+/** The quality marked in the list: the one she [picked], until a higher one is [playing] for want of it and of any
+ * below (#4669). What she picked is still what the next play asks for. */
+internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && playing != null && playing > picked) playing else picked
+
+/** Where [detail] is in the order of a play with a quality picked, part by part: her language, whether it is ready, the
+ * height from the picked one down, then up. All the same in Automática. */
+private fun AskedQuality.place(detail: SourceDetail): List<Int> {
+    if (picked == null) return listOf(0)
+    if (detail.unplayable) return listOf(Int.MAX_VALUE)
+    val height = detail.resolution ?: 0
+    val away = distance(detail)
+    val above = height > picked
+    // What the debrid has to download comes after what is ready in its language, and before any other language (#4669).
+    return listOf(away / 2, if (detail.toFetch) 1 else 0, if (above) Int.MAX_VALUE else picked - height, if (anyAudio && above) height else 0, away)
+}
+
+private val inTurn = Comparator<List<Int>> { a, b ->
+    a.zip(b).firstOrNull { (one, other) -> one != other }?.let { (one, other) -> one.compareTo(other) } ?: 0
+}
+
+/** Whether a file that opened takes the place of the film in play, once she picked a quality over it: when it goes before
+ * the film in the order. One above her pick does only over a film in another language; in the film's own, it stays
+ * (#4669). */
+internal fun replacesFilm(asked: AskedQuality, opened: SourceDetail, playing: SourceDetail): Boolean {
+    val picked = asked.picked ?: return true
+    val order = asked.copy(anyAudio = false)
+    // The film is there, however it came to be, and the quality she picked herself is waited for over it.
+    val waited = opened.resolution == picked
+    val place = order.place(if (waited) opened.copy(toFetch = false) else opened)
+    val film = order.place(playing.copy(toFetch = false))
+    val turn = inTurn.compare(place, film)
+    val above = (opened.resolution ?: 0) > picked
+    return turn <= 0 && (waited || turn < 0 && !(above && place.first() == film.first()))
+}
+
+/** Whether the list says enough of a file to leave it out unseen: its height, and a language that is no guess. */
+internal val SourceDetail.wellKnown get() =
+    resolution != null && !ambiguousAudio && !assumedAudio && audio.any(::namesLanguage)
+
 /**
  * The files of a play in the order they are tried, each tier whole before the next one. In Automática there is one.
- * With a quality picked, its files come first, then the next qualities down, then the ones above it; a quality kept
- * from another play goes down before it leaves her language. In a height, what names no language comes between hers
- * and the others (#3778). What nothing plays here comes after every other.
+ * With a quality picked, its files come first, then the next qualities down, then the ones above it, all in her language
+ * before any in another (#4669). Above one picked for this play the nearest goes first; one kept from another play has no
+ * order there. In a height, what names no language comes after hers (#3778). What nothing plays here comes after every
+ * other.
  */
-internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> {
-    fun place(detail: SourceDetail): Triple<Int, Int, Int> {
-        val picked = asked.picked ?: return Triple(0, 0, 0)
-        if (detail.unplayable) return Triple(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
-        val height = detail.resolution ?: 0
-        val away = asked.distance(detail)
-        val down = if (height > picked) Int.MAX_VALUE else picked - height
-        return if (asked.anyAudio) Triple(down, away, 0) else Triple(away / 2, down, away)
-    }
-    return details.groupBy(::place).entries.sortedWith(compareBy({ it.key.first }, { it.key.second }, { it.key.third }))
+internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> =
+    details.groupBy(asked::place).entries.sortedWith(compareBy(inTurn) { it.key })
         .map { (_, files) -> files.sortedWith(compareBy({ !it.selfSufficient }, { it.next })) }
-}
 
 /**
  * The quality she picked for a title on this device: one for a profile and a title, and a série keeps one for all its

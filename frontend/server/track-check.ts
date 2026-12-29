@@ -15,8 +15,10 @@ import {
 } from './check-entries'
 import { resource, type Addon, type Media, type Stream } from './addons/stremio'
 import {
+  contentsTook,
   filesAhead,
   keepOpened,
+  listTook,
   mayList,
   mayTakeFile,
   serves,
@@ -36,11 +38,13 @@ import {
 } from './debrid-client'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
-  addToCheck,
+  addProven,
   inspectHeld,
   isNewEntry,
   readyFile,
   removeAdded,
+  torrentsNow,
+  turnToCheck,
   unlessRefused,
 } from './debrid-files'
 import { playCandidates, type SourceOptions } from './debrid-playback'
@@ -283,8 +287,12 @@ class KeyCheck {
   readonly #left = new AbortController()
   readonly #signal: AbortSignal
   readonly #entries: Entry[] = []
+  /** What ends the turn at each torrent, once the account is as it was. */
+  readonly #turns: (() => void)[] = []
   #before: AccountContents | undefined
   #looked = false
+  /** The file that each torrent was added for. */
+  readonly #sources = new Map<string, Stream>()
 
   constructor(
     private readonly client: DebridClient,
@@ -302,6 +310,9 @@ class KeyCheck {
       this.#fail(error)
     }
     await Promise.all(Array.from({ length: AT_ONCE }, () => this.#look()))
+    // The clean up waits for the plays, and one of them may wait for these: it goes
+    // on with the entry that this added.
+    for (const end of this.#turns) end()
     await this.#cleanUp(this.#entries)
   }
 
@@ -317,6 +328,7 @@ class KeyCheck {
     if (this.#signal.aborted) return true
     if (this.shared.goal.ahead && !mayList(client)) return false
     this.#before = await client.contents(this.#signal, this.shared.files.kinds)
+    if (this.shared.goal.ahead) contentsTook(client, this.#before?.requests)
     // A store that failed was logged by `leftEntries`.
     if (!this.#before)
       console.warn('track check: account not listed in full:', client.service)
@@ -379,7 +391,7 @@ class KeyCheck {
     const had = before.entries.get(source.hash.toLowerCase())
     const ready = had
       ? await inspectHeld(this.client, source, had, this.#signal)
-      : await this.#added(file, before)
+      : await this.#added(file)
     if (!ready) return undefined
     await this.#turn()
     this.#signal.throwIfAborted()
@@ -396,39 +408,41 @@ class KeyCheck {
   }
 
   /** The file in an entry added for this. */
-  async #added(
-    { source, notAdded }: Waiting,
-    before: AccountContents,
-  ): Promise<ReadyFile | undefined> {
-    // The list may be older than an entry of the Casa's for the same torrent,
-    // which the service could answer the add with. The others say so (`existed`).
-    if (
-      !this.client.checksCache &&
-      (await this.client.find(source.hash, this.#signal)) !== undefined
-    )
-      return undefined
-    const sent = moment()
-    const { id, existed } = await addToCheck(
-      this.client,
-      source,
-      this.#signal,
+  async #added({ source, notAdded }: Waiting): Promise<ReadyFile | undefined> {
+    const end = await turnToCheck(this.client, source, this.#signal)
+    if (!end) return undefined
+    this.#turns.push(end)
+    const added = await addProven(this.client, source, this.#signal, () =>
+      this.#list(),
     ).catch((error: unknown) => {
       notAdded?.()
       throw error
     })
-    const entry: Entry = { kind: 'torrents', id }
-    if (existed || !this.#isRecorded(entry, before, sent)) return undefined
+    if (!added?.ours) return undefined
+    const { entry, shared } = added
+    const { id } = entry
+    this.#sources.set(id, source)
     // One that is not new was there, whatever the list said. What a service
     // has cached is ready as soon as it is added, and tells nothing: that one
     // says when the account had it (`existed`).
-    if (!this.client.checksCache && !(await isNewEntry(this.client, entry)))
-      return undefined
+    const fresh = shared ?? this.client.checksCache
+    if (!fresh && !(await isNewEntry(this.client, entry))) return undefined
     this.#entries.push(entry)
     return readyFile(this.client, id, source, this.#signal, {
       mayPrepare: () => isCheckEntry(entry),
       // What a play would wait for is no file to begin with.
       atOnce: this.client.cachedOnly ?? this.shared.goal.ahead,
     })
+  }
+
+  /** The whole list of the account, read before each add. With none the page
+   * look, which nobody asked for, asks this key for nothing more. */
+  async #list() {
+    const { ahead } = this.shared.goal
+    const all = await torrentsNow(this.client, this.#signal)
+    if (ahead && all) listTook(this.client, all.requests)
+    if (ahead && !all) this.#leave()
+    return all
   }
 
   /** Keeps the entry, asked for at `sent`, on the record, if the account's list
@@ -445,9 +459,17 @@ class KeyCheck {
     await afterPlays(this.client.account, AbortSignal.timeout(CLEANUP_MS))
     const signal = AbortSignal.timeout(CLEANUP_MS)
     await Promise.all(
-      entries.map((entry) =>
-        removeAdded(this.client, entry, signal, 'track check'),
-      ),
+      entries.map(async (entry) => {
+        const source = this.#sources.get(entry.id)
+        // The next look at the torrent begins once it is gone.
+        const end =
+          source &&
+          (await turnToCheck(this.client, source, signal).catch(
+            () => undefined,
+          ))
+        await removeAdded(this.client, entry, signal, 'track check')
+        end?.()
+      }),
     )
   }
 }

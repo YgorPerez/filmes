@@ -1,5 +1,6 @@
 // A start with an early search against one without it (#4334), through the real login and resolver, on a clock that
 // only moves when nothing else is left to run: never more than a second later, never an error in place of a film, and the same file.
+import { isDeepStrictEqual } from 'node:util'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 vi.hoisted(() => {
@@ -28,6 +29,8 @@ type Case = {
   add?: Takes
   /** The service adds the torrent before its answer is lost. */
   lost?: true
+  /** The link of the held file never comes, and those of the others do. */
+  heldHangs?: true
   /** The account has the film. */
   held?: true | 'first'
   /** The add-on that lists 1080p, and one that lists 720p at once. */
@@ -40,6 +43,8 @@ type Case = {
   outage?: [from: number, to: number]
   /** The first file is in another language, which only its tracks tell. */
   foreign?: true
+  /** What a start without the early search takes. */
+  without?: { ms: number; adds: number }
 }
 const CASES: Record<string, Case> = {
   'link in 2 s': { held: true, link: [2000] },
@@ -76,10 +81,14 @@ const CASES: Record<string, Case> = {
     unstated: true,
   },
   'the early link hangs': { held: true, link: [HUNG, 0], onlyEarly: true },
+  // By the file, not by count: the early search would use up a hang that then meets another file.
   'the held file hangs, no language named': {
     held: 'first',
-    link: [HUNG, HUNG, 0],
+    heldHangs: true,
     unstated: true,
+    // The parallel language search checks b and c, then releases both.
+    // Once a times out (9 s + 100 ms grace), playing b adds it for 500 ms.
+    without: { ms: 9600, adds: 3 },
   },
   'every link hangs': { held: true, link: [HUNG] },
   // The receiver's own search begins in it, a second after it asks.
@@ -94,6 +103,9 @@ const CASES: Record<string, Case> = {
     outage: [800, 1300],
   },
 }
+
+/** No film comes in them without the early search either: no link comes at all. */
+const NO_FILM = ['every link hangs', 'every link hangs, an outage meanwhile']
 
 const turn = () => new Promise((next) => setImmediate(next))
 beforeEach(() => {
@@ -200,11 +212,13 @@ async function start(
     addons['torrentio.test'] = async () =>
       about.lower ? listing('a', '720p') : none()
   /** How long the debrid takes for this one, which counts. */
-  const turnOf = (what: 'link' | 'add', asked: URLSearchParams) => {
+  const turnOf = (what: 'link' | 'add', body: RequestInit['body']) => {
+    // It reads the form that the client sends as well as its text.
+    const link = new URLSearchParams(body as string).get('link')
     // Only the held file is slow: others are opened beside it (#5012).
-    if (about.held === 'first' && !asked.get('link')?.endsWith('/a1'))
-      return undefined
+    if (about.held === 'first' && !link?.endsWith('/a1')) return undefined
     const turn = sent[what]++
+    if (about.heldHangs && link?.includes('/a1')) return HUNG
     const takes = about.onlyEarly && !early ? undefined : about[what]
     return takes?.[Math.min(turn, takes.length - 1)]
   }
@@ -225,7 +239,7 @@ async function start(
     if (isOut()) return new Response(null, { status: 503 })
     const what = slow[pathname]
     if (what === 'add') added++
-    const takes = what && turnOf(what, init.body as URLSearchParams)
+    const takes = what && turnOf(what, init.body)
     if (takes === undefined) return answers(url, init)
     if (about.lost && takes === HUNG) await answers(url, init)
     await after(takes, init.signal)
@@ -262,8 +276,17 @@ test.each([1500, 2000, 12_000])(
     // The first start of an app also reads what the others find kept.
     await start(it, body, { held: true }, boot, false)
     const worse: object[] = []
+    // Two starts that never got as far as the debrid would compare as equal.
+    const empty: object[] = []
     for (const [what, about] of Object.entries(CASES)) {
       const today = await start(it, body, about, boot, false)
+      const { status, ms, adds } = today
+      const { without = { ms, adds } } = about
+      if (
+        !NO_FILM.includes(what) &&
+        !isDeepStrictEqual([status, { ms, adds }], [200, without])
+      )
+        empty.push({ what, today })
       const now = await start(it, body, about, boot, true)
       // The early search may have waited out the links that hang of the first.
       const best =
@@ -272,6 +295,7 @@ test.each([1500, 2000, 12_000])(
       const broken = best !== undefined && today.status !== 200
       if (broken || isWorse(now, today, best)) worse.push({ what, today, now })
     }
+    expect(empty).toEqual([])
     expect(worse).toEqual([])
   },
 )
