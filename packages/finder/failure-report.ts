@@ -113,6 +113,17 @@ export type Stutter = {
   /** Frames on the screen, and the ones that came too late for it. */
   shown?: number
   dropped?: number
+  /** Of a film that stopped, its first stop (#5290): how long after the file
+   * began to play, and what it followed. `subtitle` is the app's: one that
+   * came late sets the film again. */
+  first?: number
+  after?: 'start' | 'jump' | 'change' | 'subtitle'
+  /** Film held as it began, and as it stopped. */
+  heldStart?: number
+  heldStop?: number
+  /** How fast the film came in the 10 s before it stopped: 100 is as fast as
+   * it plays. */
+  pace?: number
 }
 
 /** How a play is not as she asked (#4057). */
@@ -129,12 +140,20 @@ export type Missed = {
 
 /** Frame timing of a sluggish UI screen (`low_fps`, #4420): 1% low FPS,
  * average FPS, worst frame time in ms, and measured active window duration in
- * ms. */
+ * ms. The app says the screen's `refresh` rate too, in Hz: no browser tells
+ * it. */
 export type LowFps = {
   low: number
   mean: number
   worst: number
   ms: number
+  /** How many frames the window had, and how many came late (#5290). */
+  frames: number
+  late: number
+  /** Milliseconds since the page or the app was launched, and since the screen
+   * opened. */
+  launch: number
+  open: number
 }
 
 /** What failed outside a play (#2929): an error on a page, or an action the

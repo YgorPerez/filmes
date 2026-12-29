@@ -254,12 +254,19 @@ const report = shape({
   after: atMost(DAY_MS),
   /** Of a screen whose UI dropped frames during active interaction
    * (`low_fps`, #4420): 1% low FPS, average FPS, worst frame time in ms, and
-   * measured active window duration in ms. */
+   * measured active window duration in ms. Then (#5290) its frames and the late
+   * ones, the ms since the launch and since the screen opened, and the screen's
+   * refresh rate, which only the app knows. */
   fps: shape({
     low: upTo(1000),
     mean: upTo(1000),
     worst: upTo(DAY_MS),
     ms: upTo(DAY_MS),
+    frames: atMost(100_000),
+    late: atMost(100_000),
+    launch: atMost(DAY_MS),
+    open: atMost(DAY_MS),
+    refresh: upTo(1000),
   }),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
@@ -325,6 +332,14 @@ const report = shape({
     /** Frames on the screen, and the ones that came too late for it. */
     shown: atMost(100_000_000),
     dropped: atMost(100_000_000),
+    /** Of the first stop (#5290): how long after the file began to play, what
+     * it followed, the film held as it began and as it stopped, and how fast it
+     * came until then, 100 being as fast as it plays. */
+    first: atMost(DAY_MS),
+    after: oneOf(['start', 'jump', 'change', 'subtitle']),
+    heldStart: atMost(DAY_MS),
+    heldStop: atMost(DAY_MS),
+    pace: atMost(100_000),
   }),
   /** Of a play that is not as she asked (`missed_quality`, `missed_audio`):
    * the height she asked for, the highest listed, the highest listed in her
@@ -350,6 +365,8 @@ const report = shape({
     engine: oneOf(['blink', 'webkit', 'gecko']),
     system: code,
     systemVersion: numbers,
+    /** A test drives it (#5290), as the kept devices' queue marks it. */
+    test: flag,
   }),
   steps: listOf(step, 40),
 })

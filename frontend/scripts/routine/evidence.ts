@@ -148,6 +148,7 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
     engine: oneOf('blink webkit gecko', report.device.engine) as 'blink',
     system: oneOf(SYSTEMS, report.device.system),
     systemVersion: report.device.systemVersion,
+    test: report.device.test,
   },
   steps: report.steps?.map(stepOf),
 })

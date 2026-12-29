@@ -16,7 +16,10 @@ export function watchLowFpsOf(router: AnyRouter) {
   })
   const stops = [
     router.subscribe('onBeforeNavigate', () => watch.active()),
-    router.subscribe('onResolved', () => watch.active()),
+    router.subscribe('onResolved', ({ pathChanged }) => {
+      if (pathChanged) watch.opened()
+      watch.active()
+    }),
   ]
   return () => {
     watch.stop()

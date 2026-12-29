@@ -561,6 +561,67 @@ export const Travada: StoryObj<typeof Operations> = {
   },
 }
 
+/** A film that stopped soon after it began, on a device a test drives
+ * (#5290). */
+export const ParadaMedida: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          client: 'tv',
+          code: 'media_paused',
+          stutter: {
+            times: 2,
+            total: 2620,
+            longest: 2100,
+            played: 640_000,
+            first: 2500,
+            after: 'start',
+            heldStart: 1000,
+            heldStop: 0,
+            pace: 60,
+          },
+          device: { ...FAILED.report.device, kind: 'tv', test: true },
+        },
+      }}
+    />
+  ),
+}
+
+/** A screen that lost frames, and when (#5290). */
+export const QuadrosPerdidos: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...SLOW,
+        title: null,
+        image: null,
+        report: {
+          client: 'tv',
+          operation: 'page',
+          code: 'low_fps',
+          route: '/voce',
+          fps: {
+            low: 11,
+            mean: 24,
+            worst: 90,
+            ms: 2070,
+            frames: 48,
+            late: 23,
+            launch: 9100,
+            open: 3100,
+            refresh: 60,
+          },
+          version: SLOW.report.version,
+          device: SLOW.report.device,
+        },
+      }}
+    />
+  ),
+}
+
 /** A film with no file in 4K in the language asked for (#4057). */
 export const ForaDoPedido: StoryObj<typeof Operations> = {
   render: () => (

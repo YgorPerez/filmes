@@ -43,6 +43,7 @@ class FailureReportTest {
             lateinit var listener: Player.Listener
             var position = 0L
             var state = Player.STATE_IDLE
+            var held = 0L
             var tracks: Tracks = Tracks.EMPTY
         }
         @Implementation fun addListener(value: Player.Listener) { listener = value }
@@ -53,6 +54,7 @@ class FailureReportTest {
         @Implementation fun getPlayWhenReady() = true
         @Implementation fun getCurrentTracks() = tracks
         @Implementation fun getDuration() = 3_600_000L
+        @Implementation fun getTotalBufferedDuration() = held
     }
 
     class Screen : ViewingActivity() {
@@ -103,6 +105,7 @@ class FailureReportTest {
     @Before fun reset() {
         Played.position = 0
         Played.state = Player.STATE_IDLE
+        Played.held = 0
         Played.tracks = Tracks.EMPTY
     }
 
@@ -395,11 +398,18 @@ class FailureReportTest {
 
     /** #4057: the film goes on by itself, so nothing else would say it stopped. */
     private fun aPauseThatPassesIsReportedAsSheLeaves() {
+        Played.held = 1_000
         play()
+        val began = SystemClock.elapsedRealtime()
         openedPlayback!!.sounded = true
         goOn(12)
+        Played.held = 0
+        val stopped = SystemClock.elapsedRealtime()
         become(Player.STATE_BUFFERING)
         goOn(4)
+        // Between two looks.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+        val wentOn = SystemClock.elapsedRealtime()
         become(Player.STATE_READY)
         goOn(4)
         assertEquals(emptyList<String>(), codes())
@@ -411,7 +421,65 @@ class FailureReportTest {
         assertEquals(file, report.getJSONObject("file").getString("id"))
         val stutter = report.getJSONObject("stutter")
         assertEquals(1, stutter.getInt("times"))
-        assertTrue(stutter.toString(), stutter.getInt("total") in 3_000..4_500)
+        // The looks come twice a second, and none is needed to know it.
+        assertEquals(wentOn - stopped, stutter.getLong("total"))
+        assertEquals(stopped - began, stutter.getLong("first"))
+        assertEquals("start", stutter.getString("after"))
+        assertEquals(listOf(1_000, 0), listOf("heldStart", "heldStop").map(stutter::getInt))
+        assertTrue(stutter.toString(), stutter.getInt("pace") in 85..95)
+        assertFalse(report.getJSONObject("device").has("test"))
+    }
+
+    /** What the first stop followed, by what the player says as [cause] happens. */
+    private fun after(cause: () -> Unit): JSONObject {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        Played.held = 9_000
+        goOn(1)
+        cause()
+        goOn(4)
+        become(Player.STATE_READY)
+        goOn(1)
+        become(Player.STATE_BUFFERING)
+        goOn(4)
+        become(Player.STATE_READY)
+        goOn(1)
+        screen.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+        screens.close(screen)
+        return reports().single { it.getString("code") == "media_paused" }.getJSONObject("stutter")
+    }
+
+    @Test fun aPauseSaysASubtitleSetTheFilmAgain() {
+        val stutter = after {
+            Played.held = 0
+            Played.listener.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+            become(Player.STATE_BUFFERING)
+        }
+        assertEquals(listOf("subtitle", 9_000, 2), listOf("after", "heldStop", "times").map(stutter::get))
+    }
+
+    @Test fun aPauseSaysSheHadJumped() {
+        val stutter = after {
+            fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+            val from = Played.position
+            Played.position += 30_000
+            Played.listener.onPositionDiscontinuity(at(from), at(Played.position), Player.DISCONTINUITY_REASON_SEEK)
+            become(Player.STATE_BUFFERING)
+        }
+        assertEquals(listOf("jump", 9_000, 1), listOf("after", "heldStop", "times").map(stutter::get))
+    }
+
+    /** #5290: the kept devices' queue marks the device, and its reports still leave. */
+    @Test fun aReportFromADeviceUnderTestSaysSo() {
+        android.provider.Settings.Global.putInt(RuntimeEnvironment.getApplication().contentResolver, "finder_device_test", 1)
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        assertTrue(reports().single().getJSONObject("device").getBoolean("test"))
     }
 
     @Test fun aPauseThatPassesIsReportedOnThePhone() = aPauseThatPassesIsReportedAsSheLeaves()

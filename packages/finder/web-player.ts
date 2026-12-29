@@ -6706,15 +6706,25 @@ export function usePlayer(
       )
   }, [video])
   const holds = useEffectEvent(hold)
+  const title = titleOf(props)
+  /** The title a file already played of: the next one changes its source. */
+  const begun = useRef<string>(undefined)
   useEffect(() => {
     if (!video || !fileId) return
-    const watch = watchStutter(video, (code) => {
-      const tells = holds(code)
-      return (stutter) => tells({ stutter })
-    })
+    const watch = watchStutter(
+      video,
+      (code) => {
+        const tells = holds(code)
+        return (stutter) => tells({ stutter })
+      },
+      begun.current === title,
+    )
     stutters.current = watch
-    return watch.end
-  }, [video, fileId])
+    return () => {
+      if (watch.began()) begun.current = title
+      watch.end()
+    }
+  }, [video, fileId, title])
   const ready = useEffectEvent(pictured)
   useEffect(() => {
     if (!video) return
