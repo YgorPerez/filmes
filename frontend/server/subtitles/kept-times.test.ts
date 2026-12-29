@@ -319,6 +319,56 @@ test('a time is called confirmed by the lines that were, not by those of who agr
   expect(Math.abs(off[off.length >> 1]!)).toBeLessThan(150)
 })
 
+test('Sincronizar de novo on a kept time tries again at that moment, for who asked alone', async () => {
+  // The film has a scene more: what the speech of its first half said, two
+  // Casas say of all of it.
+  const at = 55 * MINUTE
+  const { film: plays, subtitle } = release(film(SEED), {
+    early: 12_000,
+    scenes: [{ at, length: 40_000, missing: 'subtitle' }],
+  })
+  const own = translated(plays, SEED)
+  addon({ a: subtitle, b: other(12_000).subtitle })
+  await casa('one').confirms(own, { at: 1 })
+  const [found] = await casa('one').list(false)
+  await casa('one').shows(found!)
+  for (const household of ['one', 'two'])
+    await keepConfirmed(
+      FILE,
+      { subtitle: found!.id, speech: [] },
+      { alignment: { ratio: 1, offset: 12_000 }, confirmed: true },
+      { household },
+    )
+  const [kept] = await casa('three').list()
+  expect(kept).toMatchObject({ kept: true, synced: true })
+  const later = subtitle.filter((l) => l.said! > 80 * MINUTE)
+  const before = await casa('three').shows(kept!)
+  expect(inTime(before, later)).toBeLessThan(0.3)
+
+  const again = await servedSubtitle(kept!.id, 90 * MINUTE)
+  expect(inTime(spans(again!.vtt), later)).toBeGreaterThan(0.95)
+  expect(await casa('three').shows(kept!)).toEqual(before)
+})
+
+test('what is asked again from a moment says nothing of the file', async () => {
+  const { film: plays, subtitle } = other(12_000)
+  addon({ a: subtitle })
+  const starts = translated(plays, SEED)
+    .map((l) => Math.round(l.start))
+    .sort((a, b) => a - b)
+  const [item] = await casa('one').list()
+  await casa('one').shows(item!)
+  const question = {
+    subtitle: item!.id,
+    reference: { starts, whole: true },
+    from: 50 * MINUTE,
+  }
+  const answer = (await referenceAlignment(question, true, keptServed))!
+  expect(answer).toMatchObject({ answer: 'fitted' })
+  await keepConfirmed(FILE, question, answer, { household: 'one' })
+  expect((await casa('two').list())[0]).not.toHaveProperty('kept')
+})
+
 test('a subtitle that is right is told so, and is not moved by a guess', async () => {
   const lines = film(SEED)
   addon({ a: lines })

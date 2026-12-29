@@ -16,6 +16,8 @@ type Question = {
   subtitle?: string
   reference?: { starts: number[]; whole: boolean }
   previous?: { ratio: number; offset: number }
+  /** Sincronizar de novo, from this moment of the film. */
+  from?: number
 }
 
 /** The answer to `reference` (file-reference.ts) or to `speech` (local.ts).
@@ -36,8 +38,10 @@ export async function keepConfirmed(
   teller: Teller,
 ) {
   const file = fileKey(query)
-  const { subtitle, reference, previous } = question as Question
+  const { subtitle, reference, previous, from } = question as Question
   if (file === null || !subtitle) return
+  // The lines around a moment serve who asked, and say little of the rest.
+  if (from !== undefined) return
   try {
     if (reference) {
       if (answer.answer === 'unsure') return

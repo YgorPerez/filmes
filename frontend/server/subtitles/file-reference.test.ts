@@ -72,6 +72,28 @@ test("a 25 fps subtitle follows the file's own times, in the form older clients 
   ).toBeGreaterThan(0.95)
 })
 
+test('asked again from a moment, the lines around it say the time (#2048)', async () => {
+  // Only half an hour of the subtitle is of this film.
+  const lines = film(SEED)
+  const [from, to] = [40 * MINUTE, 70 * MINUTE]
+  const inside = (l: Span) => l.start > from && l.start < to
+  const mixed = [
+    ...film(SEED + 1).filter((l) => !inside(l)),
+    ...lines.filter(inside).map(({ start, end }) => ({
+      start: start + 4200,
+      end: end + 4200,
+    })),
+  ].sort((a, b) => a.start - b.start)
+  const own = translated(lines, SEED)
+  // The rest of the subtitle says that it is of another film.
+  expect(await ask(own, mixed)).toMatchObject({ answer: 'unsure' })
+  const again = await ask(own, mixed, { from: 55 * MINUTE })
+  expect(again).toMatchObject({ answer: 'fitted', alignment: { ratio: 1 } })
+  expect(Math.abs(again!.alignment!.offset + 4200)).toBeLessThan(200)
+  for (const wrong of ['1', -1, 0.5, 9 * 60 * MINUTE])
+    expect(await ask(own, mixed, { from: wrong })).toBeNull()
+})
+
 test('another cut comes in pieces', async () => {
   const { film: plays, subtitle } = release(film(SEED), {
     early: -4000,

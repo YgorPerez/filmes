@@ -207,7 +207,7 @@ const AGREE = 300
 /** The fit of a whole subtitle, or, asked again from `from` (#2048), the one
  * of the lines around it when that puts them elsewhere: a cut the whole fit
  * got wrong, not one it already has right. */
-async function fitOf(theirs: Span[], own: Span[], from?: number) {
+export async function fitOf(theirs: Span[], own: Span[], from?: number) {
   const whole = await fitTimes(theirs, own)
   const lines = around(theirs, own, from)
   if (from === undefined || lines.incoming === own) return whole
@@ -223,6 +223,10 @@ async function fitOf(theirs: Span[], own: Span[], from?: number) {
     Math.abs(here - there) <= AGREE
   return agree ? whole : near
 }
+
+/** Lines known only by when they start. */
+export const startsAsLines = (starts: number[]): Span[] =>
+  starts.map((at) => ({ start: at, end: at }))
 
 /** The file with every line where `placement` shows it. */
 export const placedLines = (vtt: string, placement: Placement) =>

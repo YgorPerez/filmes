@@ -4,7 +4,7 @@
 // the TV and the browser show the same timing. Both live beside the found
 // subtitles (store.ts), in tables of their own.
 import { createHash } from 'node:crypto'
-import { fittedTo, placedLines, spans, type Span } from './align'
+import { fittedTo, placedLines, spans, startsAsLines, type Span } from './align'
 import type { Placement } from './fit'
 import {
   fileKey,
@@ -139,7 +139,8 @@ type Listed = Omit<Subtitle, 'match'> & { match: string }
 
 /** The address `subtitle` is served at, aligned to `reference`: an id, the
  * sets of ids that have to agree, or what was kept of the file (`Kept`). With
- * the `file` a reference was matched to, the time it gives is kept for it. The
+ * the `file` a reference was matched to, the time it gives is kept for it; with
+ * that of a kept time, it is asked again by the file's own lines. The
  * 2: what was kept before #5459 had one shift for every cut. */
 function alignedTo<T extends Listed>(
   subtitle: T,
@@ -175,13 +176,14 @@ const stays = ({ ratio, pieces }: Placement) =>
 /** `subtitle` in the time kept for the file. `synced` once nobody has to check
  * it; until then the players do, as they do a guess. */
 function inKeptTime<T extends Listed>(
+  file: string,
   subtitle: T,
   { placement, sure }: NonNullable<ReturnType<typeof keptTime>>,
 ): Synced<T> {
   if (stays(placement) && !sure) return { ...subtitle, kept: true }
   const kept: Kept = { time: placement }
   return {
-    ...alignedTo(subtitle, JSON.stringify(kept)),
+    ...alignedTo(subtitle, JSON.stringify(kept), file),
     ...(sure ? { synced: true as const } : { fps: undefined }),
     kept: true,
   }
@@ -200,7 +202,7 @@ function byFile<T extends Listed>(
     time &&
     (starts?.sure ? time.byFile && time.sure : time.byFile || time.sure)
   )
-    return inKeptTime(subtitle, time)
+    return inKeptTime(file, subtitle, time)
   if (!starts) return undefined
   const kept: Kept = { startsOf: file, id: starts.id }
   return { ...alignedTo(subtitle, JSON.stringify(kept)), fps: undefined }
@@ -253,7 +255,7 @@ export async function syncedSubtitles<T extends Listed>(
   }
   const left = more((s) => {
     const time = file === null ? null : keptTime(file, s.id)
-    return time ? inKeptTime(s, time) : undefined
+    return time ? inKeptTime(file!, s, time) : undefined
   })
   if (!left) return answer()
   const { nearest, all } = await sameKind(query)
@@ -324,7 +326,7 @@ async function referenceLines(reference: string): Promise<Reference> {
     // Other times took their place: the next list has another address.
     const same = 'startsOf' in kept && own?.id === kept.id
     return {
-      lines: same ? own!.starts.map((at) => ({ start: at, end: at })) : null,
+      lines: same ? startsAsLines(own!.starts) : null,
       settled: false,
     }
   }
@@ -337,6 +339,19 @@ function keptPlacement(reference: string) {
   if (!reference.startsWith('{')) return undefined
   const kept = JSON.parse(reference) as Kept
   return 'time' in kept ? kept.time : undefined
+}
+
+/** A subtitle with a kept time, by the file's own lines around `from`; none
+ * when nobody sent them, or they do not say. */
+async function askedAgain(
+  { file }: { file: string | null },
+  { vtt }: Served,
+  from: number,
+) {
+  const own = file === null ? null : keptStarts(file)
+  if (!own) return undefined
+  const again = await fittedTo(startsAsLines(own.starts), vtt, from)
+  return again.fit.answer === 'unsure' ? undefined : again.vtt
 }
 
 /** A subtitle's WebVTT by the id the players got: an aligned one is
@@ -358,9 +373,9 @@ export async function servedSubtitle(
   if (time) {
     const found = servedAs(await subtitleOrNext(sync.subtitle))
     // The time is of these lines, not of those of another source.
-    return found?.final
-      ? { ...found, vtt: placedLines(found.vtt, time) }
-      : found
+    if (!found?.final) return found
+    const again = from !== undefined && (await askedAgain(sync, found, from))
+    return { ...found, vtt: again || placedLines(found.vtt, time) }
   }
   // The reference is the file's own or none: another source's has no known
   // timing.
