@@ -157,7 +157,8 @@ const flags: Record<string, string> = {
 }
 const words: [RegExp, string][] = [
   [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
-  [/\benglish\b/i, 'en'],
+  [/\b(?:eng|english)\b/i, 'en'],
+  [/\b(?:jpn|japanese)\b/i, 'ja'],
   // "Spanish Latino" is one track, of Latin America.
   [/\bcastellano\b|(?<!\blatino[ ._-])\bspanish\b(?![ ._-]*latino\b)/i, 'es'],
   [/\blatino\b/i, LATIN_SPANISH],
@@ -210,25 +211,50 @@ const listed: [RegExp, string][] = [
 /** The code of the language that one word of a release name names. */
 export const languageCode = (token: string) =>
   listed.find(([pattern]) => pattern.test(token))?.[1]
-/** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
- * and `text` without those lists. */
+const listedCode = (token: string) =>
+  Object.hasOwn(flags, token) ? flags[token] : languageCode(token)
+
+/** A subtitle label can introduce a list or follow it. Stop at the next
+ * field so "Audio: JPN | ENG Subs" keeps the Japanese dialogue. */
 function subtitleLists(text: string) {
   const subtitles = new Set<string>()
-  const rest = text.replace(
-    /\b(?:[em]?subs?|subtitles?)\b(\s*\([^)\n]*\)?|[^\n]*)/gi,
-    (_, list: string) => {
-      const tokens = list.split(/[\s.,/+&()]+/).filter(Boolean)
-      const inParentheses = list.trimStart().startsWith('(')
-      let kept = 0
-      for (const token of tokens) {
-        const code = languageCode(token)
-        if (code) subtitles.add(code)
-        else if (!inParentheses) break
-        kept++
+  const rest = text
+    .replace(/\bsigns?(?:[ ._-]*(?:&|and)[ ._-]*songs?)?\b/gi, 'Subs')
+    .replace(/\p{Regional_Indicator}{2}/gu, ' $& ')
+    .replace(/\bpt-br\b/gi, 'ptbr')
+    .replace(
+      /\b(?:[em]?subs?|subtitles?)\b[ \t:.-]*\(([^)\n]*)\)?/gi,
+      (_, list: string) => {
+        for (const token of list.split(/[\s.,/+&_-]+/)) {
+          const code = listedCode(token)
+          if (code) subtitles.add(code)
+        }
+        return ' '
+      },
+    )
+    .split(/[\n|•;[\]]/)
+    .map((part) => {
+      if (!/\b(?:[em]?subs?|subtitles?)\b/i.test(part)) return part
+      const tokens = part.split(/[ \t:.,/+&()_-]+/).filter(Boolean)
+      function removeLanguages(index: number, step: number) {
+        let i = index
+        while (tokens[i]) {
+          const code = listedCode(tokens[i]!)
+          if (!code) break
+          subtitles.add(code)
+          tokens[i] = ''
+          i += step
+        }
+        return i !== index
       }
-      return inParentheses ? ' ' : ' ' + tokens.slice(kept).join(' ')
-    },
-  )
+      tokens.forEach((token, i) => {
+        if (!/^(?:[em]?subs?|subtitles?)$/i.test(token)) return
+        if (!removeLanguages(i + 1, 1) && !/^[em]sub/i.test(token))
+          removeLanguages(i - 1, -1)
+      })
+      return tokens.join(' ')
+    })
+    .join('\n')
   return { subtitles, rest }
 }
 /** The audio languages a stream's text names. A Portuguese release marked

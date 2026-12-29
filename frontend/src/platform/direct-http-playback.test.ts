@@ -895,6 +895,63 @@ const mkvs =
       },
     })
   }
+test('Japanese and English are both advertised on dual links and torrents (#5347)', async () => {
+  const { device } = await casa(useFixture(), [
+    link('first.mp4', { name: '2160p' }),
+    link('dual.mp4', { title: 'Dual Audio Japanese English' }),
+    { ...torrent('a'), title: 'Dual.Audio.JPN-ENG 👤 40' },
+  ])
+  const { sourceDetails } = await device()
+  expect(sourceDetails.slice(1)).toMatchObject([
+    { audio: ['en', 'ja'], ambiguousAudio: true, audioEvidence: 'advertised' },
+    { audio: ['en', 'ja'], ambiguousAudio: true, audioEvidence: 'advertised' },
+  ])
+})
+
+test.each([
+  'English Audio | Subtitles: JPN / 🇯🇵',
+  'ENG Dub • Japanese Signs & Songs',
+  'Audio: 🇬🇧 • Signs: 🇯🇵',
+  'ENG [Japanese Subs]',
+  'Audio: English | Signs & Songs: JPN',
+  'Audio: English | Subs: JPN-ENG',
+  'Audio: English | Subs: 🇯🇵🇬🇧',
+  'English Audio • JPNfans • NonJapanese',
+])('only English is advertised for %s (#5347)', async (title) => {
+  const { device } = await casa(useFixture(), [
+    link('first.mp4', { name: '2160p' }),
+    link('other.mp4', { title }),
+    { ...torrent('a'), title },
+  ])
+  const { sourceDetails } = await device()
+  expect(sourceDetails.slice(1).map(({ audio }) => audio)).toEqual([
+    ['en'],
+    ['en'],
+  ])
+})
+
+test('Japanese inspection skips a dub and exhausts unreadable audio (#5347)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      link('dub.mkv', { title: 'Dual Audio Japanese English' }),
+      link('original.mkv', { title: 'Dual Audio 🇯🇵 🇺🇸' }),
+      multi('unknown.mp4'),
+    ],
+    { probe: mkvs({ 'dub.mkv': inMkv('eng'), 'original.mkv': inMkv('jpn') }) },
+  )
+  const request = { film: 'tt9115502', requestedAudio: 'ja' }
+  const played = await device(request)
+  expect(played).toMatchObject({ url: at('original.mkv'), audio: ['ja'] })
+  expect(headersRead(asked)).toEqual([at('dub.mkv'), at('original.mkv')])
+  expect(
+    await device({ ...request, failedFiles: [played.fileId] }),
+  ).toMatchObject({
+    status: 404,
+    error: 'no_source',
+  })
+})
+
 const multi = (path: string) => link(path, { title: 'Filme Multi' })
 const headersRead = (asked: Asked[]) =>
   asked.filter(({ method }) => method === 'GET').map(({ url }) => url)
