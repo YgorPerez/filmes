@@ -1277,10 +1277,9 @@ type Beside = {
 }
 /** The change from a slow file (#5001), while another gets ready. */
 type SlowChanging = Pick<Beside, 'loading'> & {
-  /** The link of the file that gets ready. */
-  link?: GoingLink
-  /** The one of the file whose turn is next (#5304). */
-  ahead?: GoingLink
+  /** The links asked for, by file: of the one that gets ready, and of those
+   * whose turn may come (#5304). */
+  links: Map<string, GoingLink>
   change: SlowChange<SourceDetail, Source>
   /** What she heard as it began. */
   voice?: string
@@ -3779,18 +3778,14 @@ function useSource(
     )
   /** The file, once its hidden player has a picture. */
   async function openBeside(
-    mine: Pick<SlowChanging, 'loading' | 'link' | 'ahead'>,
+    mine: Pick<SlowChanging, 'loading'> & Partial<Pick<SlowChanging, 'links'>>,
     detail: SourceDetail,
     wanted: string | undefined,
     signal: AbortSignal,
     placed?: (video: HTMLVideoElement) => void,
   ) {
     const { fileId, resolution } = detail
-    const { ahead } = mine
-    const asked = ahead?.fileId === fileId
-    const link = asked ? ahead! : linkBeside(detail, signal)
-    if (asked) mine.ahead = undefined
-    mine.link = link
+    const link = mine.links?.get(fileId!) ?? linkBeside(detail, signal)
     const answer = await link.found
     signal.throwIfAborted()
     // Its player says why it came as soon as it is the one on the screen.
@@ -3938,18 +3933,20 @@ function useSource(
     const change = new SlowChange<SourceDetail, Source>(
       {
         length: props.episode ? undefined : props.details?.duration,
-        next: (below, onTrial) =>
+        next: (below, others) =>
           fileToTry(
             besidesSlow(from, wanted).filter(
-              (d) => d.fileId !== onTrial?.fileId,
+              ({ fileId }) => !others.some((each) => each.fileId === fileId),
             ),
             height,
             wanted,
             below,
           ),
-        ask: (file, signal) => {
-          mine.ahead = linkBeside(file, signal)
-          tells('next_asked')
+        ask(file, signal, early) {
+          const link = linkBeside(file, signal)
+          mine.links.set(file.fileId!, link)
+          if (early) tells('next_asked')
+          return link.found
         },
         open(file, signal, placed) {
           // One that lost its turn reads no more while the next one's link comes.
@@ -3979,7 +3976,7 @@ function useSource(
       slow.current.watch.rate,
       now,
     )
-    const mine: SlowChanging = { change, from, voice }
+    const mine: SlowChanging = { change, from, voice, links: new Map() }
     slowChange.current = mine
     tells('found')
   }
@@ -4010,11 +4007,14 @@ function useSource(
   function loseSlow(trigger: MediaTrigger) {
     const mine = slowChange.current
     if (!mine) return false
-    const { link, ahead } = mine
+    const links = [...mine.links.values()].filter(({ isGone }) => !isGone)
     // Before the change lets go of them.
-    link?.outlives()
-    ahead?.outlives()
+    for (const link of links) link.outlives()
     const { file, opened, length, began: since, another } = mine.change.lose()
+    const drops = (left: SourceDetail | undefined, others: boolean) => {
+      for (const link of links)
+        if ((link.fileId === left?.fileId) !== others) link.drop()
+    }
     if (another) {
       trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
       failFile(another.fileId!)
@@ -4022,15 +4022,12 @@ function useSource(
     if (opened) {
       mediaFailure(trigger)
       slowChange.current = undefined
-      ahead?.drop()
+      drops(file, true)
       takeSlow(mine.from, opened, since!)
       return true
     }
-    const waits = link !== undefined && link.fileId === file?.fileId
-    if (!waits) link?.drop()
-    const going = [waits ? link : undefined, ahead].filter(
-      (each): each is GoingLink => each !== undefined && !each.isGone,
-    )
+    drops(another, false)
+    const going = links.filter(({ isGone }) => !isGone)
     if (going.length) {
       goingLinks.current = new GoingLinks(going)
       afterSlow.current = { fileIds: going.map(({ fileId }) => fileId), length }

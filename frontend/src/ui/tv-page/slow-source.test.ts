@@ -486,7 +486,7 @@ test('a link that broke with nobody left to open it still says why', async () =>
   const change = vi.fn<(kind: string, why: object) => void>()
   const film = {
     detail: file(1, 'a', 1080),
-    listed: [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'd', 1080)],
+    listed: [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'd', 720)],
   } as unknown as Found
   const reel = new Reel(0)
   let lost = 0
@@ -522,6 +522,32 @@ test('a link that broke with nobody left to open it still says why', async () =>
   slow.cancel()
   await vi.advanceTimersByTimeAsync(0)
   expect(change).toHaveBeenCalledWith('source', { reason: 'range_error' })
+})
+
+test('a link that does not come keeps no other of its quality waiting', async () => {
+  files = fourAndOneBelow()
+  rates.a = 0.8
+  takes.b = 1_000_000
+  const { on, runs } = await playing(12)
+  while (!picked().length) await runs(0.5)
+  // Eight seconds of silence, and those the other takes to be ready.
+  await runs(13)
+  expect(on()).toBe('d')
+  expect(picked()).toEqual(['b', 'd'])
+})
+
+test('with no link the film goes one down before it stands', async () => {
+  files = fourAndOneBelow()
+  Object.assign(takes, { b: 1_000_000, d: 1_000_000, e: 1_000_000 })
+  const { on, runs, reel } = await playing(15)
+  let stood = 0
+  for (let look = 0; look < 120 && on() === 'a'; look++) {
+    const { at } = reel()
+    await runs(0.5)
+    if (on() === 'a') stood += 0.5 - (reel().at - at)
+  }
+  expect(stood).toBe(0)
+  expect(on()).toBe('c')
 })
 
 const speedsSent = () =>

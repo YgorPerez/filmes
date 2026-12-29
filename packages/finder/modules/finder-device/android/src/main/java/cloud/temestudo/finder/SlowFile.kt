@@ -14,6 +14,8 @@ import org.json.JSONObject
 internal const val SLOW_WINDOW_MS = 8_000L
 /** What another file usually takes to be ready beside the film. */
 internal const val OTHER_READY_MS = 20_000L
+/** What it takes of that once its link is there: a link may take a window. */
+internal const val OTHER_OPENS_MS = OTHER_READY_MS - SLOW_WINDOW_MS
 /** What the other file holds before it takes over. */
 internal const val CANDIDATE_HELD_MS = 4_000L
 /** How many files of a quality are tried in the place of one, and for how long: then the next quality down has the same,
@@ -132,11 +134,14 @@ internal class FilmTime(before: Double) {
     }
 
     /** Whether it lasts for one more whole try at its quality, which would begin [after] ms from now. */
-    fun fits(after: Long = 0): Boolean {
+    fun fits(after: Long = 0) = lasts(OTHER_READY_MS + after)
+
+    /** Whether it goes on for that many [ms] as it arrives now. */
+    fun lasts(ms: Long): Boolean {
         val held = held
         if (stands || held == null) return !stands
         val loses = speed - rate
-        return loses <= 0 || held / loses >= OTHER_READY_MS + after
+        return loses <= 0 || held / loses >= ms
     }
 }
 

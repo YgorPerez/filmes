@@ -806,6 +806,81 @@ it('a file asked for early is not asked for again once the film breaks', async (
   expect(names().filter((name) => name === 'd')).toHaveLength(1)
 })
 
+/** How long the server takes to give the link of each file, in seconds. */
+function linksTake(seconds: Record<string, number>) {
+  const answer = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const said = await answer(url, init)
+    const { expectedFile = '' } = JSON.parse(
+      (init?.body as string | undefined) ?? '{}',
+    ) as Partial<Body>
+    const wait = seconds[expectedFile[0] ?? '']
+    if (wait) await new Promise((go) => setTimeout(go, wait * 1000))
+    return said
+  })
+}
+const NEVER = 1000
+
+it('a link that does not come keeps no other of its quality waiting (#5304)', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.8, 12)
+  linksTake({ b: NEVER })
+  while (!asked.length) await film.runs(0.5)
+  const from = performance.now()
+  expect(await standsFor(film)).toBe(0)
+  expect(film.file()).toBe('d')
+  // Eight seconds of silence, and those the other takes to be ready.
+  expect(performance.now() - from).toBeLessThan(13_000)
+  expect(names()).toEqual(['b', 'd'])
+})
+
+it('the link that comes first has the turn, and a late one the next', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.8, 12)
+  film.rates.d = 0.4
+  linksTake({ b: 14, d: 1 })
+  for (let look = 0; look < 80 && film.beside() !== 'd'; look++)
+    await film.runs(0.5)
+  expect(film.beside()).toBe('d')
+  film.reel().rate = 1
+  await standsFor(film)
+  // The one below its place in the list was asked for as `d` fell behind.
+  expect(film.file()).toBe('b')
+  expect(names()).toEqual(['b', 'd', 'e'])
+})
+
+it('with no link the film goes one down before it stands, and its own quality is asked for one at a time', async () => {
+  files = [...fourAndOneBelow(), file(6, 'f', 1080)]
+  const film = await playing(0.8, 12)
+  linksTake({ b: NEVER, d: NEVER, e: NEVER })
+  while (!asked.length) await film.runs(0.5)
+  await film.runs(9)
+  expect(names()).toEqual(['b', 'd'])
+  expect(await standsFor(film)).toBe(0)
+  expect(film.file()).toBe('c')
+  expect(names().filter((name) => name === 'c')).toHaveLength(1)
+  expect(names()).not.toContain('f')
+})
+
+it('a link of its quality that comes in time still wins', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
+  const film = await playing(0.5, 15)
+  linksTake({ b: 9 })
+  expect(await standsFor(film)).toBe(0)
+  expect(film.file()).toBe('b')
+})
+
+it('a film that recovers waits for the links of its quality', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
+  const film = await playing(0.5, 15)
+  linksTake({ b: 18 })
+  while (!asked.length) await film.runs(0.5)
+  await film.runs(4)
+  film.reel().rate = 1
+  await standsFor(film)
+  expect(film.file()).toBe('b')
+})
+
 it('the speed of the network goes with the next search, and the report says both (#5448)', async () => {
   files = files.map((each) => ({ ...each, size: 5.4e9, fits: false }))
   const { player, runs, reel } = await playing(3)
