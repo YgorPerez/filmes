@@ -178,10 +178,19 @@ class DownloadTest {
         fun read(record: DeviceRecord): String? = if (record == DeviceRecord.LOCKS) """{"bruno":false}""" else null
     }
 
-    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class])
+    @org.robolectric.annotation.Implements(PlaybackStarts::class)
+    internal class Interruptions {
+        companion object { var seeks = 0 }
+        @org.robolectric.annotation.Implementation
+        fun interrupted(how: StartInterruption) {
+            if (how == StartInterruption.SEEK) seeks++
+        }
+    }
+
+    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class, Interruptions::class])
     @Test fun phoneSkipsWithinTheDownload() = checkDownloadSkips()
 
-    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class])
+    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class, Interruptions::class])
     @Test fun tvSkipsWithinTheDownload() {
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         checkDownloadSkips()
@@ -195,10 +204,22 @@ class DownloadTest {
         val player = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().first()
         fun press(label: String) = screen.allViews.single { it.contentDescription == label }.performClick()
+        Interruptions.seeks = 0
         press("Avançar 10 segundos")
         assertEquals(5_000L, player.currentPosition)
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        assertTrue(bar.isEnabled)
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("unplayable", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
         press("Avançar 10 segundos")
+        assertEquals(5_000L, player.currentPosition)
+        press("Voltar 10 segundos")
+        assertEquals(5_000L, player.currentPosition)
+        assertEquals(0, Interruptions.seeks)
+        assertFalse(bar.isEnabled)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        press("Avançar 10 segundos")
+        assertEquals(1, Interruptions.seeks)
         assertEquals(15_000L, player.currentPosition)
         assertEquals(15_000, bar.progress)
         press("Voltar 10 segundos")

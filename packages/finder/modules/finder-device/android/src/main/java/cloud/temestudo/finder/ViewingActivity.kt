@@ -799,6 +799,7 @@ open class ViewingActivity : Activity() {
         var dark = false
         val picture = PictureWatch()
         fun broken(error: PlaybackException) {
+            localReady = false
             tellDownload(error)
             starts.failed(StartFailure.MEDIA)
             loading.message("Não foi possível reproduzir o título baixado.")
@@ -2354,7 +2355,7 @@ open class ViewingActivity : Activity() {
         // From the end too: Media3 goes on from there, and the title counts as playing again.
         val online = controls.prepared
         if (online != null) online.seekTo(value)
-        else titleView?.player?.takeIf { download != null }?.let {
+        else titleView?.player?.takeIf { download != null && localReady }?.let {
             starts.interrupted(StartInterruption.SEEK)
             it.seekTo(seekPosition(value, it.duration.coerceAtLeast(0).toInt()).toLong())
         }
