@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -243,7 +244,16 @@ internal class HeardAudio(val file: String) : Heard {
  * a torrent's or a Real-Debrid link's alike, without reading the file a second time. The buffer's
  * time is the media's, past the renderer's offset.
  */
-internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) : ForwardingAudioSink(sink) {
+internal class HeardAudioSink(
+    sink: AudioSink,
+    /** What decodes a sound passed on undecoded, only to hear it; without one, such a sound is not heard. */
+    private val decoders: ((Format) -> SpeechDecoder)? = null,
+    private val heard: () -> Heard?,
+) : ForwardingAudioSink(sink) {
+    private var format: Format? = null
+    private var decoder: SpeechDecoder? = null
+    /** How often the decoder fell behind the film, or [DEAF] once it cannot hear this sound. */
+    private var behind = 0
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
     private var rate = 0
@@ -259,7 +269,10 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
         encoding = if (inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) inputFormat.pcmEncoding else C.ENCODING_INVALID
         channels = inputFormat.channelCount
         rate = inputFormat.sampleRate
+        format = inputFormat
+        behind = 0
         restart()
+        letGo()
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
     }
 
@@ -270,7 +283,24 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
 
     override fun flush() {
         restart()
+        decoder?.flush()
         super.flush()
+    }
+
+    override fun reset() {
+        restart()
+        letGo()
+        super.reset()
+    }
+
+    override fun release() {
+        letGo()
+        super.release()
+    }
+
+    private fun letGo() {
+        decoder?.release()
+        decoder = null
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
@@ -279,7 +309,7 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
             lastBuffer = buffer
             lastTimeUs = presentationTimeUs
             runCatching { listen(buffer, presentationTimeUs - offsetUs) }
-        }
+        } else decoder?.let { runCatching { it.take(::hear) } }
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 
@@ -290,10 +320,39 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
     }
 
     private fun listen(buffer: ByteBuffer, mediaUs: Long) {
+        if (heard() == null || mediaUs < 0) {
+            letGo()
+            return restart()
+        }
+        if (encoding != C.ENCODING_INVALID) hear(buffer, channels, rate, mediaUs)
+        else if (decoders != null && behind < DEAF) decode(buffer, mediaUs)
+        else restart()
+    }
+
+    private fun decode(buffer: ByteBuffer, mediaUs: Long) {
+        val format = format ?: return
+        try {
+            val to = decoder ?: decoders!!(format).also { decoder = it }
+            to.take(::hear)
+            if (to.queue(buffer.duplicate(), mediaUs)) return
+            // More waits than it may hold: what is missed is not heard, and the film goes on.
+            to.flush()
+            restart()
+            if (++behind < DEAF) return
+            Log.i(SUBTITLE_LOG, "no sound to hear, ${format.sampleMimeType}, the decoder is too slow")
+        } catch (error: Exception) {
+            behind = DEAF
+            Log.i(SUBTITLE_LOG, "no sound to hear, ${format.sampleMimeType}, ${error.kind()}")
+        }
+        restart()
+        letGo()
+    }
+
+    private fun hear(buffer: ByteBuffer, channels: Int, rate: Int, mediaUs: Long) {
         val target = heard()
-        if (target == null || channels <= 0 || rate <= 0 || mediaUs < 0) return restart()
+        if (target == null || channels <= 0 || rate <= 0) return restart()
         val width = when (encoding) {
-            C.ENCODING_PCM_16BIT -> 2
+            C.ENCODING_PCM_16BIT, C.ENCODING_INVALID -> 2
             C.ENCODING_PCM_FLOAT -> 4
             else -> return restart()
         }
@@ -316,4 +375,21 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
             target.feed(samples, channels)
         }
     }
+
+    private companion object {
+        const val DEAF = 3
+    }
 }
+
+/** Decodes a sound that is passed on undecoded, in a thread of its own (#5438). The film never waits for it. */
+internal interface SpeechDecoder {
+    /** Takes a copy of [data], of [timeUs]; false when too much waits. */
+    fun queue(data: ByteBuffer, timeUs: Long): Boolean
+    /** Gives each stretch decoded so far: its 16-bit samples, channels, rate and time. */
+    fun take(each: (ByteBuffer, Int, Int, Long) -> Unit)
+    fun flush()
+    fun release()
+}
+
+/** What the log says of a subtitle's timing: never a word of it, a title or a name. */
+internal const val SUBTITLE_LOG = "FinderSubtitle"

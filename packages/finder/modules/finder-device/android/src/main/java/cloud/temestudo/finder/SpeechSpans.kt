@@ -98,6 +98,11 @@ internal class HeardSpeech(
         private set
     private var stretch: SpeechDetector? = null
     private var heardMs = 0L
+    /** Nothing is heard meanwhile: the file's own subtitles say more (#5438). */
+    @Volatile var paused = false
+    /** How many spans of speech it heard. */
+    @Volatile var count = 0
+        private set
 
     @Synchronized override fun start(mediaUs: Long, rate: Int) {
         stop()
@@ -110,6 +115,7 @@ internal class HeardSpeech(
         current.feed(mono)
         // Snapshot only closed intervals. Keep listening while a fit is pending.
         val count = current.completed
+        if (count != before) this.count++
         if (evidence != null && count != before && count >= 20 && count % 10 == 0)
             evidence.invoke(this, generation, current.spans.toList())
     }
