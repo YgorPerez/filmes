@@ -202,6 +202,7 @@ test('a host that does not answer is asked again later, and one that sends it wh
   expect((await it.fit()).body).toEqual({ answer: 'unsure', why: 'unread' })
   answers = true
   expect((await it.fit()).body).toEqual({ answer: 'right' })
+  forgetOpened()
   const cancelled = vi.fn<() => void>()
   const whole = await page(
     useFixture(),
@@ -228,7 +229,8 @@ test('the name of a file is good only for whom the server gave it, and moves not
   })
   for (const wrong of [{ subtitle: 'x' }, { fileLines: 1 }])
     expect((await it.fit({}, wrong)).status).toBe(400)
-  expect(it.read).toEqual([])
+  // Only its header, read beside every play (#5010).
+  expect(it.read.filter(([from]) => from > 0)).toEqual([])
 })
 
 test('the subtitles of the page are looked for by the hash of the file, which the server reads', async () => {
