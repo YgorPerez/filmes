@@ -57,11 +57,15 @@ internal class YouTubePlayer(
 
     // Fabric may set the page before attaching the view to its poster.
     private var pending: String? = null
-    private var preparing = false
+    private var previewTag: String? = null
+    private enum class Preparation { NEW, RUNNING, FINISHED }
+    private var preparation = Preparation.NEW
     private val play = Runnable {
-        preparing = false
+        preparation = Preparation.FINISHED
         val page = pending ?: return@Runnable
-        if (poster()?.hasFocus() == true) {
+        if (!isAttachedToWindow) return@Runnable
+        val card = poster() ?: return@Runnable
+        if (card.tag == previewTag && card.hasFocus()) {
             cancelPreview()
             load(page)
         }
@@ -70,10 +74,16 @@ internal class YouTubePlayer(
     // Loading the provider can occupy the Fire Stick for a second. Start it
     // only once Home requests a preview, leaving the UI free for the remote.
     private fun preparePreview() {
-        if (preparing) return
         val ui = handler ?: return
+        when (preparation) {
+            Preparation.RUNNING -> return
+            Preparation.FINISHED -> {
+                ui.post(play)
+                return
+            }
+            Preparation.NEW -> preparation = Preparation.RUNNING
+        }
         val app = context.applicationContext
-        preparing = true
         worker.execute {
             runCatching { WebSettings.getDefaultUserAgent(app) }
                 .onFailure { android.util.Log.w("Finder", "preview_provider_failed") }
@@ -95,10 +105,13 @@ internal class YouTubePlayer(
     private fun cancelPreview() {
         if (isAttachedToWindow) viewTreeObserver.removeOnGlobalFocusChangeListener(moved)
         pending = null
+        previewTag = null
     }
 
     override fun onDetachedFromWindow() {
-        cancelPreview()
+        // Fabric can reattach the same view without setting its page again.
+        // Expo calls close() when the view is actually destroyed.
+        viewTreeObserver.removeOnGlobalFocusChangeListener(moved)
         super.onDetachedFromWindow()
     }
 
@@ -107,17 +120,26 @@ internal class YouTubePlayer(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        pending?.let { show(it) }
+        if (pending != null) attachPage()
     }
 
     fun show(page: String) {
         close()
-        if (isAttachedToWindow && poster() == null) return load(page)
         pending = page
-        if (isAttachedToWindow) {
-            viewTreeObserver.addOnGlobalFocusChangeListener(moved)
-            checkFocus(rootView.findFocus())
+        if (isAttachedToWindow) attachPage()
+    }
+
+    private fun attachPage() {
+        val tag = poster()?.tag as? String
+        if (previewTag != null && tag != previewTag) return cancelPreview()
+        if (tag == null) {
+            val page = pending ?: return
+            pending = null
+            return load(page)
         }
+        previewTag = tag
+        viewTreeObserver.addOnGlobalFocusChangeListener(moved)
+        checkFocus(rootView.findFocus())
     }
 
     @SuppressLint("SetJavaScriptEnabled")
