@@ -7965,13 +7965,15 @@ export function usePlayer(
     const now = performance.now()
     const spared = now - jumpedAt.current < JUMP_MS
     const goes = isOpen(video) && !paused && !spared && !handing.current
+    // Before a slow file gives way: it is the one that teaches what the
+    // network brings (#5448).
+    measureNetwork(now, film, video, goes && reads)
     // Without a buffered range there is no arrival rate to predict from.
     followSlow(now, film, {
       goes,
       reads: reads && video.buffered.length > 0,
       stands,
     })
-    measureNetwork(now, film, video, goes && reads)
   })
   useEffect(() => {
     if (!video) return

@@ -3605,8 +3605,9 @@ open class ViewingActivity : Activity() {
             it.look(now)
             fileStart.look(it.total)
         }
-        followSlow(source, player, now, waiting)
+        // Before a slow file gives way: it is the one that teaches what the network brings (#5448).
         measureNetwork(source, player, now)
+        followSlow(source, player, now, waiting)
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)

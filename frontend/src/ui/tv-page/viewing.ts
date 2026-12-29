@@ -455,8 +455,10 @@ export class Viewing {
       !this._pending &&
       !this._cancelOpening &&
       performance.now() - this._jumpedAt >= JUMP_MS
-    this._slow.look(video(), this._found, this._heardIn(), counts)
+    // Before a slow file gives way: it is the one that teaches what the
+    // network brings (#5448).
     this._measure(video(), this._found, counts)
+    this._slow.look(video(), this._found, this._heardIn(), counts)
   }
   /** What the network brings, by a film that the browser reads by itself. */
   private _measure(video: HTMLVideoElement, found: Found, counts: boolean) {
