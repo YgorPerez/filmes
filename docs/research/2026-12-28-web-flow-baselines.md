@@ -476,6 +476,16 @@ O medidor custou no máximo 0,15 ms por quadro no computador e 0,60 no celular.
 - **Celular:** arrastar responde em 41 ms e soltar em 87, contra 187 de um toque no botão.
 - **Dois votos seguidos:** a imagem do segundo cartão ficou pronta em até 662 ms com o mouse e 652 no celular. Parece que só a do cartão seguinte é adiantada.
 
+### Dois votos rápidos (#4846, 28/12)
+
+O botão chama a mesma operação que soltar o cartão. Como na [decomposição da latência de interação](https://web.dev/articles/optimize-inp), importa de onde começa a conta. No arrasto ela começa no pointerup. No botão inclui segurar 50 ms e chegar ao click. O Não grava em paralelo. Desfazer, Já vi e voltar à votação também esperam o clique. Mantivemos a possibilidade de cancelar. O custo de redesenhar a pergunta e os quadros lentos do arrasto continuam em aberto. A perda de votos ao recarregar foi tratada em #4995.
+
+Testei [adiantar a imagem responsiva](https://web.dev/articles/preload-responsive-images) com o mesmo seletor de tamanho do cartão. No Chrome headless, em dez pares alternados com os JPEGs gerados pela fixture e rede móvel simulada, o tempo residual para decodificar a terceira imagem passou de 255 para 3 ms na mediana. O primeiro cartaz levou 689 ms nas duas versões. Na rede do computador o terceiro já estava pronto (0,3 ms nos dois casos), por isso só se adianta em telas abaixo de 540 px.
+
+Repeti com o componente e o TmdbImage em React de produção, isolados do restante da Sessão. Após um segundo de leitura e dois votos separados por 170 ms, medi do segundo comando até o primeiro quadro com a imagem completa. Em dez pares alternados, a mediana passou de 351 para 6 ms e o pior de 367 para 12 ms. O primeiro cartão passou de 755 para 753 ms (pior de 894 para 866). A máquina estava ocupada. A prova mais direta é que nos dez pares o terceiro pedido começou só depois de os outros dois terminarem, com 10 a 19 ms de intervalo. Uma rodada anterior na mesma máquina oscilou de 747 para 757 ms no primeiro cartão.
+
+Se a votação parar ali, sobra um pedido de prioridade baixa, 56.182 bytes no exemplo de 780 px. Em tela larga saíram só dois pedidos. Alternar de larga para estreita, voltar e estreitar de novo não repetiu a transferência. O componente acompanha o tamanho da tela e o fim das duas imagens enquanto o cartão está na frente. A imagem adiantada fica oculta, sem acrescentar um cartão ao leitor de tela. Esses tempos isolam o carregamento, não medem toda a reação ao voto.
+
 ## O que falta
 
 - As linhas abertas e parciais de cada seção, nos tickets dela.

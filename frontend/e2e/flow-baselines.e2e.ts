@@ -128,6 +128,63 @@ test.describe('a slow or a hurried answer', () => {
     ).toBeVisible()
   })
 
+  test('two quick votes bring up the poster already waiting on a phone @layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 840 })
+    const gate = Promise.withResolvers<void>()
+    const asked: string[] = []
+    let held: string | undefined
+    await page.route('https://image.tmdb.org/**', async (route) => {
+      const file = new URL(route.request().url()).pathname.split('/').at(-1)!
+      if (held) asked.push(file)
+      if (file === held) await gate.promise
+      await route.fulfill({ path: 'src/ui/fixture-posters/tt9000101.svg' })
+    })
+    const host = await ownOwner('Cartazes')
+    await loginAs(page, host.email)
+    const link = await voteDeck(page, host, 'Cartaz')
+    const dialog = page.locator('dialog[open]')
+    const ahead = dialog.locator('img[fetchpriority=low]')
+    const front = dialog.locator('article:not([aria-hidden]) img')
+    const behind = dialog.locator('article[aria-hidden] img')
+    const loaded = async (image: Locator) => {
+      await expect
+        .poll(() =>
+          image.evaluate(
+            (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+          ),
+        )
+        .toBe(true)
+      return image.evaluate((img: HTMLImageElement) => img.currentSrc)
+    }
+    const first = (await loaded(front)).split('/').at(-1)!
+    const second = (await loaded(behind)).split('/').at(-1)!
+    await expect(ahead).toHaveCount(0)
+    try {
+      await page.goto('about:blank')
+      await page.setViewportSize({ width: 390, height: 840 })
+      held = second
+      await page.goto(link.href, { waitUntil: 'domcontentloaded' })
+      // Leaving the wide deck can cancel the tutorial dismissal in flight.
+      await pastTutorial(page)
+      await reactHydrated(voteButton(page, 'Topo'))
+      await loaded(front)
+      await expect.poll(() => asked.includes(second)).toBe(true)
+      await expect(ahead).toHaveCount(0)
+      expect(new Set(asked)).toEqual(new Set([first, second]))
+    } finally {
+      gate.resolve()
+    }
+    await loaded(behind)
+    const poster = await loaded(ahead)
+    await expect(ahead).toBeHidden()
+    expect(asked).toContain(poster.split('/').at(-1))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowUp')
+    await expect(front).toHaveJSProperty('currentSrc', poster)
+  })
+
   test('hurried votes go one to each title, once, while the server is late', async ({
     page,
   }) => {
