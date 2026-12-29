@@ -40,13 +40,18 @@ function field(data: unknown, key: string): unknown {
     : undefined
 }
 
-async function inOrder<T, R>(
+function inOrder<T, R>(
   inputs: readonly T[],
   measure: (input: T) => Promise<R>,
 ) {
-  const results: R[] = []
-  for (const input of inputs) results.push(await measure(input))
-  return results
+  return inputs.reduce(
+    (previous, input) =>
+      previous.then(async (results) => {
+        results.push(await measure(input))
+        return results
+      }),
+    Promise.resolve<R[]>([]),
+  )
 }
 
 export async function compareConverter(

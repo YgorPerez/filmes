@@ -59,6 +59,33 @@ it('checks the same download and positions in each format without revealing the 
   expect(JSON.stringify(report)).not.toMatch(/private|SAMPLE|https|secret/)
 })
 
+it('finishes both samples before starting another format or requesting new links', async () => {
+  const events: string[] = []
+  await compareConverter(
+    input,
+    async (url) => {
+      const template = url.includes('mediaInfos')
+      events.push(template ? 'template' : 'transcode')
+      return Response.json(template ? info : links)
+    },
+    async () => {
+      events.push('start')
+      await Promise.resolve()
+      events.push('finish')
+      return { result: 'decoded' }
+    },
+  )
+  const pair = ['start', 'finish', 'start', 'finish']
+  expect(events).toEqual([
+    'template',
+    ...pair,
+    'transcode',
+    ...pair,
+    ...pair,
+    ...pair,
+  ])
+})
+
 it('keeps a metadata timeout apart from a media HTTP error, mismatches and unavailable quality', async () => {
   const report = await compareConverter(
     input,
