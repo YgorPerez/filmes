@@ -35,6 +35,12 @@ import { FILM, SHOW_OPEN } from './screens/shared-household.fixture'
 import { CasaPlayer } from './shared-household-player'
 import { FILM_PAGE, playable, SHOW_PAGE } from './screens/title-samples.fixture'
 
+// FilmView also asks for similar titles when the browser goes idle.
+vi.mock('#/content/film-page', async (original) => ({
+  ...(await original<object>()),
+  readSimilarTitles: async () => [],
+}))
+
 vi.mock('#/content/season-previews', async (original) => ({
   ...(await original<object>()),
   readSeason: async () => null,
