@@ -63,7 +63,7 @@ function useServices() {
   return useSuspenseQuery({
     ...servicesQuery,
     queryFn: () =>
-      readServices().catch((error) => {
+      readServices().catch((error: { code?: unknown }) => {
         // The looks that fail in a row are one failure.
         if (queryClient.getQueryState(servicesQuery.queryKey)?.error)
           throw error
