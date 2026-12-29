@@ -1,4 +1,5 @@
 import { reportFailure, TOLD } from '@filmes/finder/failure-report'
+import { MAL_EXPORT, SERVICES_WORDS } from '@filmes/finder/service-connections'
 import { Input } from './shadcn/input'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
@@ -3018,6 +3019,7 @@ export function PersonImportsScreen({
     href: personPath(slug, own),
     label: COPY.back(name, own),
   })
+  if (opened === 'myanimelist' && own) return <MyAnimeListStep slug={slug} />
   return (
     <PostAnswers onAnswer={onAnswer}>
       <Screen
@@ -3183,6 +3185,7 @@ const ROW_OF: Readonly<Record<OpenedSource, { row: Row; service?: string }>> = {
   simkl: { row: 'outro', service: 'Simkl' },
   csv: { row: 'outro' },
   anime: { row: 'outro' },
+  myanimelist: { row: 'outro' },
 }
 
 type SourcesProps = {
@@ -4057,30 +4060,39 @@ async function submitAnimeList(data: FormData, file: File) {
 }
 
 type AnimeAnswer = Awaited<ReturnType<typeof animeListMutation>>
+type AnimeSource = Exclude<AnimeAnswer, { error: unknown }>['source']
+/** What follows a list of `source` once it is in. */
+type AnimeAfter = (source: AnimeSource) => ReactNode
 
 /** What the file has, before she confirms and after. */
 function AnimePreview({
   preview,
   done,
+  after,
 }: {
   preview: Exclude<AnimeAnswer, { error: unknown }>
   done: boolean
+  after: AnimeAfter | undefined
 }) {
   return (
-    <div role="status">
-      <p className="text-title-s">
-        {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
-      </p>
-      <p>
-        Títulos identificados: {preview.matched} · Novos episódios:{' '}
-        {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
-        {preview.rewatching}
-      </p>
-      <p>
-        Sem correspondência total ou parcial: {preview.outside} · Mangás
-        ignorados: {preview.manga} · Títulos adultos ignorados: {preview.adult}
-      </p>
-    </div>
+    <>
+      <div role="status">
+        <p className="text-title-s">
+          {done ? 'Lista importada' : 'Prévia · Nada foi salvo'}
+        </p>
+        <p>
+          Títulos identificados: {preview.matched} · Novos episódios:{' '}
+          {preview.episodes} · Reprises: {preview.rewatches} · Revendo:{' '}
+          {preview.rewatching}
+        </p>
+        <p>
+          Sem correspondência total ou parcial: {preview.outside} · Mangás
+          ignorados: {preview.manga} · Títulos adultos ignorados:{' '}
+          {preview.adult}
+        </p>
+      </div>
+      {done && after?.(preview.source)}
+    </>
   )
 }
 
@@ -4108,7 +4120,61 @@ function ScoreScales({
   )
 }
 
-function AnimeList({ slug }: { slug: string }) {
+/** The endings, and the types Android gives such a file: its picker goes by
+ * the type alone, and greys out a `.gz` saved under another one (#5146). */
+const ANIME_FILES = [
+  '.xml',
+  '.gz',
+  '.json',
+  'application/xml',
+  'text/xml',
+  'application/gzip',
+  'application/x-gzip',
+  'application/octet-stream',
+].join()
+
+/** The preview of the file, then the yes to it. */
+function AnimeSend({
+  lead,
+  ready,
+  busy,
+  seen,
+  send,
+}: {
+  lead: boolean
+  ready: boolean
+  busy: boolean
+  /** She saw the preview. */
+  seen: boolean
+  send: () => void
+}) {
+  const label = seen ? 'Confirmar importação' : 'Ver prévia da lista'
+  return (
+    <Button
+      variant={lead ? 'primary' : 'secondary'}
+      disabled={!ready || busy}
+      onClick={send}
+    >
+      {busy ? 'Aguarde…' : label}
+    </Button>
+  )
+}
+
+/** An anime list, from the file to what came of it. */
+function AnimeFile({
+  slug,
+  label,
+  lead = false,
+  after,
+}: {
+  slug: string
+  label: string
+  /** The page is for this alone: until she picks the file, that is the only
+   * button. */
+  lead?: boolean
+  /** Where she goes once it is in. */
+  after?: AnimeAfter
+}) {
   const router = useRouter()
   const [file, pick] = useState<File | null>(null)
   const [result, show] = useState<AnimeAnswer>()
@@ -4151,22 +4217,13 @@ function AnimeList({ slug }: { slug: string }) {
     }
   }
   return (
-    <div id="anime" className="flex scroll-mt-4 flex-col gap-3.5">
-      <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
-      <p>
-        Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
-        O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
-        Finder ficam como estão. Um episódio já visto no Finder continua visto,
-        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
-        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
-        você deu aqui.
-      </p>
+    <>
       <fieldset className="min-w-0" disabled={busy}>
         <FilePicker
           name="anime"
-          label="Lista de anime"
+          label={label}
           pickedLabel="Lista selecionada"
-          accept=".xml,.gz,.json"
+          accept={ANIME_FILES}
           extensions={['.xml', '.gz', '.json']}
           wrongType="Escolha o JSON, XML ou XML.gz da lista."
           copy={COPY.picker}
@@ -4187,7 +4244,7 @@ function AnimeList({ slug }: { slug: string }) {
       ) : result && 'error' in result ? (
         <Alert>{result.message}</Alert>
       ) : null}
-      {preview && <AnimePreview preview={preview} done={done} />}
+      {preview && <AnimePreview preview={preview} done={done} after={after} />}
       {asking && (
         <ScoreScales
           busy={busy}
@@ -4197,20 +4254,84 @@ function AnimeList({ slug }: { slug: string }) {
           }}
         />
       )}
-      {!done && !asking && (
-        <Button
-          variant="secondary"
-          disabled={!file || busy}
-          onClick={() => void send()}
-        >
-          {busy
-            ? 'Aguarde…'
-            : preview
-              ? 'Confirmar importação'
-              : 'Ver prévia da lista'}
-        </Button>
+      {!done && !asking && (file || !lead) && (
+        <AnimeSend
+          lead={lead}
+          ready={file !== null}
+          busy={busy}
+          seen={preview !== null}
+          send={() => void send()}
+        />
       )}
+    </>
+  )
+}
+
+function AnimeList({ slug }: { slug: string }) {
+  return (
+    <div id="anime" className="flex scroll-mt-4 flex-col gap-3.5">
+      <h3 className="text-title-s">MyAnimeList, Kitsu e AniList</h3>
+      <p>
+        Escolha o JSON do AniList ou o XML ou XML.gz do MyAnimeList ou do Kitsu.
+        O Kitsu só exporta títulos com código do MyAnimeList. Suas Notas do
+        Finder ficam como estão. Um episódio já visto no Finder continua visto,
+        mesmo que o arquivo novo tenha menos; se você conectou o MyAnimeList, o
+        próximo envio sobe o progresso de lá de novo e manda de novo a nota que
+        você deu aqui.
+      </p>
+      <AnimeFile slug={slug} label="Lista de anime" />
     </div>
+  )
+}
+
+/** The page that waits for MyAnimeList's file while she gets it there, in
+ * another tab (#5146): only what she needs as she comes back. */
+function MyAnimeListStep({ slug }: { slug: string }) {
+  const { step } = SERVICES_WORDS.file
+  const name = SERVICE_NAMES.myanimelist
+  const services = `${servicePath('myanimelist')}#myanimelist`
+  return (
+    <Screen
+      title={step.title(name)}
+      back={{ href: services, label: SERVICES_WORDS.title }}
+    >
+      <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
+        {step.steps(name).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ol>
+      <a
+        href={MAL_EXPORT}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        {step.open(name)}
+      </a>
+      <AnimeFile
+        slug={slug}
+        label={`Arquivo do ${name}`}
+        lead
+        after={(source) => (
+          <>
+            <p>
+              {source === 'myanimelist'
+                ? step.done(name)
+                : step.other(name, SERVICE_NAMES[source])}
+            </p>
+            <AppLink
+              href={services}
+              className={buttonClass({ className: 'self-start' })}
+            >
+              {step.back}
+            </AppLink>
+          </>
+        )}
+      />
+    </Screen>
   )
 }
 

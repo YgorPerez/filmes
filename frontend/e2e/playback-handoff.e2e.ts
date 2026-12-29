@@ -4,6 +4,7 @@ import {
   keepPositionsInPage,
   stubAudioTracks,
   openPlayerPanel,
+  reportWholeEpisode,
   wholePlayer,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
@@ -595,6 +596,7 @@ async function openSeriesResult(page: Page) {
 test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
+  await reportWholeEpisode(page)
   await openSeriesResult(page)
   const html = await (await page.reload())!.text()
   await browseSeason(page, 2)
@@ -842,6 +844,12 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
   await snap(page, info, 'episode-gap', video.locator('..'))
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(skip).toBeHidden()
+  // Beside the picture's controls on a phone, it would cover them.
+  const discuss = page.getByRole('button', { name: 'Comentar T1E2' })
+  await expect(discuss).toBeVisible({
+    visible: info.project.name !== 'mobile',
+  })
+  await snap(page, info, 'gap-cancelled', video.locator('..'))
   await wholePlayer(page)
   const next = page.getByRole('button', { name: 'Próximo episódio' })
   if (info.project.name === 'mobile') await next.tap()

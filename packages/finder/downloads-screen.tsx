@@ -5,6 +5,7 @@ import { Choice, label, PinPrompt } from './access'
 import { button, signOut } from './app-buttons'
 import { device, client, receiver, home } from './app-device'
 import { type Screen } from './app-screens'
+import { askedNow, startOrResume } from './app-start-intent'
 import { body } from './cinema'
 import { downloadPlace, type Download } from './client'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
@@ -145,12 +146,17 @@ export const LibraryPage = memo(function LibraryPage({
         }
         play={(film) =>
           device.view(
-            JSON.stringify({
-              offline: true,
-              person: screen.person,
-              film: film.id,
-              position: place(film),
-            }),
+            JSON.stringify(
+              askedNow(
+                {
+                  offline: true,
+                  person: screen.person,
+                  film: film.id,
+                  position: place(film),
+                },
+                startOrResume(place(film)),
+              ),
+            ),
           )
         }
       >

@@ -7,8 +7,10 @@ name: Screens
 'on':
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    # The paths of `finder.yml` the app's screens come from.
+    # The app's screens and the public privacy policy.
     paths:
+      - 'frontend/src/ui/privacy-policy.tsx'
+      - 'packages/engine/src/people/terms.ts'
       - 'packages/finder/**'
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
@@ -41,14 +43,32 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
-      - name: Capture the shelf, film and TV controls on fixture data
+      # Capture both revisions even when the base has no policy screenshot.
+      # The version assertions stay in login.e2e.ts.
+      - name: Prepare the public policy capture
+        run: |
+          cat > frontend/e2e/policy-screen.e2e.ts <<'EOF'
+          import { test } from './server-test'
+          import { snapSizes } from './support'
+
+          test('public privacy policy', async ({ page }, info) => {
+            await page.goto('/privacidade')
+            await page.getByRole('heading', { name: 'Política de privacidade' }).waitFor()
+            await snapSizes(page, info, 'privacy')
+          })
+          EOF
+      - name: Capture the shelf, film, TV controls and policy on fixture data
         continue-on-error: true
         env:
           E2E_SCREENSHOTS: ${{ runner.temp }}/screens
-          E2E_SPECS: home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts remotes.e2e.ts cast-receiver.e2e.ts
-        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|a computer connects by the code|read by the camera|Dono connects a TV|the title the app opens in Chrome|sends its film to Finder'
+          E2E_SPECS: policy-screen.e2e.ts home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts remotes.e2e.ts cast-receiver.e2e.ts
+        run: pnpm --filter frontend exec playwright test --project desktop -g 'public privacy policy|Ver todos|opened from a Cartaz|QR survives|a computer connects by the code|read by the camera|Dono connects a TV|the title the app opens in Chrome|sends its film to Finder'
       - uses: actions/upload-artifact@v4
         with:
           name: finder-${{ matrix.revision }}
           path: ${{ runner.temp }}/screens
           if-no-files-found: warn
+      - name: Require both policy widths
+        run: |
+          test -s "$RUNNER_TEMP/screens/desktop-privacy-390.png"
+          test -s "$RUNNER_TEMP/screens/desktop-privacy-1280.png"

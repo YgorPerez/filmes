@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
+import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { episodeSkips, inCredits, skipAt } from '@filmes/finder/skip-markers'
 
 /** The video's time, as it plays and as it seeks. */
@@ -83,7 +84,9 @@ export function OverPicture({
     const advance = () => {
       if (video.paused) return
       const segment = skipAt(markers, video.currentTime)
-      if (segment) jump(video, segment.to)
+      if (!segment) return
+      movesByItself(video)
+      jump(video, segment.to)
     }
     // Markers can arrive after playback starts, or cover the very first frame.
     advance()
@@ -104,9 +107,10 @@ export function OverPicture({
           onSkip={() => jump(video, skip.to)}
         />
       )}
+      {/* Only what is drawn takes a tap: beside it are the controls. */}
       {countdown && (
         <div
-          className="absolute inset-x-2 z-30 overflow-y-auto @lg:right-4 @lg:left-auto @lg:w-[22rem]"
+          className="pointer-events-none absolute inset-x-2 z-30 overflow-y-auto *:pointer-events-auto @lg:right-4 @lg:left-auto @lg:w-[22rem]"
           style={{
             bottom: 'clamp(0.5rem, 100% - 16rem, 8rem)',
             maxHeight: 'min(15.5rem, 100% - 1rem)',

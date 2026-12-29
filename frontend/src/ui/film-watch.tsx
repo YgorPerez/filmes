@@ -1049,6 +1049,8 @@ function EpisodeGap({
 
 type Discussion = { episode: string; discuss: () => void }
 
+/** Alone, with no next episode over the picture, it leaves a small picture to
+ * the controls: the page has Comentários right under it. */
 function Discuss({
   discussion,
   cancel,
@@ -1058,7 +1060,7 @@ function Discuss({
 }) {
   return (
     <Button
-      className="mb-2"
+      className="mb-2 @max-lg:only:hidden"
       variant="secondary"
       icon="comment"
       onClick={() => {

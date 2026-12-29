@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
+import { askedFirst } from './app-start-intent'
 import { alert, body, heading } from './cinema'
 import type { PlaybackTerms } from './client'
 import { termsToAsk } from './pending-terms'
@@ -52,6 +53,8 @@ export function usePlaybackTerms(
   record: (household: string, person: string, version: number) => Promise<void>,
   /** The terms still to accept, from the server; it rejects with no answer. */
   read: () => Promise<PlaybackTerms | undefined>,
+  /** Tells the start these stopped (#4327). */
+  refused: (start: string) => void,
 ) {
   const terms = useRef<PlaybackTerms | undefined>(undefined)
   const latest = useRef(0)
@@ -73,7 +76,14 @@ export function usePlaybackTerms(
       }
       if (!household) return open(body)
       const people = attendees ?? (chooser ? [chooser] : [])
-      const play = () => ask(household, people, () => open(body))
+      const play = () => {
+        const { current } = terms
+        if (!people.some((person) => current?.pending.includes(person)))
+          return open(body)
+        const start = askedFirst(body)
+        if (start.refused) refused(start.refused)
+        ask(household, people, () => open(start.again()))
+      }
       const request = ++latest.current
       const { current } = terms
       if (!people.some((person) => current?.pending.includes(person)))
@@ -85,7 +95,7 @@ export function usePlaybackTerms(
         play()
       })
     },
-    [open, ask, read],
+    [open, ask, read, refused],
   )
   const accept = async () => {
     if (!asking) return

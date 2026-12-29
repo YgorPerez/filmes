@@ -118,6 +118,15 @@ export function openPlayer(body: string) {
   goesOut()
   device.view(body)
 }
+
+/** The Termos stopped a playback start (#4327), as the player would tell it. */
+export function startRefused(start: string) {
+  device.call('inicio-recusado', start).catch((error: unknown) => {
+    // Only a measure is lost: she is answering the Termos.
+    console.warn('start_refused', error instanceof Error ? error.name : 'error')
+  })
+}
+
 /** A Continuar no app she has not opened yet, kept on the phone (#2577). */
 export const pendingLink = pendingLinks({
   read: async () => {

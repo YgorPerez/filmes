@@ -29,6 +29,8 @@ internal data class SourceDetail(
     val selfSufficient: Boolean = false,
     /** Nothing of the Casa or the device plays it here: no quality is offered for its sake, and it is tried last. */
     val unplayable: Boolean = false,
+    /** Recorded in a cinema: CAM, telesync or telecine. It plays only when she picks it (#4331). */
+    val camera: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -57,12 +59,27 @@ internal data class SourceDetail(
                 assumedAudio = item.optBoolean("assumedAudio"),
                 selfSufficient = item.optBoolean("selfSufficient"),
                 unplayable = item.optBoolean("unplayable"),
+                camera = item.optBoolean("camera"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")
             )
         }
     }
+}
+
+/** What tells a recording from a copy in every list (packages/finder/cinema-recording.ts). */
+internal const val RECORDING = "gravação de cinema"
+
+/** The recordings of [files], once no copy that plays here is among them: the ones to offer. [files] leaves out what
+ * failed. */
+internal fun recordingsLeft(files: List<SourceDetail>): List<SourceDetail> =
+    if (files.any { !it.camera && !it.unplayable }) emptyList() else files.filter { it.camera }
+
+/** Whether the file of [data], as the resolver gave it, is a recording. */
+internal fun isRecording(data: JSONObject): Boolean {
+    val file = data.optString("fileId")
+    return SourceDetail.list(data.optJSONArray("sourceDetails")).any { it.camera && it.fileId == file }
 }
 
 private val ADDONS = mapOf("torrentio" to "Torrentio", "mediafusion" to "MediaFusion", "comet" to "Comet", "brazuca" to "Brazuca")
@@ -105,7 +122,7 @@ internal fun sourceAudioSection(
 ): PanelSection {
     val details = SourceDetail.list(data.optJSONArray("sourceDetails"))
     val mine = details.find { it.next == active }
-    val (guessed, stated) = details.filter { it.next in choices && it.next != active && it.fileId !in blocked }
+    val (guessed, stated) = details.filter { it.next in choices && it.next != active && !it.camera && it.fileId !in blocked }
         .sortedBy { it.next }.partition { it.ambiguousAudio }
     val sought = opening?.let(::languageBase)
     fun voices(): VoiceLines {
@@ -147,7 +164,8 @@ internal fun sourceAudioSection(
 
 /** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
 internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceNumber(detail.next),
-    detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel))
+    detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel),
+    RECORDING.takeIf { detail.camera })
     .joinToString(" · ")
 
 /** A source whole, as the notice after a switch names it: its summary, then who lists it. */

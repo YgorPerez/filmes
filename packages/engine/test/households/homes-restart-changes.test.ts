@@ -5,10 +5,18 @@ import {
   recommendSession,
   watchlistAdd,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
-import { BUILT, jobsAfterRestart } from './home-engine.ts'
+import { type Fixture, useFixture } from '../fixture.ts'
+import { BUILT, jobsAfterRestart, startedHome } from './home-engine.ts'
 
 // Which writes between two starts of the app make a kept home (#3429) be computed again.
+
+/** In an app just started, bruno's home is an old one: a new one is made behind
+ * the answer (#5151). */
+const madeBehind = async (f: Fixture) => {
+  const home = await startedHome(f)
+  await home.load('bruno')
+  await expect.poll(home.made, { timeout: 10_000 }).toBe(1)
+}
 
 // Only this store tells one change from another.
 const keepsNone = process.env.FILMES_ENGINE_TEST_STORE !== 'sqlite'
@@ -27,8 +35,7 @@ test.skipIf(keepsNone)(
     await list('iara')
     expect(await jobsAfterRestart(f)).toBe(0)
     await list('bruno')
-    expect(await jobsAfterRestart(f)).toBe(1)
-    expect(await jobsAfterRestart(f)).toBe(0)
+    await madeBehind(f)
   },
 )
 
@@ -52,7 +59,7 @@ test.skipIf(keepsNone)(
       BUILT,
       { owner: 'bruno' },
     )
-    expect(await jobsAfterRestart(f)).toBeGreaterThan(0)
+    await madeBehind(f)
   },
 )
 

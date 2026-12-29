@@ -71,100 +71,100 @@
       "url": "https://datasets.imdbws.com/title.ratings.tsv.gz"
     },
     "tmdb-extras.jsonl.gz": {
-      "bytes": 16627551,
+      "bytes": 16872892,
       "date": "2026-12-28",
-      "sha256": "58251f0bfdd941835901bf3566222c827d76eddf5079a955b32d667a20cf7ab5",
+      "sha256": "bd050fe95dd3d0dfe541dba6b96744a15bc5f656c0050b4b931f63a213e6894d",
       "source": "TMDB",
       "url": "https://api.themoviedb.org/3/movie"
     },
     "tmdb-titulos-pt-br.jsonl.gz": {
-      "bytes": 409770,
+      "bytes": 419521,
       "date": "2026-12-28",
-      "sha256": "c4791e660dba51c672328370aa47eb83e933b822a417d4d44b5466052b0afab0",
+      "sha256": "1356a7048372a6ee2e1548aaab234105beeed524d91fae39e93acd53ca0a67ca",
       "source": "TMDB",
       "url": "https://api.themoviedb.org/3/find"
     },
     "wikidata-atores.json.gz": {
-      "bytes": 1911791,
+      "bytes": 1914675,
       "date": "2026-12-28",
-      "sha256": "d95cfe1d085aeb0e7d80ba037e708949831658295529100e8691fde116e41992",
+      "sha256": "7786b44c4ce4ee2883ad7eb3ca5c67a11a2cc24a667faf693ccf889108f6ef54",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-colecao.json.gz": {
-      "bytes": 27569,
+      "bytes": 27585,
       "date": "2026-12-28",
-      "sha256": "d033176499e17bfcf3b9c0cdafb5231053254c9cb92f1a4f5c103c4cdccdfcef",
+      "sha256": "9d643919466e7176b9a29b97892a158ab47fe241d77a25491dd16e56d5e3e607",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-conteudo.json.gz": {
-      "bytes": 20488472,
+      "bytes": 21557102,
       "date": "2026-12-28",
-      "sha256": "271128a5450ffff09cb654c6aa828b3e6cf58fe62f55ebda67cc080bb49d82fc",
+      "sha256": "b134fde276f60e02bf59a19f151fbea55513d2795b14c00a59abee36b7e8b99c",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-criador.json.gz": {
-      "bytes": 121518,
+      "bytes": 123508,
       "date": "2026-12-28",
-      "sha256": "c96376dc7b06565097d325cf47da9d15287fd6b8fa92a8a03d400a0c1bb77774",
+      "sha256": "9828ff99ab4b65c6c4a512d91a788ee321f1793d542d5f757570ee08369a6528",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-elenco.json.gz": {
-      "bytes": 11023273,
+      "bytes": 11040499,
       "date": "2026-12-28",
-      "sha256": "9a65660bcb3ed633f6aa2af92ff73357e8b35a66b6d8a79697c84d836c54f428",
+      "sha256": "3eafe52978e94dcbc076f17da0ae87aa7a451128521e130709c7d2edd54d9b34",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-equipe.json.gz": {
-      "bytes": 995322,
+      "bytes": 997563,
       "date": "2026-12-28",
-      "sha256": "fc194faa5291bee25a348fff19e9d8b0fb7e609ee1b20c415c165c4b358be504",
+      "sha256": "92ac4aaa5091b684ac2931aa2a9e708b3c08a02dee44dfb33580d3436930b20d",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-ids.json.gz": {
-      "bytes": 17502016,
+      "bytes": 18413956,
       "date": "2026-12-28",
-      "sha256": "6bba51f9913b533d9a25df49f7eedeb0684049e08b09f62a55524a2083017bfc",
+      "sha256": "8ff4bac967723fa76f62441287a449054a78bd323a2ba7729675de79322766c8",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-rotulos.json.gz": {
-      "bytes": 17032210,
+      "bytes": 18088253,
       "date": "2026-12-28",
-      "sha256": "4f02e448c7590b4f45ee4abbfcfc1599d1e650bff46f38b09d269795bf29b160",
+      "sha256": "5ae50fceb37cfabe198a319775fce2071a81984cb1a3b1c2a6373973782e51d5",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-series.json.gz": {
-      "bytes": 13167,
+      "bytes": 13168,
       "date": "2026-12-28",
-      "sha256": "e22a362345c6052db753cc1f8271c29a514995385302e0b995b748633881259f",
+      "sha256": "3a54dc6f3398dff98e738cc4e70918a5d57cd4ea488d5c76205098bfcd867305",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-subgeneros.json.gz": {
-      "bytes": 49135,
+      "bytes": 55695,
       "date": "2026-12-28",
-      "sha256": "7d98b01fac35f5198375703ea2b278155363dbd8d8f3638727f079284c18d6b4",
+      "sha256": "eb0b8fb074ab83f960893efc6e185f8de5b5bf7ffdffe13f9d8c9976552d82f7",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-tmdb.json.gz": {
-      "bytes": 2311127,
+      "bytes": 2319983,
       "date": "2026-12-28",
-      "sha256": "125f069296dfc504c42924c54589f3f093d51429a65632a0a805be7a540da43f",
+      "sha256": "225e15aec0c86345c2270ca18bde337eb9d70c1245121d37e61efc9d8b66089e",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikipedia-competicoes.json.gz": {
-      "bytes": 29812,
+      "bytes": 29866,
       "date": "2026-12-28",
-      "sha256": "d3f5c30e706e49ee48e6742b553667b30074110bdbfb3b5d222be6946d90f063",
+      "sha256": "a4b92fd06e76efcc7faf44cb4002c4ebb3f2821a00791587f11654af68604482",
       "source": "Wikipedia",
       "url": "https://en.wikipedia.org/w/api.php"
     }

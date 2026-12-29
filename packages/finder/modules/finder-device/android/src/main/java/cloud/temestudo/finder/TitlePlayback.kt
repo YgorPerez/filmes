@@ -46,7 +46,14 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The speech heard of the file, when the server asked for it (#1945). */
     @Volatile internal var speech: HeardSpeech? = null
     /** Some audio of the source in play was decoded; [PlayWatch] starts it over with each. */
-    @Volatile internal var sounded = false
+    internal var sounded
+        get() = soundedAt > 0
+        set(value) {
+            soundedAt = if (value) android.os.SystemClock.elapsedRealtime() else 0
+        }
+    /** When some last did (#4327). */
+    @Volatile internal var soundedAt = 0L
+        private set
 
     /** What the player reads of its sources from the network. */
     internal val arrivals = Arrivals()

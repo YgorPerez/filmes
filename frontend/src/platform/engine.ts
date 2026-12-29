@@ -249,11 +249,14 @@ async function warmStep<A>(
  * (#1557) and her taste neighbours (#3168), once after the start-up reload,
  * so the first Dono to open Explorar, a title or O que assistir? after a
  * restart does not wait; then the homes of the Pessoas most active (#2795),
- * in the worker thread. Never rejects: a failure goes to the log, and the
- * page computes as before. */
+ * in the worker thread. Last, the visitor's Hoje, which is kept 10 minutes: it
+ * is the first page the weekly publish opens after the swap, and made then,
+ * beside the homes left, it took over 8 s and undid the publish (#5181).
+ * Never rejects: a failure goes to the log, and the page computes as before. */
 export async function warmOnStart(
   engine: Engine,
   log: (line: string) => void,
+  visitorHome: () => Promise<unknown>,
 ): Promise<void> {
   await warmStep(
     () => engine.run(warmGallery),
@@ -275,6 +278,16 @@ export async function warmOnStart(
     (homes) => `${homes} homes`,
     log,
   )
+  const started = performance.now()
+  try {
+    await visitorHome()
+    const ms = Math.round(performance.now() - started)
+    log(`engine: warmed the visitor's home in ${ms}ms`)
+  } catch (error) {
+    log(
+      `engine: warm: the visitor's home: ${error instanceof Error ? error.name : 'unknown'}`,
+    )
+  }
 }
 
 const DAY_MS = 86_400_000
@@ -330,45 +343,60 @@ async function updateAnimeDaily(log: (line: string) => void) {
 
 /** What the imports name and the Catálogo lacks (#4185), now and each day:
  * the imports of before, and what one left for later. */
-async function joinImportedDaily(log: (line: string) => void) {
+async function joinImportedDaily(engine: Engine, log: (line: string) => void) {
   await warmStep(
-    () => appEngine().run(joinImported),
+    () => engine.run(joinImported),
     (titles) => `${titles} imported titles into the Catálogo`,
     log,
   )
-  setTimeout(() => void joinImportedDaily(log), DAY_MS).unref()
+  setTimeout(() => void joinImportedDaily(engine, log), DAY_MS).unref()
 }
 
 /** What is made ahead while the app already serves: the homes left (#3168),
- * then each day's, before anyone is up. It never ends. */
-async function warmWhileServing(log: (line: string) => void) {
-  // Beside the homes: it waits for TMDB, not for the processor.
-  void readShowsDaily(log)
-  void updateSkipsWeekly()
-  void updateAnimeDaily(log)
-  void joinImportedDaily(log)
+ * then what the app reads each day, then each day's homes, before anyone is
+ * up. The homes go alone: the daily reads share the VPS's one vCPU, and
+ * beside them a home someone opened took 20 to 36 s (#5151). The imported
+ * titles join after them too: beside them, 109 took over 2 minutes, and the
+ * pages with them (#5179). It never ends. */
+export async function warmWhileServing(
+  engine: Engine,
+  log: (line: string) => void,
+) {
   await warmStep(
-    () => appEngine().run(warmOtherHomes),
+    () => engine.run(warmOtherHomes),
     (homes) => `${homes} other homes`,
     log,
   )
-  await appEngine().run(
+  void joinImportedDaily(engine, log).then(() => readDaily(log))
+  await engine.run(
     warmHomesDaily((homes) => log(`engine: warmed ${homes} homes of the day`)),
   )
+}
+
+/** The first of each daily read, one after another; each sets its own next. */
+async function readDaily(log: (line: string) => void) {
+  await readShowsDaily(log)
+  await updateAnimeDaily(log)
 }
 
 let warm: Promise<void> | undefined
 let warmed = false
 
 /** The warm-up of the process's engine, started on the first call, once
- * `engineReady` is done. */
-export const warmEngine = (): Promise<void> => {
+ * `engineReady` is done; the server gives the visitor's home, whose module the
+ * browser's build may not reach from here. */
+export const warmEngine = (
+  visitorHome: () => Promise<unknown>,
+): Promise<void> => {
   const log = (line: string) => console.log(line)
   return (warm ??= engineReady()
-    .then(() => warmOnStart(appEngine(), log))
+    .then(() => warmOnStart(appEngine(), log, visitorHome))
     .then(() => {
       warmed = true
-      void warmWhileServing(log)
+      // Not after the homes: a short file, kept nowhere, and the player has
+      // no skips without it.
+      void updateSkipsWeekly()
+      void warmWhileServing(appEngine(), log)
     }))
 }
 

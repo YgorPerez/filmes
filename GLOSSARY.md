@@ -426,6 +426,16 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
 
+**Início da reprodução** [playback start, `playback-start.ts`, `StartEvent`, `startOutcome`; no Chromecast, `castStartOutcome`]:
+Uma única espera por um filme ou episódio, contada num relógio só: da intenção [`StartTrigger`: a escolha da TV, Assistir, Continuar, a confirmação de um arquivo, o fim da contagem do próximo episódio ou o toque que a pula] até a imagem andar com o som tocando [onset], mais os 10 segundos seguintes. Trocar de arquivo, tentar de novo ou tocar em Assistir outra vez durante a espera não abre outro. Passa [`passed`] quem começa em até 8 segundos e não para nos 10 seguintes; perde [`missed`], uma vez só, quem demora, falha, é cancelado na espera ou para. As Etapas da reprodução se sobrepõem e nunca se somam para dar o tempo dele (#4324, spec #4323). O player conta cada um ao servidor num relatório [`StartReport`, `tellStart`], que tem sempre o início inteiro até ali; o que o servidor guarda é uma linha sem dono [`KeptStart`], e o operador lê os últimos 100 conclusivos de cada modo com `data:starts` [`lastStarts`] (#4329).
+_Evitar_: tentativa, que é cada arquivo tentado dentro de um início (`playbackAttempt`)
+
+**Início inconclusivo** [inconclusive start, `inconclusive`]:
+O Início da reprodução que não prova nem que passou nem que perdeu: a pessoa pausou, pulou, trocou algo ou saiu durante os 10 segundos, ou o aparelho não conseguiu medir [`unmeasured`]. Guarda o tempo até começar, fica fora dos 100 conclusivos e aparece à parte. Nunca apaga uma perda já vista (#4324, spec #4323).
+
+**Modo de reprodução** [playback mode, `PLAYBACK_MODES`: Chromecast `cast`, Fire TV `fire-tv`, Android TV `android-tv`, navegador da TV `tv-browser`, celular `phone`, computador `computer`]:
+Onde o filme toca, para contar os Inícios da reprodução em separado. O que vai para o Chromecast é sempre `cast`, seja qual for o aparelho que mandou. O tablet conta como celular (#4324, spec #4323).
+
 **Contagem das retomadas** [resume count, `resumeCount`]:
 Por que uma retomada automática numa TV (navegador ou Chromecast) ficou no primeiro arquivo da lista ou foi para uma cópia equivalente, e o que faltava às outras. São só palavras de listas fixas e números por dia, ao lado das Etapas da reprodução e com as mesmas proibições; o operador as lê com `data:playback` (#4962).
 

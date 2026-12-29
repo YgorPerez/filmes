@@ -149,8 +149,15 @@ export type Screen =
   | { kind: 'services'; person: string; id?: string; menu: Menu }
   /** Sobre o Finder (#2945), back to Você or to the page before it. */
   | { kind: 'about'; back: Screen }
-  /** Importar, back to Ajustes or to the Meu gosto that opened it (#2985). */
-  | { kind: 'import'; menu: Menu; profile: Profile; back?: Screen }
+  /** Importar, back to Ajustes or to the Meu gosto that opened it (#2985).
+   * `myAnimeList`: Serviços conectados did, for that file alone (#5146). */
+  | {
+      kind: 'import'
+      menu: Menu
+      profile: Pick<Profile, 'person' | 'name'>
+      back?: Screen
+      myAnimeList?: true
+    }
   | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {

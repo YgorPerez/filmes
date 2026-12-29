@@ -233,7 +233,8 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
-                posts.add(action to body)
+                // PlaybackStartsTest has what a start tells.
+                if (!body.has("start")) posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!

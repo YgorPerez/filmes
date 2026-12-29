@@ -75,6 +75,14 @@ const cases: {
     languages: { Francês: 'fr' },
   },
   {
+    name: 'several did not open, with the converter down (#5131)',
+    asking: { list: ['de'], episode: true, tried: 2, converterDown: true },
+    files: [{ audio: ['fr'] }],
+    message:
+      'Tentamos 2 fontes deste episódio com áudio em alemão e nenhuma abriu. O conversor do Real-Debrid está fora do ar: tente de novo em alguns minutos. Quer assistir em outro idioma, só neste episódio?',
+    languages: { Francês: 'fr' },
+  },
+  {
     name: 'nothing but hers is left',
     asking: { list: ['de'] },
     files: [{ audio: ['de'] }],
