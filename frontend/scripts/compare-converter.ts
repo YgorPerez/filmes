@@ -53,9 +53,9 @@ export async function compareConverter(
     !/^[\w-]+$/.test(quality)
   )
     return { result: 'missing_input', metadata: [], samples: [] }
-  const metadata = []
-  const samples = []
-  for (const route of ['mediaInfos', 'transcode']) {
+  // Each measurement gets the network and the decoder to itself. Fetch
+  // the second set of signed URLs only when ready to use them.
+  async function compareRoute(route: 'mediaInfos' | 'transcode') {
     const start = performance.now()
     const { data, ...answer } = await readMetadata(
       route,
@@ -63,15 +63,27 @@ export async function compareConverter(
       download,
       request,
     )
-    metadata.push({ route, ...answer, ms: elapsed(start) })
-    if (answer.result !== 'ok') continue
-    for (const format of route === 'mediaInfos'
-      ? ['template']
-      : ['liveMP4', 'apple', 'dash']) {
-      samples.push(...(await compareFormat(format, data, input, decode)))
-    }
+    const metadata = { route, ...answer, ms: elapsed(start) }
+    if (answer.result !== 'ok') return { metadata, samples: [] }
+    const measureFormat = (format: string) =>
+      compareFormat(format, data, input, decode)
+    const samples =
+      route === 'mediaInfos'
+        ? await measureFormat('template')
+        : [
+            ...(await measureFormat('liveMP4')),
+            ...(await measureFormat('apple')),
+            ...(await measureFormat('dash')),
+          ]
+    return { metadata, samples }
   }
-  return { metadata, samples, receiver: 'unmeasured' }
+  const template = await compareRoute('mediaInfos')
+  const transcode = await compareRoute('transcode')
+  return {
+    metadata: [template.metadata, transcode.metadata],
+    samples: [...template.samples, ...transcode.samples],
+    receiver: 'unmeasured',
+  }
 }
 
 async function compareFormat(
@@ -80,7 +92,6 @@ async function compareFormat(
   { key, download, track, quality }: Input,
   decode: Decode,
 ) {
-  const samples = []
   const template = format === 'template'
   if (template && !field(field(field(data, 'details'), 'audio'), track)) {
     return [{ format, result: 'missing_track' }]
@@ -97,7 +108,7 @@ async function compareFormat(
   ) {
     return [{ format, result: 'unsafe' }]
   }
-  for (const at of [0, 10]) {
+  const sample = async (at: number) => {
     const url = template
       ? pieceAddress(
           { download, url: address, quality, duration: 20, audio: [] },
@@ -110,7 +121,7 @@ async function compareFormat(
       url,
       template ? 0 : at,
     )
-    samples.push({
+    return {
       format,
       at,
       result,
@@ -124,10 +135,10 @@ async function compareFormat(
           : at === 0
             ? brightness < 40
             : brightness > 215,
-    })
+    }
   }
 
-  return samples
+  return [await sample(0), await sample(10)]
 }
 
 async function readMetadata(
