@@ -10,7 +10,7 @@ import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
 import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
-import { timed } from './playback-stages'
+import { observed, timed } from './playback-stages'
 import {
   follow,
   isFollowed,
@@ -362,7 +362,9 @@ function candidateFailure(
   if (why === 'preparing') return why
   if (why !== 'no_source') throw error
   if (rejectedFile(error)) {
-    rejected.add(playbackFile(selected))
+    const id = playbackFile(selected)
+    if (!rejected.has(id)) observed('rejected')
+    rejected.add(id)
     if (previous !== 'preparing' && refusedFile(error)) return 'file_restricted'
   }
   return previous
@@ -1649,7 +1651,9 @@ function afterFailure(
     attempted,
     remaining,
     stopped,
+    fetching,
   }: {
+    fetching: boolean
     skipped: number
     rejected: Set<string>
     attempted: Set<string>
@@ -1666,9 +1670,17 @@ function afterFailure(
   // the last one.
   if (stopped && !options.step)
     options.failures?.set(playbackFile(selected), 'file_stalled')
-  return options.step
-    ? advanceFile(selected, failure, attempted, remaining, stopped || undefined)
-    : undefined
+  if (options.step)
+    return advanceFile(
+      selected,
+      failure,
+      attempted,
+      remaining,
+      stopped || undefined,
+    )
+  // The service is on it: nothing after it has its turn meanwhile (#4669).
+  if (fetching) return noneOpened(failure, skipped + 1)
+  return undefined
 }
 
 /** Keeps the file among the slow ones when that is why it did not open, and
@@ -1714,6 +1726,7 @@ function timeOver(
     all,
   }: { selected: Candidate; attempted: Set<string>; all: Candidate[] },
 ) {
+  if (outOfTime(opening)) observed('exhausted')
   if (!left.length) throw new Tried(opening.stalled.size, false)
   if (!opening.options.step) return lastTurn(opening, left, attempted)
   const remaining = filesLeft(all, opening, selected)
@@ -1848,7 +1861,7 @@ function leftForLanguage(
 
 /** Inventory and cache hits cover a hash, not a specific episode. Give one
  * alternative a turn before sending a stepped player back for another list. */
-function retryEpisode(
+function hasReadyAlternative(
   opening: Opening,
   selected: Candidate,
   next: Candidate | undefined,
@@ -1857,9 +1870,6 @@ function retryEpisode(
 ) {
   const { options, languages, waysOf } = opening
   return (
-    options.step &&
-    !options.manual &&
-    !options.preparingOnly &&
     !forPeers(error, selected, options) &&
     ways.now.some(({ id }) => id !== undefined) &&
     next &&
@@ -1884,6 +1894,22 @@ async function firstOpening(
   const { waysOf, options } = opening
   const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
+  // Only the first miss of an automatic episode play gets another attempt.
+  const retryEpisode = (
+    skipped: number,
+    reason: string,
+    selected: Candidate,
+    ways: Ways,
+    error: unknown,
+  ) =>
+    skipped === 0 &&
+    media.episode !== undefined &&
+    reason === 'no_source' &&
+    options.step &&
+    !options.manual &&
+    !options.preparingOnly &&
+    hasReadyAlternative(opening, selected, candidates[1], ways, error)
+
   let failure = 'no_source'
   for (const [skipped, selected] of candidates.entries()) {
     // The device's own peers rank ahead of the debrid for it (#2578).
@@ -1920,12 +1946,7 @@ async function firstOpening(
         { attempted, waited },
       )
       if (other) return { ...other, skipped, rejected }
-      if (
-        skipped === 0 &&
-        media.episode !== undefined &&
-        failure === 'no_source' &&
-        retryEpisode(opening, selected, candidates[1], ways, error)
-      ) {
+      if (retryEpisode(skipped, failure, selected, ways, error)) {
         const id = playbackFile(selected)
         rejected.add(id)
         options.failures?.set(id, failure)
@@ -1936,12 +1957,11 @@ async function firstOpening(
         skipped,
         rejected,
         attempted,
+        fetching,
         remaining: leftUnlessFetching(fetching, [selected, ...rest], opening),
         stopped: isStopped(error),
       })
       if (answer) return answer
-      // The service is on it: nothing after it has its turn meanwhile (#4669).
-      if (fetching) return noneOpened(failure, skipped + 1)
     }
   }
   return afterBatch(failure, candidates, opening, { attempted, all })
@@ -2834,9 +2854,11 @@ function goesBefore(
   )
 }
 
+type RankedCandidates = Awaited<ReturnType<typeof rankedCandidates>>
+
 /** How a play opens its `candidates`, with the search beside it. */
 function openingOf(
-  candidates: Awaited<ReturnType<typeof rankedCandidates>>,
+  candidates: RankedCandidates,
   {
     clients,
     options,
@@ -2874,6 +2896,16 @@ function openingOf(
   return { ...alone, beside: besidePlay(alone, compatible, playsNow) }
 }
 
+function observeCandidates({ compatible, keys }: RankedCandidates) {
+  observed('uncertain', compatible.filter(isUnclear).length)
+  const inventories = keys.flatMap(({ held }) => (held ? [held] : []))
+  if (inventories.length === 0) return
+  const held = compatible.filter(({ hash }) =>
+    inventories.some((inventory) => inventory.has(hash)),
+  )
+  observed('inventory', held.length)
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -2890,7 +2922,8 @@ async function resolveThrough(
     false,
     searchTime(options.signal, done),
   )
-  const { allowed, compatible, signal, search, waiting, playsNow } = candidates
+  const { allowed, compatible, signal, waiting, playsNow } = candidates
+  observeCandidates(candidates)
   const [first] = compatible
   if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
   const denied = await authorize()
@@ -2922,6 +2955,17 @@ async function resolveThrough(
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
+  return resolvedFile(opened, opening, candidates, options)
+}
+
+function resolvedFile(
+  opened: OpenedRanked,
+  opening: Opening,
+  { allowed, compatible, search, waiting }: RankedCandidates,
+  options: SourceOptions,
+) {
+  const { beside } = opening
+  if ('url' in opened) observed('opened')
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
     opened.rejected,
@@ -2966,6 +3010,10 @@ function goesOn(
   }
 }
 function resolutionDiagnostic(error: unknown) {
+  if (error instanceof Tried) {
+    observed('tried', error.tried)
+    if (error.left) observed('exhausted')
+  }
   const failure = error instanceof DebridFailure ? error : undefined
   return {
     diagnostic: failure?.diagnostic,

@@ -138,7 +138,7 @@ open class ViewingActivity : Activity() {
     }
     /** The playback starts, for the 95 in 100 of each mode (#4327). */
     private val starts by lazy {
-        PlaybackStarts.of(this, main, torrentWorker) { said ->
+        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace() }) { said ->
             val device = token ?: throw java.io.IOException("No access")
             requests.request("desfecho", device, said.toString()).first
         }
@@ -190,6 +190,7 @@ open class ViewingActivity : Activity() {
         val at = titleView?.player?.currentPosition ?: media?.positionMs
         val said = JSONObject().put("operation", "playback").put("code", code).put("status", status)
             .put("position", at?.div(1000)).put("steps", trace.steps())
+            .put("playbackStart", starts.playbackStart(media?.subtitleChoice, trace))
         val item = download
         if (item == null) {
             said.put("film", titleId.ifEmpty { null }).put("audio", language.preferred).put("subtitle", media?.subtitleChoice)

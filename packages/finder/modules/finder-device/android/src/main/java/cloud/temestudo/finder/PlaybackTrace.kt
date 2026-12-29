@@ -18,7 +18,11 @@ internal fun Throwable.status(): Int? = generateSequence(this) { it.cause }.firs
 /** One play in the debugger, and the last steps of a Relatório de falha. No request, throwable, body or arbitrary header survives. */
 internal class PlaybackTrace {
     data class Entry(val operation: String, val reason: String, val duration: Long = 0,
-                     val status: Int = 0, val format: String = "none", val origin: String? = null)
+                     val status: Int = 0, val format: String = "none", val origin: String? = null, val discovery: JSONObject? = null)
+    // Never reuse the anonymous timing id in a private report.
+    val id by lazy { java.util.UUID.randomUUID().toString().replace("-", "") }
+    @Volatile var stall = "unavailable"
+        private set
     private val entries = ArrayDeque<Pair<Long, Entry>>()
     private val originPattern = Regex("(add|info|select|link)/(rejected|malformed|timeout|transport|local)")
     /** What the player did besides asking the server (#2930), apart: many seeks do not push the requests out. */
@@ -40,8 +44,10 @@ internal class PlaybackTrace {
     }
 
     /** [cause] is Media3's own name for what failed ([mediaCode]), or whether a stall came after a jump. */
-    fun media(stalled: Boolean = false, cause: String? = null) =
+    fun media(stalled: Boolean = false, cause: String? = null) {
+        if (stalled) stall = "stalled"
         record(Entry("media", if (stalled) "stalled" else "error", origin = cause))
+    }
 
     /**
      * A step with the names the web gives it (`note` in packages/finder/playback-trace.ts); [said] has its other
@@ -49,6 +55,7 @@ internal class PlaybackTrace {
      * for are one step while they answer the same.
      */
     @Synchronized fun note(step: String, reason: String, vararg said: Pair<String, Any?>) {
+        if (step == "recovery" && reason == "playing" && stall == "stalled") stall = "recovered"
         val last = notes.lastOrNull()?.second
         fun JSONObject.isLike() = getString("step") == step && when (step) {
             "seek" -> reason != "elsewhere" && getString("reason") != "elsewhere"
@@ -79,7 +86,7 @@ internal class PlaybackTrace {
         val now = SystemClock.elapsedRealtime()
         val asked = entries.recent().map { (at, entry) ->
             at to JSONObject().put("step", entry.operation).put("reason", entry.reason).put("duration", entry.duration)
-                .put("status", entry.status).put("format", entry.format).put("origin", entry.origin)
+                .put("status", entry.status).put("format", entry.format).put("origin", entry.origin).put("discovery", entry.discovery)
         }
         val left = leaves.recent().map { (at, file) -> at to file.second }
         val others = (asked + notes.recent()).sortedBy { it.first }.takeLast(MOST_STEPS - left.size)
@@ -98,7 +105,19 @@ internal class PlaybackTrace {
         private var status = 0
         private var origin: String? = null
 
-        fun received(code: Int, header: String?) {
+        private var discovery: JSONObject? = null
+
+        fun received(code: Int, header: String?, evidence: String? = null) {
+            if (evidence != null && evidence.length <= 512) discovery = StartGuard.measure {
+                val reply = JSONObject(evidence)
+                val counts = JSONObject()
+                for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "empty", "failed", "mapped", "conflicts", "rejected",
+                    "tried", "uncertain", "inventory", "opened", "exhausted")) {
+                    val count = reply.opt(field) as? Int ?: continue
+                    if (count in 0..1_000_000) counts.put(field, count)
+                }
+                counts.takeIf { it.length() > 0 }
+            }
             status = code
             origin = header?.takeIf { originPattern.matches(it) }
         }
@@ -111,7 +130,7 @@ internal class PlaybackTrace {
                 !parsed && status in 200..299 -> "malformed"
                 else -> PlaybackRecovery.kind(error)
             }
-            record(Entry(operation, reason, SystemClock.elapsedRealtime() - start, status, format, origin))
+            record(Entry(operation, reason, SystemClock.elapsedRealtime() - start, status, format, origin, discovery))
         }
     }
 }
