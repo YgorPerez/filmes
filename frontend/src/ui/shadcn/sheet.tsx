@@ -1,12 +1,7 @@
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog'
-import {
-  useRef,
-  useState,
-  type ComponentProps,
-  type MouseEvent,
-  type Ref,
-} from 'react'
+import { useRef, useState, type MouseEvent, type Ref } from 'react'
 import { cn } from './utils'
+import { sheetSurface } from './sheet-surface'
 
 // shadcn's Sheet (#2747), from the CLI (`pnpm --filter frontend shadcn add
 // sheet`), on Base UI's Dialog, redrawn for the room as `carousel.tsx` is.
@@ -20,16 +15,6 @@ import { cn } from './utils'
 // question or a page over the page (`ds/modal.tsx`, #2870).
 
 export type SheetSize = 'page' | 'auto' | 'tall' | 'full' | 'center'
-
-/** The dialog's own place and size, by `size`. */
-const PLACE: Record<SheetSize, string> = {
-  page: 'm-0 h-dvh max-h-none w-full max-w-none',
-  auto: 'mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
-  tall: 'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:m-0 min-[900px]:ml-auto min-[900px]:h-dvh min-[900px]:w-[440px] min-[900px]:rounded-none min-[900px]:border-l min-[900px]:border-line',
-  full: 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line',
-  center:
-    'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:my-auto min-[900px]:h-[min(85dvh,720px)] min-[900px]:w-[640px] min-[900px]:rounded-lg',
-}
 
 function ShadcnSheet({
   onClose,
@@ -124,16 +109,8 @@ function SheetContent({
 }) {
   return (
     <ModalPopup
-      data-slot="sheet-content"
-      data-size={size}
-      className={cn(
-        'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
-        PLACE[size],
-      )}
+      {...sheetSurface(size, onCancel)}
       onCancel={onCancel}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onCancel()
-      }}
       {...props}
     />
   )
@@ -189,17 +166,4 @@ function ModalContent({
   )
 }
 
-function SheetFooter({ className, ...props }: ComponentProps<'footer'>) {
-  return (
-    <footer
-      data-slot="sheet-footer"
-      className={cn(
-        'shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
-export { ModalContent, ShadcnSheet, SheetContent, SheetFooter }
+export { ModalContent, ShadcnSheet, SheetContent }
