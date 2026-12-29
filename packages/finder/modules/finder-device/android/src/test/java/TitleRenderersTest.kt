@@ -23,7 +23,7 @@ class TitleRenderersTest {
         val renderers = TitleRenderers(RuntimeEnvironment.getApplication(), null)
             .createRenderers(Handler(Looper.getMainLooper()), object : androidx.media3.exoplayer.video.VideoRendererEventListener {},
                 object : androidx.media3.exoplayer.audio.AudioRendererEventListener {}, {}, {})
-        val names = renderers.map { it.javaClass.simpleName }
+        val names = renderers.map { it.name }
         assertTrue(names.toString(), "FfmpegAudioRenderer" in names)
         assertTrue(names.toString(), renderers.filter { it.trackType == C.TRACK_TYPE_TEXT }.all { it is DelayedText })
     }

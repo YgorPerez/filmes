@@ -3,11 +3,14 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.content.Context
+import android.os.Handler
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
@@ -22,6 +25,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.SampleStream
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
@@ -407,6 +411,16 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             // And whether there is any (#2930).
             ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
             ?.let { sink -> if (backstage == null) sink else HeldSink(sink, backstage) }
+            ?.let { sink -> LateSound(sink) }
+
+    override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
+                                     enableDecoderFallback: Boolean, audioSink: AudioSink, eventHandler: Handler,
+                                     eventListener: AudioRendererEventListener, out: ArrayList<Renderer>) {
+        val built = ArrayList<Renderer>()
+        super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink,
+            eventHandler, eventListener, built)
+        built.mapTo(out) { SoundRenderer(it, audioSink as LateSound) }
+    }
 
     /** Media3's own, but a decoder is not kept for a picture of another size (#5003): some TVs break when it is. */
     override fun buildVideoRenderers(context: Context, extensionRendererMode: Int, selector: MediaCodecSelector, enableDecoderFallback: Boolean,
@@ -433,6 +447,92 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         }
         super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
         built.mapTo(out) { DelayedText(it, playback, ::live) { playback?.subtitleDelayMs ?: 0L } }
+    }
+}
+
+/**
+ * Media3 sets the film's clock to the first sound it gets: a file whose sound begins later than its picture
+ * would jump there and lose what comes before (#5292). Until that sound is due, this clock runs by itself.
+ */
+internal class LateSound(sink: AudioSink) : ForwardingAudioSink(sink) {
+    /** Where the film is until its sound keeps the time, in the renderer's time; from [sinceMs] on it moves. */
+    private var atUs: Long? = null
+    private var sinceMs: Long? = null
+    private var playing = false
+    private var waiting = false
+
+    /** The film starts, or goes on, from [positionUs]. */
+    fun from(positionUs: Long) {
+        atUs = positionUs
+        sinceMs = null
+        waiting = false
+    }
+
+    private fun nowUs(): Long? = atUs?.let { at ->
+        at + (sinceMs?.let { (SystemClock.elapsedRealtime() - it) * 1000 * playbackParameters.speed.toDouble() } ?: 0.0).toLong()
+    }
+
+    /** Counts what passed, and goes on from there if it still runs. */
+    private fun count() {
+        atUs = nowUs()
+        sinceMs = if (waiting && playing) SystemClock.elapsedRealtime() else null
+    }
+
+    override fun play() {
+        playing = true
+        count()
+        super.play()
+    }
+
+    override fun pause() {
+        playing = false
+        count()
+        super.pause()
+    }
+
+    override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
+        count()
+        super.setPlaybackParameters(playbackParameters)
+    }
+
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        val now = nowUs()
+        if (now != null) {
+            if (presentationTimeUs - now > (if (waiting) 0 else LATE_US)) {
+                if (!waiting) {
+                    waiting = true
+                    count()
+                }
+                return false
+            }
+            atUs = null
+            waiting = false
+        }
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+    }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long =
+        (if (waiting) nowUs() else null) ?: super.getCurrentPositionUs(sourceEnded)
+
+    private companion object {
+        /** Media3 itself takes a shorter gap as no gap. */
+        const val LATE_US = 200_000L
+    }
+}
+
+/** An audio renderer that tells [late] where the film starts. */
+internal class SoundRenderer(renderer: Renderer, private val late: LateSound) : ForwardingRenderer(renderer) {
+    override fun enable(configuration: RendererConfiguration, formats: Array<Format>, stream: SampleStream,
+                        positionUs: Long, joining: Boolean, mayRenderStartOfStream: Boolean, startPositionUs: Long,
+                        offsetUs: Long, mediaPeriodId: MediaPeriodId) {
+        late.from(positionUs)
+        super.enable(configuration, formats, stream, positionUs, joining, mayRenderStartOfStream,
+            startPositionUs, offsetUs, mediaPeriodId)
+    }
+
+    override fun resetPosition(positionUs: Long) {
+        late.from(positionUs)
+        super.resetPosition(positionUs)
     }
 }
 
