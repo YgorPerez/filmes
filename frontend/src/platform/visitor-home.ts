@@ -246,20 +246,21 @@ const ART_WAIT_MS = 300
 
 /** Hoje for visitors as the app serves it: kept 10 minutes. Art that is late
  * (`late` settles first) leaves the page with none, and that page is not
- * kept. Its one read goes on, shared by every load until it ends. */
+ * kept. Its one read goes on, shared by every load until it ends. A call may
+ * say its own `late`. */
 export function visitorHomeReader(
   engineOf: () => Engine,
   log: Log,
   late: () => Promise<unknown> = () => sleep(ART_WAIT_MS),
-): () => Promise<VisitorHomeData> {
+): (late?: () => Promise<unknown>) => Promise<VisitorHomeData> {
   const homes = visitorCache<VisitorHomeData>()
   const arts = visitorCache<Fichas>()
-  return () =>
+  return (tooLate = late) =>
     homes.read('home', (spoil) =>
       visitorHome(spoiledOnFailure(engineOf(), spoil), log, (key, read) =>
         Promise.race([
           arts.read(key, read),
-          late().then(() => {
+          tooLate().then(() => {
             spoil()
             return null
           }),

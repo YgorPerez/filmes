@@ -294,6 +294,8 @@ test('a Nota the Finder took out hides no other loss of its title', async () => 
   const films = FILMS.slice(0, 4)
   const { simkl, kitsu, sync, summary, seen } = await agreed(useTwo(), films)
   simkl.does(person, ...films.map((id) => rated(id, 8)))
+  // The second one tells what Kitsu took.
+  await sync()
   await sync()
   // It goes from Kitsu to Simkl, whose next list comes empty.
   kitsu.does(person, { ...unwatched(films[0]!), change: 'unrated' })

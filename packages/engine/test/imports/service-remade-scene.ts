@@ -39,7 +39,7 @@ export const show: SimklItem = {
   ratedAt: OLD,
   episodes: DAYS,
 }
-export const film: SimklItem = {
+export const simklFilm: SimklItem = {
   kind: 'movies',
   simkl: 77,
   ids: { imdb: FILMS[0]! },
@@ -150,7 +150,7 @@ export const endsTheSame = async (was: SimklItem) => {
   // A show never goes there as completed: that would mark all of it.
   expect(whole).toMatchObject({
     status:
-      was.status === 'completed' && was !== film ? 'watching' : was.status,
+      was.status === 'completed' && was !== simklFilm ? 'watching' : was.status,
     rating: 8,
     episodes: was.episodes?.map(([s, n]) => [s, n]) ?? [],
   })

@@ -7,6 +7,9 @@
 
 import { SOURCE_MAPS_KEY } from './source-maps-key.ts'
 import {
+  appendFileSync,
+  readFileSync,
+  writeFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -18,6 +21,7 @@ import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import {
+  makeAnime,
   addThemes,
   addWatchOrder,
 } from '../../packages/engine/test/make-anime.ts'
@@ -108,9 +112,55 @@ const OWN_POSTERS = new Set([
   'long-lists',
 ])
 
+/** The daily read can start as soon as the server does. Give it the same
+ * episodes and airtimes as the test before it can cache an empty day. */
+function prepareBroadcasts({ config }: Copy) {
+  const root = join(config, '..')
+  const recordings = join(root, 'broadcasts')
+  const tmdb = join(recordings, 'tmdb')
+  cpSync(
+    join(import.meta.dirname, '../../tests/fixture/gravacoes'),
+    recordings,
+    {
+      recursive: true,
+    },
+  )
+  makeAnime({ database: join(root, 'filmes.sqlite') }, 'tt9050701')
+  appendFileSync(
+    join(root, 'config/anime_ids.toml'),
+    `
+[[entries]]
+site = "simkl"
+id = 931899
+title = "tt9050701"
+ranges = [{ first = 1, last = 1, season = 2, episode = 1 }]
+`,
+  )
+  writeFileSync(
+    join(recordings, 'anime/calendar-2026-11.json'),
+    JSON.stringify({
+      calendar: [
+        {
+          simkl_id: 931899,
+          date: '2026-11-24T01:30:00Z',
+          has_time: true,
+          episode: { episode: 1 },
+        },
+      ],
+      metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
+    }),
+  )
+  const season = join(tmdb, 'episodios-tv-65001-1.json')
+  writeFileSync(
+    season,
+    readFileSync(season, 'utf8').replace('2026-11-19', '2026-11-23'),
+  )
+}
+
 /** What a file adds to its copy before its server starts: the server reads
  * the config once, so a `beforeAll` is too late for it. */
 const PREPARE = new Map<string, (copy: Copy) => void>([
+  ['home-episodes', prepareBroadcasts],
   ['one-entry', addReleases],
   ['anime-themes', addThemes],
   ['watch-order', addWatchOrder],

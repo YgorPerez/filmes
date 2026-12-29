@@ -129,7 +129,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The server of a story: `answer` is what every playback read gets. */
+/** The server accepts the start report even when the source lookup fails. */
 const server = (answer: () => Promise<Response>) => () => {
   const real = window.fetch
   const warn = console.warn
@@ -139,6 +139,8 @@ const server = (answer: () => Promise<Response>) => () => {
   }
   window.fetch = (input, init) => {
     const url = input instanceof Request ? input.url : String(input)
+    if (url.endsWith('/api/tv/desfecho'))
+      return Promise.resolve(new Response(null, { status: 204 }))
     return url.includes('/api/') ? answer() : real(input, init)
   }
   return () => {

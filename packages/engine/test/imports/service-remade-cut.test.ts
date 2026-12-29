@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import type { SimklItem } from '../sources/simkl-site.ts'
 import { skipsPauses } from './no-pauses.ts'
-import { endsTheSame, film, show } from './service-remade-scene.ts'
+import { endsTheSame, simklFilm, show } from './service-remade-scene.ts'
 
 beforeEach(skipsPauses)
 afterEach(() => {
@@ -12,7 +12,7 @@ afterEach(() => {
 
 test.each<[string, SimklItem]>([
   ['a show', show],
-  ['a film', film],
+  ['a film', simklFilm],
 ])('an undo of %s ends the same wherever it is cut', async (_name, was) => {
   await expect(endsTheSame(was)).resolves.toBeUndefined()
 })
