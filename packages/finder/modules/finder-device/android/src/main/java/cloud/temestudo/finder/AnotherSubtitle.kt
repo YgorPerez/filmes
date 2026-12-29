@@ -7,7 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What is known of when the lines of a file are said: by its own subtitles, and by the speech heard. */
-internal class KnownTimes(val references: List<FileLines.Reference>, val heard: List<SpokenStretch>) {
+internal class KnownTimes(private val references: List<FileLines.Reference>, heard: List<SpokenStretch>) {
+    /** With no voice in it, it says nothing of the lines, however long it is. */
+    private val heard = heard.takeIf { all -> all.any { it.spans.isNotEmpty() } }.orEmpty()
     /** Another one than before says something new. */
     val size get() = references.sumOf { it.starts.size } to heard.heardMs() / 1000
 
@@ -15,7 +17,7 @@ internal class KnownTimes(val references: List<FileLines.Reference>, val heard: 
         if (references.isNotEmpty()) question.put("references", JSONArray(references.map {
             JSONObject().put("starts", JSONArray(it.starts)).put("whole", it.whole)
         }))
-        if (heard.any { it.spans.isNotEmpty() }) question.put("speech", heard.speech()).put("heard", heard.heard())
+        if (heard.isNotEmpty()) question.put("speech", heard.speech()).put("heard", heard.heard())
     }
 }
 
