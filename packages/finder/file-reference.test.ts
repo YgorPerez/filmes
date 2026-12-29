@@ -80,5 +80,19 @@ void test('a file the server could not read now is worth asking again', async ()
     status: 200,
     body: { answer: 'unsure', why: 'unread' },
   })
-  await assert.rejects(fitByOpenedFile('e'.repeat(32), id, ask))
+  await assert.rejects(fitByOpenedFile('e'.repeat(32), id, ask), {
+    name: 'UnreadError',
+  })
+})
+
+void test('asked again at a moment, the question says which', async () => {
+  const fileLines = 'e'.repeat(32)
+  const right = { status: 200, body: { answer: 'right' } }
+  const { ask, asked } = server(right, right)
+  await fitByFile([track(1)], id, ask, 90_000)
+  await fitByOpenedFile(fileLines, id, ask, 90_000)
+  assert.deepEqual(asked, [
+    { subtitle: id, reference: { starts: [1], whole: true }, from: 90_000 },
+    { subtitle: id, fileLines, from: 90_000 },
+  ])
 })

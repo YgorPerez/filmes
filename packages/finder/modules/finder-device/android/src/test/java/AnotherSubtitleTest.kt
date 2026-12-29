@@ -23,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /** Another subtitle of the language, for one with no time after two minutes of film (#5462), over the player of a title. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,10 +54,13 @@ class AnotherSubtitleTest {
             }.build(), store)
         }
         private fun stamp(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
-        private fun found(i: Int, name: Char, language: String = "pt-BR") = ExternalSubtitle("finder-imdb-$i",
-            "$ORIGIN/api/legendas/${name.toString().repeat(32)}.vtt", language, SubtitleOrigin.IMDB)
+        private fun found(i: Int, name: Char, language: String = "pt-BR", settled: Boolean = false) = ExternalSubtitle("finder-imdb-$i",
+            "$ORIGIN/api/legendas/${name.toString().repeat(32)}.vtt", language, SubtitleOrigin.IMDB, synced = settled, kept = settled,
+            raw = "$ORIGIN/api/legendas/${"f".repeat(32)}.vtt".takeIf { settled })
+        /** The time of the first one was confirmed by more than one Casa. */
+        var settled = false
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(listOf(found(0, 'a'), found(1, 'b'), found(2, 'c'), found(3, 'e', "en")))
+            FoundSubtitles(listOf(found(0, 'a', settled = settled), found(1, 'b'), found(2, 'c'), found(3, 'e', "en")))
         /** What was asked for another subtitle. */
         val asked = mutableListOf<JSONObject>()
         var answer: (JSONObject) -> String = { """{"answer":"none"}""" }
@@ -78,7 +82,7 @@ class AnotherSubtitleTest {
         PlayerEvents.at = null
     }
 
-    private fun viewing(tv: Boolean = false, autosync: Boolean = true, run: Screen.() -> Unit) {
+    private fun viewing(tv: Boolean = false, autosync: Boolean = true, confirmed: Boolean = false, run: Screen.() -> Unit) {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val intent = Intent().putExtra("viewing", """{"film":"tt9000102","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR","subtitleAutosync":$autosync,
@@ -87,6 +91,7 @@ class AnotherSubtitleTest {
         val controller = Robolectric.buildActivity(Screen::class.java, intent).setup()
         try {
             controller.get().run {
+                settled = confirmed
                 worker.runAll()
                 main.idle()
                 val title = ViewingActivity::class.java.getDeclaredField("titleListener").also { it.isAccessible = true }
@@ -240,9 +245,22 @@ class AnotherSubtitleTest {
         reads()
         assertEquals(emptyList<String>(), told(130))
         assertEquals("a", said(160_500))
+        assertTrue(ShadowLog.getLogsForTag("FinderSubtitle").any { it.msg == "another subtitle not read, refusal, 503" })
         missing.clear()
         told(70)
         assertEquals("d", said(1_000_500))
+    }
+
+    /** She asked for the time to be tried again (#5457), not for another subtitle. */
+    @Test fun aSettledOneIsNotChangedForBeingAskedAgain() = viewing(confirmed = true) {
+        answer = { other }
+        reads()
+        assertEquals(SyncState.SYNCED, playback.syncState("finder-imdb-0"))
+        playback.syncAgain(player(), "finder-imdb-0")
+        main.idle()
+        assertNotNull(playback.speech)
+        assertEquals(emptyList<String>(), told(200))
+        assertTrue(asked.isEmpty())
     }
 
     @Test fun anOlderServerIsAskedOnce() = viewing {

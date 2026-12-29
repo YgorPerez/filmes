@@ -173,9 +173,10 @@ internal class SpeechSync(
         val text = pair?.second?.format ?: return another.end()
         if (undone || playback.referenceState(text.id) == SyncState.RAW) return another.end()
         val subtitle = playback.subtitleOf(text.id) ?: subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
-        if (subtitle?.settled == true) return another.end()
+        val again = subtitle != null && playback.askedAgainAt(subtitle) != null
+        if (subtitle?.settled == true && !again) return another.end()
         // Only an unaligned title match has its original timeline in the provider cache.
-        val id = if (subtitle?.origin == SubtitleOrigin.IMDB && !subtitle.synced)
+        val id = if (subtitle?.origin == SubtitleOrigin.IMDB && (!subtitle.synced || subtitle.settled))
             subtitle.url.substringAfterLast('/').removeSuffix(".vtt") else null
         if (id == null) {
             observed = CueIntervals()
@@ -186,7 +187,8 @@ internal class SpeechSync(
         unwanted = false
         if (id == null) return another.end()
         reference.begin(id, text.id)
-        subtitle?.let(another::begin)
+        // She asked for the time of a settled one to be tried again, not for another subtitle.
+        if (subtitle == null || subtitle.settled) another.end() else another.begin(subtitle)
         // What the file itself says comes in the first seconds, and costs next to nothing.
         search?.let { mine -> main.postDelayed({ readAhead(mine) }, READ_AFTER_MS) }
         consider()
@@ -265,8 +267,9 @@ internal class SpeechSync(
         val sure = if (confirmed) "for the whole film" else "not yet sure"
         Log.i(SUBTITLE_LOG, if (next == null) "${if (confirmed) "right" else "no fit"} $by, ${took(mine)}"
             else "fitted $by, ratio ${next.ratio}, shift ${next.offset} ms, $sure, ${took(mine)}")
-        if (next != null && next != previous) {
-            mine.held = next
+        // One that waits is dropped when more of the film does not give it (#5457).
+        mine.held = next.takeIf { it != previous }
+        if (mine.held != null) {
             if (confirmed) release(mine) else hold(mine, SystemClock.elapsedRealtime())
         }
         if (confirmed) {

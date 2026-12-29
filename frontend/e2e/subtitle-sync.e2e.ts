@@ -1013,8 +1013,77 @@ test('a file the page cannot read is read by the server, asked again when it did
   await sync.click()
   await expect.poll(off).toBeLessThan(0.05)
   expect(heads.length).toBeGreaterThan(1)
-  // Nothing listened to the sound.
-  expect(asked).toEqual([question, question, question])
+  // Nothing listened to the sound, and she asked again from a moment.
+  expect(asked).toEqual([
+    question,
+    question,
+    { ...question, from: expect.any(Number) },
+  ])
+})
+
+test('Sincronizar automaticamente tries a kept time again, which stays until there is a better one (#5457)', async ({
+  page,
+}) => {
+  const read = await withOwnLines(page)
+  const asked: { from?: number }[] = []
+  const kept = FITS
+  await page.route(`**/api/legendas/${kept}.vtt*`, (route) =>
+    route.fulfill({
+      contentType: 'text/vtt',
+      body: `WEBVTT\n\n00:00:04.000 --> 00:00:05.000\n${FIRST_LINE}\n\n00:03:20.000 --> 00:03:21.000\nFim\n`,
+    }),
+  )
+  let answer: (() => void) | undefined
+  const answered = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/tv/legendas', async (route) => {
+    const { alignment } = route.request().postDataJSON() as {
+      alignment?: { from?: number }
+    }
+    if (alignment) {
+      asked.push(alignment)
+      await answered
+      return route.fulfill({
+        json: { answer: 'fitted', alignment: { ratio: 1, offset: -2000 } },
+      })
+    }
+    return route.fulfill({
+      json: {
+        subtitles: [
+          {
+            id: kept,
+            url: `/api/legendas/${kept}.vtt`,
+            raw: `/api/legendas/${FITS_NOTHING}.vtt`,
+            language: 'pt-BR',
+            match: 'imdb',
+            kept: true,
+            synced: true,
+          },
+        ],
+      },
+    })
+  })
+  const video = await playDialogue(page, 'dialogue.webm')
+  await choosePortuguese(page, video)
+  const at = () => lineStart(video, FIRST_LINE)
+  await expect.poll(at).toBe(4)
+  const time = await subtitleTime(page)
+  const sync = time.getByRole('button', { name: SYNC })
+  await expect(sync).toHaveAccessibleName(/sincronizada$/)
+  // It is settled: nothing compares it.
+  expect(asked).toHaveLength(0)
+  expect(read).toHaveLength(0)
+  await sync.click()
+  await expect.poll(() => asked.length).toBe(1)
+  expect(asked[0]!.from).toBe(
+    Math.round(
+      (await video.evaluate((v: HTMLVideoElement) => v.currentTime)) * 1000,
+    ),
+  )
+  await expect(time.getByText('Sincronizando a legenda…')).toBeVisible()
+  expect(await at()).toBe(4)
+  answer!()
+  await expect.poll(at).toBe(2)
+  await expect(sync).toHaveAccessibleName(/sincronizada$/)
 })
 
 test('on mobile data the server reads the file, and the page nothing (#5487)', async ({
