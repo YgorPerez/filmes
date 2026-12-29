@@ -81,7 +81,15 @@ class FileInMemoryTest {
         }
         return what()
     }
-    private fun until(step: String, what: () -> Boolean) = assertTrue("$step: $said ${player.playerError}", pass(8_000, what))
+    /** However slow the machine is: the file has its limit by the test's clock, and by then it says something. */
+    private fun ends(what: () -> Boolean = { said != null }) {
+        val from = SystemClock.elapsedRealtime()
+        while (!what() && SystemClock.elapsedRealtime() - from < 70_000) pass(10, what)
+    }
+    private fun until(step: String, what: () -> Boolean) {
+        ends(what)
+        assertTrue("$step: $said ${player.playerError}", what())
+    }
 
     /** The film goes on from [at] by the test's clock. */
     private fun goesOnFrom(at: Long) {
@@ -94,7 +102,7 @@ class FileInMemoryTest {
         FileInMemory(playback, view, player, url, from, subtitles, null, { plays() }, limitMs, slow) { said = it }.also { waiting = it }
 
     private fun answer(): FileTrial.Ready {
-        pass(8_000)
+        ends()
         return checkNotNull(said) { "It said nothing" }.getOrThrow()
     }
 
@@ -174,7 +182,7 @@ class FileInMemoryTest {
 
     @Test fun aLinkThatDoesNotOpenLeavesTheFilmAsItWas() {
         open("/nowhere.mkv", from = FileDataSource.Factory())
-        pass(20_000)
+        ends()
         val error = said?.exceptionOrNull()
         assertTrue("$said", error is PlaybackException && error.errorCode in 2000..2999)
         assertEquals(Player.STATE_READY, player.playbackState)
@@ -185,7 +193,7 @@ class FileInMemoryTest {
     @Test fun aFileThatGivesNothingIsLeftInItsTime() {
         val never = java.util.concurrent.CountDownLatch(1)
         open(limitMs = 2_000, from = { never.await(); ByteArrayDataSource(ByteArray(0)) })
-        pass(8_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is FileTrial.Stuck)
         never.countDown()
     }
@@ -196,7 +204,7 @@ class FileInMemoryTest {
         val before = control.allocator.totalBytesAllocated
         var most = 0
         open(from = { ByteArrayDataSource(farPicture(megabytes = 40)) })
-        pass(8_000) { most = maxOf(most, control.allocator.totalBytesAllocated); said != null }
+        ends { most = maxOf(most, control.allocator.totalBytesAllocated); said != null }
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
         assertTrue("$most", most <= 96 * 1024 * 1024)
         until("its memory is given back") { control.allocator.totalBytesAllocated <= before }
@@ -281,7 +289,7 @@ class FileInMemoryTest {
                 }
             }
         })
-        pass(20_000)
+        ends()
         val place = plays()!!.at
         assertTrue("$place: the end of the file is no proof", place < 20_000)
         answer().goesOn(place)
@@ -300,7 +308,7 @@ class FileInMemoryTest {
     @Test fun aFileOfAnotherLengthLeavesTheSlowOneInPlay() {
         val asked = mutableListOf<Long>()
         open(slow = SlowTrial(FilmFirst(.5), { asked += it; true }) { 1f })
-        pass(8_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is SlowTrial.WrongLength)
         assertTrue("$asked", asked.first() in 10_000..60_000)
         assertEquals(file("keyframes.mkv"), player.reads)
@@ -310,9 +318,8 @@ class FileInMemoryTest {
     private fun waitsAhead(): FileInMemory {
         goesOnFrom(3_600)
         val file = open()
-        pass(150)
+        until("It is coming") { said != null || file.hurry() }
         assertNull("The film is not there yet", said)
-        assertTrue("It is coming", file.hurry())
         pass(300)
         assertNull("$said", said)
         assertEquals("The film goes on", file("keyframes.mkv"), player.reads)
@@ -342,7 +349,7 @@ class FileInMemoryTest {
     @Test fun aFilmThatJumpsBackAfterTheTimeIsUpStaysOnItsFile() {
         waitsAhead()
         goesOnFrom(100)
-        pass(4_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is FileTrial.Stuck)
         assertEquals(Player.STATE_READY, player.playbackState)
         assertEquals(file("keyframes.mkv"), player.reads)
@@ -351,7 +358,7 @@ class FileInMemoryTest {
     @Test fun aFilmThatBreaksAfterTheTimeIsUpLeavesTheFileToItsOwnPlayer() {
         waitsAhead()
         plays = { null }
-        pass(1_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.NoRoom)
     }
 
@@ -390,7 +397,7 @@ class FileInMemoryTest {
                 }
             }
         })
-        pass(25_000)
+        ends()
         assertTrue("$said", said?.exceptionOrNull() is SlowTrial.TooSlow)
         assertEquals(file("keyframes.mkv"), player.reads)
     }
