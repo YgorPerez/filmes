@@ -306,17 +306,18 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
         : path.startsWith(l.args[0]) && l.args[0] !== '/',
     ) ?? locations.find((l) => l.args.join(' ') === '/')
 
+  const mapped = (variable: string, source: string, input: string) => {
+    const map = named(top, 'map').find((d) => d.args[1] === variable)
+    expect(map?.args[0]).toBe(source)
+    const rule = map?.children?.find((d) =>
+      d.name.startsWith('~')
+        ? new RegExp(d.name.slice(1)).test(input)
+        : d.name === input,
+    )
+    return (rule ?? named(map?.children, 'default')[0])?.args[0]
+  }
+
   test('anonymous catalog reads share one budget across addresses and paths', () => {
-    const mapped = (variable: string, source: string, input: string) => {
-      const map = named(top, 'map').find((d) => d.args[1] === variable)
-      expect(map?.args[0]).toBe(source)
-      const rule = map?.children?.find((d) =>
-        d.name.startsWith('~')
-          ? new RegExp(d.name.slice(1)).test(input)
-          : d.name === input,
-      )
-      return (rule ?? named(map?.children, 'default')[0])?.args[0]
-    }
     const key = (request: string, credentials = ':') => {
       const route = mapped('$finder_catalog', '$request_method:$uri', request)
       if (route === '') return ''
@@ -353,6 +354,9 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       'Bearer x:',
     ])
       expect(key('GET:/nome/a', credentials)).toBe('')
+  })
+
+  test('excess catalog reads get a retry delay before proxying', () => {
     expect(named(top, 'limit_conn_zone')[0]?.args).toEqual([
       '$finder_catalog',
       'zone=finder_catalog:1m',
