@@ -119,9 +119,11 @@ class Head {
 
   private point(head: Uint8Array) {
     for (const { id, body } of elements(head)) {
-      const name = id === 0x4dbb && uint(body, 0x53ab)
-      const place = name && uint(body, 0x53ac)
-      if (name && place !== undefined) this.places.set(name, place)
+      if (id !== 0x4dbb) continue
+      const name = uint(body, 0x53ab)
+      const place = uint(body, 0x53ac)
+      if (name !== undefined && place !== undefined)
+        this.places.set(name, place)
     }
   }
 

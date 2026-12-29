@@ -912,9 +912,9 @@ function useSubtitleDelay(
   return { value: delay, shift }
 }
 
-/** How the chosen subtitle shows: aligned by the server (#2048) or by the
- * audio (`speech`, #2641), with the timing it came with after Desfazer
- * (`raw`), or while the audio is read and when it could not be. */
+/** How the chosen subtitle shows: aligned by the server (#2048) or to the
+ * file's own lines (#5464), by the audio (`speech`, #2641), with the timing it
+ * came with after Desfazer (`raw`), or what the sync is doing meanwhile. */
 export type SyncState = 'synced' | 'speech' | 'raw' | SpeechStatus
 
 const original: Record<string, boolean> = {}
@@ -929,6 +929,7 @@ function useSubtitleSync(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
   readSpeech?: SpeechReader,
+  said?: (outcome: string, ms: number) => void,
 ) {
   const [changed, setChanged] = useState<{
     source?: Source
@@ -945,14 +946,18 @@ function useSubtitleSync(
         ...shown?.subtitleFile,
         autosync: true,
         alignment,
+      }).catch((error: unknown) => {
+        // `post` throws the status of an answer that is no answer. A server
+        // from before the question refuses it, and always will.
+        const status = error instanceof Error ? Number(error.cause) : 0
+        if (status >= 400 && status < 500) return { status }
+        throw error
       })
-      if (!response.ok) return null
-      const result = (await response.json()) as {
-        alignment: { ratio: number; offset: number } | null
-      }
-      return result.alignment
+      if (!('json' in response)) return { status: response.status }
+      return { status: 200, body: (await response.json()) as unknown }
     },
     readSpeech,
+    said,
   )
   return syncControls(shown, video, { fit, status }, raw, setChanged)
 }
@@ -984,19 +989,23 @@ function syncControls(
     fit,
     subtitle: (track: string) => subtitleFor(shown, track),
     state(track: string): SyncState | undefined {
-      if (fit?.key === track) return 'speech'
+      if (fit?.key === track) return fit.by === 'file' ? 'synced' : 'speech'
       if (raw[track]) return 'raw'
       if (subtitleOf(track)) return 'synced'
       return status?.key === track ? status.state : undefined
     },
     undo(track: string) {
-      const subtitle = subtitleOf(track)
-      retime(track, subtitle?.raw ?? '', true)
+      retime(track, subtitleFor(shown, track)?.raw ?? '', true)
     },
     again(track: string, seconds: number) {
-      const subtitle = subtitleOf(track)
+      const subtitle = subtitleFor(shown, track)
       const from = Math.max(0, Math.floor(seconds))
-      retime(track, subtitle ? `${subtitle.url}?desde=${from}` : '', false)
+      // One with `raw` alone was moved by a guess (#5461), which has no place
+      // to be aligned from.
+      const url = subtitle?.synced
+        ? `${subtitle.url}?desde=${from}`
+        : subtitle?.url
+      retime(track, (subtitle?.raw && url) || '', false)
     },
   }
 }
@@ -7857,6 +7866,12 @@ export function usePlayer(
     shown,
     video,
     readSpeech,
+    (outcome, duration) =>
+      note({
+        step: 'track',
+        reason: 'subtitle_file_' + outcome.replaceAll(' ', '_'),
+        duration,
+      }),
   )
   const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {

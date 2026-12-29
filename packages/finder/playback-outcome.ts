@@ -131,7 +131,7 @@ export function playbackContext(
   return { device, network }
 }
 
-type Connection = EventTarget & { type?: string }
+type Connection = EventTarget & { type?: string; saveData?: boolean }
 const connected = () =>
   (navigator as { connection?: Partial<Connection> }).connection
 
@@ -140,18 +140,23 @@ const connected = () =>
 export const onWifi = () =>
   ['wifi', 'wired'].includes(NETWORKS[connected()?.type ?? ''] ?? '')
 
-/** Seconds of film the page holds ahead of what plays, where it is the page
- * that decides: about two minutes on Wi-Fi or a cable, as the app (#3722), and
- * fewer on mobile data. A computer that does not say counts as on a cable, a
- * phone as on mobile data. */
-export function secondsAhead() {
+/** Whether what this page reads costs her nothing by the byte: Wi-Fi or a cable.
+ * A computer that does not say counts as on a cable, a phone as on mobile data,
+ * and she may have asked the browser to save data. */
+export function isUnmetered() {
   const { device, network } = browserContext() ?? {}
-  const unmetered =
+  if (connected()?.saveData) return false
+  return (
     network === 'wifi' ||
     network === 'wired' ||
     (network === 'unknown' && device === 'desktop')
-  return unmetered ? 120 : SHORT_AHEAD
+  )
 }
+
+/** Seconds of film the page holds ahead of what plays, where it is the page
+ * that decides: about two minutes on Wi-Fi or a cable, as the app (#3722), and
+ * fewer on mobile data. */
+export const secondsAhead = () => (isUnmetered() ? 120 : SHORT_AHEAD)
 export const SHORT_AHEAD = 30
 
 /** Runs `change` as the connection changes; returns how to stop. */
