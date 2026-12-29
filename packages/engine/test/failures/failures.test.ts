@@ -140,6 +140,11 @@ test('a film that stutters, and one that is not as she asked, keep what they say
     played: 600_000,
     shown: 900,
     dropped: 13_000,
+    first: 2500,
+    after: 'start',
+    heldStart: 1000,
+    heldStop: 0,
+    pace: 60,
   }
   const missed = {
     resolution: 2160,
@@ -161,6 +166,32 @@ test('a film that stutters, and one that is not as she asked, keep what they say
       code.startsWith('missed') ? missed : stutter,
     )
   }
+})
+
+test('what a pause and the device say is kept only in its own form', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { failure: id } = await keep(f, {
+    code: 'media_paused',
+    stutter: { times: 1, after: 'Duna', pace: 'fast', heldStop: -1 },
+    device: { kind: 'tv', test: true },
+  })
+  const other = await keep(f, {
+    code: 'media_paused',
+    film: 'tt9000103',
+    device: { kind: 'tv', test: 'bruno' },
+  })
+  // A test's report is counted with the others.
+  expect(other.failure).toBe(id)
+  const { reports } = (await f.ok(failure(id), {}, admin))!
+  expect(
+    reports.map(({ report: { stutter, device } }) => ({ stutter, device })),
+  ).toEqual(
+    expect.arrayContaining([
+      { stutter: { times: 1 }, device: { kind: 'tv', test: true } },
+      { stutter: undefined, device: { kind: 'tv' } },
+    ]),
+  )
 })
 
 test('a file left because its first picture was too far says so', async () => {

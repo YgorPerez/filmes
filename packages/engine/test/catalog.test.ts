@@ -24,6 +24,7 @@ import {
   mergeEmbeddings,
   rebuild,
   update,
+  filmsTitled,
   searchCatalog,
   searchTitles,
   titleSuggestions,
@@ -59,6 +60,7 @@ import {
   type Recommendation,
 } from '../src/index.ts'
 import { useFixture, type Fixture, ROOT } from './fixture.ts'
+import { measureQueries } from './measure-queries.ts'
 import { RECORDINGS, cacheRows, RECORDED, OFFLINE } from './sources/support.ts'
 import { join } from 'node:path'
 import { Clock, Duration, Effect } from 'effect'
@@ -1248,6 +1250,26 @@ describe('catalog predictions', () => {
   })
 })
 
+/** The film `title` names among the ones in the cinemas, checked against the
+ * search that named them before (#5154): the same films, no more and no less. */
+async function namedAsBefore(
+  fixture: Fixture,
+  vars: Parameters<Fixture['ok']>[1],
+  title: string,
+) {
+  const [named] = await fixture.ok(filmsTitled([title]), vars)
+  const search = searchCatalog({ query: title, kinds: ['film'], limit: 2 })
+  const { films } = await fixture
+    .ok(search, vars)
+    // Too short a title is refused.
+    .catch(() => ({ films: [] }))
+  const [film, other] = films
+  const before =
+    film?.exact && !film.otherCountry && !other?.exact ? film : undefined
+  expect(named?.id).toBe(before?.id)
+  return named?.id
+}
+
 describe('catalog search', () => {
   // Catalog search
 
@@ -1373,6 +1395,107 @@ describe('catalog search', () => {
         vars,
       )
       expect(request.similar).toEqual(['tt9000102'])
+    })
+
+    // The films in the cinemas (#5154).
+    test('a whole title names its one film, and nothing when two films have it', async () => {
+      const fixture = useFixture()
+      const vars = await titledCatalog(fixture, {
+        titles: [
+          ['tt9000104', 'Duas Vezes', 'IMDb BR'],
+          ['tt9000105', 'Duas Vezes', 'IMDb BR'],
+          ['tt9000106', 'Os Bastidores de Ponte Aérea', 'IMDb BR'],
+        ],
+        files: {
+          'titulos_de_paises.csv':
+            'filme_id,titulo,paises\ntt9000103,Maré Baixa,PT\ntt9000101,Der Sandleuchtturm,DE\ntt9000106,Ponte Aérea,IT\n',
+        },
+      })
+      const named = (title: string) => namedAsBefore(fixture, vars, title)
+
+      expect(await named('O FAROL de areia!')).toBe('tt9000101')
+      expect(await named('O Farol de Areia (2012)')).toBe('tt9000101')
+      expect(await named('O Farol de Areia (2013)')).toBeUndefined()
+      expect(await named('Farol')).toBeUndefined()
+      expect(await named('A')).toBeUndefined()
+      // Two films' own title, then one film's own and another's elsewhere.
+      expect(await named('Duas Vezes')).toBeUndefined()
+      expect(await named('Duas Vezes (2021)')).toBe('tt9000104')
+      expect(await named('Maré Baixa')).toBeUndefined()
+      // The other film's own title already has these words and more.
+      expect(await named('Ponte Aérea')).toBe('tt9000201')
+      expect(await named('Der Sandleuchtturm')).toBeUndefined()
+    })
+
+    // `Vento Alto` is one film's own title and another's elsewhere, and the
+    // search refuses it unless that other one comes second by its own title.
+    test.each([
+      ['names its film when that one comes next', 'O Alto', 'tt9000101'],
+      [
+        'names none when a third is closer to it',
+        'Vento Alto e Outras Histórias',
+        undefined,
+      ],
+    ])(
+      'a title that another film has elsewhere %s',
+      async (_, third, expected) => {
+        const fixture = useFixture()
+        const vars = await titledCatalog(fixture, {
+          titles: [
+            ['tt9000101', 'Vento Alto', 'IMDb BR'],
+            ['tt9000106', 'Os Bastidores de Vento Alto', 'IMDb BR'],
+            ['tt9000105', third, 'IMDb BR'],
+          ],
+          files: {
+            'titulos_de_paises.csv':
+              'filme_id,titulo,paises\ntt9000106,Vento Alto,IT\n',
+          },
+        })
+
+        expect(await namedAsBefore(fixture, vars, 'Vento Alto')).toBe(expected)
+      },
+    )
+
+    test('naming the films of whole titles reads no trigram, and nothing the second time', async () => {
+      const { vars } = useFixture()
+      const engine = makeEngine(vars)
+      onTestFinished(engine.dispose)
+      const read = (title: string) => engine.run(filmsTitled([title]))
+      const plans: string[] = []
+
+      await measureQueries(
+        () => read('Farol'),
+        () => read('Maré Baixa'),
+        (_, explain) => plans.push(...explain()),
+      )
+      const again = await measureQueries(
+        () => read('Maré Baixa'),
+        () => read('Maré Baixa'),
+      )
+
+      expect(plans.join()).not.toContain('_fts')
+      expect(plans.join()).toContain('titulos_busca_por_chave')
+      expect(again.filmesQueries).toBe(0)
+    })
+
+    test('other requests run while the titles of the cinemas are named', async () => {
+      const { vars } = useFixture()
+      const engine = makeEngine(vars)
+      onTestFinished(engine.dispose)
+      await engine.run(filmsTitled(['Farol']))
+      const titles = Array.from({ length: 20 }, (_, i) => `Farol ${i}`)
+      let turns = 0
+      let naming = true
+      const other = () => {
+        turns += 1
+        if (naming) setImmediate(other)
+      }
+      setImmediate(other)
+
+      await engine.run(filmsTitled(titles))
+      naming = false
+
+      expect(turns).toBeGreaterThanOrEqual(titles.length)
     })
 
     test('partial matches that fill the list leave its last place to a whole title of another country', async () => {

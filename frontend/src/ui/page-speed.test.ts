@@ -197,17 +197,15 @@ it('says nothing of a page opened hidden, with no connection, or with no time to
   expect(silent.sent).not.toHaveBeenCalled()
 })
 
-it('a send that fails says nothing to her and leaves why in the failure reports', async () => {
+it('a send with no answer is no failure', async () => {
   const open = await page('/', [content(700)])
   const failures = vi.fn<(failure: object) => void>()
   const { receiveFailures } = await import('@filmes/finder/failure-report')
   receiveFailures({ leaves: async () => true, send: failures })
-  const lost = new TypeError('Failed to fetch')
-  open.sent.mockRejectedValue(lost)
+  open.sent.mockRejectedValue(new TypeError('Failed to fetch'))
   open.hides()
-  await vi.waitFor(() => expect(failures).toHaveBeenCalled())
-  expect(failures.mock.calls[0]?.[0]).toMatchObject({
-    operation: 'page',
-    error: lost,
-  })
+  expect(open.sent).toHaveBeenCalledOnce()
+  // Every step after the refused send has run.
+  await new Promise((done) => setTimeout(done))
+  expect(failures).not.toHaveBeenCalled()
 })

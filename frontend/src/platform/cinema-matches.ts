@@ -1,5 +1,5 @@
-import { searchCatalog, searchKey } from '@filmes/engine'
-import type { CinemaSchedule, Showtime } from '@filmes/finder/cinema-schedules'
+import { filmsTitled, searchKey } from '@filmes/engine'
+import type { CinemaSchedule } from '@filmes/finder/cinema-schedules'
 import { cinemaSchedules } from './cinema-schedules'
 import { appEngine } from './engine'
 
@@ -38,35 +38,26 @@ export async function cinemaTitles(
     .flatMap((schedule) => schedule.showtimes)
     .filter((item) => scope === 'all' || item.preSale === false)
   const titles = Map.groupBy(published, (item) => item.title)
-  const matches = await Promise.all(Array.from(titles, catalogMatch))
+  const result = await appEngine().run(filmsTitled([...titles.keys()]))
   const groups = new Map<string, string[]>()
-  for (const match of matches) {
-    if (!match) continue
-    const [id, title] = match
-    const group = groups.get(id)
+  if (result.exitCode !== 0) {
+    console.warn('Cinema catalog search unavailable', result.output.error.code)
+    return groups
+  }
+  for (const [index, [title, times]] of [...titles].entries()) {
+    const film = result.output[index]
+    if (!film) continue
+    const original = searchKey(film.originalTitle)
+    if (
+      times.some(
+        (item) =>
+          item.originalTitle && searchKey(item.originalTitle) !== original,
+      )
+    )
+      continue
+    const group = groups.get(film.id)
     if (group) group.push(title)
-    else groups.set(id, [title])
+    else groups.set(film.id, [title])
   }
   return groups
-}
-
-async function catalogMatch([title, times]: [string, Showtime[]]) {
-  const result = await appEngine().run(
-    searchCatalog({ query: title, kinds: ['film'], limit: 2 }),
-  )
-  if (result.exitCode !== 0) {
-    console.warn('Cinema catalog search unavailable', result.exitCode)
-    return null
-  }
-  const [film, other] = result.output.films
-  if (!film?.exact || film.otherCountry || other?.exact) return null
-  const original = searchKey(film.originalTitle ?? film.title)
-  if (
-    times.some(
-      (item) =>
-        item.originalTitle && searchKey(item.originalTitle) !== original,
-    )
-  )
-    return null
-  return [film.id, title] as const
 }

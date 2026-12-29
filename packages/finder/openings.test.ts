@@ -207,6 +207,43 @@ void test('an answer that does not say the server’s time, or says one of anoth
   assert.deepEqual(said, [known, known])
 })
 
+void test('the wait for the server is told from its work, and only beside it (#5288)', () => {
+  const { page, read, done, pass, said } = client()
+  for (const [server, serverWait] of [
+    [239, 3000],
+    [undefined, 3000],
+    [239, 9000],
+  ] as const) {
+    page('a', at('/'))
+    const asked = read()
+    pass(3400)
+    asked.came()(server, serverWait)
+    done('a')
+  }
+  const known = { answer: 3400, after: 0 }
+  assert.deepEqual(said, [
+    split('/', 3400, { ...known, server: 239, serverWait: 3000 }),
+    split('/', 3400, known),
+    split('/', 3400, { ...known, server: 239 }),
+  ])
+})
+
+void test('redirects are of the opening, whichever read is the slowest (#5288)', () => {
+  const { page, read, done, pass, said } = client()
+  page('a', at('/'), 2900, { answer: 300, server: 200, redirect: 2600 })
+  pass(100)
+  done('a')
+  page('b', at('/'), 2900, { answer: 300, server: 200, redirect: 2600 })
+  const asked = read()
+  pass(500)
+  asked.came()(400)
+  done('b')
+  assert.deepEqual(said, [
+    split('/', 3000, { redirect: 2600, answer: 300, server: 200, after: 100 }),
+    split('/', 3400, { redirect: 2600, answer: 500, server: 400, after: 0 }),
+  ])
+})
+
 void test('the time away counts in no part', () => {
   const { page, read, done, away, pass, said } = client()
   page('a', at('/'))

@@ -152,7 +152,10 @@ test('a device that decodes 10 bits, and an app that says nothing of them, begin
   expect(before).toMatchObject({ url: linkOf('a') })
   const after = await play(tenBits)
   expect(after).toMatchObject({ url: linkOf('a') })
-  expect(after.sourceDetails).toEqual(before.sourceDetails)
+  // The first play read the file, which taught the server its audio codec.
+  const listed = ({ sourceDetails }: Answer) =>
+    sourceDetails!.map((detail) => ({ ...detail, audioCodec: undefined }))
+  expect(listed(after)).toEqual(listed(before))
   known('a', true)
   expect(await play(tenBits)).toMatchObject({ url: linkOf('a') })
 })

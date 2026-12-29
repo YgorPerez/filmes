@@ -129,28 +129,30 @@ export function changeProfile(
   app.place.clear()
   app.setSnapshot(undefined)
   /** Her Início, or nothing when she was refused. */
-  const load = async () => {
+  const load = async (wanted = () => true) => {
+    const waits = () => isLast() && wanted()
     let closed = false
     try {
       await app.client.closeOthers(home.profiles, person, pin)
       closed = true
       // Given up on the way: the device would remember who she did not choose.
-      if (!isLast()) throw new Error('Another profile was chosen')
+      if (!waits()) throw new Error('Another profile was chosen')
       return await app.openViewers(home, viewers, chooser, {
         asOwn: account === person,
         live: isOnline(),
-        wanted: isLast,
+        wanted: waits,
       })
     } catch (error) {
       // Of a change she gave up, no one waits for the answer.
-      if (!isLast()) throw error
+      if (!waits()) throw error
       if (isOnline()) actionFailed('change_profile', error, [person])
       // The TV hears a refused PIN as it hears a lost connection.
       if (isRefused(error) || (!closed && isOnline())) return undefined
       throw error
     }
   }
-  const openOrPick = async () => (await load()) ?? app.readHome()
+  const openOrPick = async (_: () => boolean, wanted?: () => boolean) =>
+    (await load(wanted)) ?? app.readHome()
   const next: ShelfScreen = {
     kind: 'shelf',
     household: home.household,
@@ -190,12 +192,12 @@ export function changeProfile(
     return
   }
   void app.open(
-    async (isCurrent) => {
+    async (isCurrent, wanted) => {
       if (isCurrent() && !isOnline())
         app.setScreen((current) =>
           current.kind === 'start' ? { ...current, shell: next } : current,
         )
-      const opened = await openOrPick()
+      const opened = await openOrPick(isCurrent, wanted)
       // While it came, the TV's remote may have been left on a card of the
       // Início that was still under it (#3673).
       if (isCurrent()) app.place.clear()
@@ -205,6 +207,7 @@ export function changeProfile(
       shelves: true,
       tab: 'today',
       entering: true,
+      late: true,
     },
   )
 }

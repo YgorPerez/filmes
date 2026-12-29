@@ -1733,7 +1733,74 @@ class PickOverTheFilmTest {
         val viewing = watching(tv = true, player = Searching::class.java) as Searching
         viewing.source(2)
         idle(61_000)
-        assertEquals("network_timeout", viewing.sent.single().getString("code"))
+        val report = viewing.sent.single()
+        assertEquals("network_timeout", report.getString("code"))
+        assertEquals(60_000, waited(report))
+    }
+
+    /** How long the server had been asked for when [report] was made; none with nothing asked of it. */
+    private fun waited(report: JSONObject): Int? {
+        val steps = report.getJSONArray("steps")
+        return List(steps.length(), steps::getJSONObject).singleOrNull { it.getString("step") == "request" }
+            ?.also { assertEquals("unanswered", it.getString("reason")) }?.getInt("duration")
+    }
+
+    /** Reported failure 978: the server had answered, a torrent took its time, and the minute ended in the next request. */
+    private fun askedAgainAsTheMinuteEnds(tv: Boolean) {
+        val viewing = watching(tv, player = Searching::class.java) as Searching
+        viewing.quality("4K")
+        idle(41_000)
+        viewing.searching = true
+        viewing.answers(torrent(best))
+        val asked = viewing.asked.size
+        idle(PICK_SILENT_LIMIT_MS)
+        assertEquals(asked + 1, viewing.asked.size)
+        viewing.tells()
+        idle(10_000)
+        assertEquals("4K não abriu. Continua em 720p.", viewing.notice())
+        val report = viewing.sent.single()
+        assertEquals("media_stalled", report.getString("code"))
+        assertEquals(best.id, report.getJSONObject("file").getString("id"))
+        assertTrue("${waited(report)}", waited(report) in 8_500..9_000)
+    }
+    @Test fun onThePhoneAServerAskedAgainAsTheMinuteEndsIsNotBlamed() = askedAgainAsTheMinuteEnds(false)
+    @Test fun onTheTvAServerAskedAgainAsTheMinuteEndsIsNotBlamed() = askedAgainAsTheMinuteEnds(true)
+
+    /** The file broke in its own way, and the server took what was left, or said that it did not answer. */
+    @Test fun aPickSaysHowItsLastFileEndedWhenTheServerIsSilentAfterIt() {
+        for (says in listOf(false, true)) {
+            val viewing = watching(player = Searching::class.java) as Searching
+            viewing.quality("4K")
+            viewing.finds(best)
+            PlayerEvents.listener.breaks()
+            idle(20_000)
+            if (says) viewing.answers(JSONObject().put("error", "network_timeout")) else idle(41_000)
+            assertEquals("4K não abriu. Continua em 720p.", viewing.notice())
+            val report = viewing.sent.single()
+            assertEquals("media_io_unspecified", report.getString("code"))
+            assertEquals(best.id, report.getJSONObject("file").getString("id"))
+            assertEquals(if (says) null else 60_000, waited(report))
+            screens.close(viewing)
+        }
+    }
+
+    /** The file in play came again after hers broke, and is passed by (#4866): the pick does not fail for it. */
+    @Test fun aPickSaysHowItsLastFileEndedAfterOneItPassedBy() {
+        for (tv in listOf(false, true)) {
+            val viewing = watching(tv, player = Searching::class.java) as Searching
+            viewing.quality("4K")
+            viewing.finds(best)
+            PlayerEvents.listener.breaks()
+            idle(1_000)
+            val asked = viewing.asked.size
+            viewing.finds(playing)
+            assertEquals(asked + 1, viewing.asked.size)
+            idle(61_000)
+            val report = viewing.sent.single()
+            assertEquals("media_io_unspecified", report.getString("code"))
+            assertEquals(best.id, report.getJSONObject("file").getString("id"))
+            screens.close(viewing)
+        }
     }
 
     @Test fun aTorrentLeftForItsTimeIsInTheReport() {

@@ -78,9 +78,12 @@ export const DownloadsPage = memo(function DownloadsPage({
           {button(
             'Abrir catálogo online',
             () =>
-              void open(device.television ? home : launchPhone, {
-                shelves: true,
-              }),
+              void open(
+                device.television ? home : (current) => launchPhone(current),
+                {
+                  shelves: true,
+                },
+              ),
           )}
           {signOut({ open, lastShelf, setPlayback }, viewer)}
         </>

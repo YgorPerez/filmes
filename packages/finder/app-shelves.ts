@@ -51,6 +51,7 @@ export const lastShelves = shelfMemory<ShelfData>()
 export const newerHome = newerShelves({
   kept: client,
   live: liveClient,
+  behind: pages.behind,
   locked: pages.locked,
 })
 

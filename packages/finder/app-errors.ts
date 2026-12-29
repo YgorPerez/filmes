@@ -43,11 +43,12 @@ export const bundleName = (code: number, update?: string | null) =>
   `finder-${update ?? code}.js`
 
 /** The lines of `error` in `bundle`. Hermes says each as `address at
- * <file>:1:<byte>`, and counts bytes from 0. */
+ * <file>:1:<byte>`, and counts bytes from 0. Its own code, such as that of
+ * promises, is in `InternalBytecode.js`, which no source map of ours knows. */
 export const bundleStack = (error: unknown, bundle: string) =>
   [
     ...String((error as Partial<Error> | null | undefined)?.stack).matchAll(
-      /\(address at [^\n]*:(\d+):(\d+)\)$/gm,
+      /\(address at (?!InternalBytecode\.js:)[^\n]*:(\d+):(\d+)\)$/gm,
     ),
   ]
     .slice(0, 12)
@@ -74,8 +75,7 @@ export function watchErrors({
   const failureOf = (error: unknown): PageFailure => {
     const { route, film } = place
     const facts = {
-      ...errorFacts(error),
-      stack: bundleStack(error, bundle),
+      ...errorFacts(error, (from) => bundleStack(from, bundle)),
       route,
       film,
     }
