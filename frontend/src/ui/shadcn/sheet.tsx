@@ -1,7 +1,7 @@
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog'
 import { useRef, useState, type MouseEvent, type Ref } from 'react'
 import { cn } from './utils'
-import { sheetClass } from './sheet-frame'
+import { sheetSurface } from './sheet-surface'
 
 // shadcn's Sheet (#2747), from the CLI (`pnpm --filter frontend shadcn add
 // sheet`), on Base UI's Dialog, redrawn for the room as `carousel.tsx` is.
@@ -109,13 +109,8 @@ function SheetContent({
 }) {
   return (
     <ModalPopup
-      data-slot="sheet-content"
-      data-size={size}
-      className={sheetClass(size)}
+      {...sheetSurface(size, onCancel)}
       onCancel={onCancel}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onCancel()
-      }}
       {...props}
     />
   )
