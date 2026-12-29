@@ -543,6 +543,18 @@ async function withOwnLines(page: Page) {
       film: 400_000,
     }),
   )
+  // The server keeps a confirmed time for a file it can name (#5463), and the
+  // other tests play this clip too.
+  await page.route('**/api/tv/legendas', (route) => {
+    const { hash, size, ...body } = route.request().postDataJSON() as {
+      hash?: string
+      size?: number
+      alignment?: object
+    }
+    return body.alignment && hash && size
+      ? route.fallback({ postData: body })
+      : route.fallback()
+  })
   const read: string[] = []
   let heads = 0
   await page.route('**/dialogue.webm', (route) => {
@@ -637,7 +649,7 @@ test('a server that does not know the question leaves the subtitle to the audio'
 
 test('on mobile data nothing is read for the subtitle until she asks', async ({
   page,
-}) => {
+}, info) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'connection', {
       value: Object.assign(new EventTarget(), { type: 'cellular' }),
@@ -649,6 +661,7 @@ test('on mobile data nothing is read for the subtitle until she asks', async ({
   const time = await subtitleTime(page)
   await expect(time.getByText(/^Para poupar seus dados móveis/)).toBeVisible()
   expect(read).toEqual([])
+  await snap(page, info, 'subtitle-metered', time)
   const aligned = aligning(page)
   await time.getByRole('button', { name: SYNC }).click()
   await aligned
@@ -656,6 +669,32 @@ test('on mobile data nothing is read for the subtitle until she asks', async ({
     .poll(async () => Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2))
     .toBeLessThan(0.2)
 })
+
+for (const [name, connection] of [
+  ['on Wi-Fi', { type: 'wifi' }],
+  ['on a phone that does not say its network', undefined],
+] as const)
+  test(`${name} the subtitle is timed by itself`, async ({ page }) => {
+    await page.addInitScript((connection) => {
+      Object.defineProperty(navigator, 'connection', {
+        value: connection && Object.assign(new EventTarget(), connection),
+      })
+      Object.defineProperty(screen, 'width', { value: 390 })
+      Object.defineProperty(screen, 'height', { value: 844 })
+      const match = window.matchMedia.bind(window)
+      window.matchMedia = (query) =>
+        match(query === '(pointer: coarse)' ? 'all' : query)
+    }, connection)
+    const read = await withOwnLines(page)
+    const video = await playDialogue(page, 'dialogue.webm')
+    await choosePortuguese(page, video)
+    await expect
+      .poll(async () =>
+        Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2),
+      )
+      .toBeLessThan(0.2)
+    expect(read.length).toBeGreaterThan(0)
+  })
 
 test('a Real-Debrid link, which no page may read, is synced by the sound of its converted version (#2936)', async ({
   page,
