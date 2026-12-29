@@ -220,7 +220,7 @@ test('an advertised original with no identifiable audio cannot start on a browse
 test('exhausting the inspection budget never promotes an unverified listing', async () => {
   const { app, rd } = await casa(
     useFixture(),
-    [...'abcdef0'].map((letter) => [
+    Array.from('abcdef0').map((letter) => [
       letter,
       { name: 'Filme 1080p Portuguese' },
     ]),
