@@ -158,6 +158,20 @@ export function playbackTrace() {
       }
     }
   }
+  // Choosing a source after stopping recovery starts a new measurement.
+  // Keep only why she reached the chooser, never the old request's evidence.
+  function afterStop() {
+    const stopped = recent().findLast(
+      (item) =>
+        item.generation === generation - 1 &&
+        item.entry.operation === 'replacement',
+    )
+    if (stopped?.entry.reason === 'cancelled')
+      notes.push({
+        at: stopped.at,
+        said: { step: 'replacement', reason: 'cancelled', status: 0 },
+      })
+  }
   /** As a Relatório de falha tells them, counted back from now. */
   function steps(): FailureStep[] {
     const now = performance.now()
@@ -176,6 +190,7 @@ export function playbackTrace() {
     muted = on
   }
   return {
+    afterStop,
     observe,
     playbackStart,
     media,

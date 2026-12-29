@@ -2027,6 +2027,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
 }
 
 type Failure = {
+  choosingAfterStop?: true
   mediaFailed: boolean
   /** Why, for the Relatório de falha (#2924); without it, the last file did
    * not play. */
@@ -3063,6 +3064,7 @@ function useSource(
     setPending(false)
     setRecovering('')
     setFailure({
+      choosingAfterStop: true,
       mediaFailed: true,
       message: 'Escolha uma fonte para continuar.',
       actions: ['sources'],
@@ -4240,6 +4242,7 @@ function useSource(
     const trigger = manual ? 'file-confirmed' : resumes ? 'resume' : 'play'
     const { at = tapTime(), trigger: told = trigger } = intent
     starts.begin({ trigger: told, at })
+    if (failure?.choosingAfterStop) trace.afterStop()
     // The page of the player opened for it.
     if (intent.at !== undefined) starts.stage('player', at)()
   }

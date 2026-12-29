@@ -1286,10 +1286,39 @@ it('a play with only torrents left says so, and how the debrid refused (#5287)',
   expect(reasonOf('start')).not.toHaveProperty('origin')
 })
 
+it('keeps concurrent launches and their discovery evidence separate', async () => {
+  using _ = reporting()
+  const first = open()
+  const second = open()
+  let listed = 0
+  resolver = () => {
+    const response = none()
+    response.headers.set(
+      'Finder-Discovery',
+      JSON.stringify({ listed: ++listed }),
+    )
+    return response
+  }
+  await act(async () => {
+    await Promise.all([first.player().play(0), second.player().play(0)])
+  })
+  await settled()
+  expect(posted).toHaveLength(2)
+  const reports = posted.map((body) => (body as Sent).report)
+  const ids = reports.map(({ playbackStart }) => (playbackStart as Body).id)
+  expect(ids).toEqual([expect.any(String), expect.any(String)])
+  expect(ids[0]).not.toBe(ids[1])
+  expect(
+    reports.map(({ steps }) => steps.map((step) => step.discovery)),
+  ).toEqual(expect.arrayContaining([[{ listed: 1 }], [{ listed: 2 }]]))
+})
+
 it('a request the player gives up on is cancelled, not a network failure (#5287)', async () => {
   using _ = reporting()
   const { player, breaks } = open()
   await act(() => player().play(0))
+  const previous = playingNow()?.[0].playbackStart?.id
+  expect(previous).toBeTruthy()
   const usual = fetch
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
     url.endsWith('resolver')
@@ -1305,6 +1334,9 @@ it('a request the player gives up on is cancelled, not a network failure (#5287)
   resolver = none
   await act(() => player().play(0))
   await settled()
+  expect(inReport().playbackStart).toMatchObject({ id: expect.any(String) })
+  expect(inReport().playbackStart).not.toMatchObject({ id: previous })
+  expect(reasonOf('start')).toBeUndefined()
   expect(reasonOf('replacement')).toMatchObject({
     reason: 'cancelled',
     status: 0,
