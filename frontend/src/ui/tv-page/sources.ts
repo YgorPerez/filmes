@@ -47,7 +47,7 @@ export type Convertible = {
   debridRef?: string
   /** It is from a debrid that converts nothing. */
   never: boolean
-  /** The server knows that the converter is down. */
+  /** The server knows that conversion failed for this file or service. */
   down?: boolean
   /** The server knows that a browser does not open its container. */
   packed: boolean
@@ -78,6 +78,7 @@ export type Found = {
 }
 /** Why there is no other: the resolver's word, and how many were tried. */
 export type NoSource = {
+  conversionMessage?: string
   error: string
   tried: number
   /** With "Só estes": whether another language may play (#3940). */
@@ -144,6 +145,7 @@ type Resolved = {
   debridRef?: string
   converts?: false
   converterDown?: boolean
+  converterFailedFile?: boolean
   remux?: boolean
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
@@ -194,7 +196,7 @@ function fileOf(said: Resolved, wanted: string, only: boolean): Found {
       download: said.download,
       debridRef: said.debridRef,
       never: said.converts === false,
-      down: said.converterDown,
+      down: said.converterDown || said.converterFailedFile,
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],

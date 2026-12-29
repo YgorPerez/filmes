@@ -109,6 +109,7 @@ async function casa(fixture: Fixture) {
         download?: string
         debridRef?: string
         converterDown?: boolean
+        converterFailedFile?: boolean
         asks?: { message: string }
         sourceDetails?: { resolution: number; next: number; fileId: string }[]
       }),
@@ -194,7 +195,7 @@ test('down, a file and a quality picked by hand are obeyed', async () => {
 })
 
 test('a play waits 2 s at most for a silent converter, plays at once share the check, and the next one has its answer', async () => {
-  const { rd, starts } = await casa(useFixture())
+  const { rd, starts, play } = await casa(useFixture())
   const { promise, release } = rd.gate()
   rd.converter = async () => {
     await promise
@@ -216,8 +217,17 @@ test('a play waits 2 s at most for a silent converter, plays at once share the c
   expect(await starts()).toBe(PLAIN)
   expect(waits).toHaveLength(2)
   expect(rd.pieces).toEqual(['OLDFILM0'])
+  const prompt = async () =>
+    (await play({ acceptedAudio: ['ko'], askOnly: true, failedFiles: ['x'] }))
+      .asks
+  const waiting = await prompt()
+  expect(waiting?.message).toContain('Ainda estamos verificando')
+  expect(waiting?.message).not.toContain('fora do ar')
   release()
   await vi.waitFor(async () => expect(await starts()).toBe(UHD))
+  const recovered = await prompt()
+  expect(recovered?.message).not.toContain('verificando')
+  expect(recovered?.message).toContain('Quer assistir em outro idioma')
   expect(rd.pieces).toEqual(['OLDFILM0'])
 })
 
@@ -249,6 +259,19 @@ test('one file that fails, files it refuses, a refused server or a lost network 
     rd.converter = answer
     expect([name, await starts()]).toEqual([name, UHD])
   }
+})
+
+test('a network error on conversions is inconclusive even if direct links work', async () => {
+  const { rd, play } = await casa(useFixture())
+  rd.converter = lost
+  const stopped = { acceptedAudio: ['ko'], askOnly: true, failedFiles: ['x'] }
+  const { asks } = await play(stopped)
+  expect(asks?.message).toContain('Não conseguimos verificar')
+  expect(asks?.message).not.toContain('fora do ar')
+  expect((await play()).url).toContain('/a')
+  expect((await play({ ...stopped, motor: true })).asks?.message).not.toContain(
+    'verificar',
+  )
 })
 
 test('a conversion that failed takes "up" away at once, and one that worked takes "down" away', async () => {
@@ -502,7 +525,8 @@ test('the page does not wait for the converter on a file it failed and the brows
   const { play } = await failedFile(useFixture(), down, fullHd)
   const found = await play(fullHd)
   expect(found.url).toContain('/b')
-  expect(found.converterDown).toBe(true)
+  expect(found.converterDown).toBeUndefined()
+  expect(found.converterFailedFile).toBe(true)
   const { next, fileId } = found.sourceDetails!.find(
     ({ resolution }) => resolution === 1080,
   )!
@@ -513,4 +537,5 @@ test('the page does not wait for the converter on a file it failed and the brows
   })
   expect(picked.url).toContain('/b')
   expect(picked.converterDown).toBeUndefined()
+  expect(picked.converterFailedFile).toBeUndefined()
 })

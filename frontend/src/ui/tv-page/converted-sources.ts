@@ -1,3 +1,4 @@
+import { CONVERSION_MESSAGES } from '@filmes/finder/playback-recovery'
 import { sameFile } from './cast-files'
 import {
   eligibleChallenger,
@@ -7,6 +8,7 @@ import {
 import type { SourceDetail } from '@filmes/finder/source-details'
 import {
   conversionAttempt,
+  conversionResponse,
   type ConversionFailures,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
@@ -132,6 +134,19 @@ const tellServer = (
     (gave) => void ask('conversao', { ...file, gave }),
   )
 
+function conversionMessage({
+  status,
+  reason,
+}: NonNullable<Parameters<Troubles>[1]> = {}) {
+  if (status && conversionResponse(status).answer === 'refused')
+    return CONVERSION_MESSAGES.refused
+  if (reason === 'no_answer' || reason === 'late')
+    return CONVERSION_MESSAGES.slow
+  if (reason === 'type_error') return CONVERSION_MESSAGES.network
+  if (reason === 'media_decoding') return CONVERSION_MESSAGES.incompatible
+  return undefined
+}
+
 /** Asks for the converted version of a file, `MOST` times at most. */
 function converter(
   ask: Asking,
@@ -144,6 +159,8 @@ function converter(
 ) {
   const { attempt, remember, denied, restricted, counted } = memory
   let asked = 0
+  // Late callbacks from a replaced film can only update its own diagnosis.
+  let latest: { message?: string } = {}
   /** Whether it was given a file and brought no film of it. */
   let doubted = false
   const wanted = acceptedAudio ?? [body.audio, fallback]
@@ -174,6 +191,7 @@ function converter(
   async function filmOf(
     file: Found,
     about: ConvertedFile & { download: string },
+    diagnosis: { message?: string },
     language?: string,
     given?: number,
   ): Promise<Found | undefined> {
@@ -190,11 +208,14 @@ function converter(
         languages: languages(wanted, original, language),
         resolution,
         trouble: (kind, why) => {
+          if (kind !== 'converted_film')
+            diagnosis.message = conversionMessage(why)
           counting.trouble(kind, why)
           trouble(kind, why)
         },
         patience,
         works: () => {
+          diagnosis.message = undefined
           doubted = false
           counting.works()
         },
@@ -209,7 +230,10 @@ function converter(
     }
   }
   return {
-    replaced: () => count?.replaced(),
+    replaced() {
+      latest = {}
+      count?.replaced()
+    },
     cutShort() {
       if (count?.cutShort()) counted.add(count.download)
     },
@@ -220,6 +244,7 @@ function converter(
       if (download) attempt(debridRef).again(download)
     },
     asked: () => asked,
+    message: () => latest.message,
     isOut: () => asked >= MOST,
     async of(
       file: Found,
@@ -240,12 +265,20 @@ function converter(
         cancel,
       )
       if (cancel?.signal.aborted) return
-      if (!available(answer, failures, download, trouble)) return
+      latest = {}
+      if (!available(answer, failures, download, trouble)) {
+        if (!answer) latest.message = CONVERSION_MESSAGES.network
+        else if (answer.status === 0) latest.message = CONVERSION_MESSAGES.slow
+        else if (answer.status === 451)
+          latest.message = CONVERSION_MESSAGES.refused
+        return
+      }
       const given = doubted && !inFull ? DOUBTED_MS : undefined
       doubted = true
       return filmOf(
         file,
         { ...(answer.body as ConvertedFile), download },
+        latest,
         language,
         given,
       )
@@ -451,7 +484,16 @@ export function titleSources(
   function last(why: NoSource) {
     const file = unsaid.shift()
     if (file && refused(file)) return
-    return file ?? whyNone(why, conversions.asked(), never)
+    if (file) return file
+    const last = whyNone(why, conversions.asked(), never)
+    const conversionMessage = conversions.message()
+    if (last.error !== 'conversion' || !conversionMessage) return last
+    const { asks } = last
+    if (!asks) return { ...last, conversionMessage }
+    return {
+      ...last,
+      asks: { ...asks, message: conversionMessage + ' ' + asks.message },
+    }
   }
 
   function restart() {

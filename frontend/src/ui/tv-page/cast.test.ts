@@ -1068,6 +1068,35 @@ async function askedOnCast() {
   return { ...receiver, now, choose }
 }
 
+test('a refusal explains the same language choice on Cast and its phone without starting another voice', async () => {
+  const message = 'Quer assistir em outro idioma?'
+  const asks = { message, languages: [{ label: 'Inglês', code: 'en' }] }
+  const { on, last, shows, video } = chromecast({
+    resolver: ({ from }) =>
+      from === 0
+        ? {
+            url: 'file',
+            next: 1,
+            download: 'a',
+            sourceDetails: [{ next: 1, codec: 'HEVC' }],
+          }
+        : Response.json({ error: 'no_source', asks }, { status: 404 }),
+    conversao: () => 451,
+  })
+  on.hears(title)
+  await settle()
+  const pick =
+    'O conversor do Real-Debrid recusou este arquivo. Tente outra fonte. ' +
+    message
+  expect(shows.at(-1)).toMatchObject({
+    view: { at: 'ask', asks: { message: pick } },
+  })
+  expect(last('idle')).toMatchObject({
+    loading: { pick, choices: ['Inglês', 'Cancelar'] },
+  })
+  expect(video.playing).toBe(false)
+})
+
 test('after a last file that was only slow the sender takes another language, and Cast plays it', async () => {
   const { of, video, choose, now } = await askedOnCast()
   await choose('Inglês')

@@ -2589,9 +2589,13 @@ const skipsConverter = (
   { selected, client }: Opened,
   { manual, converterFailed }: SourceOptions,
 ) =>
-  client.converted !== undefined &&
-  !selected.needsConverter &&
-  (converterKnownDown() || (!manual && converterFailed?.(selected) === true))
+  client.converted !== undefined && !selected.needsConverter
+    ? {
+        converterDown: converterKnownDown() || undefined,
+        converterFailedFile:
+          (!manual && converterFailed?.(selected)) || undefined,
+      }
+    : { converterDown: undefined, converterFailedFile: undefined }
 
 function playbackTracks(
   selected: Candidate,
@@ -2655,7 +2659,7 @@ function playedFile(played: Opened, options: SourceOptions) {
     download,
     /** A page reads only the links of a debrid that converts. */
     converts: client.converted ? undefined : (false as const),
-    converterDown: skipsConverter(played, options) || undefined,
+    ...skipsConverter(played, options),
     fileId: failedFiles && playbackFile(selected),
     next: selected.next,
     /** Sources before it that did not open (#2092). */
