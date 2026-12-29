@@ -43,6 +43,10 @@ test('only H.264 up to 1080p with AAC in stereo plays as it is', () => {
     { codec: 'AV1' },
     { hdr: ['HDR10'] },
     { channels: '5.1' },
+    { audioCodec: 'DTS' },
+    { audioCodec: 'Opus' },
+    { release: 'Film.H264.AAC.mkv' },
+    { release: 'Film.H264.AAC.webm' },
     { release: 'Filme.1080p.x264.10bit.AAC' },
     { release: 'Filme.1080p.60fps.x264.AAC' },
     { release: 'Filme.1080p.x264.DDP5.1' },
@@ -51,6 +55,7 @@ test('only H.264 up to 1080p with AAC in stereo plays as it is', () => {
   ])
     expect([more, verdict(more)]).toEqual([more, 'convert'])
   expect(verdict({}, true)).toBe('convert')
+  expect(verdict({ release: 'Film', audioCodec: 'AAC' })).toBe('plays')
 })
 
 test('a name that does not say enough is not trusted', () => {

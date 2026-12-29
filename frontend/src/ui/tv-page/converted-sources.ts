@@ -315,7 +315,8 @@ export function titleSources(
 
   function verdict(file: Found, language?: string) {
     // Only the converted version lets this page choose what is heard.
-    if (file.unsure) return 'convert'
+    if (file.unsure && (body.acceptedAudio || body.capabilities.cast))
+      return 'convert'
     const judged = judge(file, file.detail)
     // It may open as it is, and the converter is down (#4917): it comes
     // first, and the converted version stays for when it does not open.
@@ -357,6 +358,10 @@ export function titleSources(
     }
     if (refused(file)) return 'file_restricted'
     if (said === 'ask') return file
+    if (file.unsure && body.capabilities.cast && language) {
+      trouble('source', { reason: 'voice_unavailable' })
+      return 'voice_unavailable'
+    }
     return unsupported()
   }
 

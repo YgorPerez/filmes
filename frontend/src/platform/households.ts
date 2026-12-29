@@ -4239,7 +4239,13 @@ async function withoutConverter(
   const options = sourceOptions(body)
   const clients = converterClients(options, debrids)
   if (!clients.length) return false
-  return options.manual ? converterKnownDown() : converterIsDown(clients)
+  if (options.manual) return converterKnownDown()
+  // Cast prefers direct media either way. Let the check inform later failures.
+  if (options.capabilities?.cast) {
+    void converterIsDown(clients)
+    return converterKnownDown()
+  }
+  return converterIsDown(clients)
 }
 
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa
