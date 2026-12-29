@@ -81,7 +81,11 @@ export const casa = (
 export const LOOK_MS = 10_000
 export type Device = (body: object) => Promise<Answer>
 /** Looks every 10 s, as a player that waits, until the answer is another one. */
-export async function waitsFor(device: Device, body: object, most = 400) {
+export async function pollPreparation(
+  device: Device,
+  body: object,
+  most = 400,
+) {
   for (let look = 0; look < most; look++) {
     const answer = await device(body)
     const waits =

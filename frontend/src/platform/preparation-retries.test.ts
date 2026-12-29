@@ -7,7 +7,7 @@ import {
   PREPARING,
   LOOK_MS,
   type Device,
-  waitsFor,
+  pollPreparation,
   downloads,
   SERVICES,
   APART_MS,
@@ -33,7 +33,7 @@ test.each(SERVICES)(
       }
     }
     prepares('stopped')
-    const { ms, advance } = await waitsFor(device, STEPPED)
+    const { ms, advance } = await pollPreparation(device, STEPPED)
     expect(ms).toBe(LIMITS.stoppedMs)
     expect(advance).toMatchObject({ fileId: idOf('b'), slow: true })
     // The same for who has no steps, with English in the same answer.
@@ -48,7 +48,7 @@ test.each(SERVICES)('%s: the queue has 10 minutes', async (service) => {
   const { device, prepares, urls } = await downloads(useFixture(), service)
   await device(PLAIN)
   prepares('queued')
-  expect(await waitsFor(device, PLAIN)).toMatchObject({
+  expect(await pollPreparation(device, PLAIN)).toMatchObject({
     ms: LIMITS.queuedMs,
     url: urls('a'),
   })
@@ -72,7 +72,7 @@ test.each(SERVICES)(
     expect(await device(PLAIN)).toMatchObject(PREPARING)
     hooks.set(looks, down)
     for (const body of [PLAIN, STEPPED]) {
-      const asked = await waitsFor(device, body)
+      const asked = await pollPreparation(device, body)
       expect(asked).toMatchObject({ ms: LIMITS.withoutNewsMs, unknown: true })
       expect(asked.fileId ?? asked.advance?.fileId).toBe(idOf('b'))
     }

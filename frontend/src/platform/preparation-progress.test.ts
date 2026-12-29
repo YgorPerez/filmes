@@ -6,7 +6,7 @@ import {
   PREPARING,
   LOOK_MS,
   type Device,
-  waitsFor,
+  pollPreparation,
   downloads,
   SERVICES,
   APART_MS,
@@ -93,7 +93,7 @@ test.each(SERVICES)(
     const looks = { ...body, waiting: true }
     await device(looks)
     prepares('stopped')
-    expect((await waitsFor(device, looks)).ms).toBe(LIMITS.stoppedMs)
+    expect((await pollPreparation(device, looks)).ms).toBe(LIMITS.stoppedMs)
   },
 )
 

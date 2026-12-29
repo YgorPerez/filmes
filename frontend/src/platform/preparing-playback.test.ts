@@ -11,7 +11,7 @@ import {
   ready,
   sequence,
   casa,
-  waitsFor,
+  pollPreparation,
   SERVICES,
 } from '../../test/preparing-playback'
 import { expect, test, vi } from 'vite-plus/test'
@@ -523,7 +523,7 @@ test('an NZB that TorBox unpacks is waited for, and then she is asked: no other 
   })
   box.going = 'extracting'
   await device(PLAIN)
-  expect(await waitsFor(device, PLAIN)).toMatchObject({
+  expect(await pollPreparation(device, PLAIN)).toMatchObject({
     ms: LIMITS.stageMs,
     unknown: true,
   })
