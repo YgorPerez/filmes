@@ -178,6 +178,40 @@ class DownloadTest {
         fun read(record: DeviceRecord): String? = if (record == DeviceRecord.LOCKS) """{"bruno":false}""" else null
     }
 
+    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class])
+    @Test fun phoneSkipsWithinTheDownload() = checkDownloadSkips()
+
+    @Config(shadows = [UnprotectedProfile::class, PausedTitle::class, PlayerEvents::class])
+    @Test fun tvSkipsWithinTheDownload() {
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        checkDownloadSkips()
+    }
+
+    private fun checkDownloadSkips() {
+        DownloadStore(app).save(film, "clip".byteInputStream(), 4) {}
+        val intent = android.content.Intent(app, OfflinePhone::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102","position":5000}""")
+        val screen = screens.open(OfflinePhone::class.java, intent).get().window.decorView
+        val player = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().first()
+        fun press(label: String) = screen.allViews.single { it.contentDescription == label }.performClick()
+        press("Avançar 10 segundos")
+        assertEquals(5_000L, player.currentPosition)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        press("Avançar 10 segundos")
+        assertEquals(15_000L, player.currentPosition)
+        assertEquals(15_000, bar.progress)
+        press("Voltar 10 segundos")
+        assertEquals(5_000, bar.progress)
+        press("Voltar 10 segundos")
+        assertEquals(0L, player.currentPosition)
+        player.seekTo(player.duration - 3_000)
+        press("Avançar 10 segundos")
+        // Media3 can report the last playable millisecond for a seek to the end.
+        assertTrue(player.currentPosition in (player.duration - 1)..player.duration)
+        assertEquals(player.currentPosition.toInt(), bar.progress)
+    }
+
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
     @Test fun aTelevisionReopensAnEpisodeWithoutResolvingItOnline() {
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
