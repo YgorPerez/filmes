@@ -54,6 +54,7 @@ import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
 import {
   householdViewer,
@@ -4203,7 +4204,7 @@ async function checkPlayback(
   if (!(await addonTitle(engine, request, asked))) return invalid()
   const openDebrids = openDebridsOf(access.output)
   if (!dynamicSources() || !openDebrids) return response({})
-  const known = { ...asked, originalAudio: await originals(engine, asked) }
+  const known = await withOriginals(engine, request, asked)
   // With "Só estes" the file to find is in her first language (#3937).
   const [first] = acceptedAudio(known) ?? []
   const body = first ? { ...known, requestedAudio: first } : known
@@ -4249,7 +4250,7 @@ async function sourceAnswer(
   const { request, access, authorizePlayback } = allowed
   if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
-  const body = { ...asked, originalAudio: await originals(engine, asked) }
+  const body = await withOriginals(engine, request, asked)
   if (dynamicSources()) {
     const recordings = new Set<string>()
     const play = (asking: Record<string, unknown>) =>
@@ -4294,6 +4295,26 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
   return read.exitCode === 0 && read.output.length ? read.output : undefined
+}
+/** `asked` with them. "Só estes" looks for one after the other, so there the
+ * one that most files have goes first (#5244). Any other play looks for all of
+ * them at once, and its answer orders them. */
+async function withOriginals(
+  engine: Engine,
+  request: PlaybackRequest,
+  asked: Record<string, unknown>,
+) {
+  const known = await originals(engine, asked)
+  const body = { ...asked, originalAudio: known }
+  const looksForEach =
+    dynamicSources() &&
+    typeof asked.requestedAudio !== 'string' &&
+    strings(asked.acceptedAudio) &&
+    asked.acceptedAudio.includes('original') &&
+    acceptedAudio(body) !== undefined
+  if (!known || !looksForEach) return body
+  const order = await originalOrderOf(request, known, playedTitle(asked))
+  return { ...body, originalAudio: order }
 }
 /** The playing file's release name (#2640), as the resolver listed it: none,
  * or a name cut to 300 characters; anything else is refused. */
@@ -4762,7 +4783,9 @@ function playbackOptions(
   // The language "Áudio original" stands for, for the player's tracks (#2702),
   // and what the list of sources says "Dublado" by (#3645).
   const originalAudio =
-    listed || body.audio === 'original' ? body.originalAudio : undefined
+    (listed || body.audio === 'original') && strings(body.originalAudio)
+      ? originalOrder(body.originalAudio, choices, playedTitle(body))
+      : undefined
   if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
