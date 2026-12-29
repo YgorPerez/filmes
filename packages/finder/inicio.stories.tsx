@@ -16,6 +16,7 @@ import type { Screen, ShelfScreen } from './app-screens'
 import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
+import { useArrived } from './follow-page'
 import { HomeDownloads } from './home-downloads'
 import { CARD_REST_MS, homePlace, type HomeCard } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
@@ -1835,18 +1836,21 @@ function ShelfReturn() {
   const [picked, pick] = useState<Film>()
   const [opened, open] = useState(false)
   const [fresh, refresh] = useState(false)
-  const path = opened ? '/filme/' + picked?.id : '/'
+  const asked = picked ?? MANY
+  const target = picked ? '/filme/' + picked.id : '/'
+  const path = opened ? target : '/'
+  const screen = useArrived(asked, Object.is, target, path, false)
   return (
     <Routes
       value={{
         path,
-        screen: opened ? picked! : MANY,
+        screen,
         owner: 'test',
         nobody: false,
         inShell: true,
         transient: undefined,
         chrome: { tabs: null, offline: undefined },
-        leaving: !!picked && !opened,
+        leaving: screen !== asked,
         framed: () => (
           <Inicio
             television={false}
@@ -1860,6 +1864,11 @@ function ShelfReturn() {
         ),
       }}
     >
+      {picked && !opened && (
+        <Text testID="cancel" onPress={() => pick(undefined)}>
+          Voltar
+        </Text>
+      )}
       {picked && (
         <Text
           testID="route"
@@ -1906,6 +1915,23 @@ export const PhoneShelfReturn = {
       scrollerOf(card()!, false).scrollLeft !== 220
     )
       throw Error('Back lost the shelf position')
+  },
+}
+
+export const PhoneShelfCancel = {
+  ...phone,
+  render: () => <ShelfReturn />,
+  play: async ({ canvasElement: root }: Room) => {
+    const cancel = () =>
+      root.querySelector<HTMLElement>('[data-testid="cancel"]')
+    await comes('Missing shelf', () => cardAt(root, 1, 2))
+    cardAt(root, 1, 2)!.click()
+    await comes('No pending title', cancel)
+    cancel()!.click()
+    await comes(
+      'Back before arrival left the shelf frozen',
+      () => !cancel() && root.textContent?.includes('Atualizado'),
+    )
   },
 }
 
