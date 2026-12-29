@@ -9,6 +9,7 @@ import {
   idOf,
   order,
   services,
+  TV,
   type Files,
 } from '../../test/direct-resume'
 import { closeFileTracks } from '../../server/file-tracks'
@@ -31,35 +32,61 @@ const named = (height: number, language = 'German') => ({
 })
 /** Over the film's 98 minutes, with 25% to spare: `a` asks for 201 Mb/s, `b`
  * for 110, `c` for 27, `d` for 15 and `e` for 7. */
-const FILES: Files = {
-  a: { ...named(2160), size: 110, seeds: 90 },
-  b: { ...named(2160), size: 60, seeds: 80 },
-  c: { ...named(2160), size: 15, seeds: 70 },
-  d: { ...named(1080), size: 8, seeds: 60 },
-  e: { ...named(1080, 'English'), size: 4, seeds: 50 },
-}
+const files = (high: number, low: number): Files => ({
+  a: { ...named(high), size: 110, seeds: 90 },
+  b: { ...named(high), size: 60, seeds: 80 },
+  c: { ...named(high), size: 15, seeds: 70 },
+  d: { ...named(low), size: 8, seeds: 60 },
+  e: { ...named(low, 'English'), size: 4, seeds: 50 },
+})
+const FILES = files(2160, 1080)
+// The default receiver is Cast. Compare direct copies within its limits.
+const CAST_FILES = files(1080, 720)
 const USUAL = 'abcde'
 const at = (megabits: number) => ({ networkSpeed: megabits * 125_000 })
 /** The app: it opens every file by itself. */
-const APP = { browser: undefined, context: { device: 'tv', network: 'wifi' } }
+const APP = {
+  browser: undefined,
+  capabilities: { video: ['H.264'] },
+  context: { device: 'tv', network: 'wifi' },
+}
+const BROWSER = { capabilities: TV }
+
+test('Cast prefers direct 1080p over 4K even on a fast network, preserving a manual choice', async () => {
+  const post = await casa(useFixture())
+  const opened = services(FILES)
+  expect(await order(post, undefined, at(300))).toBe('dabce')
+  const pick = {
+    ...at(300),
+    refresh: false,
+    preferredFile: idOf('a'),
+    pickedFile: true,
+  }
+  expect((await ask(post, undefined, pick)).status).toBe(200)
+  expect(opened).toEqual(['a'])
+})
 
 test('what the network carries goes first, and of the rest the lighter', async () => {
   const post = await casa(useFixture())
-  services(FILES)
-  for (const client of [{}, APP]) {
+  for (const [client, listing] of [
+    [BROWSER, FILES],
+    [APP, FILES],
+    [{}, CAST_FILES],
+  ] as const) {
+    services(listing)
     expect(await order(post, undefined, { ...client, ...at(300) })).toBe(USUAL)
     expect(await order(post, undefined, { ...client, ...at(40) })).toBe('cdbae')
-    // Not even the 1080p in her language: it still goes before another one.
+    // Not even the smallest file in her language: it still goes before another one.
     expect(await order(post, undefined, { ...client, ...at(10) })).toBe('dcbae')
   }
 })
 
 test('with no speed, size or length the order is the usual one', async () => {
   const post = await casa(useFixture())
-  services(FILES)
+  services(CAST_FILES)
   for (const networkSpeed of [undefined, 0, -1, '40', null])
     expect(await order(post, undefined, { networkSpeed })).toBe(USUAL)
-  const sizes = Object.entries(FILES).map(([letter, file]) => [
+  const sizes = Object.entries(CAST_FILES).map(([letter, file]) => [
     letter,
     { ...file, size: undefined },
   ])
@@ -73,14 +100,14 @@ test('a title whose length the catalog lacks keeps the usual order, whatever the
   db.exec("UPDATE filmes SET duracao_min = NULL WHERE id = 'tt9000102'")
   db.close()
   const post = await casa(fixture)
-  services(FILES)
+  services(CAST_FILES)
   const said = { ...at(10), titleLength: 5_880_000 }
   expect(await order(post, undefined, said)).toBe(USUAL)
 })
 
 test('an episode goes by its own length', async () => {
   const post = await casa(useFixture())
-  services(FILES)
+  services(CAST_FILES)
   const episode = (number: number) => ({
     ...at(40),
     film: 'tt9050701',
@@ -93,11 +120,11 @@ test('an episode goes by its own length', async () => {
 
 test('a quality or a file she picked goes on as with no speed', async () => {
   const post = await casa(useFixture())
-  const opened = services(FILES)
+  const opened = services(CAST_FILES)
   const picks = [
     { pickedQuality: true },
-    { exactQuality: 2160 },
-    { exactQuality: 2160, anyAudio: true, marksAudio: true },
+    { exactQuality: 1080 },
+    { exactQuality: 1080, anyAudio: true, marksAudio: true },
   ]
   for (const pick of picks)
     expect(await order(post, undefined, { ...pick, ...at(10) })).toBe(
