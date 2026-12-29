@@ -410,3 +410,43 @@ test('a file of the list that breaks still has its converted version', async () 
   const next = await slow.next(new AbortController())
   expect(next).toMatchObject({ url: 'a' })
 })
+
+// With every file of the quality slow, the film goes down before it stands
+// (#5304).
+const fourAndOneBelow = () => [
+  ...'abde'.split('').map((letter, n) => file(n + 1, letter, 1080)),
+  file(5, 'c', 720),
+]
+
+test('goes one quality down before the film stands when every file of it is slow', async () => {
+  files = fourAndOneBelow()
+  for (const letter of 'abde') rates[letter] = 0.5
+  const { on, runs, reel, viewing } = await playing(15)
+  let stood = 0
+  for (let look = 0; look < 120 && on() === 'a'; look++) {
+    const { at } = reel()
+    await runs(0.5)
+    if (on() === 'a') stood += 0.5 - (reel().at - at)
+  }
+  expect(stood).toBe(0)
+  expect(on()).toBe('c')
+  expect(picked()).toEqual(['b', 'c'])
+  expect(viewing.view().pick).toBe(
+    'A fonte de 1080p estava lenta. Tocando em 720p.',
+  )
+})
+
+test('asks for the next file while one is on trial, once', async () => {
+  files = fourAndOneBelow()
+  Object.assign(rates, { a: 0.85, b: 0.5 })
+  const { on, runs, reel } = await playing(8)
+  while (!reels.b) await runs(0.5)
+  reel().rate = 1
+  expect(picked()).toEqual(['b'])
+  await runs(4)
+  expect(reels.d).toBeUndefined()
+  expect(picked()).toEqual(['b', 'd'])
+  await runs(12)
+  expect(on()).toBe('d')
+  expect(picked()).toEqual(['b', 'd'])
+})

@@ -1841,7 +1841,10 @@ open class ViewingActivity : Activity() {
         starts.picked(controls.prepared != null)
         val film = prepared?.takeIf { controls.prepared != null } ?: return dropPick()
         // A change of the player's own leaves nothing to go back to.
-        val under = picking.also { it?.let(::endTrial) }?.takeIf { it.slow == null }
+        val under = picking.also {
+            it?.slow?.dropAhead()
+            it?.let(::endTrial)
+        }?.takeIf { it.slow == null }
         under?.let {
             // The answer to the pick before this one would hold the next request.
             ++resolution
@@ -1970,6 +1973,7 @@ open class ViewingActivity : Activity() {
     private fun dropPick(notice: String? = null) {
         val now = picking ?: return
         picking = null
+        now.slow?.dropAhead()
         endTrial(now)
         // Her pick is over: the player does not try them again by itself.
         if (now.slowToo) failedFiles += slowFiles
@@ -3560,7 +3564,8 @@ open class ViewingActivity : Activity() {
 
     /** What the film's file was as another was looked for: [from], with a picture of [height], heard in [voice]; another has to have [wanted] and be as long as the film, of [length]. */
     private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val length: Long?,
-                             val first: FilmFirst) {
+                             pace: Double) {
+        val first = FilmFirst(pace)
         /** The files of the quality that began to open in its place, whether they did or not. */
         val began = mutableSetOf<String>()
         /** The torrents on their way wait for the film's own reading. */
@@ -3569,8 +3574,22 @@ open class ViewingActivity : Activity() {
         var below: Int? = null
         /** What gets ready for it, by file. */
         val ways = linkedMapOf<String, OnItsWay>()
+        /** How long the film lasts meanwhile (#5304). */
+        val time = FilmTime(pace)
+        /** The file whose turn is next, whose link was asked for while another is on trial. */
+        var ahead: Ahead? = null
+        fun dropAhead() {
+            ahead?.stop?.cancel()
+            ahead = null
+        }
+        /** The file on trial, by its own reading, and since when its turn runs. */
+        var timed: SlowTrial? = null
+        var since = 0L
         fun way(file: String) = ways[file]?.takeUnless { it.stop.cancelled } ?: OnItsWay(length).also { ways[file] = it }
     }
+
+    /** [file] has the next turn, of the quality [below] or not. [stop] lets go of its link until its turn comes. */
+    private class Ahead(val file: String, val below: Boolean, val stop: RaceCancel)
 
     /**
      * A file on its way beside a slow film of [length] (#4998). It is of whichever search waits for it: one that takes
@@ -3643,10 +3662,10 @@ open class ViewingActivity : Activity() {
         val torrent = now.torrent
         slow.ways.filterValues { !it.stop.cancelled && !it.failed }.forEach { (file, way) ->
             // One that opened and is not in trial any more gave way already.
-            if (way.opened != null && file != tried) return@forEach
+            if (way.opened != null && file != tried && file != slow.ahead?.file) return@forEach
             way.handOver()
             handed[file] = way
-            if (way.opened != null && torrent != null) {
+            if (way.opened != null && file == tried && torrent != null) {
                 now.torrent = null
                 way.stop.onCancel { closeTorrent(torrent) }
             }
@@ -3731,7 +3750,12 @@ open class ViewingActivity : Activity() {
             if (!player.playWhenReady || spared) dropSlow()
             else if (!change.taking && change.back == null) {
                 slow.first.look(now, player.currentPosition, held, stands)
-                if (slow.first.waits) restSlow(change, slow) else goOnSlow(change)
+                slow.time.look(now, player.currentPosition, held, player.playbackParameters.speed, stands)
+                if (slow.first.waits) restSlow(change, slow)
+                else {
+                    goOnSlow(change)
+                    if (picking === change && !slow.rests) followTrial(change, slow, now)
+                }
             }
             return
         }
@@ -3757,6 +3781,57 @@ open class ViewingActivity : Activity() {
         val slow = now.slow?.takeIf { it.rests } ?: return
         slow.rests = false
         nextSlow(now)
+    }
+
+    /** The file on trial of a slow change, at each look (#5304): the film that stands does not wait for one that is no help, and
+     * the next one is asked for while this one falls behind. */
+    private fun followTrial(now: Picking, slow: SlowSearch, at: Long) {
+        if (now.late) return
+        val timed = slow.timed
+        // One that arrives well is there sooner than any other.
+        if (timed?.fast == true) return
+        val behind = timed?.behind == true || timed?.silent != false && at - slow.since >= SLOW_WINDOW_MS
+        if (slow.time.stands && (slow.time.stopped || behind) && below(slow) != null) return goDown(now)
+        if (behind && slow.ahead == null) askNext(slow, timed?.left ?: SLOW_WINDOW_MS)
+    }
+
+    /** Whether the quality below has the turn that comes [after] that many ms: the film stopped, or holds too little for another
+     * whole try at its own. Its first file has its turn whatever is held. */
+    private fun goesDown(slow: SlowSearch, after: Long = 0) = below(slow) != null &&
+        if (slow.began.isEmpty()) slow.time.stopped else !slow.time.fits(after)
+
+    /**
+     * Asks for the link of the file whose turn is next, and opens nothing (#5304): one at a time, and none that waits open
+     * already. A torrent's own is no wait, and its engine would read beside the film.
+     */
+    private fun askNext(slow: SlowSearch, left: Long) {
+        val same = slowOnes(slow).filter { it.getString("fileId") !in slow.began }
+        val lower = goesDown(slow, left) || same.isEmpty()
+        val files = if (lower) ofQuality(besides(slow), below(slow) ?: return, slow.wanted) else same
+        val open = waitingBeside()
+        if (files.any { it.getString("fileId") in open }) return
+        val next = files.firstOrNull { !it.has("torrent") } ?: return
+        val file = next.getString("fileId")
+        val stop = RaceCancel()
+        slow.ahead = Ahead(file, lower, stop)
+        logSlow(slow, if (lower) "next asked, one quality down" else "next asked")
+        val way = slow.way(file)
+        way.taken(stop)
+        way.prepare({}) { done ->
+            prepareAlternative(titleId, next, way.stop, { !ended && !way.stop.cancelled }, emptySet()) { ready ->
+                // The engine relays it from here on, until somebody plays it.
+                ready.getOrNull()?.first?.optString("relay")?.takeIf { it.isNotEmpty() }?.let { relay -> way.stop.onCancel { closeTorrent(relay) } }
+                done(ready)
+            }
+        }
+    }
+
+    /** The files that got ready beside the film before it was slow. */
+    private fun waitingBeside() = race?.beside().orEmpty().mapNotNull { (file, ready) -> ready?.let { file.getString("fileId") to it } }.toMap()
+
+    /** The steps of a slow change for whoever measures it, with no name in them. */
+    private fun logSlow(slow: SlowSearch, what: String) {
+        android.util.Log.i("FinderChange", "slow: $what, ${slow.time.held ?: 0} ms held")
     }
 
     /** The files of the title that may still be tried, best first. */
@@ -3786,7 +3861,7 @@ open class ViewingActivity : Activity() {
             slow = heard(source).let { voice ->
                 // With nobody knowing what she hears, it is what she asked for.
                 SlowSearch(source, pictureHeight ?: playing.quality, voice, voice?.takeIf(::namesLanguage) ?: wantedAudio,
-                    length, FilmFirst(slowWatch.rate))
+                    length, slowWatch.rate)
             })
         picking = now
         timeSlow(now)
@@ -3806,7 +3881,9 @@ open class ViewingActivity : Activity() {
         val height = if (controls.prepared == null) null else below(slow)
         if (height == null) return endSlow(now)
         trace.note("slow", "down", "route" to slow.from.route)
+        logSlow(slow, "down")
         endTrial(now)
+        if (slow.ahead?.below == false) slow.dropAhead()
         slow.below = height
         slow.began.clear()
         slow.rests = false
@@ -3820,9 +3897,12 @@ open class ViewingActivity : Activity() {
     private fun nextSlow(now: Picking) {
         val slow = now.slow ?: return
         if (controls.prepared == null && now.back == null) return recoverSlow(now)
+        if (!now.late && goesDown(slow)) return goDown(now)
+        slow.timed = null
+        slow.since = SystemClock.elapsedRealtime()
         val files = if (now.late) emptyList() else ofItsQuality(slow)
         val turn = if (now.late) emptyList() else slowOnes(slow)
-        val waiting = race?.beside().orEmpty().mapNotNull { (file, ready) -> ready?.let { file.getString("fileId") to it } }.toMap()
+        val waiting = waitingBeside()
         // It opened already, which the best one of the list still has to.
         files.filter { slow.began.size < SLOW_FILES_TRIED || it in turn }.firstNotNullOfOrNull { waiting[it.getString("fileId")] }?.let { (opened, video) ->
             runCatching { parseSource(opened).copy(video = video) }.getOrNull()?.let { return trySlow(now, slow, it, raced = true) }
@@ -3831,7 +3911,16 @@ open class ViewingActivity : Activity() {
         if (others.isEmpty()) return goDown(now)
         val cancel = RaceCancel()
         now.beside = cancel
-        raceBeside(titleId, others, cancel, begins = { slow.began += it.getString("fileId") }, way = slow::way) { found ->
+        fun begins(file: JSONObject) {
+            slow.began += file.getString("fileId")
+            if (!file.has("torrent")) slow.since = SystemClock.elapsedRealtime()
+            // Its owner is the race from here on.
+            if (file.getString("fileId") == slow.ahead?.file) slow.ahead = null
+        }
+        fun failed() {
+            if (picking === now && now.beside === cancel && !now.late && goesDown(slow)) goDown(now)
+        }
+        raceBeside(titleId, others, cancel, begins = ::begins, way = slow::way, failed = ::failed) { found ->
             if (ended || picking !== now || now.beside !== cancel) return@raceBeside
             now.beside = null
             val source = found?.let { (opened, video) -> runCatching { parseSource(opened).copy(video = video) }.getOrNull() }
@@ -3851,6 +3940,8 @@ open class ViewingActivity : Activity() {
             controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
         }
         val timed = SlowTrial(slow.first, { isOther(source, it, slow.length) }) { media?.speed ?: 1f }
+        slow.timed = timed
+        logSlow(slow, if (slow.below == null) "try ${slow.began.size}" else "try ${slow.began.size} below")
         val began = SystemClock.elapsedRealtime()
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
@@ -5749,6 +5840,8 @@ open class ViewingActivity : Activity() {
         begins: (JSONObject) -> Unit = {},
         /** What gets a file ready on its own, for another search to go on with it. */
         way: ((String) -> OnItsWay)? = null,
+        /** One of them did not open, and the next one has its turn. */
+        failed: () -> Unit = {},
         done: (Pair<JSONObject, VideoCache.Phone?>?) -> Unit,
     ) {
         fun current() = !ended && !cancel.cancelled
@@ -5771,6 +5864,7 @@ open class ViewingActivity : Activity() {
                 // The change from a slow file does not ask twice for one being prepared, and leaves it to the play.
                 if (learnRaced(file, error)) picking?.takeIf { it.slow != null }?.skipped?.add(file)
                 if (mayOpenLater(error)) laterFiles.add(file) else laterFiles.remove(file)
+                failed()
             },
             finished = { result -> done(result.getOrNull()?.second) },
             check = SourceRace.Check({ it.has("torrent") }) { d, stop, answer ->
@@ -6488,6 +6582,7 @@ open class ViewingActivity : Activity() {
         prepared?.let { tellMissed(it, leaving = true) }
         race?.cancel()
         picking?.trial?.cancel()
+        picking?.slow?.dropAhead()
         picking = null
         stopLanguageSearch()
         stopImproving()
@@ -6926,6 +7021,7 @@ open class ViewingActivity : Activity() {
         incoming?.cancel()
         playerDownload?.close()
         picking?.trial?.cancel()
+        picking?.slow?.dropAhead()
         picking = null
         flushAppearance()
         nextEpisode.clear()
