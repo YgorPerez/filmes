@@ -610,7 +610,9 @@ function subtitleTime(
     original() {
       if (delay.value)
         delay.shift(delay.value > 0 ? -1 : 1, Math.abs(delay.value))
-      if (state && state !== 'raw') sync.undo(chosen)
+      // One moved by a guess (#5461) shows no state, and has its own time too.
+      if (state ? state !== 'raw' : sync.subtitle(chosen)?.raw)
+        sync.undo(chosen)
     },
     sync: state,
     again: () => sync.again(chosen, video?.currentTime ?? 0),

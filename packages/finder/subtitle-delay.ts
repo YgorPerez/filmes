@@ -1,3 +1,5 @@
+import { shownAt, type SubtitleFit } from './subtitle-fit.ts'
+
 /** The subtitle delay (#1943): how much later than the file says the
  * subtitles show, in ms, saved per file so every device shows the same. The
  * Android player keeps the same steps and cap (TitlePlayback.kt). */
@@ -25,7 +27,7 @@ export function delayLabel(delay: number) {
 /** Each moved cue's own times, as the file gave them. */
 const own = new WeakMap<
   TextTrackCue,
-  { start: number; end: number; at: number; ratio: number }
+  { start: number; end: number; delay: number; fit?: SubtitleFit }
 >()
 
 /** Moves every loaded cue of the element's subtitle tracks to `delay` from
@@ -35,28 +37,72 @@ const own = new WeakMap<
 export function applyDelay(
   tracks: TextTrackList,
   delay: number,
-  fit?: { track: TextTrack; ratio: number; offset: number },
+  fit?: SubtitleFit & { track: TextTrack },
 ) {
   for (const track of Array.from(tracks)) {
     if (track.kind !== 'subtitles' && track.kind !== 'captions') continue
     const correction = fit?.track === track ? fit : undefined
-    const ratio = correction?.ratio ?? 1
-    const at = delay + (correction?.offset ?? 0)
     for (const cue of Array.from(track.cues ?? [])) {
       const times = own.get(cue) ?? {
         start: cue.startTime,
         end: cue.endTime,
-        at: 0,
-        ratio: 1,
+        delay: 0,
       }
-      if (times.at === at && times.ratio === ratio) continue
-      const move = (time: number) =>
-        Math.max(0, (time * 1000 * ratio + at) / 1000)
-      cue.startTime = move(times.start)
-      cue.endTime = move(times.end)
-      own.set(cue, { ...times, at, ratio })
+      if (times.delay === delay && times.fit === correction) continue
+      const { start, end } = moved(times, delay, correction)
+      cue.startTime = start
+      cue.endTime = end
+      own.set(cue, { ...times, delay, fit: correction })
     }
   }
+}
+
+/** A line goes whole with the piece it starts in, and its length changes only
+ * by the rate. One of a scene the film lacks has no length, so it never shows. */
+function moved(
+  { start, end }: { start: number; end: number },
+  delay: number,
+  fit: SubtitleFit = { ratio: 1, offset: 0 },
+) {
+  const { ratio, offset } = fit
+  const shown = shownAt(fit, start * 1000)
+  const from = (shown ?? start * 1000 * ratio + offset) + delay
+  const length = shown === null ? 0 : (end - start) * 1000 * ratio
+  return {
+    start: Math.max(0, from / 1000),
+    end: Math.max(0, (from + length) / 1000),
+  }
+}
+
+/** Runs `change` with no line cut short (#5457): now when `track` shows none,
+ * else as the ones on the screen go. What it returns gives the change up. */
+export function betweenLines(
+  video: HTMLVideoElement,
+  track: TextTrack | undefined,
+  change: () => void,
+) {
+  const showing = () => cuesAt(track, video.currentTime).shown
+  const held = showing()
+  if (!held.length) {
+    change()
+    return () => undefined
+  }
+  const check = () => {
+    const now = showing()
+    if (held.some((cue) => now.indexOf(cue) >= 0)) return
+    cancel()
+    change()
+  }
+  // The browser of a 2020 TV takes no `signal` here.
+  const cancel = () => {
+    track!.removeEventListener('cuechange', check)
+    video.removeEventListener('timeupdate', check)
+    video.removeEventListener('seeked', check)
+  }
+  track!.addEventListener('cuechange', check)
+  video.addEventListener('timeupdate', check)
+  video.addEventListener('seeked', check)
+  return cancel
 }
 
 // Embedded and text-aligned cues have no original provider file to fit.

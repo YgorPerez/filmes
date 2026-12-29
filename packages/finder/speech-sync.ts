@@ -3,14 +3,30 @@ import { knownLocalService } from './local-service'
 import { listenTo } from './local-reading'
 import { browserStorage } from './settings'
 import { languageBase } from './subtitles'
-import { cueIntervals } from './subtitle-delay'
+import { betweenLines, cueIntervals } from './subtitle-delay'
+import {
+  fitByFile,
+  subtitleId,
+  type FileFit,
+  type ReferenceQuestion,
+} from './file-reference'
+import type { FileReferences } from './file-lines'
+import { isMetered } from './playback-outcome'
+import type { SubtitleFit } from './subtitle-fit'
 import type { Conversion } from './converted-file'
 import type { Source } from './web-player'
 
 type AudioList = EventTarget & ArrayLike<{ language: string; enabled: boolean }>
 type Alignment = { ratio: number; offset: number }
-type Fit = Alignment & { track: TextTrack; key: string; source: Source }
-type Ask = (alignment: object) => Promise<Alignment | null>
+/** `by`: the file's own lines said it (#5464), or the speech. */
+type Fit = SubtitleFit & {
+  track: TextTrack
+  key: string
+  source: Source
+  by: 'file' | 'speech'
+}
+/** Asks the server where the lines go: its status, and what it said. */
+type Ask = (alignment: object) => Promise<{ status: number; body?: unknown }>
 
 /** Which of the file's audio tracks plays: the container's `id` the player
  * switched to (embedded-audio.ts), the `position` (from 1) the browser's
@@ -31,9 +47,10 @@ export type SpeechReader = (request: {
   signal: AbortSignal
 }) => Promise<{ speech: number[][] } | { unreadable: true }>
 
-/** What the sync by the audio is doing for the chosen subtitle while it has
- * no fit: reading the audio, or it could not. */
-export type SpeechStatus = 'reading' | 'unreadable'
+/** What the sync is doing for the chosen subtitle while it has no fit:
+ * comparing it with the file's own lines (#5464), reading the audio, or it
+ * could not; `metered`, on mobile data, where it waits for her to ask. */
+export type SpeechStatus = 'comparing' | 'reading' | 'unreadable' | 'metered'
 
 /** Seconds of audio the browser reads at a time: about thirty lines of
  * dialogue, and a minute and a half of the file to download again. */
@@ -79,6 +96,73 @@ function fromAudio(source: Source, track: TextTrack) {
     external.provider !== 'embedded' &&
     !external.synced
   )
+}
+
+/** The film has the network first (#3917): it holds this much ahead, in s, or
+ * all there is, before the page reads the file's index. */
+const FILM_AHEAD = 5
+
+function holdsAhead({
+  readyState,
+  buffered,
+  currentTime,
+  duration,
+}: HTMLVideoElement) {
+  if (readyState < 4) return false
+  for (let i = 0; i < buffered.length; i++)
+    if (buffered.start(i) <= currentTime && buffered.end(i) >= currentTime)
+      return buffered.end(i) >= Math.min(currentTime + FILM_AHEAD, duration - 1)
+  return false
+}
+
+/** The own lines of each file that plays, read once. */
+const ownLines = new WeakMap<Source, ReturnType<typeof readOwnLines>>()
+
+async function readOwnLines(source: Source, signal: AbortSignal) {
+  // Loaded only when a subtitle needs it.
+  const { referencesOf } = await import('./file-bytes')
+  return referencesOf(source, {
+    motor: () => knownLocalService(browserStorage()),
+    signal,
+  })
+}
+
+function ownLinesOf(source: Source, signal: AbortSignal) {
+  const known = ownLines.get(source)
+  if (known) return known
+  const reading = readOwnLines(source, signal)
+  ownLines.set(source, reading)
+  const again = () => {
+    if (ownLines.get(source) === reading) ownLines.delete(source)
+  }
+  // One given up half way is no answer for the next one who asks.
+  signal.addEventListener('abort', again, { once: true })
+  void reading.then(({ why }) => {
+    signal.removeEventListener('abort', again)
+    // Read again when it is asked again: who gives the file may be back.
+    if (why === 'unreadable') again()
+  }, again)
+  return reading
+}
+
+/** How often the question is sent again when it gets no answer. */
+const ASKED = 3
+const ASKED_AGAIN_MS = 5000
+
+async function compareWithFile(
+  source: Source,
+  subtitle: string,
+  ask: (question: ReferenceQuestion) => ReturnType<Ask>,
+  signal: AbortSignal,
+): Promise<FileFit> {
+  const {
+    references,
+    why,
+  }: Pick<FileReferences, 'references'> & {
+    why?: string
+  } = await ownLinesOf(source, signal)
+  if (!references.length) return { why: why ?? 'no reference' }
+  return fitByFile(references, subtitle, ask)
 }
 
 type Measured = { speech?: number[][]; videoFps?: number; again: number }
@@ -130,11 +214,10 @@ export function subtitleFor(source: Source | undefined, id: string) {
 
 function reference(source: Source, track: TextTrack) {
   const external = subtitleFor(source, track.id)
-  const subtitle =
-    external &&
-    !external.synced &&
-    /\/([a-f0-9]{32})\.vtt$/.exec(external.url)?.[1]
-  if (subtitle) return { subtitle, subtitleFps: external.fps }
+  if (external && !external.synced) {
+    const subtitle = subtitleId(external.url)
+    if (subtitle) return { subtitle, subtitleFps: external.fps }
+  }
   const cues = cueIntervals(track)
   return cues.length >= 20 ? { cues } : null
 }
@@ -156,18 +239,24 @@ function selected(video: HTMLVideoElement) {
   )
 }
 
-/** Sync by the audio (#2243, #2641): the speech of what plays, read by the
- * Motor on the computer or else by the browser (`read`), aligned by the
- * server with the chosen subtitle's lines. The fit moves its cues, and the
- * delay goes on top; `status` tells the chosen track's reading meanwhile. */
+/** The sync of the chosen subtitle: by the file's own lines (#5464), which its
+ * index tells for the whole film, else by the audio (#2243, #2641): the speech
+ * of what plays, read by the Motor on the computer or else by the browser
+ * (`read`). The server lays the subtitle's lines on them. The fit moves its
+ * cues, and the delay goes on top; `status` tells the chosen track's reading
+ * meanwhile, and `said` hears what the file's own lines gave. */
 export function useSpeechSync(
   video: HTMLVideoElement | null,
   source: Source | undefined,
   raw: Record<string, boolean>,
   ask: Ask,
   read?: SpeechReader,
+  said?: (outcome: string, ms: number) => void,
 ) {
   const request = useEffectEvent(ask)
+  const tellOutcome = useEffectEvent((outcome: string, ms: number) =>
+    said?.(outcome, ms),
+  )
   const reader = useEffectEvent((...args: Parameters<SpeechReader>) =>
     read!(...args),
   )
@@ -182,12 +271,20 @@ export function useSpeechSync(
     if (!video || !source?.subtitles) return
     const audio = (video as HTMLVideoElement & { audioTracks?: AudioList })
       .audioTracks
+    const events = new AbortController()
     let stop: AbortController | undefined
     let current: TextTrack | undefined
     let heard = audioKey(playingAudio(video))
     let previous: Alignment | undefined
     let next = 0
     let misses = 0
+    /** Of the file's own lines: they said the time of this subtitle, or
+     * they do not say it. */
+    let settled = false
+    let compared = false
+    let failures = 0
+    /** Gives up a change that waits for the line on the screen to go. */
+    let giveUp: () => void = () => undefined
     function cancelWindow() {
       stop?.abort()
       stop = undefined
@@ -195,23 +292,85 @@ export function useSpeechSync(
     }
     function reset() {
       cancelWindow()
+      giveUp()
       previous = undefined
       misses = 0
+      settled = false
+      compared = false
+      failures = 0
       setFit(undefined)
       // An unreadable file stays told until a new reading replaces it.
-      setStatus((shown) => (shown?.state === 'reading' ? undefined : shown))
+      setStatus((shown) => (shown?.state === 'unreadable' ? shown : undefined))
+    }
+    function tell(key: string, state?: SpeechStatus) {
+      setStatus((shown) =>
+        shown?.source === source && shown?.key === key && shown?.state === state
+          ? shown
+          : state && { source: source!, key, state },
+      )
+    }
+    /** Between two lines, or at once when she asked for it. */
+    function change(track: TextTrack, key: string, to: () => void) {
+      giveUp()
+      if (raw[key] === false) to()
+      else giveUp = betweenLines(video!, track, to)
+    }
+    function compare(track: TextTrack, key: string, subtitle: string) {
+      tell(key, 'comparing')
+      if (!holdsAhead(video!)) return
+      next = Infinity
+      stop = new AbortController()
+      const { signal } = stop
+      const since = performance.now()
+      const active = () => !signal.aborted && selected(video!) === track
+      void compareWithFile(source!, subtitle, request, events.signal).then(
+        (found) => {
+          if (!active()) return
+          compared = true
+          tellOutcome(
+            found.fit ? (found.right ? 'right' : 'fitted') : found.why,
+            Math.round(performance.now() - since),
+          )
+          if (!found.fit) {
+            tell(key)
+            next = 0
+            return check()
+          }
+          settled = true
+          const own = { ...found.fit, track, key, source: source! }
+          change(track, key, () => {
+            setFit({ ...own, by: 'file' })
+            tell(key)
+          })
+        },
+        () => {
+          // No answer: the connection may be back in a while, paused or not.
+          if (!active()) return
+          compared = ++failures === ASKED
+          if (compared) tellOutcome('no answer', 0)
+          window.setTimeout(
+            () => {
+              if (!active()) return
+              next = 0
+              check()
+            },
+            compared ? 0 : ASKED_AGAIN_MS,
+          )
+        },
+      )
     }
     function check() {
       if (!video || !source) return
       const track = selected(video)
       const playing = playingAudio(video)
-      if (track !== current || audioKey(playing) !== heard) {
+      if (track !== current || (!settled && audioKey(playing) !== heard)) {
         reset()
         current = track
         heard = audioKey(playing)
       }
       if (
         !track ||
+        settled ||
         raw[trackKey(video, track)] ||
         !track.cues?.length ||
         video.seeking ||
@@ -221,10 +380,14 @@ export function useSpeechSync(
       const target = reference(source, track)
       if (!target) return
       const key = trackKey(video, track)
+      const byTitle = fromAudio(source, track)
+      // Mobile data pays for nothing she did not ask for (#5457).
+      if (raw[key] !== false && isMetered())
+        return byTitle ? tell(key, 'metered') : undefined
+      if (byTitle && !compared && target.subtitle)
+        return compare(track, key, target.subtitle)
       const browser =
-        reads && playing && fromAudio(source, track)
-          ? { read: reader, playing }
-          : undefined
+        reads && playing && byTitle ? { read: reader, playing } : undefined
       const seconds = video.currentTime
       next = Infinity
       stop = new AbortController()
@@ -236,15 +399,13 @@ export function useSpeechSync(
         spoken(audio) === language &&
         audioKey(playingAudio(video)) === heard &&
         !video.seeking
-      const tell = (state?: SpeechStatus) =>
-        setStatus(state && { source, key, state })
-      if (browser) tell('reading')
+      if (browser) tell(key, 'reading')
       let again = 60
       void measure(source, audio, seconds, signal, browser)
         .then((reading) => {
           if (!active()) return
           if (reading === 'unreadable') {
-            tell('unreadable')
+            tell(key, 'unreadable')
             // Real-Debrid's converter may be down, and come back.
             if (!source.converted) again = Infinity
             return
@@ -255,11 +416,16 @@ export function useSpeechSync(
           const videoFps = target.subtitleFps ? reading.videoFps : undefined
           return request({ ...target, speech, previous, videoFps })
         })
-        .then((result) => {
+        .then((answer) => {
+          const result =
+            answer?.status === 200
+              ? (answer.body as { alignment: Alignment | null }).alignment
+              : null
           if (!active() || !result) return
           previous =
             result.ratio === 1 && result.offset === 0 ? undefined : result
-          setFit(previous && { ...previous, track, key, source })
+          const own = previous && { ...previous, track, key, source }
+          change(track, key, () => setFit(own && { ...own, by: 'speech' }))
         })
         .catch(() => undefined)
         .then(() => {
@@ -277,10 +443,11 @@ export function useSpeechSync(
         })
     }
     const restart = () => {
-      reset()
+      // Another voice of the same file changes nothing of what its own lines
+      // said.
+      if (!settled || selected(video) !== current) reset()
       check()
     }
-    const events = new AbortController()
     const options = { signal: events.signal }
     for (const name of ['change', 'addtrack', 'removetrack']) {
       audio?.addEventListener(name, restart, options)
@@ -288,12 +455,13 @@ export function useSpeechSync(
     }
     video.addEventListener('load', check, { ...options, capture: true })
     video.addEventListener('seeking', cancelWindow, options)
-    video.addEventListener('seeked', check, options)
-    video.addEventListener('timeupdate', check, options)
+    for (const name of ['seeked', 'timeupdate', 'progress', 'canplaythrough'])
+      video.addEventListener(name, check, options)
     restart()
     return () => {
       events.abort()
       stop?.abort()
+      giveUp()
     }
   }, [source, video, raw, reads])
   return {
