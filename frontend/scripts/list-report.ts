@@ -39,7 +39,8 @@ interface Selection extends Launch {
 }
 interface Return extends Launch {
   readonly name: 'return'
-  readonly wanted: { y: number; card: string }
+  readonly wanted: { y: number; card: string; top?: number }
+  readonly top?: number | null
   readonly kept?: number
   readonly cards?: readonly string[]
 }
@@ -180,7 +181,7 @@ table(
 )
 table(
   'Back from the page of a title',
-  ['n', 'at its place, with its title'],
+  ['n', 'same scroll and title', 'top measured', 'same place'],
   plain.filter(isReturn),
   nameOf,
   (group) => [
@@ -188,6 +189,13 @@ table(
     group.filter(
       ({ wanted, kept, cards }) =>
         Math.abs((kept ?? NaN) - wanted.y) <= 1 && cards?.includes(wanted.card),
+    ).length,
+    group.filter(({ wanted }) => wanted.top !== undefined).length,
+    group.filter(
+      ({ wanted, kept, top }) =>
+        wanted.top !== undefined &&
+        Math.abs((kept ?? NaN) - wanted.y) <= 1 &&
+        Math.abs((top ?? NaN) - wanted.top) <= 1,
     ).length,
   ],
 )

@@ -188,3 +188,104 @@ node scripts/list-report.ts /tmp/long-lists.jsonl
 - `E2E_LISTS_TRIPS=4` faz quatro idas e voltas, para a memória.
 - Para comparar versões, guarde o `.output` de cada uma, troque a pasta entre as rodadas em ABBA e use `E2E_BUILT=1` com o nome dela em `E2E_LISTS_BUILD`.
 - O arquivo só tem dados da fixture. Não o commite.
+
+## Retomada em 28 de dezembro (#4914)
+
+### Foco e posição
+
+- A grade desmontava a linha com foco nos 20 percursos do teclado. Agora conserva essa linha e as duas vizinhas. A história de 600 itens vai aos dois extremos, verifica o foco, a altura, a posição e o próximo Tab, com menos de 100 botões montados. Passou nos dois tamanhos de tela. A repetição dos 20 percursos segue pendente.
+- Os 294 px vieram da medição. Ao receber foco, o cartão parcialmente visível faz o navegador rolar. O medidor aceitava os 12 quadros anteriores como prova de repouso. Agora descarta esse histórico antes de focar e de rolar durante o preparo.
+- Havia outro deslocamento real. Ao remontar a grade, a primeira conta ignorava os espaços entre linhas. A história a 5.000 px do topo ficou 440 px fora do lugar antes da correção e acertou a posição na primeira montagem depois. Fechar e voltar pelo histórico passaram no Explorar nos dois tamanhos de tela.
+
+O [extrator de linhas do TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer#rangeextractor) permite manter só as linhas necessárias longe da tela. Aumentar a margem de desenho para o mesmo fim montaria todos os cartões até o foco. O custo da escolha é tratar dois trechos na grade, na troca de tamanho de pôster e no medidor. A [medição antes da pintura do React](https://react.dev/reference/react/useLayoutEffect) põe a leitura inicial da posição no caminho da primeira pintura. As medições seguintes continuam fora do retorno do observador.
+
+### O que a antecipação cobre
+
+A busca do #4698 carregava os arquivos leves da ficha ao focar o campo. Uma lista sem busca não recebia essa antecipação. O candidato pede esses arquivos na primeira rolagem e conserva a leitura dos dados do título para a intenção sobre o cartão. A grade passa a pedir a página seguinte com cerca de uma tela restante depois de rolar. A história de dez linhas confirma o pedido após rolar 30% de uma tela e nenhum pedido inicial. O teste de limites de rede passou. Quem para de rolar logo depois pode baixar arquivos que não usará.
+
+Para medir só a ficha, a página e a volta, acrescente `E2E_LISTS_TITLES=1` ao comando acima. A abertura agora conta quando o nome aparece, inclusive no esqueleto da ficha. Os tempos antigos que exigiam o conteúdo inteiro não servem de base para essa comparação.
+
+### Duas comparações alternadas
+
+Em 28/12, cinco aberturas por entrada em cada rodada, base, candidato, base, candidato. Builds locais de f298bc5d9 e do candidato do #4914 antes de incorporar a base do spec. Chrome no mesmo PC compartilhado, celular simulado. Cada par de colunas dá a mediana em ms da primeira resposta em cada rodada. A última coluna conta as respostas do candidato em até 100 ms nas dez aberturas.
+
+| Entrada e comando | Base 1 | Candidato 1 | Base 2 | Candidato 2 | Até 100 |
+| ----------------- | -----: | ----------: | -----: | ----------: | ------: |
+| Mouse, abrir      |    129 |         130 |    104 |         121 |    1/10 |
+| Mouse, reabrir    |    120 |         119 |     94 |         108 |    2/10 |
+| Mouse, fechar     |    100 |          91 |     77 |          88 |    8/10 |
+| Mouse, página     |    253 |         243 |    217 |         236 |    0/10 |
+| Mouse, voltar     |    120 |         109 |     50 |          66 |    5/10 |
+| Teclado, abrir    |    363 |          59 |    334 |          40 |   10/10 |
+| Teclado, reabrir  |     51 |          52 |     26 |          32 |   10/10 |
+| Teclado, fechar   |     32 |          30 |     16 |          22 |   10/10 |
+| Teclado, página   |    211 |         414 |    166 |         383 |    0/10 |
+| Teclado, voltar   |    116 |         109 |     53 |          63 |    5/10 |
+| Toque, abrir      |   2676 |        1370 |   2198 |         390 |    0/10 |
+| Toque, reabrir    |    483 |         381 |    227 |         315 |    0/10 |
+| Toque, fechar     |    302 |         310 |    148 |         231 |    0/10 |
+| Toque, página     |    998 |         976 |    624 |         802 |    0/10 |
+| Toque, voltar     |    666 |         729 |    325 |         728 |    0/10 |
+
+Nas 60 voltas, inclusive nas da base, a rolagem coincidiu e o cartão estava visível. O medidor ainda não comparava o topo do cartão. A primeira abertura melhorou nos dois pares com teclado e toque. O mouse já podia antecipar a leitura ao passar sobre o cartão. Só abrir, reabrir e fechar com teclado atingiram a meta nestas amostras. As linhas com parte dos comandos no prazo continuam parciais e as com zero continuam abertas.
+
+**Riscos para repetir em máquina livre.** Abrir a página pelo teclado levou mais tempo nos dois pares. Em 7 de 10 aberturas do candidato e 2 de 10 da base levou mais de 350 ms, sem pausa de quadro acima de 50 ms nessas aberturas. No toque, fechar e voltar também demoraram mais nos dois pares. Na volta houve pausas de até 977 ms no candidato e 1.190 ms na base. A carga mudou entre rodadas e a posição alcançada após quatro rolagens variou entre 1.364 e 3.343 px no celular. A causa dessas diferenças continua em aberto. Não usar esses tempos para aprovar a integração sem conferir as regressões.
+
+Faltam repetir a inversão no teclado, os gestos para baixo (inclusive o primeiro), para cima e de inversão no celular, a espera no fim da página, os pôsteres em branco, as pausas, a memória e os 12 trechos de trabalho por quadro da tabela original. Pedir a página mais cedo tem prova de comportamento, sem ganho de tempo demonstrado. O limite de imagens ficou igual. Não se mediram aqui as demais listas, a GPU ou a cadência em aparelho físico.
+
+### Ficha e paginação separadas (#4914)
+
+Em 28/12, usei um único build de 6d58f3ef3 com duas chaves temporárias no navegador. F conserva o foco e mede a grade antes da pintura. S acrescenta a F só a ficha na primeira rolagem, P só a página antecipada e SP as duas. O código que observa a rolagem continuou no build mesmo com P desligado. A comparação isola os pedidos, sem medir o custo de remover o observador. O medidor, os arquivos servidos e os limites de imagens foram iguais nas quatro variantes.
+
+Chrome sem janela, um worker, fixture com 391 títulos, PC compartilhado. A cada perfil, preparei a lista inteira uma vez e abri um contexto novo por variante. Quatro blocos na ordem F/S/SP/P, P/SP/S/F, S/F/P/SP, SP/P/F/S. No modo de títulos, pedi sucessivamente 600, 1.200, 1.800 e 2.400 px do topo, descartando os quadros anteriores a cada passo. Comparei dentro de cada bloco apenas o mesmo cartão na mesma posição. Quatro aberturas de toque pararam em 1.665 px (P1, S3, P3, SP4) e uma de mouse em 2.399 (F1). Nas 48 voltas, a rolagem coincidiu e o mesmo cartão ficou visível. O medidor não registrava a coordenada vertical do cartão na volta, por isso essas amostras não demonstram que ele voltou à mesma altura. Ao fechar a ficha, o foco voltou ao cartão nas 16 aberturas com teclado.
+
+Medianas em ms, antes → depois. Cada linha usa apenas os pares que coincidiram naquela comparação.
+
+| Entrada | Mudança | Pares |       Abrir |    Fechar |   Reabrir |    Página |    Voltar |
+| ------- | ------- | ----: | ----------: | --------: | --------: | --------: | --------: |
+| Mouse   | F → S   |     3 |   106 → 114 |   76 → 77 |   89 → 89 | 214 → 213 |   43 → 48 |
+| Mouse   | F → P   |     3 |    106 → 90 |   76 → 79 |   89 → 89 | 214 → 214 |   43 → 56 |
+| Mouse   | S → SP  |     4 |   113 → 108 |   75 → 75 |   89 → 92 | 213 → 222 |   46 → 58 |
+| Teclado | F → S   |     4 |    331 → 29 |   12 → 12 |   26 → 23 | 164 → 159 |   45 → 43 |
+| Teclado | F → P   |     4 |   331 → 369 |   12 → 15 |   26 → 26 | 164 → 169 |   45 → 53 |
+| Teclado | S → SP  |     4 |     29 → 35 |   12 → 16 |   23 → 28 | 159 → 177 |   43 → 58 |
+| Toque   | F → S   |     3 |  1664 → 279 | 150 → 154 | 192 → 215 | 645 → 681 | 245 → 309 |
+| Toque   | F → P   |     2 | 1684 → 2392 | 174 → 216 | 221 → 276 | 667 → 804 | 263 → 891 |
+| Toque   | S → SP  |     2 |   262 → 309 | 143 → 177 | 195 → 269 | 657 → 766 | 298 → 481 |
+
+**Decisão.** Retirei as duas antecipações. S acelerou a primeira abertura em todos os pares de teclado e toque, mas atrasou o Voltar nos três de toque. P atrasou o Voltar em todos os pares com F. Sobre S, P atrasou a página pelo teclado nos quatro pares. A demora acima de 350 ms apareceu uma vez em F e uma em SP no teclado. Com toque, fechar piorou nos três pares F → SP (150 → 182 ms), mas só em um dos três F → S. A amostra não identifica a causa interna nem prova que o atraso sumiu. Avaliar a ficha por intenção de teclado separadamente continua em aberto.
+
+Respostas de F em até 100 ms nas quatro aberturas de cada entrada, incluindo as sem par. Zero indica meta aberta, parte indica parcial e quatro indica atingida só nesta amostra.
+
+| Entrada | Abrir | Fechar | Reabrir | Página | Voltar |
+| ------- | ----: | -----: | ------: | -----: | -----: |
+| Mouse   |   1/4 |    4/4 |     4/4 |    0/4 |    4/4 |
+| Teclado |   0/4 |    4/4 |     4/4 |    0/4 |    4/4 |
+| Toque   |   0/4 |    0/4 |     0/4 |    0/4 |    0/4 |
+
+### Percursos na mesma fixture
+
+Uma abertura por entrada e variante sem trace, exceto o mouse. Na primeira tentativa com mouse, o medidor tentou abrir um cartão que já tinha saído da tela ao saltar para o meio da lista. Passei a descartar os quadros anteriores a esse salto antes de esperar o repouso. Os percursos do computador abaixo usam essa correção. As 48 aberturas curtas não passam por esse salto.
+
+- **Inversão e gestos, parciais.** Com F, a inversão levou 73 ms no teclado e 23 ms no toque. Descer levou 40, 114 e 39 ms, subir 75, 35 e 29 ms. Com P, inversão em 74 e 36 ms, descida em 44, 25 e 23 ms e subida em 47, 60 e 39 ms. Falta repetir em máquina livre, inclusive o primeiro gesto.
+- **Paginação, aberta.** Na primeira ida ao fim, o rodapé de espera ficou visível por 418 → 201 ms no teclado e 411 → 134 ms no toque (F → P, soma por percurso). Só uma passagem em ordem fixa. O benefício precisa se repetir sem o custo observado no Voltar.
+- **Pôsteres e pausas, abertos.** Com F no toque, havia pôster por carregar em 2.172 de 2.282 quadros até o fim e 2.171 de 2.240 na volta. Foram 72 intervalos acima de 50 ms, máximo de 307 ms. Com P, 1.740 de 1.818 e 1.797 de 1.819, 59 intervalos, máximo de 234 ms. O medidor não apontou linha ausente nem título trocado. Ele cobria todo o intervalo entre a primeira e a última linha desenhadas e podia deixar passar uma lacuna entre grupos de linhas.
+- **Foco preservado na amostra, memória aberta.** Com F e P o cartão manteve o foco ao sair de vista e voltar, o Tab seguinte ficou nele e os dois percursos de Tab mantido terminaram no cartão esperado. Com F após cada ida e volta do teclado, a coleta de lixo deixou 2.414, 6.602, 9.006 e 10.340 nós, 1.289, 1.652, 2.002 e 2.168 ouvintes e 9,8, 10,4, 10,8 e 11,0 MB de heap. O crescimento merece investigação com perfis de retenção. Uma série não demonstra vazamento.
+
+Trabalho na thread principal com F em ms, média / média do pior 1% dos commits do navegador em cada trecho, uma abertura com trace por entrada. Metas de 6,06 e 16,67 ms ainda sem comprovação. A medição inclui o próprio medidor e exclui composição, rasterização e GPU.
+
+| Entrada | Várias telas |      Retorno |    Até o fim | Até o começo |
+| ------- | -----------: | -----------: | -----------: | -----------: |
+| Teclado | 1,75 / 16,75 | 2,30 / 23,53 | 3,82 / 34,06 | 3,17 / 44,63 |
+| Toque   | 6,37 / 66,97 | 6,55 / 55,25 | 7,30 / 73,03 | 8,23 / 65,04 |
+| Mouse   | 2,33 / 30,99 | 2,38 / 27,18 | 2,46 / 28,89 | 2,37 / 23,08 |
+
+O pior 1% passou de 16,67 ms nos 12 trechos. As médias passaram de 6,06 ms nos quatro de toque. Continuam abertas a repetição em máquina livre, as demais listas, a cadência exibida e a medição em aparelho físico.
+
+### Grade isolada e limites da medição (#4914)
+
+O teste com 391 cartões simplificados comparou a base `64c9d3105` e o candidato `ee214a794` na ordem ABBA, com e sem o medidor de quadros. Após duas coletas de lixo em cada uma das quatro idas e voltas com End e Home, o Chrome contou 581 nós nas duas versões sem foco inicial. Com foco inicial, a base perdeu o foco e ficou em 581 nós. O candidato manteve o foco e ficou em 617. Havia 223 elementos ligados ao documento nos dois casos. A diferença ficou estável. O teste isolado não explica o crescimento no Explorar completo, que continua em investigação.
+
+Nas novas medições, o relatório separa rolagem e visibilidade da conferência do topo do cartão, com tolerância de 1 px. O medidor de lacunas desconta o espaço normal entre linhas e conta a união dos intervalos desenhados. Para a memória, o arquivo registra os nós após a primeira e a segunda coleta e os elementos ligados ao documento. Os números históricos vieram de uma coleta.
+
+Em uma execução do Explorar completo com o novo medidor, no computador com teclado e sem trace, ficaram 738 elementos ligados ao documento ao fim de cada uma das quatro viagens. Antes de focar um cartão, o Chrome contou 3.490, 1.538, 5.414 e 6.678 nós após a primeira coleta e 3.466, 1.538, 5.414 e 6.582 após a segunda. O heap após a segunda ficou em 10,0, 9,8, 10,3 e 10,5 MB. A variação persiste e uma execução não identifica o que reteve os nós. Na volta da página do título, a rolagem permaneceu em 14.548 px e o topo do cartão em 299,8 px.
