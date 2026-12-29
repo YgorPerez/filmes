@@ -159,17 +159,11 @@ test('a link to a part the title does not have leaves the next tab where it is',
 test(
   'a tab of a title is marked as she presses it, and gives it back when she lets go elsewhere',
   { tag: '@layout' },
-  async ({ page, isMobile }) => {
+  async ({ page }) => {
     await loginAsBruno(page)
     await page.goto(FILM.path)
     const cast = tabOf(page, 'elenco')
     await reactHydrated(cast)
-    // On Android, Assistir na TV loads above the tabs after hydration.
-    // Let it move the row before the separate hover and mouse down.
-    if (isMobile)
-      await expect(
-        page.getByRole('button', { name: 'Assistir na TV' }),
-      ).toBeVisible()
     /** The words with the line of the open tab under them. */
     const marked = () =>
       page
@@ -196,6 +190,51 @@ test(
     expect(await marked()).toEqual(['Elenco'])
   },
 )
+
+test.describe('late TV control', () => {
+  // The service worker could serve the remote past the gate.
+  test.use({ serviceWorkers: 'block' })
+  for (const kind of ['film', 'show'] as const)
+    test(
+      `the ${kind} keeps Elenco under the pointer while the TV action loads`,
+      { tag: '@layout' },
+      async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Only Android phones always offer the app')
+        await loginAsBruno(page)
+        const gate = Promise.withResolvers<void>()
+        await page.route('**/assets/tv-remote-*.js', async (route) => {
+          await gate.promise
+          await route.continue()
+        })
+        const cast = tabOf(page, 'elenco')
+        const send = page.getByRole('button', { name: 'Assistir na TV' })
+        const episode = page.locator('#episodios li[id]').first()
+        const positions = async () => [
+          (await cast.boundingBox())?.y,
+          kind === 'show' && (await episode.boundingBox())?.y,
+        ]
+        const aim = async () => {
+          await page.goto(TITLES[kind].path, { waitUntil: 'domcontentloaded' })
+          await reactHydrated(cast)
+          await page.evaluate(async () => {
+            await document.fonts.ready
+          })
+          if (kind === 'show') await expect(episode).toBeVisible()
+          await expect(send).toHaveCount(0)
+          await cast.hover()
+          return positions()
+        }
+        const before = await aim().finally(() => gate.resolve())
+        await expect(send).toBeVisible()
+        await expect(send).toBeEnabled()
+        expect(await positions()).toEqual(before)
+        // A locator click would aim again, hiding a missed first press.
+        await page.mouse.down()
+        await page.mouse.up()
+        await expect(page.locator('#elenco')).toBeVisible()
+      },
+    )
+})
 
 test.describe('a pressed card', () => {
   // A page it opens is out of reach of `route`.

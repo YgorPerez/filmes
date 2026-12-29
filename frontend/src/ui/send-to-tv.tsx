@@ -17,6 +17,7 @@ import {
 } from 'react'
 import type { BrowserLink, Viewer } from './browser-link'
 import { Button } from './ds/button'
+import { cx } from './ds/cx'
 import { HandDialog } from './hand-to-tv'
 import type { Shown } from './handing'
 import { PlaybackTerms } from './playback-terms'
@@ -38,7 +39,7 @@ function useSending(
   person?: string,
   shared?: FilmPlayerProps['shared'],
 ) {
-  const [offered, setOffered] = useState(false)
+  const [offered, setOffered] = useState<boolean>()
   const [shown, show] = useState<Shown>()
   const current = useRef<ReturnType<typeof sending>>(undefined)
   const latest = useRef(shared)
@@ -59,6 +60,7 @@ function useSending(
         if (tv.open) setOffered(true)
       } catch {
         // Offline, or a page of before a deploy: there is no TV to offer.
+        if (!shut.signal.aborted) setOffered(false)
       }
     }
     async function connect(viewer: Viewer) {
@@ -73,6 +75,7 @@ function useSending(
         )
       } catch {
         // As above.
+        if (!shut.signal.aborted) setOffered(false)
       }
     }
     void connect({ household, person })
@@ -80,7 +83,7 @@ function useSending(
       shut.abort()
       current.current?.rest()
       current.current = undefined
-      setOffered(false)
+      setOffered(undefined)
     }
   }, [household, person])
   return { offered, shown, current }
@@ -139,9 +142,11 @@ export function SendsAs({
     [accepts, current],
   )
   const at = offered ? household : undefined
+  const pending =
+    offered === undefined && person !== undefined ? household : undefined
   const sends = useMemo(
-    () => ({ offered: at, send, remote, setRemote }),
-    [at, send, remote],
+    () => ({ offered: at, pending, send, remote, setRemote }),
+    [at, pending, send, remote],
   )
   return (
     <TvSends value={sends}>
@@ -190,13 +195,19 @@ export function SendToTv({
   inSheet?: boolean
 }) {
   const sends = use(TvSends)
-  if (!sends || sends.offered !== title.household) return null
+  // Only Android phones always offer the app. Keep the button's natural
+  // flex size from first paint, without a focus or tap target while it loads.
+  const pending = !inSheet && sends?.pending === title.household
+  if (!sends || (!pending && sends.offered !== title.household)) return null
   return (
     <Button
       variant="secondary"
-      className={
-        inSheet ? 'min-h-12 w-full' : 'min-h-control-lg max-[559px]:grow'
-      }
+      disabled={pending}
+      aria-hidden={pending || undefined}
+      className={cx(
+        inSheet ? 'min-h-12 w-full' : 'min-h-control-lg max-[559px]:grow',
+        pending && 'invisible hidden [[data-finder-app]_&]:inline-flex',
+      )}
       onClick={() => {
         leave?.()
         sends.send(title, accepted)
