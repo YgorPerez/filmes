@@ -3,6 +3,7 @@ import {
   Fragment,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useState,
   useRef,
   type ReactNode,
@@ -138,6 +139,46 @@ function FinderKeyboard({
     )
     return () => listener.remove()
   }, [])
+  // The 41 keys stay the same as she types. Read the last committed field
+  // only on press so a change to the query does not redraw every key.
+  const lastField = useRef(field)
+  useLayoutEffect(() => {
+    lastField.current = field
+  }, [field])
+  const keys = rows.map((row) => (
+    <View key={row[0]} className="flex-row gap-1.5">
+      {row.map((key, index) => (
+        <Button
+          key={key}
+          ref={key === 'submit' ? submit : undefined}
+          variant="quiet"
+          focusable
+          testID={
+            index === row.length - 1
+              ? 'keyboard/edge/' + key
+              : 'keyboard/' + key
+          }
+          hasTVPreferredFocus={initial === key}
+          onPress={() => {
+            if (key === deviceKey) {
+              setInitial(deviceKey)
+              setEditing(true)
+            } else pressSearchKey(lastField.current, key)
+          }}
+          className={cn(
+            'm-0 h-9 min-h-0 min-w-0 flex-1 items-center bg-sunken p-0 focus:bg-brand active:bg-brand active:opacity-82',
+            // Its words are the longest.
+            key === deviceKey && 'flex-[1.6]',
+          )}
+        >
+          {/* The key keeps its size, so its words stop growing. */}
+          <Text maxFontSizeMultiplier={1.3} className={label}>
+            {labels[key] ?? key}
+          </Text>
+        </Button>
+      ))}
+    </View>
+  ))
   return (
     <View className="gap-1.5" style={{ width }}>
       {editing ? (
@@ -182,40 +223,7 @@ function FinderKeyboard({
               {field.value || field.placeholder}
             </Text>
           </View>
-          {rows.map((row) => (
-            <View key={row[0]} className="flex-row gap-1.5">
-              {row.map((key, index) => (
-                <Button
-                  key={key}
-                  ref={key === 'submit' ? submit : undefined}
-                  variant="quiet"
-                  focusable
-                  testID={
-                    index === row.length - 1
-                      ? 'keyboard/edge/' + key
-                      : 'keyboard/' + key
-                  }
-                  hasTVPreferredFocus={initial === key}
-                  onPress={() => {
-                    if (key === deviceKey) {
-                      setInitial(deviceKey)
-                      setEditing(true)
-                    } else pressSearchKey(field, key)
-                  }}
-                  className={cn(
-                    'm-0 h-9 min-h-0 min-w-0 flex-1 items-center bg-sunken p-0 focus:bg-brand active:bg-brand active:opacity-82',
-                    // Its words are the longest.
-                    key === deviceKey && 'flex-[1.6]',
-                  )}
-                >
-                  {/* The key keeps its size, so its words stop growing. */}
-                  <Text maxFontSizeMultiplier={1.3} className={label}>
-                    {labels[key] ?? key}
-                  </Text>
-                </Button>
-              ))}
-            </View>
-          ))}
+          {keys}
           <SuggestedSearches
             query={field.value}
             films={films}

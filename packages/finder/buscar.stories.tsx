@@ -173,6 +173,15 @@ export const TVSuggestions = {
       throw new Error('Keys moved')
     await userEvent.click(name)
     await find('[dir="auto"]', 'Fabi Luz')
+    // A suggestion replaces the query without a press on a letter.
+    await userEvent.click(key('delete'))
+    await find('[dir="auto"]', 'Fabi Lu')
+    await userEvent.click(key('edge/clear'))
+    await find(button, 'Buscar escritores')
+    const a = key('A')
+    await userEvent.click(a)
+    await userEvent.click(a)
+    await find('[dir="auto"]', 'AA')
   },
 }
 
