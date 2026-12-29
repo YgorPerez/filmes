@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { converterBack, type ConversionProbe } from './converted-file.ts'
-import { inSentence } from './playback-recovery.ts'
+import { CONVERSION_MESSAGES, inSentence } from './playback-recovery.ts'
 
 /** The film goes on in another language, or everything is tried again. */
 export type LanguageChoice = 'another' | 'again'
@@ -17,6 +17,7 @@ export type AskedFirst = {
   picked: boolean
   /** The converter is asked again meanwhile, and starts the video by itself. */
   waiting: boolean
+  refused?: boolean
   choose: (choice: LanguageChoice) => void
 }
 
@@ -25,18 +26,19 @@ export function askFirstText({
   language,
   picked,
   waiting,
+  refused,
 }: Omit<AskedFirst, 'choose'>) {
   const name = inSentence(language)
-  const back = waiting ? ' Se ele voltar, o vídeo começa sozinho.' : ''
-  return picked
-    ? {
-        title: `Este arquivo não toca em ${name} agora.`,
-        why: 'O conversor do Real-Debrid não respondeu.' + back,
-      }
-    : {
-        title: `Nenhum arquivo toca em ${name} agora.`,
-        why: `O conversor do Real-Debrid não respondeu, e não achamos outro arquivo em ${name} que toque neste navegador.${back}`,
-      }
+  const back = waiting
+    ? ' Se a conversão terminar, o vídeo começa sozinho.'
+    : ''
+  const why = refused
+    ? CONVERSION_MESSAGES.refused
+    : 'O conversor do Real-Debrid não respondeu.' + back
+  const title = picked
+    ? `Este arquivo não toca em ${name} agora.`
+    : `Nenhum arquivo toca em ${name} agora.`
+  return { title, why }
 }
 
 /** One question at a time, for the play on the screen. */
@@ -80,7 +82,14 @@ export function useAskFirst() {
         void converterBack(again, () => !signal.aborted).then((back) => {
           if (signal.aborted) return
           if (back) choose('again')
-          else setAsked({ language, picked, waiting: false, choose })
+          else
+            setAsked({
+              language,
+              picked,
+              waiting: false,
+              refused: true,
+              choose,
+            })
         })
     })
     if (signal.aborted) return undefined
