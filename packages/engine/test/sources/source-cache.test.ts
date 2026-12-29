@@ -169,6 +169,25 @@ test('a thousand reads are marked a batch at a time', async () => {
   expect(marked()).toBe(1000)
 })
 
+test('the thread of a home marks what it read as it ends', async () => {
+  const fixture = useFixture()
+  const file = opened(fixture)
+  file.put('tmdb', 'extras-tv-1', 10)
+  const engine = makeEngine(
+    { ...fixture.vars, FILMES_BACKUPS: join(fixture.root, 'backups') },
+    { nightly: false },
+  )
+  await engine.run(
+    Effect.flatMap(SourceCache, (cache) =>
+      cache.peek('tmdb', 'extras-tv-1', FIXTURE_TODAY),
+    ),
+  )
+  await engine.dispose()
+  expect(
+    file.db.prepare('SELECT chave, used_on FROM tmdb_answers').get(),
+  ).toEqual({ chave: 'extras-tv-1', used_on: FIXTURE_TODAY })
+})
+
 test('small answers go too when no large one is left', async () => {
   const fixture = useFixture()
   const file = opened(fixture)

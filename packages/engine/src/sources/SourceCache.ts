@@ -508,11 +508,16 @@ const SWEEP_EVERY_MS = 60_000
 /** Between two batches: the app's one thread, on the VPS's one vCPU, serves
  * what came meanwhile. */
 const BATCH_PAUSE_MS = 250
+/** As the engine closes: the pause, and how long the marks may take. */
+const LAST_MARKS_PAUSE_MS = 20
+const LAST_MARKS_MS = 2000
 
 /** Keeps the cache of the live server under its cap, forever: with the backup
  * folder, which a script never sets. The `catalog:update` lives off a cache
  * larger than the cap, and must keep it. A second engine of the process
- * (`sweeps` false) only marks what it read. */
+ * (`sweeps` false) only marks what it read. Each writes its last marks as it
+ * closes: the thread that computes a home ends in seconds, and what homes read
+ * must not look unread. */
 export const sourceCacheLayer = (sweeps: boolean) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -529,6 +534,17 @@ export const sourceCacheLayer = (sweeps: boolean) =>
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logError('source cache: the sweep stopped a minute', cause),
+        ),
+      )
+      yield* Effect.addFinalizer(() =>
+        Effect.gen(function* () {
+          while (yield* cache.markUses(yield* date))
+            yield* Effect.sleep(LAST_MARKS_PAUSE_MS)
+        }).pipe(
+          Effect.timeoutOption(LAST_MARKS_MS),
+          Effect.catchCause((cause) =>
+            Effect.logError('source cache: the last marks were lost', cause),
+          ),
         ),
       )
       yield* Effect.forkScoped(Effect.forever(turn))
