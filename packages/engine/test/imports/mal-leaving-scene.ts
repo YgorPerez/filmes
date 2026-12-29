@@ -8,7 +8,7 @@ import { malScene, person, row, SHOW } from './mal-scene.ts'
 import { liveOf } from './two-services.ts'
 
 const AT = '2026-11-19T10:00:00Z'
-export const FIRST = 800_000
+export const FIRST_FILM_ID = 800_000
 
 /** Simkl brings a Nota of a show, and films seen with one: the first `there`
  * are on her list as planned, and she says to create the others. */
@@ -24,7 +24,7 @@ export const leaving = async (
     oneEntry: false,
   }).connect(person)
   const s = await malScene(anime, { others: [liveOf(simkl)] })
-  const ids = Array.from({ length: films }, (_, n) => FIRST + n)
+  const ids = Array.from({ length: films }, (_, n) => FIRST_FILM_ID + n)
   for (const id of ids) anime.add(`tt77${id}`)
   appendFileSync(
     `${anime.config}/anime_ids.toml`,
@@ -77,7 +77,7 @@ export const leaving = async (
     for (const id of ids)
       expect([
         'completed 1 6',
-        id < FIRST + there ? 'plan_to_watch 0 0' : undefined,
+        id < FIRST_FILM_ID + there ? 'plan_to_watch 0 0' : undefined,
       ]).toContain(s.there(id))
   }
   const undoes = async () => {

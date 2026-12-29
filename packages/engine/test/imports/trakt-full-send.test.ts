@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import {
   personRate,
+  setShowState,
   recommendSession,
   recordFeedback,
   sendAllToTrakt,
@@ -662,4 +663,23 @@ test('many shows out of the dropped ones at once stop the sync', async () => {
   site.dropped.clear()
   await sync()
   expect((await summary()).stopped).toMatchObject({ titles: 12 })
+})
+
+test('an older dropped list inside the hour does not stop Trakt', async () => {
+  const { site, sync, run, later, summary, states } = useTrakt()
+  for (const show of [HARBOR, 'tt9050702'])
+    await run(setShowState({ person, show, state: 'left' }))
+  await sync()
+  expect(site.dropped.size).toBe(2)
+  later(2)
+  await sync()
+  site.dropped.clear()
+  later(10)
+  await sync()
+  expect((await summary()).stopped).toBeNull()
+  expect(await states()).toHaveLength(2)
+  expect(site.posts('hidden/dropped')).toHaveLength(1)
+  later(61)
+  await sync()
+  expect((await summary()).stopped).toMatchObject({ titles: 2 })
 })

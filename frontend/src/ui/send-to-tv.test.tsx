@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import type { FilmPage } from '@filmes/engine'
 import {
   createRootRoute,
@@ -24,8 +25,10 @@ import {
   beforeEach,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vite-plus/test'
+import * as hand from './use-hand-to-tv'
 import { FilmView } from './film-view'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { FILM, SHOW_OPEN } from './screens/shared-household.fixture'
@@ -149,6 +152,86 @@ const press = async (
   )
 const none = () =>
   expect(screen.queryByRole('button', { name: SEND })).toBeNull()
+
+function reports() {
+  const send = vi.fn<(failure: object) => void>()
+  onTestFinished(receiveFailures({ leaves: async () => true, send }))
+  return () => send.mock.calls.map(([failure]) => failure)
+}
+
+it('releases the Android phone reservation if the remote fails to load', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+    'Mozilla/5.0 (Linux; Android 16; K) Chrome/148 Mobile Safari',
+  )
+  const failures = reports()
+  const remote = Promise.withResolvers<typeof import('./tv-remote')>()
+  vi.spyOn(hand, 'loadRemote').mockReturnValue(remote.promise)
+  const { say } = await opened(playable(FILM_PAGE))
+  await say({ type: 'tvs', tvs: [sala] })
+  const button = screen.getByText(SEND).closest('button')
+  expect(button?.disabled).toBe(true)
+  none()
+  await act(async () => remote.reject(new TypeError('offline')))
+  expect(screen.queryByText(SEND)).toBeNull()
+  expect(Socket.all).toHaveLength(1)
+  expect(failures()).toEqual([{ operation: 'page', code: 'tv_remote_load' }])
+})
+
+function pendingConnection() {
+  const failures = reports()
+  const pending = Promise.withResolvers<typeof import('./sending')>()
+  const load = vi.fn<() => typeof pending.promise>(() => pending.promise)
+  vi.doMock('./sending', load)
+  onTestFinished(() => {
+    vi.doUnmock('./sending')
+  })
+  const { unmount } = render(<FilmView page={playable(FILM_PAGE)} />)
+  return { failures, pending, load, unmount }
+}
+
+it('releases the reservation and reports only the connection code on failure', async () => {
+  const { failures, pending, load } = pendingConnection()
+  await waitFor(() => expect(load).toHaveBeenCalledOnce())
+  expect(screen.getByText(SEND).closest('button')?.disabled).toBe(true)
+  await act(async () => {
+    pending.reject(new TypeError('private chunk address'))
+    await vi.dynamicImportSettled()
+  })
+  expect(screen.queryByText(SEND)).toBeNull()
+  expect(failures()).toEqual([
+    { operation: 'page', code: 'tv_sending_connect' },
+  ])
+  expect(Socket.all).toEqual([])
+})
+
+it.each(['success', 'failure'])(
+  'ignores a late connection import after unmount (%s)',
+  async (result) => {
+    const original =
+      await vi.importActual<typeof import('./sending')>('./sending')
+    const { failures, pending, load, unmount } = pendingConnection()
+    await waitFor(() => expect(load).toHaveBeenCalledOnce())
+    unmount()
+    if (result === 'success') pending.resolve(original)
+    else pending.reject(new TypeError('private chunk address'))
+    await vi.dynamicImportSettled()
+    expect(failures()).toEqual([])
+    expect(Socket.all).toEqual([])
+  },
+)
+
+it('ignores a failed remote download after disconnecting', async () => {
+  const failures = reports()
+  const remote = Promise.withResolvers<typeof import('./tv-remote')>()
+  const load = vi.spyOn(hand, 'loadRemote').mockReturnValue(remote.promise)
+  const { unmount, socket } = await opened(playable(FILM_PAGE), sala)
+  expect(load).toHaveBeenCalled()
+  unmount()
+  await act(async () => remote.reject(new TypeError('private chunk address')))
+  expect(failures()).toEqual([])
+  expect(socket.readyState).toBe(3)
+  expect(Socket.all).toHaveLength(1)
+})
 
 it('is there only while Finder is open on a TV that remembers this browser', async () => {
   const { say, heard, unmount, socket } = await opened(playable(FILM_PAGE))

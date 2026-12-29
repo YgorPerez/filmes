@@ -1,0 +1,324 @@
+// @vitest-environment happy-dom
+// A start on the page of a TV (#4326), from the title that arrives to ten
+// steady seconds of film, as the server gets it.
+import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import type { TvReply } from '@filmes/finder/live'
+import { receiver } from '@filmes/finder/receiver'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { BREAKS, PARTS, saidOfIt } from '../breaking-start.fixture'
+import { film as watched } from '../film-props.fixture'
+import { filmingVideo } from '../filming-video.fixture'
+import { titleSources } from './converted-sources'
+import { VideoPlayer } from './player'
+import type { Answer, Casa } from './site'
+import { Stage } from './stage'
+import { tvStarts } from './starts'
+import { readMessages } from './words'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  Object.defineProperty(navigator, 'webdriver', {
+    value: false,
+    configurable: true,
+  })
+})
+afterEach(() => {
+  Reflect.deleteProperty(navigator, 'webdriver')
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+type Body = Record<string, unknown>
+const ok = (body: unknown): Answer => ({ status: 200, body })
+const RESOLVER_MS = 1000
+
+/** The TV with its own `<video>`, whose site takes a second to find a file. */
+function tv(resolver?: (body: Body) => Answer, measured = true) {
+  const casa = {
+    household: 'casa-do-bruno',
+    name: 'Casa do Bruno',
+    playback: true,
+    profiles: [
+      { person: 'bruno', name: 'Bruno', playbackProfile: watched.profile },
+    ],
+  } as unknown as Casa
+  const told = new Map<string, StartReport>()
+  const site = { down: false, throws: false }
+  const answers: Record<string, (body: Body) => Answer | Promise<Answer>> = {
+    posicao: ({ position = 0 }) => ok({ position, revisions: [1] }),
+    transmitir: () => ok([]),
+    legendas: () => ok({ subtitles: [] }),
+    async resolver(body) {
+      await new Promise((done) => setTimeout(done, RESOLVER_MS))
+      const next = Number(body.from) + 1
+      return (
+        resolver?.(body) ?? ok({ url: `https://link.example/${next}`, next })
+      )
+    },
+    desfecho: (body) => {
+      if (body.start && site.throws) throw new Error('https://secret.test')
+      if (site.down) return { status: 503, body: null }
+      const start = body.start as StartReport | undefined
+      if (start) told.set(start.id, start)
+      return { status: 204, body: null }
+    },
+  }
+  const asking = async (action: string, body: object) =>
+    answers[action]?.(body as Body) ?? ok({})
+  const screen = filmingVideo()
+  screen.film.opens = true
+  const machine = receiver(casa.household)
+  const player = new VideoPlayer(screen.video, document.createElement('span'))
+  const on = new Stage({
+    readMessages,
+    receiver: machine,
+    say: () => undefined,
+    site: {
+      casa: async () => casa,
+      unlock: async () => 'opened',
+      lock: async () => null,
+      asking,
+    },
+    player,
+    capabilities: async () => ({}),
+    sources: (ask, body) =>
+      titleSources(ask, body, async () => () => undefined),
+    ...(measured && { starts: tvStarts(asking) }),
+    changed: () => undefined,
+  })
+  const hears = (frame: TvReply) => {
+    const { act } = machine.receive(frame)
+    if (act) on.act(act)
+    return vi.advanceTimersByTimeAsync(0)
+  }
+  return {
+    ...screen,
+    on,
+    player,
+    told,
+    site,
+    send: async (more: object = {}) => {
+      const remotes = [{ id: 'bb', name: 'Celular', connected: true }]
+      await hears({ type: 'opened', id: 'tv', remotes })
+      await hears({
+        type: 'title',
+        film: 'tt1',
+        chooser: 'bruno',
+        controller: 'bb',
+        ...more,
+      })
+    },
+    /** What each start came to, in order. */
+    starts: () =>
+      [...told.values()].map(({ mode, sample, ...rest }) => {
+        const events = 'events' in rest ? rest.events : []
+        const trigger = events.find((e) => e.type === 'started')?.trigger
+        return { mode, sample, trigger, ...startOutcome(events) }
+      }),
+  }
+}
+
+test('passes ten seconds after the picture moves with its sound', async () => {
+  const { send, run, starts } = tv()
+  await send()
+  await run(13_000)
+  expect(starts()).toMatchObject([
+    {
+      mode: 'tv-browser',
+      sample: 'real',
+      trigger: 'play',
+      verdict: 'passed',
+      retries: 0,
+      stages: { list: 1000 },
+    },
+  ])
+  expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(1000)
+  expect(starts()[0]!.startMs).toBeLessThan(1500)
+})
+
+test('its own way to where the phone stopped is no seek of hers', async () => {
+  const { send, run, starts, video } = tv()
+  await send({ position: 700_000 })
+  await run(13_000)
+  expect(video.currentTime).toBeGreaterThan(700)
+  expect(starts()).toMatchObject([{ trigger: 'resume', verdict: 'passed' }])
+})
+
+test('counts the wait through a first copy that breaks', async () => {
+  const { send, run, starts, player, film } = tv()
+  await send()
+  film.goes = film.picture = film.sound = false
+  await run(3000)
+  player.heard({ failed: 'media_stalled' })
+  film.goes = film.picture = film.sound = true
+  await run(13_000)
+  expect(starts()).toMatchObject([{ verdict: 'passed', retries: 1 }])
+  expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(4000)
+  expect(starts()[0]!.startMs).toBeLessThan(4500)
+})
+
+test('misses when the picture freezes while the time goes on', async () => {
+  const { send, run, starts, film } = tv()
+  await send()
+  await run(5000)
+  film.picture = false
+  await run(3000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
+})
+
+test('a stall told while the site was down gets there later', async () => {
+  const { send, run, starts, film, site } = tv()
+  await send()
+  await run(5000)
+  site.down = true
+  film.picture = false
+  await run(5000)
+  expect(starts()).toMatchObject([{ verdict: 'undecided' }])
+  site.down = false
+  await run(15_000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
+})
+
+test.each([
+  ['no_source', 404, 'no-source'],
+  ['playback_terms', 403, 'refused'],
+  ['unavailable', 503, 'network'],
+])('ends with %s as %s', async (error, status, reason) => {
+  const { send, run, starts } = tv(() => ({ status, body: { error } }))
+  await send()
+  await run(2000)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason }])
+})
+
+test('is a miss when she leaves the wait', async () => {
+  const { send, on, starts } = tv()
+  await send()
+  on.key('back')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'cancelled' }])
+})
+
+test('tells her pause from a stop', async () => {
+  const { send, run, on, starts } = tv()
+  await send()
+  await run(5000)
+  on.key('pause')
+  await run(3000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'paused' },
+  ])
+})
+
+test('her answer to a question before the film is the start', async () => {
+  const asks = {
+    message: 'Sem áudio em português.',
+    languages: [{ language: 'en', label: 'Assistir em inglês' }],
+  }
+  const { send, run, on, starts } = tv((body) =>
+    Number(body.from) === 0 && !accepted
+      ? { status: 404, body: { error: 'no_source', asks } }
+      : ok({ url: 'https://link.example/1', next: 1 }),
+  )
+  let accepted = false
+  await send()
+  await run(20_000)
+  accepted = true
+  on.act({ do: 'choose', value: 'Assistir em inglês' })
+  await run(13_000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+    { verdict: 'passed' },
+  ])
+})
+
+test('has no source with only cinema recordings left, and the one she picks is another start', async () => {
+  const sourceDetails = [{ next: 1, camera: true, resolution: 1080 }]
+  let picked = false
+  const { send, run, on, starts } = tv(() =>
+    picked
+      ? ok({ url: 'https://link.example/1', next: 1, sourceDetails })
+      : {
+          status: 404,
+          body: { error: 'no_source', cameraOnly: true, sourceDetails },
+        },
+  )
+  await send()
+  await run(2000)
+  expect(starts()).toMatchObject([
+    { trigger: 'play', verdict: 'missed', reason: 'no-source' },
+  ])
+  picked = true
+  on.key('ok')
+  await run(13_000)
+  expect(starts()).toMatchObject([
+    { verdict: 'missed' },
+    { trigger: 'file-confirmed', verdict: 'passed' },
+  ])
+})
+
+const EPISODE = {
+  film: 'tt2',
+  episodeId: 'tt21',
+  season: 1,
+  episode: 1,
+}
+test.each([
+  ['countdown-ended', false],
+  ['wait-skipped', true],
+])('says %s of the next episode', async (trigger, presses) => {
+  const { send, run, on, video, film, starts } = tv(({ episode }) =>
+    ok({
+      url: `https://link.example/${String(episode)}`,
+      next: 1,
+      ...(episode === 1 && {
+        nextEpisode: { episode: 'tt22', season: 1, number: 2, code: 'T1E2' },
+      }),
+    }),
+  )
+  await send(EPISODE)
+  await run(12_500)
+  film.paused = true
+  video.dispatchEvent(new Event('ended'))
+  await run(3000)
+  if (presses) on.key('ok')
+  await run(presses ? 13_000 : 20_000)
+  expect(starts()).toMatchObject([
+    { trigger: 'play', verdict: 'passed' },
+    { trigger, verdict: 'passed' },
+  ])
+})
+
+test.each(PARTS)(
+  'the film plays when the measuring breaks in %s',
+  async (part) => {
+    const { send, run, on, video, film, starts } = tv()
+    BREAKS[part]!(video)
+    await send()
+    await run(13_000)
+    expect(on.shown().view).toMatchObject({ at: 'playing' })
+    expect(film.paused).toBe(false)
+    expect(video.currentTime).toBeGreaterThan(10)
+    on.key('back')
+    await vi.advanceTimersByTimeAsync(0)
+    const verdict = part === 'closing' ? 'passed' : 'inconclusive'
+    expect(starts()).toMatchObject([{ verdict }])
+    expect(saidOfIt().length).toBeLessThanOrEqual(1)
+  },
+)
+
+test('the film plays when the telling throws', async () => {
+  const { send, run, on, site } = tv()
+  site.throws = true
+  await send()
+  await run(13_000)
+  expect(on.shown().view).toMatchObject({ at: 'playing' })
+})
+
+test('a stage given nothing to measure with tells of no start', async () => {
+  const { send, run, told, film } = tv(undefined, false)
+  await send()
+  await run(5000)
+  expect(film.paused).toBe(false)
+  expect(told.size).toBe(0)
+})

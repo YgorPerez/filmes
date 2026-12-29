@@ -808,6 +808,14 @@ export {
   type SpeedPage,
   type SpeedTimes,
 } from './speed/speed.ts'
+export {
+  closePlaybackStarts,
+  keepPlaybackStart,
+  playbackStarts,
+  type ClosedStart,
+  type KeptStart,
+  type ToldStart,
+} from './speed/starts.ts'
 export * from './households/history.ts'
 export { refreshFollowedShows } from './households/new-episodes.ts'
 export {

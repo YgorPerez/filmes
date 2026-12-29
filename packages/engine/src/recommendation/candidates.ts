@@ -121,6 +121,8 @@ export const chooseCandidates = (
   db.memo(
     `candidates:${kind}:${weights.catalog.min_votes}:${weights.catalog.min_imdb_rating}`,
     readCandidates(db, weights, kind),
+    // The runtime of a Série de TV comes from its episodes.
+    'untilJoin',
   )
 
 const readCandidates = (
@@ -275,6 +277,7 @@ export const sampleRatedTitles = (
         ),
       )
     }),
+    'untilJoin',
   )
 
 /** The Candidates and their ids from the most voted, reused across the

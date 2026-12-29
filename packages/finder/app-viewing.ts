@@ -10,6 +10,7 @@ import {
   type ToWatchScreen,
 } from './app-screens'
 import { lastShelves, newerHome } from './app-shelves'
+import { askedNow, startOrResume } from './app-start-intent'
 import type { StatedShelves } from './card-marks'
 import {
   discoveryViewers,
@@ -49,7 +50,15 @@ export function showViewing(
   if (!opened.keep) spend()
   if (opened.notice) toast(opened.notice)
   if (opened.viewing && opened.tv) void sendViewing(opened.viewing)
-  else if (opened.viewing) watch(JSON.stringify(opened.viewing))
+  else if (opened.viewing)
+    watch(
+      JSON.stringify(
+        askedNow(
+          opened.viewing,
+          startOrResume(opened.viewing.resume?.position),
+        ),
+      ),
+    )
   else if (!opened.notice) toast('Não foi possível encontrar esse episódio.')
 }
 
@@ -187,17 +196,20 @@ export const showFromTv = (
   title: TvTitle,
   { household, chooser }: Pick<ShelfScreen, 'household' | 'chooser'>,
   watch: (body: string) => void,
-) =>
-  viewingFromTv(title, household, chooser, client).then(
+) => {
+  // The look for the title is part of her wait.
+  const { start } = askedNow({}, 'resume')
+  return viewingFromTv(title, household, chooser, client).then(
     (viewing) =>
       viewing
-        ? watch(JSON.stringify(viewing))
+        ? watch(JSON.stringify({ ...viewing, start }))
         : toast('Não foi possível encontrar esse episódio.'),
     (error) => {
       toast(NOT_HERE)
       actionFailed('watch_here', error, [chooser.person])
     },
   )
+}
 
 /** Remover de Continuar assistindo, from a card or the title's page, for the
  * one who chooses, and whether it is out. `leave` closes that page then. */
@@ -282,7 +294,7 @@ export function shelfPlay(
         ...(shelf.series ?? []),
       ]
   const unfinished = search ? [] : (shelf.unfinished ?? [])
-  const playBody = (
+  const played = (
     id?: string,
     episode?: Episode,
     participants = attendees,
@@ -297,7 +309,7 @@ export function shelfPlay(
       profiles,
       startOver,
     )
-    return JSON.stringify({
+    return {
       household,
       ...selection,
       downloadName: device.television ? undefined : primary.name,
@@ -323,10 +335,24 @@ export function shelfPlay(
             .filter((item) => item.kind !== 'show')
             .map(playbackDetails)
         : [],
-    })
+    }
   }
-  const view = (...play: Parameters<typeof playBody>) =>
-    watch(playBody(...play))
+  const playBody = (...play: Parameters<typeof played>) =>
+    JSON.stringify(played(...play))
+  /** Where she stopped `id`, or `episode` of it: 0 when nothing says. */
+  const stopped = (id?: string, episode?: Episode) => {
+    if (playback?.person === chooser.person && playback.film === id)
+      if (playback.episodeId === episode?.episode) return playback.position
+    const item = shelf.unfinished?.find((item) => item.id === id)
+    if (!episode || item?.episode?.episode === episode.episode)
+      return item?.position ?? 0
+    return item?.places?.[episode.episode] ?? 0
+  }
+  const view = (...play: Parameters<typeof played>) => {
+    const [id, episode, , , startOver] = play
+    const from = startOver ? 0 : stopped(id, episode)
+    watch(JSON.stringify(askedNow(played(...play), startOrResume(from))))
+  }
   return {
     primary,
     viewers,

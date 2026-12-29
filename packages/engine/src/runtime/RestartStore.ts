@@ -25,6 +25,7 @@ import { Environment, type SeedRankingWeights } from './EngineError.ts'
 // - The home's rows of each Pessoa (`homeTitles`), some 7 s of the VPS each, for the day. Under the whole engine's
 //   code and a key of all they read: her document, her age limit, the Sessions she was in and the last change of
 //   users.sqlite that touches them. Only with the derived database at that change, so a row it lacks is never kept.
+//   One whose key changed is still her last of the day (`lastHome`), also under a new Catálogo.
 //
 // A failure of this file never fails the app: a read gives nothing, a write is skipped, with a warning.
 
@@ -36,9 +37,9 @@ CREATE TABLE IF NOT EXISTS seed_rankings (
     PRIMARY KEY (catalog, reference)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS homes (
-    scope TEXT NOT NULL, -- the derived file, the engine's code and the day
+    scope TEXT NOT NULL, -- the engine's code and the day
     whose TEXT NOT NULL, -- the Pessoa and the age limit
-    read  TEXT NOT NULL, -- a hash of all the rows were computed from
+    read  TEXT NOT NULL, -- a hash of all the rows were computed from, the derived file too
     home  BLOB NOT NULL,
     PRIMARY KEY (scope, whose)
 ) WITHOUT ROWID;
@@ -79,8 +80,11 @@ export interface RestartStoreShape {
   readonly dropOtherRankings: Effect.Effect<void>
   /** The home kept on `day` under `key`. */
   readonly home: (day: string, key: HomeKey) => Effect.Effect<unknown>
+  /** The last one kept on `day` for `whose`, whatever it was computed from:
+   * the Catálogo or her taste may have changed since (#5151). */
+  readonly lastHome: (day: string, whose: string) => Effect.Effect<unknown>
   /** Keeps it over the one of the same `whose`, and drops those of another
-   * day, file or code. */
+   * day or code. */
   readonly keepHome: (
     day: string,
     key: HomeKey,
@@ -105,6 +109,7 @@ const keepsNothing: RestartStoreShape = {
   keepRanking: () => Effect.void,
   dropOtherRankings: Effect.void,
   home: () => Effect.undefined,
+  lastHome: () => Effect.undefined,
   keepHome: () => Effect.void,
   inSync: () => Effect.succeed(false),
   markReloaded: () => Effect.void,
@@ -183,8 +188,9 @@ const make = Effect.gen(function* () {
     }
     return sha(JSON.stringify([fileIdentity(database), read, rankingCode]))
   }
-  const homesOf = (day: string) =>
-    sha(JSON.stringify([fileIdentity(database), code, day]))
+  const homesOf = (day: string) => sha(JSON.stringify([code, day]))
+  const readOf = (key: HomeKey) =>
+    sha(JSON.stringify([fileIdentity(database), key.read]))
   return {
     home: (day, key) =>
       withFile('read a home', undefined, (opened): unknown => {
@@ -192,7 +198,16 @@ const make = Effect.gen(function* () {
           .prepare(
             'SELECT home FROM homes WHERE scope = ? AND whose = ? AND read = ?',
           )
-          .get(homesOf(day), key.whose, sha(key.read))
+          .get(homesOf(day), key.whose, readOf(key))
+        return row === undefined
+          ? undefined
+          : deserialize(row['home'] as Uint8Array)
+      }),
+    lastHome: (day, whose) =>
+      withFile('read the last home', undefined, (opened): unknown => {
+        const row = opened
+          .prepare('SELECT home FROM homes WHERE scope = ? AND whose = ?')
+          .get(homesOf(day), whose)
         return row === undefined
           ? undefined
           : deserialize(row['home'] as Uint8Array)
@@ -205,7 +220,7 @@ const make = Effect.gen(function* () {
           .prepare(
             'INSERT OR REPLACE INTO homes (scope, whose, read, home) VALUES (?, ?, ?, ?)',
           )
-          .run(scope, key.whose, sha(key.read), serialize(home))
+          .run(scope, key.whose, readOf(key), serialize(home))
       }),
     ranking: (reference) =>
       withFile('ranking', undefined, (opened) => {

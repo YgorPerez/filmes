@@ -41,6 +41,8 @@ interface Sent {
   rating?: number
   rated_at?: string
   to?: Status
+  /** Of `/sync/history`: a whole show or anime is watched only with it. */
+  status?: Status
 }
 
 const SHOW = { shows: 'show', movies: 'movie', anime: 'show' } as const
@@ -64,7 +66,12 @@ export const refusal = (
 ) => Response.json({ error: word, code: status }, { status, headers })
 
 const named = (item: SimklItem | undefined) =>
-  item && { kind: item.kind, ids: item.ids ?? {}, title: item.title }
+  item && {
+    kind: item.kind,
+    ids: item.ids ?? {},
+    title: item.title,
+    ...(item.anime_type && { anime_type: item.anime_type }),
+  }
 
 /** The engine keeps the first `fetch` it finds, so it is one for the file. */
 let installed: typeof fetch | undefined
@@ -104,6 +111,8 @@ export class SimklSite {
   /** By IMDb number: a film that is not out, and a show of one episode. */
   readonly unreleased = new Set<string>()
   readonly oneEpisode = new Set<string>()
+  /** The anime films it leaves in `watching` whatever is sent, by its number. */
+  readonly unfinished = new Set<number>()
   /** It dates a watch that is sent with no day. */
   datesUndated = false
   private clock = Date.parse('2026-11-01T10:00:00Z')
@@ -205,6 +214,23 @@ export class SimklSite {
         else this.remove(found.simkl)
         return
       case '/sync/history':
+        // It is in the anime catalogue whatever list it was sent in, and a
+        // whole anime with neither its status nor an episode is only listed.
+        if (base.anime_type === 'movie') {
+          const done =
+            !this.unfinished.has(base.simkl) &&
+            (sent.status === 'completed' || watched.length > 0)
+          this.put(
+            done
+              ? {
+                  ...base,
+                  status: 'completed',
+                  watchedAt: sent.watched_at ?? watched.at(-1)?.[2] ?? null,
+                }
+              : { ...base, status: found?.status ?? 'watching' },
+          )
+          return
+        }
         this.put({
           ...base,
           status: film ? 'completed' : 'watching',

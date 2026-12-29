@@ -232,10 +232,13 @@ test('the page loads on a browser from before `Intl.DisplayNames` and `AbortSign
 })
 
 /** The page's own methods, which are named as a later one of the browser's,
- * and what `languageName` asks for before it uses it. */
+ * and what `languageName`, or `watchFilm`, asks for before it uses it. */
 const GUARDED = [
   '.changed()',
+  '.cancelVideoFrameCallback()',
   '.lost()',
+  '.requestVideoFrameCallback()',
+  '.retry()',
   '.seek()',
   '.stopped()',
   'Intl.DisplayNames',

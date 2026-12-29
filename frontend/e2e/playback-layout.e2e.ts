@@ -124,6 +124,9 @@ test('on an upright phone the player takes the place of the picture and scrolls 
   const card = page.locator('[id="tt9050732"]')
   const start = card.getByRole('button', { name: /^Reproduzir T1E2\b/ })
   await reactHydrated(start)
+  // The TV offer loads after hydration and wraps the controls onto a second row.
+  const send = page.getByRole('button', { name: 'Assistir na TV' })
+  await expect(send).toBeVisible()
   await start.scrollIntoViewIfNeeded()
   /** In the page, wherever it is scrolled. */
   const placed = (locator: Locator) =>

@@ -5,7 +5,13 @@ import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { CDPSession, Page } from '@playwright/test'
 import { longestGap } from '../scripts/command-timing'
-import { listAnswer, listMotion, type ListWanted } from '../scripts/list-timing'
+import {
+  listAnswer,
+  listIdle,
+  listMotion,
+  type ListPlace,
+  type ListWanted,
+} from '../scripts/list-timing'
 import {
   CATEGORIES,
   closeSheet,
@@ -29,6 +35,36 @@ import {
 } from './timing-launch'
 
 const LIST = 'main ul.poster-grid[data-first]'
+
+test(
+  'the list probe sees the whole viewport between two runs of rows',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await addListProbe(page)
+    await page.route('**/gap', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<meta name="viewport" content="width=device-width"><main><ul class="poster-grid" data-first="0"
+          style="position: absolute; top: -200px; margin: 0; display: grid; row-gap: 10px">
+          <li style="height: 100px"></li>
+          <li data-first="20" style="height: 100px; margin-top: 200vh"></li>
+        </ul></main>`,
+      }),
+    )
+    await page.goto('/gap')
+    const height = await page.evaluate(() => innerHeight)
+    const bare = () => latest(page).then((sample) => sample?.bare)
+    await expect.poll(bare).toBe(height)
+    // Overlapping columns, with a missing stretch beyond the normal gap.
+    await page.locator(LIST).evaluate((list) => {
+      Object.assign(list.style, { top: '0', gridTemplateColumns: '1fr 1fr' })
+      list.prepend(list.firstElementChild!.cloneNode(true))
+      const last = list.lastElementChild as HTMLElement
+      last.style.marginTop = '40px'
+    })
+    await expect.poll(bare).toBe(40)
+  },
+)
 
 test(
   'far down the list, a title closes and Back returns where she was',
@@ -87,11 +123,15 @@ test(
 const launches = Number(process.env.E2E_LISTS_LAUNCHES ?? 0)
 const out = process.env.E2E_LISTS_OUT ?? 'test-results/long-lists.jsonl'
 const traced = process.env.E2E_LISTS_TRACE === '1'
+const idleRun = process.env.E2E_LISTS_IDLE === '1'
 /** The trips from one end to the other and back: more of them, for the
  * memory. */
 const trips = Number(process.env.E2E_LISTS_TRIPS ?? 1)
 /** One input alone; both of the profile's without it. */
 const only = process.env.E2E_LISTS_BY
+/** Only a title's sheet, its page and Back, with no long scroll before: a
+ * launch takes seconds. */
+const titlesOnly = process.env.E2E_LISTS_TITLES === '1'
 const NEVER_MS = 5000
 /** From one turn of the wheel, one swipe or one repeat of a held key to the
  * next. */
@@ -116,8 +156,9 @@ interface Title {
   readonly name: string
 }
 
-/** Every title of the list, in order, as the page draws it with no hurry. */
-async function wholeList(page: Page) {
+/** Every title of the list, in order, as the page draws it with no hurry;
+ * the first `enough`, when that will do. */
+async function wholeList(page: Page, enough: number) {
   const titles: Title[] = []
   for (;;) {
     const drawn = await page.locator(LIST).evaluate((list) => ({
@@ -131,23 +172,60 @@ async function wholeList(page: Page) {
       ends: list.nextElementSibling === null,
     }))
     drawn.titles.forEach((title, i) => (titles[drawn.from + i] = title))
+    await forget(page)
     await page.evaluate(() => scrollBy(0, innerHeight))
     await rest(page)
     const { samples } = await seen(page)
-    if (drawn.ends && samples.at(-1)!.left <= 1) return titles
+    const ended = drawn.ends && samples.at(-1)!.left <= 1
+    if (ended || titles.length >= enough) return titles
   }
 }
 
+/** CDP reuses the request id over redirects. Count even a short request
+ * between samples, so it restarts the quiet interval. */
+function imageTraffic(cdp: CDPSession) {
+  const pending = new Set<string>()
+  let started = 0
+  if (!traced) {
+    cdp.on('Network.requestWillBeSent', ({ requestId, type }) => {
+      if (type === 'Image') {
+        pending.add(requestId)
+        started++
+      }
+    })
+    cdp.on('Network.loadingFinished', ({ requestId }) =>
+      pending.delete(requestId),
+    )
+    cdp.on('Network.loadingFailed', ({ requestId }) =>
+      pending.delete(requestId),
+    )
+  }
+  return () => ({ pending: pending.size, started })
+}
+
 /** What the page holds once its garbage is gone. */
-async function memoryOf(cdp: CDPSession) {
+async function memoryOf(page: Page, cdp: CDPSession) {
+  await cdp.send('HeapProfiler.collectGarbage')
+  const first = await cdp.send('Memory.getDOMCounters')
   await cdp.send('HeapProfiler.collectGarbage')
   const { usedSize } = await cdp.send('Runtime.getHeapUsage')
   const { nodes, jsEventListeners } = await cdp.send('Memory.getDOMCounters')
-  return { heap: usedSize, nodes, listeners: jsEventListeners }
+  const elements = await page.evaluate(
+    () => document.querySelectorAll('*').length,
+  )
+  return {
+    heap: usedSize,
+    nodes,
+    listeners: jsEventListeners,
+    firstNodes: first.nodes,
+    elements,
+  }
 }
 
 async function openPage({ chrome, context }: Stage) {
   const page = await (await chrome.newContext(context)).newPage()
+  // What a command left out of reach fails here, and does not hang.
+  page.setDefaultTimeout(20_000)
   await addListProbe(page)
   return page
 }
@@ -162,12 +240,14 @@ async function explore(page: Page, origin: string) {
 async function openList(stage: Stage, titles: readonly Title[], by: Input) {
   const page = await openPage(stage)
   const cdp = await page.context().newCDPSession(page)
+  const images = imageTraffic(cdp)
   await slowDown(cdp, stage.project === 'mobile')
   await explore(page, stage.origin)
   const { width, height } = stage.context.viewport!
   return {
     page,
     cdp,
+    images,
     by,
     onset: ONSET[by],
     height,
@@ -186,10 +266,30 @@ async function openList(stage: Stage, titles: readonly Title[], by: Input) {
 }
 type List = Awaited<ReturnType<typeof openList>>
 
-async function memory({ page, cdp, line, lines }: List, when: string) {
+async function memory(list: List, when: string) {
+  const { page, cdp, line, lines, images } = list
   if (traced) return
   await forget(page)
-  lines.push({ ...line, name: 'memory', when, ...(await memoryOf(cdp)) })
+  const pendingBefore = images().pending
+  const held = await memoryOf(page, cdp)
+  const base = { ...line, name: 'memory', when }
+  lines.push({
+    ...base,
+    phase: idleRun ? 'immediate' : 'regular',
+    pendingBefore,
+    pending: images().pending,
+    ...held,
+  })
+  if (!idleRun || when === 'ready') return
+  const result = await listIdle(
+    images,
+    async () => {
+      await forget(page)
+      return memoryOf(page, cdp)
+    },
+    sleep,
+  )
+  lines.push({ ...base, ...result })
 }
 
 /** One turn of the wheel, one swipe, or a page by its key. */
@@ -383,6 +483,7 @@ async function endToEnd(list: List) {
 
 /** The middle of the list, all of it read. */
 async function toTheMiddle(page: Page) {
+  await forget(page)
   await page.evaluate(() =>
     scrollTo(0, document.documentElement.scrollHeight / 2),
   )
@@ -484,9 +585,14 @@ async function openTitle(list: List) {
   const [index, id] = await inSight(page)
   const { name } = titles[index]!
   const link = cardOf(page, id)
+  // The focus scrolls a title half in sight, a frame later: the place is the
+  // one after it.
+  await forget(page)
   if (by === 'keyboard') await link.focus()
   await rest(page)
-  const place = { y: (await latest(page)).y, card: id }
+  const { y, cards } = await latest(page)
+  const [, , top] = cards.find(([, card]) => card === id)!
+  const place = { y, card: id, top }
   const open = (called: string) =>
     command(
       list,
@@ -519,7 +625,7 @@ async function openTitle(list: List) {
 }
 
 /** Back to the list, with the title of `place` where it was. */
-async function comeBack(list: List, place: { y: number; card: string }) {
+async function comeBack(list: List, place: ListPlace) {
   const { page, line, lines } = list
   await forget(page)
   const left = await page.evaluate(() => {
@@ -541,10 +647,39 @@ async function comeBack(list: List, place: { y: number; card: string }) {
     name: 'return',
     wanted: place,
     kept: last?.y,
+    top: last?.cards.find(([, id]) => id === place.card)?.[2] ?? null,
     cards: last?.cards.map(([, one]) => one),
     sheet: last?.sheet,
     document: (await page.evaluate(() => performance.timeOrigin)) > left,
   })
+}
+
+/** Some screens down, past the titles the server drew. */
+async function downTheList(page: Page) {
+  for (let i = 0; i < 4; i++) {
+    await forget(page)
+    await page.evaluate(() => scrollBy(0, innerHeight))
+    await rest(page)
+  }
+}
+
+/** Every command on the list itself. */
+async function walkTheList(list: List) {
+  const { page, by } = list
+  for (const dir of [1, 1, 1, -1, -1, -1] as const)
+    await command(list, dir > 0 ? 'down' : 'up', { kind: 'scroll', dir }, () =>
+      step(list, dir),
+    )
+  await severalScreens(list)
+  await endToEnd(list)
+  if (idleRun) return
+  await toTheMiddle(page)
+  if (by === 'keyboard') {
+    await walkTitles(list)
+    await holdTab(list)
+    await leaveFocus(list)
+    await toTheMiddle(page)
+  }
 }
 
 async function launch(stage: Stage, titles: readonly Title[], by: Input) {
@@ -553,18 +688,16 @@ async function launch(stage: Stage, titles: readonly Title[], by: Input) {
   await memory(list, 'ready')
   if (traced) await stage.chrome.startTracing(page, { categories: CATEGORIES })
   if (by === 'pointer') await page.mouse.move(middle.x, middle.y)
-  for (const dir of [1, 1, 1, -1, -1, -1] as const)
-    await command(list, dir > 0 ? 'down' : 'up', { kind: 'scroll', dir }, () =>
-      step(list, dir),
+  if (titlesOnly) await downTheList(page)
+  else await walkTheList(list)
+  if (idleRun) {
+    // Waiting between trips changes the next command's starting conditions.
+    writeLines(
+      out,
+      lines.filter((row) => 'name' in row && row.name === 'memory'),
     )
-  await severalScreens(list)
-  await endToEnd(list)
-  await toTheMiddle(page)
-  if (by === 'keyboard') {
-    await walkTitles(list)
-    await holdTab(list)
-    await leaveFocus(list)
-    await toTheMiddle(page)
+    await page.context().close()
+    return
   }
   await comeBack(list, await openTitle(list))
   if (traced) {
@@ -581,6 +714,8 @@ test(
   { tag: '@layout' },
   async ({ browser, page: login, baseURL }, info) => {
     test.skip(!launches, 'Set E2E_LISTS_LAUNCHES to time the long list')
+    if (idleRun && (traced || titlesOnly))
+      throw new Error('E2E_LISTS_IDLE requires full trips without a trace')
     test.setTimeout(300_000 + launches * trips * 300_000)
     await loginAsBruno(login)
     const painter = await browser.newPage()
@@ -594,7 +729,7 @@ test(
     // for one to be drawn.
     const all = await openPage(stage)
     await explore(all, stage.origin)
-    const titles = await wholeList(all)
+    const titles = await wholeList(all, titlesOnly ? 150 : Infinity)
     await all.context().close()
 
     const inputs = inputsOf(info.project.name === 'mobile')

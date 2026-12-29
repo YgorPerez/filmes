@@ -7,7 +7,7 @@
 import type { Stream } from './addons/stremio'
 import { converterVerdict, type ConverterKey } from './converter-state'
 import type { ConverterVerdict } from './converter-verdict'
-import { mayBeDefinite, playbackFile } from './playback-file'
+import { tracksFile } from './playback-file'
 
 const MINUTE = 60_000
 /** How long each result of a file is worth. Only `down` puts it last; the
@@ -39,17 +39,16 @@ const resultOf = (file: string) => {
 const found = (file: string, verdict: ConverterVerdict) =>
   keep(results, file, { verdict, until: Date.now() + WORTH[verdict] })
 
-/** A page got `download`, which is of `file` (`definiteFile`). Without one,
- * the listing may stand for another file, and it is never marked. */
+/** A page got `download`, which is of `file` (`definiteFile`, by its
+ * `tracksFile`). Without one, the listing may stand for another file, and it is
+ * never marked. */
 export function openedForPage(download?: string, file?: string) {
   if (download && file) keep(files, download, file)
 }
 
 /** Whether the converter failed the file in the last hour. */
 export const converterFailedFile = (source: Stream) =>
-  results.size > 0 &&
-  mayBeDefinite(source) &&
-  resultOf(playbackFile(source)) === 'down'
+  results.size > 0 && resultOf(tracksFile(source)) === 'down'
 
 /** Whether `download` is of a file the converter failed in the last hour: what
  * it does with that one again says nothing of the service. */

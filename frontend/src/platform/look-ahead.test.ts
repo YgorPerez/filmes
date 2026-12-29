@@ -423,3 +423,30 @@ test('only a device that may play the title has files looked at', async () => {
   expect((await look({ film: 'tt9999999' })).status).toBe(400)
   expect(rd.log).toEqual([])
 })
+
+test('a file listed without a place is looked at too, and known by the next look, when its torrent has one video (#5229)', async () => {
+  const unplaced = { unplaced: true, alone: true } as const
+  const { rd, look, play, accountIs } = await casa(useFixture(), [
+    ['a', says('eng', unplaced)],
+    ['b', says('ger', unplaced)],
+  ])
+  expect(await look()).toEqual({ status: 200, fileId: idOf('b') })
+  await accountIs()
+  const before = added(rd)
+  expect(await look()).toEqual({ status: 200, fileId: idOf('b') })
+  expect(added(rd)).toBe(before)
+  expect(await play()).toMatchObject({ status: 200, url: linkOf('b') })
+})
+
+test('packs listed without a place take their part of the five, and nothing is read of them (#5229)', async () => {
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', '1']
+  const { rd, look, accountIs } = await casa(
+    useFixture(),
+    letters.map((l) => [l, says('ger', { unplaced: true })]),
+  )
+  expect(await look()).toEqual({ status: 200 })
+  await accountIs()
+  expect(added(rd)).toBe(5)
+  expect(rd.reads).toEqual([])
+  expect(rd.log.length).toBeLessThanOrEqual(50)
+})

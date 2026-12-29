@@ -4,12 +4,14 @@ import {
   Fragment,
   useEffect,
   useId,
+  useState,
 } from 'react'
 import { evidenceInStars } from '@filmes/engine/star-wording'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
 import { NewBadge } from './session-frame'
+import { TmdbImage } from './ds/tmdb-image'
 import { PosterCover } from './ds/film-cover'
 import { VOTES } from './vote-sides'
 import { GROW, type useSwipe, type Cue } from './vote-sides'
@@ -142,6 +144,52 @@ export function VoteCard({
   )
 }
 
+const POSTER_SIZES = '(min-width: 540px) 460px, 95vw'
+
+/** Only on the narrow deck, and only once both cards have their pictures.
+ * A second quick vote can then reuse this exact responsive image (#4846). */
+export function AheadPoster({
+  stage,
+  src,
+}: {
+  stage: RefObject<HTMLDivElement | null>
+  src: string
+}) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const deck = stage.current
+    if (!deck) return
+    const narrow = matchMedia('(max-width: 539px)')
+    const check = () =>
+      setReady(
+        narrow.matches &&
+          [...deck.querySelectorAll<HTMLImageElement>('article img')].every(
+            (img) => img.complete,
+          ),
+      )
+    check()
+    deck.addEventListener('load', check, true)
+    deck.addEventListener('error', check, true)
+    narrow.addEventListener('change', check)
+    return () => {
+      deck.removeEventListener('load', check, true)
+      deck.removeEventListener('error', check, true)
+      narrow.removeEventListener('change', check)
+    }
+  }, [stage])
+  return ready ? (
+    <TmdbImage
+      hidden
+      alt=""
+      src={src}
+      kind="poster"
+      sizes={POSTER_SIZES}
+      load="eager"
+      fetchPriority="low"
+    />
+  ) : null
+}
+
 /** The whole poster, larger than the card's; the title without one. */
 function CardPoster({ film, top }: { film: Film; top: boolean }) {
   return (
@@ -149,7 +197,7 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
       src={film.card?.poster ?? null}
       title={film.title}
       alt=""
-      sizes="(min-width: 540px) 460px, 95vw"
+      sizes={POSTER_SIZES}
       load={top ? 'priority' : 'eager'}
       fallback={
         // A long word wraps whole inside the card, never cut at its edge
