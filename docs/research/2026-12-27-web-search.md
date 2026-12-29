@@ -395,3 +395,35 @@ A carga variou muito, até 69% na média de uma abertura. O pior foco por série
 Nos 30 pares, as medianas das diferenças foram +1 ms ao limpar, −4 e +2 ms ao abrir, 0 e +4 ms ao fechar, −12 ms até os pôsteres e +6 ms até o artigo. O artigo atrasou em 16 pares. Como conferência posterior, nos 19 pares em que as duas aberturas usaram até 20% da CPU e diferiram em no máximo cinco pontos percentuais, o foco melhorou em 15, com mediana de 60 ms a menos. Nesse recorte o artigo veio 16 ms antes e os pôsteres 12 ms antes na mediana. Nenhuma troca de imagem. Os tempos da ficha e dos pôsteres continuam inconclusivos. **Foco parcial, demais metas sem mudança.** Faltam a confirmação no aparelho e a cadência dos quadros.
 
 Descartei outra alternativa em ABBA. Isolar só a fileira de chips em `Suspense` fez o primeiro botão receber as propriedades do React cerca de 191 ms depois do marco de disponibilidade da navegação nas duas aberturas, contra 94 e 68 ms. A sonda verifica a cada quadro.
+
+#### Conferência com os componentes compilados · #5447
+
+O CI de PR para `spec/*` pula o build e o job de build não arquiva a saída do site. Não havia dois artefatos de lançamento para comparar. Compilei a Galeria e a ficha em produção com Vite e o React Compiler, lendo `gallery.tsx` e `title-ahead.ts` diretamente de `53cd07e92` (A) e `ef87f1150` (D). São os únicos módulos de produção que diferem. Não editei os pacotes gerados.
+
+A fixture isolada usa o roteador em memória e a Galeria com 24 cartões. Gerei o HTML de cada versão com `renderToString` em outra página. O DOM inicial foi igual ao ordenar os atributos. Cada abertura hidrata esse HTML num contexto novo do Chrome headless com o perfil móvel e a redução de CPU de 4 vezes. A busca, a ficha e os JPEGs sintéticos têm respostas locais com 150 ms de espera. A ficha recebe os dados da história de filme, sem visão personalizada e sem parecidos. Os tempos vêm do primeiro quadro em que a sonda vê o foco, os seis resultados, as seis imagens corretas carregadas, o nome ou o artigo com o nome. Os toques incluem a espera de 50 ms. A composição dos arquivos e o servidor são os da fixture. Não se pode comparar esses tempos diretamente à meta histórica dos pôsteres.
+
+**Busca direta.** Cinco blocos ADDA e cinco DAAD. Inserção do texto de uma vez, Enter e toque 550 ms depois das imagens. Rede local sem limite de banda. CPU mediana de 9% nas duas versões e máxima de 12% em A e 15% em D, por abertura. Nas 40 aberturas houve uma resposta de título por abertura, sem erros HTTP, pedidos que falharam, erros do navegador ou recuperação da hidratação. Tempos em ms por posto mais próximo. A última coluna conta os pares em que D foi mais rápida.
+
+| Medida             | A p50 / p95 / máximo | D p50 / p95 / máximo | Pares |
+| ------------------ | -------------------- | -------------------- | ----- |
+| Foco               | 204 / 244 / 259      | 188 / 361 / 463      | 13/20 |
+| Enter aos títulos  | 202 / 214 / 223      | 205 / 227 / 297      | 8/20  |
+| Enter aos pôsteres | 369 / 378 / 386      | 372 / 398 / 473      | 9/20  |
+| Toque ao nome      | 180 / 341 / 422      | 174 / 203 / 206      | 11/20 |
+| Toque ao artigo    | 521 / 721 / 948      | 481 / 581 / 599      | 15/20 |
+
+A mediana da diferença pareada foi de −16 ms no foco e −32 ms no artigo. O foco e os pôsteres pioraram no p95 e no máximo. A mediana dos pôsteres mudou só +1 ms dentro dos pares.
+
+**Busca com correção.** Mesmos blocos, agora com 1,6 Mbps depois do foco. Digitei uma busca sem resultado, corrigi duas letras, esperei 450 ms depois da imagem do único resultado, limpei e digitei a busca de seis títulos com Enter. Toquei no primeiro cartão 120 ms depois dos pôsteres. Nas 40 aberturas, arquivos JavaScript pedidos antes de limpar ainda baixavam depois de Enter. Nenhum erro HTTP, pedido com falha, erro do navegador ou recuperação da hidratação. Uma abertura A recebeu duas respostas de título em vez de uma. Não identifiquei o motivo. Mantive todas as amostras.
+
+| Medida             | A p50 / p95 / máximo  | D p50 / p95 / máximo  | Pares |
+| ------------------ | --------------------- | --------------------- | ----- |
+| Foco               | 219 / 266 / 267       | 194 / 260 / 310       | 15/20 |
+| Enter aos títulos  | 406 / 475 / 761       | 403 / 455 / 481       | 11/20 |
+| Enter aos pôsteres | 1.168 / 1.220 / 1.419 | 1.174 / 1.238 / 1.518 | 10/20 |
+| Toque ao nome      | 174 / 252 / 320       | 176 / 287 / 473       | 6/20  |
+| Toque ao artigo    | 521 / 777 / 847       | 535 / 843 / 856       | 9/20  |
+
+Cada abertura começou com a CPU em até 15%. Durante a abertura, a mediana foi de 10% em A e 11% em D, com máximos de 16% e 33%. Nos 20 pares, a mediana da diferença foi de −22 ms no foco, −8 ms nos pôsteres e 0 ms no artigo. Nos 18 pares com CPU em até 15% nas duas aberturas e diferença de até cinco pontos percentuais, foram −22, −15 e 0 ms.
+
+**Foco parcial.** Só um toque em D com correção respondeu em até 100 ms. O ganho de mediana se repetiu, mas o pior foco aumentou nos dois roteiros. O ganho do artigo na busca direta não se repetiu com correção, e o p95 dos pôsteres aumentou nos dois roteiros. A comparação dos pacotes de lançamento e a recuperação dos pôsteres continuam abertas.
