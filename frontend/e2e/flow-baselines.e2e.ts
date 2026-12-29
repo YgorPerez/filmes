@@ -41,6 +41,7 @@ test.beforeAll(() => roomForOpenSessions(200))
 
 const NEXT = 'Reproduzir o próximo episódio automaticamente'
 const SKIP = 'Pular aberturas e resumos automaticamente'
+const THEME = 'Tema no celular e na web'
 const SAVED = 'Preferências salvas.'
 
 const switchOf = (page: Page, name: string) =>
@@ -120,6 +121,61 @@ test.describe('a slow or a hurried answer', () => {
     await page.locator('main a[href="/reproducao"]').first().click()
     await expect(box).toBeChecked({ checked: !was })
   })
+
+  for (const { screen, path, saved, choose, kept } of [
+    {
+      screen: 'Reprodução',
+      path: '/reproducao',
+      saved: SAVED,
+      choose: (page: Page) =>
+        page.locator('select[name=qualidade]').selectOption('720'),
+      kept: (page: Page) =>
+        expect(page.locator('select[name=qualidade]')).toHaveValue('720'),
+    },
+    {
+      screen: 'Editar perfil',
+      path: '/voce/perfil',
+      saved: SAVED,
+      choose: (page: Page) => page.getByLabel(THEME).selectOption('dark'),
+      kept: (page: Page) => expect(page.getByLabel(THEME)).toHaveValue('dark'),
+    },
+    {
+      screen: 'the Avatar',
+      path: '/voce/perfil',
+      saved: 'Avatar salvo.',
+      choose: async (page: Page) => {
+        await page.getByText('Trocar avatar').click()
+        await page.getByText('Raposa', { exact: true }).click()
+      },
+      kept: (page: Page) =>
+        expect(page.getByRole('radio', { name: 'Raposa' })).toBeChecked(),
+    },
+  ])
+    test(`${screen} keeps what was saved when the page fails to be read again`, async ({
+      page,
+    }) => {
+      const { email } = await ownOwner('Falha')
+      await loginAs(page, email)
+      await page.goto(path)
+      await reactHydrated(page.locator('main form').first())
+      let refused = 0
+      await page.route('**/_serverFn/**', async (route) => {
+        if (isSave(route.request())) return route.continue()
+        refused++
+        await route.abort()
+      })
+      await choose(page)
+      await expect(page.getByText(saved)).toBeVisible()
+      // The read and its second try.
+      await expect.poll(() => refused).toBeGreaterThan(1)
+      await sleep(500)
+      await expect(page.getByText(saved)).toBeVisible()
+      await kept(page)
+      await page.unroute('**/_serverFn/**')
+      await page.reload()
+      if (saved !== SAVED) await page.getByText('Trocar avatar').click()
+      await kept(page)
+    })
 
   test('two faces pressed in a row open one profile, the same everywhere', async ({
     page,

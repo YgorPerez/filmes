@@ -3,6 +3,7 @@ import { profileNotice } from '#/content/owner'
 import { readAudioProfile } from '#/content/people'
 import { readProfileSwitch } from '#/content/profile-reads'
 import { MyProfile } from '#/ui/my-profile-page'
+import { onReadAgain } from '#/ui/read-again'
 
 // Editar perfil (#2961, #3685), from Você: her Avatar, her PIN and the theme, or
 // those of a Pessoa she keeps (`?pessoa=`). In a profile someone else opened,
@@ -24,6 +25,7 @@ export const Route = createFileRoute('/_owner/voce_/perfil')({
     ])
     return { profile, visibility }
   },
+  shouldReload: onReadAgain,
   component: MyProfileRoute,
 })
 

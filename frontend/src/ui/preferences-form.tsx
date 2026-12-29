@@ -11,6 +11,7 @@ import { Button } from './ds/button'
 import { FieldLabel } from './ds/chip'
 import { rest } from './paced-save'
 import { useHydrated } from './post-form'
+import { readAgain } from './read-again'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The form of Reprodução and of Editar perfil (#2961), which saves each choice
@@ -30,19 +31,6 @@ const SUBMITS = {
 async function submitPreference(saves: Saves, fields: FormData) {
   const result = await SUBMITS[saves](fields)
   return /[?&]feito=/u.test(result.to ?? '')
-}
-
-/** Leaving during the refresh can cache the old form. Evict just that
- * page without cancelling preloads for the next one. */
-async function readAgain(router: ReturnType<typeof useRouter>) {
-  const { pathname } = router.state.location
-  try {
-    await router.invalidate({ sync: true })
-  } catch (error) {
-    reportFailure({ operation: 'page', error })
-  } finally {
-    router.clearCache({ filter: (match) => match.pathname === pathname })
-  }
 }
 
 /** Saves `fields`; false when it was not saved. What the site shows of her is
