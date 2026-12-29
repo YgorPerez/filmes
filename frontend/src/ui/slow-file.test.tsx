@@ -881,6 +881,29 @@ it('a film that recovers waits for the links of its quality', async () => {
   expect(film.file()).toBe('b')
 })
 
+it('a file that keeps up has no other asked for, however long its link took', async () => {
+  files = fourAndOneBelow()
+  const film = await playing(0.8, 12)
+  linksTake({ b: 9, d: NEVER })
+  await standsFor(film)
+  expect(film.file()).toBe('b')
+  expect(names()).toEqual(['b', 'd'])
+})
+
+it('a file whose link came late has its own time to open', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 1080)]
+  const film = await playing(0.8, 12)
+  film.rates.b = 0
+  linksTake({ b: 18 })
+  while (!asked.length) await film.runs(0.5)
+  film.reel().rate = 1
+  for (let look = 0; look < 60 && film.beside() !== 'b'; look++)
+    await film.runs(0.5)
+  await film.runs(4)
+  expect(film.beside()).toBe('b')
+  expect(slowSteps()).not.toContain('late')
+})
+
 it('the speed of the network goes with the next search, and the report says both (#5448)', async () => {
   files = files.map((each) => ({ ...each, size: 5.4e9, fits: false }))
   const { player, runs, reel } = await playing(3)

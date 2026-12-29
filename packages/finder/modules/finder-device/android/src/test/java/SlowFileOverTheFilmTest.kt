@@ -1446,6 +1446,74 @@ class SlowFileOverTheFilmTest {
         pass(500)
         assertFalse(viewing.fake.paths().any { "5".repeat(40) in it })
         assertEquals("The one after it is asked for", fourth.id, asked().last())
+        assertTrue("It says why", "only_peers" in viewing.reasons())
+    }
+
+    private fun peers(file: File) = source(file).apply { remove("url") }
+        .put("torrent", JSONObject().put("infoHash", "${file.n}".repeat(40)).put("fileIdx", 2))
+    private fun Torrents.createdFor(file: File) = fake.paths().any { it.endsWith("${"${file.n}".repeat(40)}/create") }
+
+    /** Whoever shares it was found late: it is no file asked for beside another. */
+    @Test fun aTorrentOfTheListThatTookLongToCheckStillOpens() {
+        val shared = File(6, 1080, torrent = true)
+        files = listOf(playing, shared, lower)
+        slow(playing, .8)
+        good(lower)
+        val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        viewing.searching = true
+        repeat(60) { if (ReflectionHelpers.getField<Any?>(viewing, "picking") == null) pass(500) }
+        pass(9_000)
+        viewing.tells()
+        viewing.waiting.toList().forEach(Runnable::run)
+        pass(500)
+        val (_, answer) = viewing.opening().first { it.first.getString("expectedFile") == shared.id }
+        answer(peers(shared))
+        pass(500)
+        assertNotNull("It has its trial", viewing.trial())
+        assertFalse("only_peers" in viewing.reasons())
+    }
+
+    /** The film broke with [asked] on its way beside it: no film is left that a torrent would take the network from. */
+    private fun opensOnceTheFilmIsGone(asked: File) {
+        val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        fun link() = viewing.opening().firstOrNull { it.first.getString("expectedFile") == asked.id }
+        repeat(60) { if (link() == null) pass(500) }
+        val (_, answer) = link()!!
+        viewing.lose(Loss.ERROR)
+        shadowOf(Looper.getMainLooper()).idle()
+        answer(peers(asked))
+        pass(500)
+        assertTrue(viewing.createdFor(asked))
+        assertFalse("only_peers" in viewing.reasons())
+    }
+    @Test fun aFileAskedForBesideASilentOneOpensItsTorrentOnceTheFilmIsGone() {
+        files = listOf(playing, second, third, lower)
+        slow(playing, .8)
+        opensOnceTheFilmIsGone(third)
+    }
+    @Test fun aFileOfTheQualityBelowAskedForEarlyOpensItsTorrentOnceTheFilmIsGone() {
+        files = listOf(playing, second, lower)
+        slow(playing, .8)
+        opensOnceTheFilmIsGone(lower)
+    }
+
+    /** Its time to send something begins with its trial, not as its link was asked for. */
+    @Test fun aFileWhoseLinkTookLongAndThatKeepsUpHasNoOtherAskedFor() {
+        files = listOf(playing, second, third, lower)
+        slow(playing, .8)
+        val viewing = watching(held = 9_000)
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        pass(7_000)
+        viewing.gives()
+        repeat(10) { if (viewing.trial() == null) pass(250) }
+        assertNotNull(viewing.trial())
+        pass(2_000)
+        good(second)
+        pass(4_000)
+        assertEquals(second.url, viewing.player().url)
+        assertEquals(emptyList<Any>(), viewing.opening())
     }
 
     private companion object {

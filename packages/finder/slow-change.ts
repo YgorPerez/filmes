@@ -80,7 +80,9 @@ export class WrongLength extends Error {}
 type Trial<F, S> = {
   file: F
   stop: AbortController
+  /** When its turn began, and when its link came and it began to open. */
   began: number
+  opens: number
   pace: CandidatePace
   opened?: S
   element?: HTMLVideoElement
@@ -213,7 +215,7 @@ export class SlowChange<F, S> {
       return this.of.won(trial.opened!, trial.began)
     }
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
-    else if (!trial.opened && now - trial.began >= PICK_FILE_LIMIT_MS)
+    else if (!trial.opened && now - trial.opens >= PICK_FILE_LIMIT_MS)
       this.passOver(trial, new TooLate())
     else if (this.givesWay(now, trial)) this.goDown()
     else this.askNext(now, trial)
@@ -227,8 +229,8 @@ export class SlowChange<F, S> {
     return (stopped || this.fallsBehind(now, trial)) && this.mayGoDown
   }
 
-  private fallsBehind(now: number, { began, pace }: Trial<F, S>) {
-    return pace.behind || (pace.silent && now - began >= WINDOW_MS)
+  private fallsBehind(now: number, { opens, pace }: Trial<F, S>) {
+    return pace.behind || (pace.silent && now - opens >= WINDOW_MS)
   }
 
   /** A file that has no turn yet. */
@@ -382,6 +384,7 @@ export class SlowChange<F, S> {
       file,
       stop,
       began: Math.max(link.asked, this.waits!),
+      opens: this.now,
       pace: new CandidatePace(),
       from: 0,
     }

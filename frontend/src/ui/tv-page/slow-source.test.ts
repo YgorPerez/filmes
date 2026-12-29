@@ -550,6 +550,16 @@ test('with no link the film goes one down before it stands', async () => {
   expect(on()).toBe('c')
 })
 
+test('a file that keeps up has no other asked for, however long its link took', async () => {
+  files = fourAndOneBelow()
+  rates.a = 0.8
+  Object.assign(takes, { b: 9000, d: 1_000_000 })
+  const { on, runs } = await playing(12)
+  for (let look = 0; look < 80 && on() === 'a'; look++) await runs(0.5)
+  expect(on()).toBe('b')
+  expect(picked()).toEqual(['b', 'd'])
+})
+
 const speedsSent = () =>
   asked.filter(([a]) => a === 'resolver').map(([, body]) => body.networkSpeed)
 
