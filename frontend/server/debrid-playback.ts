@@ -2854,9 +2854,11 @@ function goesBefore(
   )
 }
 
+type RankedCandidates = Awaited<ReturnType<typeof rankedCandidates>>
+
 /** How a play opens its `candidates`, with the search beside it. */
 function openingOf(
-  candidates: Awaited<ReturnType<typeof rankedCandidates>>,
+  candidates: RankedCandidates,
   {
     clients,
     options,
@@ -2894,6 +2896,16 @@ function openingOf(
   return { ...alone, beside: besidePlay(alone, compatible, playsNow) }
 }
 
+function observeCandidates({ compatible, keys }: RankedCandidates) {
+  observed('uncertain', compatible.filter(isUnclear).length)
+  const inventories = keys.flatMap(({ held }) => (held ? [held] : []))
+  if (inventories.length === 0) return
+  const held = compatible.filter(({ hash }) =>
+    inventories.some((inventory) => inventory.has(hash)),
+  )
+  observed('inventory', held.length)
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -2910,15 +2922,8 @@ async function resolveThrough(
     false,
     searchTime(options.signal, done),
   )
-  const { allowed, compatible, signal, search, waiting, playsNow } = candidates
-  observed('uncertain', compatible.filter(isUnclear).length)
-  if (candidates.keys.some(({ held }) => held !== undefined))
-    observed(
-      'inventory',
-      compatible.filter((file) =>
-        candidates.keys.some(({ held }) => held?.has(file.hash)),
-      ).length,
-    )
+  const { allowed, compatible, signal, waiting, playsNow } = candidates
+  observeCandidates(candidates)
   const [first] = compatible
   if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
   const denied = await authorize()
@@ -2950,6 +2955,16 @@ async function resolveThrough(
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
+  return resolvedFile(opened, opening, candidates, options)
+}
+
+function resolvedFile(
+  opened: OpenedRanked,
+  opening: Opening,
+  { allowed, compatible, search, waiting }: RankedCandidates,
+  options: SourceOptions,
+) {
+  const { beside } = opening
   if ('url' in opened) observed('opened')
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
