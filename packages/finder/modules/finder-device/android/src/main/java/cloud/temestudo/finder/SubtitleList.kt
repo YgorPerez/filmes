@@ -25,18 +25,24 @@ private val portuguese = Locale.forLanguageTag("pt-BR")
 /** `por` and `pt-BR` are both `pt`; none when the file does not say it. */
 private fun base(tag: String) = if (tag.isBlank()) "" else languageBase(tag).lowercase().takeUnless { it == "und" }.orEmpty()
 
-/** A language code by its name in Portuguese: `Inglês`. */
-internal fun languageName(code: String): String {
+private val names = OfTag { code ->
     val name = nameOfOurs(code) ?: Locale.forLanguageTag(code).getDisplayLanguage(portuguese)
-    return if (name.isBlank()) code else name.replaceFirstChar { it.titlecase(portuguese) }
+    if (name.isBlank()) code else name.replaceFirstChar { it.titlecase(portuguese) }
+}
+
+/** A language code by its name in Portuguese: `Inglês`. */
+internal fun languageName(code: String): String = names(code)
+
+/** What a note may call a language: its name in Portuguese, in English, or its code. */
+private val calledAs = OfTag { code ->
+    listOf(languageName(code), Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH), code).map { it.lowercase(portuguese) }
 }
 
 /** A note without a part that only names the language ("embutida · Português" under Português). */
 private fun withoutLanguage(note: String, code: String): String {
     if (code.isEmpty()) return note
-    val names = listOf(languageName(code), Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH), code)
-        .map { it.lowercase(portuguese) }
-    return note.split(" · ").filter { it.lowercase(portuguese) !in names }.joinToString(" · ")
+    val called = calledAs(code)
+    return note.split(" · ").filter { it.lowercase(portuguese) !in called }.joinToString(" · ")
 }
 
 /**
