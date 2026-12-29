@@ -1,4 +1,5 @@
 import type { FilmPage } from '@filmes/engine'
+import { readFailed } from '@filmes/finder/failure-report'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import { queryOptions, useQuery } from '@tanstack/react-query'
@@ -16,7 +17,8 @@ import { usePageClient } from './page-client'
 export const similarQuery = (id: string, person: string | undefined) =>
   queryOptions({
     queryKey: ['parecidos', id, person ?? null],
-    queryFn: (): Promise<TitleCard[]> => readSimilarTitles({ data: id }),
+    queryFn: (): Promise<TitleCard[]> =>
+      readSimilarTitles({ data: id }).catch(readFailed),
   })
 
 /** The same ones in rows by theme (#3842). Under the key of the titles, so
@@ -24,7 +26,8 @@ export const similarQuery = (id: string, person: string | undefined) =>
 export const similarThemesQuery = (id: string, person: string | undefined) =>
   queryOptions({
     queryKey: [...similarQuery(id, person).queryKey, 'temas'],
-    queryFn: (): Promise<SimilarThemeRow[]> => readSimilarThemes({ data: id }),
+    queryFn: (): Promise<SimilarThemeRow[]> =>
+      readSimilarThemes({ data: id }).catch(readFailed),
   })
 
 /** Whether who opened the page may have use for the tab. */
