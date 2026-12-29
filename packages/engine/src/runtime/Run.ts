@@ -221,6 +221,10 @@ interface Entry {
   readonly until: number | undefined
 }
 
+/** What an entry takes, by its JSON, at two bytes a character. */
+const sizeOf = (key: string, value: unknown) =>
+  2 * (key.length + (JSON.stringify(value)?.length ?? 0))
+
 /** A computation of `sharedRead` still running. */
 interface Running {
   readonly done: Deferred.Deferred<unknown, 'failed'>
@@ -302,8 +306,7 @@ export class ResultCache extends Context.Service<
           },
           set: (key, value, options) => {
             if (limit === 0) return
-            const bytes =
-              2 * (key.length + (JSON.stringify(value)?.length ?? 0))
+            const bytes = sizeOf(key, value)
             if (bytes > limit / LARGEST_SHARE) return
             drop(key)
             entries.set(key, {
