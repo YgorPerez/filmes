@@ -6713,7 +6713,7 @@ open class ViewingActivity : Activity() {
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, source.subtitleFile?.naming(it) ?: it) }, { refreshPanels() }, { playback.file?.styled?.takeIf { it.url == source.url }?.lines },
                 { audio, cancelled -> speechAhead(source, playback, audio, cancelled) }) {
-                if (picking == null) overlay.tellPick(switchNotice(Switch.Synced))
+                if (picking == null) overlay.tellPick(switchNotice(it))
             }
         val journey = trace
         // Bound below, once the player's own way out is.
