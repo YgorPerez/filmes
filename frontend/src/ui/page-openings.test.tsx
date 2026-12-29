@@ -228,7 +228,9 @@ it('the server’s time comes with its answer, and the slow page says it', async
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
     await film.read()
     return new Response('ok', {
-      headers: { 'Server-Timing': 'server;dur=2900.4, engine;dur=5000' },
+      headers: {
+        'Server-Timing': 'queue;dur=2600, server;dur=300.4, engine;dur=5000',
+      },
     })
   })
   await go('/filme/tt9000301')
@@ -239,21 +241,42 @@ it('the server’s time comes with its answer, and the slow page says it', async
     {
       ...slow('/filme/$id', 3400, 'tt9000301'),
       answer: 3400,
-      server: 2900,
+      server: 300,
+      queue: 2600,
       after: 0,
     },
   ])
 })
 
-it('the page the browser loaded says what the document’s answer took', async () => {
+it.each([
+  [
+    'the document’s answer and the wait in it',
+    { fetchStart: 0 },
+    { answer: 3100, server: 500, queue: 2000, after: 900 },
+  ],
+  [
+    'the redirects before it apart',
+    { fetchStart: 2500 },
+    { redirect: 2500, answer: 600, server: 500, after: 900 },
+  ],
+  [
+    'no redirect while the service worker starts',
+    { workerStart: 0.2, fetchStart: 400 },
+    { answer: 3100, server: 500, queue: 2000, after: 900 },
+  ],
+])('the page the browser loaded says %s', async (_, load, parts) => {
   vi.spyOn(performance, 'now').mockReturnValue(4000)
   vi.spyOn(performance, 'getEntriesByType').mockImplementation((type) =>
     type === 'navigation'
       ? [
           {
+            ...load,
             responseStart: 3100,
             responseEnd: 3200,
-            serverTiming: [{ name: 'server', duration: 2500 }],
+            serverTiming: [
+              { name: 'queue', duration: 2000 },
+              { name: 'server', duration: 500 },
+            ],
           } as unknown as PerformanceEntry,
         ]
       : [{ name: 'visible', startTime: 0 } as PerformanceEntry],
@@ -271,7 +294,14 @@ it('the page the browser loaded says what the document’s answer took', async (
   })
   onTestFinished(watchOpeningsOf(router, new QueryClient()))
   pageReady()
-  expect(said).toMatchObject([
-    { took: 4000, answer: 3100, server: 2500, after: 900 },
+  expect(said).toEqual([
+    {
+      operation: 'page',
+      code: 'slow',
+      route: '__root__',
+      film: undefined,
+      took: 4000,
+      ...parts,
+    },
   ])
 })

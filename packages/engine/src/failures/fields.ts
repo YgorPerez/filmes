@@ -310,8 +310,12 @@ const report = shape({
   took: atMost(DAY_MS),
   /** Of a slow screen, by its slowest read (#4867), in milliseconds: how long
    * the server's answer took, how much of it was the server's own work, and how
-   * long the screen took after it. A client that does not know one says none. */
+   * long the screen took after it. A client that does not know one says none.
+   * `queue` is the wait before that work, for the busy server, and `redirect`
+   * what came before the page itself was asked for, out of `answer` (#5288). */
+  redirect: atMost(DAY_MS),
   answer: atMost(DAY_MS),
+  queue: atMost(DAY_MS),
   server: atMost(DAY_MS),
   after: atMost(DAY_MS),
   /** Of a screen whose UI dropped frames during active interaction

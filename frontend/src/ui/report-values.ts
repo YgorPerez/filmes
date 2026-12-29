@@ -43,11 +43,15 @@ export const tookText = ({ took }: Pick<FailureReport, 'took'>) => msText(took)
 
 /** Where a slow screen's time went, by its slowest read (#4867). */
 const splitFacts = ({
+  redirect,
   answer,
+  queue,
   server,
   after,
 }: FailureReport): readonly Fact[] => [
+  ['Redirecionamentos', msText(redirect)],
   ['Resposta', msText(answer)],
+  ['Espera pelo servidor', msText(queue)],
   ['Só o servidor', msText(server)],
   ['Depois da resposta', msText(after)],
 ]

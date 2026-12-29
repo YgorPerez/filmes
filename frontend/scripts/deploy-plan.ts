@@ -891,7 +891,7 @@ const KEEP_LOG = String.raw`keep_log() {
     umask 077
     mkdir -p logs && {
       echo "== $2"
-      docker logs --timestamps --since 72h "$1" 2>&1 | grep -vE '^[^ ]+ [A-Z]+ /[^ ]* [0-9]+ [0-9]+ms$' || true
+      docker logs --timestamps --since 72h "$1" 2>&1 | grep -vE '^[^ ]+ [A-Z]+ /[^ ]* [0-9]+ [0-9]+ms( queue [0-9]+ms)?$' || true
     } >> logs/app.log && tail -c 20000000 logs/app.log > logs/app.log.cut && mv -f logs/app.log.cut logs/app.log
   ) || echo "Warning: the log of $1 was not kept." >&2
 }`

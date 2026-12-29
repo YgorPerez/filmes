@@ -95,19 +95,21 @@ void test('time behind another app or without a connection is not the screen’s
   assert.deepEqual(said, [])
 })
 
-void test('a page’s read asks for the server’s own time, says it in the report and gives the page without it', async (t) => {
+void test('a page’s read asks for the server’s own time and the wait before it, says them in the report and gives the page without them', async (t) => {
   const { said, pass } = app(t)
   const asked: (string | null)[] = []
   const read = timedReads((_, body) => {
     asked.push(body)
     pass(3200)
-    return Promise.resolve('{"serverMs":2900,"rows":[]}')
+    return Promise.resolve('{"serverMs":239,"queueMs":2700,"rows":[]}')
   })
   const opened = screenOpening()
   assert.deepEqual(await read('prateleiras', { person: 'ana' }), { rows: [] })
   pass(400)
   opened('/')
-  assert.deepEqual(asked, ['{"person":"ana","serverTime":true}'])
+  assert.deepEqual(asked, [
+    '{"person":"ana","serverTime":true,"queueTime":true}',
+  ])
   assert.deepEqual(said, [
     [
       {
@@ -117,7 +119,8 @@ void test('a page’s read asks for the server’s own time, says it in the repo
         film: undefined,
         took: 3600,
         answer: 3200,
-        server: 2900,
+        server: 239,
+        queue: 2700,
         after: 400,
       },
       ['ana'],

@@ -457,6 +457,25 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     ])
   })
 
+  test('every request to the app says when Nginx received it, over what a client sent (#5288)', () => {
+    const starts = all(top).filter(
+      (d) => d.name === 'proxy_set_header' && d.args[0] === 'X-Request-Start',
+    )
+    expect(starts.map((d) => d.args)).toEqual([['X-Request-Start', 't=$msec']])
+    expect(https?.children).toContain(starts[0])
+    // A location with a proxy header of its own would inherit none of these.
+    expect(
+      locations.filter((l) => named(l.children, 'proxy_set_header').length),
+    ).toEqual([])
+    const toTheApp = all(top).filter((d) =>
+      named(d.children, 'include').some(
+        ({ args }) => args[0] === '/etc/nginx/filmes/filmes-app.conf',
+      ),
+    )
+    expect(toTheApp.length).toBeGreaterThan(0)
+    expect(toTheApp.filter((d) => !locations.includes(d))).toEqual([])
+  })
+
   test('answers HTTP/3 on 443 and says so in Alt-Svc, also where a location adds its own headers', () => {
     const quic = named(https?.children, 'listen').filter((l) =>
       l.args.includes('quic'),
