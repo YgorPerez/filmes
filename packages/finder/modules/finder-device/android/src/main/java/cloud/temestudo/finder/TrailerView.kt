@@ -9,6 +9,7 @@ import android.view.ViewTreeObserver
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -17,6 +18,8 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import java.util.concurrent.Executor
+import java.util.concurrent.ForkJoinPool
 
 /**
  * YouTube's player on the TV, alone in a page of ours: the hero's trailer (#2971, `trailer.ts`) and a video she opened
@@ -37,7 +40,11 @@ class TrailerView(context: Context, appContext: AppContext) : ExpoView(context, 
 }
 
 /** The web view of [TrailerView]; [said] hears the player. */
-internal class YouTubePlayer(context: Context, private val said: (String) -> Unit) : FrameLayout(context) {
+internal class YouTubePlayer(
+    context: Context,
+    private val worker: Executor = ForkJoinPool.commonPool(),
+    private val said: (String) -> Unit,
+) : FrameLayout(context) {
     private var web: WebView? = null
     private var sound = false
 
@@ -50,7 +57,9 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
 
     // Fabric may set the page before attaching the view to its poster.
     private var pending: String? = null
+    private var preparing = false
     private val play = Runnable {
+        preparing = false
         val page = pending ?: return@Runnable
         if (poster()?.hasFocus() == true) {
             cancelPreview()
@@ -58,21 +67,32 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
         }
     }
 
+    // Loading the provider can occupy the Fire Stick for a second. Start it
+    // only once Home requests a preview, leaving the UI free for the remote.
+    private fun preparePreview() {
+        if (preparing) return
+        val ui = handler ?: return
+        val app = context.applicationContext
+        preparing = true
+        worker.execute {
+            runCatching { WebSettings.getDefaultUserAgent(app) }
+                .onFailure { android.util.Log.w("Finder", "preview_provider_failed") }
+            // The WebView itself must still be created on the UI thread.
+            ui.post(play)
+        }
+    }
+
     // Keep listening while a sheet borrows focus without changing the selected title.
     private val moved = ViewTreeObserver.OnGlobalFocusChangeListener { _, current -> checkFocus(current) }
 
     private fun checkFocus(current: View?) {
-        removeCallbacks(play)
         when {
-            // Let queued input run after Fabric mounts the player. Home already
-            // waited 1.5 seconds, including when the page came from a lookup.
-            poster()?.hasFocus() == true -> post(play)
+            poster()?.hasFocus() == true -> preparePreview()
             current?.isPoster() == true || current?.inMenu() == true -> cancelPreview()
         }
     }
 
     private fun cancelPreview() {
-        removeCallbacks(play)
         if (isAttachedToWindow) viewTreeObserver.removeOnGlobalFocusChangeListener(moved)
         pending = null
     }

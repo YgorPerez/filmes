@@ -42,7 +42,7 @@ class YouTubePlayerTest {
     @Test fun aPendingTrailerWaitsForItsPosterToReturnFromTheSheet() {
         val screen = screens.open(Activity::class.java, Intent()).get()
         val poster = screen.poster("film")
-        val player = YouTubePlayer(screen) { heard += it }
+        val player = YouTubePlayer(screen, { it.run() }) { heard += it }
         val sheet = FrameLayout(screen).apply { isFocusableInTouchMode = true }
         screen.setContentView(FrameLayout(screen).apply { addView(poster); addView(sheet) })
         assertTrue(poster.requestFocus())
@@ -61,7 +61,7 @@ class YouTubePlayerTest {
     @Test fun theModalSheetLeavesTheSelectedPosterLoadingInItsOwnWindow() {
         val screen = screens.open(Activity::class.java, Intent()).get()
         val poster = screen.poster("film")
-        val player = YouTubePlayer(screen) { heard += it }
+        val player = YouTubePlayer(screen, { it.run() }) { heard += it }
         screen.setContentView(poster)
         poster.addView(player)
         assertTrue(poster.requestFocus())
@@ -89,7 +89,7 @@ class YouTubePlayerTest {
     @Test fun aFetchedTrailerStartsOnTheFocusedPosterWithoutAnotherRest() {
         val screen = screens.open(Activity::class.java, Intent()).get()
         val poster = screen.poster("film")
-        val player = YouTubePlayer(screen) { heard += it }
+        val player = YouTubePlayer(screen, { it.run() }) { heard += it }
         screen.setContentView(poster)
         poster.addView(player)
         assertTrue(poster.requestFocus())
@@ -98,11 +98,30 @@ class YouTubePlayerTest {
         assertNotNull(player.web)
     }
 
+    @Test fun leavingDuringProviderStartupSkipsTheExpensivePlayer() {
+        val screen = screens.open(Activity::class.java, Intent()).get()
+        val first = screen.poster("first")
+        val next = screen.poster("next")
+        val work = ArrayDeque<Runnable>()
+        val player = YouTubePlayer(screen, { work.add(it) }) { heard += it }
+        screen.setContentView(FrameLayout(screen).apply { addView(first); addView(next) })
+        first.addView(player)
+        assertTrue(first.requestFocus())
+        player.show("<p>first</p>")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(player.web)
+        assertTrue(next.requestFocus())
+        work.removeFirst().run()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(player.web)
+        assertTrue(heard.isEmpty())
+    }
+
     @Test fun anArrowCancelsThePendingTrailerEvenIfSheComesRightBack() {
         val screen = screens.open(Activity::class.java, Intent()).get()
         val first = screen.poster("first")
         val next = screen.poster("next")
-        val player = YouTubePlayer(screen) { heard += it }
+        val player = YouTubePlayer(screen, { it.run() }) { heard += it }
         screen.setContentView(FrameLayout(screen).apply { addView(first); addView(next) })
         first.addView(player)
         assertTrue(first.requestFocus())
