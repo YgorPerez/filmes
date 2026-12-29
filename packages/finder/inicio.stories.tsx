@@ -20,6 +20,7 @@ import { HomeDownloads } from './home-downloads'
 import { CARD_REST_MS, homePlace, type HomeCard } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
+import { PhonePage, Routes } from './phone-page'
 import { PageSkeleton } from './page-skeleton'
 import { SEE_ALL, withoutContinue, withShowState } from './home'
 import { newerShelves } from './newer-shelves'
@@ -1826,6 +1827,86 @@ async function onlyCardsNear({ canvasElement }: Room) {
   page.scrollTop = 0
   await comes('The first shelf did not come back', first)
   few()
+}
+
+/** While the router queues the title, the outgoing shelf stays as it was.
+ * A fresh answer belongs on the way back, at the same scroll (#4871). */
+function ShelfReturn() {
+  const [picked, pick] = useState<Film>()
+  const [opened, open] = useState(false)
+  const [fresh, refresh] = useState(false)
+  const path = opened ? '/filme/' + picked?.id : '/'
+  return (
+    <Routes
+      value={{
+        path,
+        screen: opened ? picked! : MANY,
+        owner: 'test',
+        nobody: false,
+        inShell: true,
+        transient: undefined,
+        chrome: { tabs: null, offline: undefined },
+        leaving: !!picked && !opened,
+        framed: () => (
+          <Inicio
+            television={false}
+            shelf={MANY}
+            notice={<Text>{fresh ? 'Atualizado' : 'Anterior'}</Text>}
+            select={(film) => {
+              pick(film)
+              refresh(true)
+            }}
+          />
+        ),
+      }}
+    >
+      {picked && (
+        <Text
+          testID="route"
+          onPress={() => {
+            if (opened) pick(undefined)
+            open(!opened)
+          }}
+        >
+          {opened ? picked.title : 'Abrir'}
+        </Text>
+      )}
+      <View style={{ flex: 1, display: opened ? 'none' : 'flex' }}>
+        <PhonePage path="/" />
+      </View>
+    </Routes>
+  )
+}
+
+export const PhoneShelfReturn = {
+  ...phone,
+  render: () => <ShelfReturn />,
+  play: async ({ canvasElement: root }: Room) => {
+    const card = () => cardAt(root, 1, 2)
+    await comes('Missing shelf', card)
+    const page = scrollerOf(card()!, true)
+    const row = scrollerOf(card()!, false)
+    page.scrollTop = 340
+    row.scrollLeft = 220
+    const route = () => root.querySelector<HTMLElement>('[data-testid="route"]')
+    card()!.click()
+    await comes('No title requested', route)
+    if (!root.textContent?.includes('Anterior'))
+      throw Error('The outgoing shelf changed before the title opened')
+    route()!.click()
+    const title = MANY.home!.shelves[1]!.films[2]!.title
+    await comes('Wrong title', () => route()?.textContent === title)
+    route()!.click()
+    await comes(
+      'Stale shelf',
+      () => !route() && root.textContent?.includes('Atualizado'),
+    )
+    if (
+      scrollerOf(card()!, true).scrollTop !== 340 ||
+      scrollerOf(card()!, false).scrollLeft !== 220
+    )
+      throw Error('Back lost the shelf position')
+  },
 }
 
 export const PhoneMany = {

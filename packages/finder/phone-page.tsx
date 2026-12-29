@@ -20,6 +20,8 @@ export type FinderRoutes = {
   path: string | undefined
   /** Who is there: a page kept for another one never shows (#3416). */
   owner: string | undefined
+  /** The router still shows this page while the next one is queued (#4871). */
+  leaving?: boolean
   screen: object
   /** What a page outside her shell shows while the stack takes it away: the
    * last page on its way, or the skeleton of the one she sees. */
@@ -82,7 +84,9 @@ export function PhonePage({ path }: { path: string }) {
   return (
     <Fragment key={inShell ? `${fontScale} ${kept.owner}` : fontScale}>
       <PageSeen value={here}>
-        <Held held={here ? !drawn : !left}>{routes?.framed(shown, frame)}</Held>
+        <Held held={here ? !drawn || !!routes?.leaving : !left}>
+          {routes?.framed(shown, frame)}
+        </Held>
       </PageSeen>
     </Fragment>
   )

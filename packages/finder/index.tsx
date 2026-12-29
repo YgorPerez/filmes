@@ -112,6 +112,7 @@ function Finder({ children }: { children: ReactNode }) {
     stage,
     shelfShell,
     shownPath,
+    leavingPage,
     backs,
     system,
     tab,
@@ -197,6 +198,7 @@ function Finder({ children }: { children: ReactNode }) {
   const note = offline && tab && !voting ? offlineNote(offline) : undefined
   const routes: FinderRoutes = {
     path: shownPath,
+    leaving: leavingPage,
     owner,
     screen,
     onItsWay: taken,

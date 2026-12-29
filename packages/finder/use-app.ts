@@ -1830,6 +1830,7 @@ export function useApp() {
     segments,
     shelfShell,
     shownPath,
+    leavingPage: screen !== nextScreen,
     backs,
     stage,
     system,
