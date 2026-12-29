@@ -86,6 +86,8 @@ internal class SourceRace<C, T>(
     private var secondRound = false
     private var lastError: Throwable? = null
     private var graceOver = false
+    /** How many more prepare at once than [preparedAtOnce], of those that need no check. */
+    private var room = 0
     /** The last winner came from people sharing it, and stopped. */
     private var torrentStopped = false
     private var timer: Any? = null
@@ -182,6 +184,17 @@ internal class SourceRace<C, T>(
         val beside = states.indices.filter { states[it] is State.Ready || states[it] is State.Preparing }
             .sortedBy { states[it] !is State.Ready }.take(BESIDE)
         states.forEachIndexed { i, state -> if (state !is State.Playing && i !in beside) release(i) }
+    }
+
+    /** Those on their way are silent (#5304): one more of those that need no [check] prepares beside them, and the first
+     * that is ready wins. False with none left to begin. */
+    fun widen(): Boolean {
+        if (done || playing || states.indices.none { states[it] == State.Idle && !checked(it) }) return false
+        room++
+        graceOver = true
+        decide()
+        if (!paused) launch()
+        return true
     }
 
     /** The winner stopped moving: others are looked for while it may still come back. */
@@ -340,7 +353,7 @@ internal class SourceRace<C, T>(
     private fun nextToPrepare(afterCheck: Boolean): Int? {
         val queue = states.indices.filter { checked(it) == afterCheck }
         val open = queue.filter { states[it] is State.Preparing || states[it] is State.Ready }
-        if (open.count { it !in quiet } >= preparedAtOnce) return null
+        if (open.count { it !in quiet } >= preparedAtOnce + (if (afterCheck) 0 else room)) return null
         val waits = queue.filter { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
         val next = waits.firstOrNull { underWay(candidates[it]) } ?: waits.firstOrNull()
         if (next == null || !afterCheck || open.size < maxOf(openAtOnce, preparedAtOnce)) return next

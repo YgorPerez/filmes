@@ -18,6 +18,7 @@ import {
   LIMIT_MS,
   lastsOther,
   nextDown,
+  OPENS_MS,
   ofQuality,
   READY_MS,
   SlowFileWatch,
@@ -76,6 +77,7 @@ const golden = JSON.parse(
     before: number
     afterMs?: number
     fits: boolean
+    opens: boolean
     stopped?: boolean
   })[]
   places: {
@@ -209,6 +211,7 @@ void test('the quality has another try only while the film lasts for it', () => 
       ({ ms, ...now }) => time.look(ms, now, now.held === 0),
     )
     assert.equal(time.fits(each.afterMs), each.fits, each.name)
+    assert.equal(time.lasts(OPENS_MS), each.opens, each.name)
     assert.equal(time.stopped, each.stopped ?? false, each.name)
   }
 })

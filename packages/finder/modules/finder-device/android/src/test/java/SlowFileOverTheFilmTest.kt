@@ -1258,8 +1258,8 @@ class SlowFileOverTheFilmTest {
         assertEquals(played.toString(), 3, played.size)
     }
 
-    /** What the server is asked for beside the film, each link after [linkMs], until another file plays. */
-    private fun PickOverTheFilmTest.Searching.asksUntilItChanges(linkMs: Long, ms: Long = 60_000): List<String> {
+    /** What the server is asked for beside the film, each link after [linkMs] or as [late] says, until another file plays. */
+    private fun PickOverTheFilmTest.Searching.asksUntilItChanges(linkMs: Long, ms: Long = 60_000, late: Map<File, Long> = emptyMap()): List<String> {
         val asked = mutableListOf<String>()
         val due = mutableListOf<Pair<Long, () -> Unit>>()
         repeat((ms / 500).toInt()) {
@@ -1270,7 +1270,7 @@ class SlowFileOverTheFilmTest {
             for ((body, answer) in now) {
                 val file = files.single { it.id == body.getString("expectedFile") }
                 asked += file.id
-                due += SystemClock.elapsedRealtime() + linkMs to { answer(source(file)) }
+                due += SystemClock.elapsedRealtime() + (late[file] ?: linkMs) to { answer(source(file)) }
             }
             val come = due.filter { it.first <= SystemClock.elapsedRealtime() }
             due -= come.toSet()
@@ -1379,5 +1379,144 @@ class SlowFileOverTheFilmTest {
         viewing.goesOn(8_000)
         assertEquals(lower.url, viewing.player().url)
         assertFalse(third.url in tried)
+    }
+
+    /** As on the TCL, where one link that never came held the whole quality until the film stood. */
+    @Test fun aLinkThatDoesNotComeKeepsNoOtherOfItsQualityWaiting() {
+        files = listOf(playing, second, third, fourth, lower)
+        slow(playing, .8)
+        good(second, third, fourth, lower)
+        val viewing = watching(held = 9_000)
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        val from = SystemClock.elapsedRealtime()
+        assertEquals(listOf(second.id, third.id), viewing.asksUntilItChanges(linkMs = 1_000, late = mapOf(second to NEVER)))
+        assertEquals(third.url, viewing.player().url)
+        assertTrue("${SystemClock.elapsedRealtime() - from}", SystemClock.elapsedRealtime() - from < 13_000)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
+    @Test fun withNoLinkTheFilmGoesOneDownBeforeItStands() {
+        files = listOf(playing, second, third, fourth, fifth, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching(held = 18_700)
+        val asked = viewing.asksUntilItChanges(linkMs = 1_000, late = listOf(second, third, fourth, fifth).associateWith { NEVER })
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+        assertEquals("Each once", asked.distinct(), asked)
+        assertFalse(fifth.id in asked)
+    }
+
+    @Test fun aLinkOfItsQualityThatComesInTimeStillWins() {
+        files = listOf(playing, second, lower)
+        slow(playing)
+        good(second, lower)
+        val viewing = watching(held = 18_700)
+        assertEquals(listOf(second.id, lower.id), viewing.asksUntilItChanges(linkMs = 1_000, late = mapOf(second to 9_000)))
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
+    @Test fun aFilmThatRecoversWaitsForTheLinksOfItsQuality() {
+        files = listOf(playing, second, lower)
+        slow(playing)
+        good(second, lower)
+        val viewing = watching(held = 18_700)
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        pass(4_000)
+        slow(playing, 1.0)
+        viewing.asksUntilItChanges(linkMs = 1_000, late = mapOf(second to 18_000))
+        assertEquals(second.url, viewing.player().url)
+    }
+
+    /** The server says that the debrid does not have it, and that the TV's own peers may bring it. */
+    @Test fun aFileAskedForBesideASilentOneOpensNoTorrent() {
+        files = listOf(playing, second, third, fourth, lower)
+        slow(playing, .8)
+        good(fourth, lower)
+        val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        fun asked() = viewing.opening().map { it.first.getString("expectedFile") }
+        assertEquals(listOf(second.id), asked())
+        repeat(20) { if (asked().size == 1) pass(500) }
+        assertEquals(listOf(second.id, third.id), asked())
+        val (_, answer) = viewing.opening().last()
+        answer(source(third).apply { remove("url") }.put("torrent", JSONObject().put("infoHash", "5".repeat(40)).put("fileIdx", 2)))
+        pass(500)
+        assertFalse(viewing.fake.paths().any { "5".repeat(40) in it })
+        assertEquals("The one after it is asked for", fourth.id, asked().last())
+        assertTrue("It says why", "only_peers" in viewing.reasons())
+    }
+
+    private fun peers(file: File) = source(file).apply { remove("url") }
+        .put("torrent", JSONObject().put("infoHash", "${file.n}".repeat(40)).put("fileIdx", 2))
+    private fun Torrents.createdFor(file: File) = fake.paths().any { it.endsWith("${"${file.n}".repeat(40)}/create") }
+
+    /** Whoever shares it was found late: it is no file asked for beside another. */
+    @Test fun aTorrentOfTheListThatTookLongToCheckStillOpens() {
+        val shared = File(6, 1080, torrent = true)
+        files = listOf(playing, shared, lower)
+        slow(playing, .8)
+        good(lower)
+        val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        viewing.searching = true
+        repeat(60) { if (ReflectionHelpers.getField<Any?>(viewing, "picking") == null) pass(500) }
+        pass(9_000)
+        viewing.tells()
+        viewing.waiting.toList().forEach(Runnable::run)
+        pass(500)
+        val (_, answer) = viewing.opening().first { it.first.getString("expectedFile") == shared.id }
+        answer(peers(shared))
+        pass(500)
+        assertNotNull("It has its trial", viewing.trial())
+        assertFalse("only_peers" in viewing.reasons())
+    }
+
+    /** The film broke with [asked] on its way beside it: no film is left that a torrent would take the network from. */
+    private fun opensOnceTheFilmIsGone(asked: File) {
+        val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        fun link() = viewing.opening().firstOrNull { it.first.getString("expectedFile") == asked.id }
+        repeat(60) { if (link() == null) pass(500) }
+        val (_, answer) = link()!!
+        viewing.lose(Loss.ERROR)
+        shadowOf(Looper.getMainLooper()).idle()
+        answer(peers(asked))
+        pass(500)
+        assertTrue(viewing.createdFor(asked))
+        assertFalse("only_peers" in viewing.reasons())
+    }
+    @Test fun aFileAskedForBesideASilentOneOpensItsTorrentOnceTheFilmIsGone() {
+        files = listOf(playing, second, third, lower)
+        slow(playing, .8)
+        opensOnceTheFilmIsGone(third)
+    }
+    @Test fun aFileOfTheQualityBelowAskedForEarlyOpensItsTorrentOnceTheFilmIsGone() {
+        files = listOf(playing, second, lower)
+        slow(playing, .8)
+        opensOnceTheFilmIsGone(lower)
+    }
+
+    /** Its time to send something begins with its trial, not as its link was asked for. */
+    @Test fun aFileWhoseLinkTookLongAndThatKeepsUpHasNoOtherAskedFor() {
+        files = listOf(playing, second, third, lower)
+        slow(playing, .8)
+        val viewing = watching(held = 9_000)
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        pass(7_000)
+        viewing.gives()
+        repeat(10) { if (viewing.trial() == null) pass(250) }
+        assertNotNull(viewing.trial())
+        pass(2_000)
+        good(second)
+        pass(4_000)
+        assertEquals(second.url, viewing.player().url)
+        assertEquals(emptyList<Any>(), viewing.opening())
+    }
+
+    private companion object {
+        const val NEVER = 1_000_000L
     }
 }

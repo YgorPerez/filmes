@@ -52,7 +52,6 @@ function reasonOf(error: unknown) {
     : errorCode((error as Error).name)
 }
 
-type Picked = ReturnType<Sources['pick']>
 type Of = {
   /** The list of now: a pick of quality on a Chromecast begins another. */
   files: () => Sources
@@ -74,8 +73,8 @@ export class SlowSource {
   private _change:
     | { change: SlowChange<SourceDetail, SlowReady>; voice?: string }
     | undefined
-  /** The file whose turn is next, while its link is on its way (#5304). */
-  private _ahead: { file: SourceDetail; found: Picked } | undefined
+  /** The links asked for that no player opened yet, by file (#5304). */
+  private readonly _links = new Map<string, Promise<Found>>()
   /** The files that did not open beside the film. */
   private readonly _failed = new Set<string>()
   /** The ones that only get no other turn beside a film: they broke, or the
@@ -161,21 +160,20 @@ export class SlowSource {
     const height = film.detail.resolution
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
-        next: (below, onTrial) =>
+        next: (below, others) =>
           fileToTry(
             this._besides(film, voice).filter(
-              ({ fileId }) => fileId !== onTrial?.fileId,
+              ({ fileId }) => !others.some((each) => each.fileId === fileId),
             ),
             height,
             voice,
             below,
           ),
-        ask: (file, signal) => {
-          this._askAhead(file, this._pick(file, voice, signal), signal)
-        },
+        ask: (file, signal) => this._ask(file, voice, signal),
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
         failed: ({ fileId }, error) => {
+          this._links.delete(fileId!)
           if (error instanceof TooSlow) this._slow.files.add(fileId!)
           else if (error instanceof Unopened && error.passing)
             this._aside.add(fileId!)
@@ -220,20 +218,22 @@ export class SlowSource {
     )
   }
 
-  /** `found` waits for the turn of `file`, unless that is given up first. */
-  private _askAhead(file: SourceDetail, found: Picked, signal: AbortSignal) {
-    const ahead = { file, found }
+  /** The link of `file`, which waits for whoever opens it. */
+  private _ask(file: SourceDetail, voice: string, signal: AbortSignal) {
+    const fileId = file.fileId!
+    const found = this._found(file, voice, signal)
     let reason: string | undefined
-    // Whoever opens it hears of this as well.
+    // Whose turn comes hears of this as well.
     found.catch((error: unknown) => {
       reason = reasonOf(error)
     })
-    this._ahead = ahead
+    this._links.set(fileId, found)
     signal.addEventListener('abort', () => {
-      if (this._ahead !== ahead) return
-      this._ahead = undefined
+      if (this._links.get(fileId) !== found) return
+      this._links.delete(fileId)
       if (reason) this._of.files().trouble('source', { reason })
     })
+    return found
   }
 
   private _pick(detail: SourceDetail, voice: string, signal: AbortSignal) {
@@ -242,18 +242,12 @@ export class SlowSource {
     return this._of.files().pick(detail, voice, cancel)
   }
 
-  /** The file with its link, the one asked for ahead when it is this. */
   private async _found(
     detail: SourceDetail,
     voice: string,
     signal: AbortSignal,
   ) {
-    const ahead = this._ahead
-    const asked = ahead?.file.fileId === detail.fileId
-    if (asked) this._ahead = undefined
-    const file = await (asked
-      ? ahead!.found
-      : this._pick(detail, voice, signal))
+    const file = await this._pick(detail, voice, signal)
     if (signal.aborted) throw new Unopened()
     if (typeof file !== 'object')
       throw new Unopened(undefined, file !== undefined && passes(file))
@@ -268,7 +262,9 @@ export class SlowSource {
     placed: (video: HTMLVideoElement) => void,
   ): Promise<SlowReady> {
     const { now } = this._of
-    const file = await this._found(detail, voice, signal)
+    const found = this._links.get(detail.fileId!)!
+    this._links.delete(detail.fileId!)
+    const file = await found
     const { player: probe, video } = videoPlayer()
     signal.addEventListener('abort', () => probe.close())
     const opening = probe.open(file.url, now().position, file.film)

@@ -123,6 +123,7 @@ class SlowFileTest {
                 look()
             }
             assertEquals(case.getString("name"), case.getBoolean("fits"), time.fits(case.optLong("afterMs")))
+            assertEquals(case.getString("name"), case.getBoolean("opens"), time.lasts(OTHER_OPENS_MS))
             assertEquals(case.getString("name"), case.optBoolean("stopped"), time.stopped)
         }
     }

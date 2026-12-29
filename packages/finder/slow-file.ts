@@ -9,6 +9,8 @@ import type { SourceDetail } from './source-details.ts'
 export const WINDOW_MS = 8000
 /** What another file usually takes to be ready beside the film. */
 export const READY_MS = 20_000
+/** What it takes of that once its link is there: a link may take a window. */
+export const OPENS_MS = READY_MS - WINDOW_MS
 /** What the other file holds before it takes over. */
 export const ENOUGH_MS = 4000
 /** How often a play leaves a slow file: then the network is slow. */
@@ -216,10 +218,15 @@ export class FilmTime {
   /** Whether it lasts for one more whole try at its quality, which would begin
    * `after` ms from now. */
   fits(after = 0) {
+    return this.lasts(READY_MS + after)
+  }
+
+  /** Whether it goes on for that many `ms` as it arrives now. */
+  lasts(ms: number) {
     if (this.stands || !this.film) return !this.stands
     const { held, speed } = this.film
     const loses = speed - this.rate
-    return loses <= 0 || held / loses >= READY_MS + after
+    return loses <= 0 || held / loses >= ms
   }
 }
 
