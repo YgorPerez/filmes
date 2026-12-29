@@ -351,3 +351,42 @@ export const HELD_720 = {
 export const picks720 = { ...stepped, exactQuality: 720, anyAudio: true }
 export const sd = { held: true, quality: '480p' }
 export const hd = { ...bothKeys, quality: '720p' }
+
+type Copy = (typeof LAST_COPY)[number]
+/** What a client that picked 720p does with each answer, until a file or the
+ * end. `a` is its first copy, which is slow, as the ones `slow` names are. */
+export async function playsPicked(
+  fixture: Fixture,
+  copy: Copy,
+  body: object,
+  left: Record<string, File>,
+  slow: readonly string[] = [],
+) {
+  sequence.made++
+  const files = { a: hd, ...left }
+  const { silent, device } =
+    copy === 'single'
+      ? await casa(fixture, files)
+      : await silentAndRefused(fixture, files, { first: copy })
+  silent.add(copy === 'refused' ? 'torbox requestdl' : 'info a')
+  for (const letter of slow) silent.add('info ' + letter)
+  let ask = { failedFiles: [] as string[], ...body }
+  let answer = await device(ask)
+  while (answer.status === 202) {
+    const { advance, failures = {} } = answer
+    const gone = [advance!.fileId, ...Object.keys(failures)]
+    ask = { ...ask, failedFiles: [...ask.failedFiles, ...gone] }
+    answer = await device(ask)
+  }
+  return answer.url ?? answer.status
+}
+
+export const PICKS: [string, object][] = [
+  ['the web', { ...picks720, browser: true }],
+  ['the app', picks720],
+  ['Cast', HELD_720],
+  ['Cast in a voice she picked', { ...HELD_720, requestedAudio: 'pt' }],
+]
+/** The last copy of 720p is slow with the only key, or with one of two of which
+ * the other refuses it. */
+export const LAST_COPY = ['single', 'silent', 'refused'] as const

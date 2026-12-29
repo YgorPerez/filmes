@@ -41,7 +41,11 @@ beforeEach(() => {
       ? list.find((f) => f.next === Number(body.from) + 1)
       : body.acceptedAudio
         ? body.acceptedAudio
-            .flatMap((code) => left.filter((f) => f.audio[0] === code))
+            .flatMap((code) =>
+              left.filter(
+                (f) => f.audio[0] === (code === 'original' ? 'ja' : code),
+              ),
+            )
             .at(0)
         : left[0]
     if (!found) {
@@ -56,6 +60,7 @@ beforeEach(() => {
     }
     return Response.json({
       ...found,
+      originalAudio: ['ja'],
       url: 'https://link.example/' + found.next,
       sources: list.map((f) => f.next),
       sourceDetails: list,
@@ -299,4 +304,16 @@ it('a source she picked is not replaced when it was only slow', async () => {
   expect(asked[0]).toMatchObject({ manual: true, from: 0 })
   expect(player().source?.next).toBe(2)
   expect(player().failure?.message).toMatch(/^Fonte 1 não abriu./)
+})
+
+it('keeps original-only verification on a stalled source replacement', async () => {
+  files = ['ja', 'ja', 'ja']
+  const { player, fails } = await playing(propsOf(['original']))
+  expect(player().source?.next).toBe(1)
+  await fails()
+  expect(player().source?.next).toBe(2)
+  expect(asked.at(-1)).toMatchObject({
+    acceptedAudio: ['original'],
+    failedFiles: [id(1)],
+  })
 })

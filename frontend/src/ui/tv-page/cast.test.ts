@@ -5660,3 +5660,52 @@ test('the receiver does not retry a restricted file through the sender Motor or 
   expect(JSON.stringify(fetcher.mock.calls)).not.toContain('127.0.0.1')
   expect(JSON.stringify(on.said)).not.toMatch(/private|127\.0\.0\.1|fixture/)
 })
+
+test('Cast starts before the captions and ignores signs and generic Portuguese when full PT-BR arrives', async () => {
+  let send!: (answer: object) => void
+  const { on, last, video } = chromecast({
+    resolver: listed,
+    legendas: () =>
+      new Promise<object>((resolve) => {
+        send = resolve
+      }),
+  })
+  on.hears(title)
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(video.subtitles).toBe('')
+  video.position = 54000
+  send({
+    subtitles: [
+      { id: 'a', language: 'pt', match: 'hash', url: '/pt.vtt' },
+      {
+        id: 'b',
+        language: 'pt-BR',
+        match: 'hash',
+        release: 'Signs & Songs',
+        url: '/signs.vtt',
+      },
+      { id: 'c', language: 'pt-BR', match: 'imdb', url: '/full.vtt' },
+    ],
+  })
+  await settle()
+  expect(video.subtitles).toBe('/full.vtt')
+  expect(video.position).toBe(54000)
+  expect(last('state')).toMatchObject({ selectedSubtitles: 3 })
+})
+
+test('a late automatic callback cannot re-enable subtitles after an off command', async () => {
+  const { on, last, player } = chromecast()
+  let finish: ((ok: boolean) => void) | undefined
+  player.subtitles = (url, applied) => {
+    if (url) finish = applied
+    else applied(true)
+  }
+  on.hears(title)
+  await settle()
+  on.hears({ type: 'hello' })
+  on.hears({ ...last('state'), type: 'subtitles', value: 0 })
+  finish!(true)
+  await settle()
+  expect(last('state')).toMatchObject({ selectedSubtitles: 0 })
+})

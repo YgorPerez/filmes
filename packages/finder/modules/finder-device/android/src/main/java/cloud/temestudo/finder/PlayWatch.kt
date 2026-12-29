@@ -93,7 +93,7 @@ internal class PlayWatch(
     fun tracks(tracks: Tracks) {
         if (tracks.groups.isEmpty()) return
         val audio = selected(tracks, C.TRACK_TYPE_AUDIO) ?: "off"
-        val text = selected(tracks, C.TRACK_TYPE_TEXT) ?: "off"
+        val text = selected(playback.listed(tracks), C.TRACK_TYPE_TEXT) ?: "off"
         if (spoken != null && audio != spoken) note("track", "audio", "language" to audio)
         if (written != null && text != written) note("track", "subtitle", "language" to text)
         spoken = audio
@@ -145,7 +145,7 @@ internal class PlayWatch(
             failed("wrong_audio", "audio" to wanted)
         }
         val caption = playback.caption?.language ?: return
-        val shown = selected(tracks, C.TRACK_TYPE_TEXT)
+        val shown = selected(playback.listed(tracks), C.TRACK_TYPE_TEXT)
         if (shown == null || language(shown) != language(caption)) {
             note("track", "subtitle", "language" to (shown ?: "off"))
             failed("wrong_subtitle", "subtitle" to caption)

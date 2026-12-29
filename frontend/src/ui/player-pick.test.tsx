@@ -350,6 +350,45 @@ it('short stalls keep the original playing until another original opens at the c
   expect(next.currentTime).toBe(44)
 })
 
+it('short stops during a predicted change share one preview and a seek cancels it', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  const view = await interrupted({
+    buffered: { value: { length: 1, start: () => 0, end: () => 44 } },
+  })
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(asked).toHaveLength(1)
+  expect(view.beside()).toBe('b')
+  const preview = view.player().replacement!
+  await act(async () => {
+    view.video.dispatchEvent(new Event('seeking'))
+    preview.check(element())
+  })
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+})
+
+it('a stalled episode tries its quality first and rejects a shorter cut before stepping down', async () => {
+  files = [
+    file(1, 'a', 720, ['ja']),
+    file(2, 'b', 480, ['ja']),
+    file(3, 'c', 720, ['ja']),
+  ]
+  const view = await interrupted({ duration: { value: 1200 } })
+  await view.advance()
+  await view.buffer(8000)
+  expect(view.beside()).toBe('c')
+  const short = element(41, true, { duration: { value: 780 } })
+  await act(async () => view.player().replacement!.check(short))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBe('b')
+  await view.opens()
+  expect(view.file()).toBe('b')
+  expect(asked).toHaveLength(2)
+})
+
 it('a stalled episode never falls through to a dub after the retry', async () => {
   files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720)]
   const view = await interrupted()

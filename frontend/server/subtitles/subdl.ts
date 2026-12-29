@@ -1,4 +1,4 @@
-import { successful } from '../outside-failure'
+import { AnswerError, successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // Subdl (map #1932, #1956), the third subtitle source: the app's key
 // (`FILMES_SUBDL_CHAVE`), searched by the IMDb id; the subtitle comes in a
@@ -68,7 +68,7 @@ export async function subdl(
     status?: unknown
     subtitles?: Listed[]
   }
-  if (status === false) return []
+  if (status === false) throw new AnswerError('refused')
   return (subtitles ?? [])
     .flatMap((s, index) => {
       const code =

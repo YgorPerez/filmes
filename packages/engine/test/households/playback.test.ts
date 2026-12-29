@@ -44,7 +44,7 @@ import {
 } from '../../src/index.ts'
 import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
 import { loveHelena } from '../recommendation/support.ts'
-import { cacheRows, RECORDINGS } from '../sources/support.ts'
+import { cachedSeries, cacheRows, RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AS_BRUNO,
@@ -249,6 +249,58 @@ test("a title's original languages come as codes, none when the Catálogo does n
   expect(await f.ok(originalLanguages('tt9000102'))).toEqual(['pt'])
   expect(await f.ok(originalLanguages('tt9999999'))).toEqual([])
 })
+
+test.each([
+  {
+    name: 'matching lookup',
+    results: [{ id: 71, original_language: 'it' }],
+    expected: ['it'],
+  },
+  {
+    name: 'another IMDb id',
+    results: [{ id: 71, original_language: 'en', imdb_id: 'tt9050702' }],
+  },
+  {
+    name: 'ambiguous results',
+    results: [
+      { id: 71, original_language: 'en' },
+      { id: 72, original_language: 'it' },
+    ],
+  },
+  {
+    name: 'movie',
+    results: [{ id: 71, original_language: 'en', media_type: 'movie' }],
+  },
+  {
+    name: 'another external id',
+    results: [
+      {
+        id: 71,
+        original_language: 'en',
+        external_ids: { imdb_id: 'tt9050702' },
+      },
+    ],
+  },
+  { name: 'missing result', results: [] },
+  {
+    name: 'matching detail',
+    results: [{ id: 71 }],
+    detail: { id: 71, original_language: 'it' },
+    expected: ['it'],
+  },
+  {
+    name: 'unrelated detail',
+    results: [{ id: 71 }],
+    detail: { id: 72, original_language: 'it' },
+  },
+])(
+  'a series without catalog languages uses only an unambiguous TMDB identity: $name',
+  async ({ results, detail, expected }) => {
+    const film = 'tt9050701'
+    const f = cachedSeries(useFixture(), film, results, detail)
+    expect(await f.ok(originalLanguages(film))).toEqual(expected ?? [])
+  },
+)
 
 test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
   const { f, token, film, watched } = await viewingFixture(useFixture())

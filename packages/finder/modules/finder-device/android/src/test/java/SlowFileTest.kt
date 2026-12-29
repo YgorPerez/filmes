@@ -1,0 +1,158 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** When a file is left for being slower than the film (#4999), by packages/finder/slow-arrival-golden.json. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class SlowFileTest {
+    private val golden: JSONObject by lazy {
+        val file = listOf("../../../slow-arrival-golden.json", "packages/finder/slow-arrival-golden.json").map(::File).first { it.exists() }
+        JSONObject(file.readText())
+    }
+
+    private fun JSONObject.time(key: String) = if (isNull(key)) null else getLong(key)
+    private fun JSONObject.objects(key: String) = getJSONArray(key).let { list -> List(list.length()) { list.getJSONObject(it) } }
+        .also { check(it.isNotEmpty()) }
+
+    /** The film of [case] by its clock: [at] is where it is, and [held] what is ahead of it. */
+    private class Film(val case: JSONObject) {
+        var now = 0L
+        var at = 0.0
+        var held = case.optDouble("heldMs", 0.0)
+        val speed = case.optDouble("speed", 1.0)
+        fun left() = if (case.has("leftMs")) case.getLong("leftMs") - at.toLong() else null
+        fun moves(step: JSONObject, plays: Boolean): Boolean {
+            now += LOOK_MS
+            val came = step.getDouble("rate") * LOOK_MS
+            val moved = if (plays) minOf(LOOK_MS * speed, held + came) else 0.0
+            at += moved
+            held += came - moved
+            return moved > 0
+        }
+    }
+
+    private fun Film.each(look: (JSONObject) -> Unit) {
+        for (step in case.getJSONArray("steps").let { list -> List(list.length()) { list.getJSONObject(it) } })
+            repeat((step.getLong("forMs") / LOOK_MS).toInt()) { look(step) }
+    }
+
+    @Test fun aFileSlowerThanTheFilmIsFoundBeforeItRunsDry() {
+        for (case in golden.objects("slow")) {
+            val watch = SlowFileWatch()
+            val film = Film(case)
+            var slowAt: Long? = null
+            fun look(step: JSONObject) {
+                val counts = !step.optBoolean("paused") && !step.optBoolean("spared") && step.optBoolean("reads", true)
+                if (watch.slow(film.now, film.at.toLong(), film.held.toLong(), film.left(), film.speed.toFloat(), counts) && slowAt == null)
+                    slowAt = film.now
+            }
+            look(case.objects("steps").first())
+            film.each { step ->
+                film.moves(step, plays = !step.optBoolean("paused"))
+                look(step)
+            }
+            assertEquals(case.getString("name"), case.time("slowAtMs"), slowAt)
+        }
+    }
+
+    /** Media3 guesses the place between two answers of its own, so what is held may seem to end a little sooner (#5290). */
+    @Test fun aFileThatStoppedArrivingIsSlowThoughItsPlaceIsAGuess() {
+        val watch = SlowFileWatch()
+        val slowAt = (0L..12_000 step LOOK_MS).firstOrNull { now ->
+            val guess = if (now / LOOK_MS % 2 == 0L) 60 else 0
+            watch.slow(now, now + guess, 24_000 - now, 7_200_000 - now, 1f, counts = true)
+        }
+        assertEquals(SLOW_WINDOW_MS, slowAt)
+    }
+
+    @Test fun theOtherFileTakesOverOnlyIfItKeepsUp() {
+        for (case in golden.objects("candidates")) {
+            val pace = CandidatePace()
+            val film = Film(case)
+            var said: Pair<String, Long>? = null
+            film.each { step ->
+                film.moves(step, plays = false)
+                pace.look(film.now, film.held.toLong(), film.speed.toFloat(),
+                    waits = step.optBoolean("waits"), full = step.optBoolean("full"))
+                if (said == null) pace.keeps?.let { said = (if (it) "keeps" else "slow") to film.now }
+            }
+            assertEquals(case.getString("name"), if (case.isNull("verdict")) null else case.getString("verdict") to case.getLong("atMs"), said)
+        }
+    }
+
+    @Test fun theFilmsOwnReadingComesFirstWhenLittleIsHeld() {
+        for (case in golden.objects("filmFirst")) {
+            val first = FilmFirst(case.getDouble("before"))
+            val film = Film(case)
+            var from: Long? = null
+            var on: Long? = null
+            fun look(stands: Boolean) {
+                first.look(film.now, film.at.toLong(), film.held.toLong(), stands)
+                if (first.waits && from == null) from = film.now
+                if (!first.waits && from != null && on == null) on = film.now
+            }
+            look(stands = film.held == 0.0)
+            film.each { step ->
+                film.moves(step, plays = true)
+                look(stands = film.held == 0.0)
+            }
+            assertEquals(case.getString("name"), case.time("waitsFromMs"), from)
+            assertEquals(case.getString("name"), if (case.has("goesOnFromMs")) case.getLong("goesOnFromMs") else null, on)
+        }
+    }
+
+    @Test fun anotherFileIsOfTheSameQualityOrTheNextOneDownAndInHerLanguage() {
+        for (case in golden.objects("places")) {
+            val name = case.getString("name")
+            val files = case.objects("files")
+            val height = if (case.isNull("playing")) null else case.getInt("playing")
+            val voice = if (case.isNull("voice")) null else case.getString("voice")
+            fun of(quality: Int?) = ofQuality(files, quality, voice).map { it.getInt("next") }
+            fun numbers(key: String) = case.getJSONArray(key).let { list -> List(list.length()) { list.getInt(it) } }
+            val down = nextDown(files, height, voice)
+            assertEquals(name, numbers("same"), of(height))
+            assertEquals(name, if (case.isNull("down")) null else case.getInt("down"), down)
+            assertEquals(name, numbers("lower"), of(down))
+        }
+    }
+
+    @Test fun aFileThatStayedIsLookedAtAgainOnceTheListHasAnother() {
+        for (case in golden.objects("kept")) {
+            fun files(key: String) = case.getJSONArray(key).let { list -> List(list.length()) { list.getString(it) } }
+            assertEquals(case.getString("name"), case.getBoolean("stays"),
+                KeptFile(case.getString("file"), files("before")).stays(case.getString("playing")) { files("now") })
+        }
+    }
+
+    @Test fun aFileThatIsNotAsLongAsTheFilmInPlayIsNotTheFilm() {
+        for (case in golden.objects("lengths"))
+            assertEquals(case.getString("name"), case.getBoolean("other"),
+                lastsOther(case.time("lastsMs") ?: androidx.media3.common.C.TIME_UNSET, case.time("filmMs"), case.getLong("atMs")))
+    }
+
+    @Test fun theNumbersAreTheSites() {
+        assertEquals(golden.getDouble("lengthShare"), FILM_LENGTH_SHARE, 0.0)
+        assertEquals(golden.getLong("windowMs"), SLOW_WINDOW_MS)
+        assertEquals(golden.getLong("readyMs"), OTHER_READY_MS)
+        assertEquals(golden.getLong("enoughMs"), CANDIDATE_HELD_MS)
+        assertEquals("Counted with the changes for many short stops", golden.getInt("changes"), Stops.MOVES)
+        assertEquals(golden.getInt("files"), SLOW_FILES_TRIED)
+        assertEquals(golden.getLong("limitMs"), SLOW_LIMIT_MS)
+        val first = golden.getJSONObject("first")
+        assertEquals(first.getLong("littleMs"), FILM_LITTLE_MS)
+        assertEquals(first.getLong("windowMs"), FILM_FIRST_WINDOW_MS)
+        assertEquals(first.getDouble("share"), FILM_FIRST_SHARE, 0.0)
+    }
+
+    private companion object {
+        const val LOOK_MS = 500L
+    }
+}

@@ -65,6 +65,36 @@ it('the next file, tried after a sound nobody counted, is no stall', async () =>
   expect(outcomes()).toMatchObject([UNMEASURED])
 })
 
+/** Another file, ready beside the film, in the place of the one that plays. */
+async function replaced(plays: boolean) {
+  const { film, video, run, starts, outcomes } = asked()
+  await video.play()
+  await run(6000)
+  const next = filmingVideo()
+  starts.replace()
+  // The one that leaves stops by itself, and so nobody hears it.
+  video.pause()
+  movesByItself(next.video)
+  next.video.currentTime = 6
+  starts.watch(next.video)
+  film.goes = next.film.goes = next.film.picture = plays
+  await next.video.play()
+  await next.run(6000)
+  return outcomes()
+}
+
+it('a file that takes the place of the one that plays is the same start, with no stop', async () => {
+  expect(await replaced(true)).toMatchObject([
+    { verdict: 'passed', retries: 1 },
+  ])
+})
+
+it('one whose picture does not come in time is a stop', async () => {
+  expect(await replaced(false)).toMatchObject([
+    { verdict: 'missed', reason: 'stalled', retries: 1 },
+  ])
+})
+
 it('a film whose frames nobody tells ends unmeasured, with her still there', async () => {
   const { video, run, outcomes } = asked({ frames: 'none' })
   await video.play()

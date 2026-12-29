@@ -11,8 +11,10 @@ import java.util.concurrent.TimeUnit
 import okhttp3.*
 import org.json.JSONObject
 
+/** Asked of the whole app: from Android 14 on, the system keeps whoever asks for this service until the app ends, and a
+ * closed player stayed in memory with its files (failure 117). */
 fun Context.isTelevision() =
-    getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+    applicationContext.getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
         packageManager.hasSystemFeature("amazon.hardware.fire_tv")
 
 /** One connection at a time. Never replay a buffered command on a replacement socket. */

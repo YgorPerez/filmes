@@ -1,3 +1,4 @@
+import { subtitleProviders } from './subtitles/sources'
 import { accessChanged, newcomerAdded } from './access-changes'
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip, personCsv } from './account-zip'
@@ -905,6 +906,7 @@ function deviceStatuses({
   }))
   return {
     deepl,
+    subtitleProviders: subtitleProviders(),
     opensubtitles:
       opensubtitles?.state === 'active'
         ? {

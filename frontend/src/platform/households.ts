@@ -59,7 +59,12 @@ import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
-import { acceptedAudio, throughAccepted } from '../../server/accepted-audio'
+import {
+  acceptedAudio,
+  inspectsShared,
+  originalOnly,
+  throughAccepted,
+} from '../../server/accepted-audio'
 import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
 import {
@@ -130,6 +135,7 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import { subtitleProviders } from '../../server/subtitles/sources'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
 import type { ServiceStatuses } from '@filmes/finder/administration'
@@ -1925,8 +1931,13 @@ export async function appHouseholdName(household: string, owner: Owner) {
   return found.exitCode === 0 ? found.output.name : household
 }
 
-export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
-  appHouseholds().serviceStatus(household, owner)
+export async function appHouseholdServiceStatus(
+  household: string,
+  owner: Owner,
+) {
+  const status = await appHouseholds().serviceStatus(household, owner)
+  return status && { ...status, subtitleProviders: subtitleProviders() }
+}
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
   const { owner, origin } = await identity(request.http)
@@ -3416,6 +3427,8 @@ function sourceOptions(body: Record<string, unknown>) {
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
     onlyAudio: strings(body.acceptedAudio),
+    verifyOriginal: originalOnly(body),
+    inspectShared: inspectsShared(body),
     avoidAudio:
       typeof body.avoidAudio === 'string' ? body.avoidAudio : undefined,
     expectedFile:
@@ -4470,11 +4483,12 @@ async function sourceAnswer(
 }
 /** The title's original languages, for any play: only one that asks for the
  * original is ordered by them, and the card of a Fonte says "Dublado" by them
- * (#3645). None when the Catálogo does not know them. */
+ * (#3645). Includes cached series metadata when the catalog has no language. */
 async function originals(engine: Engine, body: Record<string, unknown>) {
   if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
-  return read.exitCode === 0 && read.output.length ? read.output : undefined
+  const languages = valueOrCode('originalLanguages', read)
+  return languages?.length ? languages : undefined
 }
 /** `asked` with them. "Só estes" looks for one after the other, so there the
  * one that most files have goes first (#5244). Any other play looks for all of

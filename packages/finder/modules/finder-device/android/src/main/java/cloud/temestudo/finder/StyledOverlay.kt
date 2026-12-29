@@ -33,9 +33,11 @@ internal class StyledOverlay(
     private val root: PlayerView,
     private val media: ExoPlayer,
     private val playback: TitlePlayback,
-    private val file: StyledFile,
+    private val player: PlayerFile,
 ) : View(root.context), Player.Listener, AnalyticsListener, Runnable {
     private val worker = Executors.newSingleThreadExecutor()
+    /** The one in play: the player may go on with another (#5003). */
+    private var file = player.styled
     private var renderer: StyledRenderer? = null
     private var rendering: StyledTrack? = null
     private var current: StyledTrack? = null
@@ -58,8 +60,12 @@ internal class StyledOverlay(
     }
 
     override fun onTracksChanged(tracks: Tracks) {
+        if (file !== player.styled) {
+            file = player.styled
+            failed = false
+        }
         val id = tracks.available(C.TRACK_TYPE_TEXT).firstOrNull { it.group.isTrackSelected(it.index) }?.format?.id
-        val next = id?.let { file.tracks[it] }
+        val next = id?.let { file?.tracks?.get(it) }
         if (current === next || failed) return
         budget = StyledBudget()
         current = next
@@ -94,6 +100,7 @@ internal class StyledOverlay(
 
     override fun run() {
         val script = current ?: return
+        val file = file ?: return
         if (failed) return
         postOnAnimation(this)
         if (pending || width <= 0 || height <= 0) return

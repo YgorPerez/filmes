@@ -402,8 +402,9 @@ export function resolverRecovery(
 }
 
 /** Why the player left a source by itself: it began to open and showed no
- * picture, or it played and then stopped loading. */
-export type LeftSource = 'unopened' | 'stopped'
+ * picture, it played and then stopped loading, or it arrived slower than it
+ * played (#4999). */
+export type LeftSource = 'unopened' | 'stopped' | 'slow'
 
 /** The sources the player left by itself since the last one that played
  * (#3721): how many did not open, and whether that one `stopped`. A file
@@ -479,7 +480,7 @@ export function heldUntil(held: TimeRanges, at: number) {
 
 const QUIET_MS = 15_000
 /** Extra patience after a seek on the web, such as a 4K MKV read through the proxy (#4155). */
-const JUMP_MS = 25_000
+export const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
 const STUCK_MS = 40_000
 

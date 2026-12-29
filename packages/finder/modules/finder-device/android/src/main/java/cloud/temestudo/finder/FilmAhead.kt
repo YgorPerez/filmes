@@ -42,7 +42,7 @@ internal const val SWITCH_BUFFER_MS = 4_000
 
 /** On Wi-Fi two minutes, within [memoryAhead]; what does not fit there, [disk] holds. The connection may change
  * while the film plays, and the amount goes with it. */
-internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
+internal class VideoAhead(context: Context, @Volatile var disk: FilmAhead? = null,
                           private val memory: Int = memoryAhead(context),
                           private var switching: Boolean = false,
                           private val yields: () -> Boolean = { false },
@@ -54,8 +54,18 @@ internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
     DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS, DEFAULT_BACK_BUFFER_DURATION_MS, DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME) {
     private val period = Timeline.Period()
     private val connection = WifiCheck(context)
+    /** What another file holds of the same memory while the film plays (#5003): it is not the film's. */
+    @Volatile var beside: (() -> Int)? = null
+    private val bytes get() = allocator.totalBytesAllocated - (beside?.invoke() ?: 0)
 
     private fun room(wifi: Boolean) = memory - (if (wifi && disk != null) FilmAhead.MEMORY else 0)
+
+    /** The player goes on with another file, which [disk] reads ahead of. */
+    fun turnTo(disk: FilmAhead?) {
+        this.disk = disk
+        beside = null
+        switching = false
+    }
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters) =
         holdsEnough(parameters).also { if (it) starts(parameters.bufferedDurationUs / 1000) }
@@ -64,10 +74,12 @@ internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
         if (backstage?.live == false) return parameters.bufferedDurationUs >= DEFAULT_BUFFER_FOR_PLAYBACK_MS * 1000L ||
             allocator.totalBytesAllocated >= backstage.room
         if (!super.shouldStartPlayback(parameters)) return false
+        // Media3 starts with little when the memory is full, and it may be full of the other file.
+        if (beside != null && bytes < room(connection.now()) && parameters.bufferedDurationUs < DEFAULT_BUFFER_FOR_PLAYBACK_MS * 1000L) return false
         if (!switching) return true
         // Never wait for more than shouldContinueLoading can hold. Later seeks use Media3's usual lead.
         if (parameters.bufferedDurationUs < SWITCH_BUFFER_MS * 1000L * parameters.playbackSpeed &&
-            allocator.totalBytesAllocated < room(connection.now())) return false
+            bytes < room(connection.now())) return false
         switching = false
         return true
     }
@@ -78,9 +90,10 @@ internal class VideoAhead(context: Context, private val disk: FilmAhead? = null,
         if (backstage?.live == false) return backstage.reads(held, allocator.totalBytesAllocated)
         val ahead = if (yields()) YIELDING_US else AHEAD_US
         // What the disk's reader keeps in memory counts too.
-        val more = super.shouldContinueLoading(parameters) && held < (if (wifi) ahead else minOf(ahead, MOBILE_US)) &&
-            allocator.totalBytesAllocated < room(wifi)
-        if (disk != null) {
+        // Media3's own answer counts the other file in, and is otherwise the same.
+        val more = (beside != null || super.shouldContinueLoading(parameters)) && held < (if (wifi) ahead else minOf(ahead, MOBILE_US)) &&
+            bytes < room(wifi)
+        disk?.let { disk ->
             val index = parameters.timeline.getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
             val film = if (index < 0) 0 else parameters.timeline.getPeriod(index, period).durationUs
             disk.hold(!more, if (wifi && film > 0) (ahead - held).coerceAtLeast(0).toDouble() / film else 0.0)

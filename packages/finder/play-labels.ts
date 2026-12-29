@@ -5,6 +5,7 @@
 import { type EpisodeCalendar, futureAirDate } from './dates.ts'
 import { clockText } from './clock.ts'
 import type { LeftSource } from './playback-recovery.ts'
+import { resolutionLabel } from './source-details.ts'
 import { languageName } from './subtitles.ts'
 
 /** What a track says when the file does not name its language. */
@@ -83,6 +84,9 @@ export function audioTrackLabel(track: AudioTrack) {
 export type Switch =
   /** `previous`: what made the player leave the last one by itself. */
   | { kind: 'source'; label: string; previous?: LeftSource }
+  /** No file of the quality `from` kept up, and one of the lower quality `to`
+   * plays (#5000). */
+  | { kind: 'slow-quality'; from: number; to: number }
   | { kind: 'audio'; label: string }
   /** `label` null: the subtitles went off. */
   | { kind: 'subtitle'; label: string | null }
@@ -90,6 +94,7 @@ export type Switch =
 const PREVIOUS_SOURCE: Record<LeftSource, string> = {
   unopened: 'A fonte anterior não abriu. ',
   stopped: 'A fonte anterior parou de carregar. ',
+  slow: 'A fonte anterior estava lenta. ',
 }
 
 /** The notice after a switch, made by her or by the player (a source that
@@ -102,6 +107,8 @@ export function switchNotice(change: Switch) {
         'Tocando: ' +
         change.label
       )
+    case 'slow-quality':
+      return `A fonte de ${resolutionLabel(change.from)} estava lenta. Tocando em ${resolutionLabel(change.to)}.`
     case 'audio':
       return 'Áudio: ' + change.label
     case 'subtitle':

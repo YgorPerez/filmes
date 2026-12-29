@@ -170,8 +170,9 @@ internal object PlaybackRecovery {
         }
     }
 
-    /** Why the player left a source by itself: it began to open and showed no picture, or it played and stopped loading. */
-    enum class LeftSource { UNOPENED, STOPPED }
+    /** Why the player left a source by itself: it began to open and showed no picture, it played and stopped loading, or it
+     * arrived slower than it played (#4999). */
+    enum class LeftSource { UNOPENED, STOPPED, SLOW }
 
     /**
      * The sources the player left by itself since the last one that played (#3721): how many did not open, and

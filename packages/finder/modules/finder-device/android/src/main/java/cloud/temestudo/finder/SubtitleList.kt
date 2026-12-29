@@ -12,7 +12,9 @@ import java.util.Locale
  * language by its [origin], and a [forced] one last.
  */
 internal data class ListedTrack(val value: String, val language: String, val description: String, val short: String? = null,
-                                val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false)
+                                val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false, val label: String? = null) {
+    val caption get() = Caption(language, origin, forced, label)
+}
 /** A track of the list. [spoken] is its [label] with the language told in full: `Espanhol latino 1`. */
 internal data class SubtitleEntry(val value: String, val label: String, val note: String, val short: String? = null,
                                   val language: String = "", val spoken: String = label)

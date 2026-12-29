@@ -8,7 +8,7 @@ import { playMemory } from './play-counter'
 import { SideSearch } from './side-search'
 
 const SEARCH_MS = 9000
-const MOST_FILES = 6
+export const MOST_UNSTATED_FILES = 6
 
 type Spent = {
   ms: number
@@ -52,7 +52,7 @@ function searchOf({ play, onlyAudio, requestedAudio, language = [] }: Asked) {
 /** The search beside the play, with what the play may still spend. */
 const sideOf = (spent: Spent) =>
   (spent.side ??= new SideSearch({
-    files: () => MOST_FILES - spent.tried.size,
+    files: () => MOST_UNSTATED_FILES - spent.tried.size,
     ms: () => SEARCH_MS - spent.ms,
     spent: () => spent.ms,
     spend: (from, ms) => {
@@ -102,11 +102,11 @@ export function unstatedSearch(asked: Asked) {
     },
     unread: spent.unread,
     /** The play tried all it may. */
-    enoughTried: () => spent.tried.size >= MOST_FILES,
+    enoughTried: () => spent.tried.size >= MOST_UNSTATED_FILES,
     /** It did, or its time is over. */
     over: () =>
       !endless &&
-      (spent.tried.size >= MOST_FILES ||
+      (spent.tried.size >= MOST_UNSTATED_FILES ||
         spent.ms >= SEARCH_MS ||
         limit?.aborted === true),
   }

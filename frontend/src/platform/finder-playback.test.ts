@@ -1901,6 +1901,10 @@ test('what goes wrong on the page of a TV reaches the log by its kind alone (spe
       'TV page: subtitle media_error',
     ],
     [
+      { trouble: 'subtitle', reason: 'subtitle_missing' },
+      'TV page: subtitle subtitle_missing',
+    ],
+    [
       { trouble: 'file_stopped', reason: 'media_stalled' },
       'TV page: file_stopped media_stalled',
     ],

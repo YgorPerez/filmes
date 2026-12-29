@@ -73,3 +73,76 @@ export function cueIntervals(track: TextTrack) {
   }
   return pairs
 }
+
+/** The cues `track` shows at `time`, and when the next change is. */
+export function cuesAt(track: TextTrack | undefined, time: number) {
+  const shown: VTTCue[] = []
+  let next = Infinity
+  for (const cue of Array.from(track?.cues ?? []) as VTTCue[]) {
+    if (cue.startTime > time) next = Math.min(next, cue.startTime)
+    else if (cue.endTime > time) {
+      shown.push(cue)
+      next = Math.min(next, cue.endTime)
+    }
+  }
+  return { shown, next }
+}
+
+export function isDialogue(cue: VTTCue) {
+  if (
+    cue.vertical ||
+    (cue.position !== 'auto' && Math.abs(cue.position - 50) >= 2)
+  )
+    return false
+  if (cue.line === 'auto') return true
+  return cue.snapToLines ? cue.line >= -3 && cue.line <= -1 : cue.line >= 75
+}
+
+/** Require half a second of uninterrupted playback within one known
+ * dialogue cue, after synchronization. A selection says nothing about output. */
+export function watchDialogue(
+  video: HTMLVideoElement,
+  absent: () => VTTCue | undefined,
+  missing: () => void,
+) {
+  let previous: VTTCue | undefined
+  let start = 0
+  let end = 0
+  let since = 0
+  let last = 0
+  const reset = () => {
+    previous = undefined
+  }
+  const check = () => {
+    const now = video.currentTime
+    if (video.paused || video.ended || video.seeking || video.readyState < 3)
+      return reset()
+    const cue = absent()
+    if (!cue?.text?.trim() || now < cue.startTime || now >= cue.endTime)
+      return reset()
+    if (
+      previous !== cue ||
+      cue.startTime !== start ||
+      cue.endTime !== end ||
+      now < last ||
+      now - last > 0.5
+    ) {
+      previous = cue
+      start = cue.startTime
+      end = cue.endTime
+      since = now
+    }
+    last = now
+    if (now - since >= 0.5) {
+      since = Infinity
+      missing()
+    }
+  }
+  const breaks = ['seeking', 'waiting', 'pause', 'emptied']
+  for (const name of breaks) video.addEventListener(name, reset)
+  video.addEventListener('timeupdate', check)
+  return () => {
+    for (const name of breaks) video.removeEventListener(name, reset)
+    video.removeEventListener('timeupdate', check)
+  }
+}

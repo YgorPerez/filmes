@@ -523,3 +523,35 @@ node scripts/flow-report.ts /tmp/settings.jsonl
 ```
 
 Repita com `--project mobile`, alternando os perfis a cada rodada. A primeira linha de medida faz o build; com `E2E_BUILT=1`, as outras usam o que já existe.
+
+## Retomada de #4814 e #4841 em 28/12
+
+### Reprodução
+
+A gravação continua em série e a confirmação depende da resposta positiva do servidor. A releitura da página agora corre em paralelo com a confirmação, como recomenda o [guia do INP para trabalho que pode esperar](https://web.dev/articles/optimize-inp). A releitura corre à parte, como um preload, e só entra na tela quando chega inteira: o `invalidate` do roteador troca a página pelo erro quando um carregador falha e termina como se tivesse dado certo. Se ela falha, o formulário fica como está e o motivo vai para o Relatório de falha. Se a Pessoa sai antes, mesmo com a gravação ainda sem resposta, a cópia antiga da página é descartada quando a saída termina, e a volta espera a resposta da gravação por até 5 s, metade do prazo de uma página. A gravação em si continua sem prazo (#3166). Passado esse tempo, a página abre com o que ela escolheu e “Salvando…”, pois cada gravação envia o formulário inteiro e a próxima precisa partir dessas escolhas. Uma gravação que falhou enquanto ela estava fora aparece na volta, com a escolha e o botão de tentar de novo. Só a página da gravação espera, e a página para onde ela foi não é lida de novo. As gravações de um formulário de uma pessoa saem uma por vez, mesmo que ela saia da página e volte, com ou sem `?pessoa=` no endereço: uma sem resposta segura a seguinte, que fica em “Salvando…”, e das que esperam só a última é enviada. O que chegou de outra rota (login vencido) ou de outro perfil não entra na tela. O teste segura as leituras, exige a confirmação e confere a caixa depois de sair e voltar.
+
+Primeira comparação exploratória no mesmo PC, com uma rodada da base e duas da candidata no computador. São quatro mudanças isoladas por entrada na base e oito na candidata. Medianas em ms, arredondadas para o inteiro mais próximo. A máquina estava mais rápida que na medição de abertura deste arquivo.
+
+| Comando                       | Mouse     | Teclado   | O que falta                                                                                                                                                     |
+| ----------------------------- | --------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Caixa mudou                   | 81 → 83   | 78 → 71   | A ação continua na soltura. Os 50 ms segurando preservam o [cancelamento pelo ponteiro](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html). |
+| Confirmação depois de apertar | 272 → 154 | 262 → 146 | Ainda depende do envio e da resposta.                                                                                                                           |
+| Duas mudanças, cada caixa     | 83 → 76   | 76 → 73   | Os envios continuam em série. Não há ganho demonstrado na caixa.                                                                                                |
+| Sair para Ajustes             | 149 → 152 | 106 → 110 | A navegação do roteador e a leitura do contexto após invalidar continuam no caminho.                                                                            |
+| Reabrir Reprodução            | 69 → 77   | 11 → 12   | O carregador consulta o perfil de reprodução. Amostra pequena demais para declarar 95%.                                                                         |
+
+No celular simulado, duas aberturas da base deram 103 ms para uma caixa, 101 ms para cada uma em sequência, 272 ms para sair e 134 ms para reabrir. A confirmação demorou 666 ms. A pressão ocupa 50 ms antes do clique e a releitura de Reprodução inclui a chamada ao servidor. Faltou uma comparação válida com a candidata. Duas rodadas dela não produziram amostras e a repetição encontrou a base no diretório de build. Descartamos também a última rodada de computador com identificação incerta. A confirmação com a leitura parada ficou provada no e2e de computador.
+
+No Redmi Note 11 Pro, com o servidor na mesma máquina de teste, a confirmação não ficou mais rápida: 518 → 509 ms na primeira troca e 271 → 274 ms na segunda, com diferença mediana por par de +1 e +7 ms (19 pares; o vigésimo ficou de fora porque a rodada da base parou por tempo esgotado). A mudança continua porque a confirmação deixa de depender da releitura, o que aparece quando ela demora ou falha.
+
+Em 29/12, no mesmo celular (Chrome 159), medimos o toque direto na caixa de "Reproduzir o próximo episódio automaticamente" com e sem `touch-action: manipulation` na caixa e no rótulo, aplicado só no teste. A resposta foi mais rápida nos 40 pares, 20 logo depois de rolar e 20 com mais 400 ms de espera. O limite superior do primeiro sinal na tela, a partir do toque, caiu de 388 para 179 ms na mediana (p95 de 412 para 210 ms) e, com a espera, de 402 para 190 ms. O ganho está antes do clique. A gravação não ficou mais rápida, e a meta de 100 ms continua aberta: nenhum dos 80 toques chegou a ela. Cancelar, rolar e ampliar com a pinça a partir da caixa funcionaram, uma vez cada. Não testamos o toque duplo nem o toque no texto do rótulo. O Dono aceitou perder o zoom por toque duplo nesses alvos. Falta medir a versão implementada, no celular.
+
+### Perfil e Conta
+
+As linhas de #4841 continuam abertas. As medidas a seguir separam o que foi observado do que ainda precisa de outra experiência.
+
+- **Ajustes e volta.** No trace de Você para Ajustes não houve pedido de rede. Entre apertar e o clique passaram 64–68 ms com mouse e 81–110 ms com toque simulado. O clique ocupou mais 8–15 e 52–56 ms, respectivamente. Na volta para Você houve de um a três pedidos. Antecipar arquivos de Ajustes não resolveria o primeiro trecho.
+- **Conta, escolher perfil e abrir Você no celular simulado.** Em três aberturas da base, as medianas foram 161, 109 e 105 ms. Conta ainda carrega a página, a troca de perfil abre outro documento e a aba precisa aparecer marcada. Não foi isolado o custo de cada quadro. Nenhum desses caminhos foi alterado.
+- **Menu do rosto no computador.** A primeira abertura carrega o painel e os rostos. A seguinte ainda posiciona o painel. O fechamento aqui exige que o painel suma. Só a opacidade dura 120 ms, acima da meta de 100 ms mesmo pelo teclado. Com o mouse há ainda 50 ms de pressão. Manter a duração atual até o Dono decidir se quer um fechamento mais curto. A medição do início do movimento não substitui esta.
+
+A amostra não dá um novo veredito para o pior 1% dos quadros nem para o custo médio das animações.

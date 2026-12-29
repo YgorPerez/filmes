@@ -203,9 +203,8 @@ class FilmAheadTest {
         assertTrue(film.asked.none { it in 70L * FilmServer.SECOND..100L * FilmServer.SECOND })
     }
 
-    /** What the measure of a stop counts on (#5290): the player holds its second as it is let start, and says that the
-     * film was set again before it says that it waits. */
-    @Test fun aSubtitleThatComesLateSetsTheFilmAgainBeforeThePlayerWaits() {
+    /** A late subtitle no longer resets the film or interrupts the buffered picture (#5342). */
+    @Test fun aSubtitleThatComesLateLeavesThePlayerReady() {
         connected(TRANSPORT_WIFI)
         val media = open(heap = 24)
         val said = mutableListOf<String>()
@@ -219,9 +218,14 @@ class FilmAheadTest {
         assertTrue("${playback.startedWith} ms", playback.startedWith >= 1_000)
         said.clear()
         playback.adopt(film.url, emptyList())
-        playback.join(media, emptyList())
+        playback.askCaptions("pt-BR")
+        val track = ExternalSubtitle("finder-imdb-0", "late", "pt-BR", SubtitleOrigin.IMDB).asAsked()
+        playback.attachSubtitles(media, listOf(track), android.os.Handler(android.os.Looper.getMainLooper()),
+            { it.run() }, { _, _ -> "WEBVTT\n\n00:00.000 --> 00:10.000\nOi\n".toByteArray() }, "en")
         media.settle()
-        assertEquals(listOf("item ${Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED}", "state ${Player.STATE_BUFFERING}"), said.take(2))
+        assertEquals("Oi", media.currentCues.cues.firstOrNull()?.text?.toString())
+        assertTrue(said.toString(), said.isEmpty())
+        playback.late = null
     }
 
     /** Told each time the reading ahead comes to rest: a rest is over at once, and another follows while there is nothing to read. */

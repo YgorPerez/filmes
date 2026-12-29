@@ -620,6 +620,23 @@ class FailureReportTest {
         assertEquals(emptyList<String>(), codes())
     }
 
+    /** One broke, and the next was not the film: the report is of that one, by its own reason (#4998). */
+    @Test fun aPlayThatEndsOnAFileOfAnotherLengthDoesNotBlameTheOneBefore() {
+        twoSources("2h35")
+        fail()
+        fun detail(next: Int, file: String) = JSONObject().put("next", next).put("fileId", file).put("audio", JSONArray().put("pt-BR"))
+        screen.answer(JSONObject().put("url", "https://fixture.test/2").put("next", 2).put("fileId", another).put("remaining", 1)
+            .put("sources", JSONArray("[1,2,3]")).put("audio", JSONArray().put("pt-BR"))
+            .put("sourceDetails", JSONArray().put(detail(1, file)).put(detail(2, another)).put(detail(3, "ef".repeat(32))))
+            .put("details", JSONObject().put("duration", "2h35")))
+        turnTo("pt")
+        shadowOf(Looper.getMainLooper()).idle()
+        findNothing()
+        val report = reports().single()
+        assertEquals("media_wrong_length", report.getString("code"))
+        assertEquals(another, report.getJSONObject("file").getString("id"))
+    }
+
     /** The player says an hour of video. */
     @Test fun aVideoMuchShorterThanTheFilmGivesWayBeforeThePicture() {
         twoSources("2h35")

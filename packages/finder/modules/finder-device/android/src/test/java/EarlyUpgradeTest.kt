@@ -612,6 +612,23 @@ class EarlyUpgradeTest {
         assertEquals("pt-BR", title.askedCaption)
     }
 
+    @Test fun directLinkTriesTheSameQualityInTheOriginalBeforeSteppingDown() {
+        val a = File(1, 1080, "en")
+        val lower = File(2, 720, "en")
+        val same = File(3, 1080, "en")
+        val viewing = playing(a, lower, same, original = "en")
+        viewing.watch(2)
+        viewing.stops(3500)
+        val first = viewing.probes.single()
+        assertEquals(same.id, first.getString("expectedFile"))
+        assertEquals("en", first.getString("requestedAudio"))
+        viewing.gotReady(same.copy(audio = "pt"))
+        viewing.gotReady(lower)
+        viewing.stops(5000)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(2, viewing.probes.size)
+    }
+
     @Test fun directLinkRejectsADubEvenWhenTheListStillSaysEnglish() {
         val a = File(1, 1080, "en")
         val b = File(2, 720, "en")

@@ -7,7 +7,13 @@ import { FileTrackChecks, ReconsiderFile } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
-import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
+import {
+  audioOf,
+  isUnclear,
+  isUnstated,
+  knownAudio,
+  tracksByFile,
+} from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
 import { observed, timed } from './playback-stages'
@@ -223,7 +229,12 @@ export function compatibleTorrent(
     chosen &&
     mayOpen(source, options) &&
     (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
-    (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
+    (!requestedAudio ||
+      mayHaveAudio(source, requestedAudio) ||
+      (options.inspectShared === true &&
+        !isDirect(source) &&
+        !source.heard &&
+        !source.audio.length)) &&
     (!resolution || source.resolution === resolution) &&
     !passed?.has(playbackFile(source)) &&
     (!media.quality || media.quality === source.resolution)
@@ -2657,21 +2668,56 @@ const skipsConverter = (
   !selected.needsConverter &&
   (converterKnownDown() || (!manual && converterFailed?.(selected) === true))
 
+function playbackTracks(
+  selected: Candidate,
+  tracksIds: readonly string[] | undefined,
+  options: SourceOptions,
+) {
+  // What is known is of that file, and not of another one opened for it.
+  const verified =
+    options.verifyOriginal && tracksIds
+      ? tracksByFile([selected]).get(selected)
+      : undefined
+  return {
+    verified,
+    nativeAudio:
+      !options.verifyOriginal ||
+      (verified !== undefined &&
+        heardFirst(verified.audio, askedLanguages(options) ?? [])),
+  }
+}
+
+function playbackMode(
+  selected: Candidate,
+  tracksIds: readonly string[] | undefined,
+  options: SourceOptions,
+) {
+  const { verified, nativeAudio } = playbackTracks(selected, tracksIds, options)
+  const canPlayStandalone =
+    nativeAudio && tracksIds !== undefined && selected.selfSufficient === true
+  return {
+    selfSufficient: canPlayStandalone || undefined,
+    audio: verified
+      ? heardIn(verified)
+      : playedAudio(selected, tracksIds !== undefined),
+    native:
+      canPlayStandalone ||
+      (nativeAudio && playsAsItIs(selected, options.capabilities)),
+  }
+}
+
 /** What the answer says of the file that opened, and of the key it opened
  * through. */
 function playedFile(played: Opened, options: SourceOptions) {
   const { selected, url, linkId, download, skipped, client, ...opened } = played
-  const { step, failedFiles, capabilities } = options
+  const { step, failedFiles } = options
   keyWorks(client)
   const tracksIds = definiteFile(selected, opened)
-  // What is known is of that file, and not of another one opened for it.
-  const alone = tracksIds !== undefined && selected.selfSufficient === true
   return {
     url,
     /** The key that opened it. */
     client,
-    /** It plays by itself for whoever asks: no converter, no Motor (#3315). */
-    selfSufficient: alone || undefined,
+    ...playbackMode(selected, tracksIds, options),
     /** The torrent file behind the link, which names it for the
      * Impressão do áudio (#1947): the link itself changes. */
     file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
@@ -2690,9 +2736,6 @@ function playedFile(played: Opened, options: SourceOptions) {
     /** Sources before it that did not open (#2092). */
     skipped,
     resolution: selected.resolution,
-    audio: playedAudio(selected, tracksIds !== undefined),
-    /** A browser opens it as it is; otherwise it goes through the remux. */
-    native: alone || playsAsItIs(selected, capabilities),
   }
 }
 

@@ -37,6 +37,15 @@ const boxOf = (page: Page) =>
   page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
 const titlesOf = (page: Page) => page.locator('main a[data-card-title]')
 
+// A failed poster adds another copy of the title to the card's text.
+const resultsOf = (page: Page) =>
+  titlesOf(page).evaluateAll((links) =>
+    links.map((link) => [
+      link.getAttribute('href'),
+      link.getAttribute('data-card-title'),
+    ]),
+  )
+
 test.describe('a late answer', () => {
   test.use({ serviceWorkers: 'block' })
 
@@ -68,7 +77,7 @@ test.describe('a late answer', () => {
       await boxOf(page).fill('farol')
       const found = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
       await expect(found).toBeVisible()
-      const titles = await titlesOf(page).allTextContents()
+      const results = await resultsOf(page)
 
       release.resolve()
       await late.promise
@@ -79,7 +88,7 @@ test.describe('a late answer', () => {
             requestAnimationFrame(() => requestAnimationFrame(done)),
           ),
       )
-      expect(await titlesOf(page).allTextContents()).toEqual(titles)
+      expect(await resultsOf(page)).toEqual(results)
       await expect(boxOf(page)).toHaveValue('farol')
       await expect(page).toHaveURL(/\/explorar\?q=farol$/)
     },

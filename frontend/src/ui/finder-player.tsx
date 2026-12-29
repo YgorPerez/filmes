@@ -147,6 +147,7 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
+import { playlistReading, readBy } from '@filmes/finder/media-reading'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -533,6 +534,7 @@ function listedTrack(
     language: track.language,
     origin,
     forced,
+    label: track.label,
     description: trackDescription(track, sync),
     short: subtitleNote({
       origin: found && found.provider !== 'embedded' ? found.match : 'embedded',
@@ -564,6 +566,8 @@ function useSubtitleGroup(
     ...styled.styled.map((track, index) => ({
       value: 'ass' + index,
       language: track.language,
+      label: track.label,
+      forced: track.forced,
       description: ['com estilo', track.label].filter(Boolean).join(' · '),
       short: 'com estilo',
     })),
@@ -1910,6 +1914,28 @@ function Media({
     }),
     [source.url],
   )
+  /** hls.js of this element, which reads the playlist for it. */
+  const reader = useRef<Parameters<typeof holdsWithNetwork>[0]>(null)
+  const readerRef = useCallback((media: typeof reader.current) => {
+    reader.current = media
+    return holdsWithNetwork(media)
+  }, [])
+  const playlistRef = useCallback(
+    (video: HTMLVideoElement | null) => {
+      const over =
+        video &&
+        readBy(
+          video,
+          playlistReading(video, () => reader.current),
+        )
+      const detach = attach(video)
+      return () => {
+        over?.()
+        detach?.()
+      }
+    },
+    [attach],
+  )
   const { converted, proxy } = source
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
@@ -1941,7 +1967,7 @@ function Media({
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
-    ref: hls ? attach : committed,
+    ref: hls ? playlistRef : committed,
     fallback: null,
   }
   const props = preview
@@ -1982,7 +2008,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} source={playlist} mediaRef={holdsWithNetwork} />
+      <HlsJsVideo {...props} source={playlist} mediaRef={readerRef} />
     </Suspense>
   ) : (
     <Video {...props} />

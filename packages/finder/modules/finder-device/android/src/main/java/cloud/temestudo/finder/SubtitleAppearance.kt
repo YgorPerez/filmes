@@ -164,13 +164,7 @@ data class CuePlacement(val bottomFraction: Float, val topLine: Float?, val larg
     fun place(cues: List<Cue>): List<Cue> {
         var row = 0
         return cues.map { cue ->
-            // SSA and WebVTT commonly anchor ordinary dialogue explicitly at bottom centre.
-            // A vertical, off-centre, top or bitmap cue retains the authored location.
-            val centered = cue.position == Cue.DIMEN_UNSET || kotlin.math.abs(cue.position - .5f) < .02f
-            val bottom = cue.line == Cue.DIMEN_UNSET ||
-                (cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line >= .75f) ||
-                (cue.lineType == Cue.LINE_TYPE_NUMBER && cue.line in -3f..-1f)
-            if (cue.bitmap != null || cue.verticalType != Cue.TYPE_UNSET || !centered || !bottom) cue
+            if (!cue.isDialogue()) cue
             else {
                 val text = cue.buildUpon().setText(cue.text.toString())
                     .setPosition(.5f).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE)
@@ -183,4 +177,14 @@ data class CuePlacement(val bottomFraction: Float, val topLine: Float?, val larg
             }
         }
     }
+}
+
+internal fun Cue.isDialogue(): Boolean {
+    // SSA and WebVTT commonly anchor ordinary dialogue explicitly at bottom centre.
+    // A vertical, off-centre, top or bitmap cue retains the authored location.
+    val centered = position == Cue.DIMEN_UNSET || kotlin.math.abs(position - .5f) < .02f
+    val bottom = line == Cue.DIMEN_UNSET ||
+        (lineType == Cue.LINE_TYPE_FRACTION && line >= .75f) ||
+        (lineType == Cue.LINE_TYPE_NUMBER && line in -3f..-1f)
+    return bitmap == null && verticalType == Cue.TYPE_UNSET && centered && bottom
 }

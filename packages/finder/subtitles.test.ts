@@ -74,7 +74,7 @@ void test('anime audio follows the actual voice, distinguishing signs from dialo
     assert.equal(chooseSubtitle([full, sign], dub), 1)
     assert.equal(chooseSubtitle([sign, full], original), 1)
     assert.equal(chooseSubtitle([sign], original), null)
-    assert.equal(chooseSubtitle([sign, full], wish), 0)
+    assert.equal(chooseSubtitle([sign, full], wish), 1)
   }
   assert.equal(chooseSubtitle([full], dub), null)
   assert.equal(chooseSubtitle([full, pt('embedded', true)], dub), 1)
@@ -347,4 +347,18 @@ void test('an OpenSubtitles offer in the list brings the credit its terms requir
     ]),
     null,
   )
+})
+
+void test('full Brazilian dialogue outranks generic Portuguese in either arrival order', () => {
+  const generic = { ...pt('embedded'), language: 'por' }
+  const signs = { ...pt('embedded'), label: 'Signs & Songs' }
+  const title = { ...pt('imdb'), language: 'PT_br' }
+  const hash = pt('hash')
+  for (const tracks of [
+    [generic, signs, title],
+    [title, signs, generic],
+  ]) {
+    assert.equal(chooseSubtitle(tracks, wish), tracks.indexOf(title))
+    assert.equal(chooseSubtitle([...tracks, hash], wish), 3)
+  }
 })

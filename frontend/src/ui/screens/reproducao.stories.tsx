@@ -50,6 +50,23 @@ export const OnlyThese: StoryObj<typeof PlaybackSettings> = {
   },
 }
 
+/** A tap on a yes or no does not wait for a second one (#4814): its box and
+ * its label, and nothing else of the page, give up the double-tap zoom. */
+export const QuickTaps: StoryObj<typeof PlaybackSettings> = {
+  play: async ({ canvasElement }) => {
+    const boxes = within(canvasElement).getAllByRole('checkbox')
+    await expect(boxes).toHaveLength(7)
+    const targets = boxes.flatMap((box) => [box.closest('label'), box])
+    const quick = [...document.querySelectorAll('*')].filter(
+      (element) => getComputedStyle(element).touchAction !== 'auto',
+    )
+    await expect(quick).toEqual(targets)
+    await expect(
+      quick.map((element) => getComputedStyle(element).touchAction),
+    ).toEqual(targets.map(() => 'manipulation'))
+  },
+}
+
 const preview = (inside: HTMLElement) =>
   within(inside).getByRole('img', { name: /^Prévia da legenda/ })
 const cueSize = (picture: HTMLElement) =>
