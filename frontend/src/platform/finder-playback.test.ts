@@ -43,7 +43,8 @@ import {
   madeSubtitleId,
 } from '../../server/subtitles/index'
 import { forgetLocal } from '../../server/subtitles/local'
-import { forgetSync } from '../../server/subtitles/sync'
+import { forgetTimes } from '../../server/subtitles/kept-times'
+import { forgetSync, servedSubtitle } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
 import * as engines from './engine'
 import {
@@ -3635,6 +3636,49 @@ test("Finder aligns the playing subtitle to the times in the file's index (#5460
     expect(
       (await post('legendas', { ...request, alignment, ...wrong })).status,
     ).toBe('attendees' in wrong ? 401 : 400)
+})
+
+test('the time one Casa confirmed comes in the list of the file, only by its hash (#5463)', async () => {
+  const { post, request } = alignmentRequest(useFixture())
+  forgetSync()
+  forgetTimes()
+  const starts = Array.from(
+    { length: 200 },
+    (_, i) => 5000 + i * 9000 + ((i * i) % 11) * 400,
+  )
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+  const late = starts.map(
+    (at) => `${stamp(at + 3200)} --> ${stamp(at + 4700)}\nOi`,
+  )
+  vi.stubGlobal('fetch', async (input: string) =>
+    input.endsWith('.json')
+      ? Response.json({
+          subtitles: [{ url: 'https://subs.test/a', lang: 'pob', m: 'i' }],
+        })
+      : new Response(late.map((l, i) => `${i + 1}\n${l}`).join('\n\n')),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  const first = async (more = {}) => {
+    const answer = await post('legendas', { ...request, ...more })
+    const list = (await answer.json()) as { subtitles: { url: string }[] }
+    return list.subtitles[0]!
+  }
+  const { url } = await first(file)
+  const subtitle = /([0-9a-f]{32})/.exec(url)![1]!
+  await servedSubtitle(subtitle)
+  const alignment = { subtitle, reference: { starts, whole: true } }
+  const confirm = (more = {}) =>
+    post('legendas', { ...request, alignment, ...more })
+  // An app from before says no file, and somebody else may not play it.
+  expect((await confirm()).status).toBe(200)
+  expect((await confirm({ ...file, attendees: ['iara'] })).status).toBe(401)
+  expect(await first(file)).not.toHaveProperty('kept')
+  expect(await (await confirm(file)).json()).toMatchObject({ answer: 'fitted' })
+  expect(await first(file)).toMatchObject({ kept: true, raw: url })
+  expect(await first()).not.toHaveProperty('kept')
 })
 
 test('Finder rejects unauthorized or malformed live speech and leaves inconclusive timing alone', async () => {

@@ -13,6 +13,9 @@ internal data class SubtitleFile(val query: JSONObject, val delayMs: Long) {
     /** The request that saves [delayMs] for this file. */
     fun saving(delayMs: Long): JSONObject = JSONObject(query.toString()).put("delay", delayMs)
 
+    /** [question] about the time of a subtitle, which says what file it is of: the server keeps a sure answer for it (#5463). */
+    fun naming(question: JSONObject): JSONObject = JSONObject(question.toString()).put("hash", query.get("hash")).put("size", query.get("size"))
+
     companion object {
         fun of(value: JSONObject?): SubtitleFile? {
             val query = value?.optJSONObject("query") ?: return null

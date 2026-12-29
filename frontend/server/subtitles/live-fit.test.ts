@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import type { Span } from './align'
-import { film, MINUTE, random } from './fit-films'
+import { film, heard, MINUTE } from './fit-films'
 import { FILM } from './frame-rate'
 import { liveAlignment } from './local'
 
@@ -8,29 +8,6 @@ import { liveAlignment } from './local'
 const PAL = 25 / FILM
 const EARLY = 15_000
 type Fit = { ratio: number; offset: number }
-
-/** What a device hears of the lines: some are lost, others break in two, they
- * end early, and music and noise pass for speech. */
-function heard(lines: Span[], noise = 0.3) {
-  const next = random(5)
-  const out: Span[] = []
-  for (const line of lines) {
-    if (next() < noise * 0.6) continue
-    const start = line.start + (next() - 0.3) * 400
-    const end = start + (line.end - line.start) * (0.55 + 0.4 * next())
-    const pause = start + 500 + next() * 1800
-    out.push({ start, end: Math.min(end, pause) })
-    if (end > pause + 500) out.push({ start: pause + 350, end })
-  }
-  for (let at = 0; at < 110 * MINUTE; at += 4000 + next() * 16_000)
-    if (next() < noise * 1.6)
-      out.push({ start: at, end: at + 300 + next() * 3000 })
-  const apart: number[][] = []
-  for (const { start, end } of out.sort((a, b) => a.start - b.start))
-    if (start > (apart.at(-1)?.[1] ?? -1))
-      apart.push([Math.max(0, Math.round(start)), Math.round(end)])
-  return apart
-}
 
 /** The film's lines in a subtitle of 25 fps that begins early. */
 const fast = (lines: Span[]) =>

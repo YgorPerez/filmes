@@ -9,6 +9,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import java.time.Duration
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -32,8 +33,7 @@ class SpeechSyncTest {
     private var waits = false
     private val reader = SteppedClock()
 
-    private fun sync(ahead: Boolean = false, file: AskedFilm = film) = SpeechSync(playback, JSONObject(),
-        listOf("a", "b").map { ExternalSubtitle("finder-imdb-$it", "$ORIGIN/api/legendas/${it.repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB) },
+    private fun sync(ahead: Boolean = false, file: AskedFilm = film, found: List<ExternalSubtitle> = listed("", "")) = SpeechSync(playback, JSONObject(), found,
         Handler(Looper.getMainLooper()), { it.run() }, { sent += it.getJSONObject("alignment"); JSONObject(answer(sent.last())) }, {},
         ahead = if (!ahead) null else { audio, cancelled ->
             SpeechAhead(file, Uri.parse("https://download.test/film.mkv"), audio, { FakeSpeechDecoder() }, cancelled, { waits }, reader)
@@ -42,6 +42,11 @@ class SpeechSyncTest {
         it.select(tracks("a"))
         main.idle()
     }
+
+    /** The server's list, with [fields] of each subtitle. */
+    private fun listed(vararg fields: String) = ExternalSubtitle.list(JSONArray("[" + fields.withIndex().joinToString { (i, more) ->
+        """{"url":"/api/legendas/${"ab"[i].toString().repeat(32)}.vtt","language":"pt","match":"imdb"$more}""" } + "]"))
+        .mapIndexed { i, it -> it.copy(id = "finder-imdb-${"ab"[i]}") }
 
     private fun tracks(subtitle: String, audio: String = "2") = Tracks(listOf("0:$audio" to "audio/ac3", "1:finder-imdb-$subtitle" to "text/vtt").map { (id, mime) ->
         Tracks.Group(TrackGroup(Format.Builder().setId(id).setSampleMimeType(mime).build()), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
@@ -90,6 +95,23 @@ class SpeechSyncTest {
         answer = { """{"alignment":null,"confirmed":true}""" }
         plays(0, 100)
         assertNull(playback.fit)
+        assertNull(playback.speech)
+        assertEquals(0, told)
+    }
+
+    /** What another viewing of this file confirmed (#5463). */
+    @Test fun aKeptTimeIsHeardOnlyUntilItIsConfirmed() {
+        val raw = ""","kept":true,"raw":"/api/legendas/${"c".repeat(32)}.vtt""""
+        val sync = sync(ahead = true, found = listed("$raw,\"synced\":true", raw))
+        assertNull(playback.speech)
+        after(120)
+        assertTrue(reads.isEmpty())
+        assertTrue("${logged()}", logged().isEmpty())
+        // By one Casa alone, it is checked, and its own id asked about.
+        answer = { """{"alignment":null,"confirmed":true}""" }
+        sync.select(tracks("b"))
+        plays(0, 100)
+        assertEquals("b".repeat(32), sent.single().getString("subtitle"))
         assertNull(playback.speech)
         assertEquals(0, told)
     }

@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto'
 import { align, around, GAIN, spans, shifted, type Span } from './align'
 import {
+  fileKey,
   keepSubtitle,
   keptSubtitle,
   madeSubtitleId,
@@ -92,9 +93,6 @@ const store = () => (shared ??= localStore())
 export function forgetLocal(path = ':memory:') {
   shared = localStore(path)
 }
-
-const fileKey = ({ hash, size }: SubtitleQuery) =>
-  hash && size ? `${hash}-${size}` : null
 
 /** The longest the speech reaches: a film of four hours. */
 const LONGEST = 4 * 3600_000
@@ -255,6 +253,7 @@ type Listed = Omit<Subtitle, 'match'> & {
   note?: string
   synced?: true
   raw?: string
+  kept?: true
 }
 
 const servedId = (url: string) => /([0-9a-f]{32})\.vtt$/.exec(url)?.[1]
@@ -262,10 +261,12 @@ const servedId = (url: string) => /([0-9a-f]{32})\.vtt$/.exec(url)?.[1]
 /** The list with each subtitle found only by the title, and aligned to no
  * text of this file, served aligned to the speech the device read from it:
  * from the timing it came with (`raw`), which stays for Desfazer (#2048),
- * even when it was aligned to one of the same release (#2640). */
+ * even when it was aligned to one of the same release (#2640). A time kept for
+ * the file (#5463) stays. */
 function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
   return listed.map((subtitle) => {
-    if (subtitle.match !== 'imdb' || subtitle.synced) return subtitle
+    if (subtitle.match !== 'imdb' || subtitle.synced || subtitle.kept)
+      return subtitle
     const raw = subtitle.raw ?? subtitle.url
     const found = servedId(raw) ?? subtitle.id
     const id = createHash('sha256')

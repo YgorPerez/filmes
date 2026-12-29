@@ -6711,7 +6711,7 @@ open class ViewingActivity : Activity() {
         val device = token
         playback.speechSync = if (query == null || device == null) null else
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
-                { alignSpeech(device, it) }, { refreshPanels() }, { playback.file?.styled?.takeIf { it.url == source.url }?.lines },
+                { alignSpeech(device, source.subtitleFile?.naming(it) ?: it) }, { refreshPanels() }, { playback.file?.styled?.takeIf { it.url == source.url }?.lines },
                 { audio, cancelled -> speechAhead(source, playback, audio, cancelled) }) {
                 if (picking == null) overlay.tellPick(switchNotice(Switch.Synced))
             }

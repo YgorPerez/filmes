@@ -392,8 +392,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** A server-aligned track has a separate original file, even while speech checks its timing. */
     internal fun referenceState(formatId: String?): SyncState? {
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
-        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
+        val subtitle = subtitleOf(formatId) ?: return null
+        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED.takeIf { subtitle.synced }
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
@@ -403,12 +403,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun syncAgain(media: Player, formatId: String?) = resetSync(media, formatId, undo = false)
 
     private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
+        // One the server moved and nobody confirmed yet has its original file too (#5463).
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced || it.raw != null && (undo || it.id in undone) }
         if (subtitle == null) {
             speechSync?.takeIf { it.state(formatId) != null }?.reset(undo)
             return
         }
-        val file = if (undo) subtitle.raw!! else subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
+        val file = when {
+            undo -> subtitle.raw!!
+            subtitle.synced -> subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
+            else -> subtitle.url
+        }
         retime(media, subtitle, file, undo)
     }
 
