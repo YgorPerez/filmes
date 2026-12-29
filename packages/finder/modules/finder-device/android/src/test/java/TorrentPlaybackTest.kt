@@ -6,7 +6,11 @@ import android.os.Looper
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import org.json.JSONArray
@@ -379,6 +383,31 @@ class TorrentPlaybackTest {
         video.view!!.player!!.seekTo(at)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
         controller.pause().stop().destroy()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun rememberedLinkIsTriedFirstEvenWhenItsAudioWasSetAside() {
+        intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitlesOnlyWhenAudioDiffers":true}}""")
+        val answer = debrid().put("audio", JSONArray().put("pt"))
+        val file = answer.getString("fileId")
+        playedLinkTo(41_300, answer)
+        val format = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("en").build()
+        val group = Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        val wanted = listOf("pt")
+        assertTrue(Tracks(listOf(group)).lackAudio(wanted))
+        val aside = SetAsideFiles(org.robolectric.RuntimeEnvironment.getApplication())
+        aside.listed("tt9000101", answer)
+        aside.add(file, wanted)
+        try {
+            assertEquals(setOf(file), aside.ofAll("tt9000101", wanted))
+            again { _, player ->
+                assertEquals(link, player()!!.url)
+                assertEquals(41_300L, player()!!.currentPosition)
+            }
+        } finally {
+            aside.forget()
+        }
     }
 
     /** #2889: nor for a Real-Debrid link. */
