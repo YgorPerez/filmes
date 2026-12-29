@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import type { Worker } from 'node:worker_threads'
 import { withObserver } from '@filmes/engine/sqlite-observer'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
@@ -257,4 +259,44 @@ test("a failed job is the home's error, and the next load asks again", async () 
   expect(failed).toMatchObject({ output: { error: { message: 'x' } } })
   failing = false
   expect((await engine.run(accountShelves('bruno'))).exitCode).toBe(0)
+})
+
+test('a home and a refresh of stored predictions never hold two worker heaps', async () => {
+  const jobs = makeAdminJobs(useFixture().vars)
+  let live = 0
+  let peak = 0
+  let starts = 0
+  const started = (worker: Worker) => {
+    starts++
+    peak = Math.max(peak, ++live)
+    worker.once('exit', () => {
+      live--
+    })
+  }
+  process.on('worker', started)
+  try {
+    const home = () =>
+      jobs.home({
+        person: 'bruno',
+        shelves: true,
+        shows: {},
+        titleNames: { main: 'brazilian', second: 'automatic' },
+      })
+    const predictions = () => jobs.predictions('iara')
+    for (const [first, second] of [
+      [home, predictions],
+      [predictions, home],
+    ] as const) {
+      const ready = once(process, 'worker')
+      const running = first()
+      await ready
+      const results = await Promise.all([running, second()])
+      expect(results.map((result) => result.exitCode)).toEqual([0, 0])
+    }
+    expect(starts).toBe(4)
+    expect(peak).toBe(1)
+  } finally {
+    process.off('worker', started)
+    await jobs.dispose()
+  }
 })
