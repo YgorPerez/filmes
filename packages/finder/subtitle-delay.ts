@@ -75,30 +75,34 @@ function moved(
 }
 
 /** Runs `change` with no line cut short (#5457): now when `track` shows none,
- * else as the ones on the screen go. `signal` gives it up. */
+ * else as the ones on the screen go. What it returns gives the change up. */
 export function betweenLines(
   video: HTMLVideoElement,
   track: TextTrack | undefined,
   change: () => void,
-  signal?: AbortSignal,
 ) {
   const showing = () => cuesAt(track, video.currentTime).shown
   const held = showing()
-  if (!held.length) return change()
-  const stop = new AbortController()
+  if (!held.length) {
+    change()
+    return () => undefined
+  }
   const check = () => {
-    if (signal?.aborted) return stop.abort()
     const now = showing()
     if (held.some((cue) => now.indexOf(cue) >= 0)) return
-    stop.abort()
+    cancel()
     change()
   }
-  for (const [target, name] of [
-    [track, 'cuechange'],
-    [video, 'timeupdate'],
-    [video, 'seeked'],
-  ] as const)
-    target?.addEventListener(name, check, { signal: stop.signal })
+  // The browser of a 2020 TV takes no `signal` here.
+  const cancel = () => {
+    track!.removeEventListener('cuechange', check)
+    video.removeEventListener('timeupdate', check)
+    video.removeEventListener('seeked', check)
+  }
+  track!.addEventListener('cuechange', check)
+  video.addEventListener('timeupdate', check)
+  video.addEventListener('seeked', check)
+  return cancel
 }
 
 // Embedded and text-aligned cues have no original provider file to fit.
