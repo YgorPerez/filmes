@@ -637,7 +637,7 @@ test('a server that does not know the question leaves the subtitle to the audio'
 
 test('on mobile data nothing is read for the subtitle until she asks', async ({
   page,
-}) => {
+}, info) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'connection', {
       value: Object.assign(new EventTarget(), { type: 'cellular' }),
@@ -649,6 +649,7 @@ test('on mobile data nothing is read for the subtitle until she asks', async ({
   const time = await subtitleTime(page)
   await expect(time.getByText(/^Para poupar seus dados móveis/)).toBeVisible()
   expect(read).toEqual([])
+  await snap(page, info, 'subtitle-metered', time)
   const aligned = aligning(page)
   await time.getByRole('button', { name: SYNC }).click()
   await aligned
