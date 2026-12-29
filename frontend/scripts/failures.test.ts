@@ -448,12 +448,16 @@ test('a slow screen’s report says where its time went', async () => {
     operation: 'page',
     code: 'slow',
     took: 4210,
+    redirect: 200,
     answer: 3900,
+    queue: 2700,
     after: 310,
   })
   const { out } = await p.text('summary', String(id))
   expect(out).toContain('`4210 ms`')
-  expect(out).toContain('`answer=3900 ms` `after=310 ms`')
+  expect(out).toContain(
+    '`redirect=200 ms` `answer=3900 ms` `queue=2700 ms` `after=310 ms`',
+  )
   expect(out).not.toContain('server=')
 })
 

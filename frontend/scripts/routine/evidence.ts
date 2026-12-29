@@ -130,7 +130,9 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
   ending: report.ending,
   // Of our list, as the code.
   ended: report.ended,
+  redirect: report.redirect,
   answer: report.answer,
+  queue: report.queue,
   server: report.server,
   after: report.after,
   fps: report.fps,

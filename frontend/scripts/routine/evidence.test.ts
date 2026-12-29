@@ -56,7 +56,14 @@ test('a real report keeps what repeats the failure', async () => {
 })
 
 test('a slow screen keeps where its time went', async () => {
-  const slow = { took: 4210, answer: 3900, server: 3100, after: 310 }
+  const slow = {
+    took: 4210,
+    redirect: 200,
+    answer: 3700,
+    queue: 600,
+    server: 3100,
+    after: 310,
+  }
   const { report } = await evidenceOf(
     { client: 'tv', operation: 'page', code: 'slow', ...slow },
     git,
