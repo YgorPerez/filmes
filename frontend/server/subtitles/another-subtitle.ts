@@ -14,6 +14,7 @@
 //
 // It has to be as sure as the time of any subtitle is, so another film's stays
 // out, and one that has a time of its own by the same reference is not changed.
+import type { SubtitleFit } from '@filmes/finder/subtitle-fit'
 import { spans, type Span } from './align'
 import { keepConfirmed } from './confirmed-times'
 import { referenceTimes } from './file-reference'
@@ -52,6 +53,8 @@ export type AnotherAnswer = {
   /** The other one, by its id in the list, and where it is in time. */
   subtitle?: string
   url?: string
+  /** The same time, for a player that moves the lines itself (the site). */
+  alignment?: SubtitleFit
   /** Nobody has to check its time. */
   sure?: boolean
   again?: true
@@ -190,6 +193,12 @@ async function readAll(ids: string[]) {
   return { read, missing: files.length - read.length }
 }
 
+const fitOf = ({ ratio, pieces }: Placement): SubtitleFit => ({
+  ratio,
+  offset: pieces[0]!.offset,
+  ...(pieces.length > 1 && { pieces }),
+})
+
 const isStay = ({ ratio, pieces }: Placement) =>
   ratio === 1 && pieces.every((p) => p.offset === 0)
 
@@ -226,6 +235,7 @@ export async function anotherSubtitle(
     url: isStay(time)
       ? `/api/legendas/${found}.vtt`
       : addressInTime(found, time),
+    alignment: fitOf(time),
     sure,
   }
 }

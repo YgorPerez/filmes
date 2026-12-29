@@ -94,6 +94,7 @@
     "./matroska": "./matroska.ts",
     "./file-lines": "./file-lines.ts",
     "./file-reference": "./file-reference.ts",
+    "./another-subtitle": "./another-subtitle.ts",
     "./subtitle-fit": "./subtitle-fit.ts",
     "./subtitles": "./subtitles.ts",
     "./paired-download": "./paired-download.tsx",

@@ -34,6 +34,8 @@ const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
 export class SubtitleFits {
   /** The ones she put back in their own time, by its address. */
   private readonly _undone = new Set<string>()
+  /** The ones whose own time is the right one. */
+  private readonly _right = new Set<string>()
 
   /** The subtitle in the time of the file; none when it stays as it is. */
   async of(
@@ -52,6 +54,7 @@ export class SubtitleFits {
       const said: Said = isRead(answer) ? answer.body : {}
       if (said.url)
         return { ...track, url: said.url, raw: ownTime(track), synced: true }
+      if (said.answer === 'right') this._right.add(ownTime(track))
       // The server has the reason in its log, and no other answer changes.
       if (isRead(answer) && said.why !== 'unread') return
       if (pause === undefined) return
@@ -59,6 +62,12 @@ export class SubtitleFits {
       if (!on()) return
     }
   }
+  /** Whether nobody has to look for its time: it has one, or she wants it as it
+   * is. */
+  timed = (track: ExternalSubtitle) =>
+    !needsFit(track) ||
+    this._undone.has(ownTime(track)) ||
+    this._right.has(ownTime(track))
   /** Whether its lines were moved, also by a guess nobody checked yet. */
   undoes = (track?: ExternalSubtitle) =>
     Boolean(track?.raw && track.raw !== track.url)
