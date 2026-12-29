@@ -98,7 +98,12 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
         alone,
       ),
     )
-    keys[i] = { ...keys[i]!, held, cached: new Set(held.keys()) }
+    // A failed cache check is neither an account entry nor permission to fetch.
+    const cached = {
+      has: (hash: string) =>
+        held.unknown?.has(hash) ? undefined : held.has(hash),
+    }
+    keys[i] = { ...keys[i]!, held, cached }
     answered()
   })
   const all = Promise.all(asked)
