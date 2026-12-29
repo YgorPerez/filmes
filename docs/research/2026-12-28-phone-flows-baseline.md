@@ -173,6 +173,27 @@ O título apareceu antes em 9 dos 10 pares. A página inteira estabilizou em 374
 
 A imagem do Início coincidiu antes e depois das 20 voltas. A fileira partia do início, então só a história verificou a volta com deslocamento horizontal diferente de zero. Não vimos pôster em branco ou trocado nos 96 quadros amostrados. Intervalos curtos e o efeito da rede continuam sem medição.
 
+#### Confirmação com a correção do Voltar (#5443)
+
+No Redmi, comparamos a base `dbade31af` (A) com a raiz estável (B), na ordem A/B/B/A, só com a massa sintética. Antes do teste, definimos que a abertura precisava melhorar nos dois pares e ganhar ao menos 10 ms no p50 conjunto. Uma piora acima de 16,7 ms no p50 ou p95 da estabilização do título ou de Voltar impediria a recomendação. Cada versão teve dez aberturas e dez voltas. Com essa amostra, o p95 é o máximo.
+
+- O título apareceu antes nos dez pares. O p50 e o p95 passaram de 211,5 e 259,5 ms para 180,8 e 237,2 ms. A tela inteira estabilizou em 390,9 e 551,0 ms na base e 391,7 e 562,1 ms com a raiz estável.
+- Voltar foi mais rápido em seis pares. O p50 caiu de 197,2 para 175,9 ms, mas o p95 subiu de 274,1 para 296,1 ms. **A piora de 22 ms ultrapassou o limite.** A primeira volta foi a mais lenta em cada rodada, com 274,1, 229,9, 296,1 e 247,7 ms, respectivamente.
+- Só os 16 gestos de 36 comandos por versão responderam em até 100 ms. O p50 e o p95 dos oito arrastos passaram de 54,5 e 62,6 ms para 52,7 e 60,7 ms. O pior arrasto demorou mais para parar (522,8 para 632,6 ms). O custo médio por quadro e o dos 1% mais lentos passaram de 15,6 e 131,9 ms para 15,3 e 115,4 ms.
+- A imagem voltou à posição anterior nas 20 voltas. Em um teste separado com o primeiro pedido retido por 35 s, Voltar antes da chegada preservou o deslocamento nos dois eixos e não mostrou aviso de saída. A escolha seguinte prevaleceu ao liberar a fila. O quadro exato da liberação ficou sem registro.
+
+#### Primeira volta ao Início
+
+Em oito partidas independentes (AB, BA, BA, AB), medimos três voltas por partida, com sondas só no app e sem lançamentos da página. Comparamos a primeira com a média das duas seguintes. A mediana dessa diferença foi de 56,8 ms na base e 29,9 ms com a raiz estável. Nas oito partidas, o desenho do quadro mais caro, de `DrawStart` a `SyncQueued`, custou ao menos 10 ms a mais na primeira volta. O acréscimo mediano foi de 18,9 e 21,1 ms. Isso localiza a etapa, mas não identifica uma rotina de inicialização.
+
+O Android retirou e recolocou 45 contêineres de pôster por volta na base e nenhum na candidata. As 315 views do teste anterior incluíam os descendentes. Na primeira volta, a montagem pelo Fabric no quadro mais caro caiu de 98,7 para 54,3 ms. Não se repetiu uma piora superior a 16,7 ms na mesma etapa em pelo menos três dos quatro pares. A demora antes do quadro mais caro na comparação anterior continua sem explicação. O resultado negativo permanece.
+
+Ao fim desse teste curto, o processo com a raiz estável usava de 23 a 30 MiB a mais de memória proporcional em cada par. Havia 629 views em vez de 627. As rodadas mais longas, sem sondas e com lançamentos, terminaram com totais semelhantes entre versões. As leituras foram feitas depois da gravação, sem controlar o repouso e sem guardar a divisão por categoria.
+
+Em seguida, repetimos a comparação de memória na ordem A/B/B/A com os mesmos APKs sem sondas da medição de tempo. Foram seis ciclos de abrir e voltar por partida, sem lançamento ou gravação. Medimos a memória proporcional do processo após cerca de oito segundos de repouso antes do primeiro ciclo e depois de um, três e seis ciclos, e novamente após mais 30 segundos. A diferença inicial entre versões foi menor que 1 MiB nos dois pares. Após seis ciclos, a raiz estável usava 15,5 e 1,9 MiB a menos. Após o repouso adicional, usava 10,5 e 3,8 MiB a menos. O heap nativo explicou a maior parte da diferença no primeiro par, mas não no segundo. A memória gráfica variou menos de 0,02 MiB entre versões.
+
+Não se repetiu uma diferença sustentada de pelo menos 10 MiB nos dois pares nem um aumento relativo dessa ordem entre o primeiro e o sexto ciclo. O processo manteve uma atividade e o mesmo número de views em cada versão. A verificação do alvo consultou a árvore da interface entre as amostras, e os dados do app persistiram entre partidas. O teste não explica a diferença vista com as sondas nem mede sessões longas ou imagens pela rede.
+
 ## Listas (#4439)
 
 **A lista começa a se mover em até 77 ms, mas abrir um título leva 236 ms e voltar, 238 ms (medianas).** Os 44 arrastos e lançamentos que moveram a lista responderam em até 100 ms. As 24 aberturas e voltas, não. O mesmo título abriu nas 12 vezes, e Voltar chegou à mesma altura da lista.
