@@ -406,6 +406,8 @@ it('keeps what she marked on a title the row brought', async () => {
 })
 
 it('moves the show only on successful removal and honors resumed progress', async () => {
+  // The row and its menu load on demand, sometimes after the query deadline.
+  await Promise.all([import('./ds/continue-row'), import('./ds/card-options')])
   const film = { id: 'tt9050701', kind: 'show' as const, title: 'Vila Serena' }
   const playing = () => [
     { ...film, household: 'casa', episode: { code: 'T1:E1' } },
