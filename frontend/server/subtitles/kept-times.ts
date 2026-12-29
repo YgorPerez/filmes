@@ -22,7 +22,7 @@ import { keptSubtitle, openBeside, subtitleKey } from './index'
  * read of it, a subtitle matched to it, or its speech. The first is the
  * strongest. */
 const RANKS = { own: 4, lines: 3, match: 2, speech: 1 }
-type Time = Placement & {
+type KeptTime = Placement & {
   by: keyof typeof RANKS
   evidence: number
   /** The stretch of the subtitle, in its own time, that was compared. */
@@ -35,7 +35,7 @@ type FileTimes = {
   starts: number[] | null
   votes: number
   /** By `subtitleKey`. */
-  times: Record<string, Time>
+  times: Record<string, KeptTime>
 }
 
 /** Who confirmed it: a Casa's player, or this server, which read the file. */
@@ -170,7 +170,11 @@ function holds(fit: Fit, own: Span[]): fit is Sure {
 }
 
 /** Whether two times put the lines between `from` and `to` in one place. */
-function alike(one: Placement, other: Placement, [from, to]: Time['covers']) {
+function alike(
+  one: Placement,
+  other: Placement,
+  [from, to]: KeptTime['covers'],
+) {
   const points = Array.from({ length: 21 }, (_, i) =>
     Math.round(from + ((to - from) * i) / 20),
   )
@@ -183,9 +187,13 @@ function alike(one: Placement, other: Placement, [from, to]: Time['covers']) {
 }
 
 /** The time to keep of a subtitle that had `now`, once `next` was found. */
-function better(now: Time | undefined, next: Time, vote: number): Time {
+function better(
+  now: KeptTime | undefined,
+  next: KeptTime,
+  vote: number,
+): KeptTime {
   if (!now) return { ...next, votes: vote }
-  const both: Time['covers'] = [
+  const both: KeptTime['covers'] = [
     Math.max(now.covers[0], next.covers[0]),
     Math.min(now.covers[1], next.covers[1]),
   ]
@@ -206,7 +214,7 @@ function better(now: Time | undefined, next: Time, vote: number): Time {
 function keep(
   file: string,
   subtitle: string,
-  next: Omit<Time, 'votes'>,
+  next: Omit<KeptTime, 'votes'>,
   teller: Teller,
 ) {
   const key = subtitleKey(subtitle)
@@ -323,7 +331,7 @@ export function keepBySpeech(
   if (!own.length || !(ratio >= 0.95 && ratio <= 1.05)) return
   if (!pieces.every((p) => Math.abs(p.offset) <= SPEECH_REACH)) return
   const starts = own.map((l) => l.start)
-  const covers: Time['covers'] = [Math.min(...starts), Math.max(...starts)]
+  const covers: KeptTime['covers'] = [Math.min(...starts), Math.max(...starts)]
   keep(
     file,
     subtitle,

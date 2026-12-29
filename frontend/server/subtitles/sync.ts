@@ -294,7 +294,7 @@ async function referenceLines(reference: string): Promise<Reference> {
     }
   }
   const vtt = await subtitleFile(reference)
-  return { lines: vtt && spans(vtt), settled: false }
+  return { lines: vtt === null ? null : spans(vtt), settled: false }
 }
 
 /** Where a kept time puts the lines; undefined for another reference. */
