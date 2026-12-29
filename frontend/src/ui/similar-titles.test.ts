@@ -24,18 +24,25 @@ test('a crawler never asks for the Parecidos, and a visitor does', () => {
 })
 
 test.each([
-  ['Parecidos', similarQuery],
-  ['Parecidos by theme', similarThemesQuery],
+  [
+    'Parecidos',
+    (client: QueryClient) =>
+      client.fetchQuery(similarQuery('tt9000102', 'bruno')),
+  ],
+  [
+    'Parecidos by theme',
+    (client: QueryClient) =>
+      client.fetchQuery(similarThemesQuery('tt9000102', 'bruno')),
+  ],
 ])(
   'the %s that got no answer say why, as the page only leaves them out',
-  async (_, query) => {
+  async (_, read) => {
     const send = vi.fn<(failure: object) => void>()
     onTestFinished(receiveFailures({ leaves: async () => true, send }))
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
-    const { queryKey, queryFn } = query('tt9000102', 'bruno')
-    await expect(client.fetchQuery({ queryKey, queryFn })).rejects.toBe(LOST)
+    await expect(read(client)).rejects.toBe(LOST)
     expect(send.mock.calls.map(([failure]) => failure)).toEqual([
       { operation: 'page', error: LOST },
     ])
