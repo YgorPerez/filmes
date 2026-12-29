@@ -239,7 +239,7 @@ internal object Measure {
     fun breaks(player: ExoPlayer, who: String) {
         say("BREAK $who ${name(player)} pos=${player.currentPosition} state=${player.playbackState}")
         player.createMessage { _, _ ->
-            throw ExoPlaybackException.createForUnexpected(RuntimeException("Broken for #5005"), PlaybackException.ERROR_CODE_DECODING_FAILED)
+            throw ExoPlaybackException.createForUnexpected(RuntimeException("Broken for #5005"), if (who == "search" || who == "trial") PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES else PlaybackException.ERROR_CODE_DECODING_FAILED)
         }.send()
     }
 

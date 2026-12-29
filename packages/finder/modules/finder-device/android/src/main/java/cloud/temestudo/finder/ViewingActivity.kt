@@ -5592,6 +5592,7 @@ open class ViewingActivity : Activity() {
             prepare = { d, cancel, done ->
                 val file = d.getString("fileId")
                 val own = if (d.optBoolean(READY_DEBRID)) null else handed.remove(file)
+                Measure.say("RACE tag=${Integer.toHexString(file.hashCode()).takeLast(4)} direct=${d.optBoolean(READY_DEBRID)} reused=${own != null}")
                 fun ask(stop: RaceCancel, done: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit) =
                     prepareAlternative(id, d, stop, { current() && !stop.cancelled }, done = done)
                 if (own == null) ask(cancel, done)
@@ -5822,7 +5823,7 @@ open class ViewingActivity : Activity() {
     ) {
         val file = detail.getString("fileId")
         val body = resolverBody(id, detail.getInt("next") - 1, null, true, excluded).put("expectedFile", file)
-        Measure.say("ASK prepare tag=${Integer.toHexString(file.hashCode()).takeLast(4)}")
+        Measure.say("ASK prepare tag=${Integer.toHexString(file.hashCode()).takeLast(4)} direct=${detail.optBoolean(READY_DEBRID)}")
         val debrid = detail.optBoolean(READY_DEBRID)
         if (debrid) body.put(READY_DEBRID, true)
         if (episode != null) body.put("successor", true)
@@ -6889,7 +6890,7 @@ open class ViewingActivity : Activity() {
         when (what) {
             "fault" -> {
                 breakAt = asked.getStringExtra("stage").orEmpty()
-                if (breakAt.isNotEmpty() && picking == null && player != null) {
+                if (breakAt in listOf("search", "trial") && picking == null && player != null) {
                     prepared?.let { leaveSlow(it, player.duration.takeIf { ms -> ms > 0 }) }
                 }
             }
