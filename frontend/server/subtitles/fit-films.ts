@@ -107,6 +107,42 @@ export function release(
   return { film: plays, subtitle }
 }
 
+/** A subtitle whose opening or ending, `length` ms long, is not the film's:
+ * other lines are said there, in another number. */
+export function otherEnd(
+  lines: Span[],
+  end: 'opening' | 'ending',
+  length: number,
+  seed: number,
+) {
+  const next = random(seed + 600_000)
+  const last = lines.at(-1)!.end
+  const isOther = (l: Span) =>
+    end === 'opening' ? l.start < length : l.start > last - length
+  const kept = lines.filter((l) => !isOther(l))
+  // How much longer the subtitle's is, at the opening.
+  const later = end === 'opening' ? Math.round(next() * length) : 0
+  const from = end === 'opening' ? 0 : last - length + 1000
+  const talk = (by: number, room: number) =>
+    film(seed + by, room / MINUTE)
+      .filter((l) => l.end < room)
+      .map((l) => ({ start: l.start + from, end: l.end + from }))
+  const subtitle: Known[] = [
+    ...talk(70_001, length + later).map((l) => ({ ...l, said: null })),
+    ...kept.map((l) => ({
+      start: l.start + later,
+      end: l.end + later,
+      said: l.start,
+    })),
+  ]
+  const inOrder = <T extends Span>(all: T[]) =>
+    all.sort((a, b) => a.start - b.start)
+  return {
+    film: inOrder([...talk(70_000, length), ...kept]),
+    subtitle: inOrder(subtitle),
+  }
+}
+
 /** Where scenes differ in another cut, `count` of them, spread over it. */
 export function scenes(count: number, seed: number, minutes = 110): Scene[] {
   const next = random(seed + 300_000)

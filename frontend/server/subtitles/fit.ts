@@ -181,7 +181,9 @@ type Run = { first: number; last: number; offset: number }
 
 /** The likeliest state of the last line, each state being one of `offsets` or,
  * after them, left out, with every change paid for; and `from`, the state each
- * one came from. */
+ * one came from. An opening that nothing explains better than a change costs is
+ * left out: at an offset so far that it falls before the film, where nothing is
+ * known, or meets a few lines by chance, it would cost less than that. */
 function walked(lines: number[], offsets: number[], likely: Likelihood) {
   const count = offsets.length
   const OUT = count
@@ -190,10 +192,11 @@ function walked(lines: number[], offsets: number[], likely: Likelihood) {
   let score = new Float64Array(count + 1)
   score[OUT] = -LEAVE
   let top = 0
-  const likeliest = () => (score[top]! >= score[OUT]! ? top : OUT)
+  const likeliest = (least = -Infinity) =>
+    score[top]! >= Math.max(least, score[OUT]!) ? top : OUT
   for (const [i, line] of lines.entries()) {
     const now = new Float64Array(count + 1)
-    const source = likeliest()
+    const source = likeliest(SPLIT)
     const changed = i ? score[source]! - SPLIT : -Infinity
     let best = 0
     for (let k = 0; k < count; k++) {
@@ -234,8 +237,8 @@ function runsOf(lines: number[], offsets: number[], likely: Likelihood) {
 const known = (score: number) => score > 0
 
 /** The run from the first line it explains to the last, at the offset within
- * one step that explains it best. */
-function refined(run: Run, lines: number[], likely: Likelihood): Run {
+ * one step that explains it best; none when it explains no line. */
+function refined(run: Run, lines: number[], likely: Likelihood): Run[] {
   const own = lines.slice(run.first, run.last + 1)
   let best = { offset: run.offset, score: -Infinity }
   for (let by = -2 * BIN; by <= 2 * BIN; by += CELL) {
@@ -243,11 +246,16 @@ function refined(run: Run, lines: number[], likely: Likelihood): Run {
     if (score > best.score) best = { offset: run.offset + by, score }
   }
   const scores = own.map((line) => likely(line + best.offset))
-  return {
-    first: run.first + scores.findIndex(known),
-    last: run.first + scores.findLastIndex(known),
-    offset: best.offset,
-  }
+  const first = scores.findIndex(known)
+  if (first < 0) return []
+  const last = scores.findLastIndex(known)
+  return [
+    {
+      first: run.first + first,
+      last: run.first + last,
+      offset: best.offset,
+    },
+  ]
 }
 
 type Found = { ratio: number; evidence: number; rank: number; runs: Run[] }
@@ -275,7 +283,7 @@ async function atRate(
     ratio,
     evidence,
     rank: evidence + prior,
-    runs: runs.map((run) => refined(run, lines, likely)),
+    runs: runs.flatMap((run) => refined(run, lines, likely)),
   }
   const rival = Math.max(
     0,
@@ -323,42 +331,80 @@ function shareOf(scores: number[]) {
   return covered.length ? covered.filter(known).length / covered.length : 0
 }
 
-/** The line a piece begins with, of those from `after`, the last one the piece
- * before explains, to `first`, the first one this piece does. A scene more in
- * the film falls in the longest pause. A scene the film lacks leaves its lines
- * behind: the piece begins with the first line that comes after `after`. */
-function beginning(
-  lines: number[],
-  [after, first]: [number, number],
-  [before, offset]: [number, number],
-) {
-  if (offset < before) {
-    const shown = lines[after]! + before
-    for (let i = after + 1; i < first; i++)
-      if (lines[i]! + offset > shown + BIN) return i
-    return first
+/** Where one run gives way to the next, when the film lacks a scene: the last
+ * line of `one` that shows, and the first of `next`. Lines of that scene can
+ * meet some of the film by chance, so that both runs claim the same stretch of
+ * it: it goes to the one that explains it better, line by line. Null when that
+ * is all of `one`, which then explains nothing. */
+function shared(one: Run, next: Run, lines: number[], likely: Likelihood) {
+  let j = one.first
+  let kept = 0
+  let last = -1
+  let rest = sum(lines.slice(next.first, next.last + 1), next.offset, likely)
+  let best = { score: -Infinity, last, first: next.first }
+  for (let i = next.first; i <= next.last && j <= one.last; i++) {
+    const at = lines[i]! + next.offset
+    for (; j <= one.last && lines[j]! + one.offset < at; j++) {
+      const score = likely(lines[j]! + one.offset)
+      if (known(score)) last = j
+      kept += score
+    }
+    if (kept + rest > best.score) best = { score: kept + rest, last, first: i }
+    rest -= likely(at)
   }
-  let best = first
-  for (let i = after + 1; i < first; i++)
+  return best.last < 0 ? null : best
+}
+
+/** The line `next` begins with; null when it leaves nothing to `one`. A scene
+ * more in the film falls in the longest pause since the last line that `one`
+ * explains. A scene the film lacks leaves its lines behind: `next` begins with
+ * the first one that comes after that line. */
+function beginning(one: Run, next: Run, lines: number[], likely: Likelihood) {
+  if (next.offset < one.offset) {
+    const border = shared(one, next, lines, likely)
+    if (!border) return null
+    const shown = lines[border.last]! + one.offset
+    for (let i = one.last + 1; i < border.first; i++)
+      if (lines[i]! + next.offset > shown + BIN) return i
+    return border.first
+  }
+  let best = next.first
+  for (let i = one.last + 1; i < next.first; i++)
     if (lines[i]! - lines[i - 1]! > lines[best]! - lines[best - 1]!) best = i
   return best
 }
 
 /** The runs as pieces; one that goes on at the same place is no new piece. */
-function piecesOf({ ratio, runs }: Found, own: number[], scores: number[]) {
+function piecesOf({ ratio, runs }: Found, own: number[], likely: Likelihood) {
   const lines = own.map((at) => at * ratio)
-  const pieces: Piece[] = []
-  for (const { first, offset } of runs) {
-    const before = pieces.at(-1)?.offset
-    if (before === undefined) pieces.push({ from: own[first]!, offset })
-    else if (Math.abs(before - offset) > BIN) {
-      const after = scores.slice(0, first).findLastIndex(known)
-      const at = beginning(lines, [after, first], [before, offset])
-      pieces.push({ from: own[at]!, offset })
+  const laid: (Run & { from: number })[] = []
+  for (const next of runs) {
+    let from: number | null = null
+    while (from === null) {
+      const one = laid.at(-1)
+      if (one && Math.abs(one.offset - next.offset) <= BIN) {
+        one.last = next.last
+        break
+      }
+      from = one ? beginning(one, next, lines, likely) : next.first
+      if (from === null) laid.pop()
+      else laid.push({ ...next, first: from, from })
     }
   }
-  return pieces
+  return laid.map(({ from, offset }): Piece => ({ from: own[from]!, offset }))
 }
+
+/** Whether a player can lay lines by these pieces: each has a place, after the
+ * one before it, and none goes further than the fit looks. An answer that is
+ * not so never leaves here. */
+export const isSane = (pieces: Piece[]) =>
+  pieces.length > 0 &&
+  pieces.every(
+    ({ from, offset }, i) =>
+      Number.isFinite(from) &&
+      Math.abs(offset) <= REACH + 2 * BIN + CELL &&
+      (i === 0 || from > pieces[i - 1]!.from),
+  )
 
 /** Fits the lines of a subtitle to the times of a reference. `fitted` and
  * `right` are answers to rely on; `unsure` says to look elsewhere. */
@@ -406,7 +452,11 @@ export async function fitTimes(
       ...near.map((t) => Math.abs(t.found.ratio / found.ratio - 1) * HOUR),
     ),
   }
-  const pieces = piecesOf(found, own, scores)
+  const pieces = piecesOf(found, own, likely)
+  if (!isSane(pieces)) {
+    console.error('subtitles: a fit with pieces out of place was refused')
+    return { answer: 'unsure', why: 'no clear fit', evidence, share }
+  }
   if (found.ratio === 1 && pieces.every((p) => Math.abs(p.offset) <= OWN_TIME))
     return { answer: 'right', ...sureness }
   return { answer: 'fitted', ratio: found.ratio, pieces, ...sureness }

@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 import type { Span } from './align'
-import { type Fit, fitTimes, placed } from './fit'
+import { type Fit, fitTimes, isSane, placed } from './fit'
 import {
   film,
   type Known,
   MINUTE,
+  otherEnd,
   random,
   release,
   scenes,
@@ -126,6 +127,65 @@ test('the lines of a scene the film lacks are not shown over the next one', asyn
   const shown = extra.filter((l) => shows(fit, l.start) !== null)
   expect(shown.length).toBeLessThan(extra.length / 5)
   expect(inTime(fit, subtitle)).toBeGreaterThan(0.99)
+})
+
+// A line or two may go with the wrong side of a cut, and a piece needs some ten
+// of them.
+const DIFFERS: [string, number, (lines: Span[], seed: number) => Cut][] = [
+  [
+    'opening',
+    1,
+    (lines, s) => otherEnd(lines, 'opening', minutes(s, 0.5, 4), s),
+  ],
+  ['ending', 1, (lines, s) => otherEnd(lines, 'ending', minutes(s, 0.5, 5), s)],
+  [
+    'short scene more',
+    0.98,
+    (lines, s) =>
+      release(lines, {
+        early: 4000,
+        scenes: [
+          {
+            at: minutes(s + 1, 8, 34),
+            length: minutes(s, 0.3, 1.5),
+            missing: s % 2 ? 'film' : 'subtitle',
+          },
+        ],
+      }),
+  ],
+]
+type Cut = ReturnType<typeof release>
+const minutes = (seed: number, least: number, most: number) =>
+  Math.round((least + random(seed)() * (most - least)) * MINUTE)
+
+test.each(DIFFERS)(
+  'another %s: every piece has a place in the film, and no line is lost',
+  async (_, right, differs) => {
+    for (let seed = 9000; seed < 9040; seed++) {
+      const { film: plays, subtitle } = differs(film(seed, 40), seed)
+      const fit = await fitTimes(translated(plays, seed), subtitle)
+      if (fit.answer === 'unsure') throw new Error(`${seed}: ${fit.why}`)
+      const pieces = fit.answer === 'fitted' ? fit.pieces : []
+      const froms = pieces.map((p) => p.from)
+      expect(froms.every(Number.isFinite), `${seed}`).toBe(true)
+      expect(froms).toEqual([...new Set(froms)].sort((a, b) => a - b))
+      // The two cuts are never further apart than what differs.
+      const furthest = Math.max(0, ...pieces.map((p) => Math.abs(p.offset)))
+      expect(furthest, `${seed}`).toBeLessThan(6 * MINUTE)
+      expect(inTime(fit, subtitle), `${seed}`).toBeGreaterThanOrEqual(right)
+    }
+  },
+)
+
+test('pieces no player can lay are known before they leave the server', () => {
+  const piece = (from: number | undefined, offset: number) =>
+    ({ from, offset }) as { from: number; offset: number }
+  expect(isSane([piece(0, 0)])).toBe(true)
+  expect(isSane([piece(9, 40), piece(80, -70_000)])).toBe(true)
+  expect(isSane([])).toBe(false)
+  expect(isSane([piece(undefined, 4000), piece(80, 0)])).toBe(false)
+  expect(isSane([piece(80, 0), piece(80, 4000)])).toBe(false)
+  expect(isSane([piece(0, -25 * MINUTE)])).toBe(false)
 })
 
 test('a short stretch says how far another rate would take the lines', async () => {
