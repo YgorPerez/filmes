@@ -132,6 +132,9 @@ internal fun View.cornerRadii(fallback: Float, density: Float): FloatArray {
         .flatMap { listOf(it, it) }.toFloatArray()
 }
 
+/** How long a TV card rests between steps, as in home-place.ts. */
+internal const val CARD_REST_MS = 250L
+
 private fun tellFocus(on: View, key: String) {
     (on.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
 }
@@ -248,7 +251,7 @@ internal class RailFocus(
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_BACK) letGo()
         if (event.keyCode in ARROWS) {
             repeats = event.repeatCount > 0
-            held = repeats || event.eventTime - arrowAt < REST_MS
+            held = repeats || event.eventTime - arrowAt < CARD_REST_MS
             arrowAt = event.eventTime
             settle(root.findFocus())
             slide.end()
@@ -342,7 +345,6 @@ internal class RailFocus(
     private companion object {
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
-        const val REST_MS = 250
         /** The first poster of Buscar (`TvSearch` in tv-search.tsx). */
         const val FIRST_RESULT = "search/first"
         /** The posters of a page, and the button under them (`held-grid.tsx`). */

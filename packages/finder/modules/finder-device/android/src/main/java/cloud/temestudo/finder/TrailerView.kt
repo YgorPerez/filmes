@@ -24,6 +24,9 @@ import org.json.JSONObject
  * so does a web view that is missing or that dies, as an error of the player's.
  */
 class TrailerView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+    // The poster can add its WebView after React Native laid out the trailer.
+    // Let Expo measure the new child inside the size React Native gave us.
+    override val shouldUseAndroidLayout = true
     private val onSaid by EventDispatcher<Map<String, String>>()
     internal val player = YouTubePlayer(context) { onSaid(mapOf("message" to it)) }
 
@@ -44,9 +47,33 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
 
     override fun dispatchKeyEvent(event: KeyEvent) = false
 
-    @SuppressLint("SetJavaScriptEnabled")
+    // Fabric may set the page before attaching the view to its poster.
+    private var pending: String? = null
+    private val play = Runnable {
+        val page = pending ?: return@Runnable
+        pending = null
+        if (isAttachedToWindow && poster()?.hasFocus() == true) load(page)
+    }
+
+    private fun poster() = generateSequence(parent as? View) { it.parent as? View }
+        .firstOrNull { (it.tag as? String)?.startsWith("poster/") == true }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        pending?.let { show(it) }
+    }
+
     fun show(page: String) {
         close()
+        if (isAttachedToWindow && poster() == null) return load(page)
+        pending = page
+        // Only the automatic preview on Home. An arrow can arrive while React
+        // mounts it. Give focus one card rest to settle before starting Chromium.
+        if (isAttachedToWindow) postDelayed(play, CARD_REST_MS)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun load(page: String) {
         // Android throws when the web view is missing or being updated.
         val view = runCatching { WebView(context) }.getOrNull() ?: return failed("no_web_view")
         web = view
@@ -89,6 +116,8 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
     }
 
     fun close() {
+        removeCallbacks(play)
+        pending = null
         web?.let { removeView(it); it.destroy() }
         web = null
     }

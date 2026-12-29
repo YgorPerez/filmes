@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.core.view.allViews
 import org.junit.Assert.*
 import org.junit.Rule
@@ -17,6 +18,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import java.time.Duration
 
 /** YouTube's player on the TV (#4521): what it is told, and what it says when the device cannot show it. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,6 +31,29 @@ class YouTubePlayerTest {
         YouTubePlayer(screen) { heard += it }.also { screen.setContentView(it) }
     }
     private val YouTubePlayer.web get() = allViews.filterIsInstance<WebView>().singleOrNull()
+
+    @Test fun aTrailerDoesNotOpenOnThePosterTheArrowJustLeft() {
+        val screen = screens.open(Activity::class.java, Intent()).get()
+        val poster = FrameLayout(screen).apply {
+            tag = "poster/1/film"
+            isFocusableInTouchMode = true
+        }
+        val player = YouTubePlayer(screen) { heard += it }
+        screen.setContentView(poster)
+        assertTrue(poster.requestFocus())
+        // Fabric can set the page before inserting the player into its parent.
+        player.show("<p>trailer</p>")
+        poster.addView(player)
+        poster.isFocusable = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertNull(player.web)
+        assertTrue(heard.isEmpty())
+        poster.isFocusableInTouchMode = true
+        assertTrue(poster.requestFocus())
+        player.show("<p>next trailer</p>")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertNotNull(player.web)
+    }
 
     @Test fun anOrderReachesThePageAsItIs() {
         val player = player()
