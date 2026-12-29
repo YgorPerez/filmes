@@ -46,6 +46,22 @@ describe('a command that pages the row', () => {
     expect(shelfAnswer(samples, 100, wanted).blankCardMs).toBe(90)
   })
 
+  it('counts blanks from the first press but times the response from the last', () => {
+    const samples = [
+      sample(90, { blank: ['a'] }),
+      sample(110, { blank: ['c'] }),
+      sample(160),
+      sample(210, { x: 312, ...second }),
+    ]
+    expect(shelfAnswer(samples, 200, wanted, 100)).toMatchObject({
+      answered: 10,
+      landed: 10,
+      ready: 10,
+      blank: 1,
+      blankCardMs: 50,
+    })
+  })
+
   it('takes no movement the other way for an answer, nor a stop short of the card', () => {
     const samples = [
       sample(90, { x: 312 }),
