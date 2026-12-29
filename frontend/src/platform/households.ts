@@ -4743,6 +4743,7 @@ const sourceDetail = (
       : undefined,
     release: stream.release,
     codec: stream.codec,
+    audioCodec: stream.audioCodec,
     hdr: stream.hdr,
     size: stream.size,
     ...audioDetail(stream, heard),

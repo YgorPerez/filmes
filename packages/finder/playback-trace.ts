@@ -1,5 +1,9 @@
 import type { FailureStep } from './failure-report'
-import { recoveryKind, resolverOrigin } from './playback-recovery'
+import {
+  isResolverCode,
+  recoveryKind,
+  resolverOrigin,
+} from './playback-recovery'
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
 type Entry = {
@@ -11,9 +15,18 @@ type Entry = {
   origin?: string
 }
 
+/** Reasons that say more than their kind: `torrent_only` has none, and
+ * `cancelled` is the player that gave up on the request (#5287). */
+const KEPT = new Set([
+  'malformed',
+  'network_timeout',
+  'torrent_only',
+  'cancelled',
+])
+
 function category(reason?: string) {
   if (reason === undefined) return 'success'
-  if (reason === 'malformed' || reason === 'network_timeout') return reason
+  if (KEPT.has(reason)) return reason
   const kind = recoveryKind(reason)
   return typeof kind === 'string' ? kind : 'unknown'
 }
@@ -63,7 +76,13 @@ export function playbackTrace() {
   function begin(operation: Operation) {
     return () => {
       const start = performance.now()
-      return (response?: Response, reason?: string, parsed = false) => {
+      return (
+        response?: Response,
+        reason?: string,
+        parsed = false,
+        /** How the Casa's debrid failed, which left only torrents. */
+        debrid?: string,
+      ) => {
         const header = response?.headers.get('Finder-Resolver')
         record({
           operation,
@@ -71,7 +90,7 @@ export function playbackTrace() {
           status: response?.status ?? 0,
           reason: category(reason),
           format: parsed ? 'json' : response ? 'unreadable' : 'none',
-          origin: resolverOrigin(header),
+          origin: isResolverCode(debrid) ? debrid : resolverOrigin(header),
         })
       }
     }

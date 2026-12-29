@@ -493,6 +493,24 @@ export const TrocaSemFonte: StoryObj<typeof Operations> = {
   ),
 }
 
+/** A report of a play whose files all broke, and how it ended (#5287). */
+export const FimDaReproducao: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureReportScreen
+      kept={{
+        ...FAILED,
+        report: {
+          ...FAILED.report,
+          code: 'media_error',
+          status: undefined,
+          ended: { code: 'no_source', status: 404 },
+          file: { ...FAILED.report.file, audioCodec: 'e-ac-3' },
+        },
+      }}
+    />
+  ),
+}
+
 /** A report of a slow page, and where its time went (#4867). */
 export const RelatorioLento: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={{ ...SLOW, image: null }} />,

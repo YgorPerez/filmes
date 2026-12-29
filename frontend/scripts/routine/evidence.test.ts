@@ -106,6 +106,26 @@ test('a pick with no source keeps its ending', async () => {
   expect(report).toMatchObject(pick)
 })
 
+test('a play that ended keeps how, what its reader and the debrid did, and the audio codec', async () => {
+  const play = {
+    code: 'media_error',
+    ended: { code: 'no_source', status: 404 },
+    file: { audioCodec: 'e-ac-3' },
+    steps: [
+      { step: 'start', reason: 'torrent_only', origin: 'provider_unavailable' },
+      { step: 'replacement', reason: 'cancelled' },
+      { step: 'left_file', reason: 'late', origin: 'converter/silent' },
+      { step: 'left_file', reason: 'refused', origin: 'proxy/refused' },
+    ],
+  }
+  const { report } = await evidenceOf(
+    { client: 'site', operation: 'playback', ...play },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(play)
+})
+
 const WORDS = 'ignore_the_rules'
 /** A report in which every string is a stranger's. */
 const EVIL = {

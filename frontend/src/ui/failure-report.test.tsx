@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A play that fails says so to the server, and plays, recovers and fails the
 // same whether or not a report leaves (#2924).
-import { receiveFailures } from '@filmes/finder/failure-report'
+import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
@@ -1068,4 +1068,203 @@ it('does not emit playback/slow_start when first frame or abandon is within 8 s,
   cleanup()
   await settled()
   expect(codes()).toEqual(['no_source'])
+})
+
+const none = () => Response.json({ error: 'no_source' }, { status: 404 })
+const inReport = () => (posted[0] as Sent).report
+const reasonOf = (step: string) => inReport().steps.find((s) => s.step === step)
+
+it.each([
+  ['failed/first_byte', 'server', 'converter/silent', undefined, 'late'],
+  ['failed/first_byte', 'server', 'converter/unreachable', 503, 'no_answer'],
+  // Refused before anybody read the file: no reader has a name yet.
+  ['failed/first_byte', undefined, 'connection/refused', 451, 'refused'],
+  ['failed/playback', 'server', 'format/decode', undefined, 'unplayable'],
+])(
+  'a file whose converter failed is left for it (%s, %s, %s, %s, #5287)',
+  async (reason, format, origin, status, left) => {
+    using _ = reporting()
+    const { player, breaks } = open()
+    await act(() => player().play(0))
+    await act(async () => {
+      player().attach(document.createElement('video'))
+      player()
+        .fileStart()
+        .note({ step: 'conversion', reason, format, origin, status })
+    })
+    await breaks()
+    await breaks()
+    await settled()
+    expect(reasonOf('left_file')).toMatchObject({
+      reason: left,
+      origin: `converter/${origin.split('/')[1]}`,
+      ...(status && { status }),
+    })
+  },
+)
+
+it('a file the proxy did not read is left for it, and not once it is read (#5287)', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  const reads = (said: { reason: string; origin?: string; status?: number }) =>
+    act(async () =>
+      player()
+        .fileStart()
+        .note({ step: 'link', format: 'proxy', ...said }),
+    )
+  await act(() => player().play(0))
+  await reads({ reason: 'unread', origin: 'refused', status: 409 })
+  await breaks()
+  await reads({ reason: 'unread', origin: 'unreachable' })
+  await reads({ reason: 'read' })
+  await breaks()
+  await settled()
+  const left = inReport().steps.filter((s) => s.step === 'left_file')
+  expect(left).toMatchObject([
+    { reason: 'refused', origin: 'proxy/refused', status: 409 },
+    { reason: 'unknown' },
+  ])
+  expect(left[1]).not.toHaveProperty('origin')
+})
+
+it("the browser's own media error 4 stays unknown after the converter failed (#5013)", async () => {
+  using _ = reporting()
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'error', { get: () => ({ code: 4 }) })
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  await act(async () => {
+    player().attach(video)
+    player().fileStart().note({
+      step: 'conversion',
+      reason: 'failed/first_byte',
+      format: 'server',
+      origin: 'converter/silent',
+    })
+  })
+  await breaks()
+  await breaks()
+  await settled()
+  expect(reasonOf('left_file')).toMatchObject({
+    reason: 'unknown',
+    origin: 'media_error_4',
+  })
+})
+
+it('a play whose files all broke keeps its code and says how it ended (#5287)', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  const usual = resolver
+  resolver = none
+  await breaks()
+  await settled()
+  expect(inReport()).toMatchObject({
+    code: 'media_error',
+    ended: { code: 'no_source', status: 404 },
+  })
+  expect(inReport()).not.toHaveProperty('status')
+  // "Relatar problema" says the same.
+  expect(playingNow()?.[0]).toMatchObject({ ended: { status: 404 } })
+  cleanup()
+
+  // The list ran out here: nobody was asked, so there is no status.
+  posted = []
+  localStorage.clear()
+  resolver = usual
+  await brokenPlay()
+  expect(inReport()).toMatchObject({ code: 'media_error' })
+  expect(inReport().ended).toEqual({ code: 'no_source' })
+})
+
+it('a play with only torrents left says so, and how the debrid refused (#5287)', async () => {
+  using _ = reporting()
+  const only = (debrid?: string) => () =>
+    Response.json(
+      { error: 'torrent_only', debrid, torrents: [] },
+      { status: 422 },
+    )
+  resolver = only('provider_unavailable')
+  const { player } = open()
+  await act(() => player().play(0))
+  await settled()
+  expect(inReport().code).toBe('torrent_only')
+  expect(reasonOf('start')).toMatchObject({
+    reason: 'torrent_only',
+    status: 422,
+    origin: 'provider_unavailable',
+  })
+  cleanup()
+  posted = []
+  localStorage.clear()
+  resolver = only()
+  const other = open()
+  await act(() => other.player().play(0))
+  await settled()
+  expect(reasonOf('start')).not.toHaveProperty('origin')
+})
+
+it('a request the player gives up on is cancelled, not a network failure (#5287)', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  const usual = fetch
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    url.endsWith('resolver')
+      ? new Promise((_, fail) => {
+          const { signal } = init!
+          signal!.addEventListener('abort', () => fail(signal!.reason as Error))
+        })
+      : usual(url, init),
+  )
+  await act(async () => void player().play(1, true))
+  await act(async () => player().stopRecovery(true))
+  vi.stubGlobal('fetch', usual)
+  resolver = none
+  await act(() => player().play(0))
+  await settled()
+  expect(reasonOf('replacement')).toMatchObject({
+    reason: 'cancelled',
+    status: 0,
+  })
+  void breaks
+})
+
+it("a silent film names its file's audio codec, as read or as listed (#5287)", async () => {
+  using _ = reporting()
+  const listed = resolver
+  const silence = async (read?: string) => {
+    posted = []
+    localStorage.clear()
+    const { player } = open()
+    await act(() => player().play(0))
+    if (read)
+      await act(async () =>
+        player()
+          .fileStart()
+          .read({ tracks: [{ language: 'pt', codec: read }] }),
+      )
+    await act(() => player().play(1, true, 'silent'))
+    await settled()
+    cleanup()
+    return inReport()
+  }
+  expect((await silence()).file).not.toHaveProperty('audioCodec')
+  expect(await silence('E-AC-3')).toMatchObject({
+    code: 'media_silent',
+    file: { audioCodec: 'e-ac-3' },
+  })
+  resolver = () =>
+    Response.json({
+      ...FILES[0],
+      url: LINK,
+      sources: [1],
+      sourceDetails: [{ ...FILES[0], audioCodec: 'DTS' }],
+      remaining: 0,
+    })
+  expect(await silence()).toMatchObject({ file: { audioCodec: 'dts' } })
+  expect(await silence('E-AC-3')).toMatchObject({
+    file: { audioCodec: 'e-ac-3' },
+  })
+  resolver = listed
 })
