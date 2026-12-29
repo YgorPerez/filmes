@@ -89,6 +89,7 @@ const SENT = {
     'media_paused',
     'media_too_far',
     'media_wrong_language',
+    'media_wrong_length',
     'media_cannot_resume',
     'media_decoding_format_unsupported',
     'media_io_bad_http_status',

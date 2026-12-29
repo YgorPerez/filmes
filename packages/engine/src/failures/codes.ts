@@ -174,6 +174,7 @@ const PLAY = [
   'source_changed',
   'http_###',
   'media_wrong_language',
+  'media_wrong_length',
   'media_cannot_resume',
 ] as const
 

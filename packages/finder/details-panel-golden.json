@@ -226,6 +226,38 @@
       ]
     },
     {
+      "name": "a source that took over from a slow one",
+      "playing": {
+        "detail": { "next": 2, "resolution": 1080, "audio": ["en"] },
+        "previous": "slow"
+      },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "1080p",
+            "languages": [{ "code": "EN", "flag": "US" }],
+            "notes": [],
+            "spoken": "1080p, áudio em inglês"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            {
+              "label": "Fonte",
+              "value": "Fonte 2",
+              "notes": ["no lugar de uma fonte lenta"]
+            },
+            { "label": "Idiomas", "value": "Inglês", "notes": [] },
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    },
+    {
       "name": "a source that took over from one that did not open, whose language is a guess; no delay without a subtitle",
       "playing": {
         "detail": {

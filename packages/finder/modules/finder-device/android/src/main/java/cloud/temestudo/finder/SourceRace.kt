@@ -56,6 +56,8 @@ internal class SourceRace<C, T>(
     /** Told of each candidate that began and that the player did not get, why, and when it began by [clock] (#5013). */
     private val left: (candidate: C, why: Throwable, since: Long) -> Unit = { _, _, _ -> },
     private val clock: () -> Long = { 0L },
+    /** It was getting ready before this race began: it goes on at once, whatever its place. */
+    private val underWay: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -339,7 +341,8 @@ internal class SourceRace<C, T>(
         val queue = states.indices.filter { checked(it) == afterCheck }
         val open = queue.filter { states[it] is State.Preparing || states[it] is State.Ready }
         if (open.count { it !in quiet } >= preparedAtOnce) return null
-        val next = queue.firstOrNull { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
+        val waits = queue.filter { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
+        val next = waits.firstOrNull { underWay(candidates[it]) } ?: waits.firstOrNull()
         if (next == null || !afterCheck || open.size < maxOf(openAtOnce, preparedAtOnce)) return next
         val oldest = quiet.firstOrNull { it in yielding } ?: return null
         stopOf(states[oldest])?.cancel()
@@ -352,7 +355,8 @@ internal class SourceRace<C, T>(
         if (states.count { it is State.Checking } >= checkedAtOnce) return null
         // Enough answered already: more would only hold connections.
         if (states.count { it is State.Checked } >= preparedAtOnce) return null
-        return states.indices.firstOrNull { states[it] == State.Idle && checked(it) }
+        val waits = states.indices.filter { states[it] == State.Idle && checked(it) }
+        return waits.firstOrNull { underWay(candidates[it]) } ?: waits.firstOrNull()
     }
 
     // Counted again before each start: one that answers at once may have started others.

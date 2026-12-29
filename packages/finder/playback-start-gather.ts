@@ -59,13 +59,16 @@ export function playbackStarts(
       }
     | undefined
   let film: ReturnType<typeof watchFilm> | undefined
+  /** What the film showed in the element that left, for the one that takes
+   * its place. */
+  let shown: ReturnType<NonNullable<typeof film>['shown']>
   let element: HTMLVideoElement | undefined
   let timer: ReturnType<typeof setInterval> | undefined
   const heard: Heard = { counts: false }
 
   function stop() {
     const watched = film
-    film = start = undefined
+    film = start = shown = undefined
     clearInterval(timer)
     measure(() => document.removeEventListener('visibilitychange', heardHidden))
     measure(() => watched?.end())
@@ -162,7 +165,17 @@ export function playbackStarts(
     if (moving !== undefined)
       tell({ type: 'picture', moving: false, at: moving })
     film?.end()
+    film = shown = undefined
+    now('retry')
+  }
+  /** One more file of the same start, and no stop: it only stops if the new
+   * picture does not come in time. */
+  function replace() {
+    const before = film?.shown()
+    if (waits() || !before) return retry()
+    film?.end()
     film = undefined
+    shown = before
     now('retry')
   }
   /** Tried again, with what is on the screen until something takes its place. */
@@ -175,7 +188,8 @@ export function playbackStarts(
     if (!start || (film && element === video)) return
     film?.end()
     element = video
-    film = watchFilm(video, tell, heard, breaks)
+    film = watchFilm(video, tell, heard, breaks, shown)
+    shown = undefined
   }
 
   return {
@@ -198,6 +212,9 @@ export function playbackStarts(
     /** The player goes on to another file, or to this one again, by itself or
      * because she asked while she waited. */
     retry: guarded(retry),
+    /** Another file, ready at the same point, takes the place of the one that
+     * plays: the player's own change, and not hers. */
+    replace: guarded(replace),
     /** She picked another file, voice or quality of the film that plays. */
     change: guarded(() => (waits() ? again() : now('change'))),
     /** `video` shows the file of this start, or is about to. */
