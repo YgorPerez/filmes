@@ -161,7 +161,7 @@ const OFF = 500
 
 /** Whether the fit holds for all the lines: another rate that explains the
  * part compared takes none of the others far (`drift`). */
-function holds(fit: Fit, own: Span[]): fit is Sure {
+export function holds(fit: Fit, own: Span[]): fit is Sure {
   if (fit.answer === 'unsure') return false
   const starts = own.map((l) => l.start)
   const [from, to] = fit.covers

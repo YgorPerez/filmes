@@ -292,6 +292,13 @@ async function agreedReference(sets: string[][]): Promise<Reference> {
   return { lines: null, settled: [...files.values()].every((f) => f !== null) }
 }
 
+/** The lines of those made for the same kind of release, when they agree. */
+export async function agreedLines(query: SubtitleQuery) {
+  const { nearest, all } = await sameKind(query)
+  const sets = [nearest, all].filter((set) => set.length > 1)
+  return sets.length ? (await agreedReference(sets)).lines : null
+}
+
 /** What the kept `reference` stands for. */
 async function referenceLines(reference: string): Promise<Reference> {
   if (reference.startsWith('['))

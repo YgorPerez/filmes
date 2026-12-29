@@ -242,6 +242,27 @@ type Answer = {
 }
 const UNSURE: Answer = { fit: null, confirmed: false }
 
+/** How the speech heard explains the lines; null when it says nothing. */
+function explained(
+  heard: Heard[],
+  lines: Lines,
+  previous?: Fit,
+  stated?: number,
+) {
+  const found = scoredFit(
+    heard,
+    lines,
+    previous ?? NONE,
+    previous ? undefined : stated,
+  )
+  if (!found || length(heard) < LEAST) return null
+  if (standsOut(found, heard) < SURE) return null
+  const settled =
+    heard.at(-1)!.end - heard[0]!.start >= FAR &&
+    found.best.score >= found.otherRate + SETTLED
+  return { ...found, settled }
+}
+
 /** What the speech heard says of the fit the player has now (`previous`, or
  * the subtitle's own time). `stated` is the rate the release's names give. */
 export function liveFit(
@@ -250,18 +271,9 @@ export function liveFit(
   previous?: Fit,
   stated?: number,
 ): Answer {
-  const found = scoredFit(
-    heard,
-    lines,
-    previous ?? NONE,
-    previous ? undefined : stated,
-  )
-  if (!found || length(heard) < LEAST) return UNSURE
-  if (standsOut(found, heard) < SURE) return UNSURE
-  const { best, gain, otherRate, moves, film } = found
-  const settled =
-    heard.at(-1)!.end - heard[0]!.start >= FAR &&
-    best.score >= otherRate + SETTLED
+  const found = explained(heard, lines, previous, stated)
+  if (!found) return UNSURE
+  const { best, gain, moves, film, settled } = found
   if (moves <= CLOSE) return { fit: null, confirmed: settled }
   if (gain < (previous ? NEXT_GAIN : FIRST_GAIN))
     return { fit: null, confirmed: settled && moves <= IN_TIME }
@@ -271,5 +283,31 @@ export function liveFit(
   return {
     fit: { ratio: best.ratio, offset: best.offset },
     confirmed: settled,
+  }
+}
+
+/** The least of the film's length from the first to the last heard, and the
+ * fewest stretches apart, that tell one cut of the film from another (#5462).
+ * Among real subtitles of 16 films, 12 to 45 minutes in a row took one of
+ * another cut as often as one time in six. */
+const SPREAD = 0.5
+const APART = 3
+
+/** One of several subtitles by the same speech (#5462): where its lines go, or
+ * undefined when the speech does not explain them. `score` compares it with
+ * the others: it is a correlation, whatever the number of lines. `whole`: the
+ * time is right all over the film. */
+export function fitBySpeech(heard: Heard[], cues: Span[]) {
+  const found = explained(heard, { cues })
+  if (!found) return undefined
+  const { best, film, settled } = found
+  const spread = heard.at(-1)!.end - heard[0]!.start
+  return {
+    fit:
+      apartBy(NONE, best, film) <= CLOSE
+        ? NONE
+        : { ratio: best.ratio, offset: best.offset },
+    score: best.score,
+    whole: settled && heard.length >= APART && spread >= film[1]! * SPREAD,
   }
 }

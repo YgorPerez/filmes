@@ -64,9 +64,15 @@ function asked(value: unknown): Asked | null {
   const { subtitle, reference } = (value ?? {}) as Record<string, unknown>
   if (typeof subtitle !== 'string' || !/^[0-9a-f]{32}$/.test(subtitle))
     return null
-  const { starts, whole } = (reference ?? {}) as Record<string, unknown>
+  const times = referenceTimes(reference)
+  return times && { subtitle, reference: times }
+}
+
+/** The times of one track of the file as a player sends them, or null. */
+export function referenceTimes(value: unknown): Asked['reference'] | null {
+  const { starts, whole } = (value ?? {}) as Record<string, unknown>
   return isStarts(starts) && typeof whole === 'boolean'
-    ? { subtitle, reference: { starts, whole } }
+    ? { starts, whole }
     : null
 }
 
