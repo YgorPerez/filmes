@@ -56,8 +56,11 @@ class FailureReportTest {
     }
 
     class Screen : ViewingActivity() {
+        /** The file on a server of the test's, read as the player does; none, and nothing is read. */
+        var chapters: okhttp3.mockwebserver.MockWebServer? = null
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(emptyList())
+            chapters?.let { super.lookUpSubtitles(device, body, it.url("/film.mkv").toString(), language, null) }
+                ?: FoundSubtitles(emptyList())
         override val torrentEngine: TorrentEngine? = null
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
@@ -204,6 +207,57 @@ class FailureReportTest {
             it.getString("step") == "media" && it.getString("origin") == "media_decoder_init_failed" })
         // The message Media3 gives an error and the link it read never leave.
         assertFalse(body.toString().contains("test/"))
+    }
+
+    /** A play failed, and the optional chapters of its file, [answered] so, come to nothing while that is on the screen. */
+    private fun chaptersAfterAFailure(answered: () -> okhttp3.mockwebserver.MockResponse) {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        assertEquals(listOf("media_decoder_init_failed"), codes())
+        screen.chapters = chaptersFurtherIn(answered)
+        try {
+            screen.lookUpSubtitles("fixture", JSONObject().put("film", "tt9000101"), "", "pt", null)
+        } finally {
+            screen.chapters!!.shutdown()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun reportedNow(): JSONObject {
+        report()
+        press("Enviar")
+        return reports().last()
+    }
+
+    private fun chaptersNotRead() {
+        chaptersAfterAFailure {
+            okhttp3.mockwebserver.MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        }
+        assertEquals(listOf("media_decoder_init_failed"), codes())
+        val said = reportedNow()
+        assertEquals("media_decoder_init_failed", said.getString("code"))
+        val steps = said.getJSONArray("steps")
+        assertTrue(steps.toString(), List(steps.length(), steps::getJSONObject).any {
+            it.getString("step") == "track" && it.getString("reason").startsWith("chapter_") })
+    }
+
+    /** Reported failure 107: they cost the skip button, and no play failed. */
+    @Test fun chaptersTheNetworkDidNotBringAreNoFailureOnThePhone() = chaptersNotRead()
+    @Test fun chaptersTheNetworkDidNotBringAreNoFailureOnTheTv() {
+        television()
+        chaptersNotRead()
+    }
+
+    @Test fun chaptersTheAppCannotReadAreReportedApartFromTheFailureOnTheScreen() {
+        // Other bytes than the ones asked for.
+        chaptersAfterAFailure {
+            okhttp3.mockwebserver.MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-3/300000").setBody("else")
+        }
+        assertEquals(listOf("media_decoder_init_failed", "app_error"), codes())
+        assertEquals("media_decoder_init_failed", reportedNow().getString("code"))
     }
 
     @Test fun aLinkThatAnswersAWebPageIsNoFileThePlayerMayRead() {

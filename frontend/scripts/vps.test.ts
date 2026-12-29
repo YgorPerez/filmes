@@ -15,7 +15,7 @@ describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
     vps.publish(SHA_1)
 
     expect(vps.live()).toEqual({
-      include: proxyTo(3091),
+      include: proxyTo(3091, SHA_1),
       app: {
         image: `filmes-app:sha-${SHA_1}`,
         port: '3091',
@@ -86,7 +86,7 @@ describe.skipIf(NO_BASH)('the app on the 1 vCPU, 3.9 GB VPS', () => {
     vps.publish(SHA_2)
 
     expect(vps.live()).toMatchObject({
-      include: proxyTo(3092),
+      include: proxyTo(3092, SHA_2),
       app: { image: `filmes-app:sha-${SHA_2}`, port: '3092', running: true },
     })
   })
@@ -142,7 +142,7 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     vps.publish(SHA_2)
 
     expect(vps.live()).toMatchObject({
-      include: proxyTo(3092),
+      include: proxyTo(3092, SHA_2),
       app: { image: `filmes-app:sha-${SHA_2}`, port: '3092', running: true },
     })
     expect(vps.read(join(vps.paths.folder, 'previous'))).toBe(`${SHA_1}\n`)
@@ -204,7 +204,7 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
 
     vps.publish(SHA_3)
 
-    expect(vps.live().include).toBe(proxyTo(3091))
+    expect(vps.live().include).toBe(proxyTo(3091, SHA_3))
     expect(vps.images()).toEqual([
       ...NEIGHBOUR_CONTAINERS.map(([, image]) => image),
       ADDONS.comet.image,

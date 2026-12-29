@@ -49,7 +49,16 @@ export function watchPage(router: AnyRouter) {
     )
   receiveFailures({
     leaves: async (watchers) => (await sender()).leaves(watchers),
-    send: (...said) => {
+    send: (failure, watchers) => {
+      // As it failed: what sends it may take a while to load (#5282).
+      const how =
+        failure.operation === 'playback'
+          ? undefined
+          : {
+              hidden: document.visibilityState === 'hidden',
+              offline: !navigator.onLine,
+            }
+      const said = [{ ...failure, ...how }, watchers] as const
       const keep = () =>
         saveWaiting([
           ...readWaiting(),

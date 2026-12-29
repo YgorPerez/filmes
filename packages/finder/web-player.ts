@@ -5,6 +5,7 @@ import {
   asksAirDate,
   type AtTheEnd,
 } from './dates.ts'
+import type { FailureCode } from '@filmes/engine/failure-codes'
 import type { LastAired, NotAired } from './not-aired.ts'
 import {
   PlaybackLifecycle,
@@ -82,6 +83,7 @@ import {
   LEFT_HOUSEHOLD,
   POSITION_FAILURE,
   httpFailure,
+  isResolverCode,
   recoveryKind,
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
@@ -1184,6 +1186,8 @@ type Beside = {
   /** The file whose player loads, and how to give up on it. */
   loading?: { file: string; refuse: () => void }
 }
+/** What a failure of a play may be called. */
+type PlayCode = FailureCode<'playback'>
 type MediaTrigger = 'silent' | 'stalled' | 'error'
 /** Why a file was left before its picture (#5013), of the words of
  * `LEFT_FILE_WORDS` that a browser can tell. It hides a link's status, and
@@ -1233,7 +1237,7 @@ const endedIn = (ending: PickEnding) =>
  * failure that stood for it (#2147), with the HTTP status. */
 class PlaybackProblem extends Error {
   constructor(
-    readonly code: string,
+    readonly code: PlayCode,
     readonly tried = 0,
     readonly status?: number,
   ) {
@@ -1408,13 +1412,12 @@ async function post(
     const header = response.headers.get('X-Finder-Error')
     const fallback =
       status === 502 &&
-      header &&
+      isResolverCode(header) &&
       ['provider', 'account'].includes(recoveryKind(header))
         ? header
         : httpFailure(status)
     const code =
-      typeof data?.error === 'string' &&
-      (data.error === 'torrent_only' || recoveryKind(data.error) !== 'unknown')
+      data?.error === 'torrent_only' || isResolverCode(data?.error)
         ? data.error
         : fallback
     trace?.(response, code, data !== null)
@@ -1699,7 +1702,9 @@ function checkpointWriter(
  * a refusal as its cause. */
 function kindOf(error: unknown) {
   const { name, cause } = error as Error
-  return typeof cause === 'number' ? `http_${cause}` : errorCode(name)
+  return typeof cause === 'number'
+    ? (`http_${cause}` as const)
+    : errorCode(name)
 }
 
 /** A wait that is `over` once something calls `end`. */
@@ -1920,7 +1925,7 @@ type Failure = {
   mediaFailed: boolean
   /** Why, for the Relatório de falha (#2924); without it, the last file did
    * not play. */
-  code?: string
+  code?: PlayCode
   status?: number
   /** How a pick found no source (#4866). */
   ending?: PickEnding
@@ -2156,7 +2161,7 @@ export async function tvInApp(
   >,
   position = 0,
 ) {
-  let reason = 'no_handoff'
+  let reason: 'no_handoff' | ReturnType<typeof kindOf> = 'no_handoff'
   try {
     const place = continuationPlace({ position })
     const answer = await post(props as FilmPlayerProps, 'continuar', place)
@@ -2172,7 +2177,9 @@ export async function tvInApp(
       operation: 'action',
       // `error` for an answer without the place.
       code:
-        reason === 'no_handoff' ? 'error' : reason.replace('http_', 'refused_'),
+        reason === 'no_handoff'
+          ? 'error'
+          : (reason.replace('http_', 'refused_') as FailureCode<'action'>),
       steps: [{ step: 'to_app', ago: 0, reason }],
     },
     props.shared?.viewers.map((v) => v.person) ?? [props.person],
@@ -2349,7 +2356,7 @@ function useSource(
   const watchers = () =>
     props.shared?.viewers.map((v) => v.person) ?? [props.person]
   /** Why the last file did not play. */
-  const lastMedia = useRef('media_error')
+  const lastMedia = useRef<PlayCode>('media_error')
   /** The Relatório de falha of a play that ended without a film (#2924).
    * Nothing about a file or link of her own ever leaves. */
   function reportFailed(failed: Failure, chosen?: number) {
@@ -2365,7 +2372,11 @@ function useSource(
     tell(failed.code ?? lastMedia.current, { status, ending }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
-  function described(code: string, said: SaidOfFailure = {}, chosen?: number) {
+  function described(
+    code: PlayCode,
+    said: SaidOfFailure = {},
+    chosen?: number,
+  ) {
     const { film, episode } = props
     const place = source && playbackResume(source)
     const subtitles = place?.subtitles
@@ -2394,7 +2405,7 @@ function useSource(
   }
   /** This play as it is now, to be told later as `code`, with what is known
    * by then (#4057). */
-  function hold(code: string) {
+  function hold(code: PlayCode) {
     const failure = source?.supplied ? undefined : described(code)
     const who = watchers()
     return (said: Pick<PlayFailure, 'stutter' | 'missed'>) => {
@@ -2404,7 +2415,7 @@ function useSource(
   }
   /** Reports `code`, once for each file of a play. Only the report waits for
    * the link's test: the play goes on. */
-  function tell(code: string, said: SaidOfFailure = {}, chosen?: number) {
+  function tell(code: PlayCode, said: SaidOfFailure = {}, chosen?: number) {
     if (source?.supplied) return
     const failure = described(code, said, chosen)
     const { file } = failure
@@ -3874,7 +3885,10 @@ function useSource(
       trigger === 'error' && error ? `media_error_${error}` : undefined,
     )
     lastMedia.current =
-      trigger === 'error' && error ? `media_error_${error}` : `media_${trigger}`
+      trigger === 'error' && error
+        ? // A `MediaError` has a number from 1 to 4.
+          (`media_error_${error}` as PlayCode)
+        : `media_${trigger}`
     if (!source?.supplied) trace.media(trigger)
     testFile(source)
     // Another file may play: these are failures all the same.
@@ -4836,7 +4850,7 @@ function useSource(
           if (!(error instanceof PreviewFailure) || !found.fileId) throw error
           // An incompatible one was told by its link's test.
           if (error.result !== 'incompatible')
-            tell('preview_' + error.result, {}, found.next)
+            tell(`preview_${error.result}`, {}, found.next)
           recovery.exclude(found.fileId, error.result)
           recovery.failedFiles.push(found.fileId)
         }
@@ -4914,7 +4928,7 @@ function useSource(
           error instanceof PreviewFailure
             ? {
                 mediaFailed: false,
-                code: 'preview_' + error.result,
+                code: `preview_${error.result}`,
                 message: error.message,
               }
             : failureOf(error, props, { from, mediaFailed, source })
@@ -5523,7 +5537,7 @@ type Advance = {
   fileId: string
   next: number
   remaining: number
-  reason: string
+  reason: PlayCode
   links?: string[]
 }
 /** The server's next file is known to lack the language (#4891): it is left
@@ -5941,7 +5955,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   ): Promise<Source> {
     // Never grow the first list's budget when a refreshed ranking adds entries.
     let remaining = recovery.remaining ?? Infinity
-    let reason = 'no_source'
+    let reason: PlayCode = 'no_source'
     while (true) {
       recovery.signal.throwIfAborted()
       recovery.progress()

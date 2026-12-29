@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFailed, receiveFailures } from './failure-report.ts'
+import { readFailed, receiveFailures, reportFailure } from './failure-report.ts'
 
 /** What a read that ends in `error` leaves, and what it goes on with. */
 async function left(error: unknown) {
@@ -27,4 +27,16 @@ await test('a read that failed leaves its cause and goes on failing', async () =
 
 await test('a read she gave up on is no failure (#4515)', async () => {
   assert.deepEqual(await left(new DOMException('', 'AbortError')), [])
+})
+
+await test('only a code of the list of its operation compiles (#5282)', () => {
+  // With nobody to send them, these go nowhere: the types are the test.
+  reportFailure({ operation: 'page', code: 'video_refused_150' })
+  reportFailure({ operation: 'action', code: 'cast_connect' })
+  // @ts-expect-error -- a code nobody listed must not compile, or the list falls behind
+  reportFailure({ operation: 'page', code: 'panel_torn' })
+  // @ts-expect-error -- a code of a play is none of an action's
+  reportFailure({ operation: 'action', code: 'media_silent' })
+  // @ts-expect-error -- a play's code comes from the list too
+  reportFailure({ operation: 'playback', code: 'panel_torn' })
 })

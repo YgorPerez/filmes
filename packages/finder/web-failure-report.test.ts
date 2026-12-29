@@ -155,6 +155,16 @@ void test('an error of the page leaves with its kind, place and title, and nothi
   assert.deepEqual(waiting(), [])
 })
 
+void test('a failure with a name of its own keeps it over the kind of its error', async () => {
+  const { fail, state } = device()
+  await fail({ operation: 'page', code: 'logo_pixels', error: at(OURS) })
+  assert.partialDeepStrictEqual(state.took[0]!.report, {
+    code: 'logo_pixels',
+    reason: 'not_a_function',
+    stack: ['film-AbCdEf12.js:1:20'],
+  })
+})
+
 void test('an error a page could not send leaves later as the same failure, and nothing it said waits', async () => {
   const { fail, state, waiting, flush } = device()
   const errors = [

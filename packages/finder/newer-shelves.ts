@@ -12,6 +12,7 @@ import type {
 import { homeTimeZone, shelfRequest } from './home-sessions.ts'
 import { isOnline } from './connection.ts'
 import { pageKey, type PageEvent } from './page-cache.ts'
+import type { Wait } from './page-read.ts'
 import type { Film } from './screens'
 
 /** The client's reads (`finderClient`). */
@@ -19,6 +20,7 @@ type Reads = {
   shelf(
     person: string,
     attendees?: readonly string[],
+    wait?: Wait,
   ): Promise<ShelfData | null>
   group(attendees: string[], fields: { chooser: string }): Promise<ShelfData>
 }
@@ -103,6 +105,14 @@ export function withStop(
   }
 }
 
+/** The app itself gave the answer up, as the profiles were read again or she
+ * left hers (`authorizedPages`): nothing failed. */
+const givenUp = (error: unknown) =>
+  error instanceof Error && error.message === 'Profile changed'
+
+const timedOut = (error: unknown) =>
+  error instanceof Object && 'code' in error && error.code === 'timeout'
+
 /** `kept` answers with the device's copy and asks the server behind; `live`
  * waits for the server. `locked`: whether the PIN of any of these people is
  * due, as it is once Você has read the profiles. */
@@ -120,6 +130,8 @@ export function newerShelves({
   // before what she has just watched or taken out.
   let turn = 0
   let asking: number | undefined
+  /** The renewal the server still works on, and when it is over. */
+  let running: { owner: string; over: Promise<unknown> } | undefined
   const used = new Set<string>()
   /** The last play, until the server says something newer than `before`: where
    * its title was on the shelves until then. */
@@ -146,15 +158,20 @@ export function newerShelves({
     reads.shelf(
       chooser.person,
       viewers.length > 1 ? people(viewers) : undefined,
+      'behind',
     )
 
   /** Reads her rows, or the chooser's in a group, for the next time she comes
    * to Início. `now`: she has just changed them, so the server says how they
-   * are. Nothing when no answer came. */
+   * are. It waits as long as the device does, and never asks twice at once
+   * (falha 16). `told`: why it asks again was told already. Nothing when no
+   * answer came. */
   async function renew(
     home: Home,
     now = false,
+    told = false,
   ): Promise<ShelfData | undefined> {
+    const owner = ownerOf(home)
     // The answer on its way is newer than the kept copy.
     if (!now && asking !== undefined) return undefined
     if (now) {
@@ -162,26 +179,39 @@ export function newerShelves({
       asking = undefined
       if (held) held = { ...held, own: undefined }
     }
-    // The server would refuse it: what she sees stays, and coming to Início
-    // with the PIN given asks again.
-    if (locked(people(home.viewers))) return undefined
     const mine = turn
     if (now) asking = mine
     try {
-      const answer = (await ownOf(now ? live : kept, home)) ?? NOTHING
+      // Its answer may be of before what she has just changed.
+      while (running?.owner === owner) await running.over
+      // The server would refuse it: what she sees stays, and coming to Início
+      // with the PIN given asks again.
+      if (mine !== turn || locked(people(home.viewers))) return undefined
+      const read = ownOf(now ? live : kept, home)
+      const over = read.then(
+        () => undefined,
+        () => undefined,
+      )
+      const last = { owner, over }
+      running = last
+      void over.then(() => {
+        if (running === last) running = undefined
+      })
+      const answer = (await read) ?? NOTHING
       if (mine !== turn) return undefined
       const own = caughtUp(answer, home)
-      hold(ownerOf(home), { own })
+      hold(owner, { own })
       return own
     } catch (error) {
       // What she sees stays, and the page itself says when there is no
       // connection or the Casa no longer lets her in (`PageEvent`). What
       // else went wrong would only show as rows that stay old.
-      if (mine === turn && isOnline())
+      if (mine === turn && isOnline() && !told && !givenUp(error))
         actionFailed('renew_shelves', error, people(home.viewers))
-      if (!now || mine !== turn) return undefined
+      // One nobody answered in all that time is not asked again by itself.
+      if (!now || mine !== turn || timedOut(error)) return undefined
       asking = undefined
-      await renew(home)
+      await renew(home, false, true)
       return undefined
     } finally {
       if (asking === mine) asking = undefined
@@ -191,14 +221,21 @@ export function newerShelves({
   return {
     /** The shelves of who she picked, as the device or the server has them.
      * `asked`: only the server's, which also says whether they open for her
-     * (#3671). */
+     * (#3671). Hers alone may come after the limit of the page that waits for
+     * it, which then opens with it (falha 102). */
     async read(
       viewers: Profile[],
       chooser: Profile,
       asked = false,
     ): Promise<ShelfData> {
       if (viewers.length === 1)
-        return (await (asked ? live : kept).shelf(viewers[0].person)) ?? NOTHING
+        return (
+          (await (asked ? live : kept).shelf(
+            viewers[0].person,
+            undefined,
+            'entering',
+          )) ?? NOTHING
+        )
       const [group, own] = await Promise.all([
         kept.group(people(viewers), { chooser: chooser.person }),
         // The group still has what it was recommended.

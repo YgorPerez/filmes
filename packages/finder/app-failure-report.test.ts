@@ -8,6 +8,7 @@ import {
   pageBeforeYou,
   reportPage,
 } from './app-failure-report.ts'
+import { receiveConnection } from './connection.ts'
 import {
   receiveFailures,
   reportFailure,
@@ -103,6 +104,30 @@ void test('an error of a screen says its kind, never its message', async () => {
   assert.equal(report['code'], 'type_error')
   assert.equal(report['reason'], 'not_a_function')
   assert.doesNotMatch(JSON.stringify(asked), /Duna|Ana/)
+})
+
+void test('a failure of a screen keeps its own name, and says the app was behind and had no connection', async (t) => {
+  const { asked, call } = native(true)
+  const { send } = appFailures(
+    call,
+    () => false,
+    () => true,
+  )
+  receiveConnection(() => false)
+  t.after(() => receiveConnection(() => true))
+  send(
+    { operation: 'page', code: 'logo_load', error: new TypeError('Ana') },
+    [],
+  )
+  send(FAILURE, [])
+  await settled()
+  const [page, play] = asked as { report: Record<string, unknown> }[]
+  assert.partialDeepStrictEqual(page!.report, {
+    code: 'logo_load',
+    hidden: true,
+    offline: true,
+  })
+  assert.deepEqual(play!.report, FAILURE)
 })
 
 void test('what she asks to report opens the sheet about the page, never its address', () => {
