@@ -200,6 +200,10 @@ async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   return progress ? reply(progress) : reply({ error: 'unavailable' }, 404)
 }
 
+function validTitleId(value: unknown, pattern: RegExp): value is string {
+  return typeof value === 'string' && pattern.test(value)
+}
+
 async function changeProgress(
   request: Request,
   engine: Engine,
@@ -209,29 +213,32 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
-  const by = {
-    person: owner.person,
-    author: { name: owner.name, email: owner.email },
-  }
-  if (typeof body.hide === 'string' && /^tt[0-9]{7,10}$/.test(body.hide)) {
+  if (validTitleId(body.hide, /^tt[0-9]{7,10}$/)) {
     const result = await engine.run(
       dismissPlayback(null, owner.person, body.hide),
     )
     return result.exitCode === 0 ? reply({ ok: true }) : invalid()
   }
-  if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
-    const result = await engine.run(
-      correctEpisode({ ...by, episode: body.remove }),
-    )
-    return result.exitCode === 0
-      ? reply({ ok: true })
-      : reply({ error: 'forbidden' }, 403)
-  }
+  if (validTitleId(body.remove, /^tt[0-9]+$/))
+    return removeEpisode(engine, owner, body.remove)
   if (body.tracking === true)
     return (await trackEpisode(engine, owner, body))
       ? reply({ ok: true })
       : reply({ error: 'invalid_request' }, 400)
   return changeEpisodes(body, engine, owner, account, key)
+}
+
+async function removeEpisode(engine: Engine, owner: Owner, episode: string) {
+  const result = await engine.run(
+    correctEpisode({
+      person: owner.person,
+      author: { name: owner.name, email: owner.email },
+      episode,
+    }),
+  )
+  return result.exitCode === 0
+    ? reply({ ok: true })
+    : reply({ error: 'forbidden' }, 403)
 }
 
 /** Her Para ver (#3682), by the words of the site's address. */

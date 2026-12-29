@@ -11,9 +11,10 @@ import {
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { createContext, use, useEffect, useRef, type ReactNode } from 'react'
+import { use, useEffect, useRef, type ReactNode } from 'react'
 import type { CardMarks } from '../card-marks'
 import { FinderHero, HeroActions } from './finder-hero'
+import { ResumeAction } from './resume-action'
 import { FinderCard } from './finder-card'
 import { CardMenu } from './card-menu'
 import { buttonClass, HERO_FOCUS } from './button-class'
@@ -75,10 +76,6 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
 }
 
 /** A card of a row, under its sheet. */
-export const ResumeAction = createContext<((id: string) => ReactNode) | null>(
-  null,
-)
-
 function RowCard({
   film: given,
   row,

@@ -870,6 +870,21 @@ test.each([true, false])(
     expect(saved).toMatchObject({ position: 300, revisions: [first ? 2 : 1] })
   },
 )
+test('only newer offline playback restores a hidden series', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const play = (time: number) =>
+    f.ok(tvSync(token, { ...offline(VILA), at: time, target, position: 8900 }))
+  const shelf = async () => (await f.ok(tvShelves(token, 'iara'))).unfinished
+  await play(at)
+  await f.ok(dismissPlayback(token, 'iara', VILA))
+  await play(at - 1000)
+  expect(await shelf()).toMatchObject([{ id: VILA, dismissed: true }])
+  await play(at + 1000)
+  const resumed = await shelf()
+  expect(resumed).toMatchObject([{ id: VILA, episode: target, position: 8900 }])
+  expect(resumed[0]?.dismissed).toBeFalsy()
+})
+
 test('offline episode advances once and its receipt survives catalog removal', async () => {
   const { f, token, film: movie } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await asBruno(f, pairTv(CASA))
