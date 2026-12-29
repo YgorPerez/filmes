@@ -129,6 +129,7 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import { subtitleProviders } from '../../server/subtitles/sources'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
 import type { ServiceStatuses } from '@filmes/finder/administration'
@@ -1924,8 +1925,13 @@ export async function appHouseholdName(household: string, owner: Owner) {
   return found.exitCode === 0 ? found.output.name : household
 }
 
-export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
-  appHouseholds().serviceStatus(household, owner)
+export async function appHouseholdServiceStatus(
+  household: string,
+  owner: Owner,
+) {
+  const status = await appHouseholds().serviceStatus(household, owner)
+  return status && { ...status, subtitleProviders: subtitleProviders() }
+}
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
   const { owner, origin } = await identity(request.http)
