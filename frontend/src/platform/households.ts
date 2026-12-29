@@ -176,7 +176,7 @@ import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
   decodePoints,
-  fileKey,
+  audioFileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
@@ -3194,7 +3194,7 @@ async function addonPlayback(
         : undefined,
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
+    ...audioExtras(extras, request, audioFileKey(resolved.file ?? url)),
   })
 }
 
@@ -3246,7 +3246,7 @@ async function torrentAnswer(
     ...audioExtras(
       extras,
       request,
-      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+      audioFileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
     ...playbackOptions(choices, body, selected.resolution),
   })
@@ -3293,7 +3293,7 @@ async function linkAnswer(
         ? rememberOpened(request.household, { url, headers })
         : undefined,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(url)),
+    ...audioExtras(extras, request, audioFileKey(url)),
   })
 }
 
@@ -4796,6 +4796,17 @@ async function translatedSubtitles(
     return response(result)
   }
   const wanted = await knownFile(title, household, body.fileLines)
+  return listedSubtitles(engine, wanted, household, body, autosync)
+}
+
+/** The answer of `translatedSubtitles` when it is asked for the list. */
+async function listedSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  body: Record<string, unknown>,
+  autosync: boolean,
+) {
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()
@@ -4907,7 +4918,7 @@ async function curatedPlayback(
   if (title instanceof Response) return title
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
-  const audio = audioExtras(extras, request, fileKey(url))
+  const audio = audioExtras(extras, request, audioFileKey(url))
   return response({
     url,
     next,

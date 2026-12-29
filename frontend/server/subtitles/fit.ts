@@ -109,9 +109,8 @@ function startsOf(lines: Start[]) {
   })
 }
 
-/** The log-likelihood of a line starting at each time of the film; 0, which
- * says nothing, where the reference has no lines. */
-function likelihoods(reference: number[]) {
+/** How near the reference's lines start to each cell of the film. */
+function nearness(reference: number[]) {
   const size = Math.ceil((reference.at(-1)! + FAR) / CELL) + 1
   const table = new Float32Array(size)
   for (const start of reference) {
@@ -120,10 +119,17 @@ function likelihoods(reference: number[]) {
     for (let i = first; i <= last; i++)
       table[i]! += Math.exp(-Math.abs(i * CELL - start) / SPREAD)
   }
+  return table
+}
+
+/** The log-likelihood of a line starting at each time of the film; 0, which
+ * says nothing, where the reference has no lines. */
+function likelihoods(reference: number[]) {
+  const table = nearness(reference)
   let low = 0
   let high = 0
   let next = 0
-  for (let i = 0; i < size; i++) {
+  for (let i = 0; i < table.length; i++) {
     const at = i * CELL
     while (reference[low]! < at - AROUND) low++
     while (reference[high]! <= at + AROUND) high++
@@ -173,9 +179,10 @@ const sum = (lines: number[], offset: number, likely: Likelihood) =>
 /** A run of lines at one offset: `first` to `last`, by index. */
 type Run = { first: number; last: number; offset: number }
 
-/** The likeliest way through `lines` with one of `offsets` at each, or left
- * out, paying for every change. */
-function runsOf(lines: number[], offsets: number[], likely: Likelihood) {
+/** The likeliest state of the last line, each state being one of `offsets` or,
+ * after them, left out, with every change paid for; and `from`, the state each
+ * one came from. */
+function walked(lines: number[], offsets: number[], likely: Likelihood) {
   const count = offsets.length
   const OUT = count
   // Where each line's state came from: the state of the line before it.
@@ -183,15 +190,16 @@ function runsOf(lines: number[], offsets: number[], likely: Likelihood) {
   let score = new Float64Array(count + 1)
   score[OUT] = -LEAVE
   let top = 0
+  const likeliest = () => (score[top]! >= score[OUT]! ? top : OUT)
   for (const [i, line] of lines.entries()) {
     const now = new Float64Array(count + 1)
-    const changed = i ? Math.max(score[top]!, score[OUT]!) - SPLIT : -Infinity
-    const source = score[top]! >= score[OUT]! ? top : OUT
+    const source = likeliest()
+    const changed = i ? score[source]! - SPLIT : -Infinity
     let best = 0
     for (let k = 0; k < count; k++) {
       const stays = score[k]! >= changed
       from[i * (count + 1) + k] = stays ? k : source
-      now[k] = (stays ? score[k]! : changed) + likely(line + offsets[k]!)
+      now[k] = Math.max(score[k]!, changed) + likely(line + offsets[k]!)
       if (now[k]! > now[best]!) best = k
     }
     const out = i ? score[top]! - LEAVE : -Infinity
@@ -200,9 +208,17 @@ function runsOf(lines: number[], offsets: number[], likely: Likelihood) {
     score = now
     top = best
   }
+  const state = likeliest()
+  return { from, state, evidence: score[state]! }
+}
+
+/** The likeliest way through `lines` with one of `offsets` at each, or left
+ * out, paying for every change. */
+function runsOf(lines: number[], offsets: number[], likely: Likelihood) {
+  const OUT = offsets.length
+  const { from, state: last, evidence } = walked(lines, offsets, likely)
   const runs: Run[] = []
-  let state = score[top]! >= score[OUT]! ? top : OUT
-  const evidence = score[state]!
+  let state = last
   for (let i = lines.length - 1; i >= 0; i--) {
     if (state !== OUT) {
       const run = runs[0]
@@ -210,7 +226,7 @@ function runsOf(lines: number[], offsets: number[], likely: Likelihood) {
       if (run && run.offset === offset) run.first = i
       else runs.unshift({ first: i, last: i, offset })
     }
-    state = from[i * (count + 1) + state]!
+    state = from[i * (OUT + 1) + state]!
   }
   return { evidence, runs }
 }

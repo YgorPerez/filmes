@@ -186,6 +186,21 @@ function alike(
   return apart.length <= 1
 }
 
+/** The time to keep when `next` puts the lines elsewhere than `now`: the one
+ * of the higher rank, or the one with more votes left. */
+function disputed(
+  now: KeptTime,
+  next: KeptTime,
+  vote: number,
+  rank: number,
+): KeptTime {
+  if (rank > 0) return { ...next, votes: vote }
+  if (rank < 0 || !vote || (now.votes >= SERVER && vote < SERVER)) return now
+  return now.votes > vote
+    ? { ...now, votes: now.votes - vote }
+    : { ...next, votes: vote }
+}
+
 /** The time to keep of a subtitle that had `now`, once `next` was found. */
 function better(
   now: KeptTime | undefined,
@@ -199,16 +214,10 @@ function better(
   ]
   const agree = both[0] < both[1] && alike(now, next, both)
   const rank = RANKS[next.by] - RANKS[now.by]
-  if (agree) {
-    const votes = Math.min(SERVER, now.votes + vote)
-    const more = rank > 0 || (rank === 0 && next.evidence > now.evidence)
-    return { ...(more ? next : now), votes }
-  }
-  if (rank > 0) return { ...next, votes: vote }
-  if (rank < 0 || !vote || (now.votes >= SERVER && vote < SERVER)) return now
-  return now.votes > vote
-    ? { ...now, votes: now.votes - vote }
-    : { ...next, votes: vote }
+  if (!agree) return disputed(now, next, vote, rank)
+  const votes = Math.min(SERVER, now.votes + vote)
+  const more = rank > 0 || (rank === 0 && next.evidence > now.evidence)
+  return { ...(more ? next : now), votes }
 }
 
 function keep(
