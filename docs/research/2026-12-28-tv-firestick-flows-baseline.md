@@ -168,6 +168,8 @@ No [Stremio #1658](https://github.com/Stremio/stremio-web/pull/1658), mudar a se
 
 Em duas rodadas alternadas de base e candidata, cada uma com dez sequências de primeira letra, segunda letra, Apagar e Limpar por versão, cada edição passou de 41 renderizações das teclas fixas para zero. A montagem continuou com 41. A prova usou o componente da TV compilado pelo Expo em produção, com catálogo sintético e as primitivas nativas simuladas no DOM. Contou chamadas de renderização de `Pressable` ao atualizar juntos a consulta e os resultados, sem rede. Uma mudança no compilador pode exigir repetir a contagem.
 
+**Duas teclas antes da atualização do React.** Na base e na primeira candidata, dois OK em A deixavam só A, e dois Apagar a partir de AA também deixavam A. Os dois comandos partiam do mesmo texto. A versão corrigida guarda o texto entre comandos e o substitui quando chega uma nova consulta. No mesmo lote, os dois OK produziram A e AA, e os dois Apagar produziram A e o campo vazio. Buscar usou o texto final. A história da TV conferiu ainda Limpar entre letras e a troca pelo controle do celular. Repetimos as duas rodadas alternadas com a correção e a contagem continuou em 41 contra zero. A prova reproduz o lote no React, sem medir a frequência dele no controle físico.
+
 O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
 
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))

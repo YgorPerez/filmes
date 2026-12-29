@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Text } from 'react-native'
+import { DeviceEventEmitter, Text } from 'react-native'
 import { label } from './access'
 import { CardMenu } from './card-menu'
 import { withProgress } from './home'
@@ -78,7 +78,7 @@ function Buscar({
       <TitleSearch
         value={query}
         change={interactive ? setQuery : press}
-        submit={press}
+        submit={interactive ? setQuery : press}
       >
         {(field) => (
           <TvSearch
@@ -175,13 +175,30 @@ export const TVSuggestions = {
     await find('[dir="auto"]', 'Fabi Luz')
     // A suggestion replaces the query without a press on a letter.
     await userEvent.click(key('delete'))
-    await find('[dir="auto"]', 'Fabi Lu')
+    await find('[aria-label]', 'Buscar no Catálogo, Fabi Lu')
     await userEvent.click(key('edge/clear'))
     await find(button, 'Buscar escritores')
     const a = key('A')
-    await userEvent.click(a)
-    await userEvent.click(a)
-    await find('[dir="auto"]', 'AA')
+    // Both presses arrive before React commits the first change.
+    a.click()
+    a.click()
+    key('edge/submit').click()
+    await find('[aria-label]', 'Buscar no Catálogo, AA')
+    key('delete').click()
+    key('delete').click()
+    await find(button, 'Buscar escritores')
+    a.click()
+    key('edge/clear').click()
+    key('B').click()
+    key('A').click()
+    key('delete').click()
+    await find('[aria-label]', 'Buscar no Catálogo, B')
+    const replace = JSON.stringify({ value: 'XY' })
+    DeviceEventEmitter.emit('FinderRemoteText', replace)
+    key('delete').click()
+    const submit = JSON.stringify({ submit: true })
+    DeviceEventEmitter.emit('FinderRemoteText', submit)
+    await find('[aria-label]', 'Buscar no Catálogo, X')
   },
 }
 

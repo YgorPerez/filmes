@@ -103,6 +103,21 @@ function SuggestedSearches({
     ))
 }
 
+function keyboardField(field: TitleSearchField): TitleSearchField {
+  const draft: TitleSearchField = {
+    ...field,
+    change(value) {
+      draft.value = value
+      field.change(value)
+    },
+    search(value = draft.value) {
+      draft.value = value
+      field.search(value)
+    },
+  }
+  return draft
+}
+
 function FinderKeyboard({
   field,
   restore,
@@ -126,11 +141,17 @@ function FinderKeyboard({
     )
     return () => listener.remove()
   }, [editing])
+  // Keep the rows stable. Between commits each press starts with the text
+  // left by the previous one. A committed field owns the next batch.
+  const lastField = useRef(field)
+  useLayoutEffect(() => {
+    lastField.current = keyboardField(field)
+  }, [field])
   // What she types on the phone's remote with the focus on these keys (#3036).
   const typed = useEffectEvent((data: string) => {
     const said = JSON.parse(data) as { value: string } | { submit: true }
-    if ('value' in said) field.change(said.value)
-    else field.search(field.value)
+    if ('value' in said) lastField.current.change(said.value)
+    else lastField.current.search()
   })
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -139,12 +160,6 @@ function FinderKeyboard({
     )
     return () => listener.remove()
   }, [])
-  // The 41 keys stay the same as she types. Read the last committed field
-  // only on press so a change to the query does not redraw every key.
-  const lastField = useRef(field)
-  useLayoutEffect(() => {
-    lastField.current = field
-  }, [field])
   const keys = rows.map((row) => (
     <View key={row[0]} className="flex-row gap-1.5">
       {row.map((key, index) => (
@@ -189,11 +204,11 @@ function FinderKeyboard({
                 autoFocus
                 accessibilityLabel={field.label}
                 value={field.value}
-                onChangeText={field.change}
+                onChangeText={(text) => lastField.current.change(text)}
                 maxLength={120}
                 returnKeyType="search"
                 onSubmitEditing={(event) => {
-                  field.search(event.nativeEvent.text)
+                  lastField.current.search(event.nativeEvent.text)
                   setEditing(false)
                 }}
                 onBlur={() => setEditing(false)}
@@ -229,6 +244,7 @@ function FinderKeyboard({
             films={films}
             suggestions={suggestions}
             choose={(text, filters) => {
+              lastField.current = keyboardField({ ...field, value: text })
               landFocus(Platform.isTV, submit.current)
               choose(text, filters)
             }}
