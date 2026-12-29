@@ -7,7 +7,11 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readFailed } from '@filmes/finder/failure-report'
 import { isBusy } from '@filmes/finder/service-connections'
 import { useEffect } from 'react'
-import { SERVICES_PATH, servicesSearch } from '#/content/connected-services'
+import {
+  SERVICES_PATH,
+  SERVICES_QUERY_KEY,
+  servicesSearch,
+} from '#/content/connected-services'
 import { withOwnSignIn } from '#/content/own-sign-in'
 import { ServicesScreen } from '#/ui/service-page'
 import { useFromApp } from '#/ui/from-app'
@@ -24,7 +28,7 @@ async function readServices() {
 }
 
 const servicesQuery = queryOptions({
-  queryKey: ['servicos'],
+  queryKey: SERVICES_QUERY_KEY,
   queryFn: readServices,
   staleTime: AGAIN_MS,
 })
