@@ -1,8 +1,9 @@
-import { Activity, useState } from 'react'
+import { useState } from 'react'
 import { DeviceEventEmitter, Text } from 'react-native'
 import { Choice, label } from './access'
 import { CardMenu } from './card-menu'
 import { withProgress } from './home'
+import { landShown } from './page-frame'
 import { onScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
@@ -13,6 +14,8 @@ import { FILMS } from './story-films'
 import { type Search, TitleSearch } from './title-search'
 import { searchScope } from './tv-title-search'
 import { TvSearch } from './tv-search'
+import { TvShell } from './tv-shell'
+import { PageFrameContext } from './use-landing'
 
 // Buscar on the TV (#2723, path `/buscar`): the live search the rail's
 // Buscar opens, as `explore-screen.tsx` draws it for a search
@@ -65,11 +68,9 @@ const names = Promise.resolve([{ label: 'Fabi Luz', filters: { com: 'Q1' } }])
 function Buscar({
   films = FOUND,
   interactive = false,
-  open = press,
   selected,
 }: {
   interactive?: boolean
-  open?: (film: { id: string }) => void
   films?: typeof FOUND
   selected?: string
 }) {
@@ -96,7 +97,7 @@ function Buscar({
             films={films}
             selected={selected}
             scope={suggestion?.com ? 'Por pessoa' : searchScope(query)}
-            open={open}
+            open={press}
             menu={(film, result) => (
               <CardMenu
                 film={film}
@@ -278,51 +279,134 @@ export const TVReturn = {
   },
 }
 
-// Like TvShell, keep the search mounted under the title.
 function KeptSearch() {
+  const [started, start] = useState(false)
   const [selected, select] = useState<string>()
   const [detail, show] = useState(false)
+  const [backs, back] = useState(0)
+  const [opens, count] = useState(0)
+  const [query, change] = useState(QUERY)
+  if (!started)
+    return (
+      <Choice testID="start" onPress={() => start(true)}>
+        <Text>Buscar</Text>
+      </Choice>
+    )
   return (
-    <>
-      <Activity mode={detail ? 'hidden' : 'visible'}>
-        <Buscar
-          selected={selected}
-          open={(film) => {
-            select(film.id)
-            show(true)
-          }}
-        />
-      </Activity>
-      {detail && (
-        <Choice testID="back" preferred onPress={() => show(false)}>
-          <Text>Voltar</Text>
-        </Choice>
-      )}
-    </>
+    <TvShell
+      path={detail ? '/titulo' : '/buscar'}
+      beside
+      backs={backs}
+      screen={{ detail, selected, query }}
+      draw={(page, frame) =>
+        page.detail ? (
+          <Choice
+            testID="back"
+            preferred
+            onPress={() => {
+              back((n) => n + 1)
+              show(false)
+            }}
+          >
+            <Text>Voltar {opens}</Text>
+          </Choice>
+        ) : (
+          <PageFrameContext value={frame}>
+            <TitleSearch
+              value={page.query}
+              change={(text) => {
+                select(undefined)
+                change(text)
+              }}
+              submit={press}
+            >
+              {(field) => (
+                <TvSearch
+                  field={field}
+                  films={FOUND}
+                  scope={searchScope(page.query)}
+                  selected={page.selected}
+                  choose={press}
+                  open={(film) => {
+                    select(film.id)
+                    count((n) => n + 1)
+                    show(true)
+                  }}
+                  menu={(_, result) =>
+                    result({ ref: press, onLongPress: press })
+                  }
+                >
+                  {null}
+                </TvSearch>
+              )}
+            </TitleSearch>
+          </PageFrameContext>
+        )
+      }
+    />
   )
 }
+
+type Remote = Room &
+  Play & {
+    userEvent: { keyboard: (keys: string) => Promise<void> }
+  }
 
 export const TVKeptReturn = {
   ...tv,
   render: () => <KeptSearch />,
-  play: ({ canvasElement }: Room) =>
+  play: ({ canvasElement, userEvent }: Remote) =>
     onTv(async () => {
+      const at = (id: string) =>
+        canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+      await userEvent.click(at('start'))
+      const lands = (piece: HTMLElement) =>
+        settles(() => {
+          if (!piece || document.activeElement !== piece)
+            throw new Error(
+              'Unexpected TV focus: ' +
+                document.activeElement?.getAttribute('data-testid'),
+            )
+        })
+      await lands(at('keyboard/A'))
       const poster = posters(canvasElement)[1]!
-      await lineOf(canvasElement, 1)
-      for (let visit = 0; visit < 2; visit++) {
-        poster.click()
-        const back = await find('[data-testid="back"]', 'Voltar')
-        if (!(back instanceof HTMLElement)) throw new Error('No Back control')
-        if (poster.checkVisibility()) throw new Error('Search still visible')
-        await settles(() => {
-          if (document.activeElement !== back) throw new Error('No title focus')
-        })
-        back.click()
-        await settles(() => {
-          if (document.activeElement !== poster)
-            throw new Error('Back lost the focused search result')
-        })
+      const move = async (target: HTMLElement, keys: string) => {
+        const limit = canvasElement.querySelectorAll('[role="button"]').length
+        for (let i = 0; i < limit && document.activeElement !== target; i++)
+          await userEvent.keyboard(keys)
+        await lands(target)
       }
+      await move(poster, '{Tab}')
+      const node = poster as HTMLElement & { requestTVFocus(): void }
+      const request = node.requestTVFocus.bind(node)
+      let requests = 0
+      node.requestTVFocus = () => {
+        if (++requests > 1) request()
+      }
+      for (let visit = 1; visit <= 2; visit++) {
+        await userEvent.keyboard('{Enter}')
+        await find('[data-testid="back"]', 'Voltar ' + visit)
+        await settles(() => {
+          if (poster.checkVisibility()) throw new Error('Search still visible')
+        })
+        await lands(at('back'))
+        requests = 0
+        await userEvent.keyboard('{Enter}')
+        await lands(poster)
+        if (requests < 2) throw new Error('No retry after dropped focus')
+      }
+      // Replay the shell's late retry after moving and after a new edit.
+      const first = at('search/first')
+      const previous = '{Shift>}{Tab}{/Shift}'
+      await move(first, previous)
+      landShown()
+      await lands(first)
+      const clear = at('keyboard/edge/clear')
+      await move(clear, previous)
+      await userEvent.keyboard('{Enter}')
+      await find('[aria-label]', 'Buscar no Catálogo')
+      landShown()
+      await lands(clear)
     }),
 }
 

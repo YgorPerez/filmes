@@ -176,6 +176,8 @@ Em duas rodadas alternadas de base e candidata, cada uma com dez sequências de 
 
 A página que a TV guarda conserva a tecla inicial e só escolhia o pôster ao montar. Ao reaparecer, os efeitos de foco rodam de novo. Agora a busca retira a preferência da tecla ao voltar ao resultado e pede o pôster selecionado quando esses efeitos recomeçam. A história que perdia o foco passou nas duas voltas ao mesmo pôster. Falta conferir no aparelho com comandos individuais. A comparação física 253 continua com 82f3d4380, anterior a essa correção.
 
+**Quando a primeira solicitação de foco se perde.** No teste com TvShell, descartamos a primeira solicitação ao pôster em cada retorno. Com o registro de foco separado da busca em 4e48a6793, a recuperação do shell não reencontrou o pôster. A busca agora usa o registro do shell e o atualiza ao mover o foco entre os resultados e as teclas. A história começa em A, usa Tab para navegar e Enter para confirmar, conta uma abertura por confirmação e recupera o segundo pôster nas duas voltas. Uma nova tentativa depois de navegar para o primeiro ou limpar a consulta respeitou o foco atual. A prova no navegador não mede a entrega do OK físico.
+
 O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
 
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))

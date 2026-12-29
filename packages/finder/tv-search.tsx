@@ -1,6 +1,7 @@
 import { titleWord } from '@filmes/engine/title-word'
 import {
   Fragment,
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -372,7 +373,9 @@ export function TvSearch({
     () => films.find((film) => film.id === selected)?.id,
   )
   const [focused, setFocused] = useState(restore)
-  const [frame] = useState(pageFrame)
+  // Dissolve retries focus on the shell frame once the page has a layout.
+  const shell = use(PageFrameContext)
+  const [frame] = useState(() => shell ?? pageFrame())
   const { fontScale, width } = useViewport()
   const larger = fontScale > 1
   const { attach, scrolled } = frame
@@ -391,7 +394,12 @@ export function TvSearch({
     <View
       className="flex-1 flex-row py-6"
       style={{ gap: grid.gap, paddingHorizontal: grid.margin }}
-      onFocus={() => setRestore(undefined)}
+      onFocus={() => {
+        // A later retry must follow a move to another result or the keys.
+        const spot = focusedSpot()
+        if (spot) frame.rest(spot)
+        setRestore(undefined)
+      }}
     >
       {/* Up and Down stay in the keys and in the results: only Left and
           Right cross. */}
@@ -456,11 +464,7 @@ export function TvSearch({
                               grid.columns,
                             )}
                             preferred={restore === film.id}
-                            onFocus={() => {
-                              const spot = focusedSpot()
-                              if (spot) frame.rest(spot)
-                              setFocused(film.id)
-                            }}
+                            onFocus={() => setFocused(film.id)}
                             onPress={() => open(film)}
                             accessibilityLabel={cardLabel(film)}
                           >
