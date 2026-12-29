@@ -116,7 +116,7 @@ import { SessionFilmSheet } from './session-film-sheet'
 import { takeSheet } from './kept-sheet'
 import { SheetWantedToggle } from './guest-link'
 import { LinkFilmList, VotedOptions } from './session-link'
-import { VoteCard } from './vote-card'
+import { AheadPoster, VoteCard } from './vote-card'
 import type { LinkPerson } from '#/platform/session-link'
 import { PosterCover, BlankCover } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
@@ -463,6 +463,7 @@ type CardStepProps = {
   film: Film
   /** The film behind it, if any. */
   next: Film | undefined
+  ahead: Film | undefined
   place: number
   total: number
   people: VoteDeck['people']
@@ -608,6 +609,7 @@ function VotingCard({
       <DeckStage
         film={film}
         next={step.next}
+        ahead={step.ahead}
         heading={step.heading}
         viewer={step.people.find((p) => p.owner)?.slug ?? null}
         motion={motion}
@@ -640,6 +642,7 @@ function DeckStage({
   motion,
   film,
   next,
+  ahead,
   heading,
   viewer = null,
 }: {
@@ -650,13 +653,17 @@ function DeckStage({
   }
   film: Film
   next?: Film
+  ahead?: Film
   heading?: CardStepProps['heading']
   viewer?: string | null
 }) {
   const { swipe, cue, state } = motion
+  const stage = useRef<HTMLDivElement>(null)
+  const poster = ahead?.card?.poster
   const quitting = state?.quitting
   return (
     <div
+      ref={stage}
       className={`grid min-h-64 flex-1 place-items-center px-2 py-1.5 [container-type:size] ${quitting ? 'opacity-50' : ''}`}
     >
       {next && (
@@ -683,6 +690,9 @@ function DeckStage({
           },
         }}
       />
+      {poster && (
+        <AheadPoster key={`ahead-${film.id}`} stage={stage} src={poster} />
+      )}
     </div>
   )
 }
@@ -1249,6 +1259,7 @@ function DeckCard({
     <CardStep
       film={film}
       next={films[votes.length + 1]}
+      ahead={films[votes.length + 2]}
       place={votes.length + 1}
       total={films.length}
       people={deck.people}
@@ -2837,6 +2848,7 @@ function SharedCard({
       film={film}
       busy={state.busy}
       next={current.films[at + 1]}
+      ahead={current.films[at + 2]}
       place={at + 1}
       total={turn.films.length}
       people={current.people}
@@ -3139,6 +3151,7 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
     <CardStep
       film={film}
       next={turns.deck[at + 1]}
+      ahead={turns.deck[at + 2]}
       place={at + 1}
       total={turns.deck.length}
       people={meta.people}

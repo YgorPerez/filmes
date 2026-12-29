@@ -8,7 +8,7 @@ import { Stage } from './stage'
 import { followKeys } from './keys'
 import { tvSite } from './site'
 import { titleSources } from './converted-sources'
-import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
+import { fakeCast, fakeReceiver, isStart } from '../../../test/fake-cast'
 import { receiverTiming } from '../../../test/cast-timing'
 import { castLink } from '../cast-link'
 import { convertedFilm } from './converted-film'
@@ -64,14 +64,14 @@ function controlledVideo(
     duration: { value: 900 },
     readyState: { value: 4 },
   })
-  let present: VideoFrameRequestCallback | undefined
+  // The start of the film is watched beside these measures (#4328).
+  const waiting = new Map<number, VideoFrameRequestCallback>()
+  let handles = 0
   video.requestVideoFrameCallback = (callback) => {
-    present = callback
-    return 1
+    waiting.set(++handles, callback)
+    return handles
   }
-  video.cancelVideoFrameCallback = () => {
-    present = undefined
-  }
+  video.cancelVideoFrameCallback = (handle) => void waiting.delete(handle)
   video.pause = () => {
     paused = true
   }
@@ -88,8 +88,12 @@ function controlledVideo(
     await wait(10)
     video.dispatchEvent(new Event('playing'))
   }
-  const frame = (mediaTime: number) =>
-    present?.(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  const frame = (mediaTime: number) => {
+    const due = [...waiting.values()]
+    waiting.clear()
+    for (const present of due)
+      present(performance.now(), { mediaTime } as VideoFrameCallbackMetadata)
+  }
   return { video, frame }
 }
 
@@ -249,6 +253,7 @@ async function connectSender(
   pieces: AbortSignal[],
 ) {
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (isStart(options.body)) return new Response(null, { status: 204 })
     if (url === '/api/tv/transmissao') return Response.json({ code: 'private' })
     pieces.push(options.signal!)
     return new Promise<Response>((_, reject) => {
@@ -386,8 +391,8 @@ async function baseline(silent = false, alternative = 'direct') {
 }
 
 /** From the choice of a device to the picture: the receiver takes `boot` ms to
- * start, and the server `takes` to find the file. `tells`: Chrome says that a
- * device was chosen. */
+ * start, and the server `takes` to find the file. `tells`: Chrome says that
+ * the session is starting. */
 async function coldStart(boot: number, takes: number, tells: boolean) {
   const cast = fakeCast()
   cast.device.tells = tells
@@ -402,6 +407,7 @@ async function coldStart(boot: number, takes: number, tells: boolean) {
     return wait(takes)
   }
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
+    if (isStart(body)) return new Response(null, { status: 204 })
     const code = `code-${early.size}`
     if (body.includes('"early"')) early.set(code, search())
     return Response.json({ code })
@@ -449,15 +455,12 @@ async function coldStart(boot: number, takes: number, tells: boolean) {
   return { searches, playing }
 }
 
-test('the search runs while the receiver starts, and once', async () => {
-  // As it was, and as it still is when Chrome does not tell of the device.
-  const before = await coldStart(2000, 1100, false)
-  expect(before).toEqual({ searches: [2000], playing: 3170 })
-  const now = await coldStart(2000, 1100, true)
-  expect(now).toEqual({ searches: [0], playing: 2070 })
-  // A search longer than the start is waited for from where it is.
-  const slow = await coldStart(2000, 2900, true)
-  expect(slow).toEqual({ searches: [0], playing: 2970 })
+test('the search runs once, and only after the receiver started', async () => {
+  const once = { searches: [2000], playing: 3170 }
+  expect(await coldStart(2000, 1100, false)).toEqual(once)
+  // Chrome says nothing while the receiver starts (#4325), so the early code
+  // cannot use that time.
+  expect(await coldStart(2000, 1100, true)).toEqual(once)
 })
 
 test('a film resumes with the grant without a second round trip for its place', async () => {

@@ -1,4 +1,4 @@
-import { NameReader } from '../catalog/title-names.ts'
+import { homeProgress, watchPage, type ToWatchRequest } from './to-watch.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/timing.ts'
 import { storedExtras } from '../catalog/film-details.ts'
@@ -49,6 +49,7 @@ import { targetLabel } from '../people/facts.ts'
 import {
   finderSource as source,
   onlineRating,
+  restoreProgress,
   addItem,
   items,
   replaceItem,
@@ -60,11 +61,6 @@ import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { warmTaste } from '../recommendation/similarity.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
-import {
-  allowedShelves,
-  shelves,
-  suggestedShows,
-} from '../recommendation/shelves.ts'
 import { openingShows, releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { EpisodeDetails } from '../sources/tmdb-season.ts'
@@ -83,8 +79,6 @@ import {
   Run,
   sharedRead,
 } from '../runtime/Run.ts'
-import { giveTurn } from '../runtime/RankingTurns.ts'
-import { RestartStore } from '../runtime/RestartStore.ts'
 import {
   attendedSessions,
   listSessions,
@@ -99,6 +93,14 @@ import {
 } from '../sessions/participation.ts'
 import { prepareSession, recommendSession } from '../sessions/redo.ts'
 import { cardBadges } from './card-badges.ts'
+import {
+  digestWithoutPlayback,
+  homeBehind,
+  homeTitles,
+  makeHome,
+  notMade,
+  readBy,
+} from './home-titles.ts'
 import { newEpisodes } from './new-episodes.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import {
@@ -112,10 +114,8 @@ import {
 } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import {
-  readerTitleNames,
   otherReleases,
   Sqlite,
-  type CacheScope,
   type Connection,
   type Row,
 } from '../sqlite/Sqlite.ts'
@@ -168,7 +168,6 @@ import {
   groupLimit,
   profileLimit,
   stricterRating,
-  type ChildLimit,
 } from './child-limit.ts'
 
 export interface HouseholdSession extends Pick<
@@ -1172,12 +1171,39 @@ interface Unfinished {
   anime?: true
   lengthMs?: number
   dismissed?: boolean
+  unavailable?: true
   kind?: 'show'
   episode?: EpisodeJson & { code: string }
   /** Where she stopped its other Episodes, in ms, by their ids. */
   places?: Record<string, number>
   /** The last time she played it, or marked an episode: `at` is 0 where only the day is known. */
   stopped?: { day: string; at: number }
+}
+
+/** Only pauses in this Casa and in the visible catalogue can take precedence. */
+function eligiblePause(
+  place: EpisodePlace,
+  household: string,
+  byId: ReadonlyMap<string, EpisodeJson>,
+) {
+  if (place.household !== household || !place.position) return
+  return byId.get(place.episode)
+}
+
+/** Offline checkpoints can arrive out of viewing order. Keep the first on ties. */
+function pausedEpisode(point: Position, list: readonly EpisodeJson[]) {
+  if (!point.places?.length) return
+  const byId = new Map(list.map((episode) => [episode.episode, episode]))
+  let latest: EpisodeJson | undefined
+  let latestAt = -Infinity
+  for (const place of point.places) {
+    const episode = eligiblePause(place, point.household, byId)
+    const at = place.at ?? 0
+    if (!episode || at <= latestAt) continue
+    latest = episode
+    latestAt = at
+  }
+  return latest
 }
 
 /** A pause belongs to that episode, even before its premiere. Replaying an
@@ -1187,26 +1213,34 @@ function continueEpisode(
   catalog: readonly EpisodeJson[],
   last: string | undefined,
   skipFiller: boolean | undefined,
-  available: Availability | undefined,
-  key: Credential,
+  playable: (episode: EpisodeJson) => boolean,
 ) {
   const list = unambiguousEpisodes(catalog)
   const at = list.findIndex((e) => e.episode === point.episode)
   if (at < 0) return
+  if (!point.completed) return list[at]
+  const paused = pausedEpisode(point, list)
+  if (paused) return paused
   const through = last
     ? Math.max(
         at,
         list.findIndex((e) => e.episode === last),
       )
     : at
-  return list.find(
-    (e, i) =>
-      (point.completed
-        ? followsEpisode(e, i, through, skipFiller)
-        : i === at) &&
-      (!available ||
-        available(point.household, point.film, e.season!, e.number!, key)),
-  )
+  const follows = (e: EpisodeJson, i: number) =>
+    followsEpisode(e, i, through, skipFiller)
+  return list.find((e, i) => follows(e, i) && playable(e)) ?? list.find(follows)
+}
+
+function episodeAvailability(
+  { household, film }: Stop,
+  available: Availability | undefined,
+  credentials: ReadonlyMap<string, Credential>,
+) {
+  if (!available) return () => true
+  const credential = credentials.get(household) ?? null
+  return (episode: EpisodeJson) =>
+    available(household, film, episode.season!, episode.number!, credential)
 }
 
 /** Only an unstarted next episode can announce its air date. */
@@ -1258,6 +1292,20 @@ const unfinished = Effect.fnUntraced(function* (
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* markedCatalog(db, shows, [person.slug])
       const visible = yield* episodeVisibility(db, shows, { attendees })
+      function resumeTarget(
+        p: Stop,
+        playable: (episode: EpisodeJson) => boolean,
+      ) {
+        const id = p.film
+        return continueEpisode(
+          p,
+          // Keep a pause even in a season to come (#4950).
+          read(id).filter((e) => isShown(e) || e.episode === p.episode),
+          furthest?.get(id),
+          person.audioProfile?.skipFiller?.includes(id),
+          playable,
+        )
+      }
       return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const named = titles.get(id)
@@ -1274,19 +1322,23 @@ const unfinished = Effect.fnUntraced(function* (
           }),
         }
         if (!p.episode) return [card]
-        // The one she stopped in goes on, even in a season to come with nothing else (#4950).
-        const episode = continueEpisode(
-          p,
-          read(id).filter((e) => isShown(e) || e.episode === p.episode),
-          furthest?.get(id),
-          person.audioProfile?.skipFiller?.includes(id),
-          available,
-          credentials.get(household) ?? null,
-        )
+        const playable = episodeAvailability(p, available, credentials)
+        // Manual marks and pauses keep their exact target for details.
+        const advance = p.completed && p.day === undefined
+        const episode = resumeTarget(p, (e) => !advance || playable(e))
         if (!episode?.code) return []
+        const unavailable = !playable(episode)
         const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
-        return [{ ...card, ...kept, kind: 'show', episode: item }]
+        return [
+          {
+            ...card,
+            ...kept,
+            ...(unavailable && { unavailable: true }),
+            kind: 'show',
+            episode: item,
+          },
+        ]
       })
     }),
   )
@@ -1313,7 +1365,9 @@ const startedIn = Effect.fnUntraced(function* (
   )
 })
 
-const withTiles = Effect.fnUntraced(function* (entries: readonly Unfinished[]) {
+const withTiles = Effect.fnUntraced(function* <
+  T extends Omit<Unfinished, 'household'> & { household?: string },
+>(entries: readonly T[]) {
   const tiles = yield* filmTileMeta(entries.map((e) => e.id))
   return entries.map((entry) => {
     const { stopped: _, ...shown } = entry
@@ -1347,7 +1401,13 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   available?: Availability,
 ) {
   yield* signedIn
-  return yield* withTiles(yield* startedEverywhere(yield* reader, available))
+  const viewer = yield* reader
+  const { shown } = yield* otherReleases
+  const titles = yield* startedEverywhere(viewer, available)
+  const all = yield* homeProgress(viewer, titles, [viewer.slug])
+  const ordered = all.filter(({ id }) => !viewer.hiddenProgress?.has(shown(id)))
+  const illustrated = yield* artwork(ordered.map((t) => t.id))
+  return (yield* withTiles(ordered)).map(illustrated)
 })
 
 const rankOf = (order: readonly string[], slug: string) => {
@@ -1361,8 +1421,19 @@ const finderProgress = Effect.fnUntraced(function* (
   available?: Availability,
   attendees?: ReadonlyArray<string>,
 ) {
+  const { shown } = yield* otherReleases
+  const titles = yield* startedIn(viewer, household, available, attendees)
+  const ordered = yield* homeProgress(
+    viewer,
+    titles,
+    attendees ?? [viewer.slug],
+  )
   return yield* withTiles(
-    yield* startedIn(viewer, household, available, attendees),
+    ordered.map((t) => ({
+      ...t,
+      household: t.household ?? household,
+      ...(viewer.hiddenProgress?.has(shown(t.id)) && { dismissed: true }),
+    })),
   )
 })
 
@@ -1395,6 +1466,9 @@ export const startedTitles = Effect.fnUntraced(function* (
   return { viewer, attendees, started }
 })
 
+export const toWatch = (request?: ToWatchRequest, available?: Availability) =>
+  watchPage((profile) => startedTitles(profile, available), request)
+
 export const sharedProgress = Effect.fnUntraced(function* (
   access: BrowserAccess,
   person: string,
@@ -1408,30 +1482,28 @@ export const sharedProgress = Effect.fnUntraced(function* (
   )
 })
 
-/** Remover de Continuar assistindo (#1973): from a device, the shared
- * Casa or, with `{ household }`, her signed-in browser (#2030). Where she
- * stopped is forgotten, so the title starts over everywhere (#3464); its
- * entry stays, for the revision and so a series she marked does not come
- * back by itself. */
+/** Hide a work for the chooser only. A manual tracker needs no Casa. */
 export const dismissPlayback = Effect.fnUntraced(function* (
-  access: PlaybackAccess,
+  access: PlaybackAccess | null,
   person: string,
   film: string,
 ) {
   return yield* (yield* DataStore).transaction(
-    { author: ENGINE_AUTHOR, message: 'Dismiss from Continue watching' },
-    Effect.fnUntraced(function* () {
-      const { h, members } = yield* playbackGroup(access, [person], '')
-      const viewer = members.find((m) => m.slug === person)!
-      const saved = positionOf(viewer, film)
-      if (saved && saved.household !== h.slug) return yield* invalid()
-      const point = {
-        ...(saved ?? { film, household: h.slug, revision: 0 }),
-        position: 0,
-        places: undefined,
-        dismissed: true,
-      }
-      yield* savePerson(withPoint(viewer, point))
+    { author: ENGINE_AUTHOR, message: 'Hide from Continue watching' },
+    Effect.fnUntraced(function* (db: Connection) {
+      if (access === null) yield* signedIn
+      const viewer =
+        access === null
+          ? yield* reader
+          : (yield* playbackGroup(access, [person], '')).members.find(
+              (m) => m.slug === person,
+            )!
+      if (viewer.slug !== person) return yield* denied()
+      yield* targetLabel(db, film)
+      const work = db.releases().shown(film)
+      const hiddenProgress = new Map(viewer.hiddenProgress)
+      hiddenProgress.set(work, yield* Clock.currentTimeMillis)
+      yield* savePerson({ ...viewer, hiddenProgress })
       return { film }
     }),
   )
@@ -1572,100 +1644,6 @@ const homeSections = Effect.fnUntraced(function* (
   ]
 })
 
-/** What of her document the home's rows read: all of it but where she
- * stopped playing, which the TV writes every few seconds (#2632). */
-const digestWithoutPlayback = (viewer: Person) => {
-  const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
-  return digest(
-    JSON.stringify({
-      ...taste,
-      playbackRatings: [...(taste.playbackRatings ?? [])],
-    }),
-  )
-}
-
-/** What names a home's rows across a restart (#3429): their input and the
- * last change of users.sqlite that touches what they read. None when the
- * derived database may lack a change: the rows would lack it too. */
-const homeKey = (
-  person: string,
-  maxRating: ClassIndRating | null,
-  input: unknown,
-  scope: CacheScope,
-) =>
-  Effect.gen(function* () {
-    const store = yield* DataStore
-    if (store.stateFor === undefined) return undefined
-    const state = yield* store.stateFor(scope)
-    if (state.touched === undefined) return undefined
-    if (!(yield* (yield* RestartStore).inSync(state))) return undefined
-    const read = JSON.stringify([
-      input,
-      scope,
-      state.users,
-      state.touched,
-      yield* readerTitleNames,
-    ])
-    return { whose: JSON.stringify([person, maxRating]), read }
-  })
-
-/** Her Prateleiras and Séries within `limit`, for the site and the app
- * (#2795). One computation per Pessoa, limit and day while her taste is
- * the same (#2632): the loads that ask meanwhile wait for it, and a reload
- * reads it back. Of the Sessions, only those she is or was in count: a
- * Voto in one of strangers leaves her rows alone. Nor does a change to a
- * Casa touch them: each cost her some 11 s on the VPS (Falha 10). The shows go first: their
- * job brings the shelves. */
-const homeTitles = Effect.fnUntraced(function* (
-  viewer: Person,
-  limit: ChildLimit | null | undefined,
-  /** Somebody waits for them: the homes made again let these go first. */
-  waited = false,
-) {
-  const { turns } = (yield* ResultCache).homes
-  const inTurn = <A, E, R>(rows: Effect.Effect<A, E, R>) =>
-    waited ? turns.awaited(rows) : rows
-  const person = viewer.slug
-  const scope = {
-    catalog: true,
-    sessions: yield* attendedSessions(person),
-    outsideDocument: [person],
-    households: false,
-  } as const
-  const maxRating = limit?.maxRating ?? null
-  const input = [person, digestWithoutPlayback(viewer), maxRating]
-  return yield* sharedRead(
-    'homeTitles',
-    input,
-    inTurn(
-      Effect.gen(function* () {
-        const shows = yield* timedPart(
-          'finderShows',
-          suggestedShows(
-            person,
-            limit?.maxRating,
-            yield* homeKey(person, maxRating, input, scope),
-          ),
-        )
-        const result = yield* timedPart(
-          'finderFilms',
-          limit ? allowedShelves({ person }, limit) : shelves({ person }),
-        )
-        return { shows, shelves: result.shelves }
-      }),
-    ),
-    {
-      scope,
-      perViewer: false,
-      clone: false,
-    },
-  )
-})
-
-/** Says the titles by the names `person` reads, as her own load asks for them
- * (#4187): the rows are kept by those too. */
-const readBy = (person: string) => Effect.provideService(NameReader, person)
-
 /** Her rows, or in a group's home the chooser's (`person`) with the
  * group's `attendees`: the youngest child among them sets the limit, so a
  * row never shows what the group may not play (#1957). */
@@ -1747,7 +1725,7 @@ const warmHomesOf = Effect.fnUntraced(function* (people: readonly string[]) {
   for (const person of people) {
     const titles = Effect.gen(function* () {
       const viewer = yield* resolvePerson(person)
-      return yield* homeTitles(viewer, profileLimit(viewer, today))
+      return yield* makeHome(viewer, profileLimit(viewer, today))
     }).pipe(readBy(person))
     if (yield* Effect.isSuccess(titles)) ready++
   }
@@ -1965,7 +1943,7 @@ export const prepareTvHome = Effect.fnUntraced(function* (
   const [list, rows] = yield* Effect.all(
     [
       Effect.result(group.as(prepareSession(group.request))),
-      Effect.result(homeTitles(viewer, group.limit).pipe(readBy(chooser))),
+      Effect.result(makeHome(viewer, group.limit).pipe(readBy(chooser))),
     ],
     { concurrency: 'unbounded' },
   )
@@ -1975,26 +1953,6 @@ export const prepareTvHome = Effect.fnUntraced(function* (
   yield* Effect.fromResult(rows)
   return yield* Effect.fromResult(list)
 })
-
-/** What was not made ahead, and only the type of its failure. */
-const notMade = (
-  what: string,
-  error: { readonly _tag: string; readonly code?: unknown },
-) =>
-  Effect.logError(
-    `home: ${what} not made: ${typeof error.code === 'string' ? error.code : error._tag}`,
-  )
-
-/** `home`, made behind everything somebody waits for: a Recomendação or the
- * rows of a home. What runs already is not stopped, as its worker would go on
- * all the same, so who waits is behind one home at most. */
-const homeBehind = <A, E, R>(home: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const { turns, homes } = yield* ResultCache
-    yield* turns.preparation().run(giveTurn)
-    yield* homes.turns.preparation().run(giveTurn)
-    return yield* home
-  })
 
 /** Makes the rows of each of `attendees` again after their Sessão opened
  * (#4869): it changes what their homes read, and the next one to come to hers
@@ -2018,10 +1976,9 @@ export const remakeTvHomes = Effect.fnUntraced(function* (
   const make = Effect.fnUntraced(function* (person: string, inGroup: boolean) {
     if (newest.get(casa) !== mine) return
     const viewer = yield* resolvePerson(person)
-    yield* homeTitles(
-      viewer,
-      inGroup ? limit : profileLimit(viewer, today),
-    ).pipe(readBy(person))
+    yield* makeHome(viewer, inGroup ? limit : profileLimit(viewer, today)).pipe(
+      readBy(person),
+    )
     made.add(person)
   })
   const others = attendees.filter((person) => person !== chooser)
@@ -2373,15 +2330,20 @@ function validReport(
 }
 
 /** Whether what ended is the title. A file far shorter is an addon's notice in
- * its place, a minute long, and no viewing of it (#5130). */
+ * its place, a minute long, and no viewing of it (#5130). An episode goes by
+ * its own length: a show's is often of all its episodes together. */
 const watchedWhole = Effect.fnUntraced(function* (
   db: Connection,
-  film: string,
+  { film, episode }: { film: string; episode?: string },
   ended: boolean | undefined,
   duration: number | undefined,
 ) {
   if (!ended || duration === undefined) return ended
-  const row = yield* db.get('SELECT duracao_min FROM filmes WHERE id=?', film)
+  const table = episode === undefined ? 'filmes' : 'episodios'
+  const row = yield* db.get(
+    `SELECT duracao_min FROM ${table} WHERE id=?`,
+    episode ?? film,
+  )
   const minutes = row && numOrNull(row, 'duracao_min')
   return duration >= (minutes ? minutes * 6000 : 90_000)
 })
@@ -2430,11 +2392,21 @@ export const tvPosition = Effect.fnUntraced(function* (
       return yield* invalid()
     const next = revisions.map((r) => r + 1)
     const at = yield* Clock.currentTimeMillis
-    const completed = yield* watchedWhole(db, film, ended, duration)
+    const completed = yield* watchedWhole(
+      db,
+      { film, episode },
+      ended,
+      duration,
+    )
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries()) {
-      yield* savePerson(withEpisode(viewer, { ...point, revision: next[i] }))
+      yield* savePerson(
+        withEpisode(restoreProgress(viewer, db.releases().shown(film)), {
+          ...point,
+          revision: next[i],
+        }),
+      )
       yield* endByPlaying(db, viewer.slug, point)
     }
     const added =
@@ -2843,7 +2815,8 @@ export const tvSync = Effect.fnUntraced(function* (
           at,
         })
       const { rating, playbackRatings } = rate(viewer, event, at)
-      const updated = { ...next, playbackRatings, playbackEvents }
+      const active = resumeAfterSync(db, viewer, next, event, at)
+      const updated = { ...active, playbackRatings, playbackEvents }
       let history
       if (completed) {
         if (item)
@@ -2866,6 +2839,23 @@ export const tvSync = Effect.fnUntraced(function* (
     }),
   )
 })
+
+/** A late checkpoint can update an older episode without bringing the show back to Home. */
+function resumeAfterSync(
+  db: Connection,
+  viewer: Person,
+  next: Person,
+  event: PlaybackEvent,
+  at: number | undefined,
+) {
+  const work = db.releases().shown(event.film)
+  const hiddenAt = viewer.hiddenProgress?.get(work)
+  if (hiddenAt === undefined || at === undefined || at <= hiddenAt) return next
+  const fresh = event.manual
+    ? event.completed
+    : next !== viewer && positionOf(next, event.film)?.at === at
+  return fresh ? restoreProgress(next, work) : next
+}
 
 function acceptedRating(event: PlaybackEvent, stale: boolean) {
   return stale && !event.manual ? undefined : event.rating

@@ -27,7 +27,8 @@ class QualityListTest {
     private fun JSONArray?.numbers() = List(this?.length() ?: 0) { this!!.getInt(it) }
     private fun cases(key: String) = golden.getJSONArray(key).let { list -> List(list.length()) { list.getJSONObject(it) } }
     private fun JSONObject.lines() = getJSONArray("lines").let { list -> List(list.length()) { list.getJSONObject(it) } }
-        .map { QualityLine(it.number("quality"), it.getString("label"), it.text("size"), it.text("note")) }
+        .map { QualityLine(it.number("quality"), it.getString("label"), it.text("size"), it.text("note"), it.text("language"), it.proof()) }
+    private fun JSONObject.proof() = text("proof")?.let { QualityProof.valueOf(it.uppercase()) }
     private fun JSONObject.asked() = AskedQuality(number("picked"), optJSONArray("languages").texts(), optJSONArray("original").texts(),
         optBoolean("anyAudio"))
 
@@ -39,7 +40,16 @@ class QualityListTest {
     @Test fun eachQualityOfTheTitleIsALine() {
         for (case in cases("lists"))
             assertEquals(case.getString("name"), case.lines(), qualityLines(SourceDetail.list(case.getJSONArray("details")),
-                case.number("playing"), case.optJSONArray("blocked").numbers().toSet(), case.getInt("ceiling"), case.asked()))
+                case.number("playing"), case.optJSONArray("blocked").numbers().toSet(), case.getInt("ceiling"), case.asked(),
+                case.optJSONArray("preparing").numbers().toSet(), case.optJSONArray("shown").numbers().toSet()))
+    }
+
+    @Test fun theRowOfAQualitySaysWhatThePlayKnowsOfIt() {
+        for (case in cases("notes")) {
+            val line = case.getJSONObject("line")
+            assertEquals(case.getString("name"), case.text("note"),
+                QualityLine(label = line.getString("label"), note = line.text("note"), proof = line.proof()).said())
+        }
     }
 
     @Test fun aQualityIsOnlyInAnotherLanguageWhenEverySourceNamesOne() {

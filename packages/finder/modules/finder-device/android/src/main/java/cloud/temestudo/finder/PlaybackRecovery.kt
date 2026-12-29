@@ -67,6 +67,7 @@ internal object PlaybackRecovery {
 
     private val kinds = mapOf(
         "no_source" to "none",
+        "camera_only" to "none",
         "preparing" to "preparing",
         "provider_unavailable" to "provider",
         "addon_unavailable" to "provider",
@@ -107,7 +108,7 @@ internal object PlaybackRecovery {
         "playback_terms" to ("Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho." to listOf("terms")),
         "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
         "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
-        "gateway_error" to ("Não foi possível obter a fonte agora. Tente novamente." to listOf("retry")),
+        "gateway_error" to ("O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente." to listOf("retry")),
         "invalid_request" to ("O Finder recusou o pedido. Atualize o app ou a página e tente novamente." to listOf("retry")),
         "forbidden" to ("O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente." to listOf("retry")),
         "not_found" to ("O Finder não encontrou este título. Atualize o app ou a página e tente novamente." to listOf("retry")),
@@ -125,6 +126,13 @@ internal object PlaybackRecovery {
     /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
     fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"
 
+    /**
+     * The code of an answer whose body gives no reason: the one [named] in its header, which a gateway leaves, or else
+     * its status. Only a provider's or an account's own reason comes that way.
+     */
+    fun unnamedFailure(status: Int, named: String?) =
+        if (status == 502 && named != null && kind(named) in setOf("provider", "account")) named else httpFailure(status)
+
     private fun noun(episode: Boolean) = if (episode) "episódio" else "título"
     private fun sources(n: Int) = if (n == 1) "1 fonte" else "$n fontes"
 
@@ -136,6 +144,13 @@ internal object PlaybackRecovery {
         val kind = kind(error)
         val pick = if (others) listOf("sources", "retry") else listOf("retry")
         fixed[error]?.let { (message, actions) -> return Recovery(kind, message, actions) }
+        // Only gravações de cinema are left (#4331): she picks one, or none plays.
+        if (error == "camera_only") {
+            val left = if (tried > 0) "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu. Só resta gravação de cinema"
+                else "Só achamos gravação de cinema deste ${noun(episode)}"
+            return Recovery(if (tried > 0) "file" else kind, "$left, com imagem e som piores. Ela só toca se você escolher.",
+                listOf("sources", "retry"))
+        }
         return when {
             kind == "preparing" ->
                 Recovery(kind, "O serviço de debrid está preparando o arquivo. Tente novamente em instantes.", pick)

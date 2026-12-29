@@ -7,8 +7,8 @@ import { readShowPartsView, titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
-  episodeAvailability,
   addonHousehold,
+  episodeAvailability,
   episodeHouseholds,
   hasFilmSource,
   playingHouseholds,
@@ -106,6 +106,7 @@ import {
   ownerAuthor,
   type Owner as ShowProgressOwner,
 } from './people'
+import { spoiledOnFailure, visitorCache } from './open-page'
 import { namePageFor, nameReadFor } from './name-page'
 import { nameTitles } from '#/content/name-grid'
 import type {
@@ -515,13 +516,26 @@ export const appFilmLists = (id: string, viewer: string | null, page: number) =>
 // The name page (#474): what `/nome/<id>` shows, from the engine's `namePage`, with the logged-in Dono's marks on
 // each film, and the posters of the first titles of its grid (#3179).
 
+// Each name includes its whole filmography. Keep a small set of hot
+// visitor reads, including in-flight ones, never a viewer's marks.
+const visitorNames = visitorCache<Awaited<ReturnType<typeof nameReadFor>>>({
+  max: 64,
+})
+
 export async function appNamePage(id: string, owner: Owner | null) {
-  const read = await nameReadFor(
-    appEngine(),
-    id,
-    owner?.person ?? null,
-    logEngineError,
-  )
+  const engine = appEngine()
+  const read = owner
+    ? await nameReadFor(engine, id, owner.person, logEngineError)
+    : await visitorNames.read(id, async (spoil) => {
+        const result = await nameReadFor(
+          spoiledOnFailure(engine, spoil),
+          id,
+          null,
+          logEngineError,
+        )
+        if (result === 'unknown') spoil()
+        return result
+      })
   return read ?? { page: null, covers: {}, preview: null }
 }
 
@@ -1369,20 +1383,14 @@ function showShelfFromEngine(engine: Engine): ShowShelf {
 
 const appShelf = () => showShelfFromEngine(appEngine())
 
-/** Her shows for the app. */
+/** A missing source changes the destination, never the viewing order. */
 export async function appUnfinishedFilms(owner: string) {
   const engine = appEngine()
   const result = await engine.run(unfinishedFilms(episodeAvailability()), {
     owner,
   })
   if (result.exitCode !== 0) return []
-  const films = result.output.filter(
-    (f) =>
-      f.episode ||
-      hasFilmSource(f.household, f.id) ||
-      process.env.FILMES_PLAYBACK_SOURCES === undefined,
-  )
-  return withMarks(engine, owner, films)
+  return withMarks(engine, owner, result.output)
 }
 
 export const appPlaybackFractions = (owner: string) =>

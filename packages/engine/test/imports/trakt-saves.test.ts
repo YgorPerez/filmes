@@ -80,7 +80,11 @@ test('an episode rating she gave here is not replaced by an older one of Trakt',
 test('a read longer than the wait goes on after the Session opens, once', async () => {
   const { read, site, run, asked } = useTrakt({ 'history/movies': plays(3) })
   const held = Promise.withResolvers<undefined>()
-  site.answers = () => held.promise
+  const firstAsked = Promise.withResolvers<void>()
+  site.answers = () => {
+    firstAsked.resolve()
+    return held.promise
+  }
   const opens = (wait: '1 millis' | '1 hour') =>
     run(
       Effect.provideService(
@@ -94,6 +98,8 @@ test('a read longer than the wait goes on after the Session opens, once', async 
     output: [expect.stringContaining('ainda está sendo lido')],
   }
   expect(await opens('1 millis')).toMatchObject(late)
+  // The wait may end before the read, which goes on, asks for its first page.
+  await firstAsked.promise
   // The last one took longer than the wait: the next Session is not held.
   expect(await opens('1 hour')).toMatchObject(late)
   expect(asked).toEqual(['history/movies 1'])

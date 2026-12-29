@@ -75,7 +75,9 @@ export const InProgress: Story = {
     const row = within(canvasElement).getByRole('region', {
       name: 'Continuar assistindo',
     })
-    const links = within(row).getAllByRole('link')
+    const links = within(row).getAllByRole('link', {
+      name: /continuar assistindo$/,
+    })
     await expect(links.map((l) => l.getAttribute('aria-label'))).toEqual([
       'Cidade de Deus (2002), visto 40%, continuar assistindo',
       'Vila Serena (2019), T2E5, continuar assistindo',
@@ -99,7 +101,9 @@ export const Many: Story = {
     const row = within(canvasElement).getByRole('region', {
       name: 'Continuar assistindo',
     })
-    await expect(within(row).getAllByRole('link')).toHaveLength(12)
+    await expect(
+      within(row).getAllByRole('link', { name: /continuar assistindo$/ }),
+    ).toHaveLength(10)
     await expect(
       await within(row).findByRole('button', {
         name: 'Próximos',
@@ -150,7 +154,7 @@ export const Remove: Story = {
     await waitFor(() =>
       expect(
         within(row)
-          .getAllByRole('link')
+          .getAllByRole('link', { name: /continuar assistindo$/ })
           .map((l) => l.getAttribute('aria-label')),
       ).toEqual(['Vila Serena (2019), T2E5, continuar assistindo']),
     )
@@ -195,6 +199,8 @@ export const RemoveFails: Story = {
     await waitFor(() =>
       expect(within(row.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     )
-    await expect(within(row).getAllByRole('link')).toHaveLength(2)
+    await expect(
+      within(row).getAllByRole('link', { name: /continuar assistindo$/ }),
+    ).toHaveLength(2)
   },
 }

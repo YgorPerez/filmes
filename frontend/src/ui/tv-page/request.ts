@@ -82,7 +82,9 @@ export function firstCastRequest(
   const request = { ...asked, tastes, capabilities: CAST_CAPABILITIES }
   // The page keeps it for the converter.
   const { fallback: _, ...body } = playRequest(request)
-  const sent = { ...body, from: 0, failedFiles: [] }
+  // She pressed Play for it, and it knows how to wait for a download (#4669).
+  const first = { from: 0, failedFiles: [], waits: true, pressed: true }
+  const sent = { ...body, ...first }
   return Object.fromEntries(
     Object.entries(sent).filter(([, value]) => value !== undefined),
   )

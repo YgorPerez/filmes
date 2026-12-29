@@ -119,7 +119,8 @@ export const RESOLVER_TIMEOUT_MS = 60_000
 
 /** Why the play stopped:
  * - `file`: the sources tried did not open; the next one may.
- * - `none`: no source within her language, quality and playback settings.
+ * - `none`: no source within her language, quality and playback settings, or
+ *   only gravações de cinema (`camera_only`, #4331).
  * - `preparing`: the provider is still preparing the file.
  * - `provider`: the provider or the addons did not answer, or the addons
  *   asked for a pause: not asked again on their own.
@@ -189,6 +190,7 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
  * bundle when it never asks for a kind. */
 const KINDS: Partial<Record<string, RecoveryKind>> = {
   no_source: 'none',
+  camera_only: 'none',
   preparing: 'preparing',
   provider_unavailable: 'provider',
   addon_unavailable: 'provider',
@@ -236,6 +238,22 @@ const STATUS_CODES: Record<number, string> = {
 export const httpFailure = (status: number) =>
   STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
+/** The reasons the server also says in `X-Finder-Error` (`addonFailure`): a
+ * gateway may replace the body of a 502, and leaves the header. */
+export const NAMED_FAILURES = [
+  'provider_unavailable',
+  'addon_unavailable',
+  'addon_throttled',
+  'provider_denied',
+  'invalid_key',
+]
+/** The code of an answer whose body gives no reason: the one `named` in its
+ * header, or else its status, which never tells whose failure it was. */
+export const unnamedFailure = (status: number, named?: string | null) =>
+  status === 502 && named && NAMED_FAILURES.includes(named)
+    ? named
+    : httpFailure(status)
+
 /** One cause, one sentence (#2147). */
 export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   provider_unavailable:
@@ -260,7 +278,8 @@ export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   busy: 'Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente.',
   unavailable:
     'O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos.',
-  gateway_error: 'Não foi possível obter a fonte agora. Tente novamente.',
+  gateway_error:
+    'O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.',
   invalid_request:
     'O Finder recusou o pedido. Atualize o app ou a página e tente novamente.',
   forbidden:
@@ -324,6 +343,13 @@ export function recoveryFallback(
   if (error === 'preparing')
     return 'O serviço de debrid está preparando o arquivo. Tente novamente em instantes.'
   const what = noun(episode)
+  if (error === 'camera_only')
+    return (
+      (tried > 0
+        ? `Tentamos ${sources(tried)} deste ${what} e nenhuma abriu. Só resta gravação de cinema`
+        : `Só achamos gravação de cinema deste ${what}`) +
+      ', com imagem e som piores. Ela só toca se você escolher.'
+    )
   if (error !== 'no_source')
     return `Não foi possível buscar a fonte deste ${what}.`
   return tried > 0
@@ -349,6 +375,7 @@ function recoveryActions(
 ): RecoveryAction[] {
   if (error !== undefined && RECOVERY_MESSAGES[error])
     return STEPS[error] ?? ['retry']
+  if (error === 'camera_only') return ['sources', 'retry']
   if (error === 'preparing' || (error === 'no_source' && tried > 0))
     return others ? ['sources', 'retry'] : ['retry']
   if (error !== 'no_source') return ['retry']
@@ -362,8 +389,9 @@ export function resolverRecovery(
   context: Context = {},
 ): Recovery {
   const { tried = 0 } = context
+  const none = error === 'no_source' || error === 'camera_only'
   return {
-    kind: error === 'no_source' && tried > 0 ? 'file' : recoveryKind(error),
+    kind: none && tried > 0 ? 'file' : recoveryKind(error),
     message: messageOf(error, context),
     actions: recoveryActions(error, context),
   }

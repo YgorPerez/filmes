@@ -12,6 +12,7 @@ import {
   useOpeningCheck,
   type FilmPlayerProps,
 } from '@filmes/finder/web-player'
+import { noteStart } from '@filmes/finder/start-intent'
 import { Button } from './ds/button'
 import { HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
@@ -46,7 +47,15 @@ export function useShowControls<
   tv?: (episode: T) => ReactNode,
 ) {
   const seasons = useId()
-  const selection = useState<EpisodeSelection>()
+  const [selected, select] = useState<EpisodeSelection>()
+  const selection: [typeof selected, (value: EpisodeSelection) => void] = [
+    selected,
+    (value) => {
+      // Its player is not there yet to say when (#4326).
+      noteStart({ episode: value.id })
+      select(value)
+    },
+  ]
   const { play, caughtUp } = showAction(available, viewerProgress)
   useOpeningCheck(play && player(play.item), Boolean(selection[0]))
   const [recalls, setRecalls] = useState(0)

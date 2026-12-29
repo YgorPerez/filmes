@@ -41,7 +41,7 @@ type Timeline = {
   steps: Step[]
 }
 const golden = JSON.parse(
-  readFileSync(new URL('./slow-file-golden.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('./slow-arrival-golden.json', import.meta.url), 'utf8'),
 ) as {
   windowMs: number
   readyMs: number

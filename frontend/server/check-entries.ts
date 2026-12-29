@@ -7,6 +7,7 @@
 // volume; in memory without it), so what a crash or a deploy leaves behind is
 // removed on the account's next check: no key, title, Casa or Person.
 import { DatabaseSync } from 'node:sqlite'
+import { forgetSharedLooks } from './shared-look'
 
 /** By the name of Real-Debrid's own list: an NZB is among the `torrents`. */
 export type Entry = { kind: 'torrents' | 'downloads'; id: string }
@@ -62,6 +63,10 @@ function database() {
         id TEXT NOT NULL,
         account TEXT NOT NULL,
         PRIMARY KEY (kind, id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS check_turns (
+        name TEXT PRIMARY KEY,
+        until INTEGER NOT NULL
       ) STRICT;`)
   } catch (error) {
     db.close()
@@ -76,6 +81,7 @@ function database() {
 export function closeCheckEntries() {
   opened?.db.close()
   opened = undefined
+  forgetSharedLooks()
   live.clear()
   taken.clear()
   deleted.clear()
@@ -90,6 +96,13 @@ function quietly(run: (db: DatabaseSync) => void) {
   }
 }
 
+const keep = ({ kind, id }: Entry, account: string) =>
+  quietly((db) =>
+    db
+      .prepare('INSERT OR REPLACE INTO check_entries VALUES (?, ?, ?)')
+      .run(kind, id, account),
+  )
+
 function forget({ kind, id }: Entry) {
   quietly((db) =>
     db
@@ -98,18 +111,75 @@ function forget({ kind, id }: Entry) {
   )
 }
 
+/** How long a check may have a torrent to itself, from the list of the account
+ * to the removal of what it added: longer than all of that takes. A process that
+ * stopped in the middle leaves its turn to this. */
+const TURN_MS = 2 * 60_000
+
+/** Takes the turn to look at a torrent of an account, for every Casa on that key
+ * and also for the other process while a deploy swaps them. What gives it back,
+ * or undefined when another check has it, or the store failed: then nothing may
+ * be added. */
+export function takeTurn(name: string) {
+  let took = false
+  const now = Date.now()
+  const until = now + TURN_MS
+  quietly((db) => {
+    db.prepare('DELETE FROM check_turns WHERE until <= ?').run(now)
+    const { changes } = db
+      .prepare('INSERT OR IGNORE INTO check_turns VALUES (?, ?)')
+      .run(name, until)
+    took = changes === 1
+  })
+  if (!took) return undefined
+  return () =>
+    quietly((db) =>
+      // Not the turn of who took it once this one was over.
+      db
+        .prepare('DELETE FROM check_turns WHERE name = ? AND until = ?')
+        .run(name, until),
+    )
+}
+
+/** Takes the entry off the record to delete it: only who does may. A play, also
+ * of the other process, takes it off first. */
+function claim({ kind, id }: Entry) {
+  let account: string | undefined
+  quietly((db) => {
+    const row = db
+      .prepare(
+        'DELETE FROM check_entries WHERE kind = ? AND id = ? RETURNING account',
+      )
+      .get(kind, id) as { account: string } | undefined
+    account = row?.account
+  })
+  return account
+}
+
 /** Keeps an entry a check just added to `account`. False when a play already
  * uses it: Real-Debrid may answer an add, `sent` then, with an entry it has. */
 export function recordEntry(account: string, entry: Entry, sent: number) {
   const name = nameOf(entry)
   if (taken.has(name) || live.has(name) || !isNew(name, sent)) return false
   live.add(name)
-  quietly((db) =>
-    db
-      .prepare('INSERT OR REPLACE INTO check_entries VALUES (?, ?, ?)')
-      .run(entry.kind, entry.id, account),
-  )
+  keep(entry, account)
   return true
+}
+
+/** Whether an entry of the account is still on the record as added by this server, and
+ * used by no play: it goes on as that, also after a restart. */
+export function stillOurs(entry: Entry) {
+  const name = nameOf(entry)
+  if (taken.has(name) || deleted.has(name)) return false
+  let kept = false
+  quietly((db) => {
+    kept =
+      db
+        .prepare('SELECT 1 FROM check_entries WHERE kind = ? AND id = ?')
+        .get(entry.kind, entry.id) !== undefined
+  })
+  if (kept) live.add(name)
+  return kept
 }
 
 /** Whether the entry is still a running check's own. */
@@ -155,16 +225,20 @@ export function leftEntries(account: string) {
   return left
 }
 
-/** Whether a check added the torrent, and no play took it since. */
-export const ofCheck = (account: string, id: string) =>
-  isCheckEntry({ kind: 'torrents', id }) ||
-  leftEntries(account)?.some((one) => one.kind === 'torrents' && one.id === id)
+/** Whether a check, or the report of a failure, added the entry and no play took it
+ * since. So too when the store failed, and nobody knows. */
+export const ofCheck = (account: string, entry: Entry) =>
+  isCheckEntry(entry) ||
+  (leftEntries(account)?.some((one) => nameOf(one) === nameOf(entry)) ?? true)
 
-/** Deletes the entry with `work`, unless it is the Casa's. One that `work` could
- * not delete stays in the store, for the next check, and a play may use it. */
+/** Deletes the entry with `work`, unless it is the Casa's, and says whether it did.
+ * One that `work` could not delete stays in the store, for the next check, and a play
+ * may use it. */
 export async function deleteEntry(entry: Entry, work: () => Promise<void>) {
   const name = nameOf(entry)
-  if (taken.has(name)) return
+  if (taken.has(name)) return false
+  const account = claim(entry)
+  if (account === undefined) return false
   // Before anything is asked: a play may look at any moment.
   const deletion = work()
   const mine: Deletion = { settled: deletion.catch(() => {}) }
@@ -173,9 +247,11 @@ export async function deleteEntry(entry: Entry, work: () => Promise<void>) {
   try {
     await deletion
     mine.over = moment()
-    forget(entry)
+    return true
   } catch (error) {
     deleted.delete(name)
+    // For the account's next check, unless a play came to use it meanwhile.
+    if (!taken.has(name)) keep(entry, account)
     throw error
   } finally {
     live.delete(name)

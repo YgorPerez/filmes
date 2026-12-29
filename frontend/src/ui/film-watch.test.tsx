@@ -24,7 +24,8 @@ import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
 import { PLAYBACK_TERMS } from '#/content/terms'
 
-// Load the lazy player before the first video query starts its timeout.
+// The page loads the player when it is first asked for: that load belongs to no
+// test's wait.
 beforeAll(() => import('./finder-player'))
 
 afterEach(() => {
@@ -103,6 +104,9 @@ const notAired = {
     label: 'Assistir ao último que estreou · T1E1',
   },
 }
+/** Whether it tells of a playback start (#4326): `web-start.test.tsx`. */
+const tellsStart = (init?: RequestInit) =>
+  typeof init?.body === 'string' && 'start' in (JSON.parse(init.body) as object)
 /** An Episódio nobody has a source for, whose search answers `answer`. */
 async function searched(answer: () => Response | Promise<Response>) {
   const reports: object[] = []
@@ -127,7 +131,9 @@ async function searched(answer: () => Response | Promise<Response>) {
     />,
   )
   const { textContent } = await screen.findByRole('alert')
-  const counted = asked.mock.calls.filter(([url]) => url === '/api/tv/desfecho')
+  const counted = asked.mock.calls.filter(
+    ([url, init]) => url === '/api/tv/desfecho' && !tellsStart(init),
+  )
   return { said: textContent, reports, advance, counted }
 }
 
@@ -431,7 +437,6 @@ it('offers a fresh search after episode restrictions without retrying refused fi
 
 it.each([
   ['provider_unavailable', 502, 1],
-  ['preparing', 409, 1],
   ['provider_denied', 502, 1],
   ['gateway_error', 502, 2],
   ['network_timeout', 0, 2],
@@ -470,7 +475,7 @@ it.each([
   [
     'a gateway page',
     async () => new Response('<html>Bad Gateway</html>', { status: 504 }),
-    'Não foi possível obter a fonte agora. Tente novamente.',
+    'O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente.',
   ],
   [
     'a request that never reached the server',
@@ -519,7 +524,8 @@ it('gives the resolver request a timeout', async () => {
     .setup()
     .click(screen.getByRole('button', { name: 'Assistir filme' }))
   await screen.findByRole('alert')
-  expect(resolve.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
+  const [, init] = resolve.mock.calls.find(([url]) => url.endsWith('resolver'))!
+  expect(init.signal).toBeInstanceOf(AbortSignal)
 })
 
 it.each([
@@ -1062,7 +1068,7 @@ it('tries every file in the original language before another plays, and says so 
 })
 
 /** An English file plays for want of a German one, and the list then has one. */
-async function fellBack(connection?: string) {
+async function fellBack(connection?: string, slow = false) {
   const connected = Object.assign(new EventTarget(), { type: connection })
   vi.stubGlobal(
     'navigator',
@@ -1095,6 +1101,8 @@ async function fellBack(connection?: string) {
       sources: [1],
       sourceDetails: body.expectedFile ? listed : [files[0]],
       originalAudio: ['de'],
+      // The server was slow to open it, and gave the English one.
+      ...(slow && { failures: { [ids[1]!]: 'file_stalled' } }),
     })
   })
   const hook = renderHook(() =>
@@ -1193,6 +1201,15 @@ it('looks for her language once when she asks, and switches only when she accept
   )
   expect(player().source?.fileId).toBe(ids[1])
   expect(player().languageOffer).toBeUndefined()
+})
+
+it('does not ask again for a file it set aside while it looks for her language', async () => {
+  const { asked, player } = await fellBack(undefined, true)
+  await act(async () => player().languageOffer?.accept())
+  expect(asked.slice(1)).toMatchObject([
+    { refresh: true, requestedAudio: 'de' },
+  ])
+  expect(player().languageOffer?.status).not.toBe('ready')
 })
 
 it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async () => {
@@ -1833,6 +1850,32 @@ it('without Real-Debrid, says this browser cannot reach the sources in the langu
   expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
 })
 
+it('says that the debrid did not answer, and nothing of the browser or of a language', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    // Every file took longer than the 15 s of a request (#4669).
+    const failed = { error: 'torrent_only', debrid: 'provider_unavailable' }
+    const magnet = 'magnet:?xt=urn:btih:' + 'a'.repeat(40)
+    const torrents = [{ next: 1, magnet, audio: ['de'], reason: 'peers' }]
+    return Response.json(
+      { ...failed, language: 'de', torrents },
+      { status: 422 },
+    )
+  })
+  render(<FilmPlayer {...film} />)
+  const start = screen.getByRole('button', { name: /Assistir filme/ })
+  await userEvent.setup().click(start)
+  const said = await screen.findByText(
+    /^O serviço de debrid não respondeu\. .*tente daqui a alguns minutos\.$/,
+  )
+  expect(said.closest('[role=alert]')?.textContent ?? '').not.toMatch(
+    /navegador não alcança|alemão deste título/,
+  )
+  // The app may still play it by peers.
+  expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
+})
+
 /** The torrent list (#2639), the second Fonte with `reason`. */
 const fonteListing = (reason: string) =>
   Response.json(
@@ -1946,7 +1989,7 @@ function termsServer() {
   const posted: { url: string; body: unknown }[] = []
   let accepted = false
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (asksForList(url, init)) return Response.json({})
+    if (asksForList(url, init) || tellsStart(init)) return Response.json({})
     const body: unknown =
       typeof init.body === 'string' ? JSON.parse(init.body) : null
     posted.push({ url, body })

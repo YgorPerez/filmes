@@ -6,7 +6,13 @@ import {
 } from '#/platform/owners'
 import { startUncollectedSweep } from '#/platform/households'
 import { finishAsked } from '#/platform/google-wait'
-import { engineReady, warmEngine } from '#/platform/engine'
+import {
+  appEngine,
+  engineReady,
+  logEngineError,
+  warmEngine,
+} from '#/platform/engine'
+import { startClosingStarts } from '../server/playback-starts'
 import { approvalRequestRedirect } from '#/platform/approval-address'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -18,6 +24,7 @@ import {
   startNotificationSender,
   tellAdmins,
   tellNewcomers,
+  warmVisitorHome,
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
@@ -44,7 +51,7 @@ const ready = engineReady()
 // What the Galeria's live count reads and the seed grids, read once the
 // engine is reloaded (#1085, #1557), so the first Dono after a restart does
 // not wait. `/saude` says `aquecendo` until it is over (#1798).
-void warmEngine()
+void warmEngine(warmVisitorHome)
 
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.
@@ -57,6 +64,9 @@ startSignUpSweep()
 // The TVs a Dono confirmed that never came for their grant, out of the Casa
 // (#4636, `platform/households.ts`).
 void ready.then(() => startUncollectedSweep())
+
+// The playback starts nobody tells more of, into their rows (#4329).
+void ready.then(() => startClosingStarts(appEngine, logEngineError))
 
 // The malls' listings, read before anyone opens Cinemas (#4791). A replay
 // (`FILMES_GRAVACOES`) reads them only when a page asks.

@@ -141,6 +141,9 @@ interface UserSums {
   shared: number
   /** Σ her Notas' Decaimento. */
   decay: number
+  /** Marks users who move in this leave-one-out round, including those
+   * who no longer qualify. Avoids a new set of all raters per film. */
+  movedFor?: FilmRaters
 }
 
 /** Who is closer: by distance, then by more films shared, then by the lower user id. */
@@ -181,27 +184,36 @@ const ratersWithout = (
   raters: FilmRaters,
   sums: ReadonlyMap<number, UserSums>,
   minShared: number,
+  k: number,
 ) => {
   const without: Array<
     Pick<TasteNeighbor, 'user' | 'distance' | 'shared'> & {
       readonly percentile: number
     }
   > = []
-  for (const [at, user] of raters.users.entries()) {
+  const next = { user: 0, shared: 0, distance: 0 }
+  for (let at = 0; at < raters.users.length; at++) {
+    const user = raters.users[at]!
     const sum = sums.get(user)!
+    sum.movedFor = raters
     const shared = sum.shared - 1
     if (shared < Math.max(1, minShared)) continue
     const percentile = raters.percentiles[at]!
     const difference = Math.abs(mine.percentile - percentile)
-    without.push({
-      user,
-      distance:
-        (sum.total - difference * mine.decay) / (sum.decay - mine.decay),
-      shared,
-      percentile,
-    })
+    next.user = user
+    next.shared = shared
+    next.distance =
+      (sum.total - difference * mine.decay) / (sum.decay - mine.decay)
+    // Only the first k can survive the merge with the users who stayed.
+    // Keep that prefix sorted instead of allocating every rater and sorting
+    // thousands of them for each popular film.
+    if (without.length === k && closer(next, without[k - 1]!) >= 0) continue
+    let atRank = without.length
+    while (atRank > 0 && closer(next, without[atRank - 1]!) < 0) atRank--
+    without.splice(atRank, 0, { ...next, percentile })
+    if (without.length > k) without.pop()
   }
-  return without.sort(closer)
+  return without
 }
 
 /** What the neighbours chosen without one of her films would have predicted for it: the mean percentile of its `raters`
@@ -215,13 +227,16 @@ const leftOut = (
   k: number,
   minShared: number,
 ): number | null => {
-  const moved = new Set(raters.users)
-  const without = ratersWithout(mine, raters, sums, minShared)
+  const without = ratersWithout(mine, raters, sums, minShared, k)
   const chosen: number[] = []
   let i = 0
   let j = 0
   for (let taken = 0; taken < k; taken += 1) {
-    while (i < everyone.length && moved.has(everyone[i]!.user)) i += 1
+    while (
+      i < everyone.length &&
+      sums.get(everyone[i]!.user)!.movedFor === raters
+    )
+      i += 1
     const stayed = everyone[i]
     const rater = without[j]
     if (

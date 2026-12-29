@@ -3,6 +3,7 @@
 // answer from here, and each side's messages go to the other as Cast would
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
+import { preparingNote } from '@filmes/finder/preparation-words'
 import type { Browser, Page } from '@playwright/test'
 import {
   instrument,
@@ -427,7 +428,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       ).toBeVisible()
     await source.press('Enter')
     await second.press('Enter')
-    await expect(tv.getByText('Preparando a Fonte 2…')).toBeVisible()
+    await expect(tv.getByText(preparingNote('paused'))).toBeVisible()
     const cancel = page.getByRole('button', { name: 'Cancelar troca' })
     await snap(page, info, 'cast-preparing')
     await snap(tv, info, 'cast-receiver-preparing')
@@ -482,22 +483,21 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await page.setViewportSize({ width: 390, height: 844 })
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
     await quality.tap()
-    await expect(
-      page.getByRole('button', { name: '48p', exact: true }),
-    ).toBeVisible()
+    await expect(page.getByRole('button', { name: /^48p/ })).toBeVisible()
     await snapSizes(page, info, 'cast-quality')
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: '48p', exact: true }).tap()
+    await page.getByRole('button', { name: /^48p/ }).tap()
     await expect(video).toHaveAttribute('src', /#source-3$/)
     await expect(video).toHaveJSProperty('videoHeight', 48)
     await expect(page.getByText('Tocando em 48p.')).toBeVisible()
     await stillPaused()
     await page.setViewportSize({ width: 1280, height: 800 })
     await quality.press('Enter')
-    await expect(
-      page.getByRole('button', { name: '48p', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('button', { name: '96p', exact: true }).press('Enter')
+    await expect(page.getByRole('button', { name: /^48p/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await page.getByRole('button', { name: /^96p/ }).press('Enter')
     await expect(video).toHaveAttribute('src', /#source-1$/)
     await expect(tv.getByText('Pausado')).toBeVisible()
     await expect(video).toHaveJSProperty('videoHeight', 96)
@@ -574,8 +574,10 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await expect(tv.getByText('Pausado')).toBeVisible()
 
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
+    // With what the receiver knows of the quality after its name (#4672), and
+    // that the film has none in the language it was made in (#4669).
     const choice = (name: string) =>
-      page.getByRole('button', { name, exact: true })
+      page.getByRole('button', { name: new RegExp('^' + name) })
     const plays = async (source: number, height: number, at: number) => {
       await expect(video).toHaveAttribute(
         'src',
@@ -590,6 +592,8 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
     // The lines of the picture are no quality of their own.
     await expect(choice('800p')).toHaveCount(0)
+    await expect(choice('1080p só em inglês · já tocou')).toBeVisible()
+    await expect(choice('720p só em inglês · a confirmar')).toBeVisible()
     await snap(page, info, 'cast-quality-widescreen')
     await choice('720p').press('Enter')
     await expect(page.getByText('Tocando em 720p.')).toBeVisible()
@@ -613,6 +617,10 @@ test('a quality pick on the Chromecast plays a widescreen file, and gives back t
     await plays(1, 800, at + 10)
     await quality.press('Enter')
     await expect(choice('1080p')).toHaveAttribute('aria-pressed', 'true')
+    await expect(choice('720p só em inglês · já tocou')).toBeVisible()
+    // Its only file was of another quality.
+    await expect(choice('480p')).toHaveCount(0)
+    await snap(page, info, 'cast-quality-retired')
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Voz', exact: true }).press('Enter')
     await expect(

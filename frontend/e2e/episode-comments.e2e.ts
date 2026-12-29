@@ -1,5 +1,5 @@
 import { comment } from '@filmes/engine'
-import { browseSeason } from './playback-support'
+import { browseSeason, reportWholeEpisode } from './playback-support'
 import {
   addOwner,
   engineRun,
@@ -61,6 +61,7 @@ test('the end of an episode opens its conversation', async ({
   isMobile,
 }, info) => {
   test.skip(isMobile, 'The projects share Bruno’s playback preferences')
+  await reportWholeEpisode(page)
   await loginAsBruno(page)
   await page.goto('/reproducao')
   await page

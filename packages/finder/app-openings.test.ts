@@ -1,3 +1,4 @@
+import { appFailures } from './app-failure-report.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
@@ -139,4 +140,60 @@ void test('a change she makes goes as it is, and a read that fails still fails',
     timedReads(() => Promise.reject(no))('prateleiras', {}),
     no,
   )
+})
+
+void test('a page that did not open leaves why, and nothing the error says (#4972)', (t) => {
+  const { said } = app(t)
+  const failure = (message: string, code?: string) =>
+    Object.assign(new Error(message), code && { code })
+  screenOpening('/perfis').failed(failure('Page timed out', 'timeout'))
+  screenOpening('/perfis').failed(failure('ana could not read', 'offline'))
+  receiveConnection(() => false)
+  screenOpening('/perfis').failed(failure('ana could not read', 'offline'))
+  receiveConnection(() => true)
+  screenOpening('/perfis').failed(failure('Broke'))
+  assert.deepEqual(
+    said.map(([failure, watchers]) => {
+      const { error: _, ...rest } = failure as { error?: unknown }
+      return [rest, watchers]
+    }),
+    ['timeout', 'offline', 'no_connection', 'unknown'].map((reason) => [
+      {
+        operation: 'page',
+        route: '/perfis',
+        film: undefined,
+        steps: [{ step: 'open_page', ago: 0, reason }],
+      },
+      ['ana'],
+    ]),
+  )
+})
+
+void test('a page failure never sends an arbitrary error code (#4972)', (t) => {
+  app(t)
+  const sent: string[] = []
+  receiveFailures(
+    appFailures(
+      async (_, body) => {
+        sent.push(body)
+        return '{}'
+      },
+      () => false,
+    ),
+  )
+  const secret = 'private@example.test'
+  screenOpening('/perfis').failed(
+    Object.assign(new Error(secret), { code: secret }),
+  )
+  assert.equal(sent.length, 1)
+  assert.ok(!sent[0]!.includes(secret))
+  assert.deepEqual(JSON.parse(sent[0]!).report.steps, [
+    { step: 'open_page', ago: 0, reason: 'unknown' },
+  ])
+})
+
+void test('a page she left before it failed leaves nothing', (t) => {
+  const { said } = app(t)
+  screenOpening('/perfis').failed(new Error('late'), false)
+  assert.deepEqual(said, [])
 })

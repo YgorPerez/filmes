@@ -155,12 +155,22 @@ export function toWatchList() {
       return () => void listeners.delete(listener)
     },
     now: (): ToWatchState => state,
+    fromHome() {
+      turn++
+      read = undefined
+      at = undefined
+      set({ ...OPENING, fields: { situacao: 'comecados' } })
+    },
     /** The page of `owner` opens, or she is back on it. */
     open(owner: string, reads: ReadToWatch) {
       read = reads
       return state.owner === owner && state.view
         ? renew()
-        : start(owner, state.owner === owner ? state.fields : {}, {})
+        : start(
+            owner,
+            !state.owner || state.owner === owner ? state.fields : {},
+            {},
+          )
     },
     renew,
     /** Other filters or another order, where the remote stays on what she

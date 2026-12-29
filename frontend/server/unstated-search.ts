@@ -22,7 +22,18 @@ type Spent = {
 const none = (): Spent => ({ ms: 0, tried: new Set(), unread: new Set() })
 const searches = playMemory(none)
 
-type Asked = AskedAudio & { play?: string; onlyAudio?: boolean }
+type Asked = AskedAudio & {
+  play?: string
+  onlyAudio?: boolean
+  exactQuality?: number
+  anyAudio?: boolean
+}
+
+/** She picked a quality for this very play: every file that may have her
+ * language has its turn before another language does ("Sempre priorize o áudio",
+ * #4669), so only what one request spends has an end. */
+const picksQuality = ({ exactQuality, anyAudio }: Asked) =>
+  exactQuality !== undefined && anyAudio === true
 
 /** The search a request is part of. A language she picks in the player starts
  * one of its own; the profile's, and all of hers with "Só estes", share the
@@ -53,7 +64,9 @@ const sideOf = (spent: Spent) =>
 
 /** The part of one request in it. */
 export function unstatedSearch(asked: Asked) {
-  const spent = searches.of(searchOf(asked)) ?? none()
+  const endless = picksQuality(asked)
+  const ofPlay = searches.of(searchOf(asked)) ?? none()
+  const spent = endless ? none() : ofPlay
   const before = spent.ms
   const left = () => AbortSignal.timeout(Math.max(0, SEARCH_MS - before))
   const enough = left()
@@ -65,13 +78,15 @@ export function unstatedSearch(asked: Asked) {
     /** The play it is part of, with the language picked in it; undefined for a
      * client that names no play. */
     play,
-    /** The one that goes on between the requests of that play. */
-    beside: () => (play === undefined ? undefined : sideOf(spent)),
+    /** The one that goes on between the requests of that play, with the limits of a
+     * play for a picked quality too: the play goes on by itself after it. */
+    beside: () => (play === undefined ? undefined : sideOf(ofPlay)),
     /** Of this request, no more time goes to such files: the rest is for the
      * ones that name her language. */
     enough,
     /** Ends the files being tried once the play had its time for them. */
     limit() {
+      if (endless) return undefined
       began ??= Date.now()
       return (limit ??= left())
     },
@@ -90,9 +105,10 @@ export function unstatedSearch(asked: Asked) {
     enoughTried: () => spent.tried.size >= MOST_FILES,
     /** It did, or its time is over. */
     over: () =>
-      spent.tried.size >= MOST_FILES ||
-      spent.ms >= SEARCH_MS ||
-      limit?.aborted === true,
+      !endless &&
+      (spent.tried.size >= MOST_FILES ||
+        spent.ms >= SEARCH_MS ||
+        limit?.aborted === true),
   }
 }
 export type UnstatedSearch = ReturnType<typeof unstatedSearch>

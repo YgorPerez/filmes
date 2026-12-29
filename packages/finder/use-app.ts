@@ -27,6 +27,7 @@ import {
   drafts,
   network,
   openPlayer,
+  startRefused,
   pendingLink,
   pages,
   client,
@@ -342,6 +343,7 @@ export function useApp() {
     openPlayer,
     client.acceptPlaybackTerms,
     readTerms,
+    startRefused,
   )
   const { watch, known: knownTerms, ask: askPlaybackTerms } = playbackTerms
   /** The play the player gave back for the terms: who played, asked with
@@ -1685,6 +1687,11 @@ export function useApp() {
     enterSession: invitation.enter,
     exploreFrom,
     goHome,
+    openStarted: (back: ShelfScreen) => {
+      interrupt()
+      toWatch.fromHome()
+      setScreen({ kind: 'toWatch', back, visit: nextVisit() })
+    },
     /** The page of a tab, as its button in the menu opens it. */
     goTo: (shell: ShelfScreen, id: Tab) =>
       navigation(shell)

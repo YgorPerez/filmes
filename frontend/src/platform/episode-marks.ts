@@ -1,7 +1,14 @@
+import { valueOrCode } from './engine-log'
 import { signingKey } from './signing-key'
 import { createHash } from 'node:crypto'
 import { openCursor, sealCursor } from './finder-cursors'
-import { markEpisodes, unmarkEpisodes, type Engine } from '@filmes/engine'
+import {
+  requestToday,
+  showEpisodes,
+  markEpisodes,
+  unmarkEpisodes,
+  type Engine,
+} from '@filmes/engine'
 import { reply } from './app-reply'
 import type { Acting } from './people'
 
@@ -72,3 +79,57 @@ export const episodeReceipt = (actor: string, action: unknown, id: string) =>
     .digest('hex')
 
 export const episodeKey = () => signingKey(undefined, true)
+
+/** Para ver loads just the open show's choices, under the same profile as the write. */
+export async function trackingChoices(
+  engine: Engine,
+  person: string,
+  show: string,
+) {
+  const result = await engine.run(showEpisodes({ show, viewer: { person } }), {
+    owner: person,
+  })
+  const list = valueOrCode('tracking choices', result)
+  if (!list) return []
+  return list.episodes.flatMap(({ episode, code, title }) =>
+    code ? [{ episode, code, title }] : [],
+  )
+}
+
+export async function trackEpisode(
+  engine: Engine,
+  owner: Acting,
+  body: Record<string, unknown>,
+) {
+  const { person, show, episode, through, requestId } = body
+  if (
+    person !== owner.person ||
+    !isTitle(show) ||
+    !isTitle(episode) ||
+    typeof through !== 'boolean' ||
+    !validRequestId(requestId)
+  )
+    return false
+  // Vi is today's viewing. A batch does not claim they were all watched today.
+  const today = through
+    ? undefined
+    : valueOrCode('tracking date', await engine.run(requestToday))
+  if (today === null) return false
+  const result = await engine.run(
+    markEpisodes({
+      person,
+      show,
+      finishPlayback: true,
+      date: today,
+      author: { name: owner.name, email: owner.email },
+      receipt: episodeReceipt(
+        person,
+        ['track', show, episode, through],
+        requestId,
+      ),
+      ...(through ? { upTo: episode } : { episodes: [episode] }),
+    }),
+    { owner: person },
+  )
+  return valueOrCode('track episode', result) !== null
+}

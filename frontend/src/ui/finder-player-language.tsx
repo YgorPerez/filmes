@@ -26,6 +26,7 @@ type PlayerControls = ReturnType<typeof usePlayer>
 type Controls = Pick<
   PlayerControls,
   | 'audioChosen'
+  | 'changes'
   | 'inFile'
   | 'languageElsewhere'
   | 'languageLine'
@@ -60,7 +61,7 @@ const EXTENSION = import.meta.env.FINDER_EXTENSION
 
 /** Her language, in the file that plays: a track of it that opens now. */
 function inThisFile(
-  { inFile, audioChosen }: Controls,
+  { inFile, audioChosen, changes }: Controls,
   embedded: EmbeddedAudio,
 ): Said | null | undefined {
   if (!inFile) return undefined
@@ -74,7 +75,10 @@ function inThisFile(
     line: languageLine(language, true),
     short: 'Trocar',
     ...languageBackLabels(language),
-    press: () => embedded.choose(track, audioChosen),
+    press: () => {
+      changes()
+      embedded.choose(track, audioChosen)
+    },
   }
 }
 

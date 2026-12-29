@@ -30,10 +30,15 @@ export function heldPlace(selector: string): GridPlace | null {
     })
     const item = items[at]
     if (!item) continue
-    const first = Number(list.getAttribute('data-first') ?? 0)
+    // The item, or the last one before it, that starts a run of drawn rows
+    // says its place; the list says the first one's.
+    const run = items.findLastIndex(
+      (each, i) => i <= at && each.hasAttribute('data-first'),
+    )
+    const first = Number((items[run] ?? list).getAttribute('data-first') ?? 0)
     const virtual = list.hasAttribute('data-first')
     const { top } = item.getBoundingClientRect()
-    held = { item, top, index: first + at, virtual, list }
+    held = { item, top, index: first + at - Math.max(run, 0), virtual, list }
     return held
   }
   return null

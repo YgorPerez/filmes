@@ -373,6 +373,9 @@ Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, cada Episódio, pelo ID do IMDb, guarda a sua (#3993); Continuar assistindo mostra a do último que ela viu, e a revisão vale para a série inteira.
 
+**Remover de Continuar assistindo** [hide progress, `hiddenProgress`]:
+Ocultar uma obra no Início da Pessoa até ela voltar a assistir ou marcar outro Episódio. A obra fica em Para ver com todas as posições, marcações e listas preservadas (#5188).
+
 **Marca da barra** [mark, `mark`]:
 O ponto do filme em que a Pessoa estava quando começou a procurar outro na barra do player. Aparece na barra até ela soltar ou, na TV, enquanto as setas andam: um ponto pequeno, no site (#3942) e no app (#3943). Um arrasto que termina nela não pula (#3762).
 _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
@@ -381,7 +384,7 @@ _Evitar_: Posição de reprodução, que é o ponto salvo na Casa
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
 **Para ver** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`, pausada `paused`, larguei `left`]]:
-O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que ela começou, mesmo que tenha tirado de Continuar assistindo, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. As pausadas e as que ela largou têm cada uma a sua situação, e só aparecem ali (#4190). O que ela já terminou é do Diário (#3539). É uma página própria, em `/para-ver` no site, aberta de Você no site e no celular e do menu na TV (#3671). Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
 _Evitar_: biblioteca (o nome de antes, #3539), pendentes, salvos
 
 **Download** [download, `Download`]:
@@ -409,8 +412,12 @@ O serviço do Real-Debrid que entrega um arquivo em H.264 e AAC, na faixa de áu
 _Evitar_: transcodificador, remux (é do Motor)
 
 **Qualidade escolhida** [picked quality, `exactQuality`]:
-A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
+A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Ela é procurada toda no idioma pedido antes de outro (#4669). [`anyAudio`] diz que ela a escolheu nesta mesma reprodução, e [`marksAudio`] que o cliente diz em `audio` o idioma de uma linha "só em", que vale só nela. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
+
+**Prova da qualidade** [quality proof, `QualityProof`; cópia esgotada [`spent`]]:
+O que esta reprodução sabe de cada qualidade da lista de Qualidade: "já tocou" [`played`], quando a imagem dela apareceu; "preparando" [`preparing`], quando o Serviço de debrid ainda prepara todas as cópias que sobram; e "a confirmar" [`announced`], quando só o anúncio das fontes diz que ela existe. Uma cópia recusada ou que não abriu está esgotada, e a qualidade sai da lista com a última cópia dela. Vale para um título ou Episódio e nada é procurado para saber (#4672).
+_Evitar_: qualidade verificada
 
 **Escolha no player** [player pick, `PlayerPick`]:
 O que a Pessoa pede em Qualidade, Voz ou Fonte com um filme tocando, quando está em outro arquivo. Começa no toque e acaba quando o arquivo novo toca, quando nada abre ou quando ela toca no que já toca; até lá o filme de antes continua. Uma voz do próprio arquivo muda na hora e não é uma (#3914).
@@ -428,6 +435,16 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
+
+**Início da reprodução** [playback start, `playback-start.ts`, `StartEvent`, `startOutcome`; no Chromecast, `castStartOutcome`]:
+Uma única espera por um filme ou episódio, contada num relógio só: da intenção [`StartTrigger`: a escolha da TV, Assistir, Continuar, a confirmação de um arquivo, o fim da contagem do próximo episódio ou o toque que a pula] até a imagem andar com o som tocando [onset], mais os 10 segundos seguintes. Trocar de arquivo, tentar de novo ou tocar em Assistir outra vez durante a espera não abre outro. Passa [`passed`] quem começa em até 8 segundos e não para nos 10 seguintes; perde [`missed`], uma vez só, quem demora, falha, é cancelado na espera ou para. As Etapas da reprodução se sobrepõem e nunca se somam para dar o tempo dele (#4324, spec #4323). O player conta cada um ao servidor num relatório [`StartReport`, `tellStart`], que tem sempre o início inteiro até ali; o que o servidor guarda é uma linha sem dono [`KeptStart`], e o operador lê os últimos 100 conclusivos de cada modo com `data:starts` [`lastStarts`] (#4329).
+_Evitar_: tentativa, que é cada arquivo tentado dentro de um início (`playbackAttempt`)
+
+**Início inconclusivo** [inconclusive start, `inconclusive`]:
+O Início da reprodução que não prova nem que passou nem que perdeu: a pessoa pausou, pulou, trocou algo ou saiu durante os 10 segundos, ou o aparelho não conseguiu medir [`unmeasured`]. Guarda o tempo até começar, fica fora dos 100 conclusivos e aparece à parte. Nunca apaga uma perda já vista (#4324, spec #4323).
+
+**Modo de reprodução** [playback mode, `PLAYBACK_MODES`: Chromecast `cast`, Fire TV `fire-tv`, Android TV `android-tv`, navegador da TV `tv-browser`, celular `phone`, computador `computer`]:
+Onde o filme toca, para contar os Inícios da reprodução em separado. O que vai para o Chromecast é sempre `cast`, seja qual for o aparelho que mandou. O tablet conta como celular (#4324, spec #4323).
 
 **Contagem das retomadas** [resume count, `resumeCount`]:
 Por que uma retomada automática numa TV (navegador ou Chromecast) ficou no primeiro arquivo da lista ou foi para uma cópia equivalente, e o que faltava às outras. São só palavras de listas fixas e números por dia, ao lado das Etapas da reprodução e com as mesmas proibições; o operador as lê com `data:playback` (#4962).
@@ -495,7 +512,19 @@ Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. 
 _Evitar_: uso, play, acesso
 
 **Descanso da chave** [key rest, `KeyFailure`]:
-O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451).
+O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451). Também descansa 1 minuto a chave que ficou em silêncio sobre dois arquivos seguidos [`keySilent`]; esse descanso acaba na primeira resposta do serviço, qualquer que seja (#4673).
+
+**Arquivo lento** [`file_stalled`, `isStalled`]:
+Um arquivo que o Serviço de debrid não abriu na metade do tempo que restava da reprodução, quando outro arquivo ou outra chave podia tocar no lugar dele. O próximo entra, a busca automática não volta a ele, e a qualidade dele continua na lista: ninguém o recusou. Sozinho, ele nunca descansa a chave (#4673).
+_Evitar_: arquivo recusado, arquivo parado
+
+**Arquivo a baixar** [`toFetch`]:
+Um arquivo que o Serviço de debrid não tem pronto e baixaria para esta reprodução. Vem depois do que está pronto no mesmo idioma e antes de qualquer outro idioma (#4669).
+_Evitar_: arquivo sem cache
+
+**Preparação do arquivo** [`preparing`, `Preparation`]:
+O tempo em que o Serviço de debrid baixa o arquivo que a reprodução espera. Vale enquanto o serviço a confirma. `unsure` é uma consulta que não disse nada, e `unknown`, o ponto em que ninguém sabe e ela escolhe (#4669).
+_Evitar_: arquivo lento, carregando
 
 **Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
 O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).
@@ -751,7 +780,7 @@ O lugar de um Episódio na série inteira, contado do primeiro, sem os especiais
 
 **Pausado** [paused, `paused`] e **Larguei** [left, `left`; os dois são o estado da série [show state, `ShowState`]; desde quando, a marca dele [`ShowStateMark`]]:
 O que uma Pessoa diz de uma Série de TV que parou de ver: Pausado, para voltar um dia, ou Larguei, porque não quer mais. Uma série tem um só. Os dois a tiram de Continuar assistindo, sem apagar onde ela parou nem os Episódios vistos. A que ela largou também não lhe é recomendada, nem num grupo com ela; a pausada pode ser. Ver outro Episódio depois disso acaba com qualquer um deles. Para ver e o Perfil listam as duas (#4190).
-_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que esquece onde ela parou
+_Evitar_: abandonado, dropado, `dropped` (é a Saída), Remover de Continuar assistindo, que só oculta a obra no Início
 
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).

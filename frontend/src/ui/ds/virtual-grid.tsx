@@ -37,6 +37,10 @@ import { SkeletonText } from './skeleton'
 // The virtualizer is TanStack Virtual's core, read through a store (`WindowRows`): its React hook hands out an
 // instance whose methods answer differently from render to render, which the React Compiler cannot memoize, while the
 // store's snapshot is a new object whenever the rows change.
+//
+// The row with the focus stays on the page however far she scrolls (#4914), with the one before and the one after it:
+// off the page, the focus would go to the page's start, and the next Tab to whatever is drawn. Between it and the rows
+// near the screen, the first row past the hole has a margin as tall as the rows left out.
 
 /** The columns of a row from a viewport width on, the narrowest first. */
 export type GridColumns = ReadonlyArray<{
@@ -55,32 +59,27 @@ const END_ROWS = 2
  * are on the page and the button under the list follows its last row. */
 const TAIL_ITEMS = 50
 
+/** The row of `list` with the focus, and its neighbours, where Tab goes
+ * next. */
+function focusedRows(list: Element | null, last: number) {
+  const focused = document.activeElement
+  if (!focused || !list?.contains(focused)) return []
+  const item = focused.closest('[data-index]')
+  const row = Number(item?.getAttribute('data-index') ?? Number.NaN)
+  return [row - 1, row, row + 1].filter((one) => one >= 0 && one <= last)
+}
+
 /** The rows near the screen and, when what is left of the list is short,
  * the rest of it: a phone's first page of posters is taller than the
  * screen and its overscan, and its undrawn rows stood as a blank gap above
  * "Mais filmes" (#931). */
-const rowsToDraw =
-  (columns: number) =>
-  (range: Range): Array<number> => {
-    const drawn = defaultRangeExtractor(range)
-    const end = drawn.at(-1) ?? -1
-    const last = range.count - 1
-    if (end < 0 || (last - end) * columns > TAIL_ITEMS) return drawn
-    for (let row = end + 1; row <= last; row++) drawn.push(row)
-    return drawn
-  }
-
-/** One extractor per column count: the virtualizer recomputes its rows
- * whenever the extractor changes, and new rows each render would never
- * settle. */
-const EXTRACTORS = new Map<number, (range: Range) => Array<number>>()
-function extractorFor(columns: number) {
-  let extractor = EXTRACTORS.get(columns)
-  if (!extractor) {
-    extractor = rowsToDraw(columns)
-    EXTRACTORS.set(columns, extractor)
-  }
-  return extractor
+const nearRows = (columns: number, range: Range): Array<number> => {
+  const drawn = defaultRangeExtractor(range)
+  const end = drawn.at(-1) ?? -1
+  const last = range.count - 1
+  if (end < 0 || (last - end) * columns > TAIL_ITEMS) return drawn
+  for (let row = end + 1; row <= last; row++) drawn.push(row)
+  return drawn
 }
 
 function columnsAt(columns: GridColumns, width: number) {
@@ -105,10 +104,12 @@ function useColumns(columns: GridColumns) {
 
 /** Where the list starts on the page and the gap between its rows,
  * measured again whenever the page's size or the list's changes: what is
- * above it may have grown. */
+ * above it may have grown. First before the list is on the screen (#4914):
+ * without the gaps, a list she comes back to is shorter for a frame, and the
+ * page moves under her. */
 function useListPlace(list: RefObject<HTMLElement | null>) {
   const [place, setPlace] = useState({ top: 0, gap: 0 })
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = list.current
     if (!element) return
     const measure = () => {
@@ -118,8 +119,9 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
         was.top === top && was.gap === gap ? was : { top, gap },
       )
     }
+    measure()
     // A browser without the observer (a test's DOM) measures once.
-    if (typeof ResizeObserver === 'undefined') return measure()
+    if (typeof ResizeObserver === 'undefined') return
     // Measured in the next frame, not in the observer's callback: a new
     // place resizes the list, and resizing inside the callback is the
     // browser's "ResizeObserver loop" error.
@@ -162,12 +164,35 @@ type RowOptions = {
 class WindowRows {
   private readonly listeners = new Set<() => void>()
   private rows: Rows = NO_ROWS
+  /** One extractor per column count: the virtualizer recomputes its rows
+   * whenever the extractor changes, and new rows each render would never
+   * settle. */
+  private readonly extractors = new Map<
+    number,
+    (range: Range) => Array<number>
+  >()
+  private readonly list: RefObject<HTMLElement | null>
   readonly virtualizer: Virtualizer<Window, HTMLLIElement>
 
-  constructor(options: RowOptions) {
+  constructor(options: RowOptions, list: RefObject<HTMLElement | null>) {
+    this.list = list
     this.virtualizer = new Virtualizer<Window, HTMLLIElement>(
       this.optionsOf(options),
     )
+  }
+
+  private extractorFor(columns: number) {
+    let extractor = this.extractors.get(columns)
+    if (!extractor) {
+      extractor = (range) => {
+        const near = nearRows(columns, range)
+        if (near.length === 0) return near
+        const kept = focusedRows(this.list.current, range.count - 1)
+        return [...new Set([...near, ...kept])].toSorted((a, b) => a - b)
+      }
+      this.extractors.set(columns, extractor)
+    }
+    return extractor
   }
 
   private optionsOf(
@@ -177,7 +202,7 @@ class WindowRows {
       count: options.count,
       estimateSize: () => options.estimateRow,
       overscan: OVERSCAN,
-      rangeExtractor: extractorFor(options.columns),
+      rangeExtractor: this.extractorFor(options.columns),
       // Rows measured in the next frame: a row that grows inside the
       // observer's callback is the browser's "ResizeObserver loop" error.
       useAnimationFrameWithResizeObserver: true,
@@ -230,8 +255,11 @@ const serverRows = () => NO_ROWS
 
 /** The rows of the grid near the screen, and the ref that measures a
  * row's first item. */
-function useWindowRows(options: RowOptions) {
-  const [store] = useState(() => new WindowRows(options))
+function useWindowRows(
+  list: RefObject<HTMLElement | null>,
+  options: RowOptions,
+) {
+  const [store] = useState(() => new WindowRows(options, list))
   store.update(options)
   useLayoutEffect(() => store.virtualizer._didMount(), [store])
   useLayoutEffect(() => store.virtualizer._willUpdate())
@@ -291,8 +319,36 @@ const nearTo =
   (row: number) =>
     top >= 0 && row >= top - OVERSCAN && row <= seen + OVERSCAN
 
-/** Which items of `length` the grid `list` draws, from `from` up to `to`,
- * between the paddings that stand for the others. */
+/** Rows drawn one after the other, and the room of the rows left out between
+ * them and the ones drawn before. */
+type Run = { from: number; to: number; room: number }
+
+/** The runs of `drawn`: one, or two while the focus is far from the screen. */
+function runsOf(
+  drawn: ReadonlyArray<VirtualItem>,
+  count: number,
+  gap: number,
+): ReadonlyArray<Run> {
+  const runs: Run[] = []
+  let before: VirtualItem | undefined
+  for (const row of drawn) {
+    const run = runs.at(-1)
+    const to = (row.index + 1) * count
+    if (run && before && row.index === before.index + 1) run.to = to
+    else
+      runs.push({
+        from: row.index * count,
+        to,
+        // The grid's own gap stands before the row too.
+        room: before ? row.start - before.end - gap : 0,
+      })
+    before = row
+  }
+  return runs
+}
+
+/** Which items of `length` the grid `list` draws, in runs, between the
+ * paddings that stand for the others. */
 function useDrawnItems(
   list: RefObject<HTMLElement | null>,
   length: number,
@@ -310,7 +366,7 @@ function useDrawnItems(
     rows: read,
     measure,
     startOf,
-  } = useWindowRows({
+  } = useWindowRows(list, {
     count: rows,
     // On the server no row is measured, nor estimated.
     estimateRow:
@@ -332,10 +388,10 @@ function useDrawnItems(
   }, [seen, rows, onEnd])
   const first = drawn[0]
   const last = drawn.at(-1)
-  const [from, to] =
-    first && last
-      ? [first.index * count, (last.index + 1) * count]
-      : [0, length]
+  const runs =
+    drawn.length > 0
+      ? runsOf(drawn, count, place.gap)
+      : [{ from: 0, to: length, room: 0 }]
   const padding =
     first && last
       ? {
@@ -345,8 +401,7 @@ function useDrawnItems(
       : undefined
   return {
     count,
-    from,
-    to,
+    runs,
     padding,
     isNear: nearTo(virtual),
     measure: hydrated ? measure : undefined,
@@ -367,7 +422,7 @@ export function VirtualGrid<T>({
   ordered = false,
 }: VirtualGridProps<T>) {
   const list = useRef<HTMLUListElement & HTMLOListElement>(null)
-  const { count, from, to, padding, isNear, measure } = useDrawnItems(
+  const { count, runs, padding, isNear, measure } = useDrawnItems(
     list,
     items.length,
     { columns, estimateRow, onEnd },
@@ -377,27 +432,31 @@ export function VirtualGrid<T>({
     <List
       ref={list}
       aria-label={label}
-      data-first={from}
+      data-first={runs[0]?.from}
       className={className}
       style={padding}
     >
-      {items.slice(from, to).map((item, i) => {
-        const index = from + i
-        const rowStart = index % count === 0
-        return (
-          <li
-            key={keyOf(item)}
-            id={itemId?.(index, item)}
-            // Every item says its row: one that started a row before the
-            // columns changed is still measured, as tall as its new row.
-            data-index={Math.floor(index / count)}
-            ref={rowStart ? measure : undefined}
-            className={cx('min-w-0', itemClassName)}
-          >
-            {renderItem(item, index, isNear(Math.floor(index / count)))}
-          </li>
-        )
-      })}
+      {runs.flatMap(({ from, to, room }) =>
+        items.slice(from, to).map((item, i) => {
+          const index = from + i
+          const row = Math.floor(index / count)
+          return (
+            <li
+              key={keyOf(item)}
+              id={itemId?.(index, item)}
+              // Every item says its row: one that started a row before the
+              // columns changed is still measured, as tall as its new row.
+              data-index={row}
+              ref={index % count === 0 ? measure : undefined}
+              className={cx('min-w-0', itemClassName)}
+              data-first={room > 0 && i === 0 ? from : undefined}
+              style={room > 0 && i < count ? { marginTop: room } : undefined}
+            >
+              {renderItem(item, index, isNear(row))}
+            </li>
+          )
+        }),
+      )}
     </List>
   )
 }

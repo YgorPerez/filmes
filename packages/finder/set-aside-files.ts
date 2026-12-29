@@ -98,10 +98,18 @@ export function otherLength(label?: string | null, seconds = 0) {
 const titles = new Map<string, Map<string, ListedFile>>()
 type ListedFile = Partial<SourceDetail> & { fileId: string }
 
+/** The titles whose addons have not all answered. */
+const waited = new Set<string>()
+
+/** `more`: whether some addon has still to answer; undefined when the answer does
+ * not say. */
 export function listFiles(
   title: string,
   files: readonly Partial<SourceDetail>[] = [],
+  more?: boolean,
 ) {
+  if (more) waited.add(title)
+  else if (more === false) waited.delete(title)
   const known = titles.get(title) ?? new Map<string, ListedFile>()
   for (const file of files) {
     const { fileId } = file
@@ -112,8 +120,12 @@ export function listFiles(
   for (const oldest of titles.keys()) {
     if (titles.size <= TITLES) break
     titles.delete(oldest)
+    waited.delete(oldest)
   }
 }
+
+/** Whether another file of the title may show up yet. */
+export const mayHaveMore = (title: string) => waited.has(title)
 
 export const filesOf = (title: string): readonly ListedFile[] => [
   ...(titles.get(title)?.values() ?? []),

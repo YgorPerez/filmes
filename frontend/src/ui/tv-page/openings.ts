@@ -41,6 +41,24 @@ function isRecent({ at, ran }: Opening) {
 
 export class Openings {
   private _kept: Opening[] = []
+  private readonly _recordings = new Map<string, string>()
+
+  /** She picked this gravação de cinema by hand: `scope` goes back to it while
+   * the page lives (#4331). */
+  picked(scope: string, file: string) {
+    this._recordings.set(scope, file)
+  }
+  /** A clean copy plays: `scope` goes back to none. */
+  unpicked(scope: string) {
+    this._recordings.delete(scope)
+  }
+  /** What the resolver is told of it. */
+  pickOf(scope: string) {
+    const preferredFile = this._recordings.get(scope)
+    return (
+      preferredFile && { preferredFile, pickedFile: true, handPicked: true }
+    )
+  }
 
   /** `scope`: whose play it was, and of what. One that did not open is not tried
    * first again while that is recent (#4959). One that broke only stops going

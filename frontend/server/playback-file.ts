@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
 import type { Stream } from './addons/stremio'
-import { isUsenet, type SourceKind } from './source-kind'
 
 /** The torrents whose ids left lately, newest last: what a Relatório de falha
  * names by the opaque id is told by its torrent (#2924). */
@@ -44,6 +43,9 @@ function remember(
     torrents.delete(oldest)
 }
 
+const idOf = (key: readonly unknown[]) =>
+  createHash('sha256').update(JSON.stringify(key)).digest('hex')
+
 /** Only an opaque id crosses the resolver boundary. Signed links rotate. */
 export function playbackFile(
   file:
@@ -57,32 +59,42 @@ export function playbackFile(
       : 'folder' in file
         ? ['premiumize', file.folder, file.file]
         : directKey(new URL(file.url))
-  const id = createHash('sha256').update(JSON.stringify(key)).digest('hex')
+  const id = idOf(key)
   if ('hash' in file) remember(id, file)
   return id
 }
 
-type Listed = { kind?: SourceKind; hash: string; index?: number }
+type Listed = Pick<Stream, 'hash' | 'index' | 'place'>
 
-/** Whether the id of the file may stand for it alone. A torrent has to be
- * listed with the place of its file. Few addons give one for an NZB, which is
- * mostly of one video: whoever opens it sees (`definiteFile`). */
-export const mayBeDefinite = (source: Listed) =>
-  source.index !== undefined || isUsenet(source)
+const inPlace = (hash: string, place: number) =>
+  idOf(['torrent', hash.toLowerCase(), place])
+/** The only video of a torrent or NZB: no place has this id, not even 0. */
+const onlyVideoOf = (hash: string) => idOf(['only video', hash.toLowerCase()])
 
-/** The id under which the tracks of a file are kept, given its place among
- * those of the torrent or NZB that was opened (`position`), and whether that
- * one has no other video. None when the listing does not say which file it is,
- * or says another one: one id would then stand for two files. */
+/** The id to look the tracks of a listed file up by, which never leaves the
+ * server. `playbackFile` takes a missing place for 0; this one does not (#5229).
+ * A listing that gives none has the id of the only video, and something is kept
+ * under that one only once an opened torrent showed that it has no other
+ * (`definiteFile`): a pack finds nothing. */
+export function tracksFile({ hash, index, place = index }: Listed) {
+  return place === undefined ? onlyVideoOf(hash) : inPlace(hash, place)
+}
+
+/** The ids to keep the tracks of an opened file under, the one of its own
+ * listing (`tracksFile`) first, given its place among those of the torrent or
+ * NZB (`position`), and whether that one has no other video. None when nobody
+ * can tell that it is the file listed: the listing gives no place and there are
+ * others, or it gives another place. */
 export function definiteFile(
   source: Listed,
   { position, onlyVideo }: { position: number; onlyVideo?: boolean },
-) {
-  const itself =
-    source.index === undefined
-      ? isUsenet(source) && onlyVideo === true
-      : source.index === position
-  return itself ? playbackFile(source) : undefined
+): readonly string[] | undefined {
+  const { hash, index, place = index } = source
+  if (place !== undefined && place !== position) return undefined
+  const placed = inPlace(hash, position)
+  if (onlyVideo !== true) return place === undefined ? undefined : [placed]
+  const only = onlyVideoOf(hash)
+  return place === undefined ? [only, placed] : [placed, only]
 }
 
 /** How many files are left besides the one answered, with those `toCome`. */

@@ -233,7 +233,8 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
-                posts.add(action to body)
+                // PlaybackStartsTest has what a start tells.
+                if (!body.has("start")) posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
@@ -656,6 +657,56 @@ class SourceTest {
         assertEquals("[\"bruno\",\"iara\"]", saved.last().getJSONArray("attendees").toString())
     }
 
+    private fun breaks() = PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("unplayable", null,
+        androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+    private fun kept(n: Int) = source(n).put("fileId", "$n".repeat(64)).put("sources", org.json.JSONArray("[1,2,3]")).toString()
+
+    /** The place she asked for goes with the play to its next files (#4669), and the old one does not come back. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun startingOverGoesOnFromItsOwnPlaceInTheNextFiles() {
+        intent.putExtra("source", kept(1))
+        startOver()
+        // From here on each request is answered by hand.
+        phone.intent.removeExtra("post")
+        breaks()
+        settle()
+        phone.answer(JSONObject(kept(2)))
+        settle()
+        assertEquals("https://fixture.test/2", player.url)
+        assertEquals("before any picture", 0L, player.currentPosition)
+        ready()
+        player.seekTo(5000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        breaks()
+        settle()
+        phone.answer(JSONObject(kept(3)))
+        settle()
+        assertEquals("https://fixture.test/3", player.url)
+        assertEquals(5000L, player.currentPosition)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun startingOverStillStartsAtTheBeginningAfterADownload() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("post", true)
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resume":{"position":0,"paused":false}}""")
+        intent.putExtra("source", JSONObject().put("sources", org.json.JSONArray("[1,2]")).put("advance", JSONObject()
+            .put("fileId", "1".repeat(64)).put("next", 1).put("reason", "preparing").put("remaining", 0)).toString())
+        phone.savedPosition = 42000
+        settle()
+        repeat(3) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LOOK_MS))
+            settle()
+        }
+        assertEquals(4, phone.resolutions)
+        assertEquals(emptyList<PlayerView>(), views)
+        intent.putExtra("source", kept(1))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LOOK_MS))
+        settle()
+        assertEquals(0L, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun startingOverAFilmThatDoesNotOpenLeavesThePlaceAsItWas() {
         startOver()
@@ -829,12 +880,15 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun preparingWaitsForTheViewer() {
+    @Test fun preparingIsWaitedFor() {
         val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
-        assertTrue("O serviço de debrid está preparando o arquivo. Tente novamente em instantes." in texts)
+        assertTrue("$texts", preparingNote(WaitsOver.STARTS) in texts)
         assertNoCode(texts)
-        assertTrue("Tentar novamente" in texts)
+        assertTrue("Cancelar" in texts)
         assertEquals(1, phone.posts.size)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LOOK_MS))
+        phone.worker.runAll()
+        assertEquals(2, phone.posts.size)
         phone.finish()
     }
 
@@ -900,9 +954,24 @@ class SourceTest {
         assertTrue("Tentar novamente" in gateway)
         assertEquals(listOf("start", "retry"), phone.diagnostics().map { it.operation })
         assertNoCode(gateway)
-        assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
+        assertTrue(gateway.toString(), "O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente." in gateway)
         phone.finish()
     }
+
+    /** A reply is not a lost connection, and its status names no provider (#4671). */
+    private fun gatewayReply(status: Int, body: String) {
+        val texts = failedResolution { putExtra("status", status).putExtra("source", body) }
+        assertTrue(texts.toString(), "O serviço do Finder falhou ao buscar a fonte. Espere um minuto e tente novamente." in texts)
+        assertTrue("Tentar novamente" in texts)
+        assertNoCode(texts)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun anHtmlGatewayPageIsAFailureOfTheService() = gatewayReply(502, "<html>private</html>")
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun anEmptyGatewayReplyIsAFailureOfTheService() = gatewayReply(503, "")
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aTimeoutSaysTheFinderTookTooLong() {
@@ -1811,6 +1880,27 @@ class SourceTest {
         if (paused) controller.pause()
         events.onPlaybackStateChanged(Player.STATE_ENDED)
         return events
+    }
+
+    /** Only what she presses may be downloaded for her without the account's list (#4669). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theNextEpisodeOfTheCountdownIsNoneThatShePressedFor() {
+        finishEpisode()
+        assertEquals(true, phone.request.opt("pressed"))
+        assertTrue(phone.state().getBoolean("countdown"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertFalse(phone.request.has("pressed"))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theNextEpisodeShePressesDuringTheCountdownIsPressed() {
+        finishEpisode()
+        phone.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>()
+            .single { it.isShown && it.text == "Reproduzir agora T2E2" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals(true, phone.request.opt("pressed"))
     }
 
     /** An episode whose resolver answer carries IntroDB's Marcadores (#1946), playing. */

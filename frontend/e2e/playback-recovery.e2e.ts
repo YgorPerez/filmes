@@ -51,7 +51,7 @@ test.beforeEach(({ isMobile }, info) =>
 const networkTest = test.extend({ serviceWorkers: 'block' })
 
 networkTest(
-  'Remover de Continuar assistindo takes a film out of the home row and the ficha, and playing it again brings it back',
+  'Remover de Continuar assistindo takes a film out of the home row, keeps the ficha position, and playing it again brings it back',
   async ({ page }, info) => {
     await loginAsBruno(page)
     const origin = new URL(page.url()).origin
@@ -93,7 +93,7 @@ networkTest(
     await snap(page, info, 'home-removed')
     await page.goto('/filme/tt9000102')
     await expect(
-      page.getByRole('button', { name: 'Assistir filme' }),
+      page.getByRole('button', { name: 'Continuar de 40:00' }),
     ).toBeVisible()
     await pause(1_800_000)
     await page.reload()
@@ -104,7 +104,7 @@ networkTest(
       .getByRole('button', { name: 'Remover de Continuar assistindo' })
       .click()
     await expect(
-      page.getByRole('button', { name: 'Assistir filme' }),
+      page.getByRole('button', { name: 'Continuar de 30:00' }),
     ).toBeFocused()
     await expect(
       page.getByText('Removido de Continuar assistindo.'),

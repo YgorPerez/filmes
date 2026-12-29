@@ -9,37 +9,50 @@ import { addFrameProbe, lastOf, seenOf } from './frame-probe'
 
 export { forget, rest } from './frame-probe'
 
-type Look = Omit<ListSample, 'at'>
+/** `reading`: the open sheet has the title's name, not yet its page. */
+type Look = Omit<ListSample, 'at'> & { reading: boolean }
 
 /** Runs in the page: it sees only what is in it. */
 const listLook = () => {
+  const hasPicture = (link: Element) => {
+    const picture = link.querySelector('img')
+    return picture?.complete && picture.naturalWidth
+  }
   /** The titles in sight, from the rows with their boxes. */
   const titlesIn = (rows: { item: Element; box: DOMRect }[], first: number) => {
     const cards: [number, string, number][] = []
     const blank: string[] = []
     let focus: string | null = null
-    for (const [i, { item, box }] of rows.entries()) {
+    let next = first
+    for (const { item, box } of rows) {
+      // A run of rows after a hole says where it starts.
+      const i = Number(item.getAttribute('data-first') ?? next)
+      next = i + 1
       if (box.bottom <= 0 || box.top >= innerHeight) continue
       const link = item.querySelector<HTMLAnchorElement>('a[data-card-title]')
       if (!link) continue
       const id = link.pathname.split('/').at(-1)!
-      cards.push([first + i, id, Math.round(box.top * 10) / 10])
-      const picture = link.querySelector('img')
-      if (!picture?.complete || !picture.naturalWidth) blank.push(id)
+      cards.push([i, id, Math.round(box.top * 10) / 10])
+      if (!hasPicture(link)) blank.push(id)
       if (link.matches(':focus-visible')) focus = id
     }
     return { cards, blank, focus }
   }
-  /** The px of the window where the list should be and no row is: the rows
-   * drawn are between the paddings that stand for the others. */
+  /** Union of the visible row intervals, including the grid's normal gap.
+   * A focused row can be far from the other rows in the DOM. */
   const bareOf = (list: Element, boxes: DOMRect[]) => {
     const whole = list.getBoundingClientRect()
     const start = Math.max(whole.top, 0)
     const end = Math.min(whole.bottom, innerHeight)
-    const top = Math.min(...boxes.map((box) => box.top))
-    const bottom = Math.max(...boxes.map((box) => box.bottom))
-    const drawn = Math.min(bottom, end) - Math.max(top, start)
-    return Math.max(0, Math.round(end - start - Math.max(drawn, 0)))
+    const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0
+    let covered = start
+    let bare = 0
+    for (const box of boxes.sort((a, b) => a.top - b.top)) {
+      if (box.top >= end) break
+      bare += Math.max(0, box.top - covered)
+      covered = Math.max(covered, box.bottom + gap)
+    }
+    return Math.round(bare + Math.max(0, end - covered))
   }
   const listed = (list: Element | null) => {
     if (!list) return { cards: [], blank: [], focus: null, bare: 0 }
@@ -63,10 +76,14 @@ const listLook = () => {
       width < innerWidth
         ? Math.min(innerWidth - left, width)
         : Math.min(innerHeight - top, height)
-    const name = sheet?.querySelector('[data-sheet-body] article h2')
+    // The title's page, or its skeleton with the name on it.
+    const name = sheet?.querySelector(
+      '[data-sheet-body] :is(article, [aria-busy]) h2',
+    )
     return {
       sheet: width ? (name?.textContent ?? '') : null,
       shown: Math.max(0, Math.round(shown)),
+      reading: !!width && !sheet?.querySelector('[data-sheet-body] article'),
     }
   }
   const text = (selector: string) =>
@@ -95,8 +112,7 @@ export const addListProbe = (page: Page) =>
       now.left === before.left &&
       now.shown === before.shown &&
       !now.blank.length &&
-      // An open sheet has its title.
-      now.sheet !== '',
+      !now.reading,
     null,
   )
 

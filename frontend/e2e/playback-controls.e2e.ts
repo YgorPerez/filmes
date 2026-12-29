@@ -194,6 +194,7 @@ test('Qualidade plays the exact quality from the paused time, and keeps it for t
   // The file that played last does not come back in its place (#3240).
   expect(asked).not.toHaveProperty('preferredFile')
   await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
+  await expect(video).toHaveJSProperty('videoWidth', 1280)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
@@ -234,7 +235,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   const pick = async (now: string, quality: string) => {
     await frame.hover()
     const list = await openQualities(page, now)
-    await list.getByRole('radio', { name: quality, exact: true }).click()
+    await list.getByRole('radio', { name: quality }).click()
     await page.keyboard.press('Escape')
   }
   await pick('4K', '720p')
@@ -275,6 +276,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
   const left = await time()
   answer()
   await expect(video).toHaveAttribute('src', /fixture-wide-720.webm$/)
+  await expect(video).toHaveJSProperty('videoWidth', 1280)
   await expect(frame.getByText('Tocando em 720p.')).toBeVisible()
   await expect(video).toHaveJSProperty('paused', false)
   expect(await time()).toBeGreaterThanOrEqual(left)
@@ -1430,6 +1432,11 @@ test(
   'a film in a poster’s sheet has her own file and the download in the ⋯ (#3186)',
   { tag: '@layout' },
   async ({ page }, info) => {
+    // Keep the diary below the fold even without a saved playback position.
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: 540,
+    })
     await loginAsBruno(page)
     await page.goto('/explorar')
     const poster = page.getByRole('link', { name: /^O Farol de Areia/ }).first()
@@ -1439,6 +1446,14 @@ test(
     await expect(
       sheet.getByRole('button', { name: /Assistir filme|Continuar de/ }),
     ).toBeVisible()
+    // A fully visible trigger at the lower edge needs no scrolling to click (#5049).
+    const trigger = sheet.getByRole('button', { name: 'Mais opções' })
+    await trigger.evaluate((button) => {
+      button.scrollIntoView({ block: 'end' })
+      // Leave room for fractional pixels so the click cannot recenter the button.
+      button.closest('[data-sheet-body]')!.scrollBy(0, 8)
+    })
+    await expect(trigger).toBeInViewport({ ratio: 1 })
     await mediaInMore(sheet)
     await snap(page, info, 'sheet-more')
   },

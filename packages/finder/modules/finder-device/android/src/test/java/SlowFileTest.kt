@@ -9,12 +9,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** When a file is left for being slower than the film (#4999), by packages/finder/slow-file-golden.json. */
+/** When a file is left for being slower than the film (#4999), by packages/finder/slow-arrival-golden.json. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SlowFileTest {
     private val golden: JSONObject by lazy {
-        val file = listOf("../../../slow-file-golden.json", "packages/finder/slow-file-golden.json").map(::File).first { it.exists() }
+        val file = listOf("../../../slow-arrival-golden.json", "packages/finder/slow-arrival-golden.json").map(::File).first { it.exists() }
         JSONObject(file.readText())
     }
 

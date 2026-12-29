@@ -7,6 +7,7 @@
 //   pnpm data:export <users.sqlite> <folder>
 //   FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly
 //   FILMES_PLAYBACK_STAGES=… pnpm data:playback [<from> [<to>]]
+//   FILMES_SPEED_DB=… pnpm data:starts
 //   FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]
 //
 // `social` is the one-off of map #1151 (#1152, the engine's
@@ -17,6 +18,9 @@
 //
 // `playback` prints how long each stage of the plays took (#3236), as medians,
 // between two UTC days, both included. It opens no user data.
+//
+// `starts` prints what the last 100 conclusive playback starts of each mode
+// say of the goal of 95 (#4329): counts and medians, and no user data either.
 //
 // The import takes a clean work tree into an empty users.sqlite; the export
 // writes the tree, removes what the store no longer has and leaves `.git`
@@ -46,11 +50,13 @@ import {
   makeEngine,
   nightlyBackup,
   openEveryProfile,
+  playbackStarts,
   trimKeepers,
   votingReport,
   type Engine,
   type SchemaMigration,
 } from '@filmes/engine'
+import { lastStarts } from '../server/last-starts.ts'
 import { playbackStages } from '../server/playback-stages.ts'
 import { REPO } from './db-build.ts'
 
@@ -58,6 +64,7 @@ const USAGE = [
   'Usage: pnpm data:import <filmes-dados> <users.sqlite>',
   '       FILMES_USERS_DB=… pnpm data:voting',
   '       FILMES_PLAYBACK_STAGES=… pnpm data:playback [<from> [<to>]]  (YYYY-MM-DD)',
+  '       FILMES_SPEED_DB=… pnpm data:starts',
   '       pnpm data:export <users.sqlite> <folder>',
   '       FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly',
   '       FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]',
@@ -153,7 +160,7 @@ const parse = (
 interface DataStoreArgs {
   /** `import <filmes-dados> <users.sqlite>`, `export <users.sqlite>
    * <folder>`, `nightly`, `social <part> [<slug>] [--apply]`,
-   * `playback [<from> [<to>]]`,
+   * `playback [<from> [<to>]]`, `starts`,
    * `migrate-check <source.sqlite>`, or `migrate <source.sqlite>
    * <destination.sqlite>`. */
   argv: readonly string[]
@@ -218,12 +225,45 @@ function playbackTimes({ argv, env, print }: DataStoreArgs) {
   }
 }
 
+/** The last starts of each playback mode (#4329). */
+async function startsReport({ argv, env, print }: DataStoreArgs) {
+  const path = env.FILMES_SPEED_DB && resolve(env.FILMES_SPEED_DB)
+  if (!path || argv.length > 1) {
+    print(USAGE)
+    return 2
+  }
+  if (!existsSync(path)) {
+    print(JSON.stringify({ error: { code: 'missing_database' } }))
+    return 1
+  }
+  const engine = makeEngine({
+    FILMES_CONFIG: join(REPO, 'config'),
+    ...env,
+    FILMES_SPEED_DB: path,
+    // As below, nothing else is opened.
+    FILMES_BANCO: `${path}.no-database`,
+    FILMES_MAINTENANCE: undefined,
+  })
+  try {
+    const kept = await engine.run(playbackStarts)
+    print(
+      JSON.stringify(
+        kept.exitCode === 0 ? lastStarts(kept.output) : printable(kept),
+      ),
+    )
+    return kept.exitCode
+  } finally {
+    await engine.dispose()
+  }
+}
+
 /** Runs `data:<command>`; returns the exit code. */
 export async function runDataStore(args: DataStoreArgs): Promise<number> {
   const { argv, env, print } = args
   if (argv[0] === 'migrate-check' || argv[0] === 'migrate')
     return runMigration(args)
   if (argv[0] === 'playback') return playbackTimes(args)
+  if (argv[0] === 'starts') return startsReport(args)
 
   const parsed = parse(argv, env)
   if (parsed === null) {

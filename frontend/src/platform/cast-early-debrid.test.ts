@@ -10,6 +10,7 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { chromecasts, PLACE } from '../../test/chromecasts'
+import { playbackFile } from '../../server/playback-file'
 import { hashOf, realDebrid, rejected } from '../../test/real-debrid'
 import { fakeTorBox } from '../../test/torbox'
 
@@ -116,6 +117,29 @@ test('a torrent that a check added is left to it', async () => {
   expect(rd.log).not.toContain('unrestrict/link')
 })
 
+test('the entry becomes the one of the play only once the receiver took the file', async () => {
+  const it = await chromecasts(useFixture())
+  const body = await it.asksFirst()
+  await it.debrid()
+  const rd = realDebrid([['a', MP4]])
+  const entry = { kind: 'torrents', id: 'TAKEN' } as const
+  rd.torrents.set(entry.id, {
+    hash: hashOf('a'),
+    status: 'downloaded',
+    selected: [1],
+  })
+  const { isCheckEntry, moment, recordEntry } =
+    await import('../../server/check-entries')
+  const { resolves } = await it.starts(() =>
+    rd.when(() => rd.log.includes('unrestrict/link')),
+  )
+  // No play took it yet, which would refuse this.
+  expect(recordEntry(it.account(), entry, moment())).toBe(true)
+  expect((await resolves(body)).status).toBe(200)
+  expect(isCheckEntry(entry)).toBe(false)
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+})
+
 test('the key counts as playing only once the receiver took the file', async () => {
   const it = await chromecasts(useFixture())
   const body = await it.asksFirst()
@@ -129,6 +153,54 @@ test('the key counts as playing only once the receiver took the file', async () 
   expect((await resolves(body)).status).toBe(200)
   expect(proxyRefusal(it.account(), 'another')).toBe('elsewhere')
 })
+
+const HERS = { name: 'Filme Dublado 2021 1080p H264 AAC mp4', neverReady: true }
+const ENGLISH = { name: 'Film English 2021 1080p H264 AAC mp4' }
+type Hers = { status?: string; selected?: number[] }
+// The language comes first, for the early search too (#4669).
+test.each<{ name: string; hers: Hers; refusedOnce?: true; hears: string }>([
+  { name: 'has to be downloaded', hers: {}, hears: '409 preparing' },
+  {
+    name: 'is being downloaded',
+    hers: { status: 'downloading', selected: [1] },
+    hears: '409 preparing',
+  },
+  {
+    name: 'did not open for the early search alone',
+    hers: { status: 'downloaded', selected: [1] },
+    refusedOnce: true,
+    hears: '200 a',
+  },
+])(
+  'a file in English that is ready never plays when the one in her language $name',
+  async ({ hers, refusedOnce, hears }) => {
+    const it = await chromecasts(useFixture())
+    const body = await it.asksFirst()
+    await it.debrid()
+    const rd = realDebrid([
+      ['a', HERS],
+      ['b', ENGLISH],
+    ])
+    const { status, selected = [] } = hers
+    if (status) rd.torrents.set('HERS', { hash: hashOf('a'), status, selected })
+    rd.torrents.set('ENGLISH', {
+      hash: hashOf('b'),
+      status: 'downloaded',
+      selected: [1],
+    })
+    if (refusedOnce)
+      rd.hooks.set('unrestrict/link', () => {
+        rd.hooks.delete('unrestrict/link')
+        return rejected(451, 35)
+      })
+    const { resolves } = await it.starts()
+    await searchEnds()
+    const answer = await resolves(body)
+    const { url, error } = (await answer.json()) as Record<string, string>
+    const said = error ?? new URL(url!).pathname[1]
+    expect(`${answer.status} ${said}`).toBe(hears)
+  },
+)
 
 /** The account holds the film, and what a check says of the converter. */
 async function held(fixture: Fixture) {
@@ -190,4 +262,29 @@ test('a converter found down after the early search has the files ranked again',
   await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
   expect(opened()).toHaveLength(2)
   tv.ends()
+})
+
+test('the early search looks at no file that names no language, and takes part in no add of another', async () => {
+  const it = await chromecasts(useFixture())
+  await it.debrid()
+  const unstated = { name: 'Film 2021 1080p H264 AAC mp4' }
+  const rd = realDebrid([
+    ['a', unstated],
+    ['b', unstated],
+  ])
+  const { inLook, joinLook } = await import('../../server/shared-look')
+  // A look added one of them, and goes on with it.
+  const entry = { kind: 'torrents', id: 'LOOKED' } as const
+  const look = joinLook(
+    it.account(),
+    playbackFile({ hash: hashOf('a'), index: 0 }),
+  )
+  look.uses(entry)
+  await it.chooses(PLACE)
+  await givesUp()
+  expect(adds(rd)).toEqual([])
+  expect(rd.torrents.size + rd.downloads.size).toBe(0)
+  // It was the only one, and is still the last.
+  expect(inLook(it.account(), entry)).toBe(true)
+  expect(look.leave()).toEqual(entry)
 })

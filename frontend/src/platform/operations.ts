@@ -1966,6 +1966,10 @@ export const appVisitorHome = visitorHomeReader(
   logEngineError,
 )
 
+/** Makes it before anyone opens it, its art however long it takes: a page
+ * without its art is not kept. */
+export const warmVisitorHome = () => appVisitorHome(() => new Promise(() => {}))
+
 // The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
 // (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and
 // comments come from `readReactions`, as the Diário entry's do. Server only.

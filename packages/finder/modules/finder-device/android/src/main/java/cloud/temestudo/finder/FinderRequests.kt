@@ -10,10 +10,12 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-/** [asks]: the question before another language plays (#3940), which comes with the refusal. [notAired]: what the server
- * says of an Episódio that has not aired (#4920). */
+/** [asks]: the question before another language plays (#3940), which comes with the refusal; [look]: what it says of the
+ * file that the debrid downloads (#4669). [notAired]: what the server says of an Episódio that has not aired (#4920). */
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false,
-    val failures: JSONObject? = null, val asks: JSONObject? = null, val notAired: JSONObject? = null) :
+    val failures: JSONObject? = null, val asks: JSONObject? = null, val look: Preparing? = null, val notAired: JSONObject? = null,
+    /** The files of the title, when only gravações de cinema are left (#4331). */
+    val recordings: org.json.JSONArray? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
@@ -334,13 +336,12 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
                 val answer = runCatching { JSONObject(raw) }.getOrNull()
                 val reason = answer?.opt("error") as? String
-                // A gateway may replace the body. Only accept known provider or account codes here.
                 val error = if (reason != null && (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only"))
                     reason
-                else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
-                    header else PlaybackRecovery.httpFailure(it.code)
+                else PlaybackRecovery.unnamedFailure(it.code, header)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null,
-                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), answer?.optJSONObject("notAired"))
+                    answer?.optJSONObject("failures"), answer?.optJSONObject("asks"), lookOf(answer), answer?.optJSONObject("notAired"),
+                    answer?.takeIf { it.optBoolean("cameraOnly") }?.optJSONArray("sourceDetails"))
             }
             it.code to if (readable) it.body?.string().orEmpty() else ""
         }
