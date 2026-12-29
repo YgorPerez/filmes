@@ -1,0 +1,38 @@
+name: Nginx admission
+'on':
+  pull_request:
+    paths:
+      - 'frontend/nginx/filmes.conf'
+      - 'frontend/nginx/test_admission.py'
+      - 'frontend/nginx/screens.py'
+      - '.github/workflows/nginx.yml'
+permissions:
+  contents: read
+jobs:
+  admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          sparse-checkout: frontend/nginx
+      - name: Read the base vhost from the first parent of the PR merge
+        run: git show HEAD^1:frontend/nginx/filmes.conf > "$RUNNER_TEMP/base.conf"
+      - name: Run the loopback regression
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          python3 frontend/nginx/test_admission.py
+      - name: Capture both vhosts and retry on desktop and mobile
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pip install playwright==1.64.0
+          playwright install --with-deps --only-shell chromium
+          python frontend/nginx/screens.py "$RUNNER_TEMP/base.conf" "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-visitor-retry
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: error

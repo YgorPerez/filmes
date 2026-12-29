@@ -20,10 +20,9 @@ OK = (200, None)
 BUSY = (429, "5")
 
 
-def configuration(port, upstream):
+def configuration(port, upstream, source):
     # Keep the deployed maps, zones and HTTPS locations. Replace host paths
     # and the blue/green include so all traffic stays on loopback.
-    source = Path(__file__).with_name("filmes.conf").read_text()
     policy = source[source.index("map $http_cookie") : source.index("server {")]
     start = source.index("  location / {", source.index("listen 443 ssl;"))
     locations = source[start : source.index("\n}", start)]
@@ -48,6 +47,8 @@ http {{
 
 
 class Admission(unittest.TestCase):
+    source = Path(__file__).with_name("filmes.conf").read_text()
+
     def setUp(self):
         self.arrivals = Queue()
         self.release = Event()
@@ -58,6 +59,12 @@ class Admission(unittest.TestCase):
                 if handler.path.endswith("/hold"):
                     self.arrivals.put(handler.path)
                     self.release.wait(10)
+                if handler.path.endswith("/limited"):
+                    handler.send_response(429)
+                    handler.send_header("Retry-After", "60")
+                    handler.end_headers()
+                    handler.wfile.write(b"Origin limit")
+                    return
                 handler.send_response(200)
                 handler.end_headers()
 
@@ -75,8 +82,10 @@ class Admission(unittest.TestCase):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             sock.listen()
+            # As on a real upgrade, a worker losing the accept race must never block.
+            sock.setblocking(False)
             self.port = sock.getsockname()[1]
-            Path(folder.name, "test.conf").write_text(configuration(self.port, origin.server_port))
+            Path(folder.name, "test.conf").write_text(configuration(self.port, origin.server_port, self.source))
             nginx = subprocess.Popen(
                 [os.getenv("NGINX_BIN", "nginx"), "-p", folder.name, "-c", "test.conf", "-e", "stderr"],
                 env={**os.environ, "NGINX": f"{sock.fileno()};"},
@@ -88,21 +97,39 @@ class Admission(unittest.TestCase):
         self.addCleanup(self.pool.shutdown)
         self.addCleanup(self.release.set)
 
-    def read(self, path, headers=None):
+    def response(self, path, headers=None):
         address = f"127.0.0.{next(self.addresses)}"
         client = HTTPConnection("127.0.0.1", self.port, timeout=6, source_address=(address, 0))
         try:
             client.request("GET", path, headers=headers or {})
             response = client.getresponse()
-            response.read()
-            return response.status, response.getheader("Retry-After")
+            return response.status, response.headers, response.read().decode()
         finally:
             client.close()
+
+    def read(self, path, headers=None):
+        status, fields, _ = self.response(path, headers)
+        return status, fields.get("Retry-After")
 
     def hold(self, path, headers=None):
         request = self.pool.submit(self.read, path, headers)
         self.assertEqual(self.arrivals.get(timeout=4), path)
         return request
+
+    def test_manual_retry_only_for_proxy_rejections(self):
+        self.hold("/nome/hold")
+        status, fields, page = self.response("/filme/private-title?q=private-query")
+        self.assertEqual((status, fields.get("Retry-After")), BUSY)
+        self.assertEqual(fields.get_content_type(), "text/html")
+        self.assertIn("5 segundos", page)
+        self.assertIn('href="">Tentar novamente</a>', page)
+        self.assertNotIn("private-", page)
+        self.assertNotRegex(page.lower(), r"<script|refresh|src=|https?://")
+        for path in ["/filme/limited", "/api/limited"]:
+            status, fields, body = self.response(path, CLICK)
+            self.assertEqual(status, 429)
+            self.assertEqual(fields.get_all("Retry-After"), ["60"])
+            self.assertEqual(body, "Origin limit")
 
     def test_third_visitor_opens_a_title(self):
         held = [self.hold("/nome/hold", CLICK), self.hold("/serie/hold", CLICK)]

@@ -388,11 +388,10 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     ])
     expect(named(root, 'limit_req_status')[0]?.args).toEqual(['429'])
     expect(named(root, 'limit_conn_status')[0]?.args).toEqual(['429'])
-    expect(named(root, 'add_header').map((d) => d.args)).toContainEqual([
-      'Retry-After',
-      '$finder_retry_after',
-      'always',
-    ])
+    const busy = locations.find((l) => l.args[0] === '@catalog_busy')
+    expect(
+      named(busy?.children, 'add_header').map((d) => d.args),
+    ).toContainEqual(['Retry-After', '$finder_retry_after', 'always'])
     const retry = (status: string) =>
       mapped(
         '$finder_retry_after',
