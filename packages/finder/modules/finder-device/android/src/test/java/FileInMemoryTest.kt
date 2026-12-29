@@ -109,9 +109,20 @@ class FileInMemoryTest {
     private fun FileTrial.Ready.goesOn(at: Long): Int {
         val held = player!!
         playback.restore(at.toInt(), false)
-        held.memory!!.take()
+        held.memory!!.take(waiting = false)
         until("it goes on") { held.player.playbackState == Player.STATE_READY }
         return held.player.totalBufferedDuration.toInt()
+    }
+
+    @Test fun aPlayingFilmWaitsForOriginalAudioOnTheNextFile() {
+        open()
+        val held = answer().player!!
+        playback.restore(5_000, true)
+        held.player.playWhenReady = true
+        held.memory!!.take(waiting = true)
+        until("the next file is ready") { held.player.playbackState == Player.STATE_READY }
+        assertFalse(held.player.playWhenReady)
+        assertTrue(playback.playWhenReady)
     }
 
     @Test fun thePlayerOfAPausedFilmGoesOnWithTheFileAtItsPlace() {

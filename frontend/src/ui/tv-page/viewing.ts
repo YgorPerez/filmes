@@ -6,6 +6,7 @@ import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { errorCode } from '@filmes/finder/failure-report'
 import {
   PlaybackLifecycle,
+  SubtitleRecovery,
   speaks,
   subtitleTrack,
 } from '@filmes/finder/playback-lifecycle'
@@ -38,7 +39,11 @@ import type {
   OfferedLanguage,
 } from '@filmes/finder/ask-language'
 import type { PlayerReport } from '@filmes/finder/receiver'
-import { languageName, type ExternalSubtitle } from '@filmes/finder/subtitles'
+import {
+  languageName,
+  signs,
+  type ExternalSubtitle,
+} from '@filmes/finder/subtitles'
 import {
   resolutionLabel,
   sourceSummary,
@@ -317,6 +322,8 @@ export class Viewing {
   private _trying?: string
   private _failure?: string
   /** The subtitles for it, and the language it was heard in as one was chosen. */
+  private _subtitleRequest = 0
+  private _recovery = new SubtitleRecovery()
   private _listed: ExternalSubtitle[] = []
   private readonly _casting: boolean
   subtitleScale?: number
@@ -510,30 +517,61 @@ export class Viewing {
     this._invalidateChoices()
     this._spoken = this._language()
     const track = subtitleTrack(
-      this._listed,
+      this._choice === undefined
+        ? this._listed.filter((item) =>
+            this._recovery.allows(item.raw ?? item.url),
+          )
+        : this._listed,
       this._choice,
       this._spoken,
       // Only a title known to be an anime follows that preference (#4207).
       { ...this._tastes, animeAudio: undefined },
-      ({ language, match }) => ({ language, origin: match }),
+      ({ language, match, release }) => ({
+        language,
+        origin: match,
+        label: release,
+      }),
     )
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
+  }
+  private _castSubtitleApplied(
+    ok: boolean,
+    value: number,
+    choice: ExternalSubtitle | null | undefined,
+  ) {
+    if (!this._casting) return
+    this._subtitleFailed = !ok
+    if (ok) {
+      this._selectedSubtitles = value
+      if (value && this._delay) this._player.delaySubtitles(this._delay)
+      if (choice !== undefined) this._choice = choice
+    }
+    this._changed()
   }
   private _applySubtitle(value: number, explicit = false) {
     const track = this._listed[value - 1]
     const mine = this._turn
-    this._player.subtitles(track?.url, (ok) => {
-      if (mine !== this._turn) return
-      if (!ok) this._files!.trouble('subtitle', { reason: 'media_error' })
-      if (!this._casting) return
-      this._subtitleFailed = !ok
-      if (ok) {
-        this._selectedSubtitles = value
-        if (value && this._delay) this._player.delaySubtitles(this._delay)
-        if (explicit) this._choice = track ?? null
-      }
-      this._changed()
-    })
+    const request = ++this._subtitleRequest
+    const automatic = () => !explicit && this._choice === undefined
+    const choice = explicit ? (track ?? null) : undefined
+    const watch = automatic() && !signs({ label: track?.release })
+    this._player.subtitles(
+      track?.url,
+      (ok, reason) => {
+        if (mine !== this._turn || request !== this._subtitleRequest) return
+        if (!ok) {
+          this._files!.trouble('subtitle', { reason: reason ?? 'media_error' })
+          if (
+            automatic() &&
+            track &&
+            this._recovery.reject(track.raw ?? track.url)
+          )
+            return this._subtitle()
+        }
+        this._castSubtitleApplied(ok, value, choice)
+      },
+      watch,
+    )
   }
   subtitles(value: number) {
     if (!this._casting || this._view.at !== 'playing' || !this._listed.length)
@@ -1833,6 +1871,7 @@ export class Viewing {
     const { openings } = this._given
     if (!camera) openings.unpicked(this._scope())
     else if (fileId) openings.picked(this._scope(), fileId)
+    this._recovery = new SubtitleRecovery()
     this._listed = []
     this._selectedSubtitles = 0
     this._subtitleFailed = false

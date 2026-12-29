@@ -30,6 +30,7 @@ export const TV_REASONS = [
   /** None in the time for it. */
   'late',
   'empty',
+  'subtitle_missing',
   'source_changed',
   'source_unsupported',
   'voice_unavailable',

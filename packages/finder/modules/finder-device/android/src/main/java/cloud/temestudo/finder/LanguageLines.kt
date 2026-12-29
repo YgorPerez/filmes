@@ -25,9 +25,6 @@ internal data class LanguageLine(
 
 private fun <T> severalOf(versions: List<T>) = versions.takeIf { it.size > 1 }.orEmpty()
 
-/** Where a track comes in the order one of its language is chosen by: the file's own, then by how it was found; a forced one last. */
-private fun rank(track: ListedTrack) = track.origin.ordinal + if (track.forced) SubtitleOrigin.entries.size else 0
-
 /**
  * Legenda: her languages in her order, then the others by name. "Só estes" leaves out the others, forced ones too, but
  * not the track that is [on].
@@ -35,8 +32,12 @@ private fun rank(track: ListedTrack) = track.origin.ordinal + if (track.forced) 
 internal fun subtitleLines(tracks: List<ListedTrack>, lists: LanguageLists, on: String?): List<LanguageLine> {
     val byValue = tracks.associateBy { it.value }
     return subtitleSections(tracks, lists.subtitles).mapNotNull { (name, entries) ->
-        val listed = entries.filter { it.value == on || lists.acceptsSubtitle(it.language) }
-        val stands = listed.firstOrNull { it.value == on } ?: listed.minByOrNull { rank(byValue.getValue(it.value)) } ?: return@mapNotNull null
+        val requested = lists.subtitles.firstOrNull { language(it) == language(entries.first().language) }.orEmpty()
+        val mixed = entries.any { it.language.trim().lowercase() in listOf("pt", "por") }
+        val listed = entries.filter { it.value == on || lists.acceptsSubtitle(it.language) }.map {
+            if (mixed && brazilian(it.language)) it.copy(short = listOfNotNull("PT-BR", it.short).joinToString(" · ")) else it
+        }
+        val stands = listed.firstOrNull { it.value == on } ?: listed.minByOrNull { byValue.getValue(it.value).caption.rank(requested) } ?: return@mapNotNull null
         fun mark(entry: SubtitleEntry) = entry.language.takeIf { it.isNotEmpty() }?.let(::languageMark)
         LanguageLine(stands.value, name, stands.short, stands.spoken.removeSuffix(stands.label.removePrefix(name)), mark(stands),
             severalOf(listed.map { LanguageVersion(it.value, it.label, it.short, it.spoken, mark(it)) }), language = baseOf(stands.language))

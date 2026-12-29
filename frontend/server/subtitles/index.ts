@@ -4,7 +4,8 @@
 // keep only for the Casa that downloaded it (map #2650): its id names the
 // Casa by a random key, so another Casa gets another id and downloads its own
 // copy, and the Casa's copies go when it is deleted.
-import { outsideFailed } from '../outside-failure'
+import { signs, subtitleRank } from '@filmes/finder/subtitles'
+import { AnswerError, outsideFailed } from '../outside-failure'
 import {
   openSubtitlesV3,
   resource,
@@ -22,6 +23,7 @@ import {
   keptPerCasa,
   NEXT_SOURCES,
   type NextSource,
+  searches,
   sourceName,
   V3,
 } from './sources'
@@ -55,13 +57,13 @@ const group = (s: { language: string }) =>
  * files themselves are kept forever. */
 const LOOKUP_AGE = 7 * 24 * 3600_000
 const TIMEOUT = 8000
-/** What a file kept per Casa was listed for, by its id: the Casa, whose
- * login pays its download, and what to ask the next source when it has none
- * to give (#2653). A restart forgets it, and the anonymous quota pays. */
+/** A listing remembers which providers remain after a failed download.
+ * Only a Casa-specific address may hold its login (#2653). */
 type Listing = {
   query: SubtitleQuery
   language: string
   asker: ForHousehold
+  remaining: readonly NextSource[]
 }
 const LISTINGS_LIMIT = 2000
 const listings = new Map<string, Listing>()
@@ -81,6 +83,7 @@ export function openBeside(schema: string, path = defaultPath()) {
 export function forgetSubtitles(path = ':memory:') {
   shared = subtitleStore(path)
   listings.clear()
+  searches.clear()
   forgetOpenSubtitlesCom()
 }
 
@@ -124,17 +127,24 @@ async function offersOf(
   language: string,
   ask: (signal: AbortSignal) => Promise<Offer[]>,
 ): Promise<Offer[] | null> {
-  const key = `v3 ${name} ${language} ${resource(query)}`
+  const key = `v4 ${name} ${language} ${resource(query)}`
   const known = store().lookup(key, LOOKUP_AGE)
-  if (known) return JSON.parse(known) as Offer[]
+  // Older servers cached missing credentials as an empty search for a week.
+  if (known && known !== '[]') return JSON.parse(known) as Offer[]
+  const miss = 'empty ' + key
+  if (store().lookup(miss, 5 * 60_000)) return []
   try {
     const groups = Map.groupBy(await ask(AbortSignal.timeout(TIMEOUT)), group)
+    searches.set(name, { answered: true, at: Date.now() })
     const offers = Array.from(groups.values()).flatMap((list) =>
-      list.slice(0, PER_LANGUAGE),
+      Array.from(Map.groupBy(list.sort(preferred), (o) => o.source).values())
+        .slice(0, PER_LANGUAGE)
+        .map(([first]) => first!),
     )
-    store().keepLookup(key, JSON.stringify(offers))
+    store().keepLookup(offers.length ? key : miss, JSON.stringify(offers))
     return offers
   } catch (error) {
+    searches.set(name, { answered: false, at: Date.now() })
     outsideFailed(name, 'subtitles', error)
     return null
   }
@@ -145,10 +155,8 @@ async function offersOf(
 const addonOffers = (query: SubtitleQuery) =>
   offersOf(V3, query, '*', (signal) => openSubtitlesV3(query, signal))
 
-/** The subtitles in `language` for the file, the closest fit first (by its
- * hash, then by its release name, #2640): v3's, else the first of the next
- * sources (#1956) that has one. A source that fails gives none: the film
- * still plays. */
+/** Prefer full dialogue in the requested variant, then hash and release
+ * fit within that tier. A source that fails gives none: the film still plays. */
 export async function findSubtitles(
   query: SubtitleQuery,
   language: string,
@@ -156,14 +164,41 @@ export async function findSubtitles(
 ): Promise<Subtitle[]> {
   const addon = await addonOffers(query)
   const offers = addon?.filter((s) => group(s) === language) ?? []
-  if (offers.length)
-    return listed(byRelease(offers, query.release), query, asker)
-  for (const next of NEXT_SOURCES) {
-    const found = await nextOffers(next, query, language, asker)
-    if (found.length)
-      return listed(byRelease(found, query.release), query, asker)
+  const choices = alternatives(
+    { query, language, asker, remaining: NEXT_SOURCES },
+    offers,
+  )
+  const first = await choices.next()
+  return first.done ? [] : listed(first.value, query, asker)
+}
+
+const rank = (offer: Offer) =>
+  subtitleRank({ language: offer.language, label: offer.release }, group(offer))
+
+const preferred = (a: Offer, b: Offer) => rank(a) - rank(b)
+
+/** Ask sequentially: a complete exact answer saves the next provider's
+ * request. Resume only on failure, keeping lesser answers in reserve. */
+async function* alternatives(
+  listing: Listing,
+  offers: Offer[] = [],
+  deferred: Offer[][] = [],
+): AsyncGenerator<Offer[]> {
+  const { query, language, asker } = listing
+  const ordered = byRelease(offers, query.release).toSorted(preferred)
+  if (ordered.length) {
+    const best = ordered[0]!
+    if (best.language === language && !signs({ label: best.release }))
+      yield ordered
+    else deferred.push(ordered)
   }
-  return []
+  const [next, ...remaining] = listing.remaining
+  if (!next) {
+    yield* deferred.sort((a, b) => preferred(a[0]!, b[0]!))
+    return
+  }
+  const found = await nextOffers(next, query, language, asker)
+  yield* alternatives({ ...listing, remaining }, found, deferred)
 }
 
 /** One of the next sources' offers for the Casa. While the app key's
@@ -175,15 +210,42 @@ async function nextOffers(
   language: string,
   { household, login }: ForHousehold,
 ) {
+  if (!next.configured()) return []
   const offers =
     (await offersOf(next.name, query, language, (signal) =>
       next.find(query, language, signal),
     )) ?? []
-  if (!next.perCasa || !anonymousSpent() || (await login?.().catch(() => null)))
-    return offers
+  if (!next.perCasa || !anonymousSpent()) return offers
+  try {
+    if (await login?.()) return offers
+  } catch (error) {
+    outsideFailed(next.name, 'subtitle account', error)
+  }
   return offers.filter(
     ({ source }) => keptSubtitle(foundId(source, household)) !== null,
   )
+}
+
+function listingAddress(source: string, asker: ForHousehold) {
+  const provider = sourceName(source)
+  const remaining = NEXT_SOURCES.slice(
+    NEXT_SOURCES.findIndex((next) => next.name === provider) + 1,
+  ).filter((next) => !next.perCasa || next.configured())
+  const id = foundId(source, asker.household)
+  store().offer(id, source)
+  if (remaining.some((next) => next.perCasa)) {
+    // A v3 address that can fall through to a private copy belongs to
+    // this Casa. Its pointer keeps v3's own bytes shared across Casas.
+    const address = store().householdFileId(asker.household, source)
+    store().offer(address, 'v3:' + id)
+    return { id: address, remaining, asker }
+  }
+  // Public addresses never retain credentials or consult a private source.
+  return {
+    id,
+    remaining,
+    asker: keptPerCasa(source) ? asker : { household: '' },
+  }
 }
 
 function listed(
@@ -192,10 +254,9 @@ function listed(
   asker: ForHousehold,
 ): Subtitle[] {
   return offers.map(({ source, ...details }) => {
-    const id = foundId(source, asker.household)
-    store().offer(id, source)
-    if (keptPerCasa(source))
-      keepListing(id, { query, language: group(details), asker })
+    const { id, ...context } = listingAddress(source, asker)
+    if (context.remaining.length)
+      keepListing(id, { query, language: group(details), ...context })
     return { id, url: `/api/legendas/${id}.vtt`, ...details }
   })
 }
@@ -228,15 +289,17 @@ export async function subtitleFile(id: string): Promise<string | null> {
   const file = store().file(id)
   if (!file) return null
   if (file.vtt !== null) return file.vtt
+  if (file.source.startsWith('v3:')) return subtitleFile(file.source.slice(3))
   try {
     const text = await downloadSource(
       file.source,
       AbortSignal.timeout(TIMEOUT),
-      listings.get(id)?.asker.login,
+      keptPerCasa(file.source) ? listings.get(id)?.asker.login : undefined,
     )
-    if (text === null) return null
+    if (text === null) throw new AnswerError('empty')
     const vtt = toVtt(text)
-    if (vtt) store().keepFile(id, vtt)
+    if (!vtt) throw new AnswerError('malformed')
+    store().keepFile(id, vtt)
     return vtt
   } catch (error) {
     outsideFailed(sourceName(file.source), 'subtitle file', error)
@@ -244,10 +307,8 @@ export async function subtitleFile(id: string): Promise<string | null> {
   }
 }
 
-/** A file's WebVTT or, when OpenSubtitles.com does not give it (without a
- * Casa account its quota is a few downloads a day, #2653), the closest one
- * the sources after it have in its language: `standIn` is that one, kept
- * under its own id. Null when no source gives any. */
+/** A file's WebVTT or the best available substitute from a later source.
+ * A substitute is always kept under its own id. */
 export async function subtitleOrNext(
   id: string,
 ): Promise<{ vtt: string; standIn?: Subtitle } | null> {
@@ -255,17 +316,23 @@ export async function subtitleOrNext(
   if (vtt !== null) return { vtt }
   const wanted = listings.get(id)
   if (!wanted) return null
-  const { query, language, asker } = wanted
-  for (const next of NEXT_SOURCES.filter((s) => !s.perCasa)) {
-    const [standIn] = listed(
-      (await nextOffers(next, query, language, asker)).slice(0, 1),
-      query,
-      asker,
-    )
-    const file = standIn && (await subtitleFile(standIn.id))
-    if (file) return { vtt: file, standIn }
-  }
-  return null
+  return tryNext(wanted, alternatives(wanted))
+}
+
+/** At most one distinct file per later provider. Only a failed download
+ * advances the iterator, so unused searches and downloads cost no quota. */
+async function tryNext(
+  wanted: Listing,
+  choices: AsyncGenerator<Offer[]>,
+): Promise<{ vtt: string; standIn: Subtitle } | null> {
+  const choice = await choices.next()
+  if (choice.done) return null
+  const best = choice.value[0]!
+  // A successful signs-only response would stop the player's dialogue retry.
+  if (signs({ label: best.release })) return tryNext(wanted, choices)
+  const standIn = listed([best], wanted.query, wanted.asker)[0]!
+  const vtt = await subtitleFile(standIn.id)
+  return vtt ? { vtt, standIn } : tryNext(wanted, choices)
 }
 
 /** What an address answers with. Only a `final` answer may be cached for
@@ -280,7 +347,12 @@ export const servedAs = (
 
 /** The WebVTT kept under `id`, or null: a translation (translate.ts) looks
  * for its own before asking DeepL. */
-export const keptSubtitle = (id: string) => store().file(id)?.vtt ?? null
+export function keptSubtitle(id: string): string | null {
+  const file = store().file(id)
+  if (file?.source.startsWith('v3:'))
+    return store().file(file.source.slice(3))?.vtt ?? null
+  return file?.vtt ?? null
+}
 
 /** Keeps a WebVTT the server made itself (a translation) under `id`, which
  * says whom it is for; `origin` says what it was made from. */

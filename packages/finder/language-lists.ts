@@ -59,6 +59,9 @@ export const subtitleList = (profile: SubtitleLists): readonly string[] => [
 export const onlyAudio = (profile: AudioLists) =>
   profile.onlyAudioLanguages ? audioList(profile) : undefined
 
+export const onlyOriginal = (accepted?: readonly string[]) =>
+  accepted?.length === 1 && accepted[0] === 'original'
+
 /** `profile` with `code` ahead of the others: what she picked for one viewing. */
 export const withAudioFirst = <P extends AudioLists>(
   profile: P,

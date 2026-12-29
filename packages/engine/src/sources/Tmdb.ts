@@ -677,6 +677,38 @@ const foundOf = (answer: CachedAnswer | undefined): Found | undefined => {
     : { path: '/tv', prefix: 'tv-', entry: show }
 }
 
+function matchesSeries(entry: unknown, film: string) {
+  const media = field(entry, 'media_type')
+  const ids = [
+    field(entry, 'imdb_id'),
+    field(field(entry, 'external_ids'), 'imdb_id'),
+  ]
+  return (
+    (media === undefined || media === 'tv') &&
+    ids.every((id) => id === undefined || id === film)
+  )
+}
+
+/** The series found by its exact IMDb key, without fetching on playback. */
+export const cachedShowLanguage = Effect.fnUntraced(function* (film: string) {
+  const cache = yield* SourceCache
+  const { today } = yield* Run
+  const answer = yield* cache.peek(POSTERS.folder, `find-${film}-pt-BR`, today)
+  const shows = list(field(answer?.body, 'tv_results'))
+  if (shows.length !== 1 || list(field(answer?.body, 'movie_results')).length)
+    return
+  const [entry] = shows
+  const id = field(entry, 'id')
+  if (!positive(id) || !matchesSeries(entry, film)) return
+  const language = field(entry, 'original_language')
+  if (typeof language === 'string' && /^[a-z]{2}$/.test(language))
+    return language
+  const details = yield* cache.peek(POSTERS.folder, `extras-tv-${id}`, today)
+  if (field(details?.body, 'id') !== id || !matchesSeries(details?.body, film))
+    return
+  return detailsOf(details, 'show')?.language ?? undefined
+})
+
 /** The TMDB id of what a /find answered. */
 const idOf = (found: Found | undefined) => {
   const id = field(found?.entry, 'id')

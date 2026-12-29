@@ -82,3 +82,24 @@ export const cacheRows = (path: string): Array<Record<string, unknown>> => {
     db.close()
   }
 }
+
+/** A series whose original can only come from the offline TMDB cache. */
+export function cachedSeries(
+  fixture: Fixture,
+  film: string,
+  results: object[],
+  detail?: object,
+) {
+  using db = new DatabaseSync(fixture.database)
+  db.prepare('DELETE FROM idiomas_originais WHERE filme_id = ?').run(film)
+  using cache = new DatabaseSync(join(fixture.root, 'filmes-cache.sqlite'))
+  cache.exec(
+    'CREATE TABLE IF NOT EXISTS respostas (fonte, chave, corpo, obtido_em, expira_em, PRIMARY KEY (fonte, chave))',
+  )
+  const put = cache.prepare(
+    "INSERT OR REPLACE INTO respostas VALUES ('tmdb', ?, ?, '2026-11-01', '2027-05-01')",
+  )
+  put.run(`find-${film}-pt-BR`, JSON.stringify({ tv_results: results }))
+  if (detail) put.run('extras-tv-71', JSON.stringify(detail))
+  return fixture
+}

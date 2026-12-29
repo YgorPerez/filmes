@@ -68,7 +68,9 @@ open class ViewingActivity : Activity() {
     /** The backdrop, the title and the step until the first frame, or what failed. */
     private lateinit var loading: PlayerLoading
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>,
-                              val video: VideoCache.Phone? = null, val local: Boolean = false, val manual: Boolean = false) {
+                              val video: VideoCache.Phone? = null, val local: Boolean = false, val manual: Boolean = false,
+                              /** The same lookup across late list updates and the relay's direct fallback. */
+                              val lookup: JSONObject = data) {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
         val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
@@ -1548,8 +1550,10 @@ open class ViewingActivity : Activity() {
                 if (found.isEmpty()) return@execute
                 main.post {
                     val player = titleView?.player
-                    if (!ended && player != null && playingSource === source && playback.askedCaption == code)
-                        playback.join(player, found)
+                    if (!ended && player != null && playingSource === source && playback.askedCaption == code) {
+                        playback.attachSubtitles(player, playback.subtitles.filterNot { it.asked } + found,
+                            main, torrentWorker, requests::webVtt, source.audioHint)
+                    }
                 }
             }
         }
@@ -2121,7 +2125,7 @@ open class ViewingActivity : Activity() {
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        return FileBeside(playback, view, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, silentMs, slow, done)
+        return FileBeside(playback, view, source.url, source.video, emptyList(), source.audioHint, place, limitMs, silentMs, slow, done)
     }
 
     /** [source] gets ready with one decoder: in memory, for the film's player to go on with (#5003), or read to the disk. */
@@ -2134,7 +2138,7 @@ open class ViewingActivity : Activity() {
         val held = full.held
         val playback = media
         if (held != null && playback != null && !paused && toTv?.going != true) return FileInMemory(playback, held.view, held.player,
-            source.url, source.video, source.subtitles, source.audioHint, place, limitMs, slow, held, done)
+            source.url, source.video, emptyList(), source.audioHint, place, limitMs, slow, held, done)
         held?.close()
         return if (tried is FileInMemory) trial(source, place, limitMs, slow, done) else alone(source, place, limitMs, slow, done)
     }
@@ -2146,7 +2150,7 @@ open class ViewingActivity : Activity() {
         val playback = media?.takeIf { it.file != null } ?: return null
         val film = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return null
         if (paused || toTv?.going == true || film.getTrackFormat(0).height <= 0 || SecondPicture.shortOfMemory(this)) return null
-        return FileInMemory(playback, view, player, source.url, source.video, source.subtitles, source.audioHint, place, limitMs, slow, done = done)
+        return FileInMemory(playback, view, player, source.url, source.video, emptyList(), source.audioHint, place, limitMs, slow, done = done)
     }
 
     /** Nothing waits for what [opened] any more. */
@@ -4015,14 +4019,14 @@ open class ViewingActivity : Activity() {
      * language this play looks for and its [tracks] do not, and another file is said to have it (#3245). One she
      * chose stays, and so does the last one left, but not one that has none of hers with "Só estes" on (#3937).
      */
-    private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
+    private fun passOver(source: Source, tracks: Tracks, length: Long, unverified: Boolean): Boolean {
         val slow = afterSlow?.takeIf { it.first == source.data.optString("fileId") }
         val another = notAsLongAs(filmDuration(source), length) || slow != null && isOther(source, length, slow.second)
         val held = heldVoice
         val wanted = held ?: requestedAudio
         val hers = source.manual || source.local || replay != null || slow == null && (chosenSource || isPicked(source))
-        if (hers || controls.prepared != null) return false
-        val refused = if (held != null) tracks.lackAudio(listOf(held)) else onlyHers && tracks.lackAudio(language.order)
+        if (!unverified && (hers || controls.prepared != null)) return false
+        val refused = unverified || if (held != null) tracks.lackAudio(listOf(held)) else onlyHers && tracks.lackAudio(language.order)
         val lacks = wanted != null && source.speaks(wanted) && tracks.lackAudio(listOf(wanted))
         val file = source.data.optString("fileId")
         // One of another length says nothing of the film's languages.
@@ -4030,7 +4034,7 @@ open class ViewingActivity : Activity() {
             store.setAside.add(file, if (refused && held == null) language.order else listOfNotNull(wanted))
         if (!refused && passedOver >= MOST_PASSED_OVER) return false
         if (!refused && !another && !lacks) return false
-        if (file.isBlank() || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
+        if (file.isBlank() && !unverified || !refused && othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
         passedOver++
         val reason = if (another) "wrong_length" else "wrong_language"
         lastMedia = "media_$reason" to null
@@ -5323,8 +5327,8 @@ open class ViewingActivity : Activity() {
 
     /**
      * Before the player opens the source: a Real-Debrid link goes through the app's engine, as a
-     * torrent does, so the app reads its bytes (the direct link stays as the fallback); then the
-     * subtitles of the file it reads, by its hash (#1942). Hands [done] the response with both.
+     * torrent does, so the app reads its bytes (the direct link stays as the fallback).
+     * Hand the source to [done] independently of the file hash and subtitle lookup.
      */
     private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject, VideoCache.Phone?) -> Unit) {
         val journey = trace
@@ -5355,21 +5359,40 @@ open class ViewingActivity : Activity() {
                     .put(opened.optJSONObject("file")).toString()
                 VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named, trace = journey)
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
+            val url = opened.getString("url")
             if (device != null && language.isNotBlank()) {
-                val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
-                if (asking.has("episode")) found.chapters?.let {
-                    opened.put("markers", (opened.optJSONObject("markers") ?: JSONObject()).put("chapter", it))
-                }
                 if (asking.optBoolean("autosync", true))
                     opened.put("speechQuery", JSONObject(asking.toString()).put("language", language))
-                opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
-                found.file?.let { opened.put("subtitleFile", it.json()) }
-                val needs = found.needs - "speech"
-                if (needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(needs))
-            }
-            if (device != null && askingHers != null) {
-                val found = lookUpSubtitles(device, askingHers, opened.getString("url"), asked, video)
-                opened.put("askedIn", asked).put("askedSubtitles", JSONArray(found.subtitles.map { it.json() }))
+                if (askingHers != null) opened.put("askedIn", asked)
+                torrentWorker.execute {
+                    val found = lookUpSubtitles(device, asking, url, language, video)
+                    val extra = if (askingHers != null)
+                        lookUpSubtitles(device, askingHers, url, asked, video) else null
+                    val deliver = Runnable {
+                        if (ended) return@Runnable
+                        val live = playingSource?.takeIf { it.lookup === opened }
+                        val target = live?.data ?: opened
+                        if (asking.has("episode")) found.chapters?.let {
+                            target.put("markers", (target.optJSONObject("markers") ?: JSONObject()).put("chapter", it))
+                        }
+                        target.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
+                        extra?.let { target.put("askedSubtitles", JSONArray(it.subtitles.map { track -> track.json() })) }
+                        found.file?.let { target.put("subtitleFile", it.json()) }
+                        val needs = found.needs - "speech"
+                        if (needs.isNotEmpty()) target.put("subtitleNeeds", JSONArray(needs))
+                        live?.let { source ->
+                            val playback = media ?: return@Runnable
+                            val player = titleView?.player ?: return@Runnable
+                            keepSubtitleDelay(playback, source.subtitleFile)
+                            val offers = source.subtitles
+                            val requested = playback.subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
+                            playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
+                            refreshPanels()
+                            readFile(source)
+                        }
+                    }
+                    if (Looper.myLooper() == Looper.getMainLooper()) deliver.run() else main.post(deliver)
+                }
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
@@ -6543,6 +6566,7 @@ open class ViewingActivity : Activity() {
         replayAddress?.close()
         replayAddress = null
         val view = titleView ?: return
+        media?.late = null
         val same = besideReady?.memory != null && besideReady?.view === view
         // What waits in this player's memory goes with it.
         if (!same) (picking?.trial as? FileInMemory)?.lost()
@@ -6573,13 +6597,13 @@ open class ViewingActivity : Activity() {
     }
 
     /** [shown] has the title from here on, and the file before it goes once the new picture is in its place. */
-    private fun enter(shown: FileBeside.Shown, playback: TitlePlayback) {
+    private fun enter(shown: FileBeside.Shown, playback: TitlePlayback, waiting: Boolean) {
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
         shown.backstage?.enter()
         shown.player.setPlaybackSpeed(playback.speed)
-        shown.player.playWhenReady = playback.playWhenReady
+        shown.player.playWhenReady = !waiting && playback.playWhenReady
         (old?.player as? androidx.media3.exoplayer.ExoPlayer)?.volume = 0f
         shown.view.postDelayed({
             if (leaving === old) {
@@ -6651,6 +6675,8 @@ open class ViewingActivity : Activity() {
         stutterWatch = StutterWatch(changed = watched.ms > 0) { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
+        // Keep the player paused until Media3 confirms the override, even on replacement.
+        var checking = language.originalOnly && !source.manual && !playback.audioPicked
         val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
@@ -6713,7 +6739,7 @@ open class ViewingActivity : Activity() {
             override fun onTracksChanged(tracks: Tracks) {
                 if (ended || titleView !== view || dark) return
                 noPicture(tracks)?.let { return leaveDark(it) }
-                playback.speechSync?.select(tracks)
+                playback.speechSync?.select(playback.listed(tracks))
                 if (tracks.groups.isNotEmpty() && replay?.aligned == false) {
                     // The picture can only start at a whole frame, some seconds apart: decoding from there
                     // to the exact place would take longer than everything else (#2846).
@@ -6726,8 +6752,18 @@ open class ViewingActivity : Activity() {
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
                     fileStart.came()
-                    if (first && passOver(source, tracks, media.duration)) return
+                    val original = if (!checking) emptyList() else tracks.available(C.TRACK_TYPE_AUDIO).filter { track ->
+                        language.order.any { language(it) == language(track.language) }
+                    }
+                    if ((checking || first) && passOver(source, tracks, media.duration, checking && original.isEmpty())) {
+                        dark = true
+                        return
+                    }
                     playback.selectTracks(media, tracks, source.audioHint)
+                    if (checking && original.any { it.group.isTrackSelected(it.index) }) {
+                        checking = false
+                        media.playWhenReady = playback.playWhenReady
+                    }
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
                 refreshPanels()
@@ -6791,7 +6827,7 @@ open class ViewingActivity : Activity() {
                     decided = null
                     deciding = false
                     nextEpisode.clear()
-                    val current = controls.titleReady { LivePlayer(media, id, version, source.next).also { it.touched = starts::interrupted } } ?: return
+                    val current = controls.titleReady { LivePlayer(media, id, version, source.next, playback).also { it.touched = starts::interrupted } } ?: return
                     ready(current)
                     phone?.refreshAction()
                     if (reachedCredits()) savePosition()
@@ -6802,15 +6838,19 @@ open class ViewingActivity : Activity() {
         media.addListener(listener)
         titleListener = listener
         keepSubtitleDelay(playback, source.subtitleFile)
+        // Even when lookup wins the race, WebVTT must fail independently of the video.
+        fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
         shown?.memory?.let {
-            playback.adopt(source.url, source.subtitles)
+            playback.adopt(source.url, emptyList())
             if (shown.backstage != null) enterAlone(shown, playback)
-            it.take()
+            it.take(checking)
+            captions()
             return
         }
         if (shown != null) {
-            playback.adopt(source.url, source.subtitles)
-            enter(shown, playback)
+            playback.adopt(source.url, emptyList())
+            enter(shown, playback, checking)
+            captions()
             // What it said before it was the title's.
             listener.onVideoSizeChanged(media.videoSize)
             listener.onTracksChanged(media.currentTracks)
@@ -6818,7 +6858,9 @@ open class ViewingActivity : Activity() {
             listener.onRenderedFirstFrame()
             return
         }
-        playback.open(media, source.url, source.subtitles)
+        playback.open(media, source.url)
+        captions()
+        if (checking) media.playWhenReady = false
         media.setPlaybackSpeed(playback.speed)
         media.prepare()
     }

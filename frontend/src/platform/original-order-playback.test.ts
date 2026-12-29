@@ -1,3 +1,4 @@
+import { cachedSeries } from '../../../packages/engine/test/sources/support.ts'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
@@ -40,6 +41,16 @@ const file = (letter: string, language = '', people = 9) => ({
   infoHash: hashOf(letter),
   fileIdx: 0,
 })
+function recordAudio(letter: string, language: string) {
+  recordTracks(tracksFile({ hash: hashOf(letter), index: 0 }), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 720 },
+    audio: [
+      { language, codec: 'aac', channels: 2, role: 'main', default: true },
+    ],
+  })
+}
+
 const list = (...streams: object[]) => Response.json({ streams })
 
 /** A Casa without a debrid, whose addons answer as `torrentio` and `others`. */
@@ -118,20 +129,7 @@ test('a recording of a screen counts for nothing', async () => {
 })
 
 test('what was read in a file counts over its label', async () => {
-  for (const letter of ['a', 'b'])
-    recordTracks(tracksFile({ hash: hashOf(letter), index: 0 }), {
-      source: 'header',
-      video: { codec: 'h264', width: 1280, height: 720 },
-      audio: [
-        {
-          language: 'pt',
-          codec: 'aac',
-          channels: 2,
-          role: 'main',
-          default: true,
-        },
-      ],
-    })
+  for (const letter of ['a', 'b']) recordAudio(letter, 'pt')
   const ask = casa(useFixture(), () =>
     list(
       file('a', 'English'),
@@ -221,4 +219,111 @@ test('a play whose first files told nothing is ordered once one does', async () 
   const rest = ask({ play, list: true })
   late.resolve(list(file('c', 'Portuguese')))
   expect((await rest).originalAudio).toEqual(['pt', 'en'])
+})
+
+const episode = {
+  film: 'tt9050701',
+  episodeId: 'tt9050711',
+  season: 1,
+  episode: 1,
+  acceptedAudio: ['original'],
+}
+
+test('an episode with no catalog language starts in the cached original ahead of a popular dub', async () => {
+  const fixture = cachedSeries(useFixture(), episode.film, [
+    { id: 71, original_language: 'it' },
+  ])
+  const ask = casa(fixture, () =>
+    list(file('a', 'Portuguese', 90), file('b', 'Italian')),
+  )
+  recordAudio('b', 'it')
+  const first = await ask(episode)
+  expect(first).toMatchObject({
+    originalAudio: ['it'],
+    torrent: { infoHash: hashOf('b') },
+  })
+  expect(await ask({ ...episode, list: true })).toMatchObject({
+    originalAudio: ['it'],
+  })
+  expect(first.fileId).toBeTruthy()
+  expect(await ask({ ...episode, preferredFile: first.fileId })).toMatchObject({
+    originalAudio: ['it'],
+    fileId: first.fileId,
+  })
+  expect(
+    await ask({ ...episode, episodeId: 'tt9050712', episode: 2 }),
+  ).toMatchObject({ originalAudio: ['it'], torrent: { infoHash: hashOf('b') } })
+})
+
+test('an unknown original asks before playing another language', async () => {
+  const ask = casa(cachedSeries(useFixture(), episode.film, []), () =>
+    list(file('a', 'English'), file('b', 'Portuguese')),
+  )
+  const answer = await ask(episode)
+  expect(answer).toMatchObject({
+    error: 'no_source',
+    asks: { message: expect.stringContaining('idioma original') },
+  })
+  expect(answer.torrent).toBeUndefined()
+})
+
+test('only an inspecting device may open a silent shared file to check for the original', async () => {
+  const ask = casa(useFixture(), () => list(file('a'), file('a')))
+  const only = { film: ONE, acceptedAudio: ['original'] }
+  expect((await ask(only)).torrent).toBeUndefined()
+  const device = { ...only, verifiesOriginal: true }
+  const first = await ask(device)
+  expect(first).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+    audio: [],
+    originalAudio: ['pt'],
+  })
+  expect(
+    (await ask({ ...device, failedFiles: [first.fileId] })).torrent,
+  ).toBeUndefined()
+})
+
+test('an original verified by file tracks leads a more popular advertised copy', async () => {
+  recordAudio('b', 'pt')
+  const ask = casa(useFixture(), () =>
+    list(file('a', 'Portuguese', 90), file('b')),
+  )
+  expect(
+    (
+      await ask({
+        film: ONE,
+        acceptedAudio: ['original'],
+        verifiesOriginal: true,
+      })
+    ).torrent?.infoHash,
+  ).toBe(hashOf('b'))
+})
+
+test('assumed English cannot start as original even when English is original', async () => {
+  const ask = casa(useFixture(), () => list(file('a')))
+  const only = { acceptedAudio: ['original'] }
+  expect((await ask(only)).torrent).toBeUndefined()
+  const device = { ...only, verifiesOriginal: true }
+  expect(await ask(device)).toMatchObject({
+    audio: [],
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(
+    (await ask({ ...device, failedFiles: Array.from('bcdef0', hashOf) }))
+      .torrent,
+  ).toBeUndefined()
+})
+
+test('a shared file with verified dubbed tracks overrides its original-language label', async () => {
+  recordAudio('a', 'en')
+  const ask = casa(useFixture(), () => list(file('a', 'Portuguese'), file('b')))
+  expect(
+    (
+      await ask({
+        film: ONE,
+        acceptedAudio: ['original'],
+        verifiesOriginal: true,
+      })
+    ).torrent?.infoHash,
+  ).toBe(hashOf('b'))
 })

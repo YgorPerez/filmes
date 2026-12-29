@@ -22,6 +22,7 @@ export type Listed = {
   bits?: 8 | 10
   /** Of a second track, when it has one. */
   second?: string
+  filename?: string
   name?: string
   /** 1080p without it. */
   quality?: string
@@ -301,12 +302,12 @@ export function realDebrid(listed: [string, Listed][]) {
   const listing = () =>
     Response.json({
       streams: rd.listed.map(
-        ([letter, { name, quality = '1080p', unplaced }]) => ({
+        ([letter, { name, filename, quality = '1080p', unplaced }]) => ({
           name: `Torrentio ${quality}`,
           title: name ?? 'Filme Dublado 1080p',
           infoHash: hashOf(letter),
           ...(!unplaced && { fileIdx: 0 }),
-          behaviorHints: { filename: `${letter}1.mkv` },
+          behaviorHints: { filename: filename ?? `${letter}1.mkv` },
         }),
       ),
     })

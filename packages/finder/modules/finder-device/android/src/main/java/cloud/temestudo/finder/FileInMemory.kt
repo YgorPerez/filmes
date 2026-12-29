@@ -440,7 +440,7 @@ internal class FileInMemory(
     }
 
     /** The player goes on with this file, from where the title is. On the main thread. */
-    fun take() {
+    fun take(waiting: Boolean) {
         taken = true
         if (kept == null) {
             view.setKeepContentOnPlayerReset(true)
@@ -448,8 +448,9 @@ internal class FileInMemory(
             file.turnTo(sources, ahead, styled)
             playback.ahead = ahead
         }
+        if (waiting) player.playWhenReady = false
         player.setMediaSource(source, playback.positionMs)
-        player.playWhenReady = playback.playWhenReady
+        if (!waiting) player.playWhenReady = playback.playWhenReady
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
     }
 

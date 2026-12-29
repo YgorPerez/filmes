@@ -139,7 +139,7 @@ export const SERVICE_WORDS: Record<
   opensubtitles: {
     title: 'OpenSubtitles',
     purpose: 'Mais legendas, pela sua conta',
-    lead: 'As legendas do OpenSubtitles.com entram pela sua conta, com a cota dela.',
+    lead: 'Ligue uma conta para usar a cota dela no OpenSubtitles.com.',
   },
 }
 

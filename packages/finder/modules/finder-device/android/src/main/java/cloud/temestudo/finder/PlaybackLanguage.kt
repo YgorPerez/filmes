@@ -40,6 +40,7 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
         private set
     /** Whether only her languages may start by themselves (#3937): "Só estes" is on, and she asked for no other in this title. */
     val onlyHers get() = lists.onlyAudio && (picked == null || earlier || marked != null) && !any
+    val originalOnly get() = onlyHers && marked == null && lists.audio == listOf(ORIGINAL)
     /** Her languages for this title, in order. */
     val order get() = (listOfNotNull(marked) + lists.audioOrder(originals)).distinctBy(::language)
 
@@ -77,6 +78,7 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
         if (asking && marked == null) requested?.let { body.put("requestedAudio", it) }
         // The server starts no other by itself either.
         if (onlyHers) body.put("acceptedAudio", JSONArray((listOfNotNull(marked) + lists.audio).distinctBy(::language)))
+        if (originalOnly) body.put("verifiesOriginal", true)
         avoided?.let { body.put("avoidAudio", it) }
         return body
     }

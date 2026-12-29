@@ -67,6 +67,7 @@ type Asked = AskedAudio & {
   original?: readonly string[]
   /** "Só estes": no guess is enough to start a file (#3937). */
   onlyAudio?: boolean
+  verifyOriginal?: boolean
 }
 
 const isEnglish = (tag: string) => languageBase(tag) === 'en'
@@ -103,7 +104,7 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
   reads: (stream: S) => boolean,
 ): S[] {
   const known = tracksByFile(streams)
-  const silent = namesNothing(asked)
+  const silent = asked.verifyOriginal || namesNothing(asked)
   // Once she stopped waiting for a language, any other will do.
   const waitsForAudio = (stream: S) =>
     asked.avoidAudio === undefined && reads(stream)

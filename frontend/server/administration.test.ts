@@ -701,6 +701,8 @@ async function liveStatus(
 
 test('Casa administration shows the live status of the OpenSubtitles account it links (#2132)', async () => {
   vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake-subdl')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
   const real = globalThis.fetch
   const legendas = new URL(
     '../../tests/fixture/gravacoes/legendas/',
@@ -737,6 +739,13 @@ test('Casa administration shows the live status of the OpenSubtitles account it 
   // The page never waits on a service: the TV asks the status after it.
   expect(linked.status).toBeUndefined()
   expect(await liveStatus(device, linked.proof)).toEqual({
+    subtitleProviders: {
+      v3: 'unknown',
+      openSubtitles: 'unknown',
+      anonymousSpent: false,
+      subdl: 'unknown',
+      subsource: 'missing',
+    },
     opensubtitles: {
       state: 'active',
       detail: {
@@ -765,7 +774,7 @@ test('Casa administration checks a debrid key with its service and shows its sta
     state: 'active',
     detail: { service: 'premiumize', premiumUntil: '2027-02-20' },
   }
-  expect(await liveStatus(device, saved.proof)).toEqual({
+  expect(await liveStatus(device, saved.proof)).toMatchObject({
     debrid: status,
     debridKeys: [{ service: 'premiumize', status }],
   })

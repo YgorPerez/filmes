@@ -3,14 +3,39 @@
 // picked in the player is looked for, and nothing else starts.
 
 import { askLanguage } from '@filmes/finder/ask-language'
-import { audioOrder } from '@filmes/finder/language-lists'
+import { audioOrder, onlyOriginal } from '@filmes/finder/language-lists'
 import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
 import { toCome } from './debrid-playback'
+import { MOST_UNSTATED_FILES } from './unstated-search'
 
 type Body = Record<string, unknown>
 
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((one) => typeof one === 'string')
+
+export function originalOnly(body: Body) {
+  const list = body.acceptedAudio
+  return (
+    strings(list) &&
+    onlyOriginal(list) &&
+    body.manual !== true &&
+    body.avoidAudio === undefined
+  )
+}
+
+/** Only a device that holds playback until its track selection is confirmed
+ * can inspect a shared file. Its replacement requests exclude previous files. */
+export function inspectsShared(body: Body) {
+  return (
+    originalOnly(body) &&
+    body.verifiesOriginal === true &&
+    body.torrents === true &&
+    strings(body.originalAudio) &&
+    body.originalAudio.length > 0 &&
+    strings(body.failedFiles) &&
+    body.failedFiles.length < MOST_UNSTATED_FILES
+  )
+}
 
 /** Her languages for this title, in order, or the one of them the app is at;
  * undefined when any may start: "Só estes" is off, she picked the source
@@ -38,6 +63,7 @@ type Answer = {
   error?: unknown
   /** The time ended with files of this language still to try. */
   left?: unknown
+  torrent?: unknown
   audio?: unknown
   fileId?: unknown
   /** How many files did not open; none when there was none to try. */
@@ -53,6 +79,12 @@ const speaks = (audio: unknown, code: string) =>
 /** A press covers one file (#4669): what comes after it is asked for by the play. */
 const goesOnByItself = ({ pressed, ...body }: Body): Body =>
   pressed === true ? body : { ...body, pressed }
+
+const needsInspection = (body: Body, said: Answer) =>
+  inspectsShared(body) &&
+  said.torrent !== undefined &&
+  strings(said.audio) &&
+  !said.audio.length
 
 /** The answer in one language: undefined with a file that is not proven to
  * have it, which is left out and the language asked again. */
@@ -72,7 +104,11 @@ async function inLanguage(
       othersLeft,
     })
     const said = (await answer.clone().json()) as Answer
-    if (answer.status !== 200 || speaks(said.audio, code))
+    if (
+      answer.status !== 200 ||
+      needsInspection(body, said) ||
+      speaks(said.audio, code)
+    )
       return { answer, said }
     if (typeof said.fileId !== 'string') return undefined
     blocked.push(said.fileId)

@@ -32,7 +32,12 @@ function cue(block: string) {
 /** The file as WebVTT, or null when it has no cue: not a subtitle we read. */
 export function toVtt(file: string): string | null {
   const text = file.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  if (text.startsWith('WEBVTT')) return text
+  if (text.startsWith('WEBVTT')) {
+    // WebVTT also permits minute-only timestamps and cue settings.
+    const timed =
+      /^(?:\d+:)?\d{2}:\d{2}\.\d{3}[ \t]+-->[ \t]+(?:\d+:)?\d{2}:\d{2}\.\d{3}[^\n]*\n[ \t]*\S/m
+    return timed.test(text) ? text : null
+  }
   const cues = text
     .split(/\n\s*\n/)
     .map(cue)

@@ -148,6 +148,300 @@ test('with no pt-BR on v3, OpenSubtitles.com answers: the file matched by its ha
   )
 })
 
+test.each([404, 200])(
+  'an unusable v3 file (%i) falls through to Brazilian Subdl dialogue',
+  async (status) => {
+    const lines = outsideLog()
+    const asked = stub((url) => {
+      if (url.host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles: [{ lang: 'pob', url: 'https://example.org/broken' }],
+        })
+      if (url.host === 'example.org') return new Response('private', { status })
+      return undefined
+    })
+    const [first] = await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+    expect(hosts(asked)).toEqual(['opensubtitles-v3.strem.io'])
+    expect(await get(first!.id)).toEqual({ vtt: FROM_SUBDL, forGood: false })
+    expect(hosts(asked)).not.toContain('api.subsource.net')
+    expect(lines()).toEqual([
+      'outside: v3 subtitle file: ' +
+        (status === 404 ? 'status 404' : 'malformed'),
+    ])
+  },
+)
+
+test('signs alone on v3 and OpenSubtitles.com do not hide full Brazilian dialogue', async () => {
+  stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({
+        subtitles: [
+          {
+            lang: 'pob',
+            movieReleaseName: 'Signs & Songs',
+            url: 'https://example.org/signs',
+          },
+        ],
+      })
+    if (url.host === 'api.opensubtitles.com')
+      return Response.json({
+        data: [
+          {
+            attributes: {
+              language: 'pt-br',
+              release: 'Forced',
+              files: [{ file_id: 1 }],
+            },
+          },
+        ],
+      })
+    return undefined
+  })
+  const [full] = await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+  expect(full?.provider).toBe('Subdl')
+})
+
+test('the ten-file cap keeps complete Brazilian dialogue ahead of generic and signs hash hits', async () => {
+  stub((url) =>
+    url.host === 'opensubtitles-v3.strem.io'
+      ? Response.json({
+          subtitles: [
+            ...Array.from({ length: 10 }, (_, i) => ({
+              lang: 'por',
+              m: 'h',
+              url: 'https://example.org/' + i,
+            })),
+            {
+              lang: 'pob',
+              m: 'h',
+              movieReleaseName: 'Signs',
+              url: 'https://example.org/signs',
+            },
+            {
+              lang: 'pob',
+              movieReleaseName: 'Full',
+              url: 'https://example.org/full',
+            },
+          ],
+        })
+      : undefined,
+  )
+  const found = await findSubtitles(NOSFERATU, 'pt-BR', { household: A })
+  expect(found).toHaveLength(10)
+  expect(found[0]).toMatchObject({ language: 'pt-BR', release: 'Full' })
+  expect(found[1]?.language).toBe('pt')
+})
+
+test('a failed full track cannot silently turn into signs before the next dialogue track', async () => {
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  const asked = stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({
+        subtitles: [
+          { lang: 'pob', url: 'https://example.org/broken' },
+          { lang: 'pob', url: 'https://example.org/full' },
+        ],
+      })
+    if (url.host === 'api.opensubtitles.com' && last(url) === 'subtitles')
+      return Response.json({
+        data: [
+          {
+            attributes: {
+              language: 'pt-br',
+              release: 'Signs',
+              files: [{ file_id: 1 }],
+            },
+          },
+        ],
+      })
+    if (last(url) === 'full') return new Response(FROM_SUBDL)
+    return undefined
+  })
+  const [broken, full] = await findSubtitles(THE_GENERAL, 'pt-BR', {
+    household: A,
+  })
+  expect((await get(broken!.id)).vtt).toBe('Not found')
+  expect(openSubtitlesDownloads(asked)).toHaveLength(0)
+  expect((await get(full!.id)).vtt).toBe(FROM_SUBDL)
+})
+
+test('successful v3 downloads remain shared even with private fallback enabled', async () => {
+  const asked = stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({
+        subtitles: [{ lang: 'pob', url: 'https://example.org/shared' }],
+      })
+    if (url.host === 'example.org') return new Response(FROM_SUBDL)
+    return undefined
+  })
+  for (const household of [A, B]) {
+    const [first] = await findSubtitles(THE_GENERAL, 'pt-BR', { household })
+    expect(await get(first!.id)).toEqual({ vtt: FROM_SUBDL, forGood: true })
+  }
+  expect(hosts(asked)).toEqual(['opensubtitles-v3.strem.io', 'example.org'])
+})
+
+test('a broken v3 address can spend only its own Casa login and never caches a private stand-in', async () => {
+  const login = vi.fn<LoginReader>(async () => LOGIN)
+  const other = vi.fn<LoginReader>(async () => null)
+  const asked = stub((url) =>
+    url.host === 'opensubtitles-v3.strem.io'
+      ? Response.json({
+          subtitles: [{ lang: 'pob', url: 'https://example.org/broken' }],
+        })
+      : undefined,
+  )
+  const [own] = await findSubtitles(NOSFERATU, 'pt-BR', { household: A, login })
+  const [theirs] = await findSubtitles(NOSFERATU, 'pt-BR', {
+    household: B,
+    login: other,
+  })
+  expect(own!.id).not.toBe(theirs!.id)
+  expect(await get(own!.id)).toMatchObject({
+    forGood: false,
+    vtt: expect.stringContaining('O conde'),
+  })
+  expect(login).toHaveBeenCalledOnce()
+  expect(other).not.toHaveBeenCalled()
+  expect(await get(theirs!.id)).toMatchObject({
+    forGood: false,
+    vtt: expect.stringContaining('O conde'),
+  })
+  expect(
+    openSubtitlesDownloads(asked).map(({ init }) =>
+      new Headers(init?.headers).has('authorization'),
+    ),
+  ).toEqual([true, false])
+})
+
+test('empty WebVTT and duplicate offers consume one attempt before trying another provider', async () => {
+  const broken = { lang: 'pob', url: 'https://example.org/broken' }
+  const asked = stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({ subtitles: [broken, broken] })
+    if (url.host === 'example.org') return new Response('WEBVTT\n\nno cues')
+    return undefined
+  })
+  const found = await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+  expect(found).toHaveLength(1)
+  expect(await get(found[0]!.id)).toEqual({ vtt: FROM_SUBDL, forGood: false })
+  expect(hosts(asked).filter((host) => host === 'example.org')).toHaveLength(1)
+})
+
+test('generic Portuguese on v3 still lets the player fetch Brazilian cues from Subdl', async () => {
+  const asked = stub((url) =>
+    url.host === 'opensubtitles-v3.strem.io'
+      ? Response.json({
+          subtitles: [{ lang: 'por', url: 'https://example.org/generic' }],
+        })
+      : undefined,
+  )
+  const found = await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+  expect(found[0]).toMatchObject({ provider: 'Subdl', language: 'pt-BR' })
+  expect((await get(found[0]!.id)).vtt).toContain(
+    '00:00:10.000 --> 00:00:12.000',
+  )
+  expect(hosts(asked)).not.toContain('api.subsource.net')
+})
+
+test('a timeout and absent credentials leave playback without captions until a key becomes available', async () => {
+  const lines = outsideLog()
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  const asked = stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      throw new DOMException('private', 'TimeoutError')
+    return undefined
+  })
+  expect(await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })).toEqual(
+    [],
+  )
+  expect(hosts(asked)).toEqual(['opensubtitles-v3.strem.io'])
+  expect(lines()).toEqual(['outside: v3 subtitles: timeout'])
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'new-key')
+  expect(
+    (await findSubtitles(THE_GENERAL, 'pt-BR', { household: A }))[0]?.language,
+  ).toBe('pt-BR')
+})
+
+test('a quota refusal skips generic SubDL for a Brazilian SubSource stand-in', async () => {
+  stub((url) => {
+    if (url.host === 'api.opensubtitles.com')
+      return last(url) === 'download'
+        ? answer('opensubtitles-com-download-quota.json', 406)
+        : answer('opensubtitles-com-subtitles-tt0013442.json')
+    if (url.host === 'api.subdl.com')
+      return Response.json({
+        subtitles: [{ language: 'PT', url: '/subtitle/3000001.zip' }],
+      })
+    return undefined
+  })
+  const [first] = await findSubtitles(ESTACAO_NORTE, 'pt-BR', { household: A })
+  expect((await get(first!.id)).vtt).toContain('00:00:05.000')
+})
+
+test('a provider refusal is logged safely and retried instead of caching an empty answer', async () => {
+  const lines = outsideLog()
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  let refused = true
+  stub((url) =>
+    url.host === 'api.subdl.com' && refused
+      ? Response.json({ status: false, error: 'private' })
+      : undefined,
+  )
+  expect(await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })).toEqual(
+    [],
+  )
+  expect(lines()).toEqual(['outside: subdl subtitles: refused'])
+  refused = false
+  expect(
+    (await findSubtitles(THE_GENERAL, 'pt-BR', { household: A }))[0]?.language,
+  ).toBe('pt-BR')
+})
+
+test('a cached miss still reaches a newly enabled provider and expires before a positive hit', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => void vi.useRealTimers())
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  let available = false
+  const asked = stub((url) =>
+    available && url.host === 'api.opensubtitles.com'
+      ? answer('opensubtitles-com-subtitles-tt0013442.json')
+      : undefined,
+  )
+  const search = () => findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+  expect(await search()).toEqual([])
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'new-key')
+  expect((await search())[0]?.provider).toBe('Subdl')
+  expect(hosts(asked)).toEqual([
+    'opensubtitles-v3.strem.io',
+    'api.opensubtitles.com',
+    'api.subdl.com',
+  ])
+  available = true
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  expect((await search())[0]?.provider).toBe('OpenSubtitles')
+})
+
+test('an unsuccessful SubSource response leaves the player with the generic fallback and a safe reason', async () => {
+  const lines = outsideLog()
+  stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({
+        subtitles: [{ lang: 'por', url: 'https://example.org/generic' }],
+      })
+    if (url.host === 'api.subsource.net')
+      return Response.json({ success: false, message: 'private' })
+    return undefined
+  })
+  const found = await findSubtitles(ESTACAO_NORTE, 'pt-BR', { household: A })
+  expect(found.map((offer) => offer.language)).toEqual(['pt'])
+  expect(lines()).toEqual(['outside: subsource subtitles: refused'])
+})
+
 test('a language v3 has is not asked anywhere else', async () => {
   const asked = stub()
   expect(await findSubtitles(NOSFERATU, 'en', { household: A })).toHaveLength(1)
@@ -318,7 +612,7 @@ function stubSpentQuota() {
 }
 const FROM_SUBDL =
   'WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nA locomotiva não é só força: é a única paixão do maquinista.\n'
-const anonymousDownloads = (asked: Asked[]) =>
+const openSubtitlesDownloads = (asked: Asked[]) =>
   asked.filter(
     (a) => a.url.host === 'api.opensubtitles.com' && last(a.url) === 'download',
   )
@@ -340,7 +634,7 @@ test('without a Casa account, a download OpenSubtitles.com refuses for its quota
   const later = await findSubtitles(NOSFERATU, 'pt-BR', { household: B, login })
   expect(later.map((s) => s.provider)).toEqual(['Subdl', 'Subdl'])
   expect((await get(first!.id)).vtt).toBe(FROM_SUBDL)
-  expect(anonymousDownloads(asked)).toHaveLength(1)
+  expect(openSubtitlesDownloads(asked)).toHaveLength(1)
 
   vi.setSystemTime(Date.parse('2026-12-17T12:00:01Z'))
   const [renewed] = await findSubtitles(NOSFERATU, 'pt-BR', {

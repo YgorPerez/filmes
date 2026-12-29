@@ -179,7 +179,7 @@ export const HOUSEHOLDS = {
  * in the app's administration. */
 export const OPEN_SUBTITLES = {
   title: 'Legendas do OpenSubtitles',
-  lead: 'Quando o Stremio não acha legenda no seu idioma, o servidor procura no OpenSubtitles.com, no Subdl e no SubSource. Baixar do OpenSubtitles.com pede uma conta da própria Casa: ligue a sua para receber as legendas de lá, com a cota de downloads dela. Sem conta, as legendas vêm das outras fontes.',
+  lead: 'O OpenSubtitles v3 funciona sem chave. As outras fontes precisam de uma chave do app. Sem conta da Casa, os downloads do OpenSubtitles.com usam uma cota limitada, compartilhada entre as Casas.',
   linked: (username: string, date?: string) =>
     date ? `Conta ${username} ligada em ${date}.` : `Conta ${username} ligada.`,
   username: 'Usuário do OpenSubtitles',
@@ -254,6 +254,41 @@ export const DEEPL_STATUS = {
     'O DeepL recusou a chave salva. Cole uma chave nova da API Free do DeepL.',
 }
 
+type ProviderSearch = 'unknown' | 'answered' | 'failed' | 'missing'
+export type SubtitleProviders = {
+  v3: ProviderSearch
+  openSubtitles: ProviderSearch
+  anonymousSpent: boolean
+  subdl: ProviderSearch
+  subsource: ProviderSearch
+}
+
+/** A linked account and an app search are independent. Never infer that a
+ * provider answered just because its key was installed. */
+export function providerLines(providers?: SubtitleProviders) {
+  if (!providers) return []
+  const search = (name: string, state: ProviderSearch, requiresKey = true) => {
+    if (state === 'missing') return name + ' sem chave do app'
+    if (state === 'failed') return name + ' falhou na última busca'
+    if (state === 'answered') return name + ' respondeu à última busca'
+    return (
+      name +
+      (!requiresKey
+        ? ' sem busca recente'
+        : ' com chave do app, sem busca recente')
+    )
+  }
+  return [
+    search('OpenSubtitles v3', providers.v3, false),
+    search('OpenSubtitles.com', providers.openSubtitles),
+    ...(providers.anonymousSpent && providers.openSubtitles !== 'missing'
+      ? ['Cota sem conta esgotada. A conta da Casa tem cota própria.']
+      : []),
+    search('SubDL', providers.subdl),
+    search('SubSource', providers.subsource),
+  ]
+}
+
 /** The status of each service the Casa configured; one it did not is
  * left out. The debrid ones are a key each, in the Casa's order (#3447). */
 export type ServiceStatuses = {
@@ -261,6 +296,7 @@ export type ServiceStatuses = {
     ServiceDetails[Service]
   >
 } & {
+  subtitleProviders?: SubtitleProviders
   debrid?: readonly {
     service: DebridService
     status: ServiceStatus<DebridAccount>
@@ -289,6 +325,7 @@ export type DeviceStatuses = {
   /** Of the debrid, the first key, for an app of before `debridKeys`. */
   [Service in keyof ServiceDetails]?: DeviceStatus<Service>
 } & {
+  subtitleProviders?: SubtitleProviders
   debridKeys?: readonly {
     service: DebridService
     status: DeviceStatus<'debrid'>

@@ -134,6 +134,13 @@ function casa(
       }
     },
     status: async (): Promise<DeviceStatuses> => ({
+      subtitleProviders: {
+        v3: 'answered',
+        openSubtitles: 'unknown',
+        anonymousSpent: true,
+        subdl: 'missing',
+        subsource: 'failed',
+      },
       deepl: { state: 'active', detail: { used: 182_400, limit: 500_000 } },
       debridKeys: saved.map(({ service }) => ({
         service,

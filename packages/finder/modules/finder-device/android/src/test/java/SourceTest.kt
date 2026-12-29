@@ -299,6 +299,54 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
+    private fun openOriginal() {
+        intent.putExtra("post", true)
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"original","audioLanguages":["original"],"onlyAudioLanguages":true,
+            "subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        intent.putExtra("source", source(1).put("fileId", "first").put("originalAudio", org.json.JSONArray("""["ja"]""")).toString())
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        phone.intent.removeExtra("post")
+        assertTrue(phone.request.getBoolean("verifiesOriginal"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aDubAloneNeverStartsWhenOnlyOriginalAudioWasRequested() {
+        openOriginal()
+        val dubbed = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("pt").build()
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(dubbed), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        assertFalse(player.playWhenReady)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.resolutions)
+        assertEquals("first", phone.request.getJSONArray("failedFiles").getString(0))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun originalOnlyWaitsForTheSelectedOriginalAtTheSavedPositionWithoutSubtitles() {
+        openOriginal()
+        val media = player
+        val unknown = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("und").build()
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(unknown), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        assertFalse(media.playWhenReady)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.resolutions)
+        assertEquals("first", phone.request.getJSONArray("failedFiles").getString(0))
+        phone.answer(source(2).put("fileId", "second").put("originalAudio", org.json.JSONArray("""["ja"]""")))
+        val group = TrackGroup(*listOf("pt", "ja").map { Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).build() }.toTypedArray())
+        fun select(index: Int) = PlayerEvents.listener.onTracksChanged(Tracks(listOf(
+            Tracks.Group(group, false, IntArray(2) { C.FORMAT_HANDLED }, BooleanArray(2) { it == index }))))
+        select(0)
+        assertFalse(player.playWhenReady)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides[group]?.trackIndices)
+        select(1)
+        assertTrue(player.playWhenReady)
+        assertEquals(42000L, player.currentPosition)
+    }
+
     // Measure the restored position before the silent fixture can advance to its end.
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
