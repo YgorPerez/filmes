@@ -618,6 +618,138 @@ class TorrentPlaybackTest {
         startsAtOnce()
     }
 
+    /** "Só estes" on, with [list] as her languages. */
+    private fun onlyHers(vararg list: String) {
+        hashes = false
+        intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"audioLanguages":${JSONArray(list.toList())},"onlyAudioLanguages":true,
+            "preferredAudioLanguage":"${list.first()}","subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":true}}""")
+    }
+    /** The player read the file's tracks, and their languages. */
+    private fun tracks(vararg audio: String) {
+        PlayerEvents.listener.onTracksChanged(androidx.media3.common.Tracks(audio.map {
+            androidx.media3.common.Tracks.Group(androidx.media3.common.TrackGroup(it, androidx.media3.common.Format.Builder()
+                .setSampleMimeType("audio/mp4a-latm").setLanguage(it).build()),
+                false, intArrayOf(androidx.media3.common.C.FORMAT_HANDLED), booleanArrayOf(true))
+        }))
+        idle()
+    }
+    /** The file in English, the original, and another that says it too. */
+    private val original get() = debrid().among(listed(2, "b", "en"))
+
+    /** #5256: the file it remembers is hers, whether its tracks are read before the server's answer or after it. */
+    private fun opensTheRemembered(answered: Boolean, vararg list: String) {
+        onlyHers(*list)
+        playedLinkTo(17_000, original)
+        again(::answers) { phone, player ->
+            val film = player()!!
+            assertEquals(link, film.url)
+            if (answered) confirmed(phone)
+            tracks("en")
+            assertSame(film, player())
+            if (!answered) confirmed(phone)
+            tracks("en")
+            assertSame(film, player())
+        }
+    }
+    private fun answers(action: String) = if (action == "resolver") original
+        else JSONObject().put("position", 17_000).put("revisions", JSONArray("[2,5]"))
+    /** The server's answer came, with her place: the play is like any other from here on. */
+    private fun confirmed(phone: TorrentPhone) {
+        phone.worker.runAll()
+        idle()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theRememberedFileInTheOriginalStaysWhenItsTracksComeBeforeTheServer() = opensTheRemembered(false, "original")
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theRememberedFileInTheOriginalStaysWhenItsTracksComeAfterTheServer() = opensTheRemembered(true, "original")
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun soItDoesWithAnotherLanguageAfterTheOriginal() = opensTheRemembered(true, "original", "pt-BR")
+
+    /** What it says is wrong: it has none of hers. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRememberedFileThatLacksTheOriginalIsStillLeft() {
+        onlyHers("original")
+        playedLinkTo(17_000, original)
+        again(::answers) { phone, player ->
+            confirmed(phone)
+            tracks("fr")
+            assertNull(player())
+            val left = phone.trace.steps().let { all -> List(all.length(), all::getJSONObject) }.single { it.getString("step") == LeftFile.STEP }
+            assertEquals("wrong_language", left.getString("origin"))
+            assertEquals("""["en"] ["en"] ["fr"]""", "${left.get("wanted")} ${left.get("advertised")} ${left.get("actual")}")
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun oneShePickedStaysWithNoOriginalToo() {
+        onlyHers("original")
+        playedLinkTo(17_000, original)
+        phone.store.saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true)
+        phone.store.setAside.add("a".repeat(64), listOf("en"))
+        again(::answers) { phone, player ->
+            val film = player()!!
+            confirmed(phone)
+            tracks("fr")
+            assertSame(film, player())
+        }
+    }
+
+    /** An earlier play read that it lacks the language this one looks for. */
+    private fun setAside(vararg others: JSONObject) {
+        playedLinkTo(17_000, debrid().among(*others))
+        phone.store.setAside.add("a".repeat(64), listOf("en"))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRememberedFileSetAsideForTheOriginalDoesNotOpenFirst() = doesNotOpenFirst("original")
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun norOneSetAsideForALanguageSheNamed() = doesNotOpenFirst("en")
+
+    private fun doesNotOpenFirst(preferred: String) {
+        profile(preferred)
+        setAside(listed(2, "b", "en"))
+        again { phone, player ->
+            assertNull(player())
+            val asked = phone.asked.single()
+            assertFalse(asked.has("preferredFile"))
+            assertEquals("en", asked.getString("requestedAudio"))
+            assertEquals("a".repeat(64), asked.getJSONArray("failedFiles").getString(0))
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun itStartsWhereItStoppedWhenTheServerDoesNotAnswer() {
+        profile("original")
+        setAside(listed(2, "b", "en"))
+        again { phone, player ->
+            assertNull(player())
+            phone.answer(JSONObject().put("error", "network_timeout"))
+            idle()
+            assertEquals(link, player()!!.url)
+            assertEquals(17_000L, player()!!.currentPosition)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun itStartsAtOnceWhenNoOtherCanHaveTheLanguage() {
+        profile("original")
+        setAside(listed(2, "b", "es"))
+        startsAtOnce()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun setAsideForAnotherLanguageItStartsAtOnce() {
+        profile("original")
+        playedLinkTo(17_000, original)
+        phone.store.setAside.add("a".repeat(64), listOf("pt"))
+        startsAtOnce()
+    }
+
     /** #3653: what the device kept plays only when it is of the quality she picked for the title. */
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aTitleThatStartsFromTheDeviceRespectsTheQualityShePicked() {
