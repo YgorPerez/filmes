@@ -194,6 +194,21 @@ test('a Casa with a key that plays never uses the Chave do Finder', async () => 
   expect([...rd.keys]).toEqual([OWN])
 })
 
+test('a platform account without cache checks never selects an unverified episode for download', async () => {
+  const { device, rd } = await casa(useFixture(), ['a', { neverReady: true }])
+  const result = await device({
+    ...stepped,
+    film: 'tt9050703',
+    season: 2,
+    episode: 1,
+  })
+  expect(result.url).toBeUndefined()
+  expect(rd.log).toContain('torrents')
+  expect(rd.log.some((path) => path.startsWith('torrents/selectFiles'))).toBe(
+    false,
+  )
+})
+
 test('a file the service does not have ready is taken out of the account, and the next one plays', async () => {
   const { device, kept } = await casa(
     useFixture(),
