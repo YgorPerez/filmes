@@ -121,7 +121,6 @@ const meta = {
       ],
     },
     sends: STORY_SENDS,
-    shows: null,
     unfinished: [HALF_SEEN],
   },
 } satisfies Meta<typeof Home>

@@ -25,7 +25,7 @@ import {
   type ShowStateMark,
 } from '../episodes/show-states.ts'
 import { continues } from './continuing.ts'
-import { startedTitles, type ProfileAsked } from './history.ts'
+import type { startedTitles, ProfileAsked } from './history.ts'
 
 // Para ver [to watch] (#3539, #3682): what a Pessoa still has to watch, in one list. It joins two rules that live
 // elsewhere, her current Watchlist (what she has not Já visto of it, as Explorar's `ON_WATCHLIST`) and Continuar assistindo (`startedTitles` and `continues`), and a
@@ -397,16 +397,51 @@ const orderOf = Effect.fnUntraced(function* (
     : { walked: sort, films: set.films }
 })
 
+// Preserve checkpoints outside the row for downloads and details. Only eligible
+// cards change places, in the same viewing order as Começados.
+export const homeProgress = Effect.fnUntraced(function* (
+  viewer: Viewing['viewer'],
+  started: Viewing['started'],
+  attendees: readonly string[],
+) {
+  const continuing = started.filter((t) => continues(t, percentOf(t)))
+  const entries = yield* entriesOf(viewer, continuing, 'started')
+  const allowed = yield* forChildren(
+    attendees,
+    entries.filter((e) => e.started),
+  )
+  const ordered = allowed.toSorted((a, b) =>
+    COMPARE.recent(
+      placeOf('recent', a, undefined),
+      placeOf('recent', b, undefined),
+    ),
+  )
+  const byId = new Map(started.map((t) => [t.id, t]))
+  const cards = ordered.map(
+    (entry) =>
+      byId.get(entry.id) ?? {
+        ...entry.started!,
+        kind: 'show' as const,
+      },
+  )
+  const kept = new Set(cards.map((t) => t.id))
+  let at = 0
+  const records = started.map((t) => {
+    if (kept.has(t.id)) return cards[at++]!
+    return continues(t, percentOf(t)) ? { ...t, dismissed: true } : t
+  })
+  return [...records, ...cards.slice(at)]
+})
+
 /** One page of Para ver of the Pessoa who asks. The episode to watch is independent of source availability.
  * Fails `invalid_usage` on a value out of its list, a cursor of another order, and a profile its access
  * may not open. */
-export const toWatch = Effect.fnUntraced(function* (
+export const watchPage = Effect.fnUntraced(function* (
+  read: typeof startedTitles,
   request: ToWatchRequest = {},
 ) {
   const { situation, sort, limit, after } = yield* checked(request)
-  const { viewer, attendees, started } = yield* startedTitles(
-    request.profile ?? null,
-  )
+  const { viewer, attendees, started } = yield* read(request.profile ?? null)
   const continuing = started.filter((t) => continues(t, percentOf(t)))
   const { walked, films } = yield* orderOf(viewer.slug, sort, after)
   // A title she has rated has no Nota prevista (#1588).

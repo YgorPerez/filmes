@@ -1,3 +1,4 @@
+import { homeProgress, watchPage, type ToWatchRequest } from './to-watch.ts'
 import { NameReader } from '../catalog/title-names.ts'
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/timing.ts'
@@ -1172,6 +1173,7 @@ interface Unfinished {
   anime?: true
   lengthMs?: number
   dismissed?: boolean
+  unavailable?: true
   kind?: 'show'
   episode?: EpisodeJson & { code: string }
   /** Where she stopped its other Episodes, in ms, by their ids. */
@@ -1187,8 +1189,6 @@ function continueEpisode(
   catalog: readonly EpisodeJson[],
   last: string | undefined,
   skipFiller: boolean | undefined,
-  available: Availability | undefined,
-  key: Credential,
 ) {
   const list = unambiguousEpisodes(catalog)
   const at = list.findIndex((e) => e.episode === point.episode)
@@ -1199,13 +1199,8 @@ function continueEpisode(
         list.findIndex((e) => e.episode === last),
       )
     : at
-  return list.find(
-    (e, i) =>
-      (point.completed
-        ? followsEpisode(e, i, through, skipFiller)
-        : i === at) &&
-      (!available ||
-        available(point.household, point.film, e.season!, e.number!, key)),
+  return list.find((e, i) =>
+    point.completed ? followsEpisode(e, i, through, skipFiller) : i === at,
   )
 }
 
@@ -1280,13 +1275,29 @@ const unfinished = Effect.fnUntraced(function* (
           read(id).filter((e) => isShown(e) || e.episode === p.episode),
           furthest?.get(id),
           person.audioProfile?.skipFiller?.includes(id),
-          available,
-          credentials.get(household) ?? null,
         )
         if (!episode?.code) return []
+        // Availability changes the action, never the episode she stopped on.
+        const unavailable =
+          available &&
+          !available(
+            household,
+            id,
+            episode.season!,
+            episode.number!,
+            credentials.get(household) ?? null,
+          )
         const item = { ...visible(episode), code: episode.code }
         const kept = p.completed && keptProgress(p, episode.episode)
-        return [{ ...card, ...kept, kind: 'show', episode: item }]
+        return [
+          {
+            ...card,
+            ...kept,
+            ...(unavailable && { unavailable: true }),
+            kind: 'show',
+            episode: item,
+          },
+        ]
       })
     }),
   )
@@ -1313,7 +1324,9 @@ const startedIn = Effect.fnUntraced(function* (
   )
 })
 
-const withTiles = Effect.fnUntraced(function* (entries: readonly Unfinished[]) {
+const withTiles = Effect.fnUntraced(function* <
+  T extends Omit<Unfinished, 'household'> & { household?: string },
+>(entries: readonly T[]) {
   const tiles = yield* filmTileMeta(entries.map((e) => e.id))
   return entries.map((entry) => {
     const { stopped: _, ...shown } = entry
@@ -1347,7 +1360,11 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   available?: Availability,
 ) {
   yield* signedIn
-  return yield* withTiles(yield* startedEverywhere(yield* reader, available))
+  const viewer = yield* reader
+  const titles = yield* startedEverywhere(viewer, available)
+  const ordered = yield* homeProgress(viewer, titles, [viewer.slug])
+  const illustrated = yield* artwork(ordered.map((t) => t.id))
+  return (yield* withTiles(ordered)).map(illustrated)
 })
 
 const rankOf = (order: readonly string[], slug: string) => {
@@ -1361,8 +1378,14 @@ const finderProgress = Effect.fnUntraced(function* (
   available?: Availability,
   attendees?: ReadonlyArray<string>,
 ) {
+  const titles = yield* startedIn(viewer, household, available, attendees)
+  const ordered = yield* homeProgress(
+    viewer,
+    titles,
+    attendees ?? [viewer.slug],
+  )
   return yield* withTiles(
-    yield* startedIn(viewer, household, available, attendees),
+    ordered.map((t) => ({ ...t, household: t.household ?? household })),
   )
 })
 
@@ -1394,6 +1417,9 @@ export const startedTitles = Effect.fnUntraced(function* (
   const started = yield* startedIn(viewer, h.slug, available, attendees)
   return { viewer, attendees, started }
 })
+
+export const toWatch = (request?: ToWatchRequest) =>
+  watchPage(startedTitles, request)
 
 export const sharedProgress = Effect.fnUntraced(function* (
   access: BrowserAccess,

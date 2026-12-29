@@ -248,7 +248,7 @@ export function WideWords({
 }: {
   film: Film
   box: Box
-  /** Its OK plays on from where she stopped, as in all of its row. */
+  /** The resume row identifies the title and episode below the image. */
   resumes: boolean
 }) {
   const facts = [
@@ -263,10 +263,19 @@ export function WideWords({
       className="px-1.5 pt-1.5"
       style={{ height: box.words }}
     >
-      {!!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>}
+      {resumes ? (
+        <Text numberOfLines={1} className="text-title-s">
+          {film.title}
+        </Text>
+      ) : (
+        !!film.secondTitle && <Text numberOfLines={1}>{film.secondTitle}</Text>
+      )}
       {!!facts && <Text numberOfLines={box.factLines}>{facts}</Text>}
       {!!film.synopsis && (
-        <Text className="text-fg-2" numberOfLines={film.secondTitle ? 2 : 3}>
+        <Text
+          className="text-fg-2"
+          numberOfLines={resumes || film.secondTitle ? 2 : 3}
+        >
           {film.synopsis}
         </Text>
       )}

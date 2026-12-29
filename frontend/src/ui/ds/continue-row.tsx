@@ -6,13 +6,12 @@ import type { HomeFilm } from './finder-home'
 import { FinderCard } from './finder-card'
 import { CARD_ACTION } from './button-class'
 import { CardMenu } from './card-menu'
-import { ShelfItem, ShelfRow } from './shelf-row'
+import { ShelfRow } from './shelf-row'
+import { CarouselItem } from '../shadcn/carousel'
+import { toWatchHref } from '#/content/to-watch-link'
 
-// Continuar assistindo on the signed-in home (#2027): the Finder's row (#1973) as a shelf of the home, with the
-// Finder's title card (the poster, its progress bar, the next episode's tag) and the arrows of the other shelves. The
-// row keeps what the Finder's home keeps (`homeRows`: a film between 3% and 95%, not taken out, or a series with an
-// episode to watch), so the web and the app never disagree. Each card has a ⋯ in its corner, always there, with
-// Remover de Continuar assistindo (#2030): the APK's removal, which takes the card out of the row in place.
+// homeRows selects the same ten visible titles as the phone and TV. Keep
+// the overflow here so removal can fill the last place without another read.
 
 /** The row's words: the ⋯'s choice, the line when it failed, and the ⋯'s name for a title. */
 export interface ContinueRowLabels {
@@ -45,7 +44,8 @@ export function ContinueRow({
   const focusNext = useRef(false)
   // The removed card took the focus with it: the row's first card has it.
   useEffect(() => {
-    if (focusNext.current) wrap.current?.querySelector('a')?.focus()
+    if (focusNext.current)
+      wrap.current?.querySelector<HTMLAnchorElement>('a[aria-label]')?.focus()
     focusNext.current = false
   })
   const shown = unfinished.map((film) =>
@@ -58,20 +58,26 @@ export function ContinueRow({
     (async (film: HomeFilm) => {
       setFailed(false)
       if (await onRemove(film)) {
-        // homeRows decorates each card. Keep the original progress record
-        // so a later play of this title can bring it back.
-        const point = unfinished.find((item) => item.id === film.id)
-        if (!point) return
         focusNext.current = true
-        if (onRemoved) onRemoved(point)
-        else setRemoved((films) => new Set(films).add(point))
+        if (onRemoved) onRemoved(film)
+        else setRemoved((films) => new Set(films).add(film))
       } else setFailed(true)
     })
   return (
     <div ref={wrap} className="flex flex-col gap-2">
-      <ShelfRow title={CONTINUE_TITLE}>
+      <ShelfRow
+        title={CONTINUE_TITLE}
+        aside={
+          <AppLink
+            href={toWatchHref({ situacao: 'comecados' })}
+            className="inline-flex min-h-11 items-center whitespace-nowrap px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
+          >
+            Ver todas
+          </AppLink>
+        }
+      >
         {row.films.map((film, i) => (
-          <ShelfItem key={film.id}>
+          <CarouselItem className="w-[min(74vw,18rem)]" key={film.id}>
             <ContinueCard
               film={film}
               marks={marks}
@@ -80,7 +86,7 @@ export function ContinueRow({
               labels={labels}
               remove={remove}
             />
-          </ShelfItem>
+          </CarouselItem>
         ))}
       </ShelfRow>
       {failed && (
@@ -133,7 +139,7 @@ function ContinueCard({
         aria-label={cardLabel(card) + ', continuar assistindo'}
         className="group block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard menu film={card} priority={priority} />
+        <FinderCard wide menu film={card} priority={priority} />
       </AppLink>
     </CardMenu>
   )

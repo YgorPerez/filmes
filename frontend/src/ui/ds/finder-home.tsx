@@ -1,3 +1,4 @@
+import { toWatchHref } from '#/content/to-watch-link'
 import { titleLine } from '@filmes/finder/title-card'
 import { useHydrated } from '@tanstack/react-router'
 import { ASK_TITLE } from '@filmes/finder/words'
@@ -113,7 +114,12 @@ function RowCard({
           HERO_FOCUS,
         )}
       >
-        <FinderCard menu film={film} priority={priority} />
+        <FinderCard
+          wide={row === 'continuar'}
+          menu
+          film={film}
+          priority={priority}
+        />
       </a>
     </CardMenu>
   )
@@ -133,18 +139,32 @@ function FinderRow({
   const id = 'finder-row-' + row.key
   return (
     <section aria-labelledby={id} className="flex flex-col gap-group">
-      <h2
-        id={id}
-        className="px-gutter text-title-m text-fg min-[900px]:px-gutter-wide"
-      >
-        {row.title}
-      </h2>
+      <div className="flex items-center justify-between px-gutter min-[900px]:px-gutter-wide">
+        <h2 id={id} className="text-title-m text-fg">
+          {row.title}
+        </h2>
+        {row.key === 'continuar' && (
+          <a
+            data-reload
+            data-home-row={index - 1}
+            className="inline-flex min-h-11 items-center whitespace-nowrap text-control-s text-fg-2 underline"
+            href={toWatchHref({ situacao: 'comecados' })}
+          >
+            Ver todas
+          </a>
+        )}
+      </div>
       <ol className="flex snap-x snap-mandatory scroll-px-gutter gap-group overflow-x-auto px-gutter -my-2 py-2 [scrollbar-width:none] min-[900px]:scroll-px-gutter-wide min-[900px]:px-gutter-wide">
         {row.films.map((film, column) => (
           <li
             key={film.id}
             className="shrink-0 snap-start"
-            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
+            style={{
+              width:
+                row.key === 'continuar'
+                  ? 'min(74vw, 18rem)'
+                  : 'clamp(112px, 22.5vw, 160px)',
+            }}
           >
             <RowCard
               film={film}
@@ -227,6 +247,8 @@ export function FinderHome({
   trailerDevice,
   marks,
 }: FinderHomeProps) {
+  const [first, ...rest] = rows
+  const resume = first?.key === 'continuar' ? first : undefined
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = home.current
@@ -247,6 +269,7 @@ export function FinderHome({
         empty={empty}
         trailerDevice={trailerDevice}
       />
+      {resume && <FinderRow row={resume} index={0} href={href} marks={marks} />}
       <div className="px-gutter min-[900px]:px-gutter-wide">
         <a
           data-reload
@@ -260,11 +283,11 @@ export function FinderHome({
           {ASK_TITLE}
         </a>
       </div>
-      {rows.map((row, index) => (
+      {(resume ? rest : rows).map((row, index) => (
         <FinderRow
           key={row.key}
           row={row}
-          index={index}
+          index={resume ? index + 1 : index}
           href={href}
           marks={marks}
         />

@@ -165,7 +165,26 @@ test(
       )
     })
     await loginAs(page, bruno.email)
-    await page.goto('/para-ver?situacao=comecados')
+    await page.goto('/')
+    const row = page.getByRole('region', { name: 'Continuar assistindo' })
+    const links = row.getByRole('link', { name: /continuar assistindo$/ })
+    await expect(links).toHaveCount(10)
+    await expect(row.getByText('Vila Serena')).toHaveCount(0)
+    const all = row.getByRole('link', { name: 'Ver todas' })
+    await expect(all).toBeVisible()
+    const menu = row.getByRole('button', { name: /^Opções:/ }).first()
+    const card = await links.first().boundingBox()
+    const dots = await menu.boundingBox()
+    expect(dots!.y).toBeLessThan(card!.y + card!.height)
+    await snap(page, info, 'compact-home', row)
+    if (info.project.name === 'mobile') {
+      const second = await links.nth(1).boundingBox()
+      const width = page.viewportSize()!.width
+      expect(second!.x).toBeLessThan(width)
+      expect(second!.x + second!.width).toBeGreaterThan(width)
+    }
+    await all.click()
+    await expect(page).toHaveURL(/para-ver\?situacao=comecados/)
     const options = page.getByRole('button', { name: /Opções: Vila Serena/ })
     await reactHydrated(options)
     await expect(

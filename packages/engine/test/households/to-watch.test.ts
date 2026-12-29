@@ -361,6 +361,10 @@ test('started pages follow viewing, keeping the unfinished episode even when new
   const request = { situation: 'started', limit: 10 } as const
   const first = await b.read(request)
   expect(first.total).toBe(11)
+  const before = await asBruno(b.f, unfinishedFilms())
+  expect(before.slice(0, 10).map((t) => t.id)).toEqual(
+    first.titles.map((t) => t.id),
+  )
   expect(first.titles.slice(0, 2)).toMatchObject([
     { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
     { id: VILA, started: { episode: { code: 'T2E1' }, position: 420_000 } },
@@ -379,6 +383,10 @@ test('episode marks belong to their viewer even without a Casa', async () => {
     markEpisodes({ person: 'vera', show: VALE, episodes: ['tt9050721'] }),
   )
   const started = toWatch({ situation: 'started' })
+  expect(await b.f.ok(unfinishedFilms(), {}, { owner: 'vera' })).toMatchObject([
+    { id: VALE, episode: { code: 'T1E2' } },
+    { id: 'tt9050703', episode: { code: 'T2E1' } },
+  ])
   expect((await b.f.ok(started, {}, { owner: 'vera' })).titles).toMatchObject([
     { id: VALE, started: { episode: { code: 'T1E2' }, position: 0 } },
     { id: 'tt9050703', started: { episode: { code: 'T2E1' } } },
@@ -395,6 +403,19 @@ test('tracking the interrupted episode advances its position, and tracking throu
       number: 2,
     }),
   )
+  expect(
+    await asBruno(
+      b.f,
+      unfinishedFilms(() => false),
+    ),
+  ).toMatchObject([
+    {
+      id: VILA,
+      episode: { code: 'T1E2' },
+      position: 420_000,
+      unavailable: true,
+    },
+  ])
   const track = { person: 'bruno', show: VILA, finishPlayback: true }
   const one = await b.f.ok(markEpisodes({ ...track, episodes: ['tt9050712'] }))
   expect(one.marked.map((e) => e.episode)).toEqual(['tt9050712'])

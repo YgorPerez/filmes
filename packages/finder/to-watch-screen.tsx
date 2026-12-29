@@ -107,7 +107,8 @@ export const ToWatchPage = memo(function ToWatchPage({
       posterSize={posterSize}
       actions={actions}
       explore={() => goTo(shell, 'explore')}
-      back={screen.menu && back}
+      back={device.television ? undefined : back}
+      from={screen.menu ? 'Você' : 'Início'}
     />
   )
 })

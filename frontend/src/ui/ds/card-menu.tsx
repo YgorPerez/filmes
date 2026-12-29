@@ -124,7 +124,13 @@ export function CardMenu({
         data-card-menu=""
         className="pointer-events-none absolute inset-0 flex flex-col items-end"
       >
-        <span className="aspect-[2/3] w-full shrink-0" />
+        <span
+          className={
+            menu.row === 'continuar'
+              ? 'aspect-video w-full shrink-0'
+              : 'aspect-[2/3] w-full shrink-0'
+          }
+        />
         <button
           ref={dots}
           type="button"

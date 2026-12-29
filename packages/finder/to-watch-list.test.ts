@@ -274,3 +274,16 @@ await test('a série taken off Pausado leaves the page, and does not come back b
   // It was not saved: the mark goes, and the card is there.
   assert.equal(shownIds(shownToWatch(list.now(), marks({}))), 'a')
 })
+
+await test('Ver todas opens only started titles even after another filter, without pinning it on return', async () => {
+  const list = toWatchList()
+  const { read, asked } = reads()
+  await list.open('ana', read)
+  await list.choose({ situacao: 'pausadas', tipo: 'serie' })
+  list.fromHome()
+  await list.open('ana', read)
+  assert.deepEqual(asked.at(-1), [{ situacao: 'comecados' }, undefined])
+  await list.choose({})
+  await list.open('ana', read)
+  assert.deepEqual(asked.at(-1), [{}, undefined])
+})
