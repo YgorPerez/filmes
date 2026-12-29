@@ -57,6 +57,8 @@ internal sealed class Switch {
     data class Audio(val label: String) : Switch()
     /** [label] null: the subtitles went off. */
     data class Subtitle(val label: String?) : Switch()
+    /** The subtitle was put in the time of the film (#5460). */
+    data object Synced : Switch()
 }
 
 /** The notice after a switch, made by her or by the player (a source that did not open, or that stopped). */
@@ -70,4 +72,5 @@ internal fun switchNotice(change: Switch): String = when (change) {
     is Switch.SlowQuality -> "A fonte de ${resolutionLabel(change.from)} estava lenta. Tocando em ${resolutionLabel(change.to)}."
     is Switch.Audio -> "Áudio: " + change.label
     is Switch.Subtitle -> change.label?.let { "Legenda: $it" } ?: "Legendas desligadas"
+    Switch.Synced -> "Legenda sincronizada automaticamente"
 }

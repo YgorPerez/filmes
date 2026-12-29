@@ -3606,6 +3606,37 @@ test('Finder aligns the playing subtitle to just this audio without a file hash'
   expect(second.alignment.offset).toBeCloseTo(-1070, -1)
 })
 
+test("Finder aligns the playing subtitle to the times in the file's index (#5460)", async () => {
+  const { post, request, subtitle, ask, dialogue } =
+    alignmentRequest(useFixture())
+  const starts = Array.from(
+    { length: 200 },
+    (_, i) => 1000 + i * 9000 + ((i * i) % 11) * 400,
+  )
+  dialogue(starts.map((at) => [at + 3200, at + 4700]))
+  const alignment = { subtitle, reference: { starts, whole: true } }
+  const byIndex = async (more = {}) =>
+    (await post('legendas', { ...request, alignment, ...more })).json()
+  const found = (await byIndex()) as {
+    answer: string
+    alignment: { ratio: number; offset: number }
+  }
+  expect(found.answer).toBe('fitted')
+  expect(found.alignment.ratio).toBe(1)
+  expect(Math.abs(found.alignment.offset + 3200)).toBeLessThan(100)
+  expect(await byIndex({ autosync: false })).toMatchObject({ alignment: null })
+  // An app from before asks by the speech, and gets what it always did.
+  const speech = starts.slice(0, 40).map((at) => [at, at + 1500])
+  expect(Object.keys((await ask(speech)) as object)).toEqual(['alignment'])
+  for (const wrong of [
+    { attendees: ['iara'] },
+    { alignment: { subtitle, reference: { starts: ['Oi'], whole: true } } },
+  ])
+    expect(
+      (await post('legendas', { ...request, alignment, ...wrong })).status,
+    ).toBe('attendees' in wrong ? 401 : 400)
+})
+
 test('Finder rejects unauthorized or malformed live speech and leaves inconclusive timing alone', async () => {
   const { post, request, subtitle, ask, dialogue } =
     alignmentRequest(useFixture())
