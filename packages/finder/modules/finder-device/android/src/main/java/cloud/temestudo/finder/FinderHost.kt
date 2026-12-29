@@ -224,8 +224,7 @@ internal class RailFocus(
         if (held) settle(current)
         slide.stepTo(current, held, repeats)
         // The first poster may have received focus before React set its tag.
-        val from = previous?.tag as? String
-        if (from?.startsWith("poster/") == true) posterKey = from
+        if (previous?.isPoster() == true) posterKey = previous.tag as? String
         if (current == null) return
         last = current
         if (current.isClickable && !current.inMenu()) left = WeakReference(current)
@@ -288,7 +287,7 @@ internal class RailFocus(
             KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
             else -> return false
         }
-        val card = root.findFocus()?.takeIf { (it.tag as? String)?.startsWith("poster/") == true } ?: return false
+        val card = root.findFocus()?.takeIf(View::isPoster) ?: return false
         if (direction == View.FOCUS_LEFT && !slide.hasBefore()) return false
         // The row or the page takes the arrow to its own card first, even one scrolled out of sight.
         val scroll = generateSequence(card.parent) { it.parent }
@@ -340,8 +339,6 @@ internal class RailFocus(
             ?.requestFocus(View.FOCUS_RIGHT, from) == true
     }
 
-    private fun View.inMenu() = (tag as? String)?.startsWith("menu/") == true
-
     private companion object {
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
@@ -354,3 +351,6 @@ internal class RailFocus(
         val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }
+
+internal fun View.isPoster() = (tag as? String)?.startsWith("poster/") == true
+internal fun View.inMenu() = (tag as? String)?.startsWith("menu/") == true

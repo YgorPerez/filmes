@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -51,12 +52,38 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
     private var pending: String? = null
     private val play = Runnable {
         val page = pending ?: return@Runnable
+        if (poster()?.hasFocus() == true) {
+            cancelPreview()
+            load(page)
+        }
+    }
+
+    // Keep listening while a sheet borrows focus without changing the selected title.
+    private val moved = ViewTreeObserver.OnGlobalFocusChangeListener { _, current -> checkFocus(current) }
+
+    private fun checkFocus(current: View?) {
+        removeCallbacks(play)
+        when {
+            // Let queued input run after Fabric mounts the player. Home already
+            // waited 1.5 seconds, including when the page came from a lookup.
+            poster()?.hasFocus() == true -> post(play)
+            current?.isPoster() == true || current?.inMenu() == true -> cancelPreview()
+        }
+    }
+
+    private fun cancelPreview() {
+        removeCallbacks(play)
+        if (isAttachedToWindow) viewTreeObserver.removeOnGlobalFocusChangeListener(moved)
         pending = null
-        if (isAttachedToWindow && poster()?.hasFocus() == true) load(page)
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelPreview()
+        super.onDetachedFromWindow()
     }
 
     private fun poster() = generateSequence(parent as? View) { it.parent as? View }
-        .firstOrNull { (it.tag as? String)?.startsWith("poster/") == true }
+        .firstOrNull(View::isPoster)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -67,9 +94,10 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
         close()
         if (isAttachedToWindow && poster() == null) return load(page)
         pending = page
-        // Only the automatic preview on Home. An arrow can arrive while React
-        // mounts it. Give focus one card rest to settle before starting Chromium.
-        if (isAttachedToWindow) postDelayed(play, CARD_REST_MS)
+        if (isAttachedToWindow) {
+            viewTreeObserver.addOnGlobalFocusChangeListener(moved)
+            checkFocus(rootView.findFocus())
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -116,8 +144,7 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
     }
 
     fun close() {
-        removeCallbacks(play)
-        pending = null
+        cancelPreview()
         web?.let { removeView(it); it.destroy() }
         web = null
     }

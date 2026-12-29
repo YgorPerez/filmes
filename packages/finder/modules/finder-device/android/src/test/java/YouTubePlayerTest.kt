@@ -18,7 +18,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import java.time.Duration
 
 /** YouTube's player on the TV (#4521): what it is told, and what it says when the device cannot show it. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,27 +31,57 @@ class YouTubePlayerTest {
     }
     private val YouTubePlayer.web get() = allViews.filterIsInstance<WebView>().singleOrNull()
 
-    @Test fun aTrailerDoesNotOpenOnThePosterTheArrowJustLeft() {
+    private fun Activity.poster(id: String) = FrameLayout(this).apply {
+        tag = "poster/1/$id"
+        isFocusableInTouchMode = true
+    }
+
+    @Test fun aPendingTrailerWaitsForItsPosterToReturnFromTheSheet() {
         val screen = screens.open(Activity::class.java, Intent()).get()
-        val poster = FrameLayout(screen).apply {
-            tag = "poster/1/film"
-            isFocusableInTouchMode = true
-        }
+        val poster = screen.poster("film")
         val player = YouTubePlayer(screen) { heard += it }
-        screen.setContentView(poster)
+        val sheet = FrameLayout(screen).apply { isFocusableInTouchMode = true }
+        screen.setContentView(FrameLayout(screen).apply { addView(poster); addView(sheet) })
         assertTrue(poster.requestFocus())
         // Fabric can set the page before inserting the player into its parent.
         player.show("<p>trailer</p>")
         poster.addView(player)
-        poster.isFocusable = false
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(sheet.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
         assertNull(player.web)
         assertTrue(heard.isEmpty())
-        poster.isFocusableInTouchMode = true
         assertTrue(poster.requestFocus())
-        player.show("<p>next trailer</p>")
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(player.web)
+    }
+
+    @Test fun aFetchedTrailerStartsOnTheFocusedPosterWithoutAnotherRest() {
+        val screen = screens.open(Activity::class.java, Intent()).get()
+        val poster = screen.poster("film")
+        val player = YouTubePlayer(screen) { heard += it }
+        screen.setContentView(poster)
+        poster.addView(player)
+        assertTrue(poster.requestFocus())
+        player.show("<p>fetched</p>")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(player.web)
+    }
+
+    @Test fun anArrowCancelsThePendingTrailerEvenIfSheComesRightBack() {
+        val screen = screens.open(Activity::class.java, Intent()).get()
+        val first = screen.poster("first")
+        val next = screen.poster("next")
+        val player = YouTubePlayer(screen) { heard += it }
+        screen.setContentView(FrameLayout(screen).apply { addView(first); addView(next) })
+        first.addView(player)
+        assertTrue(first.requestFocus())
+        player.show("<p>first</p>")
+        assertTrue(next.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(player.web)
+        assertTrue(first.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(player.web)
     }
 
     @Test fun anOrderReachesThePageAsItIs() {
