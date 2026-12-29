@@ -613,6 +613,8 @@ it('a film that stopped before the next source took over from its proxy is told 
     await pass(500)
   }
   Object.defineProperty(video, 'readyState', { value: 2 })
+  // As a browser does: the stop counts from here, not from the next look.
+  video.dispatchEvent(new Event('waiting'))
   await pass(4000)
   page.player().fileStart().note({
     step: 'link',
