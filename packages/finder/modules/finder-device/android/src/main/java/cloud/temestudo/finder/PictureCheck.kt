@@ -28,6 +28,13 @@ internal fun decodes(format: Format): Boolean {
     return decoders.any { decoder -> decoder.profileLevels.any { isDeep(mime, it.profile) && it.profile >= profile } }
 }
 
+/** Whether the Dolby Vision record of a file ([said]) is of profile 7, whose first layer is HDR10: seven bits, after two bytes. */
+internal fun isTwoLayered(said: ByteArray) = said.size > 2 && said[2].toInt() and 0xFF shr 1 == 7
+
+/** Whether a decoder says it reads both layers of [isTwoLayered]. */
+internal fun decodesTwoLayers() = MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_DOLBY_VISION, false, false)
+    .any { decoder -> decoder.profileLevels.any { it.profile == CodecProfileLevel.DolbyVisionProfileDvheDtb } }
+
 /** A picture of more than 8 bits in each codec, as a file names it. */
 private val TEN_BITS = mapOf(MimeTypes.VIDEO_H264 to "avc1.6E0028", MimeTypes.VIDEO_H265 to "hvc1.2.4.L120.B0",
     MimeTypes.VIDEO_AV1 to "av01.0.08M.10", MimeTypes.VIDEO_DOLBY_VISION to "dvhe.05.06")
