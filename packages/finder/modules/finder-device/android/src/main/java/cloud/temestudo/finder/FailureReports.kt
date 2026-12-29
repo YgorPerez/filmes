@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.content.Context
 import cloud.temestudo.finder.device.BuildConfig
 import android.os.Build
+import android.provider.Settings
 import android.util.Base64
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -13,6 +14,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** The device's own setting that says a test drives it (#5290): the keeper of a kept device sets it to 1 for the
+ * session. A mark of the device outlives what a test does to the app, and any app may read one that Android does not know. */
+private const val UNDER_TEST = "finder_device_test"
 
 /**
  * The app's Relatórios de falha on their way out (#2930), the web's packages/finder/web-failure-report.ts: the player's
@@ -108,6 +113,7 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
         return JSONObject().put("kind", here.getString("device")).put("network", here.getString("network"))
             .put("model", deviceModel(Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty()))
             .put("system", "android").put("systemVersion", Build.VERSION.RELEASE)
+            .put("test", true.takeIf { Settings.Global.getInt(context.contentResolver, UNDER_TEST, 0) == 1 })
     }
 }
 

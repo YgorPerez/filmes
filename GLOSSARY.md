@@ -208,7 +208,7 @@ O arquivo que o app ou o navegador abriu e que não tinha o idioma pedido. O apa
 _Evitar_: arquivo lembrado, arquivo ruim, lista negra
 
 **Travada** [stutter, `Stutter`]:
-O filme que não corre liso, mesmo quando o player se recupera sozinho. São duas Falhas: a pausa para carregar [`media_paused`], em que o filme para e depois segue, e a imagem que trava [`picture_stutter`], em que ele segue e os quadros se perdem ou congelam. A abertura e um pulo não contam. O relatório diz quantas vezes, quanto tempo e quantos quadros (#4057). A parada em que o player age continua sendo `media_stalled`.
+O filme que não corre liso, mesmo quando o player se recupera sozinho. São duas Falhas: a pausa para carregar [`media_paused`], em que o filme para e depois segue, e a imagem que trava [`picture_stutter`], em que ele segue e os quadros se perdem ou congelam. A abertura e um pulo não contam. O relatório diz quantas vezes, quanto tempo e quantos quadros (#4057) e, da primeira pausa, quando foi, o que veio antes dela, quanto filme estava guardado e com que velocidade ele chegava (#5290). A parada em que o player age continua sendo `media_stalled`.
 _Evitar_: lag, engasgo
 
 **Fora do pedido** [missed preference, `Missed`]:

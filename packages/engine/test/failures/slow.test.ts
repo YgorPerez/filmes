@@ -151,7 +151,17 @@ test('a screen with low FPS adds up by route and keeps bounded fps metrics', asy
     operation: 'page',
     code: 'low_fps',
     route: '/explorar',
-    fps: { low: 18.4, mean: 42.6, worst: 95.2, ms: 2400 },
+    fps: {
+      low: 18.4,
+      mean: 42.6,
+      worst: 95.2,
+      ms: 2400,
+      frames: 90,
+      late: 2,
+      launch: 9_000_000_000,
+      open: 3100,
+      refresh: 59.94,
+    },
   }
   const first = await f.ok(keepFailureReport({ watchers: [], report: base }))
   const other = await f.ok(
@@ -167,7 +177,17 @@ test('a screen with low FPS adds up by route and keeps bounded fps metrics', asy
     operation: 'page',
     code: 'low_fps',
     route: '/explorar',
-    fps: { low: 18, mean: 43, worst: 95, ms: 2400 },
+    fps: {
+      low: 18,
+      mean: 43,
+      worst: 95,
+      ms: 2400,
+      frames: 90,
+      late: 2,
+      launch: 86_400_000,
+      open: 3100,
+      refresh: 60,
+    },
   })
 
   const list = await f.ok(failures, {}, admin)

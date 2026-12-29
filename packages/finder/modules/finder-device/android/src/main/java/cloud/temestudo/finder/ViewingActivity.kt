@@ -236,8 +236,19 @@ open class ViewingActivity : Activity() {
         val player = titleView?.player as? androidx.media3.exoplayer.ExoPlayer ?: return
         val counts = player.videoDecoderCounters?.takeUnless { paused || player.playbackParameters.speed > 1 }
         counts?.ensureUpdated()
-        watch.look(now, player.currentPosition, !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
-            player.isPlaying, counts?.renderedOutputBufferCount, counts?.droppedBufferCount ?: 0)
+        watch.look(now, player.currentPosition, heldBy(player), waitsForFilm(player), player.isPlaying,
+            counts?.renderedOutputBufferCount, counts?.droppedBufferCount ?: 0)
+    }
+
+    private fun waitsForFilm(player: Player) = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+
+    /** The film ahead of her, in the player's memory and on the disk. */
+    private fun heldBy(player: Player) = player.totalBufferedDuration + (media?.ahead?.heldMs(player.duration) ?: 0)
+
+    /** [player] stopped or went on just now: the looks alone would round it to theirs (#5290). */
+    private fun filmTurned(player: Player, ready: Boolean = false) {
+        val held = maxOf(heldBy(player), media?.startedWith?.takeIf { ready } ?: 0)
+        stutterWatch?.turn(android.os.SystemClock.elapsedRealtime(), player.currentPosition, held, waitsForFilm(player), player.isPlaying)
     }
 
     /** Whether this title already said how it is not as she asked. */
@@ -5631,7 +5642,7 @@ open class ViewingActivity : Activity() {
         val view = titleView ?: return
         media?.speechSync = null
         watch = null
-        stutterWatch?.end()
+        stutterWatch?.end(android.os.SystemClock.elapsedRealtime())
         stutterWatch = null
         titleView = null
         fileStart.released()
@@ -5707,8 +5718,9 @@ open class ViewingActivity : Activity() {
         }
         watch = watching
         starts.watch(media, playback)
-        stutterWatch?.end()
-        stutterWatch = StutterWatch { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
+        stutterWatch?.end(android.os.SystemClock.elapsedRealtime())
+        playback.startedWith = 0
+        stutterWatch = StutterWatch(changed = watched.ms > 0) { code -> holdFailure(code, source).let { tell -> { said -> tell("stutter", said) } } }
         // Its sound alone would play, over a black screen.
         var dark = false
         val from = playback.positionMs
@@ -5755,7 +5767,13 @@ open class ViewingActivity : Activity() {
                 arrived()
             }
 
+            /** The film's own item is set before it begins: one after that only brings a subtitle. */
+            override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) {
+                if (titleView === view && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) stutterWatch?.setAgain()
+            }
+
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
+                if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) ageRating?.leave()
                 // The floating window's button, or another app that takes the sound.
                 if (titleView === view && changingPicture && controls.prepared == null)
@@ -5809,6 +5827,7 @@ open class ViewingActivity : Activity() {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     stallWatch.jumped(now)
+                    stutterWatch?.jumped(now, new.positionMs)
                     playback.arrivals.jumped(now)
                     // A torrent's engine counts the thumbnail's bytes as well: they would pass for the film's.
                     thumbnails.jumped()
@@ -5821,6 +5840,7 @@ open class ViewingActivity : Activity() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (ended || titleView !== view || dark) return
+                filmTurned(media, ready = state == Player.STATE_READY)
                 if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null || replacing) return

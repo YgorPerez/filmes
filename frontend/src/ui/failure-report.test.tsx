@@ -715,6 +715,57 @@ it('a film that stops to load and goes on is reported once she leaves it, and th
   }
 })
 
+it('a stop is timed by what the player says, and tells how the film was held', async () => {
+  using _ = reporting()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    await act(async () => player().recovered())
+    let end = 0
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 1, start: () => 0, end: () => end } },
+    })
+    const goes = async (ms: number) => {
+      for (let i = 0; i < ms; i += 10) {
+        if (state.readyState === 4) state.currentTime += 0.01
+        await act(async () => void vi.advanceTimersByTime(10))
+      }
+    }
+    const says = (name: string, readyState: number) => {
+      state.readyState = readyState
+      video.dispatchEvent(new Event(name))
+    }
+    end = state.currentTime + 1
+    says('playing', 4)
+    await goes(2230)
+    end = state.currentTime
+    says('waiting', 2)
+    await goes(1520)
+    says('playing', 4)
+    await goes(1000)
+    cleanup()
+    await settled()
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+      {
+        code: 'media_paused',
+        stutter: {
+          times: 1,
+          total: 1520,
+          first: 2230,
+          after: 'start',
+          heldStart: 1000,
+          heldStop: 0,
+        },
+      },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('a stop as long as a stall, while another file opens, is a pause: no stall is told', async () => {
   using _ = reporting()
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })

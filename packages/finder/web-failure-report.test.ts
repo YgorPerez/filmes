@@ -238,7 +238,16 @@ void test('how slow a page was for a crawler is not told, and an error it met is
     'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
     'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
   ]
-  const fps = { low: 7, mean: 13, worst: 150, ms: 2050 }
+  const fps = {
+    low: 7,
+    mean: 13,
+    worst: 150,
+    ms: 2050,
+    frames: 30,
+    late: 21,
+    launch: 9000,
+    open: 3000,
+  }
   const route = '/nome/$id'
   for (const agent of CRAWLERS) {
     const { state, fail, waiting } = device()

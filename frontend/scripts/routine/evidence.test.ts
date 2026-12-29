@@ -82,6 +82,20 @@ test('a failed action keeps its name and how the page was', async () => {
   expect(report).toMatchObject(said)
 })
 
+test('a pause keeps what was measured, and that a test drove the device', async () => {
+  const said = {
+    code: 'media_paused',
+    stutter: { times: 1, first: 2500, after: 'start', heldStop: 0, pace: 60 },
+    device: { kind: 'tv', test: true },
+  }
+  const { report } = await evidenceOf(
+    { client: 'tv', operation: 'playback', ...said },
+    git,
+    'HEAD',
+  )
+  expect(report).toMatchObject(said)
+})
+
 test('a pick with no source keeps its ending', async () => {
   const pick = { code: 'no_source', ending: 'left_list' }
   const { report } = await evidenceOf(
