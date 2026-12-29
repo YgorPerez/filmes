@@ -48,39 +48,42 @@ function useSending(
   })
   useEffect(() => {
     if (household === undefined || person === undefined) return
-    const shut = new AbortController()
-    const tv = { open: false }
+    const tv = { available: false, disposed: false }
     async function offer(now: boolean) {
-      tv.open = now
+      if (tv.disposed) return
+      tv.available = now
       if (!now) return setOffered(false)
       try {
         // The question and the remote come first: a tap needs both.
         await loadRemote()
-        if (shut.signal.aborted) return
-        if (tv.open) setOffered(true)
+        if (tv.disposed) return
+        if (tv.available) setOffered(true)
       } catch {
         // Offline, or a page of before a deploy: there is no TV to offer.
-        if (!shut.signal.aborted) setOffered(false)
+        if (tv.disposed) return
+        setOffered(false)
       }
     }
     async function connect(viewer: Viewer) {
       try {
         const { sending } = await loadSending()
-        if (shut.signal.aborted) return
-        current.current = sending(
-          viewer,
-          { offer: (now) => void offer(now), show },
-          undefined,
-          latest.current,
-        )
+        if (!tv.disposed) {
+          current.current = sending(
+            viewer,
+            { offer: (now) => void offer(now), show },
+            undefined,
+            latest.current,
+          )
+        }
       } catch {
         // As above.
-        if (!shut.signal.aborted) setOffered(false)
+        if (tv.disposed) return
+        setOffered(false)
       }
     }
     void connect({ household, person })
     return () => {
-      shut.abort()
+      tv.disposed = true
       current.current?.rest()
       current.current = undefined
       setOffered(undefined)

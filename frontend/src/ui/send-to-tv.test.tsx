@@ -26,6 +26,7 @@ import {
   it,
   vi,
 } from 'vite-plus/test'
+import * as hand from './use-hand-to-tv'
 import { FilmView } from './film-view'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { FILM, SHOW_OPEN } from './screens/shared-household.fixture'
@@ -149,6 +150,21 @@ const press = async (
   )
 const none = () =>
   expect(screen.queryByRole('button', { name: SEND })).toBeNull()
+
+it('releases the Android phone reservation if the remote fails to load', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+    'Mozilla/5.0 (Linux; Android 16; K) Chrome/148 Mobile Safari',
+  )
+  const remote = Promise.withResolvers<typeof import('./tv-remote')>()
+  vi.spyOn(hand, 'loadRemote').mockReturnValue(remote.promise)
+  await opened(playable(FILM_PAGE))
+  const button = screen.getByText(SEND).closest('button')
+  expect(button?.disabled).toBe(true)
+  none()
+  await act(async () => remote.reject(new TypeError('offline')))
+  expect(screen.queryByText(SEND)).toBeNull()
+  expect(Socket.all).toHaveLength(1)
+})
 
 it('is there only while Finder is open on a TV that remembers this browser', async () => {
   const { say, heard, unmount, socket } = await opened(playable(FILM_PAGE))
