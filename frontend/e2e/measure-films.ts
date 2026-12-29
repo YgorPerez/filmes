@@ -35,6 +35,7 @@ const CASES: Record<string, Case> = {
   G: { film: 'tt9000201', what: 'MP4, text track', type: 'mp4' },
   H: { film: 'tt9000202', what: 'the first head only points to another' },
   I: { film: 'tt9000203', what: 'text subtitles, not in the index' },
+  N: { film: 'tt9000301', what: 'no subtitles, E-AC3, speech too hard to fit' },
   S: {
     film: 'tt9000303',
     what: 'no subtitles, others of its release',
