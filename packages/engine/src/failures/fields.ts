@@ -121,6 +121,12 @@ export const reportText: Read<string> = (value) =>
 /** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
  * long as a key. */
 const code = matching(/^(?=.{1,64}$)[a-z\d]{1,15}(?:[_/.-][a-z\d]{1,15})*$/)
+const playCode: Read<string> = (value) => {
+  const said = code(value)
+  return said !== undefined && isFailureCode('playback', said)
+    ? said
+    : undefined
+}
 const title = matching(/^tt\d{7,10}$/)
 const language = matching(/^[a-z]{2,3}(?:-[a-z\d]{2,8}){0,2}$/i)
 const languages = listOf(language, 60)
@@ -278,6 +284,9 @@ const report = shape({
     'no_language',
     'nothing_found',
   ]),
+  /** Of a play whose code is of its last file, how it ended (#5287): a name a
+   * play may have, and the status of the answer that said so. */
+  ended: shape({ code: playCode, status }),
   /** Of a page or an action, as it failed (#5282): whether the page was hidden
    * and whether the browser had no connection. */
   hidden: flag,
@@ -300,6 +309,7 @@ const report = shape({
     size: upTo(Number.MAX_SAFE_INTEGER),
     container: code,
     codec: code,
+    audioCodec: code,
     /** The picture's height. */
     resolution: upTo(10_000),
     audio: languages,

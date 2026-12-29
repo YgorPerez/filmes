@@ -93,12 +93,20 @@ const ENDINGS = {
 const yesNo = (said: boolean | undefined) =>
   said === undefined ? undefined : said ? 'sim' : 'não'
 
+/** How a play whose code is of its last file ended (#5287). */
+const endedText = ({ ended }: FailureReport) =>
+  ended &&
+  [ended.code, ended.status && `HTTP ${ended.status}`]
+    .filter(Boolean)
+    .join(', ')
+
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['O quê', OPERATIONS[report.operation]],
   ['Código', report.code],
   ['Motivo', report.reason],
   ['Fim da troca', report.ending && ENDINGS[report.ending]],
+  ['Como terminou', endedText(report)],
   ['Página', report.route],
   ['Página escondida', yesNo(report.hidden)],
   ['Sem conexão', yesNo(report.offline)],

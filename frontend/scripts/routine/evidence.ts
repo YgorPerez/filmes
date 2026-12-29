@@ -25,6 +25,7 @@ const BROWSERS = 'samsung edge opera firefox chrome safari brave'
 const SYSTEMS = 'android ios windows chromeos macos linux'
 const CONTAINERS = 'mkv mp4 m4v avi webm mov ts m2ts wmv direct'
 const CODECS = 'av1 hevc h.264 h264 h265 vp9 mpeg2 xvid'
+const AUDIO_CODECS = 'aac ac-3 ac3 e-ac-3 eac3 dts truehd opus flac mp3 vorbis'
 const PROVIDERS = 'torrentio mediafusion comet brazuca'
 const TYPES =
   'video/mp4 video/webm video/x-matroska video/quicktime video/mp2t application/octet-stream application/json text/html text/plain'
@@ -33,10 +34,10 @@ const TYPES =
 const STEPS =
   'start replacement retry selection media seek track source recovery conversion link link_test cache torrent read_ahead embedded_text thumbnails engine_speed place report play to_tv to_app motor_tvs motor_ask from_tv tv_kind cast_script cast_connect cast_message cast_volume cast_code cast_grant pick checkpoint next_day left_file'
 const REASONS =
-  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow after_jump no_jump refused no_frame no_range io_exception ioexception parser_exception eofexception http_data_source_exception invalid_response_code_exception socket_exception socket_timeout_exception connect_exception unknown_host_exception nobody busy declined away changed no_tv no_handoff no_answer no_picture not_saved late no_chrome not_allowed_error type_error timeout_error refusal http_400 http_401 http_403 http_404 http_409 http_429 http_500 http_502 http_503 http_504 no_session timeout api_not_initialized invalid_parameter extension_not_compatible extension_missing receiver_unavailable session_error channel_error load_media_failed data_stopped unplayable another_file wrong_file closed'
+  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow after_jump no_jump refused no_frame no_range io_exception ioexception parser_exception eofexception http_data_source_exception invalid_response_code_exception socket_exception socket_timeout_exception connect_exception unknown_host_exception nobody busy declined away changed no_tv no_handoff no_answer no_picture not_saved late no_chrome not_allowed_error type_error timeout_error refusal http_400 http_401 http_403 http_404 http_409 http_429 http_500 http_502 http_503 http_504 no_session timeout api_not_initialized invalid_parameter extension_not_compatible extension_missing receiver_unavailable session_error channel_error load_media_failed data_stopped unplayable another_file wrong_file closed torrent_only cancelled provider_unavailable provider_denied invalid_key'
 const FORMATS = `json unreadable none device server download torrent direct`
 const ORIGIN =
-  /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
+  /^(?:(?:add|info|select|link)\/(?:rejected|malformed|timeout|transport|local)|(?:converter|proxy)\/(?:silent|slow|unreachable|connection|refused|empty|decode|format))$/
 const LANGUAGES =
   'ar bg cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nl no off pl pt ro ru sk sl sr sv ta te th tr uk vi zh'
 
@@ -94,6 +95,7 @@ function frameOf({ files }: Known, { file, line, column, name }: Frame): Frame {
 const fileOf = (file: File): File => ({
   container: oneOf(CONTAINERS, file.container),
   codec: oneOf(CODECS, file.codec),
+  audioCodec: oneOf(AUDIO_CODECS, file.audioCodec),
   resolution: file.resolution,
   audio: languages(file.audio),
   subtitles: languages(file.subtitles),
@@ -126,6 +128,8 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
   times: report.times,
   took: report.took,
   ending: report.ending,
+  // Of our list, as the code.
+  ended: report.ended,
   redirect: report.redirect,
   answer: report.answer,
   queue: report.queue,

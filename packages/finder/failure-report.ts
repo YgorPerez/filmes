@@ -31,6 +31,9 @@ export type FailureFile = {
   size?: number
   container?: string
   codec?: string
+  /** The one of the track a browser plays by itself, as the page read it, or
+   * as the listing names it (#5287). */
+  audioCodec?: string
   resolution?: number
   audio?: string[]
   subtitles?: string[]
@@ -86,6 +89,9 @@ type FailedPlay = {
   took?: number
   /** Of a pick that ended in `no_source`. */
   ending?: PickEnding
+  /** How a play whose code is of its last file ended (#5287): the last answer,
+   * with its status, or with none when the list ran out on the device. */
+  ended?: { code: FailureCode<'playback'>; status?: number }
   /** The site's route (`/filme/$id`), never the address. */
   route?: string
   film?: string
