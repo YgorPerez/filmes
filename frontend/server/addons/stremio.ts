@@ -13,6 +13,7 @@ export type Media = {
   film: string
   season?: unknown
   episode?: unknown
+  catalogEpisode?: { episode: string; airDate?: string }
   from: number
   quality?: number
 }
@@ -34,6 +35,8 @@ export type Stream = {
   place?: number
   resolution?: number
   filename?: string
+  /** A mapped episode must never fall back to another file by position. */
+  exactFilename?: true
   /** Seeders the addon reported, when it did. */
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */

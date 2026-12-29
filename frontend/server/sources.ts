@@ -3,6 +3,7 @@
 import { setImmediate as turn } from 'node:timers/promises'
 import { castDelivery, languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
+import { episodeMapping, matchedFiles } from './episode-mapping'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect } from './direct-http'
@@ -265,6 +266,39 @@ export async function discoverUntil(
   from: readonly Addon[] = listed,
   refresh = false,
   enough?: (streams: Stream[], late: boolean) => boolean,
+  cancelled?: AbortSignal,
+) {
+  const first = await discoverListing(media, signal, from, refresh, enough)
+  const mapping = episodeMapping(media)
+  if (!mapping || first.streams.length || first.waiting) return first
+  // The shared listing can finish for another viewer after this play leaves.
+  const until = cancelled ? AbortSignal.any([signal, cancelled]) : signal
+  until.throwIfAborted()
+  const stopped = Promise.withResolvers<never>()
+  const stop = () => stopped.reject(until.reason)
+  until.addEventListener('abort', stop, { once: true })
+  try {
+    const alternate = discoverListing(
+      { ...media, ...mapping.provider },
+      signal,
+      from,
+      refresh,
+      enough,
+      mapping,
+    )
+    return await Promise.race([alternate, stopped.promise])
+  } finally {
+    until.removeEventListener('abort', stop)
+  }
+}
+
+async function discoverListing(
+  media: Media,
+  signal: AbortSignal,
+  from: readonly Addon[],
+  refresh: boolean,
+  enough?: (streams: Stream[], late: boolean) => boolean,
+  mapping?: ReturnType<typeof episodeMapping>,
 ) {
   const replies: Replies = from.map(() => undefined)
   const waiting = () => replies.filter((r) => r === undefined).length
@@ -283,6 +317,8 @@ export async function discoverUntil(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh, others)
       const [reply] = await Promise.allSettled([work])
+      if (reply.status === 'fulfilled')
+        reply.value = matchedFiles(media, reply.value, mapping)
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
       // Answers already here come in together.

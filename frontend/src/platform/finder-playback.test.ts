@@ -4207,3 +4207,20 @@ test('a spoiler preference also covers casting, player labels and the next episo
     { item: hidden },
   ])
 })
+
+test('Finder subtitles: a matched release uses provider numbering only for captions', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const asked = recordedSubtitles()
+  const answer = await post('legendas', {
+    household: playback.household,
+    film: 'tt7441658',
+    season: 5,
+    episode: 13,
+    attendees: ['bruno'],
+    language: 'pt-BR',
+    release: 'Black Clover - 183.mkv',
+  })
+  expect(answer.status).toBe(200)
+  expect(asked).toContainEqual(expect.stringContaining('tt7441658:2:13'))
+})

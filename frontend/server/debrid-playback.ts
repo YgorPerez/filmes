@@ -278,6 +278,7 @@ async function numberedList(
     from,
     options.refresh,
     mayStartEarly(options, whole) ? enough : undefined,
+    options.signal,
   )
   return {
     streams: numbers.files(found.streams),
