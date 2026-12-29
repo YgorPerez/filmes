@@ -433,6 +433,18 @@ export const sharedRead = <A, E, R>(
     }
   })
 
+/** What `sharedRead` would reuse now, if anything; it starts nothing and waits
+ * for nobody. */
+export const readyRead = <A>(
+  name: string,
+  input: unknown,
+  options: Pick<SharedOptions, 'scope' | 'perViewer'>,
+) =>
+  Effect.gen(function* () {
+    const key = yield* sharedKey(name, input, options)
+    return (yield* ResultCache).get(key) as { readonly value: A } | undefined
+  })
+
 /** Waits for a computation of another request, which is told of it. */
 const waitFor = ({ done, joined }: Running) =>
   openingStage(
@@ -445,7 +457,11 @@ const waitFor = ({ done, joined }: Running) =>
 
 /** The key of `sharedRead`: the operation, its input, the database's
  * scoped version, Hoje and (when `perViewer`) who asks. */
-const sharedKey = (name: string, input: unknown, options: SharedOptions) =>
+export const sharedKey = (
+  name: string,
+  input: unknown,
+  options: Pick<SharedOptions, 'scope' | 'perViewer'>,
+) =>
   Effect.gen(function* () {
     const run = yield* Run
     const owner = yield* Owner

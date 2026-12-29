@@ -85,6 +85,7 @@ import {
   type SideSearch,
 } from './side-search'
 import { sourceNumbers } from './source-numbers'
+import { mayOpen } from './cinema-recording'
 import { keyWorks } from './key-rests'
 import { converterKnownDown } from './converter-state'
 import { unstatedSearch, type UnstatedSearch } from './unstated-search'
@@ -105,6 +106,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   links?: string[]
   blocked?: ReadonlySet<string>
   manual?: boolean
+  /** Gets the recordings that the play left out (`mayOpen`). */
+  recordings?: Set<string>
   requestedAudio?: string
   expectedFile?: string
   preferredFile?: string
@@ -144,15 +147,16 @@ const mayHaveAudio = (source: Stream, wanted: string) =>
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
-  {
+  options: SourceOptions,
+) {
+  const {
     resolution,
     failedFiles,
     manual,
     capabilities,
     requestedAudio,
     expectedFile,
-  }: SourceOptions,
-) {
+  } = options
   // A file named by its id is that file wherever this request ranks it: what
   // the device saw since the list it chose from moves the positions (#2696).
   const chosen = expectedFile
@@ -162,6 +166,7 @@ export function compatibleTorrent(
       untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
     chosen &&
+    mayOpen(source, options) &&
     (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
     (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
@@ -424,9 +429,9 @@ function lookThrough(
         drop()
         throw new CannotLook()
       }
-      const fileId = definiteFile(file, opened)
+      const fileIds = definiteFile(file, opened)
       const time = AbortSignal.any([AbortSignal.timeout(LOOK_READ_MS), signal])
-      const tracks = await learnTracks({ fileId, url, download }, client, time)
+      const tracks = await learnTracks({ fileIds, url, download }, client, time)
       if (signal.aborted) drop()
       signal.throwIfAborted()
       return { opened, keep, drop, read: { client, tracks } }
@@ -1411,11 +1416,13 @@ function whatIsLeft(
   allowed: Candidate[],
   waiting: number,
 ) {
+  const left = options.step
+    ? compatible
+    : allowed.filter((c) => mayOpen(c, options))
   return {
     remaining:
       options.step || waiting > 0
-        ? remainingFiles(options.step ? compatible : allowed, toCome(waiting)) -
-          rejected.size
+        ? remainingFiles(left, toCome(waiting)) - rejected.size
         : undefined,
     choices: rejected.size
       ? allowed.filter((c) => !rejected.has(playbackFile(c)))
@@ -1496,9 +1503,9 @@ function playedFile(played: Opened, options: SourceOptions) {
   const { selected, url, linkId, download, skipped, client, ...opened } = played
   const { step, failedFiles, capabilities } = options
   keyWorks(client)
-  const tracksId = definiteFile(selected, opened)
+  const tracksIds = definiteFile(selected, opened)
   // What is known is of that file, and not of another one opened for it.
-  const alone = tracksId !== undefined && selected.selfSufficient === true
+  const alone = tracksIds !== undefined && selected.selfSufficient === true
   return {
     url,
     /** The key that opened it. */
@@ -1508,8 +1515,8 @@ function playedFile(played: Opened, options: SourceOptions) {
     /** The torrent file behind the link, which names it for the
      * Impressão do áudio (#1947): the link itself changes. */
     file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
-    /** The id its Faixas do arquivo are kept by (#3314), when it has one. */
-    tracksId,
+    /** The ids its Faixas do arquivo are kept by (#3314), when it has any. */
+    tracksIds,
     checkedTracks: opened.checkedTracks,
     linkId: step ? linkId : undefined,
     /** The app reads both ends of the file at once with it (#3640). */
@@ -1523,7 +1530,7 @@ function playedFile(played: Opened, options: SourceOptions) {
     /** Sources before it that did not open (#2092). */
     skipped,
     resolution: selected.resolution,
-    audio: playedAudio(selected, tracksId !== undefined),
+    audio: playedAudio(selected, tracksIds !== undefined),
     /** A browser opens it as it is; otherwise it goes through the remux. */
     native: alone || playsAsItIs(selected, capabilities),
   }

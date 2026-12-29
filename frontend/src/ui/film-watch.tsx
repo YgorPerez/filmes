@@ -4,6 +4,8 @@ import { useWait } from './player-loading'
 import { pacedSave } from './paced-save'
 import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
+import type { Searching } from './player-loading-screen'
+import { onDemand, useArrived } from './ds/on-demand'
 import type { BrowserLink } from './browser-link'
 import { comingTo, takesEpisode } from './from-tv'
 import { SendToTv } from './send-to-tv'
@@ -198,11 +200,27 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
   )
 }
 
-// The skin (#1939) and its engines load only when a source arrives to play.
-const FinderPlayer = lazy(() => import('./finder-player'))
-const Searching = lazy(async () => ({
-  default: (await import('./player-loading-screen')).Searching,
-}))
+// The skin (#1939) and its engines load only when a play is on its way.
+const wholePlayer = onDemand<FinderPlayerProps>(
+  async () => (await import('./finder-player')).default,
+)
+const searching = onDemand<ComponentProps<typeof Searching>>(
+  async () => (await import('./player-loading-screen')).Searching,
+)
+
+/** The loading screen's place, empty until its chunk arrives. */
+function LoadingPlace(props: ComponentProps<typeof Searching>) {
+  const arrived = useArrived(searching)
+  const empty = <div className="aspect-video w-full rounded-md bg-sunken" />
+  return arrived ? searching.draw(arrived === 'now', props, empty) : empty
+}
+
+/** The player, or its loading screen until its chunk arrives. */
+function PlayerPlace(props: FinderPlayerProps) {
+  const arrived = useArrived(wholePlayer)
+  const loading = <LoadingPlace {...props} />
+  return arrived ? wholePlayer.draw(arrived === 'now', props, loading) : loading
+}
 
 /** The player from the tap on (#3237): its loading screen while its chunk
  * arrives, then the player, which goes on with the same game and panel. */
@@ -236,21 +254,7 @@ function OpenedPlayer({
       plays={(opening) => (opening ? resumes() : video()?.paused === false)}
       covered={over || wait.panel !== undefined}
     >
-      {failed ?? (
-        <Suspense
-          fallback={
-            <Suspense
-              fallback={
-                <div className="aspect-video w-full rounded-md bg-sunken" />
-              }
-            >
-              <Searching {...props} wait={wait} />
-            </Suspense>
-          }
-        >
-          <FinderPlayer key={props.film} {...props} wait={wait} />
-        </Suspense>
-      )}
+      {failed ?? <PlayerPlace key={props.film} {...props} wait={wait} />}
     </WholePlayer>
   )
 }

@@ -14,6 +14,7 @@ import {
   siteQr,
 } from './app-device'
 import { type Menu, type Screen, type ShelfScreen } from './app-screens'
+import { MAL_EXPORT } from './service-connections'
 import { SERVICES_PATH, serviceSitePath } from './site-pages'
 import { ServicesScreen } from './services-screen'
 import { ServicesTvScreen } from './services-tv-screen'
@@ -106,11 +107,20 @@ export const ServicesPage = memo(function ServicesPage({
       toAccount={() =>
         setScreen({ kind: 'you', back: { ...menu, focus: 'account' } })
       }
-      openSite={(service) =>
-        account.openSite(
-          service === null ? '/meu-gosto/importar' : serviceSitePath(service),
-        )
-      }
+      openSite={(service) => account.openSite(serviceSitePath(service))}
+      importList={(have) => {
+        setScreen({
+          kind: 'import',
+          menu,
+          profile: menu.home.profiles.find((p) => p.person === person) ?? {
+            person,
+            name: person,
+          },
+          back: screen,
+          myAnimeList: true,
+        })
+        if (!have) openSource(MAL_EXPORT)
+      }}
       openUrl={openSource}
       openTitle={(title, show) => openPlace({ page: 'title', id: title, show })}
       find={(name) => openPlace({ page: 'explore', filters: { q: name } })}

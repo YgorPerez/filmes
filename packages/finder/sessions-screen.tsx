@@ -52,6 +52,9 @@ export function SessionsScreen({
   const list = useRead(read)
   useVisit(visit, list.revisit)
   const [telling, tell] = useState(false)
+  /** She came back from the ones to tell, with some left: the TV's remote is on
+   * the notice she left (#4881). */
+  const [fromNotice, setFromNotice] = useState(false)
   const rows = typeof list.value === 'string' ? [] : list.value
   if (telling)
     return (
@@ -60,12 +63,16 @@ export function SessionsScreen({
         tv={tv}
         rows={toTell(rows)}
         told={list.reload}
-        close={() => tell(false)}
+        close={() => {
+          setFromNotice(toTell(rows).length > 0)
+          tell(false)
+        }}
       />
     )
   if (list.value === 'failed' || list.value === 'missing')
     return <NotOpened again={list.again} />
   const notice = SESSION_LIST.notice(toTell(rows).length)
+  const focusNotice = fromNotice && !!notice
   return (
     <ScrollView
       // The app's frame gives the margin; the ring needs its room (#2709).
@@ -75,10 +82,21 @@ export function SessionsScreen({
       {/* The phone has it as a tab, with nowhere to go back to. */}
       {tv && <BackLink preferred={false} label="Início" onPress={back} />}
       <PageTitle>{SESSION_LIST.title}</PageTitle>
-      <Button variant="primary" focusable hasTVPreferredFocus onPress={ask}>
+      <Button
+        variant="primary"
+        focusable
+        hasTVPreferredFocus={!focusNotice}
+        onPress={ask}
+      >
         <Words>+ {ASK_FILM.title}</Words>
       </Button>
-      {notice && <ListRow title={notice} onPress={() => tell(true)} />}
+      {notice && (
+        <ListRow
+          title={notice}
+          preferred={focusNotice}
+          onPress={() => tell(true)}
+        />
+      )}
       {list.value === 'busy' ? (
         <Busy />
       ) : rows.length === 0 ? (

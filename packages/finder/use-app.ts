@@ -27,6 +27,7 @@ import {
   drafts,
   network,
   openPlayer,
+  startRefused,
   pendingLink,
   pages,
   client,
@@ -342,6 +343,7 @@ export function useApp() {
     openPlayer,
     client.acceptPlaybackTerms,
     readTerms,
+    startRefused,
   )
   const { watch, known: knownTerms, ask: askPlaybackTerms } = playbackTerms
   /** The play the player gave back for the terms: who played, asked with

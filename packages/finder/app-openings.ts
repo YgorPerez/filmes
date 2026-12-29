@@ -1,3 +1,4 @@
+import { deviceReason } from './app-failure-report.ts'
 import { isPageRead } from './app-reads.ts'
 import { isOnline } from './connection.ts'
 import { reportFailure } from './failure-report.ts'
@@ -35,16 +36,40 @@ export const connectionLost = openings.lost
 export const leaveOpening = openings.leave
 
 /** She asked for a screen, on its way to `path`. Call what it gives with the
- * path of the screen that came, or with none and `answered` false when it
- * failed. */
+ * path of the screen that came, or `failed` with the error. */
 export function screenOpening(path?: string) {
   const key = {}
   let to = path
   openings.page(key, () => routePlace(to ?? here.path))
-  return (came = path, answered = true) => {
+  const opened = (came = path, answered = true) => {
     to = came
     openings.done(key, answered)
   }
+  return Object.assign(opened, {
+    /** It did not open: a Relatório de falha says why, unless she had left it
+     * by then (`waited` false). */
+    failed(error: unknown, waited = true) {
+      opened(undefined, false)
+      if (!waited) return
+      reportFailure(
+        {
+          operation: 'page',
+          ...routePlace(path ?? here.path),
+          error,
+          steps: [
+            {
+              step: 'open_page',
+              ago: 0,
+              reason: isOnline()
+                ? deviceReason(error, 'page')
+                : 'no_connection',
+            },
+          ],
+        },
+        here.watchers,
+      )
+    },
+  })
 }
 
 type Body = Record<string, unknown>

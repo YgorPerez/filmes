@@ -18,8 +18,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.ui.PlayerView
 import java.time.Duration
 import java.util.concurrent.FutureTask
@@ -56,6 +58,8 @@ class PacedPlayer {
         var shared = 1.0
         /** Whether something else than a player reads, too. */
         var others = { false }
+        /** For how long the first film plays before its picture moves. */
+        var dark = 0L
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -65,12 +69,29 @@ class PacedPlayer {
             lasts.clear()
             players.clear()
             stood = 0
+            dark = 0
             shared = 1.0
             others = { false }
         }
     }
     @RealObject lateinit var real: ExoPlayer
     private val listeners = mutableListOf<Player.Listener>()
+    /** Whoever measures how the film starts. */
+    private val analytics = mutableListOf<AnalyticsListener>()
+    private var frames: VideoFrameMetadataListener? = null
+    private var ran = 0L
+    @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
+    @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { analytics -= value }
+    @Implementation fun setVideoFrameMetadataListener(value: VideoFrameMetadataListener) { frames = value }
+    @Implementation fun clearVideoFrameMetadataListener(value: VideoFrameMetadataListener) { if (frames === value) frames = null }
+    private fun shows(ms: Long) {
+        ran += ms
+        // A film shows more than one frame in each look.
+        if (this !== players.first() || ran > dark) for (place in listOf(at - ms / 2.0, at))
+            frames?.onVideoFrameAboutToBeRendered((place * 1000).toLong(), System.nanoTime(), Format.Builder().build(), null)
+        val time = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
+        analytics.toList().forEach { it.onAudioPositionAdvancing(time, System.currentTimeMillis()) }
+    }
     private var file: String? = null
     private var at = 0.0
     var held = 0.0
@@ -124,6 +145,7 @@ class PacedPlayer {
         if (state == Player.STATE_READY && plays && moved < ms) stood += ms - moved.toLong()
         at += moved
         held += came - moved
+        if (moved > 0) shows(moved.toLong())
         val next = if (held >= START_MS || state == Player.STATE_READY && held > 0 || at + held >= ends) Player.STATE_READY else Player.STATE_BUFFERING
         if (next == state) return
         state = next
@@ -171,7 +193,7 @@ class PacedPlayer {
 class SlowFileOverTheFilmTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false) {
+    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false, val camera: Boolean = false) {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
         /** Empty: nothing says which language it has. */
@@ -214,6 +236,7 @@ class SlowFileOverTheFilmTest {
         .put("sourceDetails", JSONArray(files.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", it.spoken()).apply {
                 if (it in unshown) put("unshown", true)
+                if (it.camera) put("camera", true)
                 if (it.torrent) put("torrent", JSONObject().put("infoHash", "${it.n}".repeat(40)).put("fileIdx", 2))
             }
         }))
@@ -695,6 +718,39 @@ class SlowFileOverTheFilmTest {
         assertEquals("debrid", change.getString("route"))
         assertEquals(setOf("client", "context", "route", "stages"), change.keys().asSequence().toSet())
         assertFalse("It played", told.any { it.has("played") && !it.getBoolean("played") })
+    }
+
+    /** The picture comes late, and the start (#4327) counts from there: the slow file goes within its ten seconds. */
+    private fun changesWithinTheStart(tv: Boolean, other: File) {
+        files = listOf(playing, other)
+        slow(playing)
+        PacedPlayer.rates[other.url] = 40.0
+        PacedPlayer.dark = 5_500
+        val viewing = watching(tv, held = 7_000, player = Told::class.java) as Told
+        viewing.goesOn(30_000)
+        assertEquals(other.url, viewing.player().url)
+        val starts = viewing.told().mapNotNull { it.optJSONObject("start") }
+        assertEquals("One start", 1, starts.map { it.getString("id") }.distinct().size)
+        val outcome = startOutcome(starts.last().getJSONArray("events").let { all -> List(all.length()) { startEvent(all.getJSONObject(it)) } })
+        assertEquals("$outcome", StartVerdict.PASSED, outcome.verdict)
+        assertEquals("The file that took over", 1, outcome.retries)
+    }
+
+    @Test fun onTheTvAChangeWithinTheStartIsNoStopNorAnotherStart() = changesWithinTheStart(tv = true, second)
+    @Test fun onThePhoneAChangeWithinTheStartIsNoStopNorAnotherStart() = changesWithinTheStart(tv = false, second)
+    @Test fun aQualityBelowWithinTheStartIsNoStopNorAnotherStart() = changesWithinTheStart(tv = true, lower)
+
+    /** #4331: only she picks one. */
+    @Test fun aRecordingNeverTakesThePlaceOfTheSlowFile() {
+        val recording = File(4, 1080, camera = true)
+        val below = File(3, 720, camera = true)
+        files = listOf(playing, recording, below)
+        slow(playing)
+        good(recording, below)
+        val viewing = watching()
+        viewing.goesOn(30_000)
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals(emptyList<Any>(), viewing.opening())
     }
 
     /** What plays, one after the other, while it passes [ms]. */

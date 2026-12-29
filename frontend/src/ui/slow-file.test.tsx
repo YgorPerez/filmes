@@ -2,6 +2,7 @@
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
 import { playingNow } from '@filmes/finder/failure-report'
+import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -28,7 +29,11 @@ const file = (
 let files: ReturnType<typeof file>[]
 let asked: Body[]
 /** What the server counts of the play. */
-let told: { client?: string; stages?: { slow?: number } }[]
+let told: {
+  client?: string
+  stages?: { slow?: number }
+  start?: StartReport
+}[]
 
 function wanted({ expectedFile, exactQuality, ...body }: Body) {
   const { requestedAudio: voice, failedFiles } = body
@@ -185,6 +190,43 @@ it('another file of the same quality takes over where the film is, before it sto
   expect(told.filter(({ stages }) => stages?.slow !== undefined)).toMatchObject(
     [{ client: 'site', route: 'debrid' }],
   )
+})
+
+/** What the only start came to. */
+function outcome() {
+  const starts = told.flatMap(({ start }) => start ?? [])
+  expect(new Set(starts.map((start) => start.id)).size).toBe(1)
+  const last = starts.at(-1)!
+  return startOutcome('events' in last ? last.events : [])
+}
+
+it.each([
+  ['of the same quality', () => {}],
+  ['one quality down', () => void files.splice(1, 1)],
+])(
+  'a file %s that takes over within the ten seconds of a start is no stop, nor another start',
+  async (_, list) => {
+    list()
+    const { runs, reel, file: current } = await playing(0.5, 5)
+    // The start counts from its sound.
+    reel().mute = 3
+    await runs(12.5)
+    expect(current()).not.toBe('a')
+    await runs(6)
+    expect(outcome()).toMatchObject({ verdict: 'passed', retries: 1 })
+  },
+)
+
+it('a recording never takes the place of the slow one (#4331)', async () => {
+  const recordings = [file(2, 'b', 1080), file(3, 'c', 720)]
+  files = [
+    file(1, 'a', 1080),
+    ...recordings.map((each) => ({ ...each, camera: true as const })),
+  ]
+  const { runs, file: current } = await playing()
+  await runs(30)
+  expect(current()).toBe('a')
+  expect(asked).toEqual([])
 })
 
 it('one quality down is said once, stays down, and is not her choice', async () => {

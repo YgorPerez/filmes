@@ -375,7 +375,7 @@ export default defineConfig({
                 // the remote load after what is on the screen.
                 {
                   name: 'to-tv',
-                  test: /\/ui\/(?:browser-link|handing|sending|cast-link)\.ts$|\/content\/cast\.ts$|\/finder\/(?:hand-to-tv|watch-on-tv|remote-(?:control|link))\.ts$/,
+                  test: /\/ui\/(?:browser-link|handing|sending|cast-(?:link|start))\.ts$|\/content\/cast\.ts$|\/finder\/(?:hand-to-tv|watch-on-tv|remote-(?:control|link))\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

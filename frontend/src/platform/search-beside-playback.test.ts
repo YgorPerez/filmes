@@ -213,6 +213,21 @@ test('the search goes on while the labelled files are refused, over the requests
   expect(it.rd.downloads.size).toBe(1)
 })
 
+test('what the search reads of a file listed without a place is known by the next play, when its torrent has one video (#5229)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 3900 })],
+    ['1', unstated('eng', { unplaced: true, alone: true })],
+    ['2', unstated('por', { adds: 1500 })],
+  ])
+  expect((await timed(it.watch())).answer).toMatchObject({ url: linkOf('2') })
+  expect(it.rd.reads.filter((letter) => letter === '1')).toHaveLength(1)
+  const next = { play: `next-${made}`, failedFiles: [] }
+  const { answer } = await timed(it.ask(next))
+  expect(answer).toMatchObject({ url: linkOf('2') })
+  expect(it.rd.reads.filter((letter) => letter === '1')).toHaveLength(1)
+  expect(it.adding.letters.filter((letter) => letter === '1')).toHaveLength(1)
+})
+
 test('a file proved to have the language plays before one that only says so, once the first is found to lack it', async () => {
   const it = await casa(useFixture(), [
     ['a', labelled({ held: true, language: 'eng' })],

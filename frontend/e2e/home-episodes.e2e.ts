@@ -1,6 +1,4 @@
-import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { makeAnime } from '../../packages/engine/test/make-anime.ts'
 import {
   createHousehold,
   setHouseholdLogin,
@@ -21,47 +19,9 @@ test.use({ timezoneId: 'America/Manaus' })
 
 async function prepareBroadcasts() {
   const recordings = join(engineRoot(), 'broadcasts')
-  const tmdb = join(recordings, 'tmdb')
-  cpSync(
-    join(import.meta.dirname, '../../tests/fixture/gravacoes'),
-    recordings,
-    {
-      recursive: true,
-    },
-  )
-  makeAnime({ database: join(engineRoot(), 'filmes.sqlite') }, 'tt9050701')
-  appendFileSync(
-    join(engineRoot(), 'config/anime_ids.toml'),
-    `
-[[entries]]
-site = "simkl"
-id = 931899
-title = "tt9050701"
-ranges = [{ first = 1, last = 1, season = 2, episode = 1 }]
-`,
-  )
-  writeFileSync(
-    join(recordings, 'anime/calendar-2026-11.json'),
-    JSON.stringify({
-      calendar: [
-        {
-          simkl_id: 931899,
-          date: '2026-11-24T01:30:00Z',
-          has_time: true,
-          episode: { episode: 1 },
-        },
-      ],
-      metadata: { 931899: { url: '/anime/931899/attack-on-titan' } },
-    }),
-  )
   await engineRun((engine) => engine.run(updateAnimeMap), {
     FILMES_GRAVACOES: recordings,
   })
-  const season = join(tmdb, 'episodios-tv-65001-1.json')
-  writeFileSync(
-    season,
-    readFileSync(season, 'utf8').replace('2026-11-19', '2026-11-23'),
-  )
   await engineRun((engine) => engine.run(refreshReleases), {
     FILMES_TMDB_CHAVE: 'e2e',
     FILMES_GRAVACOES: recordings,

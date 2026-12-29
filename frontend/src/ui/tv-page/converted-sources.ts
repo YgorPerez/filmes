@@ -387,6 +387,14 @@ export function titleSources(
       converting = false
     }
   }
+  function eligible(file: Found) {
+    // The recording she picked before is the one the server may give (#4331).
+    const { camera, ...detail } = file.detail
+    const hers =
+      camera && body.handPicked && detail.fileId === body.preferredFile
+    return eligibleChallenger(hers ? detail : file.detail, body.maxResolution)
+  }
+
   /** The next file of the list, when it is one to open now. */
   async function listed(cancel?: AbortController) {
     const file = ahead.shift() ?? (await files.next(cancel))
@@ -395,8 +403,7 @@ export function titleSources(
       converting = true
       return undefined
     }
-    if (!eligibleChallenger(file.detail, body.maxResolution) || refused(file))
-      return
+    if (!eligible(file) || refused(file)) return
     never ||= file.converts.never
     const said = verdict(file)
     if (said === 'plays') return asItIs(file)

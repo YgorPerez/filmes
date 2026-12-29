@@ -1080,6 +1080,13 @@ class FinderRequestsTest {
                 val buffer = okio.Buffer()
                 request.body?.writeTo(buffer)
                 bodies.add(if (request.body == null) JSONObject() else JSONObject(buffer.readUtf8()))
+                // PlaybackStartsTest has what a start tells.
+                if (bodies.last().has("start")) {
+                    paths.removeAt(paths.lastIndex)
+                    bodies.removeAt(bodies.lastIndex)
+                    return@addInterceptor okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(204).message("").body("".toResponseBody()).build()
+                }
                 if (bodies.last().optBoolean("completed") && completionFailures > 0) {
                     completionFailures--
                     throw java.io.IOException("Offline")

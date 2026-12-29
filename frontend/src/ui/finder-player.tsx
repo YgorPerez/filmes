@@ -324,8 +324,10 @@ function otherSources(source: Source, { audioResults }: PlayerControls) {
     source.fileId ?? details.find((d) => d.next === source.next)?.fileId
   return details
     .filter(
-      ({ next, fileId }) =>
+      ({ next, fileId, camera }) =>
         next !== source.next &&
+        // Only she picks one, in Fonte (#4331).
+        !camera &&
         (!fileId || fileId !== playing) &&
         audioResults[next] !== 'restricted',
     )
@@ -491,6 +493,7 @@ function useAudioGroup(
       // Her own track goes back to what plays; it is no word on a quality.
       if (player.pick ? player.pick.kind === 'voice' : player.pending)
         player.stopRecovery(false)
+      player.changes()
       chooseFileTrack(value, audio, video, embedded, player.audioChosen)
       if (native && player.viewing.profile.animeAudio)
         player.audioChosen(listed.find((track) => track.id === value)?.language)
@@ -1457,6 +1460,7 @@ function Progress(frames: SeekFrames) {
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
       <TimeSlider.Root
+        data-seek-bar
         render={(props, film) => (
           <div {...bar(props, film)} data-dragging={drag && ''} />
         )}

@@ -2,6 +2,8 @@
 // Finder's receiver on a Chromecast (#4029), over a fake Cast API: alone, and
 // with the site's sender at the other end.
 import { liveController, type TvTitle } from '@filmes/finder/live'
+import { startClock } from '@filmes/finder/start-intent'
+import type { StartReport } from '@filmes/finder/playback-start'
 import { playbackLists, remoteNow } from '@filmes/finder/remote-control'
 import {
   afterEach,
@@ -11,7 +13,7 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
-import { fakeCast, fakeReceiver } from '../../../test/fake-cast'
+import { fakeCast, fakeReceiver, isStart } from '../../../test/fake-cast'
 import { castLink } from '../cast-link'
 import { readMessages } from './words'
 import { castTv } from './cast'
@@ -101,6 +103,8 @@ function castRequests(more: Answers) {
     expect(new Headers(headers).get('x-finder-device')).toBe('chromecast')
     const action = String(url as string).replace('/api/tv/', '')
     const said = JSON.parse(body as string) as Body
+    // Of `receiver-starts.test.ts`.
+    if (isStart(body)) return new Response(null, { status: 204 })
     asked.push([action, said])
     const stopped = new Promise<never>((_, stop) =>
       signal?.addEventListener('abort', () => stop(new Error('aborted'))),
@@ -574,6 +578,8 @@ test('Cast offers each playable quality once and confirms the decoded picture', 
         ...files,
         { ...files[1], next: 5 },
         { ...files[0], next: 6, resolution: 2160 },
+        // Only she picks a recording, by its number (#4331).
+        { ...files[1], next: 7, resolution: 480, camera: true },
       ],
     }),
   })
@@ -2122,6 +2128,62 @@ test('a confirmed title takes the place of an Episódio that has not aired (#492
   expect(sentBy(on, 'replaced')).toEqual([
     ['tab', { type: 'replaced', film: title.film }],
   ])
+})
+
+const START = { id: 'c'.repeat(32), sent: 5000 }
+
+test('a title that says when it left hears at once when it came, by the clock here (#4328)', async () => {
+  const { on } = chromecast()
+  await vi.advanceTimersByTimeAsync(700)
+  const came = startClock()
+  on.hears({ ...title, start: START }, 'tab')
+  // Before the place, the grant or the file.
+  expect(on.toldTo.at(-1)).toEqual([
+    'tab',
+    { type: 'start', id: START.id, sent: came },
+  ])
+  await settle()
+  expect(sentBy(on, 'title')).toMatchObject([['tab', { answer: 'opening' }]])
+  // One that is refused the place is no start yet.
+  on.hears({ ...second, start: START, replace: false }, 'phone')
+  expect(sentBy(on, 'start')).toHaveLength(1)
+})
+
+test('a title from a page before that plays as it did, and hears of no start', async () => {
+  const { on, video } = chromecast()
+  on.hears(title)
+  await settle()
+  expect(video.playing).toBe(true)
+  expect(sentBy(on, 'start')).toEqual([])
+})
+
+test('a launch that times out leaves the receiver open with nothing on, and the page tells of one miss (#4328)', async () => {
+  const told: StartReport[] = []
+  vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
+    told.push((JSON.parse(body) as { start: StartReport }).start)
+    return new Response(null, { status: 204 })
+  })
+  const cast = fakeCast()
+  // The TV opens Finder all the same, as measured for #4325.
+  cast.device.refuses = 'session_error'
+  const { asked, shows } = chromecast({}, cast)
+  const { connect } = castLink(
+    { household: 'casa-do-bruno', person: 'bruno' },
+    cast.context,
+    () => undefined,
+  )
+  expect(await connect()).toMatchObject({ is: 'failed' })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(shows).toEqual(['waiting'])
+  expect(asked).toEqual([])
+  expect(cast.device.messages).toEqual([])
+  expect(told).toHaveLength(1)
+  expect(told[0]).toMatchObject({
+    from: 'sender',
+    half: {
+      events: [{ type: 'started' }, { type: 'failed', why: 'connection' }],
+    },
+  })
 })
 
 test('a source cannot switch to another file under the same number', async () => {

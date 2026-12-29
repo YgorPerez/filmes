@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { expect, test } from 'vite-plus/test'
-import { onDemand, useOnceOpen } from './on-demand'
+import { onDemand, useArrived, useOnceOpen } from './on-demand'
 
 /** A sheet whose module arrives when the test says so. */
 function lateSheet() {
@@ -62,6 +62,41 @@ test('a sheet whose module fails to come says so to the page', async () => {
   await sleep(20)
   react.render(createElement(Sheet, { open: true }))
   await sleep(20)
+  const failure = new Error('the module did not come')
+  module.reject(failure)
+  await expect.poll(() => errors).toEqual([failure])
+})
+
+/** A place that shows something else until its piece arrives. */
+function latePlace() {
+  const module = Promise.withResolvers<() => string>()
+  const piece = onDemand<object>(() => module.promise)
+  const Place = () => {
+    const arrived = useArrived(piece)
+    return arrived ? piece.draw(arrived === 'now', {}, null) : 'waiting'
+  }
+  return { module, Place }
+}
+
+test('what stands in for a piece gives way as soon as it comes', async () => {
+  const { module, Place } = latePlace()
+  const { root, react } = mount()
+  react.render(createElement(Place))
+  await expect.poll(() => root.textContent).toBe('waiting')
+  module.resolve(() => 'the player')
+  await expect.poll(() => root.textContent, { timeout: 250 }).toBe('the player')
+  react.unmount()
+})
+
+test('a place whose piece fails to come says so to the page', async () => {
+  const { module, Place } = latePlace()
+  const errors: unknown[] = []
+  const root = document.createElement('div')
+  const react = createRoot(root, {
+    onUncaughtError: (error) => errors.push(error),
+  })
+  react.render(createElement(Place))
+  await expect.poll(() => root.textContent).toBe('waiting')
   const failure = new Error('the module did not come')
   module.reject(failure)
   await expect.poll(() => errors).toEqual([failure])

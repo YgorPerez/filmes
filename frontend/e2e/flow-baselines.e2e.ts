@@ -5,6 +5,8 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
+import { profileMenuMotion } from '../scripts/flow-timing'
+import { seenOf } from './frame-probe'
 import { placeOf, type Input } from './command-launch'
 import { benchmarkIndex, openLaunch } from './flow-launch'
 import {
@@ -124,6 +126,63 @@ test.describe('a slow or a hurried answer', () => {
         name: `Perfil de ${teo.name}, trocar perfil`,
       }),
     ).toBeVisible()
+  })
+
+  test('two quick votes bring up the poster already waiting on a phone @layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 840 })
+    const gate = Promise.withResolvers<void>()
+    const asked: string[] = []
+    let held: string | undefined
+    await page.route('https://image.tmdb.org/**', async (route) => {
+      const file = new URL(route.request().url()).pathname.split('/').at(-1)!
+      if (held) asked.push(file)
+      if (file === held) await gate.promise
+      await route.fulfill({ path: 'src/ui/fixture-posters/tt9000101.svg' })
+    })
+    const host = await ownOwner('Cartazes')
+    await loginAs(page, host.email)
+    const link = await voteDeck(page, host, 'Cartaz')
+    const dialog = page.locator('dialog[open]')
+    const ahead = dialog.locator('img[fetchpriority=low]')
+    const front = dialog.locator('article:not([aria-hidden]) img')
+    const behind = dialog.locator('article[aria-hidden] img')
+    const loaded = async (image: Locator) => {
+      await expect
+        .poll(() =>
+          image.evaluate(
+            (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+          ),
+        )
+        .toBe(true)
+      return image.evaluate((img: HTMLImageElement) => img.currentSrc)
+    }
+    const first = (await loaded(front)).split('/').at(-1)!
+    const second = (await loaded(behind)).split('/').at(-1)!
+    await expect(ahead).toHaveCount(0)
+    try {
+      await page.goto('about:blank')
+      await page.setViewportSize({ width: 390, height: 840 })
+      held = second
+      await page.goto(link.href, { waitUntil: 'domcontentloaded' })
+      // Leaving the wide deck can cancel the tutorial dismissal in flight.
+      await pastTutorial(page)
+      await reactHydrated(voteButton(page, 'Topo'))
+      await loaded(front)
+      await expect.poll(() => asked.includes(second)).toBe(true)
+      await expect(ahead).toHaveCount(0)
+      expect(new Set(asked)).toEqual(new Set([first, second]))
+    } finally {
+      gate.resolve()
+    }
+    await loaded(behind)
+    const poster = await loaded(ahead)
+    await expect(ahead).toBeHidden()
+    expect(asked).toContain(poster.split('/').at(-1))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowUp')
+    await expect(front).toHaveJSProperty('currentSrc', poster)
   })
 
   test('hurried votes go one to each title, once, while the server is late', async ({
@@ -434,7 +493,7 @@ async function leap(run: PlayerRun) {
     }
   })
   const target = duration * 0.6
-  await run.command(
+  const seek = await run.command(
     'leap',
     () => ({
       taken: (now) => Math.abs(now.bar - target / duration) < 0.03,
@@ -446,6 +505,8 @@ async function leap(run: PlayerRun) {
         ? run.key('6')
         : run.pressAt(track.x + (track.width * target) / duration, track.y),
   )
+  // Keep the timing report even when the seek never reaches its target.
+  expect.soft(seek?.landed).toEqual(expect.any(Number))
   await run.until((now) => now.waiting, 10_000)
 }
 
@@ -478,9 +539,21 @@ async function playerLaunch(times: Timing, by: Input) {
   await jump(run, 'forward', 10)
   await jump(run, 'back', -10)
   if (by === 'touch') await hideAndShow(run)
+  const controls = page.locator('[data-controls-content]')
+  if (by === 'touch')
+    await controls.evaluate((node) => {
+      const observer = new MutationObserver(() => {
+        node.setAttribute('data-faded-during-seek', '')
+        observer.disconnect()
+      })
+      observer.observe(node, { attributeFilter: ['data-idle'] })
+    })
   await leap(run)
-  // A tap on faded controls only brings them back. After the leap they go
-  // and come again, for 5 s: wait those out.
+  if (by === 'touch') {
+    await expect(controls).not.toHaveAttribute('data-faded-during-seek')
+    await expect(controls).toHaveAttribute('data-visible')
+  }
+  // A tap on faded controls only brings them back. Wait out the idle delay.
   await sleep(6000)
   await controlsFade(run)
   await wake(run)
@@ -510,7 +583,7 @@ type ProfileRun = Awaited<ReturnType<typeof profileRun>>
 type ProfileWanted = Parameters<ProfileRun['command']>[1]
 
 /** What the commands on the profiles of a casa ask for. */
-function profileWants({ bruno, teo }: Casa) {
+function profileWants({ bruno, teo }: Casa, by: Input) {
   const people = { [bruno.person]: bruno.name, [teo.person]: teo.name }
   /** Two places of one frame that name two people. */
   const never = ({ who, shown }: ProfileLook) =>
@@ -533,16 +606,20 @@ function profileWants({ bruno, teo }: Casa) {
       () => ({
         taken: (now) => now.tab === 'you',
         landed: (now) =>
-          now.path === '/voce' && now.page !== '' && isOf(who)(now),
+          now.path === '/voce' &&
+          // The URL can change while Home still owns the bar. Its menu
+          // disappears when You mounts. On phones the heading is shared.
+          (by === 'touch' ? now.page !== '' : now.page === people[who]) &&
+          isOf(who)(now),
         never,
       }),
     menu: (() => ({
       taken: (now) => now.menu,
-      landed: (now) => now.menu && now.faces >= 3,
+      landed: (now) => now.opacity === 1 && now.faces >= 3,
       never,
     })) satisfies ProfileWanted,
     closed: (() => ({
-      taken: (now) => !now.menu,
+      taken: (now) => now.opacity < 1,
       landed: (now) => !now.menu,
       never,
     })) satisfies ProfileWanted,
@@ -559,7 +636,7 @@ function profileWants({ bruno, teo }: Casa) {
 async function profileLaunch(times: Timing, { bruno, teo }: Casa, by: Input) {
   const run = await profileRun(times, by)
   const { page } = run
-  const wants = profileWants({ bruno, teo })
+  const wants = profileWants({ bruno, teo }, by)
   const pressed = async (
     name: string,
     wanted: ProfileWanted,
@@ -574,11 +651,35 @@ async function profileLaunch(times: Timing, { bruno, teo }: Casa, by: Input) {
       wants.opens(path, bruno.person),
       page.locator(`main a[href="${path}"]:visible`).first(),
     )
-  const you = (who: string) =>
-    run.command('you', wants.you(who), () => run.pressOn(tab(page, 'Você')))
+  const you = async (who: string) => {
+    const answer = await run.command('you', wants.you(who), () =>
+      run.pressOn(tab(page, 'Você')),
+    )
+    if (!answer || answer.landed === null) throw new Error('You did not settle')
+  }
   const trigger = page.getByRole('button', { name: /trocar perfil$/u })
-  const menu = (name: string) =>
-    run.command(name, wants.menu, () => run.pressOn(trigger))
+  const menu = async (name: string, direction: 'open' | 'close' = 'open') => {
+    const closing = direction === 'close'
+    const answer = await run.command(
+      name,
+      closing ? wants.closed : wants.menu,
+      () =>
+        closing && by === 'keyboard' ? run.key('Escape') : run.pressOn(trigger),
+    )
+    if (!answer || answer.landed === null)
+      throw new Error(name + ' did not settle')
+    const { samples } = await seenOf<ProfileLook>(page)
+    const { release, transition } = samples.at(-1)!
+    const since = (at: number) => (at >= answer.at ? at - answer.at : null)
+    run.note('menu motion', {
+      command: name,
+      at: answer.at,
+      release: since(release),
+      transition: since(transition),
+      ...profileMenuMotion(samples, answer.at, direction),
+    })
+    if (closing && by === 'keyboard') await expect(trigger).toBeFocused()
+  }
   const pick = ({ person, name }: { person: string; name: string }) =>
     pressed(
       'pick',
@@ -598,9 +699,7 @@ async function profileLaunch(times: Timing, { bruno, teo }: Casa, by: Input) {
   // The phone has no menu of faces on its bar.
   if (by !== 'touch') {
     await menu('menu, first')
-    await run.command('menu, close', wants.closed, () =>
-      by === 'keyboard' ? run.key('Escape') : run.pressOn(trigger),
-    )
+    await menu('menu, close', 'close')
     await menu('menu')
   }
   await pick(teo)

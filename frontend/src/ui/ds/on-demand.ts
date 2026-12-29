@@ -44,10 +44,21 @@ const drawing = (piece: Loader, open: boolean) =>
  * fallback, even an empty one, for up to 300 ms (#4693). One open since the page came is drawn as it `loading`s, and so
  * is one whose module failed, for the page to show the failure. */
 export function useOnceOpen(piece: Loader, open: boolean) {
-  const [drawn, setDrawn] = useState(() => drawing(piece, open))
+  const drawn = useDrawing(piece, open, open)
+  usePreloadOnPress(piece, drawn === null)
+  return drawn
+}
+
+/** A place with its own placeholder can wait outside Suspense even when
+ * open at mount, so the placeholder gives way as soon as the module arrives. */
+export function useArrived(piece: Loader) {
+  return useDrawing(piece, true, false)
+}
+
+function useDrawing(piece: Loader, open: boolean, initiallyVisible: boolean) {
+  const [drawn, setDrawn] = useState(() => drawing(piece, initiallyVisible))
   if (drawn === null && open && piece.isLoaded()) setDrawn('now')
   const waiting = drawn === null
-  usePreloadOnPress(piece, waiting)
   useEffect(() => {
     if (!waiting || !open) return
     let here = true

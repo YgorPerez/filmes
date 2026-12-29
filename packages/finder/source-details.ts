@@ -5,6 +5,7 @@
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.
 
+import { RECORDING } from './cinema-recording.ts'
 import { languageBase, namesLanguage } from './language-lists.ts'
 import { languageName } from './subtitles.ts'
 
@@ -86,13 +87,14 @@ export function providerLabel({ addons = [] }: SourceDetail) {
 /** A source in short, for the row of Opções that opens the list: `Fonte 2 ·
  * 1080p · HEVC · 2,8 GB`. */
 export function sourceSummary(detail: SourceDetail) {
-  const { resolution, codec, hdr, size } = detail
+  const { resolution, codec, hdr, size, camera } = detail
   return [
     sourceNumber(detail.next),
     resolution === undefined ? undefined : resolutionLabel(resolution),
     codec,
     hdr?.[0],
     size === undefined ? undefined : sizeLabel(size),
+    camera && RECORDING,
   ]
     .filter(Boolean)
     .join(' · ')

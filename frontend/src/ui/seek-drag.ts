@@ -153,7 +153,8 @@ export function useSeekDrag(duration: number, second = 1) {
     },
     onPointerUp(event) {
       const now = press.current
-      if (event.pointerId !== now?.pointer) return
+      // A script's release may name no pointer, which no press has either.
+      if (!now || event.pointerId !== now.pointer) return
       event.stopPropagation()
       const { to, pointer } = dragged(now, event, film, second)
       end()

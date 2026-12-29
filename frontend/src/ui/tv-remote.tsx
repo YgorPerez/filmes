@@ -5,6 +5,7 @@ import { useRouter } from '@tanstack/react-router'
 import { motorTvs } from '@filmes/finder/motor-tvs'
 import type { RemoteTv } from '@filmes/finder/remote-link'
 import type { TvTitle } from '@filmes/finder/live'
+import { noteStart } from '@filmes/finder/start-intent'
 import { remoteNow } from '@filmes/finder/remote-control'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
 import { useRemoteTitle } from '@filmes/finder/use-remote-title'
@@ -75,6 +76,8 @@ export default function TvRemote({
     const href = episodeId
       ? `/serie/${film}#${episodeId}`
       : `/filme/${film}#continuar`
+    const [page] = href.split('#')
+    noteStart({ page, episode: episodeId }, 'resume')
     const there = router.navigate({ href })
     // Nothing on a film's page is called `#continuar`, so it would keep the
     // scroll of this one, and the player could open out of sight.

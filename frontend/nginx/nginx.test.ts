@@ -306,6 +306,77 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
         : path.startsWith(l.args[0]) && l.args[0] !== '/',
     ) ?? locations.find((l) => l.args.join(' ') === '/')
 
+  const mapped = (variable: string, source: string, input: string) => {
+    const map = named(top, 'map').find((d) => d.args[1] === variable)
+    expect(map?.args[0]).toBe(source)
+    const rule = map?.children?.find((d) =>
+      d.name.startsWith('~')
+        ? new RegExp(d.name.slice(1)).test(input)
+        : d.name === input,
+    )
+    return (rule ?? named(map?.children, 'default')[0])?.args[0]
+  }
+
+  test('anonymous catalog reads share one budget across addresses and paths', () => {
+    const key = (request: string, credentials = ':') => {
+      const route = mapped('$finder_catalog', '$request_method:$uri', request)
+      if (route === '') return ''
+      expect(route).toBe('$finder_visitor')
+      return mapped(
+        '$finder_visitor',
+        '$http_authorization:$http_cookie',
+        credentials,
+      )
+    }
+    for (const path of [
+      'nome',
+      'filme',
+      'serie',
+      'estudio',
+      'idioma',
+      'pais',
+    ]) {
+      expect(key('GET:/' + path + '/a')).toBe('catalog')
+      expect(key('HEAD:/' + path + '/b', ':theme=dark')).toBe('catalog')
+    }
+    for (const request of [
+      'POST:/nome/a',
+      'GET:/entrar',
+      'GET:/api/video/a',
+      'GET:/saude',
+      'GET:/',
+      'GET:/assets/a',
+    ])
+      expect(key(request)).toBe('')
+    for (const credentials of [
+      ':__Host-session=a',
+      ':theme=dark; __Host-session=b',
+      'Bearer x:',
+    ])
+      expect(key('GET:/nome/a', credentials)).toBe('')
+  })
+
+  test('excess catalog reads get a retry delay before proxying', () => {
+    expect(named(top, 'limit_conn_zone')[0]?.args).toEqual([
+      '$finder_catalog',
+      'zone=finder_catalog:1m',
+    ])
+    const root = at('/nome/a')?.children
+    expect(named(root, 'limit_conn')[0]?.args).toEqual(['finder_catalog', '8'])
+    expect(named(root, 'limit_conn_status')[0]?.args).toEqual(['429'])
+    expect(named(root, 'add_header').map((d) => d.args)).toContainEqual([
+      'Retry-After',
+      '$finder_retry_after',
+      'always',
+    ])
+    expect(
+      mapped('$finder_retry_after', '$limit_conn_status', 'REJECTED'),
+    ).toBe('5')
+    expect(mapped('$finder_retry_after', '$limit_conn_status', 'PASSED')).toBe(
+      '',
+    )
+  })
+
   test("one upstream per port of the deploy's pair, each keeping connections open, idle for less than Node's 5 s", () => {
     const upstreams = named(top, 'upstream')
     expect(upstreams.map((u) => u.args[0])).toEqual(

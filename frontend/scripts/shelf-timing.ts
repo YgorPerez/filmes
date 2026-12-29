@@ -38,6 +38,7 @@ export function shelfAnswer(
   samples: readonly Sample[],
   pressed: number,
   wanted: Wanted,
+  firstPressed = pressed,
 ) {
   const before = samples.findLast(({ at }) => at <= pressed) ?? samples[0]
   const after = samples.filter(({ at }) => at > pressed)
@@ -63,8 +64,13 @@ export function shelfAnswer(
     after[after.findLastIndex((now) => !holds(now)) + 1]
   const time = (sample: Sample | undefined) =>
     sample ? sample.at - pressed : null
+  // A burst answers its last press, but pictures are visible throughout.
+  const exposure =
+    firstPressed === pressed
+      ? after
+      : samples.filter(({ at }) => at > firstPressed)
   const shown = (key: 'blank' | 'wrong') =>
-    new Set(after.flatMap((now) => now[key])).size
+    new Set(exposure.flatMap((now) => now[key])).size
   return {
     answered: time(after.find(answers)),
     landed: time(since(inPlace)),
@@ -72,6 +78,12 @@ export function shelfAnswer(
       since((now) => inPlace(now) && !now.blank.length && !now.wrong.length),
     ),
     blank: shown('blank'),
+    // Each blank contributes until the next sample. Nothing is known past
+    // the last frame, so a blank still there contributes no further time.
+    blankCardMs: exposure.reduce((sum, { blank, at }, index) => {
+      const next = exposure[index + 1]
+      return next ? sum + blank.length * (next.at - at) : sum
+    }, 0),
     wrong: shown('wrong'),
   }
 }

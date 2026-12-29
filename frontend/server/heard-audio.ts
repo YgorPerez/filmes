@@ -6,7 +6,7 @@ import { languageBase, namesLanguage } from '@filmes/finder/source-details'
 import { isDirect, type DirectHttp } from './direct-http'
 import { heardIn, linkAudio, speaksAny, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
-import { mayBeDefinite, playbackFile } from './playback-file'
+import { playbackFile, tracksFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { SourceKind } from './source-kind'
 
@@ -14,6 +14,8 @@ type Listed = {
   kind?: SourceKind
   hash: string
   index?: number
+  place?: number
+  direct?: DirectHttp
   /** The languages its listing names. */
   audio?: readonly string[]
   /** `audio` is only a guess. */
@@ -36,14 +38,14 @@ function heardOf({ audio = [], assumedAudio }: Listed, tracks?: FileTracks) {
 /** What the tracks of each of `files` say it has; the others are absent. A
  * link keeps its own (`linkAudio`). */
 export function tracksByFile<F extends Listed>(files: readonly F[]) {
-  const definite = files
-    .filter(mayBeDefinite)
-    .map((file) => ({ file, id: playbackFile(file) }))
-  const tracks = definite.length
-    ? knownTracks(definite.map(({ id }) => id))
+  const listed = files
+    .filter((file) => !isDirect(file))
+    .map((file) => ({ file, id: tracksFile(file) }))
+  const tracks = listed.length
+    ? knownTracks(listed.map(({ id }) => id))
     : new Map<string, FileTracks>()
   return new Map(
-    definite.flatMap(({ file, id }) => {
+    listed.flatMap(({ file, id }) => {
       const found = tracks.get(id)
       return found ? [[file, found] as const] : []
     }),
@@ -138,7 +140,6 @@ export const audioOf = ({ audio, heard }: Pick<Told, 'audio' | 'heard'>) =>
 
 type File = Listed &
   Pick<Told, 'audio' | 'heard' | 'unstatedAudio'> & {
-    direct?: DirectHttp
     saysMulti?: boolean
   }
 

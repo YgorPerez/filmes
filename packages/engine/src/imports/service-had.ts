@@ -26,8 +26,10 @@ import {
   writeLimits,
 } from './service-limits.ts'
 import {
+  type Agreement,
   agreements,
   coverage,
+  isUnproven,
   mayBeStale,
   ROWS_PER_TURN,
 } from './service-agreement.ts'
@@ -126,6 +128,19 @@ const namesOf = (
   }
 }
 
+/** Trakt can show the dropped state and then serve a list from before
+ * the send (#5182). Only protect a drop that still stands here. */
+const recentDrop = (row: Agreement, service: LiveService, now: number) => {
+  const pending = row.awaiting?.['trakt']
+  return row.field === 'state' &&
+    row.value === 'left' &&
+    row.observed['trakt'] === 'left' &&
+    typeof pending === 'object' &&
+    mayBeStale(row, 'trakt', service.staleMs, now)
+    ? pending
+    : undefined
+}
+
 /** What the Finder wrote there and no read had told of until this one, which
  * does: her list has not got it, and it can be lost all the same. */
 export const sentThere = Effect.fnUntraced(function* (
@@ -133,6 +148,8 @@ export const sentThere = Effect.fnUntraced(function* (
   service: LiveService,
   read: ServiceRead,
   had: ReadonlyMap<string, ServiceEntry>,
+  /** An undo ends by what the account has, and minds all that went there. */
+  undoing = false,
 ) {
   const { id } = service
   const known = namesOf(service, read, had)
@@ -140,6 +157,7 @@ export const sentThere = Effect.fnUntraced(function* (
   const covered = coverage(service, read)
   const now = yield* Clock.currentTimeMillis
   const sent = new Map<string, ServiceChange>()
+  const recentDrops = new Set<string>()
   const { today } = yield* Run
   const told = (all: readonly ServiceChange[]) =>
     titlesOf(
@@ -153,11 +171,19 @@ export const sentThere = Effect.fnUntraced(function* (
     if (++turn % ROWS_PER_TURN === 0) yield* Effect.yieldNow
     const waits = row.awaiting?.[id]
     const value = row.observed[id] ?? null
+    const drop = !undoing && id === 'trakt' && recentDrop(row, service, now)
+    if (drop) {
+      const [title, other] = known({ kind: 'show', ids: drop.ids })
+      const key = title && !other && keyOf(service, title)
+      if (key && had.get(key)?.state === 'left') recentDrops.add(key)
+    }
     if (
       typeof waits !== 'object' ||
       waits === null ||
       value === null ||
       row.value === null ||
+      // Nothing she had is lost with it, and no removal comes of it.
+      (!undoing && isUnproven(row, id)) ||
       // It may only not show yet.
       mayBeStale(row, id, service.staleMs, now) ||
       !covered(row)
@@ -197,6 +223,7 @@ export const sentThere = Effect.fnUntraced(function* (
   yield* Effect.yieldNow
   return {
     entries,
+    recentDrops,
     places: new Map(
       named.map(([place, change]) => [place, [...factsOf(told([change])[0])]]),
     ),

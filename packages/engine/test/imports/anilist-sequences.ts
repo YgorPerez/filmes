@@ -29,6 +29,7 @@ import {
   aniListScene,
 } from './anilist-scene.ts'
 import { diesAt, filmThere, manyMapped } from './anilist-many.ts'
+import { skipsPauses } from './no-pauses.ts'
 import { liveOf, person } from './two-services.ts'
 
 /** The same numbers each time for a seed. */
@@ -96,6 +97,7 @@ export async function played(
   })
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-20T10:00:00Z'))
+  skipsPauses()
   const random = randomOf(seed)
   const one = <A>(all: readonly A[]) => all[Math.floor(random() * all.length)]!
   const simkl = new FakeService({

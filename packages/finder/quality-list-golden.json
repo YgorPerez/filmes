@@ -41,6 +41,57 @@
   ],
   "lists": [
     {
+      "name": "a quality only a cinema recording has is not offered, unless it plays",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 720,
+          "size": 1073741824,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "size": 3221225472,
+          "audio": ["pt-BR"],
+          "camera": true
+        }
+      ],
+      "playing": 1,
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        { "label": "Automática", "note": "agora em 720p" },
+        { "quality": 720, "label": "720p", "size": "1 GB" }
+      ]
+    },
+    {
+      "name": "the cinema recording she picked keeps its quality in the list",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 720,
+          "size": 1073741824,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "size": 3221225472,
+          "audio": ["pt-BR"],
+          "camera": true
+        }
+      ],
+      "playing": 2,
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        { "label": "Automática", "note": "agora em 1080p" },
+        { "quality": 1080, "label": "1080p", "size": "3 GB" },
+        { "quality": 720, "label": "720p", "size": "1 GB" }
+      ]
+    },
+    {
       "name": "each quality once, the highest first, with the size of the source it would open: hers first, then the best ranked",
       "details": [
         {
@@ -470,6 +521,16 @@
     }
   ],
   "has": [
+    {
+      "name": "only a cinema recording has it",
+      "picked": 1080,
+      "languages": ["en"],
+      "details": [
+        { "next": 1, "resolution": 720, "audio": ["en"] },
+        { "next": 2, "resolution": 1080, "audio": ["en"], "camera": true }
+      ],
+      "has": "none"
+    },
     {
       "name": "one source names no language",
       "picked": 2160,

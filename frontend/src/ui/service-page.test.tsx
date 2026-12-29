@@ -58,7 +58,9 @@ test.each(['trakt', 'simkl', 'anilist', 'kitsu', 'myanimelist'] as const)(
   'before she connects %s, she reads what is read, kept and sent, and says yes',
   async (service) => {
     expect(isConnectable(service)).toBe(true)
-    await show([{ ...VIEW, service, connected: false, syncedAt: null }])
+    await show([{ ...VIEW, service, connected: false, syncedAt: null }], {
+      service,
+    })
     for (const does of ['O Finder lê', 'servidor dele', 'O Finder envia'])
       expect(text()).toContain(does)
     const yes = document.querySelector<HTMLInputElement>(
@@ -220,11 +222,19 @@ test('a service only written to says its last send, and how its changes come in'
   expect(text()).toContain('Último envio')
   expect(text()).not.toContain('Última sincronização')
   expect(text()).toContain('só entra aqui com um arquivo novo')
+  const file = screen.getByRole('link', {
+    name: 'Importar o arquivo do MyAnimeList',
+  })
+  // A link of its own opens the tab: no browser blocks it.
+  expect([file.getAttribute('href'), file.getAttribute('target')]).toEqual([
+    'https://myanimelist.net/panel.php?go=export',
+    '_blank',
+  ])
   expect(
     screen
-      .getByRole('link', { name: 'Importar o arquivo do MyAnimeList' })
+      .getByRole('link', { name: 'Já tenho o arquivo' })
       .getAttribute('href'),
-  ).toBe('/meu-gosto/importar?fonte=anime#anime')
+  ).toBe('/meu-gosto/importar?fonte=myanimelist')
 })
 
 const SENDS: NonNullable<ServiceView['sends']> = {
@@ -242,6 +252,21 @@ const MAL: ServiceView = {
 
 test('before MyAnimeList, she reads that nothing is read there, and says yes to no reading', async () => {
   await show([{ ...MAL, connected: false, syncedAt: null, sends: null }])
+  // The way to connect is the first button, and the file waits for it (#5146).
+  const mal = within(screen.getByRole('region', { name: 'MyAnimeList' }))
+  expect(mal.getAllByRole('button').map((b) => b.textContent)).toEqual([
+    'Conectar o MyAnimeList',
+  ])
+  expect(mal.queryByRole('link')).toBeNull()
+  expect(formTo('/myanimelist/conectar')).toEqual([])
+  fireEvent.click(mal.getByRole('button'))
+  expect(
+    document.querySelector<HTMLInputElement>('input[name="consentir"]')
+      ?.required,
+  ).toBe(true)
+  expect(document.activeElement?.getAttribute('action')).toBe(
+    '/myanimelist/conectar',
+  )
   expect(text()).toContain('só chega ao Finder com um arquivo novo')
   expect(text()).toContain('pode passar por cima')
   expect(text()).toContain('Autorizo a guarda e o envio descritos acima')
@@ -293,7 +318,7 @@ test('she says at once of all the titles her file lacks, or of each one, if it g
   expect(
     [...document.querySelectorAll('a')]
       .map((link) => link.getAttribute('href'))
-      .filter((href) => href?.includes('myanimelist.net')),
+      .filter((href) => href?.includes('myanimelist.net/anime/')),
   ).toEqual([
     'https://myanimelist.net/anime/199',
     'https://myanimelist.net/anime/35760',
@@ -303,7 +328,11 @@ test('she says at once of all the titles her file lacks, or of each one, if it g
 test('MyAnimeList with its access ended says to use the same account', async () => {
   await show([{ ...MAL, connected: false, remains: true, sends: null }])
   expect(text()).toContain('Conecte a mesma conta de novo')
-  expect(text()).toContain('Apagar o registro do envio')
+  const [connect, erase] = screen.getAllByRole('button')
+  expect([connect?.textContent, erase?.textContent]).toEqual([
+    'Conectar o MyAnimeList',
+    'Apagar o registro do envio',
+  ])
 })
 
 test('a reading that does not end in time says so, and what an undo waits for', async () => {
