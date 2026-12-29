@@ -324,6 +324,8 @@ type Selection = {
   subtitles?: string | null
   manual?: TextTrack
   lastShown?: TextTrack | null
+  /** The one the player put in the place of another of its language (#5462). */
+  instead?: TextTrack
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
   /** The audio of her last play of the title, until this one says its own. */
@@ -565,6 +567,11 @@ const wantedTrack = (
     ? undefined
     : audio
 
+function showOnly(video: HTMLVideoElement, track: TextTrack) {
+  for (const other of subtitleTracks(video.textTracks))
+    other.mode = other === track ? 'showing' : 'disabled'
+}
+
 function playbackTracks(
   video: HTMLVideoElement,
   profile: PlaybackProfile,
@@ -592,6 +599,7 @@ function playbackTracks(
       !subtitleTracks(text).includes(track)
     )
       return
+    if (selection.instead === track) selection.instead = undefined
     if (recovery.reject(files().get(track) || track)) subtitles()
   }
   function subtitles() {
@@ -601,7 +609,7 @@ function playbackTracks(
         ? selection.subtitles
         : (selection.manual ?? { language: selection.subtitles })
     const identities = files()
-    const match = subtitleTrack(
+    const found = subtitleTrack(
       choice === undefined
         ? tracks.filter((track) =>
             recovery.allows(identities.get(track) || track),
@@ -612,6 +620,14 @@ function playbackTracks(
       profile,
       subtitleCandidate,
     )
+    const { instead, manual } = selection
+    const match =
+      !manual &&
+      instead &&
+      tracks.includes(instead) &&
+      instead.language === found?.language
+        ? instead
+        : found
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
@@ -928,6 +944,7 @@ function useSubtitleSync(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  swap: Parameters<typeof useSpeechSync>[4],
   readSpeech?: SpeechReader,
   said?: (outcome: string, ms: number) => void,
 ) {
@@ -936,7 +953,7 @@ function useSubtitleSync(
     raw: Record<string, boolean>
   }>({ raw: {} })
   const raw = changed.source === shown ? changed.raw : original
-  const { fit, status } = useSpeechSync(
+  const { fit, status, replaced, notice } = useSpeechSync(
     video,
     props.profile.subtitleAutosync !== false ? shown : undefined,
     raw,
@@ -944,6 +961,7 @@ function useSubtitleSync(
       const response = await post(props, 'legendas', {
         language: props.profile.subtitleLanguage,
         ...shown?.subtitleFile,
+        ...(shown && releaseOf(shown)),
         autosync: true,
         alignment,
       }).catch((error: unknown) => {
@@ -956,16 +974,28 @@ function useSubtitleSync(
       if (!('json' in response)) return { status: response.status }
       return { status: 200, body: (await response.json()) as unknown }
     },
+    swap,
     readSpeech,
     said,
   )
-  return syncControls(shown, video, { fit, status }, raw, setChanged)
+  return {
+    ...syncControls(shown, video, { fit, status }, raw, setChanged),
+    /** What there is to tell of the subtitle, said once (#5462). */
+    notice,
+    /** Brings back the one that `track` took the place of. */
+    before(track: string) {
+      if (!video || replaced?.key !== track) return
+      const { from } = replaced
+      // As if she picked it in the list: it is not changed again.
+      return () => showOnly(video, from)
+    },
+  }
 }
 
 function syncControls(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  { fit, status }: ReturnType<typeof useSpeechSync>,
+  { fit, status }: Pick<ReturnType<typeof useSpeechSync>, 'fit' | 'status'>,
   raw: Record<string, boolean>,
   setChanged: (change: {
     source?: Source
@@ -7865,6 +7895,15 @@ export function usePlayer(
     reading,
     shown,
     video,
+    {
+      picked: () => Boolean(selection.current.manual),
+      show(track) {
+        if (!video) return
+        // The player's own choice: the change that follows is not hers.
+        Object.assign(selection.current, { instead: track, lastShown: track })
+        showOnly(video, track)
+      },
+    },
     readSpeech,
     (outcome, duration) =>
       note({

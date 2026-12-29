@@ -689,6 +689,134 @@ test('a server that does not know the question leaves the subtitle to the audio'
   expect(asked).toEqual(['reference', 'speech'])
 })
 
+// Another subtitle of the language (#5462), for one with no time after two
+// minutes of film: the first of the two found by the title fits nothing.
+const FITS_NOTHING = 'a'.repeat(32)
+const FITS = 'b'.repeat(32)
+
+async function withTwoSubtitles(page: Page, answer: object) {
+  await withOwnLines(page)
+  const asked: { others: string[]; references?: object[] }[] = []
+  const lines = (start: number) =>
+    `WEBVTT\n\n00:00:0${start}.000 --> 00:00:0${start + 1}.000\n${FIRST_LINE}\n\n00:03:20.000 --> 00:03:21.000\nFim\n`
+  for (const [id, start] of [
+    [FITS_NOTHING, 8],
+    [FITS, 5],
+  ] as const)
+    await page.route(`**/api/legendas/${id}.vtt`, (route) =>
+      route.fulfill({ contentType: 'text/vtt', body: lines(start) }),
+    )
+  await page.route('**/api/tv/legendas', (route) => {
+    const { alignment } = route.request().postDataJSON() as {
+      alignment?: { others?: string[] }
+    }
+    if (!alignment)
+      return route.fulfill({
+        json: {
+          subtitles: [FITS_NOTHING, FITS].map((id) => ({
+            id,
+            url: `/api/legendas/${id}.vtt`,
+            language: 'pt-BR',
+            match: 'imdb',
+          })),
+        },
+      })
+    if (!('others' in alignment))
+      return route.fulfill({
+        json: { answer: 'unsure', alignment: null, why: 'no clear fit' },
+      })
+    asked.push(alignment as (typeof asked)[number])
+    return route.fulfill({ json: answer })
+  })
+  const compared = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/legendas') &&
+      Boolean(response.request().postDataJSON()?.alignment?.reference),
+  )
+  const video = await playDialogue(page, 'dialogue.webm')
+  return { asked, video, compared }
+}
+
+/** The film's clock goes on for so long, a few seconds at a time. */
+const goesOn = (video: Locator, from: number, to: number) =>
+  video.evaluate(
+    async (v: HTMLVideoElement, [from, to]) => {
+      for (let value = from!; value <= to!; value += 4) {
+        Object.defineProperty(v, 'currentTime', { configurable: true, value })
+        v.dispatchEvent(new Event('timeupdate'))
+        await new Promise((drawn) => requestAnimationFrame(drawn))
+      }
+    },
+    [from, to],
+  )
+
+test('a subtitle with no time after two minutes gives its place to another, which she can undo (#5462)', async ({
+  page,
+}, info) => {
+  const { asked, video, compared } = await withTwoSubtitles(page, {
+    answer: 'another',
+    subtitle: FITS,
+    url: `/api/legendas/${'d'.repeat(32)}.vtt`,
+    alignment: { ratio: 1, offset: -3000 },
+    sure: true,
+  })
+  await compared
+  const src = async () => (await showing(video)).src
+  await expect.poll(src).toContain(FITS_NOTHING)
+  await goesOn(video, 10, 120)
+  expect(asked).toHaveLength(0)
+  await goesOn(video, 124, 140)
+  // In its time from the first line it shows.
+  await expect
+    .poll(() => showing(video))
+    .toEqual({
+      src: `/api/legendas/${FITS}.vtt`,
+      start: 2,
+    })
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toMatchObject({ subtitle: FITS_NOTHING, others: [FITS] })
+  expect(asked[0]!.references).toHaveLength(1)
+  const notice = page.getByText(
+    'A legenda estava fora de tempo e foi trocada por outra. Para voltar, abra Legenda.',
+  )
+  await expect(notice).toBeVisible()
+  await snap(page, info, 'subtitle-replaced', video.locator('..'))
+  await openPlayerPanel(page, 'Legenda')
+  const time = await subtitleTime(page)
+  await snap(page, info, 'subtitle-replaced-back', time)
+  await time.getByRole('button', { name: 'Voltar à legenda anterior' }).click()
+  await expect.poll(src).toContain(FITS_NOTHING)
+  await expect(
+    time.getByRole('button', { name: 'Voltar à legenda anterior' }),
+  ).toHaveCount(0)
+  // Brought back by her, it stays.
+  await goesOn(video, 144, 420)
+  expect(await src()).toContain(FITS_NOTHING)
+})
+
+test('a subtitle she picked is not changed: it is told once that the time is hers to set (#5462)', async ({
+  page,
+}, info) => {
+  const { asked, video, compared } = await withTwoSubtitles(page, {
+    answer: 'none',
+  })
+  const panel = await choosePortuguese(page, video)
+  await compared
+  await pickVersion(page, 'Português', /^Português 2/)
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  await goesOn(video, 10, 140)
+  const notice = page.getByText(
+    'Ainda não deu para acertar o tempo da legenda. Você pode ajustar em Legenda.',
+  )
+  await expect(notice).toBeVisible()
+  await snap(page, info, 'subtitle-off-time', video.locator('..'))
+  expect(asked[0]).toMatchObject({ subtitle: FITS, others: [] })
+  await expect(notice).toHaveCount(0, { timeout: 12_000 })
+  await goesOn(video, 144, 420)
+  await expect(notice).toHaveCount(0)
+  expect((await showing(video)).src).toContain(FITS)
+})
+
 test('on mobile data nothing is read for the subtitle until she asks', async ({
   page,
 }, info) => {

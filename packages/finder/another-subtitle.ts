@@ -69,6 +69,20 @@ type Given = {
   helpless: () => void
 }
 
+/** What holds for the whole film, whatever plays it. */
+export type AnotherMemory = {
+  /** The ones that were on and had no time: none comes back by itself. */
+  left: Set<string>
+  told: boolean
+  /** The server is from before the question. */
+  old: boolean
+}
+export const anotherMemory = (): AnotherMemory => ({
+  left: new Set(),
+  told: false,
+  old: false,
+})
+
 type Watch = {
   subtitle: string
   at?: number
@@ -84,15 +98,12 @@ type Watch = {
 
 export class AnotherSubtitle {
   private readonly _given: Given
+  private readonly _film: AnotherMemory
   private _watch?: Watch
-  /** The ones that were on and had no time: none comes back by itself. */
-  private readonly _left = new Set<string>()
-  private _told = false
-  /** The server is from before the question. */
-  private _old = false
 
-  constructor(given: Given) {
+  constructor(given: Given, film = anotherMemory()) {
     this._given = given
+    this._film = film
   }
 
   /** The subtitle of this id is on. */
@@ -104,8 +115,8 @@ export class AnotherSubtitle {
       offered &&
       (offered.subtitle === subtitle || subtitleId(offered.url) === subtitle)
     ) {
-      this._left.add(before.subtitle)
-      this._told = true
+      this._film.left.add(before.subtitle)
+      this._film.told = true
     }
     this._watch = {
       subtitle,
@@ -123,7 +134,7 @@ export class AnotherSubtitle {
   /** The film is at `seconds`. */
   at(seconds: number) {
     const mine = this._watch
-    if (!mine || this._old) return
+    if (!mine || this._film.old) return
     const passed = seconds - (mine.at ?? seconds)
     mine.at = seconds
     if (passed > 0 && passed <= STEP) mine.played += passed
@@ -137,11 +148,11 @@ export class AnotherSubtitle {
     mine.next = mine.played + AGAIN
     const known = JSON.stringify(now.known)
     // The same question has the same answer. One she picked is only told of.
-    if (mine.asked === known || (now.picked && this._told)) return
+    if (mine.asked === known || (now.picked && this._film.told)) return
     const others = now.picked
       ? []
       : now.others
-          .filter((id) => id !== mine.subtitle && !this._left.has(id))
+          .filter((id) => id !== mine.subtitle && !this._film.left.has(id))
           .slice(0, MOST_OTHERS)
     mine.pending = true
     const answer = await this._given
@@ -150,7 +161,7 @@ export class AnotherSubtitle {
       .catch(() => ({ status: 0, body: undefined }))
     mine.pending = false
     if (this._watch !== mine) return
-    if (answer.status >= 400 && answer.status < 500) this._old = true
+    if (answer.status >= 400 && answer.status < 500) this._film.old = true
     if (answer.status !== 200) return
     const said = answer.body as AnotherAnswer
     // What could not be read, or did not load, may come the next time.
@@ -164,8 +175,8 @@ export class AnotherSubtitle {
       if (then.picked) return
       mine.offered = said
       this._given.change(said)
-    } else if (said.answer === 'none' && mine.asked && !this._told) {
-      this._told = true
+    } else if (said.answer === 'none' && mine.asked && !this._film.told) {
+      this._film.told = true
       this._given.helpless()
     }
   }
