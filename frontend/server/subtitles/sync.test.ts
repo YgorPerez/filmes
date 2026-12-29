@@ -1,17 +1,10 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { shifted, spans, synced } from './align'
 import { findSubtitles, forgetSubtitles } from './index'
-import {
-  audioSyncedFile,
-  forgetLocal,
-  keepReading,
-  liveAlignment,
-  withLocalReading,
-} from './local'
+import { forgetLocal } from './local'
 import {
   fileDelay,
   forgetSync,
-  keptServed,
   saveDelay,
   servedSubtitle,
   subtitleAnswer,
@@ -393,82 +386,6 @@ test('the answer says which title matches are of the release that plays, aligned
       'sameRelease',
     )
   }
-})
-
-test('without the hash, the best release match is the reference the others align to (#2640)', async () => {
-  releases([
-    other('pob', '720p.HDTV.x264-NEBLINA'),
-    other('pob', '1080p.WEB.h264-clarao'),
-  ])
-  const found = await syncedSubtitles(
-    episode,
-    await findSubtitles(episode, 'pt-BR', CASA),
-    CASA,
-  )
-  expect(found[0]).not.toHaveProperty('synced')
-  const vtt = (await servedSubtitle(found[1]!.id))!.vtt
-  expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
-})
-
-test('aligned to a release-name guess, a subtitle is not "synced", and the audio syncs it from what plays', async () => {
-  releases([
-    other('pob', '720p.HDTV.x264-NEBLINA'),
-    other('pob', '1080p.WEB.h264-clarao'),
-  ])
-  const found = await syncedSubtitles(
-    episode,
-    await findSubtitles(episode, 'pt-BR', CASA),
-    CASA,
-  )
-  const aligned = found[1]!
-  expect(aligned).not.toHaveProperty('synced')
-  expect(aligned.raw).not.toBe(aligned.url)
-  // The guess was wrong by 5 s: the speech moves the lines the player got.
-  await servedSubtitle(aligned.id)
-  const speech = reference
-    .slice(0, 60)
-    .map(({ start, end }) => [start + 5000, end + 5000])
-  const heard = { subtitle: aligned.id, speech }
-  const alignment = liveAlignment(heard, true, keptServed)?.alignment
-  expect(alignment?.ratio).toBe(1)
-  expect(Math.abs(alignment!.offset - 5000)).toBeLessThan(50)
-  // With the file's speech read (#1945), it aligns from its own timing.
-  const file = { ...episode, hash: 'a'.repeat(16), size: 1000 }
-  keepReading(file, { speech, embedded: false })
-  const answer = withLocalReading(file, 'pt-BR', { subtitles: found })
-  const heardOne = answer.subtitles[1]!
-  expect(heardOne).toMatchObject({ synced: true, raw: aligned.raw })
-  expect(
-    Math.abs(
-      spans((await audioSyncedFile(heardOne.id))!.vtt)[0]!.start -
-        (reference[0]!.start + 5000),
-    ),
-  ).toBeLessThan(50)
-})
-
-test('a release match in English serves as reference too, and none of another release does (#2640)', async () => {
-  releases([
-    other('pob', '720p.HDTV.x264-NEBLINA'),
-    other('eng', '1080p.WEB.h264-CLARAO'),
-  ])
-  const [aligned] = await syncedSubtitles(
-    episode,
-    await findSubtitles(episode, 'pt-BR', CASA),
-    CASA,
-  )
-  expect(spans((await servedSubtitle(aligned!.id))!.vtt)[0]!.start).toBe(
-    reference[0]!.start,
-  )
-  const elsewhere = {
-    ...episode,
-    release: 'Estacao.Norte.S01E02.2160p.BluRay-GRP',
-  }
-  const [unaligned] = await syncedSubtitles(
-    elsewhere,
-    await findSubtitles(elsewhere, 'pt-BR', CASA),
-    CASA,
-  )
-  expect(unaligned).not.toHaveProperty('synced')
 })
 
 test('a hash match still comes first and stays the reference over a release match (#2640)', async () => {

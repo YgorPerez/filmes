@@ -155,6 +155,19 @@ async function offersOf(
 const addonOffers = (query: SubtitleQuery) =>
   offersOf(V3, query, '*', (signal) => openSubtitlesV3(query, signal))
 
+/** The dialogue v3 has for the title in every language, under ids every Casa
+ * shares (#5461): from the lookup the list already made, with no quota. */
+export async function sharedSubtitles(query: SubtitleQuery) {
+  const offers = (await addonOffers(query)) ?? []
+  return offers
+    .filter((offer) => !signs({ label: offer.release }))
+    .map(({ source, ...details }): Subtitle => {
+      const id = fileId(source)
+      store().offer(id, source)
+      return { id, url: `/api/legendas/${id}.vtt`, ...details }
+    })
+}
+
 /** Prefer full dialogue in the requested variant, then hash and release
  * fit within that tier. A source that fails gives none: the film still plays. */
 export async function findSubtitles(
