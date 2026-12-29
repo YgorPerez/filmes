@@ -22,6 +22,7 @@ import {
   keptPerCasa,
   NEXT_SOURCES,
   type NextSource,
+  searches,
   sourceName,
   V3,
 } from './sources'
@@ -81,6 +82,7 @@ export function openBeside(schema: string, path = defaultPath()) {
 export function forgetSubtitles(path = ':memory:') {
   shared = subtitleStore(path)
   listings.clear()
+  searches.clear()
   forgetOpenSubtitlesCom()
 }
 
@@ -126,15 +128,20 @@ async function offersOf(
 ): Promise<Offer[] | null> {
   const key = `v3 ${name} ${language} ${resource(query)}`
   const known = store().lookup(key, LOOKUP_AGE)
-  if (known) return JSON.parse(known) as Offer[]
+  // Older servers cached missing credentials as an empty search for a week.
+  if (known && known !== '[]') return JSON.parse(known) as Offer[]
+  const miss = 'empty ' + key
+  if (store().lookup(miss, 5 * 60_000)) return []
   try {
     const groups = Map.groupBy(await ask(AbortSignal.timeout(TIMEOUT)), group)
+    searches.set(name, { answered: true, at: Date.now() })
     const offers = Array.from(groups.values()).flatMap((list) =>
       list.slice(0, PER_LANGUAGE),
     )
-    store().keepLookup(key, JSON.stringify(offers))
+    store().keepLookup(offers.length ? key : miss, JSON.stringify(offers))
     return offers
   } catch (error) {
+    searches.set(name, { answered: false, at: Date.now() })
     outsideFailed(name, 'subtitles', error)
     return null
   }
@@ -156,14 +163,29 @@ export async function findSubtitles(
 ): Promise<Subtitle[]> {
   const addon = await addonOffers(query)
   const offers = addon?.filter((s) => group(s) === language) ?? []
-  if (offers.length)
+  if (offers.some((offer) => offer.language === language))
     return listed(byRelease(offers, query.release), query, asker)
-  for (const next of NEXT_SOURCES) {
+  const choices = alternatives({ query, language, asker }, NEXT_SOURCES, offers)
+  const first = await choices.next()
+  return first.done
+    ? []
+    : listed(byRelease(first.value, query.release), query, asker)
+}
+
+/** Stop asking as soon as a provider can serve the requested variant.
+ * Resume after a failed stand-in, deferring generic-only answers. */
+async function* alternatives(
+  { query, language, asker }: Listing,
+  sources: readonly NextSource[],
+  addon: Offer[] = [],
+) {
+  const generic: Offer[][] = addon.length ? [addon] : []
+  for (const next of sources) {
     const found = await nextOffers(next, query, language, asker)
-    if (found.length)
-      return listed(byRelease(found, query.release), query, asker)
+    if (found.some((offer) => offer.language === language)) yield found
+    else if (found.length) generic.push(found)
   }
-  return []
+  yield* generic
 }
 
 /** One of the next sources' offers for the Casa. While the app key's
@@ -175,12 +197,17 @@ async function nextOffers(
   language: string,
   { household, login }: ForHousehold,
 ) {
+  if (!next.configured()) return []
   const offers =
     (await offersOf(next.name, query, language, (signal) =>
       next.find(query, language, signal),
     )) ?? []
-  if (!next.perCasa || !anonymousSpent() || (await login?.().catch(() => null)))
-    return offers
+  if (!next.perCasa || !anonymousSpent()) return offers
+  try {
+    if (await login?.()) return offers
+  } catch (error) {
+    outsideFailed(next.name, 'subtitle account', error)
+  }
   return offers.filter(
     ({ source }) => keptSubtitle(foundId(source, household)) !== null,
   )
@@ -255,13 +282,9 @@ export async function subtitleOrNext(
   if (vtt !== null) return { vtt }
   const wanted = listings.get(id)
   if (!wanted) return null
-  const { query, language, asker } = wanted
-  for (const next of NEXT_SOURCES.filter((s) => !s.perCasa)) {
-    const [standIn] = listed(
-      (await nextOffers(next, query, language, asker)).slice(0, 1),
-      query,
-      asker,
-    )
+  const remaining = NEXT_SOURCES.filter((next) => !next.perCasa)
+  for await (const offers of alternatives(wanted, remaining)) {
+    const [standIn] = listed(offers.slice(0, 1), wanted.query, wanted.asker)
     const file = standIn && (await subtitleFile(standIn.id))
     if (file) return { vtt: file, standIn }
   }

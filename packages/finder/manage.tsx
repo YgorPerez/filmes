@@ -8,6 +8,7 @@ import {
   HOUSEHOLDS,
   type AdminPage,
   OPEN_SUBTITLES,
+  providerLines,
   statusLine,
   SERVICE_SITES,
   type PairedDevice,
@@ -930,6 +931,13 @@ function Settings({
       serviceTitle('opensubtitles'),
       <>
         <Text className={body}>{SERVICE_WORDS.opensubtitles.lead}</Text>
+        <View>
+          {providerLines(data.status?.subtitleProviders).map((line) => (
+            <Text key={line} className={body}>
+              {line}
+            </Text>
+          ))}
+        </View>
         <ServiceSite site={SERVICE_SITES.openSubtitles} />
         {data.openSubtitles && (
           <Text className={body}>Conta do OpenSubtitles ligada.</Text>

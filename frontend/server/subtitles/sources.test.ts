@@ -148,6 +148,119 @@ test('with no pt-BR on v3, OpenSubtitles.com answers: the file matched by its ha
   )
 })
 
+test('generic Portuguese on v3 still lets the player fetch Brazilian cues from Subdl', async () => {
+  const asked = stub((url) =>
+    url.host === 'opensubtitles-v3.strem.io'
+      ? Response.json({
+          subtitles: [{ lang: 'por', url: 'https://example.org/generic' }],
+        })
+      : undefined,
+  )
+  const found = await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+  expect(found[0]).toMatchObject({ provider: 'Subdl', language: 'pt-BR' })
+  expect((await get(found[0]!.id)).vtt).toContain(
+    '00:00:10.000 --> 00:00:12.000',
+  )
+  expect(hosts(asked)).not.toContain('api.subsource.net')
+})
+
+test('a timeout and absent credentials leave playback without captions until a key becomes available', async () => {
+  const lines = outsideLog()
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  const asked = stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      throw new DOMException('private', 'TimeoutError')
+    return undefined
+  })
+  expect(await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })).toEqual(
+    [],
+  )
+  expect(hosts(asked)).toEqual(['opensubtitles-v3.strem.io'])
+  expect(lines()).toEqual(['outside: v3 subtitles: timeout'])
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'new-key')
+  expect(
+    (await findSubtitles(THE_GENERAL, 'pt-BR', { household: A }))[0]?.language,
+  ).toBe('pt-BR')
+})
+
+test('a quota refusal skips generic SubDL for a Brazilian SubSource stand-in', async () => {
+  stub((url) => {
+    if (url.host === 'api.opensubtitles.com')
+      return last(url) === 'download'
+        ? answer('opensubtitles-com-download-quota.json', 406)
+        : answer('opensubtitles-com-subtitles-tt0013442.json')
+    if (url.host === 'api.subdl.com')
+      return Response.json({
+        subtitles: [{ language: 'PT', url: '/subtitle/3000001.zip' }],
+      })
+    return undefined
+  })
+  const [first] = await findSubtitles(ESTACAO_NORTE, 'pt-BR', { household: A })
+  expect((await get(first!.id)).vtt).toContain('00:00:05.000')
+})
+
+test('a provider refusal is logged safely and retried instead of caching an empty answer', async () => {
+  const lines = outsideLog()
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  let refused = true
+  stub((url) =>
+    url.host === 'api.subdl.com' && refused
+      ? Response.json({ status: false, error: 'private' })
+      : undefined,
+  )
+  expect(await findSubtitles(THE_GENERAL, 'pt-BR', { household: A })).toEqual(
+    [],
+  )
+  expect(lines()).toEqual(['outside: subdl subtitles: refused'])
+  refused = false
+  expect(
+    (await findSubtitles(THE_GENERAL, 'pt-BR', { household: A }))[0]?.language,
+  ).toBe('pt-BR')
+})
+
+test('a cached miss still reaches a newly enabled provider and expires before a positive hit', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => void vi.useRealTimers())
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  let available = false
+  const asked = stub((url) =>
+    available && url.host === 'api.opensubtitles.com'
+      ? answer('opensubtitles-com-subtitles-tt0013442.json')
+      : undefined,
+  )
+  const search = () => findSubtitles(THE_GENERAL, 'pt-BR', { household: A })
+  expect(await search()).toEqual([])
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'new-key')
+  expect((await search())[0]?.provider).toBe('Subdl')
+  expect(hosts(asked)).toEqual([
+    'opensubtitles-v3.strem.io',
+    'api.opensubtitles.com',
+    'api.subdl.com',
+  ])
+  available = true
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  expect((await search())[0]?.provider).toBe('OpenSubtitles')
+})
+
+test('an unsuccessful SubSource response leaves the player with the generic fallback and a safe reason', async () => {
+  const lines = outsideLog()
+  stub((url) => {
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({
+        subtitles: [{ lang: 'por', url: 'https://example.org/generic' }],
+      })
+    if (url.host === 'api.subsource.net')
+      return Response.json({ success: false, message: 'private' })
+    return undefined
+  })
+  const found = await findSubtitles(ESTACAO_NORTE, 'pt-BR', { household: A })
+  expect(found.map((offer) => offer.language)).toEqual(['pt'])
+  expect(lines()).toEqual(['outside: subsource subtitles: refused'])
+})
+
 test('a language v3 has is not asked anywhere else', async () => {
   const asked = stub()
   expect(await findSubtitles(NOSFERATU, 'en', { household: A })).toHaveLength(1)

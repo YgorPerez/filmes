@@ -1,4 +1,4 @@
-import { successful } from '../outside-failure'
+import { AnswerError, successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // SubSource (map #1932, #1956), the last subtitle source: the app's key
 // (`FILMES_SUBSOURCE_CHAVE`, header `X-API-Key`). It knows a title by its own
@@ -47,7 +47,9 @@ const ask = async (path: string, signal: AbortSignal) =>
 
 async function json<T>(path: string, signal: AbortSignal): Promise<T> {
   const reply = await ask(path, signal)
-  return (await reply.json()) as T
+  const body = (await reply.json()) as T & { success?: unknown }
+  if (body.success === false) throw new AnswerError('refused')
+  return body
 }
 
 /** The title's SubSource id: the season's, for an episode. */
