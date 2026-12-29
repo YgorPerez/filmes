@@ -678,6 +678,10 @@ export class Viewing {
       ...this._given.openings.pickOf(this._scope()),
     }
   }
+  private _loadingFile(tried: number) {
+    this._show({ at: 'loading', tried })
+    if (tried) this._starts?.retry()
+  }
   /** The files from the next one on, until one opens at `position`. */
   private async _play(position: number) {
     const mine = ++this._turn
@@ -686,8 +690,7 @@ export class Viewing {
     this._abortPick()
     this._pick = undefined
     for (let tried = 0; ; tried++) {
-      this._show({ at: 'loading', tried })
-      if (tried) this._starts?.retry()
+      this._loadingFile(tried)
       const next = await this._ready(tried, mine)
       if (!next || mine !== this._turn) return
       if ('error' in next) return this._offer(next, position)
@@ -982,12 +985,21 @@ export class Viewing {
       this._spare = undefined
       const look = lookAt(looks, next)
       if (!look) return next
-      if (look.unknown && !(await this._askOf(look, mine))) return
-      const prepared = this._starts?.stage('preparation')
-      await this._waitsToLook(tried, look)
-      prepared?.()
+      if (!(await this._waitForPreparation(tried, look, mine))) return
       if (mine !== this._turn) return
     }
+  }
+  /** Time the preparation separately from the time she takes to answer. */
+  private async _waitForPreparation(
+    tried: number,
+    look: Preparing,
+    mine: number,
+  ) {
+    if (look.unknown && !(await this._askOf(look, mine))) return false
+    const prepared = this._starts?.stage('preparation')
+    await this._waitsToLook(tried, look)
+    prepared?.()
+    return true
   }
   /** At once after her answer. */
   private async _waitsToLook(tried: number, { unknown }: Preparing) {
