@@ -66,7 +66,11 @@ class BetterFileOverTheFilmTest {
             .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
     }
 
-    private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id)
+    /** The Via of each file. */
+    private var via: JSONObject.() -> Unit = { put("linkId", "RD") }
+
+    private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).apply(via)
+        .put("relay", "relay-${file.n}").put("direct", "https://debrid.test/${file.n}")
         .put("audio", JSONArray(listOf("de"))).put("sources", JSONArray(files.map { it.n }))
         .put("sourceDetails", JSONArray(files.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray(listOf("de")))
@@ -170,5 +174,32 @@ class BetterFileOverTheFilmTest {
         viewing.finish()
         pass(5_000)
         assertFalse("better_picture" in said())
+    }
+
+    /** What the network brings by the better file, read with no rest: 2.4 MB/s for a film of 1.2 MB/s. */
+    private fun learned(): Long? {
+        val app = RuntimeEnvironment.getApplication()
+        val networks = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(networks).setLinkProperties(networks.activeNetwork, android.net.LinkProperties())
+        PacedPlayer.rates[fourK.url] = 2.0
+        val viewing = watching()
+        viewing.goesOn(12_000)
+        assertEquals(fourK.url, viewing.player().url)
+        NetworkSpeeds(app).forget()
+        PacedPlayer.second = 1_200_000
+        viewing.goesOn(28_000)
+        return NetworkSpeeds(app).usual(app.networkKey())
+    }
+
+    /** The app's engine opens every link of the debrid, which is still no torrent (#5505). */
+    @Test fun aFileOfTheDebridSaysWhatTheNetworkBrings() {
+        val brings = checkNotNull(learned()) { "Nothing was learned" }
+        assertTrue("$brings", brings in 2_200_000L..2_500_000L)
+    }
+
+    /** Its host may be what is slow. */
+    @Test fun aDirectLinkSaysNothingOfTheNetwork() {
+        via = {}
+        assertNull(learned())
     }
 }
