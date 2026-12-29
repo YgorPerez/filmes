@@ -75,6 +75,13 @@ internal class SpeechDetector(private val rate: Int, private val startMs: Long =
     /** How long this stretch heard, in ms. */
     val heardMs get() = index.toLong() * FRAME_MS
 
+    /** What is known up to now: a span still open is left for later. */
+    fun stretch(): SpokenStretch {
+        // What was let go is not known any more.
+        val from = if (completed > spans.size) spans.first()[0] else startMs
+        return SpokenStretch(from, startMs + (if (inside) start else index) * FRAME_MS, spans.toList())
+    }
+
     companion object {
         const val FRAME_MS = 20
         private const val OVER = 9.0
@@ -89,51 +96,27 @@ internal class SpeechDetector(private val rate: Int, private val startMs: Long =
  * The speech this device heard of one file while playing it, stretch by stretch where it was in the
  * file: a seek closes one stretch and starts another.
  */
-internal class HeardSpeech(
-    val query: org.json.JSONObject,
-    private val evidence: ((HeardSpeech, Int, List<LongArray>) -> Unit)? = null,
-) : Heard {
+internal class HeardSpeech : Heard {
     private val spans = ArrayList<LongArray>()
-    @Volatile var generation = 0
-        private set
     private var stretch: SpeechDetector? = null
     private var heardMs = 0L
 
     @Synchronized override fun start(mediaUs: Long, rate: Int) {
         stop()
-        stretch = SpeechDetector(rate, mediaUs / 1000, if (evidence == null) Int.MAX_VALUE else 300)
+        stretch = SpeechDetector(rate, mediaUs / 1000)
     }
 
     @Synchronized override fun feed(mono: Float) {
-        val current = stretch ?: return
-        val before = current.completed
-        current.feed(mono)
-        // Snapshot only closed intervals. Keep listening while a fit is pending.
-        val count = current.completed
-        if (evidence != null && count != before && count >= 20 && count % 10 == 0)
-            evidence.invoke(this, generation, current.spans.toList())
+        stretch?.feed(mono)
     }
 
-    /**
-     * The dialogue of a frame (#2658): on three or more channels the centre, where films mix it,
-     * since the mean of a 5.1 mix weighs it 1/6 next to the music, the effects and the LFE, which
-     * then pass for speech. Android orders the centre third (FL FR FC ...); quad has none, so its
-     * front pair. Mono and stereo are heard whole.
-     */
-    override fun feed(frame: FloatArray, channels: Int) = feed(
-        when {
-            channels <= 2 -> frame.sum() / channels
-            channels == 4 -> (frame[0] + frame[1]) / 2
-            else -> frame[2]
-        },
-    )
+    override fun feed(frame: FloatArray, channels: Int) = feed(dialogue(frame, channels))
 
     @Synchronized override fun stop() {
         val done = stretch ?: return
         stretch = null
-        generation++
         heardMs += done.heardMs
-        if (evidence == null) spans += done.finish()
+        spans += done.finish()
     }
 
     /**
@@ -157,4 +140,16 @@ internal class HeardSpeech(
         /** Three minutes heard: a few dozen lines to align by. */
         const val ENOUGH_MS = 3 * 60_000L
     }
+}
+
+/**
+ * The dialogue of a frame (#2658): on three or more channels the centre, where films mix it,
+ * since the mean of a 5.1 mix weighs it 1/6 next to the music, the effects and the LFE, which
+ * then pass for speech. Android orders the centre third (FL FR FC ...); quad has none, so its
+ * front pair. Mono and stereo are heard whole.
+ */
+internal fun dialogue(frame: FloatArray, channels: Int) = when {
+    channels <= 2 -> frame.sum() / channels
+    channels == 4 -> (frame[0] + frame[1]) / 2
+    else -> frame[2]
 }

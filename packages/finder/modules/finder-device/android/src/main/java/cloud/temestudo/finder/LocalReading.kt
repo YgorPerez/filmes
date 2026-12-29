@@ -27,15 +27,19 @@ internal class FileReading(
     },
 ) {
     @Volatile private var stopped = false
+    /** The file is being read for its text. */
+    @Volatile var busy = false
+        private set
 
     /** The file starts playing in [playback]: the speech is heard from now on. The track is read beside it on Wi-Fi
      * or a cable, while the film has all it wants ahead, in memory (#3694) and on the disk (#3917). */
     fun start(playback: TitlePlayback) {
-        if ("speech" in needs) playback.speech = HeardSpeech(file.query)
+        if ("speech" in needs) playback.speech = HeardSpeech()
         if ("embedded" !in needs) return
+        busy = true
         worker.execute {
             val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !free() }) }
-                .onFailure(failed).getOrNull() ?: return@execute
+                .onFailure(failed).also { busy = false }.getOrNull() ?: return@execute
             if (stopped) return@execute
             val track = embedded.track?.let { JSONObject().put("language", it.language).put("vtt", it.vtt) }
             sendSafely(body().put("embedded", track ?: false))
@@ -46,7 +50,7 @@ internal class FileReading(
     fun stop(playback: TitlePlayback) {
         stopped = true
         if ("speech" !in needs) return
-        val speech = playback.speech ?: return
+        val speech = playback.speech as? HeardSpeech ?: return
         playback.speech = null
         worker.execute { speech.upload()?.let { sendSafely(body().put("speech", it)) } }
     }

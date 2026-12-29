@@ -6,7 +6,15 @@ import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { spans, type Span } from './align'
 import { keepConfirmed } from './confirmed-times'
 import { isByReference, referenceAlignment } from './file-reference'
-import { film, type Known, release, scenes, translated } from './fit-films'
+import {
+  film,
+  heard,
+  type Known,
+  MINUTE,
+  release,
+  scenes,
+  translated,
+} from './fit-films'
 import { FILM } from './frame-rate'
 import { findSubtitles, forgetSubtitles } from './index'
 import { keepByLines, forgetTimes } from './kept-times'
@@ -313,6 +321,89 @@ test('only speech that settled the time is kept, and the lines of the file go be
   expect(inTime(await casa('four').shows(last!), subtitle)).toBeGreaterThan(
     0.95,
   )
+})
+
+test.each([1, 25 / FILM])(
+  'what the server really says of the speech is kept once it is sure (rate %d)',
+  async (ratio) => {
+    const { film: plays, subtitle } = other(12_000, ratio)
+    addon({ a: subtitle })
+    const speech = heard(translated(plays, SEED))
+    /** A player of `household` listens to these minutes. */
+    const hears = async (
+      household: string,
+      minutes: number[][],
+      previous?: { ratio: number; offset: number } | null,
+    ) => {
+      const [item] = await casa(household).list()
+      await casa(household).shows(item!)
+      const stretches = minutes.map((pair) => pair.map((at) => at * MINUTE))
+      const question = {
+        subtitle: /([0-9a-f]{32})/.exec(item!.url)![1]!,
+        heard: stretches,
+        speech: speech.filter(([start, end]) =>
+          stretches.some(([from, to]) => start! >= from! && end! <= to!),
+        ),
+        ...(previous && { previous }),
+      }
+      const answer = liveAlignment(question, true, keptServed)!
+      await keepConfirmed(FILE, question, answer, { household })
+      return answer
+    }
+    const parts = [1, 18, 54, 72, 90].map((at) => [at, at + 2])
+
+    // One place of the film moves it, and is not sure: nothing is kept.
+    const early = await hears('one', [[30, 36]])
+    expect(early.alignment).not.toBeNull()
+    expect(early).not.toHaveProperty('confirmed')
+    expect((await casa('two').list())[0]).not.toHaveProperty('kept')
+
+    // The time it has by then is right, or a little better: both are kept.
+    const sure = await hears('one', parts, early.alignment)
+    expect(sure).toMatchObject({ confirmed: true })
+    const [next] = await casa('two').list()
+    expect(next).toMatchObject({ kept: true })
+    expect(next).not.toHaveProperty('synced')
+    expect(inTime(await casa('two').shows(next!), subtitle)).toBeGreaterThan(
+      0.95,
+    )
+
+    // The next Casa checks the lines already moved, and finds them right.
+    expect(await hears('two', parts)).toEqual({
+      alignment: null,
+      confirmed: true,
+    })
+    const [last] = await casa('three').list()
+    expect(last).toMatchObject({ kept: true, synced: true })
+    expect(inTime(await casa('three').shows(last!), subtitle)).toBeGreaterThan(
+      0.95,
+    )
+  },
+)
+
+test('a time the speech finds right as it is, with the one the player had, is kept', async () => {
+  const { film: plays, subtitle } = other(12_000)
+  addon({ a: subtitle })
+  const [item] = await casa('one').list()
+  await casa('one').shows(item!)
+  const stretches = [1, 18, 54, 72, 90].map((at) => [
+    at * MINUTE,
+    (at + 2) * MINUTE,
+  ])
+  const question = {
+    subtitle: item!.id,
+    heard: stretches,
+    speech: heard(translated(plays, SEED)).filter(([start, end]) =>
+      stretches.some(([from, to]) => start! >= from! && end! <= to!),
+    ),
+    previous: { ratio: 1, offset: 12_000 },
+  }
+  const answer = liveAlignment(question, true, keptServed)!
+  expect(answer).toEqual({ alignment: null, confirmed: true })
+  await keepConfirmed(FILE, question, answer, { household: 'one' })
+  const [next] = await casa('two').list()
+  expect(next).toMatchObject({ kept: true, raw: item!.url })
+  expect(inTime(await casa('two').shows(next!), subtitle)).toBeGreaterThan(0.95)
 })
 
 test('the switch off, and a player that heard the file before, are as they were', async () => {

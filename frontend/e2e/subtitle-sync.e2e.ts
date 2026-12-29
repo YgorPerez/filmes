@@ -120,6 +120,48 @@ test('later playback replaces the first correction without a seek', async ({
   await expect.poll(async () => (await showing(video)).start).toBeCloseTo(2, 3)
 })
 
+test('the listening ends once far parts of the film agree (#5438)', async ({
+  page,
+}) => {
+  const later = speech.map((pair) => pair.map((t) => t + 600_000))
+  const video = await motorDialogue(page, 1)
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  await page.route(/filmes\/listen\?.*scene=6/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { audio: 'en', streams: 1, speech: later },
+    }),
+  )
+  await page.route('**/api/tv/legendas', (route) =>
+    route.fulfill({ json: { alignment: null, confirmed: true } }),
+  )
+  const at = (value: number) =>
+    video.evaluate(async (v: HTMLVideoElement, value) => {
+      Object.defineProperty(v, 'currentTime', { configurable: true, value })
+      v.dispatchEvent(new Event('timeupdate'))
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise((drawn) => requestAnimationFrame(drawn))
+    }, value)
+  const asked = aligning(page)
+  await at(600)
+  const answer = await asked
+  await answer.finished()
+  const part = (spans: number[][]) => [spans[0]![0], spans.at(-1)![1]]
+  // What was heard before goes with it, each part by itself.
+  expect(answer.request().postDataJSON().alignment).toMatchObject({
+    speech: [...speech, ...later],
+    heard: [part(speech), part(later)],
+    previous: { ratio: 1.04, offset: -3160 },
+  })
+  let listened = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/filmes/listen')) listened++
+  })
+  for (const seconds of [900, 1300, 2600]) await at(seconds)
+  expect(listened).toBe(0)
+  expect((await showing(video)).start).toBeCloseTo(1, 3)
+})
+
 test('seeking into silence keeps the confirmed dialogue correction', async ({
   page,
 }) => {
@@ -771,13 +813,13 @@ test('audio that fits nothing is read again only past what was read, and later e
   })
   // The film's clock goes on; the clip's end stands for a scene with no lines.
   for (const [seconds, read] of [
-    [80, false],
-    [95, true],
-    [150, false],
-    [215, false],
-    [280, true],
-    [600, false],
-    [650, true],
+    [100, false],
+    [125, true],
+    [200, false],
+    [300, false],
+    [370, true],
+    [800, false],
+    [860, true],
   ] as const) {
     const before = requests
     await video.evaluate(async (v: HTMLVideoElement, value) => {

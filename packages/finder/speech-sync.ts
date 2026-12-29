@@ -11,6 +11,7 @@ import {
   type ReferenceQuestion,
 } from './file-reference'
 import type { FileReferences } from './file-lines'
+import { together, withReading, type HeardSpeech } from './heard-speech'
 import { isMetered } from './playback-outcome'
 import type { SubtitleFit } from './subtitle-fit'
 import type { Conversion } from './converted-file'
@@ -35,7 +36,8 @@ type Ask = (alignment: object) => Promise<{ status: number; body?: unknown }>
 type SpeechAudio = { id?: number; position?: number }
 
 /** Reads the speech of `seconds` of the file's audio from `from` (s) in the
- * browser, as `[start, end]` in ms (#2641); `unreadable` when this page
+ * browser, as `[start, end]` in ms (#2641), and `to` where it stopped (s);
+ * `unreadable` when this page
  * cannot read the file (a stream of another site without CORS). A Real-Debrid
  * link is one: its audio comes from the `converted` version (#2936). */
 export type SpeechReader = (request: {
@@ -45,16 +47,17 @@ export type SpeechReader = (request: {
   from: number
   seconds: number
   signal: AbortSignal
-}) => Promise<{ speech: number[][] } | { unreadable: true }>
+}) => Promise<{ speech: number[][]; to: number } | { unreadable: true }>
 
 /** What the sync is doing for the chosen subtitle while it has no fit:
  * comparing it with the file's own lines (#5464), reading the audio, or it
  * could not; `metered`, on mobile data, where it waits for her to ask. */
 export type SpeechStatus = 'comparing' | 'reading' | 'unreadable' | 'metered'
 
-/** Seconds of audio the browser reads at a time: about thirty lines of
- * dialogue, and a minute and a half of the file to download again. */
-const BROWSER_SECONDS = 90
+/** Seconds of audio the browser reads at a time: about forty lines of
+ * dialogue, and two minutes of the file to download again. In a minute and a
+ * half even clear speech was at times too little to be sure of (#5438). */
+const BROWSER_SECONDS = 120
 /** After a fit, the browser checks it again this much later. */
 const BROWSER_AGAIN = 900
 /** When what the browser read fits nothing, it reads on past it, then waits
@@ -165,7 +168,13 @@ async function compareWithFile(
   return fitByFile(references, subtitle, ask)
 }
 
-type Measured = { speech?: number[][]; videoFps?: number; again: number }
+type Measured = {
+  speech?: number[][]
+  /** What was listened to, in ms: the rest of the film is not silence. */
+  heard?: number[][]
+  videoFps?: number
+  again: number
+}
 
 async function measure(
   source: Source,
@@ -187,7 +196,17 @@ async function measure(
       signal,
     })
     if ('unreadable' in reading) return 'unreadable'
-    return { speech: reading.speech.slice(0, 300), again: BROWSER_AGAIN }
+    const speech = reading.speech.slice(0, 300)
+    const start = Math.min(seconds * 1000, speech[0]?.[0] ?? Infinity)
+    const end = Math.max(
+      speech.length < 300 ? reading.to * 1000 : 0,
+      speech.at(-1)?.[1] ?? 0,
+    )
+    return {
+      speech,
+      heard: [[Math.floor(start), Math.ceil(end)]],
+      again: BROWSER_AGAIN,
+    }
   }
   const language = spoken(audio)
   if (language === null) return
@@ -278,10 +297,12 @@ export function useSpeechSync(
     let previous: Alignment | undefined
     let next = 0
     let misses = 0
-    /** Of the file's own lines: they said the time of this subtitle, or
-     * they do not say it. */
+    /** The time of this subtitle is known for the whole film: by the file's own
+     * lines, or by the speech of far parts of it (#5438). Nothing listens. */
     let settled = false
+    /** The file's own lines do not say it. */
     let compared = false
+    let readings: HeardSpeech[] = []
     let failures = 0
     /** Gives up a change that waits for the line on the screen to go. */
     let giveUp: () => void = () => undefined
@@ -295,6 +316,7 @@ export function useSpeechSync(
       giveUp()
       previous = undefined
       misses = 0
+      readings = []
       settled = false
       compared = false
       failures = 0
@@ -414,14 +436,27 @@ export function useSpeechSync(
           const speech = reading?.speech
           if (!speech || speech.length < 20) return
           const videoFps = target.subtitleFps ? reading.videoFps : undefined
-          return request({ ...target, speech, previous, videoFps })
+          // Lines seen as they show are only those of this reading.
+          readings = withReading(target.subtitle ? readings : [], {
+            speech,
+            heard: reading.heard,
+          })
+          return request({
+            ...target,
+            ...together(readings),
+            previous,
+            videoFps,
+          })
         })
         .then((answer) => {
-          const result =
-            answer?.status === 200
-              ? (answer.body as { alignment: Alignment | null }).alignment
-              : null
-          if (!active() || !result) return
+          if (!active() || answer?.status !== 200) return
+          const { alignment: result, confirmed } = answer.body as {
+            alignment: Alignment | null
+            confirmed?: true
+          }
+          // Also with no change to make: the time it has is the right one.
+          if (confirmed) settled = true
+          if (!result) return
           previous =
             result.ratio === 1 && result.offset === 0 ? undefined : result
           const own = previous && { ...previous, track, key, source }

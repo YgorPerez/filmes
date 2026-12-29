@@ -127,7 +127,7 @@ internal open class ReadingClock {
 }
 
 /** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. */
-private class Pacer(
+internal class Pacer(
     private val speed: Double, private val clock: ReadingClock,
     private val cancelled: () -> Boolean, private val waits: () -> Boolean,
 ) {
@@ -159,8 +159,11 @@ private class Pacer(
  * instant many times a second, so a short wait keeps the connection. A long one closes it, and the next read opens
  * the file at the byte where it stopped.
  */
-private class YieldingReader(private val source: DataSource, private val uri: Uri, private val pacer: Pacer) : DataReader {
+internal class YieldingReader(private val source: DataSource, private val uri: Uri, private val pacer: Pacer) : DataReader {
     private var position = 0L
+    /** How many bytes it read. */
+    var count = 0L
+        private set
     private var end = C.LENGTH_UNSET.toLong()
     private var connected = false
     /** Where the source last failed. */
@@ -186,9 +189,12 @@ private class YieldingReader(private val source: DataSource, private val uri: Ur
         if (position == end) return C.RESULT_END_OF_INPUT
         return retried {
             if (!connected) connect()
-            val count = source.read(buffer, offset, length)
-            if (count > 0) position += count
-            count
+            val read = source.read(buffer, offset, length)
+            if (read > 0) {
+                position += read
+                count += read
+            }
+            read
         }
     }
 

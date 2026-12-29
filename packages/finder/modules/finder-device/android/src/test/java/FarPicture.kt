@@ -100,6 +100,30 @@ internal fun subtitledFilm(minutes: Int, vararg said: Said, indexed: Boolean = t
         element(0x18538067, first, info, tracks, *clusters.toTypedArray(), if (ends) index else ByteArray(0), *heads.toTypedArray())
 }
 
+/**
+ * A film of [minutes] with two sound tracks, 2 and 3, whose blocks of 100 ms say where they are ([FakeSpeechDecoder]);
+ * the ones of track 3 say it is a minute later. Each half minute has a whole picture of [weight] bytes.
+ */
+internal fun talkingFilm(minutes: Int, weight: Int = 100, indexed: Boolean = true): ByteArray {
+    val clusters = (0 until minutes * 60_000 step 30_000).map { from ->
+        cluster(from) {
+            block(0, key = true, size = weight)
+            for (at in 0 until 30_000 step 100) for (track in 2..3) made += element(0xA3,
+                byteArrayOf((0x80 + track).toByte(), (at shr 8).toByte(), at.toByte(), 0x80.toByte()), number(from + at + (track - 2) * 60_000), number(100))
+        }
+    }
+    fun sound(track: Int) = element(0xAE, element(0xD7, number(track)), element(0x73C5, number(track)), element(0x83, number(2)), element(0x86, "A_AC3".toByteArray()),
+        element(0xE1, element(0xB5, ByteBuffer.allocate(4).putFloat(48_000f).array()), element(0x9F, number(6))))
+    val info = element(0x1549A966, element(0x2AD7B1, number(1_000_000)), element(0x4489, ByteBuffer.allocate(4).putFloat(minutes * 60_000f).array()))
+    val tracks = element(0x1654AE6B, element(0xAE, element(0xD7, number(1)), element(0x73C5, number(1)), element(0x83, number(1)),
+        element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))), sound(2), sound(3))
+    val first = if (indexed) head(0x1C53BB6B, 0).size else 0
+    val places = clusters.runningFold(first + info.size + tracks.size) { sum, it -> sum + it.size }
+    val index = element(0x1C53BB6B, *clusters.indices.map { cue(it * 30_000, places[it]) }.toTypedArray())
+    return element(0x1A45DFA3, element(0x4282, "matroska".toByteArray()), element(0x4287, number(4)), element(0x4285, number(2))) +
+        element(0x18538067, if (indexed) head(0x1C53BB6B, places.last()) else ByteArray(0), info, tracks, *clusters.toTypedArray(), if (indexed) index else ByteArray(0))
+}
+
 /** A head of the file that says where one part of it is. */
 private fun head(id: Int, position: Int) =
     element(0x114D9B74, element(0x4DBB, element(0x53AB, ByteBuffer.allocate(4).putInt(id).array()), element(0x53AC, number(position))))
