@@ -81,7 +81,7 @@ const WEIGHTS: Record<keyof Parts, number> = {
 
 /** How much of `subtitle`'s release the file's `release` shares: the group
  * counts most, then the service, the kind of source and the resolution. */
-export function releaseScore(release: string, subtitle?: string) {
+function releaseScore(release: string, subtitle?: string) {
   if (!subtitle) return 0
   const file = partsOf(release)
   const other = partsOf(subtitle)
