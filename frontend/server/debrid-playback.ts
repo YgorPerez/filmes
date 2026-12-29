@@ -1651,7 +1651,9 @@ function afterFailure(
     attempted,
     remaining,
     stopped,
+    fetching,
   }: {
+    fetching: boolean
     skipped: number
     rejected: Set<string>
     attempted: Set<string>
@@ -1668,9 +1670,17 @@ function afterFailure(
   // the last one.
   if (stopped && !options.step)
     options.failures?.set(playbackFile(selected), 'file_stalled')
-  return options.step
-    ? advanceFile(selected, failure, attempted, remaining, stopped || undefined)
-    : undefined
+  if (options.step)
+    return advanceFile(
+      selected,
+      failure,
+      attempted,
+      remaining,
+      stopped || undefined,
+    )
+  // The service is on it: nothing after it has its turn meanwhile (#4669).
+  if (fetching) return noneOpened(failure, skipped + 1)
+  return undefined
 }
 
 /** Keeps the file among the slow ones when that is why it did not open, and
@@ -1851,7 +1861,7 @@ function leftForLanguage(
 
 /** Inventory and cache hits cover a hash, not a specific episode. Give one
  * alternative a turn before sending a stepped player back for another list. */
-function retryEpisode(
+function hasReadyAlternative(
   opening: Opening,
   selected: Candidate,
   next: Candidate | undefined,
@@ -1860,9 +1870,6 @@ function retryEpisode(
 ) {
   const { options, languages, waysOf } = opening
   return (
-    options.step &&
-    !options.manual &&
-    !options.preparingOnly &&
     !forPeers(error, selected, options) &&
     ways.now.some(({ id }) => id !== undefined) &&
     next &&
@@ -1887,6 +1894,22 @@ async function firstOpening(
   const { waysOf, options } = opening
   const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
+  // Only the first miss of an automatic episode play gets another attempt.
+  const retryEpisode = (
+    skipped: number,
+    reason: string,
+    selected: Candidate,
+    ways: Ways,
+    error: unknown,
+  ) =>
+    skipped === 0 &&
+    media.episode !== undefined &&
+    reason === 'no_source' &&
+    options.step &&
+    !options.manual &&
+    !options.preparingOnly &&
+    hasReadyAlternative(opening, selected, candidates[1], ways, error)
+
   let failure = 'no_source'
   for (const [skipped, selected] of candidates.entries()) {
     // The device's own peers rank ahead of the debrid for it (#2578).
@@ -1923,12 +1946,7 @@ async function firstOpening(
         { attempted, waited },
       )
       if (other) return { ...other, skipped, rejected }
-      if (
-        skipped === 0 &&
-        media.episode !== undefined &&
-        failure === 'no_source' &&
-        retryEpisode(opening, selected, candidates[1], ways, error)
-      ) {
+      if (retryEpisode(skipped, failure, selected, ways, error)) {
         const id = playbackFile(selected)
         rejected.add(id)
         options.failures?.set(id, failure)
@@ -1939,12 +1957,11 @@ async function firstOpening(
         skipped,
         rejected,
         attempted,
+        fetching,
         remaining: leftUnlessFetching(fetching, [selected, ...rest], opening),
         stopped: isStopped(error),
       })
       if (answer) return answer
-      // The service is on it: nothing after it has its turn meanwhile (#4669).
-      if (fetching) return noneOpened(failure, skipped + 1)
     }
   }
   return afterBatch(failure, candidates, opening, { attempted, all })

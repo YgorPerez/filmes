@@ -145,46 +145,51 @@ test('the file with the name listed opens, whatever its place; without one, the 
 const box = (letter: string, file: number) =>
   `https://cdn.example/${letter}/film/${file}`
 
+async function openStalePack(lent: boolean, alternative: string) {
+  const filename = 'Black Clover S02E13 Final Declaration 183.mkv'
+  const wrong = 'Black Clover 182.mkv'
+  const service = fakeTorBox([
+    ['a', { cached: true, files: { 0: wrong } }],
+    ['b', { cached: true, files: { 0: wrong, 1: filename } }],
+  ])
+  const own = torBoxClient(state.key)
+  const client = lent
+    ? { ...own, cachedOnly: true as const, fetch: undefined }
+    : own
+  const result = await resolveAddon(
+    { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    client,
+    {
+      language: 'ja',
+      requestedAudio: 'ja',
+      step: true,
+      failedFiles: new Set<string>(),
+    },
+    async () => null,
+    [
+      {
+        name: 'offline',
+        async streams({ season }) {
+          return season === 2
+            ? ['a', 'b'].map((letter) => ({
+                hash: hashOf(letter),
+                index: 0,
+                filename,
+                audio: [letter === 'a' ? 'ja' : alternative],
+                addons: ['offline'],
+              }))
+            : []
+        },
+      },
+    ],
+  )
+  return { result, service }
+}
+
 test.each([false, true])(
   'a cached pack missing the episode gives the next pack a turn (platform %s)',
   async (lent) => {
-    const filename = 'Black Clover S02E13 Final Declaration 183.mkv'
-    const wrong = 'Black Clover 182.mkv'
-    const service = fakeTorBox([
-      ['a', { cached: true, files: { 0: wrong } }],
-      ['b', { cached: true, files: { 0: wrong, 1: filename } }],
-    ])
-    const own = torBoxClient(state.key)
-    const client = lent
-      ? { ...own, cachedOnly: true as const, fetch: undefined }
-      : own
-    const result = await resolveAddon(
-      { film: 'tt7441658', season: 5, episode: 13, from: 0 },
-      client,
-      {
-        language: 'ja',
-        requestedAudio: 'ja',
-        step: true,
-        failedFiles: new Set<string>(),
-      },
-      async () => null,
-      [
-        {
-          name: 'offline',
-          async streams({ season }) {
-            return season === 2
-              ? ['a', 'b'].map((letter) => ({
-                  hash: hashOf(letter),
-                  index: 0,
-                  filename,
-                  audio: ['ja'],
-                  addons: ['offline'],
-                }))
-              : []
-          },
-        },
-      ],
-    )
+    const { result, service } = await openStalePack(lent, 'ja')
     expect(result).toMatchObject({
       url: box('b', 1),
       audio: ['ja'],
@@ -196,6 +201,15 @@ test.each([false, true])(
     ).toHaveLength(1)
   },
 )
+
+test('a stale episode pack never switches the requested Japanese audio to a dub', async () => {
+  const { result, service } = await openStalePack(true, 'pt')
+  expect(result).toMatchObject({
+    advance: { fileId: idOf('a'), reason: 'no_source' },
+  })
+  expect(service.log).not.toContain('torrents/requestdl')
+  expect(service.fetched).toEqual([])
+})
 
 test('two stale episode hints leave the third candidate to the next request', async () => {
   const { box, device } = await casa(
