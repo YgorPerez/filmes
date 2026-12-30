@@ -31,6 +31,7 @@ let files: (ReturnType<typeof file> & {
   toFetch?: true
   assumedAudio?: true
   size?: number
+  nextEpisode?: object
 })[]
 /** What the server says that the film was made in. */
 let original: string[] | undefined
@@ -410,6 +411,23 @@ test('nothing changes while paused, after a jump, nor on a Chromecast', async ()
   const cast = await playing(20, 'chromecast')
   await cast.runs(20)
   expect(cast.on()).toBe('a')
+})
+
+test('a jump in the episode before does not hide a slow file of the next one (#5757)', async () => {
+  rates = {}
+  const next = { episode: 'tt9000102', season: 1, number: 2, code: 'S01E02' }
+  files = files.map((f) => ({ ...f, nextEpisode: next }))
+  const { on, runs, reel, viewing } = await playing()
+  await runs(1)
+  viewing.seek(50_000)
+  files = [file(1, 'd', 1080), file(2, 'e', 1080)]
+  rates = { d: 0.5 }
+  viewing.next()
+  await runs(1)
+  expect(on()).toBe('d')
+  reel().end = reel().at + 20
+  await runs(18)
+  expect(on()).toBe('e')
 })
 
 test('a converted file goes on giving film to whoever takes it', async () => {

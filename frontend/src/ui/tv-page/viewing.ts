@@ -1480,6 +1480,7 @@ export class Viewing {
     if (this._called) this._called = { title: this._called.title, code }
     this._blocked.clear()
     this._conversions = conversionMemory()
+    this._jumpedAt = -Infinity
     this._tried.clear()
     this._unopened.clear()
     this._accepted = undefined
