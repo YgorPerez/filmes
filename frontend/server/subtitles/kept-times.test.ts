@@ -196,7 +196,7 @@ test('what is not sure for the whole film is not kept', async () => {
   await one.confirms(own, { autosync: false })
   const opening = own.filter((l) => l.start < own[0]!.start + 4 * 60_000)
   const answer = await one.confirms(opening, { whole: false })
-  expect(answer).toMatchObject({ answer: 'fitted' })
+  expect(answer).toMatchObject({ answer: 'fitted', lasts: false })
   expect('drift' in answer && answer.drift).toBeGreaterThan(0)
   expect((await casa('two').list())[0]).not.toHaveProperty('raw')
 })

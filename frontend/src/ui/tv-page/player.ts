@@ -89,6 +89,8 @@ const FAILURES: Partial<Record<number, string>> = {
   3: 'media_decoding',
 }
 
+export const videoFailure = (code: number) => FAILURES[code] ?? 'media_error'
+
 export class VideoPlayer implements Player {
   private _video: HTMLVideoElement
   /** Where the subtitles go, drawn by the page. */
@@ -146,6 +148,7 @@ export class VideoPlayer implements Player {
     const old = this._video
     const next = prepared._video
     this._detach()
+    old.pause()
     this.close()
     prepared._detach()
     this._film = prepared._film
@@ -212,7 +215,7 @@ export class VideoPlayer implements Player {
     // Taking the file out says an error too.
     if (!this._video.getAttribute('src')) return
     this._moves()
-    this._fails(FAILURES[this._video.error?.code ?? 0] ?? 'media_error')
+    this._fails(videoFailure(this._video.error?.code ?? 0))
   }
   private _fails(failed: string) {
     this._leaveFilm()

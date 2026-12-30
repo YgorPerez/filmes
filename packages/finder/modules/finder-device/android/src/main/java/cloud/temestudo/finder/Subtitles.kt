@@ -12,7 +12,7 @@ enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
 
 /** A subtitle track the player can show. A forced track has only a dubbed film's foreign lines. */
 data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false,
-                   val label: String? = null)
+                   val label: String? = null, val synced: Boolean = false)
 
 private val dialogue = Regex("""\b(full|dialogues?|di[aá]logos?|complet[ao]s?)\b""", RegexOption.IGNORE_CASE)
 private val signs = Regex("""\b(forced|forçad[ao]|signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b""", RegexOption.IGNORE_CASE)
@@ -40,8 +40,13 @@ data class ExternalSubtitle(
     val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null,
     val provider: String? = null, val release: String? = null, val hearingImpaired: Boolean = false,
     val synced: Boolean = false, val raw: String? = null, val fps: Double? = null, val sameRelease: Boolean = false,
-    /** Its time was confirmed for this file in another viewing (#5463). */ val kept: Boolean = false
+    /** Its time was confirmed for this file in another viewing (#5463). */ val kept: Boolean = false,
+    /** The time this device confirmed for the lines at [url] in another play of the file (#5463). */
+    val fit: SpeechFit? = null
 ) {
+    /** Where it is as it was found, whatever moved it. */
+    val found get() = raw ?: url
+
     /** More than one said so: there is nothing left to check. */
     val settled get() = kept && synced
 
@@ -68,6 +73,7 @@ data class ExternalSubtitle(
         .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
         .put("hearingImpaired", hearingImpaired).put("fps", fps).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
         .put("sameRelease", sameRelease).put("kept", kept)
+        .putOpt("fit", fit?.json())
 
     companion object {
         private const val ASKED = "-asked"
@@ -89,7 +95,7 @@ data class ExternalSubtitle(
                 text("note"), text("provider"), text("release"), item.optBoolean("hearingImpaired"),
                 item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it },
                 item.optDouble("fps").takeIf { it.isFinite() && it > 0 }, item.optBoolean("sameRelease"),
-                item.optBoolean("kept"))
+                item.optBoolean("kept"), runCatching { SpeechFit.of(item.optJSONObject("fit")) }.getOrNull())
         }
 
         /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */
@@ -150,7 +156,7 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int?
 
 /** The one of these tracks in the language [code]: the whole one before the forced, then the most trusted. */
 internal fun List<Caption>.indexIn(code: String): Int? = indices.filter { language(this[it].language) == language(code) }
-    .minByOrNull { this[it].rank(code) }
+    .minWithOrNull(compareBy<Int> { this[it].rank(code) }.thenByDescending { this[it].synced })
 
 private const val CHUNK = 65536L
 

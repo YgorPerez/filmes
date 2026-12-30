@@ -9,6 +9,7 @@ import {
 import type { EngineError, Weights } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import {
+  KeptAnswersOnly,
   Omdb,
   OMDB_NAME,
   DDD_ATTRIBUTION,
@@ -67,9 +68,18 @@ const scoresIn = (answer: Answer): ReadonlyArray<CriticsScore> => {
 }
 
 /** The film's critics' scores, for its page; none without one or without the
- * key. */
-export const criticsScores = Effect.fnUntraced(function* (filmId: string) {
-  return scoresIn(yield* (yield* Omdb).critics(filmId))
+ * key. Only a Pessoa's page asks OMDb, and waits little for it (#5580): a
+ * visitor's has what is already kept. */
+export const criticsScores = Effect.fnUntraced(function* (
+  filmId: string,
+  hasViewer: boolean,
+) {
+  const omdb = yield* Omdb
+  return scoresIn(
+    yield* hasViewer
+      ? omdb.criticsSoon(filmId)
+      : Effect.provideService(omdb.critics(filmId), KeptAnswersOnly, true),
+  )
 })
 
 /** The film's critics' lines, each carrying its share of the bonus. */

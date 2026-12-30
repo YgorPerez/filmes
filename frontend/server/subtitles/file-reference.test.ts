@@ -65,7 +65,7 @@ test("a 25 fps subtitle follows the file's own times, in the form older clients 
     early: 12_000,
   })
   const answer = await ask(translated(plays, SEED), subtitle)
-  expect(answer).toMatchObject({ answer: 'fitted', drift: 0 })
+  expect(answer).toMatchObject({ answer: 'fitted', drift: 0, lasts: true })
   expect(Object.keys(answer!.alignment!)).toEqual(['ratio', 'offset'])
   expect(
     inTime(subtitle, (at) => shown(answer!.alignment!, at)),

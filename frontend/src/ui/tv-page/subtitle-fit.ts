@@ -18,7 +18,7 @@ type Said = {
   why?: string
 }
 
-const ownTime = ({ raw, url }: ExternalSubtitle) => raw ?? url
+export const ownTime = ({ raw, url }: ExternalSubtitle) => raw ?? url
 
 const inOwnTime = (track: ExternalSubtitle): ExternalSubtitle => ({
   ...track,
@@ -28,7 +28,7 @@ const inOwnTime = (track: ExternalSubtitle): ExternalSubtitle => ({
 })
 
 /** One of the file, or made for it, needs none. */
-const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
+export const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
   match !== 'hash' && provider !== 'embedded' && !synced
 
 /** What the server said; no answer is one to ask for again. */

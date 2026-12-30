@@ -154,6 +154,53 @@ test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one m
   expect(await servedSubtitle(subtitle!.id)).toEqual({ vtt, final: true })
 })
 
+test('the same PT-BR dialogue follows each edition by its own hash', async () => {
+  const second = { ...film, hash: '1234567890abcdef' }
+  const shiftedLines = reference.map(({ start, end }) => ({
+    start: start + 4200,
+    end: end + 4200,
+  }))
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname
+    if (path.startsWith('/subtitles/'))
+      return Response.json({
+        subtitles: [
+          { url: 'https://subs.test/dialogue', lang: 'pob', m: 'i' },
+          {
+            url: path.includes(second.hash)
+              ? 'https://subs.test/later'
+              : 'https://subs.test/first',
+            lang: 'eng',
+            m: 'h',
+          },
+        ],
+      })
+    return new Response(srt(path === '/later' ? shiftedLines : reference))
+  })
+  onTestFinished(() => void vi.unstubAllGlobals())
+  for (const edition of [film, second, film]) {
+    const [track] = await syncedSubtitles(
+      edition,
+      await findSubtitles(edition, 'pt-BR', CASA),
+      CASA,
+    )
+    const lines = spans((await servedSubtitle(track!.id))!.vtt)
+    expect(lines).toHaveLength(400)
+    // Three known cues in the first 600 s, then the middle and end.
+    const anchors = [
+      [0, 60_501],
+      [40, 268_482],
+      [90, 553_073],
+      [200, 1_165_943],
+      [399, 2_262_086],
+    ] as const
+    for (const [i, start] of anchors) {
+      const expected = start + (edition === second ? 4200 : 0)
+      expect(Math.abs(lines[i]!.start - expected)).toBeLessThanOrEqual(500)
+    }
+  }
+})
+
 test('without the file hash there is nothing to align to', async () => {
   addon()
   const found = await syncedSubtitles(

@@ -1,10 +1,20 @@
+import {
+  deliveryMeasurement,
+  deliveryOutcome,
+  type DeliveryResult,
+} from '@filmes/finder/playback-outcome'
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import type { LastAired } from '@filmes/finder/not-aired'
 import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
 import type { StartTrigger } from '@filmes/finder/playback-start'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { errorCode } from '@filmes/finder/failure-report'
-import { lookAt as lookAtFilm, readsAlone } from '@filmes/finder/media-reading'
+import { measure } from '@filmes/finder/playback-start-guard'
+import {
+  deliveryOf,
+  lookAt as lookAtFilm,
+  readsAlone,
+} from '@filmes/finder/media-reading'
 import { PlayNetwork } from '@filmes/finder/network-speed'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -37,7 +47,7 @@ import {
   recentStops,
   recoveryFallback,
 } from '@filmes/finder/playback-recovery'
-import { SubtitleFits } from './subtitle-fit'
+import { needsFit, ownTime, SubtitleFits } from './subtitle-fit'
 import {
   AnotherSubtitle,
   type AnotherFound,
@@ -45,7 +55,7 @@ import {
 import { subtitleId } from '@filmes/finder/file-reference'
 import { switchNotice } from '@filmes/finder/play-labels'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
-import { steppedDelay } from '@filmes/finder/subtitle-delay'
+import { steppedDelay, subtitleDelayKey } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
 import type { TvTitle } from '@filmes/finder/live'
 import type {
@@ -366,10 +376,11 @@ export class Viewing {
   private readonly _casting: boolean
   subtitleScale?: number
   private _delay = 0
+  private _delays = new Map<string, number>()
   private _selectedSubtitles = 0
   private _subtitleFailed = false
   /** Undefined follows the profile, null is explicitly off. */
-  private _choice: Pick<ExternalSubtitle, 'language' | 'id'> | null | undefined
+  private _choice: ExternalSubtitle | null | undefined
   private _spoken: string | undefined
   private _life = new PlaybackLifecycle()
   /** Past the end already saved, so that it is not said each time. */
@@ -387,6 +398,7 @@ export class Viewing {
   private _clock: ReturnType<typeof setInterval> | undefined
   private _looks: ReturnType<typeof setInterval> | undefined
   private _slow: SlowSource | undefined
+  private _measuredAttempt?: string
   private _network = new PlayNetwork(browserStorage())
   /** When she last jumped, and when the first file of the title began. */
   private _jumpedAt = -Infinity
@@ -502,6 +514,18 @@ export class Viewing {
       !this._pending
     const file = alone ? found.detail : undefined
     const goes = counts && playing && reads
+    measure(() => {
+      const attempt = found.deliveryAttempt
+      if (!counts || !attempt || attempt === this._measuredAttempt) return
+      const report = deliveryMeasurement(
+        attempt,
+        deliveryOf(video),
+        found.film ? 'conversion' : 'direct',
+      )
+      if (!report) return
+      this._measuredAttempt = attempt
+      void this._given.ask('desfecho', report)
+    })
     this._network.look(performance.now(), film, file, goes)
   }
   /** With nobody knowing what the film is heard in, it is what she asked for. */
@@ -518,6 +542,7 @@ export class Viewing {
     this._proof.spoil()
     this._life.replace()
     this._starts?.replace()
+    this._delivery(this._found, 'stalled')
     this._player.promote!(probe)
     // Not hers: the start would take it for a jump.
     movesByItself(this._player.video!())
@@ -579,23 +604,42 @@ export class Viewing {
   private _subtitle() {
     this._invalidateChoices()
     this._spoken = this._language()
-    const track = subtitleTrack(
+    const choice = this._choice
+    const found = subtitleTrack(
       this._choice === undefined
         ? this._listed.filter((item) =>
             this._recovery.allows(item.raw ?? item.url),
           )
         : this._listed,
-      this._choice,
+      // Aligned to this file, hers may come with another id.
+      (choice && this._listed.find((it) => ownTime(it) === ownTime(choice))) ??
+        choice,
       this._spoken,
       // Only a title known to be an anime follows that preference (#4207).
       { ...this._tastes, animeAudio: undefined },
-      ({ language, match, release }) => ({
+      ({ language, match, release, synced }) => ({
         language,
+        synced,
         origin: match,
         label: release,
       }),
     )
+    const track = this._goingOn(found) ?? found
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
+  }
+  /** The one that took the place of another goes on instead of `found`, also
+   * in the next file: there only its lines do, and one that has its time in
+   * that file comes first. */
+  private _goingOn(found?: ExternalSubtitle) {
+    const own = this._replaced?.own
+    if (!own || !found || this._choice !== undefined) return
+    if (!needsFit(found) || found.kept) return
+    return this._listed.find(
+      (it) =>
+        ownTime(it) === own &&
+        it.language === found.language &&
+        this._recovery.allows(own),
+    )
   }
   /** Asks for the one on in the time of the file, while the film plays. */
   private async _fitSubtitle(track: ExternalSubtitle, request: number) {
@@ -630,7 +674,6 @@ export class Viewing {
     this._subtitleRequest++
     this._another.end()
     this._fits.leave()
-    this._replaced = undefined
     this._undoes = 0
   }
   private _askTime = (alignment: object) =>
@@ -672,17 +715,22 @@ export class Viewing {
     const before = this._shown()
     const other = this._listed.find((it) => subtitleId(it.url) === subtitle)
     if (!before || !other) return
-    const own = other.raw ?? other.url
+    const own = ownTime(other)
     const synced = sure ? (true as const) : undefined
     const after = { ...other, url, raw: own, synced }
     this._retime(other, after, REPLACED, () => {
-      this._replaced = { own, before: before.raw ?? before.url }
+      this._replaced = { own, before: ownTime(before) }
     })
   }
   /** Whether the one on took the place of another by itself. */
   private _isReplaced() {
     const track = this._shown()
-    return Boolean(track) && this._replaced?.own === (track!.raw ?? track!.url)
+    const { own, before } = this._replaced ?? {}
+    return (
+      Boolean(track) &&
+      own === ownTime(track!) &&
+      this._listed.some((it) => ownTime(it) === before)
+    )
   }
   /** The same subtitle in another time, between two lines. The one on stays
    * when it does not come. */
@@ -718,9 +766,7 @@ export class Viewing {
     const track = this._shown()
     const before =
       this._isReplaced() &&
-      this._listed.findIndex(
-        ({ raw, url }) => (raw ?? url) === this._replaced!.before,
-      ) + 1
+      this._listed.findIndex((it) => ownTime(it) === this._replaced!.before) + 1
     if (before) {
       this._replaced = undefined
       // By her own hand: it is not changed again.
@@ -838,6 +884,9 @@ export class Viewing {
   }
   private _setDelay(delay: number) {
     this._delay = delay
+    const file = this._found
+    if (file)
+      this._delays.set(subtitleDelayKey(file.detail.fileId, file.url), delay)
     this._player.delaySubtitles(delay)
   }
   private _subtitleOptions() {
@@ -926,6 +975,7 @@ export class Viewing {
     this._pressed = false
     this._beganAt = performance.now()
     this._slow = new SlowSource({
+      fixed: () => this._held?.quality,
       files: () => this._files!,
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,
@@ -1307,6 +1357,11 @@ export class Viewing {
           const now = this.now()
           if (!now.playing || !resumes(probe.now(), now.position))
             return probe.close()
+          const reason = this._slow!.refusal(first, file, probe, original)
+          if (reason) {
+            files.trouble('source', { reason })
+            return probe.close()
+          }
           this._slow!.rescued(first, file, original)
           this._failedFile(first, 'media_stalled')
           files.take?.(file)
@@ -1531,7 +1586,18 @@ export class Viewing {
     this._spare = next
     this._recover('media_silent')
   }
-  private _failedFile({ detail }: Found, reason?: string) {
+  private _delivery(file: Found | undefined, deliveryResult: DeliveryResult) {
+    const report = deliveryOutcome(
+      file?.deliveryAttempt,
+      deliveryResult,
+      file?.film ? 'conversion' : 'direct',
+    )
+    if (report) void this._given.ask('desfecho', report)
+  }
+  private _failedFile(file: Found, reason?: string) {
+    if (lostMedia(reason))
+      this._delivery(file, reason === 'media_stalled' ? 'stalled' : 'failed')
+    const { detail } = file
     this._tried.failed(detail, reason)
     if (!detail.fileId) return
     this._broken.add(detail.fileId)
@@ -1556,6 +1622,7 @@ export class Viewing {
     return episode?.season && episode.number ? episode : undefined
   }
   private _finish() {
+    this._delivery(this._found, 'completed')
     this._slow?.cancel()
     this._cancelOpening?.()
     this._life.finish()
@@ -1622,6 +1689,7 @@ export class Viewing {
     // What she undid, was told or had no time for is of the episode that ends.
     this._fits = new SubtitleFits()
     this._another = this._watchesTime()
+    this._replaced = undefined
     const mine = ++this._turn
     this._life.replace()
     this._player.pause()
@@ -1645,6 +1713,7 @@ export class Viewing {
     this._choice = undefined
     this.subtitleScale = undefined
     this._delay = 0
+    this._delays.clear()
     this._view = { at: 'loading', tried: 0 }
     this._rescues = 0
     this._given.advanced(this._title)
@@ -2227,6 +2296,8 @@ export class Viewing {
     this._invalidateChoices()
     this._leaveTimes()
     this._found = file
+    this._delay =
+      this._delays.get(subtitleDelayKey(file.detail.fileId, file.url)) ?? 0
     this._watchStops(file)
     const { camera, fileId } = file.detail
     const { openings } = this._given
@@ -2388,6 +2459,7 @@ export class Viewing {
   leave() {
     this._starts?.left()
     this._life.intend(false)
+    this._slow?.cancel()
     this._cancelOpening?.()
     this._stopCount()
     this._player.pause()

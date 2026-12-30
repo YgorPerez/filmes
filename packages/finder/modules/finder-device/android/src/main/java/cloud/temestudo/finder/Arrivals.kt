@@ -14,6 +14,14 @@ private const val SECOND_MS = 1_000L
 
 /** Whether bytes still come from the network, by what the player reads (#3720): a link has no engine to ask. */
 internal class Arrivals : TransferListener {
+    private val reader = Delivery()
+    var delivery = DeliverySample("preparing")
+        private set
+
+    fun sample(route: String, phase: String, now: Long, cacheKey: String?) {
+        delivery = reader.sample(route, phase, now, cacheKey)
+    }
+
     private val bytes = AtomicLong()
     /** All that came. */
     val total get() = bytes.get()
@@ -39,6 +47,8 @@ internal class Arrivals : TransferListener {
 
     /** What came for the place she left does not count for this one, however much was read ahead there (#3722). */
     fun jumped(now: Long) {
+        reader.reset()
+        delivery = DeliverySample("seek")
         counted = bytes.get()
         countedAt = now
     }
@@ -65,13 +75,16 @@ internal class Arrivals : TransferListener {
     }
 
     override fun onTransferStart(source: DataSource, spec: DataSpec, network: Boolean) {
+        reader.start(source, spec.uri.toString(), network, spec.key)
         next?.onTransferStart(source, spec, network)
     }
 
     override fun onBytesTransferred(source: DataSource, spec: DataSpec, network: Boolean, count: Int) {
         if (network) {
             bytes.addAndGet(count.toLong())
-            measure(count, SystemClock.elapsedRealtime())
+            val now = SystemClock.elapsedRealtime()
+            reader.arrived(source, count, now)
+            measure(count, now)
         }
         next?.onBytesTransferred(source, spec, network, count)
     }
@@ -88,6 +101,7 @@ internal class Arrivals : TransferListener {
     }
 
     override fun onTransferEnd(source: DataSource, spec: DataSpec, network: Boolean) {
+        reader.end(source)
         next?.onTransferEnd(source, spec, network)
     }
 }

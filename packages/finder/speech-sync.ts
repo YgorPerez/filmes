@@ -276,6 +276,9 @@ const othersOf = (source: Source, track: TextTrack) => {
   )
 }
 
+/** The file of a subtitle, whatever time the server gives it in. */
+export const ownFile = ({ raw, url }: ExternalSubtitle) => raw ?? url
+
 export function subtitleFor(source: Source | undefined, id: string) {
   const index = /^finder-[a-z]+-(\d+)$/.exec(id)?.[1]
   return index ? source?.subtitles?.[Number(index)] : undefined
@@ -336,12 +339,9 @@ export function useSpeechSync(
   const reads = !!read
   const film = useRef(anotherMemory())
   const adopted = useRef<Adopted>(undefined)
-  /** `key` took the place of `from` by itself. */
-  const [replaced, setReplaced] = useState<{
-    source: Source
-    key: string
-    from: TextTrack
-  }>()
+  /** `own` took the place of `before` by itself, in this source or in one
+   * before it: their times are of a source, and they are of the film. */
+  const [replaced, setReplaced] = useState<{ own: string; before: string }>()
   const [notice, setNotice] = useState<{ text: string }>()
   const [fit, setFit] = useState<Fit>()
   const [status, setStatus] = useState<{
@@ -456,7 +456,10 @@ export function useSpeechSync(
         giveUp()
         giveUp = betweenLines(video!, from, () => {
           adopted.current = { track, fit, sure }
-          setReplaced({ source: source!, key, from })
+          setReplaced({
+            own: ownFile(external),
+            before: ownFile(subtitleFor(source, from.id)!),
+          })
           setNotice({ text: switchNotice({ kind: 'another-subtitle' }) })
           show(track)
         })
@@ -677,7 +680,7 @@ export function useSpeechSync(
   }, [source, video, raw, reads])
   return {
     fit: fit && fit.source === source && !raw[fit.key] ? fit : undefined,
-    replaced: replaced?.source === source ? replaced : undefined,
+    replaced,
     notice,
     status: status?.source === source ? status : undefined,
   }

@@ -4856,7 +4856,16 @@ test('with none better it is told once, and one picked on the sender is never ch
 
 /** Two files of an episode, and the one after it. Each list has the same two
  * subtitles, whose fit to the file `fits` says. */
-function severalFiles(fits: (alignment: Body) => object | Promise<object>) {
+function severalFiles(
+  fits: (alignment: Body) => object | Promise<object>,
+  subtitles = (): object[] =>
+    [OWN, OTHER].map((url) => ({
+      id: url,
+      url,
+      language: 'pt-BR',
+      match: 'imdb',
+    })),
+) {
   const fileOf = ({ episode, from }: Body) =>
     `${String(episode)}-${Number(from) + 1}`
   const cast = chromecast({
@@ -4881,16 +4890,7 @@ function severalFiles(fits: (alignment: Body) => object | Promise<object>) {
       }),
     }),
     legendas: ({ alignment }) =>
-      alignment
-        ? fits(alignment as Body)
-        : {
-            subtitles: [OWN, OTHER].map((url) => ({
-              id: url,
-              url,
-              language: 'pt-BR',
-              match: 'imdb',
-            })),
-          },
+      alignment ? fits(alignment as Body) : { subtitles: subtitles() },
   })
   const questions = () =>
     cast
@@ -4968,6 +4968,82 @@ test('a subtitle that was right for a file is looked after again in the next one
   await goesOn(video, 125)
   expect(questions()).toHaveLength(1)
   expect(video.subtitles).toBe(OTHER_FITTED)
+})
+
+test('the subtitle that took the place of another goes on in the next file, in a time of its own there, and she can go back (#5462, #5607)', async () => {
+  const { on, last, video, player, questions } = severalFiles(
+    ({ fileLines, others }) =>
+      others && fileLines === '1-1'
+        ? FOUND
+        : others
+          ? { answer: 'none' }
+          : { answer: 'unsure', why: 'no clear fit' },
+  )
+  on.hears(FIRST_EPISODE)
+  await settle()
+  await goesOn(video, 125)
+  expect(video.subtitles).toBe(OTHER_FITTED)
+  on.hears({ ...last('state'), type: 'subtitleDelay', value: 1 })
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({ subtitles: OTHER, delay: 0 })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 2,
+    subtitleSettings: { replaced: true, delay: 0 },
+  })
+  expect(last('state')!.pick ?? '').not.toMatch(/foi trocada/)
+  await goesOn(video, 115)
+  expect(questions()).toHaveLength(1)
+  await goesOn(video, 10)
+  expect(questions()[1]).toMatchObject({
+    alignment: { subtitle: 'b'.repeat(32), others: [], fileLines: '1-2' },
+  })
+  on.hears({ ...last('state'), type: 'subtitleUndo' })
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(last('state')!.subtitleSettings).not.toHaveProperty('replaced')
+})
+
+test('one that has its time in the next file comes before the one that took its place, and her own pick before both (#5462, #5607)', async () => {
+  for (const [picks, time] of [
+    [false, { synced: true }],
+    // One Casa confirmed it for that file, and it is still checked.
+    [false, { kept: true }],
+    [true, { synced: true }],
+  ] as const) {
+    let aligned = false
+    // The next file lists the first one in its time, under another id.
+    const { on, last, video, player } = severalFiles(
+      ({ others }) =>
+        others ? FOUND : { answer: 'unsure', why: 'no clear fit' },
+      () => [
+        {
+          id: aligned ? 'aligned' : 'a',
+          url: aligned ? FITTED : OWN,
+          ...(aligned && { raw: OWN, ...time }),
+          language: 'pt-BR',
+          match: 'imdb',
+        },
+        {
+          id: aligned ? 'renamed' : 'b',
+          url: OTHER,
+          language: 'pt-BR',
+          match: 'imdb',
+        },
+      ],
+    )
+    on.hears(FIRST_EPISODE)
+    await settle()
+    if (picks) on.hears({ ...last('state'), type: 'subtitles', value: 2 })
+    else await goesOn(video, 125)
+    await settle()
+    expect(video.subtitles).toBe(picks ? OTHER : OTHER_FITTED)
+    aligned = true
+    player.heard({ failed: 'media_error' })
+    await settle()
+    expect(video.subtitles).toBe(picks ? OTHER : FITTED)
+    expect(last('state')!.subtitleSettings).not.toHaveProperty('replaced')
+  }
 })
 
 test('each episode tells once that no subtitle has a time (#5457, #5345)', async () => {
@@ -5049,6 +5125,67 @@ test.each([
     expect(last('state')).toMatchObject({ selectedSubtitles: value ? 1 : 0 })
   },
 )
+
+test('Cast uses the aligned URL of the new edition without the previous delay', async () => {
+  const original = {
+    id: 'dialogue',
+    language: 'pt-BR',
+    match: 'imdb',
+    url: 'original.vtt',
+  }
+  let subtitles: object[] = [original]
+  const { on, last, video } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: true },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: files.slice(0, 3).map((file) => ({
+        ...file,
+        codec: 'H.264',
+        release: 'Film.AAC',
+      })),
+    }),
+    legendas: () => ({ subtitles }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+  on.hears({ ...last('state'), type: 'subtitleDelay', value: 1 })
+  expect(video).toMatchObject({ subtitles: 'original.vtt', delay: 100 })
+  subtitles = [
+    { ...original, id: 'guess', url: 'guess.vtt', sameRelease: true },
+    {
+      ...original,
+      id: 'aligned',
+      url: 'shifted.vtt',
+      raw: original.url,
+      synced: true,
+    },
+  ]
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(video).toMatchObject({
+    playing: true,
+    subtitles: 'shifted.vtt',
+    delay: 0,
+  })
+  expect(last('state')!.subtitleSettings).toMatchObject({ delay: 0 })
+  subtitles = []
+  on.hears({ ...last('state'), type: 'source', value: 3 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 3 })
+  expect(last('state')).not.toHaveProperty('subtitles')
+  expect(video).toMatchObject({ playing: true, subtitles: '' })
+})
 
 test('the next title takes a grant of its own, once the place of this one is kept', async () => {
   const { on, asked, video } = chromecast()
