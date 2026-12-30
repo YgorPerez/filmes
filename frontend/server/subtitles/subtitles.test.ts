@@ -14,7 +14,12 @@ import {
   subtitleFile,
   translationId,
 } from './index'
-import { inlineToken, streamOffers, streamSubtitles } from './inline'
+import {
+  inlineFile,
+  inlineToken,
+  streamOffers,
+  streamSubtitles,
+} from './inline'
 import { resource } from './opensubtitles-v3'
 import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { translatedFile } from './translate'
@@ -172,6 +177,8 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
   const file = before.prepare('INSERT INTO subtitle_files VALUES (?, ?, ?)')
   file.run(opensubtitles, 'opensubtitles:4600003', 'WEBVTT\n\nkept for all\n')
   file.run(translated(opensubtitles), 'deepl', 'WEBVTT\n\ntraduzida\n')
+  const legacy = madeSubtitleId('private')
+  file.run(legacy, 'inline', 'WEBVTT\n\nprivate\n')
   file.run(addon, 'https://subs.test/1', 'WEBVTT\n\naddon\n')
   file.run(translated(addon), 'deepl', 'WEBVTT\n\naddon traduzida\n')
   before
@@ -187,6 +194,7 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
 
   forgetSubtitles(path)
   forgetSync(path)
+  expect(await subtitleFile(legacy)).toBeNull()
   expect(await subtitleFile(opensubtitles)).toBeNull()
   expect(await translatedFile(translated(opensubtitles))).toBeNull()
   expect(await servedSubtitle(aligned)).toBeNull()
@@ -438,6 +446,7 @@ test('decoded inline signs yield to full dialogue unless picked explicitly', asy
   const tracks = await inlineSubtitles(
     selectedOffers(inline!, query, 'pt-BR'),
     new AbortController().signal,
+    inlineToken(CASA.household, inline),
   )
   const partial = tracks.find((track) => track.language === 'pt-BR')
   const pick = (choice?: typeof partial | null) =>
@@ -488,9 +497,10 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
   const tracks = await inlineSubtitles(
     selectedOffers(inline!, film, 'pt-BR'),
     new AbortController().signal,
+    inlineToken(CASA.household, inline),
   )
   expect(tracks).toHaveLength(1)
-  expect(await subtitleFile(tracks[0]!.id)).toContain('<i>Hello</i>')
+  expect(inlineFile(tracks[0]!.id)?.vtt).toContain('<i>Hello</i>')
   expect(tracks[0]?.release).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toContain(host)
 })
@@ -521,13 +531,14 @@ test('inline requests keep short credentials on the configured origin at every h
   const tracks = await inlineSubtitles(
     selectedOffers(streamSubtitles(CASA.household, token), film, 'pt-BR'),
     new AbortController().signal,
+    token,
   )
   expect(read).toEqual([start, clean, cdn])
   expect(tracks).toMatchObject([{ language: 'pt-BR' }])
   expect(JSON.stringify({ token, tracks })).not.toMatch(
     /xyz|8\.8\.8\.8|1\.1\.1\.1/,
   )
-  expect(await subtitleFile(tracks[0]!.id)).toBe(
+  expect(inlineFile(tracks[0]!.id)?.vtt).toBe(
     'WEBVTT\n\n00:00:02.250 --> 00:00:04.500\nA declaração.\n',
   )
 })
@@ -551,10 +562,13 @@ test('merged and cached inline offers keep independent redirect policies', async
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
+  const list = ['other', 'xyz'].flatMap(offers)
+  const token = inlineToken(CASA.household, list)
   const resolve = (...keys: string[]) =>
     inlineSubtitles(
       selectedOffers(keys.flatMap(offers), film, 'pt-BR'),
       new AbortController().signal,
+      token,
     )
   expect(await resolve('other')).toHaveLength(1)
   expect(await resolve('xyz')).toEqual([])
@@ -592,7 +606,11 @@ test('configured inline dialogue is resolved only through its handle and served 
     'pt-BR',
   )
   expect(read).not.toHaveBeenCalled()
-  const tracks = await inlineSubtitles(offers, new AbortController().signal)
+  const tracks = await inlineSubtitles(
+    offers,
+    new AbortController().signal,
+    token,
+  )
   expect(read).toHaveBeenCalledExactlyOnceWith(
     source,
     expect.objectContaining({ redirect: 'manual' }),
@@ -601,7 +619,7 @@ test('configured inline dialogue is resolved only through its handle and served 
   expect(JSON.stringify({ token, tracks })).not.toMatch(
     /private-config|sentinel|8\.8\.8\.8/,
   )
-  expect(await subtitleFile(tracks[0]!.id)).toBe(
+  expect(inlineFile(tracks[0]!.id)?.vtt).toBe(
     'WEBVTT\n\n00:00:02.250 --> 00:00:04.500\nA declaração.\n',
   )
 })
@@ -621,6 +639,9 @@ test('a shared offer list gets separate handles per household and never revives 
   expect(first).not.toBe(second)
   expect(streamSubtitles('another', first)).toEqual([])
   expect(streamSubtitles('another', second)).toEqual(inline)
+  forgetHouseholdSubtitles('another')
+  expect(streamSubtitles('another', second)).toEqual([])
+  expect(streamSubtitles(CASA.household, first)).toEqual(inline)
   now.mockReturnValue(6 * 60 * 60 * 1000)
   expect(streamSubtitles(CASA.household, first)).toEqual([])
   expect(inlineToken(CASA.household, inline)).not.toBe(first)

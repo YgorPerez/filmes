@@ -57,7 +57,7 @@ const VTT_TIMING = new RegExp(
 const seconds = (time: string) =>
   time.split(':').reduce((total, part) => total * 60 + Number(part), 0)
 
-function playable(block: string) {
+function inlineCue(block: string) {
   const lines = block.split('\n')
   const first = lines[0]!
   if (/^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(first)) return false
@@ -65,9 +65,15 @@ function playable(block: string) {
   const at = first.includes('-->') ? 0 : 1
   const timing = VTT_TIMING.exec(lines[at] ?? '')
   if (!timing || seconds(timing[2]!) <= seconds(timing[1]!)) return false
-  return lines
+  // Rebuild from dialogue only. Headers, identifiers, settings, styles,
+  // comments and voice labels can contain provider credentials.
+  const text = lines
     .slice(at + 1)
-    .some((line) => line.replace(/<[^<>]*>/g, '').trim())
+    .join('\n')
+    .trimEnd()
+    .replace(/<(?!\/?(?:i|b|u)>)[^<>]*>/gi, '')
+  if (!text.replace(/<[^<>]*>/g, '').trim()) return false
+  return timing[1] + ' --> ' + timing[2] + '\n' + text
 }
 
 /** Inline tracks must have a playable cue before we list them. */
@@ -75,5 +81,6 @@ export function inlineVtt(file: string) {
   const vtt = toVtt(file)
   if (!vtt || !/^WEBVTT(?:[ \t]|\n)/.test(vtt)) return null
   const blocks = vtt.split(/\n{2,}/)
-  return blocks.slice(1).some(playable) ? vtt : null
+  const cues = blocks.slice(1).map(inlineCue).filter(Boolean)
+  return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null
 }

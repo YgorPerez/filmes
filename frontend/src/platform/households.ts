@@ -4682,7 +4682,11 @@ async function subtitlesPlayback(
     engine,
     wanted,
     request.household,
-    body,
+    // Media3, the TV page and Cast fetch sidecars without the site's
+    // session. Keep their ordinary fallback instead of a dead private URL.
+    typeof token === 'string' || isCastReceiver(asking) || isWebTv(asking)
+      ? { ...body, inline: undefined }
+      : body,
     asking.signal,
   )
 }
@@ -4949,6 +4953,7 @@ async function translatedSubtitles(
     signal,
     initial,
   )
+  let extra: Awaited<ReturnType<typeof inlineSubtitles>> = []
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
@@ -4963,20 +4968,25 @@ async function translatedSubtitles(
       if (initial) return { ...(await list()), more: true }
       const [listed, inline] = await Promise.all([
         list(),
-        inlineSubtitles(offers, signal),
+        inlineSubtitles(offers, signal, body.inline),
       ])
-      return { ...listed, subtitles: [...listed.subtitles, ...inline] }
+      extra = inline
+      return listed
     },
     autosync,
   )
   if (!answer) return invalid()
+  // Private dialogue must never enter the persistent sync stores.
+  const result = withLocalReading(
+    wanted.query,
+    wanted.language,
+    answer,
+    autosync && body.liveSpeech !== true,
+  )
   return response(
-    withLocalReading(
-      wanted.query,
-      wanted.language,
-      answer,
-      autosync && body.liveSpeech !== true,
-    ),
+    extra.length && 'subtitles' in result
+      ? { ...result, subtitles: [...result.subtitles, ...extra] }
+      : result,
   )
 }
 
@@ -6672,6 +6682,20 @@ async function controlsIn(request: Request, household: string, person: string) {
     owner: person,
   })
   return casa.exitCode === 0 && casa.output.members.includes(person)
+}
+
+export async function mayReadInline(request: Request, household: string) {
+  const shared = sharedSession(request)
+  if (shared)
+    return (
+      shared.access.household === household &&
+      (await browserProfiles(shared)).exitCode === 0
+    )
+  const session = await currentProfile(request)
+  return (
+    session.state === 'active' &&
+    controlsIn(request, household, session.actor.person)
+  )
 }
 
 export async function serveTv(request: Request, action: string) {

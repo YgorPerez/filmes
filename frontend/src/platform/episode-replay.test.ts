@@ -1,5 +1,10 @@
+import {
+  inlineFile,
+  inlineToken,
+  streamOffers,
+} from '../../server/subtitles/inline'
 import { chooseSubtitle } from '@filmes/finder/subtitles'
-import { forgetSubtitles, subtitleFile } from '../../server/subtitles/index'
+import { forgetSubtitles } from '../../server/subtitles/index'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type Fixture,
@@ -181,7 +186,7 @@ test('Final Declaration opens the mapped pack only after confirming Japanese', a
   )
   expect(subtitles.map((s) => s.release)).toEqual(['Full', 'Forced'])
   expect(selected).toBe(0)
-  expect(await subtitleFile(subtitles[0]!.id)).toContain(
+  expect(inlineFile(subtitles[0]!.id)?.vtt).toContain(
     '00:00:02.000 --> 00:00:04.000\nA declaração',
   )
 })
@@ -204,7 +209,14 @@ test('missing PT-BR leaves the Japanese file available at the fixed quality', as
     audio: ['ja'],
     url: 'https://cdn.example/a2.mkv',
   })
+  // The paired player's sidecar GET carries no browser session.
+  const { inline } = streamOffers(
+    [{ lang: 'pob', url: 'https://8.8.8.8/Full' }],
+    'Torrentio',
+    'https://8.8.8.8/private-config',
+  )
   const captions = await post('legendas', {
+    inline: inlineToken(tvCasa, inline),
     language: 'pt-BR',
     subtitleFallbacks: [],
     autosync: false,

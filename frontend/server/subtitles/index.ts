@@ -44,7 +44,12 @@ import {
   type SubtitleStore,
 } from './store'
 import { fetchPublic, headerBytes, linkFailureOf } from '../public-fetch'
-import { inlinePolicy, type InlineOffers } from './inline'
+import {
+  forgetInline,
+  inlinePolicy,
+  resolveInline,
+  type InlineOffers,
+} from './inline'
 import { inlineVtt, toVtt } from './vtt'
 
 export type { SubtitleQuery } from './opensubtitles-v3'
@@ -102,6 +107,7 @@ export function forgetSubtitles(path = ':memory:') {
 
 /** Drops what is kept only for the Casa, when it is deleted. */
 export function forgetHouseholdSubtitles(household: string) {
+  forgetInline(household)
   store().dropHousehold(household)
   for (const [id, { asker }] of listings)
     if (asker.household === household) listings.delete(id)
@@ -671,11 +677,37 @@ const MAX_BYTES = 1024 * 1024
 
 type SelectedOffer = ReturnType<typeof selectedOffers>[number]
 
+function privateDialogue(
+  text: string,
+  sensitive: (text: string) => boolean,
+  secrets: Set<string>,
+) {
+  for (let depth = 0; depth < 4; depth++) {
+    if (sensitive(text) || /https?:|\/\//i.test(text)) return true
+    for (const key of secrets) if (text.includes(key)) return true
+    const plain = decodePath(text)
+      .replace(/<[^<>]*>/g, '')
+      .replace(/&#(x[\da-f]+|\d+);/gi, (_, code: string) => {
+        const point = Number(code.replace(/^x/i, '0x'))
+        return point <= 0x10ffff ? String.fromCodePoint(point) : ''
+      })
+    if (plain === text) return false
+    text = plain
+  }
+  return true
+}
+
 async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(3000)])
   try {
+    const policy = offer[inlinePolicy]
+    const secrets = new Set<string>()
     const { reply } = await fetchPublic(offer.source, {
-      allowRequest: offer[inlinePolicy].allowRequest,
+      allowRequest: (url) => {
+        for (const [name, value] of url.searchParams)
+          if (value || name) secrets.add(value || name)
+        return policy.allowRequest(url)
+      },
       method: 'GET',
       headers: {},
       signal,
@@ -686,6 +718,17 @@ async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
       return null
     }
     const vtt = inlineVtt(new TextDecoder().decode(bytes))
+    // Only dialogue is provider text. A short numeric setting may
+    // coincidentally match every generated timestamp.
+    const dialogue = vtt
+      ?.split('\n\n')
+      .slice(1)
+      .map((cue) => cue.slice(cue.indexOf('\n') + 1))
+      .join('\n')
+    if (dialogue && privateDialogue(dialogue, policy.sensitiveText, secrets)) {
+      console.warn('inline subtitles sensitive')
+      return null
+    }
     if (!vtt) console.warn('inline subtitles malformed')
     return vtt
   } catch (error) {
@@ -698,17 +741,16 @@ async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
 export async function inlineSubtitles(
   selected: SelectedOffer[],
   signal: AbortSignal,
+  token: unknown,
 ) {
   signal.throwIfAborted()
   const checked = await Promise.all(
     selected.map(async (offer) => {
       const { language, provider, match, hearingImpaired, release } = offer
-      const { id } = offer[inlinePolicy]
-      if (!keptSubtitle(id)) {
-        const vtt = await downloadInline(offer, signal)
-        if (!vtt) return null
-        keepSubtitle(id, 'inline', vtt)
-      }
+      const id = await resolveInline(token, offer[inlinePolicy].id, () =>
+        downloadInline(offer, signal),
+      )
+      if (!id) return null
       return {
         language,
         provider,

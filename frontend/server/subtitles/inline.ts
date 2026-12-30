@@ -8,7 +8,11 @@ import type { Offer } from './opensubtitles-v3'
 const cacheKey = randomBytes(32)
 export const inlinePolicy = Symbol('inlinePolicy')
 export type InlineOffers = (Offer & {
-  [inlinePolicy]: { id: string; allowRequest: (url: URL) => boolean }
+  [inlinePolicy]: {
+    id: string
+    sensitiveText: (text: string) => boolean
+    allowRequest: (url: URL) => boolean
+  }
 })[]
 
 /** Keep signed addresses on the server. Only the selected source's opaque
@@ -27,7 +31,7 @@ export function streamOffers(
 ): { inline?: InlineOffers } {
   if (!Array.isArray(value)) return {}
   const inline: InlineOffers = []
-  const { allowRequest } = addonPolicy(base)
+  const { allowRequest, sensitiveText } = addonPolicy(base)
   for (const entry of value as unknown[]) {
     if (typeof entry !== 'object' || !entry) continue
     const item = entry as Record<string, unknown>
@@ -35,7 +39,7 @@ export function streamOffers(
     const language = subtitleLanguage(item.lang)
     const url = safeAddress(item.url)
     // A configured path is safe to retain here. Only the server follows it.
-    if (!language || !url) continue
+    if (!language || !url || !allowRequest(url)) continue
     const names = subtitleNames(
       item.name,
       item.label,
@@ -48,7 +52,7 @@ export function streamOffers(
       .digest('hex')
       .slice(0, 32)
     inline.push({
-      [inlinePolicy]: { id, allowRequest },
+      [inlinePolicy]: { id, allowRequest, sensitiveText },
       language,
       provider: addon,
       source: url.href,
@@ -78,6 +82,12 @@ function discard(token: string) {
   if (!entry) return
   tokens.get(entry.list)?.delete(entry.household)
   offers.delete(token)
+  for (const [id, file] of files) if (file.token === token) files.delete(id)
+}
+
+export function forgetInline(household: string) {
+  for (const [token, entry] of offers)
+    if (entry.household === household) discard(token)
 }
 
 function liveOffer(token: string) {
@@ -92,4 +102,37 @@ function liveOffer(token: string) {
 export function streamSubtitles(household: string, token: unknown) {
   const entry = typeof token === 'string' ? liveOffer(token) : undefined
   return entry?.household === household ? entry.list : []
+}
+
+// Separate namespace and bounded memory only. A late download cannot
+// extend the lifetime of the stream that authorized it.
+const files = new Map<string, { token: string; vtt: string }>()
+
+export function inlineFile(id: string) {
+  const file = files.get(id)
+  const entry = file && liveOffer(file.token)
+  if (entry && file) return { household: entry.household, vtt: file.vtt }
+}
+
+export async function resolveInline(
+  token: unknown,
+  key: string,
+  download: () => Promise<string | null>,
+) {
+  if (typeof token !== 'string') return
+  const entry = liveOffer(token)
+  if (!entry?.list.some((item) => item[inlinePolicy].id === key)) return
+  const id =
+    'i-' +
+    createHmac('sha256', cacheKey)
+      .update(token + key)
+      .digest('hex')
+      .slice(0, 32)
+  if (!files.has(id)) {
+    const vtt = await download()
+    if (!vtt || !liveOffer(token)) return
+    files.set(id, { token, vtt })
+    if (files.size > 128) files.delete(files.keys().next().value!)
+  }
+  return id
 }
