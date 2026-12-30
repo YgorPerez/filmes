@@ -183,12 +183,15 @@
       "waitsFromMs": null
     },
     {
-      "name": "waiting brought nothing back, so its own source got slower",
+      "name": "the film still needs the link until its reserve recovers",
       "before": 0.8,
       "heldMs": 7000,
-      "steps": [{ "forMs": 9000, "rate": 0.4 }],
+      "steps": [
+        { "forMs": 9000, "rate": 0.4 },
+        { "forMs": 4000, "rate": 2 }
+      ],
       "waitsFromMs": 3500,
-      "goesOnFromMs": 6500
+      "goesOnFromMs": 12500
     }
   ],
   "aboutPlaces": "Which files may take the place of a slow one of the quality playing (#5000), by their numbers. The files are those that play here, in the server's order; one of unknown quality has no resolution. voice is the language she hears or, with nobody knowing it, the one she asked for: with neither the film stays. First, up to files of the same quality, for at most limitMs; then the next quality down that has a file in her language, with as many files and as much time, once. With down null the film stays on its file. The change counts in changes. The play then stays at down: no change of its own goes above it, unless nothing else plays. She may still pick the higher quality: files not found slow come first, then the slow ones, in her pick alone.",

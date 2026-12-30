@@ -224,8 +224,6 @@ export class CandidatePace {
  * what stops it. */
 export class FilmFirst {
   private readonly pace = new FilmPace(FIRST_WINDOW_MS)
-  private since = 0
-  private over = false
   /** The other file reads no more for now. */
   waits = false
 
@@ -240,15 +238,7 @@ export class FilmFirst {
     this.pace.look(now, at + held)
     const rate = this.pace.rate(now)
     const lost = rate !== undefined && rate < this.before * FIRST_SHARE
-    if (stands || held >= FILM_LITTLE_MS) this.waits = false
-    // Its own source got slower: the wait would only take the other file from
-    // her.
-    else if (this.waits && lost && now - this.since >= FIRST_WINDOW_MS) {
-      this.waits = false
-      this.over = true
-    } else if (lost && !this.waits && !this.over) {
-      this.waits = true
-      this.since = now
-    }
+    // Time alone gives no headroom. Once stalled, the other file is recovery.
+    this.waits = !stands && held < FILM_LITTLE_MS && (this.waits || lost)
   }
 }

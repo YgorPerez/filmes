@@ -153,6 +153,8 @@ export class SlowChange<F, S> {
     this.trial = undefined
     // One with its picture stays open: it is what plays next.
     if (!trial.opened) trial.stop.abort()
+    else if (trial.element && this.first.waits)
+      holdReading(trial.element, false)
     return {
       length,
       file: trial.file,
@@ -169,7 +171,10 @@ export class SlowChange<F, S> {
     this.first.look(now, film.at, film.held, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
-    if (!trial) return this.tryNext()
+    if (!trial) {
+      if (!this.first.waits) this.tryNext()
+      return
+    }
     if (trial.element && this.isOther(trial.element, film))
       return this.passOver(trial, new WrongLength())
     if (trial.element && this.keepsUp(now, trial, trial.element, film)) {
@@ -208,6 +213,8 @@ export class SlowChange<F, S> {
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS
+    // A seek would restart the download even while held.
+    if (waits) return false
     // The film went on: what it may hold is counted from where it reads.
     if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
       element.currentTime = at / 1000
@@ -232,7 +239,9 @@ export class SlowChange<F, S> {
     this.trial = trial
     void this.of
       .open(file, trial.stop.signal, (element) => {
+        if (this.trial !== trial) return
         trial.element = element
+        holdReading(element, this.first.waits)
         trial.from = element.currentTime * 1000
       })
       .then(

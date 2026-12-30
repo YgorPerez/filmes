@@ -3750,7 +3750,7 @@ open class ViewingActivity : Activity() {
                              val first: FilmFirst) {
         /** The files of the quality that began to open in its place, whether they did or not. */
         val began = mutableSetOf<String>()
-        /** The torrents on their way wait for the film's own reading. */
+        /** The next opening waits for the film's own reading. */
         var rests = false
         /** The quality below that is looked at, as none of its own kept up (#5000). */
         var below: Int? = null
@@ -4009,6 +4009,11 @@ open class ViewingActivity : Activity() {
     private fun nextSlow(now: Picking) {
         val slow = now.slow ?: return
         if (controls.prepared == null && now.back == null) return recoverSlow(now)
+        // A failure or a deadline can ask for the next file during a hold.
+        if (slow.first.waits) {
+            slow.rests = true
+            return
+        }
         val files = if (now.late) emptyList() else ofItsQuality(slow)
         val turn = if (now.late) emptyList() else slowOnes(slow)
         val waiting = race?.beside().orEmpty().mapNotNull { (file, ready) -> ready?.let { file.getString("fileId") to it } }.toMap()
