@@ -235,19 +235,21 @@ class EarlyUpgradeTest {
         assertEquals(fourK.url, viewing.player().url)
     }
 
-    /** Read in memory, the file has both voices, and her list puts the original first: it would play that one (#5879). */
-    @Test fun aDubbedFilmStaysWithAFileThatWouldPlayTheOriginal() {
-        val dubbed = File(1, 1080, "en")
+    /** The film plays an English dub, and [others] come after it in a better file that was read in memory. */
+    private fun dubbed(others: List<String>): Viewing {
         val better = File(2, 2160, "en")
-        for ((others, last) in listOf(listOf("de") to dubbed, emptyList<String>() to better)) {
-            val viewing = playing(dubbed, better, original = "de")
-            viewing.previewVoice = "en"
-            viewing.previewOthers = others
-            viewing.watch(7)
-            viewing.gotReady(better)
-            assertEquals("$others", last.url, viewing.player().url)
-        }
+        val viewing = playing(File(1, 1080, "en"), better, original = "de")
+        viewing.previewVoice = "en"
+        viewing.previewOthers = others
+        viewing.watch(7)
+        viewing.gotReady(better)
+        return viewing
     }
+
+    /** Her list puts the original first: the file would play that one (#5879). */
+    @Test fun aDubbedFilmStaysWithAFileThatWouldPlayTheOriginal() = assertEquals(fullHd.url, dubbed(listOf("de")).player().url)
+
+    @Test fun aDubbedFilmMovesToAFileThatWouldPlayTheSameDub() = assertEquals(fourK.url, dubbed(listOf("ja")).player().url)
 
     @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
         val viewing = playing(fullHd, fourK, File(3, 2160))
