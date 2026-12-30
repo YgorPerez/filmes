@@ -82,6 +82,8 @@ A medida comum é o avanço de posição em cerca de 10 s após comprovar ativid
 
 **Ensaio anterior sob contenção, inconclusivo.** O Desktop avançou 595,25 s em 600,081 s a 720p. Foram 2865 ms até a decodificação conjunta e 15189 ms sem cobertura confiável, apesar de zero pausa de cache amostrada. Houve build concorrente, CPU a 100% e cerca de 1,1 GB livres. Não há janela longa equivalente no Finder. Outros controles de preparação no mesmo MP4 deram 1682 e 1802 ms no Finder e 1305 e 1252 ms no Desktop quente. Não entram na tabela. Durante a preparação do e2e houve um timeout sem resolvedor da fixture e três leituras de tom inconclusivas com os clipes de desenvolvimento, antes da correção de CORS e da escolha do clipe de referência.
 
+**Limite dos registros históricos.** O leitor anterior aceitava o fim pelo tempo decorrido mesmo com lacunas e podia deixar de contar relógios parados. O Web anterior observava eventos e os extremos da janela. Preservamos as tentativas acima, inclusive as falhas. Nenhuma comprova a meta de dez minutos ou um par frio ou quente equivalente. A revisão do leitor não recalcula essas observações nem altera #5351.
+
 ## Como repetir
 
 Use o build de referência em uma lane instalada. Para repetir sobre outro SHA, grave uma cópia nova dos resultados e refaça o build do e2e. Para testar sem o Desktop ou rede externa, rode na raiz em PowerShell.
@@ -93,6 +95,14 @@ pnpm --filter frontend exec playwright test --project desktop --workers=1
 ```
 
 O e2e curto de rotina usa `frontend/e2e/audio-tracks.mkv` e o login fictício do Bruno. Para o ensaio pareado, rode `node frontend/scripts/playback-pattern.ts` em um terminal oculto com FFmpeg no PATH. O processo serve apenas o padrão sintético em loopback por até uma hora. Anote a porta e o SHA-256. Em outro terminal, defina `$env:E2E_CONTROL_PORT` com essa porta e repita o e2e. Para 600 s no Finder use também `$env:E2E_CONTROL_LONG='1'` e remova a variável para voltar a 10 s.
+
+### Ordem dos controles no Windows
+
+Use uma única cópia do MP4 por bloco e confira o hash nas repetições. Reserve a máquina sem builds ou medições concorrentes durante a coleta. Fixe os dois clientes, o build, a conexão, 720p, velocidade 1× e a faixa única em inglês. Anote a carga antes e durante cada tentativa. Registre o cache externo como desconhecido. Frio e quente descrevem apenas o processo do cliente.
+
+1. No bloco A, execute o comando Playwright acima uma vez com a porta definida e sem retries. Ele abre um Chrome novo, executa `cold` e repete `warm` na mesma página, sessão e processo do navegador, recarregando a ficha. Depois abra um Desktop novo, faça a navegação abaixo, saia do player e repita a navegação no mesmo processo. Use novos limites de início e fim para cada tentativa.
+2. Encerre os dois clientes de teste. No bloco B, execute primeiro o Desktop frio e quente, depois uma nova invocação do Playwright para o Finder frio e quente. Compare apenas a mesma condição dentro do mesmo bloco. Repita A e B separadamente para cada duração, sem misturar os controles com Play natural ou escolha manual de episódios.
+3. Registre uma linha por tentativa com bloco, ordem, cliente, SHA ou versão, hash, duração, condição, início, resultado e motivo. Guarde inclusive erro antes do clique, cancelamento, prazo esgotado e falta de início. Um processo perdido encerra o bloco. Marque o restante como não executado e dê outro identificador à repetição. Uma falha no teste prevalece sobre qualquer resumo parcial. A ausência de um par válido mantém a comparação em aberto.
 
 No Desktop, use o perfil de teste do kit para o controle, com idioma en. No WebView2 oculto, abra a rota do player com o endereço sintético `http://127.0.0.1:<porta>/control.mp4`. Para repetir a navegação programática, use o contexto Playwright do kit e a página de host web.stremio.com. O trecho abaixo recebe a página e a porta do gerador. A porta do kit é outra e deve permanecer privada.
 
@@ -118,4 +128,6 @@ Depois da janela, volte à tela inicial, anote o fim em ms Unix e aguarde a limp
 Get-Content -LiteralPath $metrics | node frontend/scripts/playback-window.ts en $intent $stop short
 ```
 
-O resumo termina na primeira amostra que alcança a janela e informa o tempo real entre amostras. Intervalos acima de 500 ms entram inteiros como desconhecidos. O tempo de cache atribui a cada amostra o intervalo seguinte, limitado ao fim solicitado. `complete` indica cobertura do relógio, não continuidade. `cue` indica texto de qualquer idioma no mpv. No Finder, a instrumentação permite leitura CORS da mídia sintética, verifica o tom via Web Audio e compara amostras de pixels de duas capturas. A espera vai de waiting a playing. Os dois métodos têm sensibilidades diferentes. Guarde os perfis, as credenciais, os links de depuração e as amostras brutas fora do repositório.
+O resumo termina na primeira amostra que alcança a janela. O avanço e o tempo decorrido incluem essa amostra. A espera e a perda de cobertura terminam no limite solicitado. O leitor conta como espera o intervalo seguinte à indicação de cache e os intervalos com posição, quadro ou PTS parado. No Web usa quadros descontados os descartes, posição e a duração de `waiting` até `playing`, sem contar duas vezes a mesma parada. A cada 250 ms verifica o tom fora da espera. O teste de pixels e tom comprova o início no Finder. No Desktop o PTS só comprova atividade do decodificador e `cue` indica texto de qualquer idioma no mpv.
+
+Uma lacuna acima de 500 ms, uma pausa manual, uma busca detectada, perda de evidência ou fim antecipado impede `complete`. A 1×, o leitor admite até 150 ms além do intervalo para o avanço de cada relógio e 500 ms de diferença acumulada depois de considerar as paradas. Saltos menores podem escapar à amostragem. Só uma janela completa de 600 s com altura constante pode dar `pass`. Exige menos de 6000 ms de espera e perda inferior a 6 s nos relógios medidos. Espera de 6000 ms ou mais em janela válida dá `fail`. Os demais casos, inclusive o controle curto e a falta de início, são inconclusivos para a meta. Confira separadamente a altura esperada, o hash e as condições do par. Guarde os perfis, as credenciais, os links de depuração e as amostras brutas fora do repositório.
