@@ -163,7 +163,7 @@ function Retry({ player, failure }: { player: Player; failure: Failure }) {
         disabled={player.pending}
         onClick={going(() => player.chooseQuality())}
       >
-        Usar qualidade autom?tica
+        Usar qualidade automática
       </Button>
     )
   if (wouldFailAgain(failure)) return null

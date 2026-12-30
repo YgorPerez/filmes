@@ -122,6 +122,29 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
   }
 }
 
+test('a silent frame callback leaves the advancing counter in charge', async () => {
+  const { video, send, run, outcomes, starts } = tv()
+  video.requestVideoFrameCallback = () => 1
+  await send()
+  await run(17_000)
+  expect(outcomes).toMatchObject([{ played: true }])
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+})
+
+test('a clock and dimensions alone leave the start inconclusive', async () => {
+  const { video, send, run, outcomes, starts } = tv()
+  Object.assign(video, {
+    requestVideoFrameCallback: undefined,
+    getVideoPlaybackQuality: undefined,
+  })
+  await send()
+  await run(17_000)
+  expect(outcomes).toEqual([])
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+})
+
 test('a ready file without moving frames fails before the next one plays', async () => {
   const { send, run, film, outcomes } = tv()
   film.picture = false
