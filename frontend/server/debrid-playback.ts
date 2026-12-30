@@ -2714,20 +2714,30 @@ type Opened = Awaited<ReturnType<typeof openThrough>> & { skipped: number }
 const playedAudio = (selected: Candidate, definite: boolean) =>
   (definite && knownAudio([selected]).get(selected)) || audioOf(selected)
 
-/** Whether the browser opens the file, and the converter is known to be down
- * (#4917) or failed this file (#4918): the page does not wait for it. A file
- * she picked is still asked for. */
+/** What the page hears of a converter known to be down (#4917) or that failed
+ * this file (#4918). When the browser opens the file, it does not wait for the
+ * converter; when it does not, it asks for it last (#5111). A file she picked
+ * is still asked for. */
 const skipsConverter = (
   { selected, client }: Opened,
   { manual, converterFailed }: SourceOptions,
-) =>
-  client.converted !== undefined && !selected.needsConverter
+) => {
+  const converts = client.converted !== undefined
+  const down = (converts && converterKnownDown()) || undefined
+  const failed =
+    (converts && !manual && converterFailed?.(selected)) || undefined
+  return selected.needsConverter
     ? {
-        converterDown: converterKnownDown() || undefined,
-        converterFailedFile:
-          (!manual && converterFailed?.(selected)) || undefined,
+        converterDown: undefined,
+        converterFailedFile: undefined,
+        converterLast: down || failed,
       }
-    : { converterDown: undefined, converterFailedFile: undefined }
+    : {
+        converterDown: down,
+        converterFailedFile: failed,
+        converterLast: undefined,
+      }
+}
 
 function playbackTracks(
   selected: Candidate,
