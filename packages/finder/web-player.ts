@@ -185,7 +185,6 @@ import {
   wellKnown,
   qualityHas,
   qualityNotice,
-  qualityShown,
 } from './quality-list'
 import { lostMedia, NO_COPIES, TriedCopies } from './quality-proof'
 import {
@@ -2724,10 +2723,26 @@ function useSource(
   const exact = useRef<ExactQuality>(undefined)
   /** What plays is of a row marked "só em". */
   const marked = useRef(false)
+  const [offerChoice, setOfferChoice] = useState<{ height: number }>()
+  const activeOffer = useRef<{ height: number }>(undefined)
+  function offerAutomatic(height?: number) {
+    const offer = height ? { height } : undefined
+    activeOffer.current = offer
+    setOfferChoice(offer)
+  }
+  function answerQuality(accept: boolean) {
+    if (!offerChoice || activeOffer.current !== offerChoice) return
+    offerAutomatic()
+    dropSlow()
+    stopSeeking()
+    endAttempt()
+    if (accept) void chooseQuality()
+  }
   const [pickedQuality, setPickedQuality] = useState<number>()
   /** The height the player said it plays instead of that one. */
   const toldQuality = useRef<number>(undefined)
   function askFor(quality?: ExactQuality) {
+    offerAutomatic()
     exact.current = quality
     marked.current = quality?.marked !== undefined
     toldQuality.current = undefined
@@ -2752,7 +2767,11 @@ function useSource(
     automaticLanguage(props, listed.current)
   /** What a play of `files` tries, tier by tier. */
   function tiersOf(files: readonly SourceDetail[], wanted?: string) {
-    return fallbackTiers(files, qualityAsked(wanted))
+    const height = exact.current?.height
+    return fallbackTiers(
+      height ? files.filter((file) => file.resolution === height) : files,
+      qualityAsked(wanted),
+    )
   }
   const qualityAsked = (wanted?: string) => ({
     picked: exact.current?.height,
@@ -3113,6 +3132,7 @@ function useSource(
     error?: string,
     last?: unknown,
   ) {
+    if (!shown.manual && !chosen) offerAutomatic(exact.current?.height)
     const refused = restrictions(shown)
     const left = {
       ...shown,
@@ -3237,6 +3257,7 @@ function useSource(
   }
   /** The player leaves the page, whatever it was doing. */
   function close() {
+    offerAutomatic()
     endPlay('left')
     stopSeeking()
     endAttempt()
@@ -3509,7 +3530,7 @@ function useSource(
       return (
         speaks(d.audio, wanted) &&
         !d.toFetch &&
-        eligibleChallenger(d, cap) &&
+        eligibleChallenger(d, cap, exact.current?.height) &&
         !blocked.current.has(id) &&
         !slow.current.passes(d) &&
         !setAside.current.has(id) &&
@@ -4001,7 +4022,7 @@ function useSource(
     return (from.sourceDetails ?? [])
       .filter(
         (d) =>
-          eligibleChallenger(d, cap) &&
+          eligibleChallenger(d, cap, exact.current?.height) &&
           // Nothing is downloaded beside the film (#4669).
           !d.toFetch &&
           !d.assumedAudio &&
@@ -4251,26 +4272,10 @@ function useSource(
     exact: exact.current,
     kept: keptQuality(browserStorage(), props),
   })
-  /** The title's quality once a pick ended in `stage`, with a file of the
-   * height `opened`: one that did not open is not kept (#3916). */
-  function endChoice(stage: PickStage, before: QualityChoice, opened?: number) {
+  /** Cancelling an unfinished pick restores the prior choice. A file never picks a height. */
+  function endChoice(stage: PickStage, before: QualityChoice) {
     const asked = choice()
-    const left = choiceAfter(
-      stage,
-      asked,
-      before,
-      opened === asked.exact?.height || opened === undefined
-        ? asked
-        : {
-            exact: {
-              height: opened,
-              anyAudio: true,
-              marked: asked.exact?.marked,
-              voice: asked.exact?.voice,
-            },
-            kept: opened,
-          },
-    )
+    const left = choiceAfter(stage, asked, before)
     if (left === asked) return
     keepQuality(browserStorage(), props, left.kept)
     askFor(left.exact)
@@ -4283,7 +4288,7 @@ function useSource(
   /** Whether the kept link is of the quality she picked, in her language: a
    * play that ended in another one starts from it no more. */
   function answersQuality(kept: KeptSource) {
-    if (!exact.current || previousPlay(props).picked) return true
+    if (!exact.current) return true
     const wanted = automaticLanguage(props, kept)
     return (
       heightOf(kept) === exact.current.height &&
@@ -4310,7 +4315,7 @@ function useSource(
   /** Qualidade, in the player: the best source of `height` from the same
    * point; without one, Automática. */
   async function chooseQuality(height?: number, marked?: string) {
-    const before = changing?.before ?? choice()
+    const before = height === undefined ? {} : (changing?.before ?? choice())
     dropSlow()
     pickExact(height, marked)
     if (source && playsQuality(source, height)) {
@@ -4802,6 +4807,7 @@ function useSource(
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    offerAutomatic()
     asking.leave()
     const resume = () => resolvePlay(request)
     if (!mediaFailed || !startup.current) return resume()
@@ -4917,7 +4923,9 @@ function useSource(
     /** The one language whose files may play: the one she asks for now, or the
      * voice she had picked before she picked the quality (#4669). */
     const original =
-      mediaFailed && trigger === 'stalled'
+      (mediaFailed && trigger === 'stalled') ||
+      newQuality ||
+      (automatic && exact.current)
         ? (source?.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
         : undefined
     const only = () =>
@@ -5568,7 +5576,7 @@ function useSource(
       const lowered = slow.current.lowered !== undefined && !newQuality
       function automaticAlternative(d: SourceDetail) {
         return (
-          eligibleChallenger(d, cap) &&
+          eligibleChallenger(d, cap, exact.current?.height) &&
           d.fileId !== undefined &&
           d.next !== listing?.next &&
           listing?.sources.includes(d.next) &&
@@ -5814,6 +5822,15 @@ function useSource(
     }
     async function find() {
       const searched = await (newQuality ? searchAgain() : search())
+      if (
+        !filmInPlay &&
+        !manual &&
+        exact.current &&
+        heightOf(searched) !== exact.current.height
+      ) {
+        searched.converted?.leave()
+        throw new NoSource()
+      }
       if (original) {
         if (
           guessedAudio(searched) ||
@@ -5829,13 +5846,13 @@ function useSource(
         ? preferredAgain(searched, preference, capOf(maxResolution))
         : searched
     }
-    /** Qualidade, over a film that plays: the first file with a picture, of
-     * the quality she asked for or of one still before the film's own.
+    /** Qualidade, over a film that plays: the first eligible file with a picture.
      * Undefined when the best one is the film's. */
     async function findBeside(playing: Source) {
       const asked = exact.current?.height
       const hers = press.covers !== undefined
       const takes = (file: Omit<SourceDetail, 'next'>) =>
+        (!asked || file.resolution === asked) &&
         replacesFilm(qualityAsked(preferredLanguage()), file, {
           audio: playing.audio,
           ...detailOf(playing),
@@ -5997,6 +6014,11 @@ function useSource(
       if (version !== revision.current) return
       tellCopies()
       setRecovering('')
+      const exhausted =
+        !manual &&
+        exact.current &&
+        error instanceof NoSource &&
+        !notAiredOf(error)
       // No other file came: the link left for one still may play, as before
       // (#4891). A link that fails is forgotten, so it is tried once.
       if (opens && !refuses(error)) {
@@ -6062,7 +6084,8 @@ function useSource(
             error.ending ??
             passedBy.ending ??
             (requestedAudio ? 'no_language' : 'nothing_found')
-        if (pick) endChoice('failed', before)
+        if (exhausted && !failed.refused) offerAutomatic(exact.current?.height)
+        if (pick && !exhausted) endChoice('failed', before)
         if (pick && !failed.terms && !failed.refused) {
           const why =
             error instanceof PreparationUnknown ? UNKNOWN_PREPARATION : ''
@@ -6127,7 +6150,6 @@ function useSource(
       slow.current.lowered = undefined
     slow.current.files.delete(chosen.fileId ?? '')
     if (manual) holdVoice(requestedAudio)
-    if (pick?.kind === 'quality') endChoice('changed', before, heightOf(chosen))
     // Until the new source shows: the wait it ends is still on (#3237).
     setRecovering('')
     setPending(false)
@@ -6254,6 +6276,7 @@ function useSource(
         playEnd: over ? endedBy() : undefined,
         ...nativeOffer(props, intended(source)),
       }
+      offerAutomatic(exact.current?.height)
       setFailure(failed)
       reportFailed(failed)
     }
@@ -6405,6 +6428,13 @@ function useSource(
       picked && (changing || !picked.told.changing)
         ? { kind: picked.pick.kind, told: picked.told }
         : undefined,
+    qualityOffer: offerChoice
+      ? {
+          height: offerChoice.height,
+          accept: () => answerQuality(true),
+          dismiss: () => answerQuality(false),
+        }
+      : undefined,
     chooseQuality,
     searchQuality,
     voice,
@@ -6414,12 +6444,7 @@ function useSource(
     close,
     settle,
     found,
-    /** The quality she picked, or the higher one that plays for want of it,
-     * and the most Ajustes lets her pick. */
-    pickedQuality: qualityShown(
-      pickedQuality,
-      source && !source.manual && !changing ? heightOf(source) : undefined,
-    ),
+    pickedQuality,
     ceiling: capOf(maxResolution),
     /** What this play knows of its files (#4672). */
     copies,
@@ -7096,7 +7121,8 @@ function useLocalEngine(
             : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,
         // Said, or the server takes a phone for an old app that picked (#3359).
-        pickedQuality: false,
+        pickedQuality: !manual && !!exact,
+        resolution: !manual && exact ? exact.height : undefined,
         exactQuality: exact?.height,
         anyAudio: exact?.anyAudio,
         // `audio` says the language of a row marked "só em".

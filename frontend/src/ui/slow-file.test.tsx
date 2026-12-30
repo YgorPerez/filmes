@@ -277,16 +277,14 @@ it('one quality down is said once, stays down, and is not her choice', async () 
   expect(current()).toBe('d')
 })
 
-it('the quality she picked is still her choice when it plays one below', async () => {
+it('a slow fixed-height film never previews the lower quality', async () => {
   const { player, runs, rates, file: current } = await playing(0.5, 40)
   rates.b = 0.4
   await act(async () => void player().chooseQuality(1080))
   await runs(75)
-  expect(current()).toBe('c')
-  expect(player().source?.told).toBe(
-    'A fonte de 1080p estava lenta. Tocando em 720p.',
-  )
-  expect(player().source?.otherQuality).toBeUndefined()
+  expect(current()).toBe('a')
+  expect(player().replacement).toBeUndefined()
+  expect(player().qualityOffer).toBeUndefined()
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
 })

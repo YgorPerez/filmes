@@ -1036,8 +1036,8 @@ class SlowFileOverTheFilmTest {
 
     private fun PickOverTheFilmTest.Searching.kept() = store.qualities.of("home", "bruno", "tt9050701")
 
-    /** She picked 1080p, whose only two files are slow, and 720p plays. */
-    private fun wentDownFromHerPick(): PickOverTheFilmTest.Searching {
+    /** She picked 1080p, whose only two files are slow. */
+    private fun slowFixedPick(): PickOverTheFilmTest.Searching {
         files = listOf(playing, second, lower)
         good(playing, lower)
         slow(second)
@@ -1048,36 +1048,18 @@ class SlowFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         slow(playing, .8)
         viewing.film().held = 20_000.0
-        repeat(160) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
-        assertEquals(lower.url, viewing.player().url)
-        viewing.goesOn(5_000)
+        repeat(160) { viewing.goesOn(500) }
+        assertEquals(playing.url, viewing.player().url)
         return viewing
     }
 
-    @Test fun herChoiceHoldsForTheNextTitleAndTheQualityStaysDown() {
-        val viewing = wentDownFromHerPick()
+    @Test fun aSlowFixedHeightDoesNotStepDown() {
+        val viewing = slowFixedPick()
         assertEquals(1080, viewing.kept())
         good(playing, second)
-        assertEquals(listOf(lower.url), viewing.plays(60_000))
-        assertEquals("Qualidade: 720p", viewing.says())
-        assertEquals(1080, viewing.kept())
-    }
-
-    @Test fun shePicksTheHigherQualityAgainThoughItsFilesWereSlow() {
-        val viewing = wentDownFromHerPick()
-        good(playing)
-        viewing.quality("1080p")
-        assertEquals("Mudando para 1080p…", viewing.notice())
-        viewing.goesOn(10_000)
-        assertEquals("With no search, by the link it had", playing.url, viewing.player().url)
+        assertEquals(listOf(playing.url), viewing.plays(60_000))
         assertEquals("Qualidade: 1080p", viewing.says())
-        // It gets slow once more: the other one, already found slow, is not tried by itself.
-        PacedPlayer.players.removeAll { it.opened == second.url }
-        slow(playing, .8)
-        viewing.film().held = 9_000.0
-        repeat(100) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
-        assertEquals(lower.url, viewing.player().url)
-        assertFalse(second.url in tried)
+        assertEquals(1080, viewing.kept())
     }
 
     private fun JSONObject.leavesOut(file: File) = getJSONArray("failedFiles").let { out -> (0 until out.length()).any { out.getString(it) == file.id } }
