@@ -393,6 +393,67 @@ test('another PIN ends what the one before opened', async () => {
   expect(await it.reads(tv, 'bruno')).toBe(401)
 })
 
+test('a private subtitle follows one live Cast grant without a login cookie', async () => {
+  const it = await casting(useFixture())
+  const { tv } = await it.connected()
+  const other = await it.connected()
+  const { inlineToken, streamOffers } =
+    await import('../../server/subtitles/inline')
+  const { Route } = await import('../routes/api/legendas/$file')
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    [{ lang: 'pob', url: host + 'cue' }],
+    'Torrentio',
+    host + 'secret',
+  )
+  vi.stubGlobal('fetch', (url: string) =>
+    url === host + 'cue'
+      ? new Response('00:00:02,000 --> 00:00:04,000\nAté amanhã!')
+      : Response.json({ subtitles: [] }),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const answer = await it.receives(
+    tv,
+    'legendas',
+    it.place('vera', {
+      inline: inlineToken(CASA, inline),
+      language: 'pt-BR',
+      subtitleFallbacks: [],
+      autosync: false,
+    }),
+  )
+  expect(answer.status).toBe(200)
+  const { subtitles } = (await answer.json()) as {
+    subtitles: { url: string }[]
+  }
+  const url = subtitles.find((track) =>
+    track.url.startsWith('/api/legendas/i-'),
+  )?.url
+  expect(url).toBeTruthy()
+  const handlers = Route.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { file: string }
+    }) => Promise<Response>
+  }
+  const get = (cookie: string) =>
+    it.scope.withRequestScope(() =>
+      handlers.GET({
+        request: new Request(ORIGIN + url, { headers: { cookie } }),
+        params: { file: url!.split('/').at(-1)! },
+      }),
+    )
+  const cookie = COOKIE + '=' + tv.jar.get(COOKIE)!
+  expect((await get(COOKIE + '=' + other.tv.jar.get(COOKIE)!)).status).toBe(404)
+  expect(await (await get(cookie)).text()).toContain(
+    '00:00:02.000 --> 00:00:04.000\nAté amanhã!',
+  )
+  await it.receives(tv, 'sair')
+  expect((await get(cookie)).status).toBe(404)
+})
+
 test('it ends with the Cast session, by the word of either side', async () => {
   const it = await casting(useFixture())
   const left = await it.connected()

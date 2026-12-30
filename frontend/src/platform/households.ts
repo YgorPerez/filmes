@@ -167,7 +167,11 @@ import {
   moreLanguages,
   type ForHousehold,
 } from '../../server/subtitles'
-import { inlineToken, streamSubtitles } from '../../server/subtitles/inline'
+import {
+  inlineToken,
+  streamSubtitles,
+  type InlineReader,
+} from '../../server/subtitles/inline'
 import { deeplStatus, deeplTarget } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
@@ -429,7 +433,7 @@ import {
   serveCastReceiver,
   serveCastSender,
 } from './cast'
-import { isWebTv, serveWebTv, webTvName } from './web-tv'
+import { isWebTv, serveWebTv, tvSubtitleBearer, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
@@ -4702,6 +4706,43 @@ function subtitleQuery(body: Record<string, unknown>, film: string) {
   return { language: wanted, query: { ...title, hash, size } }
 }
 
+/** Keep only the identity of the paired device. Each GET must supply its
+ * own current pairing and PIN proofs, including after a seek or switch. */
+function deviceSubtitleReader(
+  player: string,
+  { household, attendees, film, season, episode }: PlaybackRequest,
+  session: string | undefined,
+): InlineReader {
+  return {
+    key: JSON.stringify([player, attendees, film, season, episode, session]),
+    async allows(request) {
+      const origin = serverEnv().APP_ORIGIN
+      const authorization = request.headers.get('authorization')
+      const token = authorization
+        ? /^Bearer ([\w.-]+)$/i.exec(authorization)?.[1]
+        : origin && tvSubtitleBearer(request, origin)
+      if (!token || !deviceBearer('', token) || devicePlayer(token) !== player)
+        return false
+      const engine = appLinkEngine()
+      const access = await allowedPlayback(
+        engine,
+        {
+          attendees,
+          film,
+          household,
+          season,
+          episode,
+          from: 0,
+          quality: undefined,
+        },
+        () =>
+          engine.run(playbackCredential(household, attendees, token, session)),
+      )
+      return !(access instanceof Response)
+    },
+  }
+}
+
 /** The external subtitles of what a device or browser plays (#1942), for
  * whoever may play it. */
 async function subtitlesPlayback(
@@ -4722,16 +4763,20 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
+  const reader =
+    typeof token === 'string' &&
+    (body.privateSubtitles === true || isWebTv(asking))
+      ? deviceSubtitleReader(devicePlayer(token), request, session)
+      : undefined
   return translatedSubtitles(
     engine,
     wanted,
     request.household,
-    // Media3, the TV page and Cast fetch sidecars without the site's
-    // session. Keep their ordinary fallback instead of a dead private URL.
-    typeof token === 'string' || isCastReceiver(asking) || isWebTv(asking)
+    !reader && (typeof token === 'string' || isCastReceiver(asking))
       ? { ...body, inline: undefined }
       : body,
     asking.signal,
+    reader,
   )
 }
 
@@ -4973,6 +5018,7 @@ async function translatedSubtitles(
   household: string,
   body: Record<string, unknown>,
   signal: AbortSignal,
+  reader?: InlineReader,
 ) {
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
@@ -5012,7 +5058,7 @@ async function translatedSubtitles(
       if (initial) return { ...(await list()), more: true }
       const [listed, inline] = await Promise.all([
         list(),
-        inlineSubtitles(offers, signal, body.inline),
+        inlineSubtitles(offers, signal, body.inline, reader),
       ])
       extra = inline
       return listed

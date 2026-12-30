@@ -106,18 +106,27 @@ export function streamSubtitles(household: string, token: unknown) {
 
 // Separate namespace and bounded memory only. A late download cannot
 // extend the lifetime of the stream that authorized it.
-const files = new Map<string, { token: string; vtt: string }>()
+export type InlineReader = {
+  key: string
+  allows: (request: Request) => Promise<boolean>
+}
+const files = new Map<
+  string,
+  { token: string; vtt: string; reader?: InlineReader }
+>()
 
 export function inlineFile(id: string) {
   const file = files.get(id)
   const entry = file && liveOffer(file.token)
-  if (entry && file) return { household: entry.household, vtt: file.vtt }
+  if (entry && file)
+    return { household: entry.household, vtt: file.vtt, reader: file.reader }
 }
 
 export async function resolveInline(
   token: unknown,
   key: string,
   download: () => Promise<string | null>,
+  reader?: InlineReader,
 ) {
   if (typeof token !== 'string') return
   const entry = liveOffer(token)
@@ -125,13 +134,13 @@ export async function resolveInline(
   const id =
     'i-' +
     createHmac('sha256', cacheKey)
-      .update(token + key)
+      .update(token + key + (reader?.key ?? ''))
       .digest('hex')
       .slice(0, 32)
   if (!files.has(id)) {
     const vtt = await download()
     if (!vtt || !liveOffer(token)) return
-    files.set(id, { token, vtt })
+    files.set(id, { token, vtt, reader })
     if (files.size > 128) files.delete(files.keys().next().value!)
   }
   return id

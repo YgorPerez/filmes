@@ -3416,6 +3416,92 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect((await resolve()).status).toBe(422)
 })
 
+test('paired subtitle reads follow the device, episode, file and active pairing', async () => {
+  const { api, engine, deviceToken, id, act } = await pairedDevice(useFixture())
+  const app = vi
+    .spyOn(engines, 'appLinkEngine')
+    .mockReturnValue(engines.asSessionLink(engine))
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    app.mockRestore()
+    vi.unstubAllEnvs()
+  })
+  forgetSubtitles()
+  recordedSubtitles()
+  const outside = fetch
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    ['one', 'two', 'gone'].map((name) => ({ lang: 'pob', url: host + name })),
+    'Torrentio',
+    host + 'secret',
+  )
+  vi.stubGlobal('fetch', (url: string) => {
+    if (!url.startsWith(host)) return outside(url)
+    if (url.endsWith('gone')) return new Response(null, { status: 404 })
+    return new Response(
+      '00:00:02,000 --> 00:00:04,000\n' +
+        (url.endsWith('one') ? 'Até amanhã!' : 'Tchau!'),
+    )
+  })
+  const ask = {
+    ...playback,
+    attendees: ['bruno'],
+    film: 'tt9050701',
+    season: 1,
+    episode: 2,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    autosync: false,
+    inline: inlineToken(tvCasa, inline),
+  }
+  const list = async (extra: object) => {
+    const response = await api('legendas', deviceToken, { ...ask, ...extra })
+    expect(response.status).toBe(200)
+    expect(await response.clone().text()).not.toMatch(/secret|8\.8\.8\.8/)
+    const { subtitles } = (await response.json()) as {
+      subtitles: { url: string; language: string; provider: string }[]
+    }
+    expect(subtitles.some((s) => s.provider === 'OpenSubtitles')).toBe(true)
+    return subtitles.filter((s) => s.url.startsWith('/api/legendas/i-'))
+  }
+  expect(await list({})).toEqual([])
+  const tracks = await list({ privateSubtitles: true })
+  expect(tracks.map((s) => s.language)).toEqual(['pt-BR', 'pt-BR'])
+  const get = (index: number, headers: Record<string, string>) => {
+    const { url } = tracks[index]!
+    const handlers = Route.options.server?.handlers as {
+      GET: (ctx: {
+        request: Request
+        params: { file: string }
+      }) => Promise<Response>
+    }
+    return handlers.GET({
+      request: new Request(tvOrigin + url, { headers }),
+      params: { file: url.split('/').at(-1)! },
+    })
+  }
+  const android = { authorization: 'Bearer ' + deviceToken }
+  const tv = { cookie: '__Host-tv=' + deviceToken }
+  const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
+  if (second.exitCode !== 0) throw new Error('pairing')
+  expect((await get(0, {})).status).toBe(404)
+  expect(
+    (await get(0, { authorization: 'Bearer ' + second.output.deviceToken }))
+      .status,
+  ).toBe(404)
+  for (const index of [0, 1, 0]) {
+    const file = await get(index, android)
+    expect(file.headers.get('cache-control')).toContain('no-store')
+    expect(await file.text()).toContain(
+      '00:00:02.000 --> 00:00:04.000\n' + (index ? 'Tchau!' : 'Até amanhã!'),
+    )
+  }
+  expect((await get(0, tv)).status).toBe(200)
+  await act('', tvOwner, tvOrigin, id)
+  expect((await get(0, android)).status).toBe(404)
+  expect((await get(0, tv)).status).toBe(404)
+})
+
 test('only the requesting Casa reads sanitized inline files until the original handle expires', async () => {
   const base = 'https://8.8.8.8/xyz'
   const files = [
@@ -3601,6 +3687,14 @@ test('inline offers stay with their source and only playable cues join external 
     expect(text).not.toMatch(/sentinel|secret|8\.8\.8\.8|torrentio/i)
     expect(read.some((url) => url.startsWith(host))).toBe(false)
   }
+  const wrongEpisode = await post('legendas', {
+    ...request,
+    episode: 3,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    inline,
+  })
+  expect(await wrongEpisode.text()).not.toContain('/api/legendas/i-')
   const cast = await post(
     'legendas',
     { ...request, language: 'pt-BR', subtitleFallbacks: [], inline },
