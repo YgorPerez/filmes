@@ -163,6 +163,7 @@ import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
+import { changeStream } from './embedded-file'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
@@ -2176,7 +2177,7 @@ function useCommittedSource(
             status: video.error?.code,
           })
           video.removeAttribute('crossorigin')
-          video.src = url
+          changeStream(video, url)
         }
         video.addEventListener('error', fallback, true)
         if (!video.hasAttribute('src')) {

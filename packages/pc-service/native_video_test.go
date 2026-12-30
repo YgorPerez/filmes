@@ -48,6 +48,8 @@ func TestNativeMatroska(t *testing.T) {
 		}
 		tag := "\"source\""
 		switch r.URL.Query().Get("d") {
+		case "https://example.invalid/missing.mkv":
+			tag = ""
 		case "https://example.invalid/weak.mkv":
 			tag = "W/" + tag
 		case "https://example.invalid/change.mkv":
@@ -55,7 +57,9 @@ func TestNativeMatroska(t *testing.T) {
 				tag = "\"new\""
 			}
 		}
-		w.Header().Set("ETag", tag)
+		if tag != "" {
+			w.Header().Set("ETag", tag)
+		}
 		http.ServeContent(w, r, "clip.mkv", fixedTime, bytes.NewReader(original))
 	}))
 	defer engine.Close()
@@ -67,6 +71,9 @@ func TestNativeMatroska(t *testing.T) {
 		w := httptest.NewRecorder()
 		g.ServeHTTP(w, r)
 		return w
+	}
+	if open("missing", site).Code != 422 {
+		t.Fatal("granted a view without an entity tag")
 	}
 	if open("weak", site).Code != 422 || open("video", "").Code != 403 || open("video", "https://other.invalid").Code != 403 {
 		t.Fatal("unsafe grant")

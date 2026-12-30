@@ -2196,6 +2196,9 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     keep,
     keeps: () => write.current?.owner.owns === true && !restarting.current,
     handOver,
+    retrySeek: (at: number) => {
+      position.current = at
+    },
     rememberPosition,
     setOpened,
     isOpen,
@@ -8751,6 +8754,26 @@ export function usePlayer(
     checkTracks(video, playing)
     if (playing.fileId) asking.current?.look(playing.fileId, video.currentTime)
   }
+  // A failed Motor range leaves currentTime at the requested destination.
+  // Copy it before changing src clears the pending seek.
+  // This is a resume target only. No progress is saved until playback lands.
+  const keepMotorSeek = useEffectEvent((element: HTMLVideoElement) => {
+    if (
+      element.error &&
+      element.seeking &&
+      shown?.nativePlayback === element.src &&
+      ownsVideo(element) &&
+      attachedAttempt.current === deliveryAttempt &&
+      Number.isFinite(element.currentTime)
+    )
+      checkpoint.retrySeek(element.currentTime)
+  })
+  useEffect(() => {
+    if (!video) return
+    const changing = () => keepMotorSeek(video)
+    video.addEventListener(STREAM_CHANGES, changing)
+    return () => video.removeEventListener(STREAM_CHANGES, changing)
+  }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
       if (current.current !== video) life.replace()

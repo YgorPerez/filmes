@@ -423,7 +423,7 @@ await test('a Motor without ffmpeg, an older one or Stremio’s service reads no
   assert.equal(await audioFingerprint(stremio, src, fetcher), null)
 })
 
-test('only a capable Motor can grant a native view and cancelled plays cannot use it', async () => {
+await test('only a capable Motor can grant a native view and cancelled plays cannot use it', async () => {
   const path = motor.base + 'filmes/matroska'
   const media = 'https://example.invalid/show.mkv'
   const grant = 'A'.repeat(26)
