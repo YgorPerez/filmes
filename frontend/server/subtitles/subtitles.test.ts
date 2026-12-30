@@ -498,7 +498,7 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
 
 test('Catalog evidence on the video cannot identify a different S02E13 subtitle', async () => {
   const release = 'Black Clover S02E13 tt54016008'
-  const correct = 'Black Clover S02E13 2026-12-29'
+  const correct = 'Black Clover S02E13 2026-12-26'
   vi.stubGlobal('fetch', async (input: string) => {
     const mapped = new URL(input).pathname.includes(':2:13')
     const names = [
@@ -526,7 +526,7 @@ test('Catalog evidence on the video cannot identify a different S02E13 subtitle'
     season: 5,
     episode: 13,
     release,
-    catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-29' },
+    catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-26' },
   }
   const offers = await findSubtitles(query, 'pt-BR', CASA)
   expect(offers.map((offer) => offer.release)).toEqual([correct])

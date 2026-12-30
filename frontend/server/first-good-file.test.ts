@@ -2008,7 +2008,7 @@ test.each([
       index: 0,
       audio: ['ja'],
       filename,
-      release: 'Black Clover S02E13 2026-12-29',
+      release: 'Black Clover S02E13 2026-12-26',
     })
     const addon: Addon = {
       name: 'fake',
@@ -2019,7 +2019,7 @@ test.each([
       { ...originalOnly, play: 'targeted', expectedFile: playbackFile(source) },
       {
         ...finalDeclaration,
-        catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-29' },
+        catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-26' },
       },
     )
     expect(result.url).toBe(

@@ -721,7 +721,7 @@ test.each(['5.Mbit', '24fps', '60fps', '96_kHz', '700MB', '1024 MiB'])(
   },
 )
 
-const catalog = { episode: 'tt54016008', airDate: '2026-12-29' }
+const catalog = { episode: 'tt54016008', airDate: '2026-12-26' }
 const desktop = 'Black.Clover.S02E13.1080p.mkv'
 
 test('A bare desktop filename needs independent catalog evidence on that entry', async () => {
@@ -814,7 +814,7 @@ test('A catalog release alone cannot supply the missing physical file', async ()
     [
       pack('missing', undefined, 0, release),
       pack('pack', desktop, 1, 'Black Clover 183'),
-      pack('date', desktop, 2, 'Black Clover S02E13 tt54016008 2026-12-28'),
+      pack('date', desktop, 2, 'Black Clover S02E13 tt54016008 2026-12-29'),
       pack('valid', desktop, 3, release),
     ],
   )

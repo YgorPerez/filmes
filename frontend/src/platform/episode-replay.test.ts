@@ -140,11 +140,12 @@ async function replay(
   return { ask, rd, post }
 }
 
-test('The resolver uses the catalog air date to distinguish numbered releases', async () => {
+test('The resolver accepts December 26 and rejects December 29 for Final Declaration', async () => {
   const fixture = useFixture()
-  const correct = 'Black.Clover.S02E13.2026-12-29.720p.mkv'
+  const correct = 'Black.Clover.S02E13.2026-12-26.720p.mkv'
   const { ask } = await replay(fixture, 'jpn', 'personal', [
     correct,
+    'Black.Clover.S02E13.2026-12-29.720p.mkv',
     'Black.Clover.S02E13.2026-12-28.Final.Declaration.183.720p.mkv',
     'Black.Clover.S02E13.720p.mkv',
   ])
@@ -161,7 +162,7 @@ test('The resolver uses the catalog air date to distinguish numbered releases', 
           season_number: 5,
           episode_number: 13,
           name: 'Final Declaration',
-          air_date: '2026-12-29',
+          air_date: '2026-12-26',
         },
       ],
     })
