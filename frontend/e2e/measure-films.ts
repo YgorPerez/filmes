@@ -119,13 +119,14 @@ const open = new Map<ServerResponse, string>()
 let limit = 0
 let free = 0
 /** Each piece takes its turn on the one link. A timer here is
- * late by up to 16 ms: pieces go 25 ms early at most, and what it loses is made up for. */
+ * late by up to 16 ms, and by far more on a busy PC: pieces go 25 ms early at
+ * most, and what it loses is made up for, up to half a second. */
 const limited = () =>
   new Transform({
     transform(chunk: Buffer, _, done) {
       if (!limit) return done(null, chunk)
       const now = performance.now()
-      const from = Math.max(free, now - 50)
+      const from = Math.max(free, now - 500)
       free = from + (chunk.length * 8) / limit
       if (from - now < 25) return done(null, chunk)
       setTimeout(() => done(null, chunk), from - now)
