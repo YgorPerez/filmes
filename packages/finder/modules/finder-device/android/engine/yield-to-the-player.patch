@@ -1,0 +1,134 @@
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -1469,11 +1469,16 @@ func (e *engine) newReader(idx int, probe bool) (io.ReadSeekCloser, int64, error
+ 	return pr, f.Length(), nil
+ }
+ 
+-// warmStart asks for what a play needs first. Finder (#3245): in RAM, once the
+-// torrent has all its room; with less, these pieces would take the place of
+-// those the player reads.
++// warmStart asks for what a play needs first. Finder: in RAM only the next
++// file's start, below what the player reads (#3245), once the torrent has all
++// its room. The player asks for the index at the end of its film itself, and a
++// second read of the last 8 MB took half of what a slow swarm sent while the
++// film stood still (#5531).
+ func (e *engine) warmStart(idx int) {
+-	if e.mem != nil && e.mem.play(e.infoHash) < max(e.mem.capacity, 4*e.t.Info().PieceLength) {
++	if e.mem != nil {
++		if e.mem.play(e.infoHash) >= max(e.mem.capacity, 4*e.t.Info().PieceLength) {
++			e.prefetchNext(idx)
++		}
+ 		return
+ 	}
+ 	e.primeBoundary(idx) // top-priority the header/moov so playback starts fast
+--- a/internal/engine/memstorage_e2e_test.go
++++ b/internal/engine/memstorage_e2e_test.go
+@@ -137,8 +137,13 @@ func TestStreamDownloadPolicyByStorage(t *testing.T) {
+ 					t.Errorf("piece %d beyond the window and boundaries has priority %v, want %v", i, p, tc.beyond)
+ 				}
+ 			}
+-			if p := prio(tail); p != torrent.PiecePriorityNow {
+-				t.Errorf("tail piece %d has priority %v, want now", tail, p)
++			// Finder (#5531): in RAM the end waits for the player to ask for it.
++			wanted := torrent.PiecePriorityNow
++			if tc.budget > 0 {
++				wanted = torrent.PiecePriorityNone
++			}
++			if p := prio(tail); p != wanted {
++				t.Errorf("tail piece %d has priority %v, want %v", tail, p, wanted)
+ 			}
+ 		})
+ 	}
+--- /dev/null
++++ b/internal/engine/player_first_test.go
+@@ -0,0 +1,90 @@
++package engine
++
++import (
++	"bytes"
++	"io"
++	"math/rand/v2"
++	"net"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++
++	"github.com/anacrolix/torrent"
++	"github.com/anacrolix/torrent/bencode"
++	"github.com/anacrolix/torrent/metainfo"
++	"golang.org/x/time/rate"
++)
++
++// slowSeeder shares dir's film at perSecond bytes a second.
++func slowSeeder(t *testing.T, dir string, perSecond int, mi *metainfo.MetaInfo) *torrent.Client {
++	t.Helper()
++	cfg := torrent.NewDefaultClientConfig()
++	cfg.DataDir, cfg.Seed, cfg.ListenPort = dir, true, 0
++	cfg.NoDHT, cfg.DisableTrackers, cfg.DisablePEX, cfg.DisableIPv6, cfg.DisableUTP = true, true, true, true, true
++	cfg.NoDefaultPortForwarding = true
++	cfg.ListenHost = func(string) string { return "127.0.0.1" }
++	cfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(perSecond), 1<<16)
++	seeder, err := torrent.NewClient(cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { seeder.Close() })
++	st, err := seeder.AddTorrent(mi)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := st.VerifyDataContext(t.Context()); err != nil {
++		t.Fatal(err)
++	}
++	return seeder
++}
++
++// While a player waits for its next bytes, what a slow peer sends is for the
++// player: the end of the film took half of it, for 8 MB (#5531).
++func TestAFilmThatComesSlowlyIsAllForItsPlayer(t *testing.T) {
++	const piece, size, watched = 1 << 20, 48 << 20, 6 << 20
++	dir := t.TempDir()
++	film := make([]byte, size)
++	src := rand.NewChaCha8([32]byte{7})
++	_, _ = src.Read(film)
++	path := filepath.Join(dir, "film.mkv")
++	if err := os.WriteFile(path, film, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	info := metainfo.Info{PieceLength: piece}
++	if err := info.BuildFromFilePath(path); err != nil {
++		t.Fatal(err)
++	}
++	infoBytes, err := bencode.Marshal(info)
++	if err != nil {
++		t.Fatal(err)
++	}
++	mi := &metainfo.MetaInfo{InfoBytes: infoBytes}
++	seeder := slowSeeder(t, dir, 2<<20, mi)
++	_, e := newTestEngine(t, phoneBudget, mi)
++	e.t.AddPeers([]torrent.PeerInfo{{Addr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: seeder.LocalPort()}, Trusted: true}})
++	r, _, err := e.NewReader(0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = r.Close() })
++	stop := time.AfterFunc(30*time.Second, func() { _ = r.Close() })
++	defer stop.Stop()
++	if _, err := io.CopyN(io.Discard, r, watched); err != nil {
++		t.Fatal(err)
++	}
++	for i := e.t.NumPieces() - int(tailWindowBytes/piece); i < e.t.NumPieces(); i++ {
++		if came := int64(piece) - e.t.PieceBytesMissing(i); came > 0 {
++			t.Errorf("%d bytes of piece %d, at the end, came before the player asked for them", came, i)
++		}
++	}
++	// The player asks for the index there itself, and gets it.
++	const index = 1 << 20
++	if _, err := r.Seek(-index, io.SeekEnd); err != nil {
++		t.Fatal(err)
++	}
++	if got, err := io.ReadAll(r); err != nil || !bytes.Equal(got, film[size-index:]) {
++		t.Errorf("read %d bytes at the end: %v", len(got), err)
++	}
++}
