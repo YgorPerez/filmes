@@ -288,6 +288,7 @@ export {
   type ListedTrack,
 } from './subtitles'
 import { applyDelay, steppedDelay, subtitleDelayKey } from './subtitle-delay'
+import { keepUndone, undoneIn, undoneKey } from './undone-subtitles'
 import {
   ownFile,
   subtitleFor,
@@ -770,7 +771,8 @@ export function subtitleCandidate(track: {
 /** Retiming a track changes its src but keeps the same underlying file. */
 const subtitleFiles = new WeakMap<HTMLTrackElement, string>()
 const alignedTracks = new WeakSet<TextTrack>()
-/** Those, and the ones in a time kept for the file, which is still checked. */
+/** Those, the ones in a time kept for the file, which is still checked, and the
+ * ones she undid. */
 const timedTracks = new WeakSet<TextTrack>()
 
 /** Puts the server's subtitles in the element as `<track>`s; the choice
@@ -778,6 +780,8 @@ const timedTracks = new WeakSet<TextTrack>()
 export function addSubtitles(
   video: HTMLVideoElement,
   subtitles: readonly ExternalSubtitle[],
+  /** The ones she wants in the time they came with (#5828). */
+  undone: ReadonlySet<string> = new Set(),
 ) {
   const added = subtitles.map((subtitle, index) => {
     const track = document.createElement('track')
@@ -785,11 +789,14 @@ export function addSubtitles(
     track.kind = 'subtitles'
     track.srclang = subtitle.language
     track.label = externalLabel(subtitle)
-    track.src = subtitle.url
-    subtitleFiles.set(track, subtitle.raw ?? subtitle.url)
-    if (subtitle.synced && track.track) alignedTracks.add(track.track)
-    if ((subtitle.synced || subtitle.kept) && track.track)
-      timedTracks.add(track.track)
+    const own = subtitle.raw ?? subtitle.url
+    const isUndone = undone.has(undoneKey(subtitle))
+    track.src = isUndone ? own : subtitle.url
+    subtitleFiles.set(track, own)
+    // No other is chosen for its time instead of one she undid.
+    const aligned = subtitle.synced || isUndone
+    if (aligned && track.track) alignedTracks.add(track.track)
+    if ((aligned || subtitle.kept) && track.track) timedTracks.add(track.track)
     video.append(track)
     return track
   })
@@ -1000,13 +1007,25 @@ function useSubtitleDelay(
  * came with after Desfazer (`raw`), or what the sync is doing meanwhile. */
 export type SyncState = 'synced' | 'speech' | 'raw' | SpeechStatus
 
-const original: Record<string, boolean> = {}
+/** The tracks of `source` she undid in an earlier play of its file (#5828). */
+function undoneTracks(source?: Source): Record<string, boolean> {
+  const undone = undoneIn(browserStorage(), source?.fileId)
+  const ofFile = [...undone]
+    .filter((key) => key.startsWith('track:'))
+    .map((key) => decodeURIComponent(key.slice('track:'.length)))
+  const found = (source?.subtitles ?? []).flatMap((subtitle, index) =>
+    undone.has(undoneKey(subtitle))
+      ? [`finder-${subtitle.match}-${index}`]
+      : [],
+  )
+  return Object.fromEntries([...ofFile, ...found].map((id) => [id, true]))
+}
 
 /** Sincronização automática of what plays (#2048): for each `<track>` the
  * server aligned, Desfazer puts back the timing it came with, and Sincronizar
  * de novo aligns it again around the second the film is at. Both swap the
  * track's file, so its cues reload and the delay moves them again; a new
- * source starts aligned. */
+ * source starts aligned, but for what she undid in it before. */
 function useSubtitleSync(
   props: FilmPlayerProps,
   shown: Source | undefined,
@@ -1019,7 +1038,8 @@ function useSubtitleSync(
     source?: Source
     raw: Record<string, boolean>
   }>({ raw: {} })
-  const raw = changed.source === shown ? changed.raw : original
+  const before = useMemo(() => undoneTracks(shown), [shown])
+  const raw = changed.source === shown ? changed.raw : before
   const { fit, status, replaced, notice } = useSpeechSync(
     video,
     props.profile.subtitleAutosync !== false ? shown : undefined,
@@ -1086,6 +1106,8 @@ function syncControls(
       if (element) element.src = url
     }
     setChanged({ source: shown, raw: { ...raw, [track]: undone } })
+    const key = undoneKey(subtitleFor(shown, track), track)
+    keepUndone(browserStorage(), shown?.fileId, key, undone)
   }
   return {
     fit,
@@ -8571,7 +8593,13 @@ export function usePlayer(
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
-    const remove = shown.subtitles && addSubtitles(video, shown.subtitles)
+    const remove =
+      shown.subtitles &&
+      addSubtitles(
+        video,
+        shown.subtitles,
+        undoneIn(browserStorage(), shown.fileId),
+      )
     if (remove || video.readyState) ready()
     else
       video.addEventListener('loadedmetadata', ready, {

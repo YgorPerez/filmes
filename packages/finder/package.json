@@ -231,6 +231,7 @@
     "./stars": "./stars.ts",
     "./taste-words": "./taste-words.ts",
     "./filter-navigation": "./filter-navigation.ts",
+    "./undone-subtitles": "./undone-subtitles.ts",
     "./you-words": "./you-words.ts"
   },
   "scripts": {
