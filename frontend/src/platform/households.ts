@@ -3202,6 +3202,8 @@ async function addonPlayback(
       (body.browser === true && resolved.converterDown) || undefined,
     converterFailedFile:
       (body.browser === true && resolved.converterFailedFile) || undefined,
+    converterLast:
+      (body.browser === true && resolved.converterLast) || undefined,
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,

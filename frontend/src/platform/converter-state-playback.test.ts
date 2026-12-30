@@ -120,6 +120,7 @@ async function casa(fixture: Fixture, mp4 = false) {
         conversionMessage?: string
         converterDown?: boolean
         converterFailedFile?: boolean
+        converterLast?: boolean
         asks?: { message: string }
         sourceDetails?: { resolution: number; next: number; fileId: string }[]
       }),
@@ -187,6 +188,22 @@ test('down, the file the browser opens leads for 1 minute, the other stays in th
   rd.converter = undefined
   later(1)
   expect(await starts()).toBe(UHD)
+})
+
+test('down, the page hears it of a file that only the converter opens too, to ask for it last (#5111)', async () => {
+  const { rd, play } = await casa(useFixture())
+  const up = await play()
+  expect(up.url).toContain('/a')
+  expect(up.converterLast).toBeUndefined()
+  later(5 * MINUTE)
+  rd.converter = down
+  const plain = await play()
+  expect(plain.converterLast).toBeUndefined()
+  const file = plain.sourceDetails!.find((one) => one.resolution === 1080)!
+  const found = await play({ failedFiles: [file.fileId] })
+  expect(found.url).toContain('/a')
+  expect(found.converterDown).toBeUndefined()
+  expect(found.converterLast).toBe(true)
 })
 
 test('down, a file and a quality picked by hand are obeyed', async () => {

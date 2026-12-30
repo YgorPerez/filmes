@@ -30,6 +30,8 @@ let gone: Set<string>
 let unconverted: Set<string>
 /** The server knows that the converter is down (#4917). */
 let converterDown: boolean | undefined
+/** The same, of a file that only the converter opens (#5111). */
+let converterLast: boolean | undefined
 /** What the page said the converter did. */
 let gave: Body[]
 /** The file of an addon still searching, and when it answers (#3239). */
@@ -44,6 +46,7 @@ const answer = (given: ReturnType<typeof file>) =>
     ...listing(files),
     more: late && true,
     converterDown,
+    converterLast,
   })
 const listing = (all: typeof files) => ({
   sources: all.map((f) => f.next),
@@ -111,6 +114,7 @@ beforeEach(() => {
   unconverted = new Set()
   late = undefined
   converterDown = undefined
+  converterLast = undefined
   gave = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const body = JSON.parse((init?.body as string) ?? '{}') as Body
@@ -190,6 +194,16 @@ it('with the converter known to be down, the page asks nothing of it for a file 
   const { player } = await open()
   expect(await player().source!.converted!.ask()).toBeUndefined()
   expect(conversions).toHaveLength(0)
+})
+
+it('with the converter known to be down, a file that needs it asks for it last', async () => {
+  converterLast = true
+  const { player } = await open()
+  const { ask, last } = player().source!.converted!
+  expect(last).toBe(true)
+  void ask()
+  await pass()
+  expect(conversions).toHaveLength(1)
 })
 
 it('the page tells the server how the converter did with the file, for every Casa', async () => {
