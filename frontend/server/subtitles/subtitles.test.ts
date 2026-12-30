@@ -14,7 +14,7 @@ import {
   subtitleFile,
   translationId,
 } from './index'
-import { streamOffers } from './inline'
+import { inlineToken, streamOffers, streamSubtitles } from './inline'
 import { resource } from './opensubtitles-v3'
 import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { translatedFile } from './translate'
@@ -494,4 +494,67 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
   ])
   expect(tracks[0]?.release).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toContain(host)
+})
+
+test('configured inline dialogue is resolved only through its handle and served as timed VTT', async () => {
+  const base = 'https://8.8.8.8/private-config'
+  const source = base + '/Show.S01E02.srt?key=sentinel'
+  const read = vi.fn<(url: string, init: RequestInit) => Response>(
+    () => new Response('00:00:02,250 --> 00:00:04,500\nA declaração.'),
+  )
+  vi.stubGlobal('fetch', read)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { inline } = streamOffers(
+    [
+      { lang: 'pob', url: base + '/Show.S01E03.srt' },
+      { lang: 'pob', url: 'https://127.0.0.1/private-config' },
+      { lang: 'pob', url: source },
+    ],
+    'Torrentio',
+    base,
+  )
+  const token = inlineToken(CASA.household, inline)
+  expect(token).toBeTruthy()
+  expect(streamSubtitles(CASA.household, source)).toEqual([])
+  const offers = selectedOffers(
+    streamSubtitles(CASA.household, token),
+    { imdb: 'tt9050701', season: 1, episode: 2 },
+    'pt-BR',
+  )
+  expect(read).not.toHaveBeenCalled()
+  const tracks = await inlineSubtitles(offers, new AbortController().signal)
+  expect(read).toHaveBeenCalledExactlyOnceWith(
+    source,
+    expect.objectContaining({ redirect: 'manual' }),
+  )
+  expect(tracks).toMatchObject([{ language: 'pt-BR' }])
+  expect(JSON.stringify({ token, tracks })).not.toMatch(
+    /private-config|sentinel|8\.8\.8\.8/,
+  )
+  expect(await subtitleFile(tracks[0]!.id)).toBe(
+    'WEBVTT\n\n00:00:02.250 --> 00:00:04.500\nA declaração.\n',
+  )
+})
+
+test('a shared offer list gets separate handles per household and never revives an expired handle', () => {
+  const { inline } = streamOffers(
+    [{ lang: 'pob', url: 'https://8.8.8.8/sub.srt' }],
+    'Torrentio',
+    'https://addon.example/',
+  )
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+  onTestFinished(() => {
+    now.mockRestore()
+  })
+  const first = inlineToken(CASA.household, inline)
+  const second = inlineToken('another', inline)
+  expect(first).not.toBe(second)
+  expect(streamSubtitles('another', first)).toEqual([])
+  expect(streamSubtitles('another', second)).toEqual(inline)
+  now.mockReturnValue(6 * 60 * 60 * 1000)
+  expect(streamSubtitles(CASA.household, first)).toEqual([])
+  expect(inlineToken(CASA.household, inline)).not.toBe(first)
+  expect(streamSubtitles(CASA.household, first)).toEqual([])
 })

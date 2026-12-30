@@ -3407,7 +3407,8 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
 })
 
 test('inline offers stay with their source and only playable cues join external dialogue', async () => {
-  const { post, engine } = personalPlayback(useFixture())
+  const fixture = useFixture()
+  const { post, engine } = personalPlayback(fixture)
   forgetSubtitles()
   const filename = 'sentinel.S01E02.Signs.srt'
   const key = 'inline-subtitles'
@@ -3424,6 +3425,9 @@ test('inline offers stay with their source and only playable cues join external 
         { lang: 'pob', url: host + 'redirect' },
         { lang: 'pob', url: host + 'broken' },
         { lang: 'pob', url: host + 'empty' },
+        { lang: 'pob', url: host + 'notice' },
+        { lang: 'pob', url: host + 'oversize' },
+        { lang: 'pob', url: host + 'missing-location' },
         { lang: 'pob', name: 'Full', title: 'S01E03', url: host + 'neighbor' },
         {
           lang: 'por',
@@ -3468,12 +3472,35 @@ test('inline offers stay with their source and only playable cues join external 
     read.push(url)
     if (url.endsWith('redirect'))
       return Response.redirect('https://127.0.0.1/private')
+    if (url.endsWith('missing-location'))
+      return new Response(null, { status: 302 })
+    if (url.endsWith('notice'))
+      return new Response('Configure your addon to download subtitles.')
+    if (url.endsWith('oversize'))
+      return new Response(
+        '00:00:02,000 --> 00:00:04,000\n' + 'A'.repeat(1024 * 1024),
+      )
     if (url.endsWith('broken')) return new Response(null, { status: 404 })
     if (url.endsWith('empty')) return new Response('WEBVTT\n\n')
     if (url.startsWith(host))
       return new Response('00:00:02,000 --> 00:00:04,000\nHello')
     return external(url)
   })
+  const { household } = await seriesWithTwoHouses(fixture)
+  for (const other of [{ household, inline }, { inline: 'unknown' }]) {
+    const fallback = await post('legendas', {
+      ...request,
+      ...other,
+      language: 'pt-BR',
+      subtitleFallbacks: [],
+      autosync: false,
+    })
+    expect(fallback.status).toBe(200)
+    const text = await fallback.text()
+    expect(text).toContain('OpenSubtitles')
+    expect(text).not.toMatch(/sentinel|secret|8\.8\.8\.8|torrentio/i)
+    expect(read.some((url) => url.startsWith(host))).toBe(false)
+  }
   const initial = await post('legendas', {
     ...request,
     language: 'pt-BR',
@@ -3499,6 +3526,9 @@ test('inline offers stay with their source and only playable cues join external 
   expect(read).toContain(host + 'redirect')
   expect(read).toContain(host + 'broken')
   expect(read).toContain(host + 'empty')
+  expect(read).toContain(host + 'notice')
+  expect(read).toContain(host + 'oversize')
+  expect(read).toContain(host + 'missing-location')
   expect(read.join()).not.toContain('127.0.0.1')
   expect(read).toContain(host + filename + '?secret')
   expect(subtitles).toContainEqual(

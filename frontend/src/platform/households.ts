@@ -3097,7 +3097,9 @@ async function addonPlayback(
       return { answer: addonFailure(found.error), failure: found.failure }
     return (
       (await check()) ??
-      response(playbackOptions(found.choices, body, undefined))
+      response(
+        playbackOptions(found.choices, request.household, body, undefined),
+      )
     )
   }
   const resolved = await resolveAddon(
@@ -3124,7 +3126,12 @@ async function addonPlayback(
         readyDebrid,
         // A device that checks files side by side goes on by itself (#2699).
         ...(body.check === true &&
-          playbackOptions(resolved.choices, body, undefined)),
+          playbackOptions(
+            resolved.choices,
+            request.household,
+            body,
+            undefined,
+          )),
       },
       202,
     )
@@ -3197,7 +3204,7 @@ async function addonPlayback(
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     readyDebrid,
-    ...addonSource(resolved, body),
+    ...addonSource(resolved, request, body),
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
@@ -3265,7 +3272,7 @@ async function torrentAnswer(
       request,
       fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
-    ...playbackOptions(choices, body, selected.resolution),
+    ...playbackOptions(choices, request.household, body, selected.resolution),
   })
 }
 
@@ -3304,7 +3311,7 @@ async function linkAnswer(
     headers: proxy ? undefined : headers,
     proxy,
     ...step,
-    ...addonSource({ ...step, choices, skipped, native }, body),
+    ...addonSource({ ...step, choices, skipped, native }, request, body),
     selfSufficient: (body.browser === true && native) || undefined,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(url)),
@@ -3320,6 +3327,7 @@ function addonSource(
     resolution?: unknown
     choices: Choice[]
   },
+  request: PlaybackRequest,
   body: Record<string, unknown>,
 ) {
   return {
@@ -3332,7 +3340,12 @@ function addonSource(
         ? true
         : undefined,
     next: resolved.next,
-    ...playbackOptions(resolved.choices, body, resolved.resolution),
+    ...playbackOptions(
+      resolved.choices,
+      request.household,
+      body,
+      resolved.resolution,
+    ),
   }
 }
 
@@ -3636,7 +3649,10 @@ async function torrentPlayback(
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
     .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
-  if (listing(body)) return response(playbackOptions(choices, body, undefined))
+  if (listing(body))
+    return response(
+      playbackOptions(choices, request.household, body, undefined),
+    )
   const own = choices.filter((c) => mayOpen(c, options))
   if (!own.length) return response({ error: 'no_source' }, 404)
   const eligible = atLastHeight(
@@ -4936,7 +4952,7 @@ async function translatedSubtitles(
     asker,
     async () => {
       const offers = selectedOffers(
-        streamSubtitles(body.inline),
+        streamSubtitles(household, body.inline),
         wanted.query,
         wanted.language,
       )
@@ -5021,7 +5037,10 @@ async function curatedPlayback(
       resolution === undefined ||
       (validResolution(resolution) && resolution <= cap),
   )
-  if (listing(body)) return response(playbackOptions(choices, body, undefined))
+  if (listing(body))
+    return response(
+      playbackOptions(choices, request.household, body, undefined),
+    )
   const ranked = byQuality(choices, asked)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
@@ -5048,7 +5067,12 @@ async function curatedPlayback(
       : undefined
   if (title instanceof Response) return title
   const { url, next } = selected
-  const info = playbackOptions(choices, body, selected.resolution)
+  const info = playbackOptions(
+    choices,
+    request.household,
+    body,
+    selected.resolution,
+  )
   const audio = audioExtras(extras, request, fileKey(url))
   return response({
     url,
@@ -5099,6 +5123,7 @@ const isListed = (choice: Choice): choice is Choice & { hash: string } =>
 
 /** What each source is, for the player's list of them (#2046). */
 const sourceDetail = (
+  household: string,
   { next, resolution, ...stream }: Choice,
   heard?: string[],
 ) =>
@@ -5109,7 +5134,7 @@ const sourceDetail = (
       ? playbackFile({ hash: stream.hash, index: stream.index })
       : undefined,
     release: stream.release,
-    inline: inlineToken(stream.inline),
+    inline: inlineToken(household, stream.inline),
     codec: stream.codec,
     audioCodec: stream.audioCodec,
     hdr: stream.hdr,
@@ -5148,6 +5173,7 @@ const checked = (
 
 function playbackOptions(
   choices: Choice[],
+  household: string,
   body: Record<string, unknown>,
   resolution: unknown,
 ) {
@@ -5157,7 +5183,7 @@ function playbackOptions(
   const heard = listed ? knownAudio(choices.filter(isListed)) : undefined
   const sourceDetails = heard
     ? choices.map((c) => ({
-        ...sourceDetail(c, isListed(c) ? heard.get(c) : undefined),
+        ...sourceDetail(household, c, isListed(c) ? heard.get(c) : undefined),
         torrent: checked(c, body),
         fits: fits(c, body),
       }))
