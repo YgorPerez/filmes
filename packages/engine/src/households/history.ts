@@ -22,6 +22,7 @@ import {
   type EpisodeJson,
   type EpisodeViewer,
 } from '../episodes/actions.ts'
+import { isShortEpisode } from '../episodes/duration.ts'
 import { sendEpisodesToTrakt } from '../episodes/trakt.ts'
 import { currentEpisodes } from '../episodes/move.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
@@ -2339,22 +2340,24 @@ function validReport(
   return validPosition(position, completed)
 }
 
-/** Whether what ended is the title. A file far shorter is an addon's notice in
- * its place, a minute long, and no viewing of it (#5130). An episode goes by
- * its own length: a show's is often of all its episodes together. */
-const watchedWhole = Effect.fnUntraced(function* (
+/** A short substitute must not replace a pause, even before it ends.
+ * Without an episode runtime the historical fallback only gates completion. */
+const playbackCompletion = Effect.fnUntraced(function* (
   db: Connection,
   { film, episode }: { film: string; episode?: string },
   ended: boolean | undefined,
   duration: number | undefined,
 ) {
-  if (!ended || duration === undefined) return ended
+  if (duration === undefined || (!episode && !ended)) return ended
   const table = episode === undefined ? 'filmes' : 'episodios'
   const row = yield* db.get(
     `SELECT duracao_min FROM ${table} WHERE id=?`,
     episode ?? film,
   )
   const minutes = row && numOrNull(row, 'duracao_min')
+  if (episode && minutes)
+    return isShortEpisode(duration, minutes) ? ('ignore' as const) : ended
+  if (!ended) return ended
   return duration >= (minutes ? minutes * 6000 : 90_000)
 })
 
@@ -2440,14 +2443,16 @@ export const tvPosition = Effect.fnUntraced(function* (
         'A posição mudou.',
         'stale_revisions',
       )
-    const next = revisions.map((r) => r + 1)
-    const at = yield* Clock.currentTimeMillis
-    const completed = yield* watchedWhole(
+    const completed = yield* playbackCompletion(
       db,
       { film, episode },
       ended,
       duration,
     )
+    if (completed === 'ignore')
+      return { result: { film, position: start, revisions }, due: undefined }
+    const next = revisions.map((r) => r + 1)
+    const at = yield* Clock.currentTimeMillis
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries()) {
