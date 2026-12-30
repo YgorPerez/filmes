@@ -237,6 +237,7 @@ test('only observed cuts count as truncation, including a cached parse cut', asy
 test('a deadline is distinct from a provider failure and an empty listing', async () => {
   const stop = new AbortController()
   stub(async (wait) => {
+    await new Promise(setImmediate)
     stop.abort(new DOMException('private', 'TimeoutError'))
     wait.throwIfAborted()
     return Response.json({ streams: [] })

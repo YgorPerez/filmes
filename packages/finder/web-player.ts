@@ -3138,17 +3138,22 @@ function useSource(
     fail({ ...failed, ...asked }, chosen, error)
   }
   const preparing = useRef(new Set<string>())
-  useEffect(
-    () => () => {
-      revision.current++
-      controller.current?.abort()
-      seeking.current?.stop()
-      startup.current?.cancel()
-      slowChange.current?.change.cancel()
-      goingLink.current?.drop()
-    },
-    [],
-  )
+  const scope = cacheScope(props)
+  const listingScope = useRef(scope)
+  const leaveListing = useEffectEvent(() => {
+    revision.current++
+    controller.current?.abort()
+    seeking.current?.stop()
+    startup.current?.cancel()
+    slowChange.current?.change.cancel()
+    goingLink.current?.drop()
+  })
+  useEffect(() => {
+    if (listingScope.current === scope) return
+    listingScope.current = scope
+    leaveListing()
+  }, [scope])
+  useEffect(() => () => leaveListing(), [])
   // Off Wi-Fi, a search that runs by itself stops (#2704).
   useEffect(
     () =>

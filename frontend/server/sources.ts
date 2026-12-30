@@ -41,6 +41,7 @@ import type {
 import {
   AddonFailure,
   AddonTimeout,
+  addonUntil,
   MAX_TRACKERS,
   MOST_STREAMS,
   resource,
@@ -150,7 +151,7 @@ async function listStreams(
   ref: string,
 ) {
   const began = Date.now()
-  const listing = addon.streams(media, signal)
+  const listing = addonUntil(addon.streams(media, signal), signal)
   pending.set(ref, { listing, began })
   try {
     const streams = await listing
@@ -290,28 +291,30 @@ export async function discoverUntil(
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
 ) {
-  const first = await discoverListing(media, signal, from, refresh, enough)
+  // Each play can leave independently. Only the provider deadline ends
+  // the public listing that another viewer may already be sharing.
+  cancelled?.throwIfAborted()
+  const first = await discoverListing(
+    media,
+    signal,
+    from,
+    refresh,
+    cancelled,
+    enough,
+  )
   const mapping = episodeMapping(media)
   if (!mapping || first.streams.length || first.waiting) return first
-  // The shared listing can finish for another viewer after this play leaves.
-  const until = cancelled ? AbortSignal.any([signal, cancelled]) : signal
-  until.throwIfAborted()
-  const stopped = Promise.withResolvers<never>()
-  const stop = () => stopped.reject(until.reason)
-  until.addEventListener('abort', stop, { once: true })
-  try {
-    const alternate = discoverListing(
-      { ...media, ...mapping.provider },
-      signal,
-      from,
-      refresh,
-      enough,
-      mapping,
-    )
-    return await Promise.race([alternate, stopped.promise])
-  } finally {
-    until.removeEventListener('abort', stop)
-  }
+  signal.throwIfAborted()
+  cancelled?.throwIfAborted()
+  return discoverListing(
+    { ...media, ...mapping.provider },
+    signal,
+    from,
+    refresh,
+    cancelled,
+    enough,
+    mapping,
+  )
 }
 
 async function discoverListing(
@@ -319,6 +322,7 @@ async function discoverListing(
   signal: AbortSignal,
   from: readonly Addon[],
   refresh: boolean,
+  cancelled: AbortSignal | undefined,
   enough?: (streams: Stream[], late: boolean) => boolean,
   mapping?: ReturnType<typeof episodeMapping>,
 ) {
@@ -333,10 +337,12 @@ async function discoverListing(
   }))
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
+  const stop = () => early.reject(cancelled?.reason)
+  cancelled?.addEventListener('abort', stop, { once: true })
   let over = false
   let late = false
   const look = () => {
-    if (!enough || over || !waiting()) return
+    if (!enough || over || cancelled?.aborted || !waiting()) return
     const streams = listing(replies, counts)
     if (!enough(streams, late)) return
     over = true
@@ -391,6 +397,8 @@ async function discoverListing(
     }
   }, PATIENCE_MS)
   const found = await Promise.race([early.promise, every]).finally(() => {
+    over = true
+    cancelled?.removeEventListener('abort', stop)
     clearTimeout(patience)
     observeListing(
       from.map((addon) => addon.name),
@@ -398,8 +406,8 @@ async function discoverListing(
     )
     observed('listMs', performance.now() - began)
   })
+  cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
-  over = true
   rememberListing(media.film, found.streams)
   return found
 }

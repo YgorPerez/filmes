@@ -465,13 +465,23 @@ export function configuredAddon(
   )
 }
 
+const timedOut = ({ reason }: AbortSignal) =>
+  reason instanceof DOMException && reason.name === 'TimeoutError'
+
+function addonFailure(signal: AbortSignal) {
+  return timedOut(signal)
+    ? new AddonTimeout('addon_unavailable')
+    : new AddonFailure('addon_unavailable')
+}
+
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
-function until<T>(work: Promise<T>, signal: AbortSignal) {
-  work.catch(() => {})
+export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
   return new Promise<T>((done, fail) => {
-    const stop = () => fail(new AddonFailure('addon_unavailable'))
-    if (signal.aborted) stop()
-    signal.addEventListener('abort', stop, { once: true })
+    const stop = () => fail(addonFailure(signal))
+    if (signal.aborted) {
+      if (timedOut(signal)) stop()
+      else fail(signal.reason)
+    } else signal.addEventListener('abort', stop, { once: true })
     work.then(done, fail).finally(() => {
       signal.removeEventListener('abort', stop)
     })
@@ -556,13 +566,9 @@ export function stremioAddon(
       try {
         return await (finish === undefined || patience !== undefined
           ? ask(url, wait)
-          : until(ask(url, AbortSignal.timeout(finish)), wait))
+          : addonUntil(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
-        if (
-          wait.reason instanceof DOMException &&
-          wait.reason.name === 'TimeoutError'
-        )
-          throw new AddonTimeout('addon_unavailable')
+        if (wait.aborted) throw addonFailure(wait)
         throw error instanceof AddonFailure
           ? error
           : new AddonFailure('addon_unavailable')
