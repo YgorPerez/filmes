@@ -100,6 +100,8 @@ export function siteReport(version: string, failure: object) {
       kind: context?.device,
       network: context?.network,
       ...browserOf(navigator.userAgent, 'brave' in navigator),
+      // A program drives this browser (#5919).
+      test: navigator.webdriver || undefined,
     },
   }
 }
