@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 internal class FileInMemory(
     private val playback: TitlePlayback, private val view: PlayerView, private val player: ExoPlayer, private val url: String,
-    video: DataSource.Factory?, subtitles: List<ExternalSubtitle>, private val audioHint: String?,
+    video: DataSource.Factory?, subtitles: List<ExternalSubtitle>, private val said: SaidAudio?,
     /** None once the film is gone. */
     private val film: () -> FilmPlace?,
     /** How long it has to hold enough. */
@@ -191,7 +191,7 @@ internal class FileInMemory(
             val place = film() ?: return@post lost()
             tracks = read
             large = read.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.any { !SecondPicture.small(it.getTrackFormat(0)) }
-            val choice = playback.choiceBeside(player, read, audioHint)
+            val choice = playback.choiceBeside(player, read, said)
             loader.post { if (!gone) choose(choice, place) }
         }
     }
@@ -444,7 +444,7 @@ internal class FileInMemory(
         taken = true
         if (kept == null) {
             view.setKeepContentOnPlayerReset(true)
-            playback.turnTo(player, playback.choiceBeside(player, tracks, audioHint))
+            playback.turnTo(player, playback.choiceBeside(player, tracks, said))
             file.turnTo(sources, ahead, styled)
             playback.ahead = ahead
         }
