@@ -28,11 +28,10 @@ function words(name: string) {
       .toLowerCase()
       .replaceAll('_', ' ')
       .replace(/(\d)v\d+\b/g, '$1')
-      // Sizes can be decimal. Before a bitrate or bit depth the dot
-      // separates fields, so the preceding episode must remain visible.
+      // Sizes and bitrates can be decimal. In 183.10bit the dot separates fields.
       .replace(/\b\d{1,2}[.,]\d+\s*(?:fps|khz)\b/g, ' ')
-      .replace(/\b\d+\s*(?:bits?|[kmg]i?b(?:ps|\/s)|fps|khz|hz|nits)\b/g, ' ')
-      .replace(/\b\d+(?:[.,]\d+)?\s*[kmg]i?b\b/g, ' ')
+      .replace(/\b\d+\s*(?:bits?|fps|khz|hz|nits)\b/g, ' ')
+      .replace(/\b\d+(?:[.,]\d+)?\s*[kmg]i?b(?:(?:its?)?(?:ps|\/s))?\b/g, ' ')
       .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
       .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
       .replace(/\bs(\d+)[ .-]+e(\d+)\b/g, 's$1e$2')

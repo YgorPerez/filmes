@@ -583,6 +583,9 @@ test('Technical fields cannot corroborate or hide an episode number', async () =
   const { addon } = provider(
     'Black Clover S02E13 183.25 MB.mkv',
     'Black Clover S02E13 183 kbps.mkv',
+    'Black Clover S02E13 183,5GiB/s.mkv',
+    'Black Clover S02E13 183.5 Mbit/s.mkv',
+    'Black Clover S02E13 183,5 Gbps.mkv',
     'Black Clover S02E13 Final Declaration 182.10bit.mkv',
     'Black Clover S02E13 183_E182v2.mkv',
     'Black Clover S02E13 E183 2018.mkv',
@@ -591,3 +594,36 @@ test('Technical fields cannot corroborate or hide an episode number', async () =
   const { streams } = await discoverUntil(chosen, signal, [addon])
   expect(streams.map((s) => s.filename)).toEqual([valid])
 })
+
+test.each([undefined, 0])(
+  'A decimal bitrate cannot identify S02E13 at pack index %s',
+  async (index) => {
+    const prefix = 'Black Clover S02E13 '
+    const ambiguous = prefix + '183.5 Mbps.mkv'
+    const absolute = prefix + 'E183 183.5 Mbps.mkv'
+    const title = prefix + 'Final Declaration 182,5 kbps.mkv'
+    const former = prefix + '2018 183.5 Mbps.mkv'
+    const addons = [ambiguous, absolute, title, former].map((name, i) =>
+      pack('source' + i, name, index),
+    )
+    const videos = [ambiguous, former, title, absolute].map((path) => ({
+      path,
+    }))
+    for (const season of [5, 2]) {
+      const { streams } = await discoverUntil(
+        { ...chosen, season },
+        signal,
+        addons,
+      )
+      const expected = season === 5 ? [absolute, title] : [former]
+      expect(streams.map((s) => s.filename)).toEqual(expected)
+      for (const stream of streams) {
+        expect(stream.uncertainFile).toBeDefined()
+        expect(chooseFile(videos, stream).path).toBe(stream.filename)
+        expect(() => chooseFile([videos[0]!], stream)).toThrow(
+          expect.objectContaining({ kind: 'file_not_found' }),
+        )
+      }
+    }
+  },
+)
