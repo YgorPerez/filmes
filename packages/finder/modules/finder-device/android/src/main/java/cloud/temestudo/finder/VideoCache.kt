@@ -316,7 +316,11 @@ internal object VideoCache {
                 // Only the port changes on restart. Check the persisted bytes again on every hit.
                 if (file == null || kept == null) return@runCatching null
                 keys.merge(file, setOf(kept)) { a, b -> a + b }
-                0L to checked(app, bytes, kept).setUpstreamDataSourceFactory(EngineUpstream(DefaultHttpDataSource.Factory()))
+                // Cancel the individual socket even while a subtitle hash is blocked in readToEnd.
+                // The reader thread still closes the cache span and the shared cache stays open.
+                val upstream = if (reads == null) DefaultHttpDataSource.Factory()
+                    else DataSource.Factory { LinkSource(LinkSource.client, reads) }
+                0L to checked(app, bytes, kept).setUpstreamDataSourceFactory(EngineUpstream(upstream))
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)

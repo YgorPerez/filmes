@@ -3331,7 +3331,10 @@ open class ViewingActivity : Activity() {
     private fun endMove() {
         val old = moved ?: return
         moved = null
-        if (race?.playing != true) old.from.torrent?.let(::closeTorrent)
+        if (race?.playing != true) {
+            old.from.discardReadsUnlessKeptBy(playingSource)
+            old.from.torrent?.let(::closeTorrent)
+        }
     }
 
     /** The language she hears: the track's own, else what the source says it has. */
@@ -6483,8 +6486,12 @@ open class ViewingActivity : Activity() {
         sourceReads.clear()
     }
 
+    private fun Source.discardReadsUnlessKeptBy(keep: Source?) {
+        if (lookup !== keep?.lookup) sourceReads.remove(lookup)?.cancel()
+    }
+
     private fun stopSource(keep: Source? = null) {
-        playingSource?.takeUnless { it.lookup === keep?.lookup }?.let { sourceReads.remove(it.lookup)?.cancel() }
+        playingSource?.discardReadsUnlessKeptBy(keep)
         stopLanguageSearch()
         stopImproving()
         loadingTorrent = null
@@ -6729,6 +6736,8 @@ open class ViewingActivity : Activity() {
         }
         openingFailed = ::failed
         playTitle(requireNotNull(media), id, version, source, ::ready, ::failed, first = previous == null) {
+            // A manual switch is final at the first frame. An automatic upgrade keeps its trial backup.
+            if (cameFrom == null) rollback?.discardReadsUnlessKeptBy(source)
             rollback = null
             improved(source)
         }

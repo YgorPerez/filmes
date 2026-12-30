@@ -2657,16 +2657,28 @@ class SourceTest {
         assertEquals(17000L, player.currentPosition)
     }
 
+    private fun startWithSubtitles() {
+        val viewing = JSONObject(intent.getStringExtra("viewing")!!)
+        intent.putExtra("viewing", viewing.put("playbackProfile", JSONObject()
+            .put("subtitleLanguage", "pt-BR").put("subtitlesOnlyWhenAudioDiffers", true)
+            .put("subtitleSize", "medium").put("subtitleStyle", "white")).toString())
+        start()
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun replacementThatFailsBeforeItsFirstFrameRestoresThePausedSource() {
-        start()
+        startWithSubtitles()
         switch()
         player.seekTo(17000)
         player.pause()
         phone.answer(source(2))
         takes()
         ready()
+        val original = phone.readsByUrl.getValue("https://fixture.test/1")
+        val replacement = phone.readsByUrl.getValue("https://fixture.test/2")
         error()
+        assertFalse(original.cancelled)
+        assertTrue(replacement.cancelled)
         assertEquals("https://fixture.test/1", player.url)
         assertFalse(player.playWhenReady)
         assertEquals(17000L, player.currentPosition)
@@ -2680,15 +2692,24 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun tvKeepsTheRenderedManualChoice() = manualChoice(true)
 
-    private fun manualChoice(tv: Boolean) {
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun manualSwitchKeepsTheWinnerWithTheSameUrl() = manualChoice(false, 1)
+
+    private fun manualChoice(tv: Boolean, link: Int = 2) {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        start()
+        startWithSubtitles()
         switch()
         assertTrue(phone.request.getBoolean("manual"))
-        phone.answer(source(2).put("sources", org.json.JSONArray("[1,2,3]")))
+        val original = phone.readsByUrl.getValue("https://fixture.test/1")
+        phone.answer(source(2).put("url", "https://fixture.test/$link").put("sources", org.json.JSONArray("[1,2,3]")))
         takes()
         ready()
+        val winner = phone.readsByUrl.getValue("https://fixture.test/$link")
+        assertNotSame(original, winner)
+        assertFalse(original.cancelled)
         PlayerEvents.listener.onRenderedFirstFrame()
+        assertTrue(original.cancelled)
+        assertFalse(winner.cancelled)
         error()
         assertEquals(2, phone.resolutions)
         shownButton("Trocar fonte")
