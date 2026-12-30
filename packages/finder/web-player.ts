@@ -2825,14 +2825,15 @@ function useSource(
   const exact = useRef<ExactQuality>(undefined)
   /** What plays is of a row marked "só em". */
   const marked = useRef(false)
-  const [pickedQuality, setPickedQuality] = useState<number>()
+  const [qualityPick, setQualityPick] = useState<ExactQuality>()
+  const pickedQuality = qualityPick?.height
   /** The height the player said it plays instead of that one. */
   const toldQuality = useRef<number>(undefined)
   function askFor(quality?: ExactQuality) {
     exact.current = quality
     marked.current = quality?.marked !== undefined
     toldQuality.current = undefined
-    setPickedQuality(quality?.height)
+    setQualityPick(quality)
   }
   /** The voice she picked by hand: a quality she picks keeps it (#4669). */
   const [voice, setVoice] = useState<string>()
@@ -5139,6 +5140,7 @@ function useSource(
     const automatic = !manual && !requestedAudio
     if (avoid) holdVoice()
     const fixed =
+      (!props.episode || exact.current?.anyAudio) &&
       ((props.episode && !filmInPlay && !manual) ||
         (mediaFailed && trigger === 'stalled')) &&
       exact.current?.height
@@ -5146,7 +5148,9 @@ function useSource(
      * voice she had picked before she picked the quality (#4669). */
     const originals = source?.originalAudio ?? listed.current.originalAudio
     const switching =
-      props.episode && !manual && (newQuality || mediaFailed || fixed)
+      props.episode &&
+      !manual &&
+      (newQuality || mediaFailed || exact.current?.height)
     const selected =
       requestedAudio ?? exact.current?.marked ?? exact.current?.voice ?? voice
     const tracks = (live() as { audioTracks?: Tracks } | null)?.audioTracks
@@ -6071,9 +6075,15 @@ function useSource(
       }
       const dialogue =
         original ?? (switching ? automaticLanguage(props, searched) : undefined)
+      const rememberedFallback =
+        props.episode &&
+        !manual &&
+        exact.current &&
+        !exact.current.anyAudio &&
+        heightOf(searched) !== exact.current.height
       if (
         switching &&
-        onlyOriginal(onlyAudio(props.profile)) &&
+        (rememberedFallback || onlyOriginal(onlyAudio(props.profile))) &&
         (!dialogue || !speaks(originals ?? searched.originalAudio, dialogue))
       ) {
         searched.converted?.leave()
@@ -6722,7 +6732,13 @@ function useSource(
     /** The quality she picked, or the higher one that plays for want of it,
      * and the most Ajustes lets her pick. */
     pickedQuality: props.episode
-      ? pickedQuality
+      ? qualityPick?.anyAudio ||
+        !pickedQuality ||
+        !source ||
+        changing ||
+        source.manual
+        ? pickedQuality
+        : (heightOf(source) ?? pickedQuality)
       : qualityShown(
           pickedQuality,
           source && !source.manual && !changing ? heightOf(source) : undefined,

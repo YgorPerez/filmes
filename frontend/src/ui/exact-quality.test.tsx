@@ -295,11 +295,38 @@ it('keeps a failed 4K episode from silently recovering in HD', async () => {
   expect(player.current.source?.fileId).toBe(id('a'))
 })
 
-it('offers automatic when the next episode lacks the quality kept', async () => {
+it('announces the original-language fallback when the next episode lacks the remembered quality', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
   await choose(player, 2160, 'en')
+  files = files.slice(0, 4)
+  first = id('a')
+  originalAudio = ['pt-BR']
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(next.current.source?.otherQuality).toBe(
+    'Sem fonte em 4K aqui. Tocando em 1080p.',
+  )
+  expect(next.current.pickedQuality).toBe(1080)
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    videoWidth: { value: 1920 },
+    videoHeight: { value: 1080 },
+  })
+  vi.spyOn(video, 'play').mockResolvedValue()
+  await act(async () => void next.current.attach(video))
+  await act(async () => next.current.loaded(video))
+  expect(next.current.source?.fileId).toBe(id('a'))
+  expect(next.current.failure).toBeUndefined()
+})
+
+it('refuses a dubbed fallback to a remembered episode quality', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  first = id('e')
+  await choose(player, 2160, 'en')
+  originalAudio = ['en']
   files = files.slice(0, 4)
   first = id('a')
   const next = open(at(2))
@@ -314,11 +341,13 @@ it('the language she took with a quality is for that play: the next episode keep
   first = id('e')
   await choose(player, 2160, 'en')
   first = id('a')
+  originalAudio = ['pt-BR']
   const next = open(at(2))
   await act(() => next.current.play(0))
   expect(asked.at(-1)).not.toHaveProperty('anyAudio')
-  expect(next.current.source).toBeUndefined()
-  expect(next.current.failure?.offerAutomatic).toBe(true)
+  expect(next.current.source?.otherQuality).toBe(
+    '4K aqui só em outro idioma. Tocando em 1080p.',
+  )
 })
 
 it('a quality only in another language plays it without looking for hers', async () => {
