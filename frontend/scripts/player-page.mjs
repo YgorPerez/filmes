@@ -42,6 +42,13 @@ export async function play({ player, path, seconds, cancel, shutdown }) {
   }
   async function open() {
     if (player === 'libmedia') {
+      if (shutdown) {
+        document.body.style.margin = '0'
+        video.hidden = true
+        const height = path.startsWith('/2160') ? 2160 : 1080
+        container.style.width = (height * 16) / 9 + 'px'
+        container.style.height = height + 'px'
+      }
       await script('/av/avplayer.js')
       if (stopped) return
       av = new window.AVPlayer({

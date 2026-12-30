@@ -94,6 +94,7 @@ test('requires a complete window, matching input and quality, recovery, cues and
   for (const change of [
     { sha256: 'different' },
     { width: 1280 },
+    { canvas: 960 },
     { hz: [880] },
     { track: 2 },
     { run: { ...capture.run, duration: 607999 } },

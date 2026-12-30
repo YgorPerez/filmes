@@ -114,6 +114,10 @@ async function trial(context, player, path, seconds, phase) {
   page.on('response', (r) => {
     if (!r.ok()) console.error('http', r.status())
   })
+  if (phase === 'shutdown') {
+    const height = fixture(path).height
+    await page.setViewportSize({ width: (height * 16) / 9, height })
+  }
   await page.goto(origin)
   page.on('console', (msg) => {
     if (/^sample [\d. ]+$/.test(msg.text()))

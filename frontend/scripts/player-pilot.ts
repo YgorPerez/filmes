@@ -85,6 +85,7 @@ type Capture = {
   cpu?: number
   peak?: number
   width?: number
+  canvas?: number
   height?: number
   track?: number
   hz?: number[]
@@ -111,6 +112,7 @@ export function report(row: Capture) {
   const recovery = row.seek?.start ?? null
   const quality =
     row.width === expected.width &&
+    (row.canvas === undefined || row.canvas === expected.width) &&
     row.height === expected.height &&
     (row.beforeSeek?.time ?? 0) >= 594 &&
     (row.beforeSeek?.frames ?? 0) >= 594 * 12
