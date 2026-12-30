@@ -63,11 +63,11 @@ class PickOverTheFilmTest {
     /** What the server asks this device to read of each file. */
     private var needs = emptyList<String>()
 
-    private fun source(file: File) = JSONObject().put("subtitleNeeds", JSONArray(needs))
+    private fun source(file: File, listed: List<File> = files) = JSONObject().put("subtitleNeeds", JSONArray(needs))
         .put("subtitleFile", JSONObject("""{"query":{"hash":"8e245d9679d31e12","size":1812,"language":"pt-BR"},"delay":0}"""))
         .put("url", file.url).put("next", file.n).put("fileId", file.id)
-        .put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(files.map { it.n }))
-        .put("sourceDetails", JSONArray(files.map {
+        .put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(listed.map { it.n }))
+        .put("sourceDetails", JSONArray(listed.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
         }))
 
@@ -83,9 +83,17 @@ class PickOverTheFilmTest {
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
-        viewing.answers(start)
+        // The episode is already playing when the higher qualities become available.
+        viewing.answers(if (episode) source(playing, listOf(playing)).put("more", true) else start)
         opened(viewing)
         ready()
+        if (episode) {
+            val (request, answer) = viewing.beside.single()
+            assertTrue(request.getBoolean("list"))
+            answer(JSONObject().put("sources", start.getJSONArray("sources")).put("sourceDetails", start.getJSONArray("sourceDetails")))
+            idle()
+            assertEquals(playing.url, viewing.player().url)
+        }
         film = PlayerEvents.listener
         viewing.player().seekTo(17_000)
         return viewing
@@ -678,17 +686,20 @@ class PickOverTheFilmTest {
         assertEquals(playing.url, other.player().url)
     }
 
-    @Test fun anEpisodeNeedsAPictureOfTheRequestedSizeBeforeReplacingTheFilm() {
-        val viewing = watching(episode = true)
+    @Test fun anEpisodeNeedsAPictureOfTheRequestedSizeBeforeReplacingTheFilm() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv, episode = true)
         viewing.quality("4K")
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
         viewing.finds(best)
         ready()
         assertEquals(playing.url, viewing.player().url)
+        screens.close(viewing)
     }
 
     @Test fun aFailed4kEpisodeDoesNotReplace720pWith1080p() = listOf(false, true).forEach { tv ->
         val viewing = watching(tv, episode = true)
         viewing.quality("4K")
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
         viewing.answers(source(better).put("failures", JSONObject().put(best.id, "no_source")))
         assertEquals(playing.url, viewing.player().url)
         assertEquals("4K não abriu. Continua em 720p.", viewing.notice())

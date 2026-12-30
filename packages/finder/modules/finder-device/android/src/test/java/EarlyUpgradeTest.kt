@@ -151,9 +151,17 @@ class EarlyUpgradeTest {
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
         val first = answer(listed[0])
         if (original != null) first.put("originalAudio", JSONArray().put(original))
+        // Start in Full HD before the slower add-on lists a separate UHD file.
+        if (episode) first.put("more", true).put("sources", JSONArray().put(listed[0].n))
+            .put("sourceDetails", JSONArray().put(listed[0].detail()))
         viewing.answer(first)
         idle()
         plays()
+        if (episode) {
+            viewing.lists.single().second(JSONObject().put("sources", JSONArray(files.map { it.n }))
+                .put("sourceDetails", JSONArray(files.map { it.detail() })))
+            idle()
+        }
         return viewing
     }
 
